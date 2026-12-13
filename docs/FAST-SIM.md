@@ -233,7 +233,10 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `step` | out: `y` | `t0`, `before`, `after` |
 | `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
 | `ramp` | out: `y` | `slope`, `t0` |
-| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular) |
+| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo) |
+| `pulse` | out: `y` | `timing`: `freq` (`v1`, `v2`, `td`, `f`, `duty`: sinal PWM) ou `times` (`v1`, `v2`, `td`, `tr`, `tf`, `pw`, `per`, como o `PULSE` do SPICE; `tr`/`tf` 0 = borda ideal) |
+| `points` | out: `y` | `t`, `y` (pontos), `interp` (`linear` = PWL, `steps`); antes do primeiro e depois do último o valor se mantém |
+| `random` | out: `y` | `dist` (`gaussian`: `mean`, `sigma`; `uniform`: `min`, `max`), `period`, `seed` (mesma semente, mesmo sinal) |
 | `gain` | in: `u`; out: `y` | `K` (escalar ou matriz) |
 | `sum` | in: `u1..un`; out: `y` | `signs` (ex. `'+-'`; uma entrada por sinal, 1 a 16) |
 | `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
@@ -559,7 +562,7 @@ nó `a`, saindo por `b`): `E`: linha extra `v_a − v_b − g (v_cp − v_cn) = 
 topologia. Elemento de rede: `{kind:'E'|'G', a, b, cp, cn, gain}`, `{kind:'F'|'H', a, b, ctrl:<id de um V>, gain}`. Limitação: o controle de `F`/`H` deve
 ser um ramo `V` (ou `ammeter`); laços de fontes controladas sem resistência/dinâmica fornecem rede singular (`FASTSIM_SINGULAR`).
 
-**Elementos não lineares (tabelas PWL; `nl_resistor`, `diode_curve`, `sat_inductor`, `nl_capacitor`).** Elementos de rede `NR`, `NL`, `NC` com tabela de pontos
+**Elementos não lineares (tabelas PWL; `nl_resistor`, `diode_curve`, `sat_inductor`, `nl_capacitor`).** No editor são o **nível do modelo** de R, D, L e C (não têm item próprio na paleta; a lista "Nível do modelo" do inspetor converte o tipo e mantém as ligações). Elementos de rede `NR`, `NL`, `NC` com tabela de pontos
 `(x_j, y_j)`, `x` estritamente crescente, `j = 0..N-1`; o segmento `k` (`x_k ≤ x ≤ x_{k+1}`) tem inclinação `s_k = (y_{k+1} − y_k)/(x_{k+1} − x_k)` e
 deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearmente ao infinito.
 - **`NR`** (`i = f(v)`, `i` de `a` para `b`): no segmento `k` é um Norton, `i = G_k v + I_k` com `G_k = s_k`, `I_k = c_k` (condutância na MNA, fonte de corrente na
