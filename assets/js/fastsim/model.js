@@ -71,6 +71,7 @@ export function portSpecs(type, params = {}) {
     case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
+    case 'gearbox': return [{ id: 'p', dir: 'm' }, { id: 'n', dir: 'm' }];   // `angle` moves the pin n in the drawing only
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
@@ -167,7 +168,37 @@ export function toNetlist(model, lib) {
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
 /** Phases of the AC sources with external control (block `acgen`). */
-const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine3pc: 3, isine3pc: 3 };
+const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc: 3, isine3pc: 3 };
+/** Lag of each following phase (radians): the `shift` of a two-phase source, 120 degrees otherwise. */
+const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
+/**
+ * Three-phase transformer = bank of three two-winding transformers (no zero-sequence coupling between the legs). `conn1` / `conn2`: 'Y' (winding k from the
+ * phase to the neutral N / n; an unconnected neutral is a floating node) or 'D' (winding k from phase k to phase k+1). n1 : n2 is the ratio of one winding.
+ */
+function transformerBank(c) {
+  if (c.type !== 'transformer3ph') return [c];
+  const side = (phases, neutral, conn, k) => (conn === 'D' ? [c.ports[phases[k]], c.ports[phases[(k + 1) % 3]]] : [c.ports[phases[k]], c.ports[neutral] ?? `${c.id}.${neutral}`]);
+  return [0, 1, 2].map((k) => {
+    const [p1, p2] = side(['A', 'B', 'C'], 'N', c.params.conn1, k), [s1, s2] = side(['a', 'b', 'c'], 'n', c.params.conn2, k);
+    return { ...c, id: `${c.id}_${'abc'[k]}`, type: 'transformer', ports: { p1, p2, s1, s2 } };
+  });
+}
+/** Shaft pins that may be left open: the far side of an inertia; the second side of a friction or of an old torque source (then grounded). */
+const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], friction: ['n'], torque_source: ['n'] };
+/**
+ * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
+ * solver (two states, one speed). Each of those inertias gets a torsional compliance whose time constant is one mechanical step: the speeds differ by less
+ * than one step of acceleration and the meter reads the true torque.
+ */
+function stiffShafts(elements, step) {
+  const parent = new Map();
+  const find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };
+  const link = (x, y) => { if (x === '0' || y === '0') return; const a = find(x), b = find(y); if (a !== b) parent.set(a, b); };
+  for (const e of elements) { if (e.kind === 'V' && e.gain === 0) link(e.a, e.b); if (e.kind === 'XF') link(e.a, e.sa); }   // shaft links and gear pairs
+  const groups = new Map();
+  for (const e of elements) if (e.kind === 'C') { const g = find(e.a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
+  for (const inertias of groups.values()) if (inertias.length > 1) for (const e of inertias) if (!e.rser && e.value > 0) e.rser = step / e.value;
+}
 const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
 /**
  * Model level of the diode, IGBT and MOSFET (`level`: `basic` = the written parameters, `ideal` = level 1): no voltage, no conduction resistance and
@@ -356,6 +387,7 @@ export function flattenModel(model, library) {
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
       if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
+      if (scopeTag && c.type === 'to_file') params.file = prefix.replace(/[\\/]/g, '_') + String(params.file || c.id);
       if (scopeTag && METER_SIGNAL_PORT[c.type] && params.name) params.name = prefix + String(params.name);   // signal name of a named meter
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
@@ -392,7 +424,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n']) : OPTIONAL_SHAFT[c.type] ? new Set(OPTIONAL_SHAFT[c.type]) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -456,8 +488,8 @@ export function pendingExpressions(flat) {
 }
 
 /* ----------------------------- compilação ----------------------------- */
-const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'temp_sensor']);
-const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', temp_sensor: 'T' };
+const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'torque_meter', 'speed_meter', 'temp_sensor']);
+const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
@@ -672,7 +704,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         blocks.push({ id: k.id, type: 'constant', comp: k, outSig: [outSigOf(k, 'y')], inSig: [] });
         ports[pin] = `${c.id}.${pin}`;
       }
-      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
+      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset, step: phaseStep(c.params, n) }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
       for (let i = 0; i < n; i++) gen.ports['y' + i] = `${c.id}.y${i}`;
       c._acSig = Array.from({ length: n }, (_, i) => outSigOf(gen, 'y' + i));
       blocks.push({ id: gen.id, type: 'acgen', comp: gen, outSig: c._acSig, inSig: [] });
@@ -711,6 +743,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
+    if (b.type === 'to_file') record([String(b.comp.params.file || b.id).replace(/\.csv$/i, '')], b.inSig[0]);
     b.params = b.comp.params;
     if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;
@@ -815,7 +848,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c0 of comps.values()) {
+  for (const c0 of [...comps.values()].flatMap(transformerBank)) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     let t = c.type;
     const id = c.id;
@@ -840,8 +873,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsine2p': case 'isine2p': {   // two sources, the second `shift` degrees behind
+        const volt = c.type === 'vsine2p', timing = sineTiming(c.params, id), amp = num(c, volt ? 'Vpk' : 'Ipk'), w = 2 * Math.PI * num(c, 'f'), ph = num(c, 'phase') * Math.PI / 180, off = num(c, 'offset');
+        ['a', 'b'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: volt ? 'V' : 'I', a: node(c, p), b: node(c, p + 'n'), input: addIn(E, { kind: 'sine', ...timing, amp, w, ph: ph - k * phaseStep(c.params, 2), off }) }));
+        break;
+      }
+      case 'vsine2pc': case 'isine2pc':
       case 'vsinec': case 'isinec': case 'vsine3pc': case 'isine3pc': {
-        const volt = c.type.startsWith('v'), phases = c._acSig.length === 3 ? ['a', 'b', 'c'] : null;
+        const volt = c.type.startsWith('v'), phases = c._acSig.length > 1 ? ['a', 'b', 'c'] : null;
         c._acSig.forEach((sig, k) => E.elements.push({ id: phases ? `${id}_${phases[k]}` : id, kind: volt ? 'V' : 'I', a: node(c, phases ? phases[k] : 'p'), b: node(c, phases ? phases[k] + 'n' : 'n'), gain: 1, input: addIn(E, { kind: 'sig', sig }) }));
         break;
       }
@@ -1022,11 +1061,25 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         motors.push(m);
         break;
       }
-      case 'inertia': M.elements.push({ id, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'J'), v0: num(c, 'w0') }); break;
-      case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: 1 / num(c, 'B') }); break;
-      case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'inertia':
+        M.elements.push({ id, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'J'), v0: num(c, 'w0') });
+        // the shaft goes through the wheel: the far side is the same shaft (no speed drop)
+        if (c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });
+        break;
+      case 'shaft_torque': M.elements.push({ id, kind: 'I', a: '0', b: node(c, 'p'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'gearbox': {
+        const ratio = num(c, 'ratio');
+        if (!(ratio > 0)) throw new Error(`fastsim: ${id}: a relação do gearbox deve ser > 0`);
+        M.elements.push({ id, kind: 'XF', a: node(c, 'p'), b: '0', sa: node(c, 'n'), sb: '0', ratio: c.params.invert === 'yes' ? -ratio : ratio });
+        break;
+      }
+      case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), value: 1 / num(c, 'B') }); break;
+      case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'speed_meter':
+        if (c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });
+        M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
       case 'speed_sensor': M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
-      case 'torque_sensor':
+      case 'torque_sensor': case 'torque_meter':
         M.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(M, 'm0') });
         M.probes.push({ id: `${id}.T`, type: 'i', element: id }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.T` }); break;
       case 'ambient': T.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'T') }) }); break;
@@ -1049,6 +1102,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     try { net = createNetwork({ domain, elements: dom.elements, probes: dom.probes }); } catch (e) { e.message = `${e.message} [rede ${label}]`; throw e; }
     return net;
   };
+  stiffShafts(M.elements, sim.dt * (sim.mechDecimation ?? 1));
   const eNet = build(E, 'electrical', 'elétrica'), mNet = build(M, 'mechanical', 'mecânica'), tNet = build(T, 'thermal', 'térmica');
   const out = (net, probe) => net.outputIndex(probe);
   const plan = {
@@ -1149,7 +1203,7 @@ function implicitHoldWarnings(sorted, signals, physIns, warnings) {
     warnings.push(`${who}: recebe o sinal discreto '${signals[sg].name}' sem ZOH ou outro conversor D/A; o valor é segurado entre as amostras (ZOH implícito). Ponha um bloco zoh para deixar a conversão explícita`);
   };
   for (const b of sorted) {
-    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
+    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'to_file' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
     const B = BLOCKS[b.type];
     if (B.pure && b.outSig.every((sg) => signals[sg].rate)) continue;   // puro que herdou a taxa (ou constante): continua discreto
     for (const sg of b.inSig) if (disc(sg)) warn(b.id, sg);

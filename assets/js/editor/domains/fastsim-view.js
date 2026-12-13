@@ -17,6 +17,9 @@ import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
+/** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
+const shaft = ({path}, d) => { path(d, {stroke: '#9aa0a6', 'stroke-width': 6, 'stroke-linecap': 'butt'}); path(d, {'stroke-width': 1.4, 'stroke-linecap': 'butt'}); };
+
 const controlPins = ({path, text}, y) => { path(`M10 ${y}v-8M30 ${y}v-8M50 ${y}v-8`); text('A', 10, y - 15, 9); text('f', 30, y - 15, 9); text('φ', 50, y - 15, 9); };
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -72,8 +75,9 @@ const DRAW = {
   thermal_ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   // styles shared with the EEVL Spice R, L, C (symbolStyle): rectangle resistor, polarized capacitor (curved plate and +), inductor with core line
   resistor: ({path, p}) => path(p.symbolStyle === 'rectangle' ? 'M0 20H15M15 12H45V28H15ZM45 20H60' : 'M0 20H15L19 12L26 28L33 12L40 28L45 20H60'),
-  inductor: ({path, p}) => path('M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60' + (p.symbolStyle === 'iron-core' ? 'M12 10H48' : '')),
-  capacitor: ({path, p}) => path(p.symbolStyle === 'polarized' ? 'M0 20H26M26 8V32M34 8Q29 20 34 32M34 20H60M16 12V18M13 15H19' : 'M0 20H26M26 8V32M34 8V32M34 20H60'),
+  // `series-rl` / `series-rc`: the element with a small zigzag for its series resistance (parameter `rser`)
+  inductor: ({path, p}) => path(p.symbolStyle === 'series-rl' ? 'M0 20H6a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0H36L38 15L42 25L46 15L50 25L52 20H60' : 'M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60' + (p.symbolStyle === 'iron-core' ? 'M12 10H48' : '')),
+  capacitor: ({path, p}) => path(p.symbolStyle === 'series-rc' ? 'M0 20H14M14 8V32M22 8V32M22 20H30L33 15L37 25L41 15L45 25L48 20H60' : p.symbolStyle === 'polarized' ? 'M0 20H26M26 8V32M34 8Q29 20 34 32M34 20H60M16 12V18M13 15H19' : 'M0 20H26M26 8V32M34 8V32M34 20H60'),
   // nonlinear elements: linear symbol crossed by a diagonal arrow (resistor, capacitor), diode with a curve mark, inductor with a core line saturating at the ends
   nl_resistor: ({path}) => path('M0 20H15L19 12L26 28L33 12L40 28L45 20H60M14 36L46 4M40 4H46V10'),
   nl_capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60M18 36L42 4M36 4H42V10'),
@@ -89,6 +93,10 @@ const DRAW = {
   isinec: (g) => { g.path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); g.add('circle', {...dot([30, 20], 14)}); controlPins(g, 60); },
   vsine3pc: (g) => { for (const y of [20, 60, 100]) { const c = y - 10; g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } controlPins(g, 130); },
   isine3pc: (g) => { for (const c of [10, 50, 90]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); g.add('circle', {...dot([30, c], 14)}); } controlPins(g, 130); },
+  vsine2p: (g) => { for (const c of [10, 50]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } },
+  isine2p: ({path, add}) => { for (const c of [10, 50]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
+  vsine2pc: (g) => { for (const c of [10, 50]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } controlPins(g, 90); },
+  isine2pc: (g) => { for (const c of [10, 50]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); g.add('circle', {...dot([30, c], 14)}); } controlPins(g, 90); },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
   // AC current source: a sine inside the circle and the reference arrow below it
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
@@ -131,6 +139,13 @@ const DRAW = {
       path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
     }
   },
+  // three legs: one coil per phase and side, joined below to the neutral bus; the connection (Y or Δ) of each side written at the bottom
+  transformer3ph: ({path, text, p}) => {
+    const coil = (x, y, sweep) => `M${x} ${y - 12}a4 4 0 0 ${sweep} 0 8a4 4 0 0 ${sweep} 0 8a4 4 0 0 ${sweep} 0 8`;
+    for (const y of [20, 60, 100]) path(`M0 ${y}H16V${y - 12}H26${coil(26, y, 1)}H10M80 ${y}H64V${y - 12}H54${coil(54, y, 0)}H70M38 ${y - 12}V${y + 12}M42 ${y - 12}V${y + 12}`);
+    path('M10 32V140H0M70 32V140H80');
+    text(p.conn1 === 'D' ? 'Δ' : 'Y', 27, 132, 13); text(p.conn2 === 'D' ? 'Δ' : 'Y', 53, 132, 13);
+  },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
     path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode (always present)
@@ -147,10 +162,25 @@ const DRAW = {
     path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60M30 52V60`); add('circle', {...dot([cx, cy], r)});
     text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
-  inertia: ({path, add}) => { path('M0 20H22'); add('circle', {...dot([38, 20], 16)}); add('circle', {...dot([38, 20], 4)}); path('M38 4V16M38 24V36M22 20H34M42 20H54'); },
+  // a wheel (seen from the side) on the shaft
+  inertia: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.add('rect', {x: 24, y: 2, width: 12, height: 36, rx: 3}); g.path('M30 2V38', {'stroke-width': 0.8}); },
+  // external torque: grounded on the left, turning arrow around the shaft that goes to the right
+  shaft_torque: (g) => { shaft(g, 'M22 20H60'); g.path('M10 8V32M10 10L4 16M10 18L4 24M10 26L4 32M10 20H22M30 0V8M24 31A13 13 0 1 1 40 31M40 31L41 24M40 31L33 31'); },
+  // flange that cuts the shaft, signal output upwards
+  torque_meter: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.path('M24 8V32M36 8V32M30 0V12'); g.add('circle', {...dot([30, 20], 8)}); g.text('T', 30, 20, 11); },
+  // two gears on the shaft line (or bevel pair at 90 degrees)
+  gearbox: (g) => {
+    const bent = g.p.angle === '90';
+    shaft(g, bent ? 'M0 30H14M30 46V60' : 'M0 30H14M46 30H60');
+    g.add('rect', {x: 12, y: 12, width: 36, height: 36, rx: 4});
+    if (bent) g.path('M18 20L24 24V36L18 40ZM20 46L24 40H36L40 46Z');
+    else { g.add('circle', {...dot([23, 30], 7)}); g.add('circle', {...dot([39, 30], 9)}); }
+  },
   friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
   torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
-  speed_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('ω', 30, 20, 14); },
+  // meter on the shaft, grounded on the other side
+  speed_meter: (g) => { shaft(g, 'M0 20H18M42 20H60'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M30 0V8M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
+  speed_sensor: (g) => { shaft(g, 'M0 20H18'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M42 20H60M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
   torque_sensor: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('T', 30, 20, 14); },
   temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('T °C', 30, 20, 11); },
   ambient: ({path, add, text}) => { path('M20 0V16'); add('circle', {...dot([20, 26], 10)}); text('T', 20, 26, 10); },
@@ -195,6 +225,7 @@ const BLOCK = {
     path(`M${cx} ${cy - r - 9}V${cy - r - 3}M${cx - 2.5} ${cy - r - 5.5}L${cx} ${cy - r - 2.5}L${cx + 2.5} ${cy - r - 5.5}`, {class: 'fs-arrow'});
     text('N', 'mid', 'mid', 8, {tex: 'N'});
   },
+  tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
   compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
   not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
@@ -220,6 +251,9 @@ const BLOCK = {
     lab.ins.forEach((l) => put(l, 16, 'start'));
     lab.outs.forEach((l) => put(l, W - 16, 'end'));
   },
+  // a sheet with the arrow coming out (read) or going in (write)
+  from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
+  to_file: ({path}) => path('M27 8H38L43 13V32H27ZM38 8V13H43M16 22H35M30 18L35 22L30 26'),
   probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: BLOCK_RX}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };
 const fraction = (disc) => ({text, add, p, W, H}) => {
