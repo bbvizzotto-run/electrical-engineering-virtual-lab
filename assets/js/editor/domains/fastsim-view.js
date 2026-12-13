@@ -36,6 +36,11 @@ export function valueText(component) {
   if (component.type === 'quantizer') { const p = component.params ?? {}; if (Number(p.q) > 0) return short(`q = ${p.q}`, 18); const b = p.bits; return b === undefined || b === '' ? '' : short(`${b} bits`, 18); }
   const spec = getSpec(component.type);
   if (!spec?.val) return '';
+  if (component.type === 'gearbox') {   // the value of the chosen topology
+    const q = component.params ?? {};
+    if (q.angle === 'planetary') return short(`ρ = ${q.rho ?? ''}`, 24);
+    if (q.angle === 'split') return short(`${q.ratio ?? ''}:1 / ${q.ratio2 ?? ''}:1`, 24);
+  }
   const [name, unit] = spec.val;
   const v = component.params?.[name];
   return v === undefined || v === '' ? '' : short(v + (unit && /^[-+0-9.eE]+$/.test(String(v)) ? unit : ''), 18);
@@ -71,7 +76,7 @@ const DRAW = {
     text('Tₛ', 30, 8, 12, {tex: 'T_s'});
   },
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
-  mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
+  mech_ground: (g) => { shaft(g, 'M20 0V12'); g.path('M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'); },
   thermal_ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   // styles shared with the EEVL Spice R, L, C (symbolStyle): rectangle resistor, polarized capacitor (curved plate and +), inductor with core line
   resistor: ({path, p}) => path(p.symbolStyle === 'rectangle' ? 'M0 20H15M15 12H45V28H15ZM45 20H60' : 'M0 20H15L19 12L26 28L33 12L40 28L45 20H60'),
@@ -122,9 +127,10 @@ const DRAW = {
     if (p.symbolStyle !== 'no-diode') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');   // antiparallel diode (cathode up); `no-diode` leaves it out
     thermalMark(path, text, p, true);
   },
-  induction_motor: ({path, add, text, H}) => {
+  induction_motor: (g) => {
+    const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
   },
   vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
@@ -152,31 +158,40 @@ const DRAW = {
     thermalMark(path, text, p);
   },
   thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L50 40'),
-  dc_machine: ({path, add, text}) => {
+  dc_machine: (g) => {
+    const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    path(`M0 10H${edge(10)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('DC', cx, cy + 9, 10);
   },
-  pmsm: ({path, add, text}) => {
+  pmsm: (g) => {
+    const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
     text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
   // a wheel (seen from the side) on the shaft
   inertia: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.add('rect', {x: 24, y: 2, width: 12, height: 36, rx: 3}); g.path('M30 2V38', {'stroke-width': 0.8}); },
-  // external torque: grounded on the left, turning arrow around the shaft that goes to the right
-  shaft_torque: (g) => { shaft(g, 'M22 20H60'); g.path('M10 8V32M10 10L4 16M10 18L4 24M10 26L4 32M10 20H22M30 0V8M24 31A13 13 0 1 1 40 31M40 31L41 24M40 31L33 31'); },
+  // external torque: turning arrow around the shaft, which goes through; its casing is grounded below, at 90 degrees to the shaft
+  shaft_torque: (g) => { shaft(g, 'M0 20H60'); g.path('M30 0V8M24 28A10 10 0 1 1 36 28M36 28L38 22M36 28L30 27M30 31V35M20 35H40M22 35L19 40M29 35L26 40M36 35L33 40'); },
   // flange that cuts the shaft, signal output upwards
   torque_meter: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.path('M24 8V32M36 8V32M30 0V12'); g.add('circle', {...dot([30, 20], 8)}); g.text('T', 30, 20, 11); },
-  // two gears on the shaft line (or bevel pair at 90 degrees)
+  // two gears on the shaft line, bevel pair at 90 degrees, three gears (splitter) or planetary set (S = sun, C = carrier, R = ring)
   gearbox: (g) => {
-    const bent = g.p.angle === '90';
-    shaft(g, bent ? 'M0 30H14M30 46V60' : 'M0 30H14M46 30H60');
+    const kind = g.p.angle, bent = kind === '90', three = kind === 'planetary' || kind === 'split';
+    shaft(g, bent ? 'M0 30H14M30 46V60' : three ? 'M0 30H14M46 30H60M30 46V60' : 'M0 30H14M46 30H60');
     g.add('rect', {x: 12, y: 12, width: 36, height: 36, rx: 4});
     if (bent) g.path('M18 20L24 24V36L18 40ZM20 46L24 40H36L40 46Z');
-    else { g.add('circle', {...dot([23, 30], 7)}); g.add('circle', {...dot([39, 30], 9)}); }
+    else {   // rings as paths: the picker's miniature fills every <circle>
+      const ring = (x, y, r) => g.path(`M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`);
+      if (kind === 'planetary') {
+        ring(30, 30, 15); ring(30, 30, 5); ring(30, 20, 5); ring(21.3, 35, 5); ring(38.7, 35, 5);
+        g.text('S', 6, 19, 9); g.text('C', 54, 19, 9); g.text('R', 40, 55, 9);
+      } else if (kind === 'split') { ring(22, 24, 7); ring(38, 24, 9); ring(30, 38, 7); }
+      else { ring(23, 30, 7); ring(39, 30, 9); }
+    }
   },
-  friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
+  friction: (g) => { shaft(g, 'M0 20H16M28 20H60'); g.path('M16 10V30M16 10H40M16 30H40M28 14V26'); },
   torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
   // meter on the shaft, grounded on the other side
   speed_meter: (g) => { shaft(g, 'M0 20H18M42 20H60'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M30 0V8M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
