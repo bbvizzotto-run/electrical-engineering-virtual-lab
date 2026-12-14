@@ -440,8 +440,10 @@ block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
 export const BOX_DOMAINS = Object.freeze(['continuous', 'discretized', 'discrete']);
 /** Discretization methods of the discretized domain: the ones of the EEVL Scripts `c2d` (core/discretization.js); `bilinear` is an alias of tustin there and is not listed. */
 export const DISCRETIZATION_METHODS = Object.freeze(['tustin', 'zoh', 'euler', 'prewarp', 'matched']);
-/** Rules of the discrete integrator (domain = discrete): forward Euler y[k]=y[k-1]+Ts·u[k-1], backward Euler y[k]=y[k-1]+Ts·u[k], trapezoidal (= Tustin). */
+/** Rules of the discrete integrator (domain = discrete): forward y[k]=y[k-1]+u[k-1], backward y[k]=y[k-1]+u[k], trapezoidal usa a média das amostras; sem fator Ts. */
 export const INTEGRATOR_RULES = Object.freeze(['forward', 'backward', 'trapezoidal']);
+/** Discretização de 1/s: impulse usa u[k], Tustin usa u[k] e u[k-1], ZOH usa u[k-1]. */
+export const INTEGRATOR_DISCRETIZATION_METHODS = Object.freeze(['impulse', 'tustin', 'zoh']);
 const DOMAIN = {type: 'enum', options: [...BOX_DOMAINS], default: 'continuous', since: true};
 const SAMPLED = {when: {domain: ['discretized', 'discrete']}};
 const DISCRETIZED = {when: {domain: ['discretized']}};
@@ -476,11 +478,11 @@ const integratorPorts = (p) => {
   const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause';
   return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
 };
-const INT_PARAMS = {x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
+const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
 {
   const first = integratorPorts({});
   def('integrator', {prefix: 'INT', cat: 'linear', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
-    params: {domain: DOMAIN, ...INT_PARAMS, imethod: {type: 'enum', options: [...INTEGRATOR_RULES], default: 'forward', since: true, when: {domain: ['discrete']}}, ...TS_D}});
+    params: {domain: DOMAIN, ...INT_PARAMS, imethod: {type: 'enum', options: [...INTEGRATOR_RULES], default: 'forward', since: true, when: {domain: ['discrete']}}, Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: [...INTEGRATOR_DISCRETIZATION_METHODS]}}});
   // engine-only discrete form (see boxToEngine): same pins and parameters, with Ts / offset and `dmethod` (discretized) or `imethod` (discrete)
   def('dintegrator', {prefix: 'DINT', cat: '_engine', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
     params: {...INT_PARAMS, Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, imethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
@@ -759,8 +761,18 @@ const periodHint = (name, raw, params) => {
   return r ? `fₛ = ${r.fs}   ·   ωₛ = ${r.ws}` : null;
 };
 
+export function integratorHint(name, raw, params) {
+  if (name !== 'ki') return periodHint(name, raw, params);
+  if (params.domain === 'discrete') return null;
+  const text = String(raw ?? '').trim();
+  const value = text === '' ? NaN : Number(text);
+  if (!Number.isFinite(value)) return 'Tᵢ = 1 / Kᵢ';
+  if (value === 0) return 'Tᵢ = ∞';
+  return `Tᵢ = ${Number((1 / value).toPrecision(8))} s`;
+}
+
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
