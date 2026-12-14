@@ -14,7 +14,7 @@
 //    net pair by pair with the editor's `routeOrthogonal` (view/wire-route.js, which reuses schematic/routing.js `routePair`).
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.
-import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition} from './document.js?v=1.1.183';
+import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition, placementAfter} from './document.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 
 const G_DEFAULT = 10;
@@ -106,7 +106,7 @@ export class GridRouter {
     }
   }
   /** Cells index -> set of occupied flags are restored by `undo`; `routeNet` returns {ok, crossings, failed?}. */
-  routeNet(ni, refs) {
+  routeNet(ni, refs, weights = null) {
     const {W, H} = this, idx = (i, j) => this.idx(i, j), occ = this.occ, pinCell = this.pinCell;
     const pins = refs.map((ref) => ({ref, ...pinCell.get(idx(...this.toCell(this.pinPos(ref))))}));
     if (pins.some((p) => p.i === undefined)) throw new Error(`net ${ni}: pino não encontrado`);
@@ -125,7 +125,7 @@ export class GridRouter {
     mark(pins[0].i, pins[0].j, null, true);
     const todo = pins.slice(1).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
     for (const pin of todo) {
-      const path = this._search(pin, mine, tree, ni);
+      const path = this._search(pin, mine, tree, ni, weights);
       if (!path) return fail(pin);
       crossings += path.crossings;
       const cells = path.cells;
@@ -149,7 +149,8 @@ export class GridRouter {
     for (let k = n.journal.length - 1; k >= 0; k--) { const [c, old] = n.journal[k]; if (old) this.occ.set(c, old); else this.occ.delete(c); }
     this.nets.delete(ni);
   }
-  _search(pin, mine, tree, ni) {
+  _search(pin, mine, tree, ni, weights = null) {
+    const CROSS = weights?.cross ?? 40, BEND = weights?.bend ?? 20;
     const {W, H, blocked, near, pinCell, occ} = this, idx = (i, j) => this.idx(i, j);
     const heap = [], push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[k] = heap[p]; k = p; } heap[k] = e; };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
@@ -186,10 +187,10 @@ export class GridRouter {
         if (o && o.net !== ni) {
           const axis = nd % 2 === 0 ? 'h' : 'v';
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
-          step += 40; ncr++;
+          step += CROSS; ncr++;
         }
         if (near[nidx]) step += 3;
-        if (nd !== d && !atStart) step += 20;
+        if (nd !== d && !atStart) step += BEND;
         const nk = nidx * 4 + nd, nc = cost + step;
         if (dist.has(nk) && dist.get(nk) <= nc) continue;
         if (occ.get(idx(i, j))?.net !== undefined && occ.get(idx(i, j)).net !== ni && nd !== d) continue;   // leaving a crossed cell: continue straight
@@ -285,6 +286,44 @@ export function layoutMetrics(state, registry) {
   }
   return {wires: state.wires.length, junctions: state.junctions.length, length, bends, crossings};
 }
+/** Routing class of a port: 'power' (electrical domain), 'mechanical', 'thermal' or 'signal'. Power wires are routed first and bend / cross least. */
+export function portClass(port) {
+  if (port.kind !== 'electrical') return 'signal';
+  return port.domain === 'thermal' ? 'thermal' : port.domain === 'mechanical' ? 'mechanical' : 'power';
+}
+const CLASS_RANK = {power: 0, mechanical: 1, thermal: 2, signal: 3};
+/** Per class of net {length, bends} and crossings by pair of classes ('power-signal'...), from the document state (metrics by priority class). */
+export function layoutMetricsByClass(state, registry) {
+  const nets = computeNets(state, registry), cls = new Map(), byId = new Map(state.components.map((c) => [c.id, c]));
+  for (const n of nets) {
+    const ranks = n.ports.map((r) => { const c = byId.get(r.componentId), pt = c && componentPorts(registry, c).find((q) => q.id === r.portId); return pt ? portClass(pt) : 'signal'; });
+    const best = ranks.sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal';
+    for (const w of n.wires) cls.set(w, best);
+  }
+  const out = {}, segs = [], bump = (k) => (out[k] ??= {length: 0, bends: 0});
+  const netOf = new Map(); for (const n of nets) for (const w of n.wires) netOf.set(w, n.id);
+  for (const w of state.wires) {
+    const k = cls.get(w.id) ?? 'signal', pts = [endpointPosition(state, registry, w.from), ...w.vertices, endpointPosition(state, registry, w.to)];
+    let prev = null;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (a.x === b.x && a.y === b.y) continue;
+      bump(k).length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      const h = a.y === b.y;
+      if (prev !== null && prev !== h) bump(k).bends++;
+      prev = h;
+      segs.push({net: netOf.get(w.id) ?? w.id, k, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), h});
+    }
+  }
+  const crossings = {};
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i], b = segs[j];
+    if (a.net === b.net || a.h === b.h) continue;
+    const H = a.h ? a : b, V = a.h ? b : a;
+    if (V.x0 > H.x0 && V.x0 < H.x1 && H.y0 > V.y0 && H.y0 < V.y1) { const key = [a.k, b.k].sort((x, y) => CLASS_RANK[x] - CLASS_RANK[y]).join('-'); crossings[key] = (crossings[key] ?? 0) + 1; }
+  }
+  return {classes: out, crossings};
+}
 /** Pairs of components whose body boxes (inflated by `margin`) overlap. */
 export function bodyOverlaps(state, registry, sizeOf, margin = 0) {
   const boxes = state.components.map((c) => ({id: c.id, ...boxOf(c, sizeOf(c))})), out = [];
@@ -341,11 +380,20 @@ export function completeParams(registry, type, given = {}) {
  * options:   {grid=10, sizeOf(c)->{W,H}, router:'grid'|'pair', groundTypes:{electrical,mechanical,thermal} (editor types of ground symbols per
  *             port domain), referenceNames:[names of reference nets, e.g. '0'], labelThreshold=420 (Manhattan span above which a net gets
  *             labels), maxCrossings=2, seedPriority(c)->number, domain, meta,
- *             namedNets: Set of net names drawn only with labels of exactly that name, even with a single pin (the net is published
+ *             orient=true (false: skip the orientation attempt; components keep rotation 0 and no mirror; the oriented layout wins only when its length + bends + crossings score is lower), namedNets: Set of net names drawn only with labels of exactly that name, even with a single pin (the net is published
  *             elsewhere under that name, e.g. by a component without a pin); names that cannot take a label are routed normally}
  * stats:     {components, placed, kept, nets, netsKept, netsRouted, labelsAdded, wiresKept, wires, junctions, crossings, length, bends}
  */
-export function autoLayout({registry, netlist, previous = null, positions = {}, options = {}}) {
+export function autoLayout(args) {
+  if (args.options?.orient === false) return autoLayoutOnce(args);
+  const plain = autoLayoutOnce({...args, options: {...args.options, orient: false}});
+  let oriented = null;
+  try { oriented = autoLayoutOnce({...args, options: {...args.options, orient: true}}); } catch { return plain; }
+  // keep the oriented layout only when it is not worse than the plain one (length + bends + crossings, with a warning count as the tie-break)
+  const score = (r) => r.stats.length + 60 * r.stats.bends + 300 * r.stats.crossings + 1000 * r.warnings.length;
+  return score(oriented) < score(plain) ? oriented : plain;
+}
+function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {
   const G = options.grid ?? G_DEFAULT;
   const sizeOf = options.sizeOf ?? defaultSize(registry);
   const groundTypes = options.groundTypes ?? {};
@@ -442,6 +490,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
     if (!placement.size) fullPlacement(todo);
     else incrementalPlacement(todo);
   }
+  if (options.orient === true && todo.length) orientComponents(todo);
   for (const c of comps.values()) { const p = placement.get(c.id); c.position = {x: p.x, y: p.y}; c.rotation = p.rotation; c.mirror = p.mirror; }
 
   /* ---------- 5. document pieces that survive; counters ---------- */
@@ -502,7 +551,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
     for (const rotation of [0, 90, 180, 270]) for (const mirror of [false, true]) {
       const probe = {...h, position: {x: 0, y: 0}, rotation, mirror}, box0 = boxOf(probe, size);
       const q = portExit(registry, probe, hp, box0), face = {x: q.dir[0], y: q.dir[1]};
-      const penalty = (rotation ? 14 : 0) + (mirror ? 1 : 0);
+      const penalty = (rotation ? 3 : 0) + (mirror ? 1 : 0);   // a turned label (straight stub) beats a one-bend stub (cost >= 7): no U-shaped detour around the pin
       for (const L of [20, 30, 40, 60, 80, 100, 120]) {
         // straight stub: helper pin at pin + e*L, helper facing back
         if (face.x === -e.x && face.y === -e.y) cands.push({rotation, mirror, at: {x: exit.pos.x + e.x * L, y: exit.pos.y + e.y * L}, cost: penalty + L / 10});
@@ -604,7 +653,13 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
   // signal / physical nets: shortest first; labels for long, backward or crossing nets
   const spanOf = (n) => { const ps = n.pins.map((p) => router.pinPos(p.ref)); return Math.max(...ps.map((p) => p.x)) - Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.y)) - Math.min(...ps.map((p) => p.y)); };
   const isNamed = (n) => namedNets.has(n.name) && n.pins.length > 0;
-  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n)})).sort((a, b) => a.span - b.span);
+  // priority classes (power > mechanical > thermal > signal): higher classes are routed first, in their order, and pay more for bends and crossings;
+  // lower classes yield (accept a detour or a crossing of a higher class instead of pushing it aside). `options.priority === false` restores one class.
+  const prioOn = options.priority !== false;
+  const netClass = (n) => (prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
+  const WEIGHTS = {power: {cross: 80, bend: 30}, mechanical: {cross: 50, bend: 24}, thermal: {cross: 30, bend: 16}, signal: {cross: 25, bend: 14}};
+  const weightsOf = (n) => (prioOn ? WEIGHTS[netClass(n)] : null);
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n), rank: CLASS_RANK[netClass(n)]})).sort((a, b) => a.rank - b.rank || a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (p.port.kind === 'electrical' ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -636,11 +691,11 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
     if (cap && (span > labelThreshold || backward(n))) { if (labelNet(n)) continue; }
     const refs = n.pins.map((p) => p.ref);
     if (routerKind === 'grid') {
-      const tag = ++tagSeq, r = router.routeNet(tag, refs);
+      const tag = ++tagSeq, r = router.routeNet(tag, refs, weightsOf(n));
       if (r.ok && !(cap && r.crossings > maxCrossings)) { stubNets.push(tag); continue; }
       if (r.ok) router.undo(tag);
       if (cap && labelNet(n)) continue;
-      if (r.ok) { const again = router.routeNet(++tagSeq, refs); if (again.ok) { stubNets.push(tagSeq); continue; } }
+      if (r.ok) { const again = router.routeNet(++tagSeq, refs, weightsOf(n)); if (again.ok) { stubNets.push(tagSeq); continue; } }
       warnings.push(`rede ${n.name}: sem rota livre; fios ortogonais simples (podem cruzar símbolos)`);
     }
     pairWires(refs);
@@ -761,6 +816,64 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
       for (const id of col) placement.set(id, {x: snapTo(x + (w - size.get(id).W) / 2, G), y: snapTo(y.get(id) - minY + 60, G), rotation: 0, mirror: false});
       x += w + GAPX;
     });
+  }
+  /**
+   * Orientation of the components placed here (never those imposed by the caller or kept from `previous`): after the position is known, each one
+   * takes the rotation / mirror (8 in all, about its pivot) that makes the wires to the other pins of its nets shortest and straightest: a pin
+   * whose exit points away from its neighbour costs a U turn, a neighbour off the pin's axis costs a bend. The change must clear a margin, keep the
+   * pins on the grid and not overlap another body; two sweeps let neighbours settle. `options.orient === false` turns it off.
+   */
+  function orientComponents(list) {
+    const BEND = 20, UTURN = 70, MARGIN = 15;
+    const sz = (c) => sizeOf(c);
+    const pinsOf = (c) => portList(c).filter((p) => pinInfo.get(refOf(c.id, p.id)));
+    const placedOf = (c, pl) => ({...c, position: {x: pl.x, y: pl.y}, rotation: pl.rotation, mirror: pl.mirror});
+    const cost = (c, pl) => {
+      const pc = placedOf(c, pl), box = boxOf(pc, sz(c));
+      let total = 0;
+      for (const port of pinsOf(c)) {
+        const net = pinInfo.get(refOf(c.id, port.id));
+        if (net.reference) continue;
+        const ex = portExit(registry, pc, port, box);
+        let best = null;
+        for (const q of net.pins) {
+          if (q.comp.id === c.id || !placement.has(q.comp.id)) continue;
+          const qp = placement.get(q.comp.id), qc = placedOf(q.comp, qp);
+          const t = transformPoint(q.port.offset, qc.rotation, qc.mirror, qc.position), dx = t.x - ex.pos.x, dy = t.y - ex.pos.y, d = Math.abs(dx) + Math.abs(dy);
+          if (!best || d < best.d) best = {d, dx, dy};
+        }
+        if (!best) continue;
+        const along = ex.dir[0] * best.dx + ex.dir[1] * best.dy, across = Math.abs(ex.dir[0] * best.dy) + Math.abs(ex.dir[1] * best.dx);
+        total += best.d + (along < 0 ? UTURN : 0) + (across > 0 ? BEND : 0);
+      }
+      return total;
+    };
+    for (let sweep = 0; sweep < 2; sweep++) {
+      for (const c of list) {
+        const base = placement.get(c.id), desc = registry.getType(c.type);
+        if (desc.dynamicPorts || desc.netLabel || !pinsOf(c).length) continue;
+        const others = [...placement.entries()].filter(([id]) => id !== c.id).map(([id, p]) => boxOf(placedOf(comps.get(id), p), sz(comps.get(id))));
+        let best = {pl: base, cost: cost(c, base)};
+        const start = best.cost;
+        for (const mirror of [false, true]) for (const rot of [0, 90, 180, 270]) {
+          if (mirror === base.mirror && rot === base.rotation) continue;
+          let q = {position: {x: base.x, y: base.y}, rotation: base.rotation, mirror: base.mirror};
+          try {
+            if (mirror !== base.mirror) q = placementAfter(desc, q, 'mirror');
+            const turn = (rot - q.rotation + 360) % 360;
+            if (turn) q = placementAfter(desc, q, {rotate: turn});
+          } catch { continue; }
+          const pl = {x: q.position.x, y: q.position.y, rotation: q.rotation, mirror: q.mirror};
+          if (pl.rotation !== rot || pl.mirror !== mirror) continue;
+          const pc = placedOf(c, pl), box = boxOf(pc, sz(c));
+          if (!portList(c).every((port) => { const w = transformPoint(port.offset, pl.rotation, pl.mirror, pc.position); return w.x % G === 0 && w.y % G === 0; })) continue;
+          if (others.some((o) => box.x0 < o.x1 + 20 && o.x0 < box.x1 + 20 && box.y0 < o.y1 + 20 && o.y0 < box.y1 + 20)) continue;
+          const k = cost(c, pl);
+          if (k < best.cost) best = {pl, cost: k};
+        }
+        if (best.pl !== base && start - best.cost > MARGIN) placement.set(c.id, best.pl);
+      }
+    }
   }
   /** Places components next to the neighbours that already have a position. */
   function incrementalPlacement(list) {

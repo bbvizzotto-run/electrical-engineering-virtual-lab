@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, bodyOverlaps } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -128,4 +128,46 @@ test('wires section: default printing has none; printing with wires round-trips 
   // syntax error in the wires section is reported with line and column
   const bad = parseModelText('model m\n  wires\n    W1 from a to\n  end\nend\n');
   assert.ok(!bad.ok && bad.errors[0].line === 3);
+});
+
+test('net-label stubs may turn the label (90/270) so the wire leaves its pin straight, without a U detour', () => {
+  const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
+  const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority: false });   // isolates the label rule from the class priorities
+  const labels = new Set(r.diagram.components.filter((c) => /label|goto|from/.test(c.type)).map((c) => c.id));
+  const stubs = r.diagram.wires.filter((w) => labels.has(w.from.componentId) || labels.has(w.to.componentId));
+  const bent = stubs.filter((w) => (w.vertices ?? []).length).length;
+  assert.ok(r.diagram.components.some((c) => labels.has(c.id) && (c.rotation === 90 || c.rotation === 270)), 'some label is turned');
+  assert.ok(bent <= 18, `label wires with bends: ${bent} (was 21 with the old rotation penalty)`);
+});
+
+test('auto-layout orients real components (rotation / mirror) only when it does not worsen the layout; orient:false disables it', () => {
+  let better = 0;
+  for (const name of ['inverter-motor', 'buck-submodel']) {
+    const p = parseModelText(printModelText(ex(name))); delete p.model.layout;
+    const reg = createFastsimRegistry(p.model.submodels);
+    const run = (orient) => {
+      const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', orient });
+      return { r, m: layoutMetrics(fromJSON(r.diagram, reg).state, reg) };
+    };
+    const a = run(true), b = run(false);
+    const score = (m) => m.length + 60 * m.bends + 300 * m.crossings;
+    assert.ok(score(a.m) <= score(b.m), `${name}: ${JSON.stringify(a.m)} vs ${JSON.stringify(b.m)}`);
+    if (score(a.m) < score(b.m)) better++;
+    const real = (r) => r.diagram.components.filter((c) => !/label|goto|from|ground/.test(c.type));
+    assert.ok(real(b.r).every((c) => !c.mirror), `${name}: orient:false keeps mirror=false`);
+    assert.deepEqual(bodyOverlaps(fromJSON(a.r.diagram, reg).state, reg, sizeOf, 0), []);
+  }
+  assert.ok(better >= 1, 'at least one example improves');
+});
+
+test('priority classes: power wires are routed first and never get worse than with a single class; power x signal crossings do not grow', () => {
+  const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
+  const reg = createFastsimRegistry(p.model.submodels);
+  const run = (priority) => { const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority }); return layoutMetricsByClass(fromJSON(r.diagram, reg).state, reg); };
+  const a = run(true), b = run(false);
+  assert.ok(a.classes.power.length + 30 * a.classes.power.bends <= b.classes.power.length + 30 * b.classes.power.bends, `${JSON.stringify(a.classes.power)} vs ${JSON.stringify(b.classes.power)}`);
+  assert.ok((a.crossings['power-signal'] ?? 0) <= (b.crossings['power-signal'] ?? 0));
+  assert.equal(portClass({ kind: 'electrical', domain: 'electrical' }), 'power');
+  assert.equal(portClass({ kind: 'electrical', domain: 'thermal' }), 'thermal');
+  assert.equal(portClass({ kind: 'signal-in', domain: 'signal' }), 'signal');
 });
