@@ -4,7 +4,7 @@
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
-import {blockSymbol} from '../block-symbols.js?v=1.1.183';
+import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -272,7 +272,13 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
-  pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
+  // PWM with the carrier drawn under the name (none when it comes from the pin `c`); with several inputs the pins are numbered
+  pwm: ({text, path, p, W, H}) => {
+    const cx = W / 2, n = p.n > 1 ? Number(p.n) : 1, internal = p.carrier === 'triangle' || p.carrier === 'sawtooth';
+    text('PWM', cx, internal ? H / 2 - 7 : H / 2, 12, {tex: rm('PWM')});
+    if (internal) path(p.carrier === 'sawtooth' ? `M${cx - 14} ${H / 2 + 12}L${cx} ${H / 2 + 3}V${H / 2 + 12}L${cx + 14} ${H / 2 + 3}V${H / 2 + 12}` : `M${cx - 14} ${H / 2 + 12}L${cx - 7} ${H / 2 + 3}L${cx} ${H / 2 + 12}L${cx + 7} ${H / 2 + 3}L${cx + 14} ${H / 2 + 12}`);
+    if (n > 1) for (let k = 0; k < n; k++) { text(String(k + 1), 16, 20 + 20 * k, 9.5); text(String(k + 1), W - 16, 20 + 40 * k, 9.5); text(`${k + 1}′`, W - 16, 40 + 40 * k, 9.5); }
+  },
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
   absval: ({text}) => text('|z|', 'mid', 'mid', 14, {tex: '|z|'}),
@@ -417,7 +423,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare']);
+const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
 const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
@@ -450,7 +456,7 @@ function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph =
   if (extra) add('path', {d: extra, fill: 'none'});
   for (const e of elements) {
     if (e.tag !== 'text') continue;
-    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.text === '−' ? '-' : e.text === '+' ? '+' : undefined});
+    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.tex ?? (e.text === '−' ? '-' : e.text === '+' ? '+' : undefined)});
   }
 }
 
@@ -474,6 +480,12 @@ function blockBody(ctx, spec, component) {
     // the EEVL Spice gates (IEEE), body moved to the middle of the 80 px box; no arrowheads
     const shape = sym === 'not' ? 'not' : String(ctx.p.op ?? 'and');
     spiceBlock(ctx, blockSymbol(shape, {inputs: ins.length}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+    return;
+  }
+  if (sym === 'latch') {
+    // the EEVL Spice SR latch (rectangle with S, R, Q and Q̄), same pin rows
+    const {elements} = sequentialSymbol({left: [{label: 'S'}, {label: 'R'}], right: [{label: 'Q'}, {label: Q_BAR}]});
+    spiceBlock(ctx, {elements: elements.map((e) => (e.text === Q_BAR ? {...e, tex: '\\bar{Q}'} : e))}, 0, H / 2);
     return;
   }
   if (sym === 'compare') {
