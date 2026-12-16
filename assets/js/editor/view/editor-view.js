@@ -249,7 +249,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         continue;
       }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
-      const items = out.labelText !== undefined ? [disp.text || out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? (disp.text || out.valueText) : '', ...shownParams];
+      const displayText = out.internalDisplayText ? '' : disp.text;
+      const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
       const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);
@@ -1547,6 +1548,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   on(svg, 'blur', () => { spaceHeld = false; svg.classList.remove('eev-space'); });
   on(svg, 'eev-tool', notifyEditing);
   on(svg, 'eev-note-layout', updateNoteBounds);
+  let displayLayoutFrame = null;
+  on(document, 'eev-display-layout', () => {
+    if (displayLayoutFrame !== null) return;
+    displayLayoutFrame = requestAnimationFrame(() => { displayLayoutFrame = null; if (!destroyed) render(); });
+  });
   on(container, 'eev-inspector-close', () => svg.focus({preventScroll: true}));
   // Every event (including those inside a transaction: commit() emits none) re-renders; selection is pruned first.
   const unsub = stack.subscribe(({inTransaction}) => {

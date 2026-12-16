@@ -6,13 +6,15 @@ import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
-import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
+import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, productLayout, divideLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
+import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js?v=1.1.183';
+import {gainDisplayArea, subDisplayArea, sizedSubSpec, subDisplayMaxWidth, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js?v=1.1.183';
 import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
@@ -358,8 +360,8 @@ const BLOCK = {
   // Non-linear state space: the standard equation on the face (two lines); f and g are defined in scripts.functions
   nlss: ({text, p, W, H}) => {
     const d = p.domain === 'discrete', cx = W / 2;
-    text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)'});
-    text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')'});
+    text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)', maxWidth: W - 36, maxHeight: 16});
+    text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')', maxWidth: W - 36, maxHeight: 16});
   },
   // the equation itself (one output) or f(x); with several inputs / outputs, their names x1.. / y1.. beside the pins
   expression: ({text, p, W, H, spec}) => {
@@ -367,8 +369,8 @@ const BLOCK = {
     const many = ins.length > 1, several = outs.length > 1, e = String(p.expr ?? '').trim();
     if (many) ins.forEach((q, i) => text('x' + (i + 1), 14, q.offset.y, 9, {anchor: 'start', tex: 'x_{' + (i + 1) + '}'}));
     if (several) { outs.forEach((q, i) => text('y' + (i + 1), W - 14, q.offset.y, 9, {anchor: 'end', tex: 'y_{' + (i + 1) + '}'})); text('f(x)', W / 2, H / 2, 12, {tex: 'f(x)'}); return; }
-    const max = many ? 11 : 14;
-    text(e.length > max ? e.slice(0, max - 1) + '…' : e || 'f(x)', many ? (W + 18) / 2 : W / 2, H / 2, 10.5, {plain: true});
+    const cx = many ? (W + 18) / 2 : W / 2;
+    text(e || 'f(x)', cx, H / 2, 10, {tex: exprTex(e || 'f(x)'), maxWidth: many ? W - 48 : W - 32, maxHeight: 20});
   },
   // a sheet with the arrow coming out (read) or going in (write)
   from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
@@ -378,12 +380,17 @@ const BLOCK = {
 const fraction = (disc) => ({text, add, p, W, H}) => {
   const cx = W / 2, y = H / 2, v = disc ? 'z' : 's';
   const n = Math.max(12, Math.floor((W - 8) / 6));   // characters that fit (12 in the usual 80 px box)
-  text(short(p.num, n), cx, y - 8, 10, {tex: polyTex(p.num, v)}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, n), cx, y + 9, 10, {tex: polyTex(p.den, v)});
+  text(short(p.num, n), cx, y - 8, 10, {tex: polyTex(p.num, v), maxWidth: W - 36, maxHeight: 15}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, n), cx, y + 9, 10, {tex: polyTex(p.den, v), maxWidth: W - 36, maxHeight: 15});
 };
 function stateSpace(disc) {
   return ({text, W, H}) => {
     const cx = W / 2;
-    text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 8, 9, {tex: disc ? 'x[k{+}1]=Ax[k]+Bu[k]' : '\\dot{x}=Ax+Bu'}); text('y=Cx+Du', cx, H / 2 + 9, 9, {tex: 'y=Cx+Du'});
+    const x = '\\mathbf{x}', y = '\\mathbf{y}', u = '\\mathbf{u}';
+    const A = '\\mathbf{A}', B = '\\mathbf{B}', C = '\\mathbf{C}', D = '\\mathbf{D}';
+    const first = disc ? `${x}[k{+}1]=${A}${x}[k]+${B}${u}[k]` : `\\dot{${x}}=${A}${x}+${B}${u}`;
+    const second = disc ? `${y}[k]=${C}${x}[k]+${D}${u}[k]` : `${y}=${C}${x}+${D}${u}`;
+    text(disc ? 'x[k+1]=Ax[k]+Bu[k]' : "x'=Ax+Bu", cx, H / 2 - 9, 10, {tex: first, maxWidth: W - 32, maxHeight: 16});
+    text(disc ? 'y[k]=Cx[k]+Du[k]' : 'y=Cx+Du', cx, H / 2 + 9, 10, {tex: second, maxWidth: W - 32, maxHeight: 16});
   };
 }
 BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
@@ -429,12 +436,41 @@ BLOCK.tf = (a) => {
   methodTag(a);
 };
 
+// Render measured lines at the minimum readable size. Before measurement is ready,
+// retain the complete text in the available area.
+function displayLines(doc, g, component, value, x, y, width, height, measureWidth = width) {
+  const holder = mk(doc, 'g');
+  g.appendChild(holder);
+  const draw = layout => {
+    if (!layout?.lines?.length) return;
+    holder.replaceChildren();
+    let top = y - layout.height / 2;
+    for (const line of layout.lines) {
+      if (line.tex) addLabel(doc, holder, {text: value, tex: line.tex, size: 8,
+        transform: uprightTransform(component, x, top + line.height / 2), maxWidth: width, maxHeight: line.height});
+      top += line.height + layout.gap;
+    }
+  };
+  const layout = getDisplayLabelLayout(value, {maxWidth: measureWidth});
+  if (layout?.lines?.length && holder.replaceChildren) { draw(layout); return; }
+  addLabel(doc, holder, {text: value, tex: displayTex(value), size: 8,
+    transform: uprightTransform(component, x, y), maxWidth: width, maxHeight: height});
+  if (holder.replaceChildren && doc.defaultView) {
+    measureDisplayLabel(value, {maxWidth: measureWidth, document: doc}).then(draw).catch(() => {});
+  }
+}
+
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
-function subSymbol(component, spec, doc) {
+function subSymbol(component, baseSpec, doc) {
+  const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
   g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
-  txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
+  const custom = String(component.display?.text ?? '').trim();
+  if (custom) {
+    const area = subDisplayArea(spec);
+    displayLines(doc, g, component, custom, area.x, area.y, area.width, area.height, subDisplayMaxWidth(baseSpec));
+  } else txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
     g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));
@@ -442,7 +478,7 @@ function subSymbol(component, spec, doc) {
     const lx = x + inward[0] * 11, ly = y + inward[1] * 11;
     txt(short(q.label ?? q.id, 5), lx, ly, 8.5, q.side === 'l' ? 'start' : q.side === 'r' ? 'end' : 'middle', 500);
   }
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: ''};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', internalDisplayText: !!custom};
 }
 
 export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
@@ -459,11 +495,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
     const transform = uprightTransform(component, cx, cy);
-    if (extra.plain) {   // written as typed (an equation), not typeset
-      add('text', {transform, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'fs-text'}).textContent = String(str);
-      return;
-    }
-    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth});
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
@@ -477,7 +509,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
@@ -513,7 +545,8 @@ function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph =
   if (extra) add('path', {d: extra, fill: 'none'});
   for (const e of elements) {
     if (e.tag !== 'text') continue;
-    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.tex ?? (e.text === '−' ? '-' : e.text === '+' ? '+' : undefined)});
+    if (glyph && e.italic && glyph.render) glyph.render(e.x + dx, e.y + dy);
+    else if (glyph && e.italic) text(glyph.text ?? e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.tex ?? (e.text === '−' ? '-' : e.text === '+' ? '+' : undefined)});
   }
 }
 
@@ -530,7 +563,19 @@ function blockBody(ctx, spec, component) {
   if (sym === 'gain') {
     // the EEVL Spice symbol (block-symbols.js blockSymbol), body 10..50 x -20..20 moved to the 80 x 40 box; the gain value replaces the K glyph
     const k = short(ctx.p.K, 6), tex = exprTex(short(ctx.p.K, 10));
-    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 0, 20, '', {tex, size: k.length > 3 ? 10 : 13});   // 60 x 40 frame: leads of one grid step
+    const custom = String(component.display?.text ?? '').trim();
+    const area = gainDisplayArea(ctx.p);
+    if (ctx.p.symbolStyle === 'square' && (W !== 60 || H !== 40)) {
+      path(`M0 ${H / 2}H10M${W - 10} ${H / 2}H${W}`);
+      add('rect', {x: 10, y: 0, width: W - 20, height: H, rx: BLOCK_RX, fill: 'none'});
+      if (custom) displayLines(ctx.doc, ctx.g, component, custom, area.x, area.y, area.width, area.height, GAIN_MAX_LABEL_WIDTH);
+      else text(k, W / 2, H / 2, k.length > 3 ? 10 : 13, {tex});
+      return;
+    }
+    const label = custom ? {render: () => displayLines(ctx.doc, ctx.g, component, custom, area.x, area.y, area.width, area.height,
+      ctx.p.symbolStyle === 'square' ? GAIN_MAX_LABEL_WIDTH : area.width)}
+      : {tex, size: k.length > 3 ? 10 : 13};
+    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 0, 20, '', label);   // 60 x 40 frame: leads of one grid step
     return;
   }
   if (sym === 'logic') {
@@ -600,11 +645,30 @@ function blockBody(ctx, spec, component) {
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra = {}) => {
-    const px = x === 'mid' ? (bx[0] + bx[1]) / 2 : x;
-    const centered = (extra.anchor ?? 'middle') === 'middle' && px === (bx[0] + bx[1]) / 2;
-    text(s, px, y, size, centered ? {...extra, maxWidth: Math.max(1, bx[1] - bx[0] - 6)} : extra);
-  }});
+  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression']);
+  const custom = customTypes.has(component.type) ? String(component.display?.text ?? '').trim() : '';
+  if (custom) {
+    if (['script', 'simple_c', 'expression'].includes(component.type)) {
+      const info = component.type === 'script' ? scriptPinInfo(component) : null;
+      const labels = info ? scriptPinLabels(p, info.functions, info.widths) : {ins: [], outs: []};
+      for (const q of spec.ports) {
+        const input = q.id.startsWith('u');
+        const named = [...labels.ins, ...labels.outs].find(l => l.id === q.id);
+        const n = q.id.slice(1);
+        const fallback = (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
+        const nm = short(named?.name || fallback, 7);
+        text(nm, input ? 14 : W - 14, q.offset.y, 9, {
+          anchor: input ? 'start' : 'end',
+          tex: named?.vector ? '\\mathbf{' + nm.replace(/[^A-Za-z0-9]/g, '') + '}' : nameTex(nm),
+          weight: named?.vector ? 800 : 400
+        });
+      }
+    }
+    const hasPins = ['script', 'simple_c', 'expression'].includes(component.type);
+    if (['tf', 'ss'].includes(component.type)) {
+      displayLines(ctx.doc, ctx.g, component, custom, W / 2, H / 2, W - 32, H - 20, 368);
+    } else text(custom, (bx[0] + bx[1]) / 2, H / 2, 10, {tex: displayTex(custom), maxWidth: hasPins ? W - 112 : W - 32, maxHeight: H - 20});
+  } else if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }
   void component;
 }
