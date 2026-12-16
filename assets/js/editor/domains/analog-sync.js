@@ -999,7 +999,7 @@ const hardKey = (a) => [a.throughBody.length + a.pinsOnWire.length + a.overlaps.
 /** Gaps (px) between bodies tried in turn when the layout at the default gap breaks a criterion, and the largest diagram (components placed) that gets it. */
 const MARGIN_LADDER = [60, 90, 130, 170];
 /** Time (ms) after which the adaptive search stops growing the gap and keeps the best layout found. */
-const ADAPTIVE_BUDGET_MS = 15000;
+const ADAPTIVE_BUDGET_MS = 25000;
 const MAX_ADAPTIVE = 60;
 /** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
 function clearPins(reg, r, text, reorient = false) {
@@ -1363,6 +1363,25 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
   }
   // Measured currents (`measureI` of a two-terminal component X): the series source `VIP_<X> a ip_<X> DC 0` and the first node ip_<X> of X are the
   // measurement, not a component: X takes back its node a and the source leaves the diagram (the `* @probe X i` line restores the flag).
+  // A controlled constant-DDT realization uses a zero-volt sensor before
+  // its auxiliary capacitor. Fold that sensor into the existing capacitor
+  // current measurement so the F source can be drawn and round-tripped.
+  for(const v of recs.filter(r=>r.type==='vsource'&&!r.dead&&/^v_eevl_ddt_\d+(?:_[a-z0-9_]+)?$/i.test(r.id))){
+    const suffix=v.id.slice('V_eevl_ddt_'.length),x=byId.get(lc(`C_eevl_ddt_${suffix}`)),f=byId.get(lc(`F_eevl_ddt_${suffix}`)),e=byId.get(lc(`E_eevl_ddt_${suffix}`));
+    const mid=v.nodes?.[1],zero=v.params?.mode==='dc'&&v.params?.dc===0&&v.nodes?.length===2;
+    if(!zero||!x||x.dead||x.type!=='capacitor'||x.nodes?.length!==2||x.nodes[0]!==mid||x.nodes[1]!=='0'||
+       !f||f.dead||f.ctlLetter!=='F'||lc(f.control??'')!==lc(v.id)||f.params?.gain!==1||
+       !e||e.dead||e.nodes?.[0]!==v.nodes[0]||
+       recs.some(r=>r!==x&&r!==v&&!r.dead&&(r.nodes?.includes(mid)||r.ctlNodes?.includes(mid)))||
+       (analysis.directives??[]).some(line=>line.toLowerCase().includes(mid)))continue;
+    const reservedCard=lc(`VIP_${x.id}`),reservedNode=lc(`ip_${x.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_'));
+    if(byId.has(reservedCard)||recs.some(r=>!r.dead&&(r.nodes?.includes(reservedNode)||r.ctlNodes?.includes(reservedNode)))||
+       (analysis.directives??[]).some(line=>line.toLowerCase().includes(reservedNode))){
+      D(v.line,'error','ddt-probe-collision',`The current measurement for ${x.id} would reuse an existing card or node.`,v.column);continue;
+    }
+    x.nodes=[v.nodes[0],x.nodes[1]];x.spelling=[(v.spelling??v.nodes)[0],(x.spelling??x.nodes)[1]];x.measuredBy=v.id;
+    byId.delete(lc(v.id));v.dead=true;
+  }
   // The I(R) expander inserts a zero-volt probe before R. Fold that probe into
   // the existing resistor current measurement, retaining the H dependency as
   // I(R), so removing/renaming R cannot leave a plausible but stale result.
