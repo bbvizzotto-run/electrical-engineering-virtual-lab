@@ -7,6 +7,7 @@ import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbol
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {uprightTransform, uprightMatrix} from '../upright-text.js?v=1.1.183';
+import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 import {readExprs, writeExprs, looksLikeExpression, EXPRS_PARAM, getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
 import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
 import {vectorElements} from './analog-vector.js?v=1.1.183';
@@ -272,20 +273,10 @@ function switchSymbol(g, component, doc) {
 }
 function transformerSymbol(g, component, doc) {
   const N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
-  let d = '';
-  for (const w of lay.windings) { const x = w.left ? 0 : 60; d += transformerWindingPath({x, y: w.y}, {x, y: w.y + 40}); }
-  g.appendChild(mkSvg(doc, 'path', {d}));
-  if (N === 2 && component.params.core === 'z') {
-    // common-mode choke: a Z between the windings. The symbol is rotated 90 degrees to lie the windings horizontally, so the Z is drawn in the
-    // inverse of the placement (rotation / mirror) and appears upright on the sheet, as in the usual EMI-filter drawings.
-    const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
-    const pt = ([zx, zy]) => `${+(30 + u.x * zx + u.y * zy).toFixed(3)} ${+(lay.height / 2 + v.x * zx + v.y * zy).toFixed(3)}`;
-    g.appendChild(mkSvg(doc, 'path', {d: `M${pt([-16, -5])}L${pt([16, -5])}L${pt([-16, 5])}L${pt([16, 5])}`}));
-  } else g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
-  if (component.params.showDots !== false) for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
-    const flipped = N === 2 && w.j === 2 && component.params.invert === true;
-    g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));
-  }
+  // drawing shared with Fast Sim (editor/transformer-symbol.js); the common-mode choke's Z is drawn in the inverse of the placement so it reads upright
+  const geo = transformerSymbolGeometry(N, {core: component.params.core, showDots: component.params.showDots !== false, invert: component.params.invert === true, rotation: component.rotation ?? 0, mirror: !!component.mirror});
+  for (const d of geo.paths) g.appendChild(mkSvg(doc, 'path', {d}));
+  for (const c of geo.dots) g.appendChild(mkSvg(doc, 'circle', {...c, fill: 'currentColor', stroke: 'none'}));
   return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component), labelSlots: (disp, fmt) => transformerLabelSlots(component, disp, fmt)};
 }
 /**
