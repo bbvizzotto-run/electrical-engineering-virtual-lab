@@ -136,3 +136,42 @@ test('three windings: two delta sides with ideal windings and no resistance are 
   const shared = await three('Y', 'Y', 'Y', {lm0: '0.02'});
   near(peak(shared.signals.ua), 50, 0.5, 'positive sequence unchanged by lm0');
 });
+
+// ---- leakage on a Y with an open neutral: the network used to be declared singular (1 TΩ shunt below the solver's pivot tolerance) ----
+const dio = (id, a, k) => C(id, 'diode', {a, k}, {level: 'basic', Ron: '10e-3', Roff: '1e7', Vf: '0.7'});
+const rectifier = (extra) => runModel({
+  format: 'eevl-fastsim-model', version: 1,
+  netlist: {components: [
+    C('V', 'vsine3p', {a: 'A', an: '0', b: 'B', bn: '0', c: 'C', cn: '0'}, {Vpk: '311', f: '60'}),
+    C('T', 'transformer3ph', {A: 'A', B: 'B', C: 'C', N: '0', a: 'a', b: 'b', c: 'c'}, {conn1: 'Y', conn2: 'Y', n1: '2', n2: '1', ...extra}),
+    dio('D1', 'a', 'p'), dio('D3', 'b', 'p'), dio('D5', 'c', 'p'), dio('D2', 'm', 'a'), dio('D4', 'm', 'b'), dio('D6', 'm', 'c'),
+    C('C1', 'capacitor', {p: 'p', n: 'm'}, {C: '1e-3', v0: '0'}), C('R1', 'resistor', {p: 'p', n: 'm'}, {R: '10'}),
+    C('VM', 'voltmeter', {p: 'p', n: 'm', v: 'vo'}, {}), C('PP', 'probe', {u: 'vo'}, {name: 'vo'}), C('G', 'ground', {p: 'm'}, {}),
+  ]},
+  simulation: {tStop: 0.05, dt: 1e-6, decimation: 10},
+}, {}, {loader});
+test('leakage on a Y secondary with an open neutral and a diode bridge runs (no singular network)', async () => {
+  for (const extra of [{ll2: '1e-4'}, {ll1: '1e-4', ll2: '1e-4'}]) {
+    const v = (await rectifier(extra)).signals.vo, last = v[v.length - 1];
+    assert.ok(last > 0.8 * 267 && last < 1.2 * 267, `Vo final ${last} should sit near the line peak of 267 V (${JSON.stringify(extra)})`);
+  }
+});
+
+// ---- the 12-pulse rectifier example: runs, has the expected DC level, and survives the text round trip (the t1 t2 t3 pins of the third winding) ----
+import {readFileSync} from 'node:fs';
+import {printModelText, parseModelText} from '../assets/js/fastsim/text-model.js';
+const twelvePulse = () => JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/rectifier-12-pulse.json', import.meta.url), 'utf8'));
+test('12-pulse rectifier example: two series bridges (Y with n2 = 1/sqrt(3), delta) give 2 x 1.35 x line voltage', async () => {
+  const m = twelvePulse();
+  m.simulation.tStop = 0.08;
+  const r = await runModel(m, {}, {loader});
+  const v = r.signals['VM1.v'], tail = v.slice(Math.floor(v.length * 0.6));
+  const mean = tail.reduce((s, x) => s + x, 0) / tail.length, expected = 2 * 3 * 311 * Math.sqrt(3) / Math.PI;   // two bridges in series, each 3 Vpk_line / pi, minus the diode drops
+  near(mean, expected, expected * 0.04, 'mean output voltage');
+  assert.ok(Math.max(...tail) - Math.min(...tail) < 0.05 * expected, 'twelve-pulse ripple is small');
+});
+test('12-pulse rectifier example: the text form keeps the three-winding pins (parse after print has no errors)', () => {
+  const parsed = parseModelText(printModelText(twelvePulse()));
+  assert.deepEqual(parsed.errors ?? [], []);
+  assert.ok(parsed.model);
+});
