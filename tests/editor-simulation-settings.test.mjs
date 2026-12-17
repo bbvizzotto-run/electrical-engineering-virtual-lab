@@ -18,7 +18,7 @@ test('simulation form uses engineering case while generated cards retain SPICE u
   assert.equal(settingsToForm('ac',ac.value).fstop,'1M');
   assert.match(analysisLines({ac:ac.value})[0],/1meg/i);
   const tran=parseSettings('tran',{tstop:'10m',tstep:'10u',tstart:'0',tmax:'0'});
-  assert.equal(settingsToForm('tran',tran.value).tstep,'10μ');
+  assert.equal(settingsToForm('tran',tran.value).tstep,'1e-5');
 });
 test('transient form: errors are per field', () => {
   assert.deepEqual(parseSettings('tran', {tstop: 'abc'}).errors, {tstop: 'number'});
