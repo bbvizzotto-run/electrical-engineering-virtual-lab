@@ -558,6 +558,14 @@ const FUNCTION_SPECS = {
   butter: { variants: [{ args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, CHR], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, CHR, CHR], nargouts: [1, 2], shapeFree: true }] },
   filtfilt: { variants: [{ args: [ANY, ANY, ANY], shapeFree: true }] },
   polyfit: { variants: [{ args: [ANY, ANY, DIM], shapeFree: true }] },
+  // fn-dsp.js: the LENGTH of upsample/downsample (n, phase), hilbert(x, n) and of the PSD outputs (nfft, window) follows VALUES, so the
+  // scalar/row/column kind does too; class and complexity follow the argument types. chirp takes the method as text (5th argument).
+  upsample: { variants: [{ args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
+  downsample: { variants: [{ args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
+  hilbert: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }] },
+  periodogram: { variants: [1, 2, 3, 4].map((k) => ({ args: new Array(k).fill(ANY), nargouts: [1, 2], shapeFree: true })) },
+  pwelch: { variants: [1, 2, 3, 4, 5].map((k) => ({ args: new Array(k).fill(ANY), nargouts: [1, 2], shapeFree: true })) },
+  chirp: { variants: [[ANY], [ANY, ANY], [ANY, ANY, ANY], [ANY, ANY, ANY, ANY], [ANY, ANY, ANY, ANY, CHR], [ANY, ANY, ANY, ANY, CHR, ANY]].map((args) => ({ args })) },
   // Statistics along a dimension: the dimension is a value (std/var take [] as the weight placeholder).
   std: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, ANY], nargouts: [1, 2] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },
   var: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, ANY], nargouts: [1, 2] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },

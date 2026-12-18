@@ -688,6 +688,75 @@ def('signals', 'interp1', [
   ["yi = interp1(t, u, 1.5, 'linear', 0)", 'um valor fixo fora do intervalo'],
 ]);
 
+// ---- sinais e espectro básicos (fn-dsp.js) ------------------------------------------------------
+def('signals', 'mag2db', [
+  ['g = mag2db([1 10 0.5])', 'magnitude em dB: 20·log10(y); 0 dá -Inf e negativo dá NaN'],
+], ['db2mag', 'pow2db']);
+def('signals', 'db2mag', [
+  ['m = db2mag([0 20 -6])', 'magnitude a partir de dB: 10^(ydb/20)'],
+], ['mag2db', 'db2pow']);
+def('signals', 'pow2db', [
+  ['p = pow2db([1 100 0.5])', 'potência em dB: 10·log10(y); 0 dá -Inf e negativo dá NaN'],
+], ['db2pow', 'mag2db']);
+def('signals', 'db2pow', [
+  ['p = db2pow([0 10 -3])', 'potência a partir de dB: 10^(ydb/10)'],
+], ['pow2db', 'db2mag']);
+def('signals', 'sinc', [
+  ['y = sinc(-3:0.5:3)', 'seno cardinal normalizado sin(πx)/(πx), com sinc(0) = 1'],
+]);
+def('signals', 'rectpuls', [
+  ['y = rectpuls(t - 0.5, 0.4)', 'pulso retangular de largura 0,4 centrado em t = 0,5 (1 em -w/2 ≤ t < w/2)'],
+  ['y = rectpuls(-1:0.25:1)', 'largura padrão 1'],
+], ['tripuls', 'square']);
+def('signals', 'tripuls', [
+  ['y = tripuls(t - 0.5, 0.6)', 'pulso triangular simétrico de largura 0,6 centrado em t = 0,5'],
+  ['y = tripuls(t - 0.5, 0.6, -1)', 'inclinação s em [-1, 1]: o pico fica em t = s·w/2 (aqui na borda esquerda)'],
+], ['rectpuls']);
+def('signals', 'square', [
+  ['y = square(2*pi*3*t)', 'onda quadrada de período 2π (aqui 3 Hz), amplitude ±1'],
+  ['y = square(2*pi*3*t, 25)', 'ciclo de trabalho de 25 %'],
+], ['sawtooth']);
+def('signals', 'sawtooth', [
+  ['y = sawtooth(2*pi*2*t)', 'dente de serra de período 2π, de -1 a 1'],
+  ['y = sawtooth(2*pi*2*t, 0.5)', 'onda triangular (width = 0,5)'],
+], ['square']);
+def('signals', 'chirp', [
+  ['y = chirp(t, 0, 1, 10)', 'varredura linear de 0 Hz em t = 0 a 10 Hz em t = 1'],
+  ["y = chirp(t, 1, 1, 10, 'logarithmic')", "frequência f0·β^t ('logarithmic', exige f0 e f1 > 0); também 'quadratic'"],
+  ["y = chirp(t, 0, 1, 10, 'linear', 90)", 'fase inicial em graus (90° dá um seno)'],
+]);
+def('signals', 'upsample', [
+  ['y = upsample([1 2 3], 3)', 'intercala n-1 zeros entre as amostras'],
+  ['y = upsample([1 2 3], 3, 1)', 'com fase: as amostras começam na posição fase+1'],
+], ['downsample']);
+def('signals', 'downsample', [
+  ['y = downsample(1:10, 3)', 'mantém uma amostra a cada n (não filtra antes)'],
+  ['y = downsample(1:10, 3, 2)', 'com fase: x(fase+1:n:end)'],
+], ['upsample', 'filter']);
+def('signals', 'hilbert', [
+  ['z = hilbert(u)', 'sinal analítico; imag(z) é a transformada de Hilbert de u'],
+  ['e = abs(hilbert(u))', 'envoltória do sinal (e angle(z) dá a fase instantânea)'],
+  ['z = hilbert(u, 16)', 'com 16 pontos de FFT'],
+]);
+def('signals', 'periodogram', [
+  ['[pxx, f] = periodogram(u)', 'PSD de um lado; sem fs, f em rad/amostra; nfft padrão max(256, 2^nextpow2(N))'],
+  ['[pxx, f] = periodogram(u, hann(length(u)), 64, 10)', 'com janela, nfft = 64 e fs = 10 Hz (f em Hz)'],
+  ['[pxx, f] = periodogram(u, [], [], 10)', '[] mantém o padrão do argumento'],
+], ['pwelch', 'fft']);
+def('signals', 'pwelch', [
+  ['[pxx, f] = pwelch(randn(1, 500))', 'Welch: 8 segmentos, janela de Hamming e 50 % de sobreposição'],
+  ['[pxx, f] = pwelch(randn(1, 500), 64, 32, 128, 1000)', 'janela de Hamming de 64 pontos, sobreposição de 32, nfft = 128 e fs = 1000 Hz'],
+], ['periodogram']);
+def('signals', 'bandpower', [
+  ['p = bandpower(u)', 'potência média mean(|x|²); por coluna em matrizes'],
+]);
+def('signals', 'qfunc', [
+  ['p = qfunc([0 1 2 3])', 'função Q: probabilidade de uma normal padrão exceder x'],
+], ['qfuncinv', 'erfc']);
+def('signals', 'qfuncinv', [
+  ['x = qfuncinv(1e-3)', 'inversa da função Q (NaN fora de [0, 1])'],
+], ['qfunc', 'erfcinv']);
+
 // ---- EDOs, raízes, integração e otimização -----------------------------------------------------
 def('solvers', 'ode45', [
   ['[t, y] = ode45(@(t, y) -2*y, [0 1], 1)', 'resolve y\' = f(t, y) (Dormand–Prince 5(4), passo adaptativo)'],

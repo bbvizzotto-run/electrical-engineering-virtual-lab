@@ -6,6 +6,20 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ // fn-dsp.js (sinais e espectro)
+ ["{1} deve ser um escalar.", "{1} must be a scalar.", "{1} debe ser un escalar."],
+ ["{1} deve ser um inteiro maior ou igual a {2}.", "{1} must be an integer greater than or equal to {2}.", "{1} debe ser un entero mayor o igual que {2}."],
+ ["t complexo não é suportado.", "complex t is not supported.", "no se admite t complejo."],
+ ["o método deve ser 'linear', 'quadratic' ou 'logarithmic'.", "the method must be 'linear', 'quadratic' or 'logarithmic'.", "el método debe ser 'linear', 'quadratic' o 'logarithmic'."],
+ ["a fase deve estar entre 0 e n-1.", "the phase must be between 0 and n-1.", "la fase debe estar entre 0 y n-1."],
+ ["x complexo não é suportado (o sinal deve ser real).", "complex x is not supported (the signal must be real).", "no se admite x complejo (la señal debe ser real)."],
+ ["x não pode ser vazio.", "x cannot be empty.", "x no puede estar vacío."],
+ ["x complexo não é suportado nesta versão (só o espectro de um lado de sinais reais).", "complex x is not supported in this version (only the one-sided spectrum of real signals).", "no se admite x complejo en esta versión (solo el espectro unilateral de señales reales)."],
+ ["x deve ser um vetor não vazio (matrizes multicanal não são suportadas).", "x must be a non-empty vector (multichannel matrices are not supported).", "x debe ser un vector no vacío (no se admiten matrices multicanal)."],
+ ["x deve conter valores finitos.", "x must contain finite values.", "x debe contener valores finitos."],
+ ["a janela deve ser real.", "the window must be real.", "la ventana debe ser real."],
+ ["a janela deve ser um vetor numérico (use, por exemplo, hamming(L)).", "the window must be a numeric vector (use, for example, hamming(L)).", "la ventana debe ser un vector numérico (use, por ejemplo, hamming(L))."],
+ ["a janela deve ser um vetor.", "the window must be a vector.", "la ventana debe ser un vector."],
  ["faltam argumentos: use (t, x, ...) ou (x, fs, ...).", "missing arguments: use (t, x, ...) or (x, fs, ...).", "faltan argumentos: use (t, x, ...) o (x, fs, ...)."],
  ["a taxa de amostragem fs deve ser finita e positiva.", "the sampling rate fs must be finite and positive.", "la tasa de muestreo fs debe ser finita y positiva."],
  ["use pq(t, v, i, f1) (f1 = 0 para corrente contínua).", "use pq(t, v, i, f1) (f1 = 0 for direct current).", "use pq(t, v, i, f1) (f1 = 0 para corriente continua)."],

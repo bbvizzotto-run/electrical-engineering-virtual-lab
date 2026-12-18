@@ -22,6 +22,7 @@
 | `fn-linalg.js` | Álgebra linear sobre o core: `det`, `inv`, `pinv`, `rank`, `trace`, `norm`, `cond`, `lu`, `qr`, `chol`, `svd`, `eig`, `expm`, `logm`, `sqrtm`, `null`, `orth`, `kron`, `diag`, `reshape` |
 | `fn-signal.js` | Polinômios (`roots`, `poly`, `polyval`, `polyfit`, `polyder`, `polyint`, `conv`, `deconv`, `residue`), sinais (`fft`, `ifft`, `fftshift`, `ifftshift`, `filter`, `butter`, `filtfilt`, `unwrap`, `xcorr`, `freqz`, `hamming`, `hann`, `blackman`) e estatística/numérico (`std`, `var`, `median`, `mode`, `trapz`, `cumtrapz`, `diff`, `interp1`, `logspace`, `meshgrid`) |
 | `fn-analysis.js` | Análise de sinais simulados sobre o núcleo `assets/js/core/spectrum.js`: `fftplot`, `thd`, `rms`, `winstats`, `sigfreq` (ver abaixo) |
+| `fn-dsp.js` | Sinais e espectro básicos sobre `assets/js/core/waveforms.js`, `assets/js/core/psd.js` e `core/special.js`: `mag2db`, `db2mag`, `pow2db`, `db2pow`, `sinc`, `rectpuls`, `tripuls`, `square`, `sawtooth`, `chirp`, `upsample`, `downsample`, `hilbert`, `periodogram`, `pwelch`, `bandpower`, `qfunc`, `qfuncinv` (ver [Sinais e espectro básicos](#sinais-e-espectro-básicos-fn-dspjs)) |
 | `fn-stats.js` | Estatística descritiva, duas variáveis e histogramas: `quantile`, `prctile`, `iqr`, `range`, `bounds`, `skewness`, `kurtosis`, `mad`, `zscore`, `cummax`, `cummin`, `movmean`, `cov`, `corrcoef`, `histcounts`, `hist` (ver "Estatística e probabilidade" abaixo) |
 | `fn-special.js` | Funções especiais, distribuição normal e combinatória: `erf`, `erfc`, `erfinv`, `erfcinv`, `normpdf`, `normcdf`, `norminv`, `gamma`, `gammaln`, `beta`, `betaln`, `factorial`, `nchoosek` |
 | `sys.js` | Tipo sistema (seção 7.2): `{type: 'sys', kind: 'tf' \| 'zpk' \| 'ss', Ts, nin, nout, core}`, imutável; conversões, interconexão e os operadores com sistemas, chamados por `ops.js` (`G*H`, `G+H`, `G-H`, `G/H`, `k*G`, `G^n`); propriedades (`sysProperty`: `num`, `den`, `A`...) |
@@ -323,6 +324,32 @@ Resumo do que a fase 6 acrescentou ao registro, com a semântica adotada (o come
 **Forma dos dados de gráficos.** O MATLAB devolve `re`, `im`, `mag` e `phase` de sistemas SISO como arrays `1×1×N`. O runtime só tem matrizes 2-D (`dims` reservado na v1), então saem colunas `N×1`, como `bode` e `freqresp` já faziam; o equivalente do MATLAB é `squeeze(re)`. Unidades: frequências em rad/s (rad/amostra em `freqz`), módulo absoluto (não dB), fase em graus (`nichols`).
 
 **Chamada sem saída.** `bode`, `step`, `impulse`, `lsim`, `initial`, `margin`, `freqz`, `nyquist`, `nichols`, `pzmap`, `rlocus` e `hist` desenham um gráfico quando chamadas como **instrução** (`rt.callStmt` chama `drawAuto` de `figures-auto.js`; o registro marca essas entradas com `plotsWithoutOutput`, o exemplo de chamada com saída, ver o cabeçalho de `registry.js`) e não criam `ans`. Com atribuição (`x = nyquist(G)`, `[re, im] = nyquist(G)`) só calculam.
+
+## Sinais e espectro básicos (`fn-dsp.js`)
+
+Funções de uso comum em Comunicações e Processamento de Sinais, com as convenções do MATLAB. Os cálculos ficam nos núcleos
+compartilhados `core/waveforms.js` (formas de onda, funções escalares) e `core/psd.js` (sinal analítico, periodograma e Welch);
+`qfunc`/`qfuncinv` usam `core/special.js`. As decisões estão no comentário inicial de `fn-dsp.js`; em resumo:
+
+- **dB:** `mag2db(y) = 20·log10(y)`, `pow2db(y) = 10·log10(y)`, `db2mag`, `db2pow`; 0 dá -Inf e negativo dá NaN; só reais.
+- **Formas de onda:** `sinc` normalizado; `rectpuls(t, w)` vale 1 em -w/2 ≤ t < w/2; `tripuls(t, w, s)` tem pico em s·w/2;
+  `square(t, duty)` e `sawtooth(t, width)` têm período 2π (duty em %, width em [0, 1]); `chirp(t, f0, t1, f1, método, phi)` com
+  'linear', 'quadratic' (f0 + β·t², sem o argumento de forma do MATLAB) e 'logarithmic' (f0·β^t), fase em graus e y(0) = cos(phi).
+- **Reamostragem inteira:** `upsample`/`downsample(x, n, fase)` mantêm a orientação de vetores e operam por coluna em matrizes;
+  `downsample` não filtra (use `filter` ou `butter` antes, para evitar aliasing).
+- **`hilbert(x, n)`:** sinal analítico pela FFT, por coluna, sempre complexo; entrada complexa é erro.
+- **`periodogram(x, janela, nfft, fs)` e `pwelch(x, janela, noverlap, nfft, fs)`:** só vetores reais, PSD de um lado normalizada por
+  fs·Σw² (sem fs, 2π·Σw² e f em rad/amostra), nfft padrão max(256, 2^nextpow2(L)), dados dobrados quando nfft < L, saídas em
+  coluna. `pwelch` usa por padrão Hamming com L = floor(N/4.5), sobreposição floor(L/2) e não remove a média dos segmentos (como o
+  MATLAB; o Octave remove por padrão). Sem 'twosided', 'centered', 'power', intervalos de confiança, multicanal ou gráfico sem saída.
+- **`bandpower(x)`:** potência média mean(|x|²) por coluna; as formas com faixa de frequência ainda não existem.
+- **`qfunc(x) = ½·erfc(x/√2)`** e **`qfuncinv(y) = √2·erfcinv(2y)`**, NaN fora de [0, 1].
+
+Validação: SciPy 1.18.1 (`periodogram`, `welch`, `hilbert`, `chirp`, `square`, `sawtooth`, `np.sinc`), identidades analíticas
+(Parseval, envoltória de cosseno, ida e volta de dB, `downsample(upsample(x))`) e equivalência Run × Fast Run em
+`tests/script-runtime-fn-dsp.test.mjs`; 15 casos do Octave 8.4.0 com o pacote signal 4.0.1 (`p2-mag2db` a `p2-pwelch-explicit` em
+`tests/script-studio/octave/cases.mjs`). O `chirp` 'logarithmic' do Octave tem outra fase inicial (cos(a·β^t + φ), sem o -1 do
+MATLAB), por isso fica fora do corpus do Octave e é conferido com o SciPy, que segue o MATLAB.
 
 ## Gráficos (fase 7)
 

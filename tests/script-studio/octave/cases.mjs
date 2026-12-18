@@ -349,4 +349,26 @@ export const cases = [
     run: (rt) => withFiles(rt, {}, () => rt.callFunction('csvwrite', ['a.csv', M(rt, [[1.5, 2], [3, 4.25]])]), 'a.csv') },
   { id: 'io-dlmwrite-precision', tier: 'IO', setup: octWrite("dlmwrite(f__, [pi 2*pi; 1/3 100], 'delimiter', ';', 'precision', 3);"), octave: 't__',
     run: (rt) => withFiles(rt, {}, () => rt.callFunction('dlmwrite', ['a.txt', M(rt, [[Math.PI, 2 * Math.PI], [1 / 3, 100]]), 'delimiter', ';', 'precision', 3]), 'a.txt') },
+  // Sinais e espectro básicos (fn-dsp.js, pacote signal 4.0.1). O pwelch do Octave recebe a sobreposição como FRAÇÃO (0.5 = 8 de 16
+  // amostras) e remove a média dos segmentos por padrão ('no-strip' desliga); o EEVL Scripts segue o MATLAB (noverlap em amostras,
+  // sem remover a média). O chirp 'logarithmic' do Octave tem outra fase inicial
+  // (cos(a·β^t + φ), sem o -1 do MATLAB) e por isso não entra aqui: é conferido com o SciPy em tests/script-runtime-fn-dsp.test.mjs.
+  { id: 'p2-mag2db', tier: 'P2', pkg: ['signal'], octave: 'mag2db([1 10 0.5])', run: (rt) => rt.callFunction('mag2db', [M(rt, [[1, 10, 0.5]])])[0] },
+  { id: 'p2-pow2db', tier: 'P2', pkg: ['signal'], octave: 'pow2db([1 100 0.5])', run: (rt) => rt.callFunction('pow2db', [M(rt, [[1, 100, 0.5]])])[0] },
+  { id: 'p2-db2mag', tier: 'P2', pkg: ['signal'], octave: 'db2mag([0 20 -6])', run: (rt) => rt.callFunction('db2mag', [M(rt, [[0, 20, -6]])])[0] },
+  { id: 'p2-db2pow', tier: 'P2', pkg: ['signal'], octave: 'db2pow([0 10 -3])', run: (rt) => rt.callFunction('db2pow', [M(rt, [[0, 10, -3]])])[0] },
+  { id: 'p2-sinc', octave: 'sinc([-2.5 -1 0 0.25 3])', tier: 'P2', run: (rt) => rt.callFunction('sinc', [M(rt, [[-2.5, -1, 0, 0.25, 3]])])[0] },
+  { id: 'p2-rectpuls', tier: 'P2', pkg: ['signal'], octave: 'rectpuls(-1:0.25:1, 1)', run: (rt) => rt.callFunction('rectpuls', [M(rt, [[-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]]), 1])[0] },
+  { id: 'p2-tripuls-skew', tier: 'P2', pkg: ['signal'], octave: 'tripuls(-1:0.25:1, 1.5, 0.5)', run: (rt) => rt.callFunction('tripuls', [M(rt, [[-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]]), 1.5, 0.5])[0] },
+  { id: 'p2-square-duty', tier: 'P2', pkg: ['signal'], octave: 'square([-7 -1 0 0.5 1 3 6.2 10], 30)', run: (rt) => rt.callFunction('square', [M(rt, [[-7, -1, 0, 0.5, 1, 3, 6.2, 10]]), 30])[0] },
+  { id: 'p2-sawtooth-tri', tier: 'P2', pkg: ['signal'], octave: 'sawtooth([-7 -1 0 0.5 1 3 6.2 10], 0.5)', run: (rt) => rt.callFunction('sawtooth', [M(rt, [[-7, -1, 0, 0.5, 1, 3, 6.2, 10]]), 0.5])[0] },
+  { id: 'p2-chirp-linear', tier: 'P2', pkg: ['signal'], tol: 1e-10, octave: "chirp(0:0.25:2, 1, 2, 5, 'linear', 30)", run: (rt) => rt.callFunction('chirp', [M(rt, [[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]]), 1, 2, 5, 'linear', 30])[0] },
+  { id: 'p2-upsample-phase', tier: 'P2', pkg: ['signal'], octave: 'upsample([1 2 3], 3, 1)', run: (rt) => rt.callFunction('upsample', [M(rt, [[1, 2, 3]]), 3, 1])[0] },
+  { id: 'p2-downsample-phase', tier: 'P2', pkg: ['signal'], octave: 'downsample((1:10).\', 3, 2)', run: (rt) => rt.callFunction('downsample', [M(rt, [[1], [2], [3], [4], [5], [6], [7], [8], [9], [10]]), 3, 2])[0] },
+  { id: 'p2-hilbert-odd', tier: 'P2', pkg: ['signal'], octave: 'hilbert([1 2 -1 0.5 3 -2 1])', run: (rt) => rt.callFunction('hilbert', [M(rt, [[1, 2, -1, 0.5, 3, -2, 1]])])[0] },
+  { id: 'p2-periodogram-fs', tier: 'P2', pkg: ['signal'], setup: '[p__, f__] = periodogram(cos(0.7*(0:15)).\', [], 16, 10);', octave: '[p__ f__]',
+    run: (rt) => { const x = M(rt, Array.from({ length: 16 }, (_, k) => [Math.cos(0.7 * k)])); const [p, f] = rt.callFunction('periodogram', [x, M(rt, []), 16, 10], 2); return rt.callFunction('horzcat', [p, f])[0]; } },
+  { id: 'p2-pwelch-explicit', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: '[p__, f__] = pwelch(sin((0:63)/3).\', hamming(16), 0.5, 32, 1, \'onesided\', \'no-strip\');', octave: '[p__ f__]',
+    run: (rt) => { const x = M(rt, Array.from({ length: 64 }, (_, k) => [Math.sin(k / 3)])); const w = rt.callFunction('hamming', [16])[0]; const [p, f] = rt.callFunction('pwelch', [x, w, 8, 32, 1], 2); return rt.callFunction('horzcat', [p, f])[0]; } },
+
 ];
