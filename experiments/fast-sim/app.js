@@ -17,6 +17,7 @@ import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
+import {componentHelpUrl} from '../../assets/js/help/component-help.js';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
@@ -27,8 +28,9 @@ import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
-import {createSavedRuns, overlayRuns} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+import {createSavedRuns, overlayRuns, snapshotRun} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
 import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
+import {createComparePanel} from '../../assets/js/ui/compare-panel.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
@@ -43,6 +45,7 @@ import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
 import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
@@ -104,7 +107,7 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
 let simStale = false;
@@ -160,13 +163,14 @@ function restoreSim(state) {
   clearSimulationResults({silent: true});
   figures.importState(state?.figures ?? null);
   nextFig = state?.nextFig ?? 1;
-  if (!state) { lastStatsArgs = null; return; }
+  if (!state) { lastStatsArgs = null; renderCompare(); return; }
   lastResult = state.lastResult; window.__fastSimLastResult = lastResult;
   if (lastResult) showWorkspace(lastResult);
   shownFigs = [...state.shownFigs]; wsFig = state.wsFig; sigInfo = state.sigInfo ?? {}; simStale = !!state.stale;
   lastStatsArgs = state.stats ?? null;
   if (lastStatsArgs) showStats(...lastStatsArgs);
   netMemo.state = null; try { view.refresh(); } catch { /* the drawing refreshes with the next edit */ }
+  renderCompare();
 }
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
@@ -220,7 +224,7 @@ function addCategory(box, id, title, items) {
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
-  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? 'Clarke/Park' : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
+  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? tr('palette.clarkepark') : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
@@ -552,6 +556,7 @@ function openSimDialog() {
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
+  analysisMenu?.setVisible(script === 'post'); analysisMenu?.refresh();
   codeEditor?.setLabel(tr('script.' + script));
   $('#script-hint').textContent = tr(`script.${script}Hint`);
 }
@@ -1132,6 +1137,9 @@ function resolveParamName(name) {
     go: () => { if (mobile?.isPhone()) view.inspector.hide(); shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts'); const list = tabLists.scripts; list.select(list.tabs.find((x) => x.dataset.script === 'init')); codeEditor.refresh(); codeEditor.reveal(def.from, def.to); codeEditor.focus?.(); }};
 }
 const paramOrigin = (comp, name, raw) => describeOrigin(raw, resolveParamName, {format: formatScientificNumber});
+/** Base address of this app's help page (help.html, beside the editor): the inspector's Help button opens it on the component's page and variation. Labels, notes and drawings have no page. */
+const HELP_PAGE = 'help.html';
+const helpUrl = (comp) => { const d = registry.getType(comp.type); return d.netLabel || d.annotation || d.fixedLabel ? null : componentHelpUrl(HELP_PAGE, comp); };
 
 // ---------- inspector window (floating non-modal dialog on the selected component) ----------
 function mountInspector() {
@@ -1209,25 +1217,41 @@ function wireInfo(wireId) {
   return netMemo.byWire.get(wireId);
 }
 // ---------- saved runs (in memory, per tab): snapshots of a finished run to overlay on later ones ----------
-const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); }});
-let runsPanel = null;
+const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); renderCompare(); }});
+let runsPanel = null, comparePanel = null, wsTab = 'ws';
 function syncSaveRun() { const b = $('#ws-saverun'); if (b) b.disabled = !lastResult?.signals || running(); }
-function saveCurrentRun() {
-  const r = lastResult;
-  if (!r?.signals || running()) { say(tr('runs.noResult')); return; }
+/** Series, workspace and flat parameters of the current result, as saved-runs.js takes them to save or to compare. */
+function currentRunData() {
+  const r = lastResult; if (!r?.signals) return null;
   const series = Object.keys(r.signals).flatMap((n) => signalSeries(n, r.signals[n]).map(({label, y}) => ({label, y, x: r.times?.[n] ?? r.t, discrete: !!r.times?.[n]})));
   const params = {};
   for (const w of r.workspace ?? []) if (w.kind === 'var' && w.rows === 1 && w.cols === 1 && Number.isFinite(w.last)) params[w.name] = w.last;
   for (const [k, v] of Object.entries(an)) if (typeof v === 'number' || typeof v === 'string') params['sim.' + k] = v;
-  const {run, dropped} = savedRuns.save({series, workspace: r.workspace ?? [], params});
+  return {series, workspace: r.workspace ?? [], params};
+}
+function saveCurrentRun() {
+  const data = running() ? null : currentRunData();
+  if (!data) { say(tr('runs.noResult')); return; }
+  const {run, dropped} = savedRuns.save(data);
   if (!run) { say(tr('runs.tooBig')); return; }
   say(tr('runs.saved', {name: run.name}) + (dropped.length ? ' ' + tr('runs.dropped', {names: dropped.join(', ')}) : ''));
+}
+/** Workspace | Compare tabs of the right panel. The Compare tab is drawn only while it is visible (it copies the current result). */
+function setWsTab(tab) {
+  wsTab = tab;
+  for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  $('#ws-scroll').hidden = tab !== 'ws'; $('#compare-pane').hidden = tab !== 'cmp'; $('#dock-right-body').classList.toggle('fs-cmp-on', tab === 'cmp'); $('#ws-filter').style.display = tab === 'cmp' ? 'none' : '';
+  renderCompare();
+}
+function renderCompare() {
+  if (wsTab !== 'cmp' || !comparePanel) return;
+  comparePanel.render();
 }
 /** Ticking or unticking a saved run redraws the figure of the workspace with the new set of dashed curves. */
 function replotOverlay() { if (wsFig && lastPlotNames.length && lastResult?.signals) plotSignals(lastPlotNames); }
 function showWorkspace(msg) {
   lastResult = msg; wsFig = 0; lastPlotNames = [];
-  syncSaveRun();
+  syncSaveRun(); renderCompare();
   wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
@@ -1242,31 +1266,57 @@ function showSimpleCError(message) {
   document.body.append(dialog);dialog.showModal();close.focus();
 }
 
-// Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases.
-function buildSimpleCPanel(comp, {h,t,get,apply}) {
+// Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases (x1.. / y1.. or the custom names of the ports).
+// The body is edited in a CodeMirror editor (C highlighting, indentation) that can also be opened in a larger resizable window; the text always lives in the
+// inspector's `cSource` field, so Apply / OK / Compile treat it as before.
+function buildSimpleCPanel(comp, {h,t,get,set,apply}) {
   if (comp.type !== 'simple_c') return null;
   const status=h('p',{class:'eev-field-hint',role:'status'});
   const button=h('button',{type:'button',class:'eev-btn',text:t('simpleC.compile')});
-  button.addEventListener('click',async()=>{
+  const setStatus=(text)=>{ status.textContent=text; };
+  const compile=async(onStatus=()=>{})=>{
     const source=String(get('cSource') ?? '');
     if (!apply()) return;
     const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
-    const nin=Number(current.params.nin), nout=Number(current.params.nout);
-    const signature=simpleCSignature(source,nin,nout);
-    const compiler=createCCompiler(); button.disabled=true; status.textContent=t('simpleC.compiling');
+    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? '');
+    const signature=simpleCSignature(source,nin,nout,inNames,outNames);
+    const compiler=createCCompiler(); button.disabled=true; setStatus(t('simpleC.compiling')); onStatus(status.textContent);
     try {
-      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout)},entryPoints:simpleCExports,noMain:true});
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames)},entryPoints:simpleCExports,noMain:true});
       if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
       const latest=doc.getComponent(comp.id);
       const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
-      const edited=live && (live.querySelector('[data-param=cSource]')?.value !== source || Number(live.querySelector('[data-param=nin]')?.value) !== nin || Number(live.querySelector('[data-param=nout]')?.value) !== nout);
-      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout)!==signature) throw new Error(t('simpleC.changed'));
+      const field=(n)=>live?.querySelector(`[data-param=${n}]`)?.value;
+      const edited=live && (field('cSource') !== source || Number(field('nin')) !== nin || Number(field('nout')) !== nout || String(field('inNames') ?? '').trim() !== inNames.trim() || String(field('outNames') ?? '').trim() !== outNames.trim());
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames)!==signature) throw new Error(t('simpleC.changed'));
       stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
-      status.textContent=t('simpleC.success'); say(t('simpleC.success'));
-    } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); status.textContent=t('simpleC.error',{message}); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
-    finally {compiler.dispose();button.disabled=false;}
+      setStatus(t('simpleC.success')); say(t('simpleC.success'));
+    } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); setStatus(t('simpleC.error',{message})); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
+    finally {compiler.dispose();button.disabled=false;onStatus(status.textContent);}
+  };
+  button.addEventListener('click',()=>compile());
+
+  // inline editor + "enlarge" button; the field of the inspector stays the single source of the text (and is hidden: the editor replaces it)
+  const mount=h('div',{class:'fs-simple-c-host'});
+  const expand=h('button',{type:'button',class:'eev-btn',text:t('simpleC.expand')});
+  let inline=null, big=null;
+  const push=(text,except)=>{ set('cSource',text); if (except!==inline) inline?.setText(text); if (except!==big) big?.setText(text); };
+  createCodeEditor({host:mount,label:t('simpleC.code'),language:'c',text:String(get('cSource') ?? ''),onChange:()=>push(inline.getText(),inline)}).then((ed)=>{ inline=ed; });
+  expand.addEventListener('click',async()=>{
+    const dialog=el('dialog',{class:'ce-win fs-simple-c-editor','aria-labelledby':'simple-c-editor-title'});
+    const head=el('div',{class:'ce-win-head'}), title=el('h2',{id:'simple-c-editor-title'},`${t('simpleC.code')} — ${comp.id}`);
+    const body=el('div',{class:'ce-win-body'}), host=el('div',{class:'fs-simple-c-big'});
+    const foot=el('div',{class:'ce-win-foot'}), dstatus=el('span',{class:'fs-simple-c-status',role:'status'}), compileBtn=el('button',{type:'button',class:'ce-btn'},t('simpleC.compile')), close=el('button',{type:'button',class:'ce-btn'},t('inspector.close'));
+    head.append(title);body.append(host);foot.append(dstatus,compileBtn,close);dialog.append(head,body,foot);
+    document.body.append(dialog);dialog.showModal();
+    big=await createCodeEditor({host,label:t('simpleC.code'),language:'c',text:String(get('cSource') ?? ''),onChange:()=>push(big.getText(),big)});
+    compileBtn.addEventListener('click',()=>compile((m)=>{dstatus.textContent=m;}));
+    close.addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',()=>{ big?.destroy(); big=null; dialog.remove(); inline?.refresh(); expand.focus(); },{once:true});
+    big.focus();
   });
-  return h('div',{class:'fs-simple-c-panel'},button,status);
+  const names=h('p',{class:'eev-field-hint',text:t('simpleC.namesHint')});
+  return h('div',{class:'fs-simple-c-panel'},mount,h('div',{class:'fs-simple-c-actions'},expand,button),names,status);
 }
 
 
@@ -1386,7 +1436,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -1433,6 +1483,17 @@ async function boot() {
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); if (script !== 'post') invalidateSimulationResults(); }});
+  // "Análises ▾" (post script only): FFT, harmonics/THD, measures in a window, frequency; writes ready code at the cursor or at the end.
+  analysisMenu = createAnalysisMenu({host: $('#analysis-host'), tr, hasEditorFocus: () => !!codeEditor?.hasFocus?.(),
+    getTime: () => (lastResult?.t?.length ? 't' : null),
+    getSignals: () => Object.entries(lastResult?.signals ?? {}).filter(([n, v]) => !lastResult.times?.[n] && v?.length === lastResult.t?.length)   // same length as t: sampled on the main time vector
+      .map(([n]) => ({id: n.replace(/[^A-Za-z0-9_]/g, '_'), label: n})),
+    onInsert: (lines, {atCursor}) => {
+      if (script !== 'post') return;
+      if (atCursor && codeEditor.insertLines) codeEditor.insertLines(lines);   // user edit: onChange stores it in the model
+      else { const text = appendScriptLines(codeEditor.getText(), lines); codeEditor.setText(text); ctxModel().scripts.post = text; projectTabs.markDirty(); }
+      say(tr('analysis.inserted'));
+    }});
   showScript();
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();
@@ -1454,6 +1515,8 @@ async function boot() {
       }},
     ];
   }});
+  comparePanel = createComparePanel({host: $('#compare-pane'), store: savedRuns, getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, tr});
+  for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, onSelect: replotOverlay});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); runsPanel.setSelected([]); }, size: estimateBytes});
@@ -1473,7 +1536,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));

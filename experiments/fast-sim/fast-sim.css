@@ -140,6 +140,15 @@
 .fs-energy-chart { max-width: 100%; color: inherit; }
 
 .fs-simple-c-panel { display:grid; gap:0.5rem; }
+.fs-simple-c-host { height:14rem; min-height:6rem; resize:vertical; overflow:hidden; display:flex; border:1px solid var(--line); border-radius:6px; }
+.fs-simple-c-actions { display:flex; gap:0.5rem; flex-wrap:wrap; }
+.eev-field:has(> .eev-multiline[data-param=cSource]), .eev-field:has([data-param=cSource]) { display:none; }
+.fs-simple-c-editor { inset:0; margin:auto; display:flex; flex-direction:column; resize:both; overflow:hidden; width:min(64rem, calc(100vw - 2rem)); height:min(40rem, calc(100vh - 2rem)); min-width:20rem; min-height:12rem; }
+.fs-simple-c-editor[open] { display:flex; }
+.fs-simple-c-editor .ce-win-body { flex:1; min-height:0; display:flex; padding:0; }
+.fs-simple-c-big { flex:1; min-width:0; min-height:0; display:flex; }
+.fs-simple-c-editor .ce-win-foot { display:flex; gap:0.5rem; align-items:center; justify-content:flex-end; }
+.fs-simple-c-status { flex:1; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .eev-multiline { width:100%; min-height:12rem; resize:vertical; font-family:monospace; }
 
 .fs-simple-c-errors { inset:0; margin:auto; width:min(42rem, calc(100vw - 2rem)); }
@@ -149,3 +158,17 @@
 .fs-runs{padding:4px 10px;border-bottom:1px solid var(--line);font-size:12px}.fs-runs[hidden]{display:none}
 .fs-runs-title{margin:0 0 2px;font-size:12px;color:var(--muted)}.fs-runs-list{list-style:none;margin:0 0 4px;padding:0}
 .fs-run{display:flex;align-items:center;gap:6px;padding:1px 0}.fs-run-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.fs-ws-tabs{display:flex;gap:4px;padding:2px 10px 0;border-bottom:1px solid var(--line)}
+.fs-cmp{padding:6px 10px;font-size:12px;overflow:auto}.fs-cmp[hidden]{display:none}
+.fs-cmp-bar{display:flex;flex-wrap:wrap;gap:8px}.fs-cmp-field{display:flex;flex-direction:column;gap:2px}
+.fs-cmp-title{margin:10px 0 4px;font-size:12px;color:var(--muted)}.fs-cmp-metric{margin:4px 0;font-weight:600}
+.fs-cmp-table{width:100%}.fs-cmp-table td{font-variant-numeric:tabular-nums}
+.fs-cmp-chart{width:100%;max-width:480px;height:auto;color:inherit}
+.fs-cmp-frame{fill:none;stroke:var(--line)}.fs-cmp-tick{font-size:9px;fill:currentColor;opacity:.7}
+.fs-cmp-ref{fill:none;stroke:currentColor;stroke-width:1.4;stroke-dasharray:5 3;opacity:.75}.fs-cmp-cur{fill:none;stroke:var(--accent,#1f6feb);stroke-width:1.6}
+.fs-cmp-err{fill:none;stroke:#c2410c;stroke-width:1.4}.fs-cmp-zero{stroke:currentColor;opacity:.3;stroke-dasharray:2 2}
+/* Compare tab open: the Workspace panel takes the whole dock (the tab draws its own chart); the figures come back with the Workspace tab */
+#dock-right-body.fs-cmp-on #panel-workspace{flex:1 1 auto}
+#dock-right-body.fs-cmp-on #split-ws,#dock-right-body.fs-cmp-on #fig-host{display:none}
+.fs-cmp{flex:1 1 auto;min-height:0}

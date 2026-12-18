@@ -1,15 +1,16 @@
 // Small code editor shared by the Scripts tabs of Fast Sim and EEVL Spice: CodeMirror 6 (vendored, same copy as the EEVL Scripts) with the Octave/MATLAB highlighting mode,
 // mounted in a ShadowRoot (the page CSP `style-src 'self'` blocks <style> injected into the document; a ShadowRoot uses adoptedStyleSheets).
 // Falls back to a monospace <textarea> with the same API when CodeMirror cannot load.
-// API: {kind, getText, setText(text), focus, reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).
+// API: {kind, getText, setText(text), focus, hasFocus, insertLines(lines), reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).
 const CM_URL = '../../vendor/codemirror/index.js';
 
-export async function createCodeEditor({host, label, text = '', onChange = () => {}}) {
-  try { return createCodeMirror({host, label, text, onChange}, await import(CM_URL)); }
+// language: 'octave' (default, the Scripts tabs) or 'c' (Simple C Function).
+export async function createCodeEditor({host, label, text = '', onChange = () => {}, language = 'octave'}) {
+  try { return createCodeMirror({host, label, text, onChange, language}, await import(CM_URL)); }
   catch (e) { console.warn('CodeMirror unavailable, using a textarea.', e); return createTextarea({host, label, text, onChange}); }
 }
 
-function createCodeMirror({host, label, text, onChange}, cm) {
+function createCodeMirror({host, label, text, onChange, language}, cm) {
   if (!('adoptedStyleSheets' in Document.prototype) || !('replaceSync' in CSSStyleSheet.prototype)) throw new Error('adoptedStyleSheets unavailable');
   const {EditorView, EditorState, Compartment, Annotation, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, history, historyKeymap,
     defaultKeymap, indentWithTab, StreamLanguage, octave, HighlightStyle, syntaxHighlighting, tags, bracketMatching, indentOnInput} = cm;
@@ -45,7 +46,7 @@ function createCodeMirror({host, label, text, onChange}, cm) {
     parent: mount,
     state: EditorState.create({doc: text, extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), indentOnInput(),
-      StreamLanguage.define(octave), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
+      StreamLanguage.define(language === 'c' ? cm.cLanguage : octave), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(programmatic))) onChange(); }),
     ]}),
@@ -55,6 +56,12 @@ function createCodeMirror({host, label, text, onChange}, cm) {
     getText: () => view.state.doc.toString(),
     setText(t) { view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: t}, annotations: programmatic.of(true)}); },
     focus: () => view.focus(),
+    hasFocus: () => view.hasFocus,
+    /** Inserts the lines as a block after the line of the cursor (a blank line before it), user edit: onChange fires. */
+    insertLines(lines) {
+      const line = view.state.doc.lineAt(view.state.selection.main.head), text = '\n\n' + lines.join('\n');
+      view.dispatch({changes: {from: line.to, insert: text}, selection: {anchor: line.to + text.length}, scrollIntoView: true}); view.focus();
+    },
     reveal(from, to) { view.dispatch({selection: {anchor: from, head: to}, effects: EditorView.scrollIntoView(from, {y: 'center'})}); view.focus(); },
     refresh: () => view.requestMeasure(),
     setLabel(l) { view.dispatch({effects: labelComp.reconfigure(attrs(l))}); },
@@ -69,6 +76,11 @@ function createTextarea({host, label, text, onChange}) {
   ta.addEventListener('input', onChange);
   host.append(ta);
   return {kind: 'textarea', getText: () => ta.value, setText(t) { ta.value = t; }, focus: () => ta.focus(),
+    hasFocus: () => document.activeElement === ta,
+    insertLines(lines) {
+      const at = ta.value.indexOf('\n', ta.selectionStart), pos = at < 0 ? ta.value.length : at, text = '\n\n' + lines.join('\n');
+      ta.value = ta.value.slice(0, pos) + text + ta.value.slice(pos); ta.setSelectionRange(pos + text.length, pos + text.length); ta.dispatchEvent(new Event('input')); ta.focus();
+    },
     reveal(from, to) { ta.focus(); ta.setSelectionRange(from, to); const line = ta.value.slice(0, from).split('\n').length - 1; ta.scrollTop = Math.max(0, line * 19 - ta.clientHeight / 2); },
     refresh() {}, setLabel(l) { ta.setAttribute('aria-label', l); }, destroy() { ta.remove(); }};
 }

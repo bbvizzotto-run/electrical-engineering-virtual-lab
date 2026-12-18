@@ -199,7 +199,7 @@ const METER_PARAMS = {
 };
 {
   const first = meterLayout(Object.fromEntries(Object.entries(METER_PARAMS).map(([k, v]) => [k, v.default])));   // ports of a new voltmeter (palette)
-  def('voltmeter', {prefix: 'VM', cat: 'electrical', layout: meterLayout, W: first.W, H: first.H, ports: first.ports, params: METER_PARAMS, check: validateVoltmeterParams});
+  def('voltmeter', {prefix: 'VM', cat: 'measures', layout: meterLayout, W: first.W, H: first.H, ports: first.ports, params: METER_PARAMS, check: validateVoltmeterParams});
 }
 // ---- ammeter: the shared current meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `i` (the shared `out`): a
 // real SIGNAL, the current that enters p and leaves through n (in EEVL Spice the output is a node at 1 V per A). The circle has it when `output` is on
@@ -219,7 +219,7 @@ const AMMETER_PARAMS = {
 };
 {
   const first = ammeterLayout(Object.fromEntries(Object.entries(AMMETER_PARAMS).map(([k, v]) => [k, v.default])));
-  def('ammeter', {prefix: 'AM', cat: 'electrical', layout: ammeterLayout, W: first.W, H: first.H, ports: first.ports, params: AMMETER_PARAMS, check: validateAmmeterParams});
+  def('ammeter', {prefix: 'AM', cat: 'measures', layout: ammeterLayout, W: first.W, H: first.H, ports: first.ports, params: AMMETER_PARAMS, check: validateAmmeterParams});
 }
 // ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
 def('cinductor', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
@@ -379,7 +379,7 @@ def('mosfet', {prefix: 'MQ', cat: 'electrical', W: 60, H: 60, layout: thermalLay
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: {...num('0.5', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}, ...MEASURE_LOSSES}),
     ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
-def('thyristor', {prefix: 'TH', cat: 'electrical', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
+def('thyristor', {prefix: 'TH', cat: 'electrical', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A'), initialState: {type: 'enum', options: ['off', 'on'], default: 'off', since: true}}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
@@ -510,6 +510,17 @@ block('rate_limiter', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'v
 block('deadzone', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {start: txt('-0.5'), end: txt('0.5')}});
 block('relay', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
 block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {width: txt('0.2'), y0: txt('0')}});
+// ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (Fast Sim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
+// window (200 ms: 10 cycles at 50 Hz, 12 at 60 Hz; default), fullcycle / halfcycle (moving window on a circular buffer), lowpass (time constant `tau`, 1st or 2nd order).
+const RMS_METHOD_IDS = ['window', 'fullcycle', 'halfcycle', 'lowpass'];
+const WINDOWED = ['window', 'fullcycle', 'halfcycle'];
+block('rms_mean', ['u'], ['rms', 'mean'], {prefix: 'RMS', cat: 'measures', W: 90, params: {
+  method: {type: 'enum', options: RMS_METHOD_IDS, default: 'window'},
+  f1: {...num('60', 'Hz'), when: {method: WINDOWED}},
+  window: {...num('0', 's'), when: {method: ['window']}},
+  tau: {...num('0.05', 's'), when: {method: ['lowpass']}},
+  order: {type: 'enum', options: ['1', '2'], default: '1', when: {method: ['lowpass']}},
+}});
 // Clarke / Park: one palette item, six transforms chosen by icon. Vector in, vector out; the Park angle enters from below. Converting keeps the wires by role
 // (input, output, angle), whatever the pin is called.
 const CP_TYPES = {abc2ab: ['abc', 'ab'], ab2abc: ['ab', 'abc'], abc2dq: ['abc', 'dq'], dq2abc: ['dq', 'abc'], ab2dq: ['ab', 'dq'], dq2ab: ['dq', 'ab']};
@@ -518,7 +529,7 @@ const CP_ENUM = (options) => ({type: 'enum', options, default: options[0], since
 for (const [type, [from, to]] of Object.entries(CP_TYPES)) {
   const park = from === 'dq' || to === 'dq', H = park ? 60 : 40, y = park ? 30 : 20;
   const ports = [port('in', from, 0, y), ...(park ? [port('in', 'theta', 40, H)] : []), port('out', to, 80, y)];
-  def(type, {prefix: 'CPK', variants: CLARKE_PARK, cat: type === 'abc2dq' ? 'math' : 'variant', W: 80, H, ports, vectorPins: [from, to],
+  def(type, {prefix: 'CPK', variants: CLARKE_PARK, cat: type === 'abc2dq' ? 'measures' : 'variant', W: 80, H, ports, vectorPins: [from, to],
     params: {...(from === 'abc' || to === 'abc' ? {scaling: CP_ENUM(['amplitude', 'power'])} : {}), zeroseq: CP_ENUM(['no', 'yes']),
       ...(park ? {refaxis: CP_ENUM(['d', 'q']), qaxis: CP_ENUM(['lead', 'lag'])} : {})}});
 }
@@ -718,7 +729,7 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
 dynBlock('simple_c', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
-  {prefix:'C', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), nin:count(1,1,MAXN), nout:count(1,1,MAXN), cSource:{...txt('y1 = x1;'),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
+  {prefix:'C', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, cSource:{...txt('y1 = x1;'),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
 // Non-linear state space (S-Function style): dx/dt = f(x,u,t), y = g(x,u,t) (continuous, integrated by the solver) or x[k+1] = f(x,u,k), y = g(x,u,k) (discrete, every Ts).
 // f and g (`fn`, `gn`) are functions of scripts.functions; the face of the block shows only the standard equation. nin / nout are the signal ports (u1.., y1..).
 const NLSS_DISCRETE = {when: {domain: ['discrete']}}, NLSS_CONTINUOUS = {when: {domain: ['continuous']}};
@@ -861,7 +872,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'machines', 'mechanical', 'thermal',
+  'electrical', 'measures', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'machines', 'mechanical', 'thermal',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**
@@ -1049,3 +1060,4 @@ const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf']
   integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator),
   zpk: descriptor('zpk', SPECS.zpk), rpk: descriptor('rpk', SPECS.rpk)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});
+

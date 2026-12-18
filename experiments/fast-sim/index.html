@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
 <link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/analysis-menu.css?v=1.1.183">
 </head>
 <body class="ce fs">
 <div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="Fastsim"><span class="eevl-loading-text">Carregando Fastsim…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
@@ -59,6 +60,7 @@
             <button type="button" class="fs-subtab" role="tab" id="stab-functions" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="functions" data-m="script.functions">functions</button>
             <button type="button" class="fs-subtab" role="tab" id="stab-post" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="post" data-m="script.post">post</button>
           </div>
+          <div class="fs-analysis-bar" id="analysis-host"></div>
           <p class="ce-hint" id="script-hint"></p>
           <div id="script-host" class="fs-code" role="tabpanel"></div>
     </div>
@@ -125,15 +127,20 @@
     <section class="ce-panel ce-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
       <header class="ce-panel-head"><h2 id="ws-title" data-m="ws.title">Workspace</h2>
         <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-saverun" disabled data-m="runs.save" data-m-title="runs.saveTip">Salvar execução</button> <button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span></header>
+      <div id="ws-tabs" class="fs-ws-tabs" role="tablist" data-m-aria="cmp.tabs">
+        <button type="button" role="tab" class="ce-con-tab" id="wtab-ws" data-tab="ws" aria-selected="true" aria-controls="ws-scroll" data-m="ws.title">Workspace</button>
+        <button type="button" role="tab" class="ce-con-tab" id="wtab-cmp" data-tab="cmp" aria-selected="false" tabindex="-1" aria-controls="compare-pane" data-m="cmp.tab">Compare</button>
+      </div>
       <div id="ws-filter" class="ce-ws-filter" hidden></div>
       <section id="saved-runs" class="fs-runs" aria-label="Execuções salvas" data-m-aria="runs.title" hidden></section>
-      <div class="ce-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
+      <div class="ce-ws-scroll" id="ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
         <table class="ce-ws fs-ws" id="ws-table" hidden>
           <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.type">Tipo</th><th scope="col" data-m="ws.value">Valor</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.class">Classe</th></tr></thead>
           <tbody id="ws-body"></tbody>
         </table>
         <p class="ce-ws-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
       </div>
+      <div id="compare-pane" class="fs-cmp" role="tabpanel" aria-labelledby="wtab-cmp" tabindex="0" hidden></div>
     </section>
     <div class="ce-split ce-split-h" id="split-ws" aria-controls="panel-workspace" data-m-aria="splitWs" data-m-title="splitTip"></div>
     <div id="fig-host" class="ce-figs"></div>
@@ -178,6 +185,8 @@
 <link rel="modulepreload" href="../../assets/js/core/numeric.js">
 <link rel="modulepreload" href="../../assets/js/core/polynomial.js">
 <link rel="modulepreload" href="../../assets/js/core/recording.js">
+<link rel="modulepreload" href="../../assets/js/core/signal.js">
+<link rel="modulepreload" href="../../assets/js/core/spectrum.js">
 <link rel="modulepreload" href="../../assets/js/core/tf-sections.js">
 <link rel="modulepreload" href="../../assets/js/core/wasm-kernels.js">
 <link rel="modulepreload" href="../../assets/js/editor/arrow-symbols.js?v=1.1.183">
@@ -211,6 +220,7 @@
 <link rel="modulepreload" href="../../assets/js/editor/view/figure-guide-geometry.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/figure-guide.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/geometry.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/view/help-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/inspector.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/interaction.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/keymap.js?v=1.1.183">
@@ -249,6 +259,7 @@
 <link rel="modulepreload" href="../../assets/js/graphics/latex-svg.js">
 <link rel="modulepreload" href="../../assets/js/graphics/math-text.js">
 <link rel="modulepreload" href="../../assets/js/graphics/truetype-outline.js">
+<link rel="modulepreload" href="../../assets/js/help/component-help.js">
 <link rel="modulepreload" href="../../assets/js/i18n.js">
 <link rel="modulepreload" href="../../assets/js/offline.js">
 <link rel="modulepreload" href="../../assets/js/presenter/channel.js?v=1.1.83">
@@ -278,8 +289,12 @@
 <link rel="modulepreload" href="../../assets/js/script/runtime/errors.js">
 <link rel="modulepreload" href="../../assets/js/script/runtime/figures.js">
 <link rel="modulepreload" href="../../assets/js/script/runtime/io.js">
+<link rel="modulepreload" href="../../assets/js/ui/analysis-menu.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/analysis-snippets.js">
 <link rel="modulepreload" href="../../assets/js/ui/canvas-workspace.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/code-editor.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/compare-core.js">
+<link rel="modulepreload" href="../../assets/js/ui/compare-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/console-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/context-menu.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/doc-tabs.js?v=1.1.183">
@@ -291,11 +306,12 @@
 <link rel="modulepreload" href="../../assets/js/ui/figures/context-menu.js?v=1.1.57">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-3d-core.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-3d.js">
+<link rel="modulepreload" href="../../assets/js/ui/figures/figure-cursors.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-datatips.js">
-<link rel="modulepreload" href="../../assets/js/ui/figures/figure-icons.js?v=1.1.57">
+<link rel="modulepreload" href="../../assets/js/ui/figures/figure-icons.js?v=1.1.184">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-nearest.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-style-adapter.js">
-<link rel="modulepreload" href="../../assets/js/ui/figures/figure-view.js?v=1.1.90">
+<link rel="modulepreload" href="../../assets/js/ui/figures/figure-view.js?v=1.1.184">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figures-plot.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figures.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/figures/undo-toast.js">
@@ -339,6 +355,7 @@
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-language/matchbrackets.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-language/stream-parser.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-language/stringstream.js">
+<link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-legacy-modes/mode/clike.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-legacy-modes/mode/octave.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-lint/lint.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-search/cursor.js">
