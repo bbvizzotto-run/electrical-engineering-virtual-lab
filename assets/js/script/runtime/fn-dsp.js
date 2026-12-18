@@ -1,11 +1,11 @@
-// Function Registry do EEVL Scripts: sinais e espectro básicos (mag2db, db2mag, pow2db, db2pow, sinc, rectpuls, tripuls,
+// Function Registry do EEVL Scripts: sinais e espectro básicos (pow2db, db2pow, sinc, rectpuls, tripuls,
 // square, sawtooth, chirp, upsample, downsample, hilbert, periodogram, pwelch, bandpower, qfunc, qfuncinv). Adaptadores sobre os
 // núcleos compartilhados core/waveforms.js, core/psd.js e core/special.js.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Decisões (seguimos o MATLAB; referências numéricas do SciPy, casos do Octave marcados em tests/script-studio/octave/cases.mjs):
-//  1. mag2db(y) = 20·log10(y) e pow2db(y) = 10·log10(y), elemento a elemento; 0 dá -Inf e valor negativo dá NaN (como o mag2db do
-//     MATLAB; o pow2db do MATLAB recusa negativos). db2mag(d) = 10^(d/20), db2pow(d) = 10^(d/10). Só reais.
+//  1. pow2db(y) = 10·log10(y) e db2pow(d) = 10^(d/10), elemento a elemento, complementando mag2db/db2mag de fn-analysis.js: 0 dá -Inf e
+//     valor negativo dá domainError (como o mag2db de fn-analysis.js; o pow2db do MATLAB também recusa negativos). Só reais.
 //  2. sinc(x) = sin(πx)/(πx), sinc(0) = 1. Só real.
 //  3. rectpuls(t, w = 1): 1 em -w/2 ≤ t < w/2. tripuls(t, w = 1, s = 0): pico 1 em t = s·w/2, zero fora de (-w/2, w/2), regra por
 //     trechos do MATLAB. w escalar finito e positivo; s em [-1, 1]. NaN em t dá NaN.
@@ -27,7 +27,7 @@
 
 import { isComplex, toRealScalar, limits } from './value.js';
 import { fail } from './errors.js';
-import { numeric, build, bad, unary, entry, isEmptyArg } from './fnlib.js';
+import { numeric, build, bad, unary, entry, isEmptyArg, domain } from './fnlib.js';
 import * as WF from '../../core/waveforms.js';
 import * as PSD from '../../core/psd.js';
 import { qfunc as coreQfunc, erfcinv as coreErfcinv } from '../../core/special.js';
@@ -82,8 +82,8 @@ function waveform(fname, kernelOf) {
 
 // ---- dB -------------------------------------------------------------------------------------------
 
-const toDb = (factor) => (y) => (y !== y ? NaN : y < 0 ? NaN : factor * Math.log10(y));
-const fromDb = (factor) => (d) => 10 ** (d / factor);
+const pow2dbKernel = (y, idx) => (y < 0 ? domain('Potência negativa em pow2db', 'abs(x)')(y, idx) : 10 * Math.log10(y));
+const db2powKernel = (d) => 10 ** (d / 10);
 
 // ---- formas de onda -------------------------------------------------------------------------------
 
@@ -248,22 +248,12 @@ const qfuncinvKernel = (y) => (y >= 0 && y <= 1 ? Math.SQRT2 * coreErfcinv(2 * y
 
 ENTRIES.push(
   entry({
-    name: 'mag2db', fn: realUnary('mag2db', toDb(20)), retClass: 'alwaysReal', onComplex: 'error',
-    doc: 'Magnitude em decibéis: 20·log10(y), elemento a elemento. 0 dá -Inf; valor negativo dá NaN.',
-    example: 'mag2db([1 10 0.5])',
-  }),
-  entry({
-    name: 'db2mag', fn: realUnary('db2mag', fromDb(20)), retClass: 'alwaysReal', onComplex: 'error',
-    doc: 'Magnitude a partir de decibéis: 10^(ydb/20), elemento a elemento.',
-    example: 'db2mag([0 20 -6])',
-  }),
-  entry({
-    name: 'pow2db', fn: realUnary('pow2db', toDb(10)), retClass: 'alwaysReal', onComplex: 'error',
-    doc: 'Potência em decibéis: 10·log10(y), elemento a elemento. 0 dá -Inf; valor negativo dá NaN.',
+    name: 'pow2db', fn: realUnary('pow2db', pow2dbKernel), retClass: 'alwaysReal', onComplex: 'error',
+    doc: 'Potência em decibéis: 10·log10(y), elemento a elemento (para magnitudes use mag2db). 0 dá -Inf; valor negativo é erro.',
     example: 'pow2db([1 100 0.5])',
   }),
   entry({
-    name: 'db2pow', fn: realUnary('db2pow', fromDb(10)), retClass: 'alwaysReal', onComplex: 'error',
+    name: 'db2pow', fn: realUnary('db2pow', db2powKernel), retClass: 'alwaysReal', onComplex: 'error',
     doc: 'Potência a partir de decibéis: 10^(ydb/10), elemento a elemento.',
     example: 'db2pow([0 10 -3])',
   }),
@@ -345,7 +335,7 @@ const rowV = (...x) => build(1, x.length, Float64Array.from(x));
 
 /** Argumentos de exemplo para o teste de fumaça do registro (tests/script-runtime-registry.test.mjs), por nome. */
 export const SAMPLES = {
-  mag2db: [rowV(1, 10)], db2mag: [rowV(0, 20)], pow2db: [rowV(1, 100)], db2pow: [rowV(0, 10)], sinc: [rowV(0, 0.5)],
+  pow2db: [rowV(1, 100)], db2pow: [rowV(0, 10)], sinc: [rowV(0, 0.5)],
   rectpuls: [rowV(-1, 0, 1)], tripuls: [rowV(-1, 0, 1)], square: [rowV(0, 1, 4)], sawtooth: [rowV(0, 1, 4)], chirp: [rowV(0, 0.5, 1)],
   upsample: [rowV(1, 2), 2], downsample: [rowV(1, 2, 3, 4), 2], hilbert: [rowV(1, 0, -1, 0)],
   periodogram: [rowV(1, 2, 3, 4)], pwelch: [rowV(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)], bandpower: [rowV(1, 2)],

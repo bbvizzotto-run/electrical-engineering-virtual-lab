@@ -337,9 +337,9 @@ export const REGISTRY_INDEX = Object.freeze({
     "rms",
     "winstats",
     "sigfreq",
-    "pq",
     "mag2db",
     "db2mag",
+    "pq",
     "pow2db",
     "db2pow",
     "sinc",
@@ -3334,7 +3334,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "fftplot": {
       "name": "fftplot",
       "aliases": [],
-      "doc": "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
+      "doc": "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). A amplitude é sempre linear; para ver o espectro em dB use mag2db(A). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
       "example": "fftplot(t, u)",
       "minIn": 2,
       "maxIn": Infinity,
@@ -3376,6 +3376,24 @@ export const REGISTRY_INDEX = Object.freeze({
       "maxIn": Infinity,
       "maxOut": 2
     },
+    "mag2db": {
+      "name": "mag2db",
+      "aliases": [],
+      "doc": "Magnitude linear para decibéis: mag2db(m) = 20*log10(m), elemento a elemento. m deve ser real e >= 0; mag2db(0) = -Inf. Para ver o espectro de fftplot em dB: [f, A] = fftplot(t, u); plot(f, mag2db(A)).",
+      "example": "mag2db([1 10 100])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "db2mag": {
+      "name": "db2mag",
+      "aliases": [],
+      "doc": "Decibéis para magnitude linear: db2mag(d) = 10^(d/20), elemento a elemento. Inversa de mag2db.",
+      "example": "db2mag([0 20 40])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
     "pq": {
       "name": "pq",
       "aliases": [],
@@ -3385,28 +3403,10 @@ export const REGISTRY_INDEX = Object.freeze({
       "maxIn": Infinity,
       "maxOut": 13
     },
-    "mag2db": {
-      "name": "mag2db",
-      "aliases": [],
-      "doc": "Magnitude em decibéis: 20·log10(y), elemento a elemento. 0 dá -Inf; valor negativo dá NaN.",
-      "example": "mag2db([1 10 0.5])",
-      "minIn": 1,
-      "maxIn": 1,
-      "maxOut": 1
-    },
-    "db2mag": {
-      "name": "db2mag",
-      "aliases": [],
-      "doc": "Magnitude a partir de decibéis: 10^(ydb/20), elemento a elemento.",
-      "example": "db2mag([0 20 -6])",
-      "minIn": 1,
-      "maxIn": 1,
-      "maxOut": 1
-    },
     "pow2db": {
       "name": "pow2db",
       "aliases": [],
-      "doc": "Potência em decibéis: 10·log10(y), elemento a elemento. 0 dá -Inf; valor negativo dá NaN.",
+      "doc": "Potência em decibéis: 10·log10(y), elemento a elemento (para magnitudes use mag2db). 0 dá -Inf; valor negativo é erro.",
       "example": "pow2db([1 100 0.5])",
       "minIn": 1,
       "maxIn": 1,

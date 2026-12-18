@@ -4,9 +4,7 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
- "mag2db": "Magnitude in decibels: 20·log10(y), element by element. 0 gives -Inf; a negative value gives NaN.",
- "db2mag": "Magnitude from decibels: 10^(ydb/20), element by element.",
- "pow2db": "Power in decibels: 10·log10(y), element by element. 0 gives -Inf; a negative value gives NaN.",
+ "pow2db": "Power in decibels: 10·log10(y), element by element (for magnitudes use mag2db). 0 gives -Inf; a negative value is an error.",
  "db2pow": "Power from decibels: 10^(ydb/10), element by element.",
  "sinc": "Normalized sinc sin(πx)/(πx), with sinc(0) = 1, element by element.",
  "rectpuls": "Rectangular pulse of width w (default 1) centred at 0: 1 for -w/2 ≤ t < w/2 and 0 outside.",
@@ -351,8 +349,10 @@ export const DOCS = {
  "view": "3-D viewpoint: view(az, el) in degrees (default -37.5, 30), view([az el]), view(2) (from above) and view(3).",
  "colorbar": "Color bar of 3-D axes: colorbar() turns it on, colorbar(\"off\") turns it off.",
  "colormap": "Color map of 3-D axes: colormap(\"parula\") (default, approximate), \"jet\", \"gray\" or \"viridis\".",
- "fftplot": "One-sided amplitude spectrum of a simulated signal: fftplot(t, x) or fftplot(x, fs). Draws when called as a statement; [f, A, dc] = fftplot(...) only computes (f in Hz, A in the signal amplitude, dc = mean). Non-uniform time is resampled, with a warning. Options: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (frequency axis: 'linear' or 'log'), 'detrend' (removes the mean, default 1), 'nfft'.",
+ "fftplot": "One-sided amplitude spectrum of a simulated signal: fftplot(t, x) or fftplot(x, fs). Draws when called as a statement; [f, A, dc] = fftplot(...) only computes (f in Hz, A in the signal amplitude, dc = mean). The amplitude is always linear; to see the spectrum in dB use mag2db(A). Non-uniform time is resampled, with a warning. Options: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (frequency axis: 'linear' or 'log'), 'detrend' (removes the mean, default 1), 'nfft'.",
  "thd": "Harmonics and total harmonic distortion: [p, A, dc] = thd(t, x, f1, N) adds harmonics 1 to N of f1 over whole periods (no leakage). p is the THD in % of the fundamental (differs from MATLAB's thd, which gives dB), A(k) the amplitude of the k-th harmonic, dc the mean. Options 'tstart', 'tend', 'periods' (last periods). As a statement, it draws the bars and writes the table.",
+ "mag2db": "Linear magnitude to decibels: mag2db(m) = 20*log10(m), element by element. m must be real and >= 0; mag2db(0) = -Inf. To see the fftplot spectrum in dB: [f, A] = fftplot(t, u); plot(f, mag2db(A)).",
+ "db2mag": "Decibels to linear magnitude: db2mag(d) = 10^(d/20), element by element. Inverse of mag2db.",
  "rms": "Root mean square sqrt(mean(abs(x).^2)) per column of a matrix; a scalar for a vector. For samples with variable step use winstats(t, x).",
  "winstats": "Measures of a signal in a window, integrating over time (valid for variable step): [rms, media, pp, xmax, xmin, xfinal] = winstats(t, x). Window by 'tstart'/'tend' or by whole periods: 'f' (frequency) and 'periods' (default: all whole periods that fit, ending at tend).",
  "sigfreq": "Signal frequency: [f, T] = sigfreq(t, x). By default counts rising crossings of the mean (5% peak-to-peak hysteresis, linear interpolation); 'method', 'fft' uses the spectrum peak. Options 'tstart', 'tend'. Gives NaN, with a warning, if there are fewer than 2 crossings.",
@@ -360,9 +360,7 @@ export const DOCS = {
 };
 
 export const FORMS = {
- "mag2db": ["magnitude in dB: 20·log10(y); 0 gives -Inf and a negative value gives NaN"],
- "db2mag": ["magnitude from dB: 10^(ydb/20)"],
- "pow2db": ["power in dB: 10·log10(y); 0 gives -Inf and a negative value gives NaN"],
+ "pow2db": ["power in dB: 10·log10(y); 0 gives -Inf (a negative value is an error)"],
  "db2pow": ["power from dB: 10^(ydb/10)"],
  "sinc": ["normalized sinc sin(πx)/(πx), with sinc(0) = 1"],
  "rectpuls": ["rectangular pulse of width 0.4 centred at t = 0.5 (1 for -w/2 ≤ t < w/2)", "default width 1"],
@@ -1710,8 +1708,10 @@ export const FORMS = {
  "view": ["azimuth 45° and elevation 30° (MATLAB default: -37.5 and 30)", "view from above (az 0, el 90)", "default 3-D view"],
  "colorbar": ["color bar with the Z scale", "removes the bar"],
  "colormap": ["color map: 'parula' (default, approximate), 'jet', 'gray' or 'viridis'"],
- "fftplot": ["draws the one-sided amplitude spectrum of u(t); non-uniform step is resampled, with a warning", "already uniform signal, with sampling rate fs = 10 Hz", "Hann window and range up to 5 Hz (also 'rect', 'hamming', 'blackman')", "frequency axis in logarithmic scale (default 'linear'); the amplitude is always linear", "only the chosen time window (for example, the steady state)", "only computes: frequencies (Hz), amplitudes and DC component (mean)"],
+ "fftplot": ["draws the one-sided amplitude spectrum of u(t); non-uniform step is resampled, with a warning", "already uniform signal, with sampling rate fs = 10 Hz", "Hann window and range up to 5 Hz (also 'rect', 'hamming', 'blackman')", "frequency axis in logarithmic scale (default 'linear'); the amplitude is always linear", "spectrum in dB: the fftplot amplitude is always linear, so convert it with mag2db", "only the chosen time window (for example, the steady state)", "only computes: frequencies (Hz), amplitudes and DC component (mean)"],
  "thd": ["draws the amplitudes of harmonics 1 to 5 of f1 = 1 Hz and writes the table with the THD", "p = THD in % (differs from MATLAB's thd, which gives dB); A = amplitudes; dc = mean", "only the last whole period"],
+ "mag2db": ["20*log10(m), element by element; m >= 0 (mag2db(0) = -Inf)", "spectrum in dB"],
+ "db2mag": ["10^(d/20), element by element; inverse of mag2db"],
  "rms": ["root mean square sqrt(mean(abs(x).^2)) of a vector, or per column of a matrix"],
  "winstats": ["RMS, mean, peak-to-peak, maximum, minimum and final value, integrating over time", "from an instant on (steady state)", "whole periods of a 1 Hz signal, ending at tend", "only the last period"],
  "sigfreq": ["frequency from the rising crossings of the mean", "frequency and period", "from the spectrum peak (Hann window)"],

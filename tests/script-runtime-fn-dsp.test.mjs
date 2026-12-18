@@ -45,16 +45,16 @@ test('registro: metadados, exemplos e classes de retorno', () => {
   for (const n of ['periodogram', 'pwelch']) assert.equal(lookup(n).maxOut, 2);
 });
 
-test('dB: valores analíticos, zero, negativos e ida e volta', () => {
-  near(call('mag2db', row(1, 10, 100, 0.1)), [0, 20, 40, -20]);
+test('dB: valores analíticos, zero, negativos e ida e volta (pow2db/db2pow; mag2db/db2mag são de fn-analysis.js)', () => {
   near(call('pow2db', row(1, 10, 100, 0.1)), [0, 10, 20, -10]);
-  near(call('mag2db', row(0, -1, NaN)), [-Infinity, NaN, NaN]);
-  near(call('pow2db', row(0, -2)), [-Infinity, NaN]);
-  near(call('db2mag', row(0, 20, -6)), [1, 10, 10 ** (-6 / 20)]);
+  near(call('pow2db', row(0, NaN)), [-Infinity, NaN]);
   near(call('db2pow', row(0, 10, -3)), [1, 10, 10 ** (-3 / 10)]);
-  near(call('db2mag', call('mag2db', row(0.3, 7))), [0.3, 7], 1e-14);
   near(call('db2pow', call('pow2db', row(0.3, 7))), [0.3, 7], 1e-14);
-  err(() => call('mag2db', fromRows([[1]], [[1]])));
+  // Potência em dB é a metade da magnitude em dB: pow2db(m²) = mag2db(m).
+  near(call('pow2db', row(4, 0.25)), flat(call('mag2db', row(2, 0.5))), 1e-14);
+  assert.equal(err(() => call('pow2db', row(1, -2))).code, 'domainError');
+  err(() => call('pow2db', fromRows([[1]], [[1]])));
+  assert.equal(lookup('pow2db').onComplex, 'error');
 });
 
 test('sinc, pulsos e ondas periódicas conferem com o SciPy e com as definições', () => {
