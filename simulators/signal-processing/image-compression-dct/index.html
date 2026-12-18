@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a">
+  <title>Image compression with the DCT (JPEG style) · EEVL</title>
+  <link rel="icon" href="../../../assets/branding/favicon.svg">
+  <link rel="manifest" href="../../../manifest.json">
+  <link rel="stylesheet" href="../../../assets/css/main.css">
+  <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./ui.js"></script>
+  <script type="module" src="../../../assets/js/simulator-authors.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="sim-header">
+  <a class="brand" href="../../../index.html">
+    <img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt="">
+    <span>EEVL</span>
+  </a>
+  <a class="back" href="../../../index.html#catalog" data-i18n="back">← Back to the catalog</a>
+  <div class="preferences">
+    <select id="language" data-i18n-aria="language" aria-label="Language"></select>
+    <select id="theme" data-i18n-aria="theme" aria-label="Theme">
+      <option value="auto" data-i18n="auto">Auto</option>
+      <option value="light" data-i18n="light">Light</option>
+      <option value="dark" data-i18n="dark">Dark</option>
+    </select>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="sim-wrapper ic-app">
+  <div class="eyebrow" data-m="eyebrow">EEVL / DIGITAL SIGNAL PROCESSING / v1.0.0</div>
+  <h1 data-m="title">Image compression with the DCT (JPEG style)</h1>
+  <p class="simulator-authors" data-simulator-id="image-compression-dct" hidden></p>
+  <p class="intro" data-m="intro"></p>
+
+  <div class="experiments" role="group" data-m-aria="experiments">
+    <button type="button" data-preset="typical" data-m="expTypical"></button>
+    <button type="button" data-preset="blocking" data-m="expBlocking"></button>
+    <button type="button" data-preset="ringing" data-m="expRinging"></button>
+    <button type="button" data-preset="smooth" data-m="expSmooth"></button>
+    <button type="button" data-preset="uniform" data-m="expUniform"></button>
+  </div>
+
+  <details class="prediction">
+    <summary data-m="predict"></summary>
+    <p id="prediction"></p>
+  </details>
+
+  <div class="ic-layout">
+    <section class="panel controls" aria-labelledby="parameters-title">
+      <h2 id="parameters-title" data-m="parameters"></h2>
+      <form id="parameters" novalidate>
+        <fieldset>
+          <legend data-m="imageLegend"></legend>
+          <div class="image-choices">
+            <label class="choice"><input type="radio" name="image" value="scene"><span data-m="imgScene"></span></label>
+            <label class="choice"><input type="radio" name="image" value="gradient"><span data-m="imgGradient"></span></label>
+            <label class="choice"><input type="radio" name="image" value="edges"><span data-m="imgEdges"></span></label>
+            <label class="choice"><input type="radio" name="image" value="texture"><span data-m="imgTexture"></span></label>
+            <label class="choice" id="custom-choice" hidden><input type="radio" name="image" value="custom"><span data-m="imgCustom"></span></label>
+          </div>
+          <label class="upload">
+            <input id="upload" type="file" accept="image/*">
+            <span class="upload-button" data-m="uploadLabel"></span>
+          </label>
+          <p class="hint" data-m="uploadHint"></p>
+        </fieldset>
+
+        <div class="field-group">
+          <label for="quality-number" data-m="qualityLabel"></label>
+          <div class="quality-row">
+            <input id="quality-slider" type="range" min="1" max="100" step="1" data-m-aria="qualityLabel">
+            <input id="quality-number" type="number" min="1" max="100" step="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <fieldset>
+          <legend data-m="tableLegend"></legend>
+          <label class="choice wide"><input type="radio" name="table" value="jpeg"><span data-m="tableJpeg"></span></label>
+          <label class="choice wide"><input type="radio" name="table" value="uniform"><span data-m="tableUniform"></span></label>
+        </fieldset>
+
+        <div id="error-box" class="error-box" role="alert" hidden></div>
+        <div class="actions">
+          <button type="button" id="reset" data-m="reset"></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="results">
+      <div class="panel">
+        <h2 data-m="imagesTitle"></h2>
+        <p class="hint" data-m="imagesHint"></p>
+        <div class="image-row">
+          <figure><canvas id="canvas-original" class="pick" role="img"></canvas><figcaption data-m="labelOriginal"></figcaption></figure>
+          <figure><canvas id="canvas-reconstructed" class="pick" role="img"></canvas><figcaption data-m="labelReconstructed"></figcaption></figure>
+          <figure><canvas id="canvas-error" class="pick" role="img"></canvas><figcaption data-m="labelError"></figcaption></figure>
+        </div>
+      </div>
+
+      <div class="two-plots">
+        <div class="panel">
+          <h2 data-m="results"></h2>
+          <div id="metrics" class="metrics"></div>
+        </div>
+        <div class="panel">
+          <h2 data-m="rdTitle"></h2>
+          <svg id="rd" role="img" viewBox="0 0 560 320" aria-labelledby="rd-title rd-desc"><title id="rd-title"></title><desc id="rd-desc"></desc><g id="rd-content"></g></svg>
+          <div class="legend-row">
+            <span class="leg-item"><i class="swatch sw-jpeg"></i><span data-m="rdJpeg"></span></span>
+            <span class="leg-item"><i class="swatch sw-uniform"></i><span data-m="rdUniform"></span></span>
+            <span class="leg-item"><i class="dot"></i><span id="rd-current"></span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 id="inspector-title"></h2>
+        <p class="hint" data-m="inspectorHint"></p>
+        <div class="grids">
+          <div class="grid-card"><h3 data-m="gridPixels"></h3><div id="grid-pixels" class="block-grid"></div></div>
+          <div class="grid-card"><h3 data-m="gridDct"></h3><div id="grid-dct" class="block-grid"></div></div>
+          <div class="grid-card"><h3 data-m="gridTable"></h3><div id="grid-table" class="block-grid"></div></div>
+          <div class="grid-card"><h3 data-m="gridLevels"></h3><div id="grid-levels" class="block-grid"></div></div>
+          <div class="grid-card"><h3 data-m="gridRecon"></h3><div id="grid-recon" class="block-grid"></div></div>
+        </div>
+        <h3 data-m="symbolsTitle"></h3>
+        <ol id="symbols" class="symbols"></ol>
+        <p id="symbols-summary" class="hint"></p>
+      </div>
+
+      <div class="panel">
+        <h2 data-m="basisTitle"></h2>
+        <p class="hint" data-m="basisHint"></p>
+        <canvas id="basis" class="basis" width="336" height="336" role="img"></canvas>
+      </div>
+
+      <details class="panel equations-panel">
+        <summary><h2 class="inline-heading" data-m="equationsTitle"></h2></summary>
+        <div id="equations" class="equations-list"></div>
+      </details>
+
+      <section class="panel">
+        <h2 data-m="limitationsTitle"></h2>
+        <p data-m="limitationsText"></p>
+        <p class="doc-links">
+          <a href="../../../docs/IMAGE-COMPRESSION.md" data-m="docLink"></a> ·
+          <a href="../../../docs/validation/image-compression-dct.md" data-m="validationLink"></a>
+        </p>
+      </section>
+    </section>
+  </div>
+</main>
+</body>
+</html>
