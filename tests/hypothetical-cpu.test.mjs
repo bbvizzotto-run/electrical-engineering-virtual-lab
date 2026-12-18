@@ -5,7 +5,7 @@ import {
   assemble, createState, step, run, decode, disassemble, formatInstruction, tokenize, resetRegisters, MACHINES
 } from '../assets/js/core/hypothetical-cpu.js';
 import {
-  EXAMPLES, DEFAULT_EXAMPLE, MACHINE_IDS, createSession, load, reset, stepOnce, runToEnd, poke, signed
+  EXAMPLES, DEFAULT_EXAMPLE, MACHINE_IDS, SPEEDS, createSession, load, reset, stepOnce, runToEnd, poke, signed
 } from '../simulators/digital-electronics/hypothetical-cpu/model.js';
 
 const asm = (src, machine) => {
@@ -369,4 +369,10 @@ test('catálogo e traduções do aplicativo', async () => {
     'BAD_MODE', 'IMMEDIATE_JUMP', 'BAD_LABEL', 'INVALID_REGISTER'];
   for (const code of codes) assert.ok(locales['pt-BR'][`asm_${code}`], code);
   for (const m of MACHINE_IDS) for (const id of Object.keys(EXAMPLES[m])) assert.ok(locales['pt-BR'][`ex_${id}`], id);
+  // As velocidades do seletor são as do modelo, da mais lenta (0,5 instrução/s) à execução até parar; 2/s é a inicial.
+  const html = await readFile(new URL('../simulators/digital-electronics/hypothetical-cpu/index.html', import.meta.url), 'utf8');
+  const options = [...html.matchAll(/<option value="([^"]+)" data-m="(speed\w+)"/g)];
+  assert.deepEqual(options.map(o => Number(o[1])), [...SPEEDS]);
+  for (const [, , key] of options) assert.ok(locales['pt-BR'][key] && locales.en[key] && locales.es[key], key);
+  assert.match(html, /<option value="2" data-m="speed2" selected>/);
 });

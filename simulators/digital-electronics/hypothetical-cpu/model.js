@@ -8,7 +8,8 @@ import {assemble, createState, resetRegisters, step, run, MACHINES} from '../../
 
 export {MACHINES};
 export const MACHINE_IDS = Object.freeze(['neander', 'ramses']);
-export const SPEEDS = Object.freeze([2, 10, 50, Infinity]);
+// Instruções por segundo na execução contínua (Infinity = até parar).
+export const SPEEDS = Object.freeze([0.5, 1, 2, 10, 50, Infinity]);
 export const RUN_LIMIT = 100000;
 
 // Comentários dos exemplos em português: o código-fonte é material da aula, e
