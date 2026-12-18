@@ -1084,6 +1084,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | source-coding.js | ★entropy, kraftSum, averageLength, huffmanCode, prefixEncode, prefixDecode, quantizeFrequencies, arithmeticEncode, arithmeticDecode, arithmeticIntervalTrace (ver Codificação de fonte) |
 | adaptive-streaming.js | ★downloadTime, throughputAt, harmonicMean, highestBelow, throughputRule, bbaRateMap, bbaRule, bolaParameters, bolaChoose, bolaRule, simulateSession, qoeLinear (ver Streaming adaptativo) |
+| hypothetical-cpu.js | ★MACHINES, decode, createState, resetRegisters, cloneState, step, run, formatInstruction, disassemble, tokenize, assemble (ver Máquinas hipotéticas) |
 | transform-coding.js | ★DCT_MATRIX, dct8x8, idct8x8, dctBasis, ZIGZAG, JPEG_LUMINANCE_TABLE, scaleQuantizationTable, quantizeBlock, dequantizeBlock, sizeCategory, blockSymbols, imageDistortion (ver Codificação por transformada) |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |
 | coordinates.js | `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart`, `deg2rad`, `rad2deg`: escalares, vetores e matrizes reais; conversões de coordenadas retornam arrays de saídas na ordem do Octave. |
@@ -1205,6 +1206,30 @@ Testes: `tests/adaptive-streaming.test.mjs`. Detalhes em [ADAPTIVE-STREAMING.md]
 `bounds`, `presets`, `defaults`, `validate(input)`, `makeTrace(kind, meanMbps, seed, seconds)` e `simulate(input)`, que executa as
 três regras sobre a mesma trilha e devolve sessões com QoE, horizonte e vazão média. Erros: `RangeError` com `code` (`TRACE`,
 `MEAN`, `LADDER`, `SEGMENT`, `BUFFER`, `DURATION`, `SEED`).
+## Máquinas hipotéticas: assets/js/core/hypothetical-cpu.js
+
+Neander e Ramsés (R. F. Weber, UFRGS): memória de 256 bytes, dados de 8 bits, endereços e PC módulo 256. ESM puro, sem DOM.
+
+- `MACHINES` (`neander`, `ramses`): registradores, flags e conjunto de instruções (`{op, name, size, kind?}`). `REGISTER_NAMES`, `MODES`.
+- `decode(machine, firstByte)` → `{name, size, defined, kind?, reg?, mode?}`; no Ramsés o 1º byte é `oooo rr mm`.
+- `createState(machine, memory?)` → `{machine, mem: Uint8Array(256), pc, ac | ra rb rx, n, z, c, rem, rdm, ri, halted, error,
+  instructions, accesses}` com registradores em 0 e Z = 1. `resetRegisters(state)` mantém a memória; `cloneState(state)`.
+- `step(state)` executa uma instrução e devolve `{address, bytes, name, text, micro: [{rtl, reg?, value?}], reads, writes, halted,
+  error}` (ou `null` se a máquina já parou). `run(state, {maxSteps=100000, breakpoints})` → `{steps, reason: 'halt' | 'error' |
+  'breakpoint' | 'limit', last}`.
+- `formatInstruction(machine, bytes)` e `disassemble(machine, memory, address)` → `{text, size, name}`.
+- `assemble(source, machine)` → `{ok, memory, errors: [{line, code, params}], symbols, labels, listing, kinds, lineOf}`; montador
+  de duas passagens com rótulos, `ORG`, `EQU`, `DB`, `DAB`, `END`, números decimais, `hNN`/`0xNN`, caracteres e expressões de um
+  operador. `tokenize(line)` separa os campos respeitando aspas.
+
+Testes: `tests/hypothetical-cpu.test.mjs`. Especificação e decisões em [HYPOTHETICAL-CPU.md](HYPOTHETICAL-CPU.md).
+
+## Computadores hipotéticos: simulators/digital-electronics/hypothetical-cpu/model.js
+
+`EXAMPLES` (Neander: `sum`, `max`, `multiply`; Ramsés: `arraySum`, `countBits`, `subroutine`), `DEFAULT_EXAMPLE`, `ISA_REFERENCE`,
+`MACHINE_IDS`, `SPEEDS`, `RUN_LIMIT`, `createSession(machine)`, `load(session, source)`, `reset(session)`, `stepOnce(session)`,
+`runToEnd(session, maxSteps)`, `poke(session, address, value)` (valor de −128 a 255) e `signed(v)`.
+
 ## Codificação por transformada: assets/js/core/transform-coding.js
 
 Blocos 8×8 em vetores de 64 elementos por linhas (`índice = 8·linha + coluna`), sem DOM.

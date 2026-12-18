@@ -1779,6 +1779,7 @@
         "assets/js/core/design.js",
         "assets/js/core/discretization.js",
         "assets/js/core/eigen.js",
+        "assets/js/core/hypothetical-cpu.js",
         "assets/js/core/matrix.js",
         "assets/js/core/models.js",
         "assets/js/core/numeric.js",
@@ -2422,6 +2423,36 @@
         "simulators/signal-processing/image-compression-dct/style.css",
         "simulators/signal-processing/image-compression-dct/ui.js"
       ]
+    },
+    "hypothetical-cpu": {
+      "path": "simulators/digital-electronics/hypothetical-cpu/index.html",
+      "files": [
+        "assets/branding/favicon.svg",
+        "assets/branding/logo-icon.svg",
+        "assets/css/main.css",
+        "assets/images/control-lab.svg",
+        "assets/js/app.js",
+        "assets/js/common.js",
+        "assets/js/core/hypothetical-cpu.js",
+        "assets/js/i18n.js",
+        "assets/js/offline.js",
+        "assets/js/simulator-authors.js",
+        "assets/js/util.js",
+        "data/categories.json",
+        "data/config.json",
+        "data/offline-manifest.json",
+        "data/simulators.json",
+        "index.html",
+        "locales/en.json",
+        "locales/es.json",
+        "locales/pt-BR.json",
+        "manifest.json",
+        "simulators/digital-electronics/hypothetical-cpu/index.html",
+        "simulators/digital-electronics/hypothetical-cpu/locales.json",
+        "simulators/digital-electronics/hypothetical-cpu/model.js",
+        "simulators/digital-electronics/hypothetical-cpu/style.css",
+        "simulators/digital-electronics/hypothetical-cpu/ui.js"
+      ]
     }
   },
   "integrations": {
@@ -2443,6 +2474,7 @@
         "assets/js/core/design.js",
         "assets/js/core/discretization.js",
         "assets/js/core/eigen.js",
+        "assets/js/core/hypothetical-cpu.js",
         "assets/js/core/matrix.js",
         "assets/js/core/models.js",
         "assets/js/core/numeric.js",
@@ -2718,6 +2750,7 @@
         "assets/js/core/design.js",
         "assets/js/core/discretization.js",
         "assets/js/core/eigen.js",
+        "assets/js/core/hypothetical-cpu.js",
         "assets/js/core/matrix.js",
         "assets/js/core/models.js",
         "assets/js/core/numeric.js",

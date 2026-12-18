@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a">
+  <title>Hypothetical computers Neander and Ramses · EEVL</title>
+  <link rel="icon" href="../../../assets/branding/favicon.svg">
+  <link rel="manifest" href="../../../manifest.json">
+  <link rel="stylesheet" href="../../../assets/css/main.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./ui.js"></script>
+  <script type="module" src="../../../assets/js/simulator-authors.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="sim-header">
+  <a class="brand" href="../../../index.html">
+    <img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt="">
+    <span>EEVL</span>
+  </a>
+  <a class="back" href="../../../index.html#catalog" data-i18n="back">← Back to the catalog</a>
+  <div class="preferences">
+    <select id="language" data-i18n-aria="language" aria-label="Language"></select>
+    <select id="theme" data-i18n-aria="theme" aria-label="Theme">
+      <option value="auto" data-i18n="auto">Auto</option>
+      <option value="light" data-i18n="light">Light</option>
+      <option value="dark" data-i18n="dark">Dark</option>
+    </select>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="sim-wrapper hc-app">
+  <div class="eyebrow" data-m="eyebrow">EEVL / DIGITAL ELECTRONICS / v1.0.0</div>
+  <h1 data-m="title">Hypothetical computers Neander and Ramses</h1>
+  <p class="simulator-authors" data-simulator-id="hypothetical-cpu" hidden></p>
+  <p class="intro" data-m="intro"></p>
+
+  <div class="hc-top">
+    <div class="segmented" role="group" data-m-aria="machine">
+      <button type="button" data-machine="neander" aria-pressed="true">Neander</button>
+      <button type="button" data-machine="ramses" aria-pressed="false">Ramsés</button>
+    </div>
+    <div class="experiments" id="examples" role="group" data-m-aria="examples"></div>
+  </div>
+
+  <details class="prediction" id="question-box">
+    <summary data-m="predict"></summary>
+    <p id="question"></p>
+  </details>
+
+  <div class="hc-layout">
+    <section class="panel hc-program" aria-labelledby="program-title">
+      <h2 id="program-title" data-m="programTitle"></h2>
+      <label for="source" class="sr-only" data-m="sourceLabel"></label>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" rows="22"></textarea>
+      <div class="actions">
+        <button type="button" id="assemble" class="primary" data-m="assemble"></button>
+        <span id="source-state" class="hint" aria-live="polite"></span>
+      </div>
+      <ul id="asm-messages" class="asm-messages" aria-live="polite"></ul>
+      <details class="syntax">
+        <summary data-m="syntaxTitle"></summary>
+        <div id="syntax"></div>
+      </details>
+    </section>
+
+    <section class="panel hc-cpu" aria-labelledby="cpu-title">
+      <h2 id="cpu-title" data-m="cpuTitle"></h2>
+      <div class="run-controls">
+        <button type="button" id="step" data-m="step"></button>
+        <button type="button" id="run" class="primary" data-m="run"></button>
+        <button type="button" id="reset" data-m="reset"></button>
+        <label class="speed"><span data-m="speed"></span>
+          <select id="speed">
+            <option value="2" data-m="speed2"></option>
+            <option value="10" data-m="speed10"></option>
+            <option value="50" data-m="speed50"></option>
+            <option value="Infinity" data-m="speedMax"></option>
+          </select>
+        </label>
+      </div>
+      <p id="status" class="cpu-status" role="status"></p>
+
+      <div id="registers" class="registers"></div>
+      <div class="flags-row">
+        <div id="flags" class="flags"></div>
+        <dl class="counters">
+          <div><dt data-m="instructions"></dt><dd id="count-instructions">0</dd></div>
+          <div><dt data-m="accesses"></dt><dd id="count-accesses">0</dd></div>
+        </dl>
+      </div>
+      <div id="internal" class="internal"></div>
+
+      <h3 data-m="lastTitle"></h3>
+      <p id="last-instruction" class="last-instruction"></p>
+      <ol id="micro" class="micro"></ol>
+      <p class="hint" data-m="microHint"></p>
+    </section>
+
+    <section class="panel hc-memory" aria-labelledby="memory-title">
+      <h2 id="memory-title" data-m="memoryTitle"></h2>
+      <div class="memory-tools">
+        <div class="segmented small" role="group" data-m-aria="base">
+          <button type="button" data-base="10" aria-pressed="true">dec</button>
+          <button type="button" data-base="16" aria-pressed="false">hex</button>
+        </div>
+        <form id="poke" class="poke" novalidate>
+          <label><span data-m="address"></span><input id="poke-address" type="number" min="0" max="255" step="1" inputmode="numeric" required></label>
+          <label><span data-m="value"></span><input id="poke-value" type="number" min="-128" max="255" step="1" inputmode="numeric" required></label>
+          <button type="submit" data-m="write"></button>
+        </form>
+      </div>
+      <p id="poke-error" class="error-text" role="alert" hidden></p>
+      <div class="memory-scroll" id="memory-scroll" tabindex="0" role="region" data-m-aria="memoryTitle">
+        <table class="memory-table">
+          <thead><tr>
+            <th scope="col" data-m="colAddress"></th>
+            <th scope="col" data-m="colLabel"></th>
+            <th scope="col" data-m="colValue"></th>
+            <th scope="col" data-m="colInstruction"></th>
+          </tr></thead>
+          <tbody id="memory-rows"></tbody>
+        </table>
+      </div>
+      <p class="legend-row">
+        <span class="leg-item"><i class="swatch sw-pc"></i>PC</span>
+        <span class="leg-item"><i class="swatch sw-read"></i><span data-m="legendRead"></span></span>
+        <span class="leg-item"><i class="swatch sw-write"></i><span data-m="legendWrite"></span></span>
+      </p>
+    </section>
+  </div>
+
+  <details class="panel isa-panel">
+    <summary><h2 class="inline-heading" data-m="isaTitle"></h2></summary>
+    <p id="isa-intro"></p>
+    <div class="table-scroll" tabindex="0" role="region" data-m-aria="isaTitle">
+      <table class="isa-table">
+        <thead><tr>
+          <th scope="col" data-m="colMnemonic"></th>
+          <th scope="col" data-m="colCode"></th>
+          <th scope="col" data-m="colOperation"></th>
+          <th scope="col" data-m="colFlags"></th>
+        </tr></thead>
+        <tbody id="isa-rows"></tbody>
+      </table>
+    </div>
+    <p id="isa-notes" class="hint"></p>
+  </details>
+
+  <section class="panel">
+    <h2 data-m="limitationsTitle"></h2>
+    <p data-m="limitationsText"></p>
+    <p data-m="creditsText"></p>
+    <p class="doc-links">
+      <a href="../../../docs/HYPOTHETICAL-CPU.md" data-m="docLink"></a> ·
+      <a href="../../../docs/validation/hypothetical-cpu.md" data-m="validationLink"></a>
+    </p>
+  </section>
+</main>
+</body>
+</html>

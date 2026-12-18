@@ -37,6 +37,6 @@ test('the real catalog: Bruno has the three apps and the table lists everyone wi
   const source = await readFile(new URL('../assets/js/document.js', import.meta.url), 'utf8');
   const people = JSON.parse(/const people = (\[[^\]]*\])/.exec(source)[1].replace(/'/g, '"'));
   const rows = rankContributors(people, catalog);
-  assert.equal(rows.find((r) => r.name === 'Bruno Boessio Vizzotto').count, 3);
+  assert.equal(rows.find((r) => r.name === 'Bruno Boessio Vizzotto').count, 4);
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].count >= rows[i].count);
 });

@@ -1981,5 +1981,94 @@
       }
     ],
     "references": []
+  },
+  {
+    "id": "hypothetical-cpu",
+    "title": {
+      "en": "Hypothetical computers Neander and Ramses",
+      "pt-BR": "Computadores hipotéticos Neander e Ramsés",
+      "es": "Computadores hipotéticos Neander y Ramsés"
+    },
+    "description": {
+      "en": "Program the 8-bit teaching machines Neander and Ramses (R. Weber, UFRGS) in assembly and run them step by step: registers, flags, 256-byte memory, addressing modes and the micro-operations of the fetch–decode–execute cycle.",
+      "pt-BR": "Programe em assembly as máquinas didáticas de 8 bits Neander e Ramsés (R. Weber, UFRGS) e execute passo a passo: registradores, flags, memória de 256 bytes, modos de endereçamento e as microoperações do ciclo de busca, decodificação e execução.",
+      "es": "Programa en ensamblador las máquinas didácticas de 8 bits Neander y Ramsés (R. Weber, UFRGS) y ejecútalas paso a paso: registros, banderas, memoria de 256 bytes, modos de direccionamiento y las microoperaciones del ciclo de búsqueda, decodificación y ejecución."
+    },
+    "category": "digital-electronics",
+    "keywords": {
+      "en": [
+        "computer architecture",
+        "assembly",
+        "Neander",
+        "Ramses",
+        "processor",
+        "addressing modes",
+        "instruction cycle",
+        "microprocessor"
+      ],
+      "pt-BR": [
+        "arquitetura de computadores",
+        "assembly",
+        "Neander",
+        "Ramsés",
+        "processador",
+        "modos de endereçamento",
+        "ciclo de instrução",
+        "microprocessador"
+      ],
+      "es": [
+        "arquitectura de computadores",
+        "ensamblador",
+        "Neander",
+        "Ramsés",
+        "procesador",
+        "modos de direccionamiento",
+        "ciclo de instrucción",
+        "microprocesador"
+      ]
+    },
+    "path": "simulators/digital-electronics/hypothetical-cpu/index.html",
+    "thumbnail": "assets/images/hypothetical-cpu.svg",
+    "authors": [
+      "Bruno Boessio Vizzotto"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-18",
+    "updated": "2026-12-18",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "analytically-verified"
+    ],
+    "validationEvidence": [
+      {
+        "level": "analytically-verified",
+        "path": "docs/validation/hypothetical-cpu.md"
+      }
+    ],
+    "references": [
+      {
+        "title": {
+          "en": "WEBER, R. F. Fundamentos de arquitetura de computadores. 4th ed. Porto Alegre: Bookman, 2012 (UFRGS series, v. 8).",
+          "pt-BR": "WEBER, R. F. Fundamentos de arquitetura de computadores. 4. ed. Porto Alegre: Bookman, 2012 (Série UFRGS, v. 8).",
+          "es": "WEBER, R. F. Fundamentos de arquitetura de computadores. 4.ª ed. Porto Alegre: Bookman, 2012 (serie UFRGS, v. 8)."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "JOHANN, M. Ramses instruction summary (UFRGS course notes).",
+          "pt-BR": "JOHANN, M. Resumo do Ramses (notas de aula, UFRGS).",
+          "es": "JOHANN, M. Resumen del Ramses (notas de clase, UFRGS)."
+        },
+        "url": "https://www.inf.ufrgs.br/~johann/arq1/Resumo_RAMSES.pdf"
+      }
+    ]
   }
 ]
