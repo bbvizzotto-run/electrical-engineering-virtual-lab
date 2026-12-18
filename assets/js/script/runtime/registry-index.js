@@ -339,7 +339,23 @@ export const REGISTRY_INDEX = Object.freeze({
     "sigfreq",
     "mag2db",
     "db2mag",
-    "pq"
+    "pq",
+    "pow2db",
+    "db2pow",
+    "sinc",
+    "rectpuls",
+    "tripuls",
+    "square",
+    "sawtooth",
+    "chirp",
+    "upsample",
+    "downsample",
+    "hilbert",
+    "periodogram",
+    "pwelch",
+    "bandpower",
+    "qfunc",
+    "qfuncinv"
   ],
   "entries": {
     "zeros": {
@@ -3386,6 +3402,150 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 4,
       "maxIn": Infinity,
       "maxOut": 13
+    },
+    "pow2db": {
+      "name": "pow2db",
+      "aliases": [],
+      "doc": "Potência em decibéis: 10·log10(y), elemento a elemento (para magnitudes use mag2db). 0 dá -Inf; valor negativo é erro.",
+      "example": "pow2db([1 100 0.5])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "db2pow": {
+      "name": "db2pow",
+      "aliases": [],
+      "doc": "Potência a partir de decibéis: 10^(ydb/10), elemento a elemento.",
+      "example": "db2pow([0 10 -3])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "sinc": {
+      "name": "sinc",
+      "aliases": [],
+      "doc": "Seno cardinal normalizado sin(πx)/(πx), com sinc(0) = 1, elemento a elemento.",
+      "example": "sinc([-1 -0.5 0 0.5 1])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "rectpuls": {
+      "name": "rectpuls",
+      "aliases": [],
+      "doc": "Pulso retangular de largura w (padrão 1) centrado em 0: 1 para -w/2 ≤ t < w/2 e 0 fora.",
+      "example": "rectpuls(-1:0.25:1, 1)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "tripuls": {
+      "name": "tripuls",
+      "aliases": [],
+      "doc": "Pulso triangular de largura w (padrão 1) e inclinação s em [-1, 1] (padrão 0): pico 1 em t = s·w/2 e zero fora de (-w/2, w/2).",
+      "example": "tripuls(-1:0.25:1, 1)",
+      "minIn": 1,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "square": {
+      "name": "square",
+      "aliases": [],
+      "doc": "Onda quadrada de período 2π e amplitude 1: +1 durante duty % do período (padrão 50) e -1 no restante.",
+      "example": "square(0:pi/2:2*pi)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "sawtooth": {
+      "name": "sawtooth",
+      "aliases": [],
+      "doc": "Dente de serra de período 2π: sobe de -1 a 1 na fração width do período (padrão 1) e volta a -1 no restante; width = 0,5 dá a onda triangular.",
+      "example": "sawtooth(0:pi/2:2*pi, 0.5)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "chirp": {
+      "name": "chirp",
+      "aliases": [],
+      "doc": "Cosseno de frequência variável que vai de f0 em t = 0 a f1 em t = t1: chirp(t, f0, t1, f1, método, phi), com método 'linear' (padrão), 'quadratic' ou 'logarithmic' e fase inicial phi em graus. Padrões f0 = 0, t1 = 1, f1 = 100.",
+      "example": "chirp(0:0.25:1, 0, 1, 4)",
+      "minIn": 1,
+      "maxIn": 6,
+      "maxOut": 1
+    },
+    "upsample": {
+      "name": "upsample",
+      "aliases": [],
+      "doc": "Aumenta a taxa por um fator inteiro n intercalando n-1 zeros entre amostras; upsample(x, n, fase) desloca as amostras. Matriz: por coluna.",
+      "example": "upsample([1 2 3], 3)",
+      "minIn": 2,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "downsample": {
+      "name": "downsample",
+      "aliases": [],
+      "doc": "Reduz a taxa por um fator inteiro n mantendo uma amostra a cada n: x(fase+1:n:end). Matriz: por coluna. Não filtra antes (use filter para evitar aliasing).",
+      "example": "downsample(1:10, 3)",
+      "minIn": 2,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "hilbert": {
+      "name": "hilbert",
+      "aliases": [],
+      "doc": "Sinal analítico x + j·H{x} pela FFT (por coluna): a parte imaginária é a transformada de Hilbert; abs dá a envoltória e angle a fase instantânea. hilbert(x, n) usa n pontos.",
+      "example": "abs(hilbert(cos(0:pi/4:2*pi)))",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "periodogram": {
+      "name": "periodogram",
+      "aliases": [],
+      "doc": "Densidade espectral de potência de um lado: [pxx, f] = periodogram(x, janela, nfft, fs). Janela retangular por padrão (ou vetor do tamanho de x), nfft padrão max(256, 2^nextpow2(N)); sem fs, f em rad/amostra. Use [] para manter um padrão.",
+      "example": "[pxx, f] = periodogram(cos(0:15), [], 16)",
+      "minIn": 1,
+      "maxIn": 4,
+      "maxOut": 2
+    },
+    "pwelch": {
+      "name": "pwelch",
+      "aliases": [],
+      "doc": "Densidade espectral de potência pelo método de Welch (média de periodogramas janelados e sobrepostos): [pxx, f] = pwelch(x, janela, noverlap, nfft, fs). Padrão: 8 segmentos com janela de Hamming e 50 % de sobreposição.",
+      "example": "[pxx, f] = pwelch(randn(1, 200), 32, 16, 64, 1)",
+      "minIn": 1,
+      "maxIn": 5,
+      "maxOut": 2
+    },
+    "bandpower": {
+      "name": "bandpower",
+      "aliases": [],
+      "doc": "Potência média mean(|x|²) de um sinal (por coluna em matrizes).",
+      "example": "bandpower(sin(2*pi*(0:99)/10))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "qfunc": {
+      "name": "qfunc",
+      "aliases": [],
+      "doc": "Função Q da normal padrão: Q(x) = ½·erfc(x/√2), probabilidade de uma normal padrão exceder x.",
+      "example": "qfunc([0 1 3])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "qfuncinv": {
+      "name": "qfuncinv",
+      "aliases": [],
+      "doc": "Inversa da função Q: x tal que Q(x) = y, para y em [0, 1] (NaN fora).",
+      "example": "qfuncinv([0.5 1e-3])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
     }
   },
   "alias": {

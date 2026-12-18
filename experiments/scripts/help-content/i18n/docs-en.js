@@ -4,6 +4,22 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "pow2db": "Power in decibels: 10·log10(y), element by element (for magnitudes use mag2db). 0 gives -Inf; a negative value is an error.",
+ "db2pow": "Power from decibels: 10^(ydb/10), element by element.",
+ "sinc": "Normalized sinc sin(πx)/(πx), with sinc(0) = 1, element by element.",
+ "rectpuls": "Rectangular pulse of width w (default 1) centred at 0: 1 for -w/2 ≤ t < w/2 and 0 outside.",
+ "tripuls": "Triangular pulse of width w (default 1) and skew s in [-1, 1] (default 0): peak 1 at t = s·w/2 and zero outside (-w/2, w/2).",
+ "square": "Square wave of period 2π and amplitude 1: +1 during duty % of the period (default 50) and -1 for the rest.",
+ "sawtooth": "Sawtooth of period 2π: rises from -1 to 1 over the fraction width of the period (default 1) and returns to -1 over the rest; width = 0.5 gives the triangle wave.",
+ "chirp": "Swept-frequency cosine going from f0 at t = 0 to f1 at t = t1: chirp(t, f0, t1, f1, method, phi), with method 'linear' (default), 'quadratic' or 'logarithmic' and initial phase phi in degrees. Defaults f0 = 0, t1 = 1, f1 = 100.",
+ "upsample": "Increases the rate by an integer factor n by inserting n-1 zeros between samples; upsample(x, n, phase) shifts the samples. Matrix: per column.",
+ "downsample": "Reduces the rate by an integer factor n keeping one sample in n: x(phase+1:n:end). Matrix: per column. Does not filter first (use filter to avoid aliasing).",
+ "hilbert": "Analytic signal x + j·H{x} by the FFT (per column): the imaginary part is the Hilbert transform; abs gives the envelope and angle the instantaneous phase. hilbert(x, n) uses n points.",
+ "periodogram": "One-sided power spectral density: [pxx, f] = periodogram(x, window, nfft, fs). Rectangular window by default (or a vector the size of x), nfft defaults to max(256, 2^nextpow2(N)); without fs, f is in rad/sample. Use [] to keep a default.",
+ "pwelch": "Power spectral density by Welch's method (average of windowed, overlapping periodograms): [pxx, f] = pwelch(x, window, noverlap, nfft, fs). Default: 8 segments with a Hamming window and 50 % overlap.",
+ "bandpower": "Average power mean(|x|²) of a signal (per column for matrices).",
+ "qfunc": "Q-function of the standard normal: Q(x) = ½·erfc(x/√2), probability that a standard normal exceeds x.",
+ "qfuncinv": "Inverse of the Q-function: x such that Q(x) = y, for y in [0, 1] (NaN outside).",
  "d2d": "d2d(sys, Ts[, method[, Wc]]): changes the sample time through d2c and c2d with the same method. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (Wc below Nyquist at both sample times), 'matched' (SISO) and 'euler' (for teaching).",
  "c2dm": "[numd, dend] = c2dm(num, den, Ts[, method[, Wc]]) or [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, method[, Wc]]): same calculation as c2d, returning coefficients (rows) or matrices. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO), 'euler' (forward, for teaching) and 'impulse' (strictly proper systems). Finite positive Ts; no improper systems.",
  "zeros": "Matrix of zeros: zeros(n), zeros(m,n) or zeros([m n]).",
@@ -344,6 +360,22 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "pow2db": ["power in dB: 10·log10(y); 0 gives -Inf (a negative value is an error)"],
+ "db2pow": ["power from dB: 10^(ydb/10)"],
+ "sinc": ["normalized sinc sin(πx)/(πx), with sinc(0) = 1"],
+ "rectpuls": ["rectangular pulse of width 0.4 centred at t = 0.5 (1 for -w/2 ≤ t < w/2)", "default width 1"],
+ "tripuls": ["symmetric triangular pulse of width 0.6 centred at t = 0.5", "skew s in [-1, 1]: the peak is at t = s·w/2 (here at the left edge)"],
+ "square": ["square wave of period 2π (here 3 Hz), amplitude ±1", "25 % duty cycle"],
+ "sawtooth": ["sawtooth of period 2π, from -1 to 1", "triangle wave (width = 0.5)"],
+ "chirp": ["linear sweep from 0 Hz at t = 0 to 10 Hz at t = 1", "frequency f0·β^t ('logarithmic', needs f0 and f1 > 0); also 'quadratic'", "initial phase in degrees (90° gives a sine)"],
+ "upsample": ["inserts n-1 zeros between samples", "with phase: the samples start at position phase+1"],
+ "downsample": ["keeps one sample in n (does not filter first)", "with phase: x(phase+1:n:end)"],
+ "hilbert": ["analytic signal; imag(z) is the Hilbert transform of u", "envelope of the signal (and angle(z) gives the instantaneous phase)", "with 16 FFT points"],
+ "periodogram": ["one-sided PSD; without fs, f in rad/sample; nfft defaults to max(256, 2^nextpow2(N))", "with a window, nfft = 64 and fs = 10 Hz (f in Hz)", "[] keeps the default of the argument"],
+ "pwelch": ["Welch: 8 segments, Hamming window and 50 % overlap", "64-point Hamming window, overlap of 32, nfft = 128 and fs = 1000 Hz"],
+ "bandpower": ["average power mean(|x|²); per column for matrices"],
+ "qfunc": ["Q-function: probability that a standard normal exceeds x"],
+ "qfuncinv": ["inverse of the Q-function (NaN outside [0, 1])"],
  "d2d": [
   "changes the sample time with zoh",
   "resamples through an intermediate continuous model with Tustin",

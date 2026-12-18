@@ -1078,6 +1078,8 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), ★quantileSorted (método 5 do MATLAB/Octave ou 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
 | special.js | erf, erfc (aproximação de Cody), qfunc, ndtr (CDF normal padrão), ndtri (inversa), normalInterval; ★erfinv, ★erfcinv, ★gamma, ★gammaln, ★beta, ★betaln, ★factorial, ★nchoosek |
 | signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★lfilterZi, filtfilt, butter, fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
+| waveforms.js | ★sinc, rectpuls, tripuls, square, sawtooth (período 2π), chirpParams/chirp/chirpFrequency ('linear', 'quadratic', 'logarithmic'; fase em graus): núcleos escalares com as definições do MATLAB, usados por `fn-dsp.js` |
+| psd.js | ★nextPow2, hilbert (sinal analítico por FFT), dataWrap, periodogram e welch (PSD de um lado normalizada por fs·Σw² ou 2π·Σw², nfft padrão max(256, 2^nextpow2(L)), padrões do MATLAB): ver docs/SCRIPT-RUNTIME.md (Sinais e espectro básicos) |
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | source-coding.js | ★entropy, kraftSum, averageLength, huffmanCode, prefixEncode, prefixDecode, quantizeFrequencies, arithmeticEncode, arithmeticDecode, arithmeticIntervalTrace (ver Codificação de fonte) |

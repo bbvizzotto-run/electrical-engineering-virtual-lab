@@ -4,6 +4,22 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "pow2db": "Potencia en decibelios: 10·log10(y), elemento a elemento (para magnitudes use mag2db). 0 da -Inf; un valor negativo es un error.",
+ "db2pow": "Potencia a partir de decibelios: 10^(ydb/10), elemento a elemento.",
+ "sinc": "Seno cardinal normalizado sin(πx)/(πx), con sinc(0) = 1, elemento a elemento.",
+ "rectpuls": "Pulso rectangular de ancho w (por defecto 1) centrado en 0: 1 para -w/2 ≤ t < w/2 y 0 fuera.",
+ "tripuls": "Pulso triangular de ancho w (por defecto 1) e inclinación s en [-1, 1] (por defecto 0): pico 1 en t = s·w/2 y cero fuera de (-w/2, w/2).",
+ "square": "Onda cuadrada de período 2π y amplitud 1: +1 durante duty % del período (por defecto 50) y -1 en el resto.",
+ "sawtooth": "Diente de sierra de período 2π: sube de -1 a 1 en la fracción width del período (por defecto 1) y vuelve a -1 en el resto; width = 0,5 da la onda triangular.",
+ "chirp": "Coseno de frecuencia variable que va de f0 en t = 0 a f1 en t = t1: chirp(t, f0, t1, f1, método, phi), con método 'linear' (por defecto), 'quadratic' o 'logarithmic' y fase inicial phi en grados. Valores por defecto f0 = 0, t1 = 1, f1 = 100.",
+ "upsample": "Aumenta la tasa por un factor entero n intercalando n-1 ceros entre muestras; upsample(x, n, fase) desplaza las muestras. Matriz: por columna.",
+ "downsample": "Reduce la tasa por un factor entero n conservando una muestra de cada n: x(fase+1:n:end). Matriz: por columna. No filtra antes (use filter para evitar el aliasing).",
+ "hilbert": "Señal analítica x + j·H{x} por la FFT (por columna): la parte imaginaria es la transformada de Hilbert; abs da la envolvente y angle la fase instantánea. hilbert(x, n) usa n puntos.",
+ "periodogram": "Densidad espectral de potencia unilateral: [pxx, f] = periodogram(x, ventana, nfft, fs). Ventana rectangular por defecto (o un vector del tamaño de x), nfft por defecto max(256, 2^nextpow2(N)); sin fs, f en rad/muestra. Use [] para mantener un valor por defecto.",
+ "pwelch": "Densidad espectral de potencia por el método de Welch (promedio de periodogramas con ventana y solapados): [pxx, f] = pwelch(x, ventana, noverlap, nfft, fs). Por defecto: 8 segmentos con ventana de Hamming y 50 % de solapamiento.",
+ "bandpower": "Potencia media mean(|x|²) de una señal (por columna en matrices).",
+ "qfunc": "Función Q de la normal estándar: Q(x) = ½·erfc(x/√2), probabilidad de que una normal estándar supere x.",
+ "qfuncinv": "Inversa de la función Q: x tal que Q(x) = y, para y en [0, 1] (NaN fuera).",
  "latexname": "Define la notación LaTeX de una variable.",
  "d2d": "d2d(sys, Ts[, método[, Wc]]): cambia el período de muestreo mediante d2c y c2d con el mismo método. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc por debajo de Nyquist en ambos períodos), 'matched' (SISO) y 'euler' (didáctico).",
  "c2dm": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) o [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mismo cálculo de c2d, con salida en coeficientes (filas) o matrices. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO), 'euler' (directo, didáctico) e 'impulse' (sistemas estrictamente propios). Ts positivo finito; sin sistemas impropios.",
@@ -344,6 +360,22 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "pow2db": ["potencia en dB: 10·log10(y); 0 da -Inf (un valor negativo es un error)"],
+ "db2pow": ["potencia a partir de dB: 10^(ydb/10)"],
+ "sinc": ["seno cardinal normalizado sin(πx)/(πx), con sinc(0) = 1"],
+ "rectpuls": ["pulso rectangular de ancho 0,4 centrado en t = 0,5 (1 para -w/2 ≤ t < w/2)", "ancho por defecto 1"],
+ "tripuls": ["pulso triangular simétrico de ancho 0,6 centrado en t = 0,5", "inclinación s en [-1, 1]: el pico queda en t = s·w/2 (aquí en el borde izquierdo)"],
+ "square": ["onda cuadrada de período 2π (aquí 3 Hz), amplitud ±1", "ciclo de trabajo del 25 %"],
+ "sawtooth": ["diente de sierra de período 2π, de -1 a 1", "onda triangular (width = 0,5)"],
+ "chirp": ["barrido lineal de 0 Hz en t = 0 a 10 Hz en t = 1", "frecuencia f0·β^t ('logarithmic', exige f0 y f1 > 0); también 'quadratic'", "fase inicial en grados (90° da un seno)"],
+ "upsample": ["intercala n-1 ceros entre las muestras", "con fase: las muestras empiezan en la posición fase+1"],
+ "downsample": ["conserva una muestra de cada n (no filtra antes)", "con fase: x(fase+1:n:end)"],
+ "hilbert": ["señal analítica; imag(z) es la transformada de Hilbert de u", "envolvente de la señal (y angle(z) da la fase instantánea)", "con 16 puntos de FFT"],
+ "periodogram": ["PSD unilateral; sin fs, f en rad/muestra; nfft por defecto max(256, 2^nextpow2(N))", "con ventana, nfft = 64 y fs = 10 Hz (f en Hz)", "[] mantiene el valor por defecto del argumento"],
+ "pwelch": ["Welch: 8 segmentos, ventana de Hamming y 50 % de solapamiento", "ventana de Hamming de 64 puntos, solapamiento de 32, nfft = 128 y fs = 1000 Hz"],
+ "bandpower": ["potencia media mean(|x|²); por columna en matrices"],
+ "qfunc": ["función Q: probabilidad de que una normal estándar supere x"],
+ "qfuncinv": ["inversa de la función Q (NaN fuera de [0, 1])"],
  "latexname": ["notación automática de la variable"],
  "d2d": [
   "cambia el período de muestreo con zoh",

@@ -9,6 +9,16 @@ trabalhar no EEVL Scripts.
 **Baseline histórico da abertura deste registro:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas); não representa o estado atual da `main`. Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/scripts/> (ajuda em `help.html`).
 
+## Funções de sinais e espectro básicos (18/12/2026)
+
+Contribuição de Bruno B. Vizzotto: 18 funções novas em `assets/js/script/runtime/fn-dsp.js` (`mag2db`, `db2mag`, `pow2db`,
+`db2pow`, `sinc`, `rectpuls`, `tripuls`, `square`, `sawtooth`, `chirp`, `upsample`, `downsample`, `hilbert`, `periodogram`,
+`pwelch`, `bandpower`, `qfunc`, `qfuncinv`), com núcleos compartilhados `core/waveforms.js` e `core/psd.js`. Ajuda em pt-BR/en/es,
+mensagens traduzidas, formas de uso executadas pelo teste, tipos conferidos pelo teste de requisito 2 e equivalência Run × Fast Run.
+Referências: SciPy 1.18.1 e 15 casos novos do Octave 8.4.0 com o pacote signal 4.0.1 (gerados em Linux com
+`node scripts/build-octave-refs.mjs --only-missing`). Decisões e divergências em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#sinais-e-espectro-básicos-fn-dspjs).
+Não testado no navegador além da página de ajuda; sem gráfico automático quando `periodogram`/`pwelch` são chamadas sem saída.
+
 ## Nome do aplicativo (08/12/2026)
 
 O aplicativo se chama **Scripts** no catálogo e na barra da página, e **EEVL Scripts** em títulos, documentação e textos
