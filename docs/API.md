@@ -1081,6 +1081,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | source-coding.js | ★entropy, kraftSum, averageLength, huffmanCode, prefixEncode, prefixDecode, quantizeFrequencies, arithmeticEncode, arithmeticDecode, arithmeticIntervalTrace (ver Codificação de fonte) |
+| adaptive-streaming.js | ★downloadTime, throughputAt, harmonicMean, highestBelow, throughputRule, bbaRateMap, bbaRule, bolaParameters, bolaChoose, bolaRule, simulateSession, qoeLinear (ver Streaming adaptativo) |
 | transform-coding.js | ★DCT_MATRIX, dct8x8, idct8x8, dctBasis, ZIGZAG, JPEG_LUMINANCE_TABLE, scaleQuantizationTable, quantizeBlock, dequantizeBlock, sizeCategory, blockSymbols, imageDistortion (ver Codificação por transformada) |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |
 | coordinates.js | `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart`, `deg2rad`, `rad2deg`: escalares, vetores e matrizes reais; conversões de coordenadas retornam arrays de saídas na ordem do Octave. |
@@ -1179,6 +1180,29 @@ verificação de ida e volta de Huffman e aritmética; totais; prévia do fluxo;
 `RangeError` com `code` (`MODE`, `TEXT_EMPTY`, `TEXT_TOO_LONG`, `SYMBOL_COUNT`, `SYMBOL_INVALID`, `PROBABILITY_INVALID`,
 `LENGTH_RANGE`, `SEED_RANGE`). Testes: `tests/entropy-coding.test.mjs`.
 
+## Streaming adaptativo: assets/js/core/adaptive-streaming.js
+
+Simulação por segmentos de um player HTTP adaptativo, sem DOM. Bitrates e vazão em kbit/s, tamanhos em kbit, tempos e buffer em s.
+
+- Trilha `{dt, values}` constante por partes (último valor mantido após o fim): `checkTrace`, `throughputAt(trace, t)`,
+  `downloadTime(trace, start, kbits)` (integração exata).
+- `harmonicMean(samples, window=5)`, `highestBelow(ladder, rate)`.
+- Regras `{id, choose(state)}` com `state = {ladder, buffer, bufferMax, previous, throughputs, segmentDuration, time, index}`:
+  `throughputRule({window=5, safety=0.9})`, `bbaRule({reservoirFraction=0.2, cushionFraction=0.6})` (BBA-0 com histerese,
+  mapa em `bbaRateMap`), `bolaRule()` (BOLA-BASIC; `bolaParameters(ladder, bufferTarget, bufferMin)` e `bolaChoose`).
+- `simulateSession({ladder, segmentDuration, segments, bufferMax ≥ 2τ, trace, rule, startupBuffer=τ, latency=0})` → registros por
+  segmento, bitrates, curva do buffer `[t, B]`, intervalos de travamento e de espera, atraso inicial, tempo e eventos de
+  travamento, bitrate médio, trocas, fim do download e da reprodução.
+- `qoeLinear(session, {lambda=1, mu, muStartup})` → componentes do QoE linear (q em Mbit/s; μ padrão = maior bitrate em Mbit/s).
+
+Testes: `tests/adaptive-streaming.test.mjs`. Detalhes em [ADAPTIVE-STREAMING.md](ADAPTIVE-STREAMING.md).
+
+## Streaming adaptativo: simulators/digital-communications/adaptive-streaming/model.js
+
+`TRACES` (`constant`, `drop`, `oscillating`, `mobile`), `LADDERS` (`typical`, `gapped`, `fine`), `RULES`, `SEGMENT_DURATIONS`,
+`bounds`, `presets`, `defaults`, `validate(input)`, `makeTrace(kind, meanMbps, seed, seconds)` e `simulate(input)`, que executa as
+três regras sobre a mesma trilha e devolve sessões com QoE, horizonte e vazão média. Erros: `RangeError` com `code` (`TRACE`,
+`MEAN`, `LADDER`, `SEGMENT`, `BUFFER`, `DURATION`, `SEED`).
 ## Codificação por transformada: assets/js/core/transform-coding.js
 
 Blocos 8×8 em vetores de 64 elementos por linhas (`índice = 8·linha + coluna`), sem DOM.
