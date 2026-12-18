@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a">
+  <title>Adaptive video streaming (ABR) · EEVL</title>
+  <link rel="icon" href="../../../assets/branding/favicon.svg">
+  <link rel="manifest" href="../../../manifest.json">
+  <link rel="stylesheet" href="../../../assets/css/main.css">
+  <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./ui.js"></script>
+  <script type="module" src="../../../assets/js/simulator-authors.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="sim-header">
+  <a class="brand" href="../../../index.html">
+    <img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt="">
+    <span>EEVL</span>
+  </a>
+  <a class="back" href="../../../index.html#catalog" data-i18n="back">← Back to the catalog</a>
+  <div class="preferences">
+    <select id="language" data-i18n-aria="language" aria-label="Language"></select>
+    <select id="theme" data-i18n-aria="theme" aria-label="Theme">
+      <option value="auto" data-i18n="auto">Auto</option>
+      <option value="light" data-i18n="light">Light</option>
+      <option value="dark" data-i18n="dark">Dark</option>
+    </select>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="sim-wrapper as-app">
+  <div class="eyebrow" data-m="eyebrow">EEVL / DIGITAL COMMUNICATIONS / v1.0.0</div>
+  <h1 data-m="title">Adaptive video streaming (ABR)</h1>
+  <p class="simulator-authors" data-simulator-id="adaptive-streaming" hidden></p>
+  <p class="intro" data-m="intro"></p>
+
+  <div class="experiments" role="group" data-m-aria="experiments">
+    <button type="button" data-preset="drop" data-m="expDrop"></button>
+    <button type="button" data-preset="oscillating" data-m="expOscillating"></button>
+    <button type="button" data-preset="smallBuffer" data-m="expSmallBuffer"></button>
+    <button type="button" data-preset="gapped" data-m="expGapped"></button>
+    <button type="button" data-preset="mobile" data-m="expMobile"></button>
+  </div>
+
+  <details class="prediction">
+    <summary data-m="predict"></summary>
+    <p id="prediction"></p>
+  </details>
+
+  <div class="as-layout">
+    <section class="panel controls" aria-labelledby="parameters-title">
+      <h2 id="parameters-title" data-m="parameters"></h2>
+      <form id="parameters" novalidate>
+        <fieldset>
+          <legend data-m="traceLegend"></legend>
+          <div class="choices two">
+            <label class="choice"><input type="radio" name="trace" value="constant"><span data-m="traceConstant"></span></label>
+            <label class="choice"><input type="radio" name="trace" value="drop"><span data-m="traceDrop"></span></label>
+            <label class="choice"><input type="radio" name="trace" value="oscillating"><span data-m="traceOscillating"></span></label>
+            <label class="choice"><input type="radio" name="trace" value="mobile"><span data-m="traceMobile"></span></label>
+          </div>
+        </fieldset>
+        <div class="field-group">
+          <label for="mean-number" data-m="meanLabel"></label>
+          <div class="slider-row">
+            <input id="mean-slider" type="range" min="0.3" max="20" step="0.1" data-m-aria="meanLabel">
+            <input id="mean-number" type="number" min="0.3" max="20" step="0.1" inputmode="decimal">
+          </div>
+          <p class="hint" data-m="meanHint"></p>
+        </div>
+        <div class="field-group" id="seed-group">
+          <label for="seed" data-m="seedLabel"></label>
+          <div class="slider-row">
+            <input id="seed" type="number" min="1" max="2147483647" step="1" inputmode="numeric">
+            <button type="button" id="new-realization" class="small" data-m="newRealization"></button>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend data-m="ladderLegend"></legend>
+          <label class="choice wide"><input type="radio" name="ladder" value="typical"><span data-m="ladderTypical"></span></label>
+          <label class="choice wide"><input type="radio" name="ladder" value="gapped"><span data-m="ladderGapped"></span></label>
+          <label class="choice wide"><input type="radio" name="ladder" value="fine"><span data-m="ladderFine"></span></label>
+        </fieldset>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label for="segment" data-m="segmentLabel"></label>
+            <select id="segment"><option value="2">2 s</option><option value="4">4 s</option><option value="6">6 s</option></select>
+          </div>
+          <div class="field-group">
+            <label for="duration" data-m="durationLabel"></label>
+            <input id="duration" type="number" min="60" max="600" step="30" inputmode="numeric">
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="buffer-number" data-m="bufferLabel"></label>
+          <div class="slider-row">
+            <input id="buffer-slider" type="range" min="8" max="120" step="1" data-m-aria="bufferLabel">
+            <input id="buffer-number" type="number" min="8" max="120" step="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <fieldset>
+          <legend data-m="showLegend"></legend>
+          <label class="check rule-throughput"><input type="checkbox" name="show" value="throughput" checked><i></i><span data-m="ruleThroughput"></span></label>
+          <label class="check rule-bba"><input type="checkbox" name="show" value="bba" checked><i></i><span data-m="ruleBba"></span></label>
+          <label class="check rule-bola"><input type="checkbox" name="show" value="bola" checked><i></i><span data-m="ruleBola"></span></label>
+        </fieldset>
+
+        <div id="error-box" class="error-box" role="alert" hidden></div>
+        <div class="actions"><button type="button" id="reset" data-m="reset"></button></div>
+      </form>
+    </section>
+
+    <section class="results">
+      <div class="panel">
+        <h2 data-m="metricsTitle"></h2>
+        <div class="table-scroll" tabindex="0" role="region" data-m-aria="metricsTitle">
+          <table class="metrics-table">
+            <thead><tr>
+              <th scope="col" data-m="colRule"></th>
+              <th scope="col" data-m="colBitrate"></th>
+              <th scope="col" data-m="colSwitches"></th>
+              <th scope="col" data-m="colRebuffer"></th>
+              <th scope="col" data-m="colStartup"></th>
+              <th scope="col" data-m="colQoe"></th>
+            </tr></thead>
+            <tbody id="metrics-rows"></tbody>
+          </table>
+        </div>
+        <p id="trace-note" class="hint"></p>
+      </div>
+
+      <div class="panel">
+        <h2 data-m="timelineTitle"></h2>
+        <svg id="timeline" role="img" viewBox="0 0 900 560" aria-labelledby="timeline-title timeline-desc"><title id="timeline-title"></title><desc id="timeline-desc"></desc><g id="timeline-content"></g></svg>
+        <div class="legend-row">
+          <span class="leg-item"><i class="swatch sw-trace"></i><span data-m="legendTrace"></span></span>
+          <span class="leg-item"><i class="swatch sw-throughput"></i><span data-m="ruleThroughput"></span></span>
+          <span class="leg-item"><i class="swatch sw-bba"></i><span data-m="ruleBba"></span></span>
+          <span class="leg-item"><i class="swatch sw-bola"></i><span data-m="ruleBola"></span></span>
+          <span class="leg-item"><i class="swatch sw-bmax"></i><span data-m="legendBufferMax"></span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 data-m="qoeTitle"></h2>
+        <svg id="qoe" role="img" viewBox="0 0 900 220" aria-labelledby="qoe-title qoe-desc"><title id="qoe-title"></title><desc id="qoe-desc"></desc><g id="qoe-content"></g></svg>
+        <div class="legend-row">
+          <span class="leg-item"><i class="block b-quality"></i><span data-m="qoeQuality"></span></span>
+          <span class="leg-item"><i class="block b-smooth"></i><span data-m="qoeSmooth"></span></span>
+          <span class="leg-item"><i class="block b-rebuffer"></i><span data-m="qoeRebuffer"></span></span>
+          <span class="leg-item"><i class="block b-startup"></i><span data-m="qoeStartup"></span></span>
+        </div>
+        <p class="hint" data-m="qoeNote"></p>
+      </div>
+
+      <details class="panel equations-panel">
+        <summary><h2 class="inline-heading" data-m="equationsTitle"></h2></summary>
+        <div id="equations" class="equations-list"></div>
+      </details>
+
+      <section class="panel">
+        <h2 data-m="limitationsTitle"></h2>
+        <p data-m="limitationsText"></p>
+        <p class="doc-links">
+          <a href="../../../docs/ADAPTIVE-STREAMING.md" data-m="docLink"></a> ·
+          <a href="../../../docs/validation/adaptive-streaming.md" data-m="validationLink"></a>
+        </p>
+      </section>
+    </section>
+  </div>
+</main>
+</body>
+</html>
