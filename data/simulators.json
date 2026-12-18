@@ -1840,5 +1840,74 @@
       }
     ],
     "references": []
+  },
+  {
+    "id": "image-compression-dct",
+    "title": {
+      "en": "Image compression with the DCT (JPEG style)",
+      "pt-BR": "Compressão de imagem com DCT (estilo JPEG)",
+      "es": "Compresión de imagen con la DCT (estilo JPEG)"
+    },
+    "description": {
+      "en": "Compress a grayscale image with 8×8 DCT blocks, JPEG quantization tables and entropy coding: rate–distortion curve, blocking and ringing artifacts, and a block-by-block inspector.",
+      "pt-BR": "Comprima uma imagem em tons de cinza com blocos DCT 8×8, tabelas de quantização JPEG e codificação por entropia: curva taxa–distorção, artefatos de bloco e de ringing e inspetor bloco a bloco.",
+      "es": "Comprime una imagen en escala de grises con bloques DCT 8×8, tablas de cuantización JPEG y codificación por entropía: curva tasa–distorsión, artefactos de bloque y de ringing e inspector bloque a bloque."
+    },
+    "category": "signal-processing",
+    "keywords": {
+      "en": [
+        "DCT",
+        "JPEG",
+        "image compression",
+        "quantization",
+        "PSNR",
+        "rate-distortion",
+        "transform coding"
+      ],
+      "pt-BR": [
+        "DCT",
+        "JPEG",
+        "compressão de imagem",
+        "quantização",
+        "PSNR",
+        "taxa-distorção",
+        "codificação por transformada"
+      ],
+      "es": [
+        "DCT",
+        "JPEG",
+        "compresión de imagen",
+        "cuantización",
+        "PSNR",
+        "tasa-distorsión",
+        "codificación por transformada"
+      ]
+    },
+    "path": "simulators/signal-processing/image-compression-dct/index.html",
+    "thumbnail": "assets/images/image-compression-dct.svg",
+    "authors": [
+      "Bruno B. Vizzotto"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-18",
+    "updated": "2026-12-18",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "analytically-verified"
+    ],
+    "validationEvidence": [
+      {
+        "level": "analytically-verified",
+        "path": "docs/validation/image-compression-dct.md"
+      }
+    ],
+    "references": []
   }
 ]

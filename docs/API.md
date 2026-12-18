@@ -1081,6 +1081,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | source-coding.js | ★entropy, kraftSum, averageLength, huffmanCode, prefixEncode, prefixDecode, quantizeFrequencies, arithmeticEncode, arithmeticDecode, arithmeticIntervalTrace (ver Codificação de fonte) |
+| transform-coding.js | ★DCT_MATRIX, dct8x8, idct8x8, dctBasis, ZIGZAG, JPEG_LUMINANCE_TABLE, scaleQuantizationTable, quantizeBlock, dequantizeBlock, sizeCategory, blockSymbols, imageDistortion (ver Codificação por transformada) |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |
 | coordinates.js | `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart`, `deg2rad`, `rad2deg`: escalares, vetores e matrizes reais; conversões de coordenadas retornam arrays de saídas na ordem do Octave. |
 | complex.js | ★objetos `{re,im}`: make, add, sub, mul, div, conj, scale, abs, arg, fromPolar/fromPolarDeg, toPolar/toPolarDeg, exp, sqrt, pow, fromPair/toPair, equalsWithin; ★sinh, cosh, tanh (estouro: componentes ±Infinity, sem lançar; tanh estável perto dos polos e assintótico para \|x\| > 20); ★sinhc (auxiliar, API ainda instável: sinh(z)/z, sinhc(0) = 1) |
@@ -1177,6 +1178,33 @@ alfabeto com contagens, probabilidades, informação e palavras-código; entropi
 verificação de ida e volta de Huffman e aritmética; totais; prévia do fluxo; traço do intervalo e extensão em blocos. Erros:
 `RangeError` com `code` (`MODE`, `TEXT_EMPTY`, `TEXT_TOO_LONG`, `SYMBOL_COUNT`, `SYMBOL_INVALID`, `PROBABILITY_INVALID`,
 `LENGTH_RANGE`, `SEED_RANGE`). Testes: `tests/entropy-coding.test.mjs`.
+
+## Codificação por transformada: assets/js/core/transform-coding.js
+
+Blocos 8×8 em vetores de 64 elementos por linhas (`índice = 8·linha + coluna`), sem DOM.
+
+- `DCT_MATRIX` (matriz ortonormal $\mathbf{A}$ da DCT-II), `dct8x8(block)` → $\mathbf{A}\mathbf{x}\mathbf{A}^\mathsf{T}$,
+  `idct8x8(coefficients)` → $\mathbf{A}^\mathsf{T}\mathbf{X}\mathbf{A}$, `dctBasis(u, v)` → imagem de base 8×8. O deslocamento de nível
+  (−128) é responsabilidade do chamador.
+- `ZIGZAG`: `ZIGZAG[k]` é o índice por linhas do k-ésimo coeficiente (Figura 5 da ITU-T T.81).
+- `JPEG_LUMINANCE_TABLE` (Anexo K, Tabela K.1) e `scaleQuantizationTable(quality, base)` com $Q$ inteiro em [1, 100] (convenção IJG,
+  resultado em [1, 255]).
+- `quantizeBlock(X, table)` → `Int32Array` com `round(X/Δ)`; `dequantizeBlock(levels, table)` → `Float64Array`.
+- `sizeCategory(v)` → bits de |v| (0 para 0). `blockSymbols(levels, previousDc=0)` → `{dc:{difference,size}, ac:[{run,size,value,symbol}],
+  eob, amplitudeBits}` com símbolos `16·run + size`, ZRL `0xF0` e EOB `0x00`.
+- `imageDistortion(reference, test, peak=255)` → `{mse, psnr}` (PSNR infinito para MSE nulo).
+
+Testes: `tests/transform-coding.test.mjs`. Detalhes em [IMAGE-COMPRESSION.md](IMAGE-COMPRESSION.md).
+
+## Compressão de imagem: simulators/signal-processing/image-compression-dct/model.js
+
+`IMAGES` (`scene`, `gradient`, `edges`, `texture`), `TABLES` (`jpeg`, `uniform`), `FLAT_TABLE`, `RD_QUALITIES`, `bounds`, `presets`,
+`defaults`, `syntheticImage(name, size=256)`, `validateImage(image)`, `analyzeImage(image)` (DCT de todos os blocos, calculada
+uma vez), `quantizationTable(quality, table)`, `encode(analysis, {quality, table, reconstruct=true})` → níveis, bits, bits/pixel,
+razão de compressão, decomposição DC/AC/amplitudes, fração de zeros, reconstrução, MSE e PSNR; `rateDistortion(analysis, table,
+qualities)`, `inspectBlock(analysis, encoded, bx, by)` e `simulate(input)`. Imagens `{width, height, pixels}` com lados em [8, 512]
+e pixels em [0, 255]. Erros: `RangeError` com `code` (`QUALITY`, `TABLE`, `IMAGE`, `IMAGE_SIZE`, `IMAGE_DATA`, `BLOCK`).
+Testes: `tests/image-compression-dct.test.mjs`.
 
 ## Legados encapsulados
 

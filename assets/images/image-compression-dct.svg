@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc">
+  <title id="title">8×8 DCT blocks and rate–distortion curve</title>
+  <desc id="desc">A grayscale image split into 8 by 8 blocks, one block expanded into DCT coefficients, and a curve of PSNR versus bits per pixel.</desc>
+  <rect width="640" height="320" fill="#f4f9fc"/>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b3f4f"/><stop offset="1" stop-color="#dfe8ee"/></linearGradient></defs>
+  <rect x="40" y="60" width="200" height="200" fill="url(#g)"/>
+  <circle cx="175" cy="115" r="28" fill="#f7fbfd"/>
+  <g stroke="#ffffff" stroke-opacity="0.55" stroke-width="1">
+    <path d="M65 60v200M90 60v200M115 60v200M140 60v200M165 60v200M190 60v200M215 60v200M40 85h200M40 110h200M40 135h200M40 160h200M40 185h200M40 210h200M40 235h200"/>
+  </g>
+  <rect x="140" y="160" width="25" height="25" fill="none" stroke="#ff8a00" stroke-width="3"/>
+  <path d="M165 160L270 70M165 185L270 250" stroke="#ff8a00" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <g transform="translate(270 70)">
+    <rect width="180" height="180" fill="#fff" stroke="#172f43" stroke-width="1.5"/>
+    <rect width="45" height="45" fill="#1264a2"/>
+    <rect x="45" width="22" height="22" fill="#1264a2" opacity="0.6"/>
+    <rect y="45" width="22" height="22" fill="#1264a2" opacity="0.6"/>
+    <rect x="22" y="45" width="22" height="22" fill="#1264a2" opacity="0.3"/>
+    <rect x="67" width="22" height="22" fill="#1264a2" opacity="0.25"/>
+    <g stroke="#dce4e7"><path d="M22.5 0v180M45 0v180M67.5 0v180M90 0v180M112.5 0v180M135 0v180M157.5 0v180M0 22.5h180M0 45h180M0 67.5h180M0 90h180M0 112.5h180M0 135h180M0 157.5h180"/></g>
+    <path d="M11 11L33 11L11 33L11 56L33 33L56 11" fill="none" stroke="#c2884a" stroke-width="2.5"/>
+  </g>
+  <g transform="translate(480 70)">
+    <path d="M0 0v180h140" fill="none" stroke="#5b6d79" stroke-width="1.5"/>
+    <path d="M6 170C20 110 40 70 70 48S120 26 136 20" fill="none" stroke="#1264a2" stroke-width="3"/>
+    <circle cx="70" cy="48" r="6" fill="none" stroke="#e53935" stroke-width="3"/>
+  </g>
+</svg>
