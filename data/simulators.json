@@ -1515,6 +1515,78 @@
     "references": []
   },
   {
+    "id": "adaptive-streaming",
+    "title": {
+      "en": "Adaptive video streaming (ABR)",
+      "pt-BR": "Streaming adaptativo de vídeo (ABR)",
+      "es": "Streaming adaptativo de video (ABR)"
+    },
+    "description": {
+      "en": "Simulate a DASH/HLS player on network throughput traces and compare throughput-based, buffer-based (BBA-0) and BOLA bitrate adaptation: bitrate, buffer, stalls, switches and QoE.",
+      "pt-BR": "Simule um player DASH/HLS sobre trilhas de vazão da rede e compare a adaptação de bitrate por vazão, por buffer (BBA-0) e BOLA: bitrate, buffer, travamentos, trocas e QoE.",
+      "es": "Simula un reproductor DASH/HLS sobre trazas de caudal de la red y compara la adaptación de bitrate por caudal, por buffer (BBA-0) y BOLA: bitrate, buffer, congelamientos, cambios y QoE."
+    },
+    "category": "digital-communications",
+    "keywords": {
+      "en": [
+        "adaptive streaming",
+        "ABR",
+        "DASH",
+        "HLS",
+        "BOLA",
+        "BBA",
+        "QoE",
+        "video"
+      ],
+      "pt-BR": [
+        "streaming adaptativo",
+        "ABR",
+        "DASH",
+        "HLS",
+        "BOLA",
+        "BBA",
+        "QoE",
+        "vídeo"
+      ],
+      "es": [
+        "streaming adaptativo",
+        "ABR",
+        "DASH",
+        "HLS",
+        "BOLA",
+        "BBA",
+        "QoE",
+        "video"
+      ]
+    },
+    "path": "simulators/digital-communications/adaptive-streaming/index.html",
+    "thumbnail": "assets/images/adaptive-streaming.svg",
+    "authors": [
+      "Bruno B. Vizzotto"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-18",
+    "updated": "2026-12-18",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "analytically-verified"
+    ],
+    "validationEvidence": [
+      {
+        "level": "analytically-verified",
+        "path": "docs/validation/adaptive-streaming.md"
+      }
+    ],
+    "references": []
+  },
+  {
     "id": "minimum-search",
     "title": {
       "en": "Finding minima",

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc">
+  <title id="title">Throughput, chosen bitrate and buffer level</title>
+  <desc id="desc">A network throughput area with a drop, a staircase of chosen video bitrates following it, and below it the player buffer level.</desc>
+  <rect width="640" height="320" fill="#f4f9fc"/>
+  <path d="M40 200V70H230V160H380V60H600V200Z" fill="#9aa9b3" fill-opacity="0.35" stroke="#7d8d98"/>
+  <path d="M40 160H90V120H150V95H250V95H280V130H330V170H400V130H450V100H600" fill="none" stroke="#1e78c8" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M40 200H600" stroke="#5b6d79" stroke-width="1.5"/>
+  <path d="M40 300V232L110 232L150 222L230 222L290 262L330 286L380 266L460 236L600 230" fill="none" stroke="#1f9d6b" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M40 228H600" stroke="#c2884a" stroke-width="2" stroke-dasharray="8 6"/>
+  <path d="M40 300H600" stroke="#5b6d79" stroke-width="1.5"/>
+  <g fill="#172f43" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="600">
+    <text x="44" y="56">Mbit/s</text><text x="44" y="250" font-size="13">buffer</text>
+  </g>
+</svg>
