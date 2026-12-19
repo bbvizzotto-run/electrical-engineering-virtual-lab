@@ -10,8 +10,9 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js?v=1.1.183';
-import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
+import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
+import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
@@ -95,13 +96,15 @@ export function portSpecs(type, params = {}) {
     }
   }
 }
-const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.params ?? {}).map(([k, s]) => [k, s.default]));
+// the editor's domain / Ts of a measurement block are not engine defaults: without Ts the block reads every step (continuous), as before
+const MEASURE_EDITOR_ONLY = new Set(['domain', 'Ts', 'offset']);
+const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.params ?? {}).filter(([k]) => !(MEASURE_TYPES.includes(type) && MEASURE_EDITOR_ONLY.has(k))).map(([k, s]) => [k, s.default]));
 
 /* ----------------------------- netlist ----------------------------- */
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
   const alias = FASTSIM_ALIASES[c.type];
-  const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' ? normalizeComponent(c) : { ...c };
+  const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
@@ -872,6 +875,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     }
   }
 
+  /* 1b) período herdado (Ts = -1): resolvido antes da ordenação, pois a passagem direta de alguns blocos depende de Ts (zpk/rpk, nlss) */
+  inheritSampleTimes(blocks, signals);
+
   /* 2) ordenação topológica */
   const driverBlock = new Map();
   blocks.forEach((b, i) => b.outSig.forEach((s) => driverBlock.set(s, i)));
@@ -1359,6 +1365,33 @@ function assignRates(sorted, signals, independent) {
     for (const sg of b.outSig) signals[sg].rate = r;
   }
   if (!independent) for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
+}
+/**
+ * Ts herdado (docs/FAST-SIM.md, "Ts herdado"): cada bloco com Ts = -1 (inheritsTs) recebe o {Ts, offset} do sinal que entra nele, pelas regras de
+ * fastsim/inherit-ts.js (a menor taxa entre as entradas; blocos puros e outros que herdam passam a taxa adiante; entrada contínua, só constantes ou laço
+ * sem Ts definido: erro). O amostrador não herda: Ts = -1 nele é erro. Sinais sem bloco produtor (sensores das redes físicas) são de tempo contínuo.
+ */
+function inheritSampleTimes(blocks, signals) {
+  for (const b of blocks) {
+    if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina o Ts dele`);
+  }
+  if (!blocks.some((b) => inheritsTs(b.type, b.params))) return;
+  const driver = new Map();
+  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b.id);
+  const nodes = blocks.map((b) => {
+    const ins = b.inSig.map((sg) => driver.get(sg) ?? signals[sg]?.name ?? `#${sg}`);
+    if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
+    if (b.type === 'constant') return { id: b.id, kind: 'const', ins };
+    const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
+    if (r) return { id: b.id, kind: 'sampled', rate: r, ins };
+    return { id: b.id, kind: BLOCKS[b.type]?.pure && b.inSig.length ? 'pure' : 'continuous', ins };
+  });
+  const { rates, errors } = resolveInheritedTs(nodes);
+  if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
+  for (const b of blocks) {
+    const r = rates.get(b.id);
+    if (r) b.params = { ...b.params, Ts: r.Ts, offset: r.offset };
+  }
 }
 /**
  * Avisos de D/A ausente (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): um sinal discreto que entra na parte contínua sem `zoh` é segurado
