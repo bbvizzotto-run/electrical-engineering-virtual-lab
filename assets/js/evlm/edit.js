@@ -5,7 +5,9 @@
  *   doc.view                        the editor's view of the current text (fastsim-view.js)
  *   doc.setText(text)               an edit made in the text
  *   doc.setValues(values)           values of the run (N = 6, another variant): a new view of the same text, with a new view revision
- *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, addWire, removeWire, setWire
+ *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, rename, addWire, removeWire, setWire,
+ *                                   addLine, setLine, removeLine, setStatementArgs, removeStatement, setTop, setTopArgs, setFence,
+ *                                   addModel, removeModel, renameModel
  *   doc.transaction(steps, viewRev) several diagram edits as one: all or none, one step of undo
  *   doc.inspect(id)                 what the inspector shows: each argument as written and its value for this instance, array and case
  *   doc.undo(), doc.redo()          the same history for both kinds of edit, byte for byte
@@ -160,6 +162,71 @@ const OPS = {
     for (const w of wires) if ([w.from, w.to].some((e) => e?.component === t.name || (id.startsWith('PORT_') && e?.junction === t.name))) spans.push(w.source.span);
     return { edits: spans.filter(Boolean).map((s) => ({ span: lineRange(text, s) ?? s, text: '' })) };
   },
+  /**
+   * A component's new name, and every place of its model that names it: its line, its layout line, the ends of the wires drawn on it,
+   * each `Name.pin` in an expression (an analysis, a check, a state, a requirement) and the C fence of its block (```c Name). A name the
+   * text uses in a way that cannot be told apart (a bare name that is not a net, a parameter, a constant or a state; a script or another
+   * block's code that mentions it) refuses the rename, so no association is lost. One instance of an array is named by its for.
+   */
+  rename(view, tree, text, { id, model = view.root, name }) {
+    const t = target(view, id, model);
+    if (t.src.index) refuse('array', `${t.name} é uma instância de um for: o nome vem da linha do for.`);
+    if (!IDENT.test(name)) refuse('name', `${name} não é um nome de componente.`);
+    if (name === t.name) return { edits: [] };
+    const ir = view.ir.models[model], old = t.name;
+    if (ir.components.some((c) => c.name === name || c.array === name)) refuse('duplicate', `${name} já existe.`);
+    const other = new Set([...Object.keys(ir.nets ?? {}), ...Object.keys(ir.parameters ?? {}), ...Object.keys(ir.constants ?? {}), ...Object.keys(ir.states ?? {}),
+      ...(ir.ports ?? []).map((p) => p.name), ...(ir.wires ?? []).map((w) => w.name)]);
+    const word = new RegExp(`(^|[^A-Za-z0-9_])${old}(?![A-Za-z0-9_])`);
+    const edits = [], where = [];
+    const own = statementAt(tree, t.src.span[0]);
+    edits.push({ span: [own.span[0], own.span[0] + old.length], text: name });
+    const lay = view.sources[model][`layout:${id}`];
+    if (lay) { const st = statementAt(tree, lay.span[0]); edits.push({ span: [st.span[0], st.span[0] + old.length], text: name }); }
+    const walk = (n, inSt) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach((x) => walk(x, inSt)); return; }
+      if (n.type === 'model' && n !== modelNode(tree, model)) return;   // another model: its names are its own
+      if (n.type === 'fence') {
+        if (n.lang === 'c' && n.target === old) {
+          const head = text.slice(n.span[0], text.indexOf('\n', n.span[0]) < 0 ? text.length : text.indexOf('\n', n.span[0]));
+          const m = new RegExp(`^(\`+\\s*\\S+\\s+(?:\\S+\\s+)*?)${old}(?=\\s|$)`).exec(head);
+          if (m) edits.push({ span: [n.span[0] + m[1].length, n.span[0] + m[1].length + old.length], text: name });
+          else where.push(`\`\`\`${n.info}`);
+        } else if (word.test(n.text ?? '')) where.push(`\`\`\`${n.info}`);
+        return;
+      }
+      if (n.type === 'member' && n.object?.type === 'name' && n.object.name === old) {
+        edits.push({ span: [n.object.span[0], n.object.span[0] + old.length], text: name });
+        return;
+      }
+      // a dotted name (REF.y, a wire's end R1.n) is one name node
+      if (n.type === 'name' && n.name.startsWith(`${old}.`)) { edits.push({ span: [n.span[0], n.span[0] + old.length], text: name }); return; }
+      if (n.type === 'name' && n.name === old && !other.has(old)) { where.push(`${text.slice(...lineRange(text, n.span) ?? n.span).trim()}`); return; }
+      for (const [k, v] of Object.entries(n)) if (k !== 'span' && v && typeof v === 'object') walk(v);
+    };
+    walk(modelNode(tree, model).items);
+    if (where.length) refuse('reference', `${old} é citado onde o nome não pode ser trocado com segurança (${[...new Set(where)].slice(0, 3).join('; ')}); renomeie no texto.`);
+    return { edits };
+  },
+  /** A submodel's new name: its `model` line and every instance of it (the name its lines are called by), in every model of the file. */
+  renameModel(view, tree, text, { from, to }) {
+    const m = modelNode(tree, from) ?? refuse('unknown', `o modelo ${from} não está no texto.`);
+    if (m === tree.model) refuse('unknown', 'o modelo principal não é renomeado aqui.');
+    if (!IDENT.test(to)) refuse('name', `${to} não é um nome de modelo.`);
+    if (from === to) return { edits: [] };
+    if (modelNode(tree, to)) refuse('duplicate', `${to} já existe.`);
+    const head = /^model\s+/.exec(text.slice(m.span[0]));
+    const edits = [{ span: [m.span[0] + head[0].length, m.span[0] + head[0].length + from.length], text: to }];
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.type === 'call' && n.callee === from && text.startsWith(from, n.span[0])) edits.push({ span: [n.span[0], n.span[0] + from.length], text: to });
+      for (const [k, v] of Object.entries(n)) if (k !== 'span' && v && typeof v === 'object') walk(v);
+    };
+    walk(tree.model);
+    return { edits };
+  },
   /** A wire between two ends ({component, pin} with the name in the text, {junction}, {port} or {point: {x, y}}), with its vertices. */
   addWire(view, tree, text, { model = view.root, name, from, to, via = [] }) {
     const used = new Set((view.ir.models[model].wires ?? []).map((w) => w.name));
@@ -189,11 +256,97 @@ const OPS = {
     const src = view.sources[model]?.[key] ?? refuse('unknown', `${key} não está no texto desta revisão.`);
     return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
   },
+  /**
+   * Arguments of a statement of a section (a parameter, a constant, a state): `args` maps a position ('0') or a name to its new text;
+   * `drop` names arguments to take out. The rest of the line (other arguments, comments, layout) stays as written.
+   */
+  setStatementArgs(view, tree, text, { model = view.root, section, name, args = {}, drop = [] }) {
+    const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
+    const call = st.value;
+    if (call?.type !== 'call') refuse('expression', `${name}: a linha não é uma chamada.`);
+    const edits = [];
+    for (const [k, v] of Object.entries(args)) {
+      if (/^\d+$/.test(k)) { const a = call.args[Number(k)] ?? refuse('expression', `${name}: falta o argumento ${Number(k) + 1}.`); edits.push({ span: a.span, text: expression(v, name) }); }
+      else edits.push(setArgument(text, call, k, expression(v, k)));
+    }
+    for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
+    return { edits: mergeInserts(edits) };
+  },
+  /** One statement of a section, by its name, with its line. */
+  removeStatement(view, tree, text, { model = view.root, section, name }) {
+    const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
+    return { edits: [{ span: lineRange(text, st.span) ?? st.span, text: '' }] };
+  },
+  /** A statement written directly in a model (title, description, simulation): its value replaced, or a new line before the model's end. */
+  setTop(view, tree, text, { model = view.root, name, value }) {
+    const st = topStatement(tree, model, name);
+    if (st) return { edits: [{ span: st.value.span, text: expression(value, name) }] };
+    return { edits: [beforeModelEnd(text, modelNode(tree, model), [`${name} = ${expression(value, name)}`])] };
+  },
+  /** Arguments of a statement written directly in a model (the run settings): as setStatementArgs. */
+  setTopArgs(view, tree, text, { model = view.root, name, args = {}, drop = [] }) {
+    const st = topStatement(tree, model, name) ?? refuse('unknown', `${name} não está no texto desta revisão.`);
+    const call = st.value, edits = [];
+    for (const [k, v] of Object.entries(args)) edits.push(setArgument(text, call, k, expression(v, k)));
+    for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
+    return { edits: mergeInserts(edits) };
+  },
+  /** The code of a fence (```evls init, functions, post): replaced, written before the model's end when there is none, taken out when empty. */
+  setFence(view, tree, text, { model = view.root, lang = 'evls', target, code }) {
+    const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
+    const f = m.items.find((i) => i.type === 'fence' && i.lang === lang && i.target === target);
+    const body = String(code ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    const br = lineBreakOf(text);
+    if (f) {
+      if (!body) return { edits: [{ span: lineRange(text, f.span) ?? f.span, text: '' }] };
+      const pad = indentAt(text, f.span[0]), ticks = '`'.repeat(Math.max(f.ticks ?? 3, ...[...body.matchAll(/`{3,}/g)].map((x) => x[0].length + 1)));
+      const head = text.slice(f.span[0], text.indexOf('\n', f.span[0]) < 0 ? f.span[1] : text.indexOf('\n', f.span[0])).replace(/\r$/, '').replace(/^`+/, ticks);
+      return { edits: [{ span: f.span, text: [head, ...body.split('\n').map((l) => (l.trim() ? pad + l : '')), pad + ticks].join(br) }] };
+    }
+    if (!body) return { edits: [] };
+    const ticks = '`'.repeat(Math.max(3, ...[...body.matchAll(/`{3,}/g)].map((x) => x[0].length + 1)));
+    return { edits: [beforeModelEnd(text, m, ['', `${ticks}${lang} ${target}`, ...body.split('\n'), ticks])] };
+  },
+  /** A submodel's whole block, taken out (the page deleted it; its instances were taken out of the diagram first). */
+  removeModel(view, tree, text, { model }) {
+    const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
+    if (m === tree.model) refuse('unknown', 'o modelo principal não pode ser apagado.');
+    const [a, b] = lineRange(text, m.span) ?? m.span;
+    // the blank line that separated the block from what came before goes with it
+    const before = text.slice(0, a), blank = /(?:\r\n|\n|\r)[ \t]*(?:\r\n|\n|\r)$/.exec(before);
+    return { edits: [{ span: [blank ? a - blank[0].length + (/^(\r\n|\n|\r)/.exec(blank[0])[0].length) : a, b], text: '' }] };
+  },
+  /** A whole model block written by the editor (a new submodel), before the end of the model that holds it. */
+  addModel(view, tree, text, { model = view.root, lines }) {
+    return { edits: [beforeModelEnd(text, modelNode(tree, model), ['', ...lines])] };
+  },
   removeWire(view, tree, text, { model = view.root, name }) {
     const src = view.sources[model][`wire:${name}`] ?? refuse('unknown', `${name} não está no texto desta revisão.`);
     return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
   },
 };
+/** The statement `name` of the section `section` of a model (a parameter, a constant, a state, a pin of external), or null. */
+function namedStatement(tree, model, section, name) {
+  const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
+  for (const sec of sectionsOf(m.items, section)) for (const st of sec.statements ?? []) if (st.type === 'statement' && st.name === name) return st;
+  return null;
+}
+/** A statement written directly in a model (title, description, simulation), or null. */
+const topStatement = (tree, model, name) => (modelNode(tree, model)?.items ?? []).find((i) => i.type === 'statement' && i.name === name) ?? null;
+/** The edit that takes one argument out of a call, with the comma and space that separate it from its neighbour. */
+function dropArgument(text, call, arg) {
+  const all = [...call.args, ...call.kwargs].sort((a, b) => a.span[0] - b.span[0]), i = all.indexOf(arg);
+  if (i > 0) return { span: [all[i - 1].span[1], arg.span[1]], text: '' };
+  if (all.length > 1) return { span: [arg.span[0], all[1].span[0]], text: '' };
+  return { span: arg.span, text: '' };
+}
+/** Lines to add before the `end` of a model, indented like its items. */
+function beforeModelEnd(text, m, lines) {
+  const br = lineBreakOf(text), at = lineStartOf(text, m.span[1] - 3), first = m.items.find((i) => i.span);
+  const ind = first ? indentAt(text, first.span[0]) : indentAt(text, m.span[0]) + '  ';
+  return { span: [at, at], text: lines.map((l) => (l ? ind + l : '') + br).join('') };
+}
+
 /** The model, or the case of its variants that `inCase` ({param, value}) names. */
 function caseHolder(m, inCase) {
   if (!inCase) return m;
@@ -265,9 +418,12 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       return { ...r.info, view: commit(r.text) };
     },
     /** A composed diagram edit (place a component and wire it, say): all steps or none, and one step of undo and redo. */
-    transaction(steps, viewRevision) {
+    transaction(steps, viewRevision, { accept } = {}) {
       checkRevision(view, viewRevision);
       const r = run(steps);
+      // `accept(view)` sees the view of the new text before anything is kept: when it throws, the document, its revisions and both
+      // histories stay exactly as they were
+      if (accept && r.text !== view.text) accept(viewer(r.text, { lang, values, previous: view }));
       return { ...r.info, view: commit(r.text) };
     },
     undo() { if (!past.length) return view; future.push(view.text); return go(past.pop()); },
