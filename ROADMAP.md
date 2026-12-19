@@ -185,6 +185,15 @@ Capacidades pretendidas, sem ordem de entrega:
   Canvas infinito com enquadramentos de apresentação; textos formatados, Markdown, LaTeX,
   imagens, vídeos, hyperlinks, desenhos e anotações manuscritas; quadros interativos
   redimensionáveis e posicionáveis livremente.
+  Equações com **editor visual** (tipo MathType, alternável para LaTeX) e guardadas como LaTeX,
+  de modo que pessoas e IAs editem o mesmo texto. Decisão do autor: editor próprio sobre o
+  KaTeX/SVG do EEVL, sem relaxar a CSP, reaproveitando e validando com o que for bom de outros
+  projetos; o MathLive (MIT) foi estudado e **não renderiza sob a CSP atual**
+  ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
+- **Ferramentas de autoria:** visualização de slides (miniaturas e organizador), **ferramenta
+  Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
+  figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
+  (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria).
 - **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, Fast Sim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles
@@ -198,7 +207,11 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados.
 - **Distribuição:** aulas editáveis e interativas com os recursos necessários para execução
   offline, na mesma arquitetura estática e modular do EEVL.
-- **Futuro mais distante:** exportação HTML autônoma e PDF estático; autoria e edição de
+- **Editor de aulas em HTML (requisito):** uma aula em HTML feita antes (à mão ou por IA) poderá ser **trazida para o editor e editada** (níveis: gerada pelo Lecture, segue a convenção, HTML livre como bloco opaco); código importado não roda na origem do editor (plano, seção 7.4).
+- **Narração em áudio (proposta):** a aula poderá ter áudio gravado com marcas de tempo que conduzem os slides para o aluno (plano, seção 9.1.6); sem testes ainda.
+- **Destino e futuro:** o **HTML interativo** é o destino das aulas (com aplicações JavaScript
+  dentro delas); não há importação nem exportação de PowerPoint/ODP planejada, e a migração de
+  aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). PDF estático também; autoria e edição de
   aulas por inteligência artificial, com as mesmas exigências de inspeção e reprodutibilidade
   da seção de IA.
 
@@ -207,6 +220,14 @@ Sim, equações e formas de onda no mesmo slide; aula de controle com código do
 workspace e resposta temporal; aula de eletrônica com laboratório interativo de FET no slide;
 aula de sistemas elétricos de potência com diagrama unifilar e simulação de estabilidade
 transitória na própria apresentação.
+
+Investigação e plano: [docs/EEVL-LECTURE-PLAN.md](docs/EEVL-LECTURE-PLAN.md) audita o
+Reveal.js (MIT) como possível **motor de apresentação**, inventaria a infraestrutura existente,
+compara alternativas e propõe etapas L0–L12. A recomendação, ainda sujeita à decisão do autor,
+é manter documento, editor, sessões e persistência no EEVL, com o Reveal.js atrás de um
+adaptador substituível, confirmado antes por experimentos descartáveis (etapa L0). O Reveal.js
+**não** foi incorporado ao repositório; o editor visual comercial Slides.com não é MIT e não
+será usado.
 
 Limites do planejamento: nenhum aplicativo existente é refatorado em função do Lecture, o
 catálogo não muda e nenhuma tecnologia específica de incorporação é imposta. Cada etapa
