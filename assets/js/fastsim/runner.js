@@ -10,6 +10,7 @@ import { injectSine, flattenModel, validateModel, compileModel, pendingExpressio
 /** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
 const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c']);
 import { simulate, simulateSteps } from './engine.js';
+import { evaluateChecks, checkSignalNames, CHECK_NUMBERS } from '../evlm/checks.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /**
@@ -218,6 +219,127 @@ async function postStage(flat, init, sim, { loader, log, continuous = false }) {
 }
 
 /**
+ * Checks (`model.checks`, from the `checks` of an .evlm; evlm/checks.js): a net or a pin they read gets a hidden wire probe, so it is
+ * recorded without a probe of the person's own; `at` gives, for a net, a pin on it (a drawn model has no net names). Returns the name each
+ * check reads by the hidden name of its probe (`__ck<k>`).
+ */
+function addCheckProbes(flat) {
+  const hidden = new Map(), refs = [];
+  if (!flat.checks?.length) return hidden;
+  const nets = new Set(flat.components.flatMap((c) => Object.values(c.ports ?? {})));
+  const ids = new Set(flat.components.map((c) => c.id));
+  const recorded = new Set([...flat.probes.map((p) => p.name), ...flat.components.filter((c) => c.type === 'probe').map((c) => String(c.params?.name ?? ''))]);
+  for (const c of flat.checks) {
+    for (const name of checkSignalNames(c)) {
+      if ([...hidden.values()].includes(name) || recorded.has(name)) continue;
+      const ref = c.at?.[name] ?? name, dot = ref.lastIndexOf('.');
+      if (!(dot > 0 && ids.has(ref.slice(0, dot))) && !(nets.has(ref) && ref !== '0')) continue;
+      hidden.set(`__ck${hidden.size}`, name);
+      refs.push(ref);
+    }
+  }
+  if (hidden.size) flat.probes = [...flat.probes, ...[...hidden.keys()].map((name, k) => ({ name, net: refs[k] }))];
+  return hidden;
+}
+/** Takes the hidden check probes out of the run's signals: {net or pin: {y, times}}. */
+function takeCheckSignals(sim, hidden) {
+  const out = {};
+  for (const [name, net] of hidden) {
+    if (!(name in sim.signals)) continue;
+    out[net] = { y: sim.signals[name], times: sim.times?.[name] };
+    delete sim.signals[name];
+    if (sim.times) delete sim.times[name];
+    if (sim.rates) delete sim.rates[name];
+  }
+  return out;
+}
+/** A discrete signal (samples at `tt`) on the run's instants `t`, each sample held until the next one (NaN before the first). */
+function holdOn(t, tt, y) {
+  const out = new Float64Array(t.length);
+  let k = -1;
+  for (let i = 0; i < t.length; i++) {
+    while (k + 1 < tt.length && tt[k + 1] <= t[i] + 1e-12 * Math.max(1, Math.abs(t[i]))) k++;
+    out[i] = k < 0 ? NaN : y[k];
+  }
+  return out;
+}
+/**
+ * The checks of a run, evaluated after post (evlm/checks.js): an argument written as an expression and the expression of `expect` are
+ * evaluated as EEVL Scripts in the init workspace (the parameters of this run), with `t` the run's instants and each recorded signal a
+ * vector on them (a discrete one held between its samples); for `expect`, `t` and the signals are cut to its window. An argument that
+ * cannot be evaluated fails its check with the error, prefixed by the argument. Returns [] when the model has none.
+ */
+async function runChecks(flat, init, sim, extra, { loader }) {
+  if (!flat.checks?.length) return [];
+  const read = (name) => {
+    if (name in sim.signals) return { t: sim.times?.[name] ?? sim.t, y: sim.signals[name], held: !!sim.times?.[name] };
+    if (extra[name]) return { t: extra[name].times ?? sim.t, y: extra[name].y, held: !!extra[name].times };
+    return null;
+  };
+  // the workspace of the expressions: the init's numbers and matrices, `t`, and each recorded signal as a vector on `t` (a discrete
+  // one held between its samples; a discrete vector signal is left out), built once
+  let base = null;
+  const baseOf = () => {
+    if (base) return base;
+    base = { vars: {}, sigs: new Map() };
+    for (const [k, v] of Object.entries(init.initVars ?? {})) if (typeof v === 'number' || Array.isArray(v)) base.vars[k] = v;
+    const put = (name, y, tt) => {
+      const id = name.replace(/[^A-Za-z0-9_]/g, '_');
+      if (!IDENT.test(id) || id === 't' || id in base.vars || base.sigs.has(id)) return;
+      if (y instanceof Float64Array) base.sigs.set(id, tt ? holdOn(sim.t, tt, y) : y);
+      else if (!tt && Array.isArray(y)) base.sigs.set(id, y);
+    };
+    for (const [name, y] of Object.entries(sim.signals)) put(name, y, sim.times?.[name]);
+    for (const [name, x] of Object.entries(extra)) put(name, x.y, x.times);
+    return base;
+  };
+  /** The workspace over the window after ≤ t ≤ before (the whole run when both are left out): `t` and every signal cut to it, or null when no instant is in it. */
+  const inputs = (after, before) => {
+    const b = baseOf(), t = sim.t, lo = after ?? -Infinity, hi = before ?? Infinity;
+    const tol = 1e-12 * Math.max(1, ...[lo, hi].filter(Number.isFinite).map(Math.abs));
+    let i0 = 0, i1 = t.length;
+    while (i0 < t.length && t[i0] < lo - tol) i0++;
+    while (i1 > i0 && t[i1 - 1] > hi + tol) i1--;
+    if (i1 <= i0) return null;
+    const cut = (v) => (i0 === 0 && i1 === t.length ? v : v.subarray(i0, i1));
+    const pin = { ...b.vars };
+    for (const [id, y] of b.sigs) { if (y instanceof Float64Array) pin[id] = cut(y); else putSignal(pin, id, y.map(cut)); }
+    pin.t = cut(t);
+    return pin;
+  };
+  const evaluate = async (expr, wrap, pin) => {
+    const cp = compileScript(`__ck_v = ${wrap(`(${expr})`)};`, { knownVariables: Object.keys(pin), name: 'checks' });
+    if (!cp.ok) throw new Error(cp.errors.map((e) => e.message ?? e.code).join('; '));
+    const rp = await runMain(await loadModule(cp.code, { loader }), createScriptContext(), { inputs: pin });
+    if (!rp.ok) throw new Error(rp.error?.message ?? String(rp.error));
+    return rp.vars.__ck_v;
+  };
+  const ready = [];
+  for (const c of flat.checks) {
+    const x = { ...c };
+    let at = '';
+    try {
+      // the arguments first (limits and the window may use the parameters), with the whole run
+      for (const k of CHECK_NUMBERS) {
+        if (typeof x[k] !== 'string') continue;
+        at = `${k} = ${x[k]}: `;
+        const v = await evaluate(x[k], (e) => e, inputs());
+        x[k] = typeof v === 'number' ? v : NaN;   // a vector or a text: "not a number", never a limit
+      }
+      if (x.type === 'expect' && CHECK_NUMBERS.every((k) => typeof x[k] !== 'number' || !Number.isNaN(x[k]))) {
+        // the expression over the window: t and every signal cut to after ≤ t ≤ before, so a transient outside it is not read
+        at = '';
+        const pin = inputs(x.after, x.before);
+        if (pin) x.ok = (await evaluate(String(x.signal ?? ''), (e) => `all(all(${e}))`, pin)) === 1;
+        else x.emptyWindow = true;
+      }
+    } catch (e) { x.error = `${at}${String(e?.message ?? e)}`; }
+    ready.push(x);
+  }
+  return evaluateChecks(ready, { signal: read });
+}
+
+/**
  * @param {object} model  eevl-fastsim-model (diagram ou netlist)
  * @param {Record<string, any>} [params]  valores dos `parameters` (substituem o valor da tabela)
  * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
@@ -228,6 +350,9 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const chk = validateModel(model);
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(inject ? injectSine(chk.flat, inject) : chk.flat);   // `inject`: AC sweep input (see analysis.js)
+
+  const checksOn = !inject && !continuous && flat.checks?.length > 0;   // a sweep's runs and the scope have no checks
+  const hidden = checksOn ? addCheckProbes(flat) : new Map();
 
   /* 1) init + expressões: um workspace por escopo (raiz e uma instância de submodelo cada), pai antes do filho */
   const init = await initStage(flat, params, { loader, log });
@@ -255,10 +380,12 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const sim = step.value;
   log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
 
-  /* 4) post */
+  /* 4) post, then the checks */
   const { vars } = init;
+  const checkSignals = takeCheckSignals(sim, hidden);
   const { output, figureOps, figures, postVars } = await postStage(flat, init, sim, { loader, log, continuous });
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo };
+  const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader }) : [];
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks };
 }
 export { flattenModel };
 

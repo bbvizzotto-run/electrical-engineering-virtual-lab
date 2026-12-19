@@ -377,6 +377,26 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | `expect(expressão, ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
 
 - O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=`. `after` e `before` em segundos.
+- **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
+  gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
+  - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
+  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|valor final| (o valor final é a última amostra;
+    `within` vale como absoluto quando o valor final é 0; padrão 0,02).
+  - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
+    `tol` é relativa e vale 0,01 quando falta.
+  - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
+  - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
+    entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
+    expressão ser avaliada, então um transitório fora dela não é lido. Uma janela sem instantes faz o check falhar.
+- Um limite pode ser uma expressão dos parâmetros (`max=1.02*Vref`): é avaliado a cada simulação, com os valores da janela. Um argumento
+  que não pode ser avaliado faz o check falhar com o erro original; um que não é número (um vetor, NaN) também falha, nunca vira limite
+  aberto. `inf` vale como limite ou janela aberta, mas não em `within`, `target` ou `tol`.
+- **Decimação:** os checks leem as amostras gravadas, depois da decimação (`decimation`, a cada quantos passos uma amostra é gravada).
+  Um pico mais curto que o intervalo de gravação pode não aparecer em `peak` ou `overshoot`, e `settle` tem a resolução desse
+  intervalo. Para conferir extremos rápidos, grave com `decimation=1` ou um passo menor.
+- Uma rede ou um pino (`R1.n`) que nenhuma ponta de prova grava ganha uma sonda oculta, que não aparece entre os sinais. Um sinal que não
+  foi gravado, uma janela sem amostras ou um valor que não é número fazem o check falhar, com o motivo.
+- Valem os checks do modelo principal; os de um submodelo ainda não são lidos.
 - **Se falha:** a simulação termina normalmente; o editor marca a linha com ✗, o valor medido e o limite, e o painel lista todos os
   checks. Pelo EEVL Scripts, `r = simulate('modelo.evlm')` devolve `r.checks` (nome, passou, valor); com `strict=true`, para com erro.
 - Pode ficar dentro de um `case` de `variants`, para verificar só aquela implementação.
