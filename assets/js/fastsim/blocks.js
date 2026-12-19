@@ -1112,6 +1112,9 @@ BLOCKS.circbuf = {
  *    a leitura é atualizada ao fim de cada janela e mantida entre elas. Na primeira janela a saída mostra o valor parcial (inclui o transitório).
  *  - fullcycle: média móvel sobre o último ciclo (T = 1/f1) num buffer circular; atualiza a cada passo, atraso de um ciclo.
  *  - halfcycle: o mesmo sobre meio ciclo; só vale sem componente DC e com simetria de meia onda (com DC ou harmônicos pares a leitura sai errada, sem erro).
+ *    Nos dois, `Ts` > 0 (com `offset`) amostra u a cada Ts, como um medidor digital: o buffer guarda N = round(T/Ts) amostras, mean = Σu/N e rms = √(Σu²/N)
+ *    (soma retangular, exata para senoides com N ≥ 3 amostras por ciclo inteiro), e a saída fica segura entre as amostras; T/Ts não inteiro gera aviso.
+ *    Ts = 0 (padrão) integra a cada passo da simulação.
  *  - lowpass: rms = √LP(u²), mean = LP(u), com filtro passa-baixa de 1ª ou 2ª ordem (2 estágios iguais) de constante de tempo `tau`; não precisa de f1.
  * As integrais são trapezoidais entre as amostras, com passo variável permitido. A saída reflete as amostras até o passo anterior (sem passagem direta).
  */
@@ -1137,8 +1140,10 @@ class SegmentRing {
     }
   }
 }
+const RMS_BUFFERED = ['fullcycle', 'halfcycle'];
+const rmsTs = (p) => (RMS_BUFFERED.includes(String(p.method ?? 'window').toLowerCase()) ? Number(p.Ts ?? 0) || 0 : 0);
 BLOCKS.rms_mean = {
-  feedthrough: () => false, sampleTime: () => 0,
+  feedthrough: () => false, sampleTime: rmsTs,
   widths: (p) => rmsMeanOutputs(p).map(() => 1), defaultWidth: 1,
   types: (p) => rmsMeanOutputs(p).map(() => 'real'),
   init: (p, c) => {
@@ -1165,6 +1170,15 @@ BLOCKS.rms_mean = {
     }
     if (method === 'halfcycle') T /= 2;
     s.T = T;
+    const Ts = rmsTs(p);
+    if (Ts !== 0) {   // amostrado: média móvel discreta de N amostras
+      posFinite(Ts, 'Ts', c.id);
+      const N = Math.max(1, Math.round(T / Ts));
+      if (Math.abs(N * Ts - T) > 1e-6 * T) c.warn?.(`${c.id}: a janela de ${T} s não é múltiplo inteiro de Ts = ${Ts} s; usando N = ${N} amostras (${N * Ts} s) e a leitura oscila`);
+      if (N < 3) c.warn?.(`${c.id}: só ${N} amostra(s) por janela; use Ts menor`);
+      Object.assign(s, { sampled: true, N, buf: new Float64Array(N), head: 0, filled: 0, s1: 0, s2: 0, ...schedule(p, c.dt, c.id, c.clock) });
+      return s;
+    }
     if (Number.isFinite(c.tStop) && c.tStop < T) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${T} s; a leitura mostra só o valor parcial`);
     if (!c.variable && T / c.dt < 2) c.warn?.(`${c.id}: passo grande demais para a janela de ${T} s (${T / c.dt} passos)`);
     s.ring = new SegmentRing(Math.ceil(T / c.dt) + 4);
@@ -1174,6 +1188,16 @@ BLOCKS.rms_mean = {
   update: (s, ins, c) => {
     const x = ins[0][0], t = c.t;
     if (c.dry) return;
+    if (s.sampled) {
+      if (!hit(s, c.k)) return;
+      const old = s.buf[s.head];
+      s.buf[s.head] = x; s.head = (s.head + 1) % s.N;
+      if (s.filled < s.N) { s.filled++; s.s1 += x; s.s2 += x * x; }
+      else if (s.head === 0) { s.s1 = 0; s.s2 = 0; for (const v of s.buf) { s.s1 += v; s.s2 += v * v; } }   // soma refeita a cada volta: sem deriva de arredondamento
+      else { s.s1 += x - old; s.s2 += x * x - old * old; }
+      s.mean = s.s1 / s.filled; s.rms = Math.sqrt(Math.max(0, s.s2 / s.filled));
+      return;
+    }
     if (!(t > s.tPrev)) { if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.xPrev = x; } else s.xPrev = x; return; }   // primeira amostra (ou instante repetido: vale o último valor)
     const h = t - s.tPrev, x0 = s.xPrev;
     if (s.method === 'lowpass') {
@@ -1560,7 +1584,7 @@ BLOCKS.acgen = {
 
 /**
  * gatedelay: turn-on / turn-off delay of a switch command (internal block of the `switch` with tdOn / tdOff > 0; docs/FAST-SIM.md). The command is
- * `u >= 0.5`; a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
+ * `u > 0.5` (the switch's own rule, engine.js, so that a delay never changes which commands turn it on); a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
  * delay ends is ignored. With both delays 0 it is a plain threshold. The first step has no delay.
  */
 BLOCKS.gatedelay = {
@@ -1569,7 +1593,7 @@ BLOCKS.gatedelay = {
   defaultWidth: 1,
   init: (p) => ({ y: 0, t: 0, ny: 0, nt: 0, first: true, tOn: Number(p.tdOn) || 0, tOff: Number(p.tdOff) || 0, inv: p.invert === true }),
   output: (s, ins, outs, c) => {
-    const d = (ins[0][0] >= 0.5) !== s.inv ? 1 : 0;
+    const d = (ins[0][0] > 0.5) !== s.inv ? 1 : 0;
     let y = s.y, t = 0;
     if (s.first) y = d;
     else if (d !== y) { t = s.t; if (t + 1e-12 * c.dt >= (d ? s.tOn : s.tOff)) { y = d; t = 0; } }
@@ -1577,7 +1601,7 @@ BLOCKS.gatedelay = {
     outs[0][0] = y;
   },
   update: (s, ins, c) => {
-    const d = (ins[0][0] >= 0.5) !== s.inv ? 1 : 0;
+    const d = (ins[0][0] > 0.5) !== s.inv ? 1 : 0;
     s.first = false;
     s.y = s.ny; s.t = d !== s.ny ? s.nt + c.dt : 0;
   },
@@ -1732,7 +1756,8 @@ BLOCKS.demux = {
 };
 /* ------------------------------ seleção, lógica n-ária, min/max, funções, chave de sinal ------------------------------ */
 const nOf = (p, name, dflt = 2) => { const n = Number(p.n ?? dflt); if (!Number.isInteger(n) || n < 1) throw new Error(`fastsim: ${name}: n inválido '${p.n}'`); return n; };
-const bool01 = (v) => (v !== 0 ? 1 : 0);
+/** Truth value of a signal for the logic blocks: != 0 is true and NaN is false, as in `not`, the `sigswitch` with ~=0, `datatype` to bool and the gate events. */
+const bool01 = (v) => (v !== 0 && v === v ? 1 : 0);
 
 /**
  * selector: y = u(indices), índices de 1 em diante (como no MATLAB). `mode: 'fixed'` (padrão) usa `indices` (vetor/expressão, p. ex. '[1 3]' ou '2:4';
@@ -2001,7 +2026,7 @@ BLOCKS.lut = {
  * criterion 'index': chave de n posições (2 a 16; entradas u1..un, ctrl por último). O comando inteiro k (arredondado) escolhe u(k + 1 - base): `base` 0 (padrão: 0, 1, 2, ...) ou 1.
  * Comando real: arredonda para o inteiro mais próximo; fora de 0..n-1 (ou 1..n com base 1) vale a primeira ou a última entrada (limitado, sem erro; NaN = primeira). dtype = tipo comum de u1..un.
  */
-const SWC = { '>=': (c, t) => c >= t, '>': (c, t) => c > t, '~=0': (c) => c !== 0 };
+const SWC = { '>=': (c, t) => c >= t, '>': (c, t) => c > t, '~=0': (c) => c !== 0 && c === c };   // NaN: false in all three (u3)
 const swIndexOf = (p, id) => {
   const base = Number(p.base ?? 0);
   if (base !== 0 && base !== 1) throw new Error(`fastsim: ${id} (sigswitch): base inválida '${p.base}' (0 ou 1)`);
@@ -2340,7 +2365,7 @@ BLOCKS.datatype = {
   output: (s, ins, outs) => {
     const u = ins[0], y = outs[0];
     if (s.to === 'complex') { for (let i = 0; i < u.length; i++) { y[2 * i] = u[i]; y[2 * i + 1] = 0; } return; }
-    for (let i = 0; i < y.length; i++) y[i] = s.to === 'bool' ? (u[i] !== 0 ? 1 : 0) : s.to === 'int' ? s.r(u[i]) : u[i];
+    for (let i = 0; i < y.length; i++) y[i] = s.to === 'bool' ? bool01(u[i]) : s.to === 'int' ? s.r(u[i]) : u[i];
   },
 };
 
