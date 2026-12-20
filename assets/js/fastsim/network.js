@@ -143,7 +143,12 @@ export function createNetwork(spec) {
     if (el.input + 1 > nu) nu = el.input + 1;
     (inputOwners[el.input] ||= []).push(el.id);
   };
-  for (const e of spec.elements || []) {
+  // Conventional IGBT (`reverseBlock`): the channel conducts only collector -> emitter and only with the gate high; it is a hidden one-way element
+  // (`<id>_ch`: an ideal diode of resistance Ron, enabled by the gate of its IGBTD) in parallel with the antiparallel diode of the IGBTD itself, which
+  // conducts in both gate states. Without the flag (MOSFET) the channel stays a plain Ron in both directions with the gate high and the body diode ignored.
+  const withChannels = (list) => list.flatMap((e) => (e.kind === 'IGBTD' && e.reverseBlock
+    ? [e, { id: `${e.id}_ch`, kind: 'D', a: e.a ?? e.c, b: e.b ?? e.e, ron: e.ron, roff: 1e18, vf: 0, tvar: e.tvar, chOf: e.id }] : [e]));
+  for (const e of withChannels(spec.elements || [])) {
     const kind = e.kind;
     reg(kind, e);
     const a = kind === 'M' ? -1 : node(e.a ?? e.c ?? e.p), b = kind === 'M' ? -1 : node(e.b ?? e.e ?? e.n);
@@ -184,7 +189,7 @@ export function createNetwork(spec) {
       SWs.push({ ...base, ron: num(e.ron, 'ron', e, 1e-3), roff: num(e.roff, 'roff', e, 1e6) });
     } else if (kind === 'D' || kind === 'IGBTD' || kind === 'THY') {
       { const ron = num(e.ron, 'ron', e, 1e-3), vf = num(e.vf, 'vf', e, 0);
-        Ds.push({ ...base, ron, roff: num(e.roff, 'roff', e, 1e6), vf, ron0: ron, vf0: vf, tvar: !!e.tvar, igbt: kind === 'IGBTD', thy: kind === 'THY', ih: kind === 'THY' ? num(e.ih, 'ih', e, 0) : 0, initialOn: kind === 'THY' && e.initialOn === true }); }
+        Ds.push({ ...base, ron, roff: num(e.roff, 'roff', e, 1e6), vf, ron0: ron, vf0: vf, tvar: !!e.tvar, igbt: kind === 'IGBTD', uni: !!e.reverseBlock, chOf: e.chOf, thy: kind === 'THY', ih: kind === 'THY' ? num(e.ih, 'ih', e, 0) : 0, initialOn: kind === 'THY' && e.initialOn === true }); }
     } else if (kind === 'E') {
       Es.push({ ...base, ...ctlNodes(), gain: num(e.gain, 'gain', e) });
     } else if (kind === 'G') {
@@ -277,7 +282,7 @@ export function createNetwork(spec) {
     addOutput({ name: `${r.id}.v`, kind: 'v', a: r.a, b: r.b });
   }
   const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
-  const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
+  const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : d.chOf ? swIndexOf.get(d.chOf) : -1, skip: d.igbt && !d.uni ? 1 : d.chOf ? 2 : 0, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
   const bankNR = NRs.filter((r) => r.bank), nbank = bankNR.length, bankIndexOf = new Map(bankNR.map((r, k) => [r.id, k]));
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
@@ -344,7 +349,7 @@ export function createNetwork(spec) {
       const d = dioList[k];
       if (thyRows.has(d.id)) continue; // stamped below as v(a)-v(b)-Ron*i = Vf
       let g, anode, cathode, vfOn = false;
-      if (d.igbt && sw[swIndexOf.get(d.id)]) { g = 1 / d.ron; }
+      if (d.igbt && !d.uni && sw[swIndexOf.get(d.id)]) { g = 1 / d.ron; }
       else {
         anode = d.igbt ? d.b : d.a; cathode = d.igbt ? d.a : d.b;
         if (dio[k]) { g = 1 / d.ron; vfOn = true; } else g = 1 / d.roff;
@@ -442,11 +447,13 @@ export function createNetwork(spec) {
             const k = dioIndexOf.get(e.id);
             if (thyRows.has(e.id)) { const z = Z[thyRows.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
             const d = dv();
-            if (e.igbt && sw[swIndexOf.get(e.id)]) { const g = 1 / e.ron; for (let c = 0; c < ncol; c++) r[c] = g * d[c]; break; }
+            if (e.igbt && !e.uni && sw[swIndexOf.get(e.id)]) { const g = 1 / e.ron; for (let c = 0; c < ncol; c++) r[c] = g * d[c]; break; }
             const on = dio[k], g = on ? 1 / e.ron : 1 / e.roff;
             for (let c = 0; c < ncol; c++) r[c] = g * d[c];
             // D: i(a→b) = g(va−vb) − g·vf·on ; IGBTD (c→e): i = g(vc−ve) + g·vf·on
             if (on && e.vf) r[nx + nu] += (e.igbt ? 1 : -1) * g * e.vf;
+            // conventional IGBT: the current of the element is the diode's plus the one-way channel's (its own output `<id>_ch.i` is the channel alone)
+            if (e.uni) { const ch = elementById.get(`${e.id}_ch`), gc = dio[dioIndexOf.get(ch.id)] ? 1 / ch.ron : 1 / ch.roff; for (let c = 0; c < ncol; c++) r[c] += gc * d[c]; }
           }
         }
       }
@@ -565,7 +572,7 @@ export function createNetwork(spec) {
       if (phase === 1) for (let k = 0; k < nNR; k++) { const r = nrOut[k], cur = segState[r.si]; w = Math.max(w, nrViolation(r.tbl, cur, locateSegment(r.tbl, y[r.volt], cur), y[r.volt])); }
       else for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
-        if (d.sw >= 0 && swNorm[d.sw]) continue;
+        if (gateHolds(d)) continue;
         if (diodeStates[k]) w = Math.max(w, (turnOffCurrent(d) - tolI - d.sign * y[d.cur]) / (1 + Math.abs(y[d.cur])));
         else if (d.thy < 0 || gateThy[d.thy]) w = Math.max(w, (d.sign * y[d.volt] - dvf[k] - tolV) / (1 + Math.abs(y[d.volt])));
       }
@@ -602,11 +609,13 @@ export function createNetwork(spec) {
     /** Conta (e, se apply, aplica) diodos e segmentos de NR inconsistentes em y; NR só é verificado no fim do passo (`atEnd`). */
     // With gate asserted an SCR may establish current below Ih; without gate it must be latched.
     const turnOffCurrent = (d) => d.thy >= 0 && gateThy[d.thy] ? 0 : d.ih;
+    /** The gate fixes the state of this diode: the diode of a MOSFET/legacy IGBTD is off with the gate high (the channel replaces it); the one-way channel of a conventional IGBT is off with the gate low. */
+    const gateHolds = (d) => (d.skip === 1 ? !!swNorm[d.sw] : d.skip === 2 ? !swNorm[d.sw] : false);
     function flipDiodes(y, apply, atEnd, single = false) {
       let flips = 0;
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
-        if (d.sw >= 0 && swNorm[d.sw]) continue;
+        if (gateHolds(d)) continue;
         if (atEnd && dForce[k] >= 0) continue;   // cruzou zero no fim deste trecho encurtado: o novo estado vale a partir do próximo trecho
         if (diodeStates[k]) { if (d.sign * y[d.cur] < turnOffCurrent(d) - tolI) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) diodeStates[k] = 0; if (apply && single) return flips; } }
         else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (!apply) inconsistency = `${dioList[k].id}: tensão acima de Vf`; if (apply) diodeStates[k] = 1; if (apply && single) return flips; }
@@ -634,8 +643,7 @@ export function createNetwork(spec) {
 
     function lookup() {
       for (let k = 0; k < ndio; k++) {
-        const s = dioList[k].igbt ? swNorm[swIndexOf.get(dioList[k].id)] : 0;
-        eff[k] = s ? 0 : diodeStates[k];
+        eff[k] = gateHolds(dioOut[k]) ? 0 : diodeStates[k];
       }
       let changed = topo === null;
       if (!changed) {
@@ -905,7 +913,7 @@ export function createNetwork(spec) {
       try {
         for (let k = 0; k < ndio; k++) {
           const d = dioOut[k], on = !!diodeStates[k];
-          if (d.sw >= 0 && swNorm[d.sw] || !on && d.thy >= 0 && !gateThy[d.thy]) continue;
+          if (gateHolds(d) || !on && d.thy >= 0 && !gateThy[d.thy]) continue;
           const threshold = on ? turnOffCurrent(d) : dvf[k], magTol = on ? tolI : tolV;
           let a = 0, b = mm;
           let ga = on ? threshold - d.sign*y0[d.cur] : d.sign*y0[d.volt] - threshold;
@@ -966,7 +974,7 @@ export function createNetwork(spec) {
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
         fq[k] = -1;
-        if (d.sw >= 0 && swNorm[d.sw]) continue;
+        if (gateHolds(d)) continue;
         let f = -1;
         if (diodeStates[k]) {
           const i0 = d.sign * y0[d.cur], i1 = d.sign * y1[d.cur];
@@ -1170,6 +1178,12 @@ export function createNetwork(spec) {
         const d = varDev[k];
         d.ron = d.ron0 * (1 + binW * rb); d.vf = d.vf0 * (1 + binW * vb);
         dvf[dioIndexOf.get(id)] = d.vf;
+        // conventional IGBT: the one-way channel `<id>_ch` shares the Ron of its IGBTD (same junction), so it follows rBin; its Vf is 0 and never follows vBin (only the antiparallel diode's does)
+        if (d.uni) {
+          const kc = varIndexOf.get(`${id}_ch`), ch = varDev[kc];
+          bins[2 * kc] = rb; bins[2 * kc + 1] = 0;   // the channel's own bins are part of the topology key like the parent's, so A -> B -> A returns to the cached topology
+          ch.ron = ch.ron0 * (1 + binW * rb);
+        }
         return true;
       },
       /**
