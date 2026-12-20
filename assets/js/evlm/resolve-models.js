@@ -18,7 +18,8 @@
  *   canonicalDescriptor(d, entry)              -> {source, ref, params: {nome: {expr, value?}}, pins} (a forma do IR)
  *   externalDescriptor(d, format)              -> {source, ref, params: {nome: valor | {expr}}, pins} (a forma de entrada e de saída)
  *   withChoicePins(d, paramCall)               -> o descritor com o pins= do candidato de `choices` quando não traz o seu
- *   elaborateModels(tree, {values, add, engine}) -> troca as instâncias na árvore, confere pins= e o contrato de portas; os problemas vão
+ *   elaborateModels(tree, {values, add, engine, evaluate, files, path}) -> troca as instâncias na árvore, confere pins= e o contrato de
+ *                                                portas, lê os arquivos .evlm de `files`; os problemas vão
  *                                                por `add(kind, nó, params)`
  *   findCycles(tree, add)                      -> submodelos em ciclo, direto ou por um parâmetro de modelo (E120)
  *   literalOf(nó)                              -> o valor literal de um nó, ou undefined
@@ -26,6 +27,9 @@
  */
 import { component as catalogComponent, componentTypes, closest, portsOf as catalogPorts } from './catalog.js';
 import { parseEvlm } from './parser.js';
+import { sha256Text } from './sha256.js';
+import { FILE_LIMITS, dirOf, joinPath, splitFileRef } from './files.js';
+export { collectFiles, joinPath, dirOf } from './files.js';
 
 /** Nome do descritor nos dois lados (.evlm e EEVL Scripts). */
 export const DESCRIPTOR = 'component';
@@ -179,7 +183,7 @@ const statementsOf = (m, name) => {
 };
 
 /** Identidade da implementação (para `choices`): origem e referência resolvida; os parâmetros e o pins= não entram. */
-const identity = (d) => `${d.source}:${d.ref}`;
+const identity = (d) => (d.source === 'file' ? `file:${joinPath('', splitFileRef(d.ref).path) ?? d.ref}#${splitFileRef(d.ref).sub ?? ''}` : `${d.source}:${d.ref}`);
 const shown = (d) => (d.source === 'local' ? `#${d.ref}` : d.ref);
 const samePins = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 const pinsText = (p) => `{${Object.entries(p).map(([a, b]) => `${a}: ${b}`).join(', ')}}`;
@@ -195,8 +199,11 @@ export function withChoicePins(d, paramCall) {
   return cand && Object.keys(cand.pins).length ? { ...d, pins: { ...cand.pins } } : d;
 }
 
+/** Como um modelo escolhido aparece nas mensagens: o tipo do catálogo, `#submodelo` ou o arquivo como foi escrito. */
+const labelOf = (t) => t.label ?? (t.kind === 'catalog' ? t.type : `#${t.type}`);
+
 /** O tipo que um descritor escolhe, sem diagnóstico (para achar a interface que o modelo padrão define). */
-const targetOf = (d, submodel) => (d.error ? null : d.source === 'catalog' ? (catalogComponent(d.ref) ? { kind: 'catalog', type: d.ref } : null)
+const targetOf = (d, submodel) => (d.error ? null : d.resolved !== undefined ? d.resolved : d.source === 'catalog' ? (catalogComponent(d.ref) ? { kind: 'catalog', type: d.ref } : null)
   : d.source === 'local' ? (submodel(d.ref) ? { kind: 'submodel', type: d.ref } : null) : null);
 
 /**
@@ -209,7 +216,7 @@ function interfacePorts(contract, dflt, submodel) {
   if (!t) return null;
   // as portas que o pins= do padrão cita, com o nome da interface, e as outras pelo próprio nome
   const targeted = new Set(Object.values(dflt.pins));
-  return { name: shown(dflt), ports: [...new Set([...Object.keys(dflt.pins), ...portsOf(t, submodel).filter((x) => !targeted.has(x))])] };
+  return { name: dflt.resolved?.label ?? shown(dflt), ports: [...new Set([...Object.keys(dflt.pins), ...portsOf(t, submodel).filter((x) => !targeted.has(x))])] };
 }
 
 /**
@@ -218,7 +225,7 @@ function interfacePorts(contract, dflt, submodel) {
  * é um para um. Domínio, direção e dimensão de cada par ficam para a etapa B.
  */
 function checkPins(d, target, iface, name, call, add, submodel) {
-  const at = d.node ?? call, ports = portsOf(target, submodel), value = shown({ source: target.kind === 'catalog' ? 'catalog' : 'local', ref: target.type });
+  const at = d.node ?? call, ports = portsOf(target, submodel), value = labelOf(target);
   for (const [from, to] of Object.entries(d.pins)) {
     if (iface && !iface.ports.includes(from)) add('modelPinsKey', at, { name, port: from, iface: iface.name, ports: iface.ports.join(', '), did: closest(from, iface.ports) ?? undefined });
     if (!ports.includes(to)) add('modelPinsTarget', at, { name, value, port: to, ports: ports.join(', '), did: closest(to, ports) ?? undefined });
@@ -233,6 +240,9 @@ function checkPins(d, target, iface, name, call, add, submodel) {
   }
   for (const [to, list] of reach) if (list.length > 1) add('modelPinsTwice', at, { name, value, port: to, from: list.join(', ') });
 }
+
+/* ------------------------------------------------ arquivos .evlm (etapa C): files.js ------------------------------------------------ */
+const ROOT_ONLY = new Set(['analysis', 'system', 'simulation']);
 
 /* ------------------------------------------------ contrato de portas (etapa B) ------------------------------------------------ */
 const ROLE = { input: 'in', output: 'out', electrical: 'e', mechanical: 'm', thermal: 'th', phasor: 'ph', enable: 'enable', trigger: 'trigger' };
@@ -332,9 +342,9 @@ function interfaceSignatures(contract, dflt, dfltOverrides, submodel, engine, ev
   const t = targetOf(dflt, submodel);
   if (!t) return null;
   const sigs = signaturesOf(t, dfltOverrides, submodel, engine, evaluate);
-  if (!sigs || sigs.some((x) => x.size === null)) return { name: shown(dflt), unknown: true };
+  if (!sigs || sigs.some((x) => x.size === null)) return { name: labelOf(t), unknown: true };
   const back = new Map(Object.entries(dflt.pins).map(([a, b]) => [b, a]));
-  return { name: shown(dflt), ports: sigs.map((x) => ({ ...x, name: back.get(x.name) ?? x.name })) };
+  return { name: labelOf(t), ports: sigs.map((x) => ({ ...x, name: back.get(x.name) ?? x.name })) };
 }
 
 /**
@@ -347,7 +357,7 @@ function checkContract(d, target, iface, name, at, add, ctx, overrides) {
   if (!iface || iface.unknown) return;
   const sigs = signaturesOf(target, overrides, ctx.submodel, ctx.engine, ctx.evaluate);
   if (!sigs) return;
-  const value = shown({ source: target.kind === 'catalog' ? 'catalog' : 'local', ref: target.type });
+  const value = labelOf(target);
   const byName = new Map(sigs.map((x) => [x.name, x])), reached = new Set(), missing = [], wrong = [];
   for (const want of iface.ports) {
     const to = Object.hasOwn(d.pins, want.name) ? d.pins[want.name] : want.name, got = byName.get(to);
@@ -380,14 +390,15 @@ export function findCycles(tree, add) {
   };
   walk(tree.model, []);
   const state = new Map(), stack = [], reported = new Set();
-  const label = (e) => (e.via ? `${e.via}: ${e.to.name}` : e.to.name);
+  const nameOf = (x) => x.displayName ?? x.name;
+  const label = (e) => (e.via ? `${e.via}: ${nameOf(e.to)}` : nameOf(e.to));
   const dfs = (m) => {
     state.set(m, 'open');
     for (const e of edges.get(m) ?? []) {
       if (state.get(e.to) === 'open') {
         const from = stack.findIndex((x) => x.from === e.to);
         const path = [...(from >= 0 ? stack.slice(from) : []), { from: m, edge: e }];
-        const chain = [e.to.name, ...path.map((x) => label(x.edge))].join(' > ');
+        const chain = [nameOf(e.to), ...path.map((x) => label(x.edge))].join(' > ');
         if (!reported.has(chain)) { reported.add(chain); add('submodelCycle', e.call, { chain }); }
         continue;
       }
@@ -406,9 +417,89 @@ export function findCycles(tree, add) {
  * (o valor dado de fora em `values[P]`, só no modelo principal, ou o padrão), confere `choices`, e troca as instâncias `X = P(...)`.
  * Devolve `{models: Map(nó do modelo -> Map(nome -> {descriptor, call, target}))}` para o validador e a expansão.
  */
-export function elaborateModels(tree, { values = {}, add = () => {}, engine = null, evaluate = noEval } = {}) {
+export function elaborateModels(tree, { values = {}, add = () => {}, engine = null, evaluate = noEval, files = null, path = '' } = {}) {
   const info = new Map();
   if (!tree?.model) return { models: info };
+  // arquivos .evlm: cada um lido uma vez, posto como submodelo do modelo principal com nomes próprios (o IR tem um espaço de nomes só)
+  const loaded = new Map(), taken = new Set(), injected = new Map();
+  const allModels = (m) => [m, ...m.items.filter((i) => i.type === 'model').flatMap(allModels)];
+  allModels(tree.model).forEach((x) => taken.add(x.name));
+  tree.dependencies = [];
+  const loadFile = (p, at) => {
+    if (loaded.has(p)) return loaded.get(p);
+    const text = files[p];
+    if (text && typeof text === 'object' && text.skipped) { loaded.set(p, { limit: text.skipped }); return loaded.get(p); }   // a pré-passagem não leu: um limite
+    if (typeof text !== 'string') { loaded.set(p, { missing: true }); return loaded.get(p); }
+    if ([...loaded.values()].filter((x) => x.root).length >= FILE_LIMITS.files) { loaded.set(p, { limit: 'count' }); return loaded.get(p); }
+    if (text.length > FILE_LIMITS.chars) { loaded.set(p, { limit: 'size' }); return loaded.get(p); }
+    const parsed = parseEvlm(text);
+    if (!parsed.model || parsed.errors.length) { loaded.set(p, { syntax: parsed.errors[0] ?? { line: 1, message: '?' } }); return loaded.get(p); }
+    const root = parsed.model, inner = allModels(root), rename = new Map();
+    const base = `f_${p.replace(/\.evlm$/i, '').replace(/[^A-Za-z0-9]/g, '_')}`;
+    for (const x of inner) {
+      let n = x === root ? base : `${base}__${x.name}`, k = 2;
+      while (taken.has(n)) n = `${x === root ? base : `${base}__${x.name}`}_${k++}`;
+      taken.add(n); rename.set(x, n);
+    }
+    const byOld = new Map(inner.map((x) => [x.name, rename.get(x)]));
+    // as referências de dentro do arquivo seguem os nomes novos: instâncias, component(nome), '#nome' e interface=
+    const fix = (n) => {
+      if (Array.isArray(n)) { n.forEach(fix); return; }
+      if (n === null || typeof n !== 'object') return;
+      if (n.type === 'call' && byOld.has(n.callee)) n.callee = byOld.get(n.callee);
+      if (isDescriptorCall(n) && n.args[0]?.type === 'name' && byOld.has(n.args[0].name)) n.args[0].name = byOld.get(n.args[0].name);
+      if (isDescriptorCall(n) && n.args[0]?.type === 'string' && n.args[0].value.startsWith('#') && byOld.has(n.args[0].value.slice(1))) n.args[0].value = `#${byOld.get(n.args[0].value.slice(1))}`;
+      if (n.type === 'call' && n.callee === 'param') { const k = n.kwargs.find((x) => x.name === 'interface'); if (k?.value?.type === 'name' && byOld.has(k.value.name)) k.value.name = byOld.get(k.value.name); }
+      for (const k of Object.keys(n)) if (k !== 'span' && n[k] && typeof n[k] === 'object') fix(n[k]);
+    };
+    fix(root);
+    for (const x of inner) { x.displayName = x === root ? p : `${p}#${x.name}`; x.name = rename.get(x); x.evlmFile = p; }
+    // as posições são do outro arquivo: cada nó guarda o arquivo e a linha dele, e passa a apontar o component(...) que o pediu, para
+    // uma mensagem sair como "cargas/rl.evlm:12: ..." na linha certa do texto principal; sem `span`, o editor não grava nada ali
+    const place = (n) => {
+      if (Array.isArray(n)) { n.forEach(place); return; }
+      if (n === null || typeof n !== 'object') return;
+      if ('line' in n) { n.evlmFile = p; n.evlmLine = n.line; n.line = at?.line ?? 1; n.col = at?.col ?? 1; }
+      delete n.span;
+      for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') place(n[k]);
+    };
+    place(root);
+    // o modelo principal do arquivo vira submodelo: o que só vale no principal (simulação, análise, sistema, checks) fica de fora
+    root.items = root.items.filter((i) => !(i.type === 'statement' && ROOT_ONLY.has(i.name)) && !(i.type === 'section' && i.name === 'checks'));
+    // sem posições do outro arquivo nas mensagens deste: um erro dentro do arquivo aponta a linha do component(...) que o pediu
+    // todos os modelos do arquivo (o principal e os de dentro) ficam lado a lado sob o modelo principal: com os nomes próprios, o validador e
+    // a expansão os acham como qualquer submodelo, e um `x.evlm#sub` não depende de onde o sub estava no arquivo
+    for (const x of inner) for (const y of inner) y.items = y.items.filter((i) => !(i.type === 'model' && inner.includes(i)));
+    tree.model.items.push(...inner);
+    const own = new Map(inner.map((x) => [x.name, x]));
+    for (const x of inner) injected.set(x.name, x);
+    for (const x of inner) markInterfaces(x, [tree.model]);
+    tree.dependencies.push({ path: p, sha256: sha256Text(text) });
+    const entry = { root, inner, rename, own };
+    loaded.set(p, entry);
+    return entry;
+  };
+  /** O alvo de um descritor de arquivo (`d.resolved`), com o problema em `report` quando é para dizer. */
+  const resolveFile = (d, from, name, at, report) => {
+    if (d.resolved) return d.resolved;   // só o sucesso fica guardado: um erro é dito quando quem pede quer dizê-lo
+    const { path: rel, sub } = splitFileRef(d.ref);
+    if (files === null) { if (report) add('modelSourceLater', at, { name, value: d.ref }); return null; }
+    const p = joinPath(dirOf(from), rel);
+    if (!p) { if (report) add('modelFileOutside', at, { name, value: d.ref }); return null; }
+    const f = loadFile(p, at);
+    if (f.missing) { if (report) add('modelFileMissing', at, { name, value: p }); return null; }
+    if (f.limit) { if (report) add(f.limit === 'depth' ? 'modelFileDepth' : f.limit === 'size' ? 'modelFileSize' : 'modelFileLimit', at, { name, value: p, max: f.limit === 'depth' ? FILE_LIMITS.depth : f.limit === 'size' ? FILE_LIMITS.chars : FILE_LIMITS.files }); return null; }
+    if (f.syntax) { if (report) add('modelFileSyntax', at, { name, value: p, line: f.syntax.line ?? 1, detail: f.syntax.message ?? '' }); return null; }
+    const node = sub ? f.inner.find((x) => x !== f.root && x.name === `${f.rename.get(f.root)}__${sub}`) : f.root;
+    if (!node) {
+      const subs = f.inner.filter((x) => x !== f.root).map((x) => x.name.slice(f.rename.get(f.root).length + 2));
+      if (report) add('unknownModel', at, { name, value: `${p}#${sub}`, did: closest(sub, subs) ? `${p}#${closest(sub, subs)}` : undefined });
+      return null;
+    }
+    d.resolved = { kind: 'submodel', type: node.name, label: sub ? `${p}#${sub}` : p, file: p };
+    return d.resolved;
+  };
+  const fileOf = (scope) => scope.find((x) => x.evlmFile)?.evlmFile ?? path;
   // as interfaces (submodelos apontados por interface=) primeiro: são contratos, não implementações (seção 5 da proposta)
   const markInterfaces = (m, parents) => {
     const scope = [m, ...parents];
@@ -420,9 +511,10 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     for (const child of m.items.filter((i) => i.type === 'model')) markInterfaces(child, scope);
   };
   markInterfaces(tree.model, []);
-  const visit = (m, parents, top) => {
+  const visit = (m, parents, top, own = null) => {
     const scope = [m, ...parents];
-    const submodel = (name) => { for (const s of scope) { const x = s.items.find((i) => i.type === 'model' && i.name === name); if (x) return x; } return null; };
+    // um modelo de arquivo só vê os modelos do próprio arquivo; o texto principal vê os seus e os que leu
+    const submodel = (name) => { if (own) return own.get(name) ?? injected.get(name) ?? null; for (const s of scope) { const x = s.items.find((i) => i.type === 'model' && i.name === name); if (x) return x; } return null; };
     const visibleSubmodels = () => [...new Set(scope.flatMap((s) => s.items.filter((i) => i.type === 'model').map((i) => i.name)))];
     // os parâmetros deste modelo (com os valores da simulação, no principal): onde os parâmetros dos descritores e das instâncias são calculados
     const given = new Map(top ? Object.entries(values).filter(([, v]) => finite(v) || typeof v === 'string' || typeof v === 'boolean' || Array.isArray(v)) : []);
@@ -441,13 +533,18 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
         if (x.isInterface) { add('modelInterfaceUsed', at, { name, value: d.ref }); return null; }
         return { kind: 'submodel', type: d.ref };
       }
+      if (d.source === 'file') {
+        const t = resolveFile(d, fileOf(scope), name, at, true);
+        if (t && submodel(t.type)?.isInterface) { add('modelInterfaceUsed', at, { name, value: t.label }); return null; }
+        return t;
+      }
       add('modelSourceLater', at, { name, value: d.ref });
       return null;
     };
     /** Os parâmetros internos que um descritor escreve têm de existir no modelo escolhido, mesmo num candidato que ninguém escolheu. */
     const checkParamNames = (d, target, at) => {
       const known = target.kind === 'catalog' ? Object.keys(catalogComponent(target.type)?.params ?? {}) : statementsOf(submodel(target.type), 'parameters').map((x) => x.name);
-      for (const k of d.params) if (!known.includes(k.name)) add('unknownArg', k.value?.line ? k : at, { arg: k.name, type: target.kind === 'catalog' ? target.type : `#${target.type}`, did: closest(k.name, known) ?? undefined, available: known.join(', ') || '-' });
+      for (const k of d.params) if (!known.includes(k.name)) add('unknownArg', k.value?.line ? k : at, { arg: k.name, type: labelOf(target), did: closest(k.name, known) ?? undefined, available: known.join(', ') || '-' });
     };
     const params = new Map();
     for (const s of statementsOf(m, 'parameters')) {
@@ -487,6 +584,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       }
       const target = resolve(d, s.name, d.node ?? call);
       const dflt = withChoicePins(descriptorFromCall(call.args[0]), call);
+      if (!dflt.error && dflt.source === 'file') resolveFile(dflt, fileOf(scope), s.name, call.args[0], false);
       const dfltTarget = dflt.error ? null : isGiven ? resolve(dflt, s.name, call.args[0]) : target;
       const dfltOverrides = overridesOf(dflt.error ? [] : dflt.params, parentEnv, evaluate);
       const sigs = interfaceSignatures(contract, dflt, dfltOverrides, submodel, engine, evaluate);
@@ -531,7 +629,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
         const byName = new Map();
         for (const k of call.kwargs) byName.set(k.name, [...(byName.get(k.name) ?? []), k]);
         for (const [to, list] of byName) {
-          if (list.length > 1 && list.some((k) => k.iface)) add('modelPinsTwice', call, { name: p.statement.name, value: shown({ source: p.target.kind === 'catalog' ? 'catalog' : 'local', ref: p.target.type }), port: to, from: list.map((k) => k.iface ?? k.name).join(', ') });
+          if (list.length > 1 && list.some((k) => k.iface)) add('modelPinsTwice', call, { name: p.statement.name, value: labelOf(p.target), port: to, from: list.map((k) => k.iface ?? k.name).join(', ') });
         }
         // o contrato também por instância: com os parâmetros que o pai escreve nela (N=3 muda o size= de uma porta), por baixo dos do
         // descritor. Só quando a instância escreve algum parâmetro; sem isso, vale a conferência da declaração
@@ -551,8 +649,14 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       const x = s.value?.type === 'call' && !s.value.via ? submodel(s.value.callee) : null;
       if (x?.isInterface) add('interfaceInstance', s.value, { value: x.name });
     }
-    for (const child of m.items.filter((i) => i.type === 'model')) visit(child, scope, false);
+    for (const child of m.items.filter((i) => i.type === 'model' && !i.evlmFile)) visit(child, scope, false);
   };
   visit(tree.model, [], true);
+  // os arquivos lidos (também os que um arquivo pede): cada um elaborado no seu próprio escopo, sem ver os submodelos do texto principal
+  const done = new Set();
+  for (let more = true; more;) {
+    more = false;
+    for (const f of [...loaded.values()]) if (f.root && !done.has(f.root)) { done.add(f.root); for (const x of f.inner) visit(x, [], false, f.own); more = true; }
+  }
   return { models: info };
 }

@@ -550,7 +550,25 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` são `parforWaits` (próxima etapa,
   docs/evlm/PLANO.md).
 
+- **Modelos substituíveis (`component`, `ismodel`):** `Q = component('mosfet', 'Ron', 0.05)` monta o descritor de um parâmetro de modelo
+  do .evlm (docs/evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md): uma estrutura 1×1 de campos fixos, `evlm` (`'model/1'`), `source` (`catalog`,
+  `local` ou `file`, pela forma do primeiro argumento: `'#rl'` é um submodelo do próprio arquivo, `'rl.evlm'` ou `'rl.evlm#sub'` um
+  arquivo da pasta), `ref`, `params` e `pins`. Por ter sempre os mesmos campos, `Q(1) = component(...); Q(2) = component(...)` é um
+  array de estruturas comum. `pins.p = 'd'; Q = component('mosfet', 'pins', pins)` liga portas de nomes diferentes; `'pins'` só é
+  reservado aqui. Um valor inválido é erro no próprio `component`. O descritor vai em `simulate('m.evlm', 'SwitchModel', Q)`, por pares
+  ou por estrutura, e volta em `r.params.SwitchModel` (com `{expr}` para o que no .evlm era uma expressão), pronto para ser mandado de novo.
+  `ismodel(x)` confere o envelope; um `evlm`, `source` ou `ref` alterado à mão é recusado no pedido.
+- **Arquivos .evlm pedidos por `component('x.evlm')`:** a página lê, antes da execução, só os .evlm que o modelo, os arquivos que ele
+  pede e o próprio script pedem (`prepareRunFiles`, experiments/scripts/files-io.js), pelo caminho e não pela busca de funções: subpastas
+  (`component('Semicondutores/SiC/C3M0065100K.evlm')`), `../` enquanto o caminho fica dentro da pasta, e nomes com hífen, espaço ou iguais
+  a uma função reservada. O Worker do script refaz a pré-passagem com esses textos (`collectFiles`, assets/js/evlm/files.js), que segue
+  as regras léxicas do .evlm: uma referência num comentário ou dentro de um texto não conta, nem para os limites (32 arquivos, 8 níveis,
+  2 milhões de caracteres por arquivo). Um limite ultrapassado é um diagnóstico próprio, diferente de arquivo ausente. O resultado do
+  núcleo traz `dependencies` com o SHA-256 de cada arquivo lido.
+
 Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, otimização, erros e mensagens),
+`tests/evlm-replaceable-files.test.mjs` (`component`, `ismodel`, descritores em `simulate`/`validate`, otimização sobre um parâmetro
+interno e arquivos .evlm),
 `tests/evlm-run-isolation.test.mjs` (isolamento entre execuções) e
 `tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do Fast Sim).
 
