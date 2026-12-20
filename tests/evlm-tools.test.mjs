@@ -274,6 +274,7 @@ model pick
   simulation = transient(tStop=1e-4, dt=1e-6)
   checks
     c1 = expect(~double)
+    c2 = expect(strcmp(level, 'low') || strcmp(level, 'high'))
   end
 end
 `;
@@ -282,6 +283,7 @@ end
   const high = await at({ level: 'high' });
   assert.ok(Math.abs(high.signals.i[1] - 2) < 1e-9, 'high: the other variant, 0.5 Ω');
   assert.equal(high.passed, true, JSON.stringify(high.checks));
+  assert.equal(high.checks[1].passed, true, 'the text reaches the workspace as text (strcmp)');
   assert.equal((await at({ level: 'high', double: true })).passed, false, 'the flag reaches the run');
   const bad = await evlmSimulate({ text, parameters: { level: 'medium' } }, { run });
   assert.equal(bad.ok, false, 'a text outside the choices');
