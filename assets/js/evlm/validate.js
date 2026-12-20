@@ -9,6 +9,7 @@
  * @module evlm/validate
  */
 import { parseEvlm } from './parser.js';
+import { elaborateModels, isDescriptorCall } from './resolve-models.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
@@ -20,7 +21,18 @@ const PROGRAMMABLE = new Set(['script', 'simple_c', 'c_function', 'blackbox']);
 const EFFECTIVE_TS = new Set(['Ts']);
 const MESSAGES = {
   'pt-BR': {
-    kinds: { number: 'um número', bool: 'true ou false', text: 'um texto', period: 'um período (número, inherit ou continuous)' },
+    kinds: { number: 'um número', bool: 'true ou false', text: 'um texto', period: 'um período (número, inherit ou continuous)', model: 'um modelo (component(...))' },
+    modelRef: 'O modelo de {name} vem no primeiro argumento de component(...): um tipo do catálogo entre aspas, \'#submodelo\', \'arquivo.evlm\' ou o nome de um submodelo.',
+    modelPositional: 'component(...) recebe um só argumento sem nome (o modelo); os parâmetros vão com nome, como R=10.',
+    modelPins: 'pins= de component(...) é um mapa porta da interface: porta do modelo, como pins={p: d, n: s}. Um parâmetro interno chamado pins recebe valor na instância (X1 = Load(..., pins=4)) ou no campo params do valor dado de fora.',
+    modelValue: 'O valor dado para {name} não é um descritor de modelo válido (em {detail}): params aceita número finito, true/false, texto, vetor ou matriz retangular de números finitos e {expr: \'texto\'}; pins, nomes de portas.',
+    unknownModel: 'O modelo {value} de {name} não existe.', modelSourceLater: 'O modelo {value} de {name} vem de um arquivo ou biblioteca, que ainda não são lidos: use um tipo do catálogo ou um submodelo local.',
+    modelParamShadows: 'O parâmetro de modelo {name} tem o nome de um componente ou submodelo: escolha outro nome.',
+    modelInterface: 'interface= de {name} deve ser um submodelo local: {value} não existe.', modelInterfaceBody: 'O submodelo {value}, interface de {name}, só deve declarar portas (e parâmetros), sem netlist.',
+    modelChoiceTwice: 'choices de {name} tem dois candidatos da implementação {value}: deixe um só, para o mapeamento de portas não ficar ambíguo.',
+    modelPinsConflict: 'O pins= dado para {value} ({given}) é diferente do pins= do candidato em choices de {name} ({other}): use o mesmo mapeamento ou tire o pins= do valor.',
+    modelPinsTarget: '{value} não tem a porta {port} (pins= de {name}). Portas: {ports}.', modelPinsTwice: 'Com o pins= de {name}, as portas {from} da interface chegam à mesma porta {port} de {value} (as que pins= não cita vão pelo mesmo nome): o mapeamento é um para um.',
+    modelPinsKey: '{port} não é porta da interface {iface} de {name}. Portas da interface: {ports}.',
     unknownValue: '{name} não é parâmetro do modelo: não dá para trocar o valor.', outOfRange: '{name} = {value} está fora dos limites ({limit}).',
     wrongType: '{name} espera {expected}, mas recebeu {value}.', mixedRates: '{name} herda o período de entradas com períodos diferentes ({periods}): fica com o menor.',
     mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
@@ -56,7 +68,18 @@ const MESSAGES = {
     domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', ph: 'fasorial', s: 'sinal' },
   },
   en: {
-    kinds: { number: 'a number', bool: 'true or false', text: 'a text', period: 'a period (number, inherit or continuous)' },
+    kinds: { number: 'a number', bool: 'true or false', text: 'a text', period: 'a period (number, inherit or continuous)', model: 'a model (component(...))' },
+    modelRef: 'The model of {name} comes in the first argument of component(...): a catalog type in quotes, \'#submodel\', \'file.evlm\' or the name of a submodel.',
+    modelPositional: 'component(...) takes one argument without a name (the model); parameters go with names, such as R=10.',
+    modelPins: 'pins= of component(...) is a map interface port: model port, such as pins={p: d, n: s}. An internal parameter named pins gets its value on the instance (X1 = Load(..., pins=4)) or in the params field of a value given from outside.',
+    modelValue: 'The value given for {name} is not a valid model descriptor (at {detail}): params takes a finite number, true/false, a text, a vector or rectangular matrix of finite numbers and {expr: \'text\'}; pins, port names.',
+    unknownModel: 'The model {value} of {name} does not exist.', modelSourceLater: 'The model {value} of {name} comes from a file or a library, which are not read yet: use a catalog type or a local submodel.',
+    modelParamShadows: 'The model parameter {name} has the name of a component or submodel: choose another name.',
+    modelInterface: 'interface= of {name} must be a local submodel: {value} does not exist.', modelInterfaceBody: 'The submodel {value}, the interface of {name}, should only declare ports (and parameters), with no netlist.',
+    modelChoiceTwice: 'choices of {name} has two candidates of the implementation {value}: keep only one, so the port mapping is not ambiguous.',
+    modelPinsConflict: 'The pins= given for {value} ({given}) differs from the pins= of the candidate in choices of {name} ({other}): use the same mapping or drop pins= from the value.',
+    modelPinsTarget: '{value} has no port {port} (pins= of {name}). Ports: {ports}.', modelPinsTwice: 'With the pins= of {name}, the interface ports {from} reach the same port {port} of {value} (those pins= does not name go by the same name): the mapping is one to one.',
+    modelPinsKey: '{port} is not a port of the interface {iface} of {name}. Interface ports: {ports}.',
     unknownValue: '{name} is not a parameter of the model: its value cannot be changed.', outOfRange: '{name} = {value} is outside its limits ({limit}).',
     wrongType: '{name} expects {expected}, but got {value}.', mixedRates: '{name} inherits its period from inputs with different periods ({periods}): it takes the smallest.',
     mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
@@ -92,7 +115,18 @@ const MESSAGES = {
     domain: { e: 'electrical', m: 'mechanical', th: 'thermal', ph: 'phasor', s: 'signal' },
   },
   es: {
-    kinds: { number: 'un número', bool: 'true o false', text: 'un texto', period: 'un período (número, inherit o continuous)' },
+    kinds: { number: 'un número', bool: 'true o false', text: 'un texto', period: 'un período (número, inherit o continuous)', model: 'un modelo (component(...))' },
+    modelRef: 'El modelo de {name} va en el primer argumento de component(...): un tipo del catálogo entre comillas, \'#submodelo\', \'archivo.evlm\' o el nombre de un submodelo.',
+    modelPositional: 'component(...) recibe un solo argumento sin nombre (el modelo); los parámetros van con nombre, como R=10.',
+    modelPins: 'pins= de component(...) es un mapa puerto de la interfaz: puerto del modelo, como pins={p: d, n: s}. Un parámetro interno llamado pins recibe su valor en la instancia (X1 = Load(..., pins=4)) o en el campo params del valor dado desde fuera.',
+    modelValue: 'El valor dado para {name} no es un descriptor de modelo válido (en {detail}): params acepta número finito, true/false, texto, vector o matriz rectangular de números finitos y {expr: \'texto\'}; pins, nombres de puertos.',
+    unknownModel: 'El modelo {value} de {name} no existe.', modelSourceLater: 'El modelo {value} de {name} viene de un archivo o una biblioteca, que todavía no se leen: use un tipo del catálogo o un submodelo local.',
+    modelParamShadows: 'El parámetro de modelo {name} tiene el nombre de un componente o submodelo: elija otro nombre.',
+    modelInterface: 'interface= de {name} debe ser un submodelo local: {value} no existe.', modelInterfaceBody: 'El submodelo {value}, interfaz de {name}, solo debe declarar puertos (y parámetros), sin netlist.',
+    modelChoiceTwice: 'choices de {name} tiene dos candidatos de la implementación {value}: deje uno solo, para que el mapeo de puertos no sea ambiguo.',
+    modelPinsConflict: 'El pins= dado para {value} ({given}) es distinto del pins= del candidato en choices de {name} ({other}): use el mismo mapeo o quite el pins= del valor.',
+    modelPinsTarget: '{value} no tiene el puerto {port} (pins= de {name}). Puertos: {ports}.', modelPinsTwice: 'Con el pins= de {name}, los puertos {from} de la interfaz llegan al mismo puerto {port} de {value} (los que pins= no cita van por el mismo nombre): el mapeo es uno a uno.',
+    modelPinsKey: '{port} no es un puerto de la interfaz {iface} de {name}. Puertos de la interfaz: {ports}.',
     unknownValue: '{name} no es un parámetro del modelo: no se puede cambiar su valor.', outOfRange: '{name} = {value} está fuera de sus límites ({limit}).',
     wrongType: '{name} espera {expected}, pero recibió {value}.', mixedRates: '{name} hereda el período de entradas con períodos distintos ({periods}): toma el menor.',
     mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
@@ -135,7 +169,8 @@ const CODE = {
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
   systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
-  variantUnknown: 'E112', requirementFailed: 'E115', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
+  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -273,6 +308,8 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {} 
     issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, message: validateMessage(kind, params, lang) });
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
+    // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
+    elaborateModels(tree, { values, add });
     new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
   }
   issues.sort((a, b) => a.line - b.line || a.col - b.col);
@@ -411,10 +448,11 @@ class ModelCheck {
       const s = this.params.get(name);
       if (!s) { this.add('unknownValue', at, { name, did: closest(name, [...this.params.keys()]) ?? undefined }); continue; }
       const d = s.value.args[0];
-      const expected = !d ? null : d.type === 'string' ? 'text' : d.type === 'name' && (d.name === 'true' || d.name === 'false') ? 'bool'
+      const expected = !d ? null : isDescriptorCall(d) ? 'model' : d.type === 'string' ? 'text' : d.type === 'name' && (d.name === 'true' || d.name === 'false') ? 'bool'
         : d.type === 'name' && (d.name === 'inherit' || d.name === 'continuous') ? 'period' : 'number';
       const ok = expected === null || (expected === 'text' && typeof v === 'string') || (expected === 'bool' && typeof v === 'boolean')
-        || (expected === 'number' && (typeof v === 'number' || Array.isArray(v))) || (expected === 'period' && (typeof v === 'number' || v === 'inherit' || v === 'continuous'));
+        || (expected === 'number' && (typeof v === 'number' || Array.isArray(v))) || (expected === 'period' && (typeof v === 'number' || v === 'inherit' || v === 'continuous'))
+        || (expected === 'model' && v !== null && typeof v === 'object' && !Array.isArray(v));
       if (!ok) this.add('wrongType', d ?? s, { name, expected: kinds[expected], value: JSON.stringify(v) });
       else this.validValues.add(name);
     }
@@ -513,6 +551,11 @@ class ModelCheck {
     const kw = (n) => call.kwargs.find((k) => k.name === n)?.value;
     switch (section) {
       case 'parameters': {
+        // parâmetro de modelo: o descritor é conferido pela elaboração (resolve-models.js); aqui, as expressões dos seus parâmetros
+        if (isDescriptorCall(call.args[0])) {
+          for (const k of call.args[0].kwargs) if (k.name !== 'pins') this.checkExpr(k.value);
+          break;
+        }
         call.args.forEach((a) => this.checkExpr(a));
         if (plain(kw('structural')) === 'true' && call.args[0]) {
           const v = this.env()(s.name);
@@ -660,6 +703,8 @@ class ModelCheck {
     const call = s.value, first = !this.checked.has(s);
     this.loopEnv = env;
     this.checked.add(s);
+    if (call.via) this.refs.add(call.via);   // instância de um parâmetro de modelo (resolve-models.js)
+    if (call.unresolved) return null;        // o modelo escolhido não existe: o erro já saiu na elaboração
     const once = (fn) => { if (first) fn(); };
     const kwv = (n) => call.kwargs.find((k) => k.name === n)?.value;
     const disabled = plain(kwv('disabled')) === 'true';
