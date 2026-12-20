@@ -452,10 +452,37 @@ ou por outra função marcada, e gera:
   (ou com o erro, que sai na linha da chamada). As funções do usuário já são geradores: a espera atravessa `yield*` sem mudança.
 - **Rápido:** `(await rt.callAsync(...))`, e só as funções marcadas viram `async function uf_x`, chamadas com `(await uf_x(...))`; as
   demais continuam síncronas e com a mesma velocidade. `main` fica `async` quando chama uma delas (como já ficava com `parfor`).
-- O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main` e em `uf_x`.
-- Uma função anônima que espera, ou um handle para uma função que espera, é erro de tradução no Fast Run (`asyncAnonymous`,
-  `asyncHandle`); na depuração ela funciona quando chamada pelo próprio script. `fminsearch`, `ode45` e afins chamam sem esperar
-  (`callSync`): o erro `asyncInSyncCall` sai na linha da chamada de `simulate`.
+- **Pedido adiado.** `rt.callAsync` monta o pedido (lê o arquivo e confere os valores, com o erro na linha da chamada) e devolve um
+  thenable adiado: o pedido à página (`io.evlm`) só sai quando alguém o espera (o `await` do rápido, o condutor da depuração ao
+  receber o `yield`). Quem chama sem esperar (`callSync`, por `ode45`, `integral`, `arrayfun`) reconhece o pedido adiado e recusa com
+  `asyncInSyncCall` antes de qualquer simulação; o mesmo vale para um valor de função que espera criado no rápido (`call` rende um
+  pedido adiado, `callSync` recusa direto).
+- **Otimização:** `fminsearch`, `fminbnd` e `fzero` rodam como gerador (a entrada do registro tem `steps(args)`, que rende cada
+  avaliação como `{fn, args}` e recebe a primeira saída; o algoritmo é o mesmo de `fn`, que conduz o gerador com `callSync`). Na
+  depuração elas sempre são chamadas por `(yield* rt.callSteps(...))`: cada avaliação roda o gerador da função do usuário como
+  `callSync` (pausas e linhas ignoradas), mas um pedido adiado sobe ao condutor. No rápido, `translate/async.js` marca o que espera:
+  - a anônima cujo corpo espera vira `rt.makeAnonAsync(..., async function (...) {...})`, o `@f` de uma função que espera vira
+    `rt.userHandleAsync(...)`, e uma variável que recebeu uma delas no mesmo escopo também conta;
+  - a chamada de otimizador cujo primeiro argumento é uma delas vira `(await rt.callStepsAsync(...))`, e a da variável
+    `(await rt.indexOrCallAwait(...))`;
+  - uma função que só espera quando recebe uma função que espera num parâmetro (`function R = otimiza(f)` com `fminbnd(f, ...)`,
+    inclusive passando-a adiante a outra função ou capturando-a numa anônima) ganha uma segunda versão, `async function
+    ufw_otimiza`, gerada só quando alguma chamada a usa: `otimiza(@custo)` chama `(await ufw_otimiza(...))`, e `otimiza(@(x) x^2)`
+    continua chamando a `uf_otimiza` síncrona, com a mesma velocidade de antes. Uma função que já espera por natureza (chama
+    `simulate`/`validate`) só tem a versão `async`; nela, um parâmetro é tratado como função que espera quando alguma chamada lhe passa
+    uma (assim `x(2)` numa matriz recebida continua síncrono).
+
+  Os pontos avaliados são os mesmos nos dois modos e iguais aos do caminho síncrono.
+- O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main`, em `uf_x`/`ufw_x` marcadas e na
+  anônima de `rt.makeAnonAsync`.
+- Um valor de função que espera e chega a quem chama sem esperar (`ode45`, `integral`, `arrayfun`; no rápido, também uma função
+  guardada onde a tradução não acompanha, como um campo de estrutura) dá `asyncInSyncCall` sem começar a simulação: na linha do
+  `simulate` na depuração, na da chamada no rápido. Um handle para `simulate`/`validate` (`@simulate`) é `asyncHandle` na tradução do
+  rápido e `asyncOnly` na depuração.
+- **Stop** durante uma otimização encerra o Worker do script e o de simulação; uma resposta atrasada do Worker de simulação encerrado
+  não chega a ninguém, e a execução seguinte cria outro.
+- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) é `parforWaits` na tradução: a iteração roda num Worker de
+  cálculo, sem o simulador da página. Pendência registrada em docs/evlm/PLANO.md (etapa 8), para uma PR própria.
 - Pausa durante uma simulação vale quando ela devolve; Stop encerra também o Worker de simulação.
 
 ## Testes
