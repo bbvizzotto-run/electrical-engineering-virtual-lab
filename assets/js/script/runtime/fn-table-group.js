@@ -23,7 +23,7 @@ import { isTable, makeTable, selectTable, columnKind, tableVariables, uniqueName
 import { isCell, makeCell, cellTexts } from './cell-core.js';
 import { isStruct, makeStruct } from './struct.js';
 import { tableRowComparator, tableRowOrderBy, pickRows, pickCellRows } from './fn-table-ops.js';
-import { extent, medianOfSorted, plainSum, meanOf, varianceStd } from './robust-stats.js';
+import { extent, medianOfSorted, plainSum, meanOf, varianceStd, gap, lerp } from './robust-stats.js';
 
 /** Pares nome-valor a partir de args[start] ({chave em minúsculas: valor}); nome desconhecido é erro. */
 function options(args, start, allowed, f) {
@@ -300,16 +300,6 @@ function rmmissing(args, nargout) {
 
 // ---- fillmissing ------------------------------------------------------------------------------------------------------------------
 const FILL = ['constant', 'previous', 'next', 'nearest', 'linear'];
-
-/** Distância t1 - t0 entre posições: se estoura (posições de magnitude enorme), compara pela metade de cada uma (exato). */
-const gap = (t0, t1) => { const d = t1 - t0; return Number.isFinite(d) ? d : t1 * 0.5 - t0 * 0.5; };
-/** Interpolação (ou extrapolação) linear em t pela reta (ta, ya)-(tb, yb), sem estouro: pesos em vez de (yb - ya) quando a diferença estoura. */
-function lerp(ya, yb, ta, tb, t) {
-  const d = tb - ta, e = t - ta;
-  const w = Number.isFinite(d) && Number.isFinite(e) ? e / d : (t * 0.5 - ta * 0.5) / (tb * 0.5 - ta * 0.5);
-  const dy = yb - ya;
-  return Number.isFinite(dy) ? ya + dy * w : (1 - w) * ya + w * yb;
-}
 
 /** Preenche um vetor (posições `t`) pelo método; `miss(i)` diz o que é ausente, `get(i)`/`set(i, x)` leem e gravam. */
 function fillVector(n, t, miss, get, set, method, constant, endValues) {

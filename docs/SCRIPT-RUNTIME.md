@@ -163,6 +163,41 @@ F = fillmissing(Medidas, 'linear', 'SamplePoints', Medidas.t);       % 'EndValue
   reta dos dois pontos mais próximos), `'none'`, `'previous'`, `'next'` ou um número. Texto só com `'constant'` e um texto,
   `'previous'`, `'next'` e `'nearest'`; complexo é recusado. A 2.ª saída marca o que foi preenchido.
 
+### Séries no tempo (etapa H)
+
+~~~matlab
+Med = timetable(t_med, Vo, 'VariableNames', {'Vo_med'});        % tempo em segundos na 1.ª variável, Time
+Sim = timetable(r.t, r.signals.VM, 'VariableNames', {'Vo_sim'});
+S = synchronize(Med, Sim, 'union', 'linear');                     % base comum; NaN fora dos dados
+U = retime(Cmd, Med.Time, 'previous');                            % comando discreto: retenção de ordem zero
+~~~
+
+- **timetable** é uma tabela cuja primeira variável é o tempo, em segundos (vetor real de uma coluna, finito): `timetable(t, x, y)`,
+  `'SampleRate'`, `'TimeStep'` com `'StartTime'`, `'RowTimes'`; `table2timetable`, `timetable2table` e `istimetable`. Seleção,
+  `sortrows`, troca de variável e empilhamento mantêm o tipo enquanto o tempo continua sendo a primeira variável. Diferença do
+  MATLAB: o tempo é um número, não `duration`/`datetime`, aparece em `Properties.VariableNames`, e `istable` também é verdadeiro.
+- **retime** e **synchronize** trocam a base de tempo com política declarada:
+  - método: `'fillwithmissing'` (padrão: só os instantes que existem), `'fillwithconstant'` (`'Constant'`), `'previous'`
+    (retenção de ordem zero), `'next'`, `'nearest'`, `'linear'`, ou `'mean'`, `'sum'`, `'min'`, `'max'`, `'count'` por intervalo
+    `[t(i), t(i+1))` (NaN ignorados);
+  - pontas: fora do intervalo dos dados dá NaN; `'EndValues', 'extrap'` aplica o método também fora (linear prolonga o primeiro e
+    o último segmento; previous mantém o último valor) e um número o usa;
+  - tempos repetidos: erro, que diz o instante, até que `'RepeatedTimes'` diga `'first'`, `'last'`, `'mean'` ou `'step'`. Com
+    `'step'` o instante repetido é um degrau, com o valor de antes e o de depois: a interpolação não o atravessa, e no instante vale
+    o de depois. É a forma de não interpolar através de uma descontinuidade.
+    Na agregação (`mean`, `sum`, `min`, `max`, `count`) a opção vale quando dita (`'error'` recusa; `'first'`, `'last'` e `'mean'`
+    reduzem o grupo a uma amostra); sem ela, todas as amostras contam, como em `'step'`.
+  - robustez: a interpolação usa pesos quando `yb - ya` ou a distância entre instantes estouram (`[-1e308 1e308]` dá `0` no meio),
+    e `mean`, `min`, `max` e `sum` vêm de `robust-stats.js` (sem `Math.max(...x)`, que estoura a pilha com centenas de milhares de
+    amostras).
+  - base nova: um vetor crescente, `'regular'` com `'TimeStep'` ou `'SampleRate'` (do primeiro ao último instante); um instante gerado
+    que difere de um instante dos dados por menos de `1e-9 * TimeStep` (erro de `0.1 * 3`) passa a ser o do dado, e a última amostra não se perde; em
+    `synchronize`, também `'union'` (padrão), `'intersection'`, `'first'` e `'last'`. Os tempos dos dados precisam estar em ordem
+    crescente (`sortrows(TT)`). Nomes repetidos entre timetables ganham `_1`, `_2`.
+- **Verificação** (`tests/script-timetable.test.mjs`): duas bases conhecidas (seno a 100 Hz e cosseno a 1/0,013 Hz) alinhadas com
+  erro dentro de h²/8·max|f''|; perto de um degrau marcado com `'step'` o erro é zero, e sem a marca a interpolação espalha o
+  degrau (o teste confere que o erro passa de 0,5); um comando discreto com `'previous'` sai exato.
+
 ## Células
 
 ~~~matlab
@@ -799,3 +834,7 @@ As referências de mpmath/numpy são geradas por `python3 scripts/build-numpy-re
 ### MathNotation e altura física (experimental)
 
 `set(groot, 'MathNotation', 'auto'|'none')` controla a notação automática. `figure(1, 'MathNotation', 'none', 'Height', 100)` permite definir exceções por figura; Height é em mm (10 a 1000), sem alterar a largura do preset. `latexname(A, 'none')` preserva o nome; `latexname(A, 'auto')` restaura o padrão; uma expressão LaTeX sobrescreve a notação automática. Rótulos explícitos permanecem intactos. Validação visual e integração completa com Workspace/datatips pendentes.
+
+`synchronize` trata como o mesmo instante os tempos de séries diferentes que diferem menos de 1e-9 do menor passo positivo
+(por exemplo `0.3` e `0.1*3`): a união os funde, a interseção os casa e `retime` usa o instante da base. Com passos
+genuinamente diferentes nada se funde.
