@@ -62,6 +62,9 @@ Registrar separadamente o comportamento local e o comportamento com servidor.
 Os [experimentos anteriores](EEVL-LECTURE-RESEARCH.md) avaliaram protótipos e
 bibliotecas específicas. Repetir as verificações relevantes com o motor próprio.
 
+O [primeiro ensaio L0](EEVL-LECTURE-L0.md) registra a abertura da aula de referência
+em arquivo local e via HTTP, a sessão mínima em Worker e os candidatos a reuso no editor.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é
