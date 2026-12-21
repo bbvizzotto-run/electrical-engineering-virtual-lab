@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- STUDY_CSP -->
+<title>Sistemas de arquivos distribuídos · EEVL Lecture</title>
+<!-- STUDY_CSS -->
+</head>
+<body>
+<header class="masthead">
+<div class="identity"><span class="product">EEVL <strong>Lecture</strong></span><span class="course">Fundamentos de Sistemas Distribuídos</span></div>
+<h1>Sistemas de arquivos distribuídos</h1>
+<p>Laboratório de NFS · Engenharia de Telecomunicações · UNIPAMPA</p>
+</header>
+<nav class="navigation" aria-label="Navegação entre slides" hidden>
+<button type="button" data-previous>Anterior</button>
+<label class="slide-picker" for="slide-choice">Slide <select id="slide-choice"></select></label>
+<button type="button" data-next>Próximo</button>
+<button type="button" class="fullscreen" data-fullscreen hidden>Tela cheia</button>
+<p class="sr-only" data-position role="status"></p>
+</nav>
+<main data-eevl-lecture-version="1">
+
+<section class="slide" data-slide-id="mapa-do-experimento">
+<h2>Mapa do experimento</h2>
+<div class="table-scroll" role="region" aria-label="Mapa do experimento" tabindex="0">
+<table>
+<thead>
+<tr>
+<th>Papel</th>
+<th>Caminho</th>
+<th>Função</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Servidor</td>
+<td><code>/srv/telecom-lab</code></td>
+<td>Dados originais compartilhados</td>
+</tr>
+<tr>
+<td>Cliente</td>
+<td><code>/mnt/telecom-lab</code></td>
+<td>Ponto de acesso remoto</td>
+</tr>
+<tr>
+<td>Cliente</td>
+<td><code>~/lab-dfs/cache</code></td>
+<td>Cópia para simular cache de aplicação</td>
+</tr>
+<tr>
+<td>Cliente</td>
+<td><code>~/lab-dfs/replica</code></td>
+<td>Cópia sincronizada manualmente</td>
+</tr>
+<tr>
+<td>Servidor</td>
+<td><code>/var/backups/telecom-lab</code></td>
+<td>Backup fora da pasta compartilhada</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>O símbolo <code>~</code> representa sua pasta pessoal. Os caminhos do roteiro são exclusivos para o laboratório; se já existirem com outros dados, use um ambiente novo.</p>
+<p><strong>Conceito:</strong> cliente e servidor são papéis de software. Aqui ficam em máquinas diferentes para tornar visível a comunicação pela rede.</p>
+</section>
+<section class="slide" data-slide-id="atualizacao-perdida">
+<h2>Duas edições: uma atualização perdida</h2>
+<p>Reproduza dois operadores que começam a editar a mesma versão. Siga a ordem indicada.</p>
+<p><strong>1 — No servidor:</strong> salve a versão atual como rascunho do operador A.</p>
+<pre><code>sudo cp /srv/telecom-lab/config/roteador-a.conf /tmp/telecom-operador-a.conf</code></pre>
+<p><strong>2 — No cliente:</strong> o operador B muda o limite para 400 e publica:</p>
+<pre><code>printf 'hostname=roteador-a\nlimite_mbps=400\nversao=4\n' &gt; /mnt/telecom-lab/config/roteador-a.conf</code></pre>
+<p><strong>3 — No servidor:</strong> o operador A muda apenas o nome em seu rascunho antigo e publica por cima do arquivo atual.</p>
+<pre><code>sudo sed -i 's/hostname=roteador-a/hostname=roteador-a-novo/' /tmp/telecom-operador-a.conf
+sudo sh -c 'cat /tmp/telecom-operador-a.conf &gt; /srv/telecom-lab/config/roteador-a.conf'</code></pre>
+<p><strong>4 — No cliente:</strong> releia o arquivo. Qual alteração desapareceu?</p>
+<pre><code>cat /mnt/telecom-lab/config/roteador-a.conf</code></pre>
+<p><strong>Conclusão:</strong> compartilhar um arquivo não impede sobrescritas lógicas. Bloqueios respeitados por todos os escritores, comparação de versões ou uma aplicação que coordene edições podem tratar o problema.</p>
+<fieldset class="demo" data-session-controls disabled hidden>
+<legend>Simule a sobrescrita</legend>
+<label for="published-limit">Limite publicado por B (Mb/s)</label>
+<input id="published-limit" type="number" min="1" max="10000" step="1" value="400">
+<button type="button" id="simulate">Publicar e sobrescrever</button>
+<p class="result"><output data-session-result>Simulação inicializando.</output></p>
+</fieldset>
+</section>
+<section class="slide" data-slide-id="referencias-e-alcance">
+<h2>Referências técnicas e alcance</h2>
+<p>Consulte os manuais para adaptar a atividade ao ambiente:</p>
+<ul>
+<li><a href="https://ubuntu.com/server/docs/how-to/networking/install-nfs/">Ubuntu Server — compartilhamento NFS</a>.</li>
+<li><a href="https://manpages.ubuntu.com/manpages/noble/man5/nfs.5.html">Manual nfs(5) — montagem, cache e comportamento em falhas</a>.</li>
+<li><a href="https://manpages.ubuntu.com/manpages/noble/man5/exports.5.html">Manual exports(5) — regras de exportação e identidades</a>.</li>
+<li>Manuais locais: <code>man rsync</code>, <code>man tar</code> e <code>man sha256sum</code>.</li>
+</ul>
+<p>O roteiro utiliza NFS com um servidor, uma réplica de arquivos criada manualmente e um cache de aplicação simulado. Ele permite observar mecanismos básicos; sistemas com alta disponibilidade e replicação coordenada exigem componentes adicionais.</p>
+<template data-role="speaker-note">Os comandos foram revisados para a família Ubuntu/Mint. A conectividade, as permissões e o comportamento real precisam ser verificados durante a execução no laboratório.</template>
+<p class="result" data-session-view hidden><strong>Sessão da atividade.</strong> <output data-session-result>Simulação inicializando.</output></p>
+</section>
+  </main>
+<footer class="byline">Material didático de Bruno Boessio Vizzotto · UNIPAMPA</footer>
+<!-- STUDY_JS -->
+</body>
+</html>
