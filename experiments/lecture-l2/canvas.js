@@ -1,3 +1,4 @@
+import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { clientToWorld, snapPoint } from '../../assets/js/editor/view/geometry.js?v=1.1.183';
 
 export function makeElement(tag, className, text) {
@@ -5,6 +6,10 @@ export function makeElement(tag, className, text) {
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+export function paintTheme(element, theme) {
+  for (const [name, value] of Object.entries(lectureThemeProperties(theme))) element.style.setProperty(name, value);
 }
 
 function contentView(node, label, path = []) {
@@ -177,8 +182,9 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   return {
     layoutOf,
     select,
-    render(slide, id, path) {
+    render(slide, id, path, theme) {
       gesture = null;
+      paintTheme(sheet, theme);
       title.textContent = slide.title;
       views = new Map(slide.objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
