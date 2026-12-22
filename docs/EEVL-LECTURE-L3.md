@@ -34,7 +34,7 @@ O motor aceita vistas associadas ao `id` de um objeto:
 { mount(container, { scale }) { return { resize({ scale }) {}, unmount() {} }; }, snapshot() { return node; } }
 ```
 
-A vista existe enquanto o slide está no palco. Fora dele e na impressão, aparece o resultado de `snapshot()`, que não inicia cálculos. A sessão fica fora dos slides e pertence ao componente. O [ensaio com sessão simulada](../experiments/lecture-l3/simulated-views.js) usa duas vistas em slides diferentes. O formato da aula ainda não declara componentes; isso pertence ao L5.
+A vista existe enquanto o slide está no palco. Fora dele e na impressão, aparece o resultado de `snapshot()`, que não inicia cálculos. Ao imprimir, o motor gera instantâneos de todas as vistas com o estado atual da sessão, antes de medir as folhas. A vista ativa continua montada e volta com o mesmo foco. A sessão fica fora dos slides e pertence ao componente. O [ensaio com sessão simulada](../experiments/lecture-l3/simulated-views.js) usa duas vistas em slides diferentes. O formato da aula ainda não declara componentes; isso pertence ao L5.
 
 ## Evidência
 
@@ -43,7 +43,7 @@ A vista existe enquanto o slide está no palco. Fora dele e na impressão, apare
 | 1. Arquivo local e sem JavaScript | Aula do editor aberta por `file://` sem rede, com objetos a até 1 unidade da posição no editor. Os três slides são lidos em sequência sem JavaScript. |
 | 2. Teclado, toque e foco | Teclas, deslize, links, anúncio e foco visível. |
 | 3. Escala | Celular deitado e em pé, tela cheia, Canvas com um pixel por pixel da tela e ponteiro correto em duas escalas. |
-| 4. Sessão | Valor preservado ao avançar e voltar, uma vista ativa por slide e PDF sem nova simulação. |
+| 4. Sessão | Valor preservado ao avançar e voltar, uma vista ativa por slide e PDF com o estado atual em todas as vistas, sem nova simulação, inclusive com um controle ativo e a curva ainda não visitada. |
 | 5. CSP | Sem `unsafe-inline` e sem violações por arquivo e por HTTP. O arquivo não contém controles docentes. |
 
 ```sh

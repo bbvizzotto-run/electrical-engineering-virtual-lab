@@ -41,6 +41,11 @@ try {
     actual.flat().forEach((value, index) => assert.ok(Math.abs(value - expected.flat()[index]) <= tolerance, `${message}: ${value} e ${expected.flat()[index]}`));
   };
 
+  const pages = async () => {
+    const { data } = await page.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
+    return (Buffer.from(data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
+  };
+
   // Edit in the editor, save, and compare the slide with the file opened on its own.
   await page.size(1440, 940);
   await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
@@ -148,6 +153,31 @@ try {
   await key('ArrowRight');
   assert.equal(await active(), 'parametros');
   assert.equal(await ev('lectureSession.tau'), 3);
+  // Print with the control active and the curve not visited yet. Every view must show the current session.
+  await ev(`(() => {
+    const input = document.querySelector('#controle input');
+    window.printed = null;
+    window.kept = input;
+    addEventListener('beforeprint', () => { window.printed = [...document.querySelectorAll('[data-snapshot]')].map(x => x.dataset.snapshot + ' ' + x.textContent); });
+  })()`);
+  const before = await ev('({ runs: lectureSession.runs, listeners: lectureSession.listeners.size, slide: location.hash })');
+  assert.equal(await pages(), 3);
+  assert.deepEqual(await ev('window.printed'), ['controle τ = 3 s', 'curva τ = 3 s']);
+  assert.deepEqual(await ev('({ runs: lectureSession.runs, listeners: lectureSession.listeners.size, slide: location.hash })'), before);
+  assert.equal(await active(), 'parametros');
+  assert.equal(await ev("document.activeElement === window.kept && window.kept.isConnected && window.kept.value === '3'"), true);
+  assert.equal(await ev("document.querySelectorAll('#parametros [data-snapshot]').length"), 0);
+  // The same with print media on: the snapshot replaces the live control on paper only.
+  await ev("dispatchEvent(new Event('beforeprint'))");
+  assert.notEqual(await css('#controle', 'display'), 'none');
+  assert.equal(await css('[data-lecture-copy]', 'display'), 'none');
+  await page.cdp('Emulation.setEmulatedMedia', { media: 'print' });
+  assert.equal(await css('#controle', 'display'), 'none');
+  assert.notEqual(await css('[data-lecture-copy]', 'display'), 'none');
+  await page.cdp('Emulation.setEmulatedMedia', { media: '' });
+  await ev("dispatchEvent(new Event('afterprint'))");
+  assert.equal(await ev("document.querySelector('[data-lecture-copy], [data-lecture-live]')"), null);
+  assert.equal(await ev("document.activeElement === window.kept"), true);
   await ev("document.activeElement.blur()");
   await key('ArrowRight');
   assert.equal(await ev("document.querySelector('#curva output').textContent"), 'τ = 3 s');
@@ -180,15 +210,11 @@ try {
   assert.equal(await ev("(() => { const input = document.querySelector('#controle input'); input.value = 5; input.dispatchEvent(new Event('input')); return document.querySelector('#controle output').textContent; })()"), ' 5');
   await ev("document.querySelector('[data-next]').click()");
   assert.equal(await ev("document.querySelector('#curva output').textContent"), 'τ = 5 s');
-  console.log('OK: sessão preservada entre slides, vistas liberadas, Canvas nítido e ponteiro correto em duas escalas e em tela cheia.');
+  console.log('OK: impressão com vista ativa, sessão preservada entre slides, vistas liberadas, Canvas nítido e ponteiro correto em duas escalas e em tela cheia.');
 
   await ev("document.querySelector('[data-next]').click()");
   await page.wait(() => ev("document.querySelector('#figura').naturalWidth === 1"), 'Imagem vinculada local');
   const runs = await ev('lectureSession.runs');
-  const pages = async () => {
-    const { data } = await page.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
-    return (Buffer.from(data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
-  };
   assert.equal(await pages(), 3);
   assert.equal(await ev('lectureSession.runs'), runs);
   assert.equal(await ev("document.querySelectorAll('[data-snapshot]').length"), 2);

@@ -5,12 +5,14 @@ import { LECTURE_STAGE_RULES } from './stage-style.js';
 import { lectureThemeStylesheet } from './theme.js';
 
 const PLAYER_RULES = `[hidden] { display: none !important; }
+[data-lecture-measure] [data-lecture-live] { display: none; }
 @media screen {
 [data-lecture-player] body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #102a49; }
 [data-lecture-player] main { min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }
 [data-lecture-player] main > h1, .lecture-announcement { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-lecture-player] main > section { box-sizing: border-box; height: 100%; padding: 0; border: 0; margin: 0; overflow: hidden auto; touch-action: pan-y pinch-zoom; display: grid; place-content: safe center; }
 [data-lecture-player] .sheet-frame { margin: 0; }
+[data-lecture-player]:not([data-lecture-measure]) [data-lecture-copy] { display: none; }
 [data-lecture-flow] main > section { display: block; }
 [data-lecture-flow] .sheet { width: auto; min-height: 100%; padding: 20px 14px; }
 [data-lecture-flow] .stage-object[data-positioned] { position: relative; left: 0 !important; top: 0 !important; width: auto !important; height: auto !important; }
@@ -36,6 +38,7 @@ main :focus-visible { outline: 3px solid var(--lecture-accent); outline-offset: 
 .lecture-bar, [data-lecture-player] main > h1 { display: none !important; }
 [data-lecture-player] main > section, [data-lecture-player] main > section[hidden] { display: block !important; padding: 0; border: 0; break-after: page; }
 [data-lecture-player] main > section:last-of-type { break-after: auto; }
+[data-lecture-live] { display: none !important; }
 .sheet-frame { width: auto !important; height: auto !important; }
 .sheet { transform: none !important; zoom: var(--lecture-print, 1); min-height: 539px; margin-inline: auto; }
 .object-content :is(pre, tr, img) { break-inside: avoid; }

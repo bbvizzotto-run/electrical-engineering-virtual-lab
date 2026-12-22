@@ -246,7 +246,39 @@ export function lecturePlayer(document, views = {}) {
     full.setAttribute('aria-label', text);
   });
 
+  // The live view stays mounted while its snapshot is printed in its place.
+  let printing = null;
+  function endPrint() {
+    if (!printing) return;
+    const { copies, focused } = printing;
+    printing = null;
+    for (const copy of copies) copy.remove();
+    for (const id of mounted.keys()) container(id).removeAttribute('data-lecture-live');
+    if (focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  }
+  window.addEventListener('afterprint', endPrint);
   window.addEventListener('beforeprint', () => {
+    endPrint();
+    // Sessions may have changed since a slide was left: print the current state of every view.
+    const copies = [];
+    printing = { copies, focused: document.activeElement };
+    for (const id of Object.keys(views)) {
+      const place = container(id);
+      if (!place) continue;
+      const snapshot = views[id].snapshot();
+      if (!mounted.has(id)) {
+        place.replaceChildren(snapshot);
+        continue;
+      }
+      const copy = place.cloneNode(false);
+      copy.removeAttribute('id');
+      copy.dataset.lectureCopy = '';
+      copy.append(snapshot);
+      place.dataset.lectureLive = '';
+      place.after(copy);
+      copies.push(copy);
+    }
+    root.dataset.lectureMeasure = '';
     // One page per slide, down to half size. The measure needs all slides in the 960 px layout.
     const flow = root.hasAttribute('data-lecture-flow');
     root.removeAttribute('data-lecture-flow');
@@ -257,6 +289,7 @@ export function lecturePlayer(document, views = {}) {
       section.hidden = hidden;
     }
     root.toggleAttribute('data-lecture-flow', flow);
+    root.removeAttribute('data-lecture-measure');
   });
 
   root.dataset.lecturePlayer = '';
