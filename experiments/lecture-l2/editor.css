@@ -64,36 +64,16 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 
 .workspace { min-width: 0; overflow: auto; padding: 1.35rem; background: #e8eef5; }
 .sheet-frame { margin-inline: auto; }
-.sheet {
-  width: 960px; min-height: 540px; padding: 38px 43px 40px; background: var(--lecture-background);
-  color: var(--lecture-text); border: 1px solid #bfccda; border-radius: 9px; transform-origin: top left;
-  box-shadow: 0 7px 21px #19375216; font: var(--lecture-size)/1.4 var(--lecture-font);
-}
-.sheet h1 { color: var(--lecture-heading); font-size: calc(var(--lecture-size) * 1.762); line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
-.blocks { position: relative; display: grid; gap: var(--lecture-spacing); align-content: start; }
-.stage-object { position: relative; border: 2px solid transparent; border-radius: 4px; min-width: 0; }
-.stage-object[data-positioned] { position: absolute; }
+/* The slide itself uses LECTURE_STAGE_RULES, shared with the presentation. */
+.sheet { border-radius: 9px; box-shadow: 0 0 0 1px #bfccda, 0 7px 21px #19375216; }
 .stage-object[data-selected] { border-color: #2380d5; }
-.object-content { padding: 3px 76px 3px 8px; overflow-wrap: anywhere; }
-.stage-object[data-positioned] > .object-content { height: 100%; overflow: auto; }
-.object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
-.object-content :is(ul, ol) { padding-inline-start: 1.4em; }
-.object-content pre { background: var(--lecture-surface); border: 1px solid var(--lecture-line); padding: 7px; white-space: pre-wrap; }
-.object-content code { font: .86em/1.35 ui-monospace, monospace; white-space: pre-wrap; }
-.object-content table { border-collapse: collapse; width: 100%; }
-.object-content :is(th, td) { border: 1px solid var(--lecture-line); padding: 6px 9px; text-align: start; cursor: pointer; }
-.object-content th { background: var(--lecture-surface); }
+.object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
-.object-content aside { border-inline-start: 4px solid var(--lecture-line); color: var(--lecture-muted); padding-inline-start: 10px; }
-.object-content img { display: block; max-width: 100%; height: auto; max-height: 440px; }
-.stage-object[data-positioned] .object-content > img { width: 100%; height: 100%; max-height: none; object-fit: contain; }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }
-.object-content [data-link] { color: var(--lecture-accent); text-decoration: underline; }
 .grip { position: absolute; z-index: 2; display: none; padding: 1px 7px; min-height: 29px; min-width: 29px; touch-action: none; background: #edf6ff; border-color: #397cbd; }
 .stage-object[data-selected] > .grip { display: block; }
-.grip[data-move] { top: 3px; right: 40px; cursor: move; }
-.grip[data-resize] { right: 4px; bottom: 3px; cursor: nwse-resize; }
-.object-content:has(+ .grip) { min-height: 36px; }
+.grip[data-move] { top: -31px; right: 0; cursor: move; }
+.grip[data-resize] { right: -16px; bottom: -16px; cursor: nwse-resize; }
 
 .inspector label { display: grid; margin-bottom: .65rem; gap: .25rem; font-size: .83rem; font-weight: 600; color: #385067; }
 .inspector :is(input, textarea) { width: 100%; min-width: 0; min-height: 2.35rem; padding: .42rem .48rem; }

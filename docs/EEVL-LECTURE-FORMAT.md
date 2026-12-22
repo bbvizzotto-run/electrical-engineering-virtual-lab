@@ -51,7 +51,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 2. `validateLecture(modelo)` verifica estrutura, versão, IDs, referências, atributos e layout. Uma falha gera um `LectureFormatError` com `code`, `path` e mensagem.
 3. `serializeLecture(modelo)` valida e produz HTML em ordem estável de atributos. A serialização preserva conteúdo e IDs. Ela normaliza quebras para LF, ignora comentários e a indentação entre elementos estruturais e recompõe a moldura do documento a partir do `main`.
 
-Use o `h1` do `main` para alterar o título. O salvamento atualiza o `<title>` do navegador a partir dele. Para mudar texto, uma célula ou uma equação, edite somente o conteúdo do objeto pertinente e preserve seu `id`. A saída canônica tem HTML, sem um bloco JSON paralelo de slides.
+Use o `h1` do `main` para alterar o título. O salvamento atualiza o `<title>` do navegador a partir dele. Para mudar texto, uma célula ou uma equação, edite somente o conteúdo do objeto pertinente e preserve seu `id`. A saída canônica tem HTML, sem um bloco JSON paralelo de slides. O editor acrescenta a essa saída a CSP, as folhas de estilo e o [motor de apresentação](EEVL-LECTURE-L3.md), que a leitura ignora.
 
 Esta é a primeira versão do contrato nativo. O L0 foi uma prova do leitor. Arquivos do protótipo e HTML livre podem servir de entrada para um adaptador de importação, na etapa L1b. Versões desconhecidas geram `unsupported-version` até existir uma migração explícita.
 
