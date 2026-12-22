@@ -1,6 +1,7 @@
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
+import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { clientToWorld, snapPoint } from '../../assets/js/editor/view/geometry.js?v=1.1.183';
@@ -35,6 +36,10 @@ function contentView(node, label, path = []) {
     for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
+  if (isLectureApp(node)) {
+    element.dataset.app = node.attrs['data-app'];
+    element.dataset.hint = label('app-hint');
+  }
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
