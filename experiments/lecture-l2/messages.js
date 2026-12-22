@@ -127,6 +127,8 @@ export const messages = {
   'app-unknown': ['Este aplicativo não está no catálogo do EEVL ou o endereço não corresponde a ele. Escolha outro.', 'This application is not in the EEVL catalog, or the address does not match it. Choose another one.', 'Esta aplicación no está en el catálogo de EEVL o la dirección no le corresponde. Elija otra.'],
   'error-apps': ['Não foi possível carregar o catálogo de aplicativos.', 'Could not load the catalog of applications.', 'No se pudo cargar el catálogo de aplicaciones.'],
   'import-app-address': ['Parâmetros no endereço do aplicativo, que abre com os valores iniciais', 'Parameters in the address of the application, which opens with its initial values', 'Parámetros en la dirección de la aplicación, que abre con los valores iniciales'],
+  'import-closed-shown': ['Trecho que a página mantinha fechado e agora aparece no slide', 'Passage that the page kept closed and now appears on the slide', 'Fragmento que la página mantenía cerrado y ahora aparece en la diapositiva'],
+  'import-reading': ['Conteúdo que a página mantinha fechado, agora só na leitura', 'Content that the page kept closed, now only in the reading', 'Contenido que la página mantenía cerrado, ahora solo en la lectura'],
   'import-app': ['Aplicativo do EEVL, que funciona no slide', 'EEVL application, which works on the slide', 'Aplicación de EEVL, que funciona en la diapositiva'],
   'templates': ['Modelos', 'Templates', 'Modelos'],
   'template-title': ['Começar de um modelo', 'Start from a template', 'Empezar desde un modelo'],

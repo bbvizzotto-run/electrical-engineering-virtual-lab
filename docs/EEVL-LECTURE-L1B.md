@@ -13,6 +13,8 @@ Ao abrir um HTML que não segue a [convenção do Lecture](EEVL-LECTURE-FORMAT.m
 | `img` incorporada ou com caminho relativo, `figure` e SVG | Imagens; o SVG passa pela limpeza do [L4](EEVL-LECTURE-L4.md) |
 | `aside.notes`, `data-role="speaker-note"`, ou `.note` que o CSS da página esconde | Nota do professor |
 | `iframe` ou parágrafo só com o link de um aplicativo do EEVL | [Aplicativo](EEVL-LECTURE-L5.md) |
+| Caixas em linha, ligadas por setas | Uma linha de texto: Computador A (mensagem) → Rede → Computador B |
+| Bloco que a página mantém fechado, com `hidden` ou com `display: none` no elemento ou em uma classe | Texto só do [modo leitura](EEVL-LECTURE-READING.md) |
 | Vídeo, áudio, demais `iframe`, `canvas` e imagem remota | Marca no slide, com o link quando há endereço HTTP(S) |
 
 Os identificadores de slides e objetos válidos são mantidos. Os demais vêm do título ou do tipo do objeto. Links internos acompanham a mudança.

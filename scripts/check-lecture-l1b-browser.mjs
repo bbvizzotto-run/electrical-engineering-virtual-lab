@@ -153,6 +153,28 @@ try {
   assert.match(mixed.html, /<pre[^>]*><code>int  a;\n  b<\/code><\/pre>/);
   assert.match(mixed.html, /<figcaption>Legenda <strong>forte<\/strong><\/figcaption>/);
   assert.ok(['table-span', 'image-linked'].every(wanted => codes(mixed.report).includes(wanted)));
+  // Boxes joined by arrows are a line, and a closed answer goes to the reading.
+  const flow = await convert(`<!doctype html><html lang="pt-BR"><style>.answer{display:none}.answer.show{display:block}@media(max-width:9px){.node{display:none}}</style><title>T</title>
+    <section class="slide"><h2>Rede</h2><div class="diagram"><div class="node">Alice<br><span class="small">mensagem</span></div><span class="arrow">→</span><div class="node">Cifra com a<br><strong>pública de João</strong></div><span class="arrow">→</span><div class="node">João</div></div>
+    <div class="diagram"><div class="node">Alice</div><span class="key">🔑 chave</span><div class="node">AES</div></div>
+    <div class="quiz"><strong>Verifique:</strong> basta cifrar?<br><button type="button">Ver resposta</button><div class="answer" id="a2">Não. <ul><li>Autentique.</li></ul></div></div></section></html>`);
+  assert.deepEqual(flow.lesson.slides[0].objects.map(({ content, show }) => [content.tag, textOf(content), show ?? '']), [
+    ['p', 'Alice (mensagem) → Cifra com a pública de João → João', ''], ['p', 'Alice · 🔑 chave · AES', ''],
+    ['p', 'Verifique: basta cifrar?', ''], ['p', 'Não.', 'reading'], ['ul', 'Autentique.', 'reading']]);
+  assert.deepEqual(flow.report.filter(item => item.lost).map(item => item.code), ['control', 'style']);
+  assert.equal(flow.report.some(item => item.code === 'reading'), true);
+  const shown = async (css, body) => { const { lesson: { slides: [slide] }, report } = await convert(`<html lang="pt"><head><title>T</title><style>${css}</style></head><body><section class="slide"><h2>A</h2>${body}</section></body></html>`);
+    return [slide.objects.map(({ content, show }) => `${content.tag} ${show ?? 'slide'} ${textOf(content)}`), codes(report)]; };
+  // What the page keeps closed never reaches the slide unnoticed, in any of the ways of closing it.
+  assert.deepEqual((await shown('', '<div hidden>r1</div><div style="color:red; display : none">r2</div><span hidden>r3</span>'))[0], ['p reading r1', 'p reading r2', 'p reading r3']);
+  assert.deepEqual((await shown('.x{display:none}.x{display:block}.y{display:block;display:none}@media print{.z{display:none}}@import "a.css";.w{display:none}', '<div class="x">x</div><div class="y">y</div><div class="z">z</div><div class="w">w</div>'))[0],
+    ['p slide x', 'p reading y', 'p slide z', 'p reading w']);
+  assert.deepEqual((await shown('.r{display:none}', '<div class="diagram"><div>A</div><span>→</span><div class="r">segredo</div></div>'))[0], ['p slide A', 'p slide →', 'p reading segredo']);
+  const [sentence, sentenceCodes] = await shown('.r{display:none}', '<p>A soma é <b class="r">42</b>.</p>');
+  assert.deepEqual([sentence, sentenceCodes.includes('closed-shown')], [['p slide A soma é 42.'], true]);
+  // A note is never public, whatever it looks like.
+  assert.deepEqual((await shown('.note{display:none}', '<div class="note"><b>a</b><b>→</b><b>b</b></div><aside class="notes"><b>a</b><b>→</b><b>b</b></aside><div class="diagram"><b>a</b><b>→</b><div class="speaker-note">c</div></div>'))[0].map(item => item.split(' ')[0]), ['aside', 'aside', 'p', 'aside']);
+
   console.log('OK: página hostil sem execução, Reveal.js, página contínua, equações, tabelas e listas.');
 
   // Pages made at random: each word is in the lesson or in the report.

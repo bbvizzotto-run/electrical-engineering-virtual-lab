@@ -14,6 +14,7 @@ const PLAIN_INLINE = new Set(['abbr', 'acronym', 'bdi', 'bdo', 'big', 'data', 'd
   's', 'small', 'span', 'strike', 'time', 'u', 'wbr']);
 const IGNORED = new Set(['base', 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title']);
 const CONTROLS = new Set(['button', 'datalist', 'input', 'meter', 'nav', 'progress', 'select', 'textarea']);
+const BARS = '.toolbar, .controls, [role="toolbar"], [role="navigation"]';
 const EMBEDS = new Set(['applet', 'audio', 'canvas', 'embed', 'iframe', 'object', 'video']);
 const MATH_TEXT = /\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g;
 const NOTE = '[data-role="speaker-note"], aside.notes, .speaker-note, .speaker-notes';
@@ -67,6 +68,32 @@ function findSlides(document) {
     slides.at(-1)?.nodes.push(child);
   }
   return slides;
+}
+
+/** Classes that end with display: none, without conditions such as @media. The last rule of a class is the one that counts. */
+function closedClasses(css) {
+  const closed = new Set();
+  const text = css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
+  let start = 0;
+  let depth = 0;
+  let selectors = '';
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    if (char === ';' && !depth) start = at + 1;
+    else if (char === '{' && !depth++) {
+      selectors = text.slice(start, at);
+      start = at + 1;
+    } else if (char === '}' && depth && !--depth) {
+      const display = [...text.slice(start, at).matchAll(/(?:^|;)\s*display\s*:\s*([\w-]+)/gi)].at(-1)?.[1].toLowerCase();
+      start = at + 1;
+      if (!display || selectors.trim().startsWith('@')) continue;
+      for (const selector of selectors.split(',').map(item => item.trim())) if (/^\.[\w-]+$/.test(selector)) {
+        if (display === 'none') closed.add(selector.slice(1));
+        else closed.delete(selector.slice(1));
+      }
+    }
+  }
+  return closed;
 }
 
 const HEAD = /^(?:title|meta|link|base|style)$/;
@@ -129,6 +156,12 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   const css = [...document.querySelectorAll('style')].map(style => style.textContent).join('\n');
   const hiddenNote = /\.notes?\s*\{[^}]*display\s*:\s*none/i.test(css);
   const isNote = element => element.matches(NOTE) || (hiddenNote && element.matches('.note, .notes'));
+
+  // Answers that the page keeps closed: the hidden attribute, and display: none in the element or in its class.
+  const closed = closedClasses(css);
+  const isClosed = element => element.hasAttribute('hidden') || /(?:^|;)\s*display\s*:\s*none/i.test(element.getAttribute('style') ?? '')
+    || [...element.classList].some(name => closed.has(name));
+  let reading = false;
 
   const ids = new Set();
   const renamed = new Map();
@@ -261,7 +294,7 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       useText(element);
       return true;
     }
-    if (CONTROLS.has(element.localName) || element.matches('.toolbar, .controls, [role="toolbar"], [role="navigation"]')) {
+    if (CONTROLS.has(element.localName) || element.matches(BARS)) {
       note('control', element.getAttribute('aria-label') ?? element.textContent);
       useText(element);
       return true;
@@ -281,6 +314,8 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       const math = mathOf(child);
       if (math) { result.push(math); continue; }
       if (isIgnored(child)) continue;
+      // Part of a sentence cannot go to another place: it stays, and the report says so.
+      if (!reading && isClosed(child) && child.textContent.trim()) note('closed-shown', child.textContent);
       const tag = INLINE[child.localName];
       if (tag === 'br') result.push(node('br'));
       else if (tag === 'code') {
@@ -403,6 +438,27 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
     return node('table', parts);
   }
 
+  const ARROW = /^[←→↔⇐⇒⇔⇄⇆➔➜➝⟵⟶⟷]+$/;
+  /** Boxes joined by arrows in a line, one element each. Returns the line of text, or null. */
+  function flowLine(element) {
+    if (!/^(?:div|p|section|figure)$/.test(element.localName)) return null;
+    const parts = [...element.children];
+    const lone = [...element.childNodes].some(item => item.nodeType === TEXT && item.data.trim());
+    if (lone || parts.length < 3 || element.querySelector('p, h1, h2, h3, h4, ul, ol, table, pre, img, svg, button, aside') || [...element.querySelectorAll('*')].some(item => EMBEDS.has(item.localName) || isNote(item) || (!reading && isClosed(item)))) return null;
+    const texts = parts.map(part => part.textContent.trim());
+    if (texts.some(text => !text || text.length > 90)) return null;
+    const arrows = texts.filter(text => ARROW.test(text)).length;
+    if (!arrows && !element.matches('.diagram, .flow, .pipeline')) return null;
+    return parts.flatMap((part, index) => {
+      const line = trimEnds(inline(part.childNodes));
+      const at = line.findIndex(({ tag }) => tag === 'br');
+      // The small line of a box describes it.
+      const small = [...part.children].at(-1)?.matches('small, .small, .sub, .caption');
+      const text = at === -1 ? line : [...line.slice(0, at), small ? ' (' : ' ', ...line.slice(at + 1), small ? ')' : ''];
+      return [index ? (arrows ? ' ' : ' · ') : '', ...text].filter(piece => piece !== '');
+    });
+  }
+
   const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'lista', ol: 'lista', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', div: 'aplicativo', blockquote: 'citacao', aside: 'nota' };
 
   /** Objects of a slide, in reading order. Containers without a meaning in the format are opened. */
@@ -423,7 +479,7 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       if (hasContent(text)) add(node('p', text), null);
     };
     for (const child of nodes) {
-      if (child.nodeType === TEXT || (child.nodeType === ELEMENT && !isBlock(child) && !isNote(child))) { run.push(child); continue; }
+      if (child.nodeType === TEXT || (child.nodeType === ELEMENT && !isBlock(child) && !isNote(child) && !isClosed(child))) { run.push(child); continue; }
       if (child.nodeType !== ELEMENT) continue;
       if (child.localName === 'script' && mathOf(child)) { run.push(child); continue; }
       flush();
@@ -446,7 +502,18 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
         }
         continue;
       }
+      if (!reading && isClosed(child) && child.textContent.trim() && !IGNORED.has(child.localName) && !CONTROLS.has(child.localName) && !child.matches(BARS)) {
+        const first = objects.length;
+        note('reading', child.textContent, false);
+        reading = true;
+        blocks(child.childNodes, objects);
+        reading = false;
+        for (const object of objects.slice(first)) if (object.content.tag !== 'aside') object.show = 'reading';
+        continue;
+      }
       if (isIgnored(child)) continue;
+      const line = flowLine(child);
+      if (line) { add(node('p', line), child); continue; }
       const tag = child.localName;
       if (/^h[1-6]$/.test(tag) || tag === 'summary' || tag === 'dt') {
         const text = trimEnds(inline(child.childNodes));

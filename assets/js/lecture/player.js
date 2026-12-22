@@ -56,6 +56,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     title.classList.add('sheet-title');
     title.tabIndex = -1;
     let bottom = 0;
+    let readBottom = 0;
     let fixed = false;
     for (const element of objects) {
       if (element.localName === 'aside') continue; // Teacher notes stay hidden, outside the stage.
@@ -83,6 +84,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
         }
         object.style.setProperty('z-index', String(layout.layer));
         bottom = Math.max(bottom, layout.y + layout.height);
+        if (mode !== 'slides') readBottom = Math.max(readBottom, layout.y + layout.height);
       }
       if (free) {
         object.dataset.free = '';
@@ -100,7 +102,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     frame.append(sheet);
     section.prepend(frame);
     if (extra.childElementCount) frame.after(extra);
-    return { section, title, frame, sheet, fixed };
+    return { section, title, frame, sheet, fixed, blocks, bottom, readBottom };
   }
   // Equations drawn by the editor. Without a drawing, for example after an external edit, the LaTeX stays visible.
   const drawings = new Map(Array.from(document.querySelector('template[data-eevl-lecture-math]')?.content.children ?? [],
@@ -256,8 +258,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     mode.textContent = reading ? slidesText : readText;
     mode.title = reading ? slidesTitle : readTitle;
     mode.setAttribute('aria-label', mode.title);
-    for (const { section, title, frame, sheet, fixed } of stages) {
+    for (const { section, title, frame, sheet, fixed, blocks, bottom, readBottom } of stages) {
       // The drawing keeps its place in the sheet, and the title joins the others.
+      blocks.style.setProperty('min-height', `${reading ? readBottom : bottom}px`);
       if (fixed && reading) frame.before(title);
       else if (fixed) sheet.prepend(title);
       section.removeAttribute('data-lecture-flow');
