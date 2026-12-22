@@ -117,6 +117,15 @@
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <h2 id="import-title" data-label="import-title"></h2>
+    <p id="import-summary"></p>
+    <div id="import-report"></div>
+    <div class="crop-actions">
+      <button type="button" id="import-cancel" data-label="crop-cancel"></button>
+      <button type="button" class="primary" id="import-accept" data-label="import-accept"></button>
+    </div>
+  </dialog>
   <dialog id="crop-dialog" aria-labelledby="crop-title">
     <h2 id="crop-title" data-label="crop-open"></h2>
     <div class="crop-tools">

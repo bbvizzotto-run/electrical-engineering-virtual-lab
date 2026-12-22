@@ -16,6 +16,8 @@ import { createShapePanel } from './shape-panel.js';
 import { createCropDialog } from './crop-dialog.js';
 import { createInlineEdit } from './inline-edit.js';
 import { createToolbar } from './toolbar.js';
+import { createImportDialog } from './import-dialog.js';
+import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
@@ -47,6 +49,7 @@ const math = createLectureMath(document);
 const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const cropDialog = createCropDialog({ label });
+const importDialog = createImportDialog({ label });
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label, math,
@@ -363,8 +366,8 @@ function edit(operation, options = {}) {
   return true;
 }
 
-function install(model, name, handle = null) {
-  editor.open(model);
+function install(model, name, handle = null, options = {}) {
+  editor.open(model, options);
   slideId = model.slides[0].id;
   filename = name;
   fileHandle = handle;
@@ -380,7 +383,22 @@ async function openFile(file, handle, version) {
   if (!file) return;
   const revision = editor.revision;
   try {
-    const model = parseLectureHtml(await file.text());
+    const source = await file.text();
+    let model;
+    try { model = parseLectureHtml(source); } catch (error) {
+      // A lesson with a mistake is explained. Only HTML from outside of the convention is converted.
+      const draft = /<section[^>]*\sdata-slide-id=/i.test(source) && error.code !== 'unsupported-version';
+      if (error.code !== 'not-lecture' && !draft) throw error;
+      const result = importLectureHtml(source, window);
+      if (loadVersion !== version || editor.revision !== revision || !await importDialog.confirm(file.name, result)) return;
+      // The original file is never overwritten: saving creates another one.
+      const name = `${file.name.replace(/\.[^.]*$/, '')}-lecture.html`;
+      if (loadVersion === version && editor.revision === revision) {
+        install(result.lesson, name, null, { unsaved: true });
+        say('imported');
+      }
+      return;
+    }
     if (loadVersion === version && editor.revision === revision) install(model, file.name, handle);
   } catch (error) {
     if (loadVersion === version) say('error-open', error);

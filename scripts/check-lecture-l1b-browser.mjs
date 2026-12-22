@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { launchPage } from './lib/browser-page.mjs';
+
+const artifacts = fileURLToPath(new URL('../artifacts/', import.meta.url));
+const fixtures = new URL('../tests/fixtures/eevl-lecture/', import.meta.url);
+await mkdir(artifacts, { recursive: true });
+const folder = await mkdtemp(join(artifacts, 'lecture-l1b-'));
+const original = await readFile(new URL('amostra_original.html', fixtures), 'utf8');
+const proposed = await readFile(new URL('amostra_lecture_proposta.html', fixtures), 'utf8');
+let page;
+try {
+  page = await launchPage({ shots: process.env.SHOTS });
+  const { ev } = page;
+  await page.size(1366, 768);
+  await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor');
+  await ev("(() => { const x = document.querySelector('#language'); x.value = 'pt-BR'; x.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await ev(`Promise.all(['import', 'document', 'html'].map(name => import('/assets/js/lecture/' + name + '.js'))).then(([a, b, c]) => {
+    window.convert = source => { try { const result = a.importLectureHtml(source); const html = b.serializeLecture(result.lesson); c.parseLectureHtml(html); return { ...result, html }; }
+      catch (error) { return { error: error.code ?? error.stack }; } };
+  })`);
+  const convert = source => ev(`window.convert(${JSON.stringify(source)})`);
+  const click = selector => ev(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const setFile = async file => {
+    const { root } = await page.cdp('DOM.getDocument');
+    const { nodeId } = await page.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#lesson-file' });
+    await page.cdp('DOM.setFileInputFiles', { nodeId, files: [file] });
+  };
+  const write = async (name, text) => { const file = join(folder, name); await writeFile(file, text); return file; };
+  const textOf = content => typeof content === 'string' ? content : content.children.map(textOf).join('');
+  const codes = report => report.map(item => item.code);
+
+  // The lesson of the PR 537: both forms become the same lesson.
+  const [first, second] = [await convert(original), await convert(proposed)];
+  // The original has no slide ids: they come from the titles.
+  assert.deepEqual(first.lesson.slides.map(slide => slide.id), ['mapa-do-experimento', 'duas-edicoes-uma-atualizacao-perdida', 'referencias-tecnicas-e-alcance']);
+  assert.deepEqual(second.lesson.slides.map(slide => slide.id), ['mapa-do-experimento', 'atualizacao-perdida', 'referencias-e-alcance']);
+  const withoutIds = html => html.replace(/<section id="[^"]+"/g, '<section');
+  assert.equal(withoutIds(first.html), withoutIds(second.html));
+  const { lesson } = first;
+  const [table] = lesson.slides[0].objects.map(object => object.content);
+  assert.deepEqual(table.children[0].children[0].children.map(textOf), ['Papel', 'Caminho', 'Função']);
+  assert.deepEqual(table.children[1].children.map(row => row.children.length), [3, 3, 3, 3, 3]);
+  const reference = await ev(`(() => { const page = new DOMParser().parseFromString(${JSON.stringify(original)}, 'text/html');
+    return { code: [...page.querySelectorAll('pre')].map(x => x.textContent), links: [...page.querySelectorAll('.slide a')].map(x => [x.textContent, x.getAttribute('href')]), note: page.querySelector('.note').textContent }; })()`);
+  const code = lesson.slides[1].objects.filter(object => object.content.tag === 'pre').map(object => textOf(object.content));
+  assert.equal(code.length, 4);
+  assert.deepEqual(code, reference.code);
+  const links = [];
+  const walk = content => { if (typeof content === 'string') return; if (content.tag === 'a') links.push([textOf(content), content.attrs.href]); content.children.forEach(walk); };
+  lesson.slides[2].objects.forEach(object => walk(object.content));
+  assert.deepEqual(links, reference.links);
+  const note = lesson.slides[2].objects.at(-1).content;
+  assert.deepEqual([note.tag, textOf(note)], ['aside', reference.note]);
+  assert.deepEqual(first.report.filter(item => item.lost).map(item => item.code).sort(), ['control', 'script', 'style', 'text', 'text']);
+  assert.deepEqual(codes(second.report), ['speaker-note']);
+  assert.equal((await convert(proposed.replace('data-eevl-lecture-version="1"', 'data-eevl-lecture-version="99"'))).error, 'unsupported-version');
+  assert.equal((await convert(proposed.replace('data-slide-id="atualizacao-perdida"', 'data-slide-id="mapa-do-experimento"'))).error, 'duplicate-id');
+  console.log('OK: as duas amostras da PR 537 geram a mesma aula, com tabela, comandos, links e nota.');
+
+  // Import, edit, save, reopen, and again.
+  let file = await write('aula-original.html', original);
+  await setFile(file);
+  await page.wait(() => ev("document.querySelector('#import-dialog').open"), 'Relatório');
+  assert.match(await ev("document.querySelector('#import-summary').textContent"), /^aula-original\.html: 3 slides, \d+ objetos/);
+  assert.match(await ev("document.querySelector('[data-code=text]').textContent"), /Engenharia de Telecomunicações/);
+  await page.shot('l1b-relatorio');
+  await click('#import-cancel');
+  assert.equal(await ev("document.querySelectorAll('#slide-list li').length"), 1);
+  await setFile(file);
+  await page.wait(() => ev("document.querySelector('#import-dialog').open"), 'Relatório de novo');
+  await click('#import-accept');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Aula importada');
+  assert.equal(await ev("document.querySelector('#file-name').textContent + document.querySelector('#dirty-state').textContent"), 'aula-original-lecture.htmlAlterações pendentes');
+  await page.shot('l1b-importada');
+  const main = html => /<main[\s\S]*<\/main>/.exec(html)[0];
+  let expected = main(first.html);
+  let current = 'Dados originais compartilhados';
+  for (const cycle of [1, 2, 3]) {
+    const next = `Configuração de referência ${cycle}`;
+    await ev("[...document.querySelectorAll('#blocks td')][2].click()");
+    await ev(`(() => { const x = document.querySelector('[data-cell-input]'); x.value = ${JSON.stringify(next)}; x.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await click('#save-lesson');
+    const saved = await page.wait(() => readFile(join(folder, 'aula-original-lecture.html'), 'utf8'), `Ciclo ${cycle}`);
+    expected = expected.replace(`<td>${current}</td>`, `<td>${next}</td>`);
+    assert.equal(main(saved), expected, `Ciclo ${cycle}`);
+    current = next;
+    await rm(join(folder, 'aula-original-lecture.html'));
+    file = await write(`ciclo-${cycle}.html`, saved);
+    await setFile(file);
+    await page.wait(() => ev(`document.querySelector('#file-name').textContent === 'ciclo-${cycle}.html'`), 'Reabertura sem importação');
+    assert.equal(await ev("document.querySelector('#import-dialog').open"), false);
+    // The next save uses the name of the open file.
+    await setFile(await write('aula-original-lecture.html', saved));
+    await page.wait(() => ev("document.querySelector('#file-name').textContent === 'aula-original-lecture.html'"), 'Arquivo do ciclo');
+    await rm(join(folder, 'aula-original-lecture.html'));
+  }
+  assert.equal(await readFile(join(folder, 'aula-original.html'), 'utf8'), original);
+  await page.cdp('Page.navigate', { url: pathToFileURL(file).href });
+  await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Aula no navegador');
+  assert.equal(await ev("document.querySelector('#referencias-tecnicas-e-alcance aside').textContent"), reference.note);
+  assert.equal(await ev("getComputedStyle(document.querySelector('#referencias-tecnicas-e-alcance aside')).display"), 'none');
+  assert.deepEqual(await ev("[...document.querySelectorAll('pre')].map(x => x.textContent)"), reference.code);
+  console.log('OK: três ciclos de importar, editar, salvar e reabrir sem perda, com a nota fora da projeção.');
+
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor');
+  await ev(`Promise.all(['import', 'document', 'html'].map(name => import('/assets/js/lecture/' + name + '.js'))).then(([a, b, c]) => {
+    window.convert = source => { try { const result = a.importLectureHtml(source); const html = b.serializeLecture(result.lesson); c.parseLectureHtml(html); return { ...result, html }; }
+      catch (error) { return { error: error.code ?? error.stack }; } };
+  })`);
+  const page2 = body => `<!doctype html><html lang="en"><head><title>T</title></head><body>${body}</body></html>`;
+
+  // Hostile page: nothing runs and nothing is requested.
+  const count = await ev('performance.getEntriesByType("resource").length');
+  const hostile = await convert(page2(`<section class="slide"><h2 onclick="hacked=1">A</h2><script>window.hacked=1</script><img src="https://evil.example/a.png" onerror="window.hacked=1" alt="foto">
+    <img src=x onerror="window.hacked=1"><iframe src="https://evil.example/quadro" srcdoc="<script>parent.hacked=1</script>"></iframe><a href="javascript:hacked=1">clique</a>
+    <svg viewBox="0 0 9 9" onload="hacked=1"><script>hacked=1</script><circle r="4"/></svg><form action="https://evil.example"><input value="x">campo</form><video src="https://evil.example/v.mp4" autoplay></video></section>`));
+  assert.equal(await ev('window.hacked'), undefined);
+  assert.equal(await ev('performance.getEntriesByType("resource").length'), count);
+  assert.doesNotMatch(hostile.html, /onerror|onload|onclick|javascript:|<script|<iframe|<form|src="https/i);
+  for (const wanted of ['script', 'placeholder', 'link', 'form', 'svg-cleaned']) assert.ok(codes(hostile.report).includes(wanted), wanted);
+  assert.match(hostile.html, /<a href="https:\/\/evil\.example\/quadro">\[Embedded page\]<\/a>/);
+
+  // Structures of other tools.
+  const reveal = await convert(page2(`<div class="reveal"><div class="slides"><section><h2>Um</h2><p>a</p><aside class="notes">fala</aside></section>
+    <section><section><h2>Dois</h2><p>b <a href="#/tres">ir</a></p></section><section id="tres"><h3>Três</h3><p>c</p></section></section></div></div>`));
+  assert.deepEqual(reveal.lesson.slides.map(slide => [slide.id, slide.title]), [['um', 'Um'], ['dois', 'Dois'], ['tres', 'Três']]);
+  assert.equal(reveal.lesson.slides[0].objects[1].content.tag, 'aside');
+  const article = await convert(page2(`<main><h1>Curso</h1><p>Abertura</p><h2 id="s-a">A</h2><p>1 <a href="#s-b">ver B</a></p><h2 id="s-b">B</h2><div><p>2</p></div></main>`));
+  assert.deepEqual(article.lesson.slides.map(slide => slide.title), ['A', 'B']);
+  assert.equal(article.lesson.title, 'Curso');
+  assert.match(article.html, /<a href="#b">ver B<\/a>/);
+  assert.ok(article.report.some(item => item.code === 'text' && item.detail === 'Abertura'));
+  const mixed = await convert(page2(`<section class="slide"><h2>M</h2>
+    <p>Seja \\(\\tau = RC\\) e <span class="katex"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^2</annotation></semantics></math><span>x2</span></span>.</p><script type="math/tex; mode=display">\\int f</script>
+    <ul><li>um<ul><li>dois</li></ul></li><li><p>três</p><p>quatro</p></li></ul>
+    <table><tr><th colspan="2">Junto</th></tr><tr><td rowspan="2">alto</td><td>x</td></tr><tr><td><ul><li>i</li><li>j</li></ul></td></tr></table>
+    <figure><img src="fig/a.png" alt="A"><figcaption>Legenda <b>forte</b></figcaption></figure><figure><pre>int  a;\n  b</pre><figcaption>Listagem</figcaption></figure>
+    <details><summary>Dica</summary>texto solto <em>aqui</em></details><blockquote>cita</blockquote><dl><dt>termo</dt><dd>definição</dd></dl></section>`));
+  assert.equal(mixed.error, undefined);
+  assert.match(mixed.html, /Seja <code data-math="inline">\\tau = RC<\/code> e <code data-math="inline">x\^2<\/code>\./);
+  assert.match(mixed.html, /<code data-math="display">\\int f<\/code>/);
+  assert.match(mixed.html, /<li>um<ul>\s*<li>dois<\/li>\s*<\/ul><\/li>\s*<li>três<br>quatro<\/li>/);
+  assert.match(mixed.html, /<td>• i<br>• j<\/td>/);
+  assert.match(mixed.html, /<pre[^>]*><code>int  a;\n  b<\/code><\/pre>/);
+  assert.match(mixed.html, /<figcaption>Legenda <strong>forte<\/strong><\/figcaption>/);
+  assert.ok(['table-span', 'image-linked'].every(wanted => codes(mixed.report).includes(wanted)));
+  console.log('OK: página hostil sem execução nem rede, Reveal.js, página contínua, equações, tabelas e listas.');
+
+  // Pages made at random: each word is in the lesson or in the report.
+  const lostWords = await ev(`(() => {
+    let seed = 11;
+    const next = limit => (seed = seed * 48271 % 2147483647) % limit;
+    const tags = ['div', 'p', 'span', 'b', 'a', 'ul', 'li', 'table', 'tr', 'td', 'th', 'pre', 'code', 'h2', 'h3', 'blockquote', 'figure', 'figcaption', 'section', 'nav',
+      'button', 'aside', 'details', 'summary', 'dl', 'dd', 'label', 'form', 'header', 'footer', 'article', 'caption', 'svg', 'iframe', 'video', 'custom-tag', 'ol', 'sup', 'math', 'select', 'option', 'noscript'];
+    const extra = ['', '', '', ' hidden', ' class="slide"', ' class="note"', ' id="x"', ' id="A b"', ' href="#x"', ' href="https://a.example/"', ' colspan="3"', ' rowspan="2"', ' data-role="speaker-note"', ' style="color:red"'];
+    let word = 0;
+    const tree = depth => Array.from({ length: 1 + next(3) }, () => {
+      if (!depth || !next(3)) return ' w' + word++ + 'q ';
+      const tag = tags[next(tags.length)];
+      return '<' + tag + extra[next(extra.length)] + '>' + tree(depth - 1) + '</' + tag + '>';
+    }).join('');
+    const problems = [];
+    for (let round = 0; round < 1500 && problems.length < 5; round++) {
+      word = 0;
+      const source = '<body>' + (next(2) ? tree(5) : '<section class="slide"><h2>t</h2>' + tree(4) + '</section><section class="slide">' + tree(4) + '</section>');
+      const result = window.convert(source);
+      if (result.error) { problems.push([result.error, source]); continue; }
+      const visible = new DOMParser().parseFromString(source, 'text/html').body.textContent.match(/w\\d+q/g) ?? [];
+      const known = result.html + JSON.stringify(result.report);
+      // A long excerpt is cut in the report: what is after the cut counts as reported.
+      const cut = result.report.some(item => item.detail.endsWith('…'));
+      const missing = visible.filter(item => !known.includes(item));
+      if (missing.length && !cut) problems.push([missing.join(), source, JSON.stringify(result.report)]);
+    }
+    return problems;
+  })()`);
+  assert.deepEqual(lostWords, []);
+  console.log('OK: 1.500 páginas geradas ao acaso, sem falha e sem texto perdido em silêncio.');
+
+  // A lesson of the convention with a mistake is explained, not converted.
+  const broken = first.html.replace('<section id="duas-edicoes-uma-atualizacao-perdida">', '<section id="mapa-do-experimento">');
+  await setFile(await write('erro.html', broken));
+  await page.wait(() => ev("document.querySelector('#status').dataset.error === 'true'"), 'Erro explicado');
+  assert.match(await ev("document.querySelector('#status').textContent"), /mapa-do-experimento/);
+  assert.equal(await ev("document.querySelector('#import-dialog').open"), false);
+  assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
+  console.log('OK: aula nativa com erro é explicada, sem conversão, e nenhuma violação da CSP.');
+} finally {
+  await page?.close();
+  await rm(folder, { recursive: true, force: true });
+}
