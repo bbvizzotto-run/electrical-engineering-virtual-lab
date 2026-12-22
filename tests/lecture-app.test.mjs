@@ -22,7 +22,7 @@ test('Lecture L5: todo aplicativo do catálogo pode entrar na aula, em três idi
     assert.equal(findLectureApp(content.children[0].attrs.href, apps).id, app.id);
   }
   assert.match(serializeLecture(lesson(lectureAppContent(apps.find(app => app.id === 'entropy-coding'), 'pt-BR'))),
-    /<div data-app="entropy-coding" id="app"><a href="https:\/\/lucasbellinaso\.github\.io\/electrical-engineering-virtual-lab\/simulators\/[^"]+">Codificação de entropia[^<]*<\/a><\/div>/);
+    /<div data-app="entropy-coding" data-app-view="compact" id="app"><a href="https:\/\/lucasbellinaso\.github\.io\/electrical-engineering-virtual-lab\/simulators\/[^"]+">Codificação de entropia[^<]*<\/a><\/div>/);
 });
 
 test('Lecture L5: endereço reconhecido nas formas usuais, e só no site do EEVL', () => {
@@ -40,7 +40,7 @@ test('Lecture L5: recusa aplicativo com outro endereço, conteúdo ou atributo',
   const good = `${EEVL_SITE}simulators/a/b/index.html`;
   validateLecture(lesson(app([link(good)])));
   for (const content of [app([]), app([link('https://example.com/simulators/a/')]), app([link(`${EEVL_SITE}simulators/../../x/`)]), app([link(`${EEVL_SITE}simulators/a/?x=1`)]),
-    app([link(good), link(good)]), app(['texto', link(good)]), app([link(good)], { 'data-shape': 'box' }), app([link(good)], { 'data-app': 'A b' })]) {
+    app([link(good), link(good)]), app(['texto', link(good)]), app([link(good)], { 'data-shape': 'box' }), app([link(good)], { 'data-app': 'A b' }), app([link(good)], { 'data-app-view': 'full' })]) {
     assert.throws(() => validateLecture(lesson(content)), { code: 'invalid-app' });
   }
 });

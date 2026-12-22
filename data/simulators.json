@@ -1487,6 +1487,7 @@
         "teoría de la información"
       ]
     },
+    "lessonView": true,
     "path": "simulators/digital-communications/entropy-coding/index.html",
     "thumbnail": "assets/images/entropy-coding.svg",
     "authors": [
