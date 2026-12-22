@@ -41,7 +41,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   }
   const tag = element.localName;
   const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
-    !(objectRoot && (name === 'id' || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === 'data-show' || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -70,6 +70,7 @@ function readObject(element, path) {
     }
     result.layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
   }
+  if (element.hasAttribute('data-show')) result.show = element.getAttribute('data-show');
   return result;
 }
 

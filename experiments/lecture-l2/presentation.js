@@ -28,7 +28,7 @@ export function createPresentation({ label, onClose }) {
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
 
   return {
-    open(model, equations, index) {
+    open(model, equations, index, reading = false) {
       const frame = document.createElement('iframe');
       frame.title = model.title;
       frame.allow = 'fullscreen';
@@ -48,6 +48,7 @@ export function createPresentation({ label, onClose }) {
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
       player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site));
       player.show(index);
+      if (reading) player.setReading(true);
 
       const back = page.createElement('button');
       back.type = 'button';

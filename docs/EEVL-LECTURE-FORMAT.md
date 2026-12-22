@@ -45,6 +45,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
+- **Modo.** `data-show="slides"` ou `data-show="reading"` no elemento raiz mostra o objeto em apenas um dos modos. Veja o [modo leitura](EEVL-LECTURE-READING.md).
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden>…</aside>`. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento

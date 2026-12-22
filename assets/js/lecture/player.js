@@ -14,16 +14,16 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const HEIGHT = 540;
   const NARROW = 640;
   const TEXTS = {
-    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de'],
-    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of'],
-    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de'],
+    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides'],
+    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides'],
+    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas'],
   };
   const window = document.defaultView;
   const root = document.documentElement;
   const main = document.querySelector('main[data-eevl-lecture-version]');
   const slides = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
   if (!slides.length) return null;
-  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
+  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -50,6 +50,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const frame = make('div', 'sheet-frame');
     const sheet = make('div', 'sheet');
     const blocks = make('div', 'blocks');
+    // Shapes keep the plane of the slide in the reading too: the text written for the reading goes below it.
+    const drawn = objects.some(element => element.hasAttribute('data-shape'));
+    const extra = make('div', 'reading-text');
     title.classList.add('sheet-title');
     title.tabIndex = -1;
     let bottom = 0;
@@ -62,6 +65,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       const free = element.hasAttribute('data-shape');
       const ghost = layout && !free ? element.cloneNode(true) : null;
       const object = wrap(element);
+      const { show: mode } = element.dataset;
+      if (mode) (free ? object : slot).dataset.show = mode;
       if (Object.hasOwn(views, element.id)) object.dataset.lectureView = element.id;
       if (layout) {
         // An invisible copy keeps the natural space of a positioned object in the flow.
@@ -88,12 +93,13 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
         continue;
       }
       slot.append(object);
-      blocks.append(slot);
+      (drawn && mode === 'reading' ? extra : blocks).append(slot);
     }
     blocks.style.setProperty('min-height', `${bottom}px`);
     sheet.append(title, blocks);
     frame.append(sheet);
     section.prepend(frame);
+    if (extra.childElementCount) frame.after(extra);
     return { section, title, frame, sheet, fixed };
   }
   // Equations drawn by the editor. Without a drawing, for example after an external edit, the LaTeX stays visible.
@@ -129,6 +135,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   previous.dataset.previous = '';
   next.dataset.next = '';
   full.dataset.fullscreen = '';
+  const mode = button(readTitle, readText);
+  mode.dataset.mode = '';
   const choice = make('select');
   choice.setAttribute('aria-label', goText);
   stages.forEach(({ title }, index) => choice.add(new window.Option(`${index + 1}. ${title.textContent}`, String(index))));
@@ -138,16 +146,31 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   position.setAttribute('aria-hidden', 'true');
   const announcement = make('span', 'lecture-announcement');
   announcement.setAttribute('role', 'status');
-  bar.append(name, previous, choice, position, next, full, announcement);
+  bar.append(name, previous, choice, position, next, mode, full, announcement);
   main.after(bar);
 
   let active = -1;
   let scale = 1;
+  let reading = false;
   const mounted = new Map();
   const container = id => document.getElementById(id);
   const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
 
+  /** The lesson as continuous text. A slide with shapes stays as a figure with the width of the column. */
+  function fitReading() {
+    for (const { section, frame, sheet, fixed } of stages) {
+      section.toggleAttribute('data-lecture-flow', !fixed);
+      if (!fixed) continue;
+      const { paddingLeft, paddingRight } = window.getComputedStyle(section);
+      const value = Math.min(1, (section.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)) / WIDTH);
+      sheet.style.setProperty('transform', `scale(${value})`);
+      frame.style.setProperty('width', `${WIDTH * value}px`);
+      frame.style.setProperty('height', `${sheet.offsetHeight * value}px`);
+    }
+  }
+
   function fit() {
+    if (reading) { fitReading(); return; }
     const { section, frame, sheet, fixed } = stages[active];
     // Shapes point at places of the slide: on a narrow screen it keeps its layout, and can be zoomed.
     const flow = window.innerWidth < NARROW && !fixed;
@@ -189,8 +212,81 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     try { window.history.replaceState(null, '', `#${id}`); } catch { /* The address is optional. */ }
   }
 
+  function marks(index) {
+    choice.value = String(index);
+    previous.setAttribute('aria-disabled', String(index === 0));
+    next.setAttribute('aria-disabled', String(index === stages.length - 1));
+    position.textContent = `${index + 1} / ${stages.length}`;
+  }
+
+  // In the reading, the current slide is the one at the top of the window.
+  function track() {
+    if (!reading) return;
+    const line = main.getBoundingClientRect().top + main.clientHeight / 3;
+    let index = slides.findLastIndex(slide => slide.getBoundingClientRect().top <= line);
+    if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) index = slides.length - 1;
+    index = Math.max(0, index);
+    if (index === active) return;
+    active = index;
+    marks(index);
+    setHash(slides[index].id);
+  }
+
+  function goTo(index, focus) {
+    active = index;
+    marks(index);
+    // The first slide starts at the title of the lesson.
+    if (index) slides[index].scrollIntoView({ block: 'start' });
+    else main.scrollTop = 0;
+    if (focus && !bar.contains(document.activeElement)) stages[index].title.focus({ preventScroll: true });
+  }
+
+  const nearby = mountApp && window.IntersectionObserver ? new window.IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) if (isIntersecting && reading) mountApp(target);
+  }, { root: main, rootMargin: '200px' }) : null;
+  const appsOf = parent => parent.querySelectorAll(':not(.object-ghost) > .object-content > [data-app]');
+
+  function setReading(value) {
+    if (value === reading) return;
+    const index = Math.max(0, active);
+    leave();
+    reading = value;
+    root.toggleAttribute('data-lecture-reading', reading);
+    root.removeAttribute('data-lecture-flow');
+    mode.textContent = reading ? slidesText : readText;
+    mode.title = reading ? slidesTitle : readTitle;
+    mode.setAttribute('aria-label', mode.title);
+    for (const { section, title, frame, sheet, fixed } of stages) {
+      // The drawing keeps its place in the sheet, and the title joins the others.
+      if (fixed && reading) frame.before(title);
+      else if (fixed) sheet.prepend(title);
+      section.removeAttribute('data-lecture-flow');
+      sheet.style.removeProperty('transform');
+      frame.style.removeProperty('width');
+      frame.style.removeProperty('height');
+      if (reading) section.hidden = false;
+    }
+    if (reading) {
+      main.tabIndex = -1;
+      fitReading();
+      goTo(index, false);
+      for (const element of appsOf(main)) nearby?.observe(element);
+      // The keys that scroll need the focus in the text.
+      main.focus({ preventScroll: true });
+      return;
+    }
+    nearby?.disconnect();
+    main.removeAttribute('tabindex');
+    main.scrollTop = 0;
+    active = -1;
+    scale = 0;
+    show(index);
+  }
+
   function show(index, { focus = true, hash = true } = {}) {
-    if (!Number.isInteger(index) || index < 0 || index >= stages.length || index === active) return;
+    if (!Number.isInteger(index) || index < 0 || index >= stages.length) return;
+    if (reading) { goTo(index, focus); if (hash) setHash(slides[index].id); return; }
+    if (index === active) return;
     const inBar = bar.contains(document.activeElement);
     if (active >= 0) leave();
     active = index;
@@ -202,11 +298,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       mounted.set(id, views[id].mount(container(id), { scale }));
     }
     // An application opens on the first visit and stays, so that it keeps what was done in it.
-    for (const element of slides[index].querySelectorAll(':not(.object-ghost) > .object-content > [data-app]')) mountApp?.(element);
-    choice.value = String(index);
-    previous.setAttribute('aria-disabled', String(index === 0));
-    next.setAttribute('aria-disabled', String(index === stages.length - 1));
-    position.textContent = `${index + 1} / ${stages.length}`;
+    for (const element of appsOf(slides[index])) mountApp?.(element);
+    marks(index);
     if (hash) setHash(slides[index].id);
     // The focused title is read out. When the focus stays in the bar, the status is.
     announcement.textContent = focus && inBar ? `${slideText} ${index + 1} ${ofText} ${stages.length}: ${stages[index].title.textContent}` : '';
@@ -228,7 +321,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
 
   const LOCAL = 'input, select, textarea, [contenteditable], [tabindex="0"], [data-lecture-view]';
   function onKey(event) {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.(LOCAL)) return;
+    // The reading scrolls as any page.
+    if (reading || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.(LOCAL)) return;
     const { key } = event;
     if (event.shiftKey && key !== ' ') return;
     if (key === ' ' && event.target.closest?.('button, a, summary')) return;
@@ -251,7 +345,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
 
   let touch = null;
   main.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch') return;
+    if (reading || event.pointerType !== 'touch') return;
     const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
     touch = event.isPrimary && !zoomed && !event.target.closest(LOCAL) ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
   });
@@ -267,6 +361,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   previous.addEventListener('click', () => show(active - 1));
   next.addEventListener('click', () => show(active + 1));
   choice.addEventListener('change', () => show(Number(choice.value)));
+  mode.addEventListener('click', () => setReading(!reading));
+  main.addEventListener('scroll', track, { passive: true });
   document.addEventListener('keydown', onKey);
   window.addEventListener('hashchange', () => follow());
   full.hidden = !document.fullscreenEnabled;
@@ -312,6 +408,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       place.after(copy);
       copies.push(copy);
     }
+    if (reading) {
+      // A page of text. A slide with shapes takes the width of the sheet of paper.
+      for (const { sheet, fixed } of stages) sheet.style.setProperty('--lecture-print', fixed ? String(640 / WIDTH) : '1');
+      return;
+    }
     root.dataset.lectureMeasure = '';
     // One page per slide, down to half size. The measure needs all slides in the 960 px layout.
     const flow = root.hasAttribute('data-lecture-flow');
@@ -330,6 +431,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   for (const id of Object.keys(views)) container(id)?.replaceChildren(views[id].snapshot());
   follow(false);
   if (active === -1) show(0, { focus: false, hash: false });
+  // aula.html?mode=reading opens in the reading.
+  if (new window.URLSearchParams(window.location.search).get('mode') === 'reading') setReading(true);
   const observer = new window.ResizeObserver(fit);
   observer.observe(main);
   for (const { sheet, section } of stages) {
@@ -344,5 +447,5 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     });
     for (const body of sheet.querySelectorAll('[data-positioned] > .object-content')) reach.observe(body);
   }
-  return { show, get index() { return active; }, get scale() { return scale; } };
+  return { show, setReading, get reading() { return reading; }, get index() { return active; }, get scale() { return scale; } };
 }

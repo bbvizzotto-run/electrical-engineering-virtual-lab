@@ -98,6 +98,8 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
 .object-content [data-app]::after { content: attr(data-hint); color: var(--lecture-muted); font-size: .8em; }
+.object-slot[data-only]::before { content: attr(data-only); display: inline-block; padding: 1px 9px; margin: 6px 0 2px; border-radius: 9px; background: var(--lecture-surface); color: var(--lecture-muted); font-size: 13px; }
+.object-slot[data-only][data-note] { border-top: 1px dashed var(--lecture-line); }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }
 .grip { position: absolute; z-index: 2; scale: var(--grip-scale, 1); display: none; padding: 1px 7px; min-height: 29px; min-width: 29px; touch-action: none; background: #edf6ff; border-color: #397cbd; }
 .stage-object[data-selected] > .grip { display: block; }

@@ -135,6 +135,13 @@ function validateLayout(layout, path) {
   'invalid-layout', path, 'Posição e dimensões precisam ser finitas, com dimensões positivas e camada inteira não negativa.');
 }
 
+/** Mode where the object appears: only in the slides, or only in the reading. Without it, in both. */
+function validateShow({ show, content, layout }, path) {
+  requireValue(['slides', 'reading'].includes(show), 'invalid-show', `${path}.show`, 'Use data-show="slides" ou "reading".');
+  requireValue(content.tag !== 'aside', 'invalid-show', `${path}.show`, 'A nota do professor não aparece em nenhum dos modos.');
+  requireValue(show === 'slides' || !layout, 'invalid-show', `${path}.show`, 'Um objeto só da leitura não tem posição no slide.');
+}
+
 function validateTheme(owner, path) {
   if (!Object.hasOwn(owner, 'theme')) return;
   const problem = lectureThemeProblem(owner.theme);
@@ -161,7 +168,8 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'show']);
+      if (Object.hasOwn(object, 'show')) validateShow(object, objectPath);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, references);
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
@@ -179,7 +187,7 @@ function serializeNode(node, object, depth) {
   const { tag, attrs, children } = node;
   const extra = object?.layout ? Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key =>
     [`data-layout-${key}`, String(object.layout[key])])) : {};
-  const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
+  const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra, ...(object.show ? { 'data-show': object.show } : {}) } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   const hidden = tag === 'aside' ? ' hidden' : '';
   const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;

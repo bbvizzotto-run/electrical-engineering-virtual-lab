@@ -44,7 +44,7 @@ try {
   const bar = await rect('.toolbar');
   assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
   const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-equation', 'add-code', 'add-image',
-    'add-shape', 'add-arrow', 'add-app', 'theme', 'organize', 'more-menu', 'present', 'toggle-inspector'];
+    'add-shape', 'add-arrow', 'add-app', 'theme', 'organize', 'more-menu', 'read', 'present', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   for (const language of ['en', 'es', 'pt-BR']) {
     await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);

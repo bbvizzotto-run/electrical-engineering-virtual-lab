@@ -191,8 +191,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     const body = makeElement('div', 'object-content');
     body.append(contentView(content, label));
     if (content.tag === 'aside') slot.dataset.note = '';
+    // The text of the reading stays below the slide, out of its area.
+    if (object.show) (isLectureShape(content) ? element : slot).dataset.only = label(`show-${object.show}`);
+    if (object.show === 'reading') slot.dataset.note = '';
     const view = { slot, element, live: null, ghost: null };
-    let grips = [['move', '↔'], ['resize', '↘']];
+    let grips = object.show === 'reading' ? [] : [['move', '↔'], ['resize', '↘']];
     if (isLectureShape(content)) {
       element.dataset.free = '';
       view.shape = body.firstElementChild;
@@ -231,7 +234,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
         return;
       }
       const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      if (!Object.hasOwn(directions, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (object.show === 'reading' || !Object.hasOwn(directions, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
       const kind = ['resize', 'start', 'end'].find(name => event.target.hasAttribute(`data-${name}`)) ?? 'move';
       if (event.target !== element && !event.target.closest('.grip')) return;
       event.preventDefault();

@@ -86,6 +86,8 @@ blocos opacos dependem da decisão 17 da seção 12.1.
 A [primeira parte do L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo, com a página
 inteira. Conteúdo externo entra como link. O contrato de montagem continua pendente.
 
+Toda aula tem também o [modo leitura](EEVL-LECTURE-READING.md), em texto corrido.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é

@@ -359,25 +359,47 @@ function inspector() {
   }
 
   cropPanel(panel, object);
-  panel.append(makeElement('h3', '', label('position')));
-  const grid = makeElement('div', 'dimensions');
-  const layout = canvas.layoutOf(object.id);
-  for (const key of ['x', 'y', 'width', 'height', 'layer']) {
-    const { field, element } = labeledInput(key.length === 1 ? key.toUpperCase() : label(key),
-      layout[key], { type: 'number', key });
-    element.addEventListener('change', () => {
-      const value = element.valueAsNumber;
-      if (!Number.isFinite(value) || ((key === 'width' || key === 'height') && value <= 0) ||
-        (key === 'layer' && (!Number.isSafeInteger(value) || value < 0))) {
-        say('error-layout', true);
-        element.value = canvas.layoutOf(object.id)[key];
-        return;
-      }
-      edit(draft => { changeObject(draft).layout = { ...canvas.layoutOf(object.id), [key]: value }; }, { preserveFields: true });
+  if (object.content.tag !== 'aside') {
+    const field = makeElement('label');
+    const choice = makeElement('select');
+    choice.dataset.field = 'show';
+    // A shape belongs to the drawing of the slide.
+    for (const value of ['both', 'slides', ...(isLectureShape(object.content) ? [] : ['reading'])]) choice.add(new Option(label(`show-${value}`), value));
+    choice.value = object.show ?? 'both';
+    choice.addEventListener('change', () => {
+      edit(draft => {
+        const target = changeObject(draft, object.id);
+        delete target.show;
+        if (choice.value !== 'both') target.show = choice.value;
+        if (choice.value === 'reading') delete target.layout;
+      });
+      get('object-properties').querySelector('[data-field="show"]')?.focus();
     });
-    grid.append(field);
+    field.append(makeElement('span', '', label('show')), choice);
+    panel.append(field);
   }
-  panel.append(grid);
+  if (object.show === 'reading') panel.append(makeElement('p', 'hint', label('show-reading-hint')));
+  else {
+    panel.append(makeElement('h3', '', label('position')));
+    const grid = makeElement('div', 'dimensions');
+    const layout = canvas.layoutOf(object.id);
+    for (const key of ['x', 'y', 'width', 'height', 'layer']) {
+      const { field, element } = labeledInput(key.length === 1 ? key.toUpperCase() : label(key),
+        layout[key], { type: 'number', key });
+      element.addEventListener('change', () => {
+        const value = element.valueAsNumber;
+        if (!Number.isFinite(value) || ((key === 'width' || key === 'height') && value <= 0) ||
+          (key === 'layer' && (!Number.isSafeInteger(value) || value < 0))) {
+          say('error-layout', true);
+          element.value = canvas.layoutOf(object.id)[key];
+          return;
+        }
+        edit(draft => { changeObject(draft).layout = { ...canvas.layoutOf(object.id), [key]: value }; }, { preserveFields: true });
+      });
+      grid.append(field);
+    }
+    panel.append(grid);
+  }
   const remove = makeElement('button', '', label('delete'));
   remove.type = 'button';
   remove.addEventListener('click', () => {
@@ -496,7 +518,7 @@ async function save() {
   }
 }
 
-async function present() {
+async function present(reading = false) {
   if (busy) return;
   document.activeElement?.blur();
   const { model } = editor;
@@ -504,14 +526,14 @@ async function present() {
   const version = loadVersion;
   try {
     const equations = await math.all(model);
-    if (version === loadVersion) presentation.open(model, equations, index);
+    if (version === loadVersion) presentation.open(model, equations, index, reading);
   } catch (error) { say('error-present', error); }
 }
 
-function addObject(prefix, content, slide = slideId, layout = null) {
+function addObject(prefix, content, slide = slideId, layout = null, show = null) {
   if (!lesson.slides.some(item => item.id === slide)) return;
   const id = nextLectureId(lesson, prefix);
-  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}) }); }) && slide === slideId) {
+  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}), ...(show ? { show } : {}) }); }) && slide === slideId) {
     themes.show(false);
     objectId = id;
     cellPath = null;
@@ -601,6 +623,7 @@ get('organize').addEventListener('click', () => {
 get('close-grid').addEventListener('click', () => get('slide-grid').close());
 get('save-lesson').addEventListener('click', save);
 get('present').addEventListener('click', () => void present());
+get('read').addEventListener('click', () => void present(true));
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });
