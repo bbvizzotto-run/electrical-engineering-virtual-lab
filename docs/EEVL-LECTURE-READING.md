@@ -1,6 +1,6 @@
 # EEVL Lecture — modo leitura
 
-Toda aula salva tem dois modos: **Slides**, para apresentar, e **Leitura**, em texto corrido, para estudar. O botão na barra da aula troca de um para o outro no mesmo ponto. No editor, **Ler em texto corrido** abre a prévia da leitura.
+Toda aula salva tem dois modos: **Slides**, para apresentar, e **Leitura**, em texto corrido, para estudar. O botão na barra da aula troca de um para o outro no mesmo ponto. No editor, **Leitura** abre a prévia da leitura.
 
 ## Conteúdo de cada modo
 

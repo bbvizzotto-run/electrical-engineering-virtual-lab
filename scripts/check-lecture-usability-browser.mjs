@@ -41,24 +41,36 @@ try {
   await page.size(1366, 768);
   await open();
   assert.equal(await ev("document.querySelector('#file-name').textContent + document.querySelector('#dirty-state').textContent"), 'aula.htmlSem alterações');
-  const bar = await rect('.toolbar');
-  assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
-  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-equation', 'add-code', 'add-image',
-    'add-shape', 'add-arrow', 'add-app', 'theme', 'organize', 'more-menu', 'read', 'present', 'toggle-inspector'];
+  const bar = await rect('.topbar');
+  assert.ok(bar.height <= 60, `Barra com ${bar.height} px`);
+  const palette = ['add-text', 'add-equation', 'add-image', 'add-shape', 'add-arrow', 'add-app', 'add-code', 'add-reading', 'theme'];
+  const tools = ['file-menu', 'undo', 'redo', 'read', 'save-lesson', 'present', ...palette, 'add-slide', 'earlier', 'later', 'organize', 'delete-slide', 'toggle-rail', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
+  // The name of what goes on the slide is always written, inside the button.
+  const named = id => ev(`(() => { const b = document.querySelector('#${id}').getBoundingClientRect(), n = document.querySelector('#${id} .tool-name'), r = n.getBoundingClientRect(); return n.textContent.trim() !== '' && r.width > 10 && r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && getComputedStyle(n).opacity === '1'; })()`);
   for (const language of ['en', 'es', 'pt-BR']) {
     await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const { nodes } = await page.cdp('Accessibility.getFullAXTree');
     const names = nodes.filter(node => node.role?.value === 'button' && !node.ignored).map(node => node.name.value);
-    assert.ok(names.includes({ en: 'Add equation', es: 'Agregar ecuación', 'pt-BR': 'Adicionar equação' }[language]), names.join(', '));
+    assert.ok(names.includes({ en: 'Equation', es: 'Ecuación', 'pt-BR': 'Equação' }[language]), names.join(', '));
     assert.ok(names.every(name => name.trim()), `Botão sem nome em ${language}`);
+    for (const id of [...palette, 'file-menu', 'read', 'save-lesson', 'present']) assert.equal(await named(id), true, `${language}: ${id}`);
   }
-  await ev("document.querySelector('#new-lesson').focus()");
+  await click('#add-slide');
+  await click('#undo');
+  await ev("document.querySelector('#redo').focus()");
   await press('Tab');
-  assert.equal(await ev('document.activeElement.id'), 'open-lesson');
-  assert.equal(await css('#open-lesson .tool-name', 'opacity'), '1');
+  assert.notEqual(await ev('document.activeElement.id'), 'redo');
+  await press('Tab', 8);
+  assert.equal(await ev('document.activeElement.id'), 'redo');
+  assert.equal(await css('#redo .tool-name', 'opacity'), '1');
   await press('Escape');
-  assert.equal(await css('#open-lesson .tool-name', 'opacity'), '0');
+  assert.equal(await css('#redo .tool-name', 'opacity'), '0');
+  await click('#file-menu');
+  assert.equal(await ev('document.activeElement.id'), 'new-lesson');
+  for (const id of ['new-lesson', 'open-lesson', 'reference']) assert.equal(await named(id), true, id);
+  await press('Escape');
+  assert.equal(await ev("document.querySelector('#file-menu').getAttribute('aria-expanded') + document.activeElement.id"), 'falsefile-menu');
   const inside = async () => {
     const [sheet, workspace] = [await rect('#sheet'), await rect('#workspace')];
     return sheet.x >= workspace.x && sheet.right <= workspace.right + .5 && sheet.y >= workspace.y && sheet.bottom <= workspace.bottom + .5
@@ -73,7 +85,7 @@ try {
   assert.equal(await inside(), true);
   await click('#toggle-rail');
   await click('#toggle-inspector');
-  console.log('OK: barra em uma linha a 1366 px, nomes e dicas em três idiomas, painéis recolhíveis e slide inteiro.');
+  console.log('OK: botões com ícone e nome em três idiomas, menu Arquivo, painéis recolhíveis e slide inteiro.');
 
   // Edit on the slide.
   await doubleClick('#current-title');
@@ -87,6 +99,12 @@ try {
   await press('Escape');
   assert.equal(await ev("document.querySelector('[data-object=\"texto-1\"] p').innerHTML"), 'Carga do <strong>capacitor</strong>');
   assert.equal(await ev("document.activeElement.dataset.object + document.querySelector('[data-field=\"text-1\"]').value"), 'texto-1Carga do **capacitor**');
+  // The panel shows what belongs to the selection. A click outside of it brings the titles back.
+  const titles = () => ev("document.querySelector('#slide-title').getClientRects().length");
+  assert.equal(await titles(), 0);
+  await click('#workspace');
+  assert.equal(await titles(), 1);
+  await click('[data-object="texto-1"]');
   await click('#undo');
   assert.notEqual(await ev("document.querySelector('[data-object=\"texto-1\"] p').textContent"), 'Carga do capacitor');
   await click('#redo');
@@ -172,45 +190,33 @@ try {
   const top = (await rect('#sheet')).y;
   assert.ok(top < 130, `Slide a ${top} px`);
   assert.equal(await ev("document.querySelector('#rail').hidden && document.querySelector('#inspector').hidden"), true);
-  for (const id of ['toggle-rail', 'save-lesson', 'undo', 'redo', 'insert-menu', 'more-menu', 'present', 'toggle-inspector']) {
+  for (const id of ['file-menu', 'undo', 'redo', 'read', 'save-lesson', 'present', 'toggle-rail', 'toggle-inspector', 'add-text', 'add-equation', 'add-image', 'add-shape']) {
     assert.equal(await visible(`#${id}`), true, id);
     const box = await rect(`#${id}`);
     assert.ok(box.width >= 40 && box.height >= 44, `${id}: ${box.width} x ${box.height}`);
   }
-  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-equation', 'add-code', 'add-image', 'add-shape', 'add-arrow', 'add-app']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'organize', 'reference']]]) {
-    await click(`#${menu}`);
-    assert.equal(await ev(`document.querySelector('#${menu}').getAttribute('aria-expanded')`), 'true');
-    for (const id of ids) {
-      assert.equal(await visible(`#${id}`), true, `${menu}: ${id}`);
-      assert.equal(await css(`#${id} .tool-name`, 'position'), 'static');
-    }
-    await page.shot(`us-${menu}`);
-    await press('Escape');
-    assert.equal(await ev(`document.querySelector('#${menu}').getAttribute('aria-expanded') + document.activeElement.id`), `false${menu}`);
-  }
-  // A long press shows the name and does not run the action.
-  const save = await rect('#toggle-rail');
-  const at = [{ x: save.x + save.width / 2, y: save.y + save.height / 2 }];
-  await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
-  await page.wait(async () => await css('#toggle-rail .tool-name', 'opacity') === '1', 'Dica por toque longo');
-  await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await settle();
-  assert.equal(await ev("document.querySelector('#rail').hidden"), true);
-  await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
-  await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.wait(() => ev("!document.querySelector('#rail').hidden"), 'Toque curto abre as miniaturas');
+  // The palette is at the bottom, with names, and scrolls to the last button.
+  assert.ok((await rect('#palette')).bottom <= 844.5 && (await rect('#palette')).y > 700);
+  await ev("document.querySelector('#theme').scrollIntoView({ inline: 'end' })");
+  assert.equal(await visible('#theme') && await named('theme') && await inside(), true);
+  await click('#file-menu');
+  for (const id of ['new-lesson', 'open-lesson', 'reference']) assert.equal(await visible(`#${id}`) && await named(id), true, id);
+  await page.shot('us-arquivo');
+  await press('Escape');
+  await click('#toggle-rail');
+  assert.equal(await ev("!document.querySelector('#rail').hidden && document.querySelector('#inspector').hidden"), true);
+  for (const id of ['add-slide', 'earlier', 'later', 'organize', 'delete-slide']) assert.equal(await visible(`#${id}`), true, id);
   await click('[data-object="mapa-nfs"]');
   assert.equal(await ev("document.querySelector('#rail').hidden && !document.querySelector('#inspector').hidden"), true);
   await settle();
   const [sheet, workspace] = [await rect('#sheet'), await rect('#workspace')];
   assert.ok(sheet.right <= workspace.right && sheet.y >= workspace.y && workspace.height > 200);
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
-  // Back to a wide window: the actions return to the bar, in the same order.
   await page.size(1366, 768);
-  await page.wait(() => visible('#new-lesson'), 'Barra larga');
-  assert.deepEqual(await ev("[...document.querySelectorAll('#toolbar .tool')].filter(x => x.offsetWidth).map(x => x.id)"), tools);
+  await page.wait(() => visible('#rail'), 'Janela larga');
+  for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
-  console.log('OK: celular com slide inteiro, menus com nome, toque longo e painéis; volta à barra larga.');
+  console.log('OK: celular com slide inteiro, paleta com nomes ao alcance do polegar e painéis; volta à janela larga.');
 } finally {
   await page?.close();
   await rm(folder, { recursive: true, force: true });

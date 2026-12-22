@@ -336,12 +336,15 @@ function bindLive(element, group, operation) {
   element.addEventListener('blur', () => editor.endGroup());
 }
 
+let positionOpen = false;
 function inspector() {
   get('lesson-title').value = lesson.title;
   get('slide-title').value = currentSlide().title;
   const panel = get('object-properties');
   panel.replaceChildren();
   const object = currentSlide().objects.find(item => item.id === objectId);
+  // With an object selected, only what belongs to it. The titles come back with a click outside of it.
+  for (const id of ['lesson-title', 'slide-title']) get(id).closest('label').hidden = !!object;
   if (!object) {
     panel.append(makeElement('p', 'hint', label('selection-hint')));
     return;
@@ -380,7 +383,10 @@ function inspector() {
   }
   if (object.show === 'reading') panel.append(makeElement('p', 'hint', label('show-reading-hint')));
   else {
-    panel.append(makeElement('h3', '', label('position')));
+    const place = makeElement('details', 'position-panel');
+    place.open = positionOpen;
+    place.addEventListener('toggle', () => { positionOpen = place.open; });
+    place.append(makeElement('summary', '', label('position')));
     const grid = makeElement('div', 'dimensions');
     const layout = canvas.layoutOf(object.id);
     for (const key of ['x', 'y', 'width', 'height', 'layer']) {
@@ -398,9 +404,10 @@ function inspector() {
       });
       grid.append(field);
     }
-    panel.append(grid);
+    place.append(grid);
+    panel.append(place);
   }
-  const remove = makeElement('button', '', label('delete'));
+  const remove = makeElement('button', 'danger', label('delete'));
   remove.type = 'button';
   remove.addEventListener('click', () => {
     if (edit(draft => { const slide = changeSlide(draft); slide.objects = slide.objects.filter(x => x.id !== object.id); })) {
@@ -662,6 +669,14 @@ function addShape(prefix, shape, width, height) {
 }
 get('add-shape').addEventListener('click', () => addShape('forma', 'box', 220, 96));
 get('add-arrow').addEventListener('click', () => addShape('seta', 'arrow', 220, 16));
+get('workspace').addEventListener('click', event => {
+  if (!objectId || event.target.closest('.stage-object, .inline-edit')) return;
+  editor.endGroup();
+  clearSelection();
+  canvas.select(null, null);
+  inspector();
+});
+get('add-reading').addEventListener('click', () => addObject('leitura', { tag: 'p', attrs: {}, children: [label('added-text')] }, slideId, null, 'reading'));
 get('add-app').addEventListener('click', () => void appDialog.open(content => addObject(isLectureApp(content) ? 'aplicativo' : 'link', content)));
 get('add-image').addEventListener('click', () => get('image-file').click());
 get('image-file').addEventListener('change', async event => {

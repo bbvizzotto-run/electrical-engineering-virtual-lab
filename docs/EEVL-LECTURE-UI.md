@@ -2,20 +2,22 @@
 
 Ajustes pedidos na [PR #537](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/537#issuecomment-7960102603), antes da integração dos simuladores.
 
-## Barra de ferramentas
+## Botões
 
-A [barra](../experiments/lecture-l2/toolbar.js) usa os ícones de `assets/js/ui/icons.js` e as medidas e estados de `.ce-icon-btn`, do FastSim e do Scripts. O nome de cada botão é texto da página, traduzido, e aparece como dica com o ponteiro ou com o foco do teclado. Escape esconde a dica. No toque, um toque longo mostra o nome sem executar a ação.
+A primeira versão usava uma barra só de ícones, igual à do FastSim e do Scripts. Quem monta uma aula nem sempre conhece esses ícones, então o Lecture passou a mostrar **ícone e nome** nos botões. Os ícones continuam os de `assets/js/ui/icons.js`.
 
-Os grupos são arquivo, edição, inserção e organização. A aula de exemplo fica no menu Mais. Os painéis de slides e de propriedades podem ser recolhidos.
+| Lugar | O que fica |
+| --- | --- |
+| Topo | Arquivo, desfazer, refazer, Leitura, Salvar e Apresentar |
+| Paleta, à esquerda | O que entra no slide: Texto, Equação, Imagem, Formas, Seta, Aplicativos, Código, Só leitura. No fim, Tema |
+| Abaixo do slide | Miniaturas, Novo slide, mover, organizar e excluir |
+| Direita | Propriedades do objeto selecionado. Sem seleção, os títulos da aula e do slide |
 
-Até 900 px de largura, como nos demais editores do EEVL, a inserção vira o menu Inserir, e as ações menos frequentes passam para o menu Mais, com ícone e nome. Os painéis começam fechados, e apenas um fica aberto por vez. Selecionar um objeto abre as propriedades.
+Desfazer, refazer e os botões que movem, organizam e excluem slides ficam sem nome escrito. O nome aparece como dica com o ponteiro. Em desfazer e refazer, também com o foco do teclado, e Escape o esconde. Posição e tamanho ficam recolhidos no painel, pois arrastar resolve a maioria dos casos. As miniaturas e as propriedades podem ser recolhidas pelos botões do rodapé.
+
+Até 900 px de largura, a paleta vai para baixo, ao alcance do polegar, e rola na horizontal. Miniaturas e propriedades começam fechadas, e apenas um dos painéis fica aberto por vez. Selecionar um objeto abre as propriedades.
 
 A página ocupa a altura da janela, e a escala do slide considera largura e altura. A área de 960 por 540 aparece inteira, e um slide mais alto rola no palco.
-
-| Janela | Antes | Depois |
-| --- | --- | --- |
-| 1366 × 768 | Barra com 113 px, em duas linhas | Barra com 53 px, em uma linha |
-| 390 × 844 | Slide a partir de 717 px | Slide a partir de 102 px, inteiro |
 
 ## Apresentar
 
@@ -29,7 +31,7 @@ Um duplo clique, ou Enter com o objeto selecionado, abre um [campo sobre o slide
 
 ## Início
 
-O editor começa com uma aula em branco, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
+O editor começa com uma aula em branco, já com o tema do professor, se houver. O exemplo abre pelo menu Arquivo ou pelo endereço, com `?example=sistemas-arquivos`.
 
 ## Reprodução
 

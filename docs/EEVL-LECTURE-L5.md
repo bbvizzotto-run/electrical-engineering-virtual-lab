@@ -1,6 +1,6 @@
 # EEVL Lecture — aplicativos na aula (L5, primeira parte)
 
-O botão **Adicionar aplicativo ou link** abre os aplicativos do catálogo do EEVL, com busca. O escolhido entra no slide e funciona ao apresentar. Um endereço externo entra como link.
+O botão **Aplicativos** abre os aplicativos do catálogo do EEVL, com busca. O escolhido entra no slide e funciona ao apresentar. Um endereço externo entra como link.
 
 ## Formato
 

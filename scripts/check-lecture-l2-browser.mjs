@@ -97,9 +97,9 @@ try {
   await set('[data-field="alt"]', 'Imagem para validação');
   assert.equal(await page.ev("document.querySelector('[data-object=imagem-1] img').alt"), 'Imagem para validação');
   await set('#language', 'es', 'change');
-  assert.equal(await page.ev("document.querySelector('#save-lesson').textContent"), 'Guardar HTML');
+  assert.equal(await page.ev("document.querySelector('#save-lesson').textContent"), 'Guardar');
   await set('#language', 'en', 'change');
-  assert.equal(await page.ev("document.querySelector('#save-lesson').textContent"), 'Save HTML');
+  assert.equal(await page.ev("document.querySelector('#save-lesson').textContent"), 'Save');
   await page.size(390, 844, true);
   assert.equal(await page.ev('document.documentElement.scrollWidth === innerWidth'), true);
   assert.deepEqual(page.runtimeErrors, []);
