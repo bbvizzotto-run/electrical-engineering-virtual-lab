@@ -57,5 +57,5 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-l2b-browser.mjs
 
 - Conjunto inicial de quatro temas e cópia do tema do professor em cada aula nova (item 11 da seção 12.1 do [plano](EEVL-LECTURE-PLAN.md#121-decisões-que-dependem-do-autor)).
 - Versões do Lecture anteriores ao L2b recusam aulas com `data-theme-*`. A versão da convenção continua 1, porque aulas antigas abrem sem migração.
-- Fundo com imagem, estilos por tipo de objeto e slides mestres não fazem parte desta etapa. A aplicação durante a apresentação pertence ao L3.
+- Fundo com imagem, estilos por tipo de objeto e slides mestres não fazem parte desta etapa. O [motor do L3](EEVL-LECTURE-L3.md) aplica o tema na apresentação.
 - Verificado em Chrome. Firefox e Safari ainda requerem teste.

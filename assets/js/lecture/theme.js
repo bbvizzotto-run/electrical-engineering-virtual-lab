@@ -145,9 +145,9 @@ blockquote { border-inline-start: 4px solid var(--lecture-line); padding-inline-
 blockquote, figcaption, caption { color: var(--lecture-muted); }
 img { max-width: 100%; height: auto; }`;
 
-/** Style derived from the lesson and slide themes. Empty when the lesson declares none. */
-export function lectureThemeStylesheet({ theme, slides }) {
-  if (!theme && !slides.some(slide => slide.theme)) return '';
+/** Style derived from the lesson and slide themes. Without a declared theme it is empty, or the default one with `always`. */
+export function lectureThemeStylesheet({ theme, slides }, always = false) {
+  if (!always && !theme && !slides.some(slide => slide.theme)) return '';
   const rule = (selector, layers) => `${selector} { ${Object.entries(lectureThemeProperties(resolveLectureTheme(layers)))
     .map(([name, value]) => `${name}: ${value};`).join(' ')} }`;
   return [rule('main', [theme]), ...slides.filter(slide => slide.theme)

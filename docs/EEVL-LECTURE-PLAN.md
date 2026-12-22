@@ -71,6 +71,9 @@ de Arquivos Distribuídos e Circuito RC, com salvamento e reabertura do HTML.
 Os [temas do L2b](EEVL-LECTURE-L2B.md) usam atributos na marcação da aula e do slide, com padrões
 pessoais e do professor no navegador.
 
+O [motor de apresentação do L3](EEVL-LECTURE-L3.md) vai incorporado ao HTML salvo e atende aos
+critérios da seção 6.4 com sessões simuladas, em Chrome.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é

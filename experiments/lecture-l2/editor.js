@@ -1,6 +1,7 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
-import { lectureAcceptsText, serializeLecture } from '../../assets/js/lecture/document.js';
+import { lectureAcceptsText } from '../../assets/js/lecture/document.js';
+import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { blankLecture, createLectureEditor, lectureNodeAt, lectureTextPaths, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
@@ -292,7 +293,7 @@ async function save() {
   busy = true;
   status();
   try {
-    const html = serializeLecture(editor.model);
+    const html = buildLecturePage(editor.model);
     if (fileHandle) {
       const stream = await fileHandle.createWritable();
       try { await stream.write(html); await stream.close(); }
