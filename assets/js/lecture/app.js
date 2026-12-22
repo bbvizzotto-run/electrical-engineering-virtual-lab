@@ -1,6 +1,6 @@
 // Applications of the EEVL site in a lesson:
 //   <div data-app="entropy-coding"><a href="https://…/simulators/…/index.html">Codificação de entropia</a></div>
-// The file keeps an ordinary link. The presentation shows the application in its place when the site answers.
+// data-app-view="compact" asks for the view without header, in the language of the lesson. The file keeps an ordinary link. The presentation shows the application in its place when the site answers.
 
 export const EEVL_SITE = 'https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/';
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -13,7 +13,9 @@ const pathOf = href => typeof href === 'string' && href.startsWith(EEVL_SITE) ? 
 /** Returns null or { name, message } for the first problem of the element. */
 export function lectureAppProblem({ attrs, children }) {
   if (!ID.test(attrs['data-app'])) return { name: 'data-app', message: 'Use o identificador do aplicativo no catálogo do EEVL.' };
-  if (Object.keys(attrs).length > 1) return { name: 'data-app', message: 'Um aplicativo não aceita outros atributos.' };
+  const { 'data-app': _id, 'data-app-view': view, ...others } = attrs;
+  if (view !== undefined && view !== 'compact') return { name: 'data-app-view', message: 'A apresentação do aplicativo aceita apenas compact.' };
+  if (Object.keys(others).length) return { name: 'data-app', message: 'Um aplicativo não aceita outros atributos.' };
   const elements = children.filter(child => typeof child !== 'string' || child.trim());
   if (elements.length !== 1 || elements[0].tag !== 'a' || !PATH.test(pathOf(elements[0].attrs.href))) {
     return { name: 'href', message: `Um aplicativo contém um único link, com endereço em ${EEVL_SITE}.` };
@@ -24,7 +26,7 @@ export function lectureAppProblem({ attrs, children }) {
 const titleOf = (app, lang) => app.title[lang] ?? app.title[Object.keys(app.title).find(key => key.split('-')[0] === lang.split('-')[0])] ?? app.title.en;
 
 export function lectureAppContent(app, lang) {
-  return { tag: 'div', attrs: { 'data-app': app.id }, children: [
+  return { tag: 'div', attrs: { 'data-app': app.id, ...(app.lessonView ? { 'data-app-view': 'compact' } : {}) }, children: [
     { tag: 'a', attrs: { href: EEVL_SITE + app.path }, children: [titleOf(app, lang)] },
   ] };
 }
@@ -89,7 +91,13 @@ export function mountLectureApp(element, canonical, site) {
       element.dataset.appState = 'open';
       status.remove();
     }, { once: true });
-    frame.src = site + link.getAttribute('href').slice(canonical.length);
+    let query = '';
+    if (element.dataset.appView === 'compact') {
+      const [red, green, blue] = document.defaultView.getComputedStyle(element).backgroundColor.match(/[\d.]+/g).map(Number);
+      const theme = red * .3 + green * .59 + blue * .11 < 128 ? 'dark' : 'light';
+      query = `?lesson=1&lang=${encodeURIComponent(document.querySelector('main').lang)}&theme=${theme}`;
+    }
+    frame.src = site + link.getAttribute('href').slice(canonical.length) + query;
     element.append(frame);
   });
   probe.src = `${site}logoEEVL.svg?lecture=${Date.now()}`;
