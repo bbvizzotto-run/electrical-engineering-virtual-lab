@@ -134,6 +134,13 @@ footer { grid-area: foot; display: flex; justify-content: space-between; align-i
 .thumb-block[data-picture] { height: 1.7rem; container-type: size; background: none; border: 0; }
 .thumb-block[data-picture] > img { display: block; max-width: 100%; height: 100%; object-fit: contain; }
 .thumb-block[data-picture] > .crop-frame { width: min(100cqw, calc(100cqh * var(--crop-ratio, 1))); }
+.measure-room { position: absolute; left: -2000px; top: 0; width: 960px; height: 0; overflow: hidden; visibility: hidden; }
+.measure-room :is(.sheet, .sheet-title, .stage-object, .object-content) { display: block; }
+.measure-room .blocks { display: grid; }
+#check-dialog { width: min(42rem, calc(100% - 2rem)); max-height: 90vh; padding: 1.15rem; border: 1px solid var(--line); border-radius: 14px; color: #1e2c40; }
+#check-dialog::backdrop { background: #102a4988; }
+#check-list { list-style: none; margin: 0 0 1rem; padding: 3px; display: grid; gap: 5px; max-height: 55vh; overflow: auto; }
+.check-issue { width: 100%; text-align: start; font-weight: 400; }
 #template-dialog { width: min(60rem, calc(100% - 2rem)); max-height: 92vh; padding: 1.15rem; border: 1px solid var(--line); border-radius: 14px; color: #1e2c40; }
 #template-dialog::backdrop { background: #102a4988; }
 #template-list { list-style: none; margin: 0; padding: 3px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(248px, 100%), 1fr)); justify-items: center; }

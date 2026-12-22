@@ -19,6 +19,7 @@ import { createToolbar } from './toolbar.js';
 import { duplicateLectureObject, duplicateLectureSlide, lectureTemplateSlide, moveLectureObject } from '../../assets/js/lecture/templates.js';
 import { createObjectBar } from './object-bar.js';
 import { createTemplateDialog } from './template-dialog.js';
+import { checkLesson, createCheckDialog } from './lesson-check.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createImportDialog } from './import-dialog.js';
@@ -97,6 +98,26 @@ const objectBar = createObjectBar({
   },
   onRemove: () => removeObject(),
 });
+const checkDialog = createCheckDialog({ label, say, onGo(slide, object) {
+  slideId = slide;
+  clearSelection();
+  themes.show(false);
+  render();
+  get('workspace').scrollTo(0, 0);
+  if (!object) return;
+  objectId = object;
+  canvas.select(object, null);
+  inspector();
+  canvas.focus(object);
+} });
+async function findIssues(needCatalog = false) {
+  const model = lesson;
+  // The equations need their real size, and the fonts of the slide too.
+  await Promise.all([math.all(model), document.fonts.ready]);
+  const apps = await loadApps().catch(error => { if (needCatalog) throw error; return null; });
+  return checkLesson(model, { theme: slide => themes.resolve(slide), label, math, apps });
+}
+
 const templateDialog = createTemplateDialog({ label, math, theme: () => themes.resolve({ objects: [] }) });
 
 function duplicateObject() {
@@ -515,7 +536,12 @@ async function openFile(file, handle, version) {
       }
       return;
     }
-    if (loadVersion === version && editor.revision === revision) install(model, file.name, handle);
+    if (loadVersion === version && editor.revision === revision) {
+      install(model, file.name, handle);
+      // The lesson is open. A failure here is not a failure to open it.
+      const issues = await findIssues().catch(() => []);
+      if (loadVersion === version && !editor.dirty && issues.length) say('check-warn');
+    }
   } catch (error) {
     if (loadVersion === version) say('error-open', error);
   }
@@ -665,6 +691,29 @@ get('lesson-file').addEventListener('change', event => {
   if (file) void openFile(file, null, ++loadVersion);
 });
 get('reference').addEventListener('click', openReference);
+get('check-lesson').addEventListener('click', async () => {
+  const model = lesson;
+  try {
+    const issues = await findIssues(model.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content))));
+    if (model === lesson) checkDialog.open(model, issues);
+  } catch (error) { say('error-apps', error); }
+});
+get('ai-guide').addEventListener('click', async () => {
+  try {
+    const embedded = get('lecture-guide');
+    const response = embedded ? null : await fetch('../../docs/EEVL-LECTURE-AI.md');
+    if (response && !response.ok) throw new Error(response.statusText);
+    const text = embedded ? JSON.parse(embedded.textContent) : await response.text();
+    try {
+      await navigator.clipboard.writeText(text);
+      say('ai-guide-copied');
+    } catch {
+      // Some browsers do not let a local file use the clipboard.
+      downloadBlob(new Blob([text], { type: 'text/markdown' }), 'guia-ia-eevl-lecture.md');
+      say('ai-guide-saved');
+    }
+  } catch (error) { say('error-copy', error); }
+});
 get('organize').addEventListener('click', () => {
   get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
   get('slide-grid').showModal();

@@ -88,6 +88,9 @@ inteira. Conteúdo externo entra como link. O contrato de montagem continua pend
 
 Toda aula tem também o [modo leitura](EEVL-LECTURE-READING.md), em texto corrido.
 
+O [guia para IA](EEVL-LECTURE-AI.md) permite que um assistente externo crie ou converta uma aula. O editor o copia e
+confere o resultado. A integração prevista no L12 continua pendente.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é

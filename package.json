@@ -13,6 +13,7 @@
     "offline:manifest": "node scripts/build-offline-manifest.mjs",
     "sw:version": "node scripts/update-sw-version.mjs",
     "wasm:kernels": "node scripts/build-wasm-kernels.mjs",
+    "lecture:guide": "node scripts/build-lecture-ai-guide.mjs",
     "preload:build": "node scripts/build-module-preload.mjs"
   },
   "engines": {

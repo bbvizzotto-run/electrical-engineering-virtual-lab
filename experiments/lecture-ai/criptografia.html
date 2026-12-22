@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segurança em Redes: fundamentos de criptografia</title>
+<style data-eevl-lecture-theme>
+main { --lecture-background: #ffffff; --lecture-surface: #e8f3f2; --lecture-text: #1e2c40; --lecture-muted: #415871; --lecture-heading: #1d4f5a; --lecture-accent: #246b78; --lecture-line: #c7d5e4; --lecture-font: system-ui, "Segoe UI", "Liberation Sans", Arial, sans-serif; --lecture-size: 21px; --lecture-spacing: 10px; color-scheme: light; }
+body { margin: 0; }
+main { min-height: 100vh; box-sizing: border-box; }
+main, section { background: var(--lecture-background); color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
+main > h1, section { padding: 1.2em max(1em, calc((100% - 60rem) / 2)); margin: 0; }
+section { border-top: 1px solid var(--lecture-line); overflow-wrap: anywhere; }
+section > * { margin: 0 0 var(--lecture-spacing); }
+h1, h2, h3 { color: var(--lecture-heading); line-height: 1.2; }
+a { color: var(--lecture-accent); }
+pre, th { background: var(--lecture-surface); }
+pre { padding: .4em; border: 1px solid var(--lecture-line); white-space: pre-wrap; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--lecture-line); padding: .3em .45em; text-align: start; }
+blockquote { border-inline-start: 4px solid var(--lecture-line); padding-inline-start: .5em; }
+blockquote, figcaption, caption { color: var(--lecture-muted); }
+img { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<main data-eevl-lecture-version="1" lang="pt-BR" data-theme-surface="#e8f3f2" data-theme-heading="#1d4f5a" data-theme-accent="#246b78">
+  <h1>Segurança em Redes: fundamentos de criptografia</h1>
+  <section id="abertura">
+    <h2>Sobre esta aula</h2>
+    <h3 data-layout-height="130" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="20" id="resumo-1">Entenda como proteger mensagens, distribuir chaves e verificar a autenticidade de dados antes de experimentar tudo isso no terminal do Linux Mint.</h3>
+    <ul data-layout-height="110" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="170" id="texto-1">
+      <li>25–30 minutos</li>
+      <li>9 tópicos</li>
+      <li>Sem pré-requisitos de criptografia</li>
+    </ul>
+    <p data-layout-height="80" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="310" id="autoria-1">Engenharia de Telecomunicações · Redes de Comunicação<br>Aula teórica introdutória · Antes do laboratório</p>
+  </section>
+  <section id="s1">
+    <h2>Por que precisamos de criptografia?</h2>
+    <div data-layout-height="96" data-layout-layer="0" data-layout-width="220" data-layout-x="0" data-layout-y="0" data-shape="box" id="caixa-1"><strong>Computador A</strong><br>mensagem</div>
+    <div data-layout-height="96" data-layout-layer="0" data-layout-width="220" data-layout-x="327" data-layout-y="0" data-shape="box" id="caixa-2"><strong>Rede</strong><br>vários equipamentos</div>
+    <div data-layout-height="96" data-layout-layer="0" data-layout-width="220" data-layout-x="654" data-layout-y="0" data-shape="box" id="caixa-3"><strong>Computador B</strong><br>destinatário</div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="230" data-layout-y="40" data-shape="arrow" id="seta-1"></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="557" data-layout-y="40" data-shape="arrow" id="seta-2"></div>
+    <p data-layout-height="80" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="130" data-show="slides" id="texto-2">Quem observa o tráfego pode tentar <strong>ler, modificar ou falsificar</strong> mensagens.</p>
+    <blockquote data-layout-height="90" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="235" data-show="slides" id="pergunta-1"><p><strong>Pergunta inicial:</strong> o que deve impedir que alguém leia um arquivo interceptado?</p></blockquote>
+    <p data-show="reading" id="leitura-1">Imagine dois técnicos enviando pela rede a configuração de um roteador, uma senha de acesso ou informações de clientes.</p>
+    <p data-show="reading" id="leitura-2">Quem consegue observar o tráfego pode tentar <strong>ler, modificar ou falsificar</strong> mensagens. A criptografia ajuda a proteger a comunicação, mas é necessário escolher o mecanismo certo para cada ameaça.</p>
+    <blockquote data-show="reading" id="leitura-3"><p><strong>Pergunta inicial:</strong> se alguém interceptar o arquivo enviado entre dois computadores, o que deve impedir que essa pessoa leia seu conteúdo?</p></blockquote>
+  </section>
+  <section id="s2">
+    <h2>O que significa uma comunicação segura?</h2>
+    <p data-layout-height="134" data-layout-layer="0" data-layout-width="420" data-layout-x="0" data-layout-y="0" id="propriedade-1">🔒 <strong>Confidencialidade</strong><br>Somente pessoas autorizadas conseguem conhecer o conteúdo.</p>
+    <p data-layout-height="134" data-layout-layer="0" data-layout-width="420" data-layout-x="454" data-layout-y="0" id="propriedade-2">🧩 <strong>Integridade</strong><br>É possível detectar se a mensagem foi alterada.</p>
+    <p data-layout-height="134" data-layout-layer="0" data-layout-width="420" data-layout-x="0" data-layout-y="140" id="propriedade-3">🪪 <strong>Autenticidade</strong><br>É possível verificar a identidade associada ao remetente ou a uma chave.</p>
+    <p data-layout-height="134" data-layout-layer="0" data-layout-width="420" data-layout-x="454" data-layout-y="140" id="propriedade-4">📡 <strong>Disponibilidade</strong><br>Serviços e informações permanecem acessíveis quando necessários.</p>
+    <blockquote data-layout-height="70" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="295" data-show="slides" id="texto-3"><p>A criptografia atende às três primeiras. A disponibilidade pede outras medidas.</p></blockquote>
+    <p data-show="reading" id="leitura-4">Criptografia oferece mecanismos para as três primeiras propriedades, mas não resolve sozinha problemas de disponibilidade, como ataques de negação de serviço.</p>
+  </section>
+  <section id="verifique-1">
+    <h2>Verifique</h2>
+    <h3 data-layout-height="110" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="90" id="questao-1">Uma mensagem cifrada é necessariamente protegida contra alterações?</h3>
+    <p data-show="reading" id="resposta-1"><strong>Resposta.</strong> Não. A cifra pode oferecer confidencialidade sem integridade. É importante usar <strong>criptografia autenticada</strong>, por exemplo AES-GCM, ou um mecanismo adequado de autenticação.</p>
+  </section>
+  <section id="s3">
+    <h2>Texto, algoritmo e chave</h2>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="0" data-layout-y="0" data-shape="box" id="caixa-4"><strong>Texto original</strong><br>“Configurar VLAN 10”</div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="327" data-layout-y="0" data-shape="box" id="caixa-5"><strong>Algoritmo + chave</strong><br>cifragem</div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="654" data-layout-y="0" data-shape="box" id="caixa-6"><strong>Texto cifrado</strong><br>bytes ilegíveis</div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="230" data-layout-y="37" data-shape="arrow" id="seta-3"></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="557" data-layout-y="37" data-shape="arrow" id="seta-4"></div>
+    <ul data-layout-height="140" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="112" id="conceitos-1">
+      <li><strong>Texto claro:</strong> informação antes da cifragem.</li>
+      <li><strong>Cifra:</strong> algoritmo que transforma os dados usando uma chave.</li>
+      <li><strong>Chave:</strong> valor necessário para realizar operações criptográficas.</li>
+      <li><strong>Decifragem:</strong> recuperação do texto claro com a chave apropriada.</li>
+    </ul>
+    <blockquote data-layout-height="100" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="275" id="aviso-1"><p><strong>Criptografia ≠ codificação.</strong> Transformar texto em Base64 ou hexadecimal não o mantém secreto. Qualquer pessoa pode reverter essas representações.</p></blockquote>
+  </section>
+  <section id="s4">
+    <h2>AES: a mesma chave para cifrar e decifrar</h2>
+    <div data-layout-height="104" data-layout-layer="0" data-layout-width="190" data-layout-x="0" data-layout-y="6" data-shape="box" id="caixa-7"><strong>Alice</strong><br>texto claro</div>
+    <div data-layout-height="104" data-layout-layer="0" data-layout-width="190" data-layout-x="342" data-layout-y="6" data-shape="box" id="caixa-8"><strong>AES</strong><br>texto cifrado → rede</div>
+    <div data-layout-height="104" data-layout-layer="0" data-layout-width="190" data-layout-x="684" data-layout-y="6" data-shape="box" id="caixa-9"><strong>João</strong><br>texto recuperado</div>
+    <p data-layout-height="74" data-layout-layer="0" data-layout-width="144" data-layout-x="194" data-layout-y="0" id="rotulo-1">🔑 chave secreta</p>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="132" data-layout-x="200" data-layout-y="80.88" data-shape="arrow" id="seta-5"></div>
+    <p data-layout-height="74" data-layout-layer="0" data-layout-width="144" data-layout-x="536" data-layout-y="0" id="rotulo-2">🔑 mesma chave</p>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="132" data-layout-x="542" data-layout-y="80.88" data-shape="arrow" id="seta-6"></div>
+    <p data-layout-height="80" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="145" data-show="slides" id="texto-4"><strong>Vantagem:</strong> alto desempenho e uso eficiente dos recursos.<br><strong>Desafio:</strong> como compartilhar a chave secreta sem que terceiros a obtenham?</p>
+    <blockquote data-layout-height="90" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="255" data-show="slides" id="aviso-2"><p><strong>No laboratório:</strong> AES-256-CBC, didático, que <strong>não autentica</strong> os dados. Aplicações reais: AES-GCM.</p></blockquote>
+    <p data-show="reading" id="leitura-5">Na <strong>criptografia simétrica</strong>, remetente e destinatário compartilham um segredo.</p>
+    <p data-show="reading" id="leitura-6"><strong>AES</strong> significa <em>Advanced Encryption Standard</em> (Padrão Avançado de Criptografia). É rápido e adequado à cifragem de arquivos e grandes volumes de tráfego.</p>
+    <ul data-show="reading" id="leitura-7">
+      <li><strong>Vantagem:</strong> alto desempenho e uso eficiente dos recursos.</li>
+      <li><strong>Desafio:</strong> como compartilhar a chave secreta sem que terceiros a obtenham?</li>
+    </ul>
+    <blockquote data-show="reading" id="leitura-8"><p><strong>No laboratório:</strong> AES-256-CBC será utilizado para demonstrar a cifragem. É um modo didático que <strong>não autentica</strong> os dados; aplicações reais devem preferir modos autenticados, como AES-GCM.</p></blockquote>
+  </section>
+  <section id="s5">
+    <h2>Por que usar um par de chaves?</h2>
+    <p id="leitura-9">Na <strong>criptografia de chave pública</strong> (assimétrica), cada participante possui duas chaves matematicamente relacionadas.</p>
+    <p data-layout-height="170" data-layout-layer="0" data-layout-width="420" data-layout-x="0" data-layout-y="100" id="chave-1">🔓 <strong>Chave pública</strong><br>Pode ser compartilhada. No esquema estudado, é utilizada para <strong>cifrar</strong> uma mensagem destinada ao proprietário.</p>
+    <p data-layout-height="170" data-layout-layer="0" data-layout-width="420" data-layout-x="454" data-layout-y="100" id="chave-2">🔐 <strong>Chave privada</strong><br>Deve permanecer protegida. No esquema estudado, permite <strong>decifrar</strong> a mensagem recebida.</p>
+  </section>
+  <section id="par-de-chaves">
+    <h2>De Alice para João</h2>
+    <div data-layout-height="104" data-layout-layer="0" data-layout-width="220" data-layout-x="0" data-layout-y="0" data-shape="box" id="caixa-10"><strong>Alice</strong><br>mensagem</div>
+    <div data-layout-height="104" data-layout-layer="0" data-layout-width="220" data-layout-x="327" data-layout-y="0" data-shape="box" id="caixa-11">Cifra com a<br><strong>pública de João</strong></div>
+    <div data-layout-height="104" data-layout-layer="0" data-layout-width="220" data-layout-x="654" data-layout-y="0" data-shape="box" id="caixa-12">João decifra com<br><strong>sua privada</strong></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="230" data-layout-y="44" data-shape="arrow" id="seta-7"></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="557" data-layout-y="44" data-shape="arrow" id="seta-8"></div>
+    <blockquote data-layout-height="140" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="150" id="aviso-3"><p><strong>Importante:</strong> a chave pública pode circular pela rede, mas precisamos ter certeza de que ela pertence realmente a João. Essa verificação de identidade é fundamental para evitar substituição de chaves.</p></blockquote>
+  </section>
+  <section id="s6">
+    <h2>RSA: para mensagens pequenas e segredos</h2>
+    <p data-show="reading" id="leitura-10"><strong>RSA</strong> é um algoritmo assimétrico cujo nome vem dos sobrenomes de seus criadores: Rivest, Shamir e Adleman.</p>
+    <p data-show="reading" id="leitura-11">Em sua aplicação de cifragem, RSA pode usar o preenchimento seguro <strong>OAEP</strong> (<em>Optimal Asymmetric Encryption Padding</em>). Como a operação é custosa e o tamanho da mensagem é limitado pela chave e pelo preenchimento, RSA não é a escolha adequada para criptografar arquivos grandes diretamente.</p>
+    <p data-show="slides" id="texto-5">Algoritmo assimétrico, com preenchimento <strong>OAEP</strong>. A operação é custosa e o tamanho da mensagem é limitado.</p>
+    <table id="tabela-1">
+      <thead>
+        <tr>
+          <th scope="col">Propriedade</th>
+          <th scope="col">AES</th>
+          <th scope="col">RSA</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Tipo de chave</td>
+          <td>Uma chave secreta compartilhada</td>
+          <td>Par pública/privada</td>
+        </tr>
+        <tr>
+          <td>Uso típico neste laboratório</td>
+          <td>Cifrar o conteúdo</td>
+          <td>Proteger um segredo pequeno</td>
+        </tr>
+        <tr>
+          <td>Desempenho</td>
+          <td>Mais rápido para dados em volume</td>
+          <td>Mais custoso computacionalmente</td>
+        </tr>
+      </tbody>
+    </table>
+    <p id="nota-1">No experimento serão utilizadas chaves RSA de 3072 bits e OAEP com SHA-256.</p>
+  </section>
+  <section id="s7">
+    <h2>Como descobrir se a mensagem foi modificada?</h2>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="0" data-layout-y="0" data-shape="box" id="caixa-13"><strong>Arquivo original</strong></div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="327" data-layout-y="0" data-shape="box" id="caixa-14"><strong>SHA-256</strong></div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="654" data-layout-y="0" data-shape="box" id="caixa-15"><strong>Resumo de 256 bits</strong></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="230" data-layout-y="37" data-shape="arrow" id="seta-9"></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="557" data-layout-y="37" data-shape="arrow" id="seta-10"></div>
+    <ul data-layout-height="130" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="130" data-show="slides" id="texto-6">
+      <li>O resumo tem tamanho fixo.</li>
+      <li>Pequenas alterações nos dados mudam o resumo de maneira imprevisível.</li>
+      <li><strong>Hash isolado não comprova a origem.</strong></li>
+    </ul>
+    <p data-show="reading" id="leitura-12">Uma função de <strong>hash criptográfico</strong>, como <strong>SHA-256</strong> (<em>Secure Hash Algorithm, 256 bits</em>), produz um resumo de tamanho fixo. Pequenas alterações nos dados modificam esse resumo de maneira imprevisível.</p>
+    <p data-show="reading" id="leitura-13">Mas <strong>hash isolado não comprova a origem</strong>: um invasor pode alterar o arquivo e calcular outro hash.</p>
+  </section>
+  <section id="assinatura">
+    <h2>Assinatura digital</h2>
+    <p id="texto-7">O remetente assina com a <strong>chave privada</strong>. A assinatura é verificada com a <strong>chave pública</strong> correspondente.</p>
+    <p data-layout-height="164" data-layout-layer="0" data-layout-width="420" data-layout-x="0" data-layout-y="85" id="caso-1">✅ <strong>Assinatura válida</strong><br>O conteúdo corresponde à assinatura produzida pela chave privada correspondente à chave pública verificada.</p>
+    <p data-layout-height="164" data-layout-layer="0" data-layout-width="420" data-layout-x="454" data-layout-y="85" id="caso-2">❌ <strong>Assinatura inválida</strong><br>O arquivo, a assinatura ou a chave usada na verificação não corresponde ao esperado.</p>
+    <blockquote data-layout-height="110" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="270" id="aviso-4"><p>A assinatura <strong>não esconde o texto</strong>. Ela permite detectar alterações e autenticar a chave signatária, desde que a identidade associada à chave tenha sido verificada.</p></blockquote>
+  </section>
+  <section id="s8">
+    <h2>Criptografia híbrida: AES + RSA</h2>
+    <div data-layout-height="124" data-layout-layer="0" data-layout-width="220" data-layout-x="0" data-layout-y="0" data-shape="box" id="caixa-16"><strong>Mensagem original</strong></div>
+    <div data-layout-height="124" data-layout-layer="0" data-layout-width="220" data-layout-x="327" data-layout-y="0" data-shape="box" id="caixa-17"><strong>AES + segredo de sessão</strong><br>gera arquivo cifrado</div>
+    <div data-layout-height="124" data-layout-layer="0" data-layout-width="220" data-layout-x="654" data-layout-y="0" data-shape="box" id="caixa-18"><strong>Arquivo cifrado</strong></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="230" data-layout-y="54" data-shape="arrow" id="seta-11"></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="557" data-layout-y="54" data-shape="arrow" id="seta-12"></div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="0" data-layout-y="150" data-shape="box" id="caixa-19"><strong>Segredo de sessão</strong></div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="327" data-layout-y="150" data-shape="box" id="caixa-20"><strong>RSA + pública do destinatário</strong></div>
+    <div data-layout-height="90" data-layout-layer="0" data-layout-width="220" data-layout-x="654" data-layout-y="150" data-shape="box" id="caixa-21"><strong>Segredo protegido</strong></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="230" data-layout-y="187" data-shape="arrow" id="seta-13"></div>
+    <div data-layout-height="16" data-layout-layer="0" data-layout-width="87" data-layout-x="557" data-layout-y="187" data-shape="arrow" id="seta-14"></div>
+    <p data-layout-height="80" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="268" data-show="slides" id="texto-8"><strong>AES cifra os dados</strong>, e <strong>RSA protege o segredo</strong> usado para recuperá-los. O destinatário recupera o segredo com sua chave privada.</p>
+    <p data-show="reading" id="leitura-14">Em uma solução híbrida, cada mecanismo faz aquilo que executa melhor: <strong>AES cifra os dados</strong>, e <strong>RSA protege o segredo utilizado para recuperá-los</strong>.</p>
+    <p data-show="reading" id="leitura-15">O destinatário usa <strong>sua chave privada RSA</strong> para recuperar o segredo de sessão e, depois, decifra o arquivo com AES. Os dois arquivos podem trafegar pela rede sem compartilhar o segredo em claro.</p>
+  </section>
+  <section id="limites">
+    <h2>Limites do exemplo</h2>
+    <ul data-show="slides" id="texto-9">
+      <li>O laboratório usa AES-CBC <strong>sem autenticação</strong> e RSA-OAEP para proteger o segredo.</li>
+      <li>É uma demonstração conceitual, não um protocolo pronto para produção.</li>
+      <li>Em sistemas reais: protocolos validados como TLS, autenticação de pares e cifras autenticadas.</li>
+    </ul>
+    <p data-show="reading" id="leitura-16">O laboratório usa AES-CBC sem autenticação e RSA-OAEP para proteger o segredo. Trata-se de uma demonstração conceitual, não de um protocolo pronto para produção. Em sistemas reais, empregam-se protocolos validados como TLS, autenticação de pares e cifras autenticadas.</p>
+  </section>
+  <section id="s9">
+    <h2>Prontos para experimentar no Linux Mint?</h2>
+    <table id="tabela-2">
+      <thead>
+        <tr>
+          <th scope="col">Experimento</th>
+          <th scope="col">Pergunta que será respondida</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>AES-256</td>
+          <td>Como cifrar e recuperar um arquivo usando um segredo?</td>
+        </tr>
+        <tr>
+          <td>RSA-OAEP</td>
+          <td>Por que uma chave pública pode cifrar e uma privada pode decifrar?</td>
+        </tr>
+        <tr>
+          <td>SHA-256 e assinatura</td>
+          <td>Como detectar modificações e verificar uma assinatura?</td>
+        </tr>
+        <tr>
+          <td>Troca entre duplas</td>
+          <td>Como compartilhar uma chave pública de modo confiável?</td>
+        </tr>
+        <tr>
+          <td>Criptografia híbrida</td>
+          <td>Como combinar AES e RSA para transportar uma mensagem?</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+  <section id="revisao">
+    <h2>Revisão</h2>
+    <p id="questao-2"><strong>Questão 1:</strong> Qual chave devo fornecer à outra dupla para receber mensagens cifradas?</p>
+    <p data-show="reading" id="resposta-2"><strong>Resposta.</strong> A minha <strong>chave pública</strong>. A chave privada deve continuar sob meu controle.</p>
+    <p id="questao-3"><strong>Questão 2:</strong> Se a assinatura digital for válida, a mensagem está necessariamente secreta?</p>
+    <p data-show="reading" id="resposta-3"><strong>Resposta.</strong> Não. Assinatura digital e confidencialidade são propriedades diferentes.</p>
+    <p id="questao-4"><strong>Questão 3:</strong> Por que não cifrar um arquivo grande diretamente com RSA?</p>
+    <p data-show="reading" id="resposta-4"><strong>Resposta.</strong> RSA tem limite de tamanho por operação e custo elevado. Usamos AES para os dados e RSA para proteger um segredo pequeno.</p>
+    <blockquote id="proximo-1"><p><strong>Próximo passo:</strong> abrir a aula prática “Segurança em Redes — Criptografia, Algoritmos com Chaves Simétricas e Públicas” e executar os experimentos.</p></blockquote>
+  </section>
+</main>
+</body>
+</html>

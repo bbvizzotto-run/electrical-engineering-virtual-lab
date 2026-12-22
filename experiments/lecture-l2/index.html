@@ -17,6 +17,8 @@
         <button type="button" class="tool" id="new-lesson" data-icon="file-new"><span class="tool-name" data-label="new"></span></button>
         <button type="button" class="tool" id="open-lesson" data-icon="file-open"><span class="tool-name" data-label="open"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
+        <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
+        <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
       </div>
     </div>
     <button type="button" class="tool icon-only" id="undo" data-icon="undo" aria-keyshortcuts="Control+Z" data-keys="Ctrl+Z"><span class="tool-name" data-label="undo"></span></button>
@@ -114,6 +116,15 @@
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="check-dialog" aria-labelledby="check-title">
+    <h2 id="check-title" data-label="check-lesson"></h2>
+    <p id="check-summary"></p>
+    <ul id="check-list"></ul>
+    <div class="crop-actions">
+      <button type="button" id="check-copy" data-label="check-copy"></button>
+      <button type="button" class="primary" id="check-close" data-label="close"></button>
+    </div>
+  </dialog>
   <dialog id="template-dialog" aria-labelledby="template-title">
     <div class="grid-bar">
       <h2 id="template-title" data-label="template-title"></h2>

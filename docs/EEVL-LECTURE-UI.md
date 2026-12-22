@@ -48,6 +48,12 @@ A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma pág
 
 Um duplo clique, ou Enter com o objeto selecionado, abre um [campo sobre o slide](../experiments/lecture-l2/inline-edit.js) para título, texto, célula, rótulo de forma e código. O campo usa as mesmas marcas do painel lateral. Em uma equação, ele mostra só o LaTeX e fica abaixo do desenho. Escape fecha o campo e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
 
+## Conferir aula e instruções para IA
+
+**Arquivo → Conferir aula** mede cada slide e lista o que passa da área, textos maiores que o objeto, imagens sem descrição ou em arquivo separado, aplicativos fora do catálogo e slides em que só o título aparece. A medida é a mesma da apresentação, e o roteiro compara as duas. A conferência não avalia o conteúdo nem o contraste. Um clique leva ao item. A lista pode ser copiada e entregue à IA que montou a aula. Ao abrir um arquivo com avisos, o rodapé informa.
+
+**Arquivo → Instruções para IA** copia o [guia](EEVL-LECTURE-AI.md), que basta sozinho em uma conversa com qualquer assistente.
+
 ## Início
 
 O editor começa com uma aula em branco, já com o tema do professor, se houver. O exemplo abre pelo menu Arquivo ou pelo endereço, com `?example=sistemas-arquivos`.

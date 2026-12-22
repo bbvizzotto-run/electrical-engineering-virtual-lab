@@ -67,14 +67,24 @@ export function drawSlide(slide, { theme, label, math }) {
   paintTheme(sheet, theme);
   const blocks = makeElement('span', 'blocks');
   sheet.append(makeElement('span', 'sheet-title', slide.title), blocks);
-  for (const { content, layout, show } of slide.objects) {
+  let bottom = 0;
+  for (const { id, content, layout, show } of slide.objects) {
     if (show === 'reading' || content.tag === 'aside') continue;
     const object = makeElement('span', 'stage-object');
     const body = makeElement('span', 'object-content');
     body.append(contentView(content, label));
     object.append(body);
+    object.dataset.preview = id;
+    // As in the presentation, a positioned object keeps its natural space in the flow. A shape has none.
+    if (layout && !isLectureShape(content)) {
+      const ghost = object.cloneNode(true);
+      ghost.classList.add('object-ghost');
+      delete ghost.dataset.preview;
+      blocks.append(ghost);
+    }
     blocks.append(object);
     if (!layout) continue;
+    bottom = Math.max(bottom, layout.y + layout.height);
     object.dataset.positioned = '';
     for (const [name, key] of [['left', 'x'], ['top', 'y'], ['width', 'width'], ['height', 'height']]) object.style.setProperty(name, `${layout[key]}px`);
     if (!isLectureShape(content)) continue;
@@ -82,6 +92,7 @@ export function drawSlide(slide, { theme, label, math }) {
     paintLectureShape(body.firstElementChild, layout.width, layout.height);
   }
   for (const image of blocks.querySelectorAll('img[data-crop]')) cropLectureImage(image);
+  blocks.style.setProperty('min-height', `${bottom}px`);
   drawEquations(sheet, math);
   return sheet;
 }
