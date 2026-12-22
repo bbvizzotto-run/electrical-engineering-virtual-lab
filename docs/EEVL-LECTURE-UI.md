@@ -19,6 +19,25 @@ Até 900 px de largura, a paleta vai para baixo, ao alcance do polegar, e rola n
 
 A página ocupa a altura da janela, e a escala do slide considera largura e altura. A área de 960 por 540 aparece inteira, e um slide mais alto rola no palco.
 
+## Barra do objeto
+
+O objeto selecionado mostra uma pequena barra ao lado, que não cobre as alças:
+
+| Ação | Tecla | Efeito |
+| --- | --- | --- |
+| Duplicar | Ctrl+D | Cópia logo depois, um pouco deslocada quando há posição |
+| Mover para cima e para baixo | | Muda a ordem no texto, que também é a ordem da leitura |
+| Enviar para trás e trazer para a frente | | No lugar das anteriores quando o objeto tem posição |
+| Excluir | Delete | Remove o objeto; desfazer o recupera |
+
+Abaixo do slide há também **Duplicar slide**. As cópias recebem identificadores novos, e um link interno do slide passa a apontar para a cópia.
+
+## Modelos
+
+O botão **Modelos** mostra nove slides prontos, desenhados com o tema da aula: abertura, tópicos, duas colunas, tabela, equação, passo a passo, código, exercício e referências. Os textos dizem o que escrever em cada lugar, no idioma da aula. O modelo entra como novo slide depois do atual, ou preenche o atual se ele estiver vazio. Um título já escrito é mantido. Tópicos e Exercício já trazem um texto que só aparece no [modo leitura](EEVL-LECTURE-READING.md).
+
+Os modelos estão em [`templates.js`](../assets/js/lecture/templates.js). O slide criado é comum: o arquivo não guarda de qual modelo veio.
+
 ## Apresentar
 
 O botão Apresentar, ou F5, abre a aula no slide atual, com as alterações ainda não salvas. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem.
@@ -37,6 +56,7 @@ O editor começa com uma aula em branco, já com o tema do professor, se houver.
 
 ```sh
 CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-templates-browser.mjs
 ```
 
 O roteiro repete o percurso da PR #537: aula de dois slides, com a equação conferida no editor, na apresentação e no HTML reaberto. As medidas de celular são de janela e toque emulados no Chrome, sem aparelho físico. Firefox e Safari ainda requerem teste.

@@ -84,6 +84,7 @@ export const ICON_PATHS = {
   // EEVL Lecture editor.
   'file-new': 'M6 3h9l4 4v14H6ZM15 3v4h4M12.5 10.5v6M9.5 13.5h6',
   sigma: 'M18 7V4H6l7 8-7 8h12v-3',
+  template: 'M4 4h16v5H4ZM4 12.500h7v7.500H4ZM14 12.500h6v7.500h-6Z',
   book: 'M12 6.5C10 5 7 4.5 3.5 4.5v14c3.5 0 6.500 .5 8.500 2 2-1.500 5-2 8.500-2v-14c-3.500 0-6.500 .5-8.500 2ZM12 6.500v14',
   app: 'M4 4h16v16H4ZM4 8.5h16M7 6.3h.01M9.5 6.3h.01M7 16l2.5-3 2.5 2 5-4',
   shapes: 'M3 3h10v10H3ZM21 15.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Z',

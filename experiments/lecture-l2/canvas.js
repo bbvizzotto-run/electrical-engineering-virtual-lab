@@ -47,6 +47,45 @@ function contentView(node, label, path = []) {
   return element;
 }
 
+function drawEquations(root, math) {
+  for (const element of root.querySelectorAll('code[data-math]:not([data-drawn], [data-math-error])')) {
+    const equation = { latex: element.textContent, mode: element.dataset.math };
+    if (!equation.latex.trim()) continue;
+    const show = result => {
+      if (result.svg) placeLectureMath(element, result);
+      else element.dataset.mathError = '';
+    };
+    const ready = math.get(equation.latex, equation.mode);
+    if (ready) show(ready);
+    else void math.request(equation).then(result => { if (element.isConnected) show(result); });
+  }
+}
+
+/** Still picture of a slide, in the 960 x 540 plane. */
+export function drawSlide(slide, { theme, label, math }) {
+  const sheet = makeElement('span', 'sheet');
+  paintTheme(sheet, theme);
+  const blocks = makeElement('span', 'blocks');
+  sheet.append(makeElement('span', 'sheet-title', slide.title), blocks);
+  for (const { content, layout, show } of slide.objects) {
+    if (show === 'reading' || content.tag === 'aside') continue;
+    const object = makeElement('span', 'stage-object');
+    const body = makeElement('span', 'object-content');
+    body.append(contentView(content, label));
+    object.append(body);
+    blocks.append(object);
+    if (!layout) continue;
+    object.dataset.positioned = '';
+    for (const [name, key] of [['left', 'x'], ['top', 'y'], ['width', 'width'], ['height', 'height']]) object.style.setProperty(name, `${layout[key]}px`);
+    if (!isLectureShape(content)) continue;
+    object.dataset.free = '';
+    paintLectureShape(body.firstElementChild, layout.width, layout.height);
+  }
+  for (const image of blocks.querySelectorAll('img[data-crop]')) cropLectureImage(image);
+  drawEquations(sheet, math);
+  return sheet;
+}
+
 export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, onSelect, onLayout, onEdit }) {
   let views = new Map();
   let selected;
@@ -101,14 +140,16 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     if (!layout) {
       view.ghost?.remove();
       view.ghost = null;
-      for (const key of ['left', 'top', 'width', 'height', 'z-index']) element.style.removeProperty(key);
+      for (const key of ['left', 'top', 'width', 'height']) element.style.removeProperty(key);
+      element.querySelector('.object-content').style.removeProperty('z-index');
       return;
     }
     element.style.left = `${layout.x}px`;
     element.style.top = `${layout.y}px`;
     element.style.width = `${layout.width}px`;
     element.style.height = `${layout.height}px`;
-    element.style.zIndex = String(layout.layer);
+    // Only the content is in the pile: the handles of the selected object stay over everything.
+    element.querySelector('.object-content').style.zIndex = String(layout.layer);
     if (!view.shape) return;
     if (view.direction) view.shape.setAttribute('data-direction', view.direction);
     paintLectureShape(view.shape, layout.width, layout.height);
@@ -248,19 +289,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   }
 
   // Equations arrive later on the first use. The copies that keep the space of moved objects need them too.
-  function drawMath() {
-    for (const element of blocks.querySelectorAll('code[data-math]:not([data-drawn], [data-math-error])')) {
-      const equation = { latex: element.textContent, mode: element.dataset.math };
-      if (!equation.latex.trim()) continue;
-      const show = result => {
-        if (result.svg) placeLectureMath(element, result);
-        else element.dataset.mathError = '';
-      };
-      const ready = math.get(equation.latex, equation.mode);
-      if (ready) show(ready);
-      else void math.request(equation).then(result => { if (element.isConnected) show(result); });
-    }
-  }
+  const drawMath = () => drawEquations(blocks, math);
 
   function select(id, path) {
     selected = id;

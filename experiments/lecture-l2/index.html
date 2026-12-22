@@ -30,6 +30,7 @@
     <button type="button" class="tool tool-primary" id="present" data-icon="play" aria-keyshortcuts="F5"><span class="tool-name" data-label="present"></span></button>
   </header>
   <div class="palette" id="palette" role="group" data-aria="insert">
+    <button type="button" class="tool" id="templates" data-icon="template" data-tone="5"><span class="tool-name" data-label="templates"></span></button>
     <button type="button" class="tool" id="add-text" data-icon="text" data-tone="1"><span class="tool-name" data-label="tool-text"></span></button>
     <button type="button" class="tool" id="add-equation" data-icon="sigma" data-tone="2"><span class="tool-name" data-label="tool-equation"></span></button>
     <button type="button" class="tool" id="add-image" data-icon="image" data-tone="3"><span class="tool-name" data-label="tool-image"></span></button>
@@ -56,6 +57,7 @@
         <div class="reorder">
           <button type="button" id="earlier" data-aria="earlier">←</button>
           <button type="button" id="later" data-aria="later">→</button>
+          <button type="button" id="duplicate-slide" data-icon="duplicate" data-aria="duplicate-slide"></button>
           <button type="button" id="organize" data-icon="grid" data-aria="organize"></button>
           <button type="button" id="delete-slide" data-icon="trash" data-aria="delete-slide"></button>
         </div>
@@ -112,6 +114,14 @@
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="template-dialog" aria-labelledby="template-title">
+    <div class="grid-bar">
+      <h2 id="template-title" data-label="template-title"></h2>
+      <button type="button" id="template-close" data-label="close"></button>
+    </div>
+    <p class="hint" data-label="template-hint"></p>
+    <ul id="template-list"></ul>
+  </dialog>
   <dialog id="app-dialog" aria-labelledby="app-title">
     <h2 id="app-title" data-label="add-app"></h2>
     <label class="app-field"><span data-label="app-search"></span><input type="search" id="app-search" autocomplete="off"></label>

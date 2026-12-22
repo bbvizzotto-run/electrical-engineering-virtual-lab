@@ -16,6 +16,9 @@ import { createShapePanel } from './shape-panel.js';
 import { createCropDialog } from './crop-dialog.js';
 import { createInlineEdit } from './inline-edit.js';
 import { createToolbar } from './toolbar.js';
+import { duplicateLectureObject, duplicateLectureSlide, lectureTemplateSlide, moveLectureObject } from '../../assets/js/lecture/templates.js';
+import { createObjectBar } from './object-bar.js';
+import { createTemplateDialog } from './template-dialog.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createImportDialog } from './import-dialog.js';
@@ -84,6 +87,47 @@ const canvas = createLectureCanvas({
     if (focus) canvas.focus(id, focus);
   },
 });
+
+const objectBar = createObjectBar({
+  workspace: get('workspace'), frame: get('sheet-frame'), label,
+  onDuplicate: () => duplicateObject(),
+  onMove(direction) {
+    edit(draft => moveLectureObject(changeSlide(draft), objectId, direction));
+    objectBar.focus(direction < 0 ? 'back' : 'forward');
+  },
+  onRemove: () => removeObject(),
+});
+const templateDialog = createTemplateDialog({ label, math, theme: () => themes.resolve({ objects: [] }) });
+
+function duplicateObject() {
+  const object = currentSlide().objects.find(({ id }) => id === objectId);
+  if (!object) return;
+  const copy = duplicateLectureObject(object, lesson);
+  if (!edit(draft => { const { objects } = changeSlide(draft); objects.splice(objects.findIndex(({ id }) => id === object.id) + 1, 0, copy); })) return;
+  objectId = copy.id;
+  cellPath = null;
+  canvas.select(copy.id, null);
+  inspector();
+  canvas.focus(copy.id);
+}
+
+function removeObject() {
+  const id = objectId;
+  if (edit(draft => { const slide = changeSlide(draft); slide.objects = slide.objects.filter(object => object.id !== id); })) get('add-text').focus();
+}
+
+/** Adds a slide after the current one, or in its place. */
+function placeSlide(slide, replace = false) {
+  const index = lesson.slides.indexOf(currentSlide());
+  clearSelection();
+  const { id } = slide;
+  const previous = slideId;
+  slideId = id;
+  if (!edit(draft => { draft.slides.splice(replace ? index : index + 1, replace ? 1 : 0, slide); })) { slideId = previous; render(); return; }
+  themes.show(false);
+  get('workspace').scrollTo(0, 0);
+  get('slide-list').querySelector(`[data-slide="${id}"]`)?.focus();
+}
 
 const inlineEdit = createInlineEdit({
   sheet: get('sheet'), label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
@@ -343,6 +387,7 @@ function inspector() {
   const panel = get('object-properties');
   panel.replaceChildren();
   const object = currentSlide().objects.find(item => item.id === objectId);
+  objectBar.show(currentSlide(), objectId);
   // With an object selected, only what belongs to it. The titles come back with a click outside of it.
   for (const id of ['lesson-title', 'slide-title']) get(id).closest('label').hidden = !!object;
   if (!object) {
@@ -409,11 +454,7 @@ function inspector() {
   }
   const remove = makeElement('button', 'danger', label('delete'));
   remove.type = 'button';
-  remove.addEventListener('click', () => {
-    if (edit(draft => { const slide = changeSlide(draft); slide.objects = slide.objects.filter(x => x.id !== object.id); })) {
-      get('add-text').focus();
-    }
-  });
+  remove.addEventListener('click', removeObject);
   panel.append(remove);
 }
 
@@ -426,7 +467,8 @@ function render({ preserveFields = false } = {}) {
   inlineEdit.place();
   themes.render();
   status();
-  if (!preserveFields) inspector();
+  if (preserveFields) objectBar.show(currentSlide(), objectId);
+  else inspector();
 }
 
 function edit(operation, options = {}) {
@@ -646,6 +688,15 @@ get('add-slide').addEventListener('click', () => {
 });
 get('earlier').addEventListener('click', () => reorder(-1));
 get('later').addEventListener('click', () => reorder(1));
+get('duplicate-slide').addEventListener('click', () => placeSlide(duplicateLectureSlide(currentSlide(), lesson)));
+get('templates').addEventListener('click', () => templateDialog.open(lesson, name => {
+  const current = currentSlide();
+  const slide = lectureTemplateSlide(name, lesson);
+  const empty = !current.objects.length;
+  // The address of the slide and its theme stay, and so does a title that someone wrote.
+  const given = messages.slide.some(word => new RegExp(`^${word} \\d+$`).test(current.title)) ? slide.title : current.title;
+  placeSlide(empty ? { ...slide, id: current.id, title: given, ...(current.theme ? { theme: current.theme } : {}) } : slide, empty);
+}));
 get('delete-slide').addEventListener('click', () => {
   if (lesson.slides.length < 2) return;
   const index = lesson.slides.indexOf(currentSlide());
@@ -714,10 +765,14 @@ document.addEventListener('keydown', event => {
     void present();
     return;
   }
+  // On the object itself, not in a field or handle.
+  const onObject = !!objectId && document.activeElement?.dataset?.object === objectId;
+  if (onObject && (event.key === 'Delete' || event.key === 'Backspace')) { event.preventDefault(); removeObject(); return; }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
   if (key === 's') { event.preventDefault(); void save(); return; }
   if (document.activeElement?.closest('input, textarea, select')) return;
+  if (key === 'd' && objectId && !document.querySelector('dialog[open]')) { event.preventDefault(); duplicateObject(); return; }
   if (key === 'z' || key === 'y') {
     event.preventDefault();
     if (key === 'y' || event.shiftKey) editor.redo();
