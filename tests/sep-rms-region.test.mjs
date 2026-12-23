@@ -49,7 +49,7 @@ test('falta trifásica por tempo: a tensão cai e o rotor responde; Tustin e ode
 
 test('recusas: máquina sem modelo RMS, método inválido, falta de outro tipo e representação ABC', async () => {
   const pm = C('G', 'pmsm', {...abc('x'), shaft: 'sh'}, {Rs: 0.2, Ls: 4e-3, lambda: 0.75, p: 2, J: 1, B: 0, flowPm: -3e6});
-  assert.ok((await run([GRID, LINE, pm])).diagnostics.some((d) => d.code === 'rms-machine-type'));
+  assert.ok(!(await run([GRID, LINE, pm])).diagnostics.some((d) => d.code === 'rms-machine-type'), 'a síncrona de ímãs tem modelo RMS');
   assert.ok((await run([GRID, LINE, GEN], {method: 'euler'})).diagnostics.some((d) => d.code === 'rms-method'));
   assert.ok((await run([GRID, LINE, GEN, {...FAULT, params: {...FAULT.params, faultType: 'ag'}}])).diagnostics.some((d) => d.code === 'rms-fault-type'));
   const parts = [GRID, LINE, GEN];

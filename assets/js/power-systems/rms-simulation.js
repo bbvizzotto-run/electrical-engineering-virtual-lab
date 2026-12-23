@@ -73,6 +73,22 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     positive(m.x,'x');positive(m.H,'H');positive(m.rating,'rating');
     if(m.Tdo!==undefined)positive(m.Tdo,'Tdo');
     const D=nonnegative(m.D??0,'D'), s=byId.get(m.bus);
+    if(m.kind==='induction'){
+      // Induction motor, third order (stator transients neglected): emf E' behind Rs + jX' with dE'/dt = −jωs·s·E' − (E' − j(X−X')·I)/T0' and
+      // 2H·dω/dt = Te − Tl, ω = 1 − s. Te = −Pe (air-gap power at synchronous speed, pu); the load torque Tl = −pm + D·(s0 − s) keeps the start in balance.
+      positive(m.X,'X');positive(m.T0,'T0');nonnegative(m.r??0,'r');
+      if(!(m.X>m.x))throw new RangeError('Invalid induction reactances: '+m.id);
+      const Iin=c.scale(s.netInjection,-1),E=c.add(s.voltage,c.mul(c.make(m.r??0,m.x),s.netInjection));
+      // steady state of the emf equation gives the slip; it must be real, else the flow and the model disagree (core loss Rc, for instance)
+      const w=c.div(c.add(c.scale(E,-1),c.mul(c.make(0,m.X-m.x),Iin)),c.mul(c.make(0,2*Math.PI*fNom*m.T0),E));
+      if(Math.abs(w.im)>1e-6*Math.max(1,Math.abs(w.re)))throw new RangeError('Induction machine does not match the load flow (slip not real): '+m.id);
+      const node=unique('@emf:'+m.id), branch=unique('@machine:'+m.id);
+      buses.push({id:node,shunt:c.make()});
+      branches.push({id:branch,from:node,to:m.bus,z:c.make(m.r??0,m.x)});
+      const pe0=c.mul(E,c.conj(s.netInjection)).re;
+      M.push({...m,D,node,branch,mag:c.abs(E),pm:pe0,s0:w.re,off:y0.length,dyn:false,induction:true});
+      y0.push(E.re,E.im,w.re);continue;
+    }
     const E=c.add(s.voltage,c.mul(c.make(0,m.x),s.netInjection)), mag=positive(c.abs(E),'internal emf');
     const node=unique('@emf:'+m.id), branch=unique('@machine:'+m.id);
     buses.push({id:node,shunt:c.make()});
@@ -144,14 +160,14 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   };
   const state=y=>{
     const voltage=new Map(fixed);
-    M.forEach(m=>voltage.set(m.node,c.fromPolar(m.dyn?y[m.off+2]:m.mag,y[m.off])));
+    M.forEach(m=>voltage.set(m.node,m.induction?c.make(y[m.off],y[m.off+1]):c.fromPolar(m.dyn?y[m.off+2]:m.mag,y[m.off])));
     const r=solveNetwork(voltage);
     const byBranch=new Map(r.branches.map(b=>[b.id,b]));
     const byNode=new Map(r.buses.map(b=>[b.id,b]));
     const gen=M.map(m=>{
-      const pe=byBranch.get(m.branch).fromPower.re, speed=y[m.off+1];
-      const meas={delta:y[m.off],speed,frequency:fNom*(1+speed),pe,
-        emf:m.dyn?y[m.off+2]:m.mag,vt:c.abs(byNode.get(m.bus).voltage)};
+      const pe=byBranch.get(m.branch).fromPower.re, speed=m.induction?-y[m.off+2]:y[m.off+1];
+      const meas={delta:m.induction?Math.atan2(y[m.off+1],y[m.off]):y[m.off],speed,frequency:fNom*(1+speed),pe,
+        emf:m.induction?Math.hypot(y[m.off],y[m.off+1]):m.dyn?y[m.off+2]:m.mag,vt:c.abs(byNode.get(m.bus).voltage)};
       return {id:m.id,delta:meas.delta,speed,frequency:meas.frequency,
         pe,pm:m.pm,emf:meas.emf,current:byBranch.get(m.branch).fromCurrent,vt:meas.vt};
     });
@@ -169,7 +185,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     ctlIds.add(k.id);
     if(k.type==='system'){   // one controller for several machines: init(meas)->x0|null, derive(t,x,meas)->{dx,efd:{id:v},pm:{id:v}}; meas is keyed by machine id
       if(typeof k.derive!=='function'||typeof k.init!=='function'||!Array.isArray(k.machines))throw new RangeError('System controller needs machines, init and derive: '+k.id);
-      const ms=k.machines.map(id=>{const i=M.findIndex(m=>m.id===id);if(i<0)throw new RangeError('Controller machine not found: '+k.id+' / '+id);return i;});
+      const ms=k.machines.map(id=>{const i=M.findIndex(m=>m.id===id);if(i<0)throw new RangeError('Controller machine not found: '+k.id+' / '+id);if(M[i].induction)throw new RangeError('RMS controllers do not apply to an induction machine: '+id);return i;});
       const measOf=(gen,t)=>Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:t}]));
       const x0=k.init(measOf(gen0,0));
       if(!Array.isArray(x0)||!x0.every(Number.isFinite))throw new RangeError('System controller initialization failed: '+k.id);
@@ -192,6 +208,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     const mi=M.findIndex(m=>m.id===k.machine);
     if(mi<0)throw new RangeError('Controller machine not found: '+k.id);
+    if(M[mi].induction)throw new RangeError('RMS controllers do not apply to an induction machine: '+k.machine);
     const m=M[mi], g0=gen0[mi], ctl={id:k.id,m,off:y0.length,type:k.type};
     if(k.type==='avr'){
       if(!Number.isFinite(k.Ka))throw new RangeError('AVR needs Ka: '+k.id);
@@ -241,6 +258,13 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     M.forEach((m,i)=>{
       const g=gen[i],pmOut=m.pmCtl&&out.get(m.pmCtl)?.pmBy[m.id],pm=pmOut??m.pm;
       m.pmNow=pm;
+      if(m.induction){
+        const sl=y[m.off+2],E=c.make(y[m.off],y[m.off+1]),Iin=c.scale(g.current,-1),w=2*Math.PI*fNom*sl,T0=m.T0;
+        // dE/dt = −jωs·s·E − (E − j(X−X')·Iin)/T0
+        const k=c.mul(c.make(0,m.X-m.x),Iin),dE=c.sub(c.scale(c.mul(c.make(0,-w),E),1),c.scale(c.sub(E,k),1/T0));
+        dyM.push(dE.re,dE.im,-(-g.pe-(-pm+m.D*m.rating*(m.s0-sl)))/(2*m.H*m.rating));
+        return;
+      }
       dyM.push(2*Math.PI*fNom*g.speed,(pm-g.pe-m.D*m.rating*g.speed)/(2*m.H*m.rating));
       if(m.dyn){const ef=m.efdCtl&&out.get(m.efdCtl)?.efdBy[m.id];m.efdNow=ef??m.mag;dyM.push((m.efdNow-g.emf)/m.Tdo);}
     });
