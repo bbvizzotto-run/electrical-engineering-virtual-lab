@@ -2217,14 +2217,16 @@ function modelSign() {
   return JSON.stringify([scnRev, simulation, model.constants, Object.keys(model.parameters ?? {}), model.states, model.scripts, model.files, model.submodels]);
 }
 const scenarioSign = (s, shared = modelSign(), current = currentValues()) => shared + valuesSign({...current, ...valuesOf(s)});
-/** Keeps the result of a scenario; what left for lack of room is said. */
+/** Keeps the result of a scenario; what left for lack of room is said, and so is a result that does not fit at all (false). */
 function keepScenario(name, run) {
-  const out = scnResults.set(name, run); if (!out.length) return;
-  const text = tr('scn.dropped', {names: scenarioList().filter((s) => out.includes(s.name)).map((s) => s.label).join(', ')}); say(text); log(text, 'warn');
+  const {out, kept} = scnResults.set(name, run), label = (names) => scenarioList().filter((s) => names.includes(s.name)).map((s) => s.label).join(', ');
+  const text = !kept ? tr('scn.tooBig', {name: label([name]), mb: Math.round(resultsBudget(navigator) / 1048576)}) : out.length ? tr('scn.dropped', {names: label(out)}) : '';
+  if (text) { say(text); log(text, 'warn'); }
+  return kept;
 }
 /** Puts the result of a scenario on screen, as when it ended: signals, figures, statistics and checks. The figure being seen stays the one in front. */
-function showScenarioResult(name) {
-  const run = scnResults.get(name), s = scenarioList().find((x) => x.name === name); if (!run?.msg || !s || running()) return false;
+function showScenarioResult(name, run = scnResults.get(name)) {
+  const s = scenarioList().find((x) => x.name === name); if (!run?.msg || !s || running()) return false;
   const old = run.sign !== scenarioSign(s), at = shownFigs.indexOf(figures.exportState().active), {msg} = run;
   clearSimulationResults({silent: true});
   if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; view.refresh(); }
@@ -2253,7 +2255,7 @@ async function runSelectedScenarios(names) {
   const shown = list.some((s) => s.name === st.active) ? st.active : list[0].name;
   if (shown !== st.active && !openScenario(shown)) return;
   scnLast = shown;
-  const failed = [], t0 = performance.now(); let ended = 0;
+  const failed = [], t0 = performance.now(); let ended = 0, onlyShown = null;   // onlyShown: the result of the open scenario when it is too big to keep
   clearSimulationResults({silent: true}); consolePanel.clearWarnings(); scnBusy = true;
   const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); scnResults.set(s.name, {failed: true, sign: scenarioSign(s)}); refreshScenarios(); };
   try {
@@ -2272,7 +2274,7 @@ async function runSelectedScenarios(names) {
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {
-          ended++; keepScenario(s.name, {msg, sign: scenarioSign(s)}); refreshScenarios();
+          const run = {msg, sign: scenarioSign(s)}; ended++; if (!keepScenario(s.name, run) && s.name === shown) onlyShown = run; refreshScenarios();
           saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name);
         },
         onError: (s, msg) => fail(s, engineError(msg)),
@@ -2282,7 +2284,7 @@ async function runSelectedScenarios(names) {
       if (worker !== all) return;   // stopped, or the model changed
       endRun();
     }
-    if (showScenarioResult(shown)) { setWsTab('ws'); tourEvent('sim:finished'); }
+    if (showScenarioResult(shown, scnResults.get(shown) ?? onlyShown)) { setWsTab('ws'); tourEvent('sim:finished'); }
     const text = [tr(ended === 1 ? 'scn.oneDone' : 'scn.allDone', {n: ended, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : [])].join(' ');
     say(text); log(text, failed.length ? 'warn' : 'info');
   } catch (e) { const text = tr('run.error', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); if (running()) endRun(); }

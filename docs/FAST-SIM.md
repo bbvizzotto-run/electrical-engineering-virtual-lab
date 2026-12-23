@@ -1394,7 +1394,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
   Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra em **Simular selecionados**.
 - **Cada cenário guarda o resultado dele.** Abrir um cenário simulado traz o circuito, os sinais no Workspace, as figuras, as estatísticas e as verificações dele, sem simular de novo. A marca verde diz **simulado**;
   **resultado desatualizado**, que o modelo ou os valores mudaram depois (mover um componente não conta, e voltar ao valor anterior recupera a marca). Um cenário sem resultado limpa a tela do resultado do outro.
-  Os resultados ficam na memória da aba do projeto, até 500 MB (menos com pouca memória); além disso, os mais antigos saem, com aviso. Não vão para o `.evlm`, e fechar a página os perde.
+  Os resultados ficam na memória da aba do projeto, até 500 MB (menos com pouca memória); além disso, os mais antigos saem, com aviso. Um resultado que sozinho passa do limite não é guardado: fica só na tela, com aviso. Não vão para o `.evlm`, e fechar a página os perde.
 - **Comparar** só acontece quando a pessoa pede: o botão (ou o menu) sobrepõe na aba Comparar os marcados já simulados.
 - **Botão direito num cenário** (no celular, toque longo; ou **⋯**): simular, ver o resultado, comparar, salvar os sinais (CSV), as figuras (PNG) ou tudo numa pasta. **Salvar resultados** faz o mesmo com os marcados. Numa pasta,
   cada cenário ganha uma subpasta nova com `sinais.csv`, `figura-N.png`, `figura-N.svg` e os arquivos do script de saída; nada que já estava lá é alterado. Sem acesso a pastas no navegador, e no celular, sai um `.zip`.
