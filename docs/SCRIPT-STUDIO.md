@@ -907,7 +907,7 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 
 O script aberto por link lê os arquivos do mesmo repositório e da mesma revisão, pelos mesmos caminhos relativos que usaria numa pasta: `readmatrix('dados/a.csv')`, `component('cargas/rl.evlm')`. Com um *commit* no link, eles também não mudam.
 Um link não lista uma pasta, então dois casos precisam de uma linha `% @file caminho` no começo do script: uma função em outro `.m` e um arquivo de nome calculado. A linha aceita `sha256=`; com outro conteúdo, a leitura é um erro. Até 32 arquivos,
-2 MiB cada; nada fora da pasta do script. Num Gist, só arquivos do próprio Gist, sempre na versão atual.
+2 MiB cada; nada fora da pasta do script. Num Gist, só arquivos do próprio Gist, sempre na versão atual: sem `sha256=` em cada um, a página avisa que podem mudar, e **Compartilhar** não apresenta a versão como fixa.
 
 ### Script protegido e análise própria
 
