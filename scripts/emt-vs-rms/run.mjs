@@ -29,9 +29,10 @@ async function emt(o, Vf, tStop = TSTOP) { return runModel(model([...net(o), gen
 // tensão de partida: acha Vf para que a tensão de linha do terminal seja 13800 V (a mesma condição do fluxo da RMS: flowV)
 const lineRms = (r) => { const n = r.signals.va.length, N = Math.round(T / DT); let s = 0; for (let k = n - N; k < n; k++) s += r.signals.va[k] ** 2; return Math.sqrt(3 * s / N); };
 let a = 700, fa = lineRms(await emt({}, a, 3 * T)) - 13800, b = 760, fb = lineRms(await emt({}, b, 3 * T)) - 13800;
-for (let i = 0; i < 6 && Math.abs(fb) > 0.5; i++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = lineRms(await emt({}, b, 3 * T)) - 13800; }
+for (let i = 0; i < 6 && Math.abs(fb) > 0.5; i++) { if (fb === fa) break;   // denominador nulo: a secante não avança
+  const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = lineRms(await emt({}, b, 3 * T)) - 13800; }
 console.log('Vf', b, 'erro de tensão', fb);
-if (Math.abs(fb) > 1) { console.log('a secante não convergiu: a EMT e a RMS partiriam de pontos diferentes'); process.exit(1); }
+if (!Number.isFinite(fb) || Math.abs(fb) > 1) { console.log('a secante não convergiu: a EMT e a RMS partiriam de pontos diferentes'); process.exit(1); }
 const out = {Vf: b};
 const regionOf = (parts) => normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: parts.map((p) => p.id), Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics'}).region;
 for (const [name, o] of [['falta', {fault: true}], ['falta_abre', {fault: true, open: true}]]) {

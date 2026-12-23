@@ -29,8 +29,8 @@ const power = (r) => { const {N, at} = lastCycle(r); let s = 0; for (let k = 0; 
 test('regime antes da falta: tensão eficaz do terminal, potência ativa trifásica e velocidade síncrona da EMT iguais aos da RMS', async () => {
   // a excitação da EMT é escolhida para dar 13,8 kV no terminal, a mesma condição do fluxo da RMS (flowV); não se ajusta nada depois
   let a = 700, fa = lineRms(await emt(a)) - 13800, b = 760, fb = lineRms(await emt(b)) - 13800;
-  for (let i = 0; i < 8 && Math.abs(fb) > 0.5; i++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = lineRms(await emt(b)) - 13800; }
-  assert.ok(Math.abs(fb) < 1, `excitação não convergiu: ${fb}`);
+  for (let i = 0; i < 8 && Math.abs(fb) > 0.5 && fb !== fa; i++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = lineRms(await emt(b)) - 13800; }
+  assert.ok(Number.isFinite(fb) && Math.abs(fb) < 1, `excitação não convergiu: ${fb}`);
   const e = await emt(b), P = power(e);
   const parts = [...net(), C('M', 'wfsm', {...abc('x'), shaft: 'sh', f: 'f', fn: '0'}, {...WF, flowPm: -P0, flowExc: 'voltage', flowV: 13800})];
   const region = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: parts.map((p) => p.id), Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics'}).region;
