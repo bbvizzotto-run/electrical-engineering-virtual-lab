@@ -69,9 +69,11 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
+import {circuitSign, createScenarioResults, fileName, resultsBudget, uniqueNames, valuesSign, writeFolders} from './scenario-results.js';
+import {zipStore} from '../../assets/js/zip-store.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
@@ -197,7 +199,7 @@ function clearSimulationResults({silent = false} = {}) {
   $('#run-stats').hidden = true;
   wsPanel?.clear();
   if (figures && shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
-  shownFigs = []; wsFig = 0; simStale = false;
+  shownFigs = []; wsFig = 0; simStale = false; scnShown = null;
   if (hadResults && !silent) say(tr('run.stale'));
 }
 /** An edit of the model or settings. A run in progress is cancelled and its partial output dropped; finished results of THIS tab are kept
@@ -1790,9 +1792,11 @@ async function runSimulation() {
       if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
       showChecks(msg.checks);
       window.__fastSimLastResult = msg;
+      if (ranScenario && tranRun && !runContinuous && msg.t) { keepScenario(ranScenario, {msg, recs, sign: ranSign}); scnShown = ranScenario; }
+      refreshScenarios();
     }
   };
-  const ranScenario = activeScenario(scenarioList(), currentValues(), scnLast)?.name ?? '';
+  const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', ranSign = ran ? scenarioSign(ran) : '';
   const out = runMessage(m, m.diagram); out.scenario = ranScenario;
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
@@ -2066,7 +2070,9 @@ function wireInfo(wireId) {
 }
 // ---------- scenarios (assets/js/fastsim/scenarios.js, docs/FAST-SIM.md "Cenários"): sets of values of the root parameters, kept in the model ----------
 // `scnBase`: the values when a scenario was last opened or saved (or the model was opened): what changed since then; `scnLast`: the scenario last opened.
-let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0;
+let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0, scnShown = null;
+/** The result of each scenario, and `scnShown`: the one whose result is on screen. */
+const scnResults = createScenarioResults({budget: resultsBudget(navigator)});
 const reservedWord = (n) => /^(end|for|if|while|function|case|variant|variants|model|true|false|inf|pi|none|inherit|continuous|auto|gnd)$/.test(n);
 const partOf = (c) => registry.hasType(c.type) && canDisable(registry.getType(c.type), c);
 /** What can be in or out of the simulation in the root model, as it is now. */
@@ -2074,12 +2080,13 @@ const rootParts = (diagram = path.length ? model.diagram : doc.state) => partsOf
 const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation}, rootParts());
 const scenarioList = () => unfold(model.scenarios, rootParts());
 /** A model came from a file or from the Text tab: what a scenario leaves out is the value in the model as written. */
-function startScenarios() { scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
+function startScenarios() { scnResults.clear(); scnShown = null; scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
 function refreshScenarios() { if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
 function scenarioState() {
-  const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
+  const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), shared = scnResults.size && !path.length ? modelSign() : '', active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
   return {scenarios, parts, rows: rowsOf(scenarios, parts), groups: groupState(), unknown: [...new Set(scenarios.flatMap((s) => s.unknown ?? []))], active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
-    locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy};
+    locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy,
+    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder()};
 }
 /**
  * The scenarios changed (nothing of the circuit did): the file has something to save, and the results on screen stay good. `took`: the current values went into a
@@ -2094,13 +2101,18 @@ function setScenarios(list, said = '', {took = false} = {}) {
 function openScenario(name) {
   const s = scenarioList().find((x) => x.name === name); if (!s || path.length) return false;
   const all = valuesOf(s), settings = settingsIn(all), before = currentValues(), parts = Object.entries(all).filter(([k]) => isOff(k)), values = Object.fromEntries(Object.entries(all).filter(([k]) => !isOff(k) && !(k in RUN_SETTINGS)));
+  // a structural value draws the circuit again from the text: what was changed in the drawing goes into it before
+  const redraws = Object.keys(model.parameters ?? {}).filter((k) => model.parameters[k].structural), written = evlmDoc?.view?.model?.parameters ?? {};
+  if (evlmDoc && !textDirty && changedFrom(before, values).some((k) => redraws.includes(k)) && redraws.every((k) => sameValue(before[k], written[k]?.value))) modelEvlmText();
   try { whileLoading(() => setParts(parts.filter(([, off]) => off).map(([k]) => offId(k)), parts.filter(([, off]) => !off).map(([k]) => offId(k)))); }
   catch (e) { say(tr('scn.notOpened', {name: s.label, message: String(e?.message ?? e)})); return false; }
   modelPanel.setValues(values); Object.assign(model.parameters, modelPanel.getTables(model).parameters);
   if (Object.keys(settings).length) { model.simulation = {...model.simulation, ...settings}; showSimFields(); }
   scnBase = currentValues(); scnLast = name;
   if (changedFrom(before, scnBase).length) { invalidateSimulationResults(); if (!lock) projectTabs.markDirty(); }
-  say(tr('scn.opened', {name: s.label})); refreshScenarios();
+  // the result goes with the scenario: its own, or none when the one on screen was of another scenario
+  const own = showScenarioResult(name); if (own) setWsTab('ws'); else if (scnShown && scnShown !== name) clearSimulationResults({silent: true});
+  say(tr(own ? 'scn.openedResult' : 'scn.opened', {name: s.label})); refreshScenarios();
   return true;
 }
 /** Takes components out of the simulation and puts others back, in one step of undo. Out first: one that comes back may take the place of one that leaves. */
@@ -2144,10 +2156,10 @@ const scenarioActions = {
   open: openScenario,
   update(name) { if (refuseLocked() || modelPanel.hasErrors()) return; scnLast = name; setScenarios(updateScenario(scenarioList(), name, {current: currentValues(), base: scnBase}), tr('scn.updated', {name: model.scenarios.find((s) => s.name === name).label}), {took: true}); },
   rename(name, label) { if (!refuseLocked()) setScenarios(renameScenario(scenarioList(), name, label)); },
-  remove(name) { if (!refuseLocked()) setScenarios(removeScenario(scenarioList(), name)); },
+  remove(name) { if (refuseLocked()) return; scnResults.remove(name); setScenarios(removeScenario(scenarioList(), name)); },
   release(key) { if (!refuseLocked()) setScenarios(releaseKey(scenarioList(), key)); },
   save(name, on) { if (!refuseLocked()) setScenarios(setSave(scenarioList(), name, on)); },
-  runAll: runAllScenarios, groups: groupActions,
+  show(name) { if (openScenario(name) && mobile?.isPhone()) mobile.showPanel('ws'); }, run: runScenario, runSelected: runSelectedScenarios, compare: compareScenarios, saveResults: saveScenarioResults, groups: groupActions,
 };
 /** The model of one scenario: the text as it is, compiled with the values of the scenario as a run with other parameters is (`whole`: the open model, for a tab without a document). */
 function scenarioModel(s, whole) {
@@ -2171,21 +2183,52 @@ function figureSpecs(msg) {
   for (const f of msg.figures ?? []) for (const o of f?.type === 'fig' ? f.ops ?? [] : []) { if (o.op === 'set') specs.set(o.id, o.spec); else if (o.op === 'close') specs.delete(o.id); }
   return [...specs.values()];
 }
-/**
- * Runs the scenarios at the same time, one Worker each (scenario-runs.js), keeps each result among the saved runs and shows them together. The model stays in the
- * scenario it was, with the result of that one on screen. A scenario that fails does not stop the others.
- */
-async function runAllScenarios() {
+/** Which model and which values: a result with another sign is outdated. Where things are in the drawing does not count (`scnRev`, a change of the circuit). */
+let scnRev = 0;
+function modelSign() {
+  const {tStop, dt, decimation, open, ...simulation} = model.simulation ?? {}; void tStop; void dt; void decimation; void open;
+  return JSON.stringify([scnRev, simulation, model.constants, Object.keys(model.parameters ?? {}), model.states, model.scripts, model.files, model.submodels]);
+}
+const scenarioSign = (s, shared = modelSign(), current = currentValues()) => shared + valuesSign({...current, ...valuesOf(s)});
+/** Keeps the result of a scenario; what left for lack of room is said. */
+function keepScenario(name, run) {
+  const out = scnResults.set(name, run); if (!out.length) return;
+  const text = tr('scn.dropped', {names: scenarioList().filter((s) => out.includes(s.name)).map((s) => s.label).join(', ')}); say(text); log(text, 'warn');
+}
+/** Puts the result of a scenario on screen, as when it ended: signals, figures, statistics and checks. The figure being seen stays the one in front. */
+function showScenarioResult(name) {
+  const run = scnResults.get(name), s = scenarioList().find((x) => x.name === name); if (!run?.msg || !s || running()) return false;
+  const old = run.sign !== scenarioSign(s), at = shownFigs.indexOf(figures.exportState().active), {msg} = run;
+  clearSimulationResults({silent: true});
+  if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; view.refresh(); }
+  showResults(old ? {...msg, figures: figureSpecs(msg).map(staleSpec)} : msg); simStale = old;
+  if (shownFigs[at] !== undefined) figures.select(shownFigs[at]);
+  showStats(msg.stats, run.recs ?? []); showWorkspace(msg); showChecks(msg.checks); window.__fastSimLastResult = msg; scnShown = name;
+  return true;
+}
+/** Runs one scenario as Simulate does. */
+function runScenario(name) {
   if (running() || scnBusy) return;
-  const st = scenarioState(); if (st.inSub || st.scenarios.length < 2) return;
+  if (scenarioState().active !== name && !openScenario(name)) return;
+  scnLast = name; runSimulation();
+}
+/**
+ * Runs the scenarios `names` at the same time, one Worker each (scenario-runs.js), and keeps the result of each: opening a scenario shows its own. The model stays
+ * in the scenario it was, when that is one of them; else the first one opens. A scenario that fails does not stop the others.
+ */
+async function runSelectedScenarios(names) {
+  if (running() || scnBusy) return;
+  const st = scenarioState(), list = st.scenarios.filter((s) => names.includes(s.name)); if (st.inSub || !list.length) return;
   if (an.type !== 'tran' || contOn) { say(tr('scn.onlyTime')); return; }
   if (rmsRegions().length) { say(tr('scn.noRms')); return; }   // Simulate sends it to another solver (runRegionRms)
   if (st.modified && !lock) { say(tr('scn.saveFirst')); return; }
   if (st.errors || !simValid()) { say(tr('run.invalid', {message: tr(st.errors ? 'tab.model' : 'tab.sim')})); return; }
-  if (!st.active && !openScenario(st.scenarios.at(-1).name)) return;
-  const shown = scnLast = st.active ?? st.scenarios.at(-1).name, list = st.scenarios, failed = [], results = new Map(), t0 = performance.now();
+  const shown = list.some((s) => s.name === st.active) ? st.active : list[0].name;
+  if (shown !== st.active && !openScenario(shown)) return;
+  scnLast = shown;
+  const failed = [], t0 = performance.now(); let ended = 0;
   clearSimulationResults({silent: true}); consolePanel.clearWarnings(); scnBusy = true;
-  const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); };
+  const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); scnResults.set(s.name, {failed: true, sign: scenarioSign(s)}); refreshScenarios(); };
   try {
     const jobs = [], diagrams = new Map(), whole = prepareOpenModel(); if (!whole) return;   // what is pending goes into the text first, as in Simulate
     for (const s of list) {
@@ -2195,16 +2238,15 @@ async function runAllScenarios() {
       diagrams.set(s.name, r.model.diagram.components ?? []);
       jobs.push({scenario: s, message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine()}});
     }
-    let mine = null;
     if (jobs.length) {
       runContinuous = false; liveRun = null; setRunning(true);
       const all = runScenarios(jobs, {
         makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: workerLimit(navigator),
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
-        onResult: (s, msg) => {   // reduced now: only the one on screen keeps every sample
-          results.set(s.name, {...runDataOf(msg), figures: figureSpecs(msg)}); const kept = snapshotRun(results.get(s.name), savedRuns.limits.maxPoints); results.set(s.name, kept);
-          saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name); if (s.name === shown) mine = msg;
+        onResult: (s, msg) => {
+          ended++; keepScenario(s.name, {msg, sign: scenarioSign(s)}); refreshScenarios();
+          saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name);
         },
         onError: (s, msg) => fail(s, engineError(msg)),
       });
@@ -2213,21 +2255,61 @@ async function runAllScenarios() {
       if (worker !== all) return;   // stopped, or the model changed
       endRun();
     }
-    const lost = [];
-    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label, {origin: `scenario:${s.name}`, reduced: true}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
-    if (mine) { if (mine.sigInfo) { sigInfo = mine.sigInfo; netMemo.state = null; view.refresh(); } showResults(mine); showStats(mine.stats, []); showWorkspace(mine); showChecks(mine.checks); window.__fastSimLastResult = mine; tourEvent('sim:finished'); }
-    const text = [tr('scn.allDone', {n: results.size, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : []), ...(lost.length ? [tr('scn.dropped', {names: [...new Set(lost)].join(', ')})] : [])].join(' ');
-    say(text); log(text, failed.length || lost.length ? 'warn' : 'info');
-    if (results.size) { comparePanel.state.showCurrent = lost.length > 0 || !mine; setWsTab('cmp'); }   // the current run is one of the scenarios: once is enough
+    if (showScenarioResult(shown)) { setWsTab('ws'); tourEvent('sim:finished'); }
+    const text = [tr(ended === 1 ? 'scn.oneDone' : 'scn.allDone', {n: ended, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : [])].join(' ');
+    say(text); log(text, failed.length ? 'warn' : 'info');
   } catch (e) { const text = tr('run.error', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); if (running()) endRun(); }
   finally { scnBusy = false; refreshScenarios(); }
+}
+/** Puts the results of these scenarios among the saved runs and opens Compare with them. Only when the person asks. */
+function compareScenarios(names) {
+  const list = scenarioList().filter((s) => names.includes(s.name) && scnResults.get(s.name)?.msg), lost = []; if (list.length < 2 || running()) return;
+  for (const s of list) { const {msg} = scnResults.get(s.name), saved = savedRuns.save({...runDataOf(msg), figures: figureSpecs(msg)}, s.label, {origin: `scenario:${s.name}`}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
+  const mine = new Set(list.map((s) => `scenario:${s.name}`)); comparePanel.state.showCurrent = !list.some((s) => s.name === scnShown);
+  for (const r of savedRuns.list()) if (r.origin?.startsWith('scenario:') && !mine.has(r.origin)) savedRuns.remove(r.id);
+  setWsTab('cmp'); if (mobile?.isPhone()) mobile.showPanel('ws');
+  if (lost.length) { const text = tr('scn.cmpDropped', {names: [...new Set(lost)].join(', ')}); say(text); log(text, 'warn'); }
+}
+/** The files of the result of a scenario: `parts` 'signals' (CSV, and what its output script wrote), 'figures' (PNG and SVG). */
+async function scenarioFiles(name, parts) {
+  const {msg} = scnResults.get(name), text = (t) => new TextEncoder().encode(t), files = [];
+  if (parts.includes('signals')) {
+    const columns = signalColumns(msg, false); if (msg.t && columns.length) files.push({name: tr('scn.fileSignals') + '.csv', data: text(signalCsv(msg.t, columns))});
+    for (const [file, t] of Object.entries(msg.files ?? {})) files.push({name: fileName(file.split('/').at(-1), 'file.csv'), data: text(t)});
+  }
+  if (parts.includes('figures')) for (const [i, spec] of figureSpecs(msg).entries()) for (const format of parts.includes('svg') ? ['png', 'svg'] : ['png']) {
+    const blob = await figures.exportSnapshot({spec: structuredClone(spec), format, resolution: 200, background: '#ffffff'});
+    files.push({name: `${tr('scn.fileFigure')}-${i + 1}.${format}`, data: new Uint8Array(await blob.arrayBuffer())});
+  }
+  const names = uniqueNames(files.map((f) => f.name)); return files.map((f, i) => ({...f, name: names[i]}));
+}
+/** Saves what the scenarios gave. One file goes out as it is; several, in a folder the person chooses (`folder`) or in a .zip. */
+async function saveScenarioResults(names, {parts = ['signals', 'figures', 'svg'], folder: wanted = false} = {}) {
+  const list = scenarioList().filter((s) => names.includes(s.name) && scnResults.get(s.name)?.msg); if (!list.length) return;
+  let root = null;
+  if (wanted && canPickFolder()) { try { root = await window.showDirectoryPicker({id: 'eevl-results', mode: 'readwrite'}); } catch (e) { if (e?.name === 'AbortError') return; log(String(e?.message ?? e), 'warn'); } }   // asked first: it needs the press; refused, a .zip goes out
+  say(tr('scn.saving'));
+  try {
+    const folders = uniqueNames(list.map((s) => fileName(s.label))), sets = [];
+    for (const [i, s] of list.entries()) sets.push({folder: folders[i], files: await scenarioFiles(s.name, parts)});
+    const all = sets.flatMap((s) => s.files); if (!all.length) { say(tr('scn.nothingToSave')); return; }
+    if (root) { const made = await writeFolders(root, sets); say(tr('scn.savedFolder', {folder: root.name, names: made.join(', ')})); }
+    else if (all.length === 1) { const f = all[0]; downloadBlob(new Blob([f.data]), `${sets.find((s) => s.files.length).folder} - ${f.name}`, 2000); say(tr('scn.savedFile')); }
+    else { downloadBlob(new Blob([zipStore(sets.flatMap((s) => s.files.map((f) => ({name: `${s.folder}/${f.name}`, data: f.data}))))], {type: 'application/zip'}), `${list.length === 1 ? sets[0].folder : fileStem(model)}.zip`, 5000); say(tr('scn.savedFile')); }
+    document.dispatchEvent(new CustomEvent('eevl-export'));
+  } catch (e) { const text = tr('scn.notSaved', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); }
+}
+const canPickFolder = () => typeof window.showDirectoryPicker === 'function' && !mobile?.isPhone();
+/** The recorded signals as columns: the probes, or without any (`probes` false: in every case) all of the root model. */
+function signalColumns(msg, probes = true) {
+  const probed = probes ? probeList().flatMap(probeSignalNames).filter((n) => msg.signals?.[n]) : [], names = probed.length ? probed : Object.keys(msg.signals ?? {}).filter((n) => !n.includes('.'));
+  return names.flatMap((n) => signalSeries(n, msg.signals[n]).map(({label, y}) => ({label, y, t: msg.times?.[n]})));
 }
 /** After a run: the files its output script wrote, and the results of the scenario when it asks for them. */
 function saveScenarioFiles(msg, name) {
   for (const [file, text] of Object.entries(msg.files ?? {})) download(file.split('/').at(-1), 'text/csv', text);
   if (!model.scenarios?.find((s) => s.name === name)?.save || !msg.t) return;
-  const probed = probeList().flatMap(probeSignalNames).filter((n) => msg.signals?.[n]), names = probed.length ? probed : Object.keys(msg.signals ?? {}).filter((n) => !n.includes('.'));
-  const columns = names.flatMap((n) => signalSeries(n, msg.signals[n]).map(({label, y}) => ({label, y, t: msg.times?.[n]})));
+  const columns = signalColumns(msg);
   if (columns.length) download(`${fileStem(model)}-${name}.csv`, 'text/csv', signalCsv(msg.t, columns));
 }
 
@@ -2640,6 +2722,8 @@ async function boot() {
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
   projectTabs.registerState('scenarios', {capture: () => ({base: scnBase, last: scnLast}), restore: (st) => { if (st) { scnBase = st.base; scnLast = st.last; scenarioPanel?.reset(); refreshScenarios(); } else startScenarios(); }});
+  projectTabs.registerState('scenarioResults', {capture: () => { const s = scnResults.exportState(); return s && {...s, shown: scnShown, rev: scnRev}; }, restore: (st) => { scnResults.importState(st); scnShown = st?.shown ?? null; if (st) scnRev = st.rev; refreshScenarios(); },
+    clone: (v) => ({...v}), size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});   // a result is never written on: a copy of the project shares them
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); }, size: estimateBytes});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
@@ -2648,7 +2732,7 @@ async function boot() {
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe((e) => { if (path.length || !['do', 'undo', 'redo'].includes(e.type)) return; const next = followNames(model.scenarios, e.previous, e.state); if (next) model.scenarios = next; });
-  stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
+  stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe((e) => { if (!loading && !path.length && e?.previous !== e?.state && circuitSign(e?.previous) !== circuitSign(e?.state)) scnRev++; invalidateSimulationResults(); });
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
   $('#sep-bases').addEventListener('toggle', () => syncSepBases(true)); $('#sep-flow').addEventListener('toggle', () => syncRegionFlow());
   $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } else { const w = selectedLineWire(); if (w) lineImpedance.open(w); } });
@@ -2686,7 +2770,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {scnResults, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
