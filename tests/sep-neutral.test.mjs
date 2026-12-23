@@ -101,3 +101,50 @@ test('curto entre fase e neutro no fim do ramal: E/(Zaa + Znn − 2Zan + Rf); a 
   const r = await flow([...base, F('n')], {analysis: 'short-circuit'}); ok(r); near(r.faults[0].phases[0].I / (E / c.abs(c.add(c.add(za, zn), c.sub(c.make(0.1), c.scale(m, 2))))), 1, 1e-6);
   const g = await flow([...base, F('0')], {analysis: 'short-circuit'}); ok(g); near(g.faults[0].phases[0].I / (E / c.abs(c.add(za, c.make(0.1)))), 1, 1e-6);   // só o retorno pelo solo, sem corrente no neutro
 });
+
+/** Resolve A·x = b (complexos) por eliminação com pivô, para as conferências à parte do motor. */
+function solve(A, b) {
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let k = 0; k < n; k++) {
+    const p = M.slice(k).reduce((best, r, i) => (c.abs(r[k]) > c.abs(M[best][k]) ? k + i : best), k); [M[k], M[p]] = [M[p], M[k]];
+    for (let i = 0; i < n; i++) if (i !== k) { const f = c.div(M[i][k], M[k][k]); M[i] = M[i].map((x, j) => c.sub(x, c.mul(f, M[k][j]))); }
+  }
+  return M.map((r, i) => c.div(r[n], r[i]));
+}
+const polar = (V, deg) => c.make(V * Math.cos(deg * Math.PI / 180), V * Math.sin(deg * Math.PI / 180)), total = (list) => list.reduce(c.add, c.make(0)), E3 = [0, -120, 120].map((a) => polar(VN / S3, a));
+/** Corrente que entra no terminal, com ângulo, por S = V·I*; no neutro, pelo resto da soma. */
+const current = (t, V, k) => { const {P, Q} = t.phases[k]; return c.conj(c.div(c.make(P, Q), V)); };
+
+test('ramal bifásico com neutro e haste: tensões e correntes complexas do sistema de malhas, soma no nó e perdas de Joule', async () => {
+  const len = 3, own = [0, 2, 3], R = [30, 0, 55], Rg = 25, Z = own.map((i) => own.map((j) => Zp(i, j, len)));
+  const r = ok(await flow([grid(), line('AC', ['0', 'n']), C('RL', 'resistor3ph', {a: 'xa', c: 'xc', n: 'n'}, {phases: 'AC', connection: 'Yg', R: 30}), C('RX', 'resistor3ph', {c: 'xc', n: 'n'}, {phases: 'C', connection: 'Yg', R: 66}), C('H', 'resistor', {p: 'n', n: '0'}, {R: Rg})]));
+  const Rc = 30 * 66 / 96, load = [30, Rc];
+  // incógnitas Ia, Ic, In (todas da fonte para a carga): E − Z·I = V no fim da linha; Va = Vn + R·Ia; Vn = Rg·(Ia + Ic + In)
+  const A = own.map((_, p) => own.map((_, q) => total([Z[p][q], c.make(Rg), c.make(p === q && p < 2 ? load[p] : 0)]))), I = solve(A, [E3[0], E3[2], c.make(0)]), Vn = c.scale(total(I), Rg), V = [0, 1].map((p) => c.add(Vn, c.scale(I[p], load[p])));
+  const b = bus(r, 'L.a2'), [from] = r.elements.find((e) => e.id === 'L').terminals;
+  [0, 2].forEach((k, p) => { near(b.phases[k].V / c.abs(V[p]), 1, 1e-6); near(b.phases[k].angle, Math.atan2(V[p].im, V[p].re) * 180 / Math.PI, 1e-4); near(c.abs(c.sub(current(from, E3[k], k), I[p])) / c.abs(I[p]), 0, 1e-6, `I${k}`); });
+  near(neutral(r, 'L.qn').V / c.abs(Vn), 1, 1e-6); near(from.neutral.I / c.abs(I[2]), 1, 1e-6); near(neutral(r, 'L.qn').I / c.abs(total(I)), 1, 1e-6);
+  const joule = I.reduce((s, x, p) => s + I.reduce((q, y, j) => q + Z[p][j].re * (x.re * y.re + x.im * y.im), 0), 0); near(r.totals.loss.P / joule, 1, 1e-6);
+});
+
+test('neutro interrompido na fonte: o neutro da carga flutua no potencial que anula a soma das correntes das fases', async () => {
+  const R = [20, 60, 35], parts = (rod) => [grid(), line('ABC', ['k', 'n']), ...['a', 'b', 'c'].map((k, i) => C('R' + k, 'resistor3ph', {[k]: 'x' + k, n: 'n'}, {phases: k.toUpperCase(), connection: 'Yg', R: R[i]})), ...rod];
+  const Z = [0, 1, 2].map((i) => [0, 1, 2].map((j) => Zp(i, j)));
+  // Ia + Ib + Ic = 0 e E − Z·I − R·I = Vn em cada fase
+  const x = solve([...[0, 1, 2].map((i) => [...[0, 1, 2].map((j) => c.add(Z[i][j], c.make(i === j ? R[i] : 0))), c.make(1)]), [1, 1, 1, 0].map((v) => c.make(v))], [...E3, c.make(0)]), Vn = c.abs(x[3]);
+  for (const o of [{}, SWEEP]) {
+    const r = ok(await flow(parts([]), o)); near(neutral(r, 'L.qn').V / Vn, 1, 1e-5); assert.ok(Vn > 0.2 * VN / S3); near(r.elements.find((e) => e.id === 'L').terminals[0].neutral.I / c.abs(x[0]), 0, 1e-6);
+    [0, 1, 2].forEach((k) => near(r.elements.find((e) => e.id === 'L').terminals[0].phases[k].I / c.abs(x[k]), 1, 1e-5));
+  }
+});
+
+test('matrizes 4×4 informadas: assimétrica, ativa ou não finita é recusada com o nome da matriz, também no fluxo', async () => {
+  const M = lineMatrices({...GEO, len: 1, neutral: 'wire'}), p = {input: 'matrix', len: 1, neutral: 'wire', Rm: M.R, Lm: M.L, Cm: M.C}, change = (A, i, j, v) => A.map((r, a) => r.map((x, b) => (a === i && b === j ? v(x) : x)));
+  for (const [k, A] of [['Rm', M.R], ['Lm', M.L], ['Cm', M.C]]) {
+    assert.throws(() => lineMatrices({...p, [k]: change(A, 0, 3, (x) => 1.01 * x)}), (e) => e.code === 'line-not-symmetric' && e.details.name === k, k);
+    assert.throws(() => lineMatrices({...p, [k]: change(A, 3, 3, () => NaN)}), (e) => e.code === 'line-invalid-matrix' && e.details.name === k, k); assert.throws(() => lineMatrices({...p, [k]: change(A, 3, 3, (x) => -x)}), {code: 'line-not-passive'}, k);
+  }
+  const {input, len, neutral: _, ...given} = p, parts = (over) => [grid(), C('L', 'line', {...pick('ABC', 'g'), ...pick('ABC', 'x', '2'), pn: '0', qn: 'n'}, {lineModel: 'series', input, len, neutral: 'wire', ...given, ...over}), Zload('n', 40)];
+  ok(await flow(parts({})));
+  await assert.rejects(async () => { const r = await flow(parts({Lm: change(M.L, 0, 3, (x) => 1.01 * x)})); if (!r.ok) throw Object.assign(new Error(JSON.stringify(r.diagnostics)), {refused: true}); }, (e) => /sim[ée]tric|symmetric/i.test(`${e.code} ${e.message}`));
+});

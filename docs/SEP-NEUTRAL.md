@@ -34,6 +34,9 @@ Valores de sequência não descrevem o neutro: `wire` com `input` = sequence é 
 | Ramal fase–neutro, com neutro isolado na carga e com haste (Newton, varredura, 012) | malhas de fase e de neutro escritas à mão | 10⁻⁶ |
 | `wire` aterrado nas duas pontas, carga desequilibrada | `grounded` | 10⁻⁹ |
 | Curto fase–neutro e fase–terra | E/Z escrito à mão | 10⁻⁶ |
+| Ramal bifásico com haste: tensões e correntes complexas, corrente na haste e perdas | malhas resolvidas à parte e `Σ I^H·R·I` | 10⁻⁶ |
+| Neutro interrompido na fonte, carga desequilibrada (Newton e varredura) | sistema com `Ia + Ib + Ic = 0` resolvido à parte | 10⁻⁵ |
+| Matrizes 4×4 assimétricas, não passivas ou não finitas | recusa, com o nome da matriz | exato |
 | Ramal com haste e capacitâncias, uma e três células π | o mesmo circuito em EMT | 0,3 % |
 
 ## 4. Limites

@@ -41,6 +41,8 @@ Na simulação no tempo as posições são gravadas como `RV1.tapA`, `RV1.tapB` 
 | Curto trifásico depois do regulador | `a·E/Z` | 10⁻⁴ |
 | Exemplo `voltage-regulator` | varredura e relés escritos à parte, em Python | posições exatas; 10⁻⁶ pu |
 | Sequência de operações no tempo | posições iguais às do fluxo e tensões | posições exatas; 0,2 % |
+| No tempo: comando conjunto com carga desequilibrada, e dois em série com o mesmo retardo | posições iguais às do fluxo | exato |
+| Instante de cada troca no tempo | corrente de saída no zero | 3 % do pico (um passo de 50 µs anda 1,9 %) |
 
 ## 4. Limites
 

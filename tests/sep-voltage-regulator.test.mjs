@@ -121,3 +121,21 @@ test('no tempo: chega às posições e tensões do fluxo, no zero da corrente, e
     const fixed = [source(13300), rv({...FIXED, tapA: 5, tapB: -3, tapC: 16, Rs: 0.2, Ls: 1e-3}), line('ABC', 'r', 'x', {lineModel, grounding: 'solid'}), ...load3], f = ok(await flow(fixed)), o = await run(fixed, 0.2); for (const [k, q] of ['a', 'b', 'c'].entries()) near(rms(o, 'v' + q) / bus(f, 'L.a2').phases[k].V, 1, 1e-3);
   }
 });
+
+test('no tempo: conjunto com cargas desequilibradas e dois em série com o mesmo retardo param onde o fluxo para; cada troca sai no zero da corrente', async () => {
+  const relay = {delay1: 0.1, delay2: 0.05}, series = (set, net) => ['Ra', 'Rb', 'Rc'].map((id, k) => C(id, 'resistor', {p: net + 'abc'[k], n: '0'}, {R: set[k]}));
+  const sense = (id, from, to) => ['a', 'b', 'c'].flatMap((k) => [C(id + k, 'ammeter', {p: from + k, n: to + k, i: id + 's' + k}), C(id + 'P' + k, 'probe', {u: id + 's' + k}, {name: 'i' + id + k})]);
+  const run = async (parts, tStop) => runModel(model(parts, {simulation: {decimation: 1, tStop, dt: 5e-5}}), {}, {loader});
+  const cases = [
+    {ids: ['RV'], flow: [source(13000), rv({...relay, gang: 'gang'}), line('ABC', 'r', 'x'), ...series([90, 200, 60], 'x')], time: [source(13000), rv({...relay, gang: 'gang'}), ...sense('I', 'r', 'm'), line('ABC', 'm', 'x'), ...series([90, 200, 60], 'x')], meter: {RV: 'I'}},
+    {ids: ['RV', 'R2'], flow: [source(13000), rv(relay), line('ABC', 'r', 'x'), rv(relay, 'ABC', 'x', 'y', 'R2'), ...series([90, 200, 60], 'y')], time: [source(13000), rv(relay), ...sense('I', 'r', 'm'), line('ABC', 'm', 'x'), rv(relay, 'ABC', 'x', 'y', 'R2'), ...sense('J', 'y', 'z'), ...series([90, 200, 60], 'z')], meter: {RV: 'I', R2: 'J'}},
+  ];
+  for (const q of cases) {
+    const r = ok(await flow(q.flow)), {signals} = await run(q.time, 1.5);
+    for (const id of q.ids) for (const [k, P] of ['A', 'B', 'C'].entries()) {
+      const s = signals[`${id}.tap${P}`], i = signals[`i${q.meter[id]}${'abc'[k]}`], peak = Math.max(...i.slice(-400).map(Math.abs)), at = Array.from(s).flatMap((x, j) => (j && x !== s[j - 1] ? [j] : []));
+      assert.equal(s.at(-1), taps(r, id)[k], `${id} ${P} ${JSON.stringify([taps(r, id), ['A', 'B', 'C'].map((x) => signals[`${id}.tap${x}`].at(-1))])}`); assert.ok(at.length > 0 || id === 'R2');
+      for (const j of at) assert.ok(Math.min(Math.abs(i[j]), Math.abs(i[j - 1])) < 0.03 * peak, `${id} ${P} ${j}: ${i[j] / peak}`);   // um passo de 50 µs anda 0,019 do pico
+    }
+  }
+});
