@@ -112,6 +112,16 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
   return out;
 }
 
+/** O nome de cada arquivo ao baixar, sem pastas: `saida/b.csv` vira `saida__b.csv`, com ` (2)` quando outro já tem esse nome (maiúsculas não distinguem). Quem não tem pasta fica com o seu. */
+export function downloadNames(paths) {
+  const out = new Map(), used = new Set();
+  for (const p of [...paths].sort((a, b) => a.includes('/') - b.includes('/'))) {
+    const flat = p.replaceAll('/', '__'), dot = flat.lastIndexOf('.') > 0 ? flat.lastIndexOf('.') : flat.length; let n = flat;
+    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${flat.slice(0, dot)} (${k})${flat.slice(dot)}`;
+    used.add(n.toLowerCase()); out.set(p, n);
+  }
+  return out;
+}
 /**
  * O mesmo para um script aberto por link, sem pasta: `beside(caminho) -> {text} | {error}` lê o vizinho no mesmo repositório e na mesma revisão. Um link não lista uma pasta, então
  * vão os arquivos que o texto nomeia: os de readmatrix e parecidos, os `component('x.evlm')`, e os das linhas `% @file` (nome calculado e funções em outro `.m`), que também podem
@@ -190,7 +200,8 @@ export function createFileWriter({ dirHandle = null, download = null } = {}) {
     async finish() {
       if (dirHandle) { await chain; await pump(); }
       else if (download) {
-        for (const [name, text] of latest) { try { download(name.replaceAll('/','__'), text); } catch { if (!errors.includes(name)) errors.push(name); } }
+        const as = downloadNames([...latest.keys()]);
+        for (const [name, text] of latest) { try { download(as.get(name), text); } catch { if (!errors.includes(name)) errors.push(name); } }
         latest.clear();
       }
       const ok = [...names].filter((n) => !errors.includes(n));
