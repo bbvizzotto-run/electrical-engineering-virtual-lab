@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,7 +10,9 @@ const fixtures = new URL('../tests/fixtures/eevl-lecture/', import.meta.url);
 await mkdir(artifacts, { recursive: true });
 const folder = await mkdtemp(join(artifacts, 'lecture-l1b-'));
 const original = await readFile(new URL('amostra_original.html', fixtures), 'utf8');
-const proposed = await readFile(new URL('amostra_lecture_proposta.html', fixtures), 'utf8');
+// The proposal of the PR 537 came before the native format and used the same mark. Without it, it is HTML from outside.
+const claiming = await readFile(new URL('amostra_lecture_proposta.html', fixtures), 'utf8');
+const proposed = claiming.replace(' data-eevl-lecture-version="1"', '');
 let page;
 try {
   page = await launchPage({ shots: process.env.SHOTS });
@@ -58,7 +61,9 @@ try {
   assert.deepEqual([note.tag, textOf(note)], ['aside', reference.note]);
   assert.deepEqual(first.report.filter(item => item.lost).map(item => item.code).sort(), ['control', 'script', 'style', 'text', 'text']);
   assert.deepEqual(codes(second.report), ['speaker-note']);
-  assert.equal((await convert(proposed.replace('data-eevl-lecture-version="1"', 'data-eevl-lecture-version="99"'))).error, 'unsupported-version');
+  assert.notEqual(proposed, claiming);
+  assert.equal((await convert(claiming)).error, 'native-lesson');
+  assert.equal((await convert(claiming.replace('data-eevl-lecture-version="1"', 'data-eevl-lecture-version="99"'))).error, 'unsupported-version');
   assert.equal((await convert(proposed.replace('data-slide-id="atualizacao-perdida"', 'data-slide-id="mapa-do-experimento"'))).error, 'duplicate-id');
   console.log('OK: as duas amostras da PR 537 geram a mesma aula, com tabela, comandos, links e nota.');
 
@@ -115,13 +120,11 @@ try {
   })`);
   const page2 = body => `<!doctype html><html lang="en"><head><title>T</title></head><body>${body}</body></html>`;
 
-  // Hostile page: nothing runs and nothing is requested.
-  const count = await ev('performance.getEntriesByType("resource").length');
+  // Hostile page: nothing runs. What is requested is counted at the end, by a server.
   const hostile = await convert(page2(`<section class="slide"><h2 onclick="hacked=1">A</h2><script>window.hacked=1</script><img src="https://evil.example/a.png" onerror="window.hacked=1" alt="foto">
     <img src=x onerror="window.hacked=1"><iframe src="https://evil.example/quadro" srcdoc="<script>parent.hacked=1</script>"></iframe><a href="javascript:hacked=1">clique</a>
     <svg viewBox="0 0 9 9" onload="hacked=1"><script>hacked=1</script><circle r="4"/></svg><form action="https://evil.example"><input value="x">campo</form><video src="https://evil.example/v.mp4" autoplay></video></section>`));
   assert.equal(await ev('window.hacked'), undefined);
-  assert.equal(await ev('performance.getEntriesByType("resource").length'), count);
   assert.doesNotMatch(hostile.html, /onerror|onload|onclick|javascript:|<script|<iframe|<form|src="https/i);
   for (const wanted of ['script', 'placeholder', 'link', 'form', 'svg-cleaned']) assert.ok(codes(hostile.report).includes(wanted), wanted);
   assert.match(hostile.html, /<a href="https:\/\/evil\.example\/quadro">\[Embedded page\]<\/a>/);
@@ -150,7 +153,7 @@ try {
   assert.match(mixed.html, /<pre[^>]*><code>int  a;\n  b<\/code><\/pre>/);
   assert.match(mixed.html, /<figcaption>Legenda <strong>forte<\/strong><\/figcaption>/);
   assert.ok(['table-span', 'image-linked'].every(wanted => codes(mixed.report).includes(wanted)));
-  console.log('OK: página hostil sem execução nem rede, Reveal.js, página contínua, equações, tabelas e listas.');
+  console.log('OK: página hostil sem execução, Reveal.js, página contínua, equações, tabelas e listas.');
 
   // Pages made at random: each word is in the lesson or in the report.
   const lostWords = await ev(`(() => {
@@ -183,14 +186,80 @@ try {
   assert.deepEqual(lostWords, []);
   console.log('OK: 1.500 páginas geradas ao acaso, sem falha e sem texto perdido em silêncio.');
 
-  // A lesson of the convention with a mistake is explained, not converted.
+  // Lang and title come from the page, also with quotes, comments and other titles around.
+  const frame = await convert(`<!-- <html lang="xx"> --><!doctype html><html class='a>b' lang='es'><head><title>Mi clase</title></head><body style="color:red"><section class="slide"><h2>A</h2><svg viewBox="0 0 1 1"><title>dibujo</title><circle r="1"/></svg><p>x</p></section></body></html>`);
+  assert.deepEqual([frame.lesson.lang, frame.lesson.title, codes(frame.report).includes('style')], ['es', 'Mi clase', true]);
+
+  // A server counts what is asked for, in a page without CSP. The same source, mounted, shows that it does count.
+  const asked = [];
+  let site = '';
+  const sentinel = http.createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://x');
+    response.setHeader('access-control-allow-origin', '*');
+    if (pathname === '/') { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>sentinela</title>'); return; }
+    if (pathname.startsWith('/assets/')) {
+      const body = await readFile(new URL(`..${pathname}`, import.meta.url)).catch(() => null);
+      response.writeHead(body ? 200 : 404, { 'content-type': 'text/javascript' }).end(body);
+      return;
+    }
+    if (pathname !== '/favicon.ico') asked.push(pathname);
+    response.writeHead(204).end();
+  });
+  await new Promise(done => sentinel.listen(0, '127.0.0.1', done));
+  try {
+    site = `http://127.0.0.1:${sentinel.address().port}`;
+    const loud = `<html lang="pt"><head><title>T</title><link rel="stylesheet" href="${site}/css"><link rel="preload" as="image" href="${site}/preload"><style>@import "${site}/import";body{background:url(${site}/background)}</style><script src="${site}/script"></script></head>
+      <body><section class="slide"><h2>A</h2><img src="${site}/img" srcset="${site}/srcset 2x"><picture><source srcset="${site}/picture"><img src="${site}/img2"></picture><iframe src="${site}/iframe"></iframe><p style="background:url(${site}/inline)">x</p>
+      <video poster="${site}/poster" src="${site}/video"></video><audio src="${site}/audio" preload="auto"></audio><object data="${site}/object"></object><embed src="${site}/embed"><svg viewBox="0 0 1 1"><image href="${site}/svg" width="1" height="1"/></svg></section></body></html>`;
+    await page.cdp('Page.navigate', { url: `${site}/` });
+    await page.wait(() => ev("document.title === 'sentinela'"), 'Página sem CSP');
+    const slidesRead = await ev(`import('/assets/js/lecture/import.js').then(module => { window.loud = ${JSON.stringify(loud).replaceAll('<', '\\u003c')}; window.read = module.importLectureHtml(window.loud); return window.read.lesson.slides.length; })`);
+    assert.equal(slidesRead, 1);
+    await page.sleep(1500);
+    assert.deepEqual(asked, []);
+    await ev('document.body.innerHTML = window.loud; 0');
+    await page.wait(() => ['/css', '/img', '/iframe', '/svg', '/background'].every(path => asked.includes(path)), 'Controle do servidor');
+  } finally {
+    sentinel.closeAllConnections();
+    sentinel.close();
+  }
+  console.log('OK: nenhum pedido de rede durante nem depois da importação, contado por um servidor; a mesma página montada faz pedidos.');
+
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1 && !!document.querySelector('#undo .tool-icon')"), 'Editor de novo');
+  await ev("(() => { const x = document.querySelector('#language'); x.value = 'pt-BR'; x.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await setFile(await write('valida.html', first.html));
+  await page.wait(() => ev("document.querySelector('#file-name').textContent === 'valida.html'"), 'Aula válida');
+
+  // A lesson of the convention with a mistake is explained, not converted, and the open lesson stays.
+  const opened = () => ev("document.querySelector('#file-name').textContent + [...document.querySelectorAll('#slide-list li')].map(x => x.textContent).join() + document.querySelector('#blocks').innerHTML");
+  const before = await opened();
+  const themed = first.html.replace('data-eevl-lecture-version="1"', 'data-eevl-lecture-version="1" data-theme-base="board"');
+  for (const [name, source, message] of [
+    ['atributo', themed.replace('<section id="mapa-do-experimento"', '<section data-slide-id="mapa" id="mapa-do-experimento"'), /data-slide-id/],
+    ['objeto', themed.replace('</h2>', '</h2><p id="novo" class="x">y</p>'), /class/],
+    ['elemento', themed.replace('</h2>', '</h2><video id="novo" src="a.mp4"></video>').replace(/<section id=/g, '<section data-slide-id="b" id='), /data-slide-id|video/],
+    ['proposta', claiming, /./],
+    ['duas', `${themed}<main></main>`, /main/],
+  ]) {
+    const path = await write(`erro-${name}.html`, source);
+    await ev("document.querySelector('#status').dataset.error = 'false'");
+    await setFile(path);
+    await page.wait(() => ev("document.querySelector('#status').dataset.error === 'true'"), `Erro explicado: ${name}`);
+    assert.match(await ev("document.querySelector('#status').textContent"), message, name);
+    assert.equal(await ev("document.querySelector('#import-dialog').open"), false, name);
+    assert.equal(await opened(), before, name);
+    assert.equal(await readFile(path, 'utf8'), source, name);
+  }
   const broken = first.html.replace('<section id="duas-edicoes-uma-atualizacao-perdida">', '<section id="mapa-do-experimento">');
   await setFile(await write('erro.html', broken));
   await page.wait(() => ev("document.querySelector('#status').dataset.error === 'true'"), 'Erro explicado');
   assert.match(await ev("document.querySelector('#status').textContent"), /mapa-do-experimento/);
   assert.equal(await ev("document.querySelector('#import-dialog').open"), false);
-  assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
-  console.log('OK: aula nativa com erro é explicada, sem conversão, e nenhuma violação da CSP.');
+  // Chrome logs each style attribute read in a page that forbids inline styles, even in an inert fragment. Nothing is applied.
+  const styleNotice = text => /^Applying inline style violates/.test(text) && /\/assets\/js\/lecture\/(?:import|html)\.js$/.test(text.trim());
+  assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico') && !text.includes(site) && !styleNotice(text)), []);
+  console.log('OK: aula nativa com erro é explicada, sem conversão, e nenhum outro erro no console.');
 } finally {
   await page?.close();
   await rm(folder, { recursive: true, force: true });

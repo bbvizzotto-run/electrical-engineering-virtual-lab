@@ -18,13 +18,14 @@ Os identificadores de slides e objetos válidos são mantidos. Os demais vêm do
 
 ## Garantias
 
-- **Nada é executado.** O [importador](../assets/js/lecture/import.js) lê a página com `DOMParser`, sem scripts nem carregamento de recursos, e devolve apenas o modelo da aula.
+- **Nada é executado.** O [importador](../assets/js/lecture/import.js) lê a página em um `template`, o mesmo fragmento inerte do leitor nativo, e devolve apenas o modelo da aula. O roteiro conta os pedidos em um servidor, durante e depois da importação, com imagens, `srcset`, `iframe`, CSS, mídia e SVG: nenhum chega. A mesma página, montada, faz os pedidos. A medição foi feita em Chrome; em Firefox e Safari ainda precisa ser repetida.
+  O Chrome registra no console um aviso da CSP para cada atributo `style` da página lida. O estilo não é aplicado.
 - **Nenhum texto some em silêncio.** Cada texto lido é marcado. No fim, os que ficaram sem marca entram no relatório. Trechos longos aparecem resumidos.
-- **Uma aula nativa com erro não é convertida.** Versão desconhecida, identificador repetido ou marcação fora da convenção geram a mensagem do validador, para que o arquivo seja corrigido sem perder layout e tema.
+- **Uma aula nativa com erro não é convertida.** Todo arquivo com `data-eevl-lecture-version` é tratado como aula. Versão desconhecida, identificador repetido ou marcação fora da convenção geram a mensagem do validador, para que o arquivo seja corrigido sem perder layout e tema.
 
 ## Caso de referência
 
-A aula de Sistemas Distribuídos da [PR #537](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/537) está em [`tests/fixtures/eevl-lecture`](../tests/fixtures/eevl-lecture/README.md). O recorte original e a convenção experimental geram a mesma aula, exceto pelos identificadores de slide, que o original não tem. O roteiro repete três vezes o ciclo de importar, editar uma célula, salvar e reabrir. Em cada volta, compara o `main` inteiro. Também confere os quatro blocos de código, os três links e a nota fora da projeção.
+A aula de Sistemas Distribuídos da [PR #537](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/537) está em [`tests/fixtures/eevl-lecture`](../tests/fixtures/eevl-lecture/README.md). O recorte original e a convenção experimental geram a mesma aula, exceto pelos identificadores de slide, que o original não tem. A convenção experimental é anterior ao formato nativo e usa a mesma marca, `data-eevl-lecture-version`. Por isso o editor a recusa, como qualquer aula com erro, e o roteiro retira a marca antes de convertê-la. O roteiro repete três vezes o ciclo de importar, editar uma célula, salvar e reabrir. Em cada volta, compara o `main` inteiro. Também confere os quatro blocos de código, os três links e a nota fora da projeção.
 
 ## Reprodução
 

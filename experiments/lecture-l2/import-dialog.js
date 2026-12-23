@@ -14,7 +14,8 @@ export function createImportDialog({ label }) {
   };
   get('import-accept').addEventListener('click', () => close(true));
   get('import-cancel').addEventListener('click', () => close(false));
-  dialog.addEventListener('close', () => close(false));
+  // The event comes later: by then, the report of another page can be open.
+  dialog.addEventListener('close', () => { if (!dialog.open) close(false); });
 
   function group(title, items) {
     if (!items.length) return [];

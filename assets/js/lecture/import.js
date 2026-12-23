@@ -67,12 +67,43 @@ function findSlides(document) {
   return slides;
 }
 
+const HEAD = /^(?:title|meta|link|base|style)$/;
+
+/**
+ * The page as an inert fragment, the same way the lessons are read: nothing runs and nothing is requested.
+ * A fragment has no html, head or body elements, so what they hold is read apart.
+ */
+function readPage(source, ownerDocument) {
+  const template = ownerDocument.createElement('template');
+  const { content } = template;
+  const text = source.replace(/<!--[\s\S]*?-->/g, '');
+  const attributesOf = name => {
+    const [, attributes = ''] = new RegExp(`<${name}\\b((?:[^>"']|"[^"]*"|'[^']*')*)>`, 'i').exec(text) ?? [];
+    template.innerHTML = `<div${attributes}></div>`;
+    return content.firstElementChild;
+  };
+  const [html, outer] = [attributesOf('html'), attributesOf('body')];
+  template.innerHTML = source;
+  const body = content.ownerDocument.createElement('div');
+  body.append(...[...content.childNodes].filter(item => !HEAD.test(item.localName ?? '')));
+  content.append(body);
+  return {
+    body, lang: html?.getAttribute('lang') ?? '',
+    title: [...content.children].find(item => item.localName === 'title')?.textContent ?? '',
+    styled: [html, outer].some(element => element?.hasAttribute('style')),
+    querySelector: selector => content.querySelector(selector),
+    querySelectorAll: selector => content.querySelectorAll(selector),
+    createTreeWalker: (root, show) => content.ownerDocument.createTreeWalker(root, show),
+    createComment: value => content.ownerDocument.createComment(value),
+  };
+}
+
 export function importLectureHtml(source, window = globalThis) {
   if (typeof source !== 'string' || !source.trim() || source.includes('\0') || source.length > MAX_SOURCE) {
     throw new LectureFormatError('invalid-source', 'html', 'Forneça um arquivo HTML de texto, com até 40 MB.');
   }
-  const document = new window.DOMParser().parseFromString(source, 'text/html');
-  const claimedLang = document.documentElement.lang;
+  const document = readPage(source, window.document);
+  const claimedLang = document.lang;
   const lang = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(claimedLang) ? claimedLang : 'pt-BR';
   const kinds = KINDS[lang.split('-')[0]] ?? KINDS.en;
   const report = [];
@@ -86,9 +117,10 @@ export function importLectureHtml(source, window = globalThis) {
   };
 
   // A file that claims to be a lesson has its mistakes explained, not guessed.
-  const claimed = document.querySelector('[data-eevl-lecture-version]')?.getAttribute('data-eevl-lecture-version');
-  if (claimed !== undefined && claimed !== null && claimed !== String(LECTURE_VERSION)) {
-    throw new LectureFormatError('unsupported-version', 'aula', `Versão ${claimed} sem migração disponível.`);
+  const claimed = document.querySelector('[data-eevl-lecture-version]')?.getAttribute('data-eevl-lecture-version') ?? null;
+  if (claimed !== null) {
+    if (claimed !== String(LECTURE_VERSION)) throw new LectureFormatError('unsupported-version', 'aula', `Versão ${claimed} sem migração disponível.`);
+    throw new LectureFormatError('native-lesson', 'aula', 'O arquivo se declara uma aula do Lecture, mas não segue a convenção. Ele não é convertido.');
   }
   const slides = findSlides(document);
   const given = slides.map(({ element }) => element?.getAttribute('data-slide-id')).filter(Boolean);
@@ -523,7 +555,7 @@ export function importLectureHtml(source, window = globalThis) {
   // Final check: every text that nothing above has read is listed.
   for (const script of document.querySelectorAll('script')) if (!used.has(script.firstChild) && !/^math\/tex/i.test(script.type)) { note('script'); useText(script); }
   for (const style of document.querySelectorAll('style, title, template')) useText(style);
-  if (css.trim() || document.querySelector('[style], link[rel~="stylesheet"]')) note('style');
+  if (css.trim() || document.styled || document.querySelector('[style], link[rel~="stylesheet"]')) note('style');
   const walker = document.createTreeWalker(document.body, 4 | 128);
   const missing = new Map();
   while (walker.nextNode()) {

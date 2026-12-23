@@ -7,7 +7,7 @@ import {
 } from '../../assets/js/lecture/crop.js';
 import { isLectureShape } from '../../assets/js/lecture/shape.js';
 import { cleanLectureSvg } from '../../assets/js/lecture/svg.js';
-import { parseLectureHtml } from '../../assets/js/lecture/html.js';
+import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { blankLecture, createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
@@ -386,9 +386,8 @@ async function openFile(file, handle, version) {
     const source = await file.text();
     let model;
     try { model = parseLectureHtml(source); } catch (error) {
-      // A lesson with a mistake is explained. Only HTML from outside of the convention is converted.
-      const draft = /<section[^>]*\sdata-slide-id=/i.test(source) && error.code !== 'unsupported-version';
-      if (error.code !== 'not-lecture' && !draft) throw error;
+      // Whatever says it is a lesson has its own mistake explained: converting it would lose layout and theme.
+      if (declaresLecture(source)) throw error;
       const result = importLectureHtml(source, window);
       if (loadVersion !== version || editor.revision !== revision || !await importDialog.confirm(file.name, result)) return;
       // The original file is never overwritten: saving creates another one.
