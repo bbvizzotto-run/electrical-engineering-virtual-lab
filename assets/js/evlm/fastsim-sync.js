@@ -39,6 +39,7 @@ const MESSAGES = {
     merge: 'A ligação em {what} junta {a} e {b}, redes que o texto usa pelo nome (terra, porta ou ponta de prova); para juntá-las, edite o texto (aba Texto).',
     buses: 'Dois barramentos do diagrama dividem um condutor (Separar ligado a Separar), e o texto não tem nome para essa rede; ligue os barramentos por um feixe ou use os pinos convencionais.',
     arrayWire: '{id}: as ligações de uma instância de array vêm da linha do for; edite-as no texto.',
+    arrayFlag: '{id}: uma instância de array não é desabilitada sozinha; use disabled=true na linha do for, no texto.',
     name: '{id}: o nome de um componente novo tem de ser um nome livre do .evlm (letras, números e _).',
     level: 'O submodelo {key} não está no texto: as mudanças dentro dele não podem ser escritas.',
     topology: 'As ligações escritas no texto não ficaram iguais às do diagrama; nada foi salvo. Edite as ligações na aba Texto.',
@@ -55,6 +56,7 @@ const MESSAGES = {
     merge: 'The connection at {what} joins {a} and {b}, nets the text uses by name (ground, port or probe); to join them, edit the text (Text tab).',
     buses: 'Two buses of the diagram share one conductor (Split wired to Split), and the text has no name for that net; join the buses with a bundle or use the conventional pins.',
     arrayWire: '{id}: the connections of an array instance come from the line of the for; edit them in the text.',
+    arrayFlag: '{id}: an array instance is not disabled on its own; write disabled=true in the line of the for, in the text.',
     name: '{id}: the name of a new component must be a free .evlm name (letters, digits and _).',
     level: 'Submodel {key} is not in the text: changes inside it cannot be written.',
     topology: 'The connections written in the text did not come out the same as the diagram\'s; nothing was saved. Edit the connections in the Text tab.',
@@ -71,6 +73,7 @@ const MESSAGES = {
     merge: 'La conexión en {what} une {a} y {b}, redes que el texto usa por nombre (tierra, puerto o sonda); para unirlas, edite el texto (pestaña Texto).',
     buses: 'Dos barras del diagrama comparten un conductor (Separar conectado a Separar), y el texto no tiene nombre para esa red; una las barras con un haz o use los pines convencionales.',
     arrayWire: '{id}: las conexiones de una instancia de array vienen de la línea del for; edítelas en el texto.',
+    arrayFlag: '{id}: una instancia de array no se deshabilita sola; escriba disabled=true en la línea del for, en el texto.',
     name: '{id}: el nombre de un componente nuevo debe ser un nombre libre del .evlm (letras, números y _).',
     level: 'El submodelo {key} no está en el texto: los cambios dentro de él no se pueden escribir.',
     topology: 'Las conexiones escritas en el texto no quedaron iguales a las del diagrama; no se guardó nada. Edite las conexiones en la pestaña Texto.',
@@ -146,6 +149,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     if (isAuto(b)) { if (!same(pos(b), pos(c))) notes.push(say(lang, 'auto', { id })); continue; }
     const moved = !same(pos(b), pos(c));
     if (moved) steps.push(['move', { id, model: key, ...pos(c) }]);
+    if ((b.disabled === true) !== (c.disabled === true)) { if (sources[id]?.index) refused.push(say(lang, 'arrayFlag', { id })); else steps.push(['setFlag', { id, model: key, name: 'disabled', on: c.disabled === true }]); }
     // another type (the editor keeps the parameters both types have and maps the pins): the line is written again, with its nets
     if (b.type !== c.type || profilePins(b) !== profilePins(c)) { if (sources[id]?.index) refused.push(say(lang, 'type', { id })); else retyped.push(c); continue; }
     const changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
@@ -352,7 +356,7 @@ const simValue = (v) => (typeof v === 'string' ? (IDENT_RE.test(v) ? v : quote(v
 /**
  * Steps that write what the page edits outside the diagram, for one level: the parameters table (value, unit, description; rows added
  * and taken out), constants, states, probes, the scripts (```evls init, functions, post), the run settings, the title and description,
- * and the external symbol of a submodel (its label and the side and order of each pin). Each change goes to its own line or argument.
+ * and the external symbol of a submodel (its size, label and drawings, and the side and order of each pin). Each change goes to its own line or argument.
  */
 function dataSteps(view, key, base, ed, steps, structural = []) {
   const named = (section, bmap, emap, line, args) => {
@@ -414,10 +418,13 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     if (t) steps.push(['setTop', { model: key, name: f, value: `text(${t})` }]);
   }
   const bx = base.external ?? {}, ex = ed.external ?? {};
-  if ((bx.symbol?.label ?? '') !== (ex.symbol?.label ?? '')) {
-    const has = (view.ir?.models?.[key]?.external ?? []).some((e) => e.name === 'symbol');
-    if (has) steps.push(['setStatementArgs', { model: key, section: 'external', name: 'symbol', args: ex.symbol?.label ? { label: quote(ex.symbol.label) } : {}, drop: ex.symbol?.label ? [] : ['label'] }]);
-    else if (ex.symbol?.label) steps.push(['addLine', { model: key, section: 'external', line: `symbol = box(label=${quote(ex.symbol.label)})` }]);
+  const irNames = new Map((view.ir?.models?.[key]?.external ?? []).map((e) => [e.name, e.type])), bs = bx.symbol ?? {}, es = ex.symbol ?? {};
+  const box = Object.fromEntries(['width', 'height', 'label'].filter((k) => es[k]).map((k) => [k, k === 'label' ? quote(es.label) : literalText(es[k])]));
+  const changed = ['width', 'height', 'label'].filter((k) => (bs[k] ?? '') !== (es[k] ?? ''));
+  if (changed.length) {
+    const args = Object.fromEntries(changed.filter((k) => k in box).map((k) => [k, box[k]]));
+    if (irNames.has('symbol')) steps.push(['setStatementArgs', { model: key, section: 'external', name: 'symbol', args, drop: changed.filter((k) => !(k in box)) }]);
+    else steps.push(['addLine', { model: key, section: 'external', line: `symbol = box(${Object.entries(box).map(([k, v]) => `${k}=${v}`).join(', ')})` }]);
   }
   const pins = (x) => new Map((x.ports ?? []).filter((p) => SIDE_WORD[p.side]).map((p) => [p.id, p]));
   const bpins = pins(bx), epins = pins(ex), irPins = new Set((view.ir?.models?.[key]?.external ?? []).filter((e) => e.type === 'pin').map((e) => e.name));
@@ -429,6 +436,17 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     else steps.push(['addLine', { model: key, section: 'external', line: `${id} = pin(${Object.entries(pinArgs(p)).map(([k, v]) => `${k}=${v}`).join(', ')})` }]);
   }
   for (const id of bpins.keys()) if (!epins.has(id) && irPins.has(id)) steps.push(['removeStatement', { model: key, section: 'external', name: id }]);
+  // the drawings of the symbol: each in its own line; the order of the lines is the order they are drawn in, so another order writes them all again
+  const bd = bs.drawings ?? [], ed2 = es.drawings ?? [];
+  if (JSON.stringify(bd) !== JSON.stringify(ed2)) {
+    const was = new Map(bd.map((d) => [d.id, d])), now = new Set(ed2.map((d) => d.id)), valueOfLine = (d) => { const l = drawingLine(d, d.id, undefined, { symbol: true }); return l.slice(l.indexOf('=') + 1).trim(); };
+    const kept = bd.filter((d) => now.has(d.id)).map((d) => d.id), inPlace = kept.every((id, i) => ed2[i]?.id === id);
+    for (const d of bd) if (irNames.has(d.id) && !(inPlace && now.has(d.id))) steps.push(['removeStatement', { model: key, section: 'external', name: d.id }]);
+    for (const d of ed2) {
+      if (!inPlace || !was.has(d.id)) steps.push(['addLine', { model: key, section: 'external', line: `${d.id} = ${valueOfLine(d)}` }]);
+      else if (JSON.stringify(was.get(d.id)) !== JSON.stringify(d)) steps.push(['setStatement', { model: key, section: 'external', name: d.id, value: valueOfLine(d) }]);
+    }
+  }
 }
 
 /** The edits that write the editor's model `edited` into the text of `view`, and the reasons for what cannot be written (nothing then). */
