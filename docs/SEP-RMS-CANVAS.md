@@ -11,6 +11,11 @@ está em `AVAILABLE_ANALYSES`.
    Em pu do sistema: x = ωL′d/Zb com L′d = Ld − 1,5·Maf²/Lf (a mesma do curto-circuito); H = ½·J·(ω/p)²/Sbase;
    D = B·(ω/p)²/Sbase; T′do = Lf/Rf. Só o J e o B da própria máquina entram; inércia desenhada no eixo ainda não.
    Rs, saliência (Lq ≠ L′d) e saturação não entram no modelo dinâmico.
+   **Síncrona de ímãs (`pmsm`)**: o mesmo modelo clássico com fem fixa atrás de x = ωLd/Zb (sem campo, sem T′do; AVR não se aplica; o torque no eixo vale).
+   **Indução (`induction_motor`)**, 3ª ordem (transitórios do estator desprezados): fem E′ (complexa) atrás de Rs + jX′, com X = ω(Ls+Lm), X′ = ω(Ls + Lr·Lm/(Lr+Lm)), T′o = (Lr+Lm)/Rr,
+   dE′/dt = −jωs·s·E′ − (E′ − j(X−X′)·I)/T′o e 2H·dω/dt = Te − Tl com ω = 1 − s e Te = −Pe (potência de entreferro em pu). O escorregamento inicial sai da equação de regime
+   e tem de coincidir com o do fluxo (conferido; núcleo `Rc` > 0 é recusado). A carga mecânica parte do equilíbrio (`Pm` = entreferro) e o evento `mechanicalPower` a muda;
+   o atrito B entra como D·(s₀ − s). Controladores (avr, governor, blocos) não se aplicam ao motor de indução.
 3. Cargas de potência constante viram uma injeção PQ por barra (a RMS a converte em admitância no ponto de operação).
    **Carga ZIP** (`loadModel = zip`): as cargas da barra viram um ZIP só (frações de P e de Q ponderadas pela potência de cada uma; mesma V0 exigida,
    `rms-load-zip-v0`). A admitância da barra segue a tensão: Y(V) = −conj(S(V))/|V|² com S(V) = S₀(z·u² + i·u + p), u = |V|/V0, resolvida por
@@ -33,7 +38,7 @@ está em `AVAILABLE_ANALYSES`.
 
 ## Verificação e limites
 `node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
-lados e concordância Tustin × ode45 apertado; recusas; `tests/sep-rms-zip.test.mjs`: lei P(V), Q(V) em todo o percurso (inclusive abaixo de zipVmin), potência constante contra impedância constante, Tustin × ode45; `tests/sep-rms-switch.test.mjs`: chaves por tempo (abre, fecha, abre de novo, ilhamento, falta seguida de abertura). Controladores desenhados fora da região (AVR e regulador de
+lados e concordância Tustin × ode45 apertado; recusas; `tests/sep-rms-machines.test.mjs`: ímãs e indução (partida = fluxo e escorregamento do fluxo, afundamento, degrau de carga até o novo equilíbrio Pe = Pm, Tustin × ode45, recusas); `tests/sep-rms-zip.test.mjs`: lei P(V), Q(V) em todo o percurso (inclusive abaixo de zipVmin), potência constante contra impedância constante, Tustin × ode45; `tests/sep-rms-switch.test.mjs`: chaves por tempo (abre, fecha, abre de novo, ilhamento, falta seguida de abertura). Controladores desenhados fora da região (AVR e regulador de
 velocidade por blocos de sinal) em `docs/SEP-RMS-CONTROL.md`, sem validação contra programa externo.
 
 ## No editor (etapa B)

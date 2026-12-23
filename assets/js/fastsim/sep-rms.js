@@ -36,7 +36,7 @@ export function solveRegionRms(comps, region, options = {}) {
   const net = regionFlowNetwork(comps, { ...region, analysis: 'short-circuit' });
   diagnostics.push(...net.diagnostics.filter((d) => d.code !== 'flow-fault-ignored'));
   if (!net.input || diagnostics.some((d) => d.severity === 'error')) return fail();
-  for (const e of net.elements) if (e.live && e.kind === 'machine' && e.type !== 'wfsm') say('rms-machine-type', 'error', { component: e.id, type: e.type });
+  for (const e of net.elements) if (e.live && e.kind === 'machine' && !['wfsm', 'pmsm', 'induction_motor'].includes(e.type)) say('rms-machine-type', 'error', { component: e.id, type: e.type });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
   const flow = solveRegionFlow(comps, { ...region, analysis: 'power-flow' });
   if (!flow.ok) { diagnostics.push(...flow.diagnostics.filter((d) => d.severity === 'error')); say('rms-flow-failed', 'error'); return fail(); }
@@ -44,10 +44,34 @@ export function solveRegionRms(comps, region, options = {}) {
 
   const input = cloneInput(net.input), byId = new Map(input.buses.map((b) => [b.id, b]));
   const zipBuses = new Set(), machines = [], held = new Set(), info = new Map(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
+  /** Máquina síncrona de ímãs (campo constante: fem fixa atrás de Ld, sem Tdo) ou de indução (3ª ordem: fem E′ atrás de Rs + jX′, com o escorregamento como estado). */
+  const machineOther = (e, x, bus) => {
+    const p = num(x, 'p', 1), J = num(x, 'J'), B = num(x, 'B'), Rs = num(x, 'Rs'), wm = W / p, f = flowEl.get(e.id).terminals[0], V = at.get(bus).V;
+    const bad = (k) => say('rms-parameter', 'error', { component: e.id, param: k, value: x.params[k] });
+    for (const [k, ok] of [['p', p > 0], ['J', J > 0], ['B', B >= 0], ['Rs', Rs >= 0]]) if (!ok) bad(k);
+    let m;
+    if (e.type === 'pmsm') {
+      const Ld = num(x, 'Ld') || num(x, 'Ls');
+      if (!(Ld > 0)) bad('Ld');
+      m = { x: W * Ld / Zb(bus) };
+    } else {
+      const Ls = num(x, 'Ls'), Lr = num(x, 'Lr'), Lm = num(x, 'Lm'), Rr = num(x, 'Rr');
+      for (const [k, ok] of [['Ls', Ls >= 0], ['Lr', Lr >= 0], ['Lm', Lm > 0], ['Rr', Rr > 0], ['Rc', !(num(x, 'Rc') > 0)]]) if (!ok) bad(k);
+      if (!(Lr + Lm > 0) || !(Lm > 0)) return;
+      m = { kind: 'induction', r: Rs / Zb(bus), x: W * (Ls + Lr * Lm / (Lr + Lm)) / Zb(bus), X: W * (Ls + Lm) / Zb(bus), T0: (Lr + Lm) / Rr };
+    }
+    held.add(bus);
+    Object.assign(byId.get(bus), { type: 'pv', p: { value: -f.P, unit: 'W' }, vm: { value: V, unit: 'Vline' } });
+    if ((byId.get(bus).loads ?? []).some((l) => l.id !== e.id)) say('rms-load-on-machine-bus', 'error', { component: e.id, bus });
+    delete byId.get(bus).loads; delete byId.get(bus).q;
+    if (e.type === 'pmsm') info.set(e.id, { shaft: net.node(x, 'shaft'), f: null, fn: null, W, wm, Maf: 0, Rf: 0, Vphase: byId.get(bus).Vbase / Math.sqrt(3), S, bus });
+    machines.push({ id: e.id, bus, H: 0.5 * J * wm * wm / S, rating: 1, D: B * wm * wm / S, ...m });
+  };
   for (const e of net.elements) {
     if (!e.live) continue;
     if (e.kind === 'machine') {
       const x = net.members.find((m) => m.id === e.id), bus = e.terminals[0].bus;
+      if (e.type !== 'wfsm') { machineOther(e, x, bus); continue; }
       const Ld = num(x, 'Ld') || num(x, 'Ls'), Lf = num(x, 'Lf'), Rf = num(x, 'Rf'), Maf = num(x, 'Maf'), p = num(x, 'p', 1), J = num(x, 'J'), B = num(x, 'B'), Lt = Ld - 1.5 * Maf ** 2 / Lf;
       for (const [k, ok] of [['Ld', Lt > 0], ['Lf', Lf > 0], ['Rf', Rf > 0], ['p', p > 0], ['J', J > 0], ['B', B >= 0]]) if (!ok) say('rms-parameter', 'error', { component: e.id, param: k, value: x.params[k] });
       const wm = W / p, f = flowEl.get(e.id).terminals[0], V = at.get(bus).V;
