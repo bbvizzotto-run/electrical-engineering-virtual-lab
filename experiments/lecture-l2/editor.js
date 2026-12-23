@@ -1,7 +1,7 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
-import { createLectureMath } from '../../assets/js/lecture/math.js';
+import { createLectureMath, lectureEquations } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
@@ -45,6 +45,7 @@ import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createFilesPanel } from './files-panel.js';
 import { createImportDialog } from './import-dialog.js';
+import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
 import { closeFloating, isFloatingOf } from './floating.js';
@@ -55,6 +56,7 @@ import { createMenus } from './menus.js';
 import { createNotesPanel } from './notes-panel.js';
 import { createRulers } from './rulers.js';
 import { readLectureImage } from './image-file.js';
+import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
 import { createThumbnails } from './thumbnail.js';
@@ -858,7 +860,9 @@ async function openFile(file, handle, version) {
     try { model = parseLectureHtml(source); } catch (error) {
       // Whatever says it is a lesson has its own mistake explained: converting it would lose layout and theme.
       if (declaresLecture(source)) throw error;
-      const result = importLectureHtml(source, window, { apps: await loadApps().catch(() => []) });
+      const page = importLectureHtml(source, window, { apps: await loadApps().catch(() => []) });
+      // Without the drawings the lesson is complete, with each diagram in a line of text.
+      const result = await drawLectureDiagrams(page, slide => openContentRuler(slide, themes.resolveFor(page.lesson, slide), { label, math })).catch(() => page);
       if (loadVersion !== version || editor.revision !== revision || !await importDialog.confirm(file.name, result)) return;
       // The original file is never overwritten: saving creates another one.
       const name = `${file.name.replace(/\.[^.]*$/, '')}-lecture.html`;
@@ -932,11 +936,40 @@ async function present({ fromStart = false, reading = false } = {}) {
   } catch (error) { say('error-present', error); }
 }
 
+/**
+ * A new object goes to the end of the flow. When all the others have a place, as in an imported slide with a diagram, the flow does not know
+ * where there is room: a new one that would cover another goes below all of them, in the same step of the history.
+ */
+function keepApart(id, group) {
+  const { objects } = currentSlide();
+  const added = objects.find(object => object.id === id);
+  const others = objects.filter(object => object !== added && isLectureOnSlide(object) && !isLecturePlaceholder(object));
+  if (!added || added.layout || !others.length || others.some(({ layout }) => !layout)) return;
+  const own = canvas.layoutOf(id);
+  const layouts = others.map(object => canvas.layoutOf(object.id));
+  if (!layouts.map(lectureBounds).some(box => box.x < own.x + own.width && own.x < box.x + box.width && box.y < own.y + own.height && own.y < box.y + box.height)) return;
+  const below = lectureUnion(layouts);
+  const [area, y] = [canvas.slideArea(), Math.ceil(below.y + below.height) + 10];
+  // A text has the rest of the slide to grow.
+  const height = isLectureTextBox(added.content) ? Math.max(own.height, Math.floor(area.y + area.height - 40 - y)) : own.height;
+  edit(draft => { changeObject(draft, id).layout = { ...own, y, height, layer: Math.max(...layouts.map(({ layer }) => layer)) }; }, { group, preserveFields: true });
+}
+/** An equation and an image only have their size after they are drawn. */
+function settleNew(id, content, group) {
+  const waits = [...lectureEquations({ slides: [{ objects: [{ content }] }] }).filter(({ latex, mode }) => !math.get(latex, mode)).map(math.request),
+    ...Array.from(get('blocks').querySelectorAll(`[data-object="${id}"] img`), image => image.decode().catch(() => {}))];
+  if (!waits.length) { keepApart(id, group); return; }
+  const [version, slide] = [loadVersion, slideId];
+  void Promise.all(waits).then(() => { if (version === loadVersion && slide === slideId) keepApart(id, group); });
+}
+
 function addObject(prefix, content, slide = slideId, layout = null) {
   if (!lesson.slides.some(item => item.id === slide)) return;
   if (!layout && fillArea(content, slide)) return;
   const id = nextLectureId(lesson, prefix);
-  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}) }); }) && slide === slideId) {
+  const group = `add:${id}`;
+  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}) }); }, { group }) && slide === slideId) {
+    if (!layout) settleNew(id, content, group);
     // A new shape is usually placed first: the arrow keys move it.
     showNew(id, !layout);
   }
@@ -1301,7 +1334,8 @@ function addTable(rows, columns) {
     const { objects } = changeSlide(draft);
     if (area) objects.find(object => object.id === area).content = content;
     else objects.push({ id, content });
-  })) return;
+  }, { group: `add:${id}` })) return;
+  if (!area) keepApart(id, `add:${id}`);
   themes.show(false);
   editText(id, null);
 }

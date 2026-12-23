@@ -14,9 +14,23 @@ Ao abrir um HTML que não segue a [convenção do Lecture](EEVL-LECTURE-FORMAT.m
 | `img` incorporada ou com caminho relativo, `figure` e SVG | Imagens; o SVG passa pela limpeza do [L4](EEVL-LECTURE-L4.md) |
 | `aside.notes`, `data-role="speaker-note"`, ou `.note` que o CSS da página esconde | Nota do professor |
 | `iframe` ou parágrafo só com o link de um aplicativo do EEVL | [Aplicativo](EEVL-LECTURE-L5.md) |
+| Caixas em sequência, ligadas por setas | [Diagrama](#diagramas) em caixas e setas |
 | Vídeo, áudio, demais `iframe`, `canvas` e imagem remota | Marca no slide, com o link quando há endereço HTTP(S) |
 
 Os identificadores de slides e objetos válidos são mantidos. Os demais vêm do título ou do tipo do objeto. Links internos acompanham a mudança.
+
+## Diagramas
+
+Uma sequência de caixas com texto curto, separadas por setas, vira um grupo de [formas e setas](EEVL-LECTURE-L4.md) do Lecture. O grupo pode ser movido, editado e desfeito como qualquer outro, e o [modo leitura](EEVL-LECTURE-READING.md) o mostra como um desenho.
+
+- **O que é reconhecido.** Pelo menos duas caixas, com até 90 caracteres cada uma, separadas por um sinal como `→`, `↓`, `↔` ou `-->`, ou por um elemento com classe de seta (`arrow`, `seta`, `connector`). As caixas podem estar em um recipiente próprio ou entre os outros blocos do slide. Um recipiente com a classe `diagram`, `diagrama`, `flowchart`, `fluxograma` ou `pipeline` é aceito também quando faltam setas: nenhuma é inventada.
+- **O que continua como texto.** Uma frase com setas, como `<p>A → B</p>`, e um recipiente com listas, tabelas, imagens ou textos longos.
+- **Desenho.** Uma sequência que não cabe em uma linha volta na linha seguinte, da direita para a esquerda. O texto junto de uma seta horizontal fica sobre ela; junto de uma vertical, fica ao lado, e a seta cresce com ele.
+- **Posição.** Uma forma não ocupa espaço no fluxo do slide. Por isso, em um slide com diagrama, todos os objetos recebem posição, medida com o tema em uso no editor. Os demais slides continuam com posição automática. Um objeto inserido depois vai para baixo de todos, se no fluxo ele cobriria algum. O mesmo vale para qualquer slide em que todos os objetos têm posição.
+- **Altura.** O desenho nunca é o motivo de um slide passar da altura da tela. Se não couber, um diagrama vertical é desenhado na horizontal e, depois, com letras e espaços menores. Se ainda assim não couber, fica em uma linha de texto. Quando o slide já passa da altura só com os textos, o desenho é mantido e o relatório avisa que há mais conteúdo do que cabe na tela.
+- **Quando não há desenho.** O diagrama fica em uma linha de texto, como `Computador A (mensagem) → Rede → Computador B`, e o relatório avisa. Além da falta de altura, isso acontece quando uma palavra não cabe na caixa ou ao lado da seta, e quando o slide tem uma imagem em arquivo separado, cujo tamanho não é conhecido.
+
+O [importador](../assets/js/lecture/import.js) reconhece o diagrama e devolve a linha de texto. O módulo [`diagram.js`](../assets/js/lecture/diagram.js) o desenha, com as medidas que o editor fornece.
 
 ## Garantias
 
@@ -35,12 +49,14 @@ A aula de Sistemas Distribuídos da [PR #537](https://github.com/lucasbellinaso/
 CHROME=/caminho/do/chrome node scripts/check-lecture-l1b-browser.mjs
 ```
 
-O roteiro inclui uma página hostil e 1.500 páginas geradas ao acaso, com semente fixa, para conferir que cada palavra está na aula ou no relatório.
+O roteiro inclui uma página hostil e 1.500 páginas geradas ao acaso, com semente fixa, para conferir que cada palavra está na aula ou no relatório. Outros 160 slides ao acaso, com diagramas e dois tamanhos de fonte, são abertos na apresentação: nenhuma palavra falta, nenhuma caixa nem texto de seta cobre outro objeto, nenhum texto sai da sua caixa e nenhum desenho deixa o slide mais alto que a tela. Os testes do desenho estão em `tests/lecture-diagram.test.mjs`.
 
 ## Decisão em aberto e limites
 
 - **Blocos opacos (item 17 da seção 12.1 do [plano](EEVL-LECTURE-PLAN.md#121-decisões-que-dependem-do-autor)).** Conteúdo interativo desconhecido vira uma marca com link. Guardá-lo e exibi-lo em um quadro isolado depende da política de isolamento, que o autor ainda precisa definir.
 - Cores, fontes, posições e animações da página não são importadas. A aula usa o tema do Lecture.
+- Um diagrama com ramificações, ou com linhas de caixas ligadas entre si, não é reconhecido como um só: cada sequência vira um desenho, e o resto fica como texto.
+- Em um celular, o modo leitura reduz o desenho à largura da tela. Em uma sequência longa, o texto das caixas fica pequeno.
 - Células unidas são separadas, com o texto na primeira. Imagens no meio de um texto viram o texto alternativo.
 - Equações entre cifrões simples continuam como texto, pois podem ser valores em dinheiro.
 - Uma imagem em arquivo separado precisa acompanhar a aula, com o mesmo caminho relativo.
