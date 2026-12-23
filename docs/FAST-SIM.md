@@ -1366,7 +1366,7 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 | No modelo protegido | |
 |---|---|
 | Simular, navegar, abrir submodelos, ler scripts e texto, copiar, exportar | sim |
-| Pôr e tirar as próprias sondas | sim; as do autor ficam. Tensão, velocidade, temperatura, sinais e a **corrente de indutor**, lida dentro do motor. As outras correntes, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
+| Pôr e tirar as próprias sondas | sim; as do autor ficam. Tensão, velocidade, temperatura, sinais e a **corrente de indutor**, também em cada pino do indutor trifásico, lida dentro do motor. As outras correntes, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
 | Mudar um parâmetro com `open=true`, dentro de `min` e `max` | sim |
 | Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
 | Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
