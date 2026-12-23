@@ -86,22 +86,34 @@ function findSlides(document) {
 }
 
 /**
- * What the page keeps closed until someone opens it: display: none or max-height: 0, in the element or in the rules of the page, and the
- * attribute hidden. Rules with a condition, as in @media, do not count. The style sheet is only read: it is never in use.
- * A step of a slide, that the presentation shows later, is not closed. Returns a function.
+ * What the page keeps closed until someone opens it: display: none, or max-height: 0 with what overflows out of sight, in the element or in
+ * the rules of the page, and the attribute hidden. The style sheet is only read: it is never in use. A step of a slide, that the presentation
+ * shows later, is not closed. Returns { always(element), sometimes(element) }: a rule for some sizes of the screen only closes sometimes,
+ * and one for paper never does.
  */
 function closedReader(css, window) {
   const rules = [];
+  const conditional = [];
   const weigh = selector => [/#[\w-]+/g, /\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:|not\b|is\b|where\b)[\w-]+/g, /(?<![\w#.:[-])[a-z][\w-]*/gi]
     .reduce((total, pattern) => total * 1000 + (selector.match(pattern)?.length ?? 0), 0);
   if (/display\s*:\s*none|max-height\s*:\s*0/i.test(css)) {
     const sheet = new window.CSSStyleSheet();
     // An @import is not allowed here, and it would only be ignored with a warning.
     sheet.replaceSync(css.replace(/@import\b[^;]*;?/gi, ''));
-    for (const { selectorText, style } of sheet.cssRules) {
-      if (!selectorText || !(style.display || style.maxHeight)) continue;
-      for (const selector of selectorText.split(/,(?![^(]*\))/)) rules.push({ selector: selector.trim(), style, weight: weigh(selector) });
-    }
+    const read = (list, target) => {
+      for (const rule of list) {
+        if (rule.selectorText) {
+          const { selectorText, style } = rule;
+          if (!style.display && !style.maxHeight && !style.overflowY) continue;
+          for (const selector of selectorText.split(/,(?![^(]*\))/)) target.push({ selector: selector.trim(), style, weight: weigh(selector) });
+        } else if (rule.media) {
+          const media = rule.media.mediaText.trim().toLowerCase();
+          if (/^(?:all|(?:only )?screen|not print|)$/.test(media)) read(rule.cssRules, target);
+          else if (!/\bprint\b/.test(media)) read(rule.cssRules, conditional);
+        }
+      }
+    };
+    read(sheet.cssRules, rules);
     rules.sort((a, b) => a.weight - b.weight);
   }
   const known = new WeakMap();
@@ -115,21 +127,24 @@ function closedReader(css, window) {
     for (const { selector, style } of rules) if (style.getPropertyValue(name) && element.matches(selector)) take(style);
     // The security policy of the editor leaves element.style empty: the attribute is read as a rule.
     const own = element.getAttribute('style') ?? '';
-    if (/display|max-height/i.test(own)) {
+    if (/display|max-height|overflow/i.test(own)) {
       const sheet = new window.CSSStyleSheet();
       sheet.replaceSync(`x { ${own} }`);
       if (sheet.cssRules[0]?.style) take(sheet.cssRules[0].style);
     }
     return value;
   };
-  return element => {
+  const isStep = element => element.matches('.fragment, .step, [data-fragment], [data-step]');
+  const always = element => {
     if (!known.has(element)) {
       const display = valueOf(element, 'display');
-      known.set(element, !element.matches('.fragment, .step, [data-fragment], [data-step]')
-        && (display ? display === 'none' : element.hasAttribute('hidden') || /^0(?:px|%|r?em)?$/.test(valueOf(element, 'max-height'))));
+      known.set(element, !isStep(element) && (display === 'none' || (!display && element.hasAttribute('hidden'))
+        || (/^0(?:px|%|r?em)?$/.test(valueOf(element, 'max-height')) && /^(?:hidden|clip|auto|scroll)$/.test(valueOf(element, 'overflow-y')))));
     }
     return known.get(element);
   };
+  const sometimes = element => !isStep(element) && !always(element) && conditional.some(({ selector, style }) => style.display === 'none' && element.matches(selector));
+  return { always, sometimes };
 }
 
 const HEAD = /^(?:title|meta|link|base|style)$/;
@@ -196,16 +211,21 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   const css = [...document.querySelectorAll('style')].map(style => style.textContent).join('\n');
   const hiddenNote = /\.notes?\s*\{[^}]*display\s*:\s*none/i.test(css);
   const isNote = element => element.matches(NOTE) || (hiddenNote && element.matches('.note, .notes'));
-  const isClosed = closedReader(css, window);
+  const closed = closedReader(css, window);
+  const isClosed = closed.always;
   // The closed answers of a slide, that go to its reading text. While one of them is read, nothing else is closed.
   let shut = null;
-  const canBeShut = element => !!shut && element.nodeType === ELEMENT && !IGNORED.has(element.localName) && !CONTROLS.has(element.localName) && !isNote(element)
-    && !element.matches(BARS) && !!element.textContent.trim() && isClosed(element);
-  const isShut = element => canBeShut(element) && answers(element);
+  const isContent = element => !!shut && element.nodeType === ELEMENT && !IGNORED.has(element.localName) && !CONTROLS.has(element.localName) && !isNote(element)
+    && !element.matches(BARS) && !!element.textContent.trim();
   /** Tabs and panels are also closed, but they are the content of the slide: they stay on it, and the report says so. */
   const shown = [];
+  const isInsideShown = element => shown.some(other => other !== element && other.contains(element));
+  // Inside of a closed panel an answer can have no rule of its own. Then only its name counts, and not the text before it.
+  const isShut = element => isContent(element) && (isClosed(element) ? answers(element) : isInsideShown(element) && isNamedAnswer(element));
   const noteShown = element => {
-    if (element.hasAttribute('hidden') || !canBeShut(element) || shown.some(other => other.contains(element))) return;
+    if (!isContent(element)) return;
+    if (closed.sometimes(element) && answers(element)) note('closed-sometimes', element.textContent, false);
+    if (element.hasAttribute('hidden') || !isClosed(element) || isInsideShown(element) || shown.includes(element)) return;
     shown.push(element);
     note('closed-shown', element.textContent, false);
   };
@@ -595,13 +615,26 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
     const question = before.length ? clean(before.at(-1).textContent) : '';
     return question.endsWith('?') && question.length <= NODE_TEXT ? { question } : null;
   }
-  const namesOf = element => [element, ...element.querySelectorAll('[class], [id]')].map(item => `${item.getAttribute('class') ?? ''} ${item.id}`).join(' ').replace(/[-_\d]+/g, ' ');
+  const hasName = (element, pattern) => pattern.test(`${element.getAttribute('class') ?? ''} ${element.id}`.replace(/[-_\d]+/g, ' '));
+  /** The element has the name of an answer, or has nothing but elements with that name. */
+  function hasNameOf(element, pattern) {
+    if (hasName(element, pattern)) return true;
+    const named = [...element.querySelectorAll('[class], [id]')].filter(item => hasName(item, pattern));
+    if (!named.length) return false;
+    const walker = document.createTreeWalker(element, 4);
+    while (walker.nextNode()) {
+      const { currentNode } = walker;
+      if (currentNode.data.trim() && !CONTROLS.has(currentNode.parentElement.localName) && !named.some(item => item.contains(currentNode))) return false;
+    }
+    return true;
+  }
+  const isNamedAnswer = element => hasNameOf(element, ANSWER) || hasNameOf(element, EXPLAINS);
   /** Is it an answer? Its name says it, or the button that opens it, or the question before it. */
   function isAnswer(element) {
     const opener = element.previousElementSibling;
-    return ANSWER.test(namesOf(element)) || (!!opener && CONTROLS.has(opener.localName) && ANSWER.test(opener.textContent)) || !!labelOf(element)?.question;
+    return hasNameOf(element, ANSWER) || (!!opener && CONTROLS.has(opener.localName) && ANSWER.test(opener.textContent)) || !!labelOf(element)?.question;
   }
-  const answers = element => isAnswer(element) || EXPLAINS.test(namesOf(element));
+  const answers = element => isAnswer(element) || hasNameOf(element, EXPLAINS);
   /** Keeps a closed answer for the reading text of the slide. `nodes`: what is closed, when it is not the whole element. */
   function close(element, label, answer = isAnswer(element), nodes = isBlock(element) && !/^(?:p|pre|ul|ol|blockquote|h[1-6])$/.test(element.localName) ? [...element.childNodes] : [element]) {
     const outer = shut;

@@ -185,8 +185,12 @@ try {
   const linked = await convert(page2('<section class="slide"><h2>D</h2><div id="a">A <a href="#b">ver</a></div><div>→</div><div id="b">B <a href="#x">z</a></div><p><a href="#a">volta</a></p></section>'));
   assert.deepEqual([linked.html.match(/href="#diagrama-1"/g).length, codes(linked.report)], [2, ['diagram-line', 'link']]);
 
+  const openEditor = async () => {
+    await page.navigate('/experiments/lecture-l2/');
+    await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor de novo aberto');
+  };
   // An answer that the page keeps closed goes to the reading text of the slide. What else is closed stays on the slide, and the report says so.
-  const closing = '.answer,.solucao{display:none}.answer.show{display:block}.card .resp{display:none}.tab{display:none}.tab.active{display:block}.note2{max-height:0}@media print{.tela{display:none}}.slide{display:none}.slide.on{display:block}';
+  const closing = '.answer,.solucao{display:none}.answer.show{display:block}.card .resp{display:none}.tab{display:none}.tab.active{display:block}.note2{max-height:0;overflow:hidden}@media print{.tela{display:none}}.slide{display:none}.slide.on{display:block}';
   const quiz = async (body, css = closing) => {
     const { lesson, report, error } = await convert(`<html lang="pt-BR"><head><title>T</title><style>${css}</style></head><body><section class="slide"><h2>D</h2>${body}</section></body></html>`);
     assert.equal(error, undefined, body);
@@ -207,26 +211,42 @@ try {
     ['<div class="tab active">Um</div><div class="tab">Dois</div><p class="tela">Três</p><p class="note2">Quatro</p>', ['slide: p Um', 'slide: p Dois', 'slide: p Três', 'slide: p Quatro'], ['closed-shown', 'closed-shown']],
     ['<p>A soma é <b class="answer">42</b>.</p><p class="answer fragment">Passo</p>', ['slide: p A soma é 42.', 'slide: p Passo'], ['closed-shown']],
     ['<p>x</p><div class="answer"><p>Veja</p><table><tr><td>1</td></tr></table></div>', ['slide: p x', 'slide: p Veja', 'slide: table 1'], ['closed-shown']],
+    // An answer closed by what is around it. The other contents of a closed panel stay, also with a question before a paragraph.
+    ['<p>a?</p><p>b</p><div class="tab"><div class="explicacao">c</div></div>', ['slide: p a?', 'slide: p b', 'reading: p c'], ['reading']],
+    ['<div class="tab active">Um</div><div class="tab"><p>Qual?</p><button>Ver</button><div class="answer">R</div></div>', ['slide: p Um', 'slide: p Qual?', 'reading: p Resposta: R'], ['closed-shown', 'reading']],
+    ['<div class="tab"><p>Por quê?</p><p>Texto</p><p class="gabarito">R</p></div>', ['slide: p Por quê?', 'slide: p Texto', 'reading: p Resposta: R'], ['closed-shown', 'reading']],
     ['<div class="answer">Só isto</div>', ['slide: p Só isto'], ['closed-shown']],
     ['<div class="answer show">Aberta</div><p>x</p><div hidden>Outro</div>', ['slide: p Aberta', 'slide: p x'], ['hidden']],
     ['<p>x?</p><aside class="notes" hidden>nota</aside><div class="speaker-note answer">fala</div>', ['slide: p x?', 'nota: p nota', 'nota: p fala'], ['speaker-note', 'speaker-note']],
   ]) assert.deepEqual((await quiz(body)).map((part, index) => index ? part.sort() : part), [objects, reported.sort()], body);
   // The rule that wins is the one of the browser: by weight, then by order, and !important over all.
   for (const [css, shown] of [['.answer{display:none}.answer{display:block}', true], ['#k{display:none}.answer{display:block}', false], ['.answer{display:none!important}#k{display:block}', false],
-    ['.q > .answer{display:none}', false], ['.r .answer{display:none}', true], ['.answer:not(.show){display:none}', false], ['@media screen{.answer{display:none}}', true], ['@import "a.css";.answer{display:none}', false]]) {
+    ['.q > .answer{display:none}', false], ['.r .answer{display:none}', true], ['.answer:not(.show){display:none}', false], ['@media screen{.answer{display:none}}', false], ['@media only screen{.answer{display:none}}', false], ['@media print{.answer{display:none}}', true],
+    ['.answer{display:none}@media screen{.answer{display:block}}', true], ['.answer{display:none}@media print{.answer{display:block}}', false], ['.answer{max-height:0}', true], ['.answer{max-height:0;overflow:hidden}', false],
+    ['.answer{max-height:0;overflow:hidden}#k{overflow:visible}', true], ['.answer{max-height:0;overflow:hidden}#k{max-height:none}', true], ['@import "a.css";.answer{display:none}', false]]) {
     const [objects] = await quiz('<div class="q"><p>a</p><div class="answer" id="k">b</div></div>', css);
     assert.equal(objects.at(-1).startsWith('slide'), shown, css);
   }
+  // A rule for some sizes of the screen does not decide, but the report says what it would close.
+  assert.deepEqual(await quiz('<p>a?</p><div class="answer">b</div><div class="tab">c</div>', '@media (min-width:600px){.answer,.tab{display:none}}'), [['slide: p a?', 'slide: p b', 'slide: p c'], ['closed-sometimes']]);
   const jump = await convert(page2('<section class="slide"><h2>D</h2><p>a? <a href="#k">ver</a></p><div id="k" class="answer" hidden>b</div></section>'));
   assert.match(jump.html, /<a href="#leitura-1">ver<\/a>[\s\S]*<div data-role="text" data-show="reading" id="leitura-1">\s*<p><strong>Answer:<\/strong> b<\/p>/);
+  // In the presentation a link to the answer stays on the slide and does not show it. In the reading it goes to the answer.
+  const lecture = await ev(`import('/assets/js/lecture/page.js').then(({ buildLecturePage }) => buildLecturePage(${JSON.stringify(jump.lesson)}, { equations: [] }))`);
+  await page.cdp('Page.navigate', { url: pathToFileURL(await write('resposta.html', lecture)).href });
+  await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Aula com resposta');
+  const seen = () => ev("[document.documentElement.hasAttribute('data-lecture-reading'), !document.querySelector('main > section').hidden, document.querySelector('#leitura-1').getClientRects().length > 0]");
+  for (const reading of [false, true]) {
+    if (reading) await click('[data-mode]');
+    await click('main a[href="#leitura-1"]');
+    await page.sleep(300);
+    assert.deepEqual(await seen(), [reading, true, reading]);
+  }
+  await openEditor();
   console.log('OK: respostas fechadas vão para o texto de leitura, com a questão de cada uma; abas e painéis continuam no slide.');
 
   // Slides made at random, drawn with the sizes of the page and then presented: every word is there, nothing covers another object, every
   // text fits in its box and no box leaves the slide.
-  const openEditor = async () => {
-    await page.navigate('/experiments/lecture-l2/');
-    await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor depois dos diagramas');
-  };
   for (const size of [21, 28]) {
     await openEditor();
     const { html, words, drawn, fitting } = await ev(`(async () => {

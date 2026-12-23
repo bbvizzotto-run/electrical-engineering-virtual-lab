@@ -37,9 +37,11 @@ O [importador](../assets/js/lecture/import.js) reconhece o diagrama e devolve a 
 
 Muitas páginas têm uma pergunta e um botão que mostra a resposta. A pergunta fica no slide, e a resposta vai para o [modo leitura](EEVL-LECTURE-READING.md), sem aparecer na projeção. Esconder em um modo não protege a informação: quem recebe o arquivo pode ler tudo.
 
-- **O que é fechado.** Um elemento com `display: none` ou `max-height: 0`, no próprio elemento ou nas regras da página, ou com o atributo `hidden`. Vale a regra que venceria no navegador. Regras com condição, como `@media print`, não contam. Um `details` sem `open` também é fechado.
+- **O que é fechado.** Um elemento com `display: none`, ou com `max-height: 0` e `overflow` que esconde o resto, no próprio elemento ou nas regras da página, ou com o atributo `hidden`. Vale a regra que venceria no navegador, também dentro de `@media screen`. As de impressão não contam. As de largura da tela também não, mas o relatório diz que resposta elas fechariam. Um `details` sem `open` também é fechado.
 - **O que é resposta.** O nome do elemento diz isso (`answer`, `resposta`, `solution`, `gabarito`, `explicacao`), ou o botão que o abre, ou o texto antes dele termina com `?`.
 - **Várias no mesmo slide.** Cada uma começa com a sua questão, como em **Questão 1 — resposta:**, porque o texto de leitura fica junto, no fim do slide.
+- **Resposta em uma aba ou painel fechado.** O painel fica no slide, com a pergunta, e só a resposta vai para a leitura.
+- **Links.** Um link para a resposta leva a ela no modo leitura. Nos slides, ele fica no mesmo slide e não a mostra.
 - **O que continua no slide.** Abas, painéis e passos da apresentação são conteúdo do slide. Também ficam a resposta com tabela ou imagem, que não cabe no texto de leitura, a que está no meio de uma frase e a que é o único conteúdo do slide. O relatório avisa. O conteúdo com `hidden` que não é resposta continua fora da aula, com aviso, como antes.
 
 ## Garantias
