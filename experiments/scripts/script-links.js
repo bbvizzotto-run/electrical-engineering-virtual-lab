@@ -11,11 +11,10 @@ import {personName} from '../../assets/js/evlm/work.js';
 const PARAM = 'script', isScript = (name) => /\.(m|evls|txt)$/i.test(name);
 
 /**
- * `app`: {tr, say(key, params, error), announce(text), active(): {name, text} | null, open(name, text): the tab or null, setText(text)}.
+ * `app`: {tr, say(key, params, error), announce(text), active(): {name, text} | null, open(name, text, link): the tab (with `link`: {url, sha256}) or null, setText(text)}.
  * -> {fromPage(), menuItems(), work()}: `work` is what the Cite button asks.
  */
 export function createScriptLinks({tr, say, announce, active, open, setText}) {
-  const origins = new WeakMap();   // tab -> {url, sha256}
   const reason = (e) => (e instanceof LinkError ? tr(`link.err.${e.kind}`, e.params) : String(e?.message ?? e));
   async function fetchScript(link) {
     const file = await fetchLinkedText(link);
@@ -24,8 +23,7 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   }
   async function openLink(link) {
     try {
-      const file = await fetchScript(link), tab = open(file.name, file.text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')); if (!tab) return {ok: false, message: tr('link.err.notOpened')};
-      origins.set(tab, {url: file.url, sha256: file.sha256 ?? ''});
+      const file = await fetchScript(link), tab = open(file.name, file.text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), {url: file.url, sha256: file.sha256 ?? ''}); if (!tab) return {ok: false, message: tr('link.err.notOpened')};
       say(file.sha256 ? 'link.openedPinned' : 'link.opened', {name: tab.name, from: linkSource(file.url)});
       return {ok: true};
     } catch (e) { return {ok: false, message: reason(e)}; }
@@ -48,16 +46,17 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   const shareDialog = createShareLinkDialog({tr, check, say: announce});
   const workDialog = createWorkDialog({tr, onSave: ({title, work}) => { const tab = active(); if (!tab) return; const next = writeHeader(tab.text, {title, work}); if (next !== tab.text) setText(next); say('work.saved'); }});
   return {
+    source: linkSource,
     async fromPage() {
       let link; try { link = pageLink(location.href, PARAM); } catch (e) { openDialog.show('', reason(e)); return; }
       if (!link) return;
       const r = await openLink(link); if (!r.ok) openDialog.show(link, r.message);
     },
-    menuItems: () => [{id: 'open-link', label: tr('link.menu'), onSelect: () => openDialog.show()}, {id: 'share-link', label: tr('share.menu'), onSelect: () => shareDialog.show(origins.get(active()?.tab)?.url ?? '')},
-      {id: 'work', label: tr('work.menu'), onSelect: () => { const tab = active(); if (tab) workDialog.show(readHeader(tab.text)); }}],
+    menuItems: () => [{id: 'open-link', label: tr('link.menu'), onSelect: () => openDialog.show()}, {id: 'share-link', label: tr('share.menu'), onSelect: () => shareDialog.show(active()?.tab.link?.url ?? '')},
+      {id: 'work', label: tr('work.menu'), disabled: !!active()?.tab.link, onSelect: () => { const tab = active(); if (tab) workDialog.show(readHeader(tab.text)); }}],
     work() {
       const tab = active(); if (!tab) return null;
-      const {title, work, references, tested} = readHeader(tab.text), from = origins.get(tab.tab);
+      const {title, work, references, tested} = readHeader(tab.text), from = tab.tab.link;
       return {kind: 'script', title: title || tab.name, component: tab.name, work: work ? {...work, authors: (work.authors ?? []).map(personName)} : null, references, date: tested?.date ?? '', url: from ? shareLink(location.href, from.url, {sha256: from.sha256, param: PARAM}) : ''};
     },
   };

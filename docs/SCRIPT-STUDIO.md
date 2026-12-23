@@ -902,4 +902,17 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
   Só vale o bloco de comentários antes da primeira linha de código. `@reference` e `@tested` são lidos e ficam como estão; a janela não os escreve. O EEVL não confere nem completa esses dados.
 - **Citar** mostra o artigo, o script e o EEVL quando o arquivo traz esses dados.
 
+### Script protegido e análise própria
+
+O script aberto por link é o do autor: fica **protegido** (não se edita, também depois de recarregar a página) e uma barra acima do editor diz isso. A proteção evita mudanças sem querer; o texto continua visível e copiável.
+
+- **Run no original** usa uma sessão nova, sem as variáveis, as figuras e a semente de quem lê, e sem a pasta aberta: o que o script escreve é baixado, não gravado na pasta. Quando termina, o Workspace dele fica guardado.
+- **Minha análise** abre uma aba livre ligada ao original. Ela roda em outra sessão, que começa sempre do Workspace do original; se ele ainda não rodou, roda antes. A Command Window usa essa mesma sessão. As figuras do leitor são
+  A1, A2…, e `close all` não fecha as do autor.
+- O Workspace mostra tudo o que existe, também o que foi atribuído com `;`, e de quem é cada variável: **do autor**, **do autor, alterada** (outro valor) ou **sua**. **Restaurar Workspace** volta ao que o original deixou.
+- **Criar cópia** abre uma aba livre, com a origem (link e sha256) no primeiro comentário. Rodar um script de outro assunto sai da pesquisa e continua do Workspace atual.
+- O Fast Run do original não guarda Workspace: para analisar, use Run.
+
+Regras em `experiments/scripts/research-core.js`; testes em `tests/script-research.test.mjs` e `scripts/check-script-research-browser.mjs`.
+
 Código: `experiments/scripts/script-links.js` e `assets/js/script-header.js`; as janelas e o leitor de links são os do FastSim. Testes: `tests/script-header.test.mjs` e `scripts/check-script-links-browser.mjs`.

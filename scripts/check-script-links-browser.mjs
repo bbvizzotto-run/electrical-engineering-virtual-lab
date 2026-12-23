@@ -32,11 +32,12 @@ try {
   await item('share'); assert.equal(await ev("document.querySelector('#share-link').value"), RAW); await ev("document.querySelector('.fs-link-win [data-act=check]').click()"); await wait(() => ev("!document.querySelector('.fs-share-out').hidden"), 'checked'); await shot('compartilhar');
   const notes = await ev("[...document.querySelectorAll('.fs-share-notes li')].map(l=>l.dataset.kind)"); assert.deepEqual(notes, ['ok', 'ok', 'ok']);
   assert.equal(new URL(await ev("document.querySelector('#share-out').value")).searchParams.get('script'), `${RAW}#sha256=${sha}`); await ev("document.querySelector('.fs-link-win [data-act=close]').click()");
+  await ev("document.querySelector('#research-bar [data-act=copy]').click()"); await wait(async () => /^% cópia de/.test(await text()), 'a free copy'); const COPY = await text(); assert.ok(COPY.endsWith(TEXT));   // the script of the link is protected: its data are written in a copy
   await size(390, 760); await sleep(400); await item('work'); await shot('dados');
   assert.equal(await ev("document.querySelector('#work-authors').value"), 'Ana Souza; UFSM'); assert.ok(await ev("(()=>{const r=document.querySelector('.fs-link-win').getBoundingClientRect(),f=document.querySelector('.fs-link-form');return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&f.scrollWidth<=f.clientWidth+1})()"));
   await ev("(()=>{document.querySelector('#work-version').value='2.0.0';document.querySelector('.fs-link-win [data-act=save]').click()})()"); await wait(async () => /@version 2\.0\.0/.test(await text()), 'written');
-  assert.equal((await text()).replace('% @version 2.0.0\n', ''), TEXT); assert.match(await message(), /gravados no script/);
+  assert.equal((await text()).replace('% @version 2.0.0\n', ''), COPY); assert.match(await message(), /gravados no script/);
   await size(1366, 850); await ev("(()=>{const h=[...document.querySelectorAll('*')].find(e=>e.shadowRoot?.querySelector('.cm-content'));h.shadowRoot.querySelector('.cm-content').focus();return true})()");
-  for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2}); await sleep(200); assert.equal(await text(), TEXT, 'an edit: Ctrl+Z takes it back');
+  for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2}); await sleep(200); assert.equal(await text(), COPY, 'an edit: Ctrl+Z takes it back');
   assert.deepEqual(runtimeErrors, []); console.log('PASS  sharing, and the data of the work written in the comments as an edit');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }

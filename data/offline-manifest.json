@@ -2666,6 +2666,7 @@
         "experiments/scripts/presenter-view.js",
         "experiments/scripts/presenter.css",
         "experiments/scripts/presenter.html",
+        "experiments/scripts/research-core.js",
         "experiments/scripts/script-links.js",
         "experiments/scripts/size-picker.css",
         "experiments/scripts/size-picker.js",

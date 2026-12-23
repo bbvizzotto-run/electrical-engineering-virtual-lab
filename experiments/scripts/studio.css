@@ -591,3 +591,8 @@ button.s-tv-name:hover,button.s-tv-name:focus-visible{text-decoration:underline}
 .fs-share-notes li::before{content:'✓';position:absolute;left:2px;color:var(--green);font-weight:700}.fs-share-notes li[data-kind=warn]::before{content:'!';color:var(--s-warn)}
 .fs-share-pin{display:flex;align-items:center;gap:8px;font-size:13px}
 @media (max-width:900px){.fs-link-form :is(input,textarea){font-size:16px}.fs-link-form .ce-btn{min-height:44px}}
+
+/* Script de um link: a barra acima do editor e de quem é cada variável do Workspace (research-core.js) */
+.s-research-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);border-left:4px solid var(--blue);background:var(--blue-soft);font-size:13px}.s-research-bar[hidden]{display:none}.s-research-bar>span{flex:1 1 220px}
+.s-ws-owner{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:11px;white-space:nowrap}[data-owner=reader] .s-ws-owner{color:var(--green);border-color:currentColor}[data-owner=changed] .s-ws-owner{color:var(--s-warn);border-color:currentColor}
+@media (max-width:900px){.s-research-bar .s-btn{min-height:44px}}
