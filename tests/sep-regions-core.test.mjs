@@ -101,7 +101,7 @@ test('library: region-only items stay visible and disabled outside with reason; 
   const inside = R.sepLibrary(mk('A', 0, 0));
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').enabled, false);
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').reason, 'no-nesting');
-  for (const id of ['voltage_regulator', 'recloser', 'relay']) assert.deepEqual([flat(outside).find((i) => i.id === id).enabled, flat(outside).find((i) => i.id === id).reason], [false, 'not-implemented'], id);
+  for (const id of ['recloser', 'relay']) assert.deepEqual([flat(outside).find((i) => i.id === id).enabled, flat(outside).find((i) => i.id === id).reason], [false, 'not-implemented'], id);
   // os itens compartilhados saíram da biblioteca visual, mas a compatibilidade deles continua a mesma
   assert.equal(R.compatibility('switch_spdt', mk('A', 0, 0)).reason, 'analysis-incompatible');   // the changeover contact has no power flow model
   assert.equal(R.compatibility('switch', null).ok, true);

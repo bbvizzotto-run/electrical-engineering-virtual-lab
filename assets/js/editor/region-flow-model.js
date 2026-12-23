@@ -7,6 +7,7 @@ import {rectsIntersect} from './view/geometry.js?v=1.1.183';
 const DRAWN = Object.freeze({
   line: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], resistor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], inductor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], capacitor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
   transformer3ph: [['A', 'B', 'C', 'H'], ['a', 'b', 'c', 'X'], ['t1', 't2', 't3', 'T']], fault: [['a', 'b', 'c', 'F']],
+  voltage_regulator: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
   switch: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']], switch_nc: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']],
 });
 const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'b', 'c', 'S']])[side] ?? [];
@@ -79,7 +80,8 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
   // a tensão de um neutro é pequena e interessa em volts, em qualquer unidade da região
   const neutrals = (result.neutrals ?? []).map((q) => ({name: q.pins.join(', '), bus: name(q.bus), Vn: q.V < 1e-6 ? '0' : digits(q.V, 4), angle: q.V < 1e-6 ? '—' : formatFlowAngle(q.angle), I: q.I < 1e-9 ? '0' : digits(q.I, 4)}));
-  return {buses, terminals, totals, neutrals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
+  const regulators = result.elements.filter((e) => e.live && e.regulator).map(({id, regulator: {taps, u}}) => ({name: id, rows: taps.flatMap((tap, k) => (tap === null ? [] : [{phase: 'abc'[k], tap: tap > 0 ? `+${tap}` : minus(String(tap)), u: u[k].toFixed(4)}]))}));
+  return {buses, terminals, totals, neutrals, regulators, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
 }
 /** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
 function faultTables(region, {faults, levels}, name) {

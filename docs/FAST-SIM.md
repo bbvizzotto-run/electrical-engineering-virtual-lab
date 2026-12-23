@@ -1110,6 +1110,8 @@ os números do PI da Tabela 5**. Testes: `tests/fastsim-example-pv-boost.test.mj
 
 **Exemplo `swer-line.evlm` (Região SEP).** Rede monofilar com retorno por terra (MRT) de 19,9 kV: transformador de isolamento entre as fases A e B, 22 km de linha calculada pelo condutor e pelo solo (`input` = geometry), dois consumidores e as resistências de aterramento. Ver [SEP-MRT.md](SEP-MRT.md). Teste: `tests/sep-mrt.test.mjs`.
 
+**Exemplo `voltage-regulator.evlm` (Região SEP).** Alimentador desequilibrado de 13,8 kV com um regulador de tensão por degraus no meio: um relé por fase, com banda morta e compensação de queda. As posições saem no fluxo de potência e, no Transitório, operação por operação. Ver [SEP-VOLTAGE-REGULATOR.md](SEP-VOLTAGE-REGULATOR.md).
+
 **Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Cargas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
 (`Ld = Lq = 8,56 mH` = 1 pu, `Rs = 0,1 Ω`, `Maf = 95,3 mH`, `Rf = 4 Ω`, `Lf = 3 H`, `J = 2,5 kg·m²`, H = 3 s) no barramento, cada uma no submodelo `gen_unit`. **Máquina primária: fonte de torque**
 (`shaft_torque`) alimentada pela saída de uma turbina de primeira ordem (`Tt = 0,4 s`, limite 0–1,1 pu) somada a um **distúrbio de torque** em degrau (unidade 2: −20 N·m em 14 s; unidade 3: +15 N·m em 18 s).

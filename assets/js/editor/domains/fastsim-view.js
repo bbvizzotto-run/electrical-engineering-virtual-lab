@@ -213,6 +213,14 @@ const DRAW = {
     path(`${phaseLeads(spec, 20)}M20 10H80V${spec.H - 10}H20Z${pin ? 'M50 90V100' : ''}`);
     text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
   },
+  voltage_regulator: ({path, spec, p, W}) => {   // the winding of an autotransformer crossed by the arrow of the variable ratio
+    const uni = p.view === 'uni', y = uni ? spec.ports[0].offset.y : 50;
+    if (!uni) path('M16 8H64V92H16Z');
+    path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M${W / 2} ${uni ? y + 18 : 92}V${spec.H}` : ''}`);
+    path(`M16 ${y}H22a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H64`);
+    path(`M26 ${y + 16}L54 ${y - 16}`, {class: 'fs-arrow'}); path(`M46 ${y - 14}L54 ${y - 16}L53 ${y - 8}`, {class: 'fs-arrow'});
+    if (uni) path(returnPin(p) ? `M40 ${y}V${y + 18}` : `M40 ${y}V${y + 20}M32 ${y + 20}H48M35 ${y + 24}H45M38 ${y + 28}H42`);
+  },
   phase_tap: ({path, add, p}) => {   // the three phases on the left; only those of the lateral go on to the right
     if (p.view === 'uni') { path('M0 20H40'); path(conductorTicks(4, 3) + conductorTicks(26, phaseList(p).length), {'stroke-width': 1}); add('circle', {...dot([20, 20], 3), class: 'fs-fill'}); return; }
     path('M20 8H40V92H20Z', {'stroke-dasharray': '4 3', 'stroke-width': 1});

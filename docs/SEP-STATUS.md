@@ -42,6 +42,8 @@ Rede monofilar com retorno por terra: [SEP-MRT.md](SEP-MRT.md) (linha pelo condu
 
 Condutor de neutro na linha: [SEP-NEUTRAL.md](SEP-NEUTRAL.md) (quarto condutor com pinos próprios ou neutro multiaterrado reduzido).
 
+Regulador de tensão por degraus: [SEP-VOLTAGE-REGULATOR.md](SEP-VOLTAGE-REGULATOR.md) (relé com banda, retardos e compensação de queda no fluxo e no tempo).
+
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
    configuração de análise e unidades, round-trip EVLM/JSON, diagnósticos sem inferência geométrica;

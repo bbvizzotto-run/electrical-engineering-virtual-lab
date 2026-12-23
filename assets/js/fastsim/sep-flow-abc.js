@@ -114,7 +114,7 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
         elements.push({ id: e.single ? x.id : q.id, of: x.id, single: e.single, nodes: ends2, Y: [[y, c.scale(y, -1)], [c.scale(y, -1), y]], links: [[0, 1]] });
       });
       terminals.set(x.id, phases);
-    } else if (e.kind === 'transformer') {
+    } else if (e.kind === 'transformer' && !e.regulator) {
       const ideal = String(p.level ?? 'equivalent') === 'ideal', nw = ends.length, pins = [['A', 'B', 'C'], ABC, ['t1', 't2', 't3']], neutral = ['N', 'n', 'tn'];
       const ports = {};
       for (let k = 0; k < nw; k++) { pins[k].forEach((pin, j) => { ports[pin] = phases[k][j]; }); if (String(p[`conn${k + 1}`] ?? 'Y') !== 'D' && String(p[`grounding${k + 1}`] ?? 'pin') !== 'solid') ports[neutral[k]] = named(node(neutral[k], `${x.id}.${neutral[k]}`, ends[k].Vnom)); }
@@ -129,6 +129,14 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
       let ym = lm > 0 ? cinv(row.map((i) => row.map((j) => c.make(0, W * (i === j ? self : mutual)))))  : czeros(row.length, row.length);
       ym = ym.map((r, i) => r.map((v, j) => (i === j ? c.add(v, c.make(gp || (lm > 0 ? 0 : MIN_YM * (scales?.size ?? 1) / V ** 2))) : v)));
       elements.push({ id: x.id, nodes: list, Y: transformerAdmittance({ legs: pairs, turns, z: z.map((v, k) => series(v, ends[k].Vnom)), ym, size: list.length }), links: pairs.flat() });
+      terminals.set(x.id, phases);
+    } else if (e.regulator) {   // um autotransformador por fase: Vout − Vn = a·(Vin − Vn), com a impedância série do lado da saída
+      const back = node('n'), { p: set, taps } = e.regulator, zs = c.make(set.R, W * set.L), y = c.div(ONE, series(zs, V)), none = isZero(zs), ym = c.make(MIN_YM * (scales?.size ?? 1) / V ** 2);
+      if (none) joined.push(e.terminals.map((t) => t.bus)); else record(V, c.abs(zs), true);
+      for (const k of there) {
+        const a = set.ratio(taps[k]), A = [[c.make(-a), c.make(a - 1), ONE]], shunt = [[ONE, c.make(-1), c.make()]];
+        elements.push({ id: `${x.id}#${ABC[k]}`, of: x.id, nodes: [phases[0][k], back, phases[1][k]], Y: cadd(toNodes(A, [[y]]), toNodes(shunt, [[ym]])), links: [[0, 1, 2]] });
+      }
       terminals.set(x.id, phases);
     } else if (e.kind === 'load') {
       const f = phases[0], { parts: powers, zip } = e.load, split = cplAc3Split(p), delta = !loadWye(p), V0 = zip ? zip.V0 / Math.SQRT2 : V / SQRT3, frac = (a, b) => [a, b, Math.max(0, 1 - a - b)];

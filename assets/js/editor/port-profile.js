@@ -48,6 +48,8 @@ PROFILES.fault = {uni: (p) => [{group: 'F', ...present(p, ['a', 'b', 'c']), neut
 PROFILES.line = {uni: (params = {}) => [{group: 'P', ...present(params, ['a', 'b', 'c']), neutral: lineNeutral(params) ? neutralOf('Pn', 'pn') : lineGroundPin(params) ? neutralOf('G', 'g') : null}, {group: 'Q', ...present(params, ['a2', 'b2', 'c2']), neutral: lineNeutral(params) ? neutralOf('Qn', 'qn') : null}]};   // com condutor de neutro (`neutral` = wire), os pinos `Pn` e `Qn`, e a terra é interna
 // derivação de fases: a porta `P` tem as três fases e a `Q` só as escolhidas em `phases`, cada uma ligada à de mesmo nome (docs/SEP-LATERALS.md)
 PROFILES.phase_tap = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', ...present({phases: 'A', ...params}, ['a2', 'b2', 'c2']), neutral: null}]};   // sem `phases` escrito vale o padrão do tipo
+// regulador de tensão: fonte `P` e carga `Q`; o ponto comum dos autotransformadores é o pino `N` (só com `grounding` = pin)
+PROFILES.voltage_regulator = {uni: (params = {}) => [{group: 'P', ...present(params, ['a', 'b', 'c']), neutral: returnPin(params) ? neutralOf('N', 'n') : null}, {group: 'Q', ...present(params, ['a2', 'b2', 'c2']), neutral: null}]};
 
 // chave NA / NF: com três polos, as portas `P` (p, p2, p3) e `Q` (n, n2, n3); com quatro, o polo de neutro fica nos pinos `Pn` (p4) e `Qn` (n4). Com um ou dois polos não há perfil: os pinos são os convencionais.
 for (const t of ['switch', 'switch_nc']) PROFILES[t] = {uni: (params = {}) => (Number(params.poles ?? 1) < 3 ? [] : [['P', 'p'], ['Q', 'n']].map(([group, x]) => ({group, ...present(params, [x, `${x}2`, `${x}3`]), neutral: String(params.poles) === '4' ? neutralOf(`${group}n`, `${x}4`) : null})))};

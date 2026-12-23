@@ -258,6 +258,20 @@ const tapLayout = (p) => (p.view === 'uni'
   ? {W: 40, H: 40, ports: [groupPort({}, 'P', 0, 20), groupPort(p, 'Q', 40, 20)]}
   : {W: 60, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...presentPins(p, ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 60, 20 + 30 * k)))]});
 def('phase_tap', {prefix: 'DF', cat: 'variant', ...tapLayout({phases: 'A'}), layout: tapLayout, params: {phases: {type: 'enum', options: TAP_SETS, default: 'A'}, ...VIEW}, val: ['phases', '']});
+// Step voltage regulator (docs/SEP-VOLTAGE-REGULATOR.md): one autotransformer per phase present, line to neutral, whose ratio 1 + tap·range/steps follows a voltage relay with a dead band, two delays and line-drop compensation
+// (`control` = auto; `gang`: one relay for all phases) or stays at the given taps (fixed). The same relay settles the taps in the power flow and moves them in the time simulation (fastsim/voltage-regulator.js).
+const regulatorLayout = (p) => {
+  const back = returnPin(p), h = back ? 40 : 30;
+  if (p.view === 'uni') return {W: 80, H: back ? 80 : 60, ports: [groupPort(p, 'P', 0, h), groupPort(p, 'Q', 80, h), ...(back ? [port('e', 'N', 40, 80)] : [])]};
+  return {W: 80, H: 100, ports: [...presentPins(p, ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k))), ...presentPins(p, ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 80, 20 + 30 * k))), ...(back ? [port('e', 'n', 40, 100)] : [])]};
+};
+{
+  const auto = {control: ['auto']}, has = (k) => ({phases: PHASE_SETS.filter((s) => s.includes(k))}), tap = (k) => ({...num('0', ''), when: has(k)});
+  def('voltage_regulator', {prefix: 'RV', cat: 'variant', ...regulatorLayout({}), layout: regulatorLayout, portCarry: (b, a) => neutralCarry('voltage_regulator', b, a), val: ['Vset', 'pu'],
+    params: {...PHASES, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin'}, control: {type: 'enum', options: ['auto', 'fixed'], default: 'auto'}, gang: {type: 'enum', options: ['independent', 'gang'], default: 'independent', when: auto},
+      Vn: num('13800', 'V'), Vset: {...num('1', 'pu'), when: auto}, band: {...num('1.67', '%'), when: auto}, Rldc: {...num('0', 'Ω'), when: auto}, Xldc: {...num('0', 'Ω'), when: auto}, delay1: {...num('30', 's'), when: auto}, delay2: {...num('5', 's'), when: auto},
+      range: num('10', '%'), steps: num('16', ''), tapA: tap('A'), tapB: tap('B'), tapC: tap('C'), Rs: num('0', 'Ω'), Ls: num('0', 'H'), f: num('60', 'Hz'), ...VIEW}});
+}
 // Three-phase fault (Etapa C5): a time-controlled short circuit, `faultType` = the phases involved and whether the fault touches the ground (pin `n`): abc, abcg, ag, bg, cg, ab, bc, ca, abg, bcg, cag.
 // Each faulted phase goes through its own path of resistance `Rf` to a common fault node (closed at `t_on`; from `t_off` > t_on each phase clears at its next current zero; t_off < 0 = never); `Rg` joins that node to `n`
 // in the grounded types. Compiled by faultBank (model.js).

@@ -51,8 +51,8 @@ Não existe seletor global.
 **Conversores (decisão de 22/12/2026, plano 6.4).** O catálogo tem o item `converters` com `scope: 'boundary'`: aparece uma única vez na categoria SEP, igual dentro e fora da região (nunca `needs-region`). Como o componente ainda não existe (`ref: null`), fica desabilitado como futuro (`not-implemented`); o seletor de tipo no inspetor e a troca com aviso de conexões incompatíveis são de implementação futura.
 
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
-**referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (regulador,
-religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
+**referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (religador,
+relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
 itens exclusivos de região visíveis e desabilitados fora dela (`needs-region`), indica `analysis-incompatible` e `no-nesting`.
 `contextualSymbol` só escolhe a chave do símbolo unifilar; identidade e parâmetros da instância não mudam.
 

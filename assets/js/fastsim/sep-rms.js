@@ -7,6 +7,7 @@ import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
 import { regionFlowNetwork, MIN_Z } from './sep-flow-network.js';
 import { solveRegionFlow } from './sep-flow.js';
+import { useTaps } from './voltage-regulator.js';
 import { compileRmsControl } from './sep-rms-control.js';
 import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 
@@ -42,6 +43,7 @@ export function solveRegionRms(comps, region, options = {}) {
   if (!flow.ok) { diagnostics.push(...flow.diagnostics.filter((d) => d.severity === 'error')); say('rms-flow-failed', 'error'); return fail(); }
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
+  useTaps(net, flow);   // reguladores de tensão: as posições do fluxo, fixas durante a simulação
   const input = cloneInput(net.input), byId = new Map(input.buses.map((b) => [b.id, b]));
   const zipBuses = new Set(), machines = [], held = new Set(), info = new Map(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
   for (const e of net.elements) {

@@ -17,6 +17,7 @@ export const EXAMPLES = Object.freeze([
   {id: 'synchronous-generators', path: 'examples/synchronous-generators.evlm', format: 'text'},   // three wound-field synchronous machines in parallel: torque sources as prime movers, governor, AVR, AGC and central voltage control; unbalanced load and induction motor
   {id: 'distribution-feeder', path: 'examples/distribution-feeder.evlm', format: 'text'},   // SEP region: power flow per phase of a feeder with a phase-A lateral (pole-mounted transformer) and a two-phase lateral; the same drawing runs in time (docs/SEP-LATERALS.md)
   {id: 'swer-line', path: 'examples/swer-line.evlm', format: 'text'},   // SEP region: single-wire earth return line (isolating transformer, line from conductor and soil data, grounding resistances): neutral voltages and grounding losses (docs/SEP-MRT.md)
+  {id: 'voltage-regulator', path: 'examples/voltage-regulator.evlm', format: 'text'},   // SEP region: unbalanced feeder with a step voltage regulator (one relay per phase, line drop compensation): taps of the power flow and the same relays in time (docs/SEP-VOLTAGE-REGULATOR.md)
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches one example: the parsed JSON model, or the source text for `format: 'text'`; rejects with an Error (message already readable) when it is missing or invalid JSON. */

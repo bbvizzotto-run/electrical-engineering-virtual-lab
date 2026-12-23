@@ -16278,6 +16278,344 @@
     }
    }
   },
+  "voltage_regulator": {
+   "category": null,
+   "palette": false,
+   "prefix": "RV",
+   "name": {
+    "pt-BR": "Regulador de tensão",
+    "en": "Voltage regulator",
+    "es": "Regulador de tensión"
+   },
+   "primary": "Vset",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    },
+    {
+     "id": "b2",
+     "kind": "e"
+    },
+    {
+     "id": "c2",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "phases",
+    "grounding",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "N",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
+   "params": {
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "grounding": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid"
+     ],
+     "label": {
+      "pt-BR": "Ponto comum (neutro)",
+      "en": "Common point (neutral)",
+      "es": "Punto común (neutro)"
+     }
+    },
+    "control": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "fixed"
+     ],
+     "label": {
+      "pt-BR": "Controle",
+      "en": "Control",
+      "es": "Control"
+     }
+    },
+    "gang": {
+     "kind": "choice",
+     "default": "independent",
+     "choices": [
+      "independent",
+      "gang"
+     ],
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Operação das fases",
+      "en": "Phase operation",
+      "es": "Operación de las fases"
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão nominal (linha)",
+      "en": "Rated voltage (line)",
+      "es": "Tensión nominal (línea)"
+     }
+    },
+    "Vset": {
+     "kind": "number",
+     "default": "1",
+     "unit": "pu",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão pedida (pu de Vn)",
+      "en": "Voltage setpoint (pu of Vn)",
+      "es": "Tensión pedida (pu de Vn)"
+     }
+    },
+    "band": {
+     "kind": "number",
+     "default": "1.67",
+     "unit": "%",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Largura da banda (% da pedida)",
+      "en": "Bandwidth (% of the setpoint)",
+      "es": "Ancho de banda (% de la pedida)"
+     }
+    },
+    "Rldc": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Compensação de queda: R",
+      "en": "Line drop compensation: R",
+      "es": "Compensación de caída: R"
+     }
+    },
+    "Xldc": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Compensação de queda: X",
+      "en": "Line drop compensation: X",
+      "es": "Compensación de caída: X"
+     }
+    },
+    "delay1": {
+     "kind": "number",
+     "default": "30",
+     "unit": "s",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Retardo da primeira operação",
+      "en": "Delay of the first operation",
+      "es": "Retardo de la primera operación"
+     }
+    },
+    "delay2": {
+     "kind": "number",
+     "default": "5",
+     "unit": "s",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Retardo das seguintes",
+      "en": "Delay of the next ones",
+      "es": "Retardo de las siguientes"
+     }
+    },
+    "range": {
+     "kind": "number",
+     "default": "10",
+     "unit": "%",
+     "label": {
+      "pt-BR": "Faixa de regulação (±)",
+      "en": "Regulation range (±)",
+      "es": "Rango de regulación (±)"
+     }
+    },
+    "steps": {
+     "kind": "number",
+     "default": "16",
+     "label": {
+      "pt-BR": "Degraus de cada lado",
+      "en": "Steps on each side",
+      "es": "Escalones de cada lado"
+     }
+    },
+    "tapA": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "AC",
+       "A"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição (fase A)",
+      "en": "Tap (phase A)",
+      "es": "Posición (fase A)"
+     }
+    },
+    "tapB": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "B"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição (fase B)",
+      "en": "Tap (phase B)",
+      "es": "Posición (fase B)"
+     }
+    },
+    "tapC": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "phases": [
+       "ABC",
+       "BC",
+       "AC",
+       "C"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição (fase C)",
+      "en": "Tap (phase C)",
+      "es": "Posición (fase C)"
+     }
+    },
+    "Rs": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência série (saída)",
+      "en": "Series resistance (output)",
+      "es": "Resistencia serie (salida)"
+     }
+    },
+    "Ls": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância série (saída)",
+      "en": "Series inductance (output)",
+      "es": "Inductancia serie (salida)"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "Frequência",
+      "en": "Frequency",
+      "es": "Frecuencia"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "voltmeter": {
    "category": "measures",
    "palette": true,

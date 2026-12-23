@@ -12,6 +12,7 @@ import * as c from '../core/complex.js';
 import { cadd, ceye, cinv, cmmul, cscale, csub } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
 import { isIdealLine, lineMatrices, lineNeutral, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { regulatorParams } from './voltage-regulator.js';
 import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { returnPin } from '../editor/port-profile.js?v=1.1.183';
 import { isLateral, phaseList, switchPoles, windingPhases } from '../editor/phase-sets.js?v=1.1.183';
@@ -36,7 +37,7 @@ export function flowTerminals(type, params = {}) {
 function fullTerminals(type, params) {
   switch (type) {
     case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': return [ABC];
-    case 'line': return [ABC, ABC2];
+    case 'line': case 'voltage_regulator': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
     case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
     case 'transformer3ph': return WINDINGS.slice(0, String(params.windings ?? '2') === '3' ? 3 : 2);
@@ -88,8 +89,8 @@ export function cascadePi(z, y, n) {
  *   Em ABC e 012 a mesma entrada dá barras, ilhas e bases (os circuitos por fase são de sep-flow-abc.js); `node(x, pino)` é a rede de um pino (`null` = referência) e `members` os componentes.
  */
 export function regionFlowNetwork(comps, region) {
-  // retorno da rede equivalente e da falta ligado à terra por dentro (`grounding` = solid): o pino `n` é a referência
-  comps = comps.map((x) => ((x.type === 'equivalent_grid' || x.type === 'fault') && !returnPin(x.params) ? { ...x, ports: { ...x.ports, n: '0' } } : x));
+  // retorno da rede equivalente, da falta e do regulador ligado à terra por dentro (`grounding` = solid): o pino `n` é a referência
+  comps = comps.map((x) => (['equivalent_grid', 'fault', 'voltage_regulator'].includes(x.type) && !returnPin(x.params) ? { ...x, ports: { ...x.ports, n: '0' } } : x));
   const diagnostics = [], say = (code, severity, details = {}) => { diagnostics.push({ code, severity, region: region.id, ...details }); };
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
@@ -274,6 +275,15 @@ export function regionFlowNetwork(comps, region) {
       for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: z[k], ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]) });
       elements.push({ id: x.id, type: x.type, kind: 'transformer', terminals: ends.map((bus, k) => ({ bus, branch: `${x.id}#${k + 1}`, end: k === 0 ? 'from' : 'to' })) });
     },
+    voltage_regulator(x, [from, to]) {
+      frequency(x);
+      let p; try { p = regulatorParams(x.params); } catch (e) { return say('flow-parameter', 'error', { component: x.id, ...e.diag }); }
+      // posições em uso: o fluxo as muda (settleTaps); em sequência positiva há uma relação só, a média das fases
+      const taps = [...p.taps], regulator = { p, taps, single: !byPhase, set(now) { now.forEach((v, k) => { taps[k] = v; }); regulator.changed?.(regulator.mean()); }, mean: () => p.phases.reduce((s, k) => s + p.ratio(taps[k]), 0) / p.phases.length };
+      if (!byPhase && !p.auto && new Set(taps).size > 1) say('flow-regulator-taps', 'warning', { component: x.id });
+      branches.push({ id: x.id, kind: 'transformer', from, to, z: c.make(p.R, W * p.L), ratio: c.make(regulator.mean()), nominal: c.make(1), regulator });
+      elements.push({ id: x.id, type: x.type, kind: 'transformer', regulator, terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
+    },
     cpl_ac3(x, [bus]) {
       const p = cplAc3Params(x.params), mode = String(p.pqmode ?? 'pq'), cfg = { pqmode: mode, sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1 };
       const ext = cplAc3Split(p) ? [] : [['extP', mode !== 'qonly'], ['extQ', mode === 'pq' || mode === 'qonly'], ['extFP', mode === 'pf']].filter(([k, used]) => used && on(p[k])).map(([k]) => k);
@@ -349,9 +359,9 @@ export function regionFlowNetwork(comps, region) {
     const held = list.map((k) => spec.get(k)).filter((b) => b.source).sort((p, q) => (p.source.element < q.source.element ? -1 : 1)), slack = held.find((b) => b.source.type === 'slack');
     const names = list.filter((k) => !spec.get(k).internal).sort();
     if (!slack) { for (const k of list) dead.add(k); say('flow-no-reference', 'warning', { buses: names }); islands.push({ buses: names, reference: null }); continue; }
-    // base de tensão de cada barra: a da fonte de referência, levada pelas relações nominais; num laço de relações diferentes, a diferença fica no tap do ramo
+    // base de tensão de cada barra: a da fonte de referência, levada pelas relações nominais (sem o tap, que é ajuste e não muda a base); num laço de relações diferentes, a diferença fica no tap do ramo
     Vbase.set(slack.id, c.abs(slack.source.V));
-    for (const queue = [slack.id]; queue.length;) { const at = queue.shift(); for (const b of near.get(at)) { const to = b.from === at ? b.to : b.from, k = b.ratio ? c.abs(b.ratio) : 1; if (!Vbase.has(to)) { Vbase.set(to, Vbase.get(at) * (b.from === at ? k : 1 / k)); queue.push(to); } } }
+    for (const queue = [slack.id]; queue.length;) { const at = queue.shift(); for (const b of near.get(at)) { const to = b.from === at ? b.to : b.from, k = b.ratio ? c.abs(b.nominal ?? b.ratio) : 1; if (!Vbase.has(to)) { Vbase.set(to, Vbase.get(at) * (b.from === at ? k : 1 / k)); queue.push(to); } } }
     islands.push({ buses: names, reference: slack.source.element, phase: c.arg(slack.source.V) });
   }
   if (islands.every((i) => i.reference === null)) { diagnostics.length = 0; say('flow-no-source', 'error', { buses: islands.flatMap((i) => i.buses) }); return fail(); }
@@ -379,12 +389,13 @@ export function regionFlowNetwork(comps, region) {
       return { ...out, type: 'pq', p: { value: 0, unit: 'W' }, q: { value: 0, unit: 'var' } };
     }),
     branches: branches.filter((b) => live(b.from)).map((b) => {
-      const floor = MIN_Z * Zb(b.to), z = c.abs(b.z) > floor ? b.z : c.make(0, floor), out = { id: b.id, kind: b.kind, from: b.from, to: b.to, z: { value: z, unit: 'ohm' } };
+      const floor = (b.regulator ? 10 : 1) * MIN_Z * Zb(b.to),   // o regulador sem impedância série é resolvido muitas vezes, com taps: um piso maior o afasta do arredondamento
+        z = c.abs(b.z) > floor ? b.z : c.make(0, floor), out = { id: b.id, kind: b.kind, from: b.from, to: b.to, z: { value: z, unit: 'ohm' } };
       if (b.yShunt) out.yShunt = { value: b.yShunt, unit: 'S' };
-      if (b.ratio) { const vf = Vbase.get(b.from), vt = Vbase.get(b.to); Object.assign(out, { VnomFrom: vf, VnomTo: vt, tap: c.div(c.make(vt / vf, 0), b.ratio) }); }
+      if (b.ratio) { const vf = Vbase.get(b.from), vt = Vbase.get(b.to); Object.assign(out, { VnomFrom: vf, VnomTo: vt, tap: c.div(c.make(vt / vf, 0), b.ratio) }); if (b.regulator) b.regulator.changed = (ratio) => { b.ratio = c.make(ratio); out.tap = c.make(vt / vf / ratio, 0); startVoltages(input, branches, spec); }; }
       return out;
     }) };
-  startAngles(input, branches, spec);
+  startVoltages(input, branches, spec);
   /** Fases (0, 1, 2) do terminal `k` de um elemento. */
   const sidesOf = new Map(mine.map((x) => [x.id, flowTerminals(x.type, x.params)?.map((pins) => pins.flatMap((p, q) => (p === undefined ? [] : [q])))])), whole = [0, 1, 2];
   return { input, islands, diagnostics, members: mine, sides: (id, k) => sidesOf.get(id)?.[k] ?? whole, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
@@ -423,14 +434,14 @@ function balanced(M) {
   const tol = 1e-9 * Math.max(...M.flat().map(Math.abs)), d = M[0][0], m = M[0][1];
   return M.every((row, i) => row.every((v, j) => Math.abs(v - (i === j ? d : m)) <= tol));
 }
-/** Partida do Newton: a tensão nominal de cada barra com a defasagem acumulada dos transformadores desde a fonte (sem ela um Δ–Y partiria 30° fora). */
-function startAngles(input, branches, spec) {
-  const angle = new Map(), near = new Map(input.buses.map((b) => [b.id, []]));
+/** Partida do Newton: a tensão da fonte levada pelas relações dos transformadores, com a defasagem (sem ela um Δ–Y partiria 30° fora) e o tap (sem ele, num ramo de impedância quase nula, a partida teria uma corrente enorme e o Newton poderia ir à solução de tensão colapsada). */
+function startVoltages(input, branches, spec) {
+  const angle = new Map(), size = new Map(), near = new Map(input.buses.map((b) => [b.id, []]));
   for (const b of branches) if (near.has(b.from)) { near.get(b.from).push(b); near.get(b.to).push(b); }
-  const queue = input.buses.filter((b) => b.type === 'slack').map((b) => { angle.set(b.id, c.arg(spec.get(b.id).source.V)); return b.id; });
+  const queue = input.buses.filter((b) => b.type === 'slack').map((b) => { angle.set(b.id, c.arg(spec.get(b.id).source.V)); size.set(b.id, 1); return b.id; });
   for (const at of queue) for (const b of near.get(at)) {
-    const forward = b.from === at, to = forward ? b.to : b.from, shift = b.ratio ? c.arg(b.ratio) : 0;
-    if (!angle.has(to)) { angle.set(to, angle.get(at) + (forward ? shift : -shift)); queue.push(to); }
+    const forward = b.from === at, to = forward ? b.to : b.from, shift = b.ratio ? c.arg(b.ratio) : 0, off = b.ratio && b.nominal ? c.abs(b.ratio) / c.abs(b.nominal) : 1;
+    if (!angle.has(to)) { angle.set(to, angle.get(at) + (forward ? shift : -shift)); size.set(to, size.get(at) * (forward ? off : 1 / off)); queue.push(to); }
   }
-  for (const b of input.buses) if (b.type !== 'slack') b.initial = { value: c.fromPolar(b.type === 'pv' ? b.vm.value : b.Vbase, angle.get(b.id)), unit: 'Vline' };
+  for (const b of input.buses) if (b.type !== 'slack') b.initial = { value: c.fromPolar(b.type === 'pv' ? b.vm.value : b.Vbase * size.get(b.id), angle.get(b.id)), unit: 'Vline' };
 }

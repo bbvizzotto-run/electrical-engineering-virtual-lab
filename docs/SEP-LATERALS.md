@@ -85,4 +85,4 @@ A expansão em elementos é a de antes, só com as fases presentes. Dois erros a
 - Fontes, rede equivalente e máquinas só existem com as três fases. Não há PV em ABC e 012.
 - Entre barras, no fluxo, use os componentes trifásicos com `phases`: `resistor`, `inductor`, `capacitor` e chave de um ou dois polos em série entre barras não têm modelo. O `transformer` e o `cpl_ac1` também não.
 - O condutor de neutro da linha é opcional ([SEP-NEUTRAL.md](SEP-NEUTRAL.md)). Ele tem pinos próprios: os conjuntos agrupados `ABCN` e `AN` não são usados nos componentes.
-- Reguladores de tensão e geração distribuída com controle ainda não têm modelo.
+- Regulador de tensão: [SEP-VOLTAGE-REGULATOR.md](SEP-VOLTAGE-REGULATOR.md). Geração distribuída com controle ainda não tem modelo.

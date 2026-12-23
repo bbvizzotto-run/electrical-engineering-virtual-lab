@@ -29,6 +29,7 @@ import { lineGroundPin, lineMatrices, lineNeutral, sequenceToPhase } from '../ed
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
+import { regulatorParams } from './voltage-regulator.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, steadyStart: false, integration: 'tustin' });
@@ -111,6 +112,7 @@ function portSpecsOf(type, params = {}) {
     case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', ...(returnPin(params) ? ['n'] : [])].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
+    case 'voltage_regulator': return [...presentPins(params, ['a', 'b', 'c']), ...presentPins(params, ['a2', 'b2', 'c2']), ...(returnPin(params) ? ['n'] : [])].map((id) => ({ id, dir: 'e' }));   // step voltage regulator (voltage-regulator.js)
     case 'phase_tap': return ['a', 'b', 'c', ...presentPins(params, ['a2', 'b2', 'c2'])].map((id) => ({ id, dir: 'e' }));   // start of a lateral (lineElements)
     case 'line': return [...presentPins(params, ['a', 'b', 'c']), ...presentPins(params, ['a2', 'b2', 'c2']), ...(lineGroundPin(params) ? ['g'] : []), ...(lineNeutral(params) ? ['pn', 'qn'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
@@ -1401,7 +1403,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */
-  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [], pvs: [] };
+  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [], pvs: [], regs: [] };
   const M = { elements: [], probes: [], inputs: [], sensors: [] };
   const T = { elements: [], probes: [], inputs: [], sensors: [] };
   const needSig = (c, port) => {
@@ -1596,6 +1598,21 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih'), initialOn: c.params.initialState === 'on' });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
+      case 'voltage_regulator': {   // docs/SEP-VOLTAGE-REGULATOR.md: per phase, an ideal autotransformer between line and neutral (`_X`, ratio 1 + tap·step) and the series impedance on the output side
+        let p; try { p = regulatorParams(c.params); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message} (${e.diag?.value ?? ''})`); }
+        const back = returnPin(c.params) ? node(c, 'n') : '0', phases = p.phases.map((k) => {
+          const f = 'abc'[k], xf = `${id}_X${f}`, src = node(c, f), to = node(c, `${f}2`), tapSig = newSig(`${id}.tap${f.toUpperCase()}`, 1);
+          let at = to;
+          if (p.L > 0) { E.elements.push({ id: `${id}_L${f}`, kind: 'L', a: `${id}.l${f}`, b: at, value: p.L, i0: 0, rpar: 1e9 }); at = `${id}.l${f}`; }
+          if (p.R > 0) { E.elements.push({ id: `${id}_R${f}`, kind: 'R', a: `${id}.r${f}`, b: at, value: p.R }); at = `${id}.r${f}`; }
+          E.elements.push({ id: xf, kind: 'XF', a: at, b: back, sa: src, sb: back, ratio: p.ratio(p.taps[k]), tapped: p.auto });
+          if (back !== '0') E.elements.push({ id: `${id}_G${f}`, kind: 'R', a: src, b: back, value: 1e9 });
+          E.probes.push({ id: `${id}.v${f}`, type: 'v', a: to, b: back }, { id: `${id}.i${f}`, type: 'i', element: xf });
+          scalarSigs.push(tapSig); record([`${id}.tap${f.toUpperCase()}`], tapSig);
+          return { xf, tapSig, v: `${id}.v${f}`, i: `${id}.i${f}` };
+        });
+        E.regs.push({ id, p, phases }); break;
+      }
       case 'phase_tap':   // an ideal connection per phase of the lateral: the zero-impedance line
         E.elements.push(...lineElements({ ...c, params: { phases: c.params.phases, lineModel: 'impedance' }, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) }, { zero: () => zero(E, 'e0') })); break;
       case 'line': E.elements.push(...lineElements({ ...c, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) }, { zero: () => zero(E, 'e0') })); break;
@@ -1796,6 +1813,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
       motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
       pvs: E.pvs,
+      regs: E.regs.map((r) => ({ ...r, phases: r.phases.map((q) => ({ xf: q.xf, tapSig: q.tapSig, vOut: out(eNet, q.v), iOut: out(eNet, q.i) })) })),
       igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
     };
   } else if (igbtList.length || motors.length) throw new Error('fastsim: IGBT/motor sem rede elétrica');

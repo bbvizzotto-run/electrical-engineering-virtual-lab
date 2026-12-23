@@ -105,7 +105,7 @@ try {
   console.log(`PASS  download finished: ${count} resources cached`);
   offline = true;   // from here on the network does not answer
   const problems = [];
-  const POWER_FLOW = new Set(['distribution-feeder', 'swer-line']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const POWER_FLOW = new Set(['distribution-feeder', 'swer-line', 'voltage-regulator']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   for (const lang of ['en', 'pt-BR', 'es']) {
     await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}')}catch{}`});
