@@ -12528,6 +12528,11 @@
    "category": null,
    "palette": false,
    "prefix": "FM",
+   "name": {
+    "pt-BR": "Medidor de fasor (RMS)",
+    "en": "Phasor meter (RMS)",
+    "es": "Medidor de fasor (RMS)"
+   },
    "ports": [
     {
      "id": "a",
@@ -12602,7 +12607,12 @@
    "category": null,
    "palette": false,
    "prefix": "FSI",
-   "primary": "P",
+   "name": {
+    "pt-BR": "Fonte shunt de corrente (RMS)",
+    "en": "Shunt current source (RMS)",
+    "es": "Fuente shunt de corriente (RMS)"
+   },
+   "primary": "P0",
    "ports": [
     {
      "id": "a",
@@ -12701,27 +12711,52 @@
      "choices": [
       "network",
       "voltage"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Referencial do comando",
+      "en": "Command frame",
+      "es": "Referencial del comando"
+     }
     },
-    "P": {
+    "P0": {
      "kind": "number",
      "default": "0",
-     "unit": "W"
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência ativa de partida (P)",
+      "en": "Starting active power (P)",
+      "es": "Potencia activa de partida (P)"
+     }
     },
-    "Q": {
+    "Q0": {
      "kind": "number",
      "default": "0",
-     "unit": "var"
+     "unit": "var",
+     "label": {
+      "pt-BR": "Potência reativa de partida (Q)",
+      "en": "Starting reactive power (Q)",
+      "es": "Potencia reactiva de partida (Q)"
+     }
     },
     "g": {
      "kind": "number",
      "default": "0",
-     "unit": "S"
+     "unit": "S",
+     "label": {
+      "pt-BR": "Condutância em paralelo (G)",
+      "en": "Parallel conductance (G)",
+      "es": "Conductancia en paralelo (G)"
+     }
     },
     "b": {
      "kind": "number",
      "default": "0",
-     "unit": "S"
+     "unit": "S",
+     "label": {
+      "pt-BR": "Susceptância em paralelo (B)",
+      "en": "Parallel susceptance (B)",
+      "es": "Susceptancia en paralelo (B)"
+     }
     },
     "view": {
      "kind": "choice",
@@ -12738,7 +12773,12 @@
    "category": null,
    "palette": false,
    "prefix": "FSV",
-   "primary": "P",
+   "name": {
+    "pt-BR": "Fonte shunt de tensão (RMS)",
+    "en": "Shunt voltage source (RMS)",
+    "es": "Fuente shunt de tensión (RMS)"
+   },
+   "primary": "P0",
    "ports": [
     {
      "id": "a",
@@ -12837,31 +12877,51 @@
      "choices": [
       "network",
       "voltage"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Referencial do comando",
+      "en": "Command frame",
+      "es": "Referencial del comando"
+     }
     },
-    "P": {
+    "P0": {
      "kind": "number",
      "default": "0",
-     "unit": "W"
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência ativa de partida (P)",
+      "en": "Starting active power (P)",
+      "es": "Potencia activa de partida (P)"
+     }
     },
-    "Q": {
+    "Q0": {
      "kind": "number",
      "default": "0",
-     "unit": "var"
+     "unit": "var",
+     "label": {
+      "pt-BR": "Potência reativa de partida (Q)",
+      "en": "Starting reactive power (Q)",
+      "es": "Potencia reactiva de partida (Q)"
+     }
     },
     "r": {
      "kind": "number",
      "default": "1",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência em série (R)",
+      "en": "Series resistance (R)",
+      "es": "Resistencia en serie (R)"
+     }
     },
     "x": {
      "kind": "number",
      "default": "5",
      "unit": "Ω",
      "label": {
-      "pt-BR": "Deslocamento X",
-      "en": "X offset",
-      "es": "Desplazamiento X"
+      "pt-BR": "Reatância em série (X)",
+      "en": "Series reactance (X)",
+      "es": "Reactancia en serie (X)"
      }
     },
     "view": {

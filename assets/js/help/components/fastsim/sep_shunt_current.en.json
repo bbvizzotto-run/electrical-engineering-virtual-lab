@@ -103,14 +103,6 @@
         "text": "network: command in ire, iim; voltage: command in ip, iq on the voltage axis of the last sample.",
         "example": "network"
       },
-      "P": {
-        "text": "Active power generated at start (W); the flow uses it and the dynamics start from that equilibrium.",
-        "example": "1.5e6"
-      },
-      "Q": {
-        "text": "Reactive power generated at start (var), positive = injects.",
-        "example": "3e5"
-      },
       "g": {
         "text": "Conductance G in parallel with the source (S).",
         "example": "0"
@@ -118,6 +110,14 @@
       "b": {
         "text": "Susceptance B in parallel with the source (S).",
         "example": "0"
+      },
+      "P0": {
+        "text": "Active power generated at start (W); the flow uses it and the dynamics start from that equilibrium.",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Reactive power generated at start (var), positive = injects.",
+        "example": "3e5"
       }
     }
   },

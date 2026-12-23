@@ -103,14 +103,6 @@
         "text": "network: comando em ere, eim; voltage: comando em ed, eq no eixo da tensão da última amostra.",
         "example": "network"
       },
-      "P": {
-        "text": "Potência ativa gerada na partida (W).",
-        "example": "1.5e6"
-      },
-      "Q": {
-        "text": "Potência reativa gerada na partida (var), positiva = injeta.",
-        "example": "3e5"
-      },
       "r": {
         "text": "Resistência R em série com a fonte (Ω).",
         "example": "1.5"
@@ -118,6 +110,14 @@
       "x": {
         "text": "Reatância X em série com a fonte (Ω), com R > 0 ou X > 0.",
         "example": "6"
+      },
+      "P0": {
+        "text": "Potência ativa gerada na partida (W).",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Potência reativa gerada na partida (var), positiva = injeta.",
+        "example": "3e5"
       }
     }
   },

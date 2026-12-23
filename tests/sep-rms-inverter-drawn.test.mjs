@@ -24,7 +24,7 @@ const solve = async (extra, inverters) => {
 
 test('fonte de corrente desenhada: pinos ire/iim ligados a constantes e medidor de fasor na mesma barra', async () => {
   const sig = {ire: 'sre', iim: 'sim', itre: 'tre', ipt: 'ipn', P: 'ppn'};
-  const extra = (v) => [C('INV1', 'sep_shunt_current', {...abc('m'), ...sig}, {P: 1.5e6, Q: 3e5}), C('K1', 'constant', {y: 'sre'}, {value: v.ire}), C('K2', 'constant', {y: 'sim'}, {value: v.iim}),
+  const extra = (v) => [C('INV1', 'sep_shunt_current', {...abc('m'), ...sig}, {P0: 1.5e6, Q0: 3e5}), C('K1', 'constant', {y: 'sre'}, {value: v.ire}), C('K2', 'constant', {y: 'sim'}, {value: v.iim}),
     C('FM1', 'sep_phasor_meter', {...abc('m'), vre: 'mre', vim: 'mim'}, {})];
   // a verificação da partida aponta um comando por vez: corrige e roda de novo
   const v = {ire: 0, iim: 0};
@@ -45,8 +45,8 @@ test('fonte de corrente desenhada: pinos ire/iim ligados a constantes e medidor 
 
 test('erros: dois pinos de comando de referenciais diferentes, fonte na barra da máquina e fonte de tensão sem impedância', async () => {
   const K = [C('K1', 'constant', {y: 'sa'}, {value: 0}), C('K2', 'constant', {y: 'sb'}, {value: 0})];
-  const bad = await solve([...K, C('INV1', 'sep_shunt_current', {...abc('x'), ire: 'sa', iim: 'sb'}, {P: 1e6})]);
+  const bad = await solve([...K, C('INV1', 'sep_shunt_current', {...abc('x'), ire: 'sa', iim: 'sb'}, {P0: 1e6})]);
   assert.ok(!bad.ok && bad.diagnostics.some((d) => d.code === 'rms-load-on-machine-bus'), JSON.stringify(bad.diagnostics));
-  const noZ = await solve([...K, C('INV1', 'sep_shunt_voltage', {...abc('m'), ere: 'sa', eim: 'sb'}, {P: 1e6, r: 0, x: 0})]);
+  const noZ = await solve([...K, C('INV1', 'sep_shunt_voltage', {...abc('m'), ere: 'sa', eim: 'sb'}, {P0: 1e6, r: 0, x: 0})]);
   assert.ok(!noZ.ok && noZ.diagnostics.some((d) => d.code === 'rms-inverter' && /r\/x/.test(d.reason)), JSON.stringify(noZ.diagnostics));
 });

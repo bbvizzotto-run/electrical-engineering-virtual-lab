@@ -103,14 +103,6 @@
         "text": "network: comando en ire, iim; voltage: comando en ip, iq en el eje de la tensión de la última muestra.",
         "example": "network"
       },
-      "P": {
-        "text": "Potencia activa generada al inicio (W); el flujo la usa y la dinámica parte de ese equilibrio.",
-        "example": "1.5e6"
-      },
-      "Q": {
-        "text": "Potencia reactiva generada al inicio (var), positiva = inyecta.",
-        "example": "3e5"
-      },
       "g": {
         "text": "Conductancia G en paralelo con la fuente (S).",
         "example": "0"
@@ -118,6 +110,14 @@
       "b": {
         "text": "Susceptancia B en paralelo con la fuente (S).",
         "example": "0"
+      },
+      "P0": {
+        "text": "Potencia activa generada al inicio (W); el flujo la usa y la dinámica parte de ese equilibrio.",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Potencia reactiva generada al inicio (var), positiva = inyecta.",
+        "example": "3e5"
       }
     }
   },

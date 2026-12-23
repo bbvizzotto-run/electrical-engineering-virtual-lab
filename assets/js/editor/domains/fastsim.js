@@ -281,8 +281,8 @@ const sepSourceLayout = (type) => (p) => {
 };
 for (const [type, prefix, params, val] of [
   ['sep_phasor_meter', 'FM', {}, null],
-  ['sep_shunt_current', 'FSI', {frame: {type: 'enum', options: ['network', 'voltage'], default: 'network'}, P: num('0', 'W'), Q: num('0', 'var'), g: num('0', 'S'), b: num('0', 'S')}, ['P', 'W']],
-  ['sep_shunt_voltage', 'FSV', {frame: {type: 'enum', options: ['network', 'voltage'], default: 'network'}, P: num('0', 'W'), Q: num('0', 'var'), r: num('1', 'Ω'), x: num('5', 'Ω')}, ['P', 'W']],
+  ['sep_shunt_current', 'FSI', {frame: {type: 'enum', options: ['network', 'voltage'], default: 'network'}, P0: num('0', 'W'), Q0: num('0', 'var'), g: num('0', 'S'), b: num('0', 'S')}, ['P0', 'W']],
+  ['sep_shunt_voltage', 'FSV', {frame: {type: 'enum', options: ['network', 'voltage'], default: 'network'}, P0: num('0', 'W'), Q0: num('0', 'var'), r: num('1', 'Ω'), x: num('5', 'Ω')}, ['P0', 'W']],
 ]) {
   const layout = sepSourceLayout(type), first = layout({});
   def(type, {prefix, cat: 'variant', W: first.W, H: first.H, ports: first.ports, layout, params: {...params, ...VIEW}, ...(val ? {val} : {})});

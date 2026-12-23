@@ -279,8 +279,8 @@ export function regionFlowNetwork(comps, region) {
     },
     // fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): no fluxo a fonte é a geração P + jQ de partida (carga negativa, marcada `inverter`) e o medidor não conduz
     inverter(x, [bus]) {
-      const P = num(x, 'P', 0), Q = num(x, 'Q', 0);
-      if (!Number.isFinite(P) || !Number.isFinite(Q)) return say('flow-parameter', 'error', { component: x.id, param: 'P', value: x.params.P });
+      const P = num(x, 'P0', 0), Q = num(x, 'Q0', 0);
+      if (!Number.isFinite(P) || !Number.isFinite(Q)) return say('flow-parameter', 'error', { component: x.id, param: 'P0', value: x.params.P0 });
       spec.get(bus).loads.push({ id: x.id, P: -P, Q: -Q, inverter: true });
       elements.push({ id: x.id, type: x.type, kind: 'load', inverter: true, terminals: [{ bus, load: x.id }], load: { parts: [[-P, -Q]], zip: null, per: false }, limits: { Imax: Infinity, Vmin: 0, Slim: 0 } });
     },

@@ -103,14 +103,6 @@
         "text": "network: comando em ire, iim; voltage: comando em ip, iq no eixo da tensão da última amostra.",
         "example": "network"
       },
-      "P": {
-        "text": "Potência ativa gerada na partida (W); o fluxo a usa e a dinâmica parte desse equilíbrio.",
-        "example": "1.5e6"
-      },
-      "Q": {
-        "text": "Potência reativa gerada na partida (var), positiva = injeta.",
-        "example": "3e5"
-      },
       "g": {
         "text": "Condutância G em paralelo com a fonte (S).",
         "example": "0"
@@ -118,6 +110,14 @@
       "b": {
         "text": "Susceptância B em paralelo com a fonte (S).",
         "example": "0"
+      },
+      "P0": {
+        "text": "Potência ativa gerada na partida (W); o fluxo a usa e a dinâmica parte desse equilíbrio.",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Potência reativa gerada na partida (var), positiva = injeta.",
+        "example": "3e5"
       }
     }
   },

@@ -103,14 +103,6 @@
         "text": "network: command in ere, eim; voltage: command in ed, eq on the voltage axis of the last sample.",
         "example": "network"
       },
-      "P": {
-        "text": "Active power generated at start (W).",
-        "example": "1.5e6"
-      },
-      "Q": {
-        "text": "Reactive power generated at start (var), positive = injects.",
-        "example": "3e5"
-      },
       "r": {
         "text": "Resistance R in series with the source (Ω).",
         "example": "1.5"
@@ -118,6 +110,14 @@
       "x": {
         "text": "Reactance X in series with the source (Ω); R or X must be positive.",
         "example": "6"
+      },
+      "P0": {
+        "text": "Active power generated at start (W).",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Reactive power generated at start (var), positive = injects.",
+        "example": "3e5"
       }
     }
   },
