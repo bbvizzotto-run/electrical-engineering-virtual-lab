@@ -1428,6 +1428,15 @@ Componentes que entram e saem juntos da simulação, como o controlador PI e o M
 - Num `for`, o grupo vale para todas as instâncias, na linha do `for`. Um submodelo tem os seus próprios grupos, que os cenários do modelo principal não controlam.
 - Só no FastSim. Testes: `tests/component-groups.test.mjs` e `scripts/check-component-groups-browser.mjs`.
 
+## Exemplos de referência
+
+Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e cinco números de cada sinal (mínimo, máximo, média, valor eficaz e último), simulado como
+ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
+
+- **Um exemplo de referência não é alterado para esconder uma regressão.** Se o teste reprova depois de uma mudança no motor, a primeira hipótese é o motor.
+- **Mudança de propósito:** `node scripts/reference-examples.mjs --update <id> --reason "por que mudou"`. Cria uma versão nova e registra a data, o motivo e o `sha256`; a anterior fica no `history`, e o arquivo dela, no histórico do Git.
+- **Tolerância**, relativa ao maior valor do sinal: 1e-6, e 1e-3 nos exemplos com chaveamento, máquinas ou controle que comuta, em que uma diferença mínima muda o instante de uma comutação. Não vale como erro do modelo em relação à realidade.
+
 ## Execuções salvas e aba Compare
 
 O botão **Salvar execução** guarda, só na memória da aba do projeto, uma cópia decimada (≤ 20 000 pontos por curva, envelope mín/máx preservado) dos sinais, do workspace e dos parâmetros escalares da execução (`assets/js/ui/saved-runs.js`). As salvas marcadas na lista aparecem tracejadas nas figuras. A estrela ★ marca a **referência**.
