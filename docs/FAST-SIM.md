@@ -1378,7 +1378,7 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 - **Restaurar** volta ao modelo como foi aberto.
 - **Minha análise** (aba Scripts) é o script de quem lê. Roda depois dos scripts do autor, a cada simulação e no ▶, a partir das variáveis que eles deixam e dos mesmos sinais. Tem figuras próprias (**A1**, **A2**…):
   `close all`, `clf` e `clear` só alcançam o que é dela. No Workspace, o que ela cria tem o tipo **Minha análise**, e uma variável do autor com outro valor aparece à parte, com o valor original na linha dela.
-  Um erro nela não tira nada do resultado. Os arquivos que ela escreve só são baixados pelo ▶. Fica na aba do projeto e vai com **Criar cópia**; não entra no `.evlm`. Para isso, os scripts do autor rodam outra vez, sem mostrar nem salvar nada.
+  Um erro nela não tira nada do resultado. Os arquivos que ela escreve só são baixados pelo ▶. Fica na aba do projeto e vai com **Criar cópia**; não entra no `.evlm`. Para isso, os scripts do autor rodam outra vez, sem mostrar nem salvar nada; se sorteiam números ou leem o relógio, valem os valores do resultado que está na tela.
 - **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
 - Os exemplos liberam todos os parâmetros do modelo principal; o circuito, os scripts e os ajustes da simulação ficam travados. Teste: `tests/fastsim-examples-open.test.mjs`.
 - **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.

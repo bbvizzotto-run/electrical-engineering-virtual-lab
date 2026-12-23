@@ -1,7 +1,7 @@
 // Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params} (ou {type:'script', role: 'init'|'post', model, params, result}: só aquele script, resposta {type:'scriptResult', output, figures, workspace}); responde
 // Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
-import { resolveComponents, runModel, runReaderScript, runScriptRole } from './runner.js';
+import { changesByRun, resolveComponents, runModel, runReaderScript, runScriptRole } from './runner.js';
 import { withReferenceFigures } from './reference-figures.js';
 import { summarizeVars, workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
@@ -109,7 +109,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: withReferenceFigures(r), stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, ...(r.postError ? { postError: r.postError } : {}), workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: withReferenceFigures(r), ...(changesByRun(msg.model) ? { scriptVars: { init: r.initVars, post: r.postVars } } : {}), stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, ...(r.postError ? { postError: r.postError } : {}), workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }

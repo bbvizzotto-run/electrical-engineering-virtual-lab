@@ -36,6 +36,16 @@ test('match: what cannot be compared fails, with the reason', () => {
   for (const l of ['en', 'es']) assert.ok(!/undefined|\{/.test(formatCheck(one({ table: { t: [0, 2], y: [0, 1] } }), l)));
 });
 
+test('match: a reference of zeros, a step, an instant written twice, a start that is not covered, and a small part beside a large one', () => {
+  const sig = (f, from = 0) => ({ t: t.slice(from), y: Float64Array.from(t.slice(from), f) }), zeros = { t: [0, 1], y: [0, 0] };
+  assert.equal(one({ table: zeros, rel: 0.1 }, sig(() => 0)).passed, true); assert.equal(one({ table: zeros, rel: 0.1 }, sig(() => 1e-9)).passed, false, 'a relative tolerance of zero is no margin'); assert.equal(one({ table: zeros, abs: 1e-6 }, sig(() => 1e-9)).passed, true);
+  const step = sig((x) => (x < 0.5 ? 0 : 1)); assert.equal(one({ table: { t: [0, 0.48, 0.51, 1], y: [0, 0, 1, 1] }, abs: 1e-9 }, step).passed, true, 'a point on each side of the step');
+  const twice = one({ table: { t: [0, 0.5, 0.5, 1], y: [0, 0, 1, 1] }, abs: 0.1 }, step); assert.deepEqual([twice.passed, twice.at, twice.measured], [false, 0.5, 1], 'the signal has one value at each instant');
+  assert.equal(one({ table: { t: [0, 1], y: [0, 10] } }, sig((x) => 10 * x, 10)).reason, 'notCovered');
+  // the relative tolerance is of the largest value: 50% wrong in a part a hundred times smaller passes, and a window of that part does not let it
+  const wide = { t: [0.2, 0.4, 0.8], y: [1, 1, 100] }, wrong = sig((x) => (x < 0.6 ? 1.5 : 100)); assert.equal(one({ table: wide, rel: 0.01 }, wrong).passed, true); assert.equal(one({ table: wide, rel: 0.01, before: 0.6 }, wrong).passed, false);
+});
+
 const MODEL = `evlm 1
 model rc
   parameters

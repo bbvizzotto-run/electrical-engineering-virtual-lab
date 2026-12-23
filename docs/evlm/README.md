@@ -493,7 +493,8 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
   - `match`: compara com uma tabela do modelo (cerca `csv file=nome`, o tempo na primeira coluna). `column` conta depois da coluna do tempo e vale 1 quando falta. A comparação é nos instantes da
     referência, com o sinal interpolado entre as amostras (ou segurado, se discreto). Sem `abs` nem `rel`, vale `rel=0.01`. A tolerância relativa usa o maior módulo da referência na janela, e não
-    o de cada ponto, para não ficar sem margem perto de zero. Uma simulação que não cobre a referência na janela falha. No FastSim, cada `match` desenha uma figura **R1**, **R2**… com o sinal e os pontos da referência.
+    o de cada ponto, para não ficar sem margem perto de zero. Por isso, um erro num trecho pequeno ao lado de um valor muito maior pode passar: confira esse trecho
+    com outro `match`, com `after` e `before`, ou use `abs`. Numa referência só de zeros, `rel` não dá margem nenhuma. Num degrau, ponha um ponto de cada lado, e não dois no mesmo instante. Uma simulação que não cobre a referência na janela falha. No FastSim, cada `match` desenha uma figura **R1**, **R2**… com o sinal e os pontos da referência.
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
     entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
     expressão ser avaliada, então um transitório fora dela não é lido. Uma janela sem instantes faz o check falhar.

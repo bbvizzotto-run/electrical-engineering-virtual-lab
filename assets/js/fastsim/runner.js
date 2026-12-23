@@ -477,6 +477,8 @@ export async function runScriptRole(model, role, params = {}, { loader, onLog, r
   return { ...base, ...post, vars: init.vars };
 }
 const sameData = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' ? a !== a && b !== b : Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i])));
+/** Whether running the scripts of the model again may give other values: a draw, or the clock. The rest is always the same. */
+export const changesByRun = (model) => /\b(?:rand\w*|shuffle|tic|toc)\b/.test([model, ...Object.values(model.submodels ?? {})].flatMap((m) => Object.values(m.scripts ?? {})).join('\n'));
 /**
  * The analysis of who reads the model (`code`), over an earlier run, apart from the scripts of the author: it starts from the workspace the author's output script
  * leaves (run again here, with nothing of it shown or saved) and has its own figures, so `clear`, `close all` or a new value reach only what is the reader's.
@@ -495,8 +497,11 @@ export async function runReaderScript(model, code, params = {}, { loader, onLog,
     for (const m of ctx.messages) if (m.type === 'files-out') Object.assign(files, m.files);
     return { ...r, error: r.ok ? null : fmtErrors(name, [r.error]), files: Object.assign(files, ctx.conductor.fileSess?.take() ?? {}) };
   };
+  // a script that draws or reads the clock may give other values when it runs again: the ones of the result are used (`scriptVars`)
+  Object.assign(init.vars, result.scriptVars?.init);
   const pin = postInputs(init.vars, { t: result.t, signals: result.signals ?? {}, times: result.times ?? {} }, scenario);
   const author = await run(flat.scripts.post?.trim() ? flat.scripts.post : ';', pin, 'post');   // a script that fails leaves what it had made
+  for (const [k, v] of Object.entries(result.scriptVars?.post ?? {})) { if (typeof v === 'string') author.texts[k] = v; else author.vars[k] = v; }
   const own = await run(String(code), { ...pin, ...author.vars, ...author.texts }, 'análise');
   const output = own.output.map((l) => (typeof l === 'string' ? l : l.warning ?? '')); for (const l of output) log(l);
   const names = Object.keys(own.vars).filter((k) => !k.startsWith('__')), known = (k) => Object.hasOwn(author.vars, k);

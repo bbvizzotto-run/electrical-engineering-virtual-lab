@@ -39,5 +39,7 @@ try {
   // a figure of the author with a large number is still the author's
   await ev(`${T}.openModelText(${J(TEXT.replace('figure(1);', 'figure(1001);'))},'figura.evlm',null,null,{kind:'link',origin:'https://example.org/figura.evlm'})`); await tab('tab-scripts'); await tab('stab-reader'); await type("figure(1); plot(t, vx); close all; figure(1); plot(t, 2*vx);"); await run(); assert.deepEqual(await figs(), ['Figura 1001', 'Figura A1']);
   await type('x = 1;'); await run(); assert.deepEqual(await figs(), ['Figura 1001']);
+  // a draw that is not the same each time: the analysis reads the one of the result on screen
+  await ev(`${T}.openModelText(${J(TEXT.replace('m = mean(vx);', "rng('shuffle'); m = mean(vx) + rand();"))},'sorteio.evlm',null,null,{kind:'link',origin:'https://example.org/sorteio.evlm'})`); await tab('tab-scripts'); await tab('stab-reader'); await type('copia = m;'); await run(); const drawn = await ev("[...document.querySelectorAll('tr[data-name=m]')][0].children[2].textContent"); assert.deepEqual(await rows(), [['copia', drawn]]); await ev("document.querySelector('#script-run').click()"); await idle(); assert.deepEqual(await rows(), [['copia', drawn]]);
   assert.deepEqual(runtimeErrors, []); console.log('PASS  an output script that fails keeps the signals');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }

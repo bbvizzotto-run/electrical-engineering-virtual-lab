@@ -1065,7 +1065,7 @@ function runReader(asked = false) {
     tourEvent('script:ran');
   };
   const out = runMessage(m, m.diagram);
-  w.postMessage({...out, type: 'reader', code: readerCode, engine: kernelEngine(), scenario: activeScenario(scenarioList(), currentValues(), scnLast)?.name ?? '', result: {t: result.t, signals: result.signals, times: result.times ?? {}}});
+  w.postMessage({...out, type: 'reader', code: readerCode, engine: kernelEngine(), scenario: activeScenario(scenarioList(), currentValues(), scnLast)?.name ?? '', result: {t: result.t, signals: result.signals, times: result.times ?? {}, scriptVars: result.scriptVars}});
 }
 function showScript() {
   syncScriptRun();
