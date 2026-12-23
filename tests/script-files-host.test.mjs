@@ -13,7 +13,7 @@ import { Conductor, FILES_FLUSH_MS } from '../assets/js/script/exec/conductor.js
 import { createSession } from '../assets/js/script/exec/host.js';
 import { FILE_LIMITS, createFileSession, isValidFileName } from '../assets/js/script/exec/files-session.js';
 import { readTextFile, writeTextFile } from '../assets/js/script/runtime/io.js';
-import { prepareRunFiles, createFileWriter, needsFiles } from '../experiments/scripts/files-io.js';
+import { prepareRunFiles, createFileWriter, downloadNames, needsFiles } from '../experiments/scripts/files-io.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 const scan = (src, kv = []) => scanFileNames(src, { knownVariables: kv });
@@ -337,6 +337,18 @@ test('página: dados em subpastas, por nome literal ou não, com a raiz antes; o
     for (const bad of ['../x.csv', '/x.csv', 'a\\\\b.csv', 'a//b.csv', 'dados/']) assert.equal((await runScript(`writematrix(1, '${bad}');`, { mode, files: r })).error.code, 'badFileName', bad);
   }
   const down = []; const w = createFileWriter({ download: (n) => down.push(n) }); w.add({ 'saida/a.csv': '1' }); await w.finish(); assert.deepEqual(down, ['saida__a.csv'], 'sem pasta, um download');
+});
+
+test('subpastas: o limite de 20 MB é da soma, e uma pasta sem permissão ou um arquivo no lugar dela é um erro daquele arquivo', async () => {
+  const m = 9 * 1048576, d = new FakeDir().put('r.csv', 'R', m); d.sub('dados').put('a.csv', 'A', m).put('b.csv', 'B', m).sub('fundo').put('c.csv', 'C', 1);
+  const r = await prepareRunFiles({ source: 'A = readmatrix(nome);', dirHandle: d, knownVariables: ['nome'] }); assert.deepEqual(Object.keys(r.files), ['r.csv', 'dados/a.csv', 'dados/fundo/c.csv']); assert.deepEqual(Object.keys(r.fileProblems), ['dados/b.csv']); assert.equal(r.fileProblems['dados/b.csv'].code, 'fileNotSent');
+  const out = new FakeDir().put('ocupado', 'x'), make = out.getDirectoryHandle.bind(out); out.getDirectoryHandle = async (n, o) => { if (n === 'negada') throw new DOMException('x', 'NotAllowedError'); return make(n, o); };
+  const w = createFileWriter({ dirHandle: out }); w.add({ 'negada/a.csv': '1', 'ocupado/b.csv': '2', 'boa/c.csv': '3' }); const f = await w.finish(); assert.deepEqual([f.names, [...f.errors].sort()], [['boa/c.csv'], ['negada/a.csv', 'ocupado/b.csv']]); assert.equal(out.map.get('ocupado').data, 'x');
+});
+
+test('sem pasta, caminhos diferentes nunca baixam com o mesmo nome', async () => {
+  const names = downloadNames(['saida/b.csv', 'saida__b.csv', 'saida/B.csv', 'saida__b (2).csv', 'a/b/c', 'a__b/c']); assert.deepEqual([...names], [['saida__b.csv', 'saida__b.csv'], ['saida__b (2).csv', 'saida__b (2).csv'], ['saida/b.csv', 'saida__b (3).csv'], ['saida/B.csv', 'saida__B (4).csv'], ['a/b/c', 'a__b__c'], ['a__b/c', 'a__b__c (2)']]);
+  const got = {}, w = createFileWriter({ download: (n, t) => { got[n] = t; } }); w.add({ 'saida/b.csv': '1', 'saida__b.csv': '2' }); await w.finish(); assert.deepEqual(got, { 'saida__b (2).csv': '1', 'saida__b.csv': '2' });
 });
 
 // ---- página: gravação ----
