@@ -17,6 +17,10 @@ está em `AVAILABLE_ANALYSES`.
    iteração de ponto fixo junto com a rede (tolerância 1e-13). Abaixo de u = `zipVmin` (0,7) todas as partes viram impedância constante, S = S(zipVmin)·(u/zipVmin)²,
    a prática usual de estabilidade (evita o colapso numérico da potência constante). O fluxo inicial não tem piso, então uma partida abaixo de `zipVmin·V0` é recusada (erro `zipVmin`), para não haver transitório artificial sem evento. Saídas `<barra>.Pload` e `.Qload` (W, var).
    Carga com `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`); cargas da mesma barra que se cancelam em V0 (indutiva + capacitiva) com partes que dependem da tensão, ou frações fora de [0, 1], são recusadas (`rms-load-zip-mix`).
+   **Ramais de uma e duas fases** (`phase_tap` e componentes com `phases` ≠ ABC) entram como equivalente trifásico equilibrado (aviso `flow-lateral-balanced`): a carga mantém a potência total;
+   a linha de n condutores e o transformador de n unidades ficam com a impedância por condutor × 3/n (mesmas perdas e mesma queda de tensão que o ramal real) e a capacitância × n/3.
+   O condutor tem a impedância própria (R0 + 2R1)/3 num ramal monofásico e Z1 por condutor num bifásico (a redução da matriz de fases). É aproximação de sequência positiva:
+   não há desequilíbrio nem retorno pelo neutro, e a análise de fluxo comum continua recusando ramais (`flow-lateral`); para o desequilíbrio use o EMT.
 4. Faltas `fault` com `control = time` e tipo `abc`/`abcg` são eventos: admitância 1/(Rf + jωLf) na barra de `t_on` a `t_off`
    (`t_off` ≤ `t_on` = nunca limpa). Outro tipo, controle por sinal/vetor e duas faltas na mesma barra são recusados.
 5. Chaves com comando próprio (`switch`/`switch_nc` no estilo `timed`) são eventos de ramo: os contatos começam em `contact0`, mudam em `tFlip`
@@ -33,7 +37,7 @@ está em `AVAILABLE_ANALYSES`.
 
 ## Verificação e limites
 `node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
-lados e concordância Tustin × ode45 apertado; recusas; `tests/sep-rms-zip.test.mjs`: lei P(V), Q(V) em todo o percurso (inclusive abaixo de zipVmin), potência constante contra impedância constante, Tustin × ode45; `tests/sep-rms-switch.test.mjs`: chaves por tempo (abre, fecha, abre de novo, ilhamento, falta seguida de abertura). Controladores desenhados fora da região (AVR e regulador de
+lados e concordância Tustin × ode45 apertado; recusas; `tests/sep-rms-laterals.test.mjs`: ramal de uma e de duas fases contra o equivalente trifásico escrito à mão (mesma dinâmica), aviso e recusa no fluxo comum; `tests/sep-rms-zip.test.mjs`: lei P(V), Q(V) em todo o percurso (inclusive abaixo de zipVmin), potência constante contra impedância constante, Tustin × ode45; `tests/sep-rms-switch.test.mjs`: chaves por tempo (abre, fecha, abre de novo, ilhamento, falta seguida de abertura). Controladores desenhados fora da região (AVR e regulador de
 velocidade por blocos de sinal) em `docs/SEP-RMS-CONTROL.md`, sem validação contra programa externo.
 
 ## No editor (etapa B)

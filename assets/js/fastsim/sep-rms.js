@@ -33,12 +33,12 @@ export function solveRegionRms(comps, region, options = {}) {
   if (region.representation !== 'positive') { say('rms-needs-positive', 'error'); return fail(); }
   const W = TAU * region.fNom, S = region.Sbase;
   // a rede com faltas (elementos `fault`) só existe na análise de curto-circuito; a das cargas e máquinas é a mesma
-  const net = regionFlowNetwork(comps, { ...region, analysis: 'short-circuit' });
+  const net = regionFlowNetwork(comps, { ...region, analysis: 'short-circuit', lateral: 'balanced' });
   diagnostics.push(...net.diagnostics.filter((d) => d.code !== 'flow-fault-ignored'));
   if (!net.input || diagnostics.some((d) => d.severity === 'error')) return fail();
   for (const e of net.elements) if (e.live && e.kind === 'machine' && e.type !== 'wfsm') say('rms-machine-type', 'error', { component: e.id, type: e.type });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
-  const flow = solveRegionFlow(comps, { ...region, analysis: 'power-flow' });
+  const flow = solveRegionFlow(comps, { ...region, analysis: 'power-flow', lateral: 'balanced' });
   if (!flow.ok) { diagnostics.push(...flow.diagnostics.filter((d) => d.severity === 'error')); say('rms-flow-failed', 'error'); return fail(); }
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
