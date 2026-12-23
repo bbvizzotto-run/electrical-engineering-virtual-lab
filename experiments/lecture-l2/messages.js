@@ -150,6 +150,8 @@ export const messages = {
   'import-separator': ['Linha separadora', 'Separator line', 'Línea separadora'],
   'import-form': ['Formulário, mantido só como texto', 'Form, kept only as text', 'Formulario, mantenido solo como texto'],
   'import-svg-cleaned': ['Scripts e referências externas de um SVG', 'Scripts and external references of an SVG', 'Scripts y referencias externas de un SVG'],
+  'import-diagram': ['Diagrama em caixas e setas, que podem ser movidas', 'Diagram in boxes and arrows, which can be moved', 'Diagrama en cajas y flechas, que se pueden mover'],
+  'import-diagram-line': ['Diagrama mantido em uma linha de texto', 'Diagram kept as a line of text', 'Diagrama mantenido en una línea de texto'],
   'import-speaker-note': ['Nota do professor, oculta para o aluno', 'Speaker note, hidden from students', 'Nota del profesor, oculta para el estudiante'],
   'import-svg': ['Desenho convertido em imagem', 'Drawing converted into an image', 'Dibujo convertido en imagen'],
   'import-image-alt': ['Imagem sem texto alternativo', 'Image without alternative text', 'Imagen sin texto alternativo'],
