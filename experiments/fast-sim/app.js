@@ -1034,7 +1034,7 @@ async function runScriptTab() {
 }
 // ---------- the reader's analysis: another run, after the scripts of the author, over the same signals (runReaderScript in assets/js/fastsim/runner.js) ----------
 let readerRows = [], readerFigs = [], readerWorker = null;
-const READER_FIG = 1000;   // the figures of the reader are A1, A2... and never take the place of the author's
+const READER_FIG = 2 ** 50;   // past any number a script gives to a figure: the figures of the reader are A1, A2... and never take the place of the author's
 function clearReader() {
   readerWorker?.terminate(); readerWorker = null; readerRows = [];
   if (figures && readerFigs.length) figures.apply({type: 'fig', ops: readerFigs.map((id) => ({op: 'close', id})), current: 0});
