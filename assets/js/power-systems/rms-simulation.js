@@ -26,7 +26,8 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7 } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005 } = {}) {
+  if(!Array.isArray(relays))throw new RangeError('Invalid RMS relays');positive(relayDt,'relayDt');
   if (!Array.isArray(controllers)) throw new RangeError('Invalid RMS controllers');
   if(!(zipVmin>0&&zipVmin<=1))throw new RangeError('Invalid zipVmin');
   if (method!=='ode45'&&method!=='trapezoidal') throw new RangeError('Invalid RMS method: '+method);
@@ -44,7 +45,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const taken=new Set([...buses.map(b=>b.id),...branches.map(b=>b.id)]);
   const unique=key=>{let name=key;while(taken.has(name))name+='_';taken.add(name);return name;};
   const seen=new Set(), machineIds=new Set(), M=[];
-  const fixed=new Map(), zips=[];
+  const fixed=new Map(), zips=[], loadY=new Map(), shed=new Map();   // loadY: admittance of the frozen PQ load of a bus; shed: shunt removed by load-shedding relays
   for(const b of network.buses) {
     if(b.type==='slack') fixed.set(b.id,byId.get(b.id).voltage);
     if(b.type==='pq'){
@@ -56,13 +57,14 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
         if(!(v0>0)||!Array.isArray(b.zip?.p)||!Array.isArray(b.zip?.q))throw new RangeError('Invalid ZIP load: '+b.id);
         // the load flow has no floor: a start below it would give the dynamics a different load than the flow solved (an artificial transient)
         if(mag/v0<zipVmin)throw new RangeError('RMS ZIP load starts below zipVmin·V0 ('+(mag/v0).toFixed(4)+' < '+zipVmin+'): '+b.id+'; lower zipVmin or fix the operating point');
-        zips.push({id:b.id,p:b.p,q:b.q,zp:b.zip.p,zq:b.zip.q,v0,vmin:zipVmin,mag});
+        zips.push({id:b.id,p:b.p,q:b.q,zp:b.zip.p,zq:b.zip.q,v0,vmin:zipVmin,mag,k:1});
         continue;
       }
       // Power absorbed by the new shunt equals the negative of external
       // net injection. Existing shunt remains a separate physical term.
       const target=buses.find(x=>x.id===b.id);
-      target.shunt=c.add(target.shunt,c.scale(c.conj(state.power),-1/(mag*mag)));
+      const yLoad=c.scale(c.conj(state.power),-1/(mag*mag));
+      target.shunt=c.add(target.shunt,yLoad);loadY.set(b.id,yLoad);
     }
   }
   const y0=[];
@@ -110,13 +112,35 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // the pair is never split into two instants a rounding error apart.
   const instants=[...events,...breaks].map(e=>e.time).filter(Number.isFinite).concat(tStop);
   for(const q of ticks){const tol=1e-6*q.src.dt,hit=instants.find(x=>Math.abs(x-q.time)<=tol);if(hit!==undefined)q.time=hit;}
-  const eventList=[...events,...breaks,...ticks].map((e,k)=>{
+  // Protection relays (docs/SEP-RMS-ANATEM.md): conditions checked every relayDt on the state of that instant; a condition that holds for `delay` seconds in a row fires once.
+  //   {id, kind:'trip', machine, quantity:'voltage'|'frequency', below?, above?, delay}   opens the machine branch (values in pu: terminal voltage, f/fNom)
+  //   {id, kind:'shed', machines?, below?, above?, delay, buses:[…], fraction}             removes `fraction` of the load of each bus when the inertia-weighted mean f/fNom crosses
+  const relayIds=new Set(),R=relays.map(r=>{
+    if(!r||typeof r.id!=='string'||!r.id||relayIds.has(r.id))throw new RangeError('Invalid or duplicate RMS relay');
+    relayIds.add(r.id);
+    const hasLimit=Number.isFinite(r.below)||Number.isFinite(r.above);
+    if(!hasLimit||(r.below!==undefined&&!Number.isFinite(r.below))||(r.above!==undefined&&!Number.isFinite(r.above)))throw new RangeError('RMS relay needs below or above: '+r.id);
+    nonnegative(r.delay??0,'relay delay');
+    if(r.kind==='trip'){
+      if(!machineIds.has(r.machine))throw new RangeError('Relay machine not found: '+r.id);
+      if(!['voltage','frequency'].includes(r.quantity))throw new RangeError('Invalid relay quantity: '+r.id);
+    }else if(r.kind==='shed'){
+      const ms=r.machines??[...machineIds];
+      if(!Array.isArray(ms)||!ms.length||ms.some(id=>!machineIds.has(id)))throw new RangeError('Relay machines not found: '+r.id);
+      if(!Array.isArray(r.buses)||!r.buses.length||r.buses.some(id=>!loadY.has(id)&&!zips.some(z=>z.id===id)))throw new RangeError('Relay load bus without a load: '+r.id);
+      if(!(r.fraction>0&&r.fraction<=1))throw new RangeError('Invalid relay fraction: '+r.id);
+    }else throw new RangeError('Unknown RMS relay kind: '+r.id);
+    return {...r,...(r.kind==='shed'?{machines:r.machines??[...machineIds]}:{}),delay:r.delay??0,since:null,fired:false};
+  });
+  const relayEvents=R.length?Array.from({length:Math.floor(tStop/relayDt+1e-9)},(_,j)=>({type:'relay',time:Math.min(tStop,(j+1)*relayDt)})):[];
+  for(const q of relayEvents){const tol=1e-6*relayDt,hit=instants.find(x=>Math.abs(x-q.time)<=tol);if(hit!==undefined)q.time=hit;}
+  const eventList=[...events,...breaks,...ticks,...relayEvents].map((e,k)=>{
     if(!Number.isFinite(e.time)||e.time<0||e.time>tStop)throw new RangeError('Invalid event time');
     if(e.type==='branch'){
       if(!branchIds.has(e.id)||typeof e.enabled!=='boolean')throw new RangeError('Invalid branch event');
     }else if(e.type==='mechanicalPower'){
       if(!machineIds.has(e.id)||!Number.isFinite(e.value))throw new RangeError('Invalid mechanical power event');
-    }else if(e.type==='mark'||e.type==='tick'){
+    }else if(e.type==='mark'||e.type==='tick'||e.type==='relay'){
       // integration break only (a tick also samples its controller)
     }else if(e.type==='shunt'){
       if(!physical.has(e.id))throw new RangeError('Invalid shunt event bus');
@@ -128,23 +152,48 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     if(e.type==='branch')branches.find(b=>b.id===e.id).enabled=e.enabled;
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
     else if(e.type==='mark'){}
+    else if(e.type==='relay')return relayCheck(e.time);
     else if(e.type==='tick'){const ctl=C.find(q=>q.src===e.src),ms=ctl.ms,gen=state(y).gen;e.src.tick(e.time,Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:e.time}])));}
     else{
       extraShunts.set(e.id,complex(e.value,'shunt'));
       const b=buses.find(b=>b.id===e.id);
-      b.shunt=c.add(originalShunt.get(e.id),extraShunts.get(e.id));
+      refreshShunt(e.id);
     }
   };
+  const refreshShunt=id=>{const b=buses.find(q=>q.id===id);b.shunt=c.add(c.add(originalShunt.get(id),extraShunts.get(id)??c.make()),shed.get(id)??c.make());};
+  /** Evaluates the relays at time t; returns true when one fired (the caller records the jump). */
+  const relayCheck=t=>{
+    const {gen}=state(y);let fired=false;
+    for(const r of R){
+      if(r.fired)continue;
+      let v;
+      if(r.kind==='trip'){const g=gen[M.findIndex(m=>m.id===r.machine)];v=r.quantity==='voltage'?g.vt:1+g.speed;}
+      else{let hw=0,fw=0;for(const id of r.machines){const i=M.findIndex(m=>m.id===id);hw+=M[i].H*M[i].rating;fw+=M[i].H*M[i].rating*(1+gen[i].speed);}v=fw/hw;}
+      const hit=(r.below!==undefined&&v<r.below)||(r.above!==undefined&&v>r.above);
+      if(!hit){r.since=null;continue;}
+      r.since??=t;
+      if(t-r.since+1e-12<r.delay)continue;
+      r.fired=true;fired=true;firedRelays.push({id:r.id,time:t,kind:r.kind,value:v});
+      if(r.kind==='trip'){const m=M.find(q=>q.id===r.machine);branches.find(b=>b.id===m.branch).enabled=false;m.tripped=true;}
+      else for(const id of r.buses){
+        const z=zips.find(q=>q.id===id);
+        if(z)z.k=Math.max(0,z.k-r.fraction);
+        else{shed.set(id,c.add(shed.get(id)??c.make(),c.scale(loadY.get(id),-r.fraction)));refreshShunt(id);}
+      }
+    }
+    return fired;
+  };
+  const firedRelays=[];
   /** ZIP law of a bus (injection P, Q in pu, negative = load) at voltage magnitude m, and the shunt admittance that draws it. */
   const zipPower=(z,m)=>{
     const low=m/z.v0<z.vmin,u=low?z.vmin:m/z.v0,f=low?(m/z.v0/z.vmin)**2:1;
-    return {p:f*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),q:f*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2])};
+    return {p:z.k*f*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),q:z.k*f*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2])};
   };
   const zipShunt=(z,m)=>{
     // Y = −conj(S)/m²; below the floor S ∝ m², so Y is constant (no division by a small m)
     const low=m/z.v0<z.vmin,{p,q}=zipPower(z,m),den=m*m;
     if(!low)return c.make(-p/den,q/den);
-    const u=z.vmin,P=z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
+    const u=z.vmin,P=z.k*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.k*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
     return c.make(-P/d,Q/d);
   };
   const solveNetwork=(voltage)=>{
@@ -165,11 +214,11 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const byBranch=new Map(r.branches.map(b=>[b.id,b]));
     const byNode=new Map(r.buses.map(b=>[b.id,b]));
     const gen=M.map(m=>{
-      const pe=byBranch.get(m.branch).fromPower.re, speed=m.induction?-y[m.off+2]:y[m.off+1];
+      const mb=byBranch.get(m.branch), pe=mb?mb.fromPower.re:0, speed=m.induction?-y[m.off+2]:y[m.off+1];
       const meas={delta:m.induction?Math.atan2(y[m.off+1],y[m.off]):y[m.off],speed,frequency:fNom*(1+speed),pe,
         emf:m.induction?Math.hypot(y[m.off],y[m.off+1]):m.dyn?y[m.off+2]:m.mag,vt:c.abs(byNode.get(m.bus).voltage)};
       return {id:m.id,delta:meas.delta,speed,frequency:meas.frequency,
-        pe,pm:m.pm,emf:meas.emf,current:byBranch.get(m.branch).fromCurrent,vt:meas.vt};
+        pe,pm:m.pm,emf:meas.emf,current:mb?mb.fromCurrent:c.make(),vt:meas.vt};
     });
     return {r,gen};
   };
@@ -319,12 +368,12 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       loads:zips.map(z=>{const m=c.abs(r.buses.find(q=>q.id===z.id).voltage),w=zipPower(z,m);return {bus:z.id,p:-w.p,q:-w.q};})});
   };
   let t=0,y=y0,at=0;
-  const loudAt=(time)=>{for(let i=at;i<eventList.length&&eventList[i].time===time;i++)if(eventList[i].type!=='tick')return true;return false;};
+  const loudAt=(time)=>{for(let i=at;i<eventList.length&&eventList[i].time===time;i++)if(eventList[i].type!=='tick'&&eventList[i].type!=='relay')return true;return false;};
   record(t,y,loudAt(0)?'before':'normal');
   while(t<tStop||at<eventList.length){
     while(at<eventList.length&&eventList[at].time===t){
       let loud=false;
-      while(at<eventList.length&&eventList[at].time===t){const e=eventList[at++];apply(e);if(e.type!=='tick')loud=true;}
+      while(at<eventList.length&&eventList[at].time===t){const e=eventList[at++];const r=apply(e);if(e.type!=='tick'&&e.type!=='relay'||r===true)loud=true;}
       if(loud)record(t,y,'after');
     }
     if(t===tStop)break;
@@ -344,5 +393,5 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     t=end;y=r.y.at(-1);
   }
-  return {initialFlow:flow,initialResidual,samples,stats};
+  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays};
 }

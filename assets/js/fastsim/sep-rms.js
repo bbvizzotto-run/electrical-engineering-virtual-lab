@@ -134,6 +134,28 @@ export function solveRegionRms(comps, region, options = {}) {
     if (flip >= 0 && flip <= opt.tStop) events.push({ time: flip, type: 'branch', id: e.id, enabled: !closed0 });
     if (flip >= 0 && back > flip && back <= opt.tStop) events.push({ time: back, type: 'branch', id: e.id, enabled: closed0 });
   }
+  // relés de proteção (docs/SEP-RMS-ANATEM.md): `opt.relays` = [{type:'trip', machine, quantity:'frequency'|'voltage', below?, above?, delay?} | {type:'shed', loads:[ids], fraction, below?, above?, delay?, machines?}]
+  // limites em Hz e V de linha; o motor trabalha em pu
+  const relays = [];
+  (Array.isArray(opt.relays) ? opt.relays : []).forEach((r, k) => {
+    const id = String(r?.id ?? `relay${k + 1}`), bad = (reason) => say('rms-relay', 'error', { relay: id, reason }), mach = (m) => machines.find((q) => q.id === m);
+    if (!r || typeof r !== 'object') return bad('format');
+    const lim = (key, to) => (r[key] === undefined || r[key] === '' ? {} : { [key]: Number(r[key]) / to });
+    if (r.type === 'trip') {
+      const m = mach(r.machine);
+      if (!m) return bad(`machine ${r.machine}`);
+      if (!['frequency', 'voltage'].includes(r.quantity)) return bad(`quantity ${r.quantity}`);
+      const to = r.quantity === 'frequency' ? region.fNom : byId.get(m.bus).Vbase;
+      relays.push({ id, kind: 'trip', machine: r.machine, quantity: r.quantity, ...lim('below', to), ...lim('above', to), delay: Number(r.delay ?? 0) });
+    } else if (r.type === 'shed') {
+      const buses = (r.loads ?? []).map((l) => net.elements.find((e) => e.id === l && e.kind === 'load' && e.live)?.terminals[0].bus);
+      if (!buses.length || buses.some((b) => !b)) return bad(`loads ${(r.loads ?? []).join(',')}`);
+      if (r.machines !== undefined && (!Array.isArray(r.machines) || r.machines.some((m) => !mach(m)))) return bad('machines');
+      relays.push({ id, kind: 'shed', buses: [...new Set(buses)], fraction: Number(r.fraction), ...(r.machines ? { machines: r.machines } : {}), ...lim('below', region.fNom), ...lim('above', region.fNom), delay: Number(r.delay ?? 0) });
+    } else bad(`type ${r.type}`);
+  });
+  if (diagnostics.some((d) => d.severity === 'error')) return fail();
+
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
   const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step, scriptHost: opt.scriptHost ?? null });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
@@ -142,7 +164,7 @@ export function solveRegionRms(comps, region, options = {}) {
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
@@ -163,7 +185,7 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0)) * 180 / Math.PI + 540) % 360 - 180);
     }
   }
-  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats };
+  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, relays: out.relays ?? [] };
 }
 /**
  * Com várias regiões no modelo, cada uma descarta os grupos de controle que não tocam as suas máquinas. Um grupo que nenhuma região reivindicou

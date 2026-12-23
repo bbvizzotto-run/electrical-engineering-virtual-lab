@@ -1,0 +1,40 @@
+# RMS da SEP: o que o Anatem tem e o que falta, em ordem
+
+Fonte: índice do manual do Anatem (CEPEL, release 12.6, <https://see.cepel.br/manual/anatem/>): modelos de máquina (cap. 15–16, 18–21), cargas (cap. 11), relés por equipamento
+(11.6, 12.4, 13.5, 15.5, 16.13) e `DREL` (corte de gerador por tensão e frequência), esquema regional de alívio de carga (11.7), geração funcional, eventos `DEVT`, OLTC (cap. 14),
+compensadores (cap. 25–27). O índice dá os nomes e a organização; os detalhes dos modelos não foram lidos, então o que está abaixo sobre equações é decisão nossa, não cópia do Anatem.
+
+## Já na main ou nas PRs empilhadas
+Tustin implícito e ode45 · controladores (AVR, regulador de velocidade, blocos, scripts) dentro e fora da região · chaves e faltas por tempo · cargas ZIP · síncrona de campo externo, de ímãs e
+indução (3ª ordem) · ramais de uma e duas fases como equivalente equilibrado.
+
+## Prioridade (decidida, sem esperar escolha) e estado
+| # | Item | Anatem | Estado |
+| --- | --- | --- | --- |
+| 1 | **Relés de proteção**: abertura de gerador por tensão/frequência e corte de carga por subfrequência (ERAC), com atraso | `DREL`, 11.7, 16.13 | **feito** (esta PR) |
+| 2 | Cargas estáticas dependentes da frequência e dinâmica de carga regional | 11.1, 11.2 | próximo |
+| 3 | Saturação da máquina síncrona e saliência (eixos d e q, enrolamentos amortecedores) | 16.1, 16.2 | depois |
+| 4 | Compensador estático de reativos (CER) e OLTC com controle de tensão | 14, 25 | depois |
+| 5 | Eólica (DFIG e síncrona), FACTS de fonte de tensão, HVDC | 19, 20, 27 | fora do alcance agora (HVDC é de outra frente) |
+
+Critério: o que muda a resposta de estabilidade de um sistema real com o menor risco de modelagem. Os relés decidem se o sistema sobrevive à falta (corte de gerador, alívio de carga) e não
+dependem de dados novos de máquina; saturação e amortecedores melhoram a precisão da oscilação mas pedem parâmetros que os componentes ainda não têm.
+
+## 1. Relés de proteção (feito)
+Configuração em `region.rms.relays` (ou na opção `relays` do solucionador): lista de objetos, limites em Hz e V de linha.
+
+```
+{ "id": "U27", "type": "trip", "machine": "G", "quantity": "voltage",   "below": 6900, "delay": 0.1 }
+{ "id": "F81", "type": "trip", "machine": "G", "quantity": "frequency", "above": 62,   "delay": 0.5 }
+{ "id": "ERAC1", "type": "shed", "loads": ["CP"], "fraction": 0.3, "below": 59.1, "delay": 0.1, "machines": ["G"] }
+```
+- A condição é verificada a cada `relayDt` (padrão: o passo da RMS) sobre o estado desse instante; se vale por `delay` segundos seguidos, o relé dispara **uma vez** (travado). Por isso o instante do disparo tem a resolução de `relayDt`.
+- `trip` abre o ramo da máquina (Pe = 0 daí em diante; o rotor segue a dinâmica sem carga elétrica). Tensão é a do terminal; frequência é a elétrica do rotor.
+- `shed` tira `fraction` da carga de cada barra dos `loads` (ids dos `cpl_ac3`): na carga ZIP multiplica P e Q por (1 − fração), cumulativo; na carga de potência constante congelada remove essa fração da admitância do ponto de operação.
+  A frequência medida é a média ponderada pela inércia das `machines` (padrão: todas), o equivalente do centro de inércia.
+- O resultado traz `relays: [{id, time, kind, value}]` com o que disparou; no sinal, o disparo aparece como um salto (um instante com duas amostras).
+- Dados inválidos dão `rms-relay` com o motivo; nada roda.
+- Ainda não há tela para editar relés: a lista é do arquivo da região (JSON). Fica para uma PR de interface.
+
+Testes: `tests/sep-rms-relays.test.mjs` (abertura por subtensão com tempo de disparo, nenhum disparo quando a tensão não cai tanto, corte por subfrequência numa ilha com carga ZIP e com carga
+congelada, Tustin e ode45, recusas).

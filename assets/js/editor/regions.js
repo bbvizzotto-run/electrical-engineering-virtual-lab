@@ -111,7 +111,9 @@ export function normalizeRegion(raw) {
   const rawRms = isObj(raw.rms) ? raw.rms : {}, rms = {method: pick(rawRms.method, RMS_METHODS, RMS_DEFAULTS.method, 'region-rms-method-invalid'), step: num(rawRms.step, RMS_DEFAULTS.step, 'region-rms-step-invalid'), tStop: num(rawRms.tStop, RMS_DEFAULTS.tStop, 'region-rms-tstop-invalid')};
   if (!(rms.step > 0)) { diagnostics.push(diag('region-rms-step-invalid', 'error', {id, value: rms.step})); rms.step = RMS_DEFAULTS.step; }
   if (!(rms.tStop > 0)) { diagnostics.push(diag('region-rms-tstop-invalid', 'error', {id, value: rms.tStop})); rms.tStop = RMS_DEFAULTS.tStop; }
-  if (Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
+  // relés de proteção da RMS (docs/SEP-RMS-ANATEM.md): a lista é validada pelo solucionador, que diz o motivo; aqui só se guardam objetos simples
+  if (Array.isArray(rawRms.relays) && rawRms.relays.length) rms.relays = rawRms.relays.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));
+  if (rms.relays || Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados
