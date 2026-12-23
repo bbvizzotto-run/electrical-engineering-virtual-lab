@@ -44,7 +44,7 @@ function adoptLectureContents(lesson, sources, targetOf, { foreign = false } = {
 export const adoptLectureContent = (lesson, source, ...rest) => adoptLectureContents(lesson, [source], ...rest)[0];
 
 /**
- * Adds copies of `sources`, a list of { id, content, layout?, area?, group? }, to a slide, after the object `after` or at the end, and
+ * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show? }, to a slide, after the object `after` or at the end, and
  * returns their ids. They keep the places among them and, when a whole group is copied, a group of their own. A copy never covers
  * exactly another object. The sources may come from another lesson (`foreign`).
  */
@@ -56,7 +56,7 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   const contents = adoptLectureContents(lesson, sources.map(({ content }) => content), target => ids.get(target) ?? (known.has(target) ? target : null), options);
   const groups = new Map();
   const copies = sources.map((source, index) => {
-    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}) };
+    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}), ...(source.show === undefined ? {} : { show: source.show }) };
     if (source.group !== undefined && sources.filter(({ group }) => group === source.group).length > 1) {
       if (!groups.has(source.group)) groups.set(source.group, freeLectureGroup(objects, [...groups.values()]));
       copy.group = groups.get(source.group);

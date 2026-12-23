@@ -30,9 +30,11 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   const orderItems = orders => ['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] }));
   const centerItems = () => ['x', 'y'].map(axis => item(`center-${axis}`, () => actions.center(axis)));
 
+  const readingItem = ({ reading }) => reading !== undefined && item('show-in-reading', actions.toggleReading, { checked: reading });
+
   const severalItems = state => [
     ...clipItems(state.full), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
-    ...groupItems(state), ...orderItems(state.orders), SEPARATOR, ...centerItems(), SEPARATOR, item('properties', actions.properties),
+    ...groupItems(state), ...orderItems(state.orders), SEPARATOR, ...centerItems(), SEPARATOR, readingItem(state), item('properties', actions.properties),
   ].filter(Boolean);
 
   function objectItems(state) {
@@ -59,6 +61,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       ...centerItems(),
       item('automatic', actions.automatic, { disabled: !automatic }),
       SEPARATOR,
+      readingItem(state),
       croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
       item('properties', actions.properties),
       // An empty area can cover most of the slide: what is behind it stays at hand.
