@@ -25,7 +25,7 @@ try {
   const rect = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; })()`);
   const css = (selector, name) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(name)})`);
   const settle = () => ev('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116 };
+  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116, b: 66 };
   const press = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: codes[key], modifiers, ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
   };
@@ -43,7 +43,7 @@ try {
   assert.equal(await ev("document.querySelector('#file-name').textContent + document.querySelector('#dirty-state').textContent"), 'aula.htmlSem alterações');
   const bar = await rect('.toolbar');
   assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
-  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-equation', 'add-code', 'add-image',
+  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-list', 'add-numbered', 'add-equation', 'add-code', 'add-image',
     'add-shape', 'add-arrow', 'theme', 'organize', 'more-menu', 'present', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   for (const language of ['en', 'es', 'pt-BR']) {
@@ -82,8 +82,12 @@ try {
   assert.equal(await ev("document.querySelector('#current-title').textContent + '|' + document.querySelector('#slide-title').value"), 'Circuito RC|Circuito RC');
   await click('#add-text');
   await doubleClick('[data-object="texto-1"]');
-  assert.equal(await css('.inline-edit', 'display') !== 'none', true);
-  await type('Carga do **capacitor**');
+  // The text is edited as it looks. The Markdown stays in the side panel.
+  assert.equal(await ev('document.activeElement.className'), 'rich-edit');
+  await type('Carga do ');
+  await press('b', 2);
+  await type('capacitor');
+  assert.equal(await ev("document.querySelector('.rich-edit').textContent"), 'Carga do capacitor');
   await press('Escape');
   assert.equal(await ev("document.querySelector('[data-object=\"texto-1\"] p').innerHTML"), 'Carga do <strong>capacitor</strong>');
   assert.equal(await ev("document.activeElement.dataset.object + document.querySelector('[data-field=\"text-1\"]').value"), 'texto-1Carga do **capacitor**');
@@ -116,7 +120,7 @@ try {
   console.log('OK: título, texto e equação editados no slide, por duplo clique e por teclado.');
 
   // Present the pending changes and return.
-  await click('#add-slide');
+  await click('#add-blank');
   await click('#add-equation');
   await page.wait(() => ev("!!document.querySelector('[data-object=\"equacao-2\"] svg')"), 'Segunda equação');
   const inFrame = code => ev(`(page => ${code})(document.querySelector('#presentation iframe').contentDocument)`);
@@ -137,7 +141,7 @@ try {
   await click('#save-lesson');
   const file = join(folder, 'aula.html');
   const saved = await page.wait(() => readFile(file, 'utf8'), 'Aula salva');
-  assert.match(saved, /<h2>Circuito RC<\/h2>/);
+  assert.match(saved, /<h2 data-layout-height="[^>]*>Circuito RC<\/h2>/);
   await page.cdp('Page.navigate', { url: pathToFileURL(file).href });
   await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Aula no navegador');
   assert.equal(await ev("document.querySelector('main section svg').getAttribute('aria-label')"), '\\tau = RC');
@@ -177,7 +181,7 @@ try {
     const box = await rect(`#${id}`);
     assert.ok(box.width >= 40 && box.height >= 44, `${id}: ${box.width} x ${box.height}`);
   }
-  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-equation', 'add-code', 'add-image', 'add-shape', 'add-arrow']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'organize', 'reference']]]) {
+  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-list', 'add-numbered', 'add-equation', 'add-code', 'add-image', 'add-shape', 'add-arrow']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'organize', 'reference']]]) {
     await click(`#${menu}`);
     assert.equal(await ev(`document.querySelector('#${menu}').getAttribute('aria-expanded')`), 'true');
     for (const id of ids) {

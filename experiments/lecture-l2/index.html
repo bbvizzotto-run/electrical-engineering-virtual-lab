@@ -34,6 +34,8 @@
       <button type="button" class="tool" id="insert-menu" data-icon="plus" data-menu-button aria-expanded="false" aria-controls="insert-items"><span class="tool-name" data-label="insert"></span></button>
       <div class="tool-items" id="insert-items">
         <button type="button" class="tool" id="add-text" data-icon="text"><span class="tool-name" data-label="add-text"></span></button>
+        <button type="button" class="tool" id="add-list" data-icon="list-ul"><span class="tool-name" data-label="add-list"></span></button>
+        <button type="button" class="tool" id="add-numbered" data-icon="list-ol"><span class="tool-name" data-label="add-numbered"></span></button>
         <button type="button" class="tool" id="add-equation" data-icon="sigma"><span class="tool-name" data-label="add-equation"></span></button>
         <button type="button" class="tool" id="add-code" data-icon="code"><span class="tool-name" data-label="add-code"></span></button>
         <button type="button" class="tool" id="add-image" data-icon="image"><span class="tool-name" data-label="add-image"></span></button>
@@ -58,7 +60,11 @@
     <aside class="rail" id="rail" aria-labelledby="rail-title">
       <div class="panel-title">
         <h2 id="rail-title" data-label="slides"></h2>
-        <button type="button" id="add-slide" data-aria="add-slide">+</button>
+        <button type="button" id="add-blank" data-aria="menu-blank-slide"></button>
+      </div>
+      <div class="split-button">
+        <button type="button" id="add-slide"><span aria-hidden="true">+</span> <span data-label="menu-new-slide"></span></button>
+        <button type="button" id="choose-layout" data-aria="choose-layout" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <ol id="slide-list"></ol>
       <div class="reorder">
@@ -67,7 +73,8 @@
         <button type="button" id="delete-slide" data-aria="delete-slide">×</button>
       </div>
     </aside>
-    <main id="workspace" class="workspace" data-aria="stage">
+    <div class="split-rail" id="split-rail" data-aria="resize-rail"></div>
+    <main id="workspace" class="workspace" data-aria="stage" tabindex="0">
       <div id="sheet-frame" class="sheet-frame">
         <article id="sheet" class="sheet">
           <h1 id="current-title" class="sheet-title"></h1>
@@ -80,6 +87,7 @@
       <h2 id="property-title" data-label="properties"></h2>
       <label><span data-label="lesson-title"></span><input type="text" id="lesson-title"></label>
       <label><span data-label="slide-title"></span><input type="text" id="slide-title"></label>
+      <div class="theme-actions"><button type="button" id="change-layout" aria-haspopup="menu" aria-expanded="false"></button></div>
       <section id="object-properties"></section>
       </div>
       <section id="theme-panel" aria-labelledby="theme-title" hidden>
@@ -90,6 +98,7 @@
         </select></label>
         <label><span data-label="theme-base"></span><select id="theme-base"></select></label>
         <p class="hint" id="theme-origin"></p>
+        <div class="theme-actions"><button type="button" id="open-background" data-label="menu-background"></button></div>
         <div class="theme-colors" id="theme-colors"></div>
         <label><span data-label="theme-font"></span><select id="theme-font"></select></label>
         <div class="dimensions" id="theme-numbers"></div>
@@ -124,6 +133,29 @@
     <div class="crop-actions">
       <button type="button" id="import-cancel" data-label="crop-cancel"></button>
       <button type="button" class="primary" id="import-accept" data-label="import-accept"></button>
+    </div>
+  </dialog>
+  <input type="file" id="background-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="background-dialog" aria-labelledby="background-title">
+    <h2 id="background-title" data-label="background"></h2>
+    <div class="background-body">
+      <div id="background-preview" class="background-preview" aria-hidden="true"><strong data-label="background-sample"></strong><span data-label="background-sample-text"></span></div>
+      <div>
+        <h3 data-label="background-color"></h3>
+        <div class="swatches" id="background-colors" role="group" data-aria="background-color"></div>
+        <label class="background-other"><span data-label="shape-custom"></span><input type="color" id="background-custom"></label>
+        <h3 data-label="background-image"></h3>
+        <div class="background-buttons">
+          <button type="button" id="background-choose" data-label="background-choose"></button>
+          <button type="button" id="background-remove" data-label="background-remove"></button>
+        </div>
+      </div>
+    </div>
+    <p class="hint" id="background-note" role="status"></p>
+    <div class="crop-actions">
+      <button type="button" id="background-cancel" data-label="crop-cancel"></button>
+      <button type="button" id="background-slide" data-label="background-slide"></button>
+      <button type="button" class="primary" id="background-all" data-label="background-all"></button>
     </div>
   </dialog>
   <dialog id="crop-dialog" aria-labelledby="crop-title">

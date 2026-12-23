@@ -35,11 +35,15 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Objeto | Elemento diretamente dentro do slide, com `id`. Elementos internos fazem parte do objeto. |
 | IDs e referências | IDs únicos em toda a aula, em minúsculas e separados por hífen. Não altere o ID ao renomear o título. O destino de `href="#id"` deve ser um slide ou objeto da mesma aula. |
 | Layout opcional | No elemento raiz do objeto, informe juntos `data-layout-x`, `data-layout-y`, `data-layout-width`, `data-layout-height` e `data-layout-layer`. Coordenadas no plano do slide, com dimensões positivas e camada inteira não negativa. A leitura em sequência segue a ordem da marcação. |
+| Rotação opcional | `data-layout-rotation`, junto dos cinco atributos de layout: graus no sentido horário, em torno do centro da caixa. `x`, `y`, largura e altura descrevem a caixa antes do giro. Sem o atributo, a rotação é zero. Linhas e setas não aceitam rotação: elas são definidas pelas duas pontas. |
+| Layout de slide opcional | `data-layout` no `section`, posição no `h2` e `data-area` nos objetos. Só nesse caso o título pode ficar vazio, e as coordenadas partem de um ponto fixo. Veja [Layouts](EEVL-LECTURE-LAYOUTS.md#formato). |
 | Tema opcional | Atributos `data-theme-*` no `main` ou no `section`. Os campos e valores estão em [Temas](EEVL-LECTURE-L2B.md). |
+| Imagem de fundo opcional | `img` com `data-role="background"`, `alt=""`, `hidden`, `id` e `src`, dentro do `main` e depois dos slides. O tema a cita em `data-theme-image`. Veja [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo). |
 
 ## Objetos e marcação
 
-- **Texto e listas.** `p`, `h3`, `blockquote`, `ul` e `ol`. Use `strong`, `em`, `sub`, `sup`, `br`, `code` e `a` dentro de trechos de texto. O link aceita HTTP, HTTPS ou `#id` local.
+- **Texto e listas.** `p`, `h3`, `blockquote`, `ul` e `ol`. Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro de trechos de texto. O link aceita HTTP, HTTPS ou `#id` local.
+- **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). No editor, cada linha é um item: `- ` é marcador, `1. ` é número, o recuo define o nível, Tab e Shift+Tab o alteram e Enter cria o próximo item (até 9 níveis).
 - **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
 - **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
