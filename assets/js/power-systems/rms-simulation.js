@@ -48,7 +48,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const taken=new Set([...buses.map(b=>b.id),...branches.map(b=>b.id)]);
   const unique=key=>{let name=key;while(taken.has(name))name+='_';taken.add(name);return name;};
   const seen=new Set(), machineIds=new Set(), M=[], physical0=new Set(network.buses.map(b=>b.id));
-  const invBus=new Set(inverters.map(q=>q?.bus));
+  const invBus=new Set(inverters.filter(q=>q?.kind!=='meter').map(q=>q?.bus));
   const fixed=new Map(), zips=[], loadY=new Map(), shed=new Map();   // loadY: admittance of the frozen PQ load of a bus; shed: shunt removed by load-shedding relays
   for(const b of network.buses) {
     // a machine on the slack bus is the reference of the initial flow only: in the dynamics it is free (no infinite bus)
@@ -112,9 +112,10 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // parallel admittance Y. kind 'current': {y?} (default 0); kind 'voltage': {z} series impedance, Is = E/z and Y = 1/z with E the commanded emf. The terminal current
   // injected into the network is Is − Y·V. The start is the load-flow injection at the bus (Is0 = I0 + Y·V0, or E0 = V0 + z·I0).
   const invIds=new Set(),INV=inverters.map(q=>{
-    if(!q||typeof q.id!=='string'||!q.id||invIds.has(q.id)||machineIds.has(q.id)||!['current','voltage'].includes(q.kind)||!physical0.has(q.bus)||original.get(q.bus)?.type!=='pq')throw new RangeError('Invalid or duplicate inverter: '+q?.id);
+    if(!q||typeof q.id!=='string'||!q.id||invIds.has(q.id)||machineIds.has(q.id)||!['current','voltage','meter'].includes(q.kind)||!physical0.has(q.bus)||(q.kind!=='meter'&&original.get(q.bus)?.type!=='pq'))throw new RangeError('Invalid or duplicate inverter: '+q?.id);
     invIds.add(q.id);
     const s0=byId.get(q.bus),V0=s0.voltage,I0=s0.netInjection;
+    if(q.kind==='meter')return {id:q.id,bus:q.bus,kind:'meter',y:c.make(),cmd:c.make(),cmd0:c.make(),V0,I0:c.make()};   // only reads the bus phasor
     let y;
     if(q.kind==='voltage'){const z=complex(q.z,'inverter z');if(!(c.abs(z)>0))throw new RangeError('Invalid inverter impedance: '+q.id);y=c.div(c.make(1,0),z);}
     else y=q.y===undefined?c.make():complex(q.y,'inverter y');
@@ -269,7 +270,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return c.make(-P/d,Q/d);
   };
   const solveNetwork=(voltage)=>{
-    const injections=new Map(INV.map(o=>[o.bus,o.cmd]));
+    const injections=new Map(INV.filter(o=>o.kind!=='meter').map(o=>[o.bus,o.cmd]));
     if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
     const byZip=new Map(zips.map(z=>[z.id,z]));
     for(let it=0;it<80;it++){

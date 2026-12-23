@@ -108,6 +108,11 @@ function portSpecsOf(type, params = {}) {
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
+    case 'sep_phasor_meter': case 'sep_shunt_current': case 'sep_shunt_voltage': {   // RMS phasor measurement and commanded shunt sources (docs/SEP-RMS-INVERTER.md)
+      const cmd = type === 'sep_phasor_meter' ? [] : type === 'sep_shunt_current' ? (params.frame === 'voltage' ? ['ip', 'iq'] : ['ire', 'iim']) : (params.frame === 'voltage' ? ['ed', 'eq'] : ['ere', 'eim']);
+      const out = type === 'sep_phasor_meter' ? ['vre', 'vim', 'vmag', 'vang'] : ['itre', 'itim', 'ipt', 'iqt', 'P', 'Q'];
+      return [...['a', 'b', 'c'].map((id) => ({ id, dir: 'e' })), ...cmd.map(I), ...out.map(O)];
+    }
     case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', ...(returnPin(params) ? ['n'] : [])].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)

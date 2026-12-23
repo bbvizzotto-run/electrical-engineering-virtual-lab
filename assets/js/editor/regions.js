@@ -343,6 +343,10 @@ export const SEP_COMPAT = Object.freeze([
   item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ['transient'], cpl_ac3: ALL}}),
   item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
+  // RMS: fontes shunt comandadas (corrente ou tensão com impedância) e medidor de fasor; os sinais vão por fio aos blocos fora da região (docs/SEP-RMS-INVERTER.md)
+  item('sep_shunt_current', 'generation', 'sep_shunt_current', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
+  item('sep_shunt_voltage', 'generation', 'sep_shunt_voltage', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
+  item('sep_phasor_meter', 'measurement', 'sep_phasor_meter', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),

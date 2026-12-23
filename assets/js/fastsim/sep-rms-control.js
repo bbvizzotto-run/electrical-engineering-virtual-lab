@@ -56,7 +56,10 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
   for (const c of ctl) for (const n of signalNets(c)) { if (byNet.has(n)) parent.set(root(c.id), root(byNet.get(n))); else byNet.set(n, c.id); }
   /* fontes shunt comandadas (docs/SEP-RMS-INVERTER.md): os sinais de cada uma são redes com nome `<id>_<sinal>`; o grupo que usa uma delas é desta região */
   const inverters = Array.isArray(scope.inverters) ? scope.inverters : [];
-  const invNetSet = new Set(inverters.flatMap((q) => [...INV_MEASURES, ...INV_COMMANDS[q.kind].flat()].map((k) => `${q.id}_${k}`)));
+  /* rede de sinal de cada grandeza: o pino ligado por fio (componente desenhado) ou, na configuração em texto, o nome `<id>_<sinal>` */
+  const netOf = (q, k) => (q.ports ? q.ports[k] : `${q.id}_${k}`);
+  const sigsOf = (q) => [...INV_MEASURES, ...(q.kind === 'meter' ? [] : INV_COMMANDS[q.kind].flat())];
+  const invNetSet = new Set(inverters.flatMap((q) => sigsOf(q).map((k) => netOf(q, k)).filter((n) => typeof n === 'string' && n !== '')));
   const invRoots = new Set(ctl.filter((c) => signalNets(c).some((n) => invNetSet.has(n))).map((c) => root(c.id)));
   const mine = new Set([...ctl.filter((c) => (SENSORS.includes(c.type) || ACTUATORS.includes(c.type)) && touches(c)).map((c) => root(c.id)), ...invRoots]);
   const groups = new Map();   // grupo de sinais -> componentes (para o modelo conferir que algum grupo não ficou sem região)
@@ -113,12 +116,13 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
   /* fontes shunt: sensores e atuadores virtuais, só dos sinais que algum bloco do grupo usa */
   const usedNets = new Set(engBlocks.flatMap((c) => Object.values(c.ports ?? {}).filter((v) => typeof v === 'string')));
   for (const q of inverters) {
-    for (const k of INV_MEASURES) if (usedNets.has(`${q.id}_${k}`)) sensorE.push({ id: `${q.id}.${k}`, out: `${q.id}_${k}`, kind: 'inv', inv: q.id, sig: k });
-    const frames = INV_COMMANDS[q.kind].filter((f) => f.some((k) => usedNets.has(`${q.id}_${k}`)));
+    for (const k of INV_MEASURES) if (usedNets.has(netOf(q, k))) sensorE.push({ id: `${q.id}.${k}`, out: netOf(q, k), kind: 'inv', inv: q.id, sig: k });
+    if (q.kind === 'meter') continue;
+    const all = INV_COMMANDS[q.kind], frames = q.frame ? [all[q.frame === 'voltage' ? 1 : 0]].filter((f) => f.some((k) => usedNets.has(netOf(q, k)))) : all.filter((f) => f.some((k) => usedNets.has(netOf(q, k))));
     if (frames.length > 1) say('rms-control-inverter', { component: q.id, reason: 'frame' });
     for (const f of frames.slice(0, 1)) {
-      if (!f.every((k) => usedNets.has(`${q.id}_${k}`))) { say('rms-control-inverter', { component: q.id, reason: 'pair' }); continue; }
-      f.forEach((k) => actuatorE.push({ id: `${q.id}.${k}`, kind: 'inv', inv: q.id, sig: k, frame: f[0], invKind: q.kind, gain: 1, inp: [`${q.id}_${k}`], machine: undefined }));
+      if (!f.every((k) => usedNets.has(netOf(q, k)))) { say('rms-control-inverter', { component: q.id, reason: 'pair' }); continue; }
+      f.forEach((k) => actuatorE.push({ id: `${q.id}.${k}`, kind: 'inv', inv: q.id, sig: k, frame: f[0], invKind: q.kind, gain: 1, inp: [netOf(q, k)], machine: undefined }));
     }
   }
   const taken = new Set();

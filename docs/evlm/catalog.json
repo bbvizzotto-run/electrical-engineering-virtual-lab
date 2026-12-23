@@ -12524,6 +12524,357 @@
     }
    }
   },
+  "sep_phasor_meter": {
+   "category": null,
+   "palette": false,
+   "prefix": "FM",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "vre",
+     "kind": "out"
+    },
+    {
+     "id": "vim",
+     "kind": "out"
+    },
+    {
+     "id": "vmag",
+     "kind": "out"
+    },
+    {
+     "id": "vang",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "vre",
+      "kind": "out"
+     },
+     {
+      "id": "vim",
+      "kind": "out"
+     },
+     {
+      "id": "vmag",
+      "kind": "out"
+     },
+     {
+      "id": "vang",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "sep_shunt_current": {
+   "category": null,
+   "palette": false,
+   "prefix": "FSI",
+   "primary": "P",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "ire",
+     "kind": "in"
+    },
+    {
+     "id": "iim",
+     "kind": "in"
+    },
+    {
+     "id": "itre",
+     "kind": "out"
+    },
+    {
+     "id": "itim",
+     "kind": "out"
+    },
+    {
+     "id": "ipt",
+     "kind": "out"
+    },
+    {
+     "id": "iqt",
+     "kind": "out"
+    },
+    {
+     "id": "P",
+     "kind": "out"
+    },
+    {
+     "id": "Q",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "frame",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "ire",
+      "kind": "in"
+     },
+     {
+      "id": "iim",
+      "kind": "in"
+     },
+     {
+      "id": "itre",
+      "kind": "out"
+     },
+     {
+      "id": "itim",
+      "kind": "out"
+     },
+     {
+      "id": "ipt",
+      "kind": "out"
+     },
+     {
+      "id": "iqt",
+      "kind": "out"
+     },
+     {
+      "id": "P",
+      "kind": "out"
+     },
+     {
+      "id": "Q",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "frame": {
+     "kind": "choice",
+     "default": "network",
+     "choices": [
+      "network",
+      "voltage"
+     ]
+    },
+    "P": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W"
+    },
+    "Q": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var"
+    },
+    "g": {
+     "kind": "number",
+     "default": "0",
+     "unit": "S"
+    },
+    "b": {
+     "kind": "number",
+     "default": "0",
+     "unit": "S"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "sep_shunt_voltage": {
+   "category": null,
+   "palette": false,
+   "prefix": "FSV",
+   "primary": "P",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "ere",
+     "kind": "in"
+    },
+    {
+     "id": "eim",
+     "kind": "in"
+    },
+    {
+     "id": "itre",
+     "kind": "out"
+    },
+    {
+     "id": "itim",
+     "kind": "out"
+    },
+    {
+     "id": "ipt",
+     "kind": "out"
+    },
+    {
+     "id": "iqt",
+     "kind": "out"
+    },
+    {
+     "id": "P",
+     "kind": "out"
+    },
+    {
+     "id": "Q",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "frame",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "ere",
+      "kind": "in"
+     },
+     {
+      "id": "eim",
+      "kind": "in"
+     },
+     {
+      "id": "itre",
+      "kind": "out"
+     },
+     {
+      "id": "itim",
+      "kind": "out"
+     },
+     {
+      "id": "ipt",
+      "kind": "out"
+     },
+     {
+      "id": "iqt",
+      "kind": "out"
+     },
+     {
+      "id": "P",
+      "kind": "out"
+     },
+     {
+      "id": "Q",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "frame": {
+     "kind": "choice",
+     "default": "network",
+     "choices": [
+      "network",
+      "voltage"
+     ]
+    },
+    "P": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W"
+    },
+    "Q": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var"
+    },
+    "r": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω"
+    },
+    "x": {
+     "kind": "number",
+     "default": "5",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Deslocamento X",
+      "en": "X offset",
+      "es": "Desplazamiento X"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "shaft_torque": {
    "category": "mechanical",
    "palette": true,

@@ -105,7 +105,7 @@ test('library: region-only items stay visible and disabled outside with reason; 
   // os itens compartilhados saíram da biblioteca visual, mas a compatibilidade deles continua a mesma
   assert.equal(R.compatibility('switch_spdt', mk('A', 0, 0)).reason, 'analysis-incompatible');   // the changeover contact has no power flow model
   assert.equal(R.compatibility('switch', null).ok, true);
-  assert.deepEqual(outside.map((g) => g.group), ['region', 'buses', 'lines', 'transformers', 'switching', 'measurement'], 'só grupos com itens exclusivos');
+  assert.deepEqual(outside.map((g) => g.group), ['region', 'buses', 'generation', 'lines', 'transformers', 'switching', 'measurement'], 'só grupos com itens exclusivos');
 });
 test('library: every item is exclusive to the region (or a boundary item such as Conversores), so no component appears twice in the palette (zero duplicates)', () => {
   const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
