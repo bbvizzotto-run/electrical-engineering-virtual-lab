@@ -17,6 +17,11 @@ const HEAD = `% @title Comparação entre dois controladores
 const DATA = { title: 'Comparação entre dois controladores', work: { version: '1.2.0', license: 'CC-BY-4.0', publication: { title: 'A; b e c', year: '2027', venue: 'Revista', doi: '10.1234/abc', url: 'https://x.org/?a=1;b=2' },
   authors: [{ name: 'Ana Souza', institution: 'UFSM, Santa Maria', orcid: '0000-0002-1825-0097' }, 'João Silva'] } };
 
+test('the authors of the paper keep their `;`, and the volume and pages come along', () => {
+  const p = readHeader('% @publication authors=Ana Souza; João Silva; title=A; year=2027; volume=7; pages=1-9\n').work.publication; assert.deepEqual(p, { authors: 'Ana Souza; João Silva', title: 'A', year: '2027', volume: '7', pages: '1-9' });
+  assert.deepEqual(readHeader(writeHeader('x = 1;', { title: '', work: { publication: p } })).work.publication, p);
+});
+
 test('read: only the comments before the code, and a ; inside a value stays', () => {
   assert.deepEqual(readHeader(HEAD + CODE), { ...DATA, references: ['SOUZA, A. Outro. 2020. DOI: 10.1234/x.'], tested: { version: '1.0.0', date: '2026-12-23' } });
   assert.deepEqual(readHeader(HEAD.replace(/\n/g, '\r\n') + CODE), readHeader(HEAD + CODE)); assert.deepEqual(readHeader('\uFEFF\n  %% @title T\n%@author A\nx=1;').title, 'T');
