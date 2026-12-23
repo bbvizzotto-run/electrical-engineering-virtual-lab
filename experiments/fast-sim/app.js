@@ -67,9 +67,9 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
-import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideLink, linkPath} from '../../assets/js/remote-file.js';
+import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideFixed, besideLink, linkPath} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf, valueText} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
 import {circuitSign, createScenarioResults, fileName, resultsBudget, uniqueNames, valuesSign, writeFolders} from './scenario-results.js';
@@ -1539,7 +1539,8 @@ async function joinFiles(text, path, read) {
 }
 /** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */
 const readBeside = (url) => async (path) => { const at = besideLink(url, path); if (!at) return null; try { return (await fetchLinkedText(at)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
-const joinedText = ({joined, left}) => [joined ? tr('files.joined', {n: joined}) : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
+/** `url`: the link they came from, to say when what was joined was not checked and may be another next time. */
+const joinedText = ({joined, left}, url = '') => [joined ? tr('files.joined', {n: joined}) : '', joined && url && !besideFixed(url) ? tr('files.moving') : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
 /** A model of the open folder. With files beside it, what opens is a copy with everything, under another name: the files of the folder stay as they are. */
 async function openFolderModel(text, name, path) {
   if (!/\.evlm$/i.test(name) || !fileRefs(text).length) return openModelText(text, name);
@@ -1557,7 +1558,7 @@ async function openModelLink(link) {
   const all = /\.evlm$/i.test(name) ? await joinFiles(file.text, linkPath(file.url), readBeside(file.url)) : {text: file.text, joined: 0, left: []};
   const r = await openModelText(all.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
   if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
-  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all)].filter(Boolean).join(' ')); }
+  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all, file.url)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all, file.url)].filter(Boolean).join(' ')); }
   return {ok: true};
 }
 const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});
@@ -1587,9 +1588,10 @@ async function checkSharedModel(link) {
   const published = /^\uFEFF?(\s|%[^\n]*\n)*evlm\b/.test(file.text) ? createEvlmDocument(file.text, {lang}).view : null;
   if (!published) return {ok: false, message: tr('link.err.linkNotModel')};
   if (!published.model) return {ok: false, message: tr('share.syntax', {message: published.problems.syntax[0]?.message ?? ''})};
-  const {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
+  const {fixed: revision, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
   const beside = await joinFiles(file.text, linkPath(file.url), readBeside(file.url)), whole = beside.joined ? createEvlmDocument(beside.text, {lang}).view : published;   // with the files beside it, as it opens
   const runs = !beside.left.length && whole.canSimulate;   // the text for a paper only says it simulates when that was checked
+  const fixed = revision && (!beside.joined || besideFixed(file.url));   // the whole of it: with files beside it that may change, it is not a fixed version
   if (beside.joined) add('ok', 'share.joined', {n: beside.joined});
   if (beside.left.length) add('warn', 'share.files', {files: beside.left.join(', ')});
   else if (runs) add('ok', 'share.opens');
@@ -1599,7 +1601,7 @@ async function checkSharedModel(link) {
     if (ir && whole.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(whole.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
   }
   if (/\brng\s*\(\s*['"]shuffle['"]/i.test(beside.text)) add('warn', 'share.shuffle');   // without rng, a draw always starts from the same seed
-  add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
+  if (revision && !fixed) add('warn', 'share.besideMoving'); else add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
   const main = published.ir?.models?.[published.ir.root]?.simulation ?? {}, left = Object.keys(DEFAULT_SIM).filter((k) => !(k in main));
   if (!published.model.work?.authors) add('warn', 'share.noAuthors');
   if (!testedLabel(published.model.tested)) add('warn', 'share.untested');
@@ -1903,13 +1905,13 @@ async function runSimulation() {
       if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
       showChecks(msg.checks); logChecks(msg.checks);
       window.__fastSimLastResult = msg;
-      if (ranScenario && tranRun && !runContinuous && msg.t) { keepScenario(ranScenario, {msg, recs, sign: ranSign}); scnShown = ranScenario; }
+      if (ranScenario && tranRun && !runContinuous && msg.t) { keepScenario(ranScenario, {msg, recs, sign: ranSign, origin: ranOrigin}); scnShown = ranScenario; }
       refreshScenarios();
       if (msg.postError) { const text = tr('run.postFailed', {message: msg.postError}); say(text); log(text, 'error'); }
       runReader();
     }
   };
-  const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', ranSign = ran ? scenarioSign(ran) : '';
+  const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', ranSign = ran ? scenarioSign(ran) : '', ranOrigin = ran ? originOf(ran) : null;
   const out = runMessage(m, m.diagram); out.scenario = ranScenario;
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
@@ -2352,7 +2354,7 @@ async function runSelectedScenarios(names) {
       if (r.error || !check.ok) { fail(s, tr('run.invalid', {message: r.error ?? check.message})); continue; }
       if (!await compileSimpleCBlocks(r.model)) { fail(s, tr('scn.notCompiled')); continue; }   // the reason is already in the console
       diagrams.set(s.name, r.model.diagram.components ?? []);
-      jobs.push({scenario: s, message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine()}});
+      jobs.push({scenario: s, origin: originOf(s), message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine()}});
     }
     if (jobs.length) {
       runContinuous = false; liveRun = null; setRunning(true);
@@ -2363,7 +2365,7 @@ async function runSelectedScenarios(names) {
         onResult: (s, msg) => {
           if (msg.postError) log(`${s.label}: ${tr('run.postFailed', {message: msg.postError})}`, 'error');
           logChecks(msg.checks, `${s.label}: `);
-          const run = {msg, sign: scenarioSign(s)}; ended++; if (!keepScenario(s.name, run) && s.name === shown) onlyShown = run; refreshScenarios();
+          const run = {msg, sign: scenarioSign(s), origin: jobs.find((x) => x.scenario === s).origin}; ended++; if (!keepScenario(s.name, run) && s.name === shown) onlyShown = run; refreshScenarios();
           saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name);
         },
         onError: (s, msg) => fail(s, engineError(msg)),
@@ -2388,14 +2390,22 @@ function compareScenarios(names) {
   setWsTab('cmp'); if (mobile?.isPhone()) mobile.showPanel('ws');
   if (lost.length) { const text = tr('scn.cmpDropped', {names: [...new Set(lost)].join(', ')}); say(text); log(text, 'warn'); }
 }
-/** What goes with the saved results of a scenario: of which model, from where, in which state, with which EEVL and which values. */
-function originFile(s) {
-  const w = model.work, p = w?.publication, values = valuesOf(s), states = lockStates().map((x) => tr(`state.${x}`)).join(' ');
+/**
+ * Of which model, from where, in which state, with which EEVL and which values a scenario is simulated. Taken when the run starts and kept with its result (`origin`): what changes
+ * in the model later is not said of a result from before.
+ */
+function originOf(s) {
+  const w = model.work, p = w?.publication, values = {...currentValues(), ...valuesOf(s)};
   const from = lock?.kind === 'link' ? `${lock.origin}${lock.sha256 ? ` sha256=${lock.sha256}` : ''}` : lock?.kind === 'example' ? tr('origin.example') : /^[ \t]*%[ \t]*(?:Cópia de|Copy of|Copia de)[ \t]+(https:\S+(?: sha256=[0-9a-f]{64})?)/m.exec(evlmDoc?.text ?? '')?.[1];
-  const rows = [['model', model.title?.[lang] || Object.values(model.title ?? {})[0] || model.name], ['authors', (w?.authors ?? []).map(personName).join('; ')], ['license', w?.license], ['paper', [p?.title, p?.doi && `https://doi.org/${p.doi}`].filter(Boolean).join('. ')],
-    [from && !lock ? 'copyOf' : 'from', from], ['state', scnResults.kind(s.name, scenarioSign(s)) === 'old' ? tr('origin.old') : states], ['tested', testedLabel(model.tested)], ['eevl', `${EEVL_VERSION}, ${localDay()}`], ['scenario', s.label],
-    ['values', Object.entries(values).map(([k, v]) => `${k} = ${String(v)}`).join('; ')]];
-  return {name: `${tr('origin.file')}.txt`, data: new TextEncoder().encode(originText(rows.map(([k, v]) => [tr(`origin.${k}`), v])))};
+  return {states: lockStates(), rows: [['model', model.title?.[lang] || Object.values(model.title ?? {})[0] || model.name], ['authors', (w?.authors ?? []).map(personName).join('; ')], ['license', w?.license], ['paper', [p?.title, p?.doi && `https://doi.org/${p.doi}`].filter(Boolean).join('. ')],
+    [from && !lock ? 'copyOf' : 'from', from], ['tested', testedLabel(model.tested)], ['eevl', `${EEVL_VERSION}, ${localDay()}`], ['scenario', s.label],
+    ['values', Object.entries(values).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => `${k} = ${valueText(v)}`).join('; ')]]};
+}
+/** The file that goes with the saved results of a scenario. */
+function originFile(s) {
+  const {origin: o, sign} = scnResults.get(s.name); if (!o) return null;
+  const state = [...o.states.map((x) => tr(`state.${x}`)), ...(sign !== scenarioSign(s) ? [tr('origin.old')] : [])].join(' ');
+  return {name: `${tr('origin.file')}.txt`, data: new TextEncoder().encode(originText([...o.rows.map(([k, v]) => [tr(`origin.${k}`), v]), [tr('origin.state'), state]]))};
 }
 /** The files of the result of a scenario: `parts` 'signals' (CSV, and what its output script wrote), 'figures' (PNG and SVG). */
 async function scenarioFiles(name, parts) {
@@ -2420,7 +2430,7 @@ async function saveScenarioResults(names, {parts = ['signals', 'figures', 'svg']
     const folders = uniqueNames(list.map((s) => fileName(s.label))), sets = [];
     for (const [i, s] of list.entries()) sets.push({folder: folders[i], files: await scenarioFiles(s.name, parts)});
     let all = sets.flatMap((s) => s.files); if (!all.length) { say(tr('scn.nothingToSave')); return; }
-    if (root || all.length > 1) { for (const [i, s] of list.entries()) if (sets[i].files.length) { const o = originFile(s); sets[i].files.push({...o, name: uniqueNames([...sets[i].files.map((f) => f.name), o.name]).at(-1)}); } all = sets.flatMap((s) => s.files); }
+    if (root || all.length > 1) { for (const [i, s] of list.entries()) if (sets[i].files.length) { const o = originFile(s); if (o) sets[i].files.push({...o, name: uniqueNames([...sets[i].files.map((f) => f.name), o.name]).at(-1)}); } all = sets.flatMap((s) => s.files); }
     if (root) { const made = await writeFolders(root, sets); say(tr('scn.savedFolder', {folder: root.name, names: made.join(', ')})); }
     else if (all.length === 1) { const f = all[0]; downloadBlob(new Blob([f.data]), `${sets.find((s) => s.files.length).folder} - ${f.name}`, 2000); say(tr('scn.savedFile')); }
     else { downloadBlob(new Blob([zipStore(sets.flatMap((s) => s.files.map((f) => ({name: `${s.folder}/${f.name}`, data: f.data}))))], {type: 'application/zip'}), `${list.length === 1 ? sets[0].folder : fileStem(model)}.zip`, 5000); say(tr('scn.savedFile')); }

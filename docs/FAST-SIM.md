@@ -1338,7 +1338,7 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
   página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
 - **Arquivos ao lado do modelo:** um modelo que usa outros (`component('cargas/rl.evlm')`) abre inteiro, igual por link e pela pasta aberta. Por link, eles vêm do mesmo repositório e da mesma revisão; num Gist, do próprio Gist.
   Ao abrir, entram no modelo como submodelos, num arquivo só ([evlm/README.md](evlm/README.md), «Um arquivo só»). Pela pasta, o que abre é uma cópia, `nome_completo.evlm`: Salvar não escreve sobre os arquivos da pasta.
-  O que não foi encontrado é dito e continua como estava. Limites: 32 arquivos, 8 níveis, 2 MB cada. O `sha256` do link confere o arquivo principal; os outros são fixados pelo *commit*.
+  O que não foi encontrado é dito e continua como estava. Limites: 32 arquivos, 8 níveis, 2 MB cada. O `sha256` do link confere o arquivo principal; os outros são fixados pelo *commit*. Num Gist, ou com um ramo no link, os outros podem mudar: a página diz isso ao abrir, e **Compartilhar** não apresenta a versão como fixa.
 - **Dados do trabalho…** (menu ⋯) grava no modelo aberto, ou no submodelo aberto, os autores (nome, instituição e ORCID), a versão, a licença e a publicação: linhas `authors`,
   `version`, `license` e `publication` do `.evlm` ([evlm/README.md](evlm/README.md), seção 2). Tudo é opcional, nada muda na simulação, e um campo vazio não é escrito. A janela confere só a
   forma do ORCID, do DOI, do ano e dos endereços; o EEVL não confere nem completa a autoria. Num modelo protegido, a janela não abre: a barra mostra os autores, e o botão Citar mostra tudo.
@@ -1371,7 +1371,7 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 | Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
 | Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
 
-- **Estado**, na barra do cadeado: **Original publicado**; **+ medições** e **+ análise**, que não mudam o resultado do autor; **Parâmetros modificados**, o único em que o resultado pode não ser o publicado. Um cenário do autor é o original.
+- **Estado**, na barra do cadeado: **Original publicado**; **+ medições** e **+ análise**, que não mudam o resultado do autor; **Parâmetros modificados**, em que o resultado pode não ser o publicado. Uma aba guardada por uma versão anterior da página mostra **Estado desconhecido** até **Restaurar**. Um cenário do autor é o original.
 - **Outra versão do EEVL:** se o autor testou o modelo com outra versão, a barra diz qual é a desta página e dá o endereço da versão pedida (`EEVL_RELEASES`, em `assets/js/eevl-version.js`): onde ela ainda abre, quando está
   publicada, ou o arquivo dela no Zenodo. Se for mais nova que a página, pede para recarregar. O modelo nunca é simulado em outra versão sem aviso.
 - **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
@@ -1407,7 +1407,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Comparar** só acontece quando a pessoa pede: o botão (ou o menu) sobrepõe na aba Comparar os marcados já simulados.
 - **Botão direito num cenário** (no celular, toque longo; ou **⋯**): simular, ver o resultado, comparar, salvar os sinais (CSV), as figuras (PNG) ou tudo numa pasta. **Salvar resultados** faz o mesmo com os marcados. Numa pasta,
   cada cenário ganha uma subpasta nova com `sinais.csv`, `figura-N.png`, `figura-N.svg` e os arquivos do script de saída; nada que já estava lá é alterado. Sem acesso a pastas no navegador, e no celular, sai um `.zip`.
-  Na pasta e no `.zip` vai também `origem.txt`: modelo, autores, licença, trabalho, link e `sha256`, estado em relação ao original, versão do EEVL, cenário e valores. Um arquivo salvo sozinho sai sem ele.
+  Na pasta e no `.zip` vai também `origem.txt`: modelo, autores, licença, trabalho, link e `sha256`, estado em relação ao original, versão do EEVL, cenário e valores, como estavam quando a simulação começou; se algo mudou depois, o arquivo diz. Um arquivo salvo sozinho sai sem ele.
 - **Ligação com o artigo:** `shows=['Fig. 6', 'Tabela 5']` no cenário diz o que ele reproduz, e o cartão mostra. Um check com `scenario='nome'` só vale nele; com `match`, compara a curva simulada com os dados da
   figura guardados no modelo ([linguagem](evlm/README.md), `checks`). O cartão mostra quantas verificações passaram. `shows` e `checks` são escritos no texto do modelo.
 - **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
@@ -1434,8 +1434,8 @@ Componentes que entram e saem juntos da simulação, como o controlador PI e o M
 
 ## Exemplos de referência
 
-Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e cinco números de cada sinal (mínimo, máximo, média, valor eficaz e último), simulado como
-ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
+Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e de cada sinal, mínimo, máximo, média,
+valor eficaz, último valor e a média em oito trechos iguais do tempo, que mostra quando as coisas acontecem. Cada um é simulado como ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
 
 - **Um exemplo de referência não é alterado para esconder uma regressão.** Se o teste reprova depois de uma mudança no motor, a primeira hipótese é o motor.
 - **Mudança de propósito:** `node scripts/reference-examples.mjs --update <id> --reason "por que mudou"`. Cria uma versão nova e registra a data, o motivo e o `sha256`; a anterior fica no `history`, e o arquivo dela, no histórico do Git.

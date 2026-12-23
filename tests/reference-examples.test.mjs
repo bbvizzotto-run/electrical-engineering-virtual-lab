@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
-import { compareExample, exampleText, measureExample, readReference } from '../scripts/reference-examples.mjs';
+import { compareExample, exampleText, measureExample, numbers, readReference } from '../scripts/reference-examples.mjs';
 
 const { examples } = readReference(), how = (id) => `Um exemplo de referência não muda para esconder uma regressão. Se a mudança é de propósito: node scripts/reference-examples.mjs --update ${id} --reason "..."`;
 
@@ -25,4 +25,11 @@ test('a difference above the tolerance, a signal that left and a new one are sai
   assert.deepEqual(compareExample(r, { points: 3, signals: { a: { ...s, mean: 1.9e-3 }, b: s } }), []);
   assert.deepEqual(compareExample(r, { points: 4, signals: { a: { ...s, mean: 2.1e-3 }, c: s } }), ['4 points, 3 in the reference', 'a, mean: 0.0021, 0 in the reference', 'b: missing', 'c: new']);
   assert.equal(compareExample(r, { points: 3, signals: { a: { ...s, last: NaN }, b: s } }).length, 1);
+});
+
+test('the same values at other instants are another result', () => {
+  const v = Array.from({ length: 800 }, (_, i) => Math.sin(i / 40)), late = [v[0], ...v.slice(101, 799), ...v.slice(1, 101), v[799]], of = (x) => ({ points: x.length, tolerance: 1e-3, signals: { a: numbers(x) } }), five = ({ windows, ...n }) => { void windows; return Object.values(n); };
+  five(numbers(v)).forEach((x, i) => assert.ok(Math.abs(x - five(numbers(late))[i]) < 1e-9, 'the five numbers do not tell them apart'));
+  assert.deepEqual(compareExample(of(v), of(v)), []); assert.ok(compareExample(of(v), of(late)).some((t) => /window/.test(t)));
+  for (const r of Object.values(examples)) for (const s of Object.values(r.signals)) assert.equal(s.windows.length, 8);
 });

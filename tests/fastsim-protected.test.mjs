@@ -62,6 +62,7 @@ test('the state against what was published: a scenario of the author is the orig
   const lock = { kind: 'link', probes: ['vx'], base: { values: 'a', simulation: 's' } }, now = { values: 'a', simulation: 's', scenarios: ['b'], probes: ['vx'], analysis: false }, of = (x, l = lock) => publicationState(l, { ...now, ...x });
   assert.deepEqual([of({}), of({ values: 'b' }), of({ values: 'c' }), of({ simulation: 't' })], [['original'], ['original'], ['modified'], ['modified']]);
   assert.deepEqual(of({ values: 'c', probes: ['vx', 'meu'], analysis: true }), ['modified', 'probes', 'analysis']); assert.deepEqual(of({ probes: ['vx', 'meu'] }), ['probes']);
-  assert.deepEqual([of({}, null), of({ values: 'c' }, { kind: 'own', probes: [] })], [[], []]); assert.deepEqual(of({ values: 'c' }, { kind: 'link', probes: ['vx'] }), ['original'], 'a session kept from before has no base');
+  assert.deepEqual([of({}, null), of({ values: 'c' }, { kind: 'own', probes: [] })], [[], []]); for (const values of ['a', 'c']) assert.deepEqual(of({ values }, { kind: 'link', probes: ['vx'] }), ['unknown'], 'a session kept from before has nothing to compare with');
+  assert.deepEqual(of({ analysis: true }, { kind: 'link', probes: ['vx'] }), ['unknown', 'analysis']);
   assert.equal(originText([['Modelo', 'a\nb'], ['Autores', ''], ['EEVL', undefined], ['Cenário', 0]]), 'Modelo: a b\r\nCenário: 0\r\n');
 });

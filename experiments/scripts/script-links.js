@@ -3,9 +3,10 @@
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {createWorkDialog} from '../../assets/js/ui/work-dialog.js?v=1.1.183';
-import {LinkError, besideLink, fetchLinkedText, linkPath, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
+import {LinkError, besideFixed, besideLink, fetchLinkedText, linkPath, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
-import {dirOf} from '../../assets/js/evlm/files.js';
+import {dirOf, fileRefs} from '../../assets/js/evlm/files.js';
+import {scanFileNames} from '../../assets/js/script/translate/files.js';
 import {readHeader, writeHeader} from '../../assets/js/script-header.js';
 import {personName} from '../../assets/js/evlm/work.js';
 
@@ -17,6 +18,12 @@ const PARAM = 'script', isScript = (name) => /\.(m|evls|txt)$/i.test(name);
  */
 export function createScriptLinks({tr, say, announce, active, open, setText}) {
   const reason = (e) => (e instanceof LinkError ? tr(`link.err.${e.kind}`, e.params) : String(e?.message ?? e));
+  /** Whether the script reads files beside it that nobody checks and that may change: not in the same commit, and without a sha256 in a `% @file` line. */
+  function movingFiles({url, text}) {
+    if (besideFixed(url)) return false;
+    const declared = readHeader(text).files, checked = new Set(declared.filter((f) => f.sha256).map((f) => f.path)), {read, dynamic} = scanFileNames(text);
+    return dynamic || declared.some((f) => !f.sha256) || read.some((f) => !checked.has(f)) || fileRefs(text).length > 0;
+  }
   async function fetchScript(link) {
     const file = await fetchLinkedText(link);
     if (!isScript(file.name) || file.text.includes('\0')) throw new LinkError('linkNotScript');
@@ -25,7 +32,8 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   async function openLink(link) {
     try {
       const file = await fetchScript(link), tab = open(file.name, file.text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), {url: file.url, sha256: file.sha256 ?? ''}); if (!tab) return {ok: false, message: tr('link.err.notOpened')};
-      say(file.sha256 ? 'link.openedPinned' : 'link.opened', {name: tab.name, from: linkSource(file.url)});
+      const said = {name: tab.name, from: linkSource(file.url)}, key = file.sha256 ? 'link.openedPinned' : 'link.opened';
+      if (movingFiles(file)) announce(`${tr(key, said)} ${tr('files.moving')}`); else say(key, said);
       return {ok: true};
     } catch (e) { return {ok: false, message: reason(e)}; }
   }
@@ -33,11 +41,11 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   /** The published file, compared with the open one, and the texts to share it. */
   async function check(link) {
     let file; try { file = await fetchScript(link); } catch (e) { return {ok: false, message: reason(e)}; }
-    const head = readHeader(file.text), {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)}), lines = (t) => t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd();
+    const head = readHeader(file.text), {fixed: revision, ref} = linkRevision(file.url), fixed = revision && !movingFiles(file), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)}), lines = (t) => t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd();
     add('ok', 'share.opens');
     const mine = active(); if (mine?.text.trim()) add(...(lines(mine.text) === lines(file.text) ? ['ok', 'share.same'] : ['warn', 'share.different']));
-    add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
     if (/\brng\s*\(\s*['"]shuffle['"]/i.test(file.text)) add('warn', 'share.shuffle');
+    if (revision && !fixed) add('warn', 'share.besideMoving'); else add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
     if (!head.work?.authors) add('warn', 'share.noAuthors');
     const title = head.title || file.name;
     return {ok: true, notes, fixed, build: ({pin}) => {

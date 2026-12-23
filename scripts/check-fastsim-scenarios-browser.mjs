@@ -119,8 +119,13 @@ try {
   await click('[data-act=save-results]'); await wait(async () => /Salvo em/.test(await status()), 'folder', 30000);
   const tree = await ev("(async()=>{const o={};for await(const [n,d] of window.__dir.entries()){o[n]=[];for await(const k of d.keys())o[n].push(k);o[n].sort()}return o})()");
   assert.deepEqual(tree, {Sol: [], 'Sol (2)': ['figura-1.png', 'figura-1.svg', 'origem.txt', 'sinais.csv', 'sol_script.csv'], 'Sombra, duas cargas': ['figura-1.png', 'figura-1.svg', 'origem.txt', 'sinais.csv', 'sombra_duas_cargas_script.csv']});
-  assert.match(await ev("(async()=>(await (await (await window.__dir.getDirectoryHandle('Sombra, duas cargas')).getFileHandle('origem.txt')).getFile()).text())()"), /^Modelo: .*\r\nSalvo com o EEVL: 1\.0\.0, \d{4}-\d\d-\d\d\r\nCenário: Sombra, duas cargas\r\nValores do cenário: .*n = 2/);
+  assert.match(await ev("(async()=>(await (await (await window.__dir.getDirectoryHandle('Sombra, duas cargas')).getFileHandle('origem.txt')).getFile()).text())()"), /^Modelo: .*\r\nSimulado com o EEVL: 1\.0\.0, \d{4}-\d\d-\d\d\r\nCenário: Sombra, duas cargas\r\nValores: .*n = 2/);
   assert.deepEqual(await values(), [10, 1, 5, 1e-3], 'the model is as it was');
+  // a value changed after the run: what is saved still says the values of the run, and that it is from before
+  const ranG = await ev(`${T}.scnResults.get('sol').origin.rows.at(-1)[1]`); await type(cell('G'), '7'); await settle(); assert.deepEqual((await values())[0], 7);
+  await ev("(window.__files.length=0,delete window.showDirectoryPicker,window.showDirectoryPicker=undefined,true)"); await click('#tab-model'); await click('#tab-scenarios'); await settle(); await menu('sol', 'save-csv'); await wait(async () => (await downloads()).length === 1, 'saved after the change');
+  const late = Buffer.from((await downloads())[0][1], 'base64').toString('utf8'); assert.match(ranG, /G = 10\b/); assert.ok(late.includes(`Valores: ${ranG}`)); assert.doesNotMatch(late, /G = 7\b/);
+  await type(cell('G'), '10'); await settle(); await ev("(window.showDirectoryPicker=async()=>window.__dir,true)");
   // the same samples as when it runs alone
   const alone = async () => { await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'run'); return ev('Array.from(window.__fastSimLastResult.signals.vx??[]).join()'); };
   const together = await ev(`(()=>{const r=${T}.scnResults.get('sombra_duas_cargas').msg;return Array.from(r.signals.vx).join()})()`);
