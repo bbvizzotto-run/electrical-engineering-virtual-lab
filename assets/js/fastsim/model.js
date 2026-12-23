@@ -169,7 +169,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
   if (off.size) for (const n of nets) n.ports = n.ports.filter((p) => !off.has(p.componentId));
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
   const isTie = (c) => reg.getType(c.type).tie === true;   // busbar: computeNets already made its pins one net
-  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c) && c.type !== 'phase_order' && !off.has(c.id));
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c) && c.type !== 'phase_order' && c.type !== 'phase_select' && !off.has(c.id));
   const out = comps.map((c) => { const n = normalizeComponent({ id: c.id, type: c.type, params: c.params }); return { id: n.id, type: n.type, params: { ...n.params }, ports: {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.group ? { group: c.group } : {}) }; });
   const byId = new Map(out.map((c) => [c.id, c]));
   for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;
@@ -191,7 +191,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
   }
   // Ordem das fases: conductor i of the bundle on `u` is conductor `order[i]` of the bundle on `y`. The conductor nets of a bundle are those of its Agrupar / Separar pins; a bundle with none
   // (between two Ordem das fases) still has its conductors, so each (bundle, conductor) is a node of its own that the pins and the permutations join.
-  const orderBlocks = state.components.filter((c) => c.type === 'phase_order');
+  const orderBlocks = state.components.filter((c) => c.type === 'phase_order' || c.type === 'phase_select');
   if (orderBlocks.length) {
     const node = (n, i) => `~bk${n}#${i}`;
     for (const n of nets) {
@@ -202,6 +202,11 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
     for (const c of orderBlocks) {
       const nu = netOf.get(`${c.id}.u`), ny = netOf.get(`${c.id}.y`), order = String(c.params.order ?? 'ACB');
       if (nu === undefined || ny === undefined) continue;
+      if (c.type === 'phase_select') {   // conductor `phase` of the ABC bundle is the only conductor of the one-conductor bundle
+        const a = find(node(nu, 'ABC'.indexOf(String(c.params.phase ?? 'A')) + 1)), b = find(node(ny, 1));
+        if (a !== b) { parent.set(String(b).startsWith('~bk') ? b : a, String(b).startsWith('~bk') ? a : b); merged = true; }
+        continue;
+      }
       for (let i = 0; i < 3; i++) { const a = find(node(nu, i + 1)), b = find(node(ny, 'ABC'.indexOf(order[i]) + 1)); if (a !== b) { parent.set(String(b).startsWith('~bk') ? b : a, String(b).startsWith('~bk') ? a : b); merged = true; } }
     }
   }

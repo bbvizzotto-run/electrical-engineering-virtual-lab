@@ -9271,6 +9271,38 @@
     }
    }
   },
+  "phase_select": {
+   "category": "routing",
+   "palette": true,
+   "prefix": "PS",
+   "name": {
+    "pt-BR": "Seletor de fase (extrai uma fase do feixe)",
+    "en": "Phase selector (takes one phase out of the bundle)",
+    "es": "Selector de fase (extrae una fase del haz)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "e"
+    },
+    {
+     "id": "y",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "phase": {
+     "kind": "choice",
+     "default": "A",
+     "choices": [
+      "A",
+      "B",
+      "C"
+     ]
+    }
+   }
+  },
   "phase_tap": {
    "category": null,
    "palette": false,

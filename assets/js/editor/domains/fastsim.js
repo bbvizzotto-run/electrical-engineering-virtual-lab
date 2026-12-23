@@ -128,8 +128,8 @@ const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], 
 const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
 // Conversores (plano 6.4): Agrupar / Separar are the two types validated so far; the SEP palette item "Conversores" inserts an identified ABC bundle and the inspector's Type menu swaps between them.
 // the pin of one side is the other side's counterpart: element i (u<i> of Agrupar, y<i> of Separar) and the joined line / bundle (y of Agrupar, u of Separar), so converting never swaps A, B and C
-const CONVERTERS = {...family('conv', [['join', 'mux', 'variant.conv.join'], ['split', 'demux', 'variant.conv.split'], ['order', 'phase_order', 'variant.conv.order']]),
-  role: (id, type) => (/^[uy]\d+$/.test(id) ? `m${id.slice(1)}` : type === 'phase_order' ? (id === 'u' ? 'line' : 'out') : id === 'y' || id === 'u' ? 'line' : id)};
+const CONVERTERS = {...family('conv', [['join', 'mux', 'variant.conv.join'], ['split', 'demux', 'variant.conv.split'], ['order', 'phase_order', 'variant.conv.order'], ['select', 'phase_select', 'variant.conv.select']]),
+  role: (id, type) => (/^[uy]\d+$/.test(id) ? `m${id.slice(1)}` : type === 'phase_order' || type === 'phase_select' ? (id === 'u' ? 'line' : 'out') : id === 'y' || id === 'u' ? 'line' : id)};
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -1088,6 +1088,16 @@ def('phase_order', {prefix: 'PO', cat: 'routing', variants: CONVERTERS, W: AGG_W
   {id: 'u', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}},
   {id: 'y', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: AGG_W, y: 30}}],
   params: {order: {type: 'enum', options: [...PHASE_ORDERS], default: 'ACB', since: true}}});
+// Seletor de fase (Conversores): takes conductor `phase` of the ABC bundle `u` into a one-conductor bundle `y` (`b.e#A`, `b.e#B` or `b.e#C`). Drawing only, like Ordem das fases: the conductor
+// of `u` and the only conductor of `y` are one net (toNetlist, model.js); the other two conductors of `u` go nowhere through this block.
+export const SELECT_PHASES = Object.freeze(['A', 'B', 'C']);
+{
+  const lay = (p) => ({W: AGG_W, H: 40, ports: [
+    {id: 'u', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 20}},
+    {id: 'y', kind: 'bundle', domain: bundleDomain(SELECT_PHASES.includes(p.phase) ? p.phase : 'A').domain, offset: {x: AGG_W, y: 20}}]});
+  def('phase_select', {prefix: 'PS', cat: 'routing', variants: CONVERTERS, layout: lay, ...lay({phase: 'A'}),
+    params: {phase: {type: 'enum', options: [...SELECT_PHASES], default: 'A', since: true}}});
+}
 // ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];

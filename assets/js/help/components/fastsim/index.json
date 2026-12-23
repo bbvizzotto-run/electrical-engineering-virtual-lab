@@ -59,6 +59,7 @@
     "note",
     "opamp",
     "phase_order",
+    "phase_select",
     "phase_tap",
     "pll",
     "pmsm",
