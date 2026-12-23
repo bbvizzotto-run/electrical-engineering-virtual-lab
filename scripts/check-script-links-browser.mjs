@@ -22,6 +22,8 @@ try {
   await open(`?script=${encodeURIComponent(`${RAW}#sha256=${sha}`)}`); await wait(async () => /Script aberto: figura\.m, de ana\/pesquisa, com o conteúdo conferido/.test(await message()), 'opened'); await shot('aberto');
   assert.equal(await text(), TEXT.trimEnd() + '\n'); assert.deepEqual(await ev('window.__asked'), [[RAW, 'omit', 'no-referrer']]); assert.ok(!/^6$/m.test(await ev("document.querySelector('#console')?.textContent??''")), 'nothing runs by itself');
   const before = (await tabs()).length; await open(`?script=${encodeURIComponent(`${RAW}#sha256=${sha}`)}`); await wait(async () => /Script aberto/.test(await message()), 'again'); assert.equal((await tabs()).length, before, 'a reload does not open another copy');
+  // the session of the browser brings the script back, protected, and nothing of it has run: the output, the Workspace and the state are the ones of a page just opened
+  await sleep(1500); await open(''); await sleep(400); assert.equal((await tabs()).length, before); assert.ok(await ev("!document.querySelector('#research-bar').hidden")); assert.deepEqual(await ev("[document.querySelector('#console').textContent.trim(),document.querySelectorAll('#ws-body tr').length,/concluído|erro/i.test(document.querySelector('#st-state').textContent)]"), ['', 0, false]);
   const parts = await cite(); assert.deepEqual(parts.map(([p]) => p), ['paper', 'script', 'simulator']); assert.match(parts[0][1], /Um artigo/); assert.match(parts[1][1], /SOUZA, Ana\. Resposta ao degrau\. Script para o EEVL Scripts.*\?script=/s);
   console.log('PASS  ?script= opens the pinned script, once, without running it, and Cite shows the work');
 
