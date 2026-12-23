@@ -115,6 +115,28 @@ export function formatOltcs(list) {
   return (Array.isArray(list) ? list : []).map((q) => [`${q.id}:`, `transformer=${q.transformer}`, ...['vref', 'deadband', 'step', 'steps', 'delay', 'tapDelay'].filter((k) => q[k] !== undefined).map((k) => `${k}=${fmt(q[k])}`)].join(' ')).join('\n');
 }
 
+/** Fontes shunt comandadas: `INV1: bus=l.a kind=current P=1.5e6 Q=3e5 g=0 b=0` (corrente, com admitância g + jb em paralelo, S) ou `INV2: bus=l.a kind=voltage P=1e6 Q=0 r=1.5 x=6` (fem com r + jx em série, Ω). */
+export function parseInverters(text) {
+  const list = [], errors = [], ids = new Set(), KEYS = ['P', 'Q', 'g', 'b', 'r', 'x'];
+  split(text).forEach(({line, body}, k) => {
+    const {id, rest} = head(body, `inv${k + 1}`), {words, kv} = tokens(rest), before = errors.length;
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(id) || ids.has(id)) errors.push({line, reason: `id ${id}`});
+    ids.add(id);
+    if (words.length) errors.push({line, reason: words[0]});
+    unknown(kv, ['bus', 'kind', ...KEYS], errors, line);
+    const n = numbersIn(kv, KEYS, errors, line);
+    if (!kv.bus) errors.push({line, reason: 'bus'});
+    if (!['current', 'voltage'].includes(kv.kind)) errors.push({line, reason: `kind ${kv.kind ?? ''}`.trim()});
+    if (kv.kind === 'voltage' && !(Math.hypot(n.r ?? 0, n.x ?? 0) > 0)) errors.push({line, reason: 'r/x'});
+    if (kv.kind === 'current' && (n.g < 0)) errors.push({line, reason: 'g'});
+    if (errors.length === before) list.push({id, bus: kv.bus, kind: kv.kind, ...n});
+  });
+  return {list, errors};
+}
+export function formatInverters(list) {
+  return (Array.isArray(list) ? list : []).map((q) => [`${q.id}:`, `bus=${q.bus}`, `kind=${q.kind}`, ...['P', 'Q', 'g', 'b', 'r', 'x'].filter((k) => q[k] !== undefined).map((k) => `${k}=${fmt(q[k])}`)].join(' ')).join('\n');
+}
+
 /** Coeficientes por carga: `CP: kpf=2 kqf=-1` -> {CP: {kpf: 2, kqf: -1}}. */
 export function parseLoadFreq(text) {
   const loads = {}, errors = [];

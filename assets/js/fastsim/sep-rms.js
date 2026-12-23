@@ -38,13 +38,26 @@ export function solveRegionRms(comps, region, options = {}) {
   if (refId && (!refComp || !['wfsm', 'pmsm'].includes(refComp.type))) { say('rms-reference', 'error', { component: refId, reason: 'machine' }); return fail(); }
   const asSlack = (list) => (refComp ? list.map((x) => (x === refComp ? { ...x, type: 'equivalent_grid', params: { Vn: Number(x.params.flowV ?? 13800), Vset: 1, flowBus: 'slack', f: region.fNom, phase: 0 } } : x)) : list);
   if (refComp && refComp.type === 'wfsm' && String(refComp.params.flowExc ?? 'field') !== 'voltage') { say('rms-reference', 'error', { component: refId, reason: 'flowExc' }); return fail(); }
-  const flowComps = asSlack(comps);
-  const net = regionFlowNetwork(flowComps, { ...region, analysis: 'short-circuit', lateral: 'balanced' });
+  // fontes shunt comandadas (docs/SEP-RMS-INVERTER.md): no fluxo de partida cada uma é uma geração P + jQ na barra (carga trifásica sintética); a dinâmica a trata como injeção comandada
+  const invCfg = Array.isArray(opt.inverters) ? opt.inverters : [];
+  let flowComps = asSlack(comps), flowRegion = region;
+  if (invCfg.length) {
+    const probe = regionFlowNetwork(flowComps, { ...region, analysis: 'short-circuit', lateral: 'balanced' }), synth = [];
+    for (const [k, q] of invCfg.entries()) {
+      const id = String(q?.id ?? `inv${k + 1}`), bus = probe.buses?.find((b) => b.live && b.id === q?.bus), P = Number(q?.P ?? 0), Q = Number(q?.Q ?? 0);
+      if (!bus || !Array.isArray(bus.nets) || bus.nets.length < 3) { say('rms-inverter', 'error', { inverter: id, reason: `bus ${q?.bus}` }); continue; }
+      if (!Number.isFinite(P) || !Number.isFinite(Q)) { say('rms-inverter', 'error', { inverter: id, reason: 'P/Q' }); continue; }
+      synth.push({ id: `__inv:${id}`, type: 'cpl_ac3', ports: { a: bus.nets[0], b: bus.nets[1], c: bus.nets[2] }, params: { pqmode: 'pq', P: Math.abs(P), Q: Math.abs(Q), pdir: P >= 0 ? 'gen' : 'load', qdir: Q >= 0 ? 'cap' : 'ind', Imax: 1e12, Vmin: 0 } });
+    }
+    if (diagnostics.some((d) => d.severity === 'error')) return fail();
+    flowComps = [...flowComps, ...synth]; flowRegion = { ...region, members: [...region.members, ...synth.map((x) => x.id)] };
+  }
+  const net = regionFlowNetwork(flowComps, { ...flowRegion, analysis: 'short-circuit', lateral: 'balanced' });
   diagnostics.push(...net.diagnostics.filter((d) => d.code !== 'flow-fault-ignored'));
   if (!net.input || diagnostics.some((d) => d.severity === 'error')) return fail();
   for (const e of net.elements) if (e.live && e.kind === 'machine' && !['wfsm', 'pmsm', 'induction_motor'].includes(e.type)) say('rms-machine-type', 'error', { component: e.id, type: e.type });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
-  const flow = solveRegionFlow(flowComps, { ...region, analysis: 'power-flow', lateral: 'balanced' });
+  const flow = solveRegionFlow(flowComps, { ...flowRegion, analysis: 'power-flow', lateral: 'balanced' });
   if (!flow.ok) { diagnostics.push(...flow.diagnostics.filter((d) => d.severity === 'error')); say('rms-flow-failed', 'error'); return fail(); }
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
@@ -96,6 +109,7 @@ export function solveRegionRms(comps, region, options = {}) {
     if (held.has(b.id) || b.type === 'slack') { if (b.type === 'slack') delete b.loads; continue; }
     const loads = b.loads ?? [];
     if (loads.some((l) => l.law)) { say('rms-load-model', 'error', { bus: b.id }); continue; }
+    if (loads.some((l) => String(l.id).startsWith('__inv:')) && loads.some((l) => !String(l.id).startsWith('__inv:'))) { say('rms-inverter', 'error', { inverter: loads.find((l) => String(l.id).startsWith('__inv:')).id.slice(6), reason: 'load on bus' }); continue; }
     // as cargas da barra viram uma só injeção PQ; a parte ZIP (Z, I e potência constante em P e em Q) vira o ZIP da barra, ponderado pela potência de cada carga
     b.p = { value: -loads.reduce((s, l) => s + l.p.value, 0), unit: 'W' }; b.q = { value: -loads.reduce((s, l) => s + l.q.value, 0), unit: 'var' };
     if (loads.some((l) => l.zip)) {
@@ -112,7 +126,7 @@ export function solveRegionRms(comps, region, options = {}) {
     }
     // carga que segue a frequência: P e Q ganham o fator 1 + k·(f/fNom − 1), f = frequência do sistema (média dos rotores pela inércia); coeficientes por carga ou da região
     //   opt.loadFreq = { kpf, kqf, loads: { <id da carga>: { kpf, kqf } } }; vários na barra: média ponderada por |P| (kpf) e por |Q| (kqf)
-    const lf = opt.loadFreq, coef = (l, key) => { const own = lf?.loads?.[l.id]?.[key], v = Number(own ?? lf?.[key] ?? 0); return Number.isFinite(v) ? v : NaN; };
+    const lf = opt.loadFreq, coef = (l, key) => { if (String(l.id).startsWith('__inv:')) return 0; const own = lf?.loads?.[l.id]?.[key], v = Number(own ?? lf?.[key] ?? 0); return Number.isFinite(v) ? v : NaN; };
     if (lf && typeof lf === 'object') {
       const avg = (key, w) => { const tot = loads.reduce((a, l) => a + Math.abs(w(l)), 0) || 1; return loads.reduce((a, l) => a + coef(l, key) * Math.abs(w(l)), 0) / tot; };
       const kp = avg('kpf', (l) => l.p.value), kq = avg('kqf', (l) => l.q.value);
@@ -201,15 +215,38 @@ export function solveRegionRms(comps, region, options = {}) {
   });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
+  // fontes shunt comandadas: `opt.inverters` = [{id, bus, kind: 'current'|'voltage', P, Q, g?, b? (S, corrente) | r, x (Ω, tensão)}]; o motor recebe pu do sistema
+  const inverters = [];
+  invCfg.forEach((q, k) => {
+    const id = String(q?.id ?? `inv${k + 1}`), bad = (reason) => say('rms-inverter', 'error', { inverter: id, reason });
+    if (!q || typeof q !== 'object' || !byId.has(q.bus)) return bad(`bus ${q?.bus}`);
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(id)) return bad('id');
+    if (!['current', 'voltage'].includes(q.kind)) return bad(`kind ${q.kind}`);
+    if (machines.some((m) => m.bus === q.bus)) return bad('machine bus');
+    if (inverters.some((v) => v.bus === q.bus)) return bad('two on a bus');
+    const Zb_ = Zb(q.bus), n_ = (v) => (v === undefined || v === '' ? 0 : Number(v));
+    if (q.kind === 'voltage') {
+      const r = n_(q.r), x = n_(q.x);
+      if (![r, x].every(Number.isFinite) || !(r >= 0) || !(Math.hypot(r, x) > 0)) return bad('r/x');
+      inverters.push({ id, bus: q.bus, kind: 'voltage', z: { re: r / Zb_, im: x / Zb_ } });
+    } else {
+      const g = n_(q.g), b = n_(q.b);
+      if (![g, b].every(Number.isFinite) || g < 0) return bad('g/b');
+      inverters.push({ id, bus: q.bus, kind: 'current', y: { re: g * Zb_, im: b * Zb_ } });
+    }
+  });
+  if (diagnostics.some((d) => d.severity === 'error')) return fail();
+
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
-  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step, scriptHost: opt.scriptHost ?? null });
+  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.controlDt ?? opt.step, scriptHost: opt.scriptHost ?? null, inverters: inverters.map((q) => ({ id: q.id, kind: q.kind })) });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
   const reported = control.diagnostics.length; groups = control.groups;
+  if (opt.controlDt && opt.controlDt < opt.step) diagnostics.push({ code: 'rms-control-fast', severity: 'warning', region: region.id, dt: opt.controlDt, step: opt.step });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, oltcs, oltcDt: opt.oltcDt, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, oltcs, oltcDt: opt.oltcDt, inverters, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
@@ -227,6 +264,11 @@ export function solveRegionRms(comps, region, options = {}) {
     for (const m of s.machines) {
       push(`${m.id}.delta`, m.delta - shift); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
       push(`${m.id}.Vt`, m.vt * byId.get(machines.find((q) => q.id === m.id).bus).Vbase); push(`${m.id}.Efd`, m.efd ?? m.emf);
+    }
+    for (const q of s.inverters ?? []) {   // fasores em pu do sistema (rede, rad), potências em W e var, corrente e Ip/Iq no eixo da tensão
+      const th = Math.atan2(q.V.im, q.V.re), it = { re: q.I.re * Math.cos(th) + q.I.im * Math.sin(th), im: q.I.im * Math.cos(th) - q.I.re * Math.sin(th) };
+      push(`${q.id}.vre`, q.V.re); push(`${q.id}.vim`, q.V.im); push(`${q.id}.vmag`, Math.hypot(q.V.re, q.V.im)); push(`${q.id}.vang`, th);
+      push(`${q.id}.itre`, q.I.re); push(`${q.id}.itim`, q.I.im); push(`${q.id}.ipt`, it.re); push(`${q.id}.iqt`, -it.im); push(`${q.id}.P`, q.S.re * S); push(`${q.id}.Q`, q.S.im * S);
     }
     for (const q of s.oltcs ?? []) { push(`${q.id}.tap`, q.n); push(`${q.id}.ratio`, q.ratio); }   // posição do tap (passos) e relação do lado regulado em relação à nominal
     for (const q of s.svcs ?? []) { push(`${q.id}.Q`, q.q * S); push(`${q.id}.B`, q.b); }   // potência reativa injetada (var, + = capacitivo) e susceptância (pu da base)

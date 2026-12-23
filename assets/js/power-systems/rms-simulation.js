@@ -26,8 +26,9 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1 } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[] } = {}) {
   if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
+  if(!Array.isArray(inverters))throw new RangeError('Invalid RMS inverters');
   if(!Array.isArray(oltcs))throw new RangeError('Invalid RMS tap changers');positive(oltcDt,'oltcDt');
   if(!Array.isArray(relays))throw new RangeError('Invalid RMS relays');positive(relayDt,'relayDt');
   if (!Array.isArray(controllers)) throw new RangeError('Invalid RMS controllers');
@@ -46,11 +47,13 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const branches=network.branches.map(b=>({...b}));
   const taken=new Set([...buses.map(b=>b.id),...branches.map(b=>b.id)]);
   const unique=key=>{let name=key;while(taken.has(name))name+='_';taken.add(name);return name;};
-  const seen=new Set(), machineIds=new Set(), M=[];
+  const seen=new Set(), machineIds=new Set(), M=[], physical0=new Set(network.buses.map(b=>b.id));
+  const invBus=new Set(inverters.map(q=>q?.bus));
   const fixed=new Map(), zips=[], loadY=new Map(), shed=new Map();   // loadY: admittance of the frozen PQ load of a bus; shed: shunt removed by load-shedding relays
   for(const b of network.buses) {
     // a machine on the slack bus is the reference of the initial flow only: in the dynamics it is free (no infinite bus)
     if(b.type==='slack'&&!machines.some(m=>m?.bus===b.id)) fixed.set(b.id,byId.get(b.id).voltage);
+    if(b.type==='pq'&&invBus.has(b.id)){continue;}   // a controlled shunt source: its current is a commanded injection, not a frozen load
     if(b.type==='pq'){
       const state=byId.get(b.id), mag=c.abs(state.voltage);
       if(mag<1e-10) throw new RangeError('Zero voltage in RMS initialization: '+b.id);
@@ -104,7 +107,21 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     y0.push(c.arg(E),0);if(m.Tdo!==undefined)y0.push(mag);
   }
   for(const b of network.buses) if(b.type==='pv'&&!seen.has(b.id)) throw new RangeError('PV bus without RMS machine: '+b.id);
-  const physical=new Set(network.buses.map(b=>b.id)), branchIds=new Set(network.branches.map(b=>b.id));
+  const physical=physical0, branchIds=new Set(network.branches.map(b=>b.id));
+  // Controlled shunt sources (docs/SEP-RMS-INVERTER.md): a Norton pair at a bus, a commanded current Is (complex, pu, network frame, held between controller samples) with a
+  // parallel admittance Y. kind 'current': {y?} (default 0); kind 'voltage': {z} series impedance, Is = E/z and Y = 1/z with E the commanded emf. The terminal current
+  // injected into the network is Is − Y·V. The start is the load-flow injection at the bus (Is0 = I0 + Y·V0, or E0 = V0 + z·I0).
+  const invIds=new Set(),INV=inverters.map(q=>{
+    if(!q||typeof q.id!=='string'||!q.id||invIds.has(q.id)||machineIds.has(q.id)||!['current','voltage'].includes(q.kind)||!physical0.has(q.bus)||original.get(q.bus)?.type!=='pq')throw new RangeError('Invalid or duplicate inverter: '+q?.id);
+    invIds.add(q.id);
+    const s0=byId.get(q.bus),V0=s0.voltage,I0=s0.netInjection;
+    let y;
+    if(q.kind==='voltage'){const z=complex(q.z,'inverter z');if(!(c.abs(z)>0))throw new RangeError('Invalid inverter impedance: '+q.id);y=c.div(c.make(1,0),z);}
+    else y=q.y===undefined?c.make():complex(q.y,'inverter y');
+    const bus=buses.find(b=>b.id===q.bus);bus.shunt=c.add(bus.shunt,y);
+    const cmd=q.kind==='voltage'?c.mul(c.add(V0,c.mul(c.div(c.make(1,0),y),I0)),y):c.add(I0,c.mul(y,V0));
+    return {id:q.id,bus:q.bus,kind:q.kind,y,cmd,cmd0:cmd,V0,I0};
+  });
   const originalShunt=new Map(buses.map(b=>[b.id,b.shunt]));
   // Static var compensators (docs/SEP-RMS-ANATEM.md): a controlled susceptance B at a bus (pu on the system base, + = capacitive), first-order lag towards the voltage-control
   // law  Bref = (Vref − V)/droop · (bmax if positive, |bmin| if negative), clamped to [bmin, bmax]. Vref is the bus voltage of the load flow, so the start is at rest with B = 0.
@@ -185,7 +202,13 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     else if(e.type==='mark'){}
     else if(e.type==='relay')return relayCheck(e.time);
     else if(e.type==='oltc')return oltcCheck(e.time);
-    else if(e.type==='tick'){const ctl=C.find(q=>q.src===e.src),ms=ctl.ms,gen=state(y).gen;e.src.tick(e.time,Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:e.time}])));}
+    else if(e.type==='tick'){
+      const ctl=C.find(q=>q.src===e.src),st=state(y);
+      e.src.tick(e.time,ctl.measOf(st.gen,e.time,st.inv));
+      // commanded injections of the controlled shunt sources (complex pu, network frame): held until the next sample
+      const out=e.src.inject?.();
+      if(out)for(const [id,v] of Object.entries(out)){const o=INV.find(q=>q.id===id);if(!o||!Number.isFinite(v?.re)||!Number.isFinite(v?.im))throw new RangeError('Invalid inverter command: '+id);o.cmd=c.make(v.re,v.im);}
+    }
     else{
       extraShunts.set(e.id,complex(e.value,'shunt'));
       const b=buses.find(b=>b.id===e.id);
@@ -246,10 +269,11 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return c.make(-P/d,Q/d);
   };
   const solveNetwork=(voltage)=>{
-    if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage});
+    const injections=new Map(INV.map(o=>[o.bus,o.cmd]));
+    if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
     const byZip=new Map(zips.map(z=>[z.id,z]));
     for(let it=0;it<80;it++){
-      const r=solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage});
+      const r=solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage,injections});
       let d=0;
       for(const z of zips){const m=c.abs(r.buses.find(q=>q.id===z.id).voltage);d=Math.max(d,Math.abs(m-z.mag)/z.v0);z.mag=m;}
       if(d<1e-13)return r;
@@ -274,7 +298,8 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
         pe,pm:m.pm,emf:meas.emf,current:mb?mb.fromCurrent:c.make(),vt:meas.vt};
     });
     const svc=SV.map(q=>({id:q.id,b:q.b,v:c.abs(byNode.get(q.bus).voltage)}));
-    return {r,gen,svc};
+    const inv=INV.map(o=>{const V=byNode.get(o.bus).voltage,I=c.sub(o.cmd,c.mul(o.y,V));return {id:o.id,bus:o.bus,V,I,S:c.mul(V,c.conj(I)),cmd:o.cmd,y:o.y};});
+    return {r,gen,svc,inv};
   };
   // Controllers: states appended after the machine states; derivative and outputs
   // are evaluated together with the machine equations so that implicit methods
@@ -282,17 +307,19 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const C=[];
   const ctlIds=new Set();
   const nMachineStates=y0.length;
-  const gen0=state(y0).gen;
+  const st0=state(y0),gen0=st0.gen;
   for(const k of controllers){
     if(!k||typeof k.id!=='string'||!k.id||ctlIds.has(k.id))throw new RangeError('Invalid or duplicate RMS controller');
     ctlIds.add(k.id);
     if(k.type==='system'){   // one controller for several machines: init(meas)->x0|null, derive(t,x,meas)->{dx,efd:{id:v},pm:{id:v}}; meas is keyed by machine id
       if(typeof k.derive!=='function'||typeof k.init!=='function'||!Array.isArray(k.machines))throw new RangeError('System controller needs machines, init and derive: '+k.id);
       const ms=k.machines.map(id=>{const i=M.findIndex(m=>m.id===id);if(i<0)throw new RangeError('Controller machine not found: '+k.id+' / '+id);if(M[i].induction)throw new RangeError('RMS controllers do not apply to an induction machine: '+id);return i;});
-      const measOf=(gen,t)=>Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:t}]));
-      const x0=k.init(measOf(gen0,0));
+      const invIdsOf=Array.isArray(k.inverters)?k.inverters:[];
+      for(const id of invIdsOf)if(!INV.some(o=>o.id===id))throw new RangeError('Controller inverter not found: '+k.id+' / '+id);
+      const measOf=(gen,t,inv=[])=>Object.fromEntries([...ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:t}]),...inv.filter(q=>invIdsOf.includes(q.id)).map(q=>[q.id,{...q,time:t}])]);
+      const x0=k.init(measOf(gen0,0,st0.inv));
       if(!Array.isArray(x0)||!x0.every(Number.isFinite))throw new RangeError('System controller initialization failed: '+k.id);
-      const ctl={id:k.id,system:true,off:y0.length,n:x0.length,type:'system',ms,src:k};
+      const ctl={id:k.id,system:true,off:y0.length,n:x0.length,type:'system',ms,src:k,measOf:(g,t,inv)=>measOf(g,t,inv)};
       ctl.derive=(t,x,gen)=>{
         const o=k.derive(t,x,measOf(gen,t));
         if(!o||!Array.isArray(o.dx)||o.dx.length!==x.length||!o.dx.every(Number.isFinite))throw new RangeError('Invalid controller derivative: '+k.id);
@@ -417,7 +444,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return y;
   };
   const record=(time,y,side)=>{
-    const {r,gen}=state(y);
+    const {r,gen,inv}=state(y);const r0inv=()=>inv.map(q=>({id:q.id,V:q.V,I:q.I,S:q.S,cmd:q.cmd}));
     const keep=leftAt;leftAt=side==='before'?time:NaN;rhs(time,y);leftAt=keep; // refreshes the actual mechanical power and field voltage of this state
     gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
@@ -425,6 +452,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id)),
       svcs:SV.map(q=>{const v=c.abs(r.buses.find(b=>b.id===q.bus).voltage);return {id:q.id,b:q.b,q:q.b*v*v};}),
       oltcs:OL.map(q=>({id:q.id,n:q.n,ratio:1+q.n*q.step})),
+      inverters:r0inv(),
       loads:zips.map(z=>{const m=c.abs(r.buses.find(q=>q.id===z.id).voltage),w=zipPower(z,m);return {bus:z.id,p:-w.p,q:-w.q};})});
   };
   let t=0,y=y0,at=0;

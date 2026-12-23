@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {parseRelays, formatRelays, parseOltcs, formatOltcs, parseSvcs, formatSvcs, parseLoadFreq, formatLoadFreq} from '../assets/js/editor/region-rms-text.js';
+import {parseRelays, formatRelays, parseInverters, formatInverters, parseOltcs, formatOltcs, parseSvcs, formatSvcs, parseLoadFreq, formatLoadFreq} from '../assets/js/editor/region-rms-text.js';
 import {regionFromComponent, componentFromRegion, sepRegionDescriptor, regionParamDefaults} from '../assets/js/editor/region-component.js';
 import {resolveComponents} from '../assets/js/fastsim/runner.js';
 import {solveRegionRms} from '../assets/js/fastsim/sep-rms.js';
@@ -42,6 +42,17 @@ test('OLTC: ida e volta e erros', () => {
   for (const bad of ['O: vref=1', 'O: transformer=T deadband=0.001', 'O: transformer=T steps=1.5', 'O: transformer=T delay=-1', 'O: transformer=T foo=1', 'O: transformer=T x']) assert.ok(parseOltcs(bad).errors.length, bad);
   assert.equal(sepRegionDescriptor.check({...regionParamDefaults('rms'), rms_oltcs: 'O: vref=1'}).param, 'rms_oltcs');
   assert.deepEqual(regionFromComponent(comp({rms_oltcs: 'O: transformer=T1'})).region.rms.oltcs, [{id: 'O', transformer: 'T1'}]);
+});
+
+test('fontes shunt: ida e volta, erros e passagem pelo componente', () => {
+  const t = parseInverters('INV1: bus=l.a kind=current P=1.5e6 Q=3e5 g=0.001 b=-0.002\nINV2: bus=m kind=voltage P=1e6 r=1.5 x=6');
+  assert.deepEqual(t.errors, []);
+  assert.deepEqual(t.list, [{id: 'INV1', bus: 'l.a', kind: 'current', P: 1.5e6, Q: 3e5, g: 0.001, b: -0.002}, {id: 'INV2', bus: 'm', kind: 'voltage', P: 1e6, r: 1.5, x: 6}]);
+  assert.deepEqual(parseInverters(formatInverters(t.list)).list, t.list);
+  for (const bad of ['I: kind=current', 'I: bus=a kind=foo', 'I: bus=a kind=voltage', 'I: bus=a kind=current g=-1', 'I: bus=a kind=current foo=1', '1x: bus=a kind=current']) assert.ok(parseInverters(bad).errors.length, bad);
+  assert.equal(sepRegionDescriptor.check({...regionParamDefaults('rms'), rms_inverters: 'I: kind=current'}).param, 'rms_inverters');
+  const r = regionFromComponent(comp({rms_inverters: 'INV1: bus=x kind=current P=1000', rms_control_dt: 0.001})).region.rms;
+  assert.deepEqual(r.inverters, [{id: 'INV1', bus: 'x', kind: 'current', P: 1000}]); assert.equal(r.controlDt, 0.001);
 });
 
 test('CER e coeficientes por carga: ida e volta e erros', () => {
