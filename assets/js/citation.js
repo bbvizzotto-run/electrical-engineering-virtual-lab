@@ -96,7 +96,7 @@ const sentence = (t) => (t ? `${String(t).replace(/[.\s]+$/, '')}. ` : '');
  * tem o DOI do artigo é a citação dele, como o autor a escreveu (traz volume e páginas). `url`: o endereço do modelo, quando há.
  * Devolve {paper, model, references}: `references` sem a do artigo; `paper` e `model` são {title, doi, url, text?, abnt, apa, bibtex} ou null.
  */
-export function workCitations({ title, work, references = [], date = '', url = '' }, accessed = new Date()) {
+export function workCitations({ title, work, references = [], date = '', url = '', kind = 'model' }, accessed = new Date()) {
   const authors = work?.authors ?? [], p = work?.publication, abntAuthors = authors.length ? `${authors.map(abntName).join('; ')}. ` : '', apaAuthors = authors.length ? `${sentence(apaJoin(authors.map(apaName))).replace(/ $/, '')} ` : '';
   const bibAuthors = authors.length ? [`  author = {${authors.map(bibName).map(bibEscape).join(' and ')}},`] : [];
   const seen = (link) => (link ? `Disponível em: ${link}. Acesso em: ${abntDate(accessed)}.` : ''), bibtex = (lines) => [...lines.slice(0, -1), lines.at(-1).replace(/,$/, ''), '}'].join('\n');
@@ -110,12 +110,13 @@ export function workCitations({ title, work, references = [], date = '', url = '
       bibtex: bibtex([`@${p.venue ? 'article' : 'misc'}{${bibKey(authors, p.year ?? '', '')},`, ...bibAuthors, ...bibField('title', p.title), ...bibField('journal', p.venue), ...bibField('year', p.year), ...(p.doi ? [`  doi = {${p.doi}},`] : []), ...(link ? [`  url = {${link}},`] : [])]) };
   }
   let model = null;
+  const what = kind === 'script' ? ['Script para o EEVL Scripts', 'EEVL Scripts code'] : ['Modelo de simulação para o EEVL', 'Simulation model for EEVL'];   // `kind`: 'model' (FastSim) ou 'script'
   if (authors.length) {
     const year = String(date).slice(0, 4), link = url || p?.repository || '', v = work.version;
     model = { title, doi: '', url: link, text: '',
-      abnt: `${abntAuthors}${sentence(title)}${v ? `Versão ${v}. ` : ''}Modelo de simulação para o EEVL${year ? `, ${year}` : ''}. ${seen(link)}`.trim(),
-      apa: `${apaAuthors}(${year || 'n.d.'}). ${title}${v ? ` (Version ${v})` : ''} [Simulation model for EEVL]. ${link}`.trim(),
-      bibtex: bibtex([`@misc{${bibKey(authors, year, 'model')},`, ...bibAuthors, ...bibField('title', title), ...bibField('version', v), ...bibField('year', year), '  note = {Simulation model for EEVL},', ...(link ? [`  url = {${link}},`, `  urldate = {${accessed.toISOString().slice(0, 10)}},`] : [])]) };
+      abnt: `${abntAuthors}${sentence(title)}${v ? `Versão ${v}. ` : ''}${what[0]}${year ? `, ${year}` : ''}. ${seen(link)}`.trim(),
+      apa: `${apaAuthors}(${year || 'n.d.'}). ${title}${v ? ` (Version ${v})` : ''} [${what[1]}]. ${link}`.trim(),
+      bibtex: bibtex([`@misc{${bibKey(authors, year, 'model')},`, ...bibAuthors, ...bibField('title', title), ...bibField('version', v), ...bibField('year', year), `  note = {${what[1]}},`, ...(link ? [`  url = {${link}},`, `  urldate = {${accessed.toISOString().slice(0, 10)}},`] : [])]) };
   }
   return { paper, model, references: others };
 }

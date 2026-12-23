@@ -164,6 +164,9 @@ jobs:
       - name: Verify the FastSim protected mode
         timeout-minutes: 4
         run: node scripts/check-fastsim-protected-browser.mjs
+      - name: Verify scripts opened from a link in EEVL Scripts
+        timeout-minutes: 4
+        run: node scripts/check-script-links-browser.mjs
       - name: Verify the analysis of who reads a FastSim model
         timeout-minutes: 4
         run: node scripts/check-fastsim-reader-browser.mjs

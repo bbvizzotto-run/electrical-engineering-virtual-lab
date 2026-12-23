@@ -882,3 +882,24 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 11. **Formatação da saída:** seção 9.1 aprovada, com os formatos de engenharia `shortEng` e `longEng`; a escolha do formato na Command Window é uma lista suspensa.
 
 **Em aberto:** nenhuma questão pendente desta rodada. Novas questões entram aqui numeradas a partir de 12.
+
+## Scripts por link e dados do trabalho
+
+- **Abrir de link…** (menu do arquivo) e `?script=<link codificado>` abrem um `.m`, `.evls` ou `.txt` público numa aba nova. Nada executa sozinho, o arquivo de origem não muda, e Salvar grava uma cópia. Só de
+  `raw.githubusercontent.com`, `gist.githubusercontent.com` e `cdn.jsdelivr.net`, sem credenciais, até 2 MiB e 10 s; são as três origens acrescentadas ao `connect-src` da página. Com `#sha256=<resumo>` no link,
+  só abre aquele conteúdo. Recarregar a página não abre outra cópia.
+- **Compartilhar script…** confere o arquivo publicado, compara com o aberto e copia o link, um texto para README e uma frase para artigo, como no FastSim ([FAST-SIM.md](FAST-SIM.md), «Abrir por link»).
+- **Dados do trabalho…** grava nos comentários do começo do arquivo, que o MATLAB e o GNU Octave leem sem mudança:
+  ```matlab
+  % @title Comparação entre dois controladores
+  % @author Nome Sobrenome; institution=Universidade; orcid=0000-0002-1825-0097
+  % @version 1.0.0
+  % @license CC-BY-4.0
+  % @publication title=…; year=2027; venue=…; doi=…; url=…; repository=…
+  % @reference AUTOR. Título. Ano. DOI: …
+  % @tested eevl=1.0.0; date=2026-12-23
+  ```
+  Só vale o bloco de comentários antes da primeira linha de código. `@reference` e `@tested` são lidos e ficam como estão; a janela não os escreve. O EEVL não confere nem completa esses dados.
+- **Citar** mostra o artigo, o script e o EEVL quando o arquivo traz esses dados.
+
+Código: `experiments/scripts/script-links.js` e `assets/js/script-header.js`; as janelas e o leitor de links são os do FastSim. Testes: `tests/script-header.test.mjs` e `scripts/check-script-links-browser.mjs`.

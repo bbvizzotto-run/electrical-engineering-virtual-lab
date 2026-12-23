@@ -8,6 +8,7 @@ import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 import { setupCiteButton } from '../../assets/js/cite-button.js';
+import { createScriptLinks } from './script-links.js';
 // EEVL Scripts · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
@@ -2479,6 +2480,7 @@ function fileMenuItems() {
   const items = [
     { id: 'new', label: tr('fileNew'), hint: 'Alt+N', onSelect: newFile },
     { id: 'open', label: tr('fileMenuOpen'), hint: 'Ctrl+O', onSelect: openFiles },
+    ...scriptLinks.menuItems(),
     { separator: true },
     { id: 'save', label: tr('fileSave'), hint: 'Ctrl+S', onSelect: () => saveFile(false) },
     { id: 'saveas', label: tr('fileSaveAs'), hint: 'Ctrl+Shift+S', onSelect: () => saveFile(true) },
@@ -2542,6 +2544,18 @@ async function openHandoff(id) {
   edFocus();
   say('importOpened', { name: model.active.name });
 }
+// Scripts por link e dados do trabalho (script-links.js). Um script de link abre numa aba nova, não modificada, sem vínculo com o disco, e não executa sozinho.
+const scriptLinks = createScriptLinks({
+  tr, say, announce: (text) => { $('announce').textContent = text; },
+  active: () => { syncActive(); const tab = model.active; return tab && { tab, name: tab.name, text: tab.text }; },
+  open(name, text) {
+    syncActive();
+    const same = model.tabs.find((t) => t.text === text && t.savedText === text && baseName(t.name).startsWith(baseName(name)));   // recarregar a página não abre outra cópia
+    if (same) { activateTab(same.id, true); return same; }
+    try { const tab = model.add({ name, text, saved: true }); loadActive(); persistSoon(); edFocus(); return tab; } catch (e) { say(errorKey(e), e.params || {}, true); return null; }
+  },
+  setText(text) { if (cm) cm.editText(text); else { editor.value = text; rebuildGutter(); } docChanged(); persistSoon(); },   // uma edição como as outras: desfaz-se com Ctrl+Z
+});
 $('app-strip').hidden = false;
 const openExamplesMenu = bindHeaderMenu($('examples-btn'),
   () => exampleMenuItems(EXAMPLES, lang).map(it => ({...it, onSelect: () => openExample(it.exampleId)})),
@@ -2844,7 +2858,7 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   if (handoffId) await openHandoff(handoffId);
   registerPWA();
   setupOfflineButton({ before: document.querySelector('.s-prefs'), translate: tr });
-  setupCiteButton({ parent: document.querySelector('.s-brand') }).catch(() => {});
+  setupCiteButton({ parent: document.querySelector('.s-brand'), work: () => scriptLinks.work() }).catch(() => {});
   updateCursor();
   persistSoon();
   await restoreFolder();
@@ -2867,6 +2881,6 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   });
   exampleLinks = createExampleLinks({anchor: $('examples-btn'), className: 's-btn', tr, notify: say});
   const linkedExample = requestedExample(location.href, EXAMPLES);
-  if (linkedExample) openExample(linkedExample);
+  if (linkedExample) openExample(linkedExample); else await scriptLinks.fromPage();
   document.body.dataset.ready = '1';
 })().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

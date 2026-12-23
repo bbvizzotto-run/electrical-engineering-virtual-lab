@@ -692,6 +692,13 @@ export function createEditor(o) {
     setValue(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, annotations: Transaction.addToHistory.of(false), selection: { anchor: 0 } });
     },
+    /** O texto passa a ser `text`, como uma edição da pessoa: só o trecho que mudou, e Ctrl+Z desfaz. */
+    editText(text) {
+      const old = view.state.doc.toString(); let a = 0, b = 0;
+      while (a < old.length && a < text.length && old[a] === text[a]) a++;
+      while (b < old.length - a && b < text.length - a && old[old.length - 1 - b] === text[text.length - 1 - b]) b++;
+      if (old !== text) view.dispatch({ changes: { from: a, to: old.length - b, insert: text.slice(a, text.length - b) }, userEvent: 'input' });
+    },
     insertText(text) {
       view.dispatch(view.state.update(view.state.replaceSelection(text), { scrollIntoView: true, userEvent: 'input' }));
       view.focus();
