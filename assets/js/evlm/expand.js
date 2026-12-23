@@ -14,6 +14,7 @@
  * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
+import { readWork } from './work.js';
 import { parseSignalText } from './csv-table.js';
 import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf } from './validate.js';
 import { formatExpr } from './format.js';
@@ -129,6 +130,8 @@ class ModelExpander {
     if (tested?.type === 'call') ir.tested = Object.fromEntries(tested.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name, k.value.value]));
     const works = m.items.find((i) => i.type === 'statement' && i.name === 'references')?.value, cited = works?.type === 'call' ? works.args.filter((a) => a.type === 'string' && a.value.trim()).map((a) => a.value) : [];
     if (cited.length) ir.references = cited;
+    const work = readWork(m.items);
+    if (work) ir.work = work;
     ir.parameters = {};
     for (const [name, s] of this.paramNodes) {
       const c = s.value, p = { expr: c.args[0] ? formatExpr(c.args[0]) : '' };

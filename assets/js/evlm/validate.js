@@ -14,6 +14,7 @@ import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueM
 import { formatExpr } from './format.js';
 import { canonicalSet, defaultConductors } from './conductors.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
+import { WORK_LINES, workIssues } from './work.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
   REFERENCE_NETS, PHASOR_REPRESENTATIONS, PHASOR_FRAMES } from './language.js';
 
@@ -48,7 +49,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
     unknownComponent: 'Componente desconhecido: {type}.', unknownFunction: '{name} não é uma linha de {section}.',
     wrongSection: '{name} não pode ficar em {section}: mova para {target}.', outsideSection: 'A linha {name} precisa estar numa seção (como parameters ou netlist).',
-    wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
+    workValue: '{name} espera um valor como {expected}.', wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
     forNotStructural: 'O for usa {name}, que não é parâmetro estrutural: declare {name} = param(..., structural=true).',
     forNotInteger: 'O for conta instâncias: {name} vale {value}; use um número inteiro.',
     missingPin: 'Falta ligar o pino {pin} de {name} ({type}).', pinNotNet: 'O pino {pin} de {name} recebe o nome de uma rede, não um valor; para um valor fixo, use constant.',
@@ -116,7 +117,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
     unknownComponent: 'Unknown component: {type}.', unknownFunction: '{name} is not a line of {section}.',
     wrongSection: '{name} cannot be in {section}: move it to {target}.', outsideSection: 'The line {name} must be inside a section (such as parameters or netlist).',
-    wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
+    workValue: '{name} expects a value like {expected}.', wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
     forNotStructural: 'The for uses {name}, which is not a structural parameter: declare {name} = param(..., structural=true).',
     forNotInteger: 'The for counts instances: {name} is {value}; use a whole number.',
     missingPin: 'Pin {pin} of {name} ({type}) is not connected.', pinNotNet: 'Pin {pin} of {name} takes a net name, not a value; for a fixed value, use constant.',
@@ -184,7 +185,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
     unknownComponent: 'Componente desconocido: {type}.', unknownFunction: '{name} no es una línea de {section}.',
     wrongSection: '{name} no puede estar en {section}: muévalo a {target}.', outsideSection: 'La línea {name} debe estar dentro de una sección (como parameters o netlist).',
-    wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
+    workValue: '{name} espera un valor como {expected}.', wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
     forNotStructural: 'El for usa {name}, que no es un parámetro estructural: declare {name} = param(..., structural=true).',
     forNotInteger: 'El for cuenta instancias: {name} vale {value}; use un número entero.',
     missingPin: 'Falta conectar el pin {pin} de {name} ({type}).', pinNotNet: 'El pin {pin} de {name} recibe el nombre de una red, no un valor; para un valor fijo, use constant.',
@@ -228,7 +229,7 @@ const MESSAGES = {
   },
 };
 const CODE = {
-  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', analysisTop: 'E102',
+  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', workValue: 'E102', analysisTop: 'E102',
   forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
@@ -582,6 +583,10 @@ class ModelCheck {
   checkModelLines() {
     for (const s of this.lines) {
       const call = s.value;
+      if (Object.hasOwn(WORK_LINES, s.name)) {   // who made it, version, license, paper: information, never an expression
+        for (const { node, kind, params } of workIssues(s.name, call)) this.add(kind, node ?? s, kind === 'unknownArg' ? { ...params, did: closest(params.arg, params.available.split(', ')) ?? undefined } : params);
+        continue;
+      }
       if (call?.type !== 'call') { this.add('outsideSection', s, { name: s.name }); continue; }
       if (call.callee === 'library') { this.checkCallShape(call, LIBRARY_CALL.library); continue; }
       const allowed = MODEL_LINES[s.name];
