@@ -68,7 +68,7 @@ model nome                                    ← o modelo principal; as portas 
   authors = [person('Nome', institution='...', orcid='...'), 'Outra Pessoa']   ← quem fez o modelo ou o trabalho; opcional, só informação
   version = '1.0.0'                            ← versão do modelo, texto livre; opcional
   license = 'CC-BY-4.0'                        ← licença do modelo, não a do EEVL; opcional
-  publication = paper(title='...', year=2027, venue='...', doi='...', url='...', repository='...')   ← o trabalho que o modelo acompanha; opcional
+  publication = paper(authors='Nome; Nome', title='...', year=2027, venue='...', volume='...', number='...', pages='...', doi='...', url='...', repository='...')   ← o trabalho que o modelo acompanha; opcional
   references = works('AUTOR. Título. Ano. DOI: ...')   ← os trabalhos a citar por quem usa o modelo; opcional, só informação
   provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
   tested = eevl(version='1.0.0', date='2026-12-23')   ← com que versão do EEVL o autor simulou o modelo, e quando; opcional, só informação
