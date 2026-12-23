@@ -4,6 +4,7 @@ import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import {
   alignLectureBox, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
@@ -53,6 +54,7 @@ export function contentView(node, label, path = []) {
     for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
+  for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   if (isLectureApp(node)) {
     element.dataset.app = node.attrs['data-app'];
     element.dataset.hint = label('app-hint');
@@ -62,6 +64,14 @@ export function contentView(node, label, path = []) {
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
   return element;
+}
+
+/** Font, size and alignment of a title. */
+export function styleTitle(element, { titleAttrs = {} }) {
+  for (const name of LECTURE_STYLE_ATTRIBUTES) {
+    if (titleAttrs[name]) element.setAttribute(name, titleAttrs[name]);
+    else element.removeAttribute(name);
+  }
 }
 
 /** Content of an object, with the role of its area, which the theme can style. */
@@ -193,6 +203,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       // The title stays outside of the objects in the page. Its natural space is kept while it is somewhere else.
       if (layout && !view.ghost) {
         view.ghost = makeElement('div', 'title-ghost', view.text || '\u200b');
+        styleTitle(view.ghost, view.slide);
         view.ghost.setAttribute('aria-hidden', 'true');
         if (view.flow) {
           view.ghost.style.marginBottom = '22px';
@@ -478,6 +489,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   function showTitle(slide) {
     const { titleLayout } = slide;
+    styleTitle(title, slide);
     title.textContent = slide.title;
     title.hidden = !slide.title && !titleLayout;
     if (slide.title) delete title.dataset.prompt;
@@ -486,7 +498,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     else delete sheet.dataset.layout;
     for (const ghost of sheet.querySelectorAll('.title-ghost')) ghost.remove();
     if (title.hidden) return;
-    const view = { title: true, element: title, live: null, ghost: null, flow: !slide.layout, text: slide.title };
+    const view = { title: true, element: title, live: null, ghost: null, flow: !slide.layout, text: slide.title, slide };
     views.set(TITLE, view);
     paint(view, titleLayout ?? null);
   }

@@ -1,3 +1,5 @@
+import { LECTURE_STYLE_RULES } from './font.js';
+
 // Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
 export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .sheet { position: relative; width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
@@ -14,6 +16,7 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content { padding: 3px 8px; overflow-wrap: anywhere; }
 .stage-object[data-positioned] > .object-content { height: 100%; overflow: auto; }
 .object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
+.object-content [data-role="text"] > :is(p, h3):empty::before { content: "\\200b"; }
 .object-content h3 { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
 .object-content > [data-area="subtitle"] { color: var(--lecture-muted); font-size: 1.24em; text-align: center; }
 .object-content :is(ul, ol) { padding-inline-start: 1.4em; }
@@ -56,4 +59,5 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content [data-shape] > svg > [data-hit] { fill: none; stroke: none; }
 .object-content .shape-label { position: relative; min-width: 0; pointer-events: auto; }
 .object-content :is([data-shape="line"], [data-shape="arrow"]) > .shape-label { background: var(--lecture-background); padding: 0 6px; }
-.object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }`;
+.object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }
+${LECTURE_STYLE_RULES}`;

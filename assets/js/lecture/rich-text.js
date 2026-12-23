@@ -1,12 +1,17 @@
 // Formatted text as lines of units, for editing directly on the slide. A unit is one UTF-16 character or one whole node
 // (equation, code or line break), with the marks over it. The nodes of the native format are built from the units, so the
 // same text always gives the same markup, whatever the browser did while typing.
+import { LECTURE_FONT_KEYS, readLectureStyle, writeLectureStyle } from './font.js';
 import {
-  inlineToMarkdown, isLectureInline, isLectureList, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
+  inlineToMarkdown, isLectureInline, isLectureList, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
 
 const ORDER = ['strong', 'em', 'u', 's', 'sub', 'sup'];
 const LINK = 'a:';
+/** Marks with a value: "font:georgia", "size:28". They go outside of the others. */
+const isFont = (mark, key) => key ? mark.startsWith(`${key}:`) : LECTURE_FONT_KEYS.some(name => mark.startsWith(`${name}:`));
+const fontValue = (marks, key) => marks.find(mark => isFont(mark, key))?.slice(key.length + 1);
+const withFont = (marks, key, value) => [...marks.filter(mark => !isFont(mark, key)), ...(value ? [`${key}:${value}`] : [])];
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
 export const isLectureBreak = unit => unit?.node?.tag === 'br';
 const isBlank = unit => unit.node ? isLectureBreak(unit) : !unit.raw && /\s/.test(unit.text);
@@ -18,6 +23,9 @@ export function unitsOfInline(children, marks = []) {
     // A line break in the HTML source of a paragraph is only a space.
     if (typeof child === 'string') return lectureUnits(child.replace(/\s*[\r\n]\s*/g, ' '), marks);
     if (child.tag === 'br' || child.tag === 'code') return [{ node: child, marks }];
+    if (child.tag === 'span') {
+      return unitsOfInline(child.children, LECTURE_FONT_KEYS.reduce((list, key) => child.attrs[`data-${key}`] ? withFont(list, key, child.attrs[`data-${key}`]) : list, marks));
+    }
     const mark = child.tag === 'a' ? LINK + child.attrs.href : child.tag;
     return unitsOfInline(child.children, marks.includes(mark) ? marks : [...marks, mark]);
   });
@@ -42,6 +50,14 @@ export function closeRawUnits(units, offsets = []) {
   return { units: result, offsets: moved };
 }
 
+/** The font and the size of the same text are one element. */
+function fontNode(mark, inside) {
+  const at = mark.indexOf(':');
+  const attrs = { [`data-${mark.slice(0, at)}`]: mark.slice(at + 1) };
+  const [only] = inside;
+  return inside.length === 1 && only.tag === 'span' ? node('span', only.children, { ...attrs, ...only.attrs }) : node('span', inside, attrs);
+}
+
 /** Marks do not start or end in a space, as `*word *` would not be a mark in the side panel. */
 function build(units, applied) {
   const result = [];
@@ -64,7 +80,7 @@ function build(units, applied) {
     const link = open.find(mark => mark.startsWith(LINK));
     let best = null;
     let end = at;
-    for (const mark of [...(link ? [link] : []), ...ORDER.filter(item => open.includes(item))]) {
+    for (const mark of [...(link ? [link] : []), ...LECTURE_FONT_KEYS.flatMap(key => open.filter(mark => isFont(mark, key))), ...ORDER.filter(item => open.includes(item))]) {
       let reach = extent(at, mark);
       for (let before = -1; mark !== link && before !== reach && reach > at;) {
         before = reach;
@@ -75,7 +91,7 @@ function build(units, applied) {
       if (reach > end) { best = mark; end = reach; }
     }
     const inside = build(units.slice(at, end), [...applied, best]);
-    result.push(best === link ? node('a', inside, { href: link.slice(LINK.length) }) : node(best, inside));
+    result.push(best === link ? node('a', inside, { href: link.slice(LINK.length) }) : isFont(best) ? fontNode(best, inside) : node(best, inside));
     at = end;
   }
   return result;
@@ -83,48 +99,66 @@ function build(units, applied) {
 
 export const inlineOfUnits = units => build(closeRawUnits(units).units, []);
 
-/** Lines of a paragraph, heading, cell or list. Returns null when the content has other structures. */
+const aligned = ({ align: _, ...line }, align) => align ? { ...line, align } : line;
+/**
+ * Lines of a text box or of a single text (cell, caption or label). In a box each block or item is a line, with its `type`:
+ * 'p', 'h3', 'ul' or 'ol', and its `align`, if any. A single text is one line without a type. Returns null when the content has other structures.
+ */
 export function richLinesOf(content) {
-  if (!isLectureList(content.tag)) {
+  if (!isLectureTextBox(content)) {
     if (!LECTURE_INLINE_CONTAINERS.has(content.tag) || !isLectureInline(content.children)) return null;
     return [{ depth: 0, type: null, units: unitsOfInline(content.children) }];
   }
   const lines = [];
-  const read = (list, depth) => list.children.every(item => {
-    let split = item.children.findIndex(child => typeof child !== 'string' && isLectureList(child.tag));
-    if (split === -1) split = item.children.length;
-    const text = item.children.slice(0, split);
-    const nested = item.children.slice(split);
-    if (!isLectureInline(text) || !nested.every(child => typeof child !== 'string' && isLectureList(child.tag))) return false;
-    lines.push({ depth, type: list.tag, units: unitsOfInline(text) });
-    return nested.every(child => read(child, depth + 1));
+  // Two numbered lists in a row count from 1 twice, which the lines cannot say.
+  const read = (blocks, depth, inherited) => blocks.every((block, index) => {
+    if (typeof block === 'string' || (block.tag === 'ol' && blocks[index - 1]?.tag === 'ol')) return false;
+    if (!isLectureList(block.tag)) {
+      if (depth || !isLectureInline(block.children)) return false;
+      lines.push(aligned({ depth, type: block.tag, units: unitsOfInline(block.children) }, block.attrs['data-align']));
+      return true;
+    }
+    return block.children.every(item => {
+      let split = item.children.findIndex(child => typeof child !== 'string' && isLectureList(child.tag));
+      if (split === -1) split = item.children.length;
+      const text = item.children.slice(0, split);
+      if (!isLectureInline(text)) return false;
+      const align = item.attrs['data-align'] ?? inherited;
+      lines.push(aligned({ depth, type: block.tag, units: unitsOfInline(text) }, align));
+      return read(item.children.slice(split), depth + 1, align);
+    });
   });
-  return read(content, 0) && lines.length ? lines : null;
+  return read(content.children, 0) && lines.length ? lines : null;
 }
 
 /** Writes the lines in the node they came from. */
 export function setRichLines(content, lines) {
-  if (!isLectureList(content.tag)) {
+  if (!lines[0].type) {
     content.children = inlineOfUnits(lines[0].units);
     return;
   }
-  const root = node(lines[0].type, []);
-  const stack = [{ list: root, item: null }];
-  for (const { depth, type, units } of lines) {
-    const item = node('li', inlineOfUnits(units));
-    stack.length = Math.min(stack.length, depth + 1);
-    const level = Math.min(depth, stack.length);
-    if (level && (level === stack.length || stack[level].list.tag !== type)) {
-      stack.length = level;
-      const list = node(type, []);
-      stack[level - 1].item.children.push(list);
-      stack.push({ list, item: null });
+  const blocks = [];
+  // Lists open at each level, with their last item.
+  let stack = [];
+  for (const { depth, type, units, align } of level(lines)) {
+    if (!isLectureList(type)) {
+      blocks.push(node(type, inlineOfUnits(units), align ? { 'data-align': align } : {}));
+      stack = [];
+      continue;
     }
-    stack[level].list.children.push(item);
-    stack[level].item = item;
+    stack.length = Math.min(stack.length, depth + 1);
+    if (stack[depth]?.list.tag !== type) {
+      const list = node(type, []);
+      (depth ? stack[depth - 1].item.children : blocks).push(list);
+      stack[depth] = { list };
+    }
+    // An item without alignment would take the one of the item above it.
+    const own = align ?? (stack.slice(0, depth).some(({ item }) => item.attrs['data-align']) ? 'left' : null);
+    const item = node('li', inlineOfUnits(units), own ? { 'data-align': own } : {});
+    stack[depth].list.children.push(item);
+    stack[depth].item = item;
   }
-  content.tag = root.tag;
-  content.children = root.children;
+  content.children = blocks;
 }
 
 // Editing. A state is { lines, start, end }, with start and end as { line, offset } in order. Each action returns another state.
@@ -143,13 +177,24 @@ const selected = state => {
   return found;
 };
 
-/** An item is at most one level below the one above it. The first level is one list, so it has one type. */
+const isItem = line => isLectureList(line.type);
+/** The lines of the selection. A selection that ends at the start of a line does not take it. */
+function chosenLines({ start, end }) {
+  return [start.line, end.line > start.line && end.offset === 0 ? end.line - 1 : end.line];
+}
+
+/**
+ * An item is at most one level below the one above it, and the items of the same level stay together. A paragraph
+ * closes the lists: the next item starts again at the first level.
+ */
 function level(lines) {
-  let above = -1;
+  const open = [];
   return lines.map(line => {
-    const depth = Math.min(line.depth, above + 1);
-    above = depth;
-    return depth ? { ...line, depth } : { ...line, depth, type: lines[0].type };
+    if (!isItem(line)) { open.length = 0; return line.depth ? { ...line, depth: 0 } : line; }
+    while (open.length && open.at(-1) >= line.depth) open.pop();
+    const depth = open.length;
+    open.push(line.depth);
+    return depth === line.depth ? line : { ...line, depth };
   });
 }
 
@@ -197,52 +242,159 @@ export function insertRichUnits(state, units) {
   return caret(lines.with(start.line, next), { line: start.line, offset: start.offset + units.length });
 }
 
-/** Enter: a line break in a paragraph and another item in a list. In an empty item, one level up. */
+/** Font or size of the chosen text: a value, 'theme' for the one of the theme or null for a mixture. */
+export function richFontAt(state, key, marks = null) {
+  const units = marks || isEmpty(state) ? [{ marks: marks ?? richMarksAt(state) }] : selected(state).filter(unit => !isBlank(unit));
+  const values = new Set((units.length ? units : [{ marks: [] }]).map(unit => fontValue(unit.marks, key) ?? state.box?.[key] ?? 'theme'));
+  return values.size === 1 ? [...values][0] : null;
+}
+
+/** Marks with another font or size, for what is typed next. */
+export const fontMarks = withFont;
+
+const everyUnit = (lines, change) => lines.map(line => ({ ...line, units: line.units.map(unit => ({ ...unit, marks: change(unit.marks) })) }));
+/**
+ * Gives a font or a size to the chosen text; 'theme' takes it away. `state.box` is the style of the whole object or cell: it is
+ * used when everything is chosen, so the markers of the lists follow it.
+ */
+export function setRichFont(state, key, chosen) {
+  const value = chosen === 'theme' ? null : chosen;
+  const { lines, start, end, box = {} } = state;
+  const whole = start.line === 0 && start.offset === 0 && end.line === lines.length - 1 && end.offset >= lines[end.line].units.length;
+  if (whole) return { ...state, box: { ...box, [key]: value }, lines: everyUnit(lines, marks => withFont(marks, key, null)) };
+  if (value || !box[key]) return { ...state, lines: withUnits(state, unit => ({ ...unit, marks: withFont(unit.marks, key, value) })) };
+  // Out of the font of the object: the rest of the text takes it by itself.
+  const spread = { ...state, box: { ...box, [key]: null }, lines: everyUnit(lines, marks => withFont(marks, key, fontValue(marks, key) ?? box[key])) };
+  return { ...spread, lines: withUnits(spread, unit => ({ ...unit, marks: withFont(unit.marks, key, null) })) };
+}
+
+/** Aligns the chosen lines of a box, or a single text: 'left', 'center', 'right' or 'justify'. */
+export function setRichAlign(state, align) {
+  if (!state.lines[0].type) return { ...state, box: { ...state.box, align } };
+  const [first, last] = chosenLines(state);
+  return { ...state, lines: state.lines.map((line, index) => index >= first && index <= last ? aligned(line, align) : line) };
+}
+/** Alignment of a whole object: of each block of a text box, of each cell of a table or of a single text. Returns false when it has none. */
+export function setLectureAlign(content, align) {
+  if (isLectureTextBox(content)) {
+    const lines = richLinesOf(content);
+    if (lines) setRichLines(content, lines.map(line => aligned(line, align)));
+    return !!lines;
+  }
+  if (content.tag === 'table') { for (const cell of cellsOf(content)) writeLectureStyle(cell, { ...readLectureStyle(cell), align }); return true; }
+  if (content.tag === 'figure') return content.children.slice(1).every(caption => setLectureAlign(caption, align));
+  writeLectureStyle(content, { ...readLectureStyle(content), align });
+  return true;
+}
+const cellsOf = table => table.children.flatMap(({ tag, children }) => tag === 'caption' ? [] : children.flatMap(row => row.children));
+/** The alignment written in an object: a value, null for a mixture or undefined when there is none. */
+export function lectureAlignOf(content) {
+  const parts = isLectureTextBox(content) ? richLinesOf(content) ?? [] : content.tag === 'table' ? cellsOf(content).map(readLectureStyle)
+    : (content.tag === 'figure' ? content.children.slice(1) : [content]).map(readLectureStyle);
+  const values = new Set(parts.map(({ align }) => align));
+  return values.size > 1 ? null : [...values][0];
+}
+
+/** The same font or size in all the text of an object, whatever its structure. */
+export function setLectureFont(content, key, chosen) {
+  const value = chosen === 'theme' ? null : chosen;
+  const clear = part => {
+    if (typeof part === 'string') return [part];
+    const children = part.children.flatMap(clear);
+    if (part.tag !== 'span') return [{ ...part, children }];
+    const { [`data-${key}`]: _, ...attrs } = part.attrs;
+    return Object.keys(attrs).length ? [{ ...part, attrs, children }] : children;
+  };
+  const join = parts => parts.reduce((list, part) => {
+    if (typeof part === 'string' && typeof list.at(-1) === 'string') list.push(list.pop() + part);
+    else list.push(typeof part === 'string' ? part : { ...part, children: join(part.children) });
+    return list;
+  }, []);
+  content.children = join(content.children.flatMap(clear));
+  writeLectureStyle(content, { ...readLectureStyle(content), [key]: value });
+}
+/** Font or size of an object: a value, 'theme' or null for a mixture. */
+export function lectureFontOf(content, key) {
+  const own = content.attrs[`data-${key}`];
+  const values = new Set();
+  const visit = (part, value) => {
+    if (typeof part === 'string') { if (part.trim()) values.add(value); return; }
+    if (part.tag === 'code') { values.add(value); return; }
+    part.children.forEach(child => visit(child, part.attrs[`data-${key}`] ?? value));
+  };
+  content.children.forEach(child => visit(child, own ?? 'theme'));
+  return values.size > 1 ? null : [...values][0] ?? own ?? 'theme';
+}
+
+export const insertRichBreak = state => insertRichUnits(state, [{ node: node('br', []), marks: [] }]);
+
+/** Enter: another line of the same type. An empty item goes one level up and then leaves the list. A single text only has line breaks. */
 export function splitRichLine(state) {
   const base = isEmpty(state) ? state : deleteRichRange(state);
   const { lines, start } = base;
   const line = lines[start.line];
-  if (!line.type) return insertRichUnits(base, [{ node: node('br', []), marks: [] }]);
-  if (!line.units.length) return line.depth ? indentRichLines(base, -1) : base;
+  if (!line.type) return insertRichBreak(base);
+  if (isItem(line) && !line.units.length) return line.depth ? indentRichLines(base, -1) : setRichType(base, 'p');
+  const rest = line.units.slice(start.offset);
+  // After a subheading comes ordinary text.
+  const type = line.type === 'h3' && !rest.length ? 'p' : line.type;
   return caret([...lines.slice(0, start.line), { ...line, units: line.units.slice(0, start.offset) },
-    { ...line, units: line.units.slice(start.offset) }, ...lines.slice(start.line + 1)], { line: start.line + 1, offset: 0 });
+    { ...line, type, units: rest }, ...lines.slice(start.line + 1)], { line: start.line + 1, offset: 0 });
 }
 
-/** Text without format. A new line is a new item in a list. */
+/** Text without format. A new line of the text is a new line of the box. */
 export function insertRichText(state, text, marks = [], extra = {}) {
   const parts = text.replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/\t/g, ' ').replace(/[\0-\x09\x0b-\x1f\x7f]/g, '').split('\n');
   if (parts.length > 1 && !parts.at(-1)) parts.pop();
   return parts.reduce((current, part, index) => {
-    const next = index ? splitRichLine(current) : current;
+    const line = current.lines[current.start.line];
+    // An empty line of the text does not leave an empty item.
+    const next = index && !(isItem(line) && !line.units.length) ? splitRichLine(current) : current;
     return insertRichUnits(next, lectureUnits(part, marks, extra));
   }, state);
 }
 
+/** Changes the level of the chosen items. */
 export function indentRichLines(state, step) {
-  const { start, end } = state;
-  const last = end.line > start.line && end.offset === 0 ? end.line - 1 : end.line;
+  const [first, last] = chosenLines(state);
   const lines = [...state.lines];
-  for (let index = start.line; index <= last; index++) {
+  for (let index = first; index <= last; index++) {
     const line = lines[index];
-    const above = index ? lines[index - 1].depth : -1;
+    if (!isItem(line)) continue;
+    const above = index && isItem(lines[index - 1]) ? lines[index - 1].depth : -1;
     const depth = Math.max(0, Math.min(line.depth + step, step > 0 ? above + 1 : line.depth, LECTURE_LIST_LEVELS - 1));
     if (depth === line.depth) continue;
     // The item follows the type of the list that it joins.
     let at = index - 1;
-    while (at >= 0 && lines[at].depth > depth) at--;
-    lines[index] = { ...line, depth, type: at >= 0 && lines[at].depth === depth ? lines[at].type : line.type };
+    while (at >= 0 && isItem(lines[at]) && lines[at].depth > depth) at--;
+    lines[index] = { ...line, depth, type: at >= 0 && isItem(lines[at]) && lines[at].depth === depth ? lines[at].type : line.type };
   }
   return { ...state, lines: level(lines) };
 }
 
-export function setRichListType(state, type) {
-  const chosen = state.lines.slice(state.start.line, state.end.line + 1);
-  const root = chosen.some(({ depth }) => !depth);
-  return {
-    ...state,
-    lines: state.lines.map((line, index) => (index >= state.start.line && index <= state.end.line) || (root && !line.depth)
-      ? { ...line, type } : line),
-  };
+/** Gives the chosen lines a type: 'p', 'h3', 'ul' or 'ol'. */
+export function setRichType(state, type) {
+  const [first, last] = chosenLines(state);
+  return { ...state, lines: level(state.lines.map((line, index) => index >= first && index <= last ? { ...line, type } : line)) };
+}
+
+/** Type of the chosen lines, or null when they are different or the text is not in a box. */
+export function richTypeAt(state) {
+  const [first, last] = chosenLines(state);
+  const { type } = state.lines[first];
+  return state.lines.slice(first, last + 1).every(line => line.type === type) ? type : null;
+}
+
+/** Button of a list: turns the chosen lines into items, or items of that type into paragraphs. */
+export const toggleRichList = (state, type) => setRichType(state, richTypeAt(state) === type ? 'p' : type);
+
+/** "- " or "1. " just typed at the start of a paragraph starts a list. Returns null in any other case. */
+export function startTypedList(state) {
+  const { line, offset } = state.start;
+  const { type, units } = state.lines[line];
+  if (type !== 'p' || !isEmpty(state) || offset < 2 || offset > 3 || units.slice(0, offset).some(unit => unit.node)) return null;
+  const found = /^(?:([-*•])|1[.)])[ \u00a0]$/.exec(units.slice(0, offset).map(({ text }) => text).join(''));
+  return found ? setRichType(deleteRichRange({ ...state, start: { line, offset: 0 } }), found[1] ? 'ul' : 'ol') : null;
 }
 
 /** Backspace (-1) and Delete (1) beside a node or at the edge of a line. Returns null for ordinary text. */
@@ -251,12 +403,17 @@ export function deleteRichEdge(state, direction) {
   const { lines, start } = state;
   const line = lines[start.line];
   if (direction < 0 && start.offset === 0) {
-    if (line.depth) return indentRichLines(state, -1);
+    // The marker goes first. Then the line joins the one above.
+    if (isItem(line)) return setRichType(state, 'p');
     if (!start.line) return state;
+    const above = lines[start.line - 1];
+    if (!isItem(above) && !above.units.length) return caret(lines.toSpliced(start.line - 1, 1), { line: start.line - 1, offset: 0 });
     return deleteRichRange({ lines, start: { line: start.line - 1, offset: lines[start.line - 1].units.length }, end: start });
   }
   if (direction > 0 && start.offset === line.units.length) {
-    return start.line === lines.length - 1 ? state : deleteRichRange({ lines, start, end: { line: start.line + 1, offset: 0 } });
+    if (start.line === lines.length - 1) return state;
+    if (line.type && !isItem(line) && !line.units.length) return caret(level(lines.toSpliced(start.line, 1)), start);
+    return deleteRichRange({ lines, start, end: { line: start.line + 1, offset: 0 } });
   }
   const at = direction < 0 ? start.offset - 1 : start.offset;
   if (!line.units[at].node) return null;
@@ -270,20 +427,51 @@ export function closeTypedLiteral(state) {
   const { units } = state.lines[line];
   let from = offset;
   while (from > 0 && !units[from - 1].node && !units[from - 1].raw) from--;
-  const text = units.slice(from, offset).map(unit => unit.text).join('');
-  for (let at = 0; at < text.length; at++) {
-    // The dollar of a price, as in R$5, does not open an equation.
-    if (!/[$`]/.test(text[at]) || /[\p{L}\p{N}$`\\]/u.test(text[at - 1] ?? '')) continue;
-    const found = lectureLiteral(text, at);
+  const typed = units.slice(from, offset);
+  const plain = typed.map(unit => unit.text).join('');
+  // A dollar that was typed as \$ is still \$ for an equation: it neither opens nor closes one, and its LaTeX keeps it.
+  const escaped = typed.map(unit => unit.literal && unit.text === '$' ? '\\$' : unit.text);
+  const math = escaped.join('');
+  let inMath = 0;
+  for (let at = 0, index = 0; index < typed.length; at += typed[index].text.length, inMath += escaped[index].length, index++) {
+    const code = plain[at] === '`';
+    if (!/[$`]/.test(typed[index].text) || typed[index].literal || /[\p{L}\p{N}$`\\]/u.test(plain[at - 1] ?? '')) continue;
+    const text = code ? plain : math;
+    const found = lectureLiteral(text, code ? at : inMath);
     if (found?.end !== text.length) continue;
-    const start = { line, offset: from + at };
-    return insertRichUnits({ ...state, start }, [{ node: found.node, marks: units[from + at].marks }]);
+    const start = { line, offset: from + index };
+    return insertRichUnits({ ...state, start }, [{ node: found.node, marks: typed[index].marks }]);
   }
   return null;
 }
 
+/** "\$" just typed is a dollar that never opens or closes an equation. Returns null when there is none. */
+export function closeTypedDollar(state) {
+  const { line, offset } = state.start;
+  const { units } = state.lines[line];
+  if (!isEmpty(state) || units[offset - 1]?.text !== '$' || units[offset - 2]?.text !== '\\' || units[offset - 1].raw) return null;
+  return insertRichUnits({ ...state, start: { line, offset: offset - 2 } }, [{ text: '$', marks: units[offset - 1].marks, literal: true }]);
+}
+
+const equation = (latex, mode) => ({ tag: 'code', attrs: { 'data-math': mode }, children: latex ? [latex] : [] });
+/** Puts an equation in the place of the selection, whose text becomes its LaTeX. The caret stays before it. */
+export function insertRichMath(state, mode = 'inline') {
+  const units = state.start.line === state.end.line ? selected(state) : [];
+  const latex = units.some(unit => unit.node) ? '' : units.map(({ text }) => text).join('').trim();
+  const base = isEmpty(state) || units.some(unit => unit.node) || state.start.line !== state.end.line ? caret(state.lines, state.end) : deleteRichRange(state);
+  const next = insertRichUnits(base, [{ node: equation(latex, mode), marks: base === state ? richMarksAt(state) : [] }]);
+  return caret(next.lines, base.start);
+}
+/** Changes the equation at a point. Without LaTeX, `end` takes it away. */
+export function setRichMath({ lines }, { line, offset }, latex, mode, end = false) {
+  const units = [...lines[line].units];
+  if (end && !latex.trim()) units.splice(offset, 1);
+  else units[offset] = { ...units[offset], node: equation(latex, mode) };
+  return caret(lines.with(line, { ...lines[line], units }), { line, offset: offset + (end && latex.trim() ? 1 : 0) });
+}
+
 let serial = 0;
-/** Opens the equation or code at `point` as text with its signs. Returns null when there is nothing to open. */
+/** Opens the code at `point` as text with its signs. Returns null when there is nothing to open. */
 export function openRichNode({ lines }, { line, offset }) {
   const unit = lines[line].units[offset];
   if (unit?.node?.tag !== 'code') return null;
@@ -293,6 +481,16 @@ export function openRichNode({ lines }, { line, offset }) {
   const state = { lines, start: { line, offset }, end: { line, offset: offset + 1 } };
   const next = insertRichUnits(state, lectureUnits(source, unit.marks, { raw: ++serial }));
   return { ...next, start: { line, offset: offset + signs }, end: { line, offset: offset + source.length - signs } };
+}
+
+/** Writes at the end of an object, with the marks of its last text. Returns false when it has no text of its own. */
+export function appendLectureText(content, text) {
+  const lines = richLinesOf(content);
+  if (!lines) return false;
+  const last = lines.at(-1);
+  const marks = last.units.at(-1)?.marks.filter(mark => !mark.startsWith(LINK)) ?? [];
+  setRichLines(content, lines.with(-1, { ...last, units: [...last.units, ...lectureUnits(text, marks)] }));
+  return true;
 }
 
 /** The word around a point, without the spaces beside it. */

@@ -2,8 +2,10 @@ import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
+import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
+import { isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -11,20 +13,20 @@ export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height',
 
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-const INLINE = ['a', 'br', 'code', 'em', 's', 'strong', 'sub', 'sup', 'u'];
-const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
+const INLINE = ['a', 'br', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u'];
+const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'img', 'pre', 'table'];
 const CHILDREN = {
-  a: INLINE, aside: ['p', 'ol', 'ul'], blockquote: ['p', 'ol', 'ul'], br: [],
+  a: INLINE, br: [],
   caption: INLINE, code: [], div: INLINE, em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
   h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
-  pre: ['code'], s: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
+  pre: ['code'], s: INLINE, span: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
   table: ['caption', 'thead', 'tbody'], tbody: ['tr'], td: INLINE, th: INLINE,
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
+  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
 };
-const NO_TEXT = new Set(['br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
+const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
 
 export class LectureFormatError extends Error {
@@ -72,7 +74,7 @@ function validateAttributes(tag, attrs, path, references) {
   requireValue(attrs && typeof attrs === 'object' && !Array.isArray(attrs),
     'invalid-attributes', path, 'Atributos inválidos.');
   for (const [name, value] of Object.entries(attrs)) {
-    requireValue((ATTRIBUTES[tag] ?? []).includes(name), 'unsupported-attribute', path, `Atributo não aceito: ${name}.`);
+    requireValue((ATTRIBUTES[tag] ?? []).includes(name) || lectureStyleAttributes(tag).includes(name), 'unsupported-attribute', path, `Atributo não aceito: ${name}.`);
     text(value, `${path}.${name}`);
   }
   if (tag === 'a') {
@@ -88,7 +90,13 @@ function validateAttributes(tag, attrs, path, references) {
     const problem = lectureCropProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
   }
-  if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
+  const style = lectureStyleProblem(attrs);
+  if (style) throw new LectureFormatError('invalid-style', `${path}.${style.name}`, style.message);
+  requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size ou os dois.');
+  if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
+    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || LECTURE_FONT_ATTRIBUTES.includes(name)), 'invalid-attributes', path,
+      'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
+  } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
   }
@@ -100,8 +108,9 @@ function validateAttributes(tag, attrs, path, references) {
     'invalid-attributes', path, 'Use data-math="inline" ou "display".');
 }
 
-export function lectureAcceptsText(tag) {
-  return !NO_TEXT.has(tag);
+/** A text box has blocks, and not text of its own. The label of a shape is text. */
+export function lectureAcceptsText(tag, attrs = {}) {
+  return !NO_TEXT.has(tag) && !isPlainTextBox({ tag, attrs });
 }
 
 function validateNode(node, allowed, path, references, depth = 0, inLink = false) {
@@ -109,7 +118,7 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
   shape(node, ['tag', 'attrs', 'children'], path);
   const { tag, attrs, children } = node;
   requireValue(allowed.includes(tag) && !(tag === 'a' && inLink), 'unsupported-element', path,
-    `Elemento não aceito nesta posição: ${String(tag)}.`);
+    `Elemento não aceito nesta posição: ${String(tag)}.${!depth && LECTURE_TEXT_BLOCKS.includes(tag) ? ' Coloque o texto em <div data-role="text">.' : ''}`);
   validateAttributes(tag, attrs, path, references);
   requireValue(Array.isArray(children), 'invalid-model', path, 'Filhos precisam ser uma lista.');
   if (isLectureApp(node)) {
@@ -118,14 +127,16 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
   }
   if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
     'Um bloco pre contém exatamente um elemento code.');
+  const box = isLectureTextBox(node);
+  requireValue(!box || children.length > 0, 'invalid-text', path, 'Uma caixa de texto tem ao menos um bloco.');
   for (const [index, child] of children.entries()) {
     const childPath = `${path}.children[${index}]`;
     if (typeof child === 'string') {
-      requireValue(lectureAcceptsText(tag), 'unexpected-text', childPath, 'Texto fora de um objeto de conteúdo.');
+      requireValue(lectureAcceptsText(tag, attrs), 'unexpected-text', childPath, 'Texto fora de um objeto de conteúdo.');
       text(child, childPath);
       continue;
     }
-    validateNode(child, CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
+    validateNode(child, box ? LECTURE_TEXT_BLOCKS : CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
   }
 }
 
@@ -143,6 +154,13 @@ function validateSlideLayout(slide, path) {
   if (Object.hasOwn(slide, 'layout')) requireValue(typeof layout === 'string' && Object.hasOwn(LECTURE_LAYOUTS, layout), 'invalid-layout', `${path}.layout`,
     `Layout de slide desconhecido. Use ${Object.keys(LECTURE_LAYOUTS).join(', ')}.`);
   text(title, `${path}.title`, !layout);
+  if (Object.hasOwn(slide, 'titleAttrs')) {
+    const { titleAttrs } = slide;
+    requireValue(titleAttrs && typeof titleAttrs === 'object' && Object.keys(titleAttrs).length > 0 && Object.keys(titleAttrs).every(name => LECTURE_STYLE_ATTRIBUTES.includes(name)),
+      'invalid-style', `${path}.titleAttrs`, `O título aceita ${LECTURE_STYLE_ATTRIBUTES.join(', ')}.`);
+    const problem = lectureStyleProblem(titleAttrs);
+    if (problem) throw new LectureFormatError('invalid-style', `${path}.titleAttrs`, problem.message);
+  }
   if (Object.hasOwn(slide, 'titleLayout')) {
     requireValue(!!layout, 'invalid-layout', `${path}.titleLayout`, 'A posição do título exige o layout do slide.');
     validateLayout(titleLayout, `${path}.titleLayout`);
@@ -197,7 +215,7 @@ export function validateLecture(document) {
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout']);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs']);
     validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
     validateSlideLayout(slide, path);
@@ -228,8 +246,8 @@ function layoutAttributes(layout) {
   return attributes;
 }
 
-function serializeTitle({ title, titleLayout }) {
-  const attributes = Object.entries(layoutAttributes(titleLayout)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => ` ${name}="${value}"`).join('');
+function serializeTitle({ title, titleLayout, titleAttrs }) {
+  const attributes = Object.entries({ ...layoutAttributes(titleLayout), ...titleAttrs }).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => ` ${name}="${value}"`).join('');
   return `<h2${attributes}${title.trim() ? '' : ' hidden'}>${normalizedText(title.trim() ? title : '')}</h2>`;
 }
 
@@ -244,7 +262,7 @@ function serializeNode(node, object, depth) {
   const hidden = tag === 'aside' || (object && isLecturePlaceholder(object)) ? ' hidden' : '';
   const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;
   if (VOID.has(tag)) return open;
-  if (NO_TEXT.has(tag) && tag !== 'pre' && children.length) {
+  if (!lectureAcceptsText(tag, attrs) && tag !== 'pre' && children.length) {
     const indent = '  '.repeat(depth);
     const body = children.map(child => `${indent}  ${serializeNode(child, null, depth + 1)}`).join('\n');
     return `${open}\n${body}\n${indent}</${tag}>`;

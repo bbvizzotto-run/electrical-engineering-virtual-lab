@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lectureAppContent } from '../assets/js/lecture/app.js';
 import { LECTURE_LAYOUTS } from '../assets/js/lecture/layouts.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
+import { lectureTextBox } from '../assets/js/lecture/text.js';
 import { LECTURE_IMAGE_FRAME as FRAME } from '../assets/js/lecture/placement.js';
 import { launchPage } from './lib/browser-page.mjs';
 
@@ -194,7 +195,7 @@ try {
   console.log('OK: aplicativo funciona na prévia, e o arquivo guarda só o link.');
 
   // The file of the student, against the copy of the site.
-  const text2 = { tag: 'p', attrs: {}, children: ['Texto.'] };
+  const text2 = lectureTextBox([{ tag: 'p', attrs: {}, children: ['Texto.'] }]);
   const lesson = { version: 1, lang: 'pt-BR', title: 'Aplicativos', slides: [
     { id: 'um', title: 'Entropia', objects: [{ id: 'app-1', content: lectureAppContent(entropy, 'pt-BR'), layout: { x: 0, y: 0, width: 874, height: 420, layer: 0 } }] },
     { id: 'dois', title: 'Texto', objects: [{ id: 'texto', content: text2 }] },

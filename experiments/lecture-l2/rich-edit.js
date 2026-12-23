@@ -1,15 +1,18 @@
 import {
-  closeRawUnits, closeTypedLiteral, deleteRichEdge, deleteRichRange, indentRichLines, insertRichText, insertRichUnits, isLectureBreak, lectureUnits,
-  openRichNode, richMarksAt, richPlainText, richPointOrder, richWordAt, setRichListType, splitRichLine, toggleRichMark,
+  closeRawUnits, closeTypedDollar, closeTypedLiteral, deleteRichEdge, deleteRichRange, fontMarks, indentRichLines, insertRichBreak, insertRichMath, insertRichText, insertRichUnits, isLectureBreak,
+  lectureUnits, openRichNode, richFontAt, richMarksAt, richPlainText, richPointOrder, richTypeAt, richWordAt, setRichAlign, setRichFont, setRichMath, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
 } from '../../assets/js/lecture/rich-text.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
+import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
+import { isLectureList } from '../../assets/js/lecture/text.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
+import { alignOfKey, createAlignChoice, createFontChoice } from './font-choice.js';
 
 export const RICH_MARKS = ['strong', 'em', 'u', 's'];
 const TAGS = { STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', U: 'u', S: 's', STRIKE: 's', DEL: 's', SUB: 'sub', SUP: 'sup' };
 const FORMATS = { formatBold: 'strong', formatItalic: 'em', formatUnderline: 'u', formatStrikeThrough: 's', formatSubscript: 'sub', formatSuperscript: 'sup' };
-const LIST_ACTIONS = [['ul', 'list-ul'], ['ol', 'list-ol'], ['outdent', 'outdent'], ['indent', 'indent']];
+export const LIST_ACTIONS = [['ul', 'list-ul'], ['ol', 'list-ol'], ['outdent', 'outdent'], ['indent', 'indent']];
 const TYPING_PAUSE = 1200;
 
 /** Shortcut of a mark, in the standard of the text editors. */
@@ -21,11 +24,16 @@ export function markOfKey(event) {
   return { b: 'strong', i: 'em', u: 'u' }[key] ?? null;
 }
 
+/** Shortcut of a list, as in Google Docs: Ctrl+Shift+8 for bullets and Ctrl+Shift+7 for numbers. */
+export function listOfKey(event) {
+  return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey ? { Digit7: 'ol', Digit8: 'ul' }[event.code] ?? null : null;
+}
+
 /**
  * Editable text that already looks formatted. The page only types and moves the caret: marks, lines, deletion and paste
  * change the units of rich-text.js, which are shown again here. Nothing is read as HTML.
  */
-export function createRichEdit({ label, math, onChange, onMove }) {
+export function createRichEdit({ label, math, onChange, onMove, onState, onMath, bindSymbols }) {
   const host = makeElement('div', 'rich-edit');
   host.contentEditable = 'true';
   host.setAttribute('role', 'textbox');
@@ -67,8 +75,8 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     for (let at = 0; at < units.length;) {
       const first = units[at];
       let end = at + 1;
-      const key = JSON.stringify([first.marks, first.raw]);
-      if (!first.node) while (units[end] && !units[end].node && JSON.stringify([units[end].marks, units[end].raw]) === key) end++;
+      const key = JSON.stringify([first.marks, first.raw, first.literal]);
+      if (!first.node) while (units[end] && !units[end].node && JSON.stringify([units[end].marks, units[end].raw, units[end].literal]) === key) end++;
       let element = isLectureBreak(first) ? makeElement('br') : first.node ? atomOf(first)
         : document.createTextNode(units.slice(at, end).map(({ text }) => text).join(''));
       const wrap = outer => { outer.append(element); element = outer; };
@@ -76,9 +84,15 @@ export function createRichEdit({ label, math, onChange, onMove }) {
         wrap(makeElement('span'));
         element.dataset.raw = String(first.raw);
       }
-      for (const mark of first.marks.toReversed()) {
-        if (!mark.startsWith('a:')) { wrap(makeElement(mark)); continue; }
+      if (first.literal) {
         wrap(makeElement('span'));
+        element.dataset.literal = '';
+      }
+      for (const mark of first.marks.toReversed()) {
+        const key = LECTURE_FONT_KEYS.find(name => mark.startsWith(`${name}:`));
+        if (!key && !mark.startsWith('a:')) { wrap(makeElement(mark)); continue; }
+        wrap(makeElement('span'));
+        if (key) { element.dataset[key] = mark.slice(key.length + 1); continue; }
         element.dataset.link = String(links.push(mark) - 1);
       }
       parent.append(element);
@@ -97,26 +111,37 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       writeUnits(host, state.lines[0].units);
       return;
     }
+    const blocks = [];
     const lists = [];
     let items = [];
-    for (const { depth, type, units } of state.lines) {
+    for (const { depth, type, units, align } of state.lines) {
+      if (!isLectureList(type)) {
+        lists.length = items.length = 0;
+        blocks.push(makeElement(type));
+        if (align) blocks.at(-1).dataset.align = align;
+        writeUnits(blocks.at(-1), units);
+        continue;
+      }
       items = items.slice(0, depth);
       lists.length = Math.min(lists.length, depth + 1);
       if (!lists[depth] || lists[depth].localName !== type) {
         lists[depth] = makeElement(type);
         if (depth) items[depth - 1].append(lists[depth]);
+        else blocks.push(lists[depth]);
       }
       items[depth] = makeElement('li');
+      // Without one of its own, an item would take the alignment of the item above it.
+      if (align || items.slice(0, depth).some(item => item.dataset.align)) items[depth].dataset.align = align ?? 'left';
       writeUnits(items[depth], units);
       lists[depth].append(items[depth]);
     }
-    host.replaceChildren(lists[0]);
+    host.replaceChildren(...blocks);
   }
 
   // From the page to units and points.
   const lineElements = () => {
-    const items = [...host.querySelectorAll('li')];
-    return items.length ? items : [host];
+    const lines = [...host.querySelectorAll('p, h3, li')];
+    return lines.length ? lines : [host];
   };
   function leavesOf(line) {
     const leaves = [];
@@ -137,23 +162,27 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     return leavesOf(line).flatMap(leaf => {
       const marks = [];
       let raw;
+      const literal = leaf.parentNode.dataset?.literal !== undefined;
       for (let parent = leaf.parentNode; parent !== line; parent = parent.parentNode) {
         const mark = TAGS[parent.nodeName] ?? links[parent.dataset?.link];
         if (mark && !marks.includes(mark)) marks.unshift(mark);
+        for (const key of LECTURE_FONT_KEYS) if (parent.dataset?.[key]) marks.unshift(`${key}:${parent.dataset[key]}`);
         if (parent.dataset?.raw) raw = Number(parent.dataset.raw);
       }
       if (leaf.nodeName === 'BR') return [{ node: { tag: 'br', attrs: {}, children: [] }, marks }];
       if (leaf.nodeType !== 3) return [{ node: nodes[leaf.dataset.atom], marks }];
-      return lectureUnits(leaf.data.replace(/[\r\n]/g, ' '), marks, raw ? { raw } : {});
+      return lectureUnits(leaf.data.replace(/[\r\n]/g, ' '), marks, { ...(raw ? { raw } : {}), ...(literal ? { literal } : {}) });
     });
   }
   function read() {
-    const listed = !!state.lines[0].type;
-    return lineElements().map(line => {
+    return lineElements().map((line, index) => {
+      const { align } = line.dataset;
+      const own = align && state.lines[index]?.align !== undefined ? { align } : {};
       let depth = -1;
-      if (line === host) return { depth: 0, type: listed ? state.lines[0].type : null, units: readLine(line) };
+      if (line === host) return { depth: 0, type: null, units: readLine(line) };
+      if (line.localName !== 'li') return { depth: 0, type: line.localName, units: readLine(line), ...own };
       for (let parent = line.parentNode; parent !== host; parent = parent.parentNode) if (/^[UO]L$/.test(parent.nodeName)) depth++;
-      return { depth: Math.max(0, depth), type: line.parentNode.localName === 'ol' ? 'ol' : 'ul', units: readLine(line) };
+      return { depth: Math.max(0, depth), type: line.parentNode.localName === 'ol' ? 'ol' : 'ul', units: readLine(line), ...own };
     });
   }
 
@@ -208,8 +237,11 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     const marks = pending ?? richMarksAt(state);
     for (const button of bar.querySelectorAll('[data-mark]')) button.setAttribute('aria-pressed', String(marks.includes(button.dataset.mark)));
     for (const button of bar.querySelectorAll('[data-list="ul"], [data-list="ol"]')) {
-      button.setAttribute('aria-pressed', String(state.lines[state.start.line].type === button.dataset.list));
+      button.setAttribute('aria-pressed', String(richTypeAt(state) === button.dataset.list));
     }
+    fonts.show(Object.fromEntries(LECTURE_FONT_KEYS.map(key => [key, richFontAt(state, key, pending)])));
+    aligns.show(alignNow());
+    onState();
     const elements = lineElements();
     for (const atom of host.querySelectorAll('[data-atom]')) {
       const line = elements.findLastIndex(element => element.contains(atom));
@@ -229,14 +261,16 @@ export function createRichEdit({ label, math, onChange, onMove }) {
   function apply(next, kind = 'edit') {
     if (!next || next === state) return;
     remember(kind);
-    state = next;
+    state = { ...next, box: next.box ?? state.box };
     pending = null;
     show();
   }
   function show() {
     render();
     restore();
-    onChange(state.lines);
+    onChange(state.lines, state.box);
+    // What the page shows can have changed, as the alignment of a shape.
+    refresh();
   }
   function travel(from, to) {
     if (!from.length) return;
@@ -255,11 +289,31 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     pending = marks.includes(name) ? marks.filter(item => item !== name) : [...marks, name];
     refresh();
   }
+  function font(key, value) {
+    sync();
+    const text = state.lines.some(({ units }) => units.length);
+    if (isCaret() && text) pending = fontMarks(pending ?? richMarksAt(state), key, value === 'theme' ? null : value);
+    else apply(setRichFont(state, key, value));
+    host.focus({ preventScroll: true });
+    restore();
+  }
+  let fonts = null;
+  let aligns = null;
+  function align(value) {
+    sync();
+    apply(setRichAlign(state, value));
+  }
+  /** The alignment that the chosen lines have on the page, also when it comes from the area or from the shape. */
+  function alignNow() {
+    const values = new Set(lineElements().slice(state.start.line, state.end.line + 1).map(line => getComputedStyle(line).textAlign.replace('start', 'left')));
+    return values.size === 1 ? [...values][0] : null;
+  }
   function list(action) {
     sync();
     if (!state.lines[0].type) return;
-    apply(action === 'indent' || action === 'outdent' ? indentRichLines(state, action === 'indent' ? 1 : -1) : setRichListType(state, action));
+    apply(action === 'indent' || action === 'outdent' ? indentRichLines(state, action === 'indent' ? 1 : -1) : toggleRichList(state, action));
   }
+  const inList = () => state.lines.slice(state.start.line, state.end.line + 1).some(({ type }) => isLectureList(type));
 
   // Equation or code opened as text.
   const rawAt = ({ line, offset }) => {
@@ -276,18 +330,60 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       points.forEach((point, at) => { point.offset = offsets[at]; });
       return { ...line, units };
     });
-    state = { lines, start: after ? end : start, end };
+    state = { ...state, lines, start: after ? end : start, end };
     pending = null;
     lastKind = null;
     show();
   }
+  // Equations have a field of LaTeX of their own, with the drawing in the text beside it. It is one step of the history.
+  let open = null;
+  const atomAt = ({ line, offset }) => {
+    const before = state.lines.slice(0, line + 1).flatMap(({ units }, index) => index === line ? units.slice(0, offset) : units);
+    return host.querySelectorAll('[data-atom]')[before.filter(unit => unit.node && !isLectureBreak(unit)).length];
+  };
+  function openMath(at, before = state) {
+    const { node } = state.lines[at.line].units[at.offset];
+    open = { at, before, latex: node.children.join(''), mode: node.attrs['data-math'] };
+    drawMath();
+    onMath({ latex: open.latex, mode: open.mode, element: () => atomAt(at), change(latex, mode) { Object.assign(open, { latex, mode }); drawMath(); }, close: closeMath });
+  }
+  function drawMath() {
+    state = { ...setRichMath(state, open.at, open.latex, open.mode), box: state.box };
+    render();
+    atomAt(open.at).setAttribute('data-chosen', '');
+    onChange(state.lines, state.box);
+  }
+  /** Back to the text, with the caret after the equation. `focus` is false when the text closes too. */
+  function closeMath(focus) {
+    if (!open) return;
+    const { at, before, latex, mode } = open;
+    open = null;
+    const next = { ...setRichMath(state, at, latex, mode, true), box: state.box };
+    if (JSON.stringify(next.lines) !== JSON.stringify(before.lines)) { undo.push(before); redo = []; }
+    lastKind = pending = null;
+    state = next;
+    render();
+    onChange(state.lines, state.box);
+    if (!focus) return;
+    host.focus({ preventScroll: true });
+    restore();
+  }
+  function addMath() {
+    sync();
+    if (rawAt(state.start)) closeRaw(true);
+    const before = state;
+    const next = insertRichMath(state);
+    state = { ...next, box: state.box };
+    openMath(next.start, before);
+  }
   function openAtom() {
     const { start, end } = state;
     if (start.line !== end.line || end.offset !== start.offset + 1) return false;
+    if (state.lines[start.line].units[start.offset].node?.attrs['data-math']) { openMath(start); return true; }
     const next = openRichNode(state, start);
     if (!next) return false;
     remember('edit');
-    state = next;
+    state = { ...next, box: state.box };
     render();
     restore();
     return true;
@@ -304,8 +400,11 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     apply(insertRichUnits(state, lectureUnits(text, marks, extraAt())), 'typing');
     literal(text);
   }
+  /** What was just typed can close an equation or start a list. Undo gives the characters back. */
   function literal(text) {
     const last = text?.at(-1);
+    if (last === '$' && !rawAt(state.start)) apply(closeTypedDollar(state));
+    if (last === ' ' || last === '\u00a0') apply(startTypedList(state));
     if ((last === '$' || last === '`') && !rawAt(state.start)) apply(closeTypedLiteral(state));
   }
 
@@ -318,7 +417,7 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       ? ordered(pointAt(range.startContainer, range.startOffset), pointAt(range.endContainer, range.endOffset)) : null;
     if (kind === 'insertText') {
       const { units } = state.lines[state.start.line];
-      const edge = units[state.start.offset - 1]?.marks.some(item => item.startsWith('a:') && !richMarksAt(state).includes(item));
+      const edge = units[state.start.offset - 1]?.literal || units[state.start.offset - 1]?.marks.some(item => item.startsWith('a:') && !richMarksAt(state).includes(item));
       // Ordinary typing stays with the browser, which knows the keyboard and the spelling.
       if (isCaret() && !pending && !edge && units[state.start.offset - 1]?.text && event.data !== '\n') return;
       event.preventDefault();
@@ -335,7 +434,7 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       }
     } else if (kind === 'insertParagraph' || kind === 'insertLineBreak') {
       if (rawAt(state.start)) closeRaw(true);
-      else if (!openAtom()) apply(splitRichLine(state));
+      else if (!openAtom()) apply(kind === 'insertLineBreak' ? insertRichBreak(isCaret() ? state : deleteRichRange(state)) : splitRichLine(state));
     } else if (kind === 'historyUndo') travel(undo, redo);
     else if (kind === 'historyRedo') travel(redo, undo);
     else if (Object.hasOwn(FORMATS, kind)) mark(FORMATS[kind]);
@@ -369,7 +468,7 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       state = { ...state, lines: state.lines.with(state.start.line, { ...state.lines[state.start.line], units }) };
     }
     if (marks || (!composing && shape(state.lines) !== before)) { pending = null; render(); restore(); }
-    onChange(state.lines);
+    onChange(state.lines, state.box);
     refresh();
   }
   host.addEventListener('input', event => {
@@ -384,6 +483,8 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     if (!composing || !host.isConnected || !state) return;
     accept(composing.marks);
     composing = null;
+    const { line, offset } = state.start;
+    if (offset < 4) literal(state.lines[line].units[offset - 1]?.text);
   }));
 
   host.addEventListener('paste', event => {
@@ -406,6 +507,12 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     if (event.isComposing) return false;
     const name = markOfKey(event);
     if (name) { mark(name); return true; }
+    // The shortcut of an equation in Word and in PowerPoint.
+    if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === '=' || event.code === 'Equal')) { addMath(); return true; }
+    const side = alignOfKey(event);
+    if (side) { align(side); return true; }
+    const wanted = listOfKey(event);
+    if (wanted && state.lines[0].type) { list(wanted); return true; }
     const command = (event.ctrlKey || event.metaKey) && !event.altKey;
     const letter = event.key.toLowerCase();
     if (command && (letter === 'z' || letter === 'y')) {
@@ -413,7 +520,7 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       else travel(undo, redo);
       return true;
     }
-    if (event.key === 'Tab' && !command && !event.altKey && state.lines[0].type) {
+    if (event.key === 'Tab' && !command && !event.altKey && inList()) {
       list(event.shiftKey ? 'outdent' : 'indent');
       return true;
     }
@@ -430,7 +537,7 @@ export function createRichEdit({ label, math, onChange, onMove }) {
   }
 
   document.addEventListener('selectionchange', () => {
-    if (!state || composing || !host.isConnected || !host.contains(getSelection().anchorNode)) return;
+    if (!state || open || composing || !host.isConnected || !host.contains(getSelection().anchorNode)) return;
     const { start, end } = state;
     sync();
     if (richPointOrder(start, state.start) || richPointOrder(end, state.end)) pending = null;
@@ -451,7 +558,7 @@ export function createRichEdit({ label, math, onChange, onMove }) {
     return { start, end: { ...start, offset: start.offset + 1 } };
   };
 
-  function buildBar(listed) {
+  function buildBar(boxed) {
     const buttons = [];
     const add = (run, data, name) => {
       const button = makeElement('button');
@@ -470,18 +577,30 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       button.append(makeElement(name, '', label(`sign-${name}`)));
       button.setAttribute('aria-pressed', 'false');
     }
-    if (listed) for (const [action, icon] of LIST_ACTIONS) {
+    if (boxed) for (const [action, icon] of LIST_ACTIONS) {
       add(() => list(action), { list: action }, `list-${action}`).append(strokeIcon(icon, { className: 'tool-icon' }));
     }
+    const symbols = add(() => {}, {}, 'symbols');
+    symbols.append(makeElement('span', 'tool-glyph', 'π'));
+    bindSymbols(symbols);
+    add(addMath, { mathInsert: '' }, 'insert-math').append(strokeIcon('sigma', { className: 'tool-icon' }));
     bar.setAttribute('aria-label', label('format'));
-    bar.replaceChildren(...buttons);
+    fonts = createFontChoice({ label, onChoose: font });
+    aligns = createAlignChoice({ label, onChoose: align });
+    bar.replaceChildren(...fonts.elements, ...buttons.slice(0, RICH_MARKS.length), ...aligns.elements, ...buttons.slice(RICH_MARKS.length));
   }
 
   return {
-    host, bar, key,
-    /** Draws the lines. Then select() needs the text in its place. */
-    open(lines) {
-      state = { lines, start: { line: 0, offset: 0 }, end: { line: 0, offset: 0 } };
+    host, bar, key, list,
+    /** Writes at the caret, over the selection. */
+    insert(text) { sync(); type(text); },
+    /** Opens the equation that is selected, if there is one. */
+    openEquation: () => { if (state.lines[state.start.line].units[state.start.offset]?.node?.attrs['data-math']) openAtom(); },
+    /** Type of the chosen lines: null for lines of different types, undefined for a text that is not in a box. */
+    get type() { return state?.lines[0].type ? richTypeAt(state) : undefined; },
+    /** Draws the lines. Then select() needs the text in its place. `box` is the font of the whole object, or null. */
+    open(lines, box) {
+      state = { box, lines, start: { line: 0, offset: 0 }, end: { line: 0, offset: 0 } };
       [undo, redo, pending, composing, lastKind] = [[], [], null, null, null];
       buildBar(!!lines[0].type);
       render();
@@ -502,6 +621,6 @@ export function createRichEdit({ label, math, onChange, onMove }) {
       state = { ...state, start: next.start, end: next.end };
       restore();
     },
-    close() { state = null; host.replaceChildren(); },
+    close() { closeMath(false); state = null; host.replaceChildren(); },
   };
 }

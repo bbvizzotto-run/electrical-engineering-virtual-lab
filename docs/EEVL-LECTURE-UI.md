@@ -27,18 +27,49 @@ A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma pág
 
 Um duplo clique, ou Enter com o objeto selecionado, abre a [edição sobre o slide](../experiments/lecture-l2/inline-edit.js). O duplo clique seleciona a palavra, e Enter seleciona tudo. Escape fecha e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
 
-Parágrafos, subtítulos, listas, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas listas, marcador, número e nível.
+Caixas de texto, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas caixas de texto, marcador, número e nível.
+
+### Listas dentro da caixa de texto
+
+Uma caixa de texto mistura parágrafos, marcadores e numeração. Os botões de lista da barra superior, da barra do texto, do painel e do menu de contexto mudam o tipo das linhas do cursor ou da seleção, e de todas as linhas quando a caixa está só selecionada. Se as linhas já são daquele tipo, voltam a ser parágrafos. Sem caixa selecionada, o botão começa uma caixa com um marcador, na área livre do layout quando há uma.
+
+### Fonte, tamanho e alinhamento
+
+A barra do texto e o painel têm as listas de fonte e de tamanho e os quatro alinhamentos. No texto aberto, a fonte e o tamanho valem para a seleção, ou para o que for digitado a seguir, e o alinhamento vale para as linhas escolhidas. Com tudo escolhido, ou com o objeto só selecionado, a escolha é guardada no objeto, e os marcadores acompanham o tamanho. "Do tema" desfaz a escolha, e "—" indica mais de um valor. Células, rótulos de forma e o título do slide têm as mesmas opções; as do título ficam no painel, e os atalhos de alinhamento valem também nele.
+
+As fontes são as do computador de quem abre a aula. Quando a escolhida não existe, a página usa uma alternativa de medidas próximas, e as quebras de linha podem mudar.
 
 | Teclas | Ação |
 | --- | --- |
+| Alt+= | Equação no cursor |
 | Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
 | Alt+Shift+5, Ctrl+Shift+X | Tachado |
-| Tab, Shift+Tab | Nível do item |
-| Enter | Quebra de linha ou próximo item; em um item vazio, sobe um nível |
-| Backspace no início do item | Sobe um nível ou junta com o item anterior |
+| Ctrl+Shift+8, Ctrl+Shift+7 | Marcadores, numeração |
+| Ctrl+Shift+L, E, R, J | Alinhar à esquerda, centralizar, alinhar à direita, justificar |
+| `- ` ou `1. ` no início de um parágrafo | Começa a lista; Ctrl+Z devolve os caracteres |
+| Tab, Shift+Tab | Nível do item. Em um parágrafo, Tab sai do texto |
+| Enter | Próximo parágrafo ou item; em um item vazio, sobe um nível e depois sai da lista |
+| Shift+Enter | Quebra de linha no mesmo parágrafo ou item |
+| Backspace no início da linha | Tira o marcador e, de novo, junta com a linha anterior |
 | Ctrl+Z, Ctrl+Y | Desfazer e refazer na edição aberta |
 
-Equações e código no meio do texto são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, abre seu texto com os sinais. A peça se fecha com Enter ou quando o cursor sai. Ao digitar `$x$` ou `` `x` ``, o texto vira equação ou código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
+### Equações no texto
+
+Ao digitar o segundo cifrão de `$x$`, o texto vira uma equação na linha. Com `$$x$$`, ela fica centralizada, em linha própria, dentro da mesma caixa. Ctrl+Z logo depois devolve o que foi digitado. O botão ∑ da barra do texto e Alt+= inserem uma equação no cursor; o texto selecionado vira o LaTeX dela.
+
+Um duplo clique em uma equação, com o texto aberto ou não, mostra o LaTeX em um campo abaixo do desenho, que muda enquanto se digita. Os botões "Em linha" e "Centralizada" trocam o tipo. Enter ou Escape voltam ao texto. Um LaTeX com erro é explicado no campo e continua no texto. Sem LaTeX, a equação some.
+
+Dinheiro continua texto, como em "R$ 10 e R$ 20": o cifrão que abre não vem depois de letra ou número nem antes de espaço, e o que fecha não vem depois de espaço nem antes de número. `\$` escreve um cifrão que nunca abre uma equação.
+
+### Caracteres especiais
+
+O botão π, à esquerda do ∑ na barra superior e também na barra do texto, abre os [caracteres especiais](../experiments/lecture-l2/symbols.js): letras gregas, operadores, relações, setas, conjuntos e lógica, e símbolos de engenharia. As letras gregas são as do [mesmo catálogo](../assets/js/math-notation/greek.js) do EEVL Scripts.
+
+O caractere entra no cursor do que está em edição, sem fechá-lo: texto, célula, rótulo, título, LaTeX ou campo do painel. Com um objeto só selecionado, vai para o fim do texto. Sem seleção, cria uma caixa de texto. A lista fica aberta para vários cliques seguidos. No teclado, as setas percorrem os caracteres, e Enter insere e devolve o foco ao texto. Escape fecha primeiro a lista.
+
+### Peças inteiras
+
+Equações e código são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, a abre. O código abre como texto, com os sinais, e se fecha com Enter ou quando o cursor sai. Ao digitar `` `x` ``, o texto vira código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
 
 O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
 
@@ -95,6 +126,12 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
 node --test tests/lecture-placement.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-style-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-equation-browser.mjs
+node --test tests/math-symbols.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-symbols-browser.mjs
+node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
 node --test tests/lecture-layouts.test.mjs

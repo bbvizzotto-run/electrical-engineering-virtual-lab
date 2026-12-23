@@ -12,17 +12,23 @@ import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from
 import { addLectureCopy, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
 import { editLectureTable } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
-import { createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
+import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
 import {
-  addLectureSlide, applyLectureLayout, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
+  addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
+import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
+import { lectureBoxType, lectureLineBounds, lectureLoneEquation, toggleBoxList } from '../../assets/js/lecture/text-box.js';
+import { appendLectureText, setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';
 import { createLectureCanvas, makeElement, paintTheme, TITLE } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
 import { createShapePanel } from './shape-panel.js';
 import { createCropDialog } from './crop-dialog.js';
 import { createInlineEdit } from './inline-edit.js';
+import { alignOfKey } from './font-choice.js';
+import { listOfKey } from './rich-edit.js';
+import { createSymbols, typeInField } from './symbols.js';
 import { createToolbar } from './toolbar.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
@@ -66,7 +72,7 @@ const currentSlide = () => lesson.slides.find(slide => slide.id === slideId);
 const changeSlide = (draft, id = slideId) => draft.slides.find(slide => slide.id === id);
 /** The title answers as an object of the slide, so the same operations move, resize and turn it. */
 const titleOf = slide => slide.title || slide.titleLayout ? {
-  id: TITLE, content: { tag: 'h2', attrs: {}, children: [slide.title] },
+  id: TITLE, content: { tag: 'h2', attrs: { ...slide.titleAttrs }, children: [slide.title] },
   get layout() { return slide.titleLayout; },
   set layout(layout) { placeLectureTitle(slide, layout, canvas.originY()); },
 } : null;
@@ -109,13 +115,18 @@ const canvas = createLectureCanvas({
   },
 });
 
+const symbols = createSymbols({ label, language: () => SUPPORTED_LANGUAGES.indexOf(language), insert: insertSymbol });
+symbols.bind(get('add-symbols'));
 const inlineEdit = createInlineEdit({
+  bindSymbols: symbols.bind,
   sheet: get('sheet'), label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
   find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
   onClose(id, refocus) {
     inspector();
     if (refocus) canvas.focus(id ?? TITLE);
   },
+  onState: showLists,
+  onAlign: align => changeStyle(content => setLectureAlign(content, align), TITLE),
 });
 
 function selectObject(id, cell = null) {
@@ -123,6 +134,34 @@ function selectObject(id, cell = null) {
   cellPath = cell;
   canvas.select(id, cell);
   inspector();
+  showLists();
+}
+
+/** Changes the font or the alignment of the selected object, cell or title. */
+function changeStyle(change, id = objectId) {
+  const path = cellPath ?? [];
+  editor.endGroup();
+  return edit(draft => {
+    if (id !== TITLE) { change(lectureNodeAt(changeObject(draft, id).content, path)); return; }
+    const slide = changeSlide(draft);
+    const { content } = titleOf(slide);
+    change(content);
+    if (Object.keys(content.attrs).length) slide.titleAttrs = content.attrs;
+    else delete slide.titleAttrs;
+  });
+}
+/** Side of a text without an alignment of its own. */
+const naturalSide = ({ id, area, content }) => isLectureShape(content) || area === 'subtitle' || (id === TITLE && currentSlide().layout === 'cover') ? 'center' : 'left';
+
+/** Type of the lines that a list button would change: null for a mixture, undefined when there is no text box. */
+function listType() {
+  if (inlineEdit.open) return inlineEdit.listType;
+  const object = currentObject();
+  return object && isLectureTextBox(object.content) && !isLecturePlaceholder(object) ? lectureBoxType(object.content) : undefined;
+}
+function showLists() {
+  const type = listType();
+  for (const [id, name] of [['add-list', 'ul'], ['add-numbered', 'ol']]) get(id).setAttribute('aria-pressed', String(type === name));
 }
 
 /** The keys of an object apply with the focus on the slide, and not in a field, a panel or a window. */
@@ -405,7 +444,10 @@ function inspector() {
   }
   panel.append(makeElement('h3', '', `${label('object')} · ${object.id === TITLE ? label('area-title') : object.id}`));
   if (object.id === TITLE) {
-    panel.append(makeElement('p', 'hint', label('title-hint')));
+    panel.append(textPanel.styleTools(object.content, naturalSide(object), {
+      font: (key, value) => changeStyle(content => setLectureFont(content, key, value), TITLE),
+      align: value => changeStyle(content => setLectureAlign(content, value), TITLE),
+    }), makeElement('p', 'hint', label('title-hint')));
   } else if (object.content.tag === 'img') {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
@@ -414,7 +456,7 @@ function inspector() {
   else {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
-    textPanel(panel, object, cellPath, find);
+    textPanel.panel(panel, object, cellPath, find, naturalSide(object));
   }
 
   cropPanel(panel, object);
@@ -465,6 +507,7 @@ function render({ preserveFields = false } = {}) {
   themes.render();
   status();
   if (!preserveFields) inspector();
+  showLists();
 }
 
 function edit(operation, options = {}) {
@@ -594,33 +637,58 @@ function showNew(id, write) {
   if (!write) { canvas.focus(id); return; }
   const field = get('object-properties').querySelector('textarea, input');
   field?.focus();
-  field?.select();
+  // The sample text is there to be replaced, but not the marker of its line.
+  field?.setSelectionRange?.(field.dataset.kind === 'box' ? lectureLineBounds(field.value)[0] : 0, field.value.length);
 }
 
 /** The selected empty area, or the first one for content, receives what is inserted. */
-function freeArea(tag, slide = slideId) {
+function freeArea(text, slide = slideId) {
   const { objects } = lesson.slides.find(({ id }) => id === slide);
   const chosen = slide === slideId && objects.find(({ id }) => id === objectId);
-  if (chosen && isLecturePlaceholder(chosen) && (chosen.area === 'content' || tag === 'p')) return chosen.id;
+  if (chosen && isLecturePlaceholder(chosen) && (chosen.area === 'content' || text)) return chosen.id;
   return objects.find(object => object.area === 'content' && isLecturePlaceholder(object))?.id;
 }
 
 function fillArea(content, slide = slideId) {
-  const id = freeArea(content.tag === 'p' && content.children[0]?.tag === 'code' ? 'code' : content.tag, slide);
+  const id = freeArea(isLectureTextBox(content) && !lectureLoneEquation(content), slide);
   if (!id) return false;
   if (edit(draft => { changeSlide(draft, slide).objects.find(object => object.id === id).content = content; }) && slide === slideId) showNew(id, true);
   return true;
 }
 
 /** Text and lists start empty in an area: no sample text to delete, and nothing is left if nothing is written. */
-function writeInArea(content) {
-  const id = freeArea(content.tag);
+function writeInArea(list = null) {
+  const id = freeArea(true);
   if (!id) return false;
   themes.show(false);
-  edit(draft => { changeObject(draft, id).content = content; });
+  edit(draft => {
+    const object = changeObject(draft, id);
+    object.content = list ? lectureTextBox([{ tag: list, attrs: {}, children: [{ tag: 'li', attrs: {}, children: [] }] }]) : emptyLectureArea(object.area);
+  });
   selectObject(id);
   editText(id, null);
   return true;
+}
+
+/** A special character goes to the caret of the text or of the field in use, to the end of the selected text or to a new box. */
+function insertSymbol(text, place) {
+  if (inlineEdit.open) { inlineEdit.insert(text); return; }
+  if (place?.matches?.('.inspector textarea, #slide-title, #lesson-title, .inspector input[data-field="alt"]')) { typeInField(place, text); return; }
+  const object = currentObject();
+  if (object?.id === TITLE) { edit(draft => setLectureTitle(changeSlide(draft), currentSlide().title + text)); return; }
+  if (object && !['pre', 'img'].includes(object.content.tag) && (object.content.tag !== 'table' || cellPath)) {
+    editor.endGroup();
+    let written = false;
+    edit(draft => { written = appendLectureText(lectureNodeAt(changeObject(draft).content, cellPath ?? []), text); });
+    if (written) return;
+  }
+  const id = freeArea(true) ?? nextLectureId(lesson, 'texto');
+  if (edit(draft => {
+    const slide = changeSlide(draft);
+    const area = slide.objects.find(item => item.id === id);
+    if (area) appendLectureText(area.content, text);
+    else slide.objects.push({ id, content: lectureTextBox([paragraph(text)]) });
+  })) selectObject(id);
 }
 
 function bindTitle(id, property) {
@@ -684,6 +752,7 @@ bindSplitter({
 });
 
 function translate() {
+  symbols.close();
   document.documentElement.lang = language;
   get('language').value = language;
   for (const element of document.querySelectorAll('[data-label]')) element.textContent = label(element.dataset.label);
@@ -787,12 +856,24 @@ function deleteSlide() {
   }
 }
 get('delete-slide').addEventListener('click', deleteSlide);
-function addList(tag) {
-  if (writeInArea({ tag, attrs: {}, children: [{ tag: 'li', attrs: {}, children: [] }] })) return;
-  addObject('lista', { tag, attrs: {}, children: [
-    { tag: 'li', attrs: {}, children: [label('added-item')] },
-  ] });
+/**
+ * The buttons of the lists change the lines of the text that is open or of the selected box. Without a box, they start one:
+ * a list is not an object of its own.
+ */
+function setList(type) {
+  if (inlineEdit.listType !== undefined) { inlineEdit.list(type); return; }
+  if (listType() !== undefined) {
+    const id = objectId;
+    editor.endGroup();
+    if (edit(draft => { toggleBoxList(changeObject(draft, id).content, type); })) canvas.focus(id);
+    return;
+  }
+  if (writeInArea(type)) return;
+  addObject('texto', lectureTextBox([{ tag: type, attrs: {}, children: [{ tag: 'li', attrs: {}, children: [label('added-item')] }] }]));
 }
+// The open text keeps the focus and the selection.
+for (const id of ['add-list', 'add-numbered']) get(id).addEventListener('mousedown', event => { if (inlineEdit.listType !== undefined) event.preventDefault(); });
+const paragraph = (...children) => ({ tag: 'p', attrs: {}, children });
 function addShape(prefix, shape, width, height) {
   const { objects } = currentSlide();
   const step = objects.filter(({ content }) => isLectureShape(content)).length % 8 * 24;
@@ -801,12 +882,12 @@ function addShape(prefix, shape, width, height) {
 }
 /** The same insertions in the toolbar and in the menu of the slide. */
 const insertions = {
-  text: () => { if (!writeInArea({ tag: 'p', attrs: {}, children: [] })) addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }); },
-  list: () => addList('ul'),
-  numbered: () => addList('ol'),
-  equation: () => addObject('equacao', { tag: 'p', attrs: {}, children: [
+  text: () => { if (!writeInArea()) addObject('texto', lectureTextBox([paragraph(label('added-text'))])); },
+  list: () => setList('ul'),
+  numbered: () => setList('ol'),
+  equation: () => addObject('equacao', lectureTextBox([paragraph(
     { tag: 'code', attrs: { 'data-math': 'display' }, children: ['v(t) = V_0\\, e^{-t/\\tau}'] },
-  ] }),
+  )])),
   code: () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
     { tag: 'code', attrs: {}, children: [label('added-code')] },
   ] }),
@@ -850,7 +931,7 @@ function copyOf() {
   if (!title) return null;
   const { x, y, ...rest } = canvas.layoutOf(TITLE);
   // Beside the title, and not exactly over it.
-  return { id: 'titulo', content: { tag: 'h3', attrs: {}, children: [title] }, layout: { ...rest, x: x + 16, y: y + 16 } };
+  return { id: 'titulo', content: lectureTextBox([{ tag: 'h3', attrs: {}, children: [title] }]), layout: { ...rest, x: x + 16, y: y + 16 } };
 }
 
 function addCopy(source, after = null) {
@@ -912,8 +993,7 @@ const clipboard = createObjectClipboard({
   busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
   onStage, remove: () => removeObject(), paste: addCopy,
   pasteText(text) {
-    const content = { tag: 'p', attrs: {}, children: text.split(/\r\n?|\n/)
-      .flatMap((line, index) => [...(index ? [{ tag: 'br', attrs: {}, children: [] }] : []), ...(line ? [line] : [])]) };
+    const content = lectureTextBox(text.split(/\r\n?|\n/).map(line => paragraph(...(line ? [line] : []))));
     const target = currentObject();
     if (!target || target.id === TITLE || !isLecturePlaceholder(target) || !fillArea(content)) addCopy({ id: 'texto', content });
   },
@@ -969,9 +1049,11 @@ const menus = createMenus({
         orders: Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])),
         automatic: canBeAutomatic(object),
         empty: isLecturePlaceholder(object),
+        list: listType(),
       };
     },
     editText: () => editText(objectId, cellPath),
+    list: setList,
     cut() { clipboard.copy(); removeObject(); },
     copy: clipboard.copy,
     paste: clipboard.paste,
@@ -1028,6 +1110,19 @@ document.addEventListener('keydown', event => {
   }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
+  const list = listOfKey(event);
+  if (list && listType() !== undefined && onStage()) {
+    event.preventDefault();
+    setList(list);
+    return;
+  }
+  const side = alignOfKey(event);
+  if (side && objectId && onStage() && !['img', 'pre'].includes(currentObject().content.tag)) {
+    event.preventDefault();
+    const id = objectId;
+    if (changeStyle(content => setLectureAlign(content, side))) canvas.focus(id);
+    return;
+  }
   if (key === 'd' && !event.shiftKey && objectId && onStage()) {
     event.preventDefault();
     addCopy(copyOf(), objectId);

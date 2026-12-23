@@ -1,24 +1,25 @@
-import {
-  convertLectureText, isNestedLectureList, LECTURE_MARK_SIGNS, LECTURE_TEXT_KINDS, lectureTextFields, setLectureTextField, toggleLectureMark,
-} from '../../assets/js/lecture/text.js';
+import { fontLectureSelection, isLectureTextBox, LECTURE_MARK_SIGNS, LECTURE_TEXT_BLOCKS, toggleLectureMark } from '../../assets/js/lecture/text.js';
+import { lectureBoxType, lectureLineBounds, lectureTextFields, setBoxType, setLectureTextField, toggleBoxList } from '../../assets/js/lecture/text-box.js';
+import { lectureAlignOf, lectureFontOf, richLinesOf, setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';
 import { lectureNodeAt } from '../../assets/js/lecture/editor-state.js';
 import { lectureEquations } from '../../assets/js/lecture/math.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
+import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
+import { createAlignChoice, createFontChoice } from './font-choice.js';
 import { applyListAction, createListKeys } from './list-keys.js';
-import { markOfKey, RICH_MARKS } from './rich-edit.js';
+import { LIST_ACTIONS, markOfKey, RICH_MARKS } from './rich-edit.js';
 
 const FORMATS = [
   ...RICH_MARKS.map(name => [name]), ['code', '</>', '`', '`'], ['sub', 'x₂'], ['sup', 'x²'], ['math', '∑', '$', '$'], ['link', '🔗', '[', '](https://)', 'k'],
 ];
-const LIST_ACTIONS = [['ul', 'list-ul'], ['ol', 'list-ol'], ['outdent', 'outdent'], ['indent', 'indent']];
 
 /** Text fields of the selected object: Markdown with buttons, over the nodes of the native format. */
 export function createTextPanel({ label, math, edit, endGroup, labeledInput, bindLive }) {
   function apply(field, [name, , before, after]) {
     const { selectionStart: start, selectionEnd: end, value } = field;
     if (Object.hasOwn(LECTURE_MARK_SIGNS, name)) {
-      const next = toggleLectureMark(value, start, end, name, { list: field.dataset.kind === 'list', word: label('format-word') });
+      const next = toggleLectureMark(value, start, end, name, { ...(field.dataset.kind === 'box' ? { bounds: lectureLineBounds } : {}), word: label('format-word') });
       field.focus();
       field.value = next.value;
       field.setSelectionRange(next.start, next.end);
@@ -52,31 +53,78 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
     };
   }
 
-  return (panel, object, cellPath, find) => {
+  /** Font, size and alignment of a text. `alignment` is what it has without a choice of its own. */
+  function styleTools(content, alignment, { font, align }) {
+    const tools = makeElement('div');
+    const fonts = createFontChoice({ label, onChoose: font });
+    fonts.show(Object.fromEntries(LECTURE_FONT_KEYS.map(key => [key, lectureFontOf(content, key)])));
+    const row = makeElement('div', 'font-tools');
+    row.append(...fonts.elements);
+    const sides = createAlignChoice({ label, onChoose(value) { align(value); sides.show(value); } });
+    const now = lectureAlignOf(content);
+    sides.show(now === undefined ? alignment : now);
+    const buttons = makeElement('div', 'text-tools');
+    buttons.setAttribute('role', 'group');
+    buttons.setAttribute('aria-label', label('align'));
+    buttons.append(...sides.elements);
+    tools.append(row, buttons);
+    return tools;
+  }
+
+  return { styleTools, panel: (panel, object, cellPath, find, alignment) => {
     const { content } = object;
     const isTable = content.tag === 'table';
+    const path = cellPath ?? [];
+    let last = null;
+    // A list or an alignment is of the lines of the field that is in use or, before that, of the whole object.
+    let used = null;
+    const onField = action => {
+      if (!used) return false;
+      used.focus();
+      applyListAction(used, action);
+      endGroup();
+      return true;
+    };
+    if (content.tag !== 'pre') {
+      panel.append(styleTools(lectureNodeAt(content, path), alignment, {
+        font(key, value) {
+          // On the selected part of the field or, without one, on the whole object.
+          const [start, end] = [used?.selectionStart, used?.selectionEnd];
+          const part = used && start !== end && (end < used.value.length || start > (used.dataset.kind === 'box' ? lectureLineBounds(used.value)[0] : 0));
+          endGroup();
+          if (!part) { edit(draft => setLectureFont(lectureNodeAt(find(draft, object.id).content, path), key, value)); return; }
+          const next = fontLectureSelection(used.value, start, end, key, value, used.dataset.kind === 'box' ? lectureLineBounds : undefined);
+          used.focus();
+          used.value = next.value;
+          used.setSelectionRange(next.start, next.end);
+          used.dispatchEvent(new Event('input', { bubbles: true }));
+          endGroup();
+        },
+        align(value) {
+          endGroup();
+          if (used?.dataset.kind !== 'box' || !onField(value)) edit(draft => { setLectureAlign(lectureNodeAt(find(draft, object.id).content, path), value); });
+        },
+      }));
+    }
     if (isTable && cellPath === null) {
       panel.append(makeElement('p', 'hint', label('table-hint')));
       return;
     }
-    const nested = isNestedLectureList(content);
-    if (LECTURE_TEXT_KINDS.includes(content.tag) && (nested || convertLectureText(content, 'p'))) {
+    if (isLectureTextBox(content) && richLinesOf(content)) {
+      // The type of all the lines. The buttons below change some of them.
       const field = makeElement('label');
       const select = makeElement('select');
       select.dataset.field = 'kind';
-      for (const tag of LECTURE_TEXT_KINDS.filter(name => convertLectureText(content, name))) select.add(new Option(label(`kind-${tag}`), tag, false, tag === content.tag));
-      select.addEventListener('change', () => edit(draft => {
-        const target = find(draft, object.id);
-        target.content = convertLectureText(target.content, select.value);
-      }));
+      const now = lectureBoxType(content);
+      if (!now) select.add(new Option(label('kind-mixed'), '', true, true));
+      for (const type of LECTURE_TEXT_BLOCKS) select.add(new Option(label(`kind-${type}`), type, false, type === now));
+      select.addEventListener('change', () => { if (select.value) edit(draft => setBoxType(find(draft, object.id).content, select.value)); });
       field.append(makeElement('span', '', label('kind')), select);
       panel.append(field);
     }
 
-    const path = cellPath ?? [];
     const fields = lectureTextFields(lectureNodeAt(content, path), path);
-    let last = null;
-    const formatted = fields.some(({ kind }) => kind === 'inline' || kind === 'list');
+    const formatted = fields.some(({ kind }) => kind === 'inline' || kind === 'box');
     if (formatted) {
       const tools = makeElement('div', 'text-tools');
       tools.setAttribute('role', 'group');
@@ -94,8 +142,8 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
       }
       panel.append(tools);
     }
-    let lastList = null;
-    if (fields.some(({ kind }) => kind === 'list')) {
+    let hasBox = false;
+    if (fields.some(({ kind }) => kind === 'box')) {
       const tools = makeElement('div', 'text-tools');
       tools.setAttribute('role', 'group');
       tools.setAttribute('aria-label', label('list-tools'));
@@ -108,10 +156,8 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
         button.append(strokeIcon(icon, { className: 'tool-icon' }));
         button.addEventListener('pointerdown', event => event.preventDefault());
         button.addEventListener('click', () => {
-          if (!lastList) return;
-          lastList.focus();
-          applyListAction(lastList, action);
-          endGroup();
+          if (onField(action)) return;
+          if (action === 'ul' || action === 'ol') edit(draft => { toggleBoxList(lectureNodeAt(find(draft, object.id).content, path), action); });
         });
         tools.append(button);
       }
@@ -120,19 +166,18 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
     const inputs = [];
     let report;
     fields.forEach((item, index) => {
-      const name = label(isTable ? 'cell' : { list: 'items', code: 'code' }[item.kind] ?? 'text');
+      const name = label(isTable ? 'cell' : item.kind === 'code' ? 'code' : 'text');
       const { field, element } = labeledInput(fields.length > 1 ? `${name} ${index + 1}` : name, item.value,
-        { key: `text-${index + 1}`, rows: Math.min(12, Math.max(item.kind === 'list' ? 7 : 2, item.value.split('\n').length + 1, Math.ceil(item.value.length / 32))) });
+        { key: `text-${index + 1}`, rows: Math.min(12, Math.max(item.kind === 'box' ? 4 : 2, item.value.split('\n').length + 1, Math.ceil(item.value.length / 32))) });
       element.dataset.kind = item.kind;
-      if (item.kind === 'list') {
-        lastList ??= element;
-        element.addEventListener('focus', () => { lastList = element; });
+      element.addEventListener('focus', () => { used = element; });
+      if (item.kind === 'box') {
+        hasBox = true;
         element.addEventListener('keydown', createListKeys(element));
-        element.wrap = 'off';
       }
       if (isTable) element.dataset.cellInput = '';
       if (item.kind === 'code') element.spellcheck = false;
-      if (item.kind === 'inline' || item.kind === 'list') {
+      if (item.kind === 'inline' || item.kind === 'box') {
         last ??= element;
         element.addEventListener('focus', () => { last = element; });
         element.addEventListener('keydown', event => {
@@ -154,7 +199,7 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
     panel.append(...inputs);
     report = mathStatus(panel, content);
     void report();
-    if (lastList) panel.append(makeElement('p', 'hint', label('list-hint')));
+    if (hasBox) panel.append(makeElement('p', 'hint', label('list-hint')));
     if (formatted) panel.append(makeElement('p', 'hint', label('format-hint')));
-  };
+  } };
 }
