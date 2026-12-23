@@ -2598,6 +2598,13 @@ async function boot() {
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
+  // botão direito (ou toque longo) numa barra desenhada: define a tensão de base dela, que é o campo das propriedades da barra
+  view.addContextMenuProvider(({selection}) => {
+    const keys = selection.filter((k) => k.startsWith('c:'));
+    const c = keys.length === 1 && selection.length === 1 ? doc.getComponent(keys[0].slice(2)) : null;
+    if (c?.type !== 'busbar') return [];
+    return [{id: 'bus-base', label: tr('bus.base.menu'), run: () => { view.inspector.show(c.id); view.inspector.focus?.(); setTimeout(() => document.getElementById(`bus-base-${c.id}`)?.focus(), 80); }}];
+  });
   shell = initFastSimShell();
   buildPalette();
 

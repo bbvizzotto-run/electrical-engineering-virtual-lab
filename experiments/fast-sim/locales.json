@@ -2563,7 +2563,8 @@
   "bus.base.nozone": "A zona desta barra ainda não tem base: informe uma tensão aqui ou defina a barra inicial da região.",
   "bus.base.invalid": "Informe uma tensão maior que zero.",
   "bases.vbase.noanchor": "A tensão-base inicial só vale na barra inicial: escolha a \"Barra inicial\" abaixo (ou use uma base manual) para a zona ser calculada.",
-  "bases.busbars.missing": "Barras desenhadas que não aparecem aqui: {ids}. Uma barra só aparece se houver componentes da região {id} ligados direto a ela; para definir a tensão dela, ligue-a a um componente da região ou escolha outro pino."
+  "bases.busbars.missing": "Barras desenhadas que não aparecem aqui: {ids}. Uma barra só aparece se houver componentes da região {id} ligados direto a ela; para definir a tensão dela, ligue-a a um componente da região ou escolha outro pino.",
+  "bus.base.menu": "Definir tensão de base…"
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -5129,7 +5130,8 @@
   "bus.base.nozone": "This bus zone has no base yet: enter a voltage here or set the region's anchor bus.",
   "bus.base.invalid": "Enter a voltage greater than zero.",
   "bases.vbase.noanchor": "The initial base voltage only applies to the anchor bus: choose the \"Anchor bus\" below (or use a manual base) so the zone is computed.",
-  "bases.busbars.missing": "Drawn buses not listed here: {ids}. A bus only shows up if components of region {id} are connected directly to it; to set its voltage, connect it to a region component or pick another pin."
+  "bases.busbars.missing": "Drawn buses not listed here: {ids}. A bus only shows up if components of region {id} are connected directly to it; to set its voltage, connect it to a region component or pick another pin.",
+  "bus.base.menu": "Set base voltage…"
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -7695,6 +7697,7 @@
   "bus.base.nozone": "La zona de esta barra aún no tiene base: indique una tensión aquí o defina la barra inicial de la región.",
   "bus.base.invalid": "Indique una tensión mayor que cero.",
   "bases.vbase.noanchor": "La tensión base inicial solo vale en la barra inicial: elija la \"Barra inicial\" abajo (o use una base manual) para calcular la zona.",
-  "bases.busbars.missing": "Barras dibujadas que no aparecen aquí: {ids}. Una barra solo aparece si hay componentes de la región {id} conectados directamente a ella; para definir su tensión, conéctela a un componente de la región o elija otro pin."
+  "bases.busbars.missing": "Barras dibujadas que no aparecen aquí: {ids}. Una barra solo aparece si hay componentes de la región {id} conectados directamente a ella; para definir su tensión, conéctela a un componente de la región o elija otro pin.",
+  "bus.base.menu": "Definir tensión base…"
  }
 }
