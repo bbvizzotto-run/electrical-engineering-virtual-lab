@@ -527,39 +527,45 @@ model pv_boost_mrac
   drawings
     T1 = note(
       text='Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance',
-      size=22,
+      size=26,
       x=60,
-      y=0,
+      y=-64,
     )
     T2 = note(
       text='Andrei C. Lima, Charles Schardong, Lucas V. Bellinaso, Rodrigo V. Tambara and Leandro Michels',
-      size=15,
+      size=18,
       x=60,
-      y=40,
+      y=-20,
     )
     T3 = note(
       text='Power Electronics and Control Research Group, Federal University of Santa Maria (UFSM), Brazil',
-      size=13,
+      size=14,
       x=60,
-      y=64,
+      y=10,
     )
     T4 = note(
       text=['A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara, and L. Michels, "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input', 'Capacitance," IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026, doi: [10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471).'],
-      size=14,
+      size=20,
       x=60,
-      y=96,
+      y=40,
+    )
+    T11 = note(
+      text='Read the paper: [https://doi.org/10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471)',
+      size=30,
+      x=60,
+      y=100,
     )
     T5 = note(
       text=['Abstract: Boost converters are widely used in the voltage step-up stage of photovoltaic (PV) inverters due to their simple construction. These converters must', 'operate in both maximum power point tracking and limited power tracking modes, which requires effective regulation of both PV voltage and inductor current using a', 'dual-loop control structure. Reducing the input capacitance to eliminate electrolytic capacitors and increase lifetime, however, introduces significant parametric', 'variations, making the control design challenging and limiting the dynamic performance of the voltage controller. This work proposes a dual-loop adaptive control', 'strategy, comprising an outer voltage loop with model reference adaptive control and an inner current loop with a fixed-gain PI controller. The proposed method', 'resolves issues observed in previous works in both steady-state and transient operation, enabling fast PV voltage tracking with an ultra-low 2 μF input capacitor.', 'Experimental results demonstrate stable operation in both continuous conduction mode and discontinuous conduction mode modes, with a settling time of 7 ms at a', 'switching frequency of 40 kHz, improved dynamic response, and applicability in PV systems under rapidly changing irradiance conditions.'],
       size=13,
       x=60,
-      y=150,
+      y=146,
     )
     T6 = note(
       text='Paper text under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not given in the paper and chosen for this model: PI voltage gains, disturbance, initial adaptive gains, irradiance ramp of the steps, irradiance of Fig. 11 and instant at which the MPPT measures the power.',
       size=12,
       x=60,
-      y=318,
+      y=322,
     )
     T7 = note(text='Adaptive voltage controller (MRAC), proposed in the paper', x=60, y=362)
     T8 = note(text='Fixed-gain PI voltage controller, for comparison', x=60, y=622)
