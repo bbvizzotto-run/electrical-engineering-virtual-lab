@@ -258,7 +258,7 @@ export function regionFlowNetwork(comps, region) {
       if (lm > 0) addShunt(m, c.make(0, -wye[0] / (W * lm)));
       if (rp > 0) addShunt(m, c.make(wye[0] / rp, 0));
       branches.push({ id: `${x.id}#1`, kind: 'line', from: ends[0], to: m, z: z[0] });
-      for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: z[k], ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]) });
+      for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: z[k], ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]), nominal: c.scale(c.div(lambda[0], lambda[k]), (turns[k] / (k === 1 ? num(x, 'tap', 1) : 1)) / turns[0]) });
       elements.push({ id: x.id, type: x.type, kind: 'transformer', terminals: ends.map((bus, k) => ({ bus, branch: `${x.id}#${k + 1}`, end: k === 0 ? 'from' : 'to' })) });
     },
     cpl_ac3(x, [bus]) {
@@ -336,9 +336,9 @@ export function regionFlowNetwork(comps, region) {
     const held = list.map((k) => spec.get(k)).filter((b) => b.source).sort((p, q) => (p.source.element < q.source.element ? -1 : 1)), slack = held.find((b) => b.source.type === 'slack');
     const names = list.filter((k) => !spec.get(k).internal).sort();
     if (!slack) { for (const k of list) dead.add(k); say('flow-no-reference', 'warning', { buses: names }); islands.push({ buses: names, reference: null }); continue; }
-    // base de tensão de cada barra: a da fonte de referência, levada pelas relações nominais; num laço de relações diferentes, a diferença fica no tap do ramo
+    // base de tensão de cada barra: a da fonte de referência, levada pelas relações nominais (sem o tap, que é ajuste e não muda a base); num laço de relações diferentes, a diferença fica no tap do ramo
     Vbase.set(slack.id, c.abs(slack.source.V));
-    for (const queue = [slack.id]; queue.length;) { const at = queue.shift(); for (const b of near.get(at)) { const to = b.from === at ? b.to : b.from, k = b.ratio ? c.abs(b.ratio) : 1; if (!Vbase.has(to)) { Vbase.set(to, Vbase.get(at) * (b.from === at ? k : 1 / k)); queue.push(to); } } }
+    for (const queue = [slack.id]; queue.length;) { const at = queue.shift(); for (const b of near.get(at)) { const to = b.from === at ? b.to : b.from, k = b.ratio ? c.abs(b.nominal ?? b.ratio) : 1; if (!Vbase.has(to)) { Vbase.set(to, Vbase.get(at) * (b.from === at ? k : 1 / k)); queue.push(to); } } }
     islands.push({ buses: names, reference: slack.source.element, phase: c.arg(slack.source.V) });
   }
   if (islands.every((i) => i.reference === null)) { diagnostics.length = 0; say('flow-no-source', 'error', { buses: islands.flatMap((i) => i.buses) }); return fail(); }
