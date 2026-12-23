@@ -18,7 +18,8 @@ export function paintLectureCode(element) {
   const language = {
     python: { comment: '#.*', string: '"""[\\s\\S]*?"""|\'\'\'[\\s\\S]*?\'\'\'', words: words('False None True and as assert async await break class continue def del elif else except finally for from global if in is lambda nonlocal not or pass raise return try while with yield ' + load) },
     // In MATLAB a quote after a name is the transpose, and not a string.
-    matlab: { comment: '%.*', string: '(?<![\\w)\\]}\'.])\'(?:\'\'|[^\'\\n])*\'', words: words('break case catch classdef continue else elseif end for function global if otherwise parfor persistent return switch try while') },
+    // %{ and %}, each alone in its line, open and close a comment of several lines.
+    matlab: { comment: '(?<![^\\n])[ \\t]*%\\{[ \\t\\r]*\\n[\\s\\S]*?\\n[ \\t]*%\\}(?![^\\s])|%.*', string: '(?<![\\w)\\]}\'.])\'(?:\'\'|[^\'\\n])*\'', words: words('break case catch classdef continue else elseif end for function global if otherwise parfor persistent return switch try while') },
     c: { comment: '//.*|/\\*[\\s\\S]*?\\*/', words: words(c) },
     javascript: { comment: '//.*|/\\*[\\s\\S]*?\\*/', string: '`(?:\\\\.|[^`\\\\])*`', words: words('async await break case catch class const continue default delete do else export extends false finally for from function if in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield ' + load) },
     shell: { comment: '(?<![^\\s;])#.*', words: words('case do done elif else esac export fi for function if in local return then until while cd echo sudo') },
