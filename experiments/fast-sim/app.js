@@ -67,7 +67,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
-import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
+import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideLink, linkPath} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
@@ -77,7 +77,8 @@ import {zipStore} from '../../assets/js/zip-store.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
-import {fileRefs} from '../../assets/js/evlm/files.js';
+import {collectFilesAsync, fileRefs} from '../../assets/js/evlm/files.js';
+import {packModel} from '../../assets/js/evlm/pack.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
@@ -1519,6 +1520,25 @@ async function openExample(id) {
 
 // ---------- open by link (docs/FAST-SIM.md, "Abrir por link") ----------
 const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.params ?? {});
+/**
+ * The .evlm files a model asks for beside it (`component('x.evlm')`), joined to its text: the same way for a link and for a folder. `read(path)` gives the text of one of them.
+ * -> {text, joined: how many files, left: the ones that were not read}.
+ */
+async function joinFiles(text, path, read) {
+  if (!fileRefs(text).length) return {text, joined: 0, left: []};
+  const {files} = await collectFilesAsync(text, {path, read}), {text: whole, packed, left} = packModel(text, {path, files});
+  return {text: whole, joined: new Set(packed.map((p) => p.path)).size, left};
+}
+/** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */
+const readBeside = (url) => async (path) => { const at = besideLink(url, path); if (!at) return null; try { return (await fetchLinkedText(at)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
+const joinedText = ({joined, left}) => [joined ? tr('files.joined', {n: joined}) : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
+/** A model of the open folder. With files beside it, what opens is a copy with everything, under another name: the files of the folder stay as they are. */
+async function openFolderModel(text, name, path) {
+  if (!/\.evlm$/i.test(name) || !fileRefs(text).length) return openModelText(text, name);
+  const all = await joinFiles(text, path, (p) => folder.readPath(p)), r = openModelText(all.text, all.joined ? name.replace(/(\.evlm)$/i, `_${tr('files.suffix')}$1`) : name);
+  if (r?.ok) { say(joinedText(all)); log(joinedText(all)); }
+  return r?.ok && all.joined ? {...r, detached: true} : r;
+}
 /** Downloads an .evlm from a public link and opens it in a tab of its own. Nothing of it runs before Simulate, and saving never touches the origin. */
 async function openModelLink(link) {
   let file;
@@ -1526,9 +1546,10 @@ async function openModelLink(link) {
   if (!/^\uFEFF?(\s|%[^\n]*\n)*(evlm|evlib)\b/.test(file.text)) return {ok: false, message: tr('link.err.linkNotModel')};
   // the address of a Gist ends in `raw`: the name of the tab is then the model's own
   const name = /\.(evlm|evlib)$/i.test(file.name) ? file.name : `${/^\s*(?:model|library)\s+([A-Za-z]\w*)/m.exec(file.text)?.[1] ?? 'model'}.${/^\uFEFF?(\s|%[^\n]*\n)*evlib\b/.test(file.text) ? 'evlib' : 'evlm'}`;
-  const r = await openModelText(file.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
+  const all = /\.evlm$/i.test(name) ? await joinFiles(file.text, linkPath(file.url), readBeside(file.url)) : {text: file.text, joined: 0, left: []};
+  const r = await openModelText(all.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
   if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
-  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say(tr(key, {name, from: linkSource(file.url)})); log(tr(key, {name, from: file.url})); }
+  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all)].filter(Boolean).join(' ')); }
   return {ok: true};
 }
 const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});
@@ -1559,14 +1580,15 @@ async function checkSharedModel(link) {
   if (!published) return {ok: false, message: tr('link.err.linkNotModel')};
   if (!published.model) return {ok: false, message: tr('share.syntax', {message: published.problems.syntax[0]?.message ?? ''})};
   const {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
-  const files = [...new Set(fileRefs(file.text).map(String))];
-  const runs = !files.length && published.canSimulate;   // the text for a paper only says it simulates when that was checked
-  if (files.length) add('warn', 'share.files', {files: files.join(', ')});
+  const beside = await joinFiles(file.text, linkPath(file.url), readBeside(file.url)), whole = beside.joined ? createEvlmDocument(beside.text, {lang}).view : published;   // with the files beside it, as it opens
+  const runs = !beside.left.length && whole.canSimulate;   // the text for a paper only says it simulates when that was checked
+  if (beside.joined) add('ok', 'share.joined', {n: beside.joined});
+  if (beside.left.length) add('warn', 'share.files', {files: beside.left.join(', ')});
   else if (runs) add('ok', 'share.opens');
-  else add('warn', 'share.cannotRun', {message: [...published.problems.validation.filter((p) => p.severity === 'error'), ...published.problems.engine][0]?.message ?? ''});
+  else add('warn', 'share.cannotRun', {message: [...whole.problems.validation.filter((p) => p.severity === 'error'), ...whole.problems.engine][0]?.message ?? ''});
   if (!projectIsEmpty()) {
     const ir = openModelIr();
-    if (ir && published.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(published.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
+    if (ir && whole.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(whole.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
   }
   add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
   const main = published.ir?.models?.[published.ir.root]?.simulation ?? {}, left = Object.keys(DEFAULT_SIM).filter((k) => !(k in main));
@@ -2811,7 +2833,7 @@ async function boot() {
     clone: (v) => ({...v}), size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});   // a result is never written on: a copy of the project shares them
   projectTabs.registerState('reader', {capture: () => (readerCode ? {code: readerCode} : null), restore: (st) => { readerCode = st?.code ?? ''; syncReaderTab(); if (script === 'reader') codeEditor?.setText(readerCode); runReader(); }});
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); }, size: estimateBytes});
-  folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
+  folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name, where, path) => (where === 'disk' ? openFolderModel(text, name, path) : openModelText(text, name)), getSave: saveText4Folder});
 
   // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
   $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.hasFolder()) { shell.expand('left'); selectTab('edit', 'folder'); } });

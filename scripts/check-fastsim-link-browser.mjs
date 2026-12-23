@@ -15,6 +15,10 @@ const sha = createHash('sha256').update(TEXT).digest('hex');
 const MAIN = RAW.replace('a'.repeat(40), 'main'), WITH_FILE = MAIN.replace('research', 'arquivo');
 const BROKEN = TEXT.replace('R1 = resistor(', 'R1 = resistr('), DEPENDS = TEXT.replace('R = param(10)', "R = param(10)\nL = param(component('cargas/rl.evlm'))"), at = (u, n) => u.replace('research', n);
 const FILES = {[at(RAW, 'erro')]: [200, BROKEN], [at(MAIN, 'erro')]: [200, BROKEN], [at(RAW, 'arquivo')]: [200, DEPENDS], [RAW]: [200, TEXT], [MAIN]: [200, TEXT], [WITH_FILE]: [200, TEXT.replace('R = param(10)', "R = param(10)\nL = param(component('cargas/rl.evlm'))")], [RAW.replace('research', 'pagina')]: [200, '<!doctype html><title>x</title>']};
+// a model in a folder that uses a file of another folder: the same from the link and from the open folder
+const LOAD = "evlm 1\nmodel carga\nparameters\nR = param(5)\nend\nports\np = electrical()\nn = electrical()\nend\nnetlist\nR1 = resistor(p=p, n=n, R=R)\nend\nsimulation = transient(tStop=1, dt=1e-3)\nend\n";
+const TOGETHER = "evlm 1\nmodel com\nparameters\nCarga = param(component('../cargas/carga.evlm', R=4))\nend\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=s, n=gnd, V=10)\nAM = ammeter(p=s, n=a, i=i)\nZ1 = Carga(p=a, n=gnd)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\nend\n";
+const COM = at(RAW, 'modelos/com'); Object.assign(FILES, {[COM]: [200, TOGETHER], [at(RAW, 'cargas/carga')]: [200, LOAD]});
 const stub = `(()=>{const F=window.__files=${J(FILES)},real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>{if(!String(u).startsWith('https://raw.'))return real(u,o);window.__asked.push([String(u),o.credentials,o.referrerPolicy]);const f=F[u];const r=new Response(f?f[1]:'404',{status:f?f[0]:404});Object.defineProperty(r,'url',{value:String(u)});return r}})()`;
 const open = async (query) => {
   await page.navigate(`/experiments/fast-sim/index.html?test=1${query}`);
@@ -104,6 +108,17 @@ try {
   await page.navigate(new URL(link).pathname + new URL(link).search + '&test=1');
   await wait(async () => { try { return (await ids()).includes('R1'); } catch { return false; } }, 'the shared link opens the model');
   console.log('PASS  share: fixed and current addresses, same or different model, texts, and the link opens the model again');
+
+  // files beside the model
+  await open(q(COM)); assert.match(await ev("document.querySelector('#run-status').textContent"), /Arquivos ao lado dele juntados ao modelo: 1/);
+  assert.deepEqual((await ev('window.__asked')).map((x) => x[0]), [COM, at(RAW, 'cargas/carga')], 'same repository and commit');
+  const simulated = async () => { await ev("document.querySelector('#run-sim').click()"); await wait(() => ev("!!window.__fastSimLastResult?.signals?.AM"), 'simulated', 20000); return ev("[...window.__fastSimLastResult.signals.AM].at(-1)"); };
+  const byLink = {text: await ev(`${T}.evlmDoc.text`), i: await simulated()}; assert.equal(byLink.i, 2.5);
+  await open(''); await ev(`(async()=>{const r=await (await navigator.storage.getDirectory()).getDirectoryHandle('deps-'+Date.now(),{create:true}),w=async(d,f,t)=>{const h=await (await (await r.getDirectoryHandle(d,{create:true})).getFileHandle(f,{create:true})).createWritable();await h.write(t);await h.close()};await w('modelos','com.evlm',${J(TOGETHER)});await w('cargas','carga.evlm',${J(LOAD)});window.__root=r;await ${T}.folder.adopt(r);document.querySelector('.ce-frow[data-path=modelos]').click();return true})()`);
+  await wait(() => ev("!!document.querySelector('.ce-frow[data-path=\"modelos/com.evlm\"]')"), 'the folder'); await ev("document.querySelector('.ce-frow[data-path=\"modelos/com.evlm\"]').click()"); await wait(async () => (await ids()).includes('Z1'), 'opened from the folder');
+  assert.equal(await ev(`${T}.evlmDoc.text`), byLink.text, 'the same text from the folder'); assert.equal(await simulated(), byLink.i); assert.equal(await ev(`${T}.folder.current()`), null, 'Save does not write over the file of the folder'); assert.match(await ev("document.querySelector('#doc-tabs [role=tab][aria-selected=true]').textContent"), /com_completo/);
+  await open(''); await ev("(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}});document.querySelector('#menu-share-link').click()})()"); assert.deepEqual((await check(COM)).notes.slice(0, 2).map((n) => n[0]), ['ok', 'ok']);
+  console.log('PASS  files beside the model: the same model from the link and from the folder');
 
   // the tested version: recorded only after a run of the model as it is, then shown by the share window, the text for a paper and the protected model
   await open(''); await ev(`${T}.openModelText(${J(TEXT)},'research.evlm')`);

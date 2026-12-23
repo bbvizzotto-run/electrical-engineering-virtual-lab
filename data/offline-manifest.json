@@ -3068,6 +3068,7 @@
         "assets/js/evlm/files.js",
         "assets/js/evlm/format.js",
         "assets/js/evlm/language.js",
+        "assets/js/evlm/pack.js",
         "assets/js/evlm/parser.js",
         "assets/js/evlm/resolve-models.js",
         "assets/js/evlm/run.js",
