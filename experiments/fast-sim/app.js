@@ -1604,6 +1604,8 @@ function showViewProblems(v) {
  * The checks of the last run (evlm/checks.js) under the Text tab, each with its line in the document as it is now (found by its name,
  * so a line moved since the run is the line shown), and in the console: ✓ or ✗, what was measured and the limit.
  */
+/** Each check in the output, also when the Text tab is closed. */
+const logChecks = (results, head = '') => { for (const r of results ?? []) log(head + formatCheck(r, lang), r.passed ? 'info' : 'warn'); };
 function showChecks(results) {
   const box = $('#text-problems');
   box.querySelector('[data-checks]')?.remove();
@@ -1868,7 +1870,7 @@ async function runSimulation() {
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
-      showChecks(msg.checks);
+      showChecks(msg.checks); logChecks(msg.checks);
       window.__fastSimLastResult = msg;
       if (ranScenario && tranRun && !runContinuous && msg.t) { keepScenario(ranScenario, {msg, recs, sign: ranSign}); scnShown = ranScenario; }
       refreshScenarios();
@@ -2166,7 +2168,8 @@ function scenarioState() {
   const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), shared = scnResults.size && !path.length ? modelSign() : '', active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
   return {scenarios, parts, rows: rowsOf(scenarios, parts), groups: groupState(), unknown: [...new Set(scenarios.flatMap((s) => s.unknown ?? []))], active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
     locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy,
-    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder()};
+    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder(),
+    checks: Object.fromEntries(scenarios.map((s) => { const c = scnResults.get(s.name)?.msg?.checks ?? []; return [s.name, {n: c.length, ok: c.filter((x) => x.passed).length}]; }))};
 }
 /**
  * The scenarios changed (nothing of the circuit did): the file has something to save, and the results on screen stay good. `took`: the current values went into a
@@ -2326,6 +2329,7 @@ async function runSelectedScenarios(names) {
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {
           if (msg.postError) log(`${s.label}: ${tr('run.postFailed', {message: msg.postError})}`, 'error');
+          logChecks(msg.checks, `${s.label}: `);
           ended++; keepScenario(s.name, {msg, sign: scenarioSign(s)}); refreshScenarios();
           saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name);
         },

@@ -474,9 +474,10 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
 | `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
 | `overshoot(sinal, ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
+| `match(sinal, reference='dados.csv', ...)` | a maior diferença entre o sinal e a referência é ≤ `abs` + `rel`·(maior módulo da referência) | `reference`, `column`, `abs`, `rel`, `after`, `before` |
 | `expect(expressão, ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
 
-- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=`. `after` e `before` em segundos.
+- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=` e `scenario='nome'` (ou uma lista): o check só vale quando a simulação é desse cenário. `after` e `before` em segundos.
 - **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
   gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
   - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
@@ -488,6 +489,9 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
   - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
     `tol` é relativa e vale 0,01 quando falta; com `target=0` ela não deixa margem, então use `min` e `max` para um valor perto de zero.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
+  - `match`: compara com uma tabela do modelo (cerca `csv file=nome`, o tempo na primeira coluna). `column` conta depois da coluna do tempo e vale 1 quando falta. A comparação é nos instantes da
+    referência, com o sinal interpolado entre as amostras (ou segurado, se discreto). Sem `abs` nem `rel`, vale `rel=0.01`. A tolerância relativa usa o maior módulo da referência na janela, e não
+    o de cada ponto, para não ficar sem margem perto de zero. Uma simulação que não cobre a referência na janela falha. No FastSim, cada `match` desenha uma figura **R1**, **R2**… com o sinal e os pontos da referência.
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
     entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
     expressão ser avaliada, então um transitório fora dela não é lido. Uma janela sem instantes faz o check falhar.

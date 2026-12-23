@@ -3,7 +3,7 @@
  * funções dos blocos de script -> compilação -> simulação -> post. Ver docs/FAST-SIM.md seções 3 a 6.
  * @module fastsim/runner
  */
-import { withFiles } from './signal-file.js?v=1.1.183';
+import { signalTable, withFiles } from './signal-file.js?v=1.1.183';
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
@@ -317,8 +317,9 @@ function holdOn(t, tt, y) {
  * vector on them (a discrete one held between its samples); for `expect`, `t` and the signals are cut to its window. An argument that
  * cannot be evaluated fails its check with the error, prefixed by the argument. Returns [] when the model has none.
  */
-async function runChecks(flat, init, sim, extra, { loader }) {
-  if (!flat.checks?.length) return [];
+async function runChecks(flat, init, sim, extra, { loader, files = {}, scenario = '' }) {
+  const mine = (flat.checks ?? []).filter((c) => c.scenario === undefined || [c.scenario].flat().includes(scenario));   // a check of a scenario only counts in it
+  if (!mine.length) return [];
   const read = (name) => {
     if (name in sim.signals) return { t: sim.times?.[name] ?? sim.t, y: sim.signals[name], held: !!sim.times?.[name] };
     if (extra[name]) return { t: extra[name].times ?? sim.t, y: extra[name].y, held: !!extra[name].times };
@@ -363,7 +364,7 @@ async function runChecks(flat, init, sim, extra, { loader }) {
     return rp.vars.__ck_v;
   };
   const ready = [];
-  for (const c of flat.checks) {
+  for (const c of mine) {
     const x = { ...c };
     let at = '';
     try {
@@ -380,6 +381,14 @@ async function runChecks(flat, init, sim, extra, { loader }) {
         const pin = inputs(x.after, x.before);
         if (pin) x.ok = (await evaluate(String(x.signal ?? ''), (e) => `all(all(${e}))`, pin)) === 1;
         else x.emptyWindow = true;
+      }
+      if (x.type === 'match') {
+        try {
+          if (!Object.hasOwn(files ?? {}, x.reference)) throw new Error('?');
+          const { t, rows, width } = signalTable(files[x.reference]), k = x.column ?? 1;
+          if (!(Number.isInteger(k) && k >= 1 && k <= width)) throw new Error(`column = ${k} (1..${width})`);
+          x.table = { t, y: rows.map((r) => r[k - 1]) };
+        } catch (e) { x.tableError = String(e?.message ?? e); }
       }
     } catch (e) { x.error = `${at}${String(e?.message ?? e)}`; }
     ready.push(x);
@@ -433,7 +442,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const { vars } = init;
   const checkSignals = takeCheckSignals(sim, hidden);
   const { output, figureOps, figures, postVars, files, error } = await postStage(flat, init, sim, { loader, log, continuous, scenario, keep: keepResult });
-  const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader }) : [];
+  const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader, files: model.files, scenario }) : [];
   return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}), ...(error ? { postError: error } : {}) };
 }
 export { flattenModel };

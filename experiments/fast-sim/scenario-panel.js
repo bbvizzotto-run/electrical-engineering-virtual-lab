@@ -17,7 +17,7 @@ const shown = (v) => { const t = valueText(v), m = /^'([\s\S]*)'$/.exec(t); retu
  * that no scenario sets], locked, inSub, errors, running}. `actions`: add(label), open(name), show(name) (opens it and goes to its result), update(name), rename(name, label), remove(name), release(keys), save(name, on), run(name), runSelected(names),
  * compare(names), saveResults(names, {parts, folder}), and `groups`: toggle(name, on),
  * select(name), rename(name, to), remove(name). In the state, `scenarios` are unfolded, `rows` is what varies (rowsOf) and `groups` the ones of the open level: [{name, ids, on}];
- * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `shown`: the scenario whose result is on screen, `picker`: whether a folder can be chosen.
+ * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `checks`: {name: {n, ok}}, `shown`: the scenario whose result is on screen, `picker`: whether a folder can be chosen.
  */
 export function createScenarioPanel({host, tr, getState, actions}) {
   let left = new Set();   // the scenarios taken out of the selection: a new one comes in it
@@ -77,10 +77,11 @@ export function createScenarioPanel({host, tr, getState, actions}) {
       head.append(play, more);
     }
     const marks = el('div', {class: 'fs-scn-marks'}, ...(on || changed ? [el('span', {class: 'fs-scn-badge', 'data-kind': on ? 'open' : 'changed'}, tr(on ? 'scn.isOpen' : 'scn.isChanged'))] : []),
-      el('span', {class: 'fs-scn-badge', 'data-result': kind || 'none'}, tr('scn.result.' + (kind || 'none'))), ...(st.shown === s.name ? [el('span', {class: 'fs-scn-badge', 'data-shown': ''}, tr('scn.onScreen'))] : []));
+      el('span', {class: 'fs-scn-badge', 'data-result': kind || 'none'}, tr('scn.result.' + (kind || 'none'))), ...(kind && st.checks[s.name]?.n ? [el('span', {class: 'fs-scn-badge', 'data-checks': st.checks[s.name].ok === st.checks[s.name].n ? 'ok' : 'bad'}, tr('scn.checks', st.checks[s.name]))] : []),
+      ...(st.shown === s.name ? [el('span', {class: 'fs-scn-badge', 'data-shown': ''}, tr('scn.onScreen'))] : []));
     const {rows} = st, own = valuesOf(s), list = el('dl', {class: 'fs-scn-values'});
     for (const {keys: [k], name, off} of rows) list.append(el('div', {}, el('dt', {}, nameOf(name)), el('dd', {}, !Object.hasOwn(own, k) ? tr('scn.unset') : off ? tr(own[k] ? 'grp.off' : 'grp.on') : shown(own[k]) + (RUN_SETTINGS[k] && k !== '@decimation' ? ' s' : ''))));
-    const li = el('li', {class: 'fs-scn', 'data-name': s.name, 'data-scenario': '', 'data-on': on}, head, marks, ...(rows.length ? [list] : []));
+    const li = el('li', {class: 'fs-scn', 'data-name': s.name, 'data-scenario': '', 'data-on': on}, head, ...(s.shows?.length ? [el('p', {class: 'ce-hint fs-scn-shows'}, tr('scn.shows', {what: s.shows.join(', ')}))] : []), marks, ...(rows.length ? [list] : []));
     if (!st.locked) {
       const save = el('input', {type: 'checkbox', disabled: busy}); save.checked = s.save === true; save.addEventListener('change', () => actions.save(s.name, save.checked));
       const tools = el('div', {class: 'fs-scn-tools'});

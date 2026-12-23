@@ -85,6 +85,7 @@ model pv_boost_mrac
       dt=0.000001,
       decimation=5,
       disabled=['Averaged converter'],
+      shows=['Fig. 6', 'Fig. 9(a)'],
     )
     fig7a = scenario(
       label='Fig. 7(a), 9(c): irradiance 50 to 1000 W/m2',
@@ -93,6 +94,7 @@ model pv_boost_mrac
       dt=0.000001,
       decimation=5,
       disabled=['Averaged converter'],
+      shows=['Fig. 7(a)', 'Fig. 9(c)'],
     )
     fig7b = scenario(
       label='Fig. 7(b), 9(d): irradiance 1000 to 50 W/m2',
@@ -101,6 +103,7 @@ model pv_boost_mrac
       dt=0.000001,
       decimation=5,
       disabled=['Averaged converter'],
+      shows=['Fig. 7(b)', 'Fig. 9(d)'],
     )
     fig9b = scenario(
       label='Fig. 9(b): reference 67 to 85 V at 50 W/m2',
@@ -109,6 +112,7 @@ model pv_boost_mrac
       dt=0.000001,
       decimation=5,
       disabled=['Averaged converter'],
+      shows=['Fig. 9(b)'],
     )
     fig10 = scenario(
       label='Fig. 10: triangular irradiance, 100 to 1000 W/m2',
@@ -117,6 +121,7 @@ model pv_boost_mrac
       dt=0.0000025,
       decimation=400,
       disabled=['Switched converter'],
+      shows=['Fig. 10'],
     )
     fig11 = scenario(
       label='Fig. 11: CCM to DCM, reference sweep',
@@ -125,6 +130,7 @@ model pv_boost_mrac
       dt=0.0000025,
       decimation=400,
       disabled=['Switched converter'],
+      shows=['Fig. 11'],
     )
     fig12 = scenario(
       label='Fig. 12: triangular irradiance with MPPT',
@@ -133,6 +139,7 @@ model pv_boost_mrac
       dt=0.0000025,
       decimation=400,
       disabled=['Switched converter'],
+      shows=['Fig. 12'],
     )
   end
   probes
