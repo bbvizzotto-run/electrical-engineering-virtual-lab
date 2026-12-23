@@ -17,6 +17,7 @@ const COLUMN_ATTRIBUTE = 'data-column';
 const GROUP_ATTRIBUTE = 'data-group';
 const EQUATION_ATTRIBUTES = ['data-math', 'id', 'data-number'];
 const GENERATED_ATTRIBUTE = 'data-generated';
+const FILE_ATTRIBUTES = { path: 'data-file', from: 'data-file-from', hash: 'data-file-hash' };
 const NUMBERING_ATTRIBUTES = Object.keys(LECTURE_NUMBERING).map(key => `data-number-${key}`);
 const GUIDE_ATTRIBUTES = LECTURE_GUIDE_AXES.map(axis => `data-guides-${axis}`);
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
@@ -61,7 +62,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   // The same order as in the editor: the attributes of an equation are compared as text.
   const names = tag === 'code' ? element.getAttributeNames().sort((a, b) => EQUATION_ATTRIBUTES.indexOf(a) - EQUATION_ATTRIBUTES.indexOf(b)) : element.getAttributeNames();
   const attrs = Object.fromEntries(names.filter(name =>
-    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === GENERATED_ATTRIBUTE || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, tag === 'code' && name === 'data-number' ? '' : element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -105,6 +106,8 @@ function readObject(element, path) {
     result.generated = true;
   }
   if (element.hasAttribute(GROUP_ATTRIBUTE)) result.group = element.getAttribute(GROUP_ATTRIBUTE);
+  const link = Object.entries(FILE_ATTRIBUTES).filter(([, name]) => element.hasAttribute(name)).map(([field, name]) => [field, element.getAttribute(name)]);
+  if (link.length) result.file = Object.fromEntries(link);
   // Anything but 0 or 1 is refused by the validation of the lesson.
   if (element.hasAttribute(COLUMN_ATTRIBUTE)) result.column = { 0: 0, 1: 1 }[element.getAttribute(COLUMN_ATTRIBUTE)] ?? -1;
   if (element.hasAttribute(AREA_ATTRIBUTE)) {

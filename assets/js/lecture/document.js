@@ -2,6 +2,7 @@ import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
+import { lectureFileProblem } from './files.js';
 import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
@@ -202,6 +203,13 @@ function validateArea(object, path) {
   requireValue(object.content.tag !== 'aside' && !isLectureShape(object.content), 'invalid-area', path, 'Notas e formas não ocupam uma área do layout.');
 }
 
+/** Link to the file that an image, a code or a table came from. */
+function validateFile({ file, content }, path) {
+  const problem = lectureFileProblem(file);
+  if (problem) throw new LectureFormatError('invalid-file', `${path}.${problem.name}`, problem.message);
+  requireValue(['img', 'pre', 'table'].includes(content.tag), 'invalid-file', path, 'Só uma imagem, um código ou uma tabela tem arquivo vinculado.');
+}
+
 /** Background images: each one is in the file once, and the themes refer to it by id. */
 function validateImages(document, ids) {
   if (!Object.hasOwn(document, 'images')) return new Set();
@@ -280,12 +288,13 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, { references, ids });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
         'A lista de referências é uma caixa de texto.');
       validateArea(object, objectPath);
+      if (Object.hasOwn(object, 'file')) validateFile(object, objectPath);
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
         'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
@@ -317,6 +326,7 @@ function serializeNode(node, object, depth) {
   const { tag, attrs, children } = node;
   const extra = layoutAttributes(object?.layout);
   if (object?.area) extra['data-area'] = object.area;
+  if (object?.file) Object.assign(extra, { 'data-file': object.file.path, 'data-file-from': object.file.from, 'data-file-hash': object.file.hash });
   if (object?.generated) extra['data-generated'] = 'references';
   if (object?.group) extra['data-group'] = object.group;
   if (object?.column !== undefined) extra['data-column'] = String(object.column);

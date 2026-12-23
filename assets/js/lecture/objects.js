@@ -56,7 +56,7 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   const contents = adoptLectureContents(lesson, sources.map(({ content }) => content), target => ids.get(target) ?? (known.has(target) ? target : null), options);
   const groups = new Map();
   const copies = sources.map((source, index) => {
-    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }) };
+    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}) };
     if (source.group !== undefined && sources.filter(({ group }) => group === source.group).length > 1) {
       if (!groups.has(source.group)) groups.set(source.group, freeLectureGroup(objects, [...groups.values()]));
       copy.group = groups.get(source.group);
