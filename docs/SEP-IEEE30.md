@@ -15,6 +15,8 @@ Exemplo `ieee30-gd-faltas.evlm` (menu Exemplos). Desenho no estilo unifilar dos 
 - O artigo não traz correntes de curto-circuito (só tempos críticos de abertura), então as faltas não têm referência numérica nele.
 
 ## Decisões de modelagem
+Dados **publicados**: topologia, impedâncias, shunts, taps, cargas, despacho e tensões do caso `case_ieee30` (MATPOWER) e o despacho da Tabela I do artigo. **Hipóteses nossas, não publicadas** (máquinas, conversores, faltas): X′d = 0,3 pu, potências nominais das máquinas, Rs, o fato de a barra 1 ser fonte ideal, a GD de 10 e 6 MW como fonte de corrente constante e as faltas por cenário.
+
 - Referência (barra 1) é fonte ideal; geradores 2, 5, 8, 11, 13 são `wfsm` com tensão controlada (barras PV) e X′d = 0,3 pu (dados ilustrativos, sem dinâmica).
 - Zonas de tensão 132/33/11 kV; barra 9 tratada como 11 kV. Sequência zero = positiva.
 - Transformadores no modo elétrico: `tap = 1/τ` (convenção MATPOWER), impedância 99,9 % no lado X e 0,1 % no lado H (zero numa das pernas quebra o Newton).
