@@ -90,7 +90,8 @@ function engine({tc, H, trapezoidal = true}) {
   return simulateRms(net, {machines, tStop: TSTOP, events,  ...(trapezoidal ? {method: 'trapezoidal', step: 0.001} : {maxStep: 0.002, relTol: 1e-9, absTol: 1e-11})});
 }
 const engineLost = (r) => r.samples.some((s) => { const d = s.machines.map((m) => m.delta); return Math.max(...d) - Math.min(...d) > Math.PI; });
-function cct(isLost, lo = 0.02, hi = 0.6) { while (hi - lo > 0.0005) { const mid = (lo + hi) / 2; if (isLost(mid)) hi = mid; else lo = mid; } return (lo + hi) / 2; }
+// Critério operacional (não é um CCT universal): perda de sincronismo = separação angular entre máquinas acima de 180° em algum instante de um horizonte de 2 s.
+function cct(isLost, lo = 0.02, hi = 0.6) { assert.ok(!isLost(lo) && isLost(hi), 'o intervalo da bisseção precisa ter um extremo estável e outro instável'); while (hi - lo > 0.0005) { const mid = (lo + hi) / 2; if (isLost(mid)) hi = mid; else lo = mid; } return (lo + hi) / 2; }
 
 test('o ponto de operação do motor coincide com o do fluxo e com E′ do integrador independente', () => {
   const r = engine({tc: 0.1, H: H_BOOK});
@@ -122,6 +123,8 @@ test('tempo crítico de abertura (falta na barra 7, abre a linha 5–7): motor R
     res[nome] = [a, b];
     console.log(`  [wscc9] CCT, ${nome}: motor ${(a * 1000).toFixed(1)} ms, independente ${(b * 1000).toFixed(1)} ms`);
     assert.ok(Math.abs(a - b) < 0.002, `${nome}: ${a} contra ${b}`);
+    const fino = cct((tc) => independent({tc, H, dt: 0.00025}).lost, 0.02, 0.6);   // convergência com o passo: reduzir o passo do RK4 mexe menos de 1 ms
+    assert.ok(Math.abs(fino - b) < 0.001, `${nome}: passo fino ${fino} contra ${b}`);
   }
 });
 
