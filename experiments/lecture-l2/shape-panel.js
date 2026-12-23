@@ -6,7 +6,7 @@ import { makeElement } from './canvas.js';
 import { createColorField } from './color-field.js';
 import { shapeDirectionLabel } from './insert-gallery.js';
 
-const WIDTHS = Object.freeze(['1', '2', '3', '5', '8', '12']);
+export const LECTURE_STROKE_WIDTHS = Object.freeze(['1', '2', '3', '5', '8', '12']);
 const svg = (tag, attributes, ...children) => {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -15,7 +15,7 @@ const svg = (tag, attributes, ...children) => {
 };
 const stroke = (d, extra = {}) => svg('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra });
 /** The drawing of an option, as in the Canvas: the line, its width, or the end of the arrow. */
-function sample(name, value) {
+export function shapeSample(name, value) {
   let parts;
   if (name === 'stroke-style') {
     parts = value === 'none' ? [stroke('M14 6 L26 18 M26 6 L14 18')]
@@ -67,7 +67,7 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
         button.title = text(value);
         button.setAttribute('aria-label', text(value));
         button.setAttribute('aria-pressed', String(value === read(name)));
-        button.append(sample(name, value));
+        button.append(shapeSample(name, value));
         button.addEventListener('click', () => {
           write(name, value);
           panel.querySelector(`[data-choice="${name}"] [data-value="${value}"]`)?.focus();
@@ -148,7 +148,7 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
     const adjustments = object.layout ? lectureShapeGrips(attrs, object.layout.width, object.layout.height).map(adjustment) : [];
     panel.append(kind, ...pointing, ...adjustments, color('stroke'), ...(line ? [] : [color('fill')]),
       plain('stroke-style', LECTURE_SHAPE_OPTIONS['stroke-style'].filter(id => !line || id !== 'none')),
-      visual('stroke-width', WIDTHS, value => `${label('shape-stroke-width')}: ${value}`));
+      visual('stroke-width', LECTURE_STROKE_WIDTHS, value => `${label('shape-stroke-width')}: ${value}`));
     const numbers = makeElement('div', 'dimensions');
     numbers.append(number('stroke-width', '0.5', 'shape-exact-width'));
     if (shape === 'box') numbers.append(number('corner-radius', '1'));

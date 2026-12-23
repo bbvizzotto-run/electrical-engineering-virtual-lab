@@ -1,3 +1,4 @@
+import { createContextBar } from './context-bar.js';
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
@@ -7,7 +8,7 @@ import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
 } from '../../assets/js/lecture/crop.js';
-import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js';
+import { isLectureLine, isLectureShape, LECTURE_SHAPE_DEFAULTS } from '../../assets/js/lecture/shape.js';
 import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
 import { addLectureCopies, adoptLectureContent, arrangeLectureObjects, addLectureSlides, centerLectureLayout, duplicateLectureSlides, moveLectureSlides } from '../../assets/js/lecture/objects.js';
@@ -289,6 +290,7 @@ function changeStyle(change, id = objectId) {
   });
 }
 /** Side of a text without an alignment of its own. */
+let contextBarView;
 const naturalSide = ({ id, area, content }) => isLectureShape(content) || area === 'subtitle' || (id === TITLE && currentSlide().layout === 'cover') ? 'center' : 'left';
 
 /** Type of the lines that a list button would change: null for a mixture, undefined when there is no text box. */
@@ -634,12 +636,7 @@ function languageField(object) {
   select.dataset.field = 'language';
   for (const [value, name] of [['', label('code-plain')], ...Object.entries(LECTURE_CODE_LANGUAGES)]) select.add(new Option(name, value, false, value === (object.content.attrs['data-language'] ?? '')));
   select.addEventListener('change', () => {
-    editor.endGroup();
-    edit(draft => {
-      const { attrs } = changeObject(draft, object.id).content;
-      if (select.value) attrs['data-language'] = select.value;
-      else delete attrs['data-language'];
-    });
+    setLanguage(object.id, select.value);
     get('inspector').querySelector('[data-field="language"]')?.focus();
   });
   field.append(makeElement('span', '', label('code-language')), select);
@@ -666,6 +663,7 @@ function bindLive(element, group, operation) {
 }
 
 function inspector() {
+  showContextBar();
   get('lesson-title').value = lesson.title;
   get('slide-title').value = currentSlide().title;
   const panel = get('object-properties');
@@ -731,6 +729,56 @@ function inspector() {
   if (object.id !== TITLE) panel.append(orderTools());
   if (object.group) panel.append(groupTools(), makeElement('p', 'hint', label('group-member-hint')));
   panel.append(removeButton());
+}
+
+const contextBar = () => (contextBarView ??= createContextBar({
+  bar: get('context-bar'), label,
+  colorOf: name => getComputedStyle(get('sheet')).getPropertyValue(`--lecture-${name}`),
+  actions: {
+    shape(name, value) {
+      const id = objectId;
+      editor.endGroup();
+      edit(draft => {
+        const { attrs } = changeObject(draft, id).content;
+        // As in the properties: a default is not written to the file.
+        if (value === LECTURE_SHAPE_DEFAULTS[name]) delete attrs[`data-${name}`];
+        else attrs[`data-${name}`] = value;
+      });
+    },
+    font: (key, value) => changeStyle(content => setLectureFont(content, key, value)),
+    align: value => changeStyle(content => setLectureAlign(content, value)),
+    language(value) { setLanguage(objectId, value); },
+    order: arrange,
+    crop: () => openCrop(currentObject()),
+  },
+}));
+
+/** What is offered above the slide for the selection. */
+function showContextBar() {
+  const object = objectIds.length === 1 ? currentObject() : null;
+  const content = object?.content;
+  const shape = !!content && isLectureShape(content);
+  const node = content && (object.id === TITLE ? content : lectureNodeAt(content, cellPath ?? []));
+  const takesFont = !!content && !['img', 'pre'].includes(content.tag) && !isLectureApp(content) && (!shape || content.children.length > 0);
+  const orderable = objectIds.length > 1 || (!!object && object.id !== TITLE);
+  contextBar().show({
+    attrs: shape ? content.attrs : null,
+    text: takesFont ? node : null,
+    alignment: takesFont ? naturalSide(object) : null,
+    language: content?.tag === 'pre' ? content.attrs['data-language'] ?? '' : undefined,
+    crop: content?.tag === 'img' && content.attrs.src.startsWith('data:'),
+    order: orderable ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : null,
+  });
+}
+
+/** Sets, or takes away, the language by which a code is colored. */
+function setLanguage(id, value) {
+  editor.endGroup();
+  edit(draft => {
+    const { attrs } = changeObject(draft, id).content;
+    if (value) attrs['data-language'] = value;
+    else delete attrs['data-language'];
+  });
 }
 
 function removeButton() {

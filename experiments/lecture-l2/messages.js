@@ -99,6 +99,7 @@ export const messages = {
   'align-center': ['Centralizar (Ctrl+Shift+E)', 'Center (Ctrl+Shift+E)', 'Centrar (Ctrl+Shift+E)'],
   'align-right': ['Alinhar à direita (Ctrl+Shift+R)', 'Align right (Ctrl+Shift+R)', 'Alinear a la derecha (Ctrl+Shift+R)'],
   'align-justify': ['Justificar (Ctrl+Shift+J)', 'Justify (Ctrl+Shift+J)', 'Justificar (Ctrl+Shift+J)'],
+  'context-bar': ['Formatação do que está selecionado', 'Formatting of the selection', 'Formato de la selección'],
   'format': ['Formatação', 'Formatting', 'Formato'],
   'format-strong': ['Negrito (Ctrl+B)', 'Bold (Ctrl+B)', 'Negrita (Ctrl+B)'],
   'format-em': ['Itálico (Ctrl+I)', 'Italic (Ctrl+I)', 'Cursiva (Ctrl+I)'],
