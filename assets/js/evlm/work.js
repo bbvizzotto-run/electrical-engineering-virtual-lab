@@ -12,8 +12,8 @@
  * @module evlm/work
  */
 export const PERSON_ARGS = Object.freeze(['institution', 'orcid']);
-export const PAPER_ARGS = Object.freeze(['title', 'year', 'venue', 'doi', 'url', 'repository']);
-export const WORK_LINES = Object.freeze({ authors: "['Nome', person('Nome', institution='...', orcid='...')]", version: "'1.0.0'", license: "'CC-BY-4.0'", publication: "paper(title='...', year=2027, ...)" });
+export const PAPER_ARGS = Object.freeze(['authors', 'title', 'year', 'venue', 'volume', 'number', 'pages', 'doi', 'url', 'repository']);
+export const WORK_LINES = Object.freeze({ authors: "['Nome', person('Nome', institution='...', orcid='...')]", version: "'1.0.0'", license: "'CC-BY-4.0'", publication: "paper(authors='Nome; Nome', title='...', year=2027, ...)" });
 
 const quote = (s) => `'${String(s).replace(/\s+/g, ' ').trim().replace(/'/g, "''")}'`;
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
