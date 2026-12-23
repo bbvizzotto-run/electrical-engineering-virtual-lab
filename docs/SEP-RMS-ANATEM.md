@@ -64,3 +64,11 @@ Os três itens agora são editados no inspetor da região, em RMS, no computador
 - `rms_load_kpf`, `rms_load_kqf` (todas as cargas) e `rms_load_freq_loads`: `CP: kpf=2 kqf=-1` (por carga).
 
 Linha inválida é recusada pelo inspetor com o campo e o número da linha. O código está em `assets/js/editor/region-rms-text.js`; testes em `tests/sep-rms-protection-editor.test.mjs` e `scripts/check-sep-rms-protecao-browser.mjs`.
+
+## 6. Máquina como referência (sem barra infinita)
+
+`region.rms.reference` (parâmetro `rms_reference`) é o id de uma máquina síncrona (`wfsm` com `flowExc='voltage'`, ou `pmsm`) que, **só no fluxo de partida**, é a fonte que fixa a tensão (`flowV`) e o ângulo da região. Na dinâmica ela é uma máquina como as outras (sem barra fixa); a partida é o equilíbrio do fluxo. `region.rms.angleRef` (`rms_angle_ref`) escolhe a referência dos ângulos de saída (`<máquina>.delta`, `<barra>.angle`): vazio = absolutos, `coi` = centro de inércia (ponderado por H·potência nominal) ou o id de uma máquina síncrona.
+
+Conferência independente (`tests/sep-rms-reference.test.mjs`): duas máquinas de fem constante, linhas, carga e falta de 120 ms; rede reduzida às fems (Kron) e oscilação clássica por RK4 (h = 0,1 ms) escritas no teste. Diferença máxima do ângulo relativo: 0,002° numa oscilação de 5,9°; velocidades dentro de 0,1 % do pico; a partida bate com o equilíbrio do circuito em 0,1 %.
+
+Limites: a referência do fluxo é uma única máquina; com um equivalente de rede na mesma ilha, as duas fontes seguram o ângulo no fluxo (a dinâmica mantém a barra do equivalente fixa).

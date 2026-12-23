@@ -48,7 +48,8 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const seen=new Set(), machineIds=new Set(), M=[];
   const fixed=new Map(), zips=[], loadY=new Map(), shed=new Map();   // loadY: admittance of the frozen PQ load of a bus; shed: shunt removed by load-shedding relays
   for(const b of network.buses) {
-    if(b.type==='slack') fixed.set(b.id,byId.get(b.id).voltage);
+    // a machine on the slack bus is the reference of the initial flow only: in the dynamics it is free (no infinite bus)
+    if(b.type==='slack'&&!machines.some(m=>m?.bus===b.id)) fixed.set(b.id,byId.get(b.id).voltage);
     if(b.type==='pq'){
       const state=byId.get(b.id), mag=c.abs(state.voltage);
       if(mag<1e-10) throw new RangeError('Zero voltage in RMS initialization: '+b.id);
@@ -72,7 +73,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   }
   const y0=[];
   for(const m of machines) {
-    if(typeof m.id!=='string'||!m.id||machineIds.has(m.id)||seen.has(m.bus)||original.get(m.bus)?.type!=='pv')
+    if(typeof m.id!=='string'||!m.id||machineIds.has(m.id)||seen.has(m.bus)||!['pv','slack'].includes(original.get(m.bus)?.type))
       throw new RangeError('Invalid or duplicate RMS machine/bus: '+m.id);
     machineIds.add(m.id);seen.add(m.bus);
     positive(m.x,'x');positive(m.H,'H');positive(m.rating,'rating');

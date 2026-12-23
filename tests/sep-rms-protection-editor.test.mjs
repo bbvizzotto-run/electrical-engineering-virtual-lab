@@ -49,12 +49,13 @@ test('CER e coeficientes por carga: ida e volta e erros', () => {
 const comp = (params = {}) => ({id: 'SEP1', type: 'sep_region', position: {x: 0, y: 0}, params: {...regionParamDefaults('rms'), width: 800, height: 400, members: '["EQ"]', ...params}});
 
 test('componente: os parâmetros de texto chegam à região e voltam como o componente de origem', () => {
-  const params = {rms_relays: 'U27: trip G voltage below=6900 delay=0.1', rms_svcs: 'CER1: bus=x qcap=3000000', rms_load_kpf: 1.5, rms_load_kqf: -1, rms_load_freq_loads: 'CP: kpf=2'};
+  const params = {rms_relays: 'U27: trip G voltage below=6900 delay=0.1', rms_svcs: 'CER1: bus=x qcap=3000000', rms_load_kpf: 1.5, rms_load_kqf: -1, rms_load_freq_loads: 'CP: kpf=2', rms_reference: 'G1', rms_angle_ref: 'coi'};
   const {region, diagnostics} = regionFromComponent(comp(params));
   assert.deepEqual(diagnostics, []);
   assert.deepEqual(region.rms.relays, [{id: 'U27', type: 'trip', machine: 'G', quantity: 'voltage', below: 6900, delay: 0.1}]);
   assert.deepEqual(region.rms.svcs, [{id: 'CER1', bus: 'x', qcap: 3e6}]);
   assert.deepEqual(region.rms.loadFreq, {kpf: 1.5, kqf: -1, loads: {CP: {kpf: 2}}});
+  assert.equal(region.rms.reference, 'G1'); assert.equal(region.rms.angleRef, 'coi');
   const back = componentFromRegion(region).params;
   for (const k of Object.keys(params)) assert.deepEqual(back[k], params[k], k);
   const plain = regionFromComponent(comp()).region;

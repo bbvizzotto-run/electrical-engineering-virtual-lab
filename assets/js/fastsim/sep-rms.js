@@ -33,12 +33,18 @@ export function solveRegionRms(comps, region, options = {}) {
   if (region.representation !== 'positive') { say('rms-needs-positive', 'error'); return fail(); }
   const W = TAU * region.fNom, S = region.Sbase;
   // a rede com faltas (elementos `fault`) só existe na análise de curto-circuito; a das cargas e máquinas é a mesma
-  const net = regionFlowNetwork(comps, { ...region, analysis: 'short-circuit', lateral: 'balanced' });
+  // máquina de referência (sem barra infinita): no fluxo de partida ela é a fonte que fixa tensão e ângulo; na dinâmica fica livre como as outras (docs/SEP-RMS-ANATEM.md)
+  const refId = typeof opt.reference === 'string' && opt.reference ? opt.reference : null, refComp = refId ? comps.find((x) => x.id === refId) : null;
+  if (refId && (!refComp || !['wfsm', 'pmsm'].includes(refComp.type))) { say('rms-reference', 'error', { component: refId, reason: 'machine' }); return fail(); }
+  const asSlack = (list) => (refComp ? list.map((x) => (x === refComp ? { ...x, type: 'equivalent_grid', params: { Vn: Number(x.params.flowV ?? 13800), Vset: 1, flowBus: 'slack', f: region.fNom, phase: 0 } } : x)) : list);
+  if (refComp && refComp.type === 'wfsm' && String(refComp.params.flowExc ?? 'field') !== 'voltage') { say('rms-reference', 'error', { component: refId, reason: 'flowExc' }); return fail(); }
+  const flowComps = asSlack(comps);
+  const net = regionFlowNetwork(flowComps, { ...region, analysis: 'short-circuit', lateral: 'balanced' });
   diagnostics.push(...net.diagnostics.filter((d) => d.code !== 'flow-fault-ignored'));
   if (!net.input || diagnostics.some((d) => d.severity === 'error')) return fail();
   for (const e of net.elements) if (e.live && e.kind === 'machine' && !['wfsm', 'pmsm', 'induction_motor'].includes(e.type)) say('rms-machine-type', 'error', { component: e.id, type: e.type });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
-  const flow = solveRegionFlow(comps, { ...region, analysis: 'power-flow', lateral: 'balanced' });
+  const flow = solveRegionFlow(flowComps, { ...region, analysis: 'power-flow', lateral: 'balanced' });
   if (!flow.ok) { diagnostics.push(...flow.diagnostics.filter((d) => d.severity === 'error')); say('rms-flow-failed', 'error'); return fail(); }
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
@@ -61,23 +67,25 @@ export function solveRegionRms(comps, region, options = {}) {
       m = { kind: 'induction', r: Rs / Zb(bus), x: W * (Ls + Lr * Lm / (Lr + Lm)) / Zb(bus), X: W * (Ls + Lm) / Zb(bus), T0: (Lr + Lm) / Rr };
     }
     held.add(bus);
-    Object.assign(byId.get(bus), { type: 'pv', p: { value: -f.P, unit: 'W' }, vm: { value: V, unit: 'Vline' } });
+    if (e.id !== refId) Object.assign(byId.get(bus), { type: 'pv', p: { value: -f.P, unit: 'W' }, vm: { value: V, unit: 'Vline' } });
     if ((byId.get(bus).loads ?? []).some((l) => l.id !== e.id)) say('rms-load-on-machine-bus', 'error', { component: e.id, bus });
     delete byId.get(bus).loads; delete byId.get(bus).q;
     if (e.type === 'pmsm') info.set(e.id, { shaft: net.node(x, 'shaft'), f: null, fn: null, W, wm, Maf: 0, Rf: 0, Vphase: byId.get(bus).Vbase / Math.sqrt(3), S, bus });
     machines.push({ id: e.id, bus, H: 0.5 * J * wm * wm / S, rating: 1, D: B * wm * wm / S, ...m });
   };
-  for (const e of net.elements) {
+  // a máquina de referência aparece na rede como fonte; aqui volta a ser máquina, no mesmo barramento
+  const refEl = refComp ? net.elements.find((e) => e.id === refId && e.live) : null;
+  for (const e of refEl ? [...net.elements, { id: refId, type: refComp.type, kind: 'machine', live: true, terminals: refEl.terminals }] : net.elements) {
     if (!e.live) continue;
     if (e.kind === 'machine') {
-      const x = net.members.find((m) => m.id === e.id), bus = e.terminals[0].bus;
+      const x = e.id === refId ? refComp : net.members.find((m) => m.id === e.id), bus = e.terminals[0].bus;
       if (e.type !== 'wfsm') { machineOther(e, x, bus); continue; }
       const Ld = num(x, 'Ld') || num(x, 'Ls'), Lf = num(x, 'Lf'), Rf = num(x, 'Rf'), Maf = num(x, 'Maf'), p = num(x, 'p', 1), J = num(x, 'J'), B = num(x, 'B'), Lt = Ld - 1.5 * Maf ** 2 / Lf;
       for (const [k, ok] of [['Ld', Lt > 0], ['Lf', Lf > 0], ['Rf', Rf > 0], ['p', p > 0], ['J', J > 0], ['B', B >= 0]]) if (!ok) say('rms-parameter', 'error', { component: e.id, param: k, value: x.params[k] });
       const wm = W / p, f = flowEl.get(e.id).terminals[0], V = at.get(bus).V;
       held.add(bus);
       // a máquina injeta na barra o que o fluxo calculou: PV com a potência ativa entregue e a tensão obtida
-      Object.assign(byId.get(bus), { type: 'pv', p: { value: -f.P, unit: 'W' }, vm: { value: V, unit: 'Vline' } });
+      if (e.id !== refId) Object.assign(byId.get(bus), { type: 'pv', p: { value: -f.P, unit: 'W' }, vm: { value: V, unit: 'Vline' } });
       if ((byId.get(bus).loads ?? []).some((l) => l.id !== e.id)) say('rms-load-on-machine-bus', 'error', { component: e.id, bus });
       delete byId.get(bus).loads; delete byId.get(bus).q;
       info.set(e.id, { shaft: net.node(x, 'shaft'), f: net.node(x, 'f'), fn: net.node(x, 'fn'), W, wm, Maf, Rf, Vphase: byId.get(bus).Vbase / Math.sqrt(3), S, bus });
@@ -117,6 +125,9 @@ export function solveRegionRms(comps, region, options = {}) {
     delete b.loads;
   }
   if (!machines.length) say('rms-no-machine', 'error');
+  // referência dos ângulos de saída: vazio = absolutos; 'coi' = centro de inércia (média dos rotores ponderada por H·potência nominal); ou o id de uma máquina
+  const angleRef = typeof opt.angleRef === 'string' ? opt.angleRef.trim() : '', coiSet = machines.filter((m) => m.kind !== 'induction');
+  if (angleRef && angleRef !== 'coi' && !coiSet.some((m) => m.id === angleRef)) say('rms-angle-ref', 'error', { param: angleRef });
 
   // faltas trifásicas por tempo: admitância Y = 1/(Rf + jωLf) na barra durante [t_on, t_off)
   const events = [], faultBus = new Set();
@@ -195,17 +206,21 @@ export function solveRegionRms(comps, region, options = {}) {
   }
 
   const time = [], sides = [], signals = {}, push = (k, v) => (signals[k] ??= []).push(v), ref = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, net.islands[b.island]?.phase ?? 0]));
+  const weight = new Map(coiSet.map((m) => [m.id, m.H * m.rating]));
   for (const s of out.samples) {
     time.push(s.time); sides.push(s.side);
+    let shift = 0;   // rad: o ângulo de referência da amostra, subtraído de todos os ângulos de saída
+    if (angleRef === 'coi') { let hw = 0, dw = 0; for (const m of s.machines) { const w = weight.get(m.id); if (w) { hw += w; dw += w * m.delta; } } shift = dw / hw; }
+    else if (angleRef) shift = s.machines.find((m) => m.id === angleRef).delta;
     for (const m of s.machines) {
-      push(`${m.id}.delta`, m.delta); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
+      push(`${m.id}.delta`, m.delta - shift); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
       push(`${m.id}.Vt`, m.vt * byId.get(machines.find((q) => q.id === m.id).bus).Vbase); push(`${m.id}.Efd`, m.efd ?? m.emf);
     }
     for (const q of s.svcs ?? []) { push(`${q.id}.Q`, q.q * S); push(`${q.id}.B`, q.b); }   // potência reativa injetada (var, + = capacitivo) e susceptância (pu da base)
     for (const l of s.loads ?? []) { push(`${l.bus}.Pload`, l.p * S); push(`${l.bus}.Qload`, l.q * S); }   // potência absorvida pela carga ZIP (W, var)
     for (const b of s.buses) {
       const Vb = byId.get(b.id)?.Vbase ?? 1;
-      push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0)) * 180 / Math.PI + 540) % 360 - 180);
+      push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0) - shift) * 180 / Math.PI + 540) % 360 - 180);
     }
   }
   return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, relays: out.relays ?? [] };

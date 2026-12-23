@@ -32,6 +32,8 @@
       "rms_method": "Método de integración de la dinámica RMS: Tustin implícito (paso fijo, también estable con control rápido) u ode45 (paso adaptativo).",
       "rms_step": "Paso del método Tustin implícito, en segundos.",
       "rms_t_stop": "Duración de la simulación RMS, en segundos.",
+      "rms_reference": "Id de la máquina que fija tensión y ángulo en el flujo inicial cuando la región no tiene barra infinita (equivalente de red). En la dinámica queda libre, como las demás. Déjelo vacío si hay equivalente de red.",
+      "rms_angle_ref": "Vacío: ángulos absolutos; 'coi': relativos al centro de inercia; o el id de una máquina. Vale para <máquina>.delta y <barra>.angle.",
       "rms_relays": "Relés de protección de la RMS, uno por línea. Apertura de generador: \"U27: trip G voltage below=6900 delay=0.1\" o \"F81: trip G frequency above=62 delay=0.5\" (tensión en V de línea, frecuencia en Hz). Corte de carga: \"ERAC1: shed CP,CQ fraction=0.3 below=59.1 delay=0.1 machines=G\". El relé dispara una vez, cuando la condición se mantiene delay segundos.",
       "rms_svcs": "Compensadores estáticos de reactivos de la RMS, uno por línea: \"CER1: bus=barra qcap=3e6 qind=1e6 droop=0.04 T=0.05\". bus es el id de la barra (el de las señales <barra>.V), qcap y qind son los var capacitivo e inductivo a tensión nominal, droop la pendiente en pu de tensión y T el retardo en s. Parte en reposo, con la tensión del flujo como referencia.",
       "rms_load_kpf": "Coeficiente de frecuencia de la potencia activa de las cargas en la RMS: P × (1 + kpf·(f/fnom − 1)), con f la frecuencia del sistema (media de los rotores ponderada por inercia).",
