@@ -166,6 +166,16 @@ export function solveRegionRms(comps, region, options = {}) {
       relays.push({ id, kind: 'shed', buses: [...new Set(buses)], fraction: Number(r.fraction), ...(r.machines ? { machines: r.machines } : {}), ...lim('below', region.fNom), ...lim('above', region.fNom), delay: Number(r.delay ?? 0) });
     } else bad(`type ${r.type}`);
   });
+  // compensadores estáticos (CER, docs/SEP-RMS-ANATEM.md): `opt.svcs` = [{id, bus, qcap, qind, droop?, T?}], bus = id da barra (o dos sinais `<barra>.V`), Q em var na tensão nominal
+  const svcs = [];
+  (Array.isArray(opt.svcs) ? opt.svcs : []).forEach((q, k) => {
+    const id = String(q?.id ?? `svc${k + 1}`), bad = (reason) => say('rms-svc', 'error', { svc: id, reason }), cap = Number(q?.qcap ?? 0), ind = Number(q?.qind ?? 0);
+    if (!q || typeof q !== 'object') return bad('format');
+    if (!byId.has(q.bus)) return bad(`bus ${q.bus}`);
+    if (!(cap >= 0) || !(ind >= 0) || !(cap > 0 || ind > 0)) return bad('qcap/qind');
+    if (q.droop !== undefined && !(Number(q.droop) > 0) || q.T !== undefined && !(Number(q.T) > 0)) return bad('droop/T');
+    svcs.push({ id, bus: q.bus, bmax: cap / S, bmin: -ind / S, ...(q.droop !== undefined ? { droop: Number(q.droop) } : {}), ...(q.T !== undefined ? { T: Number(q.T) } : {}) });
+  });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
@@ -176,7 +186,7 @@ export function solveRegionRms(comps, region, options = {}) {
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
@@ -191,6 +201,7 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${m.id}.delta`, m.delta); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
       push(`${m.id}.Vt`, m.vt * byId.get(machines.find((q) => q.id === m.id).bus).Vbase); push(`${m.id}.Efd`, m.efd ?? m.emf);
     }
+    for (const q of s.svcs ?? []) { push(`${q.id}.Q`, q.q * S); push(`${q.id}.B`, q.b); }   // potência reativa injetada (var, + = capacitivo) e susceptância (pu da base)
     for (const l of s.loads ?? []) { push(`${l.bus}.Pload`, l.p * S); push(`${l.bus}.Qload`, l.q * S); }   // potência absorvida pela carga ZIP (W, var)
     for (const b of s.buses) {
       const Vb = byId.get(b.id)?.Vbase ?? 1;

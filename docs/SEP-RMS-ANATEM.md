@@ -14,7 +14,7 @@ indução (3ª ordem) · ramais de uma e duas fases como equivalente equilibrado
 | 1 | **Relés de proteção**: abertura de gerador por tensão/frequência e corte de carga por subfrequência (ERAC), com atraso | `DREL`, 11.7, 16.13 | **feito** (esta PR) |
 | 2 | Cargas estáticas dependentes da frequência (a dinâmica de carga é o motor de indução da PR de máquinas) | 11.1, 11.2 | **feito** (PR seguinte) |
 | 3 | Saturação da máquina síncrona e saliência (eixos d e q, enrolamentos amortecedores) | 16.1, 16.2 | depois |
-| 4 | Compensador estático de reativos (CER) e OLTC com controle de tensão | 14, 25 | depois |
+| 4 | Compensador estático de reativos (CER); OLTC com controle de tensão | 25; 14 | CER **feito** (PR seguinte); OLTC depois |
 | 5 | Eólica (DFIG e síncrona), FACTS de fonte de tensão, HVDC | 19, 20, 27 | fora do alcance agora (HVDC é de outra frente) |
 
 Critério: o que muda a resposta de estabilidade de um sistema real com o menor risco de modelagem. Os relés decidem se o sistema sobrevive à falta (corte de gerador, alívio de carga) e não
@@ -46,3 +46,11 @@ ponderada pela inércia (o centro de inércia). Vários na mesma barra: média d
 - A partida não muda (f = fNom). Saídas `<barra>.Pload` e `.Qload` já trazem o fator.
 - **Decisão**: os coeficientes ficam na região e não nos parâmetros de `cpl_ac3`, para não mexer em componente, ajuda e catálogo, que outras frentes também editam; uma PR de interface pode levá-los ao componente depois.
 Testes: `tests/sep-rms-load-freq.test.mjs` (a lei em todas as amostras nos dois integradores, o afundamento menor, partida inalterada, coeficiente por carga, recusa).
+
+## 4. Compensador estático de reativos (feito)
+`region.rms.svcs = [{ id, bus, qcap, qind, droop?, T? }]` (opção `svcs`): susceptância B (pu da base do sistema, + capacitivo) numa barra, com um estado e atraso de primeira ordem:
+dB/dt = (clamp(Bref) − B)/T, Bref = (Vref − V)/droop · Bmax se positivo ou · |Bmin| se negativo, Bmax = qcap/Sbase e Bmin = −qind/Sbase (qcap e qind em var na tensão nominal; `droop` padrão 0,05 pu de tensão para a faixa toda, `T` padrão 0,05 s).
+- Vref é a tensão da barra no fluxo, então a partida é em repouso com B = 0 (o CER não participa do fluxo inicial). `bus` é o id da barra, o mesmo dos sinais `<barra>.V`.
+- Saídas `<id>.Q` (var injetados, + capacitivo, Q = B·V²·Sbase) e `<id>.B`. Dados inválidos dão `rms-svc`.
+- **Decisão**: sem componente novo no desenho ainda (a configuração fica na região, como os relés); OLTC fica para depois porque muda a relação de um ramo no meio da integração e merece o seu próprio teste de convergência.
+Testes: `tests/sep-rms-svc.test.mjs` (repouso, limites, Q = B·V², afundamento menor, lei de inclinação em regime, recusas, região guarda `svcs`).

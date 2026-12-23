@@ -26,7 +26,8 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005 } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[] } = {}) {
+  if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
   if(!Array.isArray(relays))throw new RangeError('Invalid RMS relays');positive(relayDt,'relayDt');
   if (!Array.isArray(controllers)) throw new RangeError('Invalid RMS controllers');
   if(!(zipVmin>0&&zipVmin<=1))throw new RangeError('Invalid zipVmin');
@@ -103,6 +104,16 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   for(const b of network.buses) if(b.type==='pv'&&!seen.has(b.id)) throw new RangeError('PV bus without RMS machine: '+b.id);
   const physical=new Set(network.buses.map(b=>b.id)), branchIds=new Set(network.branches.map(b=>b.id));
   const originalShunt=new Map(buses.map(b=>[b.id,b.shunt]));
+  // Static var compensators (docs/SEP-RMS-ANATEM.md): a controlled susceptance B at a bus (pu on the system base, + = capacitive), first-order lag towards the voltage-control
+  // law  Bref = (Vref − V)/droop · (bmax if positive, |bmin| if negative), clamped to [bmin, bmax]. Vref is the bus voltage of the load flow, so the start is at rest with B = 0.
+  const svcIds=new Set(),SV=svcs.map(q=>{
+    if(!q||typeof q.id!=='string'||!q.id||svcIds.has(q.id)||!physical.has(q.bus)||!byId.get(q.bus))throw new RangeError('Invalid or duplicate static compensator: '+q?.id);
+    svcIds.add(q.id);
+    nonnegative(q.bmax,'bmax');nonnegative(q.bmin===undefined?0:-q.bmin,'bmin');positive(q.droop??0.05,'droop');positive(q.T??0.05,'T');
+    const v0=c.abs(byId.get(q.bus).voltage);
+    return {id:q.id,bus:q.bus,bmax:q.bmax,bmin:q.bmin??0,droop:q.droop??0.05,T:q.T??0.05,vref:v0,off:y0.length,b:0,_i:y0.push(0)};
+  });
+  const svcB=new Map();
   const extraShunts=new Map();
   // Events refer only to original physical branches/buses or machine ids.
   // Controllers may declare `breaks`: instants where their output jumps (a step block). They are integration breaks without a network change,
@@ -162,7 +173,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       refreshShunt(e.id);
     }
   };
-  const refreshShunt=id=>{const b=buses.find(q=>q.id===id);b.shunt=c.add(c.add(originalShunt.get(id),extraShunts.get(id)??c.make()),shed.get(id)??c.make());};
+  const refreshShunt=id=>{const b=buses.find(q=>q.id===id);b.shunt=c.add(c.add(c.add(originalShunt.get(id),extraShunts.get(id)??c.make()),shed.get(id)??c.make()),svcB.get(id)??c.make());};
   /** Evaluates the relays at time t; returns true when one fired (the caller records the jump). */
   const relayCheck=t=>{
     const {gen}=state(y);let fired=false;
@@ -213,6 +224,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const systemFrequency=y=>{let hw=0,fw=0;for(const m of M){const w=m.H*m.rating,sp=m.induction?-y[m.off+2]:y[m.off+1];hw+=w;fw+=w*(1+sp);}return fw/hw;};
   const state=y=>{
     if(zips.some(z=>z.kp||z.kq)){const f=systemFrequency(y);for(const z of zips){z.fp=1+z.kp*(f-1);z.fq=1+z.kq*(f-1);}}
+    for(const q of SV){q.b=y[q.off];svcB.set(q.bus,c.make(0,q.b));refreshShunt(q.bus);}
     const voltage=new Map(fixed);
     M.forEach(m=>voltage.set(m.node,m.induction?c.make(y[m.off],y[m.off+1]):c.fromPolar(m.dyn?y[m.off+2]:m.mag,y[m.off])));
     const r=solveNetwork(voltage);
@@ -225,7 +237,8 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       return {id:m.id,delta:meas.delta,speed,frequency:meas.frequency,
         pe,pm:m.pm,emf:meas.emf,current:mb?mb.fromCurrent:c.make(),vt:meas.vt};
     });
-    return {r,gen};
+    const svc=SV.map(q=>({id:q.id,b:q.b,v:c.abs(byNode.get(q.bus).voltage)}));
+    return {r,gen,svc};
   };
   // Controllers: states appended after the machine states; derivative and outputs
   // are evaluated together with the machine equations so that implicit methods
@@ -301,7 +314,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     C.push(ctl);
   }
   const rhsFull=(t,y)=>{
-    const {gen}=state(y),out=new Map(),dyC=[];
+    const {gen,svc}=state(y),out=new Map(),dyC=[];
     for(const ctl of C){
       const x=y.slice(ctl.off,ctl.off+ctl.n);
       let o=ctl.derive(t,x,ctl.system?gen:gen[M.indexOf(ctl.m)]);
@@ -322,7 +335,11 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       dyM.push(2*Math.PI*fNom*g.speed,(pm-g.pe-m.D*m.rating*g.speed)/(2*m.H*m.rating));
       if(m.dyn){const ef=m.efdCtl&&out.get(m.efdCtl)?.efdBy[m.id];m.efdNow=ef??m.mag;dyM.push((m.efdNow-g.emf)/m.Tdo);}
     });
-    return [...dyM,...dyC];
+    const dySv=SV.map((q,i)=>{
+      const e=(q.vref-svc[i].v)/q.droop,ref=Math.min(q.bmax,Math.max(q.bmin,e>=0?e*q.bmax:e*-q.bmin));
+      return (ref-q.b)/q.T;
+    });
+    return [...dyM,...dySv,...dyC];
   };
   // `leftAt`: the interval being integrated ends at this instant, so derivatives there are left limits (controller jumps belong to the next interval)
   let leftAt=NaN;
@@ -370,6 +387,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
       controllers:C.map(k=>({id:k.id,machine:k.m?.id??null,states:y.slice(k.off,k.off+k.n)})),
       machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id)),
+      svcs:SV.map(q=>{const v=c.abs(r.buses.find(b=>b.id===q.bus).voltage);return {id:q.id,b:q.b,q:q.b*v*v};}),
       loads:zips.map(z=>{const m=c.abs(r.buses.find(q=>q.id===z.id).voltage),w=zipPower(z,m);return {bus:z.id,p:-w.p,q:-w.q};})});
   };
   let t=0,y=y0,at=0;
