@@ -199,7 +199,7 @@ try {
   await menuAt(await spot(900, 500));
   await choose('duplicate-slide');
   assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-3', 'forma-3', 'forma-4', 'texto-4']]);
-  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'section', 'delete-slide']);
+  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'cut', 'copy', 'paste-', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'section', 'delete-slide']);
   await page.shot('menu-miniatura');
   assert.equal(await current(), 'slide-1');
   await choose('new-slide');
@@ -391,6 +391,28 @@ try {
   await page.shot('menu-fundo-celular');
   assert.deepEqual(page.runtimeErrors, []);
   console.log('OK: três idiomas e tela estreita.');
+
+  // With the text tools out of the bar, an equation and a reference are still reached from the menu of the slide, on any screen.
+  for (const [width, height, mobile] of [[1440, 940, false], [390, 844, true]]) {
+    await page.size(width, height, mobile);
+    await open();
+    await settle();
+    assert.equal(await ev("document.querySelector('#add-equation').getClientRects().length"), 0);
+    const sheet = () => ev("(() => { const r = document.querySelector('#sheet').getBoundingClientRect(); return { x: r.x + r.width * .9, y: r.y + r.height * .9 }; })()");
+    const before = (await objects()).length;
+    assert.ok((await menuAt(await sheet())).includes('equation'));
+    await choose('equation');
+    await page.wait(async () => (await objects()).length === before + 1, `Equação pelo menu a ${width} px`);
+    // On a narrow screen the properties of the new equation cover the slide.
+    if (mobile) await ev("document.querySelector('#inspector').hidden || document.querySelector('#toggle-inspector').click()");
+    await settle();
+    assert.ok((await menuAt(await sheet())).includes('reference'));
+    await choose('reference');
+    assert.equal(await ev("!!document.querySelector('dialog[open] #reference-search')"), true, `Referência pelo menu a ${width} px`);
+    await press('Escape', 27);
+  }
+  assert.deepEqual(page.runtimeErrors, []);
+  console.log('OK: equação e referência pelo menu do slide, com a barra sem as ferramentas de texto.');
 } finally {
   await page?.close();
   await rm(folder, { recursive: true, force: true });

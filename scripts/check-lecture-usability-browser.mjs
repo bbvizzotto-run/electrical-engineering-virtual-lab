@@ -51,9 +51,11 @@ try {
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   // What goes inside a text comes with the cursor in a text, here the one of the notes, and leaves with it.
   const textTools = ['add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference'];
+  const inNotes = ['add-symbols', 'add-reference'];
   for (const id of textTools) assert.equal(await visible(`#${id}`), false, id);
   await doubleClick('#notes-field');
-  for (const id of textTools) assert.equal(await visible(`#${id}`), true, id);
+  // The notes are not on the slide: only what writes in the field.
+  for (const id of textTools) assert.equal(await visible(`#${id}`), inNotes.includes(id), id);
   assert.ok((await rect('.toolbar')).height <= 56, 'A barra continua em uma linha');
   await ev("document.querySelector('#notes-field').blur(); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
   await page.wait(async () => !await visible('#add-list'), 'Ferramentas de texto recolhidas');

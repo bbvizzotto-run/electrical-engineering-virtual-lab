@@ -38,7 +38,10 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 .tool { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 42px; min-height: 42px; padding: 8px; border: 1px solid transparent; border-radius: 6px; color: #15273c; background: transparent; }
 .tool:hover:not(:disabled), .tool:focus-visible { background: #eef3f8; border-color: transparent; }
 /* The tools of the inside of a text are offered only while something is written. */
-#toolbar:not([data-writing]) [data-text-tool] { display: none; }
+#toolbar:not([data-writing="box"]) :is(#add-list, #add-numbered) { display: none; }
+#toolbar:not([data-writing="box"], [data-writing="text"]) #add-equation { display: none; }
+#toolbar:not([data-writing]) #add-symbols { display: none; }
+#toolbar:not([data-citing]) #add-reference { display: none; }
 .tool[aria-pressed="true"], .tool[aria-expanded="true"] { color: #1569a8; background: #e6f1fb; border-color: #1569a8; }
 .tool:disabled { opacity: .5; }
 .tool-primary, .tool-primary:hover:not(:disabled), .tool-primary:focus-visible { background: #1569a8; border-color: #1569a8; color: #fff; }
@@ -569,3 +572,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 .fs-folder .eevl-directory-action { width: 22px; }
 .fs-folder .ce-frow .eevl-directory-actions { gap: 0; padding-right: 0; }
 .fs-folder .ce-frow:hover .ce-fitem { gap: 3px; padding-inline: 2px; }
+
+/* Several slides chosen in the column. */
+#slide-list .slide-choice[data-selected] { border-color: #2b65a7; background: #dbeafd; }
+#slide-list .slide-choice[data-selected]:not([aria-current="true"]) { border-style: dashed; }

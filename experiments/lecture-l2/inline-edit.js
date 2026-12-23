@@ -344,6 +344,12 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     hold() { if (target?.rich) rich.hold(); },
     resume() { if (target?.rich) rich.resume(); },
     /** Puts a reference in the text that is open. Returns false when it is a text that has none, as a title or the LaTeX. */
+    /** A new equation at the caret. False without a text that takes it. */
+    math() {
+      if (!target?.rich) return false;
+      rich.math();
+      return true;
+    },
     reference(id, word) {
       if (!target?.rich) return false;
       closeMath(true);
