@@ -37,6 +37,7 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
     add('ok', 'share.opens');
     const mine = active(); if (mine?.text.trim()) add(...(lines(mine.text) === lines(file.text) ? ['ok', 'share.same'] : ['warn', 'share.different']));
     add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
+    if (/\brng\s*\(\s*['"]shuffle['"]/i.test(file.text)) add('warn', 'share.shuffle');
     if (!head.work?.authors) add('warn', 'share.noAuthors');
     const title = head.title || file.name;
     return {ok: true, notes, fixed, build: ({pin}) => {

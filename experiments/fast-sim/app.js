@@ -74,7 +74,7 @@ import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
 import {circuitSign, createScenarioResults, fileName, resultsBudget, uniqueNames, valuesSign, writeFolders} from './scenario-results.js';
 import {zipStore} from '../../assets/js/zip-store.js';
-import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
+import {EEVL_VERSION, localDay, otherVersion, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
 import {collectFilesAsync, fileRefs} from '../../assets/js/evlm/files.js';
@@ -87,7 +87,7 @@ import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
 import {externalFromState, symbolDocument, symbolRefusal} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
 import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
-import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe} from './protection.js?v=1.1.183';
+import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState} from './protection.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
@@ -707,7 +707,7 @@ const scriptText = (key, m = ctxModel()) => (key === 'reader' ? readerCode : m.s
 /** The text of the editor goes to where it belongs: the script of the model `m`, or the reader's analysis. */
 function keepScript(m = ctxModel()) {
   const text = codeEditor ? codeEditor.getText() : scriptText(script, m);
-  if (script === 'reader') readerCode = text; else m.scripts = {...m.scripts, [script]: text};
+  if (script === 'reader') { readerCode = text; syncLockSoon(); } else m.scripts = {...m.scripts, [script]: text};
 }
 /** Copies the UI (tables, current script, diagram) into the model being edited: the root model or the open submodel. */
 function captureContext() {
@@ -1412,14 +1412,22 @@ function setLock(next) {
 }
 function syncLock() {
   const released = Object.values(model.parameters ?? {}).filter((p) => p.open === true).length + (model.simulation?.open === true ? 1 : 0);
-  lockBar?.show(lock, released, [authorsNote(model.work?.authors), testedNote(model.tested)].filter(Boolean).join(' '));
+  const other = otherVersion(model.tested?.version);
+  lockBar?.show(lock, released, [authorsNote(model.work?.authors), testedNote(model.tested)].filter(Boolean).join(' '), {states: lockStates(), version: other?.url || other?.doi ? {text: tr(`version.${other.kind}`, {version: model.tested.version}), href: other.url || `https://doi.org/${other.doi}`} : null});
   for (const id of ['#menu-tested', '#menu-work']) $(id)?.toggleAttribute('hidden', !!lock);
   const b = $('#menu-lock'); if (b) { b.hidden = !!lock && lock.kind !== 'own'; b.textContent = tr(lock ? 'lock.unlock' : 'lock.lock'); }
 }
+/** The run settings that are not values of a scenario, as one text. */
+const simulationSign = () => { const {tStop, dt, decimation, open, ...rest} = model.simulation ?? {}; void tStop; void dt; void decimation; void open; return JSON.stringify(Object.entries({...DEFAULT_SIM, ...rest}).sort(([a], [b]) => (a < b ? -1 : 1))); };
+const lockStates = () => { if (!lock || lock.kind === 'own' || !modelPanel) return []; const now = currentValues();
+  return publicationState(lock, {values: valuesSign(now), simulation: simulationSign(), scenarios: scenarioList().map((s) => valuesSign({...now, ...valuesOf(s)})), probes: authorProbes(), analysis: !!readerCode.trim()}); };
+let lockFrame = 0;
+/** The bar again after a change of a value, a probe or the analysis. */
+function syncLockSoon() { if (!lock) return; cancelAnimationFrame(lockFrame); lockFrame = requestAnimationFrame(syncLock); }
 /** Who made the model, for the bar: up to two names. The rest is in Cite. */
 const authorsNote = (authors = []) => (authors.length ? tr('work.by', {names: authors.length > 2 ? `${personName(authors[0])} et al.` : authors.map(personName).join(', ')}) : '');
 /** With which EEVL the author tested the model, and whether this is another version. Empty when the model does not say. */
-const testedNote = (tested) => (testedLabel(tested) ? tr(tested.version === EEVL_VERSION ? 'tested.with' : 'tested.other', {tested: testedLabel(tested), version: EEVL_VERSION}) : '');
+const testedNote = (tested) => (testedLabel(tested) ? tr({open: 'tested.other', archived: 'tested.other', newer: 'tested.newer', unknown: 'tested.unknown'}[otherVersion(tested.version)?.kind] ?? 'tested.with', {tested: testedLabel(tested), version: EEVL_VERSION}) : '');
 /** Writes in the model the version of EEVL, the day and every run setting: only after a run of the model as it is now, or it would not be true. */
 function recordTested() {
   if (refuseLocked()) return;
@@ -1478,7 +1486,7 @@ function openModelTextHere(text, name, protect = null) {
   const previous = lock;
   lock = null;
   const r = readModelText(text, name);
-  setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes()} : null);
+  setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes(), base: {values: valuesSign(currentValues()), simulation: simulationSign()}} : null);
   if (r.ok) startScenarios();
   return r;
 }
@@ -1590,6 +1598,7 @@ async function checkSharedModel(link) {
     const ir = openModelIr();
     if (ir && whole.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(whole.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
   }
+  if (/\brng\s*\(\s*['"]shuffle['"]/i.test(beside.text)) add('warn', 'share.shuffle');   // without rng, a draw always starts from the same seed
   add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
   const main = published.ir?.models?.[published.ir.root]?.simulation ?? {}, left = Object.keys(DEFAULT_SIM).filter((k) => !(k in main));
   if (!published.model.work?.authors) add('warn', 'share.noAuthors');
@@ -2185,7 +2194,7 @@ const currentValues = () => snapshot({parameters: path.length ? model.parameters
 const scenarioList = () => unfold(model.scenarios, rootParts());
 /** A model came from a file or from the Text tab: what a scenario leaves out is the value in the model as written. */
 function startScenarios() { scnResults.clear(); scnShown = null; scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
-function refreshScenarios() { if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
+function refreshScenarios() { syncLockSoon(); if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
 function scenarioState() {
   const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), shared = scnResults.size && !path.length ? modelSign() : '', active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
   return {scenarios, parts, rows: rowsOf(scenarios, parts), groups: groupState(), unknown: [...new Set(scenarios.flatMap((s) => s.unknown ?? []))], active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
@@ -2379,6 +2388,15 @@ function compareScenarios(names) {
   setWsTab('cmp'); if (mobile?.isPhone()) mobile.showPanel('ws');
   if (lost.length) { const text = tr('scn.cmpDropped', {names: [...new Set(lost)].join(', ')}); say(text); log(text, 'warn'); }
 }
+/** What goes with the saved results of a scenario: of which model, from where, in which state, with which EEVL and which values. */
+function originFile(s) {
+  const w = model.work, p = w?.publication, values = valuesOf(s), states = lockStates().map((x) => tr(`state.${x}`)).join(' ');
+  const from = lock?.kind === 'link' ? `${lock.origin}${lock.sha256 ? ` sha256=${lock.sha256}` : ''}` : lock?.kind === 'example' ? tr('origin.example') : /^[ \t]*%[ \t]*(?:Cópia de|Copy of|Copia de)[ \t]+(https:\S+(?: sha256=[0-9a-f]{64})?)/m.exec(evlmDoc?.text ?? '')?.[1];
+  const rows = [['model', model.title?.[lang] || Object.values(model.title ?? {})[0] || model.name], ['authors', (w?.authors ?? []).map(personName).join('; ')], ['license', w?.license], ['paper', [p?.title, p?.doi && `https://doi.org/${p.doi}`].filter(Boolean).join('. ')],
+    [from && !lock ? 'copyOf' : 'from', from], ['state', scnResults.kind(s.name, scenarioSign(s)) === 'old' ? tr('origin.old') : states], ['tested', testedLabel(model.tested)], ['eevl', `${EEVL_VERSION}, ${localDay()}`], ['scenario', s.label],
+    ['values', Object.entries(values).map(([k, v]) => `${k} = ${String(v)}`).join('; ')]];
+  return {name: `${tr('origin.file')}.txt`, data: new TextEncoder().encode(originText(rows.map(([k, v]) => [tr(`origin.${k}`), v])))};
+}
 /** The files of the result of a scenario: `parts` 'signals' (CSV, and what its output script wrote), 'figures' (PNG and SVG). */
 async function scenarioFiles(name, parts) {
   const {msg} = scnResults.get(name), text = (t) => new TextEncoder().encode(t), files = [];
@@ -2401,7 +2419,8 @@ async function saveScenarioResults(names, {parts = ['signals', 'figures', 'svg']
   try {
     const folders = uniqueNames(list.map((s) => fileName(s.label))), sets = [];
     for (const [i, s] of list.entries()) sets.push({folder: folders[i], files: await scenarioFiles(s.name, parts)});
-    const all = sets.flatMap((s) => s.files); if (!all.length) { say(tr('scn.nothingToSave')); return; }
+    let all = sets.flatMap((s) => s.files); if (!all.length) { say(tr('scn.nothingToSave')); return; }
+    if (root || all.length > 1) { for (const [i, s] of list.entries()) if (sets[i].files.length) { const o = originFile(s); sets[i].files.push({...o, name: uniqueNames([...sets[i].files.map((f) => f.name), o.name]).at(-1)}); } all = sets.flatMap((s) => s.files); }
     if (root) { const made = await writeFolders(root, sets); say(tr('scn.savedFolder', {folder: root.name, names: made.join(', ')})); }
     else if (all.length === 1) { const f = all[0]; downloadBlob(new Blob([f.data]), `${sets.find((s) => s.files.length).folder} - ${f.name}`, 2000); say(tr('scn.savedFile')); }
     else { downloadBlob(new Blob([zipStore(sets.flatMap((s) => s.files.map((f) => ({name: `${s.folder}/${f.name}`, data: f.data}))))], {type: 'application/zip'}), `${list.length === 1 ? sets[0].folder : fileStem(model)}.zip`, 5000); say(tr('scn.savedFile')); }
@@ -2755,7 +2774,7 @@ async function boot() {
   regionFlow = createRegionFlow({svg: view.svg, doc, registry, tr, lang: () => lang, regions: () => (path.length ? [] : flowRegions()), reportOf, model: () => model,
     netlist: () => { if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})}; return netlistMemo.netlist; },
     setParam: (id, name, value) => { try { stack.setParam(id, name, value); } catch (e) { say(e.message); } }});
-  probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
+  probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: () => { syncLockSoon(); return probeList(); }, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});

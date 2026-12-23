@@ -12,7 +12,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeLoader } from './helpers/harness.mjs';
-import { copyText, mayEditParam, mayEditSimulation, mayRemoveProbe } from '../experiments/fast-sim/protection.js';
+import { copyText, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState } from '../experiments/fast-sim/protection.js';
 
 const MODEL = `evlm 1\nmodel t\nparameters\nk = param(3, min=1, open=true)\nr = param(1)\nend\nnetlist\nG = ground(p=gnd)\nV = vdc(p=x, n=gnd, V=k)\nR1 = resistor(p=x, n=gnd, R=r)\nend\nprobes\nvx = probe(net=R1.p)\nend\nsimulation = transient(tStop=1e-4, dt=1e-5, open=true)\nend\n`;
 
@@ -56,4 +56,12 @@ test('the copy of a model from a link says where it came from and means the same
   assert.deepEqual(createEvlmDocument(t).view.model.parameters, createEvlmDocument(MODEL).view.model.parameters);
   assert.equal(copyText(MODEL, { ...lock, origin: 'https://example.org/a\nmodel x' }, 'Copy of').split('\n').length, MODEL.split('\n').length + 1, 'an address never adds lines of model');
   assert.equal(copyText(MODEL, { kind: 'example' }, 'Copy of'), MODEL);
+});
+
+test('the state against what was published: a scenario of the author is the original, and only a change of values may change the results', () => {
+  const lock = { kind: 'link', probes: ['vx'], base: { values: 'a', simulation: 's' } }, now = { values: 'a', simulation: 's', scenarios: ['b'], probes: ['vx'], analysis: false }, of = (x, l = lock) => publicationState(l, { ...now, ...x });
+  assert.deepEqual([of({}), of({ values: 'b' }), of({ values: 'c' }), of({ simulation: 't' })], [['original'], ['original'], ['modified'], ['modified']]);
+  assert.deepEqual(of({ values: 'c', probes: ['vx', 'meu'], analysis: true }), ['modified', 'probes', 'analysis']); assert.deepEqual(of({ probes: ['vx', 'meu'] }), ['probes']);
+  assert.deepEqual([of({}, null), of({ values: 'c' }, { kind: 'own', probes: [] })], [[], []]); assert.deepEqual(of({ values: 'c' }, { kind: 'link', probes: ['vx'] }), ['original'], 'a session kept from before has no base');
+  assert.equal(originText([['Modelo', 'a\nb'], ['Autores', ''], ['EEVL', undefined], ['Cenário', 0]]), 'Modelo: a b\r\nCenário: 0\r\n');
 });

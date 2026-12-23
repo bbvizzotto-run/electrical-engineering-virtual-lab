@@ -113,12 +113,13 @@ try {
   await menu('sol', 'save-csv'); await wait(async () => (await downloads()).length === 1, 'zip of the signals');
   await menu('sol', 'save-figures'); await wait(async () => (await downloads()).length === 2, 'the figure', 20000);
   const [[zipName, zip], [pngName, png]] = await downloads(), bytes = Buffer.from(zip, 'base64').toString('latin1');
-  assert.equal(zipName, 'Sol.zip'); assert.match(bytes, /^PK\x03\x04[^]*Sol\/sinais\.csvt,[^\n]*vx/); assert.match(bytes, /Sol\/sol_script\.csv/); assert.equal(pngName, 'Sol - figura-1.png'); assert.equal(Buffer.from(png, 'base64').subarray(1, 4).toString(), 'PNG');
+  assert.equal(zipName, 'Sol.zip'); assert.match(bytes, /^PK\x03\x04[^]*Sol\/sinais\.csvt,[^\n]*vx/); assert.match(bytes, /Sol\/sol_script\.csv/); assert.match(bytes, /Sol\/origem\.txt/); assert.equal(pngName, 'Sol - figura-1.png'); assert.equal(Buffer.from(png, 'base64').subarray(1, 4).toString(), 'PNG');
   // in a folder: one for each scenario, and nothing that is there is written over (the folder of the page stands for the one the person chooses)
   await ev("(async()=>{const r=await navigator.storage.getDirectory();window.__dir=await r.getDirectoryHandle('teste-'+Date.now(),{create:true});await window.__dir.getDirectoryHandle('Sol',{create:true});window.showDirectoryPicker=async()=>window.__dir;return true})()"); await click('#tab-model'); await click('#tab-scenarios'); await settle();
   await click('[data-act=save-results]'); await wait(async () => /Salvo em/.test(await status()), 'folder', 30000);
   const tree = await ev("(async()=>{const o={};for await(const [n,d] of window.__dir.entries()){o[n]=[];for await(const k of d.keys())o[n].push(k);o[n].sort()}return o})()");
-  assert.deepEqual(tree, {Sol: [], 'Sol (2)': ['figura-1.png', 'figura-1.svg', 'sinais.csv', 'sol_script.csv'], 'Sombra, duas cargas': ['figura-1.png', 'figura-1.svg', 'sinais.csv', 'sombra_duas_cargas_script.csv']});
+  assert.deepEqual(tree, {Sol: [], 'Sol (2)': ['figura-1.png', 'figura-1.svg', 'origem.txt', 'sinais.csv', 'sol_script.csv'], 'Sombra, duas cargas': ['figura-1.png', 'figura-1.svg', 'origem.txt', 'sinais.csv', 'sombra_duas_cargas_script.csv']});
+  assert.match(await ev("(async()=>(await (await (await window.__dir.getDirectoryHandle('Sombra, duas cargas')).getFileHandle('origem.txt')).getFile()).text())()"), /^Modelo: .*\r\nSalvo com o EEVL: 1\.0\.0, \d{4}-\d\d-\d\d\r\nCenário: Sombra, duas cargas\r\nValores do cenário: .*n = 2/);
   assert.deepEqual(await values(), [10, 1, 5, 1e-3], 'the model is as it was');
   // the same samples as when it runs alone
   const alone = async () => { await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'run'); return ev('Array.from(window.__fastSimLastResult.signals.vx??[]).join()'); };

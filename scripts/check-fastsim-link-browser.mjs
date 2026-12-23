@@ -135,7 +135,7 @@ try {
     await ev("document.querySelector('.fs-link-win [data-act=close]').click()");
   }
   await ev(`${T}.openModelText(${J(kept.replace("version='1.0.0'", "version='0.9.0'"))},'antigo.evlm',null,null,{kind:'link',origin:${J(RAW)}})`);
-  assert.match(await ev("document.querySelector('.fs-lock-bar').textContent"), /Testado com o EEVL 0\.9\.0 .*esta página é a versão 1\.0\.0/); assert.equal(await ev("document.querySelector('#menu-tested').hidden"), true);
+  assert.match(await ev("document.querySelector('.fs-lock-bar').textContent"), /Testado com o EEVL 0\.9\.0.*não foi publicada; esta página é a 1\.0\.0/); assert.equal(await ev("document.querySelector('#menu-tested').hidden"), true);
   console.log('PASS  tested version: only after a run, every setting written, shown when sharing and when protected');
 
   await size(390, 780);
