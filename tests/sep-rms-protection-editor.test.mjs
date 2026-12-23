@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {parseRelays, formatRelays, parseSvcs, formatSvcs, parseLoadFreq, formatLoadFreq} from '../assets/js/editor/region-rms-text.js';
+import {parseRelays, formatRelays, parseOltcs, formatOltcs, parseSvcs, formatSvcs, parseLoadFreq, formatLoadFreq} from '../assets/js/editor/region-rms-text.js';
 import {regionFromComponent, componentFromRegion, sepRegionDescriptor, regionParamDefaults} from '../assets/js/editor/region-component.js';
 import {resolveComponents} from '../assets/js/fastsim/runner.js';
 import {solveRegionRms} from '../assets/js/fastsim/sep-rms.js';
@@ -32,6 +32,16 @@ test('relés: erros dizem a linha e o motivo e nada inválido entra na lista', (
   }
   assert.equal(parseRelays('ok: trip G voltage below=1\nbad: trip').errors[0].line, 2);
   assert.equal(parseRelays('ok: trip G voltage below=1\nbad: trip').list.length, 1);
+});
+
+test('OLTC: ida e volta e erros', () => {
+  const o = parseOltcs('OLTC1: transformer=T1 vref=1.02 deadband=0.01 step=0.0125 steps=8 delay=30 tapDelay=5\nOLTC2: transformer=T2');
+  assert.deepEqual(o.errors, []);
+  assert.deepEqual(o.list, [{id: 'OLTC1', transformer: 'T1', vref: 1.02, deadband: 0.01, step: 0.0125, steps: 8, delay: 30, tapDelay: 5}, {id: 'OLTC2', transformer: 'T2'}]);
+  assert.deepEqual(parseOltcs(formatOltcs(o.list)).list, o.list);
+  for (const bad of ['O: vref=1', 'O: transformer=T deadband=0.001', 'O: transformer=T steps=1.5', 'O: transformer=T delay=-1', 'O: transformer=T foo=1', 'O: transformer=T x']) assert.ok(parseOltcs(bad).errors.length, bad);
+  assert.equal(sepRegionDescriptor.check({...regionParamDefaults('rms'), rms_oltcs: 'O: vref=1'}).param, 'rms_oltcs');
+  assert.deepEqual(regionFromComponent(comp({rms_oltcs: 'O: transformer=T1'})).region.rms.oltcs, [{id: 'O', transformer: 'T1'}]);
 });
 
 test('CER e coeficientes por carga: ida e volta e erros', () => {

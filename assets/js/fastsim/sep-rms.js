@@ -187,6 +187,18 @@ export function solveRegionRms(comps, region, options = {}) {
     if (q.droop !== undefined && !(Number(q.droop) > 0) || q.T !== undefined && !(Number(q.T) > 0)) return bad('droop/T');
     svcs.push({ id, bus: q.bus, bmax: cap / S, bmin: -ind / S, ...(q.droop !== undefined ? { droop: Number(q.droop) } : {}), ...(q.T !== undefined ? { T: Number(q.T) } : {}) });
   });
+  // comutadores de tap sob carga (OLTC, docs/SEP-RMS-ANATEM.md): `opt.oltcs` = [{id, transformer, vref?, deadband?, step?, steps?, delay?, tapDelay?}]; regula a barra do lado 2 do transformador
+  const oltcs = [];
+  (Array.isArray(opt.oltcs) ? opt.oltcs : []).forEach((q, k) => {
+    const id = String(q?.id ?? `oltc${k + 1}`), bad = (reason) => say('rms-oltc', 'error', { oltc: id, reason });
+    if (!q || typeof q !== 'object') return bad('format');
+    const el = net.elements.find((e) => e.id === q.transformer && e.kind === 'transformer' && e.live), br = el && el.terminals.length === 2 ? input.branches.find((b) => b.id === el.terminals[1].branch) : null;
+    if (!br) return bad(`transformer ${q.transformer}`);
+    const num_ = (v, d) => (v === undefined || v === '' ? d : Number(v)), step = num_(q.step, 0.0125), steps = num_(q.steps, 8), db = num_(q.deadband, 0.01);
+    if (!(step > 0) || !(Number.isInteger(steps) && steps > 0) || !(db >= step / 2)) return bad(!(db >= step / 2) ? 'deadband < step/2' : 'step/steps');
+    for (const key of ['vref', 'delay', 'tapDelay']) if (q[key] !== undefined && !(Number(q[key]) >= 0 && (key !== 'vref' || Number(q[key]) > 0))) return bad(key);
+    oltcs.push({ id, branch: br.id, bus: br.to, ...(q.vref !== undefined ? { vref: Number(q.vref) } : {}), deadband: db, step, nmin: -steps, nmax: steps, ...(q.delay !== undefined ? { delay: Number(q.delay) } : {}), ...(q.tapDelay !== undefined ? { tapDelay: Number(q.tapDelay) } : {}) });
+  });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
@@ -197,7 +209,7 @@ export function solveRegionRms(comps, region, options = {}) {
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, oltcs, oltcDt: opt.oltcDt, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
@@ -216,6 +228,7 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${m.id}.delta`, m.delta - shift); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
       push(`${m.id}.Vt`, m.vt * byId.get(machines.find((q) => q.id === m.id).bus).Vbase); push(`${m.id}.Efd`, m.efd ?? m.emf);
     }
+    for (const q of s.oltcs ?? []) { push(`${q.id}.tap`, q.n); push(`${q.id}.ratio`, q.ratio); }   // posição do tap (passos) e relação do lado regulado em relação à nominal
     for (const q of s.svcs ?? []) { push(`${q.id}.Q`, q.q * S); push(`${q.id}.B`, q.b); }   // potência reativa injetada (var, + = capacitivo) e susceptância (pu da base)
     for (const l of s.loads ?? []) { push(`${l.bus}.Pload`, l.p * S); push(`${l.bus}.Qload`, l.q * S); }   // potência absorvida pela carga ZIP (W, var)
     for (const b of s.buses) {
@@ -223,7 +236,7 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0) - shift) * 180 / Math.PI + 540) % 360 - 180);
     }
   }
-  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, relays: out.relays ?? [] };
+  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, relays: out.relays ?? [], taps: out.taps ?? [] };
 }
 /**
  * Com várias regiões no modelo, cada uma descarta os grupos de controle que não tocam as suas máquinas. Um grupo que nenhuma região reivindicou

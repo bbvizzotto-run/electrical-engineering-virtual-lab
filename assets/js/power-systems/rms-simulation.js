@@ -26,8 +26,9 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[] } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1 } = {}) {
   if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
+  if(!Array.isArray(oltcs))throw new RangeError('Invalid RMS tap changers');positive(oltcDt,'oltcDt');
   if(!Array.isArray(relays))throw new RangeError('Invalid RMS relays');positive(relayDt,'relayDt');
   if (!Array.isArray(controllers)) throw new RangeError('Invalid RMS controllers');
   if(!(zipVmin>0&&zipVmin<=1))throw new RangeError('Invalid zipVmin');
@@ -115,6 +116,20 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return {id:q.id,bus:q.bus,bmax:q.bmax,bmin:q.bmin??0,droop:q.droop??0.05,T:q.T??0.05,vref:v0,off:y0.length,b:0,_i:y0.push(0)};
   });
   const svcB=new Map();
+  // On-load tap changers (docs/SEP-RMS-ANATEM.md): {id, branch, bus, vref?, deadband, step, nmin, nmax, delay, tapDelay}. The tap moves the turns of the regulated (`to`) side by n·step:
+  // a = a0/(1 + n·step) on the branch (tap a on the from side), so n > 0 raises the regulated voltage. While |V − vref| leaves the dead band the first move comes after `delay`,
+  // each next one after `tapDelay`, always one step towards vref and within [nmin, nmax]; checked every oltcDt on the state of that instant.
+  const oltcIds=new Set(),OL=oltcs.map(q=>{
+    const br=branches.find(b=>b.id===q?.branch);
+    if(!q||typeof q.id!=='string'||!q.id||oltcIds.has(q.id)||!br||!physical.has(q.bus)||br.to!==q.bus)throw new RangeError('Invalid or duplicate tap changer: '+q?.id);
+    oltcIds.add(q.id);
+    const nmin=q.nmin??-8,nmax=q.nmax??8;
+    if(!Number.isInteger(nmin)||!Number.isInteger(nmax)||nmin>0||nmax<0||nmin===nmax)throw new RangeError('Invalid tap range: '+q.id);
+    const step=positive(q.step??0.0125,'tap step'),db=nonnegative(q.deadband??0.01,'tap deadband');
+    if(db<step/2)throw new RangeError('Tap dead band below half a step would hunt: '+q.id);
+    const v0=c.abs(byId.get(q.bus).voltage);
+    return {id:q.id,branch:q.branch,bus:q.bus,vref:positive(q.vref??v0,'tap vref'),db,step,nmin,nmax,delay:nonnegative(q.delay??30,'tap delay'),tapDelay:nonnegative(q.tapDelay??5,'tap delay'),a0:br.tap??c.make(1,0),n:0,since:null,moves:0,dir:0};
+  });
   const extraShunts=new Map();
   // Events refer only to original physical branches/buses or machine ids.
   // Controllers may declare `breaks`: instants where their output jumps (a step block). They are integration breaks without a network change,
@@ -148,13 +163,15 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   });
   const relayEvents=R.length?Array.from({length:Math.floor(tStop/relayDt+1e-9)},(_,j)=>({type:'relay',time:Math.min(tStop,(j+1)*relayDt)})):[];
   for(const q of relayEvents){const tol=1e-6*relayDt,hit=instants.find(x=>Math.abs(x-q.time)<=tol);if(hit!==undefined)q.time=hit;}
-  const eventList=[...events,...breaks,...ticks,...relayEvents].map((e,k)=>{
+  const oltcEvents=OL.length?Array.from({length:Math.floor(tStop/oltcDt+1e-9)},(_,j)=>({type:'oltc',time:Math.min(tStop,(j+1)*oltcDt)})):[];
+  for(const q of oltcEvents){const tol=1e-6*oltcDt,hit=instants.find(x=>Math.abs(x-q.time)<=tol);if(hit!==undefined)q.time=hit;}
+  const eventList=[...events,...breaks,...ticks,...relayEvents,...oltcEvents].map((e,k)=>{
     if(!Number.isFinite(e.time)||e.time<0||e.time>tStop)throw new RangeError('Invalid event time');
     if(e.type==='branch'){
       if(!branchIds.has(e.id)||typeof e.enabled!=='boolean')throw new RangeError('Invalid branch event');
     }else if(e.type==='mechanicalPower'){
       if(!machineIds.has(e.id)||!Number.isFinite(e.value))throw new RangeError('Invalid mechanical power event');
-    }else if(e.type==='mark'||e.type==='tick'||e.type==='relay'){
+    }else if(e.type==='mark'||e.type==='tick'||e.type==='relay'||e.type==='oltc'){
       // integration break only (a tick also samples its controller)
     }else if(e.type==='shunt'){
       if(!physical.has(e.id))throw new RangeError('Invalid shunt event bus');
@@ -167,6 +184,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
     else if(e.type==='mark'){}
     else if(e.type==='relay')return relayCheck(e.time);
+    else if(e.type==='oltc')return oltcCheck(e.time);
     else if(e.type==='tick'){const ctl=C.find(q=>q.src===e.src),ms=ctl.ms,gen=state(y).gen;e.src.tick(e.time,Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:e.time}])));}
     else{
       extraShunts.set(e.id,complex(e.value,'shunt'));
@@ -198,6 +216,23 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return fired;
   };
   const firedRelays=[];
+  /** Evaluates the tap changers at time t; returns true when one moved (the caller records the jump). */
+  const oltcCheck=t=>{
+    if(!OL.length)return false;
+    const {r}=state(y);let moved=false;
+    for(const o of OL){
+      const v=c.abs(r.buses.find(b=>b.id===o.bus).voltage),dir=v<o.vref-o.db?1:v>o.vref+o.db?-1:0;
+      if(dir===0||o.n+dir<o.nmin||o.n+dir>o.nmax){o.since=null;o.moves=0;o.dir=0;continue;}
+      if(dir!==o.dir){o.since=null;o.moves=0;o.dir=dir;}
+      o.since??=t;
+      if(t-o.since+1e-9<(o.moves===0?o.delay:o.tapDelay))continue;
+      o.n+=dir;o.moves++;o.since=t;moved=true;
+      branches.find(b=>b.id===o.branch).tap=c.scale(o.a0,1/(1+o.n*o.step));
+      tapMoves.push({id:o.id,time:t,n:o.n,value:v});
+    }
+    return moved;
+  };
+  const tapMoves=[];
   /** ZIP law of a bus (injection P, Q in pu, negative = load) at voltage magnitude m, and the shunt admittance that draws it. */
   const zipPower=(z,m)=>{
     const low=m/z.v0<z.vmin,u=low?z.vmin:m/z.v0,f=low?(m/z.v0/z.vmin)**2:1;
@@ -389,15 +424,16 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       controllers:C.map(k=>({id:k.id,machine:k.m?.id??null,states:y.slice(k.off,k.off+k.n)})),
       machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id)),
       svcs:SV.map(q=>{const v=c.abs(r.buses.find(b=>b.id===q.bus).voltage);return {id:q.id,b:q.b,q:q.b*v*v};}),
+      oltcs:OL.map(q=>({id:q.id,n:q.n,ratio:1+q.n*q.step})),
       loads:zips.map(z=>{const m=c.abs(r.buses.find(q=>q.id===z.id).voltage),w=zipPower(z,m);return {bus:z.id,p:-w.p,q:-w.q};})});
   };
   let t=0,y=y0,at=0;
-  const loudAt=(time)=>{for(let i=at;i<eventList.length&&eventList[i].time===time;i++)if(eventList[i].type!=='tick'&&eventList[i].type!=='relay')return true;return false;};
+  const loudAt=(time)=>{for(let i=at;i<eventList.length&&eventList[i].time===time;i++)if(eventList[i].type!=='tick'&&eventList[i].type!=='relay'&&eventList[i].type!=='oltc')return true;return false;};
   record(t,y,loudAt(0)?'before':'normal');
   while(t<tStop||at<eventList.length){
     while(at<eventList.length&&eventList[at].time===t){
       let loud=false;
-      while(at<eventList.length&&eventList[at].time===t){const e=eventList[at++];const r=apply(e);if(e.type!=='tick'&&e.type!=='relay'||r===true)loud=true;}
+      while(at<eventList.length&&eventList[at].time===t){const e=eventList[at++];const r=apply(e);if(e.type!=='tick'&&e.type!=='relay'&&e.type!=='oltc'||r===true)loud=true;}
       if(loud)record(t,y,'after');
     }
     if(t===tStop)break;
@@ -417,5 +453,5 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     t=end;y=r.y.at(-1);
   }
-  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays};
+  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves};
 }

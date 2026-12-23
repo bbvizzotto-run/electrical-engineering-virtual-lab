@@ -119,10 +119,11 @@ export function normalizeRegion(raw) {
     const lf = pair(rawRms.loadFreq), per = isObj(rawRms.loadFreq.loads) ? Object.fromEntries(Object.entries(rawRms.loadFreq.loads).filter(([, v]) => isObj(v)).map(([k, v]) => [k, pair(v)])) : {};
     if (Object.keys(lf).length || Object.keys(per).length) rms.loadFreq = {...lf, ...(Object.keys(per).length ? {loads: per} : {})};
   }
+  if (Array.isArray(rawRms.oltcs) && rawRms.oltcs.length) rms.oltcs = rawRms.oltcs.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));   // comutadores de tap (docs/SEP-RMS-ANATEM.md)
   if (Array.isArray(rawRms.svcs) && rawRms.svcs.length) rms.svcs = rawRms.svcs.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));   // compensadores estáticos (docs/SEP-RMS-ANATEM.md)
   // máquina de referência do fluxo inicial (sem barra infinita) e referência dos ângulos ('coi' ou id de máquina): só textos (docs/SEP-RMS-ANATEM.md)
   for (const [k, key] of [['reference', 'reference'], ['angleRef', 'angleRef']]) if (typeof rawRms[k] === 'string' && rawRms[k].trim()) rms[key] = rawRms[k].trim();
-  if (rms.relays || rms.loadFreq || rms.svcs || rms.reference || rms.angleRef || Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
+  if (rms.relays || rms.loadFreq || rms.svcs || rms.oltcs || rms.reference || rms.angleRef || Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados

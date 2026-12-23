@@ -94,6 +94,27 @@ export function formatSvcs(list) {
   return (Array.isArray(list) ? list : []).map((q) => [`${q.id}:`, `bus=${q.bus}`, ...['qcap', 'qind', 'droop', 'T'].filter((k) => q[k] !== undefined).map((k) => `${k}=${fmt(q[k])}`)].join(' ')).join('\n');
 }
 
+/** Comutadores de tap sob carga: `OLTC1: transformer=T1 vref=1.0 deadband=0.01 step=0.0125 steps=8 delay=30 tapDelay=5` (vref, banda e passo em pu; delay e tapDelay em s). */
+export function parseOltcs(text) {
+  const list = [], errors = [], ids = new Set(), KEYS = ['vref', 'deadband', 'step', 'steps', 'delay', 'tapDelay'];
+  split(text).forEach(({line, body}, k) => {
+    const {id, rest} = head(body, `oltc${k + 1}`), {words, kv} = tokens(rest), before = errors.length;
+    if (!NAME.test(id) || ids.has(id)) errors.push({line, reason: `id ${id}`});
+    ids.add(id);
+    if (words.length) errors.push({line, reason: words[0]});
+    unknown(kv, ['transformer', ...KEYS], errors, line);
+    const n = numbersIn(kv, KEYS, errors, line);
+    if (!kv.transformer) errors.push({line, reason: 'transformer'});
+    if (n.vref <= 0 || n.step <= 0 || n.deadband < 0 || n.delay < 0 || n.tapDelay < 0 || (n.steps !== undefined && !(Number.isInteger(n.steps) && n.steps > 0))) errors.push({line, reason: KEYS.join('/')});
+    if (n.deadband !== undefined && n.deadband < (n.step ?? 0.0125) / 2) errors.push({line, reason: 'deadband < step/2'});
+    if (errors.length === before) list.push({id, transformer: kv.transformer, ...n});
+  });
+  return {list, errors};
+}
+export function formatOltcs(list) {
+  return (Array.isArray(list) ? list : []).map((q) => [`${q.id}:`, `transformer=${q.transformer}`, ...['vref', 'deadband', 'step', 'steps', 'delay', 'tapDelay'].filter((k) => q[k] !== undefined).map((k) => `${k}=${fmt(q[k])}`)].join(' ')).join('\n');
+}
+
 /** Coeficientes por carga: `CP: kpf=2 kqf=-1` -> {CP: {kpf: 2, kqf: -1}}. */
 export function parseLoadFreq(text) {
   const loads = {}, errors = [];
