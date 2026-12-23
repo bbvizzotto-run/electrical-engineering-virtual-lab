@@ -18,7 +18,7 @@ export function workFromFields(values) {
   for (const f of ['url', 'repository']) if (v[f] && !web(v[f])) return fail(f, 'work.err.url');
   if (authors.length) work.authors = authors;
   for (const f of ['version', 'license']) if (v[f]) work[f] = v[f];
-  for (const f of PAPER_ARGS) { const t = f === 'title' ? v.paperTitle : f === 'doi' ? doiOf(v.doi) : v[f]; if (t) publication[f] = t; }
+  for (const f of PAPER_ARGS) { const t = f === 'title' ? v.paperTitle : f === 'authors' ? v.paperAuthors : f === 'doi' ? doiOf(v.doi) : v[f]; if (t) publication[f] = t; }
   if (Object.keys(publication).length) work.publication = publication;
   return { ok: true, title: v.title, work: Object.keys(work).length ? work : null };
 }
@@ -37,7 +37,7 @@ export function createWorkDialog({ tr, onSave, document: doc = document }) {
     const status = mk('p', { role: 'status', class: 'ce-hint' }), close = mk('button', { type: 'button', class: 'ce-btn' }, tr('work.cancel')), save = mk('button', { type: 'submit', class: 'ce-btn', 'data-act': 'save' }, tr('work.save'));
     const form = mk('form', { class: 'fs-link-form fs-work-form', novalidate: '' }, mk('p', { class: 'ce-hint' }, tr('work.hint')),
       ...field('title', title), ...field('authors', (work?.authors ?? []).map(personLine).join('\n'), {}, tr('work.authorsHint')), ...field('version', work?.version, { placeholder: '1.0.0' }), ...field('license', work?.license, { placeholder: 'CC-BY-4.0' }),
-      mk('h3', {}, tr('work.publication')), ...field('paperTitle', p.title), ...field('venue', p.venue), ...field('year', p.year, { inputmode: 'numeric' }), ...field('doi', p.doi, { placeholder: '10.1234/abc' }),
+      mk('h3', {}, tr('work.publication')), ...field('paperTitle', p.title), ...field('paperAuthors', p.authors, { placeholder: 'Ana Souza; João Silva' }, tr('work.paperAuthorsHint')), ...field('venue', p.venue), ...field('volume', p.volume), ...field('number', p.number), ...field('pages', p.pages, { placeholder: '547-562' }), ...field('year', p.year, { inputmode: 'numeric' }), ...field('doi', p.doi, { placeholder: '10.1234/abc' }),
       ...field('url', p.url, { inputmode: 'url', placeholder: 'https://' }), ...field('repository', p.repository, { inputmode: 'url', placeholder: 'https://github.com/…' }), status, mk('div', { class: 'fs-link-actions' }, close, save));
     const own = dlg = mk('dialog', { class: 'ce-win fs-link-win fs-work-win', 'aria-labelledby': 'work-dialog-title' }, mk('header', { class: 'ce-win-head' }, mk('h2', { id: 'work-dialog-title' }, tr('work.title.window'))), form);
     close.addEventListener('click', () => own.close());

@@ -7,7 +7,8 @@ import {valueText} from '../../assets/js/fastsim/scenarios.js';
 export const resultsBudget = ({deviceMemory = 8} = {}) => (deviceMemory <= 2 ? 80 : deviceMemory <= 4 ? 200 : 500) * 1024 * 1024;
 
 /**
- * set(name, {msg, sign}) or set(name, {failed: true, sign}) -> names that left for lack of room (the oldest first, never the one that came).
+ * set(name, {msg, sign}) or set(name, {failed: true, sign}) -> {out: names that left for lack of room (the oldest first), kept: whether this one is kept}.
+ * The limit holds for one result too: a result that alone is larger is not kept, and the others stay.
  * `sign` says of which model and values the result is: another one now means the result is outdated.
  */
 export function createScenarioResults({budget = resultsBudget()} = {}) {
@@ -15,10 +16,11 @@ export function createScenarioResults({budget = resultsBudget()} = {}) {
   const total = () => [...runs.values()].reduce((s, r) => s + r.bytes, 0);
   return {
     set(name, run) {
-      runs.delete(name); runs.set(name, {...run, bytes: run.msg ? estimateBytes(run.msg) : 0});
-      const out = [];
+      runs.delete(name);
+      const bytes = run.msg ? estimateBytes(run.msg) : 0, out = []; if (bytes > budget) return {out, kept: false};
+      runs.set(name, {...run, bytes});
       for (const [k, r] of [...runs]) { if (total() <= budget) break; if (k !== name && r.bytes) { runs.delete(k); out.push(k); } }
-      return out;
+      return {out, kept: true};
     },
     get: (name) => runs.get(name) ?? null,
     /** 'done', 'old' (the model or the values changed since), 'failed' or '' (not simulated). */
@@ -34,8 +36,8 @@ export const valuesSign = (values) => JSON.stringify(Object.entries(values).filt
 /** The circuit of a drawing without where things are, their group, and what is out of the simulation (that is a value of the scenarios). */
 export const circuitSign = (state) => JSON.stringify([(state?.components ?? []).map(({id, type, params}) => [id, type, params]), (state?.wires ?? []).map(({from, to}) => [from, to])]);
 
-/** A name for a file or a folder in any system, from what a person typed. */
-export const fileName = (text, fallback = 'cenario') => String(text).normalize('NFC').replace(/[^\p{L}\p{N} .,_()-]+/gu, '_').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '').replace(/^\.+/, '') || fallback;
+/** A name for a file or a folder in any system, from what a person typed. The names Windows keeps for devices (CON, NUL, COM1..., also with an extension) get a `_`. */
+export const fileName = (text, fallback = 'cenario') => String(text).normalize('NFC').replace(/[^\p{L}\p{N} .,_()-]+/gu, '_').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '').replace(/^\.+/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)(?=\s*(\.|$))/i, '$1_') || fallback;
 /** The names, each once: `a`, `a (2)`... capitals do not tell two apart (Windows, macOS). */
 export function uniqueNames(names, taken = []) {
   const used = new Set(taken.map((n) => n.toLowerCase()));

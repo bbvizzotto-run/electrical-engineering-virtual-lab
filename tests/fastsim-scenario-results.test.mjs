@@ -17,11 +17,13 @@ test('a result is of one model: another sign makes it outdated, and going back m
   const copy = createScenarioResults(); copy.importState(r.exportState()); assert.equal(copy.get('a').msg, r.get('a').msg); copy.importState(null); assert.equal(copy.size, 0); assert.equal(copy.exportState(), null);
 });
 
-test('past the limit the oldest results leave and are named; the one that came stays, even when it alone is past it', () => {
+test('past the limit the oldest results leave and are named; one that alone is past it is not kept, and the others stay', () => {
   const r = createScenarioResults({budget: 3000});
-  for (const n of ['a', 'b', 'c']) assert.deepEqual(r.set(n, {msg: msg(100), sign: ''}), []);
-  assert.deepEqual(r.set('a', {msg: msg(120), sign: ''}), [], 'the same scenario again takes its own place'); assert.deepEqual(r.set('d', {msg: msg(200), sign: ''}), ['b', 'c']);
-  assert.deepEqual(r.set('e', {msg: msg(1000), sign: ''}), ['a', 'd']); assert.equal(r.kind('e', ''), 'done');
+  for (const n of ['a', 'b', 'c']) assert.deepEqual(r.set(n, {msg: msg(100), sign: ''}), {out: [], kept: true});
+  assert.deepEqual(r.set('a', {msg: msg(120), sign: ''}).out, [], 'the same scenario again takes its own place'); assert.deepEqual(r.set('d', {msg: msg(200), sign: ''}).out, ['b', 'c']);
+  assert.deepEqual(r.set('e', {msg: msg(1000), sign: ''}), {out: [], kept: false}); assert.deepEqual(['e', 'a', 'd'].map((n) => r.kind(n, '')), ['', 'done', 'done']);
+  assert.deepEqual(r.set('a', {msg: msg(1000), sign: ''}), {out: [], kept: false}); assert.equal(r.get('a'), null, 'the old result of the same scenario does not stand for the new one');
+  const alone = createScenarioResults({budget: 3000}); assert.deepEqual(alone.set('x', {msg: msg(1000), sign: ''}), {out: [], kept: false}); assert.equal(alone.size, 0);
   assert.ok(resultsBudget({deviceMemory: 2}) < resultsBudget({deviceMemory: 4}) && resultsBudget({deviceMemory: 4}) < resultsBudget({}));
 });
 
@@ -36,6 +38,7 @@ test('the sign: order, the way a number is written and what is in the simulation
 test('names that any system takes, each once', () => {
   assert.equal(fileName('Fig. 7(a), 9(c): irradiance 50 to 1000 W/m2'), 'Fig. 7(a), 9(c)_ irradiance 50 to 1000 W_m2');
   assert.deepEqual(['../..', 'a. ', '', '  ', 'à noite'].map((x) => fileName(x)), ['_', 'a', 'cenario', 'cenario', 'à noite']);
+  assert.deepEqual(['CON', 'nul.csv', 'Com1', 'LPT9.txt', 'AUX .x', 'console', 'com', 'COM10'].map((x) => fileName(x)), ['CON_', 'nul_.csv', 'Com1_', 'LPT9_.txt', 'AUX_ .x', 'console', 'com', 'COM10']);
   assert.deepEqual(uniqueNames(['a', 'A', 'a', 'b'], ['B']), ['a', 'A (2)', 'a (3)', 'b (2)']);
 });
 
