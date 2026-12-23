@@ -158,6 +158,19 @@ test('o tap fora do nominal numa malha não quebra a base de tensão (o tap é a
   assert.ok(Math.abs(s.at(30).V / VBUS(30) - one.buses.find((b) => b.pins.includes(pinsOfBuses(flat).get(30))).V / VBUS(30)) > 1e-3, 'os taps mudam a solução');
 });
 
+test('uma relação nominal errada na malha não é silenciada: aparece na solução (laço 6–9–10), igual a um tap com o mesmo valor; o tap só deixou de mudar a base de tensão', async () => {
+  // sep-flow-network.js leva a base pela relação nominal (sem o tap); num laço de relações diferentes a diferença fica na solução, não some
+  const good = await solve({rs: 1e-5}), mk = (f) => elements({rs: 1e-5}).map((e) => (e.id === 'TR6_9' ? {...e, params: {...e.params, ...f(e.params)}} : e));
+  const run = async (els) => { const {view} = createEvlmDocument(wrap(els)); return solveRegionFlow(await resolveComponents(view.model, {}, {loader}), regionsOfState(view.model.diagram).regions[0]); };
+  const nominal = await run(mk((q) => ({n2: +q.n2 * 1.1}))), tap = await run(mk((q) => ({tap: +(q.tap ?? 1) * 1.1})));
+  assert.ok(nominal.ok && tap.ok, JSON.stringify([nominal.diagnostics, tap.diagnostics]));
+  const pin = pinsOfBuses(good.els), V = (r, b) => r.buses.find((x) => x.pins.includes(pin.get(b))).V / VBUS(b);
+  const dNom = Math.abs(V(nominal, 10) - good.at(10).V / VBUS(10)), dTap = Math.abs(V(tap, 10) - good.at(10).V / VBUS(10));
+  console.log(`  [ieee30] barra 10: relação nominal +10 % muda ${dNom.toFixed(4)} pu, tap +10 % muda ${dTap.toFixed(4)} pu`);
+  assert.ok(dNom > 1e-2, `a relação nominal errada tem de aparecer na tensão: ${dNom}`);
+  assert.ok(Math.abs(dNom - dTap) < 1e-6, 'fisicamente, tap e relação nominal com o mesmo valor dão a mesma solução; só a base de tensão difere');
+});
+
 // ---- despacho e GD do exemplo ------------------------------------------------------------------------------------------------------------------
 test('despacho do artigo (Tabela I): a referência entrega 2,115 pu, perto do que o solucionador dá com o mesmo despacho', async () => {
   const s = await solve({dispatch: DISPATCH, rs: 1e-5}); assert.ok(s.r.ok, JSON.stringify(s.r.diagnostics));
