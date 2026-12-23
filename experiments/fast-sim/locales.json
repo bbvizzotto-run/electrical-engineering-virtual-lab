@@ -2555,7 +2555,14 @@
   "opt.sep_region.rms-dynamics": "Dinâmica RMS",
   "opt.sep_region.existing": "Condições existentes",
   "lib.otherSimulator": "Só para o EEVL Spice: não aparece nesta paleta.",
-  "lib.othersIn": "Só para o EEVL Spice, fora desta paleta: {names}."
+  "lib.othersIn": "Só para o EEVL Spice, fora desta paleta: {names}.",
+  "bus.base.title": "Tensão de base da barra",
+  "bus.base.hint": "Vale para toda a zona desta barra e fica na lista de bases manuais da região {region}, a mesma do painel \"Bases e zonas\". Vazio retira a base manual.",
+  "bus.base.noregion": "Coloque a barra e o que está ligado a ela dentro de uma Região SEP para definir a tensão de base.",
+  "bus.base.zone": "Zona da barra: {vb} ({source}).",
+  "bus.base.nozone": "A zona desta barra ainda não tem base: informe uma tensão aqui ou defina a barra inicial da região.",
+  "bus.base.invalid": "Informe uma tensão maior que zero.",
+  "bases.vbase.noanchor": "A tensão-base inicial só vale na barra inicial: escolha a \"Barra inicial\" abaixo (ou use uma base manual) para a zona ser calculada."
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -5113,7 +5120,14 @@
   "opt.sep_region.rms-dynamics": "RMS dynamics",
   "opt.sep_region.existing": "Existing conditions",
   "lib.otherSimulator": "For EEVL Spice only: it is not in this palette.",
-  "lib.othersIn": "For EEVL Spice only, not in this palette: {names}."
+  "lib.othersIn": "For EEVL Spice only, not in this palette: {names}.",
+  "bus.base.title": "Bus base voltage",
+  "bus.base.hint": "Applies to this bus's whole zone and is kept in the manual bases of region {region}, the same list as the \"Bases and zones\" panel. Empty removes the manual base.",
+  "bus.base.noregion": "Put the bus and what is connected to it inside an SEP Region to set the base voltage.",
+  "bus.base.zone": "Bus zone: {vb} ({source}).",
+  "bus.base.nozone": "This bus zone has no base yet: enter a voltage here or set the region's anchor bus.",
+  "bus.base.invalid": "Enter a voltage greater than zero.",
+  "bases.vbase.noanchor": "The initial base voltage only applies to the anchor bus: choose the \"Anchor bus\" below (or use a manual base) so the zone is computed."
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -7671,6 +7685,13 @@
   "opt.sep_region.rms-dynamics": "Dinámica RMS",
   "opt.sep_region.existing": "Condiciones existentes",
   "lib.otherSimulator": "Solo para EEVL Spice: no aparece en esta paleta.",
-  "lib.othersIn": "Solo para EEVL Spice, fuera de esta paleta: {names}."
+  "lib.othersIn": "Solo para EEVL Spice, fuera de esta paleta: {names}.",
+  "bus.base.title": "Tensión base de la barra",
+  "bus.base.hint": "Vale para toda la zona de esta barra y queda en la lista de bases manuales de la región {region}, la misma del panel \"Bases y zonas\". Vacío quita la base manual.",
+  "bus.base.noregion": "Ponga la barra y lo que está conectado a ella dentro de una Región SEP para definir la tensión base.",
+  "bus.base.zone": "Zona de la barra: {vb} ({source}).",
+  "bus.base.nozone": "La zona de esta barra aún no tiene base: indique una tensión aquí o defina la barra inicial de la región.",
+  "bus.base.invalid": "Indique una tensión mayor que cero.",
+  "bases.vbase.noanchor": "La tensión base inicial solo vale en la barra inicial: elija la \"Barra inicial\" abajo (o use una base manual) para calcular la zona."
  }
 }

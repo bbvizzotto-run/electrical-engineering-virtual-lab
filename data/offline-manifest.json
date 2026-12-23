@@ -2976,6 +2976,7 @@
         "assets/js/editor/auto-layout.js",
         "assets/js/editor/bases.js",
         "assets/js/editor/block-symbols.js",
+        "assets/js/editor/busbar-base.js",
         "assets/js/editor/commands.js",
         "assets/js/editor/conductors.js",
         "assets/js/editor/controlled-source-symbols.js",
