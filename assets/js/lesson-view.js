@@ -9,7 +9,8 @@ export function readLessonView(search = '') {
   const theme = query.get('theme');
   return {lang: query.get('lang') ?? '', theme: ['light', 'dark'].includes(theme) ? theme : ''};
 }
-export const lessonView = readLessonView(globalThis.location?.search);
+// A page without parts has no compact view: it stays as it is, whatever the address says.
+export const lessonView = globalThis.document?.querySelector('[data-part]') ? readLessonView(globalThis.location?.search) : null;
 
 /**
  * Buttons that show one part at a time. A section may be in more than one part: data-part="source tree".

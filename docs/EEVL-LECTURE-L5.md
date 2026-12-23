@@ -13,7 +13,7 @@ No editor, o aplicativo aparece como um quadro com o título e se move, gira, co
 ```
 
 - `data-app` é o `id` do aplicativo em [`data/simulators.json`](../data/simulators.json).
-- `data-app-view="compact"` é opcional e pede o [modo compacto](LESSON-VIEW.md), nos aplicativos que o oferecem.
+- `data-app-view="compact"` é opcional e pede o [modo compacto](LESSON-VIEW.md). Em um aplicativo que não o oferece, a aula abre a página inteira.
 - O conteúdo é um único link, no site do EEVL, sem parâmetros nem fragmento. O texto do link é o título mostrado.
 - Posição e tamanho são opcionais. Sem eles, o aplicativo ocupa a largura do slide e 380 px de altura.
 - O editor avisa quando o `id` e o endereço não são do mesmo aplicativo do catálogo.

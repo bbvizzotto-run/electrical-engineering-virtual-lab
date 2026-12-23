@@ -253,6 +253,8 @@ function appPanel(panel, object) {
     const app = findLectureApp(lectureAppLink(object.content).attrs.href, apps);
     problem.hidden = app?.id === object.content.attrs['data-app'];
     compact.hidden = !app?.lessonView && !box.checked;
+    // Written outside of the editor: the lesson opens the whole page, and the mark can be taken away.
+    if (app && !app.lessonView && box.checked) compact.append(makeElement('span', 'math-error', label('app-compact-none')));
   }, () => {});
 }
 

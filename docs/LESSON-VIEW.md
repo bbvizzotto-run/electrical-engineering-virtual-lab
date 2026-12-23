@@ -16,7 +16,9 @@ Vale para aplicativos que usam `common.js`, `i18n.js` e um `main.sim-wrapper`.
 2. Em `locales.json`, dê o nome curto de cada parte em pt-BR, en e es, com a chave `part-nome`.
 3. Depois de carregar as traduções, chame `setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')})`, de [`lesson-view.js`](../assets/js/lesson-view.js).
 4. O último filho do `main` ocupa a altura restante e rola. Com `.controls` e `.results` dentro dele, cada coluna rola em separado. Os demais espaços ficam no CSS do aplicativo, sob `:root[data-lesson-view]`.
-5. Acrescente `"lessonView": true` ao aplicativo em `data/simulators.json`. O Lecture só envia os parâmetros a quem declara, pois outros aplicativos já dão outro uso ao endereço.
+5. Acrescente `"lessonView": true` ao aplicativo em `data/simulators.json` e a sua pasta em `LECTURE_COMPACT_APPS`, em [`app.js`](../assets/js/lecture/app.js). A aula leva essa lista no arquivo, e um teste confere se ela é igual ao catálogo.
+
+O Lecture só envia os parâmetros a quem está na lista, com o identificador e o endereço do mesmo aplicativo. Uma página sem `data-part` também ignora o pedido e aparece inteira.
 
 ## Comportamento
 

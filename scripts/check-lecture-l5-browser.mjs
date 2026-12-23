@@ -246,6 +246,21 @@ try {
   await page.size(1366, 768);
   console.log('OK: aula do aluno com aviso sem internet, nova tentativa, estado preservado, impressão e celular.');
 
+  // A lesson written outside of the editor can ask for the compact view of an application without it, or mix two of them.
+  const asking = (id, address) => ({ tag: 'div', attrs: { 'data-app': id, 'data-app-view': 'compact' }, children: lectureAppContent(apps.find(app => app.id === address), 'pt-BR').children });
+  await writeFile(file, buildLecturePage({ ...lesson, slides: [['dft-spectrum', 'dft-spectrum'], ['entropy-coding', 'dft-spectrum'], ['entropy-coding', 'entropy-coding']]
+    .map(([id, address], index) => ({ id: `s${index}`, title: 'A', objects: [{ id: `app-${index + 1}`, content: asking(id, address) }] })) }, { site }));
+  await open();
+  const sources = [];
+  for (const id of ['app-1', 'app-2', 'app-3']) {
+    await page.wait(async () => await state(id) === 'open', id, 30000);
+    sources.push(await ev(`document.querySelector('#${id} .app-frame').getAttribute('src').split('/').slice(-2).join('/')`));
+    await click('[data-next]');
+  }
+  assert.deepEqual(sources, ['dft-spectrum/index.html', 'dft-spectrum/index.html', 'entropy-coding/index.html?lesson=1&lang=pt-BR&theme=light']);
+  await writeFile(file, buildLecturePage(lesson, { site }));
+  console.log('OK: o modo compacto só é pedido a quem o oferece, mesmo que a aula diga outra coisa.');
+
   // Off the stage the browser stops an application that draws all the time, and it goes on when the slide returns.
   busy = true;
   await open();
@@ -287,7 +302,7 @@ try {
   // The words of the author are the titles.
   assert.deepEqual(await ev("[...document.querySelectorAll('#blocks [data-app] [data-link]')].map(x => x.textContent)"), ['Experimento da turma', 'Abra o laboratório']);
   assert.equal(await ev("document.querySelectorAll('#blocks p [data-link]').length"), 2);
-  // An identifier that does not match the address, as an assistant could write, is pointed out.
+  // An identifier that does not match the address, as an assistant could write, is pointed out. So is a compact view that does not exist.
   await click('#undo').catch(() => {});
   const mismatch = join(folder, 'trocado.html');
   await writeFile(mismatch, saved.replace('data-app="entropy-coding"', 'data-app="buck-steady"'));
@@ -296,6 +311,14 @@ try {
   await page.wait(() => ev("!!document.querySelector('[data-app=\"buck-steady\"]')"), 'Aula com troca');
   await click('[data-object="aplicativo-1"]');
   await page.wait(() => ev("document.querySelector('#object-properties .math-error')?.hidden === false"), 'Aviso de catálogo');
+  await writeFile(mismatch, saved.replace('data-app="rc-rl-first-order"', 'data-app="rc-rl-first-order" data-app-view="compact"'));
+  await setFile(mismatch);
+  await page.wait(() => ev("document.querySelector('#slide-list [data-slide=\"slide-2\"]') && !document.querySelector('[data-app=\"buck-steady\"]')"), 'Aula com modo inexistente');
+  await click('#slide-list [data-slide="slide-2"]');
+  await click('[data-object="conteudo-1"]');
+  await page.wait(() => ev("/não tem modo compacto/.test(document.querySelector('[data-app-compact]')?.closest('label:not([hidden])')?.textContent ?? '')"), 'Aviso do modo compacto');
+  await click('[data-app-compact]');
+  await page.wait(() => ev("document.querySelector('[data-app-compact]')?.closest('label').hidden === true"), 'Pedido retirado');
   assert.deepEqual(page.runtimeErrors.filter(message => !/favicon\.ico|ERR_EMPTY_RESPONSE|ERR_CONNECTION/.test(message)), []);
   console.log('OK: importação reconhece os aplicativos do EEVL, externos viram link e identificador trocado é avisado.');
 } finally {

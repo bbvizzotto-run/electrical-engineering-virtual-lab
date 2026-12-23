@@ -8,6 +8,15 @@ const PATH = /^(?:simulators|experiments)\/(?:[a-z0-9][a-z0-9-]*\/)+(?:index\.ht
 
 export const isLectureApp = node => typeof node === 'object' && Object.hasOwn(node.attrs, 'data-app');
 export const lectureAppLink = content => content.children.find(child => child.tag === 'a');
+/**
+ * Applications with the compact view ("lessonView" in data/simulators.json) and their folders. The lesson carries this list, because
+ * it cannot read the catalog. An application without the view would lose its header and part of its content.
+ */
+export const LECTURE_COMPACT_APPS = Object.freeze({
+  'adaptive-streaming': 'simulators/digital-communications/adaptive-streaming/',
+  'entropy-coding': 'simulators/digital-communications/entropy-coding/',
+  'image-compression-dct': 'simulators/signal-processing/image-compression-dct/',
+});
 const pathOf = href => typeof href === 'string' && href.startsWith(EEVL_SITE) ? href.slice(EEVL_SITE.length) : '';
 
 /** Returns null or { name, message } for the first problem of the element. */
@@ -43,9 +52,10 @@ export function findLectureApp(address, apps) {
 
 /**
  * Opens the application inside its element. The link stays below it, for paper and for when the site does not answer.
+ * `compact` is LECTURE_COMPACT_APPS: the compact view is only asked from who has it, whatever the lesson says.
  * Its source is embedded in the saved file: it must not use anything outside its own body.
  */
-export function mountLectureApp(element, canonical, site) {
+export function mountLectureApp(element, canonical, site, compact) {
   if (element.dataset.appState === 'open' || element.dataset.appState === 'loading') return;
   const document = element.ownerDocument;
   const link = element.querySelector('a');
@@ -72,7 +82,7 @@ export function mountLectureApp(element, canonical, site) {
     const again = document.createElement('button');
     again.type = 'button';
     again.textContent = retry;
-    again.addEventListener('click', () => mountLectureApp(element, canonical, site));
+    again.addEventListener('click', () => mountLectureApp(element, canonical, site, compact));
     status.replaceChildren(failed, ' ', again);
   };
   const timer = document.defaultView.setTimeout(fail, 15000);
@@ -91,17 +101,18 @@ export function mountLectureApp(element, canonical, site) {
       element.dataset.appState = 'open';
       status.remove();
     }, { once: true });
+    const path = link.getAttribute('href').slice(canonical.length);
     let query = '';
-    if (element.dataset.appView === 'compact') {
+    if (element.dataset.appView === 'compact' && compact[element.dataset.app] === path.replace(/index\.html$/, '')) {
       const [red, green, blue] = document.defaultView.getComputedStyle(element).backgroundColor.match(/[\d.]+/g).map(Number);
       const theme = red * .3 + green * .59 + blue * .11 < 128 ? 'dark' : 'light';
       query = `?lesson=1&lang=${encodeURIComponent(document.querySelector('main').lang)}&theme=${theme}`;
     }
-    frame.src = site + link.getAttribute('href').slice(canonical.length) + query;
+    frame.src = site + path + query;
     element.append(frame);
   });
   probe.src = `${site}logoEEVL.svg?lecture=${Date.now()}`;
 }
 
 /** Source of a function (element) for the presentation engine. */
-export const lectureAppSource = site => `element => (${mountLectureApp})(element, ${JSON.stringify(EEVL_SITE)}, ${JSON.stringify(site)})`;
+export const lectureAppSource = site => `element => (${mountLectureApp})(element, ${JSON.stringify(EEVL_SITE)}, ${JSON.stringify(site)}, ${JSON.stringify(LECTURE_COMPACT_APPS)})`;

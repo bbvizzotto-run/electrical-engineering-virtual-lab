@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { EEVL_SITE, findLectureApp, lectureAppContent } from '../assets/js/lecture/app.js';
+import { EEVL_SITE, findLectureApp, LECTURE_COMPACT_APPS, lectureAppContent } from '../assets/js/lecture/app.js';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from '../assets/js/lecture/layouts.js';
@@ -70,4 +70,9 @@ test('Lecture L5: o aplicativo ocupa uma área do layout e se mantém na troca d
   assert.deepEqual(app.content, lectureAppContent(entropy, 'pt-BR'));
   assert.deepEqual([app.layout.width, isLecturePlaceholder(empty)], [LECTURE_LAYOUTS['two-columns'].areas[0].box.width, true]);
   validateLecture(lesson);
+});
+
+test('Lecture L5: a lista do modo compacto que a aula leva é a do catálogo', () => {
+  assert.deepEqual({ ...LECTURE_COMPACT_APPS }, Object.fromEntries(apps.filter(app => app.lessonView).map(app => [app.id, app.path.replace('index.html', '')])
+    .sort(([a], [b]) => a < b ? -1 : 1)));
 });

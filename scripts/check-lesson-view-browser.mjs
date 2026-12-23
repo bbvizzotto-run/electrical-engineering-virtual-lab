@@ -50,6 +50,14 @@ try {
     assert.equal(await ev("[...document.querySelectorAll('[data-part]')].every(section => !section.hidden)"), true);
     assert.equal(await ev('document.documentElement.lang'), 'es');
   }
+  // Without parts, the page ignores the request and nothing is cut.
+  await page.size(874, 420);
+  for (const path of ['signal-processing/dft-spectrum', 'electrical-circuits/rl-rc']) {
+    await page.navigate(`/simulators/${path}/index.html?lesson=1&lang=pt-BR&theme=light`);
+    await page.wait(() => ev("document.querySelector('h1')?.textContent.length > 3"), path);
+    await page.sleep(400);
+    assert.deepEqual([await shown('.sim-header'), await ev("'lessonView' in document.documentElement.dataset"), await ev('getComputedStyle(document.body).overflow')], [true, false, 'visible'], path);
+  }
   assert.deepEqual(page.runtimeErrors.filter(message => !/favicon\.ico/.test(message)), []);
-  console.log(`OK: modo compacto de ${apps.map(app => app.id).join(', ')}, com idioma e tema da aula; página comum inalterada.`);
+  console.log(`OK: modo compacto de ${apps.map(app => app.id).join(', ')}, com idioma e tema da aula; página comum inalterada; sem partes, o pedido é ignorado.`);
 } finally { await page.close(); }
