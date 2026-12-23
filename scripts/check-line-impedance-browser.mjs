@@ -63,8 +63,24 @@ try {
   assert.ok((await ev(`JSON.parse(${T}.doc.getComponent('SEP1').params.members)`)).includes(id));
   assert.match(await ev(`document.querySelector('#canvas').textContent`), /0\.02 \+ j0\.1 pu/);
   await shot('sem-fluxo');
+  // only a stretch of the line: one path with the look of the wire, the value (no name) below it; the value, the stretch and the wire beside it all lead to the same impedance
+  const drawn = () => ev(`(()=>{const g=document.querySelector('.eev-comp[data-id=${id}]'),p=[...g.querySelectorAll('path')],l=[...document.querySelectorAll('.eev-label[data-owner=${id}]')],w=document.querySelector('.eev-wire[data-dom=bundle]');
+    return {paths:p.map(q=>q.getAttribute('d')),labels:l.map(q=>[q.textContent,q.dataset.side]),color:getComputedStyle(p[0]).stroke,wire:getComputedStyle(w).stroke,width:getComputedStyle(p[0]).strokeWidth,wireWidth:getComputedStyle(w).strokeWidth};})()`);
+  await ev(`${T}.view.setSelection([]);true`); await sleep(100);
+  const d = await drawn(); assert.deepEqual([d.paths, d.labels], [['M0 10H40'], [['0.02 + j0.1 pu', 'bottom']]]); assert.deepEqual([d.color, d.width], [d.wire, d.wireWidth], 'same look as the wire');
+  await shot('linha');
+  const middleOf = (sel) => ev(`(()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+  const press = async (p, n) => { for (let k = 1; k <= n; k++) for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', {type, ...p, button: 'left', clickCount: k}); await sleep(250); };
+  const selected = () => ev(`[...document.querySelectorAll('.eev-comp.eev-selected')].map(e=>e.dataset.id)`);
+  for (const sel of [`.eev-label[data-owner=${id}]`, `.eev-comp[data-id=${id}]`]) {
+    await ev(`${T}.view.setSelection([]);true`); await press(await middleOf(sel), 1); assert.deepEqual(await selected(), [id], sel);
+    await press(await middleOf(sel), 2); assert.equal(await ev(`!!document.querySelector('[data-field=line-ideal]')`), true, `${sel}: double click edits`);
+  }
+  await ev(`${T}.view.setSelection([]);true`); const near = await ev(`${T}.doc.state.wires.find(w=>[w.from,w.to].some(e=>e.componentId==='${id}')).id`);
+  await click(near, 2); assert.deepEqual([await selected(), await lines(), await ev(`!!document.querySelector('.fs-limp[open]')`)], [[id], [id], false], 'the wire beside it opens the same impedance');
   const loaded = await voltage(); assert.notDeepEqual(loaded, plain, 'the impedance counts in the flow'); assert.ok(loaded.length > plain.length, 'the two ends are now different buses');
   await ev(`${T}.stack.setParam('SEP1','show_flow',true);true`); await sleep(300); await shot('impedancia-desktop');
+  await ev(`${T}.view.setSelection([]);true`); await sleep(100); await shot('linha-fluxo');
   await ev(`document.documentElement.dataset.theme='dark';true`); await sleep(200); await shot('impedancia-escuro'); await ev(`document.documentElement.dataset.theme='light';true`);
   const text = await ev(`${T}.printEvlmModel(${T}.buildModel()).text ?? ${T}.printEvlmModel(${T}.buildModel())`); assert.match(String(text), /lineModel=impedance/);
   // back to the plain connector, from the inspector
@@ -77,6 +93,14 @@ try {
   await ev(`${T}.openModelText(${JSON.stringify(String(text))}, 'linha.evlm');true`); await sleep(800);
   assert.deepEqual(await ev(`${T}.doc.state.components.filter(c=>c.type==='line').map(c=>[c.id,c.params.lineModel,c.params.R1t,c.params.X1t,c.params.view])`), [[id, 'impedance', '0.02pu', '0.1pu', 'uni']]);
   assert.deepEqual(await voltage(), loaded, 'the reopened text gives the same flow');
+  assert.deepEqual((await drawn()).labels, [['0.02 + j0.1 pu', 'bottom']], 'the same drawing after reopening the text');
+  // phone: a tap on the value selects the impedance and offers its properties
+  await size(390, 800); await sleep(400); await ev(`${T}.view.fit?.();${T}.view.setSelection([]);true`); await sleep(300);
+  const tap = async (p) => { await page.cdp('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [p]}); await page.cdp('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await sleep(300); };
+  for (const sel of [`.eev-label[data-owner=${id}]`, `.eev-comp[data-id=${id}]`]) {
+    await ev(`${T}.view.setSelection([]);true`); await tap(await middleOf(sel)); assert.deepEqual(await selected(), [id], `tap on ${sel}`); assert.equal(await ev(`document.getElementById('propbar').hidden`), false);
+  }
+  await shot('linha-celular'); await size(1500, 900); await sleep(300);
   await ev(`${T}.openModelText(${JSON.stringify(MODEL)}, 'linha2.json');true`); await sleep(800);
   // phone: the button of the selected item opens the same window
   await size(390, 800); await sleep(400); await ev(`${T}.view.fit?.();${T}.view.setSelection(['w:W2']);true`); await sleep(300);

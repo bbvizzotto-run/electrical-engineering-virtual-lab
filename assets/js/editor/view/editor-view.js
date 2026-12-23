@@ -59,7 +59,8 @@ function isStraight(points) {
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
  * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
- * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol}
+ * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol,
+ *   labelSides?: sides tried for the label of a horizontal component, labelHit?: the label box also picks the component, before the pins around it}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
 export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, onWireOpen, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
@@ -158,7 +159,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertPreset = null, insertKeep = false;
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
   let scene = {ports: [], components: [], wires: [], junctions: []};
-  let modelComponents = [], drawings = [];
+  let modelComponents = [], slimBodies = [], drawings = [];
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let noteEdit = null, lastNoteSize = 16;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
@@ -223,6 +224,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
     const junctions = state.junctions.map((j) => ({id: j.id, x: j.position.x, y: j.position.y}));
     scene = {ports, components: comps.map(({c, bbox}) => ({id: c.id, bbox})), wires, junctions, portPos};
+    slimBodies = comps.filter(({out}) => out.labelHit).map(({c, bbox: b}) => { const across = b.h > b.w; return {hit: c.id, x: b.x + (across ? 0 : b.w / 4), y: b.y + (across ? b.h / 4 : 0), w: across ? b.w : b.w / 2, h: across ? b.h / 2 : b.h}; });   // the middle half: the ends stay for the pins
     modelComponents = comps.filter(({d}) => !isArtwork(d)).map(({c, bbox}) => ({id: c.id, bbox}));
     drawings = [];
 
@@ -300,15 +302,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params && !out.hideParams?.includes(k)).map((k) => `${k}=${paramText(c.params[k])}`);
       const displayText = out.internalDisplayText ? '' : disp.text;
-      const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
+      const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name && !d.nameHidden?.(c.params) ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
       const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);
       // a 45° component: its text goes on the two diagonal sides of the body (upper-right / lower-left for a "\" body, upper-left / lower-right for a "/" body)
       const slanted = c.tilt === true && TILTABLE.has(d.type), pp = slanted ? doc.ports(c.id).map((q) => q.position) : [], backslash = pp.length >= 2 && (pp[1].x - pp[0].x) * (pp[1].y - pp[0].y) > 0;   // the pins tell the slope
-      const sides = disp.pos !== 'auto' ? [disp.pos] : slanted ? (backslash ? ['ur', 'll', 'lr', 'ul'] : ['ul', 'lr', 'ur', 'll']) : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : ['bottom', 'top', 'right', 'left'];
+      const sides = disp.pos !== 'auto' ? [disp.pos] : slanted ? (backslash ? ['ur', 'll', 'lr', 'ul'] : ['ul', 'lr', 'ur', 'll']) : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : out.labelSides ?? ['bottom', 'top', 'right', 'left'];
       const pick = chooseLabelPlacement(bbox, size, {...obstacles, rects: [...others, ...obstacles.rects]}, {sides, ...(slanted ? {center: transformPoint(pivotOf(d), c.rotation, c.mirror, c.position)} : {})});
-      obstacles.rects.push({...pick.box, label: true});
+      obstacles.rects.push({...pick.box, label: true, ...(out.labelHit ? {hit: c.id} : {})});
       // right: left-aligned block, left: right-aligned block, top/bottom: centred lines
       const anchor = pick.side === 'right' || pick.side === 'ur' || pick.side === 'lr' ? 'start' : pick.side === 'left' || pick.side === 'ul' || pick.side === 'll' ? 'end' : 'middle';
       const x = anchor === 'start' ? pick.box.x : anchor === 'end' ? pick.box.x + pick.box.w : pick.box.x + pick.box.w / 2;
@@ -1243,7 +1245,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     return null;
   }
+  /** Component picked by its label or its middle (renderers with `labelHit`: a symbol that is only a line; with the drawing small on the screen, the pins around it would take every press). */
+  function slimAt(world, touch) {
+    const r = (scene.labels ?? []).find((q) => q.hit && pointInRect(world, q, pxToWorld(touch ? 8 : 2))) ?? slimBodies.find((q) => pointInRect(world, q, pxToWorld(touch ? 4 : 0)));
+    return r ? {kind: 'component', id: r.hit} : null;
+  }
   function pickAt(world, touch, opts) {
+    const slim = tool === 'select' ? slimAt(world, touch) : null;
+    if (slim) return slim;
     const options = opts ?? {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)};
     return pickTarget({...scene, components: modelComponents}, world, options) ?? artworkAt(world, pxToWorld(touch ? 8 : 5));
   }
