@@ -1,5 +1,6 @@
 // Converts HTML written without the Lecture convention into a lesson, with a report of every loss.
 // The source is read as inert data: no script runs, no resource is loaded and no element reaches the page.
+import { LECTURE_CODE_LANGUAGES } from './code.js';
 import { findLectureApp, lectureAppContent } from './app.js';
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
@@ -485,7 +486,11 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
           return item.textContent;
         }).join('').replace(/\r\n?/g, '\n');
         for (const button of child.querySelectorAll('button')) isIgnored(button);
-        if (code.trim()) add(node('pre', [node('code', [code])]), child);
+        const named = /(?:^|\s)(?:language|lang)-([\w+-]+)/.exec(`${child.getAttribute('class') ?? ''} ${child.querySelector('code')?.getAttribute('class') ?? ''}`)?.[1].toLowerCase();
+        const language = { py: 'python', octave: 'matlab', cpp: 'c', 'c++': 'c', js: 'javascript', bash: 'shell', sh: 'shell' }[named] ?? named;
+        const block = node('pre', [node('code', [code])]);
+        if (Object.hasOwn(LECTURE_CODE_LANGUAGES, language ?? '')) block.attrs['data-language'] = language;
+        if (code.trim()) add(block, child);
       } else if (tag === 'table') {
         const content = table(child);
         if (content.children.length) add(content, child);

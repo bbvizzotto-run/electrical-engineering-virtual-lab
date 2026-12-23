@@ -71,6 +71,8 @@ export const messages = {
   'add-text': ['Caixa de texto', 'Text box', 'Cuadro de texto'],
   'add-equation': ['Adicionar equação', 'Add equation', 'Agregar ecuación'],
   'add-code': ['Adicionar código', 'Add code', 'Agregar código'],
+  'code-language': ['Linguagem', 'Language', 'Lenguaje'],
+  'code-plain': ['Texto simples', 'Plain text', 'Texto simple'],
   'added-code': ['comando', 'command', 'comando'],
   'kind': ['Tipo de texto', 'Text type', 'Tipo de texto'],
   'kind-p': ['Parágrafo', 'Paragraph', 'Párrafo'],
