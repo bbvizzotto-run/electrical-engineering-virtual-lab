@@ -44,11 +44,11 @@ export function createLectureEditor(initial, limit = 40) {
       current = next;
       return true;
     },
-    open(model) {
+    open(model, { unsaved = false } = {}) {
       current = snapshot(model);
       undo.length = 0;
       redo.length = 0;
-      saved = current.revision;
+      saved = unsaved ? null : current.revision;
       lastGroup = null;
     },
     endGroup() { lastGroup = null; },

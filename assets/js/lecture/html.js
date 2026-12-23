@@ -90,6 +90,13 @@ function readSlide(element, index) {
   };
 }
 
+/** True when the file says it is a lesson, valid or not. */
+export function declaresLecture(source, ownerDocument = globalThis.document) {
+  const template = ownerDocument.createElement('template');
+  template.innerHTML = source;
+  return !!template.content.querySelector('[data-eevl-lecture-version]');
+}
+
 export function parseLectureHtml(source, ownerDocument = globalThis.document) {
   if (typeof source !== 'string' || source.includes('\0')) {
     throw new LectureFormatError('invalid-source', 'aula', 'Forneça o conteúdo HTML como texto UTF-8.');

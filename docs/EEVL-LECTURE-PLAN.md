@@ -80,6 +80,9 @@ O [L4](EEVL-LECTURE-L4.md) traz texto formatado, equações, links, formas, seta
 A [interface do editor](EEVL-LECTURE-UI.md) segue a barra de ícones dos demais aplicativos e permite
 apresentar e editar no próprio slide.
 
+A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
+blocos opacos dependem da decisão 17 da seção 12.1.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é
