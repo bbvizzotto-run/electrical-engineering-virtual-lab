@@ -1251,6 +1251,40 @@ export function createNetwork(spec) {
         evalOut(lookup(), x, u, out);
         settleBoundary(u, out, offset, x);
       },
+      /**
+       * Saídas `outs` no fim de um passo inteiro a partir de `x` com as entradas `u`, sem avançar o estado e na topologia de `sw`, e a sua sensibilidade às entradas `ins`: `{y, G}`, com `G` por linhas (saída × entrada).
+       * Os vetores devolvidos são reutilizados. Um diodo que mude durante o passo não é previsto.
+       */
+      predict(x, u, sw, outs, ins) {
+        if (sw) loadSwitches(sw);
+        const t = lookup();
+        if (t.reach?.outs !== outs) {   // linhas C·Ad e C·Bd + D das saídas pedidas, guardadas com a topologia
+          const m = outs.length, cx = new Float64Array(m * nx), cu = new Float64Array(m * nb), G = new Float64Array(m * ins.length);
+          for (let i = 0; i < m; i++) {
+            const o = outs[i];
+            for (let q = 0; q < nb; q++) cu[i * nb + q] = t.D[o * nb + q];
+            for (let r = 0; r < nx; r++) { const g = t.C[o * nx + r]; if (!g) continue; for (let j = 0; j < nx; j++) cx[i * nx + j] += g * t.Ad[r * nx + j]; for (let q = 0; q < nb; q++) cu[i * nb + q] += g * t.Bd[r * nb + q]; }
+            for (let j = 0; j < ins.length; j++) G[i * ins.length + j] = cu[i * nb + ins[j]];
+          }
+          t.reach = { outs, cx, cu, G, y: new Float64Array(m) };
+        }
+        const { cx, cu, G, y } = t.reach;
+        for (let i = 0; i < y.length; i++) { let v = cu[i * nb + nu]; for (let q = 0; q < nu; q++) v += cu[i * nb + q] * u[q]; for (let j = 0; j < nx; j++) v += cx[i * nx + j] * x[j]; y[i] = v; }
+        return { y, G };
+      },
+      /**
+       * Autovalores de um passo quando as entradas `ins` seguem h·e = N·Δy das saídas `outs` (`N` por linhas, constante), na topologia de `sw`, só os que trocam de sinal a cada passo ou quase (parte real negativa):
+       * `radius`, o maior módulo (acima de 1 o acoplamento diverge), e `gap`, a menor distância angular até o meio ciclo por passo (λ = −1) entre os pouco amortecidos.
+       */
+      coupledModes(sw, outs, ins, N, h) {
+        if (sw) loadSwitches(sw);
+        const t = lookup(), m = outs.length, range = (n) => Array.from({ length: n }, (_, i) => i);
+        const c0 = outs.map((o) => range(nx).map((j) => t.C[o * nx + j])), c1 = c0.map((row) => range(nx).map((j) => row.reduce((v, g, r) => v + (g ? g * t.Ad[r * nx + j] : 0), 0)));
+        const G = c0.map((row, i) => ins.map((q) => row.reduce((v, g, r) => v + (g ? g * t.Bd[r * nb + q] : 0), t.D[outs[i] * nb + q])));
+        const K = msolve(range(m).map((i) => range(m).map((k) => (i === k ? h : 0) - range(m).reduce((v, o) => v + N[i * m + o] * G[o][k], 0))), range(m).map((i) => range(nx).map((j) => range(m).reduce((v, o) => v + N[i * m + o] * (c1[o][j] - c0[o][j]), 0))));
+        const fast = eigvals(range(nx).map((r) => range(nx).map((j) => K.reduce((v, row, k) => v + t.Bd[r * nb + ins[k]] * row[j], t.Ad[r * nx + j])))).filter(([re, im]) => re < 0 && Math.hypot(re, im) > 0.9);
+        return { radius: Math.max(0, ...fast.map(([re, im]) => Math.hypot(re, im))), gap: Math.min(...fast.map(([re, im]) => Math.abs(Math.atan2(im, -re)))) };
+      },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */
@@ -1280,11 +1314,15 @@ export function createNetwork(spec) {
 
   return {
     domain, nx, nu, get ny() { return outputs.length; },
-    x0, switchIds, diodeIds, stateNames, inputNames,
+    x0, switchIds, diodeIds, stateNames, inputNames, 
+    /** Elementos lineares por partes no trecho inicial: `state`, índice em x (−1: resistor, sem estado), e os limites do trecho nele. */
+    initialSegments: segEls.map(({ el, tbl, sidx }, j) => { const k = segInit[j]; return { id: el.id, state: sidx, lo: k === 0 ? -Infinity : tbl.x[k], hi: k === tbl.slope.length - 1 ? Infinity : tbl.x[k + 1] }; }),
     get outputNames() { return outputs.map((o) => o.name); },
     outputIndex: (name) => outputIndex.get(name) ?? -1,
     nodeNames,
     addProbe, stepper,
+    /** Sonda a tensão de cada diodo, tiristor e IGBT/MOSFET, antes de `stepper()`: `[{id, out, vf, kind}]`, com `out` o índice da saída. */
+    probeDevices: () => dioList.map((d) => ({ id: d.id, vf: d.vf, kind: d.igbt ? 'igbt' : d.thy ? 'thyristor' : 'diode', out: addOutput({ name: `__steady_${d.id}`, kind: 'v', a: d.a, b: d.b }) })),
     /**
      * Escalas de tempo da topologia dada (padrão: todas as chaves e diodos desligados): autovalores λ de A por `eigvals` (core/eigen.js).
      * `tauMin = 1/max|λ|` (dinâmica mais rápida, inclui oscilação), `tauMax = 1/min|Re λ|` entre autovalores com |Re λ| > 1e-9·max|λ|

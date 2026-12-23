@@ -74,7 +74,7 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
   const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
     const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.map(([phase, v]) => ({phase, ...texts(v)}));
-    return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? ['angle', formatFlowAngle(e.machine.angle)] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
+    return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? [e.machine.field === undefined ? 'angle' : 'field', formatFlowAngle(e.machine.angle), ...(e.machine.field === undefined ? [] : [`${digits(e.machine.field, 4)} A`])] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
   }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
   return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}, ...(result.levels ? faultTables(region, result, name) : {})};
@@ -95,7 +95,7 @@ function portsBox(registry, c) {
   const x = Math.min(...ps.map((p) => p.x)), y = Math.min(...ps.map((p) => p.y));
   return {x, y, w: Math.max(...ps.map((p) => p.x)) - x, h: Math.max(...ps.map((p) => p.y)) - y};
 }
-const CHAR = 5.9, LINE = 12, GAP = 5;
+const CHAR = 5.9, LINE = 12, GAP = 5, JOG = 20;
 const ARROWS = Object.freeze({'1,0': '→', '-1,0': '←', '0,1': '↓', '0,-1': '↑'});
 
 /**
@@ -116,11 +116,12 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     const at = free([...solid, ...out, ...wires]) ?? free([...solid, ...out]) ?? free(out) ?? boxes[0];
     out.push({kind, key, lines, ...at});
   };
-  /** Sentido de saída de uma porta: o do fio ligado a ela; sem fio, o da própria porta. */
+  /** Sentido de saída de uma porta: o do fio ligado a ela, sem contar um desvio curto junto ao pino; sem fio, o da própria porta. */
   const outward = (p) => {
-    for (const w of state.wires) for (const [e, near] of [[w.from, (pts) => [pts[0], pts[1]]], [w.to, (pts) => [pts.at(-1), pts.at(-2)]]]) {
+    for (const w of state.wires) for (const [e, near] of [[w.from, (pts) => pts], [w.to, (pts) => [...pts].reverse()]]) {
       if (e.componentId !== p.componentId || e.portId !== p.id) continue;
-      const [a, b] = near(wirePoints(state, registry, w) ?? [p.position, p.position]), dx = b.x - a.x, dy = b.y - a.y;
+      const pts = near(wirePoints(state, registry, w) ?? [p.position, p.position]), far = (k) => Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
+      const at = Math.max(0, pts.slice(1).findIndex((_, k) => far(k) > JOG)), [a, b] = [pts[at], pts[at + 1]], dx = b.x - a.x, dy = b.y - a.y;
       if (dx || dy) return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0} : {x: 0, y: Math.sign(dy)};
     }
     return p.dir;
