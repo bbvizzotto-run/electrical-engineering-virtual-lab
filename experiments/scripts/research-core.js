@@ -2,7 +2,8 @@
 // quando termina, o Workspace dele fica guardado (`base`), e tudo o que o leitor roda depois acontece em outra sessão, que começa desse Workspace. As figuras das
 // duas sessões têm a mesma numeração por dentro; no painel, as do leitor são A1, A2...
 
-export const READER_FIG = 1000;
+/** Past any number a script gives to a figure: `figure(1001)` of the author is still the author's. */
+export const READER_FIG = 2 ** 50;
 
 /** Se dois valores do snapshot (números, textos, matrizes com arrays tipados, estruturas, células, tabelas) são iguais; NaN é igual a NaN. */
 export function sameValue(a, b) {

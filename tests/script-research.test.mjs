@@ -17,7 +17,7 @@ test("the reader's figures: A1, A2..., and closing all of them never reaches the
   const spec = { id: 1, axes: [] }, m = readerFigures({ type: 'fig', ops: [{ op: 'set', id: 1, spec }, { op: 'close', id: 2 }], current: 1 });
   assert.deepEqual(m.ops, [{ op: 'set', id: READER_FIG + 1, spec: { id: READER_FIG + 1, axes: [], tab: 'A1' } }, { op: 'close', id: READER_FIG + 2 }]); assert.equal(m.current, READER_FIG + 1); assert.deepEqual(spec, { id: 1, axes: [] });
   assert.deepEqual(readerFigures({ ops: [{ op: 'reset' }] }, [1001, 1003]).ops, [{ op: 'close', id: 1001 }, { op: 'close', id: 1003 }]);
-  assert.deepEqual(splitFigures([1, 2, 1001]), { reader: [1], author: [1, 2] }); assert.deepEqual(toReaderSpec(m.ops[0].spec), spec);
+  assert.deepEqual(splitFigures([1, 1001, 2 ** 31, READER_FIG + 1, READER_FIG + 1001]), { reader: [1, 1001], author: [1, 1001, 2 ** 31] }); assert.deepEqual(toReaderSpec(m.ops[0].spec), spec);
 });
 
 test('a reload keeps the protection, and a stored session cannot invent an origin', () => {
