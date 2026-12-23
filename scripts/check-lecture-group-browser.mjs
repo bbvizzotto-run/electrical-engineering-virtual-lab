@@ -247,7 +247,7 @@ try {
   assert.equal(await ev("document.querySelectorAll('[data-cell-selected]').length > 1"), true, 'Sozinha, a tabela escolhe células');
   await tap(cell); await tap(`${at(table)} tbody tr:nth-child(1) td:nth-child(2)`, SHIFT);
   assert.equal(await ev("document.querySelectorAll('[data-cell-selected]').length"), 2, 'Shift+clique continua nas células');
-  await click('#add-arrow');
+  await click('#add-arrow'); await click('[data-choice="arrow"]');
   await place({ x: 700, y: 10, width: 120 });
   await tap(cell, SHIFT);
   assert.equal(await selected(), `${table} seta-1`);

@@ -46,14 +46,22 @@ try {
   assert.equal(await ev("document.querySelector('#file-name').textContent + document.querySelector('#dirty-state').textContent"), 'aula.htmlSem alterações');
   const bar = await rect('.toolbar');
   assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
-  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference', 'add-code', 'add-image',
+  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-code', 'add-image',
     'add-table', 'add-shape', 'add-arrow', 'add-app', 'theme', 'numbering', 'organize', 'more-menu', 'read', 'present', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
+  // What goes inside a text comes with the cursor in a text, here the one of the notes, and leaves with it.
+  const textTools = ['add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference'];
+  for (const id of textTools) assert.equal(await visible(`#${id}`), false, id);
+  await doubleClick('#notes-field');
+  for (const id of textTools) assert.equal(await visible(`#${id}`), true, id);
+  assert.ok((await rect('.toolbar')).height <= 56, 'A barra continua em uma linha');
+  await ev("document.querySelector('#notes-field').blur(); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+  await page.wait(async () => !await visible('#add-list'), 'Ferramentas de texto recolhidas');
   for (const language of ['en', 'es', 'pt-BR']) {
     await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const { nodes } = await page.cdp('Accessibility.getFullAXTree');
     const names = nodes.filter(node => node.role?.value === 'button' && !node.ignored).map(node => node.name.value);
-    assert.ok(names.includes({ en: 'Add equation', es: 'Agregar ecuación', 'pt-BR': 'Adicionar equação' }[language]), names.join(', '));
+    assert.ok(names.includes({ en: 'Text box', es: 'Cuadro de texto', 'pt-BR': 'Caixa de texto' }[language]), names.join(', '));
     assert.ok(names.every(name => name.trim()), `Botão sem nome em ${language}`);
   }
   await ev("document.querySelector('#new-lesson').focus()");
@@ -228,7 +236,7 @@ try {
     const box = await rect(`#${id}`);
     assert.ok(box.width >= 40 && box.height >= 44, `${id}: ${box.width} x ${box.height}`);
   }
-  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference', 'add-code', 'add-image', 'add-table', 'add-shape', 'add-arrow', 'add-app']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'numbering', 'organize', 'read', 'reference']]]) {
+  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-code', 'add-image', 'add-table', 'add-shape', 'add-arrow', 'add-app']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'numbering', 'organize', 'read', 'reference']]]) {
     await click(`#${menu}`);
     assert.equal(await ev(`document.querySelector('#${menu}').getAttribute('aria-expanded')`), 'true');
     for (const id of ids) {

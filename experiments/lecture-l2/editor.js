@@ -232,6 +232,7 @@ const inlineEdit = createInlineEdit({
   sheet: get('sheet'), label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
   find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
   onClose(id, refocus, next) {
+    queueMicrotask(() => showTextTools());
     // What was pressed in the properties stays there to receive the click. The fields are already up to date.
     if (!next?.closest?.('#object-properties')) inspector();
     if (refocus) canvas.focus(id ?? TITLE);
@@ -297,7 +298,22 @@ function listType() {
 function showLists() {
   const type = listType();
   for (const [id, name] of [['add-list', 'ul'], ['add-numbered', 'ol']]) get(id).setAttribute('aria-pressed', String(type === name));
+  showTextTools();
 }
+
+const WRITABLE = 'textarea, input:not([type]), input[type="text"], [contenteditable]:not([contenteditable="false"])';
+/** Lists, symbols, equations and references go inside a text: the toolbar has them while there is one with the cursor. */
+function showTextTools(focused = document.activeElement) {
+  get('toolbar').toggleAttribute('data-writing', inlineEdit.open || !!focused?.matches?.(WRITABLE));
+}
+// The toolbar and what opens from it use the field that had the cursor.
+document.addEventListener('focusin', event => {
+  if (!event.target.closest?.('#toolbar, [role="menu"], [role="dialog"], .floating, dialog')) showTextTools(event.target);
+});
+// A press on the slide can leave the field without the focus going anywhere.
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest?.('#toolbar, [role="menu"], [role="dialog"], .floating, dialog')) setTimeout(() => showTextTools());
+});
 
 /** The keys of an object apply with the focus on the slide, and not in a field, a panel or a window. */
 function onStage() {
@@ -1308,7 +1324,7 @@ const insertions = {
     { tag: 'code', attrs: {}, children: [label('added-code')] },
   ] }),
   shape: at => openInsert(openShapeGallery, 'add-shape', addShape, at),
-  arrow: () => addShape({ attrs: { 'data-shape': 'arrow' }, width: 220, height: 16 }),
+  arrow: at => openInsert(place => openShapeGallery({ ...place, groups: ['lines'] }), 'add-arrow', addShape, at),
   table: at => openInsert(openTableGrid, 'add-table', addTable, at),
   reference: () => openReferences(),
   image: () => get('image-file').click(),

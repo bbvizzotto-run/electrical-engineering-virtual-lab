@@ -44,13 +44,15 @@ try {
   };
   const shown = () => ev("!document.querySelector('.symbol-palette').hidden");
 
-  const palette = async () => { if (!await shown()) await mouse('#add-symbols'); };
+  const palette = async () => { if (!await shown()) await ev("document.querySelector('#add-symbols').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))"); };
 
   // The button is at the left of the equation, with the letter pi.
   assert.equal(await ev("document.querySelector('#add-symbols').nextElementSibling.id + document.querySelector('#add-symbols .tool-glyph').textContent"), 'add-equationπ');
   await click('#add-blank');
+  // Out of a text the bar does not offer the symbols.
+  assert.equal(await ev("document.querySelector('#add-symbols').getClientRects().length"), 0);
   // Without a selection, a new text box. The next ones go to its end.
-  await mouse('#add-symbols');
+  await ev("document.querySelector('#add-symbols').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))");
   assert.equal(await shown(), true);
   await symbol('Δ');
   await symbol('π');
