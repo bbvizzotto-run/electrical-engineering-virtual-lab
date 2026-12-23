@@ -10,6 +10,7 @@
  *   shareLink(page, url, {sha256, param})  -> o endereço da página que abre o arquivo, com o link codificado
  *   pageLink(page, param)                  -> o link pedido no endereço da página, ou null; lança 'linkUncoded' se o resumo ficou fora dele
  *   besideLink(url, path)                  -> o endereço de um arquivo pelo caminho dele no mesmo repositório e na mesma revisão, ou null
+ *   besideFixed(url)                       -> se os vizinhos também não mudam: só com um commit no endereço, e nunca num Gist
  *   linkPath(url)                          -> o caminho do arquivo dentro do repositório (`pasta/modelo.evlm`)
  * @module remote-file
  */
@@ -126,3 +127,5 @@ export function besideLink(url, path) {
   u.pathname = '/' + [...p.slice(0, gist ? 3 : n), ...parts.map(encodeURIComponent)].join('/'); u.hash = ''; u.search = '';
   return u.href;
 }
+/** Se o que está ao lado de um link também não muda. O `sha256` do link confere só o arquivo principal, e a revisão de um Gist é de um arquivo só. */
+export const besideFixed = (url) => linkRevision(url).fixed && new URL(url).hostname !== 'gist.githubusercontent.com';

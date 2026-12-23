@@ -67,7 +67,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
-import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideLink, linkPath} from '../../assets/js/remote-file.js';
+import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideFixed, besideLink, linkPath} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
@@ -1531,7 +1531,8 @@ async function joinFiles(text, path, read) {
 }
 /** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */
 const readBeside = (url) => async (path) => { const at = besideLink(url, path); if (!at) return null; try { return (await fetchLinkedText(at)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
-const joinedText = ({joined, left}) => [joined ? tr('files.joined', {n: joined}) : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
+/** `url`: the link they came from, to say when what was joined was not checked and may be another next time. */
+const joinedText = ({joined, left}, url = '') => [joined ? tr('files.joined', {n: joined}) : '', joined && url && !besideFixed(url) ? tr('files.moving') : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
 /** A model of the open folder. With files beside it, what opens is a copy with everything, under another name: the files of the folder stay as they are. */
 async function openFolderModel(text, name, path) {
   if (!/\.evlm$/i.test(name) || !fileRefs(text).length) return openModelText(text, name);
@@ -1549,7 +1550,7 @@ async function openModelLink(link) {
   const all = /\.evlm$/i.test(name) ? await joinFiles(file.text, linkPath(file.url), readBeside(file.url)) : {text: file.text, joined: 0, left: []};
   const r = await openModelText(all.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
   if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
-  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all)].filter(Boolean).join(' ')); }
+  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all, file.url)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all, file.url)].filter(Boolean).join(' ')); }
   return {ok: true};
 }
 const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});
@@ -1579,9 +1580,10 @@ async function checkSharedModel(link) {
   const published = /^\uFEFF?(\s|%[^\n]*\n)*evlm\b/.test(file.text) ? createEvlmDocument(file.text, {lang}).view : null;
   if (!published) return {ok: false, message: tr('link.err.linkNotModel')};
   if (!published.model) return {ok: false, message: tr('share.syntax', {message: published.problems.syntax[0]?.message ?? ''})};
-  const {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
+  const {fixed: revision, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
   const beside = await joinFiles(file.text, linkPath(file.url), readBeside(file.url)), whole = beside.joined ? createEvlmDocument(beside.text, {lang}).view : published;   // with the files beside it, as it opens
   const runs = !beside.left.length && whole.canSimulate;   // the text for a paper only says it simulates when that was checked
+  const fixed = revision && (!beside.joined || besideFixed(file.url));   // the whole of it: with files beside it that may change, it is not a fixed version
   if (beside.joined) add('ok', 'share.joined', {n: beside.joined});
   if (beside.left.length) add('warn', 'share.files', {files: beside.left.join(', ')});
   else if (runs) add('ok', 'share.opens');
@@ -1590,7 +1592,7 @@ async function checkSharedModel(link) {
     const ir = openModelIr();
     if (ir && whole.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(whole.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
   }
-  add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
+  if (revision && !fixed) add('warn', 'share.besideMoving'); else add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
   const main = published.ir?.models?.[published.ir.root]?.simulation ?? {}, left = Object.keys(DEFAULT_SIM).filter((k) => !(k in main));
   if (!published.model.work?.authors) add('warn', 'share.noAuthors');
   if (!testedLabel(published.model.tested)) add('warn', 'share.untested');
