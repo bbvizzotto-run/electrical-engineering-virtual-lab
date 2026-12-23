@@ -12,12 +12,13 @@ export const mayEditSimulation = (lock, model) => !lock || model.simulation?.ope
 export const mayRemoveProbe = (lock, name) => !lock || !lock.probes.includes(name);
 /**
  * What is on screen, against what was published: ['original'], or what the reader added or changed: 'probes', 'analysis', 'modified'. Only 'modified' may make the results other than
- * the published ones. A scenario of the author is the original. `now`: {values, simulation, scenarios: [values of each], probes, analysis}, signs as texts. [] for a project of one's own.
+ * the published ones; 'unknown' when what was published is not at hand to compare. A scenario of the author is the original. `now`: {values, simulation, scenarios: [values of each], probes, analysis}, signs as texts. [] for a project of one's own.
  */
 export function publicationState(lock, now) {
   if (!lock || lock.kind === 'own') return [];
   const out = [], {base} = lock;
-  if (base && (base.simulation !== now.simulation || (base.values !== now.values && !now.scenarios.includes(now.values)))) out.push('modified');
+  if (!base) out.push('unknown');   // a tab kept from before the page took this note: nothing to compare with, until Restore
+  else if (base.simulation !== now.simulation || (base.values !== now.values && !now.scenarios.includes(now.values))) out.push('modified');
   if (now.probes.some((n) => !lock.probes.includes(n))) out.push('probes');
   if (now.analysis) out.push('analysis');
   return out.length ? out : ['original'];

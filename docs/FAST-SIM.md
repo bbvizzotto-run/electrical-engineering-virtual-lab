@@ -1371,7 +1371,7 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 | Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
 | Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
 
-- **Estado**, na barra do cadeado: **Original publicado**; **+ medições** e **+ análise**, que não mudam o resultado do autor; **Parâmetros modificados**, o único em que o resultado pode não ser o publicado. Um cenário do autor é o original.
+- **Estado**, na barra do cadeado: **Original publicado**; **+ medições** e **+ análise**, que não mudam o resultado do autor; **Parâmetros modificados**, em que o resultado pode não ser o publicado. Uma aba guardada por uma versão anterior da página mostra **Estado desconhecido** até **Restaurar**. Um cenário do autor é o original.
 - **Outra versão do EEVL:** se o autor testou o modelo com outra versão, a barra diz qual é a desta página e dá o endereço da versão pedida (`EEVL_RELEASES`, em `assets/js/eevl-version.js`): onde ela ainda abre, quando está
   publicada, ou o arquivo dela no Zenodo. Se for mais nova que a página, pede para recarregar. O modelo nunca é simulado em outra versão sem aviso.
 - **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
@@ -1407,7 +1407,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Comparar** só acontece quando a pessoa pede: o botão (ou o menu) sobrepõe na aba Comparar os marcados já simulados.
 - **Botão direito num cenário** (no celular, toque longo; ou **⋯**): simular, ver o resultado, comparar, salvar os sinais (CSV), as figuras (PNG) ou tudo numa pasta. **Salvar resultados** faz o mesmo com os marcados. Numa pasta,
   cada cenário ganha uma subpasta nova com `sinais.csv`, `figura-N.png`, `figura-N.svg` e os arquivos do script de saída; nada que já estava lá é alterado. Sem acesso a pastas no navegador, e no celular, sai um `.zip`.
-  Na pasta e no `.zip` vai também `origem.txt`: modelo, autores, licença, trabalho, link e `sha256`, estado em relação ao original, versão do EEVL, cenário e valores. Um arquivo salvo sozinho sai sem ele.
+  Na pasta e no `.zip` vai também `origem.txt`: modelo, autores, licença, trabalho, link e `sha256`, estado em relação ao original, versão do EEVL, cenário e valores, como estavam quando a simulação começou; se algo mudou depois, o arquivo diz. Um arquivo salvo sozinho sai sem ele.
 - **Ligação com o artigo:** `shows=['Fig. 6', 'Tabela 5']` no cenário diz o que ele reproduz, e o cartão mostra. Um check com `scenario='nome'` só vale nele; com `match`, compara a curva simulada com os dados da
   figura guardados no modelo ([linguagem](evlm/README.md), `checks`). O cartão mostra quantas verificações passaram. `shows` e `checks` são escritos no texto do modelo.
 - **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
