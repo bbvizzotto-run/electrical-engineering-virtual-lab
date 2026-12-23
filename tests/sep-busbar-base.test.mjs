@@ -71,3 +71,19 @@ test('busbarNamer: os pinos da rede da barra levam o nome dela', () => {
   const o = open(), name = busbarNamer(o.state, reg, o.netlist);
   assert.equal(name('EQ1.a'), 'BB1'); assert.equal(name('T1.A'), 'BB1'); assert.equal(name('T1.a'), 'BB2'); assert.equal(name('T1.B'), null);   // só a fase A leva o nome assert.equal(name('G1.p'), null);
 });
+
+test('barra desconectada fica sem região e sem pino; duas barras na mesma rede dividem a mesma base manual', () => {
+  const diagram = model({anchor: 'EQ1.a', V_base: 69e3});
+  const lone = comp('BB9', 'busbar', 700, 300, {}, bar), twin = comp('BB8', 'busbar', 260, 320, {}, bar);
+  diagram.components.push(lone, twin);
+  const tpin = portsOf(reg, twin), epin = portsOf(reg, diagram.components.find((c) => c.id === 'EQ1')).find((q) => q.id === 'S').position;
+  diagram.wires.push({id: 'W9', from: {componentId: 'EQ1', portId: 'S'}, to: {componentId: 'BB8', portId: 'T1'}, vertices: [{x: epin.x, y: tpin.find((q) => q.id === 'T1').position.y}]});
+  const {state} = fromJSON(diagram, reg), netlist = toNetlist({diagram}, reg, {live: true}), regions = regionsOfState(state).regions, reportOf = (r) => basesReport(r, netlist, {isElectrical});
+  const info = (id) => busbarBaseInfo(state, reg, id, {regions, netlist, reportOf});
+  assert.equal(info('BB9').region, null);
+  assert.equal(info('BB9').pin, null);
+  const a = info('BB1'), b = info('BB8');
+  assert.equal(b.pin, a.pin);   // a mesma rede nomeia a mesma barra: um só valor para as duas
+  const name = busbarNamer(state, reg, netlist);
+  assert.equal(name(a.pin), 'BB1');
+});
