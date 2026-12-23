@@ -2,7 +2,7 @@ import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
 import { isLectureReference } from '../../assets/js/lecture/numbering.js';
-import { isLectureNote } from '../../assets/js/lecture/notes.js';
+import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
@@ -950,8 +950,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       numberSheet(sheet, slide);
       if (image !== background) paintBackground(sheet, background = image);
       flow = lectureHasFlow(slide);
-      // The notes of the presenter have their field below the slide.
-      const objects = slide.objects.filter(object => !isLectureNote(object));
+      // The notes of the presenter and the reading text have their field below the slide.
+      const objects = slide.objects.filter(object => isLectureOnSlide(object));
       views = new Map(objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
       showTitle(slide);
