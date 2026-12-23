@@ -150,6 +150,17 @@ try {
   await ev(`(${T}.stack.setParam('R1','R','3'),true)`); assert.equal(await ev(`${T}.doc.getComponent('R1').params.R`), '3');
   console.log('PASS  the owner releases, locks and unlocks');
 
+  // the reference of the example that goes with a paper: a press of the mouse, or a touch, opens it once, in a protected model too
+  await ev(`${T}.openExample('pv-boost-mrac')`); await wait(() => ev("!!document.querySelector('.eev-note-link')"), 'links in the notes'); await sleep(300);
+  await ev("(window.__opened=[],window.open=(a)=>{window.__opened.push(a);return null},document.addEventListener('click',(e)=>{if(e.target.closest?.('a[data-eevl-link]')&&!e.defaultPrevented)window.__opened.push('again')}),true)");
+  const DOI = 'https://doi.org/10.1109/OJIA.2026.3687471', link = await ev("(()=>{const b=[...document.querySelectorAll('.eev-note-link')].find(a=>a.textContent.startsWith('https://doi.org')).getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2,h:b.height}})()");
+  assert.ok(link.h > 12, `height of the link: ${link.h}`);
+  for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', {type, x: link.x, y: link.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
+  await sleep(150); assert.deepEqual(await ev('window.__opened.splice(0)'), [DOI], 'mouse');
+  await page.cdp('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: link.x, y: link.y}]}); await page.cdp('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  await sleep(500); assert.deepEqual(await ev('window.__opened.splice(0)'), [DOI], 'touch');
+  console.log('PASS  a link in a note opens, once, by mouse and by touch');
+
   await ev(`${T}.openExample('rl-pi')`); await wait(() => ev(`${T}.lock?.kind==='example'`), 'examples open protected');
   await run(); await size(390, 780, true); await sleep(200); await shot('celular');
   assert.ok(await ev("(()=>{const r=document.querySelector('#lock-bar').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})()"));
