@@ -8,7 +8,7 @@ import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, relocatePinDots, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, pickSlim, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.183';
@@ -1245,13 +1245,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     return null;
   }
-  /** Component picked by its label or its middle (renderers with `labelHit`: a symbol that is only a line; with the drawing small on the screen, the pins around it would take every press). */
-  function slimAt(world, touch) {
-    const r = (scene.labels ?? []).find((q) => q.hit && pointInRect(world, q, pxToWorld(touch ? 8 : 2))) ?? slimBodies.find((q) => pointInRect(world, q, pxToWorld(touch ? 4 : 0)));
-    return r ? {kind: 'component', id: r.hit} : null;
-  }
   function pickAt(world, touch, opts) {
-    const slim = tool === 'select' ? slimAt(world, touch) : null;
+    const slim = tool === 'select' ? pickSlim({...scene, components: modelComponents}, slimBodies, world, {labelTol: pxToWorld(touch ? 8 : 2), bodyTol: pxToWorld(touch ? 4 : 0), portRadius: tolPort(touch)}) : null;
     if (slim) return slim;
     const options = opts ?? {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)};
     return pickTarget({...scene, components: modelComponents}, world, options) ?? artworkAt(world, pxToWorld(touch ? 8 : 5));

@@ -2,6 +2,8 @@
 // flow, an empty form leaves the plain connector, and the inspector takes the impedance back out.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-line-impedance-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {portsOf} from '../assets/js/editor/document.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {launchPage} from './lib/browser-page.mjs';
@@ -100,7 +102,34 @@ try {
   for (const sel of [`.eev-label[data-owner=${id}]`, `.eev-comp[data-id=${id}]`]) {
     await ev(`${T}.view.setSelection([]);true`); await tap(await middleOf(sel)); assert.deepEqual(await selected(), [id], `tap on ${sel}`); assert.equal(await ev(`document.getElementById('propbar').hidden`), false);
   }
-  await shot('linha-celular'); await size(1500, 900); await sleep(300);
+  await shot('linha-celular');
+  // a neighbour with its pin under the value: a drag from that pin still starts a wire, by touch and by mouse, near and far; the middle of the value still picks the line
+  const value = () => ev(`(()=>{const b=document.querySelector('.eev-label[data-owner=${id}]').getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height};})()`), pinAt = () => ev(`${T}.doc.ports('R9')[0].position`);
+  const screen = ({x, y}) => ev(`(()=>{const q=new DOMPoint(${x},${y}).matrixTransform(document.querySelector('.eev-wire').getScreenCTM());return {x:q.x,y:q.y};})()`);
+  await ev(`${T}.stack.setDisplay('${id}',{pos:'bottom'});true`); const v0 = await value(), off = portsOf(reg, comp('R9', 'resistor3ph', 0, 0, uni({R: 40})))[0].position;
+  await ev(`${T}.stack.addComponent({type:'resistor3ph',id:'R9',position:{x:${Math.floor((v0.x + v0.w - 2) / 10) * 10 - off.x},y:${Math.round((v0.y + v0.h / 2) / 10) * 10 - off.y}},params:${JSON.stringify(uni({R: 40}))}});true`); await sleep(200);
+  const touchTo = (type, ...touchPoints) => page.cdp('Input.dispatchTouchEvent', {type, touchPoints}), mouse = (type, p, o = {}) => page.cdp('Input.dispatchMouseEvent', {type, ...p, button: 'left', ...o});
+  for (const [w, h, touch, zoom] of [[390, 800, true, 1], [390, 800, true, 3], [1500, 900, false, 1], [1500, 900, false, 0.4]]) {
+    const label = `${touch ? 'touch' : 'mouse'}, zoom ${zoom}`;
+    await size(w, h); await sleep(300); await ev(`${T}.view.fit();${T}.view.zoomBy(${zoom});${T}.view.setSelection([]);true`); await sleep(200);
+    const v = await value(), at9 = await pinAt(); assert.ok(at9.x >= v.x && at9.x <= v.x + v.w && at9.y >= v.y && at9.y <= v.y + v.h, 'the pin is under the value');
+    const p = await screen(at9), steps = [20, 45].map((d) => ({x: p.x, y: p.y + d}));
+    if (touch) { await touchTo('touchStart', p); for (const q of steps) await touchTo('touchMove', q); } else { await mouse('mousePressed', p, {clickCount: 1}); for (const q of steps) await mouse('mouseMoved', q, {buttons: 1}); }
+    await sleep(100); assert.equal(await ev(`(document.querySelector('.eev-wire-preview')?.getAttribute('d')??document.querySelector('.eev-wire-preview')?.getAttribute('points')??'')!==''`), true, `${label}: the pin starts a wire`); await shot(`vizinho-${touch ? 'toque' : 'mouse'}-${zoom}`);
+    if (touch) await touchTo('touchEnd'); else await mouse('mouseReleased', steps[1], {clickCount: 1});
+    for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', {type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+    await sleep(500); await ev(`${T}.view.setSelection([]);true`);
+    const m = await screen({x: v.x + v.w / 2, y: v.y + v.h / 2}); if (touch) await tap(m); else await press(m, 1);
+    assert.deepEqual(await selected(), [id], `${label}: the middle of the value picks the line`);
+  }
+  await size(1500, 900); await sleep(300);
+  // the exported SVG keeps the look of the wire and the value; a line standing up is picked by its value (beside it) and by its middle
+  const svg = await ev(`import('/assets/js/editor/view/canvas-export.js?v=1.1.183').then(m=>m.canvasSvg(${T}.view))`); assert.match(svg, /0\.02 \+ j0\.1 pu/);
+  assert.match(svg, /\.fs-line-run\{color:#6b5b95\}/, 'the export carries the colour of the grouped wire'); if (shots) await writeFile(join(shots, 'exportado.svg'), svg);
+  await ev(`${T}.stack.removeComponent(['R9']);${T}.stack.setDisplay('${id}',{pos:'auto'});${T}.stack.addComponent({type:'line',id:'LV',position:{x:560,y:330},rotation:90,params:{view:'uni',lineModel:'impedance',R1t:'0.03pu',X1t:'0.2pu'}});${T}.view.fit();true`); await sleep(300);
+  assert.equal(await ev(`document.querySelector('.eev-label[data-owner=LV]').dataset.side`), 'right');
+  for (const sel of ['.eev-label[data-owner=LV]', '.eev-comp[data-id=LV]']) { await ev(`${T}.view.setSelection([]);true`); await press(await middleOf(sel), 1); assert.deepEqual(await selected(), ['LV'], sel); }
+  await shot('vertical');
   await ev(`${T}.openModelText(${JSON.stringify(MODEL)}, 'linha2.json');true`); await sleep(800);
   // phone: the button of the selected item opens the same window
   await size(390, 800); await sleep(400); await ev(`${T}.view.fit?.();${T}.view.setSelection(['w:W2']);true`); await sleep(300);
