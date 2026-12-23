@@ -36,5 +36,8 @@ try {
 
   await ev(`${T}.openModelText(${J(TEXT.replace("m = mean(vx);", 'm = mean(vx); z = quebrou(1);'))},'falha.evlm')`); await run(); await shot('script-final-parou');
   assert.match(await status(), /simulação terminou, mas o script final parou.*quebrou/); assert.equal(await ev('window.__fastSimLastResult.signals.vx.at(-1)'), 10); assert.equal(await ev("!!document.querySelector('tr[data-name=vx]')"), true);
+  // a figure of the author with a large number is still the author's
+  await ev(`${T}.openModelText(${J(TEXT.replace('figure(1);', 'figure(1001);'))},'figura.evlm',null,null,{kind:'link',origin:'https://example.org/figura.evlm'})`); await tab('tab-scripts'); await tab('stab-reader'); await type("figure(1); plot(t, vx); close all; figure(1); plot(t, 2*vx);"); await run(); assert.deepEqual(await figs(), ['Figura 1001', 'Figura A1']);
+  await type('x = 1;'); await run(); assert.deepEqual(await figs(), ['Figura 1001']);
   assert.deepEqual(runtimeErrors, []); console.log('PASS  an output script that fails keeps the signals');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }
