@@ -578,7 +578,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 #slide-list .slide-choice[data-selected]:not([aria-current="true"]) { border-style: dashed; }
 
 /* What belongs to the selection, above the slide. The row is always there, so the slide does not jump when something is selected. */
-.context-bar { display: flex; align-items: center; gap: .6rem; height: 36px; flex: none; padding: 0 .6rem; overflow-x: auto; overflow-y: hidden; background: #fff; border-bottom: 1px solid var(--line); }
+.context-bar { display: flex; align-items: center; gap: .6rem; height: 36px; flex: none; padding: 0 .6rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: #fff; border-bottom: 1px solid var(--line); }
 .context-group { display: flex; align-items: center; gap: 3px; flex: none; }
 .context-group + .context-group { border-left: 1px solid var(--line); padding-left: .6rem; }
 .context-bar button, .context-bar select { min-height: 28px; height: 28px; margin: 0; padding-block: 0; }

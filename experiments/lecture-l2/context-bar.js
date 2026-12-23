@@ -42,15 +42,25 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     return element;
   };
 
-  /** A button that opens its options. `choices` are [value, title, drawing]. */
-  function menu(context, title, shown, now, choices, choose, extra = []) {
-    const opener = button(context, title, shown);
+  // A bar narrower than its buttons rolls with the wheel. It has no scroll bar, which would take the height of the buttons.
+  bar.addEventListener('wheel', event => {
+    if (event.deltaX || bar.scrollWidth <= bar.clientWidth) return;
+    event.preventDefault();
+    bar.scrollLeft += event.deltaY;
+  }, { passive: false });
+
+  // The browser leaves where it is a button that shows in part.
+  bar.addEventListener('focusin', event => event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+
+  /** A button that opens its options. `choices` are [value, title, drawing], and `current` names the value in use. */
+  function menu(context, title, shown, now, current, choices, choose, extra) {
+    // The drawing says the value to who sees it, also when it is none of the options. The name says it to who does not.
+    const opener = button(context, `${title}: ${current}`, shown);
     opener.setAttribute('aria-haspopup', 'menu');
     opener.setAttribute('aria-expanded', 'false');
     const pick = value => {
       closeFloating();
       choose(value);
-      bar.querySelector(`[data-context="${context}"]`)?.focus();
     };
     opener.addEventListener('click', () => {
       if (isFloatingOf(opener)) { closeFloating(); return; }
@@ -66,8 +76,10 @@ export function createContextBar({ bar, label, colorOf, actions }) {
       });
       const row = makeElement('div', 'context-choices');
       row.append(...items);
-      openFloating({ anchor: opener, title, className: 'context-menu', content: [row, ...extra.map(make => make(pick))],
-        buttons: items, first: items.find(item => item.getAttribute('aria-checked') === 'true') ?? items[0] });
+      const more = extra?.(pick);
+      // The free color is one more stop of the arrows: Tab closes the menu.
+      openFloating({ anchor: opener, title, className: 'context-menu', content: more ? [row, more.field] : [row],
+        buttons: more ? [...items, more.input] : items, first: items.find(item => item.getAttribute('aria-checked') === 'true') ?? items[0] });
     });
     return opener;
   }
@@ -83,26 +95,27 @@ export function createContextBar({ bar, label, colorOf, actions }) {
       input.value = value[0] === '#' ? value.toLowerCase() : CUSTOM;
       input.addEventListener('change', () => pick(input.value));
       field.append(input);
-      return field;
+      return { field, input };
     };
     // The line color is a frame, and the fill a full square.
     const shown = makeElement('span', `context-color is-${name}`);
     shown.append(swatch(value));
-    return menu(name, title, shown, value, choices, chosen => actions.shape(name, chosen), [free]);
+    const current = value === 'none' ? label('shape-none') : value[0] === '#' ? value : label(`theme-${value}`);
+    return menu(name, title, shown, value, current, choices, chosen => actions.shape(name, chosen), free);
   }
 
   function shapeTools(attrs) {
     const read = name => attrs[`data-${name}`] ?? LECTURE_SHAPE_DEFAULTS[name];
     const shape = attrs['data-shape'];
     const line = isLectureLine(shape);
-    const drawn = (name, values, title) => menu(name, label(`shape-${name}`), shapeSample(name, read(name)), read(name),
+    const drawn = (name, values, title, current = title(read(name))) => menu(name, label(`shape-${name}`), shapeSample(name, read(name)), read(name), current,
       values.map(value => [value, title(value), shapeSample(name, value)]), value => actions.shape(name, value));
     const items = [color('stroke', read('stroke')), ...(line ? [] : [color('fill', read('fill'))]),
-      drawn('stroke-width', LECTURE_STROKE_WIDTHS, value => `${label('shape-stroke-width')}: ${value}`),
+      drawn('stroke-width', LECTURE_STROKE_WIDTHS, value => `${label('shape-stroke-width')}: ${value}`, read('stroke-width')),
       drawn('stroke-style', LECTURE_SHAPE_OPTIONS['stroke-style'].filter(id => !line || id !== 'none'), value => label(`stroke-style-${value}`))];
     if (shape === 'arrow') for (const name of ['arrow-start', 'arrow-end']) items.push(drawn(name, LECTURE_SHAPE_OPTIONS[name], value => label(`end-${value}`)));
     const percent = value => `${Math.round(value * 100)}%`;
-    items.push(menu('opacity', label('shape-opacity'), makeElement('span', 'context-text', percent(read('opacity'))), read('opacity'),
+    items.push(menu('opacity', label('shape-opacity'), makeElement('span', 'context-text', percent(read('opacity'))), read('opacity'), percent(read('opacity')),
       OPACITIES.map(value => [value, percent(value), makeElement('span', 'context-text', percent(value))]), value => actions.shape('opacity', value)));
     return group(label('format'), ...items);
   }
@@ -125,7 +138,7 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     select.title = label('code-language');
     select.setAttribute('aria-label', select.title);
     for (const [value, name] of [['', label('code-plain')], ...Object.entries(LECTURE_CODE_LANGUAGES)]) select.add(new Option(name, value, false, value === language));
-    select.addEventListener('change', () => { actions.language(select.value); bar.querySelector('[data-context="language"]')?.focus(); });
+    select.addEventListener('change', () => actions.language(select.value));
     return group(label('code-language'), select);
   }
 
@@ -135,7 +148,9 @@ export function createContextBar({ bar, label, colorOf, actions }) {
       item.disabled = !possible[where];
       item.addEventListener('click', () => {
         actions.order(where);
-        bar.querySelector(`[data-context="order-${where}"]:not(:disabled)`)?.focus();
+        // The order gives the focus to the object. It comes back to the bar, to go on from there.
+        const same = bar.querySelector(`[data-context="order-${where}"]:not(:disabled)`);
+        (same ?? bar.querySelector('[data-context^="order-"]:not(:disabled)'))?.focus();
       });
       return item;
     }));
@@ -158,7 +173,12 @@ export function createContextBar({ bar, label, colorOf, actions }) {
       }
       if (order) groups.push(orderTools(order));
       if (!groups.length) groups.push(makeElement('p', 'hint', label('selection-hint')));
+      // The bar is made again at each change. Who was using one of its controls stays on it, or on the next one that serves.
+      const used = bar.contains(document.activeElement) ? document.activeElement.dataset.context : null;
       bar.replaceChildren(...groups);
+      if (!used) return;
+      const same = bar.querySelector(`[data-context="${used}"]`);
+      (same && !same.disabled ? same : bar.querySelector('[data-context^="order-"]:not(:disabled)'))?.focus();
     },
   };
 }
