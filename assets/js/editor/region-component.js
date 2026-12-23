@@ -4,6 +4,7 @@
 import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_DRAWINGS, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings, FLOW_DEFAULTS, FLOW_METHODS, RMS_DEFAULTS, RMS_METHODS} from './regions.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
 import {parseConversion, formatConversion} from './region-conversions.js?v=1.1.183';
+import {parseRelays, formatRelays, parseSvcs, formatSvcs, parseLoadFreq, formatLoadFreq} from './region-rms-text.js?v=1.1.183';
 
 const union = (o) => [...new Set(Object.values(o).flat())];
 const jsonList = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) && v.every((x) => typeof x === 'string'); } catch { return false; } };
@@ -23,6 +24,12 @@ export const SEP_REGION_PARAMS = Object.freeze({
   rms_method: {type: 'enum', options: RMS_METHODS, default: RMS_DEFAULTS.method, since: true, when: {analysis: ['rms-dynamics']}},
   rms_step: {type: 'number', min: 1e-5, max: 1, default: RMS_DEFAULTS.step, unit: 's', since: true, when: {analysis: ['rms-dynamics'], rms_method: ['trapezoidal']}},
   rms_t_stop: {type: 'number', min: 1e-3, max: 1e5, default: RMS_DEFAULTS.tStop, unit: 's', since: true, when: {analysis: ['rms-dynamics']}},
+  // proteção, carga com frequência e compensadores da RMS (docs/SEP-RMS-ANATEM.md): uma linha por item, ver region-rms-text.js
+  rms_relays: {type: 'string', default: '', multiline: true, since: true, when: {analysis: ['rms-dynamics']}},
+  rms_svcs: {type: 'string', default: '', multiline: true, since: true, when: {analysis: ['rms-dynamics']}},
+  rms_load_kpf: {type: 'number', min: -100, max: 100, default: 0, since: true, when: {analysis: ['rms-dynamics']}},
+  rms_load_kqf: {type: 'number', min: -100, max: 100, default: 0, since: true, when: {analysis: ['rms-dynamics']}},
+  rms_load_freq_loads: {type: 'string', default: '', multiline: true, since: true, when: {analysis: ['rms-dynamics']}},
   flow_tolerance: {type: 'number', min: 1e-12, max: 1e-2, default: FLOW_DEFAULTS.tolerance, unit: 'pu', since: true, when: SWEEP},
   flow_iterations: {type: 'integer', min: 1, max: 10000, default: FLOW_DEFAULTS.maxIter, since: true, when: SWEEP},
   f_nom: {type: 'number', min: 1e-3, max: 1e4, default: REGION_DEFAULTS.fNom, unit: 'Hz'},
@@ -89,6 +96,8 @@ function check(params) {
   const lang = globalThis.document?.documentElement?.lang || 'pt-BR';
   const probe = {id: 'region', mode: params.mode, representation: params.representation, analysis: params.analysis, fNom: params.f_nom, Sbase: params.S_base, Vbase: params.V_base || null};
   const field = {'region-fnom-invalid': 'f_nom', 'region-sbase-invalid': 'S_base', 'region-vbase-invalid': 'V_base', 'region-analysis-incompatible': 'analysis'};
+  const text = [['rms_relays', 'relays', parseRelays(params.rms_relays).errors], ['rms_svcs', 'svcs', parseSvcs(params.rms_svcs).errors], ['rms_load_freq_loads', 'loadfreq', parseLoadFreq(params.rms_load_freq_loads).errors]].find(([, , e]) => e.length);
+  if (params.analysis === 'rms-dynamics' && text) return {param: text[0], message: regionMessage({code: 'region-rms-text-invalid', severity: 'error', id: 'region', what: text[1], line: text[2][0].line, reason: text[2][0].reason}, lang)};
   const d = checkRegionSettings(probe).find((x) => x.severity === 'error');
   return d ? {param: field[d.code] ?? 'representation', message: regionMessage(d, lang)} : null;
 }
@@ -111,7 +120,8 @@ export function regionFromComponent(c) {
     units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
     showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra, base, conversions,
     solver: {method: p.flow_method, tolerance: p.flow_tolerance, maxIter: p.flow_iterations},
-    rms: {method: p.rms_method, step: p.rms_step, tStop: p.rms_t_stop},
+    rms: {method: p.rms_method, step: p.rms_step, tStop: p.rms_t_stop, relays: parseRelays(p.rms_relays).list, svcs: parseSvcs(p.rms_svcs).list,
+      loadFreq: {...(p.rms_load_kpf ? {kpf: p.rms_load_kpf} : {}), ...(p.rms_load_kqf ? {kqf: p.rms_load_kqf} : {}), ...(Object.keys(parseLoadFreq(p.rms_load_freq_loads).loads).length ? {loads: parseLoadFreq(p.rms_load_freq_loads).loads} : {})}},
   });
 }
 
@@ -119,7 +129,7 @@ export function regionFromComponent(c) {
 export function componentFromRegion(r) {
   return {
     type: SEP_REGION_TYPE, position: {x: r.rect.x, y: r.rect.y},
-    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, drawing: r.drawing, representation: r.representation, analysis: r.analysis, flow_method: r.solver?.method ?? FLOW_DEFAULTS.method, flow_tolerance: r.solver?.tolerance ?? FLOW_DEFAULTS.tolerance, flow_iterations: r.solver?.maxIter ?? FLOW_DEFAULTS.maxIter, rms_method: r.rms?.method ?? RMS_DEFAULTS.method, rms_step: r.rms?.step ?? RMS_DEFAULTS.step, rms_t_stop: r.rms?.tStop ?? RMS_DEFAULTS.tStop, f_nom: r.fNom, S_base: r.Sbase,
+    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, drawing: r.drawing, representation: r.representation, analysis: r.analysis, flow_method: r.solver?.method ?? FLOW_DEFAULTS.method, flow_tolerance: r.solver?.tolerance ?? FLOW_DEFAULTS.tolerance, rms_relays: formatRelays(r.rms?.relays), rms_svcs: formatSvcs(r.rms?.svcs), rms_load_kpf: r.rms?.loadFreq?.kpf ?? 0, rms_load_kqf: r.rms?.loadFreq?.kqf ?? 0, rms_load_freq_loads: formatLoadFreq(r.rms?.loadFreq?.loads), flow_iterations: r.solver?.maxIter ?? FLOW_DEFAULTS.maxIter, rms_method: r.rms?.method ?? RMS_DEFAULTS.method, rms_step: r.rms?.step ?? RMS_DEFAULTS.step, rms_t_stop: r.rms?.tStop ?? RMS_DEFAULTS.tStop, f_nom: r.fNom, S_base: r.Sbase,
       V_base: r.Vbase ?? 0, unit_power: r.units.power, unit_voltage: r.units.voltage, unit_impedance: r.units.impedance, init: r.init,
       show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, collapsed: r.collapsed,
       members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : '',

@@ -54,3 +54,13 @@ dB/dt = (clamp(Bref) − B)/T, Bref = (Vref − V)/droop · Bmax se positivo ou 
 - Saídas `<id>.Q` (var injetados, + capacitivo, Q = B·V²·Sbase) e `<id>.B`. Dados inválidos dão `rms-svc`.
 - **Decisão**: sem componente novo no desenho ainda (a configuração fica na região, como os relés); OLTC fica para depois porque muda a relação de um ramo no meio da integração e merece o seu próprio teste de convergência.
 Testes: `tests/sep-rms-svc.test.mjs` (repouso, limites, Q = B·V², afundamento menor, lei de inclinação em regime, recusas, região guarda `svcs`).
+
+## 5. Edição na tela (relés, cargas com frequência, CER)
+
+Os três itens agora são editados no inspetor da região, em RMS, no computador e no celular (o inspetor é o mesmo código). Cada campo de texto tem uma linha por item; `#` inicia comentário.
+
+- `rms_relays`: `U27: trip G voltage below=6900 delay=0.1`, `F81: trip G frequency above=62 delay=0.5`, `ERAC1: shed CP,CQ fraction=0.3 below=59.1 delay=0.1 machines=G`.
+- `rms_svcs`: `CER1: bus=l.a qcap=3000000 qind=1000000 droop=0.04 T=0.05`.
+- `rms_load_kpf`, `rms_load_kqf` (todas as cargas) e `rms_load_freq_loads`: `CP: kpf=2 kqf=-1` (por carga).
+
+Linha inválida é recusada pelo inspetor com o campo e o número da linha. O código está em `assets/js/editor/region-rms-text.js`; testes em `tests/sep-rms-protection-editor.test.mjs` e `scripts/check-sep-rms-protecao-browser.mjs`.
