@@ -31,6 +31,7 @@ const lineRms = (r) => { const n = r.signals.va.length, N = Math.round(T / DT); 
 let a = +process.env.VA || 700, fa = lineRms(await emt({}, a, 3 * T)) - 13800, b = (+process.env.VA || 700) * 1.05, fb = lineRms(await emt({}, b, 3 * T)) - 13800;
 for (let i = 0; i < 6 && Math.abs(fb) > 0.5; i++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = lineRms(await emt({}, b, 3 * T)) - 13800; }
 console.log('Vf', b, 'erro de tensão', fb);
+if (Math.abs(fb) > 1) { console.log('a secante não convergiu: a EMT e a RMS partiriam de pontos diferentes'); process.exit(1); }
 const out = {Vf: b};
 const regionOf = (parts) => normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: parts.map((p) => p.id), Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics'}).region;
 for (const [name, o] of [['falta', {fault: true}]]) {

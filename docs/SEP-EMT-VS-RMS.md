@@ -21,4 +21,9 @@ Conclusão: a diferença da primeira versão era do modelo, não um erro de cál
 ## Diferenças esperadas
 Componente contínua e transitório de rede (nos primeiros ciclos da falta e logo depois de religar), perda no Rs, saliência transitória e queda de fluxo ausentes da RMS (acima), amortecimento por enrolamento de campo que a RMS não representa, e a janela de um ciclo da DFT (picos de ±1 ciclo na eliminação da falta, vistos nos gráficos de tensão e potência da EMT, não são física).
 
-Segundo caso previsto (inversor com fonte shunt e controle): ainda não feito.
+## Segundo caso: fonte shunt de tensão (inversor) na RMS
+Mesma rede (13,8 kV, 300 MVA, linhas de 8 e 5 km) com máquina de ímãs de 1,8 MW (Ld = Lq = Ls, sem saliência: aqui a RMS clássica é exata para o fluxo) e, na barra do meio, uma fem constante atrás de R = 0,01 pu e X = 0,12 pu (`INV1`, `kind=voltage`, P = 1,5 MW, Q = 0,3 Mvar de partida). Na EMT é uma fonte `vsine3p` com o mesmo R-L em série; a partida em regime da EMT não vale com fonte comandada por sinal, então a fem é constante e o distúrbio é uma falta trifásica de 60 ms (Rf 5 Ω) no terminal da máquina. Script `scripts/emt-vs-rms/inverter.mjs`, gráfico `docs/img/emt-rms-inversor-tensao.png`.
+- Partida: tensão da barra 0,9049 pu (EMT) contra 0,9046 (RMS), ângulo 4,59° contra 4,81° (a diferença é o Rs da máquina).
+- Durante 1,5 s, fora de um ciclo dos eventos: tensão da barra 0,0036 pu eficaz (0,007 máximo); ângulo da barra 0,46° eficaz (1,3° máximo); ângulo do rotor 2,3° eficaz (4,9° máximo) para uma excursão de 64°; velocidade 0,0016 pu eficaz para uma excursão de 0,048. A amplitude do balanço do rotor é 6 % maior na EMT, e o período é igual.
+- Com a fonte de corrente ideal (`kind=current`) a EMT deu tensões sem sentido (a barra só tem indutâncias, e a fonte de corrente ideal obriga di/dt nas indutâncias); a comparação com a fonte de corrente fica para quando houver G e B realistas em paralelo nos dois modos.
+- Degrau na fem em vez de falta: a EMT comandada por sinal parte do repouso e a máquina perde o sincronismo na energização, então não foi comparada.

@@ -26,7 +26,7 @@ const lastCycle = (r) => { const n = r.signals.va.length, N = Math.round(T / DT)
 const lineRms = (r) => { const {N, at} = lastCycle(r); let s = 0; for (let k = 0; k < N; k++) s += at(k)('va') ** 2; return Math.sqrt(3 * s / N); };
 const power = (r) => { const {N, at} = lastCycle(r); let s = 0; for (let k = 0; k < N; k++) s += ['a', 'b', 'c'].reduce((q, p) => q + at(k)('v' + p) * at(k)('i' + p), 0); return s / N; };
 
-test('regime antes da falta: tensão, ângulo e potência da EMT (sequência positiva a 60 Hz) iguais aos da RMS', async () => {
+test('regime antes da falta: tensão eficaz do terminal, potência ativa trifásica e velocidade síncrona da EMT iguais aos da RMS', async () => {
   // a excitação da EMT é escolhida para dar 13,8 kV no terminal, a mesma condição do fluxo da RMS (flowV); não se ajusta nada depois
   let a = 700, fa = lineRms(await emt(a)) - 13800, b = 760, fb = lineRms(await emt(b)) - 13800;
   for (let i = 0; i < 8 && Math.abs(fb) > 0.5; i++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = lineRms(await emt(b)) - 13800; }
