@@ -150,6 +150,11 @@ const canvas = createLectureCanvas({
     selectObject(id);
     insertions[kind]();
   },
+  onAdjust(id, name, value) {
+    editor.endGroup();
+    edit(draft => { changeObject(draft, id).content.attrs[`data-${name}`] = value; });
+    canvas.focus(id, name);
+  },
   onColumns(id, sizes) {
     editor.endGroup();
     edit(draft => setLectureColumns(changeObject(draft, id).content, sizes));
