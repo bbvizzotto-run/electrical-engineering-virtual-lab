@@ -1,5 +1,5 @@
 import {guardReload} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
-import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
+import {createExampleLinks, exampleURL, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
@@ -114,6 +114,9 @@ import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 import {registerPWA} from '../../assets/js/common.js';
 import {setupOfflineButton} from '../../assets/js/offline.js';
 import {setupCiteButton} from '../../assets/js/cite-button.js';
+import {workCitations} from '../../assets/js/citation.js';
+import {personName} from '../../assets/js/evlm/work.js';
+import {createWorkDialog} from '../../assets/js/ui/work-dialog.js?v=1.1.183';
 import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {parseRecord, serializeRecord, reduceRecord, inviteKind, parseTourLocation} from '../../assets/js/ui/guided-tour-core.js?v=1.1.138';
@@ -524,7 +527,7 @@ function syncLibraryButtons(region) {
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
-  ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+  ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
 function updateCopy(key, {entry, component: c}) {
   if (refuseLocked()) return false;
@@ -592,8 +595,15 @@ function openModelForLibrary() {
 /** Os trabalhos a citar do modelo aberto e dos submodelos que ele usa, para o botão Citar. */
 function worksToCite() {
   captureContext();
-  const own = model.references?.length ? [{component: model.name || tr('sub.rootModel'), references: model.references}] : [];
-  return [...own, ...usedSubmodels(model.submodels ?? {}, null, model).map((k) => ({component: localText(model.submodels[k].title, lang, k), references: model.submodels[k].references ?? []}))];
+  return usedSubmodels(model.submodels ?? {}, null, model).map((k) => {
+    const m = model.submodels[k], c = workCitations(citedModel(m, k));
+    return {component: localText(m.title, lang, k), references: [...(c.paper ? [c.paper.text || c.paper.abnt] : []), ...c.references]};
+  });
+}
+/** O que o modelo diz do próprio trabalho, para o botão Citar. `url`: onde o leitor o encontra, quando veio de um link ou dos exemplos. */
+function citedModel(m = model, fallback = tr('sub.rootModel')) {
+  const url = m !== model ? '' : lock?.kind === 'link' && lock.origin ? shareLink(location.href, lock.origin, {sha256: lock.sha256}) : lock?.kind === 'example' && activeOrigin ? exampleURL(location.href, activeOrigin) : '';
+  return {title: localText(m.title, lang, m.name || fallback), component: m.name || fallback, work: m.work ? {...m.work, authors: (m.work.authors ?? []).map(personName)} : null, references: m.references ?? [], date: m.tested?.date ?? '', url};
 }
 /** Propriedades de um submodelo: a descrição dele e, se veio de uma biblioteca, de qual. */
 function subInfoPanel(comp) {
@@ -1348,10 +1358,12 @@ function setLock(next) {
 }
 function syncLock() {
   const released = Object.values(model.parameters ?? {}).filter((p) => p.open === true).length + (model.simulation?.open === true ? 1 : 0);
-  lockBar?.show(lock, released, testedNote(model.tested));
-  $('#menu-tested')?.toggleAttribute('hidden', !!lock);
+  lockBar?.show(lock, released, [authorsNote(model.work?.authors), testedNote(model.tested)].filter(Boolean).join(' '));
+  for (const id of ['#menu-tested', '#menu-work']) $(id)?.toggleAttribute('hidden', !!lock);
   const b = $('#menu-lock'); if (b) { b.hidden = !!lock && lock.kind !== 'own'; b.textContent = tr(lock ? 'lock.unlock' : 'lock.lock'); }
 }
+/** Who made the model, for the bar: up to two names. The rest is in Cite. */
+const authorsNote = (authors = []) => (authors.length ? tr('work.by', {names: authors.length > 2 ? `${personName(authors[0])} et al.` : authors.map(personName).join(', ')}) : '');
 /** With which EEVL the author tested the model, and whether this is another version. Empty when the model does not say. */
 const testedNote = (tested) => (testedLabel(tested) ? tr(tested.version === EEVL_VERSION ? 'tested.with' : 'tested.other', {tested: testedLabel(tested), version: EEVL_VERSION}) : '');
 /** Writes in the model the version of EEVL, the day and every run setting: only after a run of the model as it is now, or it would not be true. */
@@ -1362,6 +1374,20 @@ function recordTested() {
   if (!lastResult || simStale) { say(tr('tested.runFirst')); return; }
   model.tested = testedNow(); model.simulation = {...DEFAULT_SIM, ...model.simulation};
   projectTabs.markDirty(); say(tr('tested.done', {tested: testedLabel(model.tested)}));
+}
+/** ⋯ → Dados do trabalho…: authors, version, license and publication of the open model (or of the open submodel). */
+const workDialog = createWorkDialog({tr, onSave: ({title, work}) => {
+  if (refuseLocked()) return;
+  const m = ctxModel(), {[lang]: old = '', ...others} = m.title ?? {};
+  if (title !== old) { Object.assign(m, modelPanel.getTables(m)); m.title = {...others, ...(title ? {[lang]: title} : {})}; modelPanel.setModel(m); }   // the tables keep the title they loaded
+  if (work) m.work = work; else delete m.work;
+  projectTabs.markDirty(); say(tr('work.saved'));
+}});
+function editWork() {
+  if (refuseLocked()) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  if (textDirty) { say(tr('work.pendingText')); return; }
+  const m = ctxModel(); workDialog.show({title: m.title?.[lang] ?? '', work: m.work});
 }
 const authorProbes = () => (model.probes ?? []).map((p) => p.name);
 /** The owner locks (against slips in class or in a talk) and unlocks the open project; nothing of this goes to the file. */
@@ -1491,6 +1517,7 @@ async function checkSharedModel(link) {
   }
   add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
   const main = published.ir?.models?.[published.ir.root]?.simulation ?? {}, left = Object.keys(DEFAULT_SIM).filter((k) => !(k in main));
+  if (!published.model.work?.authors) add('warn', 'share.noAuthors');
   if (!testedLabel(published.model.tested)) add('warn', 'share.untested');
   else if (left.length) add('warn', 'share.leftOut', {tested: testedLabel(published.model.tested), names: left.join(', ')});
   else add('ok', 'share.tested', {tested: testedLabel(published.model.tested)});
@@ -2558,7 +2585,7 @@ async function boot() {
   document.addEventListener('languagechange', () => fontPicker.setValue(fontKey));
   registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
-  setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite}).catch(() => {});
+  setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite, work: () => citedModel()}).catch(() => {});
   translateStatic();
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   regionFlow = createRegionFlow({svg: view.svg, doc, registry, tr, lang: () => lang, regions: () => (path.length ? [] : flowRegions()), reportOf, model: () => model,
@@ -2668,7 +2695,7 @@ async function boot() {
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
-  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show()); on('#menu-tested', recordTested); on('#menu-share-link', () => shareLinkDialog.show());
+  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show()); on('#menu-tested', recordTested); on('#menu-work', editWork); on('#menu-share-link', () => shareLinkDialog.show());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#file-input').addEventListener('change', async (e) => {

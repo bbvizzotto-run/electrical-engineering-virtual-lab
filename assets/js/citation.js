@@ -88,6 +88,38 @@ export function citedWorks(items) {
   return [...out.values()].map((w, i) => ({ ...w, bibtex: `@misc{eevlcomponent${i + 1},\n  note = {${bibEscape(w.text)}}${w.doi ? `,\n  doi = {${w.doi}},\n  url = {${doiUrl(w.doi)}}` : ''}\n}` }));
 }
 
+const bibField = (name, value) => (value ? [`  ${name} = {${bibEscape(value)}},`] : []);
+const sentence = (t) => (t ? `${String(t).replace(/[.\s]+$/, '')}. ` : '');
+/**
+ * As citações do trabalho aberto: o artigo (`publication`) e o modelo (`authors`), com os dados que o autor escreveu e nada além deles.
+ * `work`: {authors: [nome], version, license, publication: {title, year, venue, doi, url}}; `references`: as citações completas do modelo. A que
+ * tem o DOI do artigo é a citação dele, como o autor a escreveu (traz volume e páginas). `url`: o endereço do modelo, quando há.
+ * Devolve {paper, model, references}: `references` sem a do artigo; `paper` e `model` são {title, doi, url, text?, abnt, apa, bibtex} ou null.
+ */
+export function workCitations({ title, work, references = [], date = '', url = '' }, accessed = new Date()) {
+  const authors = work?.authors ?? [], p = work?.publication, abntAuthors = authors.length ? `${authors.map(abntName).join('; ')}. ` : '', apaAuthors = authors.length ? `${sentence(apaJoin(authors.map(apaName))).replace(/ $/, '')} ` : '';
+  const bibAuthors = authors.length ? [`  author = {${authors.map(bibName).map(bibEscape).join(' and ')}},`] : [];
+  const seen = (link) => (link ? `Disponível em: ${link}. Acesso em: ${abntDate(accessed)}.` : ''), bibtex = (lines) => [...lines.slice(0, -1), lines.at(-1).replace(/,$/, ''), '}'].join('\n');
+  let paper = null, others = references;
+  if (p && (p.title || p.doi)) {
+    const same = (t) => p.doi && doiIn(t).toLowerCase() === p.doi.toLowerCase(), link = p.doi ? doiUrl(p.doi) : p.url ?? '', name = p.title || p.doi;
+    others = references.filter((t) => !same(t));
+    paper = { title: name, doi: p.doi ?? '', url: p.url ?? '', text: references.find(same) ?? '',
+      abnt: `${abntAuthors}${sentence(name)}${[p.venue, p.year].filter(Boolean).join(', ')}${p.venue || p.year ? '. ' : ''}${p.doi ? `DOI: ${p.doi}. ` : ''}${seen(link)}`.trim(),
+      apa: `${apaAuthors}${p.year ? `(${p.year}). ` : ''}${sentence(name)}${sentence(p.venue)}${link}`.trim(),
+      bibtex: bibtex([`@${p.venue ? 'article' : 'misc'}{${bibKey(authors, p.year ?? '', '')},`, ...bibAuthors, ...bibField('title', p.title), ...bibField('journal', p.venue), ...bibField('year', p.year), ...(p.doi ? [`  doi = {${p.doi}},`] : []), ...(link ? [`  url = {${link}},`] : [])]) };
+  }
+  let model = null;
+  if (authors.length) {
+    const year = String(date).slice(0, 4), link = url || p?.repository || '', v = work.version;
+    model = { title, doi: '', url: link, text: '',
+      abnt: `${abntAuthors}${sentence(title)}${v ? `Versão ${v}. ` : ''}Modelo de simulação para o EEVL${year ? `, ${year}` : ''}. ${seen(link)}`.trim(),
+      apa: `${apaAuthors}(${year || 'n.d.'}). ${title}${v ? ` (Version ${v})` : ''} [Simulation model for EEVL]. ${link}`.trim(),
+      bibtex: bibtex([`@misc{${bibKey(authors, year, 'model')},`, ...bibAuthors, ...bibField('title', title), ...bibField('version', v), ...bibField('year', year), '  note = {Simulation model for EEVL},', ...(link ? [`  url = {${link}},`, `  urldate = {${accessed.toISOString().slice(0, 10)}},`] : [])]) };
+  }
+  return { paper, model, references: others };
+}
+
 /** Entrada de citação do aplicativo cujo caminho é `path` (catálogo ou units com path), ou null. */
 export function findCitationEntry(path, catalog, citation, localize = (t) => (typeof t === 'string' ? t : t?.['pt-BR'] || t?.en || '')) {
   const app = catalog.find((s) => s.path === path && s.status === 'available');

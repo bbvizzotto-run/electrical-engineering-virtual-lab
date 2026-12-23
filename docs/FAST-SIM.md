@@ -1334,6 +1334,13 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 - **⋯ → Compartilhar modelo…** monta esse link. Cole o endereço público do arquivo; a janela o lê e diz se ele abre e simula, se é o mesmo modelo que está aberto e se o endereço
   é fixo (tem o *commit*) ou acompanha um ramo ou uma tag. Só o endereço fixo oferece o `sha256`: num ramo, a próxima mudança quebraria o link. No GitHub, a tecla `Y` na
   página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
+- **Dados do trabalho…** (menu ⋯) grava no modelo aberto, ou no submodelo aberto, os autores (nome, instituição e ORCID), a versão, a licença e a publicação: linhas `authors`,
+  `version`, `license` e `publication` do `.evlm` ([evlm/README.md](evlm/README.md), seção 2). Tudo é opcional, nada muda na simulação, e um campo vazio não é escrito. A janela confere só a
+  forma do ORCID, do DOI, do ano e dos endereços; o EEVL não confere nem completa a autoria. Num modelo protegido, a janela não abre: a barra mostra os autores, e o botão Citar mostra tudo.
+- **Citar** tem três partes quando o modelo traz esses dados: **o artigo** (`publication`), **o modelo** (`authors`, com a versão, a licença e o endereço de quem o abriu por link ou pelos
+  exemplos) e **o simulador** (EEVL, com o DOI dele). Depois vêm os componentes com trabalho próprio. Uma citação completa em `references` com o mesmo DOI de `publication` é usada como a do artigo, como o
+  autor a escreveu, e não se repete. Sem ela, a citação do artigo é montada com os `authors` do modelo. Sem esses dados, a janela é a de sempre.
+- **Versões antigas:** um EEVL anterior a estas linhas recusa o arquivo que as tem (E102).
 - **Registrar versão testada** (menu ⋯) grava no modelo `tested = eevl(version=…, date=…)` e todos os ajustes da simulação, também os iguais ao padrão. Só funciona depois de simular o
   modelo como ele está. A versão é a publicada no GitHub, com DOI no Zenodo (`assets/js/eevl-version.js`); como a página muda entre duas versões, a data completa a informação. Compartilhar
   avisa quando falta esse registro ou algum ajuste e leva a versão para o texto do artigo; a barra do modelo protegido a mostra, e diz quando a página é de outra versão. O registro não muda

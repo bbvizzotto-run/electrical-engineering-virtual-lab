@@ -73,7 +73,7 @@ try {
   const copy = async (what) => { await ev(`document.querySelector('[data-act=copy-${what}]').click()`); await wait(() => ev('window.__copied.length>0'), 'copied'); return ev('window.__copied.pop()'); };
   const written = await ev(`${T}.evlmDoc.text`);
   const fixed = await check(RAW.replace('raw.githubusercontent.com/ana/pesquisa/', 'github.com/ana/pesquisa/blob/'));
-  assert.deepEqual(fixed.notes.map((n) => n[0]), ['ok', 'ok', 'ok', 'warn'], J(fixed)); assert.match(fixed.notes[3][1], /não diz com que versão/); assert.match(fixed.notes[1][1], /mesmo modelo/); assert.match(fixed.notes[2][1], /commit aaaaaaa/);
+  assert.deepEqual(fixed.notes.map((n) => n[0]), ['ok', 'ok', 'ok', 'warn', 'warn'], J(fixed)); assert.match(fixed.notes[3][1], /não diz quem são os autores/); assert.match(fixed.notes[4][1], /não diz com que versão/); assert.match(fixed.notes[1][1], /mesmo modelo/); assert.match(fixed.notes[2][1], /commit aaaaaaa/);
   assert.equal(await ev(`${T}.evlmDoc.text`), written, 'checking does not write in the open document');
   await shot('compartilhar');
   const link = await copy('link');
