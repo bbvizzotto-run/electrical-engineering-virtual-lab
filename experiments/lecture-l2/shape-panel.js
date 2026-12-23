@@ -118,7 +118,8 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
     function adjustment(grip) {
       const { name } = grip;
       const { field, element } = labeledInput(label(`shape-${name}`), '', { type: 'range', key: name });
-      [element.min, element.max] = LECTURE_SHAPE_RANGES[name].map(value => Math.round(value * 100));
+      // Past `max` the drawing no longer changes.
+      [element.min, element.max] = [LECTURE_SHAPE_RANGES[name][0], grip.max].map(value => Math.round(value * 100));
       element.step = 1;
       element.value = Math.round(grip.value(grip.x, grip.y) * 100);
       const shown = makeElement('output', 'range-value', `${element.value}%`);

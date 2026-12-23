@@ -171,7 +171,8 @@ export function lectureShapeOutline(shape, direction, width, height, { shaft = n
 
 /**
  * The handles of the adjustments, in the box of the shape: [{ name, x, y, value(x, y) }].
- * `value` is the proportion that puts the handle at that point.
+ * `value` is the proportion that puts the handle at that point, and `max` the largest one that still changes the drawing.
+ * A shape with no room inside of its stroke has no handles.
  */
 export function lectureShapeGrips(attrs, width, height) {
   const shape = attrs['data-shape'];
@@ -182,16 +183,24 @@ export function lectureShapeGrips(attrs, width, height) {
   const words = direction.split('-');
   const inset = (attrs['data-stroke-style'] === 'none') ? 0 : Math.min(Number(attrs['data-stroke-width'] ?? 3) / 2, width / 2, height / 2);
   const [w, h] = [width - 2 * inset, height - 2 * inset];
+  // Nothing to measure from: the proportions would be 0/0.
+  if (!(w >= 1 && h >= 1)) return [];
   const { points } = lectureShapeOutline(shape, direction, w, h, { shaft: read('shaft'), head: read('head') });
-  const clamp = (name, value) => Math.round(Math.max(LECTURE_SHAPE_RANGES[name][0], Math.min(LECTURE_SHAPE_RANGES[name][1], value)) * 100) / 100;
-  const grip = (name, [x, y], value) => ({ name, x: x + inset, y: y + inset, value: (atX, atY) => clamp(name, value(atX - inset, atY - inset)) });
+  const grip = (name, [x, y], value, limit = Infinity) => {
+    const [low, high] = LECTURE_SHAPE_RANGES[name];
+    const max = Math.max(low, Math.ceil(Math.min(high, limit) * 100 - 1e-6) / 100);
+    return { name, x: x + inset, y: y + inset, max,
+      value: (atX, atY) => Math.round(Math.max(low, Math.min(max, value(atX - inset, atY - inset))) * 100) / 100 };
+  };
   if (shape === 'quad-arrow') {
     const side = Math.min(w, h);
-    return [grip('shaft', points[1], x => Math.abs(w / 2 - x) / (side * .26)), grip('head', points[2], (x, y) => y * .6 / (side * .22))];
+    return [grip('shaft', points[1], x => Math.abs(w / 2 - x) / (side * .26)), grip('head', points[2], (x, y) => y * .6 / (side * .22), (side / 2 - side * .26) * .6 / (side * .22))];
   }
   if (shape === 'block-arrow' && words.length === 2) {
     const down = y => words.includes('up') ? h - y : y;
-    return [grip('shaft', points[4], (x, y) => down(y) / h / .56), grip('head', points[0], (x, y) => (1 - down(y) / h) * .6 / .62)];
+    // The shaft is at most as wide as the head is long.
+    const drawn = Math.min(.9, read('head') === null ? .62 : .62 * read('head') / .6);
+    return [grip('shaft', points[4], (x, y) => down(y) / h / .56, drawn / .56), grip('head', points[0], (x, y) => (1 - down(y) / h) * .6 / .62, .9 * .6 / .62)];
   }
   // Back to the drawing to the right: the length from where it starts, and the breadth.
   const upright = direction === 'up' || direction === 'down';
@@ -199,12 +208,12 @@ export function lectureShapeGrips(attrs, width, height) {
   const along = (x, y) => direction === 'left' ? w - x : direction === 'up' ? h - y : upright ? y : x;
   const across = (x, y) => upright ? x : y;
   const thickness = (x, y) => Math.abs(breadth / 2 - across(x, y)) * 2 / breadth;
-  if (shape === 'chevron') return [grip('head', points[1], (x, y) => (length - along(x, y)) / breadth)];
+  if (shape === 'chevron') return [grip('head', points[1], (x, y) => (length - along(x, y)) / breadth, .9 * length / breadth)];
   if (shape === 'double-arrow') {
     const middle = [(points[2][0] + points[3][0]) / 2, (points[2][1] + points[3][1]) / 2];
-    return [grip('shaft', middle, thickness), grip('head', points[1], (x, y) => along(x, y) / breadth)];
+    return [grip('shaft', middle, thickness), grip('head', points[1], (x, y) => along(x, y) / breadth, length / 2 / breadth)];
   }
-  return [grip('shaft', points[0], thickness), grip('head', points[2], (x, y) => (length - along(x, y)) / breadth)];
+  return [grip('shaft', points[0], thickness), grip('head', points[2], (x, y) => (length - along(x, y)) / breadth, length / breadth)];
 }
 
 /**
