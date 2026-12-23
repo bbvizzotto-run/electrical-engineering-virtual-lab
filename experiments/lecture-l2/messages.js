@@ -150,6 +150,8 @@ export const messages = {
   'import-separator': ['Linha separadora', 'Separator line', 'Línea separadora'],
   'import-form': ['Formulário, mantido só como texto', 'Form, kept only as text', 'Formulario, mantenido solo como texto'],
   'import-svg-cleaned': ['Scripts e referências externas de um SVG', 'Scripts and external references of an SVG', 'Scripts y referencias externas de un SVG'],
+  'import-reading': ['Resposta que a página mantinha fechada, agora só no modo leitura', 'Answer that the page kept closed, now only in the reading mode', 'Respuesta que la página mantenía cerrada, ahora solo en el modo lectura'],
+  'import-closed-shown': ['Conteúdo que a página mantinha fechado e agora aparece no slide', 'Content that the page kept closed and now appears on the slide', 'Contenido que la página mantenía cerrado y ahora aparece en la diapositiva'],
   'import-diagram': ['Diagrama em caixas e setas, que podem ser movidas', 'Diagram in boxes and arrows, which can be moved', 'Diagrama en cajas y flechas, que se pueden mover'],
   'import-diagram-tall': ['Diagrama em caixas e setas, em um slide com mais conteúdo do que cabe na tela', 'Diagram in boxes and arrows, on a slide with more content than fits on the screen', 'Diagrama en cajas y flechas, en una diapositiva con más contenido del que cabe en la pantalla'],
   'import-diagram-line': ['Diagrama mantido em uma linha de texto', 'Diagram kept as a line of text', 'Diagrama mantenido en una línea de texto'],
