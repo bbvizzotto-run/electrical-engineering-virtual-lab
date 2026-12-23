@@ -24,6 +24,28 @@ try {
   const shown = await ev("(() => { const x = document.querySelector('.sheet pre .tok-keyword'); return [x?.textContent, getComputedStyle(x).fontWeight, document.querySelector('.sheet pre code').textContent]; })()");
   assert.deepEqual(shown, ['for', '700', 'for x in y:  # laço']);
   console.log('OK: a apresentação colore o mesmo código, sob a CSP.');
+  // Several lines and characters of HTML: the same text in the saved file, in the presentation and in the editor that opens it again.
+  const sources = {
+    python: 's = """<b>&amp;</b>\n# dentro"""\nif a < b and c > d: pass',
+    matlab: '%{\n<script>x</script>\n%}\ny = x\';',
+  };
+  const awkward = blankLecture('pt-BR', 'Aula', 'Início');
+  for (const [language, source] of Object.entries(sources)) awkward.slides[0].objects.push({ id: `codigo-${language}`, content: { tag: 'pre', attrs: { 'data-language': language }, children: [{ tag: 'code', attrs: {}, children: [source] }] } });
+  const second = join(folder, 'linhas.html');
+  await writeFile(second, buildLecturePage(awkward));
+  await page.cdp('Page.navigate', { url: pathToFileURL(second).href });
+  await page.wait(() => ev("location.href.endsWith('linhas.html') && !!document.querySelector('.sheet pre .tok-comment, .sheet pre .tok-string')"), 'Segunda apresentação');
+  const texts = scope => ev(`Object.fromEntries([...document.querySelectorAll('${scope} pre[data-language]')].map(x => [x.dataset.language, x.textContent]))`);
+  assert.deepEqual(await texts('.sheet'), sources);
+  assert.equal(await ev("document.querySelectorAll('.sheet pre script, .sheet pre b').length"), 0);
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Editor');
+  const { root } = await page.cdp('DOM.getDocument');
+  const { nodeId } = await page.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#lesson-file' });
+  await page.cdp('DOM.setFileInputFiles', { nodeId, files: [second] });
+  await page.wait(() => ev("!!document.querySelector('.stage-object pre[data-language=matlab]')"), 'Aula reaberta');
+  assert.deepEqual(await texts('.stage-object'), sources);
+  console.log('OK: o texto de várias linhas e com caracteres de HTML é o mesmo na apresentação e ao reabrir.');
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Editor');
   const colored = "[...document.querySelectorAll('.stage-object pre[data-language] span')].map(x => x.className + ':' + x.textContent).join()";
@@ -39,6 +61,13 @@ try {
   await ev("document.querySelector('#redo').click()");
   assert.notEqual(await ev(colored), '');
   console.log('OK: a linguagem do código é escolhida nas propriedades, colore o slide e entra no histórico.');
+  // With the keyboard: the typed letter chooses in the list, and the focus stays in it.
+  await ev('document.querySelector(\'[data-field="language"]\').focus()');
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'v', code: 'KeyV', text: 'v', windowsVirtualKeyCode: 86 });
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86 });
+  await page.wait(() => ev("document.querySelector('.stage-object[data-selected] pre').dataset.language === 'vhdl'"), 'Linguagem pelo teclado');
+  assert.equal(await ev('document.activeElement.dataset.field'), 'language');
+  console.log('OK: a linguagem também é escolhida pelo teclado, sem perder o foco.');
 
 } finally {
   await page?.close();

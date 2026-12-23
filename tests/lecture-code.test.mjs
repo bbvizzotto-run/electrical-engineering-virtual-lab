@@ -26,6 +26,11 @@ test('Lecture: cores do código por linguagem, sem mudar o texto', () => {
   assert.deepEqual(paint('vhdl', "SIGNAL a : bit := '1'; -- x"), ['keyword:SIGNAL', "string:'1'", 'comment:-- x']);
   assert.deepEqual(paint('spice', '* RC\nR1 a 0 10k\n.TRAN 1u 5m ; fim'), ['comment:* RC', 'number:0', 'number:10k', 'keyword:.TRAN', 'number:1u', 'number:5m', 'comment:; fim']);
   assert.deepEqual(paint('cobol', 'MOVE 1'), []);
+  // Comments and strings of several lines are one piece.
+  assert.deepEqual(paint('python', 'x = """a # b\nif c"""\ny = \'\'\'d\ne\'\'\''), ['string:"""a # b\nif c"""', "string:'''d\ne'''"]);
+  assert.deepEqual(paint('matlab', 'a = 1\r\n  %{\r\n  if x\r\n  %}\r\nend'), ['number:1', 'comment:  %{\r\n  if x\r\n  %}', 'keyword:end']);
+  assert.deepEqual(paint('matlab', 'x %{ not a block\nend'), ['comment:%{ not a block', 'keyword:end']);
+  assert.deepEqual(paint('c', '/* a\n"b" */ int'), ['comment:/* a\n"b" */', 'keyword:int']);
 });
 
 test('Lecture: a linguagem do código é gravada, conferida e levada à apresentação', () => {
