@@ -73,7 +73,7 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
   const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, ...phaseRows(b), V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
   const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
-    const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.map(([phase, v]) => ({phase, ...texts(v)}));
+    const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.concat(t.neutral ? [['n', t.neutral]] : []).map(([phase, v]) => ({phase, ...texts(v)}));
     return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? [e.machine.field === undefined ? 'angle' : 'field', formatFlowAngle(e.machine.angle), ...(e.machine.field === undefined ? [] : [`${digits(e.machine.field, 4)} A`])] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
   }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));

@@ -40,6 +40,8 @@ Ramais de uma e duas fases: [SEP-LATERALS.md](SEP-LATERALS.md) (parâmetro `phas
 
 Rede monofilar com retorno por terra: [SEP-MRT.md](SEP-MRT.md) (linha pelo condutor e pelo solo, tensão dos neutros e perdas no aterramento).
 
+Condutor de neutro na linha: [SEP-NEUTRAL.md](SEP-NEUTRAL.md) (quarto condutor com pinos próprios ou neutro multiaterrado reduzido).
+
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
    configuração de análise e unidades, round-trip EVLM/JSON, diagnósticos sem inferência geométrica;

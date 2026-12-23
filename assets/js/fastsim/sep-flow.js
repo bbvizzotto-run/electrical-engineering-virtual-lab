@@ -153,7 +153,7 @@ function phaseReport(net, region, r, say = null) {
     if (s.single) return { ...out, ...(e.earthing ? { earthing: true } : {}), terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
     out.terminals = s.currents.map((i, k) => {
       const { bus } = e.terminals[k], v = volts.get(bus) ?? i.map(() => c.make()), mine = net.sides(e.id, k), phases = list(v.map((x, q) => (mine.includes(q) ? x : undefined)), i), sequence = mine.length < 3 || v.includes(undefined) ? null : list(toSequence(v), toSequence(i), 3), some = phases.filter(Boolean);
-      return { bus, P: some.reduce((n, x) => n + x.P, 0), Q: some.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
+      return { bus, P: some.reduce((n, x) => n + x.P, 0), Q: some.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence, ...(s.neutral ? { neutral: list([s.neutral[k].v], [s.neutral[k].i])[0] } : {}) };
     });
     if (out.terminals.length > 1) out.loss = { ...out.power };
     if (e.limits && say) {

@@ -35,6 +35,15 @@ try {
   await shot('mrt-2-linha');
   await ev(`${T}.view.inspector.hide();${T}.stack.setParam('LM1','lineModel','series');${T}.stack.setParam('LM2','lineModel','series');true`); await run(); await ev(`${T}.view.setActiveRegion('SEP1');true`); await sleep(200);
   const short = await rows('sep-flow-neutrals'); assert.ok(Number(short[0][4]) < Number(neutrals[0][4]), 'without the line capacitance the return current of the source is only that of the loads');
+  // the neutral conductor of the line (docs/SEP-NEUTRAL.md): its fields and a pin at each end, in both views
+  const pins = () => ev(`${T}.doc.ports('LM1').map(p=>p.id).sort()`), before = await pins();
+  assert.ok(!fields.includes('Rn')); await ev(`${T}.stack.setParam('LM1','neutral','wire');${T}.view.selectComponents(['LM1']);${T}.view.inspector.show('LM1');true`); await sleep(300);
+  const added = (await pins()).filter((p) => !before.includes(p)); assert.equal(added.length, 2, `${before} -> ${await pins()}`); assert.deepEqual(added.map((p) => p.toLowerCase()), ['pn', 'qn']);
+  const withNeutral = await ev(`[...document.querySelectorAll('.eev-inspector [data-param]')].filter(e=>e.offsetParent).map(e=>e.dataset.param)`);
+  for (const k of ['Rn', 'gmrn', 'xn', 'hn']) assert.ok(withNeutral.includes(k), `${k} in ${withNeutral}`);
+  await shot('mrt-3-neutro');
+  await ev(`${T}.view.inspector.hide();true`); await sleep(200); await shot('mrt-4-neutro-simbolo');
+  await ev(`${T}.stack.setParam('LM1','neutral','none');true`);
   // the same drawing in time
   await ev(`document.getElementById('sim-config').click();true`); await sleep(200); await ev(`document.querySelector('.ce-sim-types [data-sim-type=tran]').click();document.getElementById('sim-close').click();true`);
   await run(); assert.ok(await ev(`!!window.__fastSimLastResult?.signals?.v_neutro_2`), 'transient result');

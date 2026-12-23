@@ -11,7 +11,7 @@
 import * as c from '../core/complex.js';
 import { cadd, ceye, cinv, cmmul, cscale, csub } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { isIdealLine, lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { isIdealLine, lineMatrices, lineNeutral, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
 import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { returnPin } from '../editor/port-profile.js?v=1.1.183';
 import { isLateral, phaseList, switchPoles, windingPhases } from '../editor/phase-sets.js?v=1.1.183';
@@ -61,7 +61,7 @@ export const singlePole = (x) => isSwitch(x) && !(Number(x.params?.poles) > 1);
 /** Contatos das fases de uma chave (sem o do neutro), a partir dos de `switchPoles`. */
 const phaseContacts = (e) => e.closed.filter((_, i) => e.poles[i] < 3);
 /** Pinos de neutro e de retorno e o lado (terminal trifásico) a que pertencem; o `n` do transformador é do lado 2. */
-const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0], ['p4', 0], ['n4', 1]]);
+const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0], ['p4', 0], ['n4', 1], ['pn', 0], ['qn', 1]]);
 export const METERS = new Set(['voltmeter', 'ammeter', 'power_meter', 'power_split', 'harmonic_meter', 'probe', 'pll']);
 const topId = (id) => String(id).split('/')[0];
 const on = (v) => v === true || v === 1 || v === 'true' || v === '1';
@@ -232,7 +232,9 @@ export function regionFlowNetwork(comps, region) {
     line(x, [from, to]) {
       const p = x.params, N = num(x, 'sections', 1);
       if (!(Number.isInteger(N) && N >= 1)) return say('flow-parameter', 'error', { component: x.id, param: 'sections', value: p.sections });
+      // sequência positiva: só os condutores das fases; a soma das correntes é nula e o neutro fica sem corrente numa linha transposta
       const m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') });
+      if (lineNeutral(p)) for (const k of ['R', 'L', 'C']) if (m[k]) m[k] = m[k].slice(0, -1).map((r) => r.slice(0, -1));
       if (!byPhase && [m.R, m.L, m.C].some((M) => M && !balanced(M))) say('flow-untransposed', 'warning', { component: x.id });
       const pos = (M) => (M.length === 3 ? phaseToSequence(M).x1 : M[0][0] - (M[0][1] ?? 0)) / N, r = cascadePi([[c.make(pos(m.R), W * pos(m.L))]], m.C ? [[c.make(0, W * pos(m.C))]] : null, N);
       branches.push({ id: x.id, kind: 'line', from, to, z: r.z[0][0], ...(r.y ? { yShunt: r.y[0][0] } : {}) });

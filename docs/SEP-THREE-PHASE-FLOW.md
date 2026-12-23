@@ -47,7 +47,7 @@ Em [SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md), `mode:'flow'` com `representa
 
 ## Limites
 Rede densa; as barras de um ramal têm só as fases presentes ([SEP-LATERALS.md](SEP-LATERALS.md));
-neutro só no ponto da carga, sem condutor de neutro na linha; sem PV, limites, controles ou reguladores.
+condutor de neutro na linha em [SEP-NEUTRAL.md](SEP-NEUTRAL.md); sem PV, limites, controles ou reguladores.
 
 ## Testes
 `tests/sep-three-phase-flow.test.mjs`: equivalência com o fluxo de sequência positiva (Y, Δ, Y isolado, com e sem ZIP), solução analítica

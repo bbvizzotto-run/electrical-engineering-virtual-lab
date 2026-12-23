@@ -3,7 +3,7 @@
 // trifásico são trocados por UMA porta agrupada identificada (`b.e#ABC`) e o neutro vira um pino elétrico próprio. O mapa de compilação abaixo diz a qual pino físico
 // cada condutor da porta agrupada corresponde: a compilação achata a porta nos MESMOS pinos do convencional, então a netlist (e a resposta física) não muda.
 import {bundleDomain} from './conductors.js?v=1.1.183';
-import {lineGroundPin} from './line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineNeutral} from './line-parameters.js?v=1.1.183';
 import {bankConnection, loadWye, phaseSet, presentPins, windingPhases} from './phase-sets.js?v=1.1.183';
 
 export const VIEWS = Object.freeze(['conv', 'uni']);
@@ -45,7 +45,7 @@ PROFILES.equivalent_grid = {uni: (p) => [{group: 'S', set: 'ABC', pins: ['a', 'b
 // falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
 PROFILES.fault = {uni: (p) => [{group: 'F', ...present(p, ['a', 'b', 'c']), neutral: returnPin(p) ? neutralOf('Fn', 'n') : null}]};
 // linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π com `grounding` = pin) é o `G`.
-PROFILES.line = {uni: (params = {}) => [{group: 'P', ...present(params, ['a', 'b', 'c']), neutral: lineGroundPin(params) ? neutralOf('G', 'g') : null}, {group: 'Q', ...present(params, ['a2', 'b2', 'c2']), neutral: null}]};
+PROFILES.line = {uni: (params = {}) => [{group: 'P', ...present(params, ['a', 'b', 'c']), neutral: lineNeutral(params) ? neutralOf('Pn', 'pn') : lineGroundPin(params) ? neutralOf('G', 'g') : null}, {group: 'Q', ...present(params, ['a2', 'b2', 'c2']), neutral: lineNeutral(params) ? neutralOf('Qn', 'qn') : null}]};   // com condutor de neutro (`neutral` = wire), os pinos `Pn` e `Qn`, e a terra é interna
 // derivação de fases: a porta `P` tem as três fases e a `Q` só as escolhidas em `phases`, cada uma ligada à de mesmo nome (docs/SEP-LATERALS.md)
 PROFILES.phase_tap = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', ...present({phases: 'A', ...params}, ['a2', 'b2', 'c2']), neutral: null}]};   // sem `phases` escrito vale o padrão do tipo
 

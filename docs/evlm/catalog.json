@@ -7675,6 +7675,7 @@
     "lineModel",
     "phases",
     "grounding",
+    "neutral",
     "view"
    ],
    "unifilar": {
@@ -7739,6 +7740,10 @@
      "when": {
       "lineModel": [
        "pi"
+      ],
+      "neutral": [
+       "none",
+       "grounded"
       ]
      },
      "label": {
@@ -7765,6 +7770,26 @@
       "pt-BR": "Dados da linha",
       "en": "Line data",
       "es": "Datos de la línea"
+     }
+    },
+    "neutral": {
+     "kind": "choice",
+     "default": "none",
+     "choices": [
+      "none",
+      "wire",
+      "grounded"
+     ],
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Condutor de neutro",
+      "en": "Neutral conductor",
+      "es": "Conductor de neutro"
      }
     },
     "len": {
@@ -8124,6 +8149,120 @@
       "pt-BR": "Altura média sobre o solo",
       "en": "Average height above ground",
       "es": "Altura media sobre el suelo"
+     }
+    },
+    "Rn": {
+     "kind": "number",
+     "default": "0.37",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência do neutro por km (Rn)",
+      "en": "Neutral resistance per km (Rn)",
+      "es": "Resistencia del neutro por km (Rn)"
+     }
+    },
+    "gmrn": {
+     "kind": "number",
+     "default": "2.5",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Raio médio geométrico do neutro (RMG)",
+      "en": "Neutral geometric mean radius (GMR)",
+      "es": "Radio medio geométrico del neutro (RMG)"
+     }
+    },
+    "diamn": {
+     "kind": "number",
+     "default": "14.3",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Diâmetro do neutro",
+      "en": "Neutral diameter",
+      "es": "Diámetro del neutro"
+     }
+    },
+    "xn": {
+     "kind": "number",
+     "default": "0",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição horizontal do neutro",
+      "en": "Horizontal position of the neutral",
+      "es": "Posición horizontal del neutro"
+     }
+    },
+    "hn": {
+     "kind": "number",
+     "default": "8.5",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Altura média do neutro",
+      "en": "Average height of the neutral",
+      "es": "Altura media del neutro"
      }
     },
     "rho": {

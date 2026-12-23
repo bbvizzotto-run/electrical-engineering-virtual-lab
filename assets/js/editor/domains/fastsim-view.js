@@ -9,7 +9,7 @@ import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
 import {returnPin} from '../port-profile.js?v=1.1.183';
-import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
 import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../phase-sets.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -209,8 +209,8 @@ const DRAW = {
   line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
     if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H8M32 10H40'); path('M8 4H32V16H8Z'); return; }   // caixa sobre o próprio fio; o valor fica no rótulo
     const pin = lineGroundPin(p);
-    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); return; }
-    path(`${phaseLeads(spec, 20)}M20 10H80V90H20Z${pin ? 'M50 90V100' : ''}`);
+    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); if (lineNeutral(p)) path(`M12 ${y + 30}H88`, {'stroke-dasharray': '7 4'}); return; }   // o neutro, tracejado, abaixo das fases
+    path(`${phaseLeads(spec, 20)}M20 10H80V${spec.H - 10}H20Z${pin ? 'M50 90V100' : ''}`);
     text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
   },
   phase_tap: ({path, add, p}) => {   // the three phases on the left; only those of the lateral go on to the right

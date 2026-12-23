@@ -25,7 +25,7 @@ import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
 import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { lineGroundPin, lineMatrices, sequenceToPhase } from '../editor/line-parameters.js?v=1.1.183';
+import { lineGroundPin, lineMatrices, lineNeutral, sequenceToPhase } from '../editor/line-parameters.js?v=1.1.183';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -112,7 +112,7 @@ function portSpecsOf(type, params = {}) {
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', ...(returnPin(params) ? ['n'] : [])].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
     case 'phase_tap': return ['a', 'b', 'c', ...presentPins(params, ['a2', 'b2', 'c2'])].map((id) => ({ id, dir: 'e' }));   // start of a lateral (lineElements)
-    case 'line': return [...presentPins(params, ['a', 'b', 'c']), ...presentPins(params, ['a2', 'b2', 'c2']), ...(lineGroundPin(params) ? ['g'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
+    case 'line': return [...presentPins(params, ['a', 'b', 'c']), ...presentPins(params, ['a2', 'b2', 'c2']), ...(lineGroundPin(params) ? ['g'] : []), ...(lineNeutral(params) ? ['pn', 'qn'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...windingPins(params, 0, ['A', 'B', 'C']), 'N', ...windingPins(params, 1, ['a', 'b', 'c']), 'n', ...(String(params.windings) === '3' ? [...windingPins(params, 2, ['t1', 't2', 't3']), 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
@@ -466,6 +466,7 @@ function coupledSeries(id, from, to, R, L, tau = 0, names = 'abc') {
  * coupled series branch R/N, L/N; the shunt capacitance is C/2N at the two ends and C/N between cells, one capacitor per phase to pin `g` with the coupling between phases as MC terms.
  * `lineModel` = series: a short line, no capacitance and no pin `g`; impedance: the same branch from the total R + jX (without reactance: three resistors; all zero: three ideal connections, each a 0 V source
  * on input `zero`, as in the ammeter). `grounding` = solid: no pin `g` either, the capacitances return to the ground net. No reference frequency: L and C are physical.
+ * `neutral` = wire: a neutral conductor of its own between pins `pn` and `qn`, one more coupled branch (4×4 matrices).
  * `phases`: a lateral has only the conductors of its phases (n×n matrices, `reduceLine`); `phase_tap` is the ideal connection of those phases to the ones with the same name on the three-phase side.
  * `tau` (s): numerical regularization, so that lines, transformers and sources can share a bus (two inductors in series or two capacitors in parallel are singular for the network solver):
  * rpar = Lkk/tau across each phase inductor and rser = tau/Ckk in series with each capacitor. The relative error in steady state is about 2πf·tau (4·10⁻⁶ at 60 Hz with 10 ns); 0 = ideal elements.
@@ -476,13 +477,13 @@ export function lineElements(c, { zero } = {}) {
   if (!(Number.isFinite(tau) && tau >= 0)) throw new Error(`fastsim: ${id}: tau deve ser finito e ≥ 0 (valor: ${p.tau})`);
   let m;
   try { m = lineMatrices({ ...p, model: lineModel, input: String(p.input ?? 'sequence') }); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message}`); }
-  const names = presentPins(p, ['a', 'b', 'c']), n = names.length;
+  const names = [...presentPins(p, ['a', 'b', 'c']), ...(lineNeutral(p) ? ['n'] : [])], n = names.length;   // n: the neutral conductor, the last row and column
   if (lineModel === 'impedance' && m.L[0][0] === 0) return names.map((tag, k) => {
     const a = c.ports[tag], b = c.ports[`${tag}2`];
     return m.R[k][k] > 0 ? { id: `${id}_R${tag}`, kind: 'R', a, b, value: m.R[k][k] } : { id: `${id}_W${tag}`, kind: 'V', a, b, gain: 0, input: zero?.() ?? 0 };
   });
   const div = (M, q) => M.map((r) => r.map((x) => x / q)), R = div(m.R, N), L = div(m.L, N), earth = lineGroundPin(p) ? c.ports.g : '0', el = [];
-  const at = (s, k) => (s === 0 ? c.ports[names[k]] : s === N ? c.ports[`${names[k]}2`] : `${id}.s${s}${names[k]}`);
+  const at = (s, k) => (s === 0 ? c.ports[names[k] === 'n' ? 'pn' : names[k]] : s === N ? c.ports[names[k] === 'n' ? 'qn' : `${names[k]}2`] : `${id}.s${s}${names[k]}`);
   for (let s = 1; s <= N; s++) el.push(...coupledSeries(`${id}_${s}`, names.map((_, k) => at(s - 1, k)), names.map((_, k) => at(s, k)), R, L, tau, names));
   if (m.C) for (let s = 0; s <= N; s++) {
     const C = div(m.C, s === 0 || s === N ? 2 * N : N), caps = names.map((x, k) => ({ id: `${id}_C${s}${x}`, kind: 'C', a: at(s, k), b: earth, value: C[k][k], v0: 0, ...(tau > 0 ? { rser: tau / C[k][k] } : {}) }));
