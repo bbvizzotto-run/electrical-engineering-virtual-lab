@@ -7,7 +7,8 @@ import {launchPage, sleep} from './lib/browser-page.mjs';
 const page = await launchPage({shots: process.argv.find((a) => a.startsWith('--shots='))?.slice(8)});
 const {ev, wait, size, shot, cdp, runtimeErrors} = page, J = JSON.stringify;
 const RAW = `https://raw.githubusercontent.com/ana/pesquisa/${'a'.repeat(40)}/figura.m`, TEXT = "x = 1:4;\nm = mean(x);\nr = rand();\nfigure(1); plot(x); title('do autor');\n";
-const stub = `(()=>{const real=window.fetch;window.fetch=async(u,o)=>String(u).startsWith('https://raw.')?new Response(${J(TEXT)}):real(u,o)})()`;
+const WITH = RAW.replace('figura', 'exemplos/com'), BESIDE = {[WITH]: "% @file dobro.m\nd = readmatrix('dados/a.csv');\ne = dobro(d(1));\n", [WITH.replace('com.m', 'dobro.m')]: 'function y = dobro(x)\ny = 2*x;\nend\n', [WITH.replace('com.m', 'dados/a.csv')]: '21,4\n'};
+const stub = `(()=>{const B=${J(BESIDE)};const real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>B[u]?(window.__asked.push(String(u)),new Response(B[u])):String(u).startsWith('https://raw.')?new Response(${J(TEXT)}):real(u,o)})()`;
 const open = async (query = '') => { await page.navigate(`/experiments/scripts/index.html${query}`); await wait(() => ev("document.body?.dataset.ready==='1'"), 'ready'); };
 const editor = "([...document.querySelectorAll('*')].find(e=>e.shadowRoot?.querySelector('.cm-content')).shadowRoot)", text = () => ev(`[...${editor}.querySelectorAll('.cm-line')].map(l=>l.textContent).join('\\n')`);
 const type = async (t) => { await ev(`(${editor}.querySelector('.cm-content').focus(),true)`); await cdp('Input.insertText', {text: t}); await sleep(120); };
@@ -35,5 +36,8 @@ try {
   await run('copy'); v = await vars(); assert.ok(Object.values(v).every(([, o]) => o === ''), 'another script: no marks');
   await sleep(1500); await open(); await ev("[...document.querySelectorAll('.s-ftab')].find(b=>b.textContent.startsWith('figura')&&!/\\(|2/.test(b.textContent)).click()"); await wait(async () => /protegido/.test(await bar()), 'after a reload'); await type('w = 1;'); assert.equal(await text(), TEXT);
   await size(390, 760); await sleep(400); await shot('celular'); assert.ok(await ev("(()=>{const r=document.querySelector('#research-bar').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})()"));
-  assert.deepEqual(runtimeErrors, []); console.log('PASS  both in order, a free copy, and the protection after a reload');
+  // files beside the script: data and a function of another file, from the same commit
+  await size(1366, 850); await open(`?script=${encodeURIComponent(WITH)}`); await wait(async () => /protegido/.test(await bar()), 'with files'); await run('with files'); await wait(async () => (await vars()).e?.[0] === '42', 'the function and the data'); assert.deepEqual((await ev('window.__asked')).sort(), Object.keys(BESIDE).sort());
+  await act('analysis'); await type("\nk = readmatrix('dados/a.csv');"); await run('analysis with files'); await wait(async () => (await vars()).k?.[1] === 'reader', 'the analysis reads them too');
+  assert.deepEqual(runtimeErrors, []); console.log('PASS  both in order, a free copy, the protection after a reload, and the files beside the script');
 } catch (e) { console.error('FAIL ', e); await shot('falha').catch(() => {}); process.exitCode = 1; } finally { await page.close(); }

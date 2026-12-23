@@ -3,8 +3,9 @@
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {createWorkDialog} from '../../assets/js/ui/work-dialog.js?v=1.1.183';
-import {LinkError, fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
+import {LinkError, besideLink, fetchLinkedText, linkPath, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
+import {dirOf} from '../../assets/js/evlm/files.js';
 import {readHeader, writeHeader} from '../../assets/js/script-header.js';
 import {personName} from '../../assets/js/evlm/work.js';
 
@@ -47,6 +48,14 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   const workDialog = createWorkDialog({tr, onSave: ({title, work}) => { const tab = active(); if (!tab) return; const next = writeHeader(tab.text, {title, work}); if (next !== tab.text) setText(next); say('work.saved'); }});
   return {
     source: linkSource,
+    /** How a run reads what is beside a linked script (files-io.js): paths from the folder of the script, in the same repository and revision. */
+    beside(url) {
+      const dir = dirOf(linkPath(url));
+      return {folder: linkSource(url), read: async (path) => {
+        const at = besideLink(url, dir ? `${dir}/${path}` : path); if (!at) return {error: 'linkMissing'};
+        try { return {text: (await fetchLinkedText(at)).text}; } catch (e) { return {error: e.kind ?? 'linkNetwork', mb: e.params?.mb}; }
+      }};
+    },
     async fromPage() {
       let link; try { link = pageLink(location.href, PARAM); } catch (e) { openDialog.show('', reason(e)); return; }
       if (!link) return;

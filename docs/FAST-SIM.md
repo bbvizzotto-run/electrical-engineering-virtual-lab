@@ -1336,6 +1336,9 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 - **⋯ → Compartilhar modelo…** monta esse link. Cole o endereço público do arquivo; a janela o lê e diz se ele abre e simula, se é o mesmo modelo que está aberto e se o endereço
   é fixo (tem o *commit*) ou acompanha um ramo ou uma tag. Só o endereço fixo oferece o `sha256`: num ramo, a próxima mudança quebraria o link. No GitHub, a tecla `Y` na
   página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
+- **Arquivos ao lado do modelo:** um modelo que usa outros (`component('cargas/rl.evlm')`) abre inteiro, igual por link e pela pasta aberta. Por link, eles vêm do mesmo repositório e da mesma revisão; num Gist, do próprio Gist.
+  Ao abrir, entram no modelo como submodelos, num arquivo só ([evlm/README.md](evlm/README.md), «Um arquivo só»). Pela pasta, o que abre é uma cópia, `nome_completo.evlm`: Salvar não escreve sobre os arquivos da pasta.
+  O que não foi encontrado é dito e continua como estava. Limites: 32 arquivos, 8 níveis, 2 MB cada. O `sha256` do link confere o arquivo principal; os outros são fixados pelo *commit*.
 - **Dados do trabalho…** (menu ⋯) grava no modelo aberto, ou no submodelo aberto, os autores (nome, instituição e ORCID), a versão, a licença e a publicação: linhas `authors`,
   `version`, `license` e `publication` do `.evlm` ([evlm/README.md](evlm/README.md), seção 2). Tudo é opcional, nada muda na simulação, e um campo vazio não é escrito. A janela confere só a
   forma do ORCID, do DOI, do ano e dos endereços; o EEVL não confere nem completa a autoria. Num modelo protegido, a janela não abre: a barra mostra os autores, e o botão Citar mostra tudo.

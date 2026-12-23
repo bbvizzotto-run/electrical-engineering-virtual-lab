@@ -13,6 +13,8 @@ const HEAD = `% @title Comparação entre dois controladores
 % @publication title=A; b e c; year=2027; venue=Revista; doi=10.1234/abc; url=https://x.org/?a=1;b=2
 % @reference SOUZA, A. Outro. 2020. DOI: 10.1234/x.
 % @tested eevl=1.0.0; date=2026-12-23
+% @file dados/a b.csv sha256=${'a'.repeat(64)}
+% @file f.m
 `, CODE = "% uma nota\nrng(1);\nx = 1; % @title não é\n% @author Ninguém\n";
 const DATA = { title: 'Comparação entre dois controladores', work: { version: '1.2.0', license: 'CC-BY-4.0', publication: { title: 'A; b e c', year: '2027', venue: 'Revista', doi: '10.1234/abc', url: 'https://x.org/?a=1;b=2' },
   authors: [{ name: 'Ana Souza', institution: 'UFSM, Santa Maria', orcid: '0000-0002-1825-0097' }, 'João Silva'] } };
@@ -23,9 +25,9 @@ test('the authors of the paper keep their `;`, and the volume and pages come alo
 });
 
 test('read: only the comments before the code, and a ; inside a value stays', () => {
-  assert.deepEqual(readHeader(HEAD + CODE), { ...DATA, references: ['SOUZA, A. Outro. 2020. DOI: 10.1234/x.'], tested: { version: '1.0.0', date: '2026-12-23' } });
+  assert.deepEqual(readHeader(HEAD + CODE), { ...DATA, references: ['SOUZA, A. Outro. 2020. DOI: 10.1234/x.'], tested: { version: '1.0.0', date: '2026-12-23' }, files: [{ path: 'dados/a b.csv', sha256: 'a'.repeat(64) }, { path: 'f.m', sha256: '' }] });
   assert.deepEqual(readHeader(HEAD.replace(/\n/g, '\r\n') + CODE), readHeader(HEAD + CODE)); assert.deepEqual(readHeader('\uFEFF\n  %% @title T\n%@author A\nx=1;').title, 'T');
-  const none = { title: '', work: null, references: [], tested: null };
+  const none = { title: '', work: null, references: [], tested: null, files: [] };
   for (const t of ['', 'x = 1;\n% @title T', '%{\n@title T\n%}\n% @title T', '% @title', '% @author ; orcid=1', '% @outro x', '% @publication nada']) assert.deepEqual(readHeader(t), none, JSON.stringify(t));
 });
 

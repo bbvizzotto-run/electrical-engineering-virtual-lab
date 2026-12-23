@@ -8,9 +8,10 @@
  *   % @publication authors=Nome; Nome; title=…; year=2027; venue=…; doi=…; url=…; repository=…
  *   % @reference AUTOR. Título. Ano. DOI: …
  *   % @tested eevl=1.0.0; date=2026-12-23
+ *   % @file data/experimental.csv sha256=…
  *
- *   readHeader(text) -> {title, work: {authors?, version?, license?, publication?} | null, references: [], tested: {version, date} | null}
- *   writeHeader(text, {title, work}) -> the text with those lines (the other lines, @reference and @tested included, stay as they are)
+ *   readHeader(text) -> {title, work: {authors?, version?, license?, publication?} | null, references: [], tested: {version, date} | null, files: [{path, sha256}]}
+ *   writeHeader(text, {title, work}) -> the text with those lines (the other lines, @reference, @tested and @file included, stay as they are)
  *
  * Only the block of comments and empty lines before the first statement is read. It is text: nothing in it runs or becomes markup.
  * @module script-header
@@ -29,7 +30,7 @@ function fields(text, names) {
 }
 
 export function readHeader(text) {
-  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r\n?|\n/), work = {}, authors = [], references = [];
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r\n?|\n/), work = {}, authors = [], references = [], files = [];
   let title = '', tested = null;
   for (const line of lines.slice(0, blockEnd(lines))) {
     const m = LINE.exec(line); if (!m || !clean(m[2])) continue;
@@ -39,10 +40,11 @@ export function readHeader(text) {
     else if (key === 'version' || key === 'license') work[key] ??= value;
     else if (key === 'publication') { const { out } = fields(value, PAPER_ARGS); if (Object.keys(out).length) work.publication ??= out; }
     else if (key === 'reference') references.push(value);
+    else if (key === 'file') { const f = /^(.+?)(?:\s+sha256=([0-9a-f]{64}))?$/i.exec(value); if (!files.some((x) => x.path === f[1])) files.push({ path: f[1], sha256: (f[2] ?? '').toLowerCase() }); }
     else if (key === 'tested') { const { out } = fields(value, ['eevl', 'date']); if (out.eevl) tested ??= { version: out.eevl, ...(out.date ? { date: out.date } : {}) }; }
   }
   if (authors.length) work.authors = authors;
-  return { title, work: Object.keys(work).length ? work : null, references, tested };
+  return { title, work: Object.keys(work).length ? work : null, references, tested, files };
 }
 
 const pairs = (o, names) => names.filter((k) => clean(o?.[k])).map((k) => `${k}=${clean(o[k])}`);

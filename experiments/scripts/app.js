@@ -9,6 +9,7 @@ import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 import { setupCiteButton } from '../../assets/js/cite-button.js';
 import { createScriptLinks } from './script-links.js';
+import { readHeader } from '../../assets/js/script-header.js';
 import { READER_FIG, ownership, readerFigures, splitFigures, toReaderSpec } from './research-core.js';
 // EEVL Scripts · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
@@ -988,10 +989,11 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     const dir = locked ? null : dirHandle; // o script de um link não lê nem grava na pasta de quem o abre: o que ele escreve é baixado
     runFiles = createFileWriter({ dirHandle: dir, download: downloadText });
     exportQueue = Promise.resolve();
-    if (!dir && !needsFiles(source)) launch({});
+    const from = linkedTab(), beside = from && (locked || !dir) ? scriptLinks.beside(from.link.url) : null; // sem pasta, a análise de um script de link também lê o que está ao lado dele
+    if (!dir && !needsFiles(source) && !(beside && readHeader(source).files.length)) launch({});
     else {
       const token = ++prepSeq;
-      prepareRunFiles({ source, dirHandle: dir, knownVariables: [...wsVars.keys()] }).then((fx) => {
+      prepareRunFiles({ source, dirHandle: dir, knownVariables: [...wsVars.keys()], beside }).then((fx) => {
         if (token !== prepSeq || !running) return; // Stop durante a leitura da pasta
         if (fx.all && fx.sentCount) say('scriptFilesAll', { n: fx.sentCount, mb: (fx.sentBytes / 1048576).toFixed(1) });
         launch({ folder: fx.folder, files: fx.files, ...(fx.fileProblems ? { fileProblems: fx.fileProblems } : {}) });

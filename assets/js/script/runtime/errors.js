@@ -92,6 +92,8 @@ export const RUNTIME_MESSAGES_PT = {
   badFileName: (p) => `Nome de arquivo inválido ${q(p.name)}: use um arquivo da pasta aberta, com '/' entre subpastas (sem '\\', '..' nem ':').`,
   fileTooLarge: (p) => `O arquivo ${q(p.name)} é grande demais (${p.mb} MB); o limite é ${p.limit} MB.`,
   fileReadError: (p) => `Não foi possível ler o arquivo ${q(p.name)} da pasta aberta.`,
+  fileHash: (p) => `O arquivo ${q(p.name)} não é o que o script declara: o sha256 da linha % @file é outro.`,
+  fileLinkLimit: (p) => `O arquivo ${q(p.name)} não foi lido: um script aberto por link lê até ${p.limit} arquivos ao lado dele.`,
   fileNotSent: (p) => `O arquivo ${q(p.name)} não foi enviado ao script: o nome não é um texto literal e os arquivos da pasta passam de ${p.limit} MB no total. Escreva o nome entre aspas na chamada.`,
   tooManyFiles: (p) => `Arquivos demais gravados por um script (limite ${p.limit}).`,
   // ---- fim arquivos ----

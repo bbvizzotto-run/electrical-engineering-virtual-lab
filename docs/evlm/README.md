@@ -249,9 +249,11 @@ end
   nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
   `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
   `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts (subpastas incluídas) e a linha de
-  comando passam `files` ao compilador; a página do FastSim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
+  comando passam `files` ao compilador; a página do FastSim os junta ao abrir o modelo (abaixo), e uma referência escrita depois, no texto, dá E119. Passar de 32
   arquivos, de 8 níveis de arquivos que pedem arquivos ou de 2 milhões de caracteres num arquivo é um erro próprio, diferente de
   arquivo ausente.
+- **Um arquivo só:** ao abrir um modelo que usa arquivos, por link ou da pasta, o FastSim os junta a ele (`assets/js/evlm/pack.js`). Cada arquivo vira um submodelo com nome próprio, com um comentário que diz
+  de onde veio e o `sha256`, e a referência passa a `component('#nome')`. O resto do texto não muda. Do arquivo juntado, `simulation`, `analysis`, `system` e `checks` ficam comentados, porque só valem num modelo principal.
 - **Exemplos:** [cargas_substituiveis.evlm](examples/cargas_substituiveis.evlm) (resistor, RL ou RC na mesma fonte) e
   [controladores_substituiveis.evlm](examples/controladores_substituiveis.evlm) (P ou PI na mesma malha, com o check que só o PI
   cumpre), cada um com a comparação pelo EEVL Scripts no comentário do começo. [buck_perdas.evlm](examples/buck_perdas.evlm) escolhe MOSFET ou IGBT e a frequência de um buck e grava perdas e temperatura de junção (validação em `tests/script-table-buck.test.mjs`).

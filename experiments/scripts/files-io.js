@@ -7,8 +7,11 @@ import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/fil
 import { isValidOutputPath, isValidProjectPath } from '../../assets/js/script/runtime/io.js';
 import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';
 import { collectFilesAsync, fileRefs } from '../../assets/js/evlm/files.js';
+import { readHeader } from '../../assets/js/script-header.js';
+import { sha256Text } from '../../assets/js/evlm/sha256.js';
 
 export { mayUseFiles as needsFiles, isValidFileName };
+const LINK_FILES = 32;   // quantos arquivos vizinhos um link pode pedir
 export const LIMIT_MB = FILE_LIMITS.maxFileBytes / 1048576;
 
 // Extensões que nunca são enviadas quando o nome não é literal (binários comuns; o texto delimitado pode ter qualquer outra).
@@ -28,8 +31,9 @@ const stripBom = (t) => (t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t);
  *     `fileProblems` com fileNotSent);
  *   - arquivo maior que 20 MB ou ilegível: `fileProblems[nome]` (fileTooLarge / fileReadError).
  */
-export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }) {
+export async function prepareRunFiles({ source, dirHandle, knownVariables = [], beside = null }) {
   const out = { folder: dirHandle ? dirHandle.name : null, files: {}, fileProblems: undefined, all: false, sentCount: 0, sentBytes: 0 };
+  if (beside) return besideLinkFiles(out, source, beside, knownVariables);
   if (!dirHandle) return out;
   const scan = scanFileNames(source, { knownVariables });
   const problems = {};
@@ -104,6 +108,35 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
     for (const [p, t] of Object.entries(got.files)) if (!out.files[p]) put(p, t);
     for (const [p, why] of Object.entries(got.skipped)) if (why === 'size') problems[p] = { code: 'fileTooLarge', params: { mb: MB(sizes.get(p) ?? 0), limit: LIMIT_MB } };
   }
+  if (Object.keys(problems).length) out.fileProblems = problems;
+  return out;
+}
+
+/**
+ * O mesmo para um script aberto por link, sem pasta: `beside(caminho) -> {text} | {error}` lê o vizinho no mesmo repositório e na mesma revisão. Um link não lista uma pasta, então
+ * vão os arquivos que o texto nomeia: os de readmatrix e parecidos, os `component('x.evlm')`, e os das linhas `% @file` (nome calculado e funções em outro `.m`), que também podem
+ * trazer o sha256. `caminho` é a partir do arquivo aberto, e nada sai dessa pasta, como na pasta do computador.
+ */
+async function besideLinkFiles(out, source, beside, knownVariables) {
+  out.folder = beside.folder;
+  const declared = new Map(readHeader(source).files.map((f) => [f.path, f.sha256])), problems = {}, seen = new Map();
+  const get = async (path) => {
+    if (!isValidProjectPath(path)) return null;
+    if (!seen.has(path)) seen.set(path, (async () => {
+      if (seen.size >= LINK_FILES) { problems[path] = { code: 'fileLinkLimit', params: { limit: LINK_FILES } }; return null; }
+      const r = await beside.read(path);
+      if (r.error) { if (r.error === 'tooBig') problems[path] = { code: 'fileTooLarge', params: { mb: r.mb, limit: r.mb } }; else if (r.error !== 'linkMissing') problems[path] = { code: 'fileReadError', params: {} }; return null; }
+      if (declared.get(path) && sha256Text(r.text) !== declared.get(path)) { problems[path] = { code: 'fileHash', params: {} }; return null; }
+      return stripBom(r.text);
+    })());
+    return seen.get(path);
+  };
+  const put = (name, text) => { if (typeof text === 'string' && !Object.hasOwn(out.files, name)) { out.files[name] = text; out.sentCount++; out.sentBytes += text.length; } };
+  const names = [...new Set([...declared.keys(), ...scanFileNames(source, { knownVariables }).read])];
+  await Promise.all(names.map(async (n) => put(n, await get(n))));
+  // o que uma função em outro arquivo lê também conta, e os modelos trazem os deles
+  for (const n of names.filter((x) => /\.(m|evls)$/i.test(x) && out.files[x])) for (const m of scanFileNames(out.files[n]).read) put(m, await get(m));
+  for (const [text, from] of [[source, ''], ...Object.entries(out.files).filter(([n]) => /\.evlm$/i.test(n)).map(([n, t]) => [t, n])]) for (const [p, t] of Object.entries((await collectFilesAsync(text, { path: from, read: get })).files)) put(p, t);
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;
 }

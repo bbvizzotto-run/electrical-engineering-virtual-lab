@@ -391,3 +391,12 @@ test('ponta a ponta (sem o Worker): escaneia, lê da pasta, executa no condutor 
   assert.deepEqual(res.names, ['out.csv']);
   assert.equal(d.map.get('out.csv').data, 'ok');
 }));
+
+test('a script of a link: only what its text names, beside it, and what it declares with a sha256', async () => {
+  const F = { 'dados/a.csv': '1,2', 'f.m': "function y = f()\ny = readmatrix('dados/b.csv');\nend", 'dados/b.csv': '3', 'outro.csv': 'x', 'cargas/m.evlm': "evlm 1\nmodel m\n  parameters\n    L = param(component('l.evlm'))\n  end\nend", 'cargas/l.evlm': 'evlm 1\nmodel l\nend' }, asked = [];
+  const beside = { folder: 'ana/p', read: async (p) => { asked.push(p); return p in F ? { text: F[p] } : { error: 'linkMissing' }; } }, run = (source) => prepareRunFiles({ source, dirHandle: null, beside });
+  const r = await run("% @file f.m\n% @file outro.csv sha256=" + '0'.repeat(64) + "\nx = readmatrix('dados/a.csv'); y = f(); z = component('cargas/m.evlm'); w = readmatrix('falta.csv'); v = readmatrix('../fora.csv');\n");
+  assert.equal(r.folder, 'ana/p'); assert.deepEqual(Object.keys(r.files).sort(), ['cargas/l.evlm', 'cargas/m.evlm', 'dados/a.csv', 'dados/b.csv', 'f.m']); assert.deepEqual(r.fileProblems, { 'outro.csv': { code: 'fileHash', params: {} } });
+  assert.ok(!asked.includes('../fora.csv')); assert.equal(new Set(asked).size, asked.length, 'each once');
+  const many = await run(Array.from({ length: 40 }, (_, i) => `% @file d${i}.csv`).join('\n') + '\n'); assert.equal(Object.keys(many.fileProblems).length, 8); assert.equal(many.fileProblems['d39.csv'].code, 'fileLinkLimit');
+});

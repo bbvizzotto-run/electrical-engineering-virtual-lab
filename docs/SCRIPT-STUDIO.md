@@ -898,9 +898,16 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
   % @publication authors=Nome; Nome; title=…; year=2027; venue=…; doi=…; url=…; repository=…
   % @reference AUTOR. Título. Ano. DOI: …
   % @tested eevl=1.0.0; date=2026-12-23
+  % @file dados/experimental.csv sha256=…
   ```
-  Só vale o bloco de comentários antes da primeira linha de código. `@reference` e `@tested` são lidos e ficam como estão; a janela não os escreve. O EEVL não confere nem completa esses dados.
+  Só vale o bloco de comentários antes da primeira linha de código. `@reference`, `@tested` e `@file` são lidos e ficam como estão; a janela não os escreve. O EEVL não confere nem completa esses dados.
 - **Citar** mostra o artigo, o script e o EEVL quando o arquivo traz esses dados.
+
+### Arquivos ao lado de um script de link
+
+O script aberto por link lê os arquivos do mesmo repositório e da mesma revisão, pelos mesmos caminhos relativos que usaria numa pasta: `readmatrix('dados/a.csv')`, `component('cargas/rl.evlm')`. Com um *commit* no link, eles também não mudam.
+Um link não lista uma pasta, então dois casos precisam de uma linha `% @file caminho` no começo do script: uma função em outro `.m` e um arquivo de nome calculado. A linha aceita `sha256=`; com outro conteúdo, a leitura é um erro. Até 32 arquivos,
+2 MiB cada; nada fora da pasta do script. Num Gist, só arquivos do próprio Gist, sempre na versão atual.
 
 ### Script protegido e análise própria
 
