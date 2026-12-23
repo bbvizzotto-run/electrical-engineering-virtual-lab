@@ -108,6 +108,16 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
   return out;
 }
 
+/** O nome de cada arquivo ao baixar, sem pastas: `saida/b.csv` vira `saida__b.csv`, com ` (2)` quando outro já tem esse nome (maiúsculas não distinguem). Quem não tem pasta fica com o seu. */
+export function downloadNames(paths) {
+  const out = new Map(), used = new Set();
+  for (const p of [...paths].sort((a, b) => a.includes('/') - b.includes('/'))) {
+    const flat = p.replaceAll('/', '__'), dot = flat.lastIndexOf('.') > 0 ? flat.lastIndexOf('.') : flat.length; let n = flat;
+    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${flat.slice(0, dot)} (${k})${flat.slice(dot)}`;
+    used.add(n.toLowerCase()); out.set(p, n);
+  }
+  return out;
+}
 /**
  * Grava o que o script escreveu (mensagens `files-out`). Com pasta: createWritable na pasta aberta (uma subpasta que falta é criada), uma escrita por vez, o último
  * texto de cada nome vence; sem pasta: guarda e baixa tudo em `finish()`. `download(nome, texto)` é injetado pela página.
@@ -157,7 +167,8 @@ export function createFileWriter({ dirHandle = null, download = null } = {}) {
     async finish() {
       if (dirHandle) { await chain; await pump(); }
       else if (download) {
-        for (const [name, text] of latest) { try { download(name.replaceAll('/','__'), text); } catch { if (!errors.includes(name)) errors.push(name); } }
+        const as = downloadNames([...latest.keys()]);
+        for (const [name, text] of latest) { try { download(as.get(name), text); } catch { if (!errors.includes(name)) errors.push(name); } }
         latest.clear();
       }
       const ok = [...names].filter((n) => !errors.includes(n));
