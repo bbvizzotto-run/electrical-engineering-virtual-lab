@@ -69,7 +69,7 @@ test('a library accepts person(...) beside plain names, and keeps both', () => {
 });
 
 test('Cite: the paper as its author wrote it, the model with its address, and no DOI twice', () => {
-  const now = new Date(2027, 2, 5), names = ['Ana Maria Souza', 'João Silva'], work = { authors: names, version: '1.2.0', publication: { title: 'PLL & filtro', year: '2027', venue: 'Revista', doi: '10.1234/abc' } };
+  const now = new Date(2027, 2, 5), names = ['Ana Maria Souza', 'João Silva'], work = { authors: names, version: '1.2.0', publication: { authors: 'Ana Maria Souza; João Silva', title: 'PLL & filtro', year: '2027', venue: 'Revista', doi: '10.1234/abc' } };
   const r = workCitations({ title: 'Modelo', work, references: ['Outro. 2001.', 'SOUZA. PLL. v. 7. DOI: 10.1234/ABC.'], date: '2026-12-23', url: 'https://x.org/m' }, now);
   assert.equal(r.paper.text, 'SOUZA. PLL. v. 7. DOI: 10.1234/ABC.'); assert.deepEqual(r.references, ['Outro. 2001.']);
   assert.equal(r.paper.abnt, 'SOUZA, Ana Maria; SILVA, João. PLL & filtro. Revista, 2027. DOI: 10.1234/abc. Disponível em: https://doi.org/10.1234/abc. Acesso em: 5 mar. 2027.');
@@ -81,8 +81,17 @@ test('Cite: the paper as its author wrote it, the model with its address, and no
   const bare = workCitations({ title: 'M', work: { publication: { title: 'Só o título.' } } }, now); assert.equal(bare.paper.abnt, 'Só o título.'); assert.equal(bare.model, null);
 });
 
+test('who made the model is not taken for who wrote the paper', () => {
+  const now = new Date(2027, 2, 5), publication = { title: 'PLL', year: '2027', venue: 'Revista', volume: '7', number: '2', pages: '547-562', doi: '10.1234/abc' }, of = (p) => workCitations({ title: 'Reprodução', work: { authors: ['Bia Lima'], publication: p } }, now);
+  const other = of({ authors: 'Ana Souza; João Silva', ...publication }), unknown = of(publication);
+  assert.match(other.paper.abnt, /^SOUZA, Ana; SILVA, João\. PLL\. Revista, v\. 7, n\. 2, p\. 547-562, 2027\. DOI/); assert.match(other.paper.apa, /^Souza, A\., & Silva, J\. \(2027\)\. PLL\. Revista, 7\(2\), 547-562\. https/);
+  assert.match(other.paper.bibtex, /^@article\{souza2027,\n {2}author = \{Souza, Ana and Silva, João\}/); assert.match(other.paper.bibtex, /volume = \{7\},\n {2}number = \{2\},\n {2}pages = \{547--562\}/);
+  assert.match(unknown.paper.abnt, /^PLL\. Revista/); assert.match(unknown.paper.apa, /^PLL\. \(2027\)\. Revista/); assert.doesNotMatch(unknown.paper.bibtex, /author =/);
+  for (const c of [other, unknown]) { assert.doesNotMatch(JSON.stringify(c.paper), /Lima/i); assert.match(c.model.abnt, /^LIMA, Bia\./); assert.match(c.model.bibtex, /author = \{Lima, Bia\}/); }
+});
+
 test('the example of the paper names its five authors and the paper once', () => {
   const m = createEvlmDocument(readFileSync(new URL('../experiments/fast-sim/examples/pv-boost-mrac.evlm', import.meta.url), 'utf8')).view.model;
   assert.equal(m.work.authors.length, 5); const c = workCitations({ title: 'x', work: { ...m.work, authors: m.work.authors.map((a) => a.name) }, references: m.references });
-  assert.equal(c.paper.text, m.references[0]); assert.deepEqual(c.references, []);
+  assert.equal(c.paper.text, m.references[0]); assert.match(c.paper.bibtex, /author = \{Lima, Andrei C\. and .*Michels, Leandro\}[\s\S]*volume = \{7\}[\s\S]*pages = \{547--562\}/); assert.deepEqual(c.references, []);
 });
