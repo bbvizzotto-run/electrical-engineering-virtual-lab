@@ -26,3 +26,10 @@ Exemplo `ieee30-gd-faltas.evlm` (menu Exemplos). Desenho no estilo unifilar dos 
 
 ## Regerar e testar
 `node scripts/build-ieee30-example.mjs [--check]` (dados em `scripts/lib/ieee30-data.mjs`, desenho em `scripts/lib/ieee30-example.mjs`). Teste: `tests/fastsim-ieee30.test.mjs`.
+
+## Validação adicional: tempos críticos de abertura e correntes de curto (sem referência publicada encontrada)
+Procurei referências Open Access para comparar a RMS (falta e abertura por tempo) e as correntes de curto. Nada foi ajustado para "bater"; o que faltou fica registrado:
+- **Artigo-base (ETASR 17081):** os tempos críticos são do PSAT com PV/FACTS; não publica dados das máquinas, taps nem limites de Q, então não dá para reproduzi-los.
+- **WSCC 9 barras, modelo clássico:** Pizano-Martínez et al., *Energies* 17(20):5065, 2024, doi:10.3390/en17205065 (CC BY 3.0) usa falta em 7 com abertura da linha 5–7, mas só cita um "tCCT" sem valor e sem dados das máquinas (remete a outras referências). Arxiv 2511.13289 dá CCT entre 0,25 e 0,26 s para uma falta na barra 9 com modelo de 6ª ordem e sem licença declarada; não serve para o modelo clássico da RMS.
+- **Correntes de curto do IEEE 30 barras:** não achei tabela publicada em fonte aberta; a verificação segue sendo contra a Zbus independente (erro 5,2e-5).
+Próximo passo possível: comparar a RMS com um integrador clássico independente (mesma Zbus reduzida, mesmos H e X′d) no WSCC 9 barras. Isso valida o motor, não é uma validação contra a literatura.
