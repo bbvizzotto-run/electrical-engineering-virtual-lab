@@ -111,7 +111,7 @@ export function solveRegionRms(comps, region, options = {}) {
     if (flip >= 0 && back > flip && back <= opt.tStop) events.push({ time: back, type: 'branch', id: e.id, enabled: closed0 });
   }
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
-  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step });
+  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step, scriptHost: opt.scriptHost ?? null });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
   const reported = control.diagnostics.length; groups = control.groups;
   if (diagnostics.some((d) => d.severity === 'error')) return fail();

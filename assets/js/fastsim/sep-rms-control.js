@@ -34,7 +34,8 @@ const sumInputs = (c) => Object.keys(c.ports).filter((k) => /^u\d+$/.test(k)).so
 export function compileRmsControl(comps, net, machines, scope = {}) {   // scope.dt: passo da RMS (período do motor de blocos)
   const diagnostics = [], handled = new Set(), say = (code, details = {}) => diagnostics.push({ code, severity: 'error', ...details });
   const members = new Set(net.members.map((m) => m.id)), others = scope.others ?? new Set();
-  const isCtl = (c) => RMS_CONTROL_BLOCKS.includes(c.type) || SENSORS.includes(c.type) || ACTUATORS.includes(c.type) || isEngineBlock(c.type);
+  const isEng = (type) => isEngineBlock(type, !!scope.scriptHost);   // com host de funções, os blocos script rodam no motor de blocos
+  const isCtl = (c) => RMS_CONTROL_BLOCKS.includes(c.type) || SENSORS.includes(c.type) || ACTUATORS.includes(c.type) || isEng(c.type);
   /* grupos de sinais: blocos, sensores e atuadores ligados pelas mesmas redes de sinal; o grupo é desta região se algum sensor/atuador toca uma máquina dela */
   const entries = [...machines.entries()];
   const touches = (c) => {
@@ -60,9 +61,9 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
   const switchOnly = new Set(ctl.filter((c) => signalNets(c).some((n) => switchNets.has(n))).map((c) => root(c.id)).filter((r) => !mine.has(r)));
   const foreign = (c) => (!!scope.multi && !mine.has(root(c.id))) || switchOnly.has(root(c.id));   // grupo de outra região ou só de chaves: não é lido aqui
   /* grupo com algum bloco que a RMS não compila: roda inteiro no motor de blocos do FastSim (acoplamento amostrado, sep-rms-blocks.js) */
-  const engineRoots = new Set(ctl.filter((c) => !foreign(c) && isEngineBlock(c.type) && !RMS_CONTROL_BLOCKS.includes(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type)).map((c) => root(c.id)));
+  const engineRoots = new Set(ctl.filter((c) => !foreign(c) && isEng(c.type) && !RMS_CONTROL_BLOCKS.includes(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type)).map((c) => root(c.id)));
   const eng = (c) => engineRoots.has(root(c.id));
-  const engBlocks = comps.filter((c) => isEngineBlock(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type) && !foreign(c) && eng(c));
+  const engBlocks = comps.filter((c) => isEng(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type) && !foreign(c) && eng(c));
   const blocks = comps.filter((c) => RMS_CONTROL_BLOCKS.includes(c.type) && !foreign(c) && !eng(c));
   const sensors = comps.filter((c) => SENSORS.includes(c.type) && !foreign(c)), actuators = comps.filter((c) => ACTUATORS.includes(c.type) && !foreign(c));
   for (const c of comps) {
@@ -111,7 +112,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
     if (!actuatorE.length) say('rms-control-no-actuator');
     else if (!(dt > 0)) say('rms-control-engine', { reason: 'step' });
     else if (!failed()) {
-      const made = createBlockRunner(engBlocks, sensorE.map((q) => ({ id: q.id, out: q.out })), actuatorE.map((q) => ({ id: q.id, inp: q.inp[0] })), dt);
+      const made = createBlockRunner(engBlocks, sensorE.map((q) => ({ id: q.id, out: q.out })), actuatorE.map((q) => ({ id: q.id, inp: q.inp[0] })), dt, scope.scriptHost ?? null);
       if (made.vector?.length) for (const id of made.vector) say('rms-control-vector', { component: id });
       else if (!made.runner) say('rms-control-engine', { component: made.component ?? engBlocks[0]?.id ?? actuatorE[0]?.id, reason: made.errors.join('; ') });
       else {
