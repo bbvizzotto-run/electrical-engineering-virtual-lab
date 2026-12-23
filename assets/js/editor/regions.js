@@ -113,7 +113,13 @@ export function normalizeRegion(raw) {
   if (!(rms.tStop > 0)) { diagnostics.push(diag('region-rms-tstop-invalid', 'error', {id, value: rms.tStop})); rms.tStop = RMS_DEFAULTS.tStop; }
   // relés de proteção da RMS (docs/SEP-RMS-ANATEM.md): a lista é validada pelo solucionador, que diz o motivo; aqui só se guardam objetos simples
   if (Array.isArray(rawRms.relays) && rawRms.relays.length) rms.relays = rawRms.relays.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));
-  if (rms.relays || Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
+  // cargas que seguem a frequência (kpf, kqf; por carga em `loads`): só números finitos
+  if (isObj(rawRms.loadFreq)) {
+    const fin = (v) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : undefined), pair = (o) => Object.fromEntries(['kpf', 'kqf'].map((k) => [k, fin(o?.[k])]).filter(([, v]) => v !== undefined));
+    const lf = pair(rawRms.loadFreq), per = isObj(rawRms.loadFreq.loads) ? Object.fromEntries(Object.entries(rawRms.loadFreq.loads).filter(([, v]) => isObj(v)).map(([k, v]) => [k, pair(v)])) : {};
+    if (Object.keys(lf).length || Object.keys(per).length) rms.loadFreq = {...lf, ...(Object.keys(per).length ? {loads: per} : {})};
+  }
+  if (rms.relays || rms.loadFreq || Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados

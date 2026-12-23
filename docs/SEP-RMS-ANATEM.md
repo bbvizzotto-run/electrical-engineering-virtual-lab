@@ -12,7 +12,7 @@ indução (3ª ordem) · ramais de uma e duas fases como equivalente equilibrado
 | # | Item | Anatem | Estado |
 | --- | --- | --- | --- |
 | 1 | **Relés de proteção**: abertura de gerador por tensão/frequência e corte de carga por subfrequência (ERAC), com atraso | `DREL`, 11.7, 16.13 | **feito** (esta PR) |
-| 2 | Cargas estáticas dependentes da frequência e dinâmica de carga regional | 11.1, 11.2 | próximo |
+| 2 | Cargas estáticas dependentes da frequência (a dinâmica de carga é o motor de indução da PR de máquinas) | 11.1, 11.2 | **feito** (PR seguinte) |
 | 3 | Saturação da máquina síncrona e saliência (eixos d e q, enrolamentos amortecedores) | 16.1, 16.2 | depois |
 | 4 | Compensador estático de reativos (CER) e OLTC com controle de tensão | 14, 25 | depois |
 | 5 | Eólica (DFIG e síncrona), FACTS de fonte de tensão, HVDC | 19, 20, 27 | fora do alcance agora (HVDC é de outra frente) |
@@ -38,3 +38,11 @@ Configuração em `region.rms.relays` (ou na opção `relays` do solucionador): 
 
 Testes: `tests/sep-rms-relays.test.mjs` (abertura por subtensão com tempo de disparo, nenhum disparo quando a tensão não cai tanto, corte por subfrequência numa ilha com carga ZIP e com carga
 congelada, Tustin e ode45, recusas).
+
+## 2. Cargas que seguem a frequência (feito)
+`region.rms.loadFreq = { kpf, kqf, loads: { <id da carga>: { kpf, kqf } } }` (opção `loadFreq` do solucionador): P e Q da barra ganham o fator 1 + k·(f/fNom − 1), com f a frequência do sistema, a média das frequências dos rotores
+ponderada pela inércia (o centro de inércia). Vários na mesma barra: média dos coeficientes ponderada por |P| (kpf) e |Q| (kqf).
+- Vale para a carga ZIP e para a de potência constante: esta última, quando tem coeficiente, passa a ser tratada como ZIP todo de potência constante, com V0 = tensão do fluxo (então o piso `zipVmin` também a atinge).
+- A partida não muda (f = fNom). Saídas `<barra>.Pload` e `.Qload` já trazem o fator.
+- **Decisão**: os coeficientes ficam na região e não nos parâmetros de `cpl_ac3`, para não mexer em componente, ajuda e catálogo, que outras frentes também editam; uma PR de interface pode levá-los ao componente depois.
+Testes: `tests/sep-rms-load-freq.test.mjs` (a lei em todas as amostras nos dois integradores, o afundamento menor, partida inalterada, coeficiente por carga, recusa).

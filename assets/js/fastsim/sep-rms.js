@@ -102,6 +102,18 @@ export function solveRegionRms(comps, region, options = {}) {
       b.zip = { p: zp.map((f) => Math.max(0, f)), q: zq.map((f) => Math.max(0, f)) }; b.V0 = { value: v0[0], unit: 'Vline' };
       zipBuses.add(b.id);
     }
+    // carga que segue a frequência: P e Q ganham o fator 1 + k·(f/fNom − 1), f = frequência do sistema (média dos rotores pela inércia); coeficientes por carga ou da região
+    //   opt.loadFreq = { kpf, kqf, loads: { <id da carga>: { kpf, kqf } } }; vários na barra: média ponderada por |P| (kpf) e por |Q| (kqf)
+    const lf = opt.loadFreq, coef = (l, key) => { const own = lf?.loads?.[l.id]?.[key], v = Number(own ?? lf?.[key] ?? 0); return Number.isFinite(v) ? v : NaN; };
+    if (lf && typeof lf === 'object') {
+      const avg = (key, w) => { const tot = loads.reduce((a, l) => a + Math.abs(w(l)), 0) || 1; return loads.reduce((a, l) => a + coef(l, key) * Math.abs(w(l)), 0) / tot; };
+      const kp = avg('kpf', (l) => l.p.value), kq = avg('kqf', (l) => l.q.value);
+      if (!Number.isFinite(kp) || !Number.isFinite(kq)) { say('rms-load-freq', 'error', { bus: b.id }); continue; }
+      if (kp || kq) {
+        b.freq = { kp, kq };
+        if (!b.zip) { b.zip = { p: [0, 0, 1], q: [0, 0, 1] }; b.V0 = { value: at.get(b.id).V, unit: 'Vline' }; zipBuses.add(b.id); }
+      }
+    }
     delete b.loads;
   }
   if (!machines.length) say('rms-no-machine', 'error');

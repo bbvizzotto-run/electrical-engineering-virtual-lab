@@ -57,7 +57,9 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
         if(!(v0>0)||!Array.isArray(b.zip?.p)||!Array.isArray(b.zip?.q))throw new RangeError('Invalid ZIP load: '+b.id);
         // the load flow has no floor: a start below it would give the dynamics a different load than the flow solved (an artificial transient)
         if(mag/v0<zipVmin)throw new RangeError('RMS ZIP load starts below zipVmin·V0 ('+(mag/v0).toFixed(4)+' < '+zipVmin+'): '+b.id+'; lower zipVmin or fix the operating point');
-        zips.push({id:b.id,p:b.p,q:b.q,zp:b.zip.p,zq:b.zip.q,v0,vmin:zipVmin,mag,k:1});
+        const fk=b.freq??{kp:0,kq:0};
+        if(!Number.isFinite(fk.kp)||!Number.isFinite(fk.kq))throw new RangeError('Invalid load frequency coefficients: '+b.id);
+        zips.push({id:b.id,p:b.p,q:b.q,zp:b.zip.p,zq:b.zip.q,v0,vmin:zipVmin,mag,k:1,kp:fk.kp,kq:fk.kq,fp:1,fq:1});
         continue;
       }
       // Power absorbed by the new shunt equals the negative of external
@@ -187,13 +189,13 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   /** ZIP law of a bus (injection P, Q in pu, negative = load) at voltage magnitude m, and the shunt admittance that draws it. */
   const zipPower=(z,m)=>{
     const low=m/z.v0<z.vmin,u=low?z.vmin:m/z.v0,f=low?(m/z.v0/z.vmin)**2:1;
-    return {p:z.k*f*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),q:z.k*f*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2])};
+    return {p:z.fp*z.k*f*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),q:z.fq*z.k*f*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2])};
   };
   const zipShunt=(z,m)=>{
     // Y = −conj(S)/m²; below the floor S ∝ m², so Y is constant (no division by a small m)
     const low=m/z.v0<z.vmin,{p,q}=zipPower(z,m),den=m*m;
     if(!low)return c.make(-p/den,q/den);
-    const u=z.vmin,P=z.k*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.k*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
+    const u=z.vmin,P=z.fp*z.k*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.fq*z.k*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
     return c.make(-P/d,Q/d);
   };
   const solveNetwork=(voltage)=>{
@@ -207,7 +209,10 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     throw new Error('RMS ZIP load voltage did not converge');
   };
+  /** System frequency (pu of nominal) as the inertia-weighted mean of the machines' rotor frequencies: the load power follows it through 1 + k·(f − 1). */
+  const systemFrequency=y=>{let hw=0,fw=0;for(const m of M){const w=m.H*m.rating,sp=m.induction?-y[m.off+2]:y[m.off+1];hw+=w;fw+=w*(1+sp);}return fw/hw;};
   const state=y=>{
+    if(zips.some(z=>z.kp||z.kq)){const f=systemFrequency(y);for(const z of zips){z.fp=1+z.kp*(f-1);z.fq=1+z.kq*(f-1);}}
     const voltage=new Map(fixed);
     M.forEach(m=>voltage.set(m.node,m.induction?c.make(y[m.off],y[m.off+1]):c.fromPolar(m.dyn?y[m.off+2]:m.mag,y[m.off])));
     const r=solveNetwork(voltage);
