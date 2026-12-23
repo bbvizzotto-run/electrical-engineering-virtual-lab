@@ -20,9 +20,12 @@ model pv_boost_mrac
   )
   authors = [person('Andrei C. Lima', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Charles Schardong', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Lucas V. Bellinaso', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Rodrigo V. Tambara', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Leandro Michels', institution='Federal University of Santa Maria (UFSM), Brazil')]
   publication = paper(
+    authors='Andrei C. Lima; Charles Schardong; Lucas V. Bellinaso; Rodrigo V. Tambara; Leandro Michels',
     title='Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance',
     year=2026,
     venue='IEEE Open Journal of Industry Applications',
+    volume='7',
+    pages='547-562',
     doi='10.1109/OJIA.2026.3687471',
   )
   references = works(
