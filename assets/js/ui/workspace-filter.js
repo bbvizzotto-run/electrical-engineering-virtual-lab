@@ -4,7 +4,7 @@
 // Labels: tr('ws.kind.<kind>') in the table's Type column, tr('ws.filter.<kind>') beside each checkbox, tr('ws.filterLabel') for the group.
 
 /** Every type, in the order the rows and the checkboxes are shown. */
-export const WORKSPACE_KINDS = ['parameter', 'constant', 'init', 'final', 'reader', 'measure', 'auto'];
+export const WORKSPACE_KINDS = ['parameter', 'constant', 'init', 'final', 'measure', 'auto', 'reader'];
 /** Types that start hidden (the person turns them on with the checkbox): the signals the simulator records on its own, that nobody asked for. */
 export const DEFAULT_HIDDEN_KINDS = ['auto'];
 
