@@ -6,7 +6,7 @@ import { collectFiles } from '../assets/js/evlm/files.js';
 import { parseEvlm } from '../assets/js/evlm/parser.js';
 import { runEvlm } from '../assets/js/evlm/run.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
-import { besideLink, linkPath } from '../assets/js/remote-file.js';
+import { besideFixed, besideLink, linkPath } from '../assets/js/remote-file.js';
 
 const loader = (code) => import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`), run = (m, p) => runModel(m, p, { loader });
 const PORTS = '  ports\n    p = electrical()\n    n = electrical()\n  end\n';
@@ -66,5 +66,6 @@ test('beside a link: the same repository and the same revision, never another pl
   assert.equal(linkPath('https://raw.githubusercontent.com/ana/p/refs/heads/main/x.m'), 'x.m'); assert.equal(besideLink('https://raw.githubusercontent.com/ana/p/refs/heads/main/x.m', 'd/a.csv'), 'https://raw.githubusercontent.com/ana/p/refs/heads/main/d/a.csv');
   assert.equal(besideLink('https://cdn.jsdelivr.net/gh/ana/p@1.0/a/x.m', 'b.csv'), 'https://cdn.jsdelivr.net/gh/ana/p@1.0/b.csv'); assert.equal(linkPath('https://cdn.jsdelivr.net/npm/@ana/p@1/a/x.m'), 'a/x.m');
   assert.equal(besideLink(`https://gist.githubusercontent.com/ana/12ab/raw/${c}/x.m`, 'b.csv'), 'https://gist.githubusercontent.com/ana/12ab/raw/b.csv'); assert.equal(besideLink('https://gist.githubusercontent.com/ana/12ab/raw/x.m', 'd/b.csv'), null);
+  assert.deepEqual([raw, `https://gist.githubusercontent.com/ana/12ab/raw/${c}/x.m`, 'https://raw.githubusercontent.com/ana/p/main/x.m', 'https://cdn.jsdelivr.net/gh/ana/p@1.0/x.m'].map(besideFixed), [true, false, false, false], 'a commit fixes what is beside it; the revision of a Gist is of one file');
   for (const p of ['../x', 'a/../../x', '', 'a//b', '..\\x']) assert.equal(besideLink(raw, p), null, p); assert.equal(new URL(besideLink(raw, 'https:%2f%2fevil.org')).origin, 'https://raw.githubusercontent.com');
 });
