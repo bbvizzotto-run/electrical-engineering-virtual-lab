@@ -193,7 +193,7 @@ try {
   };
   for (const size of [21, 28]) {
     await openEditor();
-    const { html, words, drawn } = await ev(`(async () => {
+    const { html, words, drawn, fitting } = await ev(`(async () => {
       const [{ importLectureHtml }, { drawLectureDiagrams }, { openContentRuler }, { createLectureMath }, { resolveLectureTheme }, { buildLecturePage }] = await Promise.all(['/assets/js/lecture/import.js', '/assets/js/lecture/diagram.js',
         '/experiments/lecture-l2/content-ruler.js', '/assets/js/lecture/math.js', '/assets/js/lecture/theme.js', '/assets/js/lecture/page.js'].map(name => import(name)));
       let seed = ${size};
@@ -205,7 +205,7 @@ try {
         const sign = pick(['→', '→', '←', '↔', '↓', '']);
         const kind = () => pick([() => '<div class="node">' + text(3) + '</div>', () => '<div class="node">' + text(2) + '<br><small>' + text(4) + '</small></div>', () => '<div class="node">' + text(1) + ' \\\\(x^2\\\\)</div>',
           () => sign ? '<div><h4>' + text(1) + '</h4><p>' + text(3) + '</p></div>' : '<span class="key">' + text(2) + '</span>'])();
-        return '<div class="diagram"><div>' + text(2) + '</div>' + Array.from({ length: 1 + next(8) }, () => (sign ? '<div class="arrow">' + sign + (next(4) ? '' : ' ' + text(1)) + '</div>' : ' ') + kind()).join('') + '</div>';
+        return '<div class="diagram"><div>' + text(2) + '</div>' + Array.from({ length: 1 + next(8) }, () => (sign ? '<div class="arrow">' + sign + (next(3) ? '' : ' ' + text(4).slice(0, 38)) + '</div>' : ' ') + kind()).join('') + '</div>';
       };
       const other = () => pick([() => '<p>' + text(40) + '</p>', () => '<ul><li>' + text(5) + '</li><li>' + text(5) + '</li></ul>', () => '<pre>' + text(3) + '</pre>', () => '<p>\\\\[ \\\\frac{a}{b} \\\\]</p>',
         () => '<table><tr><td>' + text(2) + '</td><td>' + text(2) + '</td></tr></table>', () => '<h3>' + text(3) + '</h3>', diagram])();
@@ -215,10 +215,11 @@ try {
       const read = importLectureHtml('<body>' + source);
       const { lesson, report } = await drawLectureDiagrams(read, slide => openContentRuler(slide, resolveLectureTheme([{ size: ${size} }]), { label: name => name, math }));
       lesson.theme = { size: ${size} };
-      return { html: buildLecturePage(lesson, { equations: await math.all(lesson) }), words: [...new Set(source.match(/w\\d+q/g))], drawn: report.filter(({ code }) => code === 'diagram').length };
+      return { html: buildLecturePage(lesson, { equations: await math.all(lesson) }), words: [...new Set(source.match(/w\\d+q/g))], drawn: report.filter(({ code }) => /^diagram(-tall)?$/.test(code)).length,
+        fitting: [...new Set(report.filter(({ code }) => code === 'diagram').map(({ slide }) => slide))] };
     })()`);
     assert.deepEqual(words.filter(item => !html.includes(item)), [], 'Palavras perdidas');
-    assert.ok(drawn > 70, `${drawn} desenhos`);
+    assert.ok(drawn > 50, `${drawn} desenhos`);
     await page.cdp('Page.navigate', { url: pathToFileURL(await write(`diagramas-${size}.html`, html)).href });
     await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Diagramas na apresentação');
     assert.deepEqual(await ev(`(async () => {
@@ -231,18 +232,23 @@ try {
           const shape = content.querySelector(':scope > [data-shape]');
           const [outside, inside] = [element, shape?.querySelector('.shape-label') ?? content.firstElementChild].map(item => item.getBoundingClientRect());
           const arrow = shape?.dataset.shape === 'arrow';
-          return { id: content.firstElementChild.id, arrow, outside, spills: !arrow && (inside.left < outside.left - 1 || inside.right > outside.right + 1 || inside.top < outside.top - 1 || inside.bottom > outside.bottom + 1 || content.scrollHeight > content.clientHeight + 1) };
+          const words = arrow && shape.querySelector('.shape-label') ? inside : null;
+          // The words of an arrow are higher than its line, but not wider.
+          return { id: content.firstElementChild.id, arrow, outside, words, spills: words ? inside.left < outside.left - 1 || inside.right > outside.right + 1
+            : !arrow && (inside.left < outside.left - 1 || inside.right > outside.right + 1 || inside.top < outside.top - 1 || inside.bottom > outside.bottom + 1 || content.scrollHeight > content.clientHeight + 1) };
         });
         const sheet = slide.querySelector('.sheet').getBoundingClientRect();
         const say = (name, ...ids) => problems.push([index + 1, name, ...ids]);
         if (!sheet.width) say('slide fechado');
+        // What the report gives as a diagram, without the notice of a tall slide, fits on the screen.
+        if (${JSON.stringify(fitting)}.includes(index) && slide.querySelector('.sheet').offsetHeight > 540) say('slide mais alto que a tela');
         for (const { id, outside, spills } of boxes) {
           if (spills) say('texto fora da caixa', id);
           if (outside.left < sheet.left || outside.right > sheet.right || outside.bottom > sheet.bottom) say('fora do slide', id);
         }
-        const solid = boxes.filter(({ arrow }) => !arrow);
+        const solid = boxes.filter(({ arrow, words }) => !arrow || words).map(({ id, outside, words }) => ({ id, place: words ?? outside }));
         solid.forEach((a, at) => solid.slice(at + 1).forEach(b => {
-          const [x, y] = [['right', 'left'], ['bottom', 'top']].map(([end, start]) => Math.min(a.outside[end], b.outside[end]) - Math.max(a.outside[start], b.outside[start]));
+          const [x, y] = [['right', 'left'], ['bottom', 'top']].map(([end, start]) => Math.min(a.place[end], b.place[end]) - Math.max(a.place[start], b.place[start]));
           if (x > 1 && y > 1) say('sobreposição', a.id, b.id);
         }));
         document.querySelector('[data-next]').click();

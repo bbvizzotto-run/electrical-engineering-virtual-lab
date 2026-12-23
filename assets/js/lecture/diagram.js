@@ -65,8 +65,10 @@ const STEP = 44;
 const DOWN = 36;
 const SPACE = 14;
 const CLEAR = 6;
-const PAD = 12;
-const BOX = Object.freeze({ least: 120, most: 280, tall: 520, height: 52, limit: 132 });
+const BOX = Object.freeze({ least: 120, most: 280, tall: 520, limit: 132 });
+/** Space inside of a box, its smallest height and the space between two lines of boxes: as usual, and to fit in what is left of a slide. */
+const LOOSE = Object.freeze({ pad: 12, height: 52, step: STEP });
+const TIGHT = Object.freeze({ pad: 4, height: 36, step: DOWN });
 /** Space above and below a drawing. The reading takes what is closer than this for a part of it. */
 const APART = 20;
 const LINE = 28;
@@ -97,44 +99,61 @@ const arrowBetween = (content, from, to) => {
   return { content: node('div', content.children, { ...content.attrs, ...(direction === 'right' ? {} : { 'data-direction': direction }) }), layout: box };
 };
 
-/** From top to bottom. Returns { parts, width, height }, with the parts in the order in which they are read. */
+/**
+ * The words of a vertical arrow, which go beside it: over the line there is no room for them. `side`: where they are, 'left' or 'right'.
+ * Returns { content, width, height }, or null when a word is wider than `most`.
+ */
+async function wordsBeside(link, side, most, measure) {
+  const content = node('div', link.children, { 'data-align': side === 'right' ? 'left' : 'right', 'data-shape': 'box', 'data-stroke-style': 'none', 'data-size': link.attrs['data-size'] });
+  const [[natural], [least]] = [await measure([content], 'max-content'), await measure([content], 'min-content')];
+  if (least.width > most) return null;
+  const width = Math.min(most, Math.ceil(natural.width));
+  return { content, width, height: Math.ceil((await measure([content], width))[0].height), side };
+}
+/** An arrow at `x`, from `top` to `top + length`, with its words. */
+const dropArrow = (link, words, x, top, length) => [
+  arrowBetween(words ? { ...link, children: [] } : link, { x, y: top + CLEAR }, { x, y: top + length - CLEAR }),
+  ...(words ? [{ content: words.content, layout: { x: words.side === 'right' ? x + SPACE : x - SPACE - words.width, y: top + (length - words.height) / 2, width: words.width, height: words.height } }] : []),
+];
+const lengthFor = (words, least) => Math.max(least, words ? words.height + 2 * CLEAR : 0);
+
+/** From top to bottom. Returns { parts, width, height }, with the parts in the order in which they are read, or null when some word does not fit. */
 async function drawDown(diagram, { base, measure }) {
   const { nodes, links } = shapesOf(diagram, null, base);
-  const natural = await measure(nodes, 'max-content');
-  const width = Math.min(BOX.tall, Math.max(BOX.least * 1.5, ...natural.map(item => Math.ceil(item.width) + 2 * PAD)));
-  const heights = (await measure(nodes, width)).map((item, index) => Math.ceil(item.height) + (diagram.nodes[index].kind === 'box' ? PAD : 0));
+  const [natural, least] = [await measure(nodes, 'max-content'), await measure(nodes, 'min-content')];
+  const width = Math.min(BOX.tall, Math.max(BOX.least * 1.5, ...natural.map(item => Math.ceil(item.width) + 2 * LOOSE.pad)));
+  if (least.some(item => item.width > width)) return null;
+  const heights = (await measure(nodes, width)).map((item, index) => Math.ceil(item.height) + (diagram.nodes[index].kind === 'box' ? LOOSE.pad : 0));
   const parts = [];
   let y = 0;
   for (const [index, content] of nodes.entries()) {
-    const height = Math.max(heights[index], diagram.nodes[index].kind === 'box' ? BOX.height : 0);
+    const height = Math.max(heights[index], diagram.nodes[index].kind === 'box' ? LOOSE.height : 0);
     parts.push({ content, layout: { x: 0, y, width, height } });
     y += height;
     if (index === nodes.length - 1) break;
     const link = links[index];
-    if (link) {
-      parts.push(arrowBetween({ ...link, children: [] }, { x: width / 2, y: y + CLEAR }, { x: width / 2, y: y + DOWN - CLEAR }));
-      // Beside the line: over it there is no room for a word.
-      if (link.children.length) {
-        const label = node('div', link.children, { 'data-align': 'left', 'data-shape': 'box', 'data-stroke-style': 'none', 'data-size': link.attrs['data-size'] });
-        parts.push({ content: label, layout: { x: width / 2 + SPACE, y: y + CLEAR, width: Math.max(80, width / 2 - SPACE), height: DOWN - 2 * CLEAR } });
-      }
-    }
-    y += link ? DOWN : SPACE;
+    const words = link?.children.length ? await wordsBeside(link, 'right', WIDTH / 2 - SPACE, measure) : null;
+    if (link?.children.length && !words) return null;
+    const length = link ? lengthFor(words, DOWN) : SPACE;
+    if (link) parts.push(...dropArrow(link, words, width / 2, y, length));
+    y += length;
   }
   return { parts, width, height: y };
 }
 
 /**
  * From left to right in one line. A sequence that does not fit comes back in the next line, from right to left, so that every arrow joins two neighbors.
- * `wanted`: width of the boxes, to repeat the one of another diagram. Returns { parts, width, height, box }, or null when some word does not fit.
+ * `wanted`: width of the boxes, to repeat the one of another diagram. `tight`: the lowest drawing, with small letters and little space.
+ * Returns { parts, width, height, box }, or null when some word does not fit.
  */
-async function drawAcross(diagram, { base, measure }, wanted = 0) {
+async function drawAcross(diagram, { base, measure }, { wanted = 0, tight = false } = {}) {
   const count = diagram.nodes.length;
-  const sizes = [null, 18, 16, 14].filter(size => size === null || size < base);
-  const tries = Array.from({ length: count }, (_, index) => sizes.map(size => ({ size, columns: Math.ceil(count / (index + 1)) }))).flat()
-    .filter(({ columns }, index, all) => columns > 1 && all.findIndex(other => other.columns === columns) > index - sizes.length);
+  const { pad, height: lowest, step } = tight ? TIGHT : LOOSE;
+  const sizes = [...(tight ? [] : [null]), ...[18, 16, 14].slice(tight ? 1 : 0).filter(size => size < base)];
+  const columnsOf = [...new Set(Array.from({ length: count }, (_, index) => Math.ceil(count / (index + 1))))].filter(columns => columns > 1);
   const known = new Map();
-  for (const { size, columns } of tries) {
+  let best = null;
+  for (const columns of columnsOf) for (const size of sizes) {
     if (!known.has(size)) {
       const shapes = shapesOf(diagram, size, base);
       const drawn = shapes.links.filter(Boolean);
@@ -144,17 +163,23 @@ async function drawAcross(diagram, { base, measure }, wanted = 0) {
     }
     const { shapes, natural, least, lengths } = known.get(size);
     const single = columns === count;
-    const gap = Math.max(...lengths);
+    // The arrow after the last box of a line goes down.
+    const turns = index => !single && (index + 1) % columns === 0;
+    const gap = Math.max(...lengths.filter((_, index) => !turns(index)));
     // In one line, a label is only as wide as its text. In several lines everything is in columns.
     const labels = natural.map((width, index) => single && diagram.nodes[index].kind === 'label' ? width : null);
     const boxes = single ? labels.filter(width => width === null).length : columns;
     const room = Math.floor((WIDTH - sum(labels.map(width => width ?? 0)) - (single ? sum(lengths) : gap * (columns - 1))) / boxes);
-    const box = Math.min(room, BOX.most, Math.max(BOX.least, wanted, ...natural.map((width, index) => labels[index] === null ? width + PAD : 0)));
+    const box = Math.min(room, BOX.most, Math.max(BOX.least, wanted, ...natural.map((width, index) => labels[index] === null ? width + pad : 0)));
     if (box < least) continue;
     const widths = labels.map(width => width ?? box);
+    const width = single ? sum(widths) + sum(lengths) : columns * box + (columns - 1) * gap;
     const measured = await Promise.all(shapes.nodes.map(async (content, index) => (await measure([content], widths[index]))[0]));
-    const heights = measured.map((item, index) => diagram.nodes[index].kind === 'label' ? Math.ceil(item.height) : Math.max(BOX.height, Math.ceil(item.height) + PAD));
+    const heights = measured.map((item, index) => diagram.nodes[index].kind === 'label' ? Math.ceil(item.height) : Math.max(lowest, Math.ceil(item.height) + pad));
     if (Math.max(...heights) > BOX.limit && (columns > 2 || size !== sizes.at(-1))) continue;
+    const words = await Promise.all(shapes.links.map((link, index) => link?.children.length && turns(index)
+      ? wordsBeside(link, Math.floor(index / columns) % 2 ? 'right' : 'left', width - box / 2 - SPACE, measure) : null));
+    if (words.some((item, index) => !item && turns(index) && shapes.links[index]?.children.length)) continue;
 
     const places = [];
     let y = 0;
@@ -168,66 +193,79 @@ async function drawAcross(diagram, { base, measure }, wanted = 0) {
         places[index] = { x, y: y + (tall - height) / 2, width: widths[index], height, row: start / columns };
         x += widths[index] + (single ? lengths[index] : gap);
       }
-      y += tall + (start + columns < count ? STEP : 0);
+      y += tall + (start + columns < count ? lengthFor(words[start + columns - 1], step) : 0);
     }
-    const width = single ? sum(widths) + sum(lengths) : columns * box + (columns - 1) * gap;
+    if (best && best.height <= y) continue;
     for (const place of places) if (place.row % 2) place.x = width - place.x - place.width;
     const parts = places.flatMap(({ row, ...layout }, index) => {
       const own = { content: shapes.nodes[index], layout };
       const [link, next] = [shapes.links[index], places[index + 1]];
       if (!link) return [own];
-      const [x, middle] = [layout.x + layout.width / 2, layout.y + layout.height / 2];
-      if (next.row !== row) return [own, arrowBetween(link, { x, y: layout.y + layout.height + CLEAR }, { x, y: next.y - CLEAR })];
+      if (next.row !== row) return [own, ...dropArrow(link, words[index], layout.x + layout.width / 2, layout.y + layout.height, next.y - layout.y - layout.height)];
+      const middle = layout.y + layout.height / 2;
       const [from, to] = next.x > layout.x ? [layout.x + layout.width + CLEAR, next.x - CLEAR] : [layout.x - CLEAR, next.x + next.width + CLEAR];
       return [own, arrowBetween(link, { x: from, y: middle }, { x: to, y: middle })];
     });
-    return { parts, width, height: y, box };
+    best = { parts, width, height: y, box };
+    if (!tight) return best;
   }
-  return null;
+  return best;
 }
 
 /** An image of another file has no known size here. */
 const isLinkedImage = content => typeof content !== 'string' && ((content.tag === 'img' && !content.attrs.src.startsWith('data:')) || content.children.some(isLinkedImage));
 
-/** The drawing of each diagram of a slide and the size of its other objects, one below the other, or null. */
+/**
+ * The drawing of each diagram of a slide and the size of its other objects, one below the other: { places, tall }, or null to keep the lines.
+ * A drawing is never what makes a slide taller than the screen. `tall`: the texts already do that, also with the diagrams as lines.
+ */
 async function planSlide(objects, diagrams, ruler) {
   const { spacing, room } = ruler;
+  const measured = await ruler.measure(objects.map(({ content }) => content), WIDTH);
+  const sizes = new Map(objects.map(({ id }, index) => [id, { width: measured[index].width, height: Math.ceil(measured[index].height) }]));
   const others = objects.filter(({ id }) => !diagrams.has(id));
-  const measured = await ruler.measure(others.map(({ content }) => content), WIDTH);
-  const sizes = new Map(others.map(({ id }, index) => [id, { width: measured[index].width, height: Math.ceil(measured[index].height) }]));
   const drawn = objects.filter(({ id }) => diagrams.has(id));
-  const draw = (id, across, wanted) => diagrams.get(id).axis === 'y' && !across ? drawDown(diagrams.get(id), ruler) : drawAcross(diagrams.get(id), ruler, wanted);
-  const gapAfter = index => diagrams.has(objects[index].id) || diagrams.has(objects[index + 1].id) ? APART : spacing;
-  const heightOf = plan => sum(objects.map(({ id }, index) => (plan.get(id) ?? sizes.get(id)).height + (index < objects.length - 1 ? gapAfter(index) : 0)));
+  const gapAfter = (index, plan) => plan.has(objects[index].id) || plan.has(objects[index + 1].id) ? APART : spacing;
+  const heightOf = plan => sum(objects.map(({ id }, index) => (plan.get(id) ?? sizes.get(id)).height + (index < objects.length - 1 ? gapAfter(index, plan) : 0)));
 
-  const planOf = async across => {
+  const planOf = async ({ across = false, tight = false }) => {
+    const draw = (id, wanted) => diagrams.get(id).axis === 'y' && !across ? drawDown(diagrams.get(id), ruler) : drawAcross(diagrams.get(id), ruler, { wanted, tight });
     const plan = new Map();
-    for (const { id } of drawn) plan.set(id, await draw(id, across));
-    return [...plan.values()].every(Boolean) ? plan : null;
+    for (const { id } of drawn) plan.set(id, await draw(id));
+    if (![...plan.values()].every(Boolean)) return null;
+    // Diagrams with the same number of boxes, one below the other, are in line.
+    for (const { id } of drawn) {
+      const alike = drawn.filter(other => plan.get(other.id).box && diagrams.get(other.id).nodes.length === diagrams.get(id).nodes.length);
+      const box = Math.max(...alike.map(other => plan.get(other.id).box));
+      if (plan.get(id).box < box) plan.set(id, await draw(id, box) ?? plan.get(id));
+    }
+    return plan;
   };
-  let plan = await planOf(false);
-  // A slide is wider than it is tall: a sequence that goes over its end is read from left to right.
-  if (!plan || (heightOf(plan) > room && drawn.some(({ id }) => diagrams.get(id).axis === 'y'))) {
-    const across = await planOf(true);
-    if (across && (!plan || heightOf(across) < heightOf(plan))) plan = across;
+  // As the page has it, then from left to right, because a slide is wider than it is tall, and at last with small letters.
+  const ways = [{}, ...(drawn.some(({ id }) => diagrams.get(id).axis === 'y') ? [{ across: true }] : []), { across: true, tight: true }];
+  let plan = null;
+  const over = [];
+  for (const way of ways) {
+    const next = await planOf(way);
+    if (next && heightOf(next) <= room) { plan = next; break; }
+    if (next && [...next.values()].every(({ height }) => height <= room)) over.push({ plan: next, height: heightOf(next), tight: !!way.tight });
   }
-  if (!plan) return null;
-  // Diagrams with the same number of boxes, one below the other, are in line.
-  for (const { id } of drawn) {
-    const alike = drawn.filter(other => plan.get(other.id).box && diagrams.get(other.id).nodes.length === diagrams.get(id).nodes.length);
-    const box = Math.max(...alike.map(other => plan.get(other.id).box));
-    if (plan.get(id).box < box) plan.set(id, await draw(id, true, box) ?? plan.get(id));
+  const tall = !plan;
+  if (tall) {
+    if (heightOf(new Map()) <= room || !over.length) return null;
+    ({ plan } = over.sort((a, b) => a.tight - b.tight || a.height - b.height)[0]);
   }
   // What is left at the end of the slide is shared among the texts: on another computer the same text can need one more line.
   const texts = others.filter(({ content }) => isPlainTextBox(content) || content.tag === 'blockquote');
   const spare = Math.min(LINE, Math.max(0, Math.floor((room - heightOf(plan)) / texts.length)));
   if (texts.length) for (const { id } of texts) sizes.get(id).height += spare;
   let y = 0;
-  return objects.map(({ id }, index) => {
+  const places = objects.map(({ id }, index) => {
     const at = { id, y, drawing: plan.get(id), size: sizes.get(id) };
-    y += (at.drawing ?? at.size).height + (index < objects.length - 1 ? gapAfter(index) : 0);
+    y += (at.drawing ?? at.size).height + (index < objects.length - 1 ? gapAfter(index, plan) : 0);
     return at;
   });
+  return { places, tall };
 }
 
 /**
@@ -236,19 +274,20 @@ async function planSlide(objects, diagrams, ruler) {
  *
  * A shape takes no space in the flow of a slide, so all the objects of a slide with a diagram get a place. `openRuler(slide)` gives
  * { base, spacing, room, measure(contents, width) }: the font size and the spacing of the theme, the height below the title, and the sizes that
- * contents have in a width, in the units of the slide. A slide with an image of another file, or where a word would not fit, keeps the lines.
+ * contents have in a width, in the units of the slide. A slide keeps the lines when it has an image of another file, when a word does not fit in
+ * its box and when only the drawing would make it taller than the screen.
  */
 export async function drawLectureDiagrams({ lesson, report, diagrams, ...rest }, openRuler) {
   const next = structuredClone(lesson);
-  const done = new Set();
+  const done = new Map();
   for (const [at, slide] of next.slides.entries()) {
     const objects = slide.objects.filter(isLectureOnSlide);
     if (!objects.some(({ id }) => diagrams.has(id)) || objects.some(({ content }) => isLinkedImage(content))) continue;
     const ruler = await openRuler(slide);
-    let places;
-    try { places = await planSlide(objects, diagrams, ruler); } finally { ruler.close?.(); }
-    if (!places) continue;
-    for (const { id, y, drawing, size } of places) {
+    let plan;
+    try { plan = await planSlide(objects, diagrams, ruler); } finally { ruler.close?.(); }
+    if (!plan) continue;
+    for (const { id, y, drawing, size } of plan.places) {
       const index = slide.objects.findIndex(object => object.id === id);
       const object = slide.objects[index];
       if (!drawing) {
@@ -265,10 +304,10 @@ export async function drawLectureDiagrams({ lesson, report, diagrams, ...rest },
       });
       slide.objects.splice(index, 1, ...shapes);
     }
-    done.add(at);
+    done.set(at, plan.tall ? 'diagram-tall' : 'diagram');
   }
   return {
     ...rest, lesson: validateLecture(next), diagrams,
-    report: report.map(item => item.code === 'diagram-line' && done.has(item.slide) ? { ...item, code: 'diagram' } : item),
+    report: report.map(item => item.code === 'diagram-line' && done.has(item.slide) ? { ...item, code: done.get(item.slide) } : item),
   };
 }

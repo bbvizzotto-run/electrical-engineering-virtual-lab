@@ -35,12 +35,23 @@ function page(objects, diagrams) {
 const isArrow = ({ content }) => content.attrs['data-shape'] === 'arrow';
 const draw = (texts, options, link, axis) => drawLectureDiagrams(page(['d'], { d: sequence(texts, link, axis) }), ruler(options)).then(({ lesson }) => lesson.slides[0].objects);
 
-/** Each arrow goes from the side of a box to the side of the next one, and nothing covers anything. */
-function assertJoined(objects) {
-  const boxes = objects.filter(object => !isArrow(object));
+/** Words beside a vertical arrow: a shape without a line and without a color. */
+const isWords = ({ content }) => content.attrs['data-stroke-style'] === 'none' && !content.attrs['data-fill'];
+/** Each arrow goes from the side of a box to the side of the next one, every text fits where it is, and nothing covers anything. */
+async function assertJoined(objects, options) {
+  const { measure } = ruler(options)();
+  for (const { content, layout } of objects) {
+    const [natural] = await measure([content], 'max-content');
+    if (isArrow({ content })) { if (textOf(content)) assert.ok(natural.width <= layout.width, `Texto maior que a seta: ${textOf(content)}`); continue; }
+    const [size] = await measure([content], layout.width);
+    const [least] = await measure([content], 'min-content');
+    assert.ok(size.height <= layout.height + .01 && least.width <= layout.width, `Texto fora da caixa: ${textOf(content)}`);
+  }
+  const solid = objects.filter(object => !isArrow(object));
+  const boxes = solid.filter(object => !isWords(object));
   const arrows = objects.filter(isArrow);
   for (const { layout } of objects) assert.ok(layout.x >= 0 && layout.x + layout.width <= 874 && layout.y >= 0, JSON.stringify(layout));
-  boxes.forEach((a, index) => boxes.slice(index + 1).forEach(({ layout: b }) => assert.ok(
+  solid.forEach((a, index) => solid.slice(index + 1).forEach(({ layout: b }) => assert.ok(
     a.layout.x + a.layout.width <= b.x || b.x + b.width <= a.layout.x || a.layout.y + a.layout.height <= b.y || b.y + b.height <= a.layout.y, 'Caixas sobrepostas')));
   const near = ({ x, y }, { layout }) => Math.hypot(Math.max(layout.x - x, 0, x - layout.x - layout.width), Math.max(layout.y - y, 0, y - layout.y - layout.height));
   arrows.forEach((arrow, index) => {
@@ -73,7 +84,7 @@ test('boxes and arrows take the place of the line, and the slide goes on below t
   const { objects } = lesson.slides[0];
   assert.deepEqual(objects.map(({ id, group }) => [id, group]), [['antes', undefined], ['d', 'grupo-1'], ['seta-1', 'grupo-1'], ['forma-1', 'grupo-1'], ['seta-2', 'grupo-1'], ['forma-2', 'grupo-1'], ['depois', undefined], ['nota', undefined]]);
   const drawing = objects.filter(({ group }) => group);
-  assertJoined(drawing);
+  await assertJoined(drawing);
   // In the middle of the slide, with boxes of the same size.
   const [first, , , , last] = drawing;
   assert.equal(first.layout.x, 874 - last.layout.x - last.layout.width);
@@ -93,7 +104,7 @@ test('a sequence of any length joins neighbors, and turns at the end of each lin
   for (let count = 2; count <= 16; count++) for (const word of ['ab', 'Quantização', 'Codificação de canal']) {
     const objects = await draw(Array.from({ length: count }, (_, index) => `${word} ${index}`), {});
     assert.equal(objects.filter(object => !isArrow(object)).length, count);
-    assertJoined(objects);
+    await assertJoined(objects);
   }
   const directions = (await draw(Array.from({ length: 9 }, () => 'Quantização 1'), {})).filter(isArrow).map(({ content }) => content.attrs['data-direction'] ?? 'right');
   const turn = directions.indexOf('down');
@@ -103,15 +114,50 @@ test('a sequence of any length joins neighbors, and turns at the end of each lin
 test('a vertical diagram stays vertical while it fits in the slide', async () => {
   const across = objects => new Set(objects.map(({ layout }) => layout.y + layout.height / 2)).size === 1;
   const short = await draw(['A', 'B', 'C'], {}, DOWN, 'y');
-  assertJoined(short);
+  await assertJoined(short);
   assert.equal(across(short), false);
   assert.deepEqual(short.filter(isArrow).map(({ content }) => content.attrs['data-direction']), ['down', 'down']);
   const long = await draw(['A', 'B', 'C', 'D', 'E'], { room: 300 }, DOWN, 'y');
-  assertJoined(long);
+  await assertJoined(long, { room: 300 });
   assert.equal(across(long), true);
   // Words on a vertical arrow are beside it.
   const named = await draw(['A', 'B'], {}, { ...DOWN, label: 'pede' }, 'y');
   assert.deepEqual(named.map(({ content }) => textOf(content)), ['A', '', 'pede', 'B']);
+});
+
+test('words of any length on an arrow have their own place', async () => {
+  const words = ['bits', 'bits codificados', 'envia o pedido com os dados do usuário', 'w'.repeat(40)];
+  for (const base of [16, 21, 28, 36]) for (const label of words) for (let count = 2; count <= 9; count++) for (const [link, axis] of [[DOWN, 'y'], [RIGHT, 'x']]) {
+    const options = { base, room: 2000 };
+    const objects = await draw(Array.from({ length: count }, (_, index) => `Etapa ${index}`), options, { ...link, label }, axis);
+    // Only a word wider than half of the slide has no place beside an arrow.
+    if (objects.length === 1) { assert.ok(label === words[3] && base >= 28, `${base} ${label}`); continue; }
+    await assertJoined(objects, options);
+    assert.equal(objects.filter(object => textOf(object.content) === label).length, count - 1);
+  }
+});
+
+test('a drawing never makes a slide taller than the screen', async () => {
+  const bottom = objects => Math.max(...objects.map(({ layout }) => layout.y + layout.height));
+  const long = Array.from({ length: 12 }, (_, index) => `Codificação de canal ${index}`);
+  const slide = async (texts, before, options) => {
+    const { lesson, report } = await drawLectureDiagrams(page([...(before ? [paragraph('antes', before)] : []), 'd'], { d: sequence(texts) }), ruler(options));
+    const { objects } = lesson.slides[0];
+    return { code: report[0].code, bottom: objects[0].layout ? bottom(objects) : null, drawing: objects.filter(({ content }) => content.attrs['data-shape']) };
+  };
+  for (let room = 60; room <= 500; room += 20) for (const count of [2, 5, 9, 12]) for (const before of ['', 'Uma linha.', 'palavra '.repeat(40)]) {
+    const found = await slide(long.slice(0, count), before, { room });
+    if (found.code === 'diagram') assert.ok(found.bottom <= room, `${count} caixas em ${room}: ${found.bottom}`);
+    if (found.drawing.length) await assertJoined(found.drawing);
+  }
+  // Small letters come before the line of text.
+  const [loose, tight, line] = await Promise.all([400, 230, 100].map(room => slide(long, 'Uma linha.', { room })));
+  assert.deepEqual([loose.code, tight.code, line.code], ['diagram', 'diagram', 'diagram-line']);
+  assert.ok(Number(tight.drawing[0].content.attrs['data-size']) < 18 && tight.bottom <= 230);
+  // Texts that already go over the end do not take the drawing away, but the report says it. A drawing larger than the screen is never made.
+  const over = await slide(['A', 'B', 'C'], 'palavra '.repeat(400), {});
+  assert.deepEqual([over.code, over.drawing.length], ['diagram-tall', 5]);
+  assert.equal((await slide(long, 'palavra '.repeat(400), { room: 100 })).code, 'diagram-line');
 });
 
 test('two diagrams with the same number of boxes are in line', async () => {

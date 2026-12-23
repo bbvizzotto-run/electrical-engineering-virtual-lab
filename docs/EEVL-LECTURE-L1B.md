@@ -25,9 +25,10 @@ Uma sequência de caixas com texto curto, separadas por setas, vira um grupo de 
 
 - **O que é reconhecido.** Pelo menos duas caixas, com até 90 caracteres cada uma, separadas por um sinal como `→`, `↓`, `↔` ou `-->`, ou por um elemento com classe de seta (`arrow`, `seta`, `connector`). As caixas podem estar em um recipiente próprio ou entre os outros blocos do slide. Um recipiente com a classe `diagram`, `diagrama`, `flowchart`, `fluxograma` ou `pipeline` é aceito também quando faltam setas: nenhuma é inventada.
 - **O que continua como texto.** Uma frase com setas, como `<p>A → B</p>`, e um recipiente com listas, tabelas, imagens ou textos longos.
-- **Desenho.** Uma sequência que não cabe em uma linha volta na linha seguinte, da direita para a esquerda. Um diagrama vertical que passaria do fim do slide é desenhado na horizontal. O texto junto da seta fica sobre ela.
+- **Desenho.** Uma sequência que não cabe em uma linha volta na linha seguinte, da direita para a esquerda. O texto junto de uma seta horizontal fica sobre ela; junto de uma vertical, fica ao lado, e a seta cresce com ele.
 - **Posição.** Uma forma não ocupa espaço no fluxo do slide. Por isso, em um slide com diagrama, todos os objetos recebem posição, medida com o tema em uso no editor. Os demais slides continuam com posição automática. Um objeto inserido depois vai para baixo de todos, se no fluxo ele cobriria algum. O mesmo vale para qualquer slide em que todos os objetos têm posição.
-- **Quando não há desenho.** O diagrama fica em uma linha de texto, como `Computador A (mensagem) → Rede → Computador B`, e o relatório avisa. Isso acontece quando uma palavra não cabe na caixa e quando o slide tem uma imagem em arquivo separado, cujo tamanho não é conhecido.
+- **Altura.** O desenho nunca é o motivo de um slide passar da altura da tela. Se não couber, um diagrama vertical é desenhado na horizontal e, depois, com letras e espaços menores. Se ainda assim não couber, fica em uma linha de texto. Quando o slide já passa da altura só com os textos, o desenho é mantido e o relatório avisa que há mais conteúdo do que cabe na tela.
+- **Quando não há desenho.** O diagrama fica em uma linha de texto, como `Computador A (mensagem) → Rede → Computador B`, e o relatório avisa. Além da falta de altura, isso acontece quando uma palavra não cabe na caixa ou ao lado da seta, e quando o slide tem uma imagem em arquivo separado, cujo tamanho não é conhecido.
 
 O [importador](../assets/js/lecture/import.js) reconhece o diagrama e devolve a linha de texto. O módulo [`diagram.js`](../assets/js/lecture/diagram.js) o desenha, com as medidas que o editor fornece.
 
@@ -48,7 +49,7 @@ A aula de Sistemas Distribuídos da [PR #537](https://github.com/lucasbellinaso/
 CHROME=/caminho/do/chrome node scripts/check-lecture-l1b-browser.mjs
 ```
 
-O roteiro inclui uma página hostil e 1.500 páginas geradas ao acaso, com semente fixa, para conferir que cada palavra está na aula ou no relatório. Outros 160 slides ao acaso, com diagramas e dois tamanhos de fonte, são abertos na apresentação: nenhuma palavra falta, nenhuma caixa cobre outro objeto e nenhum texto sai da sua caixa. Os testes do desenho estão em `tests/lecture-diagram.test.mjs`.
+O roteiro inclui uma página hostil e 1.500 páginas geradas ao acaso, com semente fixa, para conferir que cada palavra está na aula ou no relatório. Outros 160 slides ao acaso, com diagramas e dois tamanhos de fonte, são abertos na apresentação: nenhuma palavra falta, nenhuma caixa nem texto de seta cobre outro objeto, nenhum texto sai da sua caixa e nenhum desenho deixa o slide mais alto que a tela. Os testes do desenho estão em `tests/lecture-diagram.test.mjs`.
 
 ## Decisão em aberto e limites
 
