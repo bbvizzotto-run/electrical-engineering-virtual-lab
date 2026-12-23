@@ -7752,7 +7752,8 @@
      "default": "sequence",
      "choices": [
       "sequence",
-      "matrix"
+      "matrix",
+      "geometry"
      ],
      "when": {
       "lineModel": [
@@ -8023,6 +8024,144 @@
       "pt-BR": "Matriz de capacitâncias por km (3×3)",
       "en": "Capacitance matrix per km (3×3)",
       "es": "Matriz de capacitancias por km (3×3)"
+     }
+    },
+    "Rc": {
+     "kind": "number",
+     "default": "0.19",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência do condutor por km (Rc)",
+      "en": "Conductor resistance per km (Rc)",
+      "es": "Resistencia del conductor por km (Rc)"
+     }
+    },
+    "gmr": {
+     "kind": "number",
+     "default": "7.4",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Raio médio geométrico do condutor (RMG)",
+      "en": "Conductor geometric mean radius (GMR)",
+      "es": "Radio medio geométrico del conductor (RMG)"
+     }
+    },
+    "diam": {
+     "kind": "number",
+     "default": "18.3",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Diâmetro do condutor",
+      "en": "Conductor diameter",
+      "es": "Diámetro del conductor"
+     }
+    },
+    "xc": {
+     "kind": "number",
+     "default": "[-1.1 0 1.1]",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posições horizontais, uma por fase",
+      "en": "Horizontal positions, one per phase",
+      "es": "Posiciones horizontales, una por fase"
+     }
+    },
+    "hc": {
+     "kind": "number",
+     "default": "10",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Altura média sobre o solo",
+      "en": "Average height above ground",
+      "es": "Altura media sobre el suelo"
+     }
+    },
+    "rho": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Ω·m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistividade do solo",
+      "en": "Soil resistivity",
+      "es": "Resistividad del suelo"
+     }
+    },
+    "fg": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência do retorno pela terra",
+      "en": "Earth return frequency",
+      "es": "Frecuencia del retorno por tierra"
      }
     },
     "sections": {

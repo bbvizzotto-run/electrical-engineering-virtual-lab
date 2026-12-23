@@ -77,7 +77,9 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
     return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? [e.machine.field === undefined ? 'angle' : 'field', formatFlowAngle(e.machine.angle), ...(e.machine.field === undefined ? [] : [`${digits(e.machine.field, 4)} A`])] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
   }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
-  return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}, ...(result.levels ? faultTables(region, result, name) : {})};
+  // a tensão de um neutro é pequena e interessa em volts, em qualquer unidade da região
+  const neutrals = (result.neutrals ?? []).map((q) => ({name: q.pins.join(', '), bus: name(q.bus), Vn: q.V < 1e-6 ? '0' : digits(q.V, 4), angle: q.V < 1e-6 ? '—' : formatFlowAngle(q.angle), I: q.I < 1e-9 ? '0' : digits(q.I, 4)}));
+  return {buses, terminals, totals, neutrals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
 }
 /** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
 function faultTables(region, {faults, levels}, name) {

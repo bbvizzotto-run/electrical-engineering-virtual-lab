@@ -151,14 +151,25 @@ export function regionFlowNetwork(comps, region) {
   for (const [id, list] of sides) sides.set(id, list.map((b) => b && last(b).id));
   for (const [n, v] of busOfNet) busOfNet.set(n, { ...v, bus: last(v.bus) });
   /* por fase também valem os neutros e os elementos monofásicos: `circuit` leva cada rede do circuito à barra a que ela pertence */
-  const circuit = new Map([...busOfNet].map(([n, v]) => [n, v.bus.id])), single = [];
+  const circuit = new Map([...busOfNet].map(([n, v]) => [n, v.bus.id])), single = [], neutrals = new Map(), earthing = new Set();
   if (byPhase) {
     const own = (n, bus) => { if (n !== undefined && !refRoots.has(n) && !circuit.has(n)) { circuit.set(n, bus); return true; } return false; };
-    for (const x of mine) for (const [pin, side] of NEUTRAL_PINS) { const bus = pin === 'g' && isSwitch(x) ? null : sides.get(x.id)?.[side]; if (bus) own(net(x, pin), bus); }
+    for (const x of mine) for (const [pin, side] of NEUTRAL_PINS) {
+      const bus = pin === 'g' && isSwitch(x) ? null : sides.get(x.id)?.[side], n = net(x, pin);
+      if (!bus) continue;
+      own(n, bus);
+      if (n !== undefined && !refRoots.has(n) && !busOfNet.has(n)) { if (!neutrals.has(n)) neutrals.set(n, { net: n, bus: circuit.get(n), pins: [] }); const q = neutrals.get(n), name = `${x.id}.${pin}`; if (!q.pins.includes(name)) q.pins.push(name); }
+    }
     const rest = mine.filter((x) => SINGLE_PHASE.has(x.type) || (singlePole(x) && state.get(x.id)?.[0]));
     for (let more = true; more;) {   // cadeias de elementos em série até o neutro ou a terra
       more = false;
       for (const x of rest) { const [p, n] = [net(x, 'p'), net(x, 'n')], bus = circuit.get(p) ?? circuit.get(n); if (bus && !single.includes(x)) { single.push(x); own(p, bus); own(n, bus); more = true; } }
+    }
+    /* aterramento: elementos monofásicos entre um neutro e a terra (ou outro neutro), sem tocar numa fase; a perda deles não é carga */
+    const reached = new Set(neutrals.keys());
+    for (let more = true; more;) {
+      more = false;
+      for (const x of single) { const ends = [net(x, 'p'), net(x, 'n')]; if (!earthing.has(x.id) && !ends.some((n) => busOfNet.has(n)) && ends.some((n) => reached.has(n))) { earthing.add(x.id); for (const n of ends) if (n !== undefined && !refRoots.has(n)) reached.add(n); more = true; } }
     }
   }
   /* o que está ligado às barras e o fluxo não representa: membro sem modelo, ou componente de fora da região */
@@ -317,7 +328,7 @@ export function regionFlowNetwork(comps, region) {
     const on = ['p', 'n'].map((p) => busOfNet.get(net(x, p))?.bus.id).filter(Boolean), home = on[0] ?? circuit.get(net(x, 'p')) ?? circuit.get(net(x, 'n'));
     if (net(x, 'p') === undefined || net(x, 'n') === undefined) say('flow-open-phase', 'error', { component: x.id, pins: ['p', 'n'].filter((p) => net(x, p) === undefined).map((p) => `${x.id}.${p}`) });
     else if (new Set(on).size > 1) say('flow-unsupported', 'error', { component: x.id, type: x.type });   // um condutor só entre duas barras não é um ramo trifásico
-    else elements.push({ id: x.id, type: x.type, kind: isSwitch(x) ? 'switch' : 'shunt', ...(isSwitch(x) ? { closed: [true], open: false } : {}), single: true, terminals: [{ bus: home }] });
+    else elements.push({ id: x.id, type: x.type, kind: isSwitch(x) ? 'switch' : 'shunt', ...(isSwitch(x) ? { closed: [true], open: false } : {}), single: true, ...(earthing.has(x.id) ? { earthing: true } : {}), terminals: [{ bus: home }] });
   }
   if (byPhase) for (const x of mine) {   // chave de um polo aberta: não conduz, mas aparece com o seu estado
     const bus = singlePole(x) && state.get(x.id)?.[0] === false ? ['p', 'n'].map((p) => circuit.get(net(x, p))).find(Boolean) : null;
@@ -376,6 +387,7 @@ export function regionFlowNetwork(comps, region) {
   const sidesOf = new Map(mine.map((x) => [x.id, flowTerminals(x.type, x.params)?.map((pins) => pins.flatMap((p, q) => (p === undefined ? [] : [q])))])), whole = [0, 1, 2];
   return { input, islands, diagnostics, members: mine, sides: (id, k) => sidesOf.get(id)?.[k] ?? whole, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
     buses: [...buses.values()].map((b) => ({ id: b.id, pins: b.pins, nets: b.nets, live: live(b.id), Vnom: Vbase.get(b.id) ?? null, island: islands.findIndex((i) => i.buses.includes(b.id)) })),
+    neutrals: [...neutrals.values()].map((q) => ({ ...q, live: live(q.bus) })),
     elements: elements.map((e) => ({ ...e, live: e.kind === 'switch' ? e.terminals.some((t) => live(t.bus)) : live(e.terminals[0].bus) })) };
 }
 /**

@@ -150,7 +150,7 @@ function phaseReport(net, region, r, say = null) {
     if (e.open) { const none = () => [0, 1, 2].map((k) => (!e.phases || e.phases.includes(k) ? { P: 0, Q: 0, I: 0 } : null)); return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: 0, Q: 0, ...(e.terminals.length > 1 ? { I: null, phases: none(), sequence: e.phases ? null : none() } : { I: 0 }) })), power: { P: 0, Q: 0 }, loss: { P: 0, Q: 0 } }; }
     const s = r.element(e.id);
     out.power = { P: s.power.re, Q: s.power.im };
-    if (s.single) return { ...out, terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
+    if (s.single) return { ...out, ...(e.earthing ? { earthing: true } : {}), terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
     out.terminals = s.currents.map((i, k) => {
       const { bus } = e.terminals[k], v = volts.get(bus) ?? i.map(() => c.make()), mine = net.sides(e.id, k), phases = list(v.map((x, q) => (mine.includes(q) ? x : undefined)), i), sequence = mine.length < 3 || v.includes(undefined) ? null : list(toSequence(v), toSequence(i), 3), some = phases.filter(Boolean);
       return { bus, P: some.reduce((n, x) => n + x.P, 0), Q: some.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
@@ -168,6 +168,13 @@ function phaseReport(net, region, r, say = null) {
     }
     return out;
   });
-  const sum = (kinds, sign = 1) => elements.filter((e) => e.live && kinds.includes(e.kind)).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
-  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
+  // neutros fora da terra: a tensão deles à referência e a corrente que o aterramento leva dali (a soma, com sinal, dos elementos de aterramento ligados ao nó)
+  const members = new Map(net.members.map((x) => [x.id, x])), earthing = net.elements.filter((e) => e.live && !e.open && e.single && e.earthing);
+  const neutrals = net.neutrals.filter((q) => q.live).map((q) => {
+    const [v] = r.bus([q.net]), ref = net.islands[net.buses.find((b) => b.id === q.bus).island].phase, V = c.abs(v), Vnom = net.buses.find((b) => b.id === q.bus).Vnom;
+    const i = earthing.reduce((s, e) => ['p', 'n'].reduce((t, pin, k) => (net.node(members.get(e.id), pin) === q.net ? c.add(t, c.scale(r.element(e.id).single, k ? -1 : 1)) : t), s), c.make());
+    return { id: q.pins[0], pins: q.pins, bus: q.bus, V, angle: V > 1e-9 * Vnom ? wrap((c.arg(v) - ref) * DEG) : 0, I: c.abs(i) };
+  });
+  const sum = (kinds, sign = 1, earth = false) => elements.filter((e) => e.live && kinds.includes(e.kind) && Boolean(e.earthing) === earth).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
+  return { buses, elements, ...(neutrals.length ? { neutrals } : {}), totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.earthing) ? { ground: sum(['shunt', 'switch'], 1, true) } : {}), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
 }

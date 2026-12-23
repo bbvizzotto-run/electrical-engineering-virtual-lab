@@ -76,7 +76,7 @@ export function createRegionFlow(ctx) {
     /** Linhas por fase ou por sequência: o nome ocupa todas as linhas do grupo. */
     const grouped = (id, caption, cols, groups) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       groups.map(({name, rows}) => h('tbody', {}, rows.map((cells, i) => h('tr', {}, i ? null : h('th', {scope: 'rowgroup', rowspan: rows.length, text: name}), cells.map((v) => h('td', {text: v})))))));
-    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', ...(t.totals.machine ? ['machine'] : []), 'loss', ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
+    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', ...(t.totals.machine ? ['machine'] : []), 'loss', ...(t.totals.ground ? ['ground'] : []), ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
     if (t.byPhase) {
       const kind = region.representation === '012' ? 'sequence' : 'phase';
       if (study) {   // as correntes vêm antes das tensões e das potências: são o que se procura nesta análise
@@ -89,6 +89,7 @@ export function createRegionFlow(ctx) {
       body.append(grouped('sep-flow-buses', study ? 'sc.busesPhase' : 'flow.busesPhase', ['bus', kind, ...columns], t.buses.map((b) => ({name: b.name, rows: b.rows ? b.rows.map((x) => [x.phase, ...columns.map((k) => x[k])]) : [['', ...columns.map(() => '—')]]}))),
         table('sep-flow-unbalance', 'flow.unbalance', ['bus', 'unbalance'], t.buses.filter((b) => b.rows).map((b) => [b.name, b.unbalance])),
         grouped('sep-flow-terminals', 'flow.terminals', ['element', kind, 'P', 'Q', 'I'], t.terminals.map((x) => ({name: `${element(x)} · ${x.bus}`, rows: x.rows ? x.rows.map((v) => [v.phase, v.P, v.Q, v.I]) : [['', x.P, x.Q, x.I]]}))),
+        ...(t.neutrals.length ? [table('sep-flow-neutrals', 'flow.neutrals', ['neutral', 'bus', 'Vn', 'angle', 'I'], t.neutrals.map((q) => [q.name, q.bus, q.Vn, q.angle, q.I])), h('p', {class: 'ce-hint', text: tr('flow.neutralsHint')})] : []),
         h('p', {class: 'ce-hint', text: tr(study ? 'sc.signs' : 'flow.signs')}), totals);
       return;
     }
