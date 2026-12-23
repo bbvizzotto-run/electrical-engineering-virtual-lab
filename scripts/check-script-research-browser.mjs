@@ -7,7 +7,8 @@ import {launchPage, sleep} from './lib/browser-page.mjs';
 const page = await launchPage({shots: process.argv.find((a) => a.startsWith('--shots='))?.slice(8)});
 const {ev, wait, size, shot, cdp, runtimeErrors} = page, J = JSON.stringify;
 const RAW = `https://raw.githubusercontent.com/ana/pesquisa/${'a'.repeat(40)}/figura.m`, TEXT = "x = 1:4;\nm = mean(x);\nr = rand();\nfigure(1); plot(x); title('do autor');\n";
-const stub = `(()=>{const real=window.fetch;window.fetch=async(u,o)=>String(u).startsWith('https://raw.')?new Response(${J(TEXT)}):real(u,o)})()`;
+const RICH = RAW.replace('figura', 'rico'), RICH_TEXT = "s = struct('a', struct('b', 2));\nc = {1, 3};\nt = 'x';\nfigure(1001); plot(1:2);\n";
+const stub = `(()=>{const real=window.fetch;window.fetch=async(u,o)=>String(u).startsWith('https://raw.')?new Response(String(u)===${J(RICH)}?${J(RICH_TEXT)}:${J(TEXT)}):real(u,o)})()`;
 const open = async (query = '') => { await page.navigate(`/experiments/scripts/index.html${query}`); await wait(() => ev("document.body?.dataset.ready==='1'"), 'ready'); };
 const editor = "([...document.querySelectorAll('*')].find(e=>e.shadowRoot?.querySelector('.cm-content')).shadowRoot)", text = () => ev(`[...${editor}.querySelectorAll('.cm-line')].map(l=>l.textContent).join('\\n')`);
 const type = async (t) => { await ev(`(${editor}.querySelector('.cm-content').focus(),true)`); await cdp('Input.insertText', {text: t}); await sleep(120); };
@@ -35,5 +36,11 @@ try {
   await run('copy'); v = await vars(); assert.ok(Object.values(v).every(([, o]) => o === ''), 'another script: no marks');
   await sleep(1500); await open(); await ev("[...document.querySelectorAll('.s-ftab')].find(b=>b.textContent.startsWith('figura')&&!/\\(|2/.test(b.textContent)).click()"); await wait(async () => /protegido/.test(await bar()), 'after a reload'); await type('w = 1;'); assert.equal(await text(), TEXT);
   await size(390, 760); await sleep(400); await shot('celular'); assert.ok(await ev("(()=>{const r=document.querySelector('#research-bar').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})()"));
+  // structures and cells, a figure of the author with a large number, and another tab opened while the original runs
+  await open(`?script=${encodeURIComponent(RICH)}`); await wait(async () => /protegido/.test(await bar()), 'rich');
+  await ev("(document.querySelector('#run').click(),[...document.querySelectorAll('.s-ftab')].find(b=>b.textContent.includes('exemplo')).click(),true)"); await idle('ran in the back'); assert.equal(await bar(), ''); await ev("[...document.querySelectorAll('.s-ftab')].find(b=>b.textContent.includes('rico')).click()");
+  await wait(async () => (await vars()).s?.[1] === 'author' && (await vars()).c?.[1] === 'author', 'the Workspace of the original'); assert.deepEqual(await figs(), ['Figura 1001']);
+  await command('s.a.b = 9; c{2} = 7;'); v = await vars(); assert.deepEqual([v.s[1], v.c[1], v.t[1]], ['changed', 'changed', 'author']); await command('figure(1001); plot(1:3);'); assert.deepEqual(await figs(), ['Figura 1001', 'Figura A1001']); await command('close all'); assert.deepEqual(await figs(), ['Figura 1001']);
+  await act('restore'); await wait(async () => (await vars()).s?.[1] === 'author', 'structures back'); await command('q = s.a.b + c{2};'); assert.equal((await vars()).q[0], '5');
   assert.deepEqual(runtimeErrors, []); console.log('PASS  both in order, a free copy, and the protection after a reload');
 } catch (e) { console.error('FAIL ', e); await shot('falha').catch(() => {}); process.exitCode = 1; } finally { await page.close(); }
