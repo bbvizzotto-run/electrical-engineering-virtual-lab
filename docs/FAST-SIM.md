@@ -1434,8 +1434,8 @@ Componentes que entram e saem juntos da simulação, como o controlador PI e o M
 
 ## Exemplos de referência
 
-Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e cinco números de cada sinal (mínimo, máximo, média, valor eficaz e último), simulado como
-ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
+Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e de cada sinal, mínimo, máximo, média,
+valor eficaz, último valor e a média em oito trechos iguais do tempo, que mostra quando as coisas acontecem. Cada um é simulado como ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
 
 - **Um exemplo de referência não é alterado para esconder uma regressão.** Se o teste reprova depois de uma mudança no motor, a primeira hipótese é o motor.
 - **Mudança de propósito:** `node scripts/reference-examples.mjs --update <id> --reason "por que mudou"`. Cria uma versão nova e registra a data, o motivo e o `sha256`; a anterior fica no `history`, e o arquivo dela, no histórico do Git.
