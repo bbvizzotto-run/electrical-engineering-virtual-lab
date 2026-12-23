@@ -266,3 +266,5 @@
 .fs-scn-tools,.fs-scn-keys{display:flex;flex-wrap:wrap;gap:6px}.fs-scn-tools .ce-btn,.fs-scn-keys .ce-btn{font-size:12.5px}.fs-scn-keys p{flex:1 0 100%;margin:10px 0 0}
 .fs-scn-lose{border:1px dashed var(--accent);border-radius:7px;padding:8px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px}.fs-scn-lose p{flex:1 0 100%;margin:0;font-size:13px}
 @media (max-width:900px){.fs-scenarios input[type=text]{font-size:16px;min-height:44px}.fs-scenarios .ce-btn,.fs-scn-save{min-height:44px}}
+/* Scripts with «Minha análise»: four tabs do not fit in a line of the panel */
+[data-tabs=scripts]:has(#stab-reader:not([hidden])) { display:grid; grid-template-columns:1fr 1fr; }

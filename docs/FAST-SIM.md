@@ -1369,13 +1369,16 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 
 - **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
 - **Restaurar** volta ao modelo como foi aberto.
+- **Minha análise** (aba Scripts) é o script de quem lê. Roda depois dos scripts do autor, a cada simulação e no ▶, a partir das variáveis que eles deixam e dos mesmos sinais. Tem figuras próprias (**A1**, **A2**…):
+  `close all`, `clf` e `clear` só alcançam o que é dela. No Workspace, o que ela cria tem o tipo **Minha análise**, e uma variável do autor com outro valor aparece à parte, com o valor original na linha dela.
+  Um erro nela não tira nada do resultado. Os arquivos que ela escreve só são baixados pelo ▶. Fica na aba do projeto e vai com **Criar cópia**; não entra no `.evlm`. Para isso, os scripts do autor rodam outra vez, sem mostrar nem salvar nada.
 - **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
 - Os exemplos liberam todos os parâmetros do modelo principal; o circuito, os scripts e os ajustes da simulação ficam travados. Teste: `tests/fastsim-examples-open.test.mjs`.
 - **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.
 - Salvar grava em arquivo do computador de quem lê, e nunca na origem.
 
 Implementação: `experiments/fast-sim/protection.js`; `setGuard` em `assets/js/editor/commands.js` recusa todo comando do diagrama, de qualquer origem; o que não passa por comandos (tabelas,
-scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. Testes: `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
+scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. A análise do leitor é `runReaderScript`, em `assets/js/fastsim/runner.js`. Testes: `tests/fastsim-reader-script.test.mjs`, `scripts/check-fastsim-reader-browser.mjs`, `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
 compara o modelo antes e depois de cada tentativa.
 
 ## Cenários

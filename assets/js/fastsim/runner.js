@@ -199,10 +199,26 @@ async function initStage(flat, params, { loader, log }) {
   return { resolved, scopes, scopeVars, initVars, instances, vars: ri.vars };
 }
 
-/** Stage 4 of a run: post of the root and of the submodel instances over the simulated signals `sim` ({t, signals, times}). Adds what post defined to `init.vars`. */
-async function postStage(flat, init, sim, { loader, log, continuous = false, scenario = '' }) {
+/** What the output script of the root receives: the numbers of the init workspace, `t`, the name of the scenario and the recorded signals. */
+function postInputs(vars, sim, scenario) {
+  const pin = {};
+  for (const [k, v] of Object.entries(vars)) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
+  pin.t = sim.t;
+  if (!('scenario' in vars)) pin.scenario = String(scenario);   // the name of the scenario that ran ('' = none), to name a file or a title
+  for (const [name, val] of Object.entries(sim.signals)) {
+    const id = name.replace(/[^A-Za-z0-9_]/g, '_');
+    if (IDENT.test(id)) putSignal(pin, id, val, sim.times?.[name]);
+  }
+  return pin;
+}
+/**
+ * Stage 4 of a run: post of the root and of the submodel instances over the simulated signals `sim` ({t, signals, times}). Adds what post defined to `init.vars`.
+ * `keep`: a script that fails does not throw: its message is in `error`, and what it had printed and drawn stays. The simulation is not lost for it.
+ */
+async function postStage(flat, init, sim, { loader, log, continuous = false, scenario = '', keep = false }) {
   const { vars, scopes, scopeVars } = init;
-  let output = [], figureOps = [], figures = [];
+  let output = [], figureOps = [], figures = [], error = null;
+  const stop = (text) => { if (!keep) throw new Error(text); error ??= text; };
   const files = {};      // what the scripts wrote (writematrix, writetable, csvwrite, dlmwrite), for the page to hand to the person
   /** Runs one post script and keeps the files it wrote: the parts already sent and what is left at the end. */
   const runScript = async (code, inputs) => {
@@ -213,19 +229,11 @@ async function postStage(flat, init, sim, { loader, log, continuous = false, sce
   };
   const postVars = {};   // what post defined (not the variables and signals it received)
   if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
-    const pin = {};
-    for (const [k, v] of Object.entries(vars)) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
-    pin.t = sim.t;
-    if (!('scenario' in vars)) pin.scenario = String(scenario);   // the name of the scenario that ran ('' = none), to name a file or a title
-    for (const [name, val] of Object.entries(sim.signals)) {
-      const id = name.replace(/[^A-Za-z0-9_]/g, '_');
-      if (!IDENT.test(id)) continue;
-      putSignal(pin, id, val, sim.times?.[name]);
-    }
+    const pin = postInputs(vars, sim, scenario);
     const cp = compileScript(flat.scripts.post, { knownVariables: Object.keys(pin), name: 'post' });
-    if (!cp.ok) throw new Error(fmtErrors('post', cp.errors));
-    const rp = await runScript(cp.code, pin);
-    if (!rp.ok) throw new Error(fmtErrors('post', [rp.error]));
+    if (!cp.ok) stop(fmtErrors('post', cp.errors));
+    const rp = cp.ok ? await runScript(cp.code, pin) : { ok: true, output: [], figureOps: [], vars: {} };
+    if (!rp.ok) stop(fmtErrors('post', [rp.error]));
     output = rp.output.map((l) => (typeof l === 'string' ? l : l.warning ?? ''));
     for (const l of output) log(l);
     figureOps = rp.figureOps;
@@ -247,15 +255,15 @@ async function postStage(flat, init, sim, { loader, log, continuous = false, sce
     }
     const label = `post (${sc.tag.replace(/\/$/, '')})`;
     const cp = compileScript(sc.post, { knownVariables: Object.keys(pin), name: label });
-    if (!cp.ok) throw new Error(fmtErrors(label, cp.errors));
+    if (!cp.ok) { stop(fmtErrors(label, cp.errors)); continue; }
     const rp = await runScript(cp.code, pin);
-    if (!rp.ok) throw new Error(fmtErrors(label, [rp.error]));
+    if (!rp.ok) stop(fmtErrors(label, [rp.error]));
     for (const l of rp.output) { const t = typeof l === 'string' ? l : l.warning ?? ''; output.push(t); log(t); }
     if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
   for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
   for (const k of Object.keys(sim.times ?? {})) if (!(k in sim.signals)) { delete sim.times[k]; delete sim.rates[k]; }
-  return { output, figureOps, figures, postVars, ...(Object.keys(files).length ? { files } : {}) };
+  return { output, figureOps, figures, postVars, ...(error ? { error } : {}), ...(Object.keys(files).length ? { files } : {}) };
 }
 
 /**
@@ -383,9 +391,10 @@ async function runChecks(flat, init, sim, extra, { loader }) {
  * @param {object} model  eevl-fastsim-model (diagram ou netlist)
  * @param {Record<string, any>} [params]  valores dos `parameters` (substituem o valor da tabela)
  * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
+ *   `keepResult`: a script final que falha não derruba a simulação: o resultado volta com a mensagem em `postError`
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '' } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
@@ -423,9 +432,9 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   /* 4) post, then the checks */
   const { vars } = init;
   const checkSignals = takeCheckSignals(sim, hidden);
-  const { output, figureOps, figures, postVars, files } = await postStage(flat, init, sim, { loader, log, continuous, scenario });
+  const { output, figureOps, figures, postVars, files, error } = await postStage(flat, init, sim, { loader, log, continuous, scenario, keep: keepResult });
   const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader }) : [];
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}) };
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}), ...(error ? { postError: error } : {}) };
 }
 export { flattenModel };
 
@@ -457,4 +466,31 @@ export async function runScriptRole(model, role, params = {}, { loader, onLog, r
   if (!result?.t) throw new Error('post: no simulation result');
   const post = await postStage(flat, init, { t: result.t, signals: result.signals ?? {}, times: result.times ?? {} }, { loader, log, scenario });
   return { ...base, ...post, vars: init.vars };
+}
+const sameData = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' ? a !== a && b !== b : Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i])));
+/**
+ * The analysis of who reads the model (`code`), over an earlier run, apart from the scripts of the author: it starts from the workspace the author's output script
+ * leaves (run again here, with nothing of it shown or saved) and has its own figures, so `clear`, `close all` or a new value reach only what is the reader's.
+ * Answers {output, figureOps, files, vars: what is new, changed: what has another value than the author's, error}; it never throws for an error of the reader's code.
+ */
+export async function runReaderScript(model, code, params = {}, { loader, onLog, result = null, scenario = '' } = {}) {
+  const log = (s) => { if (onLog) onLog(String(s)); }, quiet = () => {};
+  if (!result?.t) throw new Error('post: no simulation result');
+  const chk = validateModel(withFiles(model, params));
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(chk.flat), init = await initStage(flat, params, { loader, log: quiet });
+  const run = async (text, inputs, name) => {
+    const cp = compileScript(text, { knownVariables: Object.keys(inputs), name });
+    if (!cp.ok) return { error: fmtErrors(name, cp.errors), vars: {}, texts: {}, output: [], figureOps: [], files: {} };
+    const ctx = createScriptContext(), r = await runMain(await loadModule(cp.code, { loader }), ctx, { inputs }), files = {};
+    for (const m of ctx.messages) if (m.type === 'files-out') Object.assign(files, m.files);
+    return { ...r, error: r.ok ? null : fmtErrors(name, [r.error]), files: Object.assign(files, ctx.conductor.fileSess?.take() ?? {}) };
+  };
+  const pin = postInputs(init.vars, { t: result.t, signals: result.signals ?? {}, times: result.times ?? {} }, scenario);
+  const author = await run(flat.scripts.post?.trim() ? flat.scripts.post : ';', pin, 'post');   // a script that fails leaves what it had made
+  const own = await run(String(code), { ...pin, ...author.vars, ...author.texts }, 'análise');
+  const output = own.output.map((l) => (typeof l === 'string' ? l : l.warning ?? '')); for (const l of output) log(l);
+  const names = Object.keys(own.vars).filter((k) => !k.startsWith('__')), known = (k) => Object.hasOwn(author.vars, k);
+  return { output, figureOps: own.figureOps, vars: Object.fromEntries(names.filter((k) => !known(k)).map((k) => [k, own.vars[k]])),
+    changed: Object.fromEntries(names.filter((k) => known(k) && !sameData(own.vars[k], author.vars[k])).map((k) => [k, own.vars[k]])), error: own.error, ...(Object.keys(own.files).length ? { files: own.files } : {}) };
 }

@@ -200,7 +200,7 @@ function clearSimulationResults({silent = false} = {}) {
   sigInfo = {};
   netMemo.state = null;
   $('#run-stats').hidden = true;
-  wsPanel?.clear();
+  clearReader(); wsPanel?.clear();
   if (figures && shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   shownFigs = []; wsFig = 0; simStale = false; scnShown = null;
   if (hadResults && !silent) say(tr('run.stale'));
@@ -268,7 +268,8 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
     if (path.length) showContext(tr('file.openUndo'));
     stack.restoreSession(snap.history);
     view.setViewBox(snap.viewport); view.setSelection(snap.selection);
-    script = snap.script; showScript();
+    const role = snap.script === 'reader' ? 'post' : snap.script, scripts = tabLists.scripts;   // the analysis comes back with the lock, below
+    if (scripts) scripts.select(scripts.tabs.find((t) => t.dataset.script === role)); else { script = role; showScript(); }
     textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
     evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); evlmGenerated = !!snap.evlmGenerated;
     setLock(snap.lock ?? null); leaveAutoOp();
@@ -699,11 +700,19 @@ function mountConsole() {
 // ---------- model <-> UI ----------
 /** The whole model as it is now: tables + scripts + settings + the diagram (the editor's own JSON). */
 const ctxModel = () => (path.length ? model.submodels[path.at(-1)] : model);
+/** The analysis of who reads the model (Scripts tab, «Minha análise»): it is of this project tab and never of the model. */
+let readerCode = '';
+const scriptText = (key, m = ctxModel()) => (key === 'reader' ? readerCode : m.scripts?.[key] ?? '');
+/** The text of the editor goes to where it belongs: the script of the model `m`, or the reader's analysis. */
+function keepScript(m = ctxModel()) {
+  const text = codeEditor ? codeEditor.getText() : scriptText(script, m);
+  if (script === 'reader') readerCode = text; else m.scripts = {...m.scripts, [script]: text};
+}
 /** Copies the UI (tables, current script, diagram) into the model being edited: the root model or the open submodel. */
 function captureContext() {
   const c = ctxModel();
   Object.assign(c, modelPanel.getTables(c));
-  c.scripts = {...c.scripts, [script]: codeEditor ? codeEditor.getText() : (c.scripts?.[script] ?? '')};
+  keepScript(c);
   if (symbolView) { c.external = externalFromState(doc.state, c.external, listSubPorts(c).ports.map((p) => p.name)); return c; }   // the Canvas holds the symbol: the circuit was kept when it was opened
   c.diagram = c.netlist ? null : doc.toJSON();   // netlist mode (text): the netlist is authoritative, there is no diagram to capture
   if (!path.length) { c.format = MODEL_FORMAT; c.version = MODEL_VERSION; }
@@ -983,14 +992,15 @@ let scriptRunning = false;
 function syncScriptRun() {
   const b = $('#script-run'); if (!b) return;
   b.hidden = script === 'functions';
-  const needs = script === 'post' && !lastResult?.t?.length;
+  const needs = script !== 'init' && !lastResult?.t?.length;
   b.disabled = scriptRunning || needs || worker !== null;
   const text = needs ? tr('scriptRun.needsRun') : tr('scriptRun.run');
   b.title = text; b.setAttribute('aria-label', text);
 }
 async function runScriptTab() {
   const role = script; if (role === 'functions' || scriptRunning || running()) return;
-  if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
+  if (codeEditor) keepScript();
+  if (role === 'reader') return runReader(true);
   if (role === 'post' && !lastResult?.t?.length) return;
   const status = $('#script-run-status');
   const stop = (text, kind) => { scriptRunning = false; status.textContent = text; syncScriptRun(); if (kind) log(text, kind); };
@@ -1014,7 +1024,7 @@ async function runScriptTab() {
     done();
     for (const line of msg.output ?? []) log(line);
     saveScenarioFiles({files: msg.files}, '');
-    if (lastResult) { lastResult.workspace = msg.workspace; wsPanel.setRows([...msg.workspace, ...summarizeSignals(lastResult.t, lastResult.signals, lastResult.rates)]); }
+    if (lastResult) { lastResult.workspace = msg.workspace; drawRows(lastResult); }
     else wsPanel.setRows(msg.workspace);
     if (msg.figures?.length) { try { showResults({figures: msg.figures}); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); } if (mobile?.isPhone()) mobile.showPanel('ws'); }
     stop(tr('scriptRun.done')); log(`${tr('script.' + role)}: ${tr('scriptRun.done')}`);
@@ -1022,16 +1032,57 @@ async function runScriptTab() {
   };
   w.postMessage(out);
 }
+// ---------- the reader's analysis: another run, after the scripts of the author, over the same signals (runReaderScript in assets/js/fastsim/runner.js) ----------
+let readerRows = [], readerFigs = [], readerWorker = null;
+const READER_FIG = 1000;   // the figures of the reader are A1, A2... and never take the place of the author's
+function clearReader() {
+  readerWorker?.terminate(); readerWorker = null; readerRows = [];
+  if (figures && readerFigs.length) figures.apply({type: 'fig', ops: readerFigs.map((id) => ({op: 'close', id})), current: 0});
+  readerFigs = [];
+}
+const drawRows = (msg) => wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates), ...readerRows]);
+/** Runs the analysis over the result on screen: by its ▶ (`asked`), and by itself after each simulation. An error in it is only its own. */
+function runReader(asked = false) {
+  if (path.length || !readerCode.trim() || !lastResult?.t?.length || running()) return;
+  const m = buildModel(), check = checkModel(m), status = $('#script-run-status'), result = lastResult; if (!check.ok) return;
+  clearReader(); drawRows(result);
+  const w = readerWorker = new Worker(WORKER_URL, {type: 'module'}), timer = setTimeout(() => stop(tr('reader.error', {message: 'timeout'}), 'error'), 60000);
+  const stop = (text, kind) => { clearTimeout(timer); w.terminate(); if (readerWorker !== w) return; readerWorker = null; status.textContent = script === 'reader' ? text : ''; if (kind) { log(text, kind); say(text); } };
+  if (script === 'reader') status.textContent = tr('scriptRun.running');
+  w.onerror = (e) => { e.preventDefault?.(); stop(tr('run.noWorker', {message: e.message || e.filename || '?'}), 'error'); };
+  w.onmessage = ({data: msg = {}}) => {
+    if (readerWorker !== w) return;
+    if (msg.type === 'error') { stop(tr('reader.error', {message: msg.message ?? '?'}), 'error'); return; }
+    if (msg.type !== 'readerResult') return;
+    for (const line of msg.output ?? []) log(`${tr('script.reader')}: ${line}`);
+    if (asked) saveScenarioFiles({files: msg.files}, '');
+    readerRows = [...msg.rows, ...msg.changed.map((r) => ({...r, name: tr('reader.changed', {name: r.name})}))].map((r) => ({...r, group: 'reader'})); drawRows(result);
+    const specs = figureSpecs({figures: [{type: 'fig', ops: msg.figureOps ?? []}]}), before = figures.exportState().active;
+    if (specs.length) { readerFigs = specs.map((_, i) => READER_FIG + i + 1); figures.apply({type: 'fig', ops: specs.map((spec, i) => ({op: 'set', id: readerFigs[i], spec: {...spec, id: readerFigs[i], tab: `A${i + 1}`}})), current: readerFigs.at(-1)}); if (!asked && shownFigs.includes(before)) figures.select(before); }
+    if (msg.error) stop(tr('reader.error', {message: msg.error}), 'error'); else stop(tr('scriptRun.done'));
+    if (asked && specs.length && mobile?.isPhone()) mobile.showPanel('ws');
+    tourEvent('script:ran');
+  };
+  const out = runMessage(m, m.diagram);
+  w.postMessage({...out, type: 'reader', code: readerCode, engine: kernelEngine(), scenario: activeScenario(scenarioList(), currentValues(), scnLast)?.name ?? '', result: {t: result.t, signals: result.signals, times: result.times ?? {}}});
+}
 function showScript() {
   syncScriptRun();
-  analysisMenu?.setVisible(script === 'post'); analysisMenu?.refresh();
+  codeEditor?.setReadOnly(!!lock && script !== 'reader');
+  analysisMenu?.setVisible(script === 'post' || script === 'reader'); analysisMenu?.refresh();
   codeEditor?.setLabel(tr('script.' + script));
   $('#script-hint').textContent = tr(`script.${script}Hint`);
 }
+/** «Minha análise» shows in a protected model, and in a free one that already has an analysis (a copy); only in the main model. */
+function syncReaderTab() {
+  const b = $('#stab-reader'), list = tabLists.scripts; if (!b) return;
+  b.hidden = path.length > 0 || !(lock || readerCode.trim());
+  if (b.hidden && script === 'reader') list?.select(list.tabs.find((t) => t.dataset.script === 'post'));   // selectScript keeps the text
+}
 function selectScript(key) {
-  if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
+  keepScript();
   script = key;
-  codeEditor?.setText(ctxModel().scripts[key] ?? ''); showScript();
+  codeEditor?.setText(scriptText(key)); showScript();
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel, {silent = false} = {}) {
@@ -1049,7 +1100,7 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   symbolMode?.leave();   // only now: the diagram and the types of the registry are of the same model
   stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
-  codeEditor?.setText(model.scripts[script] ?? '');
+  syncReaderTab(); codeEditor?.setText(scriptText(script, model));
   buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw(); syncBaseLabels();
   view.fitInitial(); view.svg.focus({preventScroll: true});
   refreshTextState(); refreshScenarios();
@@ -1083,7 +1134,7 @@ function showContext(label) {
   whileLoading(() => stack.applyState(symbolView ? symbolDocument(c.external, emptyState(FASTSIM_DOMAIN_ID)) : loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label));
   stack.clearHistory();
   modelPanel.setModel(c);
-  codeEditor?.setText(c.scripts?.[script] ?? '');
+  syncReaderTab(); codeEditor?.setText(scriptText(script, c));
   buildPalette(); renderCrumb(); subPanel.refresh();
   if (symbolView) symbolMode.enter(); else { symbolMode?.leave(); view.fitInitial(); }
   view.svg.focus({preventScroll: true});
@@ -1354,7 +1405,7 @@ function openModelText(text, name, tabName, origin, protect = null) {
 function setLock(next) {
   lock = next;
   if (lock && view && view.tool !== 'select') view.setTool('select');
-  codeEditor?.setReadOnly(!!lock); textEditor?.setReadOnly(!!lock);
+  codeEditor?.setReadOnly(!!lock && script !== 'reader'); textEditor?.setReadOnly(!!lock); syncReaderTab();
   if (modelPanel) { modelPanel.refreshLabels(); showSimFields(); }
   subPanel?.refresh(); symbolMode?.draw(); syncLock(); refreshScenarios();
 }
@@ -1821,6 +1872,8 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
       if (ranScenario && tranRun && !runContinuous && msg.t) { keepScenario(ranScenario, {msg, recs, sign: ranSign}); scnShown = ranScenario; }
       refreshScenarios();
+      if (msg.postError) { const text = tr('run.postFailed', {message: msg.postError}); say(text); log(text, 'error'); }
+      runReader();
     }
   };
   const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', ranSign = ran ? scenarioSign(ran) : '';
@@ -1972,9 +2025,9 @@ function initTabs(name, list, onSelect) {
   };
   list.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) select(t); });
   list.addEventListener('keydown', (e) => {
-    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
-    const to = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
-    if (to >= 0) { e.preventDefault(); select(tabs[to], true); }
+    const shown = tabs.filter((t) => !t.hidden), i = shown.indexOf(document.activeElement); if (i < 0) return;
+    const to = e.key === 'ArrowRight' ? (i + 1) % shown.length : e.key === 'ArrowLeft' ? (i + shown.length - 1) % shown.length : e.key === 'Home' ? 0 : e.key === 'End' ? shown.length - 1 : -1;
+    if (to >= 0) { e.preventDefault(); select(shown[to], true); }
   });
   tabLists[name] = {tabs, select};
 }
@@ -2230,7 +2283,7 @@ function showScenarioResult(name) {
   if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; view.refresh(); }
   showResults(old ? {...msg, figures: figureSpecs(msg).map(staleSpec)} : msg); simStale = old;
   if (shownFigs[at] !== undefined) figures.select(shownFigs[at]);
-  showStats(msg.stats, run.recs ?? []); showWorkspace(msg); showChecks(msg.checks); window.__fastSimLastResult = msg; scnShown = name;
+  showStats(msg.stats, run.recs ?? []); showWorkspace(msg); showChecks(msg.checks); window.__fastSimLastResult = msg; scnShown = name; runReader();
   return true;
 }
 /** Runs one scenario as Simulate does. */
@@ -2272,6 +2325,7 @@ async function runSelectedScenarios(names) {
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {
+          if (msg.postError) log(`${s.label}: ${tr('run.postFailed', {message: msg.postError})}`, 'error');
           ended++; keepScenario(s.name, {msg, sign: scenarioSign(s)}); refreshScenarios();
           saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name);
         },
@@ -2377,7 +2431,7 @@ function replotOverlay() { if (wsFig && lastPlotNames.length && lastResult?.sign
 function showWorkspace(msg) {
   lastResult = msg; wsFig = 0; lastPlotNames = [];
   syncSaveRun(); renderCompare(); syncScriptRun();
-  wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
+  drawRows(msg);
 }
 
 /** Compilation errors must remain readable even when the inspector is re-rendered. */
@@ -2709,16 +2763,16 @@ async function boot() {
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
-  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); if (script !== 'post') invalidateSimulationResults(); }});
+  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { keepScript(); if (script === 'reader') { projectTabs.markDirty(); return; } if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); if (script !== 'post') invalidateSimulationResults(); }});
   // "Análises ▾" (post script only): FFT, harmonics/THD, measures in a window, frequency; writes ready code at the cursor or at the end.
   analysisMenu = createAnalysisMenu({host: $('#analysis-host'), tr, hasEditorFocus: () => !!codeEditor?.hasFocus?.(),
     getTime: () => (lastResult?.t?.length ? 't' : null),
     getSignals: () => Object.entries(lastResult?.signals ?? {}).filter(([n, v]) => !lastResult.times?.[n] && v?.length === lastResult.t?.length)   // same length as t: sampled on the main time vector
       .map(([n]) => ({id: n.replace(/[^A-Za-z0-9_]/g, '_'), label: n})),
     onInsert: (lines, {atCursor}) => {
-      if (script !== 'post' || refuseLocked()) return;
+      if (script !== 'reader' && (script !== 'post' || refuseLocked())) return;
       if (atCursor && codeEditor.insertLines) codeEditor.insertLines(lines);   // user edit: onChange stores it in the model
-      else { const text = appendScriptLines(codeEditor.getText(), lines); codeEditor.setText(text); ctxModel().scripts.post = text; projectTabs.markDirty(); }
+      else { const text = appendScriptLines(codeEditor.getText(), lines); codeEditor.setText(text); keepScript(); projectTabs.markDirty(); }
       say(tr('analysis.inserted'));
     }});
   showScript();
@@ -2736,7 +2790,7 @@ async function boot() {
       ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
       {id: 'write', label: tr('ws.menuWrite'), run: () => {
         if (refuseLocked()) return;
-        if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
+        if (codeEditor) keepScript();
         const sc = ctxModel().scripts; sc.post = appendScriptLines(sc.post, lines);
         shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts');
         const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === 'post'));
@@ -2751,6 +2805,7 @@ async function boot() {
   projectTabs.registerState('scenarios', {capture: () => ({base: scnBase, last: scnLast}), restore: (st) => { if (st) { scnBase = st.base; scnLast = st.last; scenarioPanel?.reset(); refreshScenarios(); } else startScenarios(); }});
   projectTabs.registerState('scenarioResults', {capture: () => { const s = scnResults.exportState(); return s && {...s, shown: scnShown, rev: scnRev}; }, restore: (st) => { scnResults.importState(st); scnShown = st?.shown ?? null; if (st) scnRev = st.rev; refreshScenarios(); },
     clone: (v) => ({...v}), size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});   // a result is never written on: a copy of the project shares them
+  projectTabs.registerState('reader', {capture: () => (readerCode ? {code: readerCode} : null), restore: (st) => { readerCode = st?.code ?? ''; syncReaderTab(); if (script === 'reader') codeEditor?.setText(readerCode); runReader(); }});
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); }, size: estimateBytes});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
@@ -2797,7 +2852,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {scnResults, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {scnResults, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
