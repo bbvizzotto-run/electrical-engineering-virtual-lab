@@ -13,6 +13,7 @@ export function withReferenceFigures({ t, signals = {}, times = {}, checks = [],
     const ref = c.reference === c.signal ? `${c.reference} (ref)` : c.reference;
     const { spec } = tranWaveformSpec({ nodes: [c.signal, ref], signals: null, time: t, nodeVoltages: { [c.signal]: own.y, [ref]: c.curve.reference }, nodeTimes: { ...(own.t ? { [c.signal]: own.t } : {}), [ref]: c.curve.t } },
       { id, labels: { time: 't (s)', volt: c.signal, title: c.label ?? c.name } });
+    Object.assign(spec.axes[0].traces.at(-1), { kind: 'line', lineStyle: 'none', marker: 'o' });   // points, also when they are few (samples of a signal are stems then)
     return { op: 'set', id, spec: { ...spec, id, tab: `R${k + 1}` } };
   });
   return ops.length ? [...figures, { type: 'fig', ops, current: figures.at(-1)?.current || ops.at(-1).id }] : figures;

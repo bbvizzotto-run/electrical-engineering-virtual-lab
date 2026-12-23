@@ -189,6 +189,24 @@ end
   await ev("document.querySelectorAll('#doc-tabs [role=tab]')[0].click()"); await settle(); assert.deepEqual((await cards()).map((x) => x[0]), ['sol']);
   console.log('PASS  rename, stop varying, delete, and a list for each project');
 
+  // what a scenario reproduces, the checks that count in it, and the comparison with the data of the paper
+  const PAPER = MODEL.replace('model painel', 'model artigo').replace('  netlist\n', `  scenarios
+    f6 = scenario(label='Degrau', values={G: 10}, shows=['Fig. 6', 'Tabela 5'])
+    f7 = scenario(label='Rampa', values={G: 4}, shows=['Fig. 7'])
+  end
+  checks
+    c6 = match(vx, reference='fig6.csv', abs=0.1, scenario='f6', label='Fig. 6')
+    c7 = match(vx, reference='fig6.csv', abs=0.1, scenario='f7', label='Fig. 7')
+    pico = peak(vx, max=20)
+  end
+  netlist
+`).replace('  ```evls post', '  ```csv file=fig6.csv\n  t,vx\n  0,10\n  1e-3,10.05\n  ```\n  ```evls post');
+  await ev(`${T}.openModelText(${J(PAPER)},'artigo.evlm')`); await settle(); await click('#scn-run'); await wait(async () => /2 cenários simulados/.test(await status()), 'paper', 40000); await settle();
+  const card = (n) => ev(`document.querySelector('.fs-scn[data-name=${n}]').textContent`), tabs = () => ev("[...document.querySelectorAll('.s-fig-tab')].map(b=>b.textContent)");
+  assert.match(await card('f6'), /Reproduz: Fig\. 6, Tabela 5/); assert.match(await card('f6'), /verificações: 2 de 2/); assert.match(await card('f7'), /verificações: 1 de 2/); assert.equal(await ev("document.querySelector('.fs-scn[data-name=f7] [data-checks]').dataset.checks"), 'bad');
+  await open('f6'); assert.deepEqual(await tabs(), ['Figura 1', 'Figura R1']); await ev("[...document.querySelectorAll('.s-fig-tab')].at(-1).click()"); await sleep(400); await shot('referencia');
+  console.log('PASS  what each scenario reproduces, its checks and the figure of the comparison');
+
   // protected: the reader opens and runs the author's scenarios, and changes none
   await ev(`${T}.openModelText(${J(text)},'painel.evlm',null,null,{kind:'link',origin:'https://example.org/painel.evlm'})`); await settle();
   assert.equal(await ev("!!document.querySelector('#scn-add, [data-act=remove], [data-act=rename], .fs-scn .fs-scn-save input')"), false);

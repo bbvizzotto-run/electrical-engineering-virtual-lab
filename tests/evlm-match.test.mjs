@@ -72,7 +72,7 @@ test('in a model: the check of a scenario only counts in it, and each comparison
   const a = await run(10, 'a'), b = await run(4, 'b'), none = await run(4, '');
   assert.deepEqual([a, b, none].map((r) => r.checks.map((c) => [c.name, c.passed])), [[['sempre', true], ['fa', true]], [['sempre', true], ['fb', true]], [['sempre', true]]]);
   assert.ok(Math.abs(a.checks[1].measured - 0.05) < 1e-9); assert.equal((await run(4, 'a')).checks[1].passed, false);
-  const figs = withReferenceFigures(a), spec = figs[0].ops[0].spec; assert.equal(figs.length, 1); assert.deepEqual([spec.tab, spec.axes[0].title, spec.axes[0].traces.length], ['R1', 'Fig. 6', 2]);
+  const figs = withReferenceFigures(a), spec = figs[0].ops[0].spec; assert.equal(figs.length, 1); assert.deepEqual([spec.tab, spec.axes[0].title, spec.axes[0].traces.length], ['R1', 'Fig. 6', 2]); assert.deepEqual([spec.axes[0].traces[1].kind, spec.axes[0].traces[1].lineStyle, spec.axes[0].traces[1].marker], ['line', 'none', 'o']);
   assert.deepEqual(withReferenceFigures(b)[0].ops[0].spec.axes[0].traces[0].x.length > 0, true, 'a net without a probe is drawn too'); assert.equal(withReferenceFigures(none).length, 0);
   const own = [{ type: 'fig', ops: [], current: 1 }]; assert.equal(withReferenceFigures({ ...a, figures: own })[1].current, 1, "the author's figure stays in front");
 });
