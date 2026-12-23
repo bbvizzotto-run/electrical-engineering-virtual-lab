@@ -128,7 +128,8 @@ const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], 
 const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
 // Conversores (plano 6.4): Agrupar / Separar are the two types validated so far; the SEP palette item "Conversores" inserts an identified ABC bundle and the inspector's Type menu swaps between them.
 // the pin of one side is the other side's counterpart: element i (u<i> of Agrupar, y<i> of Separar) and the joined line / bundle (y of Agrupar, u of Separar), so converting never swaps A, B and C
-const CONVERTERS = {...family('conv', [['join', 'mux', 'variant.conv.join'], ['split', 'demux', 'variant.conv.split']]), role: (id, type) => (/^[uy]\d+$/.test(id) ? `m${id.slice(1)}` : id === 'y' || id === 'u' ? 'line' : id)};
+const CONVERTERS = {...family('conv', [['join', 'mux', 'variant.conv.join'], ['split', 'demux', 'variant.conv.split'], ['order', 'phase_order', 'variant.conv.order']]),
+  role: (id, type) => (/^[uy]\d+$/.test(id) ? `m${id.slice(1)}` : type === 'phase_order' ? (id === 'u' ? 'line' : 'out') : id === 'y' || id === 'u' ? 'line' : id)};
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -1080,6 +1081,13 @@ function aggBlock(type, join, o) {
 // n = 1 is the join/split of a single-phase lateral (conductors = 'B'): the grouped port of one conductor against its electrical pin.
 aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 1, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
 aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 1, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
+// Ordem das fases (Conversores, plano 6.4): joins two identified bundles of the same set, conductor i of `u` with conductor `order[i]` of `y` (ACB swaps B and C). Drawing only, like
+// Agrupar / Separar with a bundle: the simulator never sees it, toNetlist (model.js) merges the conductor nets through the permutation.
+export const PHASE_ORDERS = Object.freeze(['ACB', 'BAC', 'BCA', 'CAB', 'CBA']);
+def('phase_order', {prefix: 'PO', cat: 'routing', variants: CONVERTERS, W: AGG_W, H: 60, ports: [
+  {id: 'u', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}},
+  {id: 'y', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: AGG_W, y: 30}}],
+  params: {order: {type: 'enum', options: [...PHASE_ORDERS], default: 'ACB', since: true}}});
 // ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];

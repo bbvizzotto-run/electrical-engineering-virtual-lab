@@ -54,6 +54,7 @@ export const SECTION_CALLS = Object.freeze({
     mux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
     demux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
     busbar: { pos: [0, 0], kw: ['conductors', 'taps', 'pitch', ...PLACE] },
+    phase_order: { pos: [0, 0], kw: ['order', ...PLACE] },
   },
   drawings: {
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),

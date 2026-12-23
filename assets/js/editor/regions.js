@@ -310,7 +310,7 @@ export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
   // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Tipos validados: Agrupar e Separar (mux/demux com condutores ABC); os demais entram quando forem validados
-  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL}}),
+  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL, phase_order: ALL}}),
   item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   // só a fonte trifásica tem modelo no fluxo e no curto-circuito (sep-flow-network.js); as de uma e duas fases e as controladas valem na região EMT
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, t === 'vsine3p' ? ALL : ['transient']]))}),

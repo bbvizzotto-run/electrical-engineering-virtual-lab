@@ -191,6 +191,12 @@ function lateralLegs(p) {
 }
 const phaseLeads = (spec, x) => spec.ports.filter((q) => q.offset.x === 0 || q.offset.x === spec.W).map(({offset: q}) => `M${q.x} ${q.y}H${q.x === 0 ? x : spec.W - x}`).join('');
 const DRAW = {
+  phase_order: ({path, add, spec, W, H}) => {   // Ordem das fases: a barra do feixe com as fases cruzadas dentro
+    const bar = [W / 2 - 5, W / 2 + 5], y = H / 2;
+    for (const q of spec.ports) add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+    path(`M${bar[0]} ${y - 10}L${bar[1]} ${y + 10}M${bar[0]} ${y + 10}L${bar[1]} ${y - 10}`);
+  },
   equivalent_grid: ({path, spec, p}) => {   // quadrado hachurado: o sistema externo
     const y0 = p.view === 'uni' ? 12 : 6, y1 = p.view === 'uni' ? 48 : 70;
     let hatch = '';
