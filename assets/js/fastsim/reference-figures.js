@@ -5,7 +5,7 @@
  */
 import { tranWaveformSpec } from '../circuits/analysis-figures.js';
 
-export const REFERENCE_FIG = 2000;
+export const REFERENCE_FIG = 2 ** 51;
 /** `run`: {t, signals, times, checks, figures}. -> the figures of the run with the ones of its comparisons. */
 export function withReferenceFigures({ t, signals = {}, times = {}, checks = [], figures = [] }) {
   const ops = checks.filter((c) => c.curve).map((c, k) => {
