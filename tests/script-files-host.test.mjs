@@ -275,6 +275,8 @@ class FakeHandle {
 class FakeDir {
   constructor(name = 'proj') { this.kind = 'directory'; this.name = name; this.map = new Map(); this.failRead = new Set(); this.failWrite = new Set(); this.log = []; this.aborted = []; }
   put(n, data, size) { this.map.set(n, new FakeHandle(this, n, data, size)); return this; }
+  sub(n) { const d = new FakeDir(n); this.map.set(n, d); return d; }
+  async getDirectoryHandle(n, o) { const d = this.map.get(n); if (d?.kind === 'directory') return d; if (d) throw new DOMException('x', 'TypeMismatchError'); if (!o?.create) throw new DOMException('x', 'NotFoundError'); return this.sub(n); }
   async *entries() { for (const e of [...this.map]) yield e; }
   async getFileHandle(n, o) {
     if (!this.map.has(n)) { if (!(o && o.create)) throw new DOMException('x', 'NotFoundError'); this.put(n, '', 0); }
@@ -322,6 +324,21 @@ test('página: nome não literal envia todos os arquivos da raiz sem extensão b
   assert.match(code(() => createFileSession({ files: r.files, folder: 'p', problems: r.fileProblems }).readTextFile('c.csv')).message, /não foi enviado ao script/);
 });
 
+test('página: dados em subpastas, por nome literal ou não, com a raiz antes; o script lê, escreve e relê pelo caminho', async () => {
+  const d = new FakeDir().put('r.csv', 'R'); d.sub('dados').put('a.csv', '1,2\n3,4\n').put('foto.png', 'x').sub('2026').put('b.csv', '5'); d.sub('vazia');
+  let r = await prepareRunFiles({ source: "A = readmatrix('dados/a.csv'); B = readmatrix('dados/nao.csv'); C = readmatrix('nada/a.csv'); D = readmatrix('dados/../r.csv');", dirHandle: d });
+  assert.deepEqual(r.files, { 'dados/a.csv': '1,2\n3,4\n' }); assert.equal(r.fileProblems, undefined);
+  r = await prepareRunFiles({ source: 'A = readmatrix(nome);', dirHandle: d, knownVariables: ['nome'] }); assert.deepEqual(Object.keys(r.files), ['r.csv', 'dados/a.csv', 'dados/2026/b.csv']);
+  for (const mode of ['debug', 'fast']) {
+    const { runScript } = await import('./helpers/run-script.mjs');
+    const x = await runScript("A = readmatrix(['dados/' 'a.csv']); writematrix(2*A, 'saida/2026/dobro.csv'); B = readmatrix('saida/2026/dobro.csv');", { mode, files: r }); assert.equal(x.ok, true, JSON.stringify(x.error)); assert.deepEqual([...x.env.B.re], [2, 6, 4, 8]);
+    const w = createFileWriter({ dirHandle: d }); w.add(x.filesOut); assert.deepEqual((await w.finish()).names, ['saida/2026/dobro.csv']);
+    assert.equal(d.map.get('saida').map.get('2026').map.get('dobro.csv').data.trim(), '2,4\n6,8');
+    for (const bad of ['../x.csv', '/x.csv', 'a\\\\b.csv', 'a//b.csv', 'dados/']) assert.equal((await runScript(`writematrix(1, '${bad}');`, { mode, files: r })).error.code, 'badFileName', bad);
+  }
+  const down = []; const w = createFileWriter({ download: (n) => down.push(n) }); w.add({ 'saida/a.csv': '1' }); await w.finish(); assert.deepEqual(down, ['saida__a.csv'], 'sem pasta, um download');
+});
+
 // ---- página: gravação ----
 
 test('gravador com pasta: cria/sobrescreve na raiz, o último texto de cada nome vence, avisa nomes', async () => {
@@ -340,10 +357,10 @@ test('gravador: nomes inválidos e textos grandes demais são recusados sem toca
   const d = new FakeDir();
   d.failWrite.add('ruim.csv');
   const w = createFileWriter({ dirHandle: d });
-  w.add({ '../fora.csv': 'x', 'a/b.csv': 'x', 'ok.csv': 'ok', 'ruim.csv': 'y', 'enorme.csv': 'x'.repeat(FILE_LIMITS.maxFileBytes + 1) });
+  w.add({ '../fora.csv': 'x', 'a/../b.csv': 'x', '/b.csv': 'x', 'a//b.csv': 'x', 'ok.csv': 'ok', 'ruim.csv': 'y', 'enorme.csv': 'x'.repeat(FILE_LIMITS.maxFileBytes + 1) });
   const r = await w.finish();
   assert.deepEqual(r.names, ['ok.csv']);
-  assert.deepEqual([...r.errors].sort(), ['../fora.csv', 'a/b.csv', 'enorme.csv', 'ruim.csv']);
+  assert.deepEqual([...r.errors].sort(), ['../fora.csv', '/b.csv', 'a/../b.csv', 'a//b.csv', 'enorme.csv', 'ruim.csv']);
   assert.deepEqual([...d.map.keys()].sort(), ['ok.csv', 'ruim.csv']); // 'ruim.csv' foi criado vazio (getFileHandle create) e abortado
   assert.deepEqual(d.aborted, ['ruim.csv']);
 });

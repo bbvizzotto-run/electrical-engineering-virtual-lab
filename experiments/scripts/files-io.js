@@ -4,7 +4,7 @@
 import { executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';
 import { writeDirectoryFile, downloadFile, indexProjectDirectory } from '../../assets/js/project-directory.js?v=1.1.183';
 import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
-import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
+import { isValidOutputPath, isValidProjectPath } from '../../assets/js/script/runtime/io.js';
 import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';
 import { collectFilesAsync, fileRefs } from '../../assets/js/evlm/files.js';
 
@@ -23,8 +23,8 @@ const stripBom = (t) => (t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t);
  * Lê da pasta aberta o que a execução pode pedir. `knownVariables`: nomes do workspace (para o escaneamento do texto).
  * Devolve {folder, files, fileProblems, all, sentCount, sentBytes}:
  *   - sem pasta (`dirHandle` null): {folder: null, files: {}} (o runtime dará "nenhuma pasta aberta" quando o script pedir arquivo);
- *   - nomes literais: só esses arquivos da raiz; os ausentes simplesmente faltam (erro quando o script chamar readmatrix);
- *   - nome não literal (`all`): todos os arquivos da raiz que não têm extensão binária, até 20 MB no total (o resto vira
+ *   - nomes literais, também em subpastas (`dados/a.csv`): só esses arquivos; os ausentes simplesmente faltam (erro quando o script chamar readmatrix);
+ *   - nome não literal (`all`): todos os arquivos da pasta que não têm extensão binária, os da raiz antes dos das subpastas, até 20 MB no total (o resto vira
  *     `fileProblems` com fileNotSent);
  *   - arquivo maior que 20 MB ou ilegível: `fileProblems[nome]` (fileTooLarge / fileReadError).
  */
@@ -42,11 +42,12 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
       return f.size;
     } catch { problems[name] = { code: 'fileReadError', params: {} }; return 0; }
   };
+  const index = await indexProjectDirectory(dirHandle,{symbolOf:executableStem,isReserved:protectedFunctionName});
   if (!scan.dynamic) {
     for (const name of scan.read) {
-      if (!isValidFileName(name) || name in out.files) continue; // nome inválido: o runtime dá badFileName ao ser chamado
+      if (!isValidProjectPath(name) || name in out.files) continue; // nome inválido: o runtime dá badFileName ao ser chamado
       let h;
-      try { h = await dirHandle.getFileHandle(name); } catch (e) {
+      try { const parts = name.split('/'), leaf = parts.pop(); let d = dirHandle; for (const p of parts) d = await d.getDirectoryHandle(p); h = await d.getFileHandle(leaf); } catch (e) {
         if (!e || (e.name !== 'NotFoundError' && e.name !== 'TypeMismatchError')) problems[name] = { code: 'fileReadError', params: {} };
         continue; // ausente: sem erro agora
       }
@@ -55,9 +56,9 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
   } else {
     out.all = true;
     let budget = FILE_LIMITS.maxTotalBytes;
-    const entries = [];
-    try { for await (const [name, h] of dirHandle.entries()) if (h.kind === 'file' && isValidFileName(name) && !isBinaryName(name)) entries.push([name, h]); } catch { /* pasta ilegível: nada a enviar */ }
-    entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const depth = (p) => p.split('/').length;
+    const entries = index.entries.filter((e) => e.kind === 'file' && isValidProjectPath(e.path) && !isBinaryName(e.name)).map((e) => [e.path, e.handle])
+      .sort((a, b) => depth(a[0]) - depth(b[0]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     for (const [name, h] of entries) {
       let size;
       try { size = (await h.getFile()).size; } catch { problems[name] = { code: 'fileReadError', params: {} }; continue; }
@@ -66,7 +67,6 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
       budget -= await readFile(name, h);
     }
   }
-  const index = await indexProjectDirectory(dirHandle,{symbolOf:executableStem,isReserved:protectedFunctionName});
   let codeBudget = FILE_LIMITS.maxTotalBytes - out.sentBytes;
   for (const group of index.bySymbol.values()) {
     for (const entry of group) {
@@ -109,7 +109,7 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
 }
 
 /**
- * Grava o que o script escreveu (mensagens `files-out`). Com pasta: createWritable na raiz da pasta, uma escrita por vez, o último
+ * Grava o que o script escreveu (mensagens `files-out`). Com pasta: createWritable na pasta aberta (uma subpasta que falta é criada), uma escrita por vez, o último
  * texto de cada nome vence; sem pasta: guarda e baixa tudo em `finish()`. `download(nome, texto)` é injetado pela página.
  * `finish()` devolve {mode: 'folder' | 'download', names: [...gravados], errors: [nome...]} depois de esperar as gravações.
  */
@@ -120,7 +120,7 @@ export function createFileWriter({ dirHandle = null, download = null } = {}) {
   let chain = Promise.resolve();
   let pumping = false;
   const accept = (name, text) => {
-    if (!isValidFileName(name) || typeof text !== 'string' || utf8Length(text) > FILE_LIMITS.maxFileBytes) { if (!errors.includes(name)) errors.push(String(name)); return false; }
+    if (!isValidProjectPath(name) || typeof text !== 'string' || utf8Length(text) > FILE_LIMITS.maxFileBytes) { if (!errors.includes(name)) errors.push(String(name)); return false; }
     return true;
   };
   async function writeOne(name, text) {
