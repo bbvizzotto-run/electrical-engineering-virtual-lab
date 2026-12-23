@@ -15,7 +15,7 @@ const h = (tag, attrs = {}, ...kids) => {
  * O valor da tensão é escrito na unidade de tensão da região (V ou kV); o documento guarda sempre volts.
  */
 export function renderBasesPanel(container, ctx) {
-  const {region, report, tr, setParam, busOf = () => null} = ctx;
+  const {region, report, tr, setParam, busOf = () => null, busbars = []} = ctx;
   container.replaceChildren();
   if (!region) { container.append(h('p', {class: 'ce-hint', text: tr('bases.noregion')})); return; }
   const k = region.units?.voltage === 'V' ? 1 : 1e3, unit = k === 1 ? 'V' : 'kV';
@@ -44,6 +44,10 @@ export function renderBasesPanel(container, ctx) {
   container.append(row(tr('bases.anchor'), select('anchor', base.anchor, [['', tr('bases.anchor.none')], ...pinOptions(base.anchor)], (v) => setParam('anchor', v), tr('bases.anchor'))));
   // a tensão-base inicial só vale na barra inicial: sem ela o campo não calcula nada, e isso precisa estar escrito
   if (!base.anchor && region.Vbase) container.append(h('p', {class: 'ce-hint', role: 'status', 'data-hint': 'vbase-no-anchor', text: tr('bases.vbase.noanchor')}));
+
+  // barras desenhadas que não viraram opção (nada ligado a elas ou fora desta região): dizer, em vez de a barra simplesmente não aparecer
+  const listed = new Set((report?.choices ?? []).map(busOf)), missing = busbars.filter((b) => !listed.has(b));
+  if (missing.length) container.append(h('p', {class: 'ce-hint', role: 'status', 'data-hint': 'busbars-missing', text: tr('bases.busbars.missing').replace('{ids}', missing.join(', ')).replace('{id}', region.id)}));
 
   // listas editáveis: bases manuais e decisões de zona (pino + tensão de linha)
   const editor = (field, title, hint) => {

@@ -485,7 +485,7 @@ function syncSepBases(force = false) {
     }),
     remove: (index) => guard(() => save((r.conversions ?? []).filter((_, i) => i !== index))),
   };
-  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, busOf: busNamerNow(), setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
+  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, busOf: busNamerNow(), busbars: doc.state.components.filter((c) => c.type === 'busbar').map((c) => c.id), setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
   if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
 }
 const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };
