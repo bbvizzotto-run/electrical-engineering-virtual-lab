@@ -143,6 +143,13 @@ const canvas = createLectureCanvas({
   blocks: get('blocks'), title: get('current-title'), label, math,
   guides: () => view.guides ? lectureGuidesOf(lesson) : { x: [], y: [] },
   onView: () => rulers?.update(),
+  onScale(scale, fitting) {
+    const button = get('zoom-fit');
+    button.textContent = `${Math.round(scale * 100)}%`;
+    button.setAttribute('aria-pressed', String(fitting));
+    // What follows the slide on the screen is placed again; at the start there is nothing yet.
+    queueMicrotask(() => { rulers?.render(); inlineEdit?.place(); });
+  },
   onSelect(ids, cell, end = null) {
     // A click beside the objects keeps the theme open.
     if (ids.length) themes.show(false);
@@ -1916,3 +1923,22 @@ install(themes.start(blank()), 'aula.html');
 get('status').textContent = '';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();
+
+// Zoom of the slide: by the buttons at the bottom, by Ctrl+Alt with +, - or 0, and by Ctrl and the wheel over the slide.
+get('zoom-out').addEventListener('click', () => canvas.stepZoom(-1));
+get('zoom-in').addEventListener('click', () => canvas.stepZoom(1));
+get('zoom-fit').addEventListener('click', () => canvas.setZoom(null));
+document.addEventListener('keydown', event => {
+  if (!event.altKey || (!event.ctrlKey && !event.metaKey) || document.querySelector('dialog[open]')) return;
+  const action = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[event.code];
+  if (action === undefined) return;
+  event.preventDefault();
+  if (action) canvas.stepZoom(action);
+  else canvas.setZoom(null);
+});
+// A pinch on a touch pad arrives as Ctrl and the wheel too. Outside the slide the browser zooms the page as always.
+get('workspace').addEventListener('wheel', event => {
+  if ((!event.ctrlKey && !event.metaKey) || !event.deltaY) return;
+  event.preventDefault();
+  canvas.stepZoom(-Math.sign(event.deltaY));
+}, { passive: false });

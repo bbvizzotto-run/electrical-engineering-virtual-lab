@@ -112,6 +112,9 @@ export function objectView({ content, area, generated }, label) {
 
 const ADJUSTMENTS = Object.freeze(['shaft', 'head']);
 
+/** Steps of the zoom, as parts of the 960 units of the slide in pixels. */
+const LECTURE_ZOOMS = Object.freeze([.25, .5, .75, 1, 1.25, 1.5, 2, 3]);
+
 /** Border and handles of the selected object, or of several ones together, above all the others. */
 function createSelection(label) {
   const element = makeElement('div', 'selection');
@@ -200,7 +203,7 @@ function createSelection(label) {
   };
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onAdjust, onColumns, onRows, onEdit, onOffer, onView }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onAdjust, onColumns, onRows, onEdit, onOffer, onView, onScale }) {
   let views = new Map();
   // Ids of the selection, in the order of the slide, and the only one of them, or null when there are none or several.
   let chosen = [];
@@ -223,13 +226,15 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   const selection = createSelection(label);
   const guideLines = ['x', 'y'].map(axis => { const line = makeElement('div', 'guide'); line.dataset.axis = axis; return line; });
 
+  // Without a choice of its own, the slide fits the window.
+  let zoom = null;
   function fit() {
     if (!workspace.clientWidth) return;
     const style = getComputedStyle(workspace);
     const width = workspace.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const height = workspace.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     // The 960 x 540 area fits whole. A taller slide scrolls.
-    const scale = Math.max(.3, Math.min(1, width / 960, height / 540));
+    const scale = zoom ?? Math.max(.3, Math.min(1, width / 960, height / 540));
     // Handles keep a usable size when the slide is small.
     sheet.style.setProperty('--grip-scale', String(Math.max(1, .8 / scale)));
     // One pixel of the screen, for the lines of the guides.
@@ -238,6 +243,20 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     frame.style.width = `${sheet.offsetWidth * scale}px`;
     frame.style.height = `${sheet.offsetHeight * scale}px`;
     placeSelection();
+    onScale?.(scale, zoom === null);
+  }
+  /** A scale of the slide, or null to fit the window. What is in the middle of the window stays there. */
+  function setZoom(value) {
+    const [middleX, middleY] = [(workspace.scrollLeft + workspace.clientWidth / 2) / workspace.scrollWidth, (workspace.scrollTop + workspace.clientHeight / 2) / workspace.scrollHeight];
+    zoom = value === null ? null : Math.min(LECTURE_ZOOMS.at(-1), Math.max(LECTURE_ZOOMS[0], value));
+    fit();
+    workspace.scrollLeft = middleX * workspace.scrollWidth - workspace.clientWidth / 2;
+    workspace.scrollTop = middleY * workspace.scrollHeight - workspace.clientHeight / 2;
+  }
+  /** The next step above or below what is seen now. */
+  function stepZoom(way) {
+    const now = scaleOf();
+    setZoom((way > 0 ? LECTURE_ZOOMS.find(step => step > now + .005) : LECTURE_ZOOMS.findLast(step => step < now - .005)) ?? (way > 0 ? LECTURE_ZOOMS.at(-1) : LECTURE_ZOOMS[0]));
   }
   const observer = new ResizeObserver(fit);
   observer.observe(workspace);
@@ -970,6 +989,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   return {
     fit,
+    setZoom,
+    stepZoom,
     layoutOf,
     widthsOf: id => tableGrips.widths(views.get(id)),
     heightsOf: id => tableGrips.measure(views.get(id)).heights,

@@ -632,3 +632,7 @@ body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar 
 
 /* A button with no use for the selection is not shown, whatever its own display. */
 .group-actions button[hidden], .order-tools[hidden] { display: none; }
+
+.zoom-tools { display: flex; gap: 2px; margin-left: auto; }
+.zoom-tools button { min-width: 2rem; min-height: 1.6rem; padding: 0 .4rem; font: inherit; }
+#zoom-fit { min-width: 3.6rem; }
