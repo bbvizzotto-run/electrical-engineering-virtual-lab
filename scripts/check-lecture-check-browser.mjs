@@ -17,7 +17,7 @@ const wrap = slides => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>T</title></head><body>
 <main data-eevl-lecture-version="1" lang="pt-BR"><h1>Aula de teste</h1>${slides.join('')}</main></body></html>`;
 const at = (x, y, width, height, rotation) => `data-layout-x="${x}" data-layout-y="${y}" data-layout-width="${width}" data-layout-height="${height}" data-layout-layer="0"${rotation ? ` data-layout-rotation="${rotation}"` : ''}`;
-const slide = (id, content, layout = '', title = 'Título') => `<section id="${id}"${layout && ` data-layout="${layout}"`}><h2>${title}</h2>${content}</section>`;
+const slide = (id, content, layout = '', title = 'Título', place = '') => `<section id="${id}"${layout && ` data-layout="${layout}"`}><h2 ${place}>${title}</h2>${content}</section>`;
 const text = (id, content, extra = '') => `<div data-role="text" id="${id}" ${extra}><p>${content}</p></div>`;
 const form = (id, kind, place, content = '') => `<div id="${id}" data-shape="${kind}" ${place}>${content}</div>`;
 
@@ -37,6 +37,9 @@ const good = [
   slide('figura', `<img id="imagem" alt="ponto" src="${PIXEL}" ${at(0, 90, 300, 200)}><table id="tabela" ${at(400, 90, 400, 80)}><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`, 'title-only'),
   // The height of a table is the one of its rows, whatever the box in the file (EEVL-LECTURE-FORMAT.md): alone, this one is as it should be.
   slide('linhas', rows('crescida', 6, at(0, 90, 400, 60)) + text('depois', 'Abaixo da tabela', at(0, 380, 400, 42)) + text('colchetes', '[Pausa para perguntas]', at(450, 90, 400, 42)), 'title-only'),
+  // A label along a diagonal is near another text only for who looks at the box around it.
+  slide('giros', text('inclinado', 'Realimentação do sinal', at(100, 200, 320, 42, 45)) + text('vizinho', 'Entrada', at(290, 140, 120, 42))
+    + form('em-pe', 'ellipse', at(500, 200, 220, 96, 90), 'cabe aqui'), 'title-only', 'Título girado', at(300, 340, 400, 60, 20)),
   slide('oculto', text('oculto-1', 'Só na fala', 'data-show="slides"')).replace('<section', '<section data-skip="true"'),
 ];
 const bad = [
@@ -54,6 +57,12 @@ const bad = [
   slide('sai', rows('comprida', 12, at(0, 90, 400, 300)), 'title-only'),
   // Placed at the bottom of its box, a text that does not fit grows from the top.
   slide('base', text('na-base', WORDS.slice(0, 300), `${at(0, 200, 500, 60)} data-valign="bottom"`), 'title-only'),
+  // A title has its place too, and in the cover a long one grows from the top.
+  slide('titulo-direita', text('t-1', 'x', at(0, 200, 200, 42)), 'title-only', 'Curto', at(700, 0, 400, 60)),
+  slide('titulo-embaixo', text('t-2', 'x', at(0, 200, 200, 42)), 'title-only', 'Curto', at(0, 480, 400, 60)),
+  slide('titulo-de-pe', text('t-3', 'x', at(0, 300, 200, 42)), 'title-only', 'Curto', at(-20, 100, 400, 60, 90)),
+  slide('capa-longa', '', 'cover', 'Um título de capa que ocupa linhas demais '.repeat(5).trim()),
+  slide('giradas', form('caixa-girada', 'box', at(0, 150, 220, 60, 30), WORDS.slice(0, 90)) + text('rotulo-girado', 'Realimentação do sinal', at(400, 200, 320, 42, 45)) + text('por-cima', 'Texto por cima do rótulo', at(480, 200, 300, 42)), 'title-only'),
 ];
 
 const page = await launchPage({ shots: process.env.SHOTS });
@@ -92,7 +101,7 @@ try {
   await close();
   assert.equal(await status(), 'Aula carregada');
   assert.equal(await ev("document.querySelector('.measure-room')"), null);
-  console.log('OK: uma aula em que tudo cabe não tem avisos, com texto girado, rótulo e texto dentro de uma moldura.');
+  console.log('OK: uma aula em que tudo cabe não tem avisos, com título, texto e forma girados, rótulo e texto dentro de uma moldura.');
 
   await open('ruim.html', bad);
   await page.wait(() => status().then(value => value.startsWith('Aula carregada, com avisos')), 'Aviso ao abrir');
@@ -106,6 +115,8 @@ try {
     '7 unread',
     // A table that grows is a mistake when it reaches another text or the end of the slide.
     '9 overlap Texto sob', '10 outside Palavra P', '11 height a tensão ',
+    '12 title-outside', '13 title-outside', '14 title-outside', '15 title',
+    '16 shape a tensão ', '16 overlap Texto por',
     // What is only to look at comes last.
     '6 alt', '6 figure', '8 empty',
   ]);
@@ -147,6 +158,11 @@ try {
   await check();
   await ev("[...document.querySelectorAll('.check-issue')].find(x => x.dataset.code === 'overlap').click()");
   assert.deepEqual(await ev("[document.querySelector('#check-dialog').open, document.querySelector('#slide-list [aria-current]').dataset.slide, !!document.querySelector('.selection:not([hidden])')]"), [false, 'textos', true]);
+  // The title has no id in the file: it is selected all the same.
+  assert.match(copied, /- Slide 12 \(#titulo-direita\): parte do título fica fora do slide/);
+  await check();
+  await ev("[...document.querySelectorAll('.check-issue')].find(x => x.dataset.code === 'title-outside').click()");
+  assert.deepEqual(await ev("[document.querySelector('#slide-list [aria-current]').dataset.slide, !!document.querySelector('.selection:not([hidden])'), document.activeElement.dataset.object]"), ['titulo-direita', true, '@title']);
   await check();
   await ev("[...document.querySelectorAll('.check-issue')].find(x => x.dataset.code === 'unread').click()");
   assert.equal(await ev("document.querySelector('#slide-list [aria-current]').dataset.slide"), 'topicos');

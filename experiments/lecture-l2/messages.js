@@ -19,6 +19,7 @@ export const messages = {
   'check-for-ai': ['Avisos do editor sobre a aula “{title}”. Corrija-os e devolva o arquivo HTML completo, sem mudar o resto. As medidas são o necessário / o disponível.', 'Warnings of the editor about the lesson “{title}”. Correct them and give back the whole HTML file, without changing the rest. The sizes are the needed / the available.', 'Avisos del editor sobre la clase “{title}”. Corríjalos y devuelva el archivo HTML completo, sin cambiar el resto. Las medidas son lo necesario / lo disponible.'],
   'check-warn': ['Aula carregada, com avisos. Veja em Mais → Conferir aula.', 'Lesson loaded, with warnings. See More → Check lesson.', 'Clase cargada, con avisos. Vea Más → Revisar clase.'],
   'check-title': ['o título não cabe na área dele', 'the title does not fit its area', 'el título no cabe en su área'],
+  'check-title-outside': ['parte do título fica fora do slide', 'part of the title is out of the slide', 'parte del título queda fuera de la diapositiva'],
   'check-tall': ['o conteúdo passa da altura do slide', 'the content is taller than the slide', 'el contenido supera la altura de la diapositiva'],
   'check-height': ['o conteúdo não cabe na altura do objeto', 'the content does not fit the height of the object', 'el contenido no cabe en la altura del objeto'],
   'check-width': ['o conteúdo não cabe na largura do objeto', 'the content does not fit the width of the object', 'el contenido no cabe en el ancho del objeto'],

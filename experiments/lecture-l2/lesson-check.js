@@ -3,7 +3,7 @@ import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { isLectureLine } from '../../assets/js/lecture/shape.js';
 import { copyOrSave } from './ai-guide.js';
-import { makeElement } from './canvas.js';
+import { makeElement, TITLE } from './canvas.js';
 import { createThumbnails } from './thumbnail.js';
 
 const get = id => document.getElementById(id);
@@ -37,16 +37,55 @@ function leavesShape(lines, box, kind) {
 const clip = (lines, box) => lines.map(({ left, right, top, bottom }) => ({
   left: Math.max(left, box.left), right: Math.min(right, box.right), top: Math.max(top, box.top), bottom: Math.min(bottom, box.bottom),
 })).filter(({ left, right, top, bottom }) => right > left && bottom > top);
-const meet = (one, other) => one.some(a => other.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3));
+
+/** Measures an element without its rotation, which changes neither the lines nor the sizes. */
+function unturned(element, measure) {
+  const { transform } = element.style;
+  element.style.transform = 'none';
+  const result = measure();
+  element.style.transform = transform;
+  return result;
+}
+
+/** The corners of the lines, turned with the object, around the centre of its box. */
+function turn(lines, box, rotation = 0) {
+  const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+  const [cos, sin] = [Math.cos(rotation * Math.PI / 180), Math.sin(rotation * Math.PI / 180)];
+  return lines.map(({ left, right, top, bottom }) => [[left, top], [right, top], [right, bottom], [left, bottom]]
+    .map(([px, py]) => [x + (px - x) * cos - (py - y) * sin, y + (px - x) * sin + (py - y) * cos]));
+}
+
+/** Two rectangles, turned or not, are apart when they are so in the direction of one of their sides. */
+function overlaps(one, other) {
+  return [one, other].every(([first, second, third]) => [[first, second], [second, third]].every(([from, to]) => {
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    const [a, b] = [one, other].map(corners => corners.map(([x, y]) => (x * dx + y * dy) / Math.hypot(dx, dy)));
+    return Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) > 3;
+  }));
+}
+const meet = (one, other) => one.some(a => other.some(b => overlaps(a, b)));
 
 /** What does not fit in one slide, drawn as in the presentation. `host` is a miniature with the real size. */
 function measureSlide(slide, host, add) {
   const sheet = host.shadowRoot.querySelector('.sheet');
   sheet.style.height = 'auto';
   const page = sheet.getBoundingClientRect();
+  const leavesSlide = box => box.left < page.left - 2 || box.right > page.left + WIDTH + 2 || box.top < page.top - 2 || box.bottom > page.top + HEIGHT + 2;
   const title = sheet.querySelector('.sheet-title');
-  if (title && slide.titleLayout && title.scrollHeight > title.clientHeight + 1) add('title', null, `${title.scrollHeight} / ${title.clientHeight}`);
-  const texts = title ? [{ id: null, lines: linesOf(title) }] : [];
+  const texts = [];
+  if (title) {
+    const layout = slide.titleLayout;
+    if (layout) {
+      if (leavesSlide(title.getBoundingClientRect())) add('title-outside', null);
+      // In the middle or at the bottom of its box, a long title also grows up, and scrollHeight does not count that part.
+      const { height } = title.style;
+      title.style.height = 'auto';
+      const needed = title.offsetHeight;
+      title.style.height = height;
+      if (needed > layout.height + 1) add('title', null, `${needed} / ${Math.round(layout.height)}`);
+    }
+    texts.push({ id: null, lines: unturned(title, () => turn(linesOf(title), title.getBoundingClientRect(), layout?.rotation)) });
+  }
   const elements = [...sheet.querySelectorAll('.stage-object:not(.object-ghost)')];
   // An object out of the slide explains by itself what happens to the height.
   let outside = false;
@@ -54,31 +93,34 @@ function measureSlide(slide, host, add) {
     const body = element.querySelector(':scope > .object-content');
     const { dataset: { objectId: id } } = element;
     const { content, layout } = slide.objects.find(object => object.id === id);
-    const box = element.getBoundingClientRect();
-    if (layout && (box.left < page.left - 2 || box.right > page.left + WIDTH + 2 || box.top < page.top - 2 || box.bottom > page.top + HEIGHT + 2)) {
+    if (layout && leavesSlide(element.getBoundingClientRect())) {
       outside = true;
       add('outside', id);
     }
-    const kind = content.attrs['data-shape'];
     // In the place of a linked image the editor writes its description, which is not what will be there.
     if (body.querySelector('[data-image-placeholder]')) continue;
-    if (isLectureApp(content)) { texts.push({ id, lines: [box] }); continue; }
-    // A table is as tall as its rows, and not as its box in the file: what matters is where it really goes, and what is in the way.
-    if (content.tag === 'table') {
-      const wide = body.scrollWidth - body.clientWidth;
-      if (layout && wide > 1) add('width', id, `${Math.ceil(layout.width + wide)} / ${Math.round(layout.width)}`);
-      texts.push({ id, lines: Array.from(body.querySelectorAll('th, td, caption'), cell => cell.textContent.trim() ? cell.getBoundingClientRect() : null).filter(Boolean) });
-      continue;
-    }
-    const lines = linesOf(body);
-    if (kind) {
-      if (!isLectureLine(kind) && !layout?.rotation && leavesShape(lines, box, kind)) add('shape', id);
-    } else if (layout) {
-      const [height, width] = [body.scrollHeight - body.clientHeight, body.scrollWidth - body.clientWidth];
-      if (height > 1) add('height', id, `${Math.ceil(layout.height + height)} / ${Math.round(layout.height)}`);
-      else if (width > 1) add('width', id, `${Math.ceil(layout.width + width)} / ${Math.round(layout.width)}`);
-    }
-    texts.push({ id, lines: kind || !layout ? lines : clip(lines, box) });
+    unturned(element, () => {
+      const box = element.getBoundingClientRect();
+      const kind = content.attrs['data-shape'];
+      const addText = lines => texts.push({ id, lines: turn(lines, box, layout?.rotation) });
+      if (isLectureApp(content)) { addText([box]); return; }
+      // A table is as tall as its rows, and not as its box in the file: what matters is where it really goes, and what is in the way.
+      if (content.tag === 'table') {
+        const wide = body.scrollWidth - body.clientWidth;
+        if (layout && wide > 1) add('width', id, `${Math.ceil(layout.width + wide)} / ${Math.round(layout.width)}`);
+        addText(Array.from(body.querySelectorAll('th, td, caption'), cell => cell.textContent.trim() ? cell.getBoundingClientRect() : null).filter(Boolean));
+        return;
+      }
+      const lines = linesOf(body);
+      if (kind) {
+        if (!isLectureLine(kind) && leavesShape(lines, box, kind)) add('shape', id);
+      } else if (layout) {
+        const [height, width] = [body.scrollHeight - body.clientHeight, body.scrollWidth - body.clientWidth];
+        if (height > 1) add('height', id, `${Math.ceil(layout.height + height)} / ${Math.round(layout.height)}`);
+        else if (width > 1) add('width', id, `${Math.ceil(layout.width + width)} / ${Math.round(layout.width)}`);
+      }
+      addText(kind || !layout ? lines : clip(lines, box));
+    });
   }
   texts.forEach(({ id, lines }, index) => {
     const under = id !== null && texts.slice(0, index).find(other => meet(lines, other.lines));
@@ -145,7 +187,7 @@ export function createCheckDialog({ label, onGo, say }) {
       button.type = 'button';
       button.dataset.code = issue.code;
       button.append(makeElement('strong', '', `${label('slide')} ${issue.slide + 1}${name ? ` · ${name}` : ''}`), makeElement('span', '', words(issue)), ...(excerpt && issue.code !== 'figure' ? [makeElement('span', 'hint', `“${excerpt}”`)] : []));
-      button.addEventListener('click', () => { dialog.close(); onGo(id, issue.id); });
+      button.addEventListener('click', () => { dialog.close(); onGo(id, issue.id ?? (issue.code.startsWith('title') ? TITLE : null)); });
       const item = makeElement('li');
       item.append(button);
       list.append(item);
