@@ -63,6 +63,7 @@ const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-measure] [data-lecture-live] { display: none; }
 ${READING_RULES}
 @media screen {
+main:has(> section:not([data-skip])) > section[data-skip] { display: none !important; }
 [data-lecture-player] body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #102a49; }
 [data-lecture-player] main { min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }
 ${READING} main { overflow: hidden auto; touch-action: auto; outline: 0; }
