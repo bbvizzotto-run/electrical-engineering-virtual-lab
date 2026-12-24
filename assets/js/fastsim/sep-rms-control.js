@@ -21,7 +21,7 @@ const SENSORS = ['voltmeter', 'speed_sensor'], ACTUATORS = ['vcontrolled', 'shaf
  *  fem (kind voltage) em (ere, eim) ou (ed, eq). */
 export const INV_MEASURES = Object.freeze(['vre', 'vim', 'vmag', 'vang', 'itre', 'itim', 'ipt', 'iqt', 'P', 'Q']);
 export const INV_COMMANDS = Object.freeze({ current: [['ire', 'iim'], ['ip', 'iq']], voltage: [['ere', 'eim'], ['ed', 'eq']] });
-const IGNORED = new Set(['ground', 'label', 'port', 'vgnd', 'probe', 'drawing', 'note', 'sep_region']);
+const IGNORED = new Set(['ground', 'mech_ground', 'label', 'port', 'vgnd', 'probe', 'drawing', 'note', 'sep_region']);   // mech_ground: eixo da máquina (a RMS não tem o eixo mecânico)
 /** Valor escalar finito de um parâmetro (vazio = `d`); vetor ou valor inválido = null. */
 const scalar = (v, d) => { if (v === undefined || v === null || v === '') return d === undefined ? null : d; const a = Array.isArray(v) ? v.flat(Infinity) : [Number(v)]; return a.length === 1 && Number.isFinite(a[0]) ? a[0] : null; };
 const toArr = (v) => (Array.isArray(v) ? v.flat(Infinity) : [Number(v)]);
@@ -82,6 +82,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
     if (isCtl(c)) continue;
     if (members.has(c.id) || others.has(c.id)) continue;   // elétrico da região (ou de outra região do modelo)
     if (IGNORED.has(c.type)) continue;
+    if (c.type === 'vdc' && [...machines.values()].some((m) => m.f && m.f === c.ports.p)) continue;   // fonte do campo da síncrona: a RMS usa a Efd do fluxo
     say('rms-control-unsupported', { component: c.id, type: c.type });
   }
   const used = sensors.length + actuators.length + blocks.length + engBlocks.length;

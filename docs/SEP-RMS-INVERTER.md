@@ -28,3 +28,11 @@ Liga a rede fasorial da região SEP ao tempo do FastSim: o controle é desenhado
 ## Manual do Anatem
 
 O manual do Anatem (CEPEL) trata o assunto no capítulo 21, "Fonte Shunt Controlável por CDU" (definição, associação, eventos, plotagem e variáveis CDU, p. 277–283), no capítulo 28 (CDU, com DEFVAL para valores iniciais, p. 459, e importação/exportação de variáveis, p. 485) e na análise de interação entre fontes shunt (cap. 36, p. 577). Neste ambiente o corpo dessas páginas não abriu (a leitura devolve só o menu de navegação), então **só os títulos e as páginas do sumário foram usados**; o desenho acima segue o estilo WECC (injeção de corrente comandada, em paralelo com uma admitância) e não foi conferido com o texto do manual.
+
+## Exemplo do menu: inversor com PLL e controle de P e Q num afundamento
+`experiments/fast-sim/examples/inverter-pll-pq.evlm` (menu Exemplos). A região RMS tem a rede (13,8 kV, 300 MVA), uma linha, uma síncrona de campo (3ª ordem), uma falta trifásica (Rf = 2 Ω, de 1,00 s a 1,15 s),
+a `sep_shunt_current` (o inversor) e o `sep_phasor_meter`. Fora da região, só blocos: a **PLL** (rotação dq da tensão pelo ângulo θ, `Vq/|V|` num PI e um integrador que dá θ),
+o **controle de P e Q** (P* e Q* em pu de 10 MVA, com alimentação direta `P*/|V|` e PI sobre o erro, saturação de 1,2 pu em Ip e Iq) e a rotação `I = e^{jθ}·(Ip − j·Iq)` no comando `ire`, `iim`.
+O ângulo inicial da PLL (`th0`) é o ângulo da barra no fluxo de potência; Q* dá um degrau em 0,4 s. A tensão cai a cerca de 0,56 pu e P volta à referência em menos de 2%.
+Conferido por `tests/sep-rms-example-inverter.test.mjs` e `scripts/check-sep-rms-inversor-exemplo-browser.mjs` (computador e celular). O desenho é o de roteamento automático (os limites de legibilidade do exemplo
+estão em `tests/editor-wire-quality.test.mjs`); arrumá-lo à mão é uma limpeza posterior. Os componentes fasoriais não têm modelo no tempo: pedir a simulação no tempo desse modelo diz isso na mensagem de erro.

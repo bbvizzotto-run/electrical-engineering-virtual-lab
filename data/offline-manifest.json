@@ -3853,6 +3853,8 @@
         "experiments/fast-sim/examples/distribution-feeder/index.html",
         "experiments/fast-sim/examples/inverter-motor.json",
         "experiments/fast-sim/examples/inverter-motor/index.html",
+        "experiments/fast-sim/examples/inverter-pll-pq.evlm",
+        "experiments/fast-sim/examples/inverter-pll-pq/index.html",
         "experiments/fast-sim/examples/nlss-dc-motor-coulomb.evlm",
         "experiments/fast-sim/examples/nlss-dc-motor-coulomb/index.html",
         "experiments/fast-sim/examples/nlss-pendulum.evlm",

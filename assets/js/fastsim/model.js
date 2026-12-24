@@ -838,6 +838,8 @@ export function optionalPorts(type, params = {}, specs = null) {
   return new Set();
 }
 /** Pinos que o ponto de operação de uma Região SEP não lê (docs/SEP-FLOW-CANVAS.md): nele podem ficar sem ligação. */
+/** Fontes shunt comandadas e medidor de fasor: componentes fasoriais da RMS (docs/SEP-RMS-INVERTER.md), sem modelo na simulação no tempo. */
+const RMS_ONLY = new Set(['sep_shunt_current', 'sep_shunt_voltage', 'sep_phasor_meter']);
 const FLOW_UNREAD = Object.freeze({ induction_motor: ['shaft'], pmsm: ['shaft'], wfsm: ['shaft', 'f', 'fn'], cpl_ac3: ['theta'], switch: ['g'], switch_nc: ['g'] });
 /** `flow`: o modelo só será usado no ponto de operação de Regiões SEP. */
 export function validateFlat(flat, { flow = false } = {}) {
@@ -847,6 +849,7 @@ export function validateFlat(flat, { flow = false } = {}) {
   for (const c of flat.components) {
     if (ids.has(c.id)) errors.push(`id duplicado '${c.id}'`);
     ids.add(c.id);
+    if (!flow && RMS_ONLY.has(c.type)) { errors.push(`${c.id}: ${c.type} só existe na análise de dinâmica RMS da Região SEP (não tem modelo no tempo)`); continue; }
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
     const optional = optionalPorts(c.type, c.params, specs);
