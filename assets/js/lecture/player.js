@@ -15,18 +15,28 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const HEIGHT = 540;
   const NARROW = 640;
   const TEXTS = {
-    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides'],
-    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides'],
-    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas'],
+    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides', 'Nenhum slide disponível'],
+    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides', 'No slide available'],
+    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas', 'Ninguna diapositiva disponible'],
   };
   const window = document.defaultView;
   const root = document.documentElement;
   const main = document.querySelector('main[data-eevl-lecture-version]');
-  const all = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
+  let all = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
   if (!all.length) return null;
-  // A hidden slide is only of the editor: who opens the lesson never sees it. With all of them hidden, all are shown.
-  const visible = all.filter(section => !section.hasAttribute('data-skip'));
-  const slides = visible.length ? visible : all;
+  // A hidden slide is only of the editor: who opens the lesson never sees it.
+  let slides = all.filter(section => !section.hasAttribute('data-skip'));
+  if (!slides.length) {
+    // All of them hidden: an empty slide says so, and none of them is shown.
+    for (const section of all) section.remove();
+    const empty = document.createElement('section');
+    empty.id = 'no-slide';
+    const title = document.createElement('h2');
+    title.textContent = (TEXTS[main.lang.split('-')[0]] ?? TEXTS.en)[12];
+    empty.append(title);
+    main.append(empty);
+    all = slides = [empty];
+  }
   // Slides and sections keep their numbers, which the references of the text have.
   const numbers = new Map(all.map((section, index) => [section, index + 1]));
   let count = 0;

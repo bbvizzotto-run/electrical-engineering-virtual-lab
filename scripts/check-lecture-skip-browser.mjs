@@ -81,6 +81,20 @@ try {
   assert.equal(await ev("document.querySelector('.lecture-bar optgroup').label"), '1 · Início');
   await ev("document.querySelector('[data-mode]').click()");
   assert.equal(await ev("/Um|Três|Quatro/.test(document.querySelector('main').innerText)"), false);
+  // With all of them hidden, none is shown: not on the screen, in the reading nor on paper.
+  for (const slide of lesson.slides) slide.skip = true;
+  const none = join(folder, 'todos.html');
+  await writeFile(none, buildLecturePage(lesson));
+  await ev('window.onbeforeunload = null');
+  await page.cdp('Page.navigate', { url: pathToFileURL(none).href });
+  await page.wait(() => ev("!!document.querySelector('[data-next]')"), 'Todos ocultos');
+  const shown = () => ev("[document.querySelectorAll('main > section').length, /aparece|Um|Dois|Três|Quatro/.test(document.querySelector('main section').innerText), document.querySelector('main section').innerText.trim()]");
+  assert.deepEqual(await shown(), [1, false, 'Nenhum slide disponível']);
+  await ev("window.dispatchEvent(new Event('beforeprint'))");
+  assert.deepEqual(await shown(), [1, false, 'Nenhum slide disponível']);
+  await ev("window.dispatchEvent(new Event('afterprint')); document.querySelector('[data-mode]').click()");
+  assert.deepEqual(await shown(), [1, false, 'Nenhum slide disponível']);
+
   // The presentation of the editor closes at the slide that was shown, also after a hidden one.
   await page.navigate('/experiments/lecture-l2/');
   await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor de volta');
