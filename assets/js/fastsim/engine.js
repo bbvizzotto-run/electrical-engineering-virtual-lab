@@ -746,6 +746,19 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const q of igbts) { q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; }
   }
   if (E && onLog) try { warnCoupling(); } catch { /* informativo */ }
+  /* Current source driven by a signal that is not a known function of time (a controller, a sampled or stateful block) at a node with only R, L and current sources:
+   * the source is a staircase, its jump is absorbed by L within L/R, and the voltage recorded at the end of each step is near zero instead of L·di/dt. Say so. */
+  if (E && onLog) try {
+    const els = E.elements ?? [], stair = new Set(slopeIdx), tc = E.net.timeConstants(sw);
+    if (tc.tauMin < dt) {
+      const touching = (n) => els.filter((e) => e.a === n || e.b === n), bad = [];
+      for (const e of els) {
+        if (e.kind !== 'I' || E.inputs[e.input]?.kind !== 'sig' || stair.has(e.input)) continue;
+        for (const n of [e.a, e.b]) if (n !== '0' && touching(n).every((x) => x.kind === 'R' || x.kind === 'L' || x.kind === 'I') && touching(n).some((x) => x.kind === 'L')) bad.push(`${e.id} (nó ${n})`);
+      }
+      if (bad.length) log(`aviso: fonte de corrente comandada por sinal que não é função conhecida do tempo em nó só com R, L e fontes de corrente: ${bad.join(', ')}. A corrente é uma escada por passo e a tensão do nó, registrada no fim do passo, sai perto de zero em vez de L·di/dt (τmin = ${fmtT(tc.tauMin)} < dt = ${fmtT(dt)}). Ponha um capacitor no nó ou reduza o passo.`);
+    }
+  } catch { /* informativo */ }
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus

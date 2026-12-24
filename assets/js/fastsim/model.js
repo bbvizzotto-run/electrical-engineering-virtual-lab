@@ -1809,7 +1809,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   if (eNet) {
     const gates = E.gates ?? {};
     plan.elec = {
-      net: eNet, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]), swInv: eNet.switchIds.map((id) => !!E.inverted?.has(id)),
+      net: eNet, elements: E.elements, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]), swInv: eNet.switchIds.map((id) => !!E.inverted?.has(id)),
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
       motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
       pvs: E.pvs,

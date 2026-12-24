@@ -66,3 +66,16 @@ test('a source onset inside the step keeps the staircase (no ramp is invented ac
   ], { dt: 10e-6, tStop: 40e-6, switchingEvents: false }), {}, { loader });
   assert.ok(r.signals.VM.every(Number.isFinite) && Math.max(...r.signals.VM.map(Math.abs)) <= 5 * 1.0001);   // v = R·(i − iL) never exceeds R·5 A
 });
+
+test('a staircase current (sampled signal) into a node with only R and L is flagged; a known time path or a capacitor at the node is not', async () => {
+  const run = async (blocks, extra = []) => {
+    const logs = [];
+    await runModel(model([C('S', 'sine', { y: 'u0' }, { amp: 100, f: 60, phase: 0, offset: 0 }), ...blocks, C('I', 'icontrolled', { p: '0', n: 'a', u: 'u' }, { gain: 1 }),
+      C('L', 'inductor', { p: 'a', n: '0' }, { L: 10e-3 }), C('R', 'resistor', { p: 'a', n: '0' }, { R: 1e3 }), ...extra], { dt: 50e-6, tStop: 0.002 }), {}, { loader, onLog: (s) => logs.push(s) });
+    return logs.filter((s) => s.startsWith('aviso: fonte de corrente'));
+  };
+  const sampled = await run([C('Z', 'zoh', { u: 'u0', y: 'u' }, { Ts: 50e-6 })]);
+  assert.equal(sampled.length, 1); assert.match(sampled[0], /I \(nó a\)/); assert.match(sampled[0], /capacitor/);
+  assert.deepEqual(await run([C('G', 'gain', { u: 'u0', y: 'u' }, { K: 1 })]), []);
+  assert.deepEqual(await run([C('Z', 'zoh', { u: 'u0', y: 'u' }, { Ts: 50e-6 })], [C('CC', 'capacitor', { p: 'a', n: '0' }, { C: 1e-6, v0: 0 })]), []);
+});
