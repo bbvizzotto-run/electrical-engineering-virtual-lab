@@ -43,7 +43,10 @@ const FAST_CEILING = {
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
   'maquina-rede-falta-emt.evlm': { uTurns: 2, crossings: 3, crossingsNearPin: 3, throughBody: 1 }, 'maquina-rede-falta-rms.evlm': { uTurns: 1, crossings: 2, crossingsNearPin: 2 },   // sibling EMT/RMS examples; automatic rebuild only, the stored single-line drawing is hand arranged
   'motor-afundamento-emt.evlm': { uTurns: 2 }, 'motor-afundamento-rms.evlm': { uTurns: 1 },   // sibling EMT/RMS motor examples; automatic rebuild only, the stored single-line drawing is hand arranged
+  'ieee30-gd-faltas.evlm': { throughBody: 2, uTurns: 7, crossings: 5, crossingsNearPin: 4 },   // 92 parts; automatic rebuild only (the stored drawing is arranged by scripts/lib/ieee30-example.mjs)
   'distribution-feeder.evlm': { uTurns: 4 },   // automatic rebuild only; the stored single-line drawing is hand arranged (checked below)
+  'voltage-regulator.evlm': { uTurns: 1 },   // idem
+  'swer-line.evlm': { uTurns: 4, crossings: 1 },   // idem
   // auto-layout of the bare netlist (110 blocks, three submodel instances); this test ignores `layout`/`wires`, so the ceiling is the automatic result with the unit symbol of the example (electrical pins on the right), measured with the straight shafts of the auto-layout (no net labels on mechanical nets): 5/4/6/6/0/0, was 9/9/9/9/1/3 with the default pin sides. The hand-arranged stored drawing is checked below.
   'synchronous-generators.evlm': { throughBody: 5, uTurns: 4, crossings: 6, crossingsNearPin: 6 },
 };
@@ -115,7 +118,7 @@ test('FastSim examples (rebuilt from their netlists): legibility ceilings', () =
   }
 });
 
-for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'pv-boost-mrac.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
+for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'swer-line.evlm', 'voltage-regulator.evlm', 'pv-boost-mrac.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
   const parsed = parseExample(file);
   assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
   const merged = mergeTextIntoModel(null, parsed);

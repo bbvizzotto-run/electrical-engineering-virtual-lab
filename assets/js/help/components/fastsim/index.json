@@ -58,6 +58,8 @@
     "not",
     "note",
     "opamp",
+    "phase_order",
+    "phase_select",
     "phase_tap",
     "pll",
     "pmsm",
@@ -108,7 +110,8 @@
     "voltmeter",
     "vsine",
     "vsine3",
-    "zoh"
+    "zoh",
+    "voltage_regulator"
   ],
   "referencesRequired": []
 }

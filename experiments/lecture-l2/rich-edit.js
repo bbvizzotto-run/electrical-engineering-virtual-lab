@@ -648,7 +648,7 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
   }
 
   return {
-    host, bar, key, list,
+    host, bar, key, list, math: addMath,
     /** Writes at the caret, over the selection. */
     insert(text) { sync(); type(text); },
     /** Puts a reference at the caret, over the selection. */

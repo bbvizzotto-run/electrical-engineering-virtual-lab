@@ -97,8 +97,8 @@ try {
   const {EXAMPLES} = await import('../experiments/fast-sim/examples.js');
   const ids = EXAMPLES.map((e) => e.id).filter((x) => !only || x === only);
   const problems = [];
-  const POWER_FLOW = new Set(['distribution-feeder']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
-  const RMS = new Set(['maquina-rede-falta-rms', 'motor-afundamento-rms']);   // examples whose region runs in RMS mode: the result is the figures of the phasor run, not a transient result
+  const POWER_FLOW = new Set(['distribution-feeder', 'ieee30-gd-faltas', 'swer-line', 'voltage-regulator']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const RMS = new Set(['maquina-rede-falta-rms', 'inverter-pll-pq', 'motor-afundamento-rms']);   // examples whose region runs in RMS mode: the result is the figures of the phasor run, not a transient result
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   const rows = [];
   const setLang = (lang) => cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','light');localStorage.removeItem('eevl:canvas-artwork-styles')}catch{}`});

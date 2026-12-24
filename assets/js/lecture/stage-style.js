@@ -1,6 +1,8 @@
 import { LECTURE_STYLE_RULES } from './font.js';
 
 // Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
+import { LECTURE_CODE_STYLE } from './code.js';
+
 export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .sheet { position: relative; width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
 .sheet :is(.sheet-title, .title-ghost) { color: var(--lecture-heading); font-size: calc(var(--lecture-size) * 1.762); font-weight: 700; line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
@@ -25,9 +27,11 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content ol { list-style-type: decimal; }
 .object-content ol ol { list-style-type: lower-alpha; }
 .object-content ol ol ol { list-style-type: lower-roman; }
-.object-content li > :is(ul, ol) { font-size: .92em; }
+/* As in the presentations of PowerPoint and Google: each level of a list is visibly smaller than the one above. */
+.object-content li > :is(ul, ol) { font-size: .85em; }
 .object-content pre { background: var(--lecture-surface); border: 1px solid var(--lecture-line); padding: 7px; white-space: pre-wrap; }
 .object-content code { font: .86em/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+${LECTURE_CODE_STYLE}
 .object-content code[data-drawn] { font: inherit; font-size: 1.12em; white-space: normal; }
 .object-content code[data-drawn] > svg { display: inline-block; max-width: 100%; overflow: visible; }
 .object-content code[data-math="display"][data-drawn] { display: block; text-align: center; margin: .35em 0; }
