@@ -111,8 +111,9 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // Controlled shunt sources (docs/SEP-RMS-INVERTER.md): a Norton pair at a bus, a commanded current Is (complex, pu, network frame, held between controller samples) with a
   // parallel admittance Y. kind 'current': {y?} (default 0); kind 'voltage': {z} series impedance, Is = E/z and Y = 1/z with E the commanded emf. The terminal current
   // injected into the network is Is − Y·V. The start is the load-flow injection at the bus (Is0 = I0 + Y·V0, or E0 = V0 + z·I0).
-  const invIds=new Set(),INV=inverters.map(q=>{
+  const invIds=new Set(),sourceBuses=new Set(),INV=inverters.map(q=>{
     if(!q||typeof q.id!=='string'||!q.id||invIds.has(q.id)||machineIds.has(q.id)||!['current','voltage','meter'].includes(q.kind)||!physical0.has(q.bus)||(q.kind!=='meter'&&original.get(q.bus)?.type!=='pq'))throw new RangeError('Invalid or duplicate inverter: '+q?.id);
+    if(q.kind!=='meter'){if(sourceBuses.has(q.bus))throw new RangeError('Two controlled sources on the same bus: '+q.bus);sourceBuses.add(q.bus);}   // each takes the whole flow injection as its start: one per bus (several meters are fine)
     invIds.add(q.id);
     const s0=byId.get(q.bus),V0=s0.voltage,I0=s0.netInjection;
     if(q.kind==='meter')return {id:q.id,bus:q.bus,kind:'meter',y:c.make(),cmd:c.make(),cmd0:c.make(),V0,I0:c.make()};   // only reads the bus phasor
