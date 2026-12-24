@@ -7,7 +7,7 @@ import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, lectureShapeGrips, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
-import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
+import { LECTURE_BOX_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureArea, lectureCellBeside, paintLectureTable } from '../../assets/js/lecture/table.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { lectureInRectangle, lectureUnion, scaleLectureLayouts } from '../../assets/js/lecture/group.js';
@@ -68,7 +68,7 @@ export function contentView(node, label, path = []) {
     for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
-  for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
+  for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES, ...LECTURE_BOX_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   if (isLectureApp(node)) {
     element.dataset.app = node.attrs['data-app'];
     element.dataset.hint = label('app-hint');
