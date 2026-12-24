@@ -1,5 +1,6 @@
 import { LECTURE_SPACINGS, LECTURE_VERTICAL_PLACES } from '../../assets/js/lecture/font.js';
 import { createContextBar } from './context-bar.js';
+import { createFindPanel } from './find-panel.js';
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
@@ -195,6 +196,15 @@ rulers = createRulers({
   stage: get('stage-area'), workspace: get('workspace'), sheet: get('sheet'), rulers: { x: get('ruler-x'), y: get('ruler-y') }, label,
   guides: () => lectureGuidesOf(lesson), edit: operation => { editor.endGroup(); return edit(operation); }, bounds: canvas.selectedBounds,
   onReveal: () => toggleView('guides', true),
+});
+var finder = createFindPanel({
+  host: get('stage-area'), model: () => editor.model, label, edit: operation => edit(operation), changed: () => canvas.focus(objectIds[0]),
+  show({ slide, object, field }) {
+    if (slide !== slideId) goToSlide(slide);
+    const found = object && currentSlide().objects.find(({ id }) => id === object);
+    if (found && found.content.tag !== 'aside') selectObject(object);
+    else if (field === 'title') selectObject([]);
+  },
 });
 const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, label, onShow: () => showView() });
 
@@ -1050,6 +1060,7 @@ function render({ preserveFields = false } = {}) {
   status();
   if (!preserveFields) inspector();
   showLists();
+  finder?.refresh();
 }
 
 function edit(operation, options = {}) {
@@ -1439,6 +1450,7 @@ bindSplitter({
 });
 
 function translate() {
+  finder.translate();
   symbols.close();
   document.documentElement.lang = language;
   get('language').value = language;
@@ -1487,6 +1499,7 @@ get('lesson-file').addEventListener('change', event => {
   if (file) void openFile(file, null, ++loadVersion);
 });
 get('reference').addEventListener('click', openReference);
+get('find').addEventListener('click', () => finder.open());
 get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
 get('organize').addEventListener('click', () => {
   get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
@@ -1963,6 +1976,12 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (key === 's') { event.preventDefault(); void save(); return; }
+  // Ctrl+F and Ctrl+H, as in the presentation programs: the text is in the slides, not only in the one that the browser shows.
+  if ((key === 'f' || key === 'h') && !event.shiftKey && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    finder.open();
+    return;
+  }
   if (document.activeElement?.closest('input, textarea, select')) return;
   if (key === 'z' || key === 'y') {
     event.preventDefault();
