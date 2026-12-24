@@ -10,6 +10,7 @@ export const ICON_PATHS = {
   box: 'M6 5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   text: 'M5 4h14M12 4v16',
+  crop: 'M6 2v16h16M2 6h16v16',
   textbox: 'M3 6V3h3M10 3h4M18 3h3v3M21 10v4M21 18v3h-3M14 21h-4M6 21H3v-3M3 14v-4M8 8h8M12 8v9',
   'list-ul': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
   'list-ol': 'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 8h3M3 15h3l-3 4h3',
