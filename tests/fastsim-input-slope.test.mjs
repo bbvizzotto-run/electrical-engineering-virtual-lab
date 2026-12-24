@@ -114,3 +114,17 @@ for (const precise of [true, false]) test(`stepper without sample, ${precise ? '
   assert.ok(clipped > 50, 'the diode conducts part of the cycle');
   assert.ok(worst < 1.5, `max |Δv| ${worst} V`);
 });
+
+// Mixed inputs: the sine current has a shape, the clamp level (a step through a controlled voltage source, an input without one) jumps inside a step and decides the diode guard.
+// The trial guard of the localization must see the end value of every input, not only of the shaped one.
+for (const diodeLocalization of ['fast', 'precise']) test(`current with a shape and a clamp that steps inside the step, ${diodeLocalization} localization: dt = 50 µs follows dt = 2 µs`, async () => {
+  const run = (dt) => runModel(model([
+    C('I', 'isine', { p: '0', n: 'a' }, { Ipk: 100, f: 60, phase: 0, offset: 0 }), C('L', 'inductor', { p: 'a', n: '0' }, { L: 10e-3 }), C('R', 'resistor', { p: 'a', n: '0' }, { R: 1e3 }),
+    C('D', 'diode', { a: 'a', k: 'k' }, {}), C('ST', 'step', { y: 'lv' }, { before: 300, after: 200, t0: 0.069135 }), C('VC', 'vcontrolled', { p: 'k', n: '0', u: 'lv' }, { gain: 1 }),
+    C('VM', 'voltmeter', { p: 'a', n: '0', v: 'v' })], { dt, tStop: 0.1, decimation: Math.round(50e-6 / dt), switchingEvents: true, diodeLocalization }), {}, { loader });
+  const ref = await run(2e-6), r = await run(50e-6);
+  let worst = 0, afterStep = 0;
+  for (let k = 0; k < r.t.length; k++) { if (r.t[k] < 0.06) continue; worst = Math.max(worst, Math.abs(r.signals.VM[k] - ref.signals.VM[k])); if (r.t[k] > 0.06914 && ref.signals.VM[k] > 199 && ref.signals.VM[k] < 201) afterStep++; }
+  assert.ok(afterStep > 20, 'the clamp at 200 V conducts after the step');
+  assert.ok(worst < 1.5, `max |Δv| ${worst} V`);
+});

@@ -1008,7 +1008,8 @@ export function createNetwork(spec) {
           }
           if (nsl) addSlope(slopeMat(trialCache.get(key), topology.cont, dt * q / nq), trB, trC, trialX);
         }
-        if (nsl) { for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = trE[j]; } else if (sample) sample(dt * (start + q) / nq, true);
+        if (sample) sample(dt * (start + q) / nq, true);   // every channel at the end of the trial, also those without a shape (the guard sees them as subCore0 does)
+        else if (nsl) for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = trE[j];
         evalRows(topology, trialX, u, trialY);
         return on ? threshold - d.sign * trialY[d.cur] : d.sign * trialY[d.volt] - threshold;
       };
