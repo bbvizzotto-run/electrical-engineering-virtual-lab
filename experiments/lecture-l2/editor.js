@@ -1,3 +1,4 @@
+import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
@@ -628,6 +629,25 @@ function renderSlides() {
   if (get('slide-grid').open) get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
 }
 
+/** The language of a code, by which it is colored. */
+function languageField(object) {
+  const field = makeElement('label');
+  const select = makeElement('select');
+  select.dataset.field = 'language';
+  for (const [value, name] of [['', label('code-plain')], ...Object.entries(LECTURE_CODE_LANGUAGES)]) select.add(new Option(name, value, false, value === (object.content.attrs['data-language'] ?? '')));
+  select.addEventListener('change', () => {
+    editor.endGroup();
+    edit(draft => {
+      const { attrs } = changeObject(draft, object.id).content;
+      if (select.value) attrs['data-language'] = select.value;
+      else delete attrs['data-language'];
+    });
+    get('inspector').querySelector('[data-field="language"]')?.focus();
+  });
+  field.append(makeElement('span', '', label('code-language')), select);
+  return field;
+}
+
 function labeledInput(title, value, configuration = {}) {
   const field = makeElement('label');
   const element = makeElement(configuration.rows ? 'textarea' : 'input');
@@ -676,6 +696,7 @@ function inspector() {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
     if (object.content.tag === 'table') tablePanel.panel(panel, object, cellPath, find);
+    if (object.content.tag === 'pre') panel.append(languageField(object));
     textPanel.panel(panel, object, cellPath, find, naturalSide(object), !!cellEnd);
   }
 

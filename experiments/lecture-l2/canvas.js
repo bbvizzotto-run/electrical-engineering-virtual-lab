@@ -1,3 +1,4 @@
+import { paintLectureCode } from '../../assets/js/lecture/code.js';
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
@@ -80,6 +81,10 @@ export function contentView(node, label, path = []) {
   for (const name of own) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
   if (node.tag === 'table') paintLectureTable(element);
+  if (node.attrs['data-language']) {
+    element.dataset.language = node.attrs['data-language'];
+    paintLectureCode(element);
+  }
   return element;
 }
 

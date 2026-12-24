@@ -10,7 +10,7 @@
  * `reading` is lectureReading (reading.js), for the mode with the lesson as continuous text.
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -24,6 +24,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const main = document.querySelector('main[data-eevl-lecture-version]');
   const slides = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
   if (!slides.length) return null;
+  for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
   const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
   const make = (tag, className, text) => {
