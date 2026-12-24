@@ -26,6 +26,20 @@ try {
   for (let times = 0; times < 10; times++) await click('#zoom-in');
   assert.deepEqual([await width(), await shown()], [2880, '300%']);
   assert.ok(await ev("(() => { const x = document.querySelector('#workspace'); return x.scrollWidth > x.clientWidth && x.scrollLeft > 0; })()"), 'rola, e fica no meio');
+  // The point of the slide in the middle stays there, also off center.
+  const middle = () => ev(`(() => {
+    const workspace = document.querySelector('#workspace');
+    const view = workspace.getBoundingClientRect();
+    const sheet = document.querySelector('#sheet').getBoundingClientRect();
+    const scale = sheet.width / document.querySelector('#sheet').offsetWidth;
+    return [(view.left + workspace.clientWidth / 2 - sheet.left) / scale, (view.top + workspace.clientHeight / 2 - sheet.top) / scale];
+  })()`);
+  await click('#zoom-out');
+  await ev("(() => { const x = document.querySelector('#workspace'); x.scrollLeft = (x.scrollWidth - x.clientWidth) * .8; x.scrollTop = (x.scrollHeight - x.clientHeight) * .7; })()");
+  const seen = await middle();
+  await click('#zoom-in');
+  const kept = await middle();
+  seen.forEach((value, index) => assert.ok(Math.abs(value - kept[index]) <= 3, JSON.stringify([seen, kept])));
   await click('#zoom-fit');
   // The scroll bars leave after the slide gets small, and the window has its whole size again.
   await page.wait(async () => await width() === start, 'De volta ao ajuste');
