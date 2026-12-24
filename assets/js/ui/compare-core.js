@@ -13,6 +13,7 @@ export function resample(xs, ys, xq, hold = false) {
     let lo = 0, hi = n - 1;   // last index with xs[lo] <= q
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= q) lo = m; else hi = m; }
     if (n === 1 || q >= xs[n - 1]) { out[i] = ys[n - 1]; continue; }
+    if (q === xs[lo]) { out[i] = ys[lo]; continue; }   // exact sample: no interpolation (a NaN next sample would poison it)
     const x0 = xs[lo], x1 = xs[lo + 1];
     out[i] = hold || x1 === x0 ? ys[lo] : ys[lo] + (ys[lo + 1] - ys[lo]) * (q - x0) / (x1 - x0);
   }
