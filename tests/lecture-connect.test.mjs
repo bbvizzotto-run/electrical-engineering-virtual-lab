@@ -49,3 +49,13 @@ test('copies hold on to the copies, and the file keeps the links', () => {
   document.slides[0].objects[0].content.attrs['data-from'] = 'forma-2 top';
   assert.throws(() => validateLecture(document), /linhas e setas/);
 });
+
+test('an arrow from another lesson does not hold on to what only has the same id', () => {
+  const target = lesson();
+  const arrow = structuredClone(target.slides[0].objects[2]);
+  const [id] = addLectureCopies(target, target.slides[0].id, [arrow], null, { foreign: true });
+  const added = target.slides[0].objects.find(object => object.id === id);
+  assert.ok(!('data-from' in added.content.attrs) && !('data-to' in added.content.attrs));
+  const all = addLectureCopies(target, target.slides[0].id, lesson().slides[0].objects, null, { foreign: true });
+  assert.equal(target.slides[0].objects.find(object => object.id === all[2]).content.attrs['data-from'], `${all[0]} right`);
+});

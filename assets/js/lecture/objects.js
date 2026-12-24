@@ -44,11 +44,15 @@ function adoptLectureContents(lesson, sources, targetOf, { foreign = false } = {
 }
 export const adoptLectureContent = (lesson, source, ...rest) => adoptLectureContents(lesson, [source], ...rest)[0];
 
-/** A copied line holds on to the copy of the object, when it came along. */
-function relinkLines(content, ids) {
+/**
+ * A copied line holds on to the copy of the object, when it came along. From another lesson (`foreign`), an object that stayed behind is let
+ * go: the same id may be of another thing here.
+ */
+function relinkLines(content, ids, foreign = false) {
   for (const name of LECTURE_LINE_LINKS) {
     const link = readLectureLink(content.attrs?.[name]);
     if (link && ids.has(link.id)) content.attrs[name] = `${ids.get(link.id)} ${link.side}`;
+    else if (link && foreign) delete content.attrs[name];
   }
 }
 
@@ -63,7 +67,7 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   for (const source of sources) ids.set(source.id, nextLectureId(lesson, prefixOf(source.id), ids.values()));
   const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
   const contents = adoptLectureContents(lesson, sources.map(({ content }) => content), target => ids.get(target) ?? (known.has(target) ? target : null), options);
-  for (const content of contents) relinkLines(content, ids);
+  for (const content of contents) relinkLines(content, ids, options.foreign);
   const groups = new Map();
   const copies = sources.map((source, index) => {
     const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}), ...(source.show === undefined ? {} : { show: source.show }), ...(source.appear === undefined ? {} : { appear: source.appear }) };
@@ -128,7 +132,7 @@ export function addLectureSlides(lesson, sources, index, { foreign = false, imag
   };
   for (const slide of slides) for (const object of slide.objects) {
     [object.content] = relink(object.content, targetOf, referenceOf);
-    relinkLines(object.content, ids);
+    relinkLines(object.content, ids, foreign);
   }
   lesson.slides.splice(index, 0, ...slides);
   return slides.map(({ id }) => id);
