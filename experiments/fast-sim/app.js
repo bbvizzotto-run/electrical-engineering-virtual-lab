@@ -1883,6 +1883,7 @@ async function runSimulation() {
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
   leaveAutoOp();
+  if (an.type === 'tran' && analysisPicked && onlyFlowRegions()) { const m = tr('an.tranColdStart'); say(m); log(m, 'warn'); }   // chosen by the person: it runs, but says what it is
   if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = prepareOpenModel(); if (!m) return;

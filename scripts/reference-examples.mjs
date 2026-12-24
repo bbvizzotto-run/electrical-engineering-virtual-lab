@@ -13,6 +13,8 @@ import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
 import { resolveComponents, runModel } from '../assets/js/fastsim/runner.js';
 import { solveRegionRms } from '../assets/js/fastsim/sep-rms.js';
+import { solveRegionFlow } from '../assets/js/fastsim/sep-flow.js';
+import { isFlowRegion, isFaultStudy } from '../assets/js/editor/region-flow-model.js';
 import { regionsOfState } from '../assets/js/editor/region-component.js';
 import { buildSimpleC } from '../assets/js/fastsim/simple-c-build.js';
 import { compileWithWcc } from '../assets/js/c-compiler/compile-core.js';
@@ -44,6 +46,20 @@ export async function measureExample(ex) {
     const run = solveRegionRms(await resolveComponents(model, {}, { loader }), regionsOfState(model.diagram ?? model.netlist).regions[0], {});
     if (!run.ok) throw new Error(`${ex.id}: ${JSON.stringify(run.diagnostics.filter((d) => d.severity === 'error'))}`);
     return { points: run.time.length, signals: Object.fromEntries(Object.entries(run.signals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
+  }
+  // a drawing that is only SEP regions of power flow or short circuit (as the app runs it, `onlyFlowRegions`) with a fault study (short circuit): its result is the algebraic solution of the region. The run in time
+  // would be a cold start of the whole network (machines at rest, no operating point) that depends on the step and does not represent what the example shows
+  const drawn = model.diagram ?? model.netlist, flow = regionsOfState(drawn).regions.filter(isFlowRegion), inFlow = new Set(flow.flatMap((r) => r.members));
+  if (flow.length && (drawn?.components ?? []).every((c) => inFlow.has(c.id) || c.type === 'sep_region') && flow.some(isFaultStudy)) {
+    const comps = await resolveComponents(model, {}, { loader }), signals = {};
+    for (const r of flow) {
+      const out = solveRegionFlow(comps, r); if (!out.ok) throw new Error(`${ex.id}: ${JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error'))}`);
+      const live = out.buses.filter((b) => b.live), tag = flow.length > 1 ? `${r.id}.` : '';
+      signals[`${tag}flow.Vpu`] = live.map((b) => b.V / b.Vnom); signals[`${tag}flow.angle`] = live.map((b) => b.angle);
+      signals[`${tag}flow.loss.P`] = out.elements.filter((e) => e.live && e.loss).map((e) => e.loss.P);
+      for (const f of out.faults ?? []) { signals[`${tag}fault.${f.id}.I`] = f.phases.map((p) => p.I); signals[`${tag}fault.${f.id}.angle`] = f.phases.map((p) => p.angle); }
+    }
+    return { points: Object.values(signals)[0].length, signals: Object.fromEntries(Object.entries(signals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
   }
   await buildSimpleC(model, (job) => compileWithWcc(job, { wasmBytes: readFileSync(at('assets/vendor/wcc/1/cc.wasm')), sysroot: JSON.parse(readFileSync(at('assets/vendor/wcc/1/sysroot.json'), 'utf8')) }));
   const result = await runModel(model, Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), { loader });

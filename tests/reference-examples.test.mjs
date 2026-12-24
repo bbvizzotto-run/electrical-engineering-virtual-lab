@@ -33,3 +33,11 @@ test('the same values at other instants are another result', () => {
   assert.deepEqual(compareExample(of(v), of(v)), []); assert.ok(compareExample(of(v), of(late)).some((t) => /window/.test(t)));
   for (const r of Object.values(examples)) for (const s of Object.values(r.signals)) assert.equal(s.windows.length, 8);
 });
+
+test('the IEEE 30-bus example is referenced by the solution of its region (power flow and fault), not by a cold start in time', () => {
+  const s = examples['ieee30-gd-faltas'].signals;
+  assert.deepEqual(Object.keys(s).filter((k) => /^(GS|DG|JG)/.test(k)), [], 'no machine trace of the run in time, which depends on the step');
+  assert.ok(s['flow.Vpu'] && s['flow.angle'] && s['fault.FLT12.I'], 'bus voltages, angles and the fault current');
+  assert.equal(examples['ieee30-gd-faltas'].points, 30, 'the 30 buses');
+  assert.ok(Math.abs(s['fault.FLT12.I'].mean - 10389.59) < 0.5, 'the three phases of the fault carry the same current');
+});
