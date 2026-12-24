@@ -21,6 +21,15 @@ Liga a rede fasorial da região SEP ao tempo do FastSim: o controle é desenhado
 4. **Partida.** O fluxo fixa a injeção; o motor roda o controle parado nas medidas de partida até as saídas assentarem e **exige** que o comando de regime seja o que o fluxo pede. Se não for, a mensagem `rms-control-init-command` diz o valor esperado de cada comando (um por vez), em pu.
 5. **Duas formas de usar, com o mesmo motor.** (a) Na tela: `sep_shunt_current` (fonte de corrente com G e B em paralelo), `sep_shunt_voltage` (fonte de tensão com R e X em série) e `sep_phasor_meter` estão na paleta da SEP, dentro de uma região RMS; os pinos de sinal (comandos `ire/iim` ou `ip/iq`, `ere/eim` ou `ed/eq`, e medidas `vre vim vmag vang itre itim ipt iqt P Q`) ligam por fio aos blocos fora da região. Os parâmetros de partida são `P0` e `Q0` (não `P` e `Q`, que são pinos de medida). (b) Em texto: `rms_inverters` e redes de nome `<id>_<sinal>`. Conferido por `tests/sep-rms-inverter-drawn.test.mjs` (mesmo resultado das duas formas) e `scripts/check-sep-rms-simbolos-browser.mjs` (desktop e celular).
 
+### Várias fontes na mesma barra
+
+Dois ou mais inversores na mesma barra são aceitos. A rede enxerga a soma das injeções de Norton (I_k = cmd_k) e a soma das admitâncias (Σ y_k), que é o que a lei das
+correntes da barra exige; a corrente, a tensão e a potência de cada fonte continuam separadas nas medidas (`I_k = cmd_k − y_k·V`, `S_k = V·conj(I_k)`).
+A partida divide a injeção do fluxo na barra pela razão complexa `S_k / ΣS`, com `S_k = P0 + jQ0` de cada fonte (nos componentes desenhados) ou `P + jQ` (texto); no motor
+(`simulateRms`) a fração é o campo `share` de cada fonte (número ou complexo; padrão 1/n), e as frações de uma barra precisam somar 1 (erro `Inverter shares … must add to 1`).
+Vários medidores de fasor na mesma barra sempre foram aceitos. A conferência é a lei das correntes da barra escrita à parte no teste, a equivalência com uma fonte única
+de comando e admitância somados e a partida de cada fonte em sua P0/Q0 (`tests/sep-rms-inverter-mesma-barra.test.mjs`, `tests/sep-rms-inverter-drawn.test.mjs`).
+
 ## Conferência
 
 `tests/sep-rms-inverter.test.mjs`: máquina de fem constante contra a rede, linhas e a fonte; Norton resolvido a cada passo e oscilação clássica por RK4 (h = 0,1 ms) escritos no teste. Degrau de corrente complexa e degrau de fem: ângulo da máquina com diferença máxima inferior a 2·10⁻⁴ rad e fasor da tensão da barra a menos de 2·10⁻⁴ pu; a partida bate com o circuito (tensão, equilíbrio da máquina, 1,5 MW injetados); no eixo da tensão, `P = |V|·Ip` e `Q = |V|·Iq`.

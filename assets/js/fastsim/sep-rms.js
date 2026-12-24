@@ -226,16 +226,15 @@ export function solveRegionRms(comps, region, options = {}) {
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(id)) return bad('id');
     if (!['current', 'voltage'].includes(q.kind)) return bad(`kind ${q.kind}`);
     if (machines.some((m) => m.bus === q.bus)) return bad('machine bus');
-    if (inverters.some((v) => v.bus === q.bus)) return bad('two on a bus');
     const Zb_ = Zb(q.bus), n_ = (v) => (v === undefined || v === '' ? 0 : Number(v));
     if (q.kind === 'voltage') {
       const r = n_(q.r), x = n_(q.x);
       if (![r, x].every(Number.isFinite) || !(r >= 0) || !(Math.hypot(r, x) > 0)) return bad('r/x');
-      inverters.push({ id, bus: q.bus, kind: 'voltage', z: { re: r / Zb_, im: x / Zb_ } });
+      inverters.push({ id, bus: q.bus, kind: 'voltage', z: { re: r / Zb_, im: x / Zb_ }, S: [Number(q.P ?? 0), Number(q.Q ?? 0)] });
     } else {
       const g = n_(q.g), b = n_(q.b);
       if (![g, b].every(Number.isFinite) || g < 0) return bad('g/b');
-      inverters.push({ id, bus: q.bus, kind: 'current', y: { re: g * Zb_, im: b * Zb_ } });
+      inverters.push({ id, bus: q.bus, kind: 'current', y: { re: g * Zb_, im: b * Zb_ }, S: [Number(q.P ?? 0), Number(q.Q ?? 0)] });
     }
   });
   // fontes shunt e medidores de fasor desenhados na região (`sep_shunt_current`, `sep_shunt_voltage`, `sep_phasor_meter`): os pinos de sinal levam as redes ao controle
@@ -245,19 +244,25 @@ export function solveRegionRms(comps, region, options = {}) {
     const x = net.members.find((m) => m.id === e.id), bus = e.terminals[0].bus, id = e.id, bad = (reason) => say('rms-inverter', 'error', { inverter: id, reason }), n_ = (k) => num(x, k, 0);
     if (e.type === 'sep_phasor_meter') { inverters.push({ id, bus, kind: 'meter' }); drawn.push({ id, kind: 'meter', ports: x.ports }); continue; }
     if (machines.some((m) => m.bus === bus)) { bad('machine bus'); continue; }
-    if (inverters.some((v) => v.bus === bus && v.kind !== 'meter')) { bad('two on a bus'); continue; }
     const Zb_ = Zb(bus), frame = String(x.params.frame ?? 'network');
     if (!['network', 'voltage'].includes(frame)) { bad(`frame ${frame}`); continue; }
     if (e.type === 'sep_shunt_voltage') {
       if (![n_('r'), n_('x')].every(Number.isFinite) || !(n_('r') >= 0) || !(Math.hypot(n_('r'), n_('x')) > 0)) { bad('r/x'); continue; }
-      inverters.push({ id, bus, kind: 'voltage', z: { re: n_('r') / Zb_, im: n_('x') / Zb_ } });
+      inverters.push({ id, bus, kind: 'voltage', z: { re: n_('r') / Zb_, im: n_('x') / Zb_ }, S: [n_('P0'), n_('Q0')] });
       drawn.push({ id, kind: 'voltage', ports: x.ports, frame });
     } else {
       if (![n_('g'), n_('b')].every(Number.isFinite) || n_('g') < 0) { bad('g/b'); continue; }
-      inverters.push({ id, bus, kind: 'current', y: { re: n_('g') * Zb_, im: n_('b') * Zb_ } });
+      inverters.push({ id, bus, kind: 'current', y: { re: n_('g') * Zb_, im: n_('b') * Zb_ }, S: [n_('P0'), n_('Q0')] });
       drawn.push({ id, kind: 'current', ports: x.ports, frame });
     }
   }
+  // várias fontes na mesma barra: cada uma parte da fração `S_k / ΣS` (razão complexa de P + jQ) da injeção do fluxo; a rede soma as injeções de Norton e as medidas ficam por fonte
+  for (const bus of new Set(inverters.filter((v) => v.kind !== 'meter').map((v) => v.bus))) {
+    const list = inverters.filter((v) => v.kind !== 'meter' && v.bus === bus);
+    const sum = list.reduce((a, v) => [a[0] + v.S[0], a[1] + v.S[1]], [0, 0]), d = sum[0] ** 2 + sum[1] ** 2;
+    for (const v of list) v.share = list.length < 2 ? undefined : d > 1e-12 * Math.max(1, ...list.map((w) => w.S[0] ** 2 + w.S[1] ** 2)) ? { re: (v.S[0] * sum[0] + v.S[1] * sum[1]) / d, im: (v.S[1] * sum[0] - v.S[0] * sum[1]) / d } : 1 / list.length;
+  }
+  for (const v of inverters) delete v.S;
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas

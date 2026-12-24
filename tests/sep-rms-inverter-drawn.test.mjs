@@ -50,3 +50,23 @@ test('erros: dois pinos de comando de referenciais diferentes, fonte na barra da
   const noZ = await solve([...K, C('INV1', 'sep_shunt_voltage', {...abc('m'), ere: 'sa', eim: 'sb'}, {P0: 1e6, r: 0, x: 0})]);
   assert.ok(!noZ.ok && noZ.diagnostics.some((d) => d.code === 'rms-inverter' && /r\/x/.test(d.reason)), JSON.stringify(noZ.diagnostics));
 });
+
+test('duas fontes desenhadas na mesma barra (corrente e tensão): cada uma parte da sua P0/Q0 e o conjunto é o mesmo no fluxo', async () => {
+  const sigA = {ire: 'sa1', iim: 'sa2'}, sigB = {ere: 'sb1', eim: 'sb2'};
+  const extra = (v) => [C('IA', 'sep_shunt_current', {...abc('m'), ...sigA, ipt: 'ia', iqt: 'iqa'}, {P0: 1.0e6, Q0: 2e5}), C('VB', 'sep_shunt_voltage', {...abc('m'), ...sigB}, {P0: 0.5e6, Q0: 1e5, r: 0.5, x: 5}),
+    C('KA1', 'constant', {y: 'sa1'}, {value: v.IA_ire ?? 0}), C('KA2', 'constant', {y: 'sa2'}, {value: v.IA_iim ?? 0}), C('KB1', 'constant', {y: 'sb1'}, {value: v.VB_ere ?? 0}), C('KB2', 'constant', {y: 'sb2'}, {value: v.VB_eim ?? 0})];
+  const v = {};
+  let r;
+  for (let i = 0; i < 8; i++) {
+    r = await solve(extra(v));
+    const d = r.diagnostics.find((q) => q.code === 'rms-control-init-command');
+    if (!d) break;
+    const name = {ire: 'IA_ire', iim: 'IA_iim', ere: 'VB_ere', eim: 'VB_eim'}[d.component.split('.')[1]];
+    v[name] = d.expected;
+  }
+  assert.ok(r.ok, JSON.stringify(r.diagnostics.filter((d) => d.severity === 'error')));
+  assert.ok(Math.abs(r.signals['IA.P'][0] - 1.0e6) < 1 && Math.abs(r.signals['IA.Q'][0] - 2e5) < 1, 'IA parte da sua P0/Q0');
+  assert.ok(Math.abs(r.signals['VB.P'][0] - 0.5e6) < 1 && Math.abs(r.signals['VB.Q'][0] - 1e5) < 1, 'VB parte da sua P0/Q0');
+  const n = r.signals['IA.P'].length - 1;
+  assert.ok(Math.abs(r.signals['IA.P'][n] - 1.0e6) < 1, 'sem perturbação nada se move');
+});

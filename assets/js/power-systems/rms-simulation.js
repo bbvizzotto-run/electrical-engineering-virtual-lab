@@ -128,11 +128,19 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // Controlled shunt sources (docs/SEP-RMS-INVERTER.md): a Norton pair at a bus, a commanded current Is (complex, pu, network frame, held between controller samples) with a
   // parallel admittance Y. kind 'current': {y?} (default 0); kind 'voltage': {z} series impedance, Is = E/z and Y = 1/z with E the commanded emf. The terminal current
   // injected into the network is Is − Y·V. The start is the load-flow injection at the bus (Is0 = I0 + Y·V0, or E0 = V0 + z·I0).
-  const invIds=new Set(),sourceBuses=new Set(),INV=inverters.map(q=>{
+  // Several controlled sources may share a bus: each starts with its `share` of the bus flow injection (complex ratio or real, default 1/n; the shares of a bus add to 1),
+  // the network sees the sum of their Norton injections and admittances, and the measures (current, power) stay per source.
+  const perBus=new Map();for(const q of inverters)if(q&&q.kind!=='meter')perBus.set(q.bus,[...(perBus.get(q.bus)??[]),q]);
+  const shareOf=new Map();
+  for(const [bus,list] of perBus){
+    const sh=list.map(q=>q.share===undefined?c.make(1/list.length,0):complex(q.share,'inverter share')),sum=sh.reduce((a,b)=>c.add(a,b),c.make());
+    if(list.length>1&&c.abs(c.sub(sum,c.make(1,0)))>1e-6)throw new RangeError('Inverter shares on bus '+bus+' must add to 1');
+    list.forEach((q,i)=>shareOf.set(q,sh[i]));
+  }
+  const invIds=new Set(),INV=inverters.map(q=>{
     if(!q||typeof q.id!=='string'||!q.id||invIds.has(q.id)||machineIds.has(q.id)||!['current','voltage','meter'].includes(q.kind)||!physical0.has(q.bus)||(q.kind!=='meter'&&original.get(q.bus)?.type!=='pq'))throw new RangeError('Invalid or duplicate inverter: '+q?.id);
-    if(q.kind!=='meter'){if(sourceBuses.has(q.bus))throw new RangeError('Two controlled sources on the same bus: '+q.bus);sourceBuses.add(q.bus);}   // each takes the whole flow injection as its start: one per bus (several meters are fine)
     invIds.add(q.id);
-    const s0=byId.get(q.bus),V0=s0.voltage,I0=s0.netInjection;
+    const s0=byId.get(q.bus),V0=s0.voltage,I0=q.kind==='meter'?s0.netInjection:c.mul(s0.netInjection,shareOf.get(q));
     if(q.kind==='meter')return {id:q.id,bus:q.bus,kind:'meter',y:c.make(),cmd:c.make(),cmd0:c.make(),V0,I0:c.make()};   // only reads the bus phasor
     let y;
     if(q.kind==='voltage'){const z=complex(q.z,'inverter z');if(!(c.abs(z)>0))throw new RangeError('Invalid inverter impedance: '+q.id);y=c.div(c.make(1,0),z);}
@@ -288,7 +296,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return c.make(-P/d,Q/d);
   };
   const solveNetwork=(voltage)=>{
-    const injections=new Map(INV.filter(o=>o.kind!=='meter').map(o=>[o.bus,o.cmd]));
+    const injections=new Map();for(const o of INV)if(o.kind!=='meter')injections.set(o.bus,c.add(injections.get(o.bus)??c.make(),o.cmd));
     if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
     const byZip=new Map(zips.map(z=>[z.id,z]));
     for(let it=0;it<80;it++){
