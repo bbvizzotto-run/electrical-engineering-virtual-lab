@@ -298,7 +298,7 @@ try {
   await click('#undo');
   // A line has only its two ends.
   await click('#new-lesson');
-  await click('#add-arrow');
+  await click('#add-arrow'); await click('[data-choice="arrow"]');
   assert.deepEqual(await ev("[...document.querySelectorAll('.selection .grip')].filter(x => x.offsetWidth).map(x => ['start', 'end'].find(name => name in x.dataset))"), ['start', 'end']);
   assert.equal(await ev("document.querySelector('[data-field=\"rotation\"]')"), null);
   const arrow = await layout();

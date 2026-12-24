@@ -29,9 +29,9 @@ function shapeIcon({ width, height, attrs }) {
 }
 
 /** Gallery with the shapes in groups. `onChoose` receives the item of the catalog. */
-export function openShapeGallery({ label, onChoose, ...place }) {
+export function openShapeGallery({ label, onChoose, groups, ...place }) {
   const buttons = [];
-  const content = LECTURE_SHAPE_CATALOG.flatMap(({ id, items }) => {
+  const content = LECTURE_SHAPE_CATALOG.filter(({ id }) => !groups || groups.includes(id)).flatMap(({ id, items }) => {
     const row = makeElement('div', 'shape-row');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', label(`shapes-${id}`));

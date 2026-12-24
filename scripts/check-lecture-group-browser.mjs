@@ -147,7 +147,7 @@ try {
   assert.deepEqual((await menuAt(at(A))).filter(id => id.includes('group')), ['group-', 'ungroup-']);
   await press('Escape');
   await tap(at(A)); await tap(at(B), SHIFT);
-  assert.deepEqual(await menuAt(at(B)), ['cut', 'copy', 'paste-', 'duplicate', 'delete', 'group', 'ungroup-', 'front', 'forward', 'backward-', 'back-', 'center-x', 'center-y', 'properties']);
+  assert.deepEqual(await menuAt(at(B)), ['cut', 'copy', 'paste-', 'duplicate', 'delete', 'group', 'ungroup-', 'front', 'forward', 'backward-', 'back-', 'center-x', 'center-y', 'show-in-reading', 'properties']);
   const iconsOf = root => ev(`['group', 'ungroup'].map(id => document.querySelector('${root}'.replace('*', id))?.getAttribute('d'))`);
   const icons = await iconsOf('.s-ctx [data-id="*"] .s-ctx-icon path');
   assert.ok(icons.every(Boolean) && icons[0] !== icons[1]);
@@ -247,7 +247,7 @@ try {
   assert.equal(await ev("document.querySelectorAll('[data-cell-selected]').length > 1"), true, 'Sozinha, a tabela escolhe células');
   await tap(cell); await tap(`${at(table)} tbody tr:nth-child(1) td:nth-child(2)`, SHIFT);
   assert.equal(await ev("document.querySelectorAll('[data-cell-selected]').length"), 2, 'Shift+clique continua nas células');
-  await click('#add-arrow');
+  await click('#add-arrow'); await click('[data-choice="arrow"]');
   await place({ x: 700, y: 10, width: 120 });
   await tap(cell, SHIFT);
   assert.equal(await selected(), `${table} seta-1`);

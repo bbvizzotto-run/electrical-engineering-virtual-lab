@@ -91,8 +91,11 @@ test('auto-layout bends: regression ceiling over the Spice and FastSim examples 
     else if (c.name === 'pv-generator.evlm') assert.ok(count <= 9, 'PV generator bends ' + count);   // 14 elements with probes and a power product; auto-layout of the bare netlist
     else if (c.name === 'pv-boost-mrac.evlm') assert.ok(count <= 38, 'PV boost bends ' + count);   // two converters, switched and averaged, with their sources and energy measurement (24 with the switched ones only); auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name === 'inverter-pll-pq.evlm') assert.ok(count <= 36, 'inverter PLL example bends ' + count);   // PLL and P/Q control as submodels plus the region; auto-layout of the bare netlist (a hand arranged drawing is a later cleanup)
+    else if (c.name === 'ieee30-gd-faltas.evlm') assert.ok(count <= 70, 'IEEE 30 bus bends ' + count);   // 92 parts, 30 buses; auto-layout of the bare netlist (the stored drawing is arranged by the generator)
     else if (c.name === 'distribution-feeder.evlm') assert.ok(count <= 25, 'distribution feeder bends ' + count);   // single-line feeder of 20 parts; auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name.startsWith('maquina-rede-falta-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 12 : 6), c.name + ' bends ' + count);   // two sibling EMT/RMS examples (the EMT one with its measurement chain of 8 blocks); auto-layout of the bare netlist measured 10 and 4 (the stored drawing is hand arranged)
+    else if (c.name === 'voltage-regulator.evlm') assert.ok(count <= 12, 'voltage regulator bends ' + count);   // single-line drawing of 8 parts; idem
+    else if (c.name === 'swer-line.evlm') assert.ok(count <= 26, 'SWER line bends ' + count);   // single-line drawing of 19 parts; idem
     else fast += count; // Keep the original examples' combined ceiling unchanged.
   }
   console.log('  [bends]', JSON.stringify({ spice, fast }));

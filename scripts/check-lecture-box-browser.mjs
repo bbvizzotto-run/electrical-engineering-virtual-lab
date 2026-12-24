@@ -146,7 +146,8 @@ try {
   assert.deepEqual([await all(), await on(), await objects()], ['----------', 'add-list', 'texto-1']);
   await click('#undo');
   assert.equal(await all(), 'p----p11pp');
-  await mouse('#add-numbered');
+  // The bar has the list tools only inside a text: with the box just selected there are the keys, the menu and this same handler.
+  await ev("document.querySelector('#add-numbered').click()");
   assert.match(await all(), /^1+$/);
   assert.equal(await ev("document.querySelector('[data-field=\"kind\"]').value"), 'ol');
   await click('#undo');
