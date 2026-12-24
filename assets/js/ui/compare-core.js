@@ -66,9 +66,17 @@ export function compareSignal(ref, cur, label) {
   const px = Float64Array.from(keep, (i) => x[i]), pc = Float64Array.from(keep, (i) => cy[i]), pr = Float64Array.from(keep, (i) => ry[i]);
   const err = new Float64Array(px.length), brk = new Uint8Array(px.length);   // brk[k] = 1: samples were left out between pair k-1 and pair k (a gap with no data to compare)
   for (let i = 0; i < px.length; i++) err[i] = pc[i] - pr[i];
-  for (let k = 1; k < keep.length; k++) brk[k] = keep[k] - keep[k - 1] !== 1 || bi[keep[k]] - bi[keep[k - 1]] !== 1 ? 1 : 0;
+  // a cut where pairs were dropped, where the current run skipped samples, or where the REFERENCE has a non-finite sample between the two instants (two adjacent current samples may span a reference gap)
+  const badRef = []; for (let i = 0; i < a.x.length; i++) if (!Number.isFinite(a.y[i])) badRef.push(a.x[i]);
+  let bp = 0;
+  for (let k = 1; k < keep.length; k++) {
+    while (bp < badRef.length && badRef[bp] <= px[k - 1]) bp++;
+    const refGap = bp < badRef.length && badRef[bp] < px[k];
+    brk[k] = keep[k] - keep[k - 1] !== 1 || bi[keep[k]] - bi[keep[k - 1]] !== 1 || refGap ? 1 : 0;
+  }
+  let covered = 0; for (let k = 1; k < px.length; k++) if (!brk[k]) covered += px[k] - px[k - 1];
   const all0 = Math.min(a.x[0], b.x[0]), all1 = Math.max(a.x[a.x.length - 1], b.x[b.x.length - 1]);
-  return {x: px, cur: pc, ref: pr, err, brk, t0: px[0], t1: px[px.length - 1], partial: px[0] > all0 || px[px.length - 1] < all1 || keep.length < x.length || xi.length < b.x.length};
+  return {x: px, cur: pc, ref: pr, err, brk, covered, t0: px[0], t1: px[px.length - 1], partial: px[0] > all0 || px[px.length - 1] < all1 || keep.length < x.length || xi.length < b.x.length || brk.includes(1)};
 }
 
 /** [x of the first finite sample, x of the last finite sample] of a series, or null when it has none. */
@@ -80,7 +88,7 @@ function finiteSpan(s) {
 }
 
 /** Time-weighted RMS (trapezoids) of f over x, only across the intervals with data on both ends: `brk[k]` = 1 cuts the interval before k, so a gap is not bridged and does not count in the duration.
- *  Plain RMS when x has a single point or no interval is covered. */
+ *  When x has a single point or no interval is covered (`covered` = 0 in the result of compareSignal), the value is the plain RMS of the samples: a sampled value, not a time average. */
 function rmsOver(x, f, brk) {
   const n = x.length; if (n === 1) return Math.abs(f[0]);
   let s = 0, T = 0;
