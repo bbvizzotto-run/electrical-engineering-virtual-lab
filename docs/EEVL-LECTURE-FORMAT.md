@@ -85,6 +85,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   - A pasta é reconhecida pelo nome no arquivo da aula. Outra pasta com o mesmo nome, ou um navegador que ainda não a conhece, só atualiza os slides depois de uma confirmação.
 - **Modo leitura.** `data-show="slides"` deixa um objeto fora do texto corrido, e uma caixa de texto com `data-show="reading"`, sem posição, só aparece nele. Veja [Modo leitura](EEVL-LECTURE-READING.md#formato).
 - **Na apresentação, a um clique**: `data-appear="object"` faz o objeto esperar um clique; `data-appear="items"`, numa caixa de texto, mostra um parágrafo ou item por clique. No modo leitura e no papel tudo aparece.
+- **Slide oculto**: `<section data-skip="true">` é pulado na apresentação. Um link ou a lista de slides ainda o mostram, e o modo leitura e o papel o incluem.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento

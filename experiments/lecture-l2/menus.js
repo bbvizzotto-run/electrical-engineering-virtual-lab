@@ -102,7 +102,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     ...viewItems(),
   ].filter(Boolean);
 
-  const slideItems = ({ full, single, generated }, at) => [
+  const slideItems = ({ full, single, generated, skip, slide }, at) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
     ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind, at))),
@@ -113,6 +113,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     SEPARATOR,
     item('layout', actions.layout),
     item('background', actions.background),
+    item(skip ? 'unskip-slide' : 'skip-slide', () => actions.skipSlides(!skip, [slide])),
     item('numbering', actions.numbering),
     item('theme', actions.theme),
     SEPARATOR,
@@ -140,7 +141,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
 
   function miniature(id) {
     // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.
-    const { several, up, down, single, generated, full } = actions.go(id);
+    const { several, up, down, single, generated, full, hidden } = actions.go(id);
     return {
       label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
       items: [
@@ -157,6 +158,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
         SEPARATOR,
         // Layout, background and section are of one slide.
         ...(several ? [] : [item('layout', actions.layout), item('background', actions.background), item('section', actions.section)]),
+        item(hidden ? 'unskip-slide' : 'skip-slide', () => actions.skipSlides(!hidden)),
         item(several ? 'delete-slides' : 'delete-slide', actions.deleteSlide, { disabled: single }),
       ],
     };

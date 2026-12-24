@@ -429,14 +429,22 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     try { window.history.replaceState(null, '', `#${id}`); } catch { /* The address is optional. */ }
   }
 
+  // A hidden slide is passed over by what goes forward and back. A link or the list of slides still shows it.
+  const skipped = index => slides[index].hasAttribute('data-skip');
+  /** The first slide that is not hidden, from `index` in this direction; `index - way` when there is none. */
+  function near(index, way) {
+    for (let at = index; at >= 0 && at < stages.length; at += way) if (!skipped(at)) return at;
+    return index - way;
+  }
+
   /** Shows the first `count` steps of a slide, and keeps the others waiting. */
   function appear(index, count) {
     const stage = stages[index];
     stage.shown = Math.max(0, Math.min(count, stage.steps.length));
     stage.steps.forEach((element, at) => element.toggleAttribute('data-lecture-waiting', at >= stage.shown));
     if (index !== active) return;
-    previous.setAttribute('aria-disabled', String(index === 0 && !stage.shown));
-    next.setAttribute('aria-disabled', String(index === stages.length - 1 && stage.shown === stage.steps.length));
+    previous.setAttribute('aria-disabled', String(near(index - 1, -1) === index && !stage.shown));
+    next.setAttribute('aria-disabled', String(near(index + 1, 1) === index && stage.shown === stage.steps.length));
   }
   /** One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete. */
   function step(way) {
@@ -446,7 +454,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
       return;
     }
-    show(active + way, { complete: way < 0 });
+    show(isReading ? active + way : near(active + way, way), { complete: way < 0 });
   }
 
   function mark(index) {
@@ -636,10 +644,10 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       // Presentation remotes send these keys. Read a tall slide to its end before changing it.
       const room = page > 0 ? section.scrollHeight - section.clientHeight - section.scrollTop : section.scrollTop;
       if (room > 2) section.scrollBy({ top: page * section.clientHeight * .85 });
-      else index = active + page;
-    } else if (way) index = active + way;
-    else if (key === 'Home') index = 0;
-    else if (key === 'End') index = stages.length - 1;
+      else index = near(active + page, page);
+    } else if (way) index = near(active + way, way);
+    else if (key === 'Home') index = near(0, 1);
+    else if (key === 'End') index = near(stages.length - 1, -1);
     else return;
     event.preventDefault();
     if (index !== undefined) show(index, { complete: way < 0 });
@@ -738,7 +746,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   root.dataset.lecturePlayer = '';
   for (const id of Object.keys(views)) container(id)?.replaceChildren(views[id].snapshot());
   follow(false);
-  if (active === -1) show(0, { focus: false, hash: false });
+  if (active === -1) show(Math.max(0, near(0, 1)), { focus: false, hash: false });
   // aula.html?mode=reading opens in the reading.
   if (new window.URLSearchParams(window.location.search).get('mode') === 'reading') { setReading(true); follow(); }
   // The size of an image, and so of its drawing, is only known when it arrives.
