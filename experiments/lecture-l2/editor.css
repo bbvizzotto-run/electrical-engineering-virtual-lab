@@ -367,6 +367,13 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #source-form > :is(.is-wide, .window-row) { grid-column: 1 / -1; }
 #source-note { min-height: 1.4em; margin: .6rem 0 0; font-size: .88rem; color: #1b5e3a; }
 #source-note[data-error="true"] { color: #9d2934; }
+.measure-room { position: fixed; left: -10000px; top: 0; width: 960px; visibility: hidden; }
+.measure-room .thumb { border: 0; }
+.check-list { list-style: none; display: grid; gap: .4rem; margin: 0; padding: 0; }
+.check-issue { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; font-weight: 400; text-align: start; overflow-wrap: anywhere; }
+.check-issue > span { display: block; }
+.check-issue > span:first-of-type::first-letter { text-transform: uppercase; }
+#check-dialog .crop-actions { position: sticky; bottom: -1.15rem; margin-bottom: -1.15rem; padding-block: .8rem 1.15rem; background: #fff; }
 .window summary { margin-bottom: .4rem; font-weight: 600; cursor: pointer; }
 #bibtex-text { margin-bottom: .5rem; font: .85rem/1.4 ui-monospace, monospace; }
 .tabs { display: flex; flex-wrap: wrap; gap: .3rem; border-bottom: 1px solid var(--line); }

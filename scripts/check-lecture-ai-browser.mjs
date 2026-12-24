@@ -194,8 +194,12 @@ try {
   await page.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   for (const [width, mobile] of [[1366, false], [390, true]]) {
     await page.size(width, 800, mobile);
+    // The toolbar closes its menus when it changes for the new width, which happens in the next frame.
+    await ev('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
     await page.cdp('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
     await ev("navigator.clipboard.writeText('antes')");
+    // The message of the copy before this one would be taken for the new one.
+    await ev("document.querySelector('#status').textContent = ''");
     await ev("document.querySelector('#more-menu').click()");
     assert.equal(await ev("(() => { const { width, height } = document.querySelector('#ai-guide').getBoundingClientRect(); return width > 0 && height > 0; })()"), true);
     await page.shot(`menu-${width}`);

@@ -50,6 +50,7 @@ import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createFilesPanel } from './files-panel.js';
 import { copyAiGuide, lectureAiGuide } from './ai-guide.js';
+import { checkLesson, createCheckDialog, needsCorrection } from './lesson-check.js';
 import { createImportDialog } from './import-dialog.js';
 import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
@@ -1128,10 +1129,33 @@ async function openFile(file, handle, version) {
       }
       return;
     }
-    if (loadVersion === version && editor.revision === revision) install(model, file.name, handle);
+    if (loadVersion === version && editor.revision === revision) {
+      install(model, file.name, handle);
+      void warnAfterOpening();
+    }
   } catch (error) {
     if (loadVersion === version) say('error-open', error);
   }
+}
+
+async function findIssues() {
+  const model = lesson;
+  const found = numbers;
+  const hasApps = model.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content)));
+  const apps = hasApps ? await loadApps().catch(() => null) : null;
+  return checkLesson(model, { label, math, apps, broken: found.broken, view(index) {
+    const theme = themes.resolveFor(model, model.slides[index]);
+    return { slide: resolveLectureSlide(model, index, found), theme, image: lectureBackgroundImage(model, theme), paint: host => paintTheme(host, theme) };
+  } });
+}
+
+/** A file written by hand or by an AI can open and still have something that does not fit. */
+async function warnAfterOpening() {
+  const model = lesson;
+  const before = get('status').textContent;
+  // The lesson is open. A failure here is not a failure to open it.
+  const issues = await findIssues().catch(() => []);
+  if (issues.some(needsCorrection) && model === lesson && get('status').textContent === before) say('check-warn');
 }
 
 async function openReference() {
@@ -1356,16 +1380,23 @@ function openReferences(current = null) {
 // The open text keeps the focus and the selection.
 get('add-reference').addEventListener('mousedown', event => event.preventDefault());
 
+/** The object of a slide, selected, or the slide alone. The notes and the reading text have a field of their own. */
+function goToObject(slide, object) {
+  goToSlide(slide);
+  if (!object) return;
+  const found = currentSlide().objects.find(item => item.id === object);
+  if (found && !isLectureOnSlide(found)) { notes.focus(isLectureReadingText(found) ? 'reading' : 'notes'); return; }
+  selectObject(object);
+  canvas.focus(object);
+}
+const checkDialog = createCheckDialog({ label, say, onGo: goToObject });
+
 let seen = -1;
 /** Goes to the next reference without a target. */
 get('broken-references').addEventListener('click', () => {
   seen = (seen + 1) % numbers.broken.length;
   const { slideId: slide, objectId: object } = numbers.broken[seen];
-  goToSlide(slide);
-  const found = currentSlide().objects.find(item => item.id === object);
-  if (found && !isLectureOnSlide(found)) { notes.focus(isLectureReadingText(found) ? 'reading' : 'notes'); return; }
-  selectObject(object);
-  canvas.focus(object);
+  goToObject(slide, object);
 });
 
 function bindTitle(id, property) {
@@ -1509,6 +1540,11 @@ get('lesson-file').addEventListener('change', event => {
 get('reference').addEventListener('click', openReference);
 get('find').addEventListener('click', () => finder.open());
 get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
+get('check-lesson').addEventListener('click', async () => {
+  const model = lesson;
+  const issues = await findIssues();
+  if (model === lesson) checkDialog.open(model, issues);
+});
 get('organize').addEventListener('click', () => {
   get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
   get('slide-grid').showModal();
