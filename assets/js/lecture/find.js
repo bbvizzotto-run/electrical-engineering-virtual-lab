@@ -4,7 +4,7 @@
  */
 import { isLectureReference } from './numbering.js';
 
-const INLINE = new Set(['a', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u']);
+export const LECTURE_INLINE_TAGS = new Set(['a', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u']);
 const opaque = node => isLectureReference(node) || (node.tag === 'code' && Object.hasOwn(node.attrs, 'data-math'));
 
 /** The runs of text of a node, each one a list of places `{ list, at }` with a string: a line, a cell, a shape. */
@@ -13,7 +13,7 @@ function runsOf(root) {
   const cut = () => { if (runs.at(-1).length) runs.push([]); };
   const walk = node => node.children.forEach((child, at) => {
     if (typeof child === 'string') { runs.at(-1).push({ list: node.children, at }); return; }
-    const inside = INLINE.has(child.tag) && !opaque(child);
+    const inside = LECTURE_INLINE_TAGS.has(child.tag) && !opaque(child);
     if (!inside) cut();
     if (!opaque(child)) walk(child);
     if (!inside) cut();
@@ -72,7 +72,7 @@ function prune(node) {
     if (opaque(child)) return true;
     const had = child.children.length;
     prune(child);
-    return !(had && !child.children.length && INLINE.has(child.tag));
+    return !(had && !child.children.length && LECTURE_INLINE_TAGS.has(child.tag));
   });
 }
 

@@ -454,7 +454,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
       return;
     }
-    show(isReading ? active + way : near(active + way, way), { complete: way < 0 });
+    const index = isReading ? active + way : near(active + way, way);
+    // Nothing further in this direction: showing the slide again would take back what has appeared.
+    if (index !== active) show(index, { complete: way < 0 });
   }
 
   function mark(index) {
@@ -650,7 +652,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     else if (key === 'End') index = near(stages.length - 1, -1);
     else return;
     event.preventDefault();
-    if (index !== undefined) show(index, { complete: way < 0 });
+    if (index !== undefined && index !== active) show(index, { complete: way < 0 });
   }
 
   let touch = null;

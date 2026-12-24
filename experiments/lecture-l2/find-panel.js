@@ -1,7 +1,26 @@
 /** The small window of find and replace, over the slide. The slide stays in use while it is open. */
-import { findLecture, lectureFindPattern, replaceLecture } from '../../assets/js/lecture/find.js';
+import { findLecture, LECTURE_INLINE_TAGS, lectureFindPattern, replaceLecture } from '../../assets/js/lecture/find.js';
 
 const MARK = 'lecture-find';
+
+/** The text nodes of the page in the same runs that `findLecture` reads in the model: lines and cells apart, no equations nor references. */
+function runsOnPage(root) {
+  const runs = [[]];
+  const cut = () => { if (runs.at(-1).length) runs.push([]); };
+  const walk = element => {
+    for (const child of element.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) { runs.at(-1).push(child); continue; }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const opaque = child.matches('[data-ref], code[data-math]');
+      const inside = LECTURE_INLINE_TAGS.has(child.localName) && !opaque;
+      if (!inside) cut();
+      if (!opaque) walk(child);
+      if (!inside) cut();
+    }
+  };
+  walk(root);
+  return runs.filter(run => run.length);
+}
 
 export function createFindPanel({ host, model, label, show, edit, changed }) {
   const make = (tag, properties = {}) => Object.assign(document.createElement(tag), properties);
@@ -51,11 +70,10 @@ export function createFindPanel({ host, model, label, show, edit, changed }) {
     const target = match.field === 'title' ? document.getElementById('current-title')
       : match.object && document.querySelector(`#sheet [data-object="${match.object}"] .object-content`);
     if (!target) return;
-    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    const found = [...nodes.map(node => node.data).join('').matchAll(lectureFindPattern(query.value, options()))][match.nth];
+    const pattern = lectureFindPattern(query.value, options());
+    const found = runsOnPage(target).flatMap(nodes => [...nodes.map(node => node.data).join('').matchAll(pattern)].map(hit => ({ nodes, hit })))[match.nth];
     if (!found) return;
+    const { nodes, hit } = found;
     const point = offset => {
       for (const node of nodes) {
         if (offset <= node.length) return [node, offset];
@@ -64,8 +82,8 @@ export function createFindPanel({ host, model, label, show, edit, changed }) {
       return [target, 0];
     };
     const range = document.createRange();
-    range.setStart(...point(found.index));
-    range.setEnd(...point(found.index + found[0].length));
+    range.setStart(...point(hit.index));
+    range.setEnd(...point(hit.index + hit[0].length));
     window.CSS.highlights.set(MARK, new window.Highlight(range));
   }
 

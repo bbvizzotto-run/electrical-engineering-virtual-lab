@@ -53,6 +53,23 @@ try {
   await press('Escape', 'Escape', 27);
   assert.equal(await ev("document.querySelector('.find-panel').hidden"), true);
   assert.equal(await ev("CSS.highlights.has('lecture-find')"), false);
+  // Lines are apart: the end of one and the start of the next are not a word, also in the painted place.
+  await click('#add-text');
+  await page.wait(() => ev("!!document.querySelector('.stage-object[data-selected]')"), 'Caixa');
+  await ev("document.querySelector('.stage-object[data-selected]').focus()");
+  for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  await page.wait(() => ev("document.activeElement.className === 'rich-edit'"), 'Cursor');
+  for (const character of 'ab\rcd\rbc') {
+    if (character === '\r') for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    else await page.cdp('Input.dispatchKeyEvent', { type: 'char', text: character });
+  }
+  await press('Escape', 'Escape', 27);
+  await page.wait(() => ev("document.querySelector('.rich-layer').hidden"), 'Texto fechado');
+  await press('h', 'KeyH', 72, 2);
+  await type(0, 'bc');
+  assert.equal(await count(), '1');
+  await press('Enter', 'Enter', 13);
+  assert.equal(await ev("(() => { const [range] = CSS.highlights.get('lecture-find'); return range.startContainer.textContent + ':' + range.toString(); })()"), 'bc:bc');
   assert.deepEqual(page.runtimeErrors, []);
   console.log('OK: Esc fecha.');
 } finally {

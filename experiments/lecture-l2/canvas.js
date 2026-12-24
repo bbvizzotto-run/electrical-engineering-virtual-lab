@@ -248,11 +248,18 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   }
   /** A scale of the slide, or null to fit the window. What is in the middle of the window stays there. */
   function setZoom(value) {
-    const [middleX, middleY] = [(workspace.scrollLeft + workspace.clientWidth / 2) / workspace.scrollWidth, (workspace.scrollTop + workspace.clientHeight / 2) / workspace.scrollHeight];
+    // The point of the slide that is in the middle, in units of the slide: margins and centering change with the scale.
+    const view = workspace.getBoundingClientRect();
+    const [x, y] = [view.left + workspace.clientLeft + workspace.clientWidth / 2, view.top + workspace.clientTop + workspace.clientHeight / 2];
+    const before = sheet.getBoundingClientRect();
+    const scale = scaleOf();
+    const [u, v] = [(x - before.left) / scale, (y - before.top) / scale];
     zoom = value === null ? null : Math.min(LECTURE_ZOOMS.at(-1), Math.max(LECTURE_ZOOMS[0], value));
     fit();
-    workspace.scrollLeft = middleX * workspace.scrollWidth - workspace.clientWidth / 2;
-    workspace.scrollTop = middleY * workspace.scrollHeight - workspace.clientHeight / 2;
+    const after = sheet.getBoundingClientRect();
+    const next = scaleOf();
+    workspace.scrollLeft += after.left + u * next - x;
+    workspace.scrollTop += after.top + v * next - y;
   }
   /** The next step above or below what is seen now. */
   function stepZoom(way) {
