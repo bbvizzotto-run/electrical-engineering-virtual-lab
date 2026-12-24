@@ -171,3 +171,18 @@ test('métrica RMS com lacuna interna: o intervalo sem dados não é ligado por 
   const c2 = compareSignal(ref, cur2, 'v');
   assert.ok(Math.abs(metricValue('rmsError', c2) - Math.sqrt((2 * 1 + 2 * 9) / 4)) < 1e-12, `RMS com lacuna ${metricValue('rmsError', c2)}`);
 });
+
+test('métrica RMS: lacuna só na referência entre duas amostras adjacentes da corrente corta o intervalo; sem intervalo coberto o RMS é amostral e partial é verdadeiro', () => {
+  const ref = {series: [{label: 'v', x: [0, 1, 2, 3, 4], y: [0, 0, NaN, 0, 0]}]}, cur = {series: [{label: 'v', x: [0, 4], y: [1, 3]}]};
+  const c = compareSignal(ref, cur, 'v');
+  assert.deepEqual([...c.brk], [0, 1]);
+  assert.equal(c.covered, 0);
+  assert.ok(c.partial, 'a lacuna da referência marca a comparação como parcial');
+  assert.ok(Math.abs(metricValue('rmsError', c) - Math.sqrt((1 + 9) / 2)) < 1e-12, 'só amostral: raiz da média dos quadrados dos dois pares');
+  // com grades iguais e a mesma lacuna da referência, o intervalo coberto antes e depois pesa pelo tempo coberto
+  const x = [0, 1, 2, 3, 4, 5, 6];
+  const ref2 = {series: [{label: 'v', x, y: [0, 0, 0, NaN, 0, 0, 0]}]}, cur2 = {series: [{label: 'v', x, y: x.map((t) => (t <= 2 ? 1 : 3))}]};
+  const c2 = compareSignal(ref2, cur2, 'v');
+  assert.equal(c2.covered, 4);
+  assert.ok(Math.abs(metricValue('rmsError', c2) - Math.sqrt((2 * 1 + 2 * 9) / 4)) < 1e-12, `RMS ${metricValue('rmsError', c2)}`);
+});
