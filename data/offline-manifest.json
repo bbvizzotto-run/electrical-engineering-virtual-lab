@@ -4196,6 +4196,7 @@
         "assets/js/script/translate/types.js",
         "assets/js/script/translate/validate.js",
         "assets/js/source-map.js",
+        "assets/js/ui/compare-core.js",
         "assets/js/ui/figures/colormaps.js",
         "assets/js/ui/figures/context-menu.js",
         "assets/js/ui/figures/figure-3d-core.js",
