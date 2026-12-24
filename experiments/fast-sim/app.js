@@ -1583,7 +1583,7 @@ async function checkSharedModel(link) {
   const {fixed: revision, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
   const beside = await joinFiles(file.text, linkPath(file.url), readBeside(file.url)), whole = beside.joined ? createEvlmDocument(beside.text, {lang}).view : published;   // with the files beside it, as it opens
   const runs = !beside.left.length && whole.canSimulate;   // the text for a paper only says it simulates when that was checked
-  const fixed = revision && (!beside.joined || besideFixed(file.url));   // the whole of it: with files beside it that may change, it is not a fixed version
+  const fixed = revision && (!(beside.joined || beside.left.length) || besideFixed(file.url));   // the whole of it: with files beside it that may change, or that are missing and may appear, it is not a fixed version
   if (beside.joined) add('ok', 'share.joined', {n: beside.joined});
   if (beside.left.length) add('warn', 'share.files', {files: beside.left.join(', ')});
   else if (runs) add('ok', 'share.opens');
