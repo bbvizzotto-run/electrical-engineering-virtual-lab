@@ -1,7 +1,7 @@
 // A Região SEP como componente do documento do editor (sem portas, como desenhos e notas): o retângulo é a posição e `width`/`height`;
 // os dados são parâmetros do componente, portanto a ida e volta JSON do documento, o desfazer e o EVLM reutilizam os mesmos caminhos.
 // Os nomes dos parâmetros são os da linguagem EVLM (`f_nom`, `S_base`, `V_base`), para o texto e o componente coincidirem.
-import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_DRAWINGS, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings, FLOW_DEFAULTS, FLOW_METHODS, RMS_DEFAULTS, RMS_METHODS} from './regions.js?v=1.1.183';
+import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_DRAWINGS, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings, FLOW_DEFAULTS, FLOW_METHODS, RMS_DEFAULTS, RMS_METHODS, RMS_SYNC_MODELS} from './regions.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
 import {parseConversion, formatConversion} from './region-conversions.js?v=1.1.183';
 import {parseInverters, formatInverters, parseOltcs, formatOltcs, parseRelays, formatRelays, parseSvcs, formatSvcs, parseLoadFreq, formatLoadFreq} from './region-rms-text.js?v=1.1.183';
@@ -22,6 +22,7 @@ export const SEP_REGION_PARAMS = Object.freeze({
   analysis: {type: 'enum', options: union(REGION_ANALYSES), default: REGION_DEFAULTS.analysis},
   flow_method: {type: 'enum', options: FLOW_METHODS, default: FLOW_DEFAULTS.method, since: true, when: {analysis: ['power-flow']}},
   rms_method: {type: 'enum', options: RMS_METHODS, default: RMS_DEFAULTS.method, since: true, when: {analysis: ['rms-dynamics']}},
+  rms_sync_model: {type: 'enum', options: RMS_SYNC_MODELS, default: RMS_DEFAULTS.syncModel, since: true, when: {analysis: ['rms-dynamics']}},
   rms_step: {type: 'number', min: 1e-5, max: 1, default: RMS_DEFAULTS.step, unit: 's', since: true, when: {analysis: ['rms-dynamics'], rms_method: ['trapezoidal']}},
   rms_t_stop: {type: 'number', min: 1e-3, max: 1e5, default: RMS_DEFAULTS.tStop, unit: 's', since: true, when: {analysis: ['rms-dynamics']}},
   // proteção, carga com frequência e compensadores da RMS (docs/SEP-RMS-ANATEM.md): uma linha por item, ver region-rms-text.js
@@ -125,7 +126,7 @@ export function regionFromComponent(c) {
     units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
     showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra, base, conversions,
     solver: {method: p.flow_method, tolerance: p.flow_tolerance, maxIter: p.flow_iterations},
-    rms: {method: p.rms_method, step: p.rms_step, tStop: p.rms_t_stop, relays: parseRelays(p.rms_relays).list, svcs: parseSvcs(p.rms_svcs).list, oltcs: parseOltcs(p.rms_oltcs).list, inverters: parseInverters(p.rms_inverters).list, controlDt: p.rms_control_dt, reference: p.rms_reference, angleRef: p.rms_angle_ref,
+    rms: {method: p.rms_method, syncModel: p.rms_sync_model, step: p.rms_step, tStop: p.rms_t_stop, relays: parseRelays(p.rms_relays).list, svcs: parseSvcs(p.rms_svcs).list, oltcs: parseOltcs(p.rms_oltcs).list, inverters: parseInverters(p.rms_inverters).list, controlDt: p.rms_control_dt, reference: p.rms_reference, angleRef: p.rms_angle_ref,
       loadFreq: {...(p.rms_load_kpf ? {kpf: p.rms_load_kpf} : {}), ...(p.rms_load_kqf ? {kqf: p.rms_load_kqf} : {}), ...(Object.keys(parseLoadFreq(p.rms_load_freq_loads).loads).length ? {loads: parseLoadFreq(p.rms_load_freq_loads).loads} : {})}},
   });
 }

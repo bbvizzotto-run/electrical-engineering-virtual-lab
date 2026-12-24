@@ -77,3 +77,23 @@ Limites: a referência do fluxo é uma única máquina; com um equivalente de re
 
 - OLTC (`rms_oltcs`), máquina de referência (`rms_reference`, `rms_angle_ref`) e fontes shunt comandadas (`rms_inverters`, `rms_control_dt`) são editados no inspetor da região, como os relés, o CER e as cargas com frequência. Ver as seções 5 e 6 e `SEP-RMS-INVERTER.md`.
 - **Saturação e saliência da máquina síncrona: fora desta rodada, de propósito.** O modelo da RMS é a fem E′q atrás de X′d, sem o termo de reação de armadura (Xd − X′d)·Id na equação de campo. Saliência (Xq ≠ X′d) faz a fem atrás de Xq depender da corrente de eixo d, ou seja, a tensão interna da máquina passa a depender da solução da rede (laço algébrico com iteração dentro de cada avaliação) e a equação de campo ganha o termo em Id, que os resultados já conferidos não têm. Saturação soma a isso uma função do fluxo de entreferro. Entrar sem trocar o modelo-base obrigaria a revalidar tudo que já foi conferido, e não há aqui uma referência independente do modelo de dois eixos (um caso publicado de Kundur ou uma integração própria de dois eixos) para comparar. Plano: primeiro um modelo de dois eixos (E′q, E′d) com a reação de armadura, validado contra uma integração independente; depois a saturação sobre ele, validada contra a curva de circuito aberto.
+
+
+## 8. Máquina síncrona de campo: 3ª ordem com queda de fluxo e Xq (feito)
+Antes, a `wfsm` na RMS era uma fem de módulo quase constante atrás de uma só reatância (`X′d`), com `dE/dt = (Efd − E)/T′do`. Faltavam a queda de fluxo
+`−(Xd − X′d)·Id` e a saliência transitória (`Xq ≠ X′d`); a comparação com a EMT trifásica (thread do IEEE 30 barras, `docs/SEP-EMT-VS-RMS.md`) mostrou o período de oscilação
+pós-falta 0,52 s na RMS contra 0,60 s na EMT, e o termo de fluxo explica o resto da amplitude.
+
+**Modelo (padrão, `rms_sync_model = transient`)**, com `Xd = ω·Ld`, `Xq = ω·Lq`, `X′d = ω·(Ld − 1,5·Maf²/Lf)`, `T′do = Lf/Rf`:
+
+- A rede vê uma fem `E_F = e^{jδ}·(E′q − j·(Xq − X′d)·Iq)` atrás de `X′d`; `δ` é o ângulo do eixo q (a fem atrás de `Xq`), `Iq = Re(I·e^{−jδ})`.
+- `T′do·dE′q/dt = Efd − E′q − (Xd − X′d)·Idm`, com `Idm = −Im(I·e^{−jδ})` (positivo para corrente atrasada, que desmagnetiza).
+- Partida do fluxo de potência: `E_Q = V + j·Xq·I`, `δ0 = arg E_Q`, `E′q0 = |E_Q| − (Xq − X′d)·Idm0`, `Efd0 = E′q0 + (Xd − X′d)·Idm0`. Sem AVR a `Efd` fica em `Efd0`;
+  um AVR ou bloco de controle comanda a `Efd` no mesmo valor de partida (a verificação da partida dos comandos de campo usa `Efd0`).
+- A dependência de `Iq` da própria fem é um laço algébrico: o motor resolve a rede com a corrente realimentada, com um passo de Aitken por ciclo (a função é afim para rede linear,
+  então converge em poucas soluções).
+- `rms_sync_model = classic` mantém o modelo anterior (fluxo constante atrás de `X′d`, sem `Xq`).
+- Limites: a resistência do estator `Rs` não entra na rede da `wfsm` (como antes); sem amortecedores (subtransitório) e sem saturação (§7).
+
+**Conferência**: `tests/sep-rms-sincrona-3a-ordem.test.mjs` compara, para um degrau de potência mecânica numa rede de Thévenin, δ, Pe, Vt e E′q contra um RK4 independente
+(equações de eixo d e q resolvidas à mão, sem o motor de rede; δ dentro de 2·10⁻⁴ rad numa oscilação de mais de 0,1 rad, com variação de E′q) e o modo clássico contra o RK4 de fem constante.

@@ -103,7 +103,9 @@ export function solveRegionRms(comps, region, options = {}) {
       if ((byId.get(bus).loads ?? []).some((l) => l.id !== e.id)) say('rms-load-on-machine-bus', 'error', { component: e.id, bus });
       delete byId.get(bus).loads; delete byId.get(bus).q;
       info.set(e.id, { shaft: net.node(x, 'shaft'), f: net.node(x, 'f'), fn: net.node(x, 'fn'), W, wm, Maf, Rf, Vphase: byId.get(bus).Vbase / Math.sqrt(3), S, bus });
-      machines.push({ id: e.id, bus, x: W * Lt / Zb(bus), H: 0.5 * J * wm * wm / S, rating: 1, D: B * wm * wm / S, Tdo: Lf / Rf });
+      const Lq = num(x, 'Lq') || Ld;
+      if (opt.syncModel !== 'classic' && !(Lq > 0)) say('rms-parameter', 'error', { component: e.id, param: 'Lq', value: x.params.Lq });
+      machines.push({ id: e.id, bus, x: W * Lt / Zb(bus), Xd: W * Ld / Zb(bus), Xq: W * Lq / Zb(bus), model: opt.syncModel === 'classic' ? 'classic' : 'transient', H: 0.5 * J * wm * wm / S, rating: 1, D: B * wm * wm / S, Tdo: Lf / Rf });
     }
   }
   for (const b of input.buses) {

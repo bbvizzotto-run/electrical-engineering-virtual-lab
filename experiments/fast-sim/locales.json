@@ -2546,7 +2546,7 @@
   "opt.sep_region.positive": "Sequência positiva",
   "opt.sep_region.abc": "ABC",
   "opt.sep_region.012": "012",
-  "opt.sep_region.transient": "Transitório",
+  "opt.sep_region.transient": "3ª ordem (queda de fluxo e Xq)",
   "opt.sep_region.steady-state": "Regime permanente",
   "opt.sep_region.newton": "Newton-Raphson",
   "opt.sep_region.sweep": "Varredura radial",
@@ -2575,7 +2575,9 @@
   "param.sep_shunt_current.P0": "Potência ativa de partida (P)",
   "param.sep_shunt_current.Q0": "Potência reativa de partida (Q)",
   "param.sep_shunt_voltage.P0": "Potência ativa de partida (P)",
-  "param.sep_shunt_voltage.Q0": "Potência reativa de partida (Q)"
+  "param.sep_shunt_voltage.Q0": "Potência reativa de partida (Q)",
+  "param.sep_region.rms_sync_model": "Modelo da máquina síncrona (RMS)",
+  "opt.sep_region.classic": "Clássico (fluxo constante)"
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -5124,7 +5126,7 @@
   "opt.sep_region.positive": "Positive sequence",
   "opt.sep_region.abc": "ABC",
   "opt.sep_region.012": "012",
-  "opt.sep_region.transient": "Transient",
+  "opt.sep_region.transient": "Third order (flux decay and Xq)",
   "opt.sep_region.steady-state": "Steady state",
   "opt.sep_region.newton": "Newton-Raphson",
   "opt.sep_region.sweep": "Radial sweep",
@@ -5153,7 +5155,9 @@
   "param.sep_shunt_current.P0": "Starting active power (P)",
   "param.sep_shunt_current.Q0": "Starting reactive power (Q)",
   "param.sep_shunt_voltage.P0": "Starting active power (P)",
-  "param.sep_shunt_voltage.Q0": "Starting reactive power (Q)"
+  "param.sep_shunt_voltage.Q0": "Starting reactive power (Q)",
+  "param.sep_region.rms_sync_model": "Synchronous machine model (RMS)",
+  "opt.sep_region.classic": "Classical (constant flux)"
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -7702,7 +7706,7 @@
   "opt.sep_region.positive": "Secuencia positiva",
   "opt.sep_region.abc": "ABC",
   "opt.sep_region.012": "012",
-  "opt.sep_region.transient": "Transitorio",
+  "opt.sep_region.transient": "Tercer orden (caída de flujo y Xq)",
   "opt.sep_region.steady-state": "Estado estacionario",
   "opt.sep_region.newton": "Newton-Raphson",
   "opt.sep_region.sweep": "Barrido radial",
@@ -7731,6 +7735,8 @@
   "param.sep_shunt_current.P0": "Potencia activa de partida (P)",
   "param.sep_shunt_current.Q0": "Potencia reactiva de partida (Q)",
   "param.sep_shunt_voltage.P0": "Potencia activa de partida (P)",
-  "param.sep_shunt_voltage.Q0": "Potencia reactiva de partida (Q)"
+  "param.sep_shunt_voltage.Q0": "Potencia reactiva de partida (Q)",
+  "param.sep_region.rms_sync_model": "Modelo de la máquina síncrona (RMS)",
+  "opt.sep_region.classic": "Clásico (flujo constante)"
  }
 }

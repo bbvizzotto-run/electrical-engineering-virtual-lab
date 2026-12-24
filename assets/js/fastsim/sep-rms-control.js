@@ -151,7 +151,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
     else { const e = first.frame === 'ere' ? { re: vals[0], im: vals[1] } : rot({ re: vals[0], im: vals[1] }, th); w = cmul(e, y); }
     return w;
   };
-  const expectedCmd = (a, meas) => { if (a.kind === 'inv') return invExpected(a, meas[a.inv]); const v = machines.get(a.machine), m = meas[a.machine]; return a.kind === 'field' ? m.emf * v.Vphase * v.Rf * Math.SQRT2 / (v.W * v.Maf) : m.pm * v.S / (v.wm * (1 + m.speed)); };
+  const expectedCmd = (a, meas) => { if (a.kind === 'inv') return invExpected(a, meas[a.inv]); const v = machines.get(a.machine), m = meas[a.machine]; return a.kind === 'field' ? (m.eq ?? m.emf) * v.Vphase * v.Rf * Math.SQRT2 / (v.W * v.Maf) : m.pm * v.S / (v.wm * (1 + m.speed)); };
   const commandOut = (a, cmd, meas) => { if (a.kind === 'inv') return cmd; const v = machines.get(a.machine); return a.kind === 'field' ? (v.W * v.Maf * cmd / (v.Rf * Math.SQRT2)) / v.Vphase : cmd * v.wm * (1 + meas[a.machine].speed) / v.S; };
   /* grupos com blocos fora do conjunto compilado: motor de blocos do FastSim no passo da RMS, acoplamento amostrado (sep-rms-blocks.js) */
   if (engBlocks.length || sensorE.length || actuatorE.length) {
