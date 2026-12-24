@@ -230,7 +230,7 @@ const DRAW = {
     path(uni ? 'M36 8L22 34H36L26 58' : 'M40 12L24 38H40L30 60'); path(uni ? 'M24 48L26 58L34 52M26 58H30V60' : 'M27 50L30 60L38 53');
   },
   line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
-    if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H8M32 10H40'); path('M8 4H32V16H8Z'); return; }   // caixa sobre o próprio fio; o valor fica no rótulo
+    if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H40', {class: 'fs-line-run', 'stroke-width': 5, 'stroke-linecap': 'round'}); return; }   // o traço continua o do fio agrupado, sem caixa; o valor fica no rótulo, embaixo
     const pin = lineGroundPin(p);
     if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); if (lineNeutral(p)) path(`M12 ${y + 30}H88`, {'stroke-dasharray': '7 4'}); return; }   // o neutro, tracejado, abaixo das fases
     path(`${phaseLeads(spec, 20)}M20 10H80V${spec.H - 10}H20Z${pin ? 'M50 90V100' : ''}`);
@@ -783,12 +783,13 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
     pinDots(add, spec, W);
     return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
   }
+  const run = component.type === 'line' && p.lineModel === 'impedance' && p.view === 'uni';   // só um traço: o valor fica junto dele (embaixo; ao lado, na vertical) e também serve para clicar e arrastar
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
   measureArrow(add, spec, p);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /**
  * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,

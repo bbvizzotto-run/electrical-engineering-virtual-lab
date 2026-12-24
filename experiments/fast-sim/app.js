@@ -2112,7 +2112,7 @@ function syncPropbar() {
   $('#propbar').hidden = !(view?.getTool() === 'select' && (comps.length === 1 || wire) && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
 }
 /** Impedância da linha (line-impedance.js): o fio agrupado de uma Região SEP, configurado ao selecioná-lo. */
-const lineImpedance = createLineImpedance({doc, stack, tr, say, el, atRoot: () => !path.length, refuse: () => refuseLocked(), reportOf, onInserted: (id) => view.selectComponents([id])});
+const lineImpedance = createLineImpedance({doc, stack, tr, say, el, atRoot: () => !path.length, refuse: () => refuseLocked(), reportOf, onInserted: (id) => view.selectComponents([id]), onEdit: (id) => { view.selectComponents([id]); view.editParams(id); }});
 /** O fio selecionado, se for o único e aceitar impedância; senão null. */
 function selectedLineWire() {
   const k = selectedKeys.length === 1 && selectedKeys[0].startsWith('w:') ? selectedKeys[0].slice(2) : null;
