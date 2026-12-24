@@ -772,7 +772,17 @@ export function createNetwork(spec) {
     let consumed = 0;
     /** Avança até `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. Com NL/NC o avanço pode parar no cruzamento de um
      *  segmento (`consumed` = m efetivamente avançado, a rotina externa continua). @returns {number} iterações */
+    /* Without `sample` the inputs with a shape (du, dk) are held at their value at the position of each check inside a sub-interval: start, middle and end of it (`slBase` = value at the middle of the whole step, as the caller gave it). */
+    const slBase = new Float64Array(nu);
+    let hold = false;
+    const holdAt = (u, f) => { const e = f - 0.5; for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; u[q] = slBase[q] + du[q] * e + dk[q] * e * e; } };
     function subCore(x, u, m, detect, start, sample) {
+      if (!nsl || sample) return subCore0(x, u, m, detect, start, sample);
+      for (let j = 0; j < nsl; j++) slBase[slopeIdx[j]] = u[slopeIdx[j]];
+      hold = true;
+      try { return subCore0(x, u, m, detect, start, sample); } finally { hold = false; for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = slBase[slopeIdx[j]]; }
+    }
+    function subCore0(x, u, m, detect, start, sample) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
       if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
@@ -786,6 +796,7 @@ export function createNetwork(spec) {
         for (;;) {
           it++;
           t = lookup();
+          if (hold) holdAt(u, start / nq);
           if (ndio || hook) {
             // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
             // least-index exchange rule of principal pivoting, which terminates for monotone networks where simultaneous changes cycle.
@@ -799,7 +810,6 @@ export function createNetwork(spec) {
               continue;
             }
           }
-          let shifted = false;
           if (nsl) {   // value at the middle of the sub-interval and the shape (change, curvature) over it
             if (sample) {
               for (let j = 0; j < nsl; j++) slA[j] = u[slopeIdx[j]];
@@ -809,11 +819,11 @@ export function createNetwork(spec) {
               for (let j = 0; j < nsl; j++) { const um = u[slopeIdx[j]], k = 2 * (2 * slA[j] + slB[j]) - 4 * um; if (smoothInput(slA[j], slB[j], k, um)) slC[j] = k; else { slB[j] = 0; slC[j] = 0; } }
             } else {
               const w = mm / nq, sc = (start + mm / 2) / nq - 0.5;
-              for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; slB[j] = (du[q] + 2 * dk[q] * sc) * w; slC[j] = dk[q] * w * w; u[q] += du[q] * sc + dk[q] * sc * sc; }
-              shifted = true;
+              for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; slB[j] = (du[q] + 2 * dk[q] * sc) * w; slC[j] = dk[q] * w * w; }
+              holdAt(u, (start + mm / 2) / nq);
             }
           } else if (sample) sample(dt * (start + mm / 2) / nq, false);
-          if (precise && nx === 1 && mm !== nq) {
+          if (precise && nx === 1 && mm !== nq && !nsl) {
             xn[0] = scalarZoh(t, xs[0], u, h);
           } else {
             if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
@@ -840,7 +850,7 @@ export function createNetwork(spec) {
             }
             if (nsl) addSlope(slopeMat(mm === nq ? t : tauCache.get(`${t.key}@${mm}`), t.cont, h), slB, slC, xn);
           }
-          if (shifted) for (let j = 0; j < nsl; j++) { const q = slopeIdx[j], sc = (start + mm / 2) / nq - 0.5; u[q] -= du[q] * sc + dk[q] * sc * sc; }
+          if (hold) holdAt(u, (start + mm) / nq);
           if (sample) sample(dt * (start + mm) / nq, true);
           evalOut(t, xn, u, y1);
           if (nchk === 0) break;
@@ -857,7 +867,9 @@ export function createNetwork(spec) {
           // Segment crossing of an algebraic NR (its voltage is not a state): the interval is cut where the voltage reaches the vertex (linear interpolation between the
           // start and end voltages, as for the NL/NC state segments) instead of using the end segment for the whole interval, which switched it early by up to a step.
           if (nrCuts < NR_CUTS && flipNR(y1, false)) {
+            if (hold) holdAt(u, start / nq);
             evalOut(t, xs, u, y0);
+            if (hold) holdAt(u, (start + mm) / nq);
             let fmin = Infinity;
             for (let k = 0; k < nNR; k++) {
               const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y1[r.volt], cur);

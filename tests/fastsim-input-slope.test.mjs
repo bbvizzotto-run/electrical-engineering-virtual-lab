@@ -79,3 +79,20 @@ test('a staircase current (sampled signal) into a node with only R and L is flag
   assert.deepEqual(await run([C('G', 'gain', { u: 'u0', y: 'u' }, { K: 1 })]), []);
   assert.deepEqual(await run([C('Z', 'zoh', { u: 'u0', y: 'u' }, { Ts: 50e-6 })], [C('CC', 'capacitor', { p: 'a', n: '0' }, { C: 1e-6, v0: 0 })]), []);
 });
+
+// Sub-steps (a diode that crosses inside the step splits it): the shape of the source must follow into every piece, also in the one-state scalar path of the precise localization.
+// L ∥ R at the node of a 100 A source, clamped by a diode to 300 V; dt = 50 µs against the same circuit at 2 µs (converged: the 2 µs run is the reference on both sides of every crossing).
+// Before the fix: 88 V of difference with `precise` (the scalar path dropped the slope); on the unmodified main, 577 V with `fast` and no convergence with `precise`.
+for (const diodeLocalization of ['fast', 'precise']) for (const type of ['isine', 'icontrolled']) {
+  test(`${type} into L ∥ R clamped by a diode, ${diodeLocalization} localization: dt = 50 µs follows dt = 2 µs on both sides of the crossings`, async () => {
+    const run = (dt) => runModel(model([
+      ...(type === 'isine' ? [C('I', 'isine', { p: '0', n: 'a' }, { Ipk: 100, f: 60, phase: 0, offset: 0 })] : [C('S', 'sine', { y: 'u' }, { amp: 100, f: 60, phase: 0, offset: 0 }), C('I', 'icontrolled', { p: '0', n: 'a', u: 'u' }, { gain: 1 })]),
+      C('L', 'inductor', { p: 'a', n: '0' }, { L: 10e-3 }), C('R', 'resistor', { p: 'a', n: '0' }, { R: 1e3 }), C('D', 'diode', { a: 'a', k: 'k' }, {}), C('VC', 'vdc', { p: 'k', n: '0' }, { V: 300 }),
+      C('VM', 'voltmeter', { p: 'a', n: '0', v: 'v' })], { dt, tStop: 0.1, decimation: Math.round(50e-6 / dt), switchingEvents: true, diodeLocalization }), {}, { loader });
+    const ref = await run(2e-6), r = await run(50e-6);
+    let worst = 0, clipped = 0;
+    for (let k = 0; k < r.t.length; k++) { if (r.t[k] < 0.05) continue; worst = Math.max(worst, Math.abs(r.signals.VM[k] - ref.signals.VM[k])); if (ref.signals.VM[k] > 299) clipped++; }
+    assert.ok(clipped > 50, 'the diode conducts part of the cycle');
+    assert.ok(worst < 1, `max |Δv| ${worst} V`);
+  });
+}
