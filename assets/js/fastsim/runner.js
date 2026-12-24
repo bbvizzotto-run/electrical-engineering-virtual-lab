@@ -461,6 +461,22 @@ export async function resolveComponents(model, params = {}, { loader, onLog } = 
 }
 
 /**
+ * Host das funções de `scripts.functions` para os blocos `script` de um modelo (a RMS da SEP os roda no motor de blocos); `null` se o modelo não tem bloco script.
+ * @returns {Promise<object|null>}
+ */
+export async function scriptHostOf(model, params = {}, { loader } = {}) {
+  const chk = validateModel(withFiles(model, params), undefined, { flow: true });
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(chk.flat), names = [...new Set(flat.components.filter((c) => c.type === 'script').map((c) => String(c.params.fn ?? 'myfn')))];
+  if (!names.length) return null;
+  const cf = compileScript(flat.scripts.functions, { exportFunctions: names, name: 'functions' });
+  if (!cf.ok) throw new Error(fmtErrors('functions', cf.errors));
+  const host = makeHost(await loadModule(cf.code, { loader }), cf.functionArity);
+  host.modelStates = (await initStage(flat, params, { loader, log: () => {} })).resolved.states ?? {};   // valores iniciais dos `states` (blocos script com estado), para o motor de blocos da RMS
+  return host;
+}
+
+/**
  * Runs only the init (role `init`) or only the post (role `post`, over the signals of an earlier run: `result` = {t, signals, times}) of a model,
  * for the ▶ of the script tabs. Answers what a normal run would show for that script: {output, vars, initVars, postVars, instances, figures, figureOps}.
  */
