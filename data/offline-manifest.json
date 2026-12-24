@@ -3666,6 +3666,7 @@
         "assets/js/ui/panel-layout.js",
         "assets/js/ui/reload-guard.js",
         "assets/js/ui/saved-runs-panel.js",
+        "assets/js/ui/saved-runs-shared.js",
         "assets/js/ui/saved-runs.js",
         "assets/js/ui/share-link-dialog.js",
         "assets/js/ui/simulation-types.js",
