@@ -1556,7 +1556,11 @@ function centerObjects(axis) {
 /** The selected objects as they take part in an alignment: the objects of a group move together. */
 function alignItems() {
   const { objects } = currentSlide();
-  return objectIds.map(id => ({ id, unit: objects.find(object => object.id === id)?.group ?? id, box: lectureBounds(canvas.layoutOf(id)) }));
+  // A group and an object may have the same name: each kind of unit has a prefix of its own.
+  return objectIds.map(id => {
+    const group = objects.find(object => object.id === id)?.group;
+    return { id, unit: group ? `group:${group}` : `object:${id}`, box: lectureBounds(canvas.layoutOf(id)) };
+  });
 }
 /** How many units there are to align: none or one gives nothing to do. */
 const alignUnits = () => new Set(alignItems().map(({ unit }) => unit)).size;
@@ -1724,7 +1728,14 @@ const menus = createMenus({
     ungroup: ungroupSelection,
     pickMore() { canvas.pickMore(); if (toolbar.compact) toolbar.showPanel('inspector', false); say('pick-more'); },
     arrange,
-    openAlign: () => get('context-bar').querySelector('[data-context="align"]').click(),
+    openAlign() {
+      const button = get('context-bar').querySelector('[data-context="align"]');
+      if (button.getClientRects().length) { button.click(); return; }
+      // A narrow window has no bar above the slide: the options open at the selection.
+      const element = get('sheet').querySelector(`[data-object="${objectIds[0]}"]`);
+      const { x, bottom } = element.getBoundingClientRect();
+      contextBar().openAlign({ x, y: bottom, returnFocus: element, distribute: alignUnits() > 2 });
+    },
     center: centerObjects,
     automatic() {
       const id = objectId;

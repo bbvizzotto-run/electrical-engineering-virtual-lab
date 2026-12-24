@@ -179,31 +179,34 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     return group(label('code-language'), select);
   }
 
-  /** The alignments, and the spacing when there are three objects or more. They are actions: none of them stays chosen. */
+  /** Panel with the alignments, and the spacing when there are three objects or more. They are actions: none of them stays chosen. */
+  function openAlign({ distribute, ...place }) {
+    const items = [...LECTURE_ALIGNMENTS, ...(distribute ? LECTURE_DISTRIBUTIONS : [])].map(where => {
+      const name = label(where.startsWith('distribute') ? where : `align-objects-${where}`);
+      const item = button(where, name, alignIcon(where));
+      delete item.dataset.context;
+      item.dataset.value = where;
+      item.setAttribute('role', 'menuitem');
+      item.tabIndex = -1;
+      item.addEventListener('click', () => {
+        closeFloating();
+        actions.arrange(where);
+        bar.querySelector('[data-context="align"]')?.focus();
+      });
+      return item;
+    });
+    const row = makeElement('div', 'context-choices');
+    row.append(...items);
+    openFloating({ ...place, title: label('align-objects'), className: 'context-menu', content: [row], buttons: items, first: items[0] });
+  }
   function alignTools({ distribute }) {
     const title = label('align-objects');
     const opener = button('align', title, alignIcon('left'));
     opener.setAttribute('aria-haspopup', 'menu');
     opener.setAttribute('aria-expanded', 'false');
     opener.addEventListener('click', () => {
-      if (isFloatingOf(opener)) { closeFloating(); return; }
-      const items = [...LECTURE_ALIGNMENTS, ...(distribute ? LECTURE_DISTRIBUTIONS : [])].map(where => {
-        const name = label(where.startsWith('distribute') ? where : `align-objects-${where}`);
-        const item = button(where, name, alignIcon(where));
-        delete item.dataset.context;
-        item.dataset.value = where;
-        item.setAttribute('role', 'menuitem');
-        item.tabIndex = -1;
-        item.addEventListener('click', () => {
-          closeFloating();
-          actions.arrange(where);
-          bar.querySelector('[data-context="align"]')?.focus();
-        });
-        return item;
-      });
-      const row = makeElement('div', 'context-choices');
-      row.append(...items);
-      openFloating({ anchor: opener, title, className: 'context-menu', content: [row], buttons: items, first: items[0] });
+      if (isFloatingOf(opener)) closeFloating();
+      else openAlign({ anchor: opener, distribute });
     });
     return group(title, opener);
   }
@@ -223,6 +226,7 @@ export function createContextBar({ bar, label, colorOf, actions }) {
   }
 
   return {
+    openAlign,
     /**
      * What is selected: { attrs } of a shape, { text, alignment } of what takes a font, { language } of a code, `crop` for an image
      * `align` ({ distribute }) for several of them and `order` ({ front, forward, backward, back }) for objects. Nothing shows the hint.
