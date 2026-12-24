@@ -309,7 +309,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     // transient-model machines: the emf depends on the q-axis current it produces (salience), so the network is solved with the current fed back until it repeats;
     // the map is affine for a linear network, so one Aitken step per cycle is exact and the loop ends in a few solves
     const trs=M.filter(m=>m.tr),sal=trs.filter(m=>m.salient);
-    const setEmf=(guess)=>{for(const m of trs)voltage.set(m.node,c.mul(c.fromPolar(1,y[m.off]),c.make(y[m.off+2],-(m.xq-m.x)*(guess?guess.get(m):0))));};
+    const setEmf=(guess)=>{for(const m of trs)voltage.set(m.node,c.mul(c.fromPolar(1,y[m.off]),c.make(y[m.off+2],-(m.xq-m.x)*(guess?.get(m)??0))));};
     const iqOf=(m,rr)=>{const b=rr.branches.find(q=>q.id===m.branch);return b?c.mul(b.fromCurrent,c.fromPolar(1,-y[m.off])).re:0;};   // 0 when a relay has opened the machine
     let r;
     if(!sal.length){setEmf(null);r=solveNetwork(voltage);}
