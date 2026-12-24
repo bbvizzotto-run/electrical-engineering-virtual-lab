@@ -1,6 +1,6 @@
 import { LECTURE_CHECK_NOTICES, checkLectureContents, lectureExcerpt } from '../../assets/js/lecture/check.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
-import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
+import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { isLectureLine } from '../../assets/js/lecture/shape.js';
 import { copyOrSave } from './ai-guide.js';
 import { makeElement } from './canvas.js';
@@ -60,6 +60,8 @@ function measureSlide(slide, host, add) {
       add('outside', id);
     }
     const kind = content.attrs['data-shape'];
+    // In the place of a linked image the editor writes its description, which is not what will be there.
+    if (body.querySelector('[data-image-placeholder]')) continue;
     if (isLectureApp(content)) { texts.push({ id, lines: [box] }); continue; }
     // A table is as tall as its rows, and not as its box in the file: what matters is where it really goes, and what is in the way.
     if (content.tag === 'table') {
@@ -90,9 +92,8 @@ function measureSlide(slide, host, add) {
  * `other` is the object under this one. `view(index)` returns { slide, theme, image, paint(host) }: the slide with its numbers, and how to put its theme in the miniature.
  */
 export async function checkLesson(lesson, { view, label, math, apps, broken }) {
-  // The equations and the fonts have their real size only when they are here.
+  // The equations have their real size only when they are here.
   const equations = await math.all(lesson);
-  await document.fonts.ready;
   const mistakes = new Map(equations.filter(({ error }) => error).map(({ latex, mode, error }) => [`${mode} ${latex}`, error]));
   const issues = checkLectureContents(lesson, { apps, broken, mathError: (latex, mode) => mistakes.get(`${mode} ${latex}`) });
   const thumbnail = createThumbnails({ label, math });
@@ -106,7 +107,10 @@ export async function checkLesson(lesson, { view, label, math, apps, broken }) {
       const host = thumbnail(slide, theme, image);
       paint(host);
       room.replaceChildren(host);
-      // Without its size, an image would seem to leave room.
+      // A font is only asked for when a text that uses it has a place on the page.
+      host.getBoundingClientRect();
+      await document.fonts.ready;
+      // Without its size, an image would seem to leave room. All of them are in the file: the linked ones are never asked for.
       await Promise.all(Array.from(host.shadowRoot.querySelectorAll('img'), item => item.decode().catch(() => {})));
       measureSlide(slide, host, (code, id, detail = '', other = null) => issues.push({ slide: index, id, code, detail, other }));
     }
@@ -156,7 +160,9 @@ export function createCheckDialog({ label, onGo, say }) {
         `- ${label('slide')} ${issue.slide + 1} (${[lesson.slides[issue.slide].id, issue.id].filter(Boolean).map(id => `#${id}`).join(', ')}): ${words(issue)}${issue.other ? ` (#${issue.other})` : ''}`).join('\n')}\n`;
       get('check-summary').textContent = label(issues.length ? 'check-found' : 'check-fine');
       get('check-copy').hidden = !issues.length;
-      get('check-report').replaceChildren(...group('check-fix', lesson, issues.filter(needsCorrection)), ...group('check-look', lesson, issues.filter(issue => !needsCorrection(issue))));
+      get('check-report').replaceChildren(...group('check-fix', lesson, issues.filter(needsCorrection)), ...group('check-look', lesson, issues.filter(issue => !needsCorrection(issue))),
+        // Said here, or the silence would seem to be an approval.
+        ...(lesson.slides.some(({ objects }) => objects.some(isLectureReadingText)) ? [] : [makeElement('p', 'hint', label('check-no-reading'))]));
       dialog.showModal();
     },
   };

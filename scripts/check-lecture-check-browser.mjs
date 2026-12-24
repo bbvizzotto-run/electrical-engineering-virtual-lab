@@ -112,6 +112,21 @@ try {
   await page.shot('conferir');
   console.log('OK: cada problema plantado aparece no slide certo, com o começo do texto do objeto.');
 
+  // The size of the window, the zoom of the browser and the one of the slide do not change what is found.
+  await close();
+  for (const [scale, width] of [[1.25, 1093], [.75, 1821], [2, 683]]) {
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: scale, mobile: false });
+    assert.deepEqual(await check(), issues, `Zoom ${scale}`);
+    await close();
+  }
+  await page.size(1366, 768);
+  for (let step = 0; step < 4; step++) await ev("document.querySelector('#zoom-in').click()");
+  assert.deepEqual(await check(), issues);
+  await close();
+  await ev("document.querySelector('#zoom-fit').click()");
+  await check();
+  console.log('OK: o resultado é o mesmo com outros tamanhos de janela, com zoom do navegador e com zoom do slide.');
+
   // The list for the AI has the ids and the sizes.
   await ev("navigator.clipboard.writeText('antes')");
   await ev("document.querySelector('#check-copy').click()");
@@ -144,6 +159,40 @@ try {
   await page.shot('conferir-celular');
   await close();
   console.log('OK: um toque no aviso leva ao objeto, a aula não muda, e a lista cabe no celular com os botões à vista.');
+
+  // A lesson without reading text: the check says that it does not look for it.
+  await page.size(1366, 768);
+  assert.equal(await ev("document.querySelector('#check-report > .hint')"), null);
+  await open('sem-leitura.html', [slide('um', text('um-1', 'Texto', 'data-show="slides"'))]);
+  assert.deepEqual(await check(), []);
+  assert.match(await ev("document.querySelector('#check-report > .hint').textContent"), /não tem nenhum texto de leitura/);
+  await close();
+
+  // The editor does not ask for a linked image, and writes its description in its place: that text is not measured, and nothing waits for it.
+  const linked = (id, place = '') => `<img id="${id}" alt="${WORDS.slice(0, 160).trim()}" src="figuras/nao-existe.png" ${place}>`;
+  await open('imagens.html', [slide('ausente', linked('i1') + text('t1', WORDS.slice(0, 200))), slide('pequena', linked('i2', at(0, 90, 120, 60)), 'title-only')]);
+  assert.deepEqual((await check()).map(([code, number]) => `${number} ${code}`), ['1 linked', '2 linked']);
+  await close();
+
+  // A font that arrives late: the measure waits for it, and is the one of that font.
+  const held = [];
+  page.hold(held);
+  await page.cdp('Fetch.enable', { patterns: [{ urlPattern: '*.woff2*' }] });
+  await open('fonte.html', [slide('um', text('t1', 'iiiii '.repeat(10), at(0, 90, 400, 42)), 'title-only')]);
+  assert.deepEqual(await check(), []);
+  await close();
+  await ev(`(() => { const sheet = new CSSStyleSheet();
+    sheet.replaceSync('@font-face { font-family: "Fonte tardia"; src: url("/assets/vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2"); } .measure-room .thumb { --lecture-font: "Fonte tardia" !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`);
+  await ev("document.querySelector('#check-lesson').click()");
+  await page.wait(() => held.length === 1, 'Pedido da fonte');
+  await page.sleep(400);
+  assert.equal(await ev("document.querySelector('#check-dialog').open"), false);
+  await page.cdp('Fetch.disable');
+  await page.wait(() => ev("document.querySelector('#check-dialog').open"), 'Conferência com a fonte');
+  assert.deepEqual(await ev("[...document.querySelectorAll('.check-issue')].map(x => x.dataset.code)"), ['height']);
+  await close();
+  console.log('OK: a conferência espera pela fonte, não mede a descrição de uma imagem vinculada, e diz quando não há texto de leitura.');
 
   assert.deepEqual(page.runtimeErrors.filter(value => !/favicon|logoEEVL\.svg|inline style/.test(value)), []);
 } finally {

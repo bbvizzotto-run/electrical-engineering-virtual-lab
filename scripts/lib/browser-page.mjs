@@ -50,12 +50,14 @@ export async function launchPage({shots = null} = {}) {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let id = 0;
+  let held = null;
   const pending = new Map();
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.method === 'Runtime.exceptionThrown') runtimeErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') runtimeErrors.push(m.params.args.map((a) => a.value || a.description || '').join(' '));
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'warning') warnings.push(m.params.args.map((a) => a.value || a.description || '').join(' '));
+    if (m.method === 'Fetch.requestPaused') held?.push(m.params.requestId);
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') runtimeErrors.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
     if (!m.id) return;
     const r = pending.get(m.id); pending.delete(m.id);
@@ -70,6 +72,8 @@ export async function launchPage({shots = null} = {}) {
   await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
   return {
     port, cdp, ev, wait, sleep, runtimeErrors, warnings,
+    /** Ids of the requests that Fetch.enable holds go to this list. Fetch.continueRequest frees one, and Fetch.disable all of them. */
+    hold: (list) => { held = list; },
     size: (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile}),
     navigate: (url) => cdp('Page.navigate', {url: `http://127.0.0.1:${port}${url}`}),
     shot: async (name) => { if (!shots) return; await mkdir(shots, {recursive: true}); await writeFile(join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).data, 'base64')); },

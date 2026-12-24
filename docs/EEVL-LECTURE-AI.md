@@ -17,7 +17,7 @@ node --test tests/lecture-ai-guide.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-ai-browser.mjs
 ```
 
-O roteiro não mede se uma IA segue o texto: isso depende do serviço e da versão. Verificado em Chrome; a cópia em Firefox e Safari ainda requer teste.
+O roteiro não mede se uma IA segue o texto: isso depende do serviço e da versão. A cópia foi verificada em Chrome e Firefox; Safari ainda requer teste.
 
 O texto para a IA começa aqui e basta sozinho.
 
