@@ -650,3 +650,7 @@ body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar 
 .find-count { min-width: 3.5rem; text-align: center; padding-block-end: .35rem; }
 .find-case { display: flex; align-items: center; gap: .4rem; margin: 0; }
 ::highlight(lecture-find) { background: #ffd54a; color: #111; }
+
+/* Where the end of an arrow can hold on to an object. */
+.anchor-dot { position: absolute; z-index: 2147483000; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid #2b65a7; border-radius: 50%; background: #fff; pointer-events: none; }
+.anchor-dot[data-taken] { background: #2b65a7; box-shadow: 0 0 0 4px rgb(43 101 167 / .3); }
