@@ -91,7 +91,7 @@ import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
 import {externalFromState, symbolDocument, symbolRefusal} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
 import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
 import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState} from './protection.js?v=1.1.183';
-import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, portsLost, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView, formatVoltage} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {busbarNamer, busbarBaseInfo, basesWithBusbar} from '../../assets/js/editor/busbar-base.js?v=1.1.183';
@@ -2944,6 +2944,7 @@ async function boot() {
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe((e) => { if (path.length || !['do', 'undo', 'redo'].includes(e.type)) return; const next = followNames(model.scenarios, e.previous, e.state); if (next) model.scenarios = next; });
+  stack.subscribe((e) => { const lost = e.type === 'do' ? portsLost(e.previous, e.state, registry) : []; if (lost.length) say(tr('sub.portsLost', {ports: lost.join(', ')})); });   // another type of a submodel's instance
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe((e) => { if (!loading && !path.length && e?.previous !== e?.state && circuitSign(e?.previous) !== circuitSign(e?.state)) scnRev++; invalidateSimulationResults(); });
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
   $('#sep-bases').addEventListener('toggle', () => syncSepBases(true)); $('#sep-flow').addEventListener('toggle', () => syncRegionFlow());

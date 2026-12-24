@@ -119,7 +119,7 @@ class Compiler {
     // what the parameter window needs (docs/evlm/README.md, `parameters`): the control comes from the value, then range, choices, group, condition
     // um parâmetro de modelo já foi resolvido na elaboração (resolve-models.js): não vai para o init da simulação
     out.parameters = Object.fromEntries(Object.entries(m.parameters).filter(([, p]) => p.kind !== 'model').map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}),
-      ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
+      ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String), ...(p.labels ? { labels: { ...p.labels } } : {}) } : {}),
       ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
     if (m.scenarios) out.scenarios = structuredClone(m.scenarios);
@@ -209,6 +209,13 @@ class Compiler {
       sources[`PORT_${p.name}`] = p.source;
       comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind }, ports: { [PORT_PIN[kind]]: p.net } });
     }
+    { const when = m.ports.filter((p) => p.when).flatMap((p) => Object.keys(portKinds).filter((n) => n === p.name || n.startsWith(`${p.name}.`)).map((n) => [n, p.when])); if (when.length) {
+      out.portWhen = Object.fromEntries(when);
+      // what the conditions may read that no field shows as written: a default that depends on other names (its value now is in the field), and the constants
+      const depends = (e) => typeof e.expr === 'string' && !/^'(?:[^']|'')*'$/s.test(e.expr) && /[A-Za-z_]/.test(e.expr) && !['true', 'false', 'inherit', 'continuous'].includes(e.expr);
+      const derived = [...Object.entries(m.parameters).filter(([, p]) => p.kind !== 'model' && depends(p)).map(([k, p]) => [k, { expr: p.expr, value: literalOf(this.E, p) }]), ...Object.entries(m.constants).map(([k, e]) => [k, { expr: e.expr }])];
+      if (derived.length) out.portNames = Object.fromEntries(derived);
+    } }
     const idOf = (n) => (n in portKinds ? `PORT_${n}` : idOfName.get(n) ?? n);
     // values in pu or % written in the field of an R, L or C of a SEP region member become SI here (the text and the drawing keep what was written)
     out.netlist = { components: comps };
