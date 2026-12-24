@@ -42,6 +42,8 @@ export async function measureExample(ex) {
   // an example that only the RMS dynamics of the SEP region simulates (phasor sources and meters have no time-domain model): its reference is the RMS run
   // (or whose region is in the RMS mode: the run in time would not be its RMS result, as in the motor in a sag)
   const state = model.diagram ?? model.netlist, rmsRegion = regionsOfState(state).regions.find((r) => r.mode === 'rms');
+  // one region only: a hybrid or multi-region example would have its first RMS region referenced and the rest not, silently
+  if (rmsRegion && regionsOfState(state).regions.length !== 1) throw new Error(`${ex.id}: a referência RMS só vale para um exemplo de uma única região (${regionsOfState(state).regions.length} regiões)`);
   if (rmsRegion || (state?.components ?? []).some((c) => RMS_ONLY.has(c.type))) {
     const run = solveRegionRms(await resolveComponents(model, {}, { loader }), rmsRegion ?? regionsOfState(state).regions[0], {});
     if (!run.ok) throw new Error(`${ex.id}: ${JSON.stringify(run.diagnostics.filter((d) => d.severity === 'error'))}`);

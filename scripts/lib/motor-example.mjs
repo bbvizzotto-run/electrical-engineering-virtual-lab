@@ -3,7 +3,7 @@
 // com o nome M.speed que a RMS registra; a RMS usa a potência do fluxo e só precisa de um volante nominal para fechar o pino do eixo.
 import {portsOf} from '../../assets/js/editor/document.js';
 import {createFastSimRegistry} from '../../assets/js/fastsim/submodel.js';
-export const W = 2 * Math.PI * 60, PM = 5000, TQ = 26.9566;   // TQ: torque que o fluxo pede na velocidade do ponto de partida (escorregamento −1,6%)
+export const W = 2 * Math.PI * 60, PM = 5000, TQ = 26.9566;   // TQ: torque que o fluxo pede na velocidade do ponto de partida (desvio de velocidade ω/ωs − 1 = −1,6%, escorregamento 1 − ω/ωs = +1,6% no motor)
 export const IM = {Rs: 0.5, Rr: 0.4, Ls: 2e-3, Lr: 2e-3, Lm: 60e-3, p: 2, J: 1, B: 0};
 const reg = createFastSimRegistry();
 const comp = (id, type, x, y, params = {}, o = {}) => ({id, type, domainId: reg.getType(type).domainId, position: {x, y}, rotation: 0, mirror: false, ...o, params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, v]) => [k, v.default])), ...('view' in reg.getType(type).params ? {view: 'uni'} : {}), ...params}});

@@ -519,8 +519,8 @@
    ]
   },
   "motor-afundamento-emt": {
-   "version": 1,
-   "sha256": "69b92e9b830ad16bf99c25c9e883e0672dd3077a52dedd444b9df198ac770286",
+   "version": 2,
+   "sha256": "05f30fccf3566b0d3b261db347479df15ebbffcfa3fa2a1cbde2702e76475c71",
    "tolerance": 0.000001,
    "points": 3001,
    "signals": {
@@ -535,6 +535,12 @@
      "date": "2026-12-24",
      "sha256": "69b92e9b830ad16bf99c25c9e883e0672dd3077a52dedd444b9df198ac770286",
      "reason": "Exemplo novo: motor de indução em afundamento de tensão, EMT e RMS (docs/SEP-VALIDACAO-RMS-EMT.md)"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-24",
+     "sha256": "05f30fccf3566b0d3b261db347479df15ebbffcfa3fa2a1cbde2702e76475c71",
+     "reason": "Texto do exemplo: desvio de velocidade (ω/ωs − 1) no lugar de escorregamento; o circuito e os números não mudam"
     }
    ]
   },
