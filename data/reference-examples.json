@@ -415,8 +415,8 @@
    ]
   },
   "inverter-pll-pq": {
-   "version": 1,
-   "sha256": "45fb58049ffc24b3b4d5286edfdd21972e0c6c41a036bb0381362d56c99a5c32",
+   "version": 2,
+   "sha256": "ebf5bc341edf0db763e0acd8f18ffd3ce4f12125ebbc143da4a44e1545ccb64d",
    "tolerance": 0.000001,
    "points": 1503,
    "signals": {
@@ -456,6 +456,12 @@
      "date": "2026-12-24",
      "sha256": "45fb58049ffc24b3b4d5286edfdd21972e0c6c41a036bb0381362d56c99a5c32",
      "reason": "Exemplo novo: inversor com PLL e controle de P e Q num afundamento de tensão (RMS); a referência é a simulação RMS da região"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-24",
+     "sha256": "ebf5bc341edf0db763e0acd8f18ffd3ce4f12125ebbc143da4a44e1545ccb64d",
+     "reason": "P0 e Q0 do inversor ligados a Pref e Qref0 (mesma partida com os valores padrão); descrição do ponto inicial explícita (revisão da PR 809)"
     }
    ]
   },
