@@ -16,6 +16,8 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
 | Alimentador do exemplo (fluxo × EMT) | EMT, já em `tests/fastsim-distribution-feeder.test.mjs` | fluxo igual à EMT a menos de 0,3% da tensão; Newton = varredura = 012 a 10⁻⁷ | (existente) |
 | Carga ZIP (cpl_ac3) no afundamento por falta, 3 misturas (Z, mista, P), carga acima de 0,7 pu | EMT | V da carga na falta 0,7529 × 0,7535 pu (0,08%); Z 0,7571 × 0,7574; P 0,7470 × 0,7480; oscilação de δ a 0,5–2,4% | `zip-afundamento.mjs` |
 | O mesmo com afundamento a 0,48 pu e a 0,16 pu na carga | EMT | 0,48 pu: V da carga −0,3% a −2%, δ 2%; 0,16 pu: V da carga −5% a −17%, δ 6% (a RMS troca para impedância constante abaixo de `zipVmin` = 0,7; com `zipVmin` = 0,1 a tensão fecha em 0,3% e o δ difere 13%) | `zip-afundamento.mjs` (`ZVMIN`) |
+| CER (susceptância com inclinação, limites e atraso) numa barra de Thévenin, degrau reativo de 0,5 s, dentro dos limites e saturado | RK4 independente escrito no teste | B pior diferença 5,3·10⁻⁵ e 5·10⁻⁶ pu (de 0,031 e 0,030); V 1,4·10⁻⁵ e 2,6·10⁻⁵ pu; Vref do fluxo igual a 10⁻⁶ | `tests/sep-rms-svc-independente.test.mjs` |
+| OLTC (banda morta, atraso do 1º tap e dos seguintes, passos) para cima e para baixo | sequência prevista no teste com o equilíbrio independente de cada tap | mesmos taps e instantes a 0,11 s; tensão final a 10⁻⁵ pu | `tests/sep-rms-oltc-sequencia.test.mjs` |
 | AVR desenhado (proporcional) com degrau de potência mecânica, 3ª ordem com saliência | RK4 independente escrito no teste | δ 1,9·10⁻⁵ rad numa oscilação de 0,26 rad; Pe 7,6·10⁻⁵; Vt 2,4·10⁻⁷; Efd 1,9·10⁻⁶; a Vf0 de regime sai da solução independente e confere com a que a RMS exige a 0,1% | `tests/sep-rms-avr-independente.test.mjs` |
 
 ## Achados
@@ -38,7 +40,7 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
 - **Partida do motor de indução do repouso:** a RMS parte do ponto do fluxo (escorregamento de regime), então só o afundamento e a reaceleração foram comparados.
 - **AVR em malha fechada na EMT:** o `steadyStart` recusa fonte comandada por controlador (`settled` só aceita constantes, degraus e uma senoide), mesmo com um ganho ligado por degrau;
   a alternativa é um aquecimento de segundos com inércia grande, e um estimador de tensão eficaz de 1 ciclo no lugar do voltímetro. O AVR foi conferido contra um integrador independente, não contra a EMT.
-- **CER e OLTC:** não há equivalente no tempo; as leis (droop, limites, atraso de primeira ordem, passos do tap) têm testes próprios, sem integrador independente do circuito completo.
+- **CER e OLTC na EMT:** não há equivalente no tempo; foram conferidos só contra cálculos independentes (linhas da tabela), não contra a EMT.
 - **Carga ZIP abaixo de 0,5 pu:** RMS e EMT tratam a carga de modo diferente (piso `zipVmin` da RMS × regularização do `cpl_ac3`); não confie nesse trecho.
 - **Tensão e potência da máquina na EMT** (M.Vt, M.Pe) ainda não são registradas pelos exemplos irmãos (falta um medidor fasorial trifásico).
 
