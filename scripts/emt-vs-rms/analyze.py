@@ -19,7 +19,9 @@ for name,title in [(n,t) for n,t in [('falta','Falta trifásica de 60 ms no term
     fig,ax=plt.subplots(len(series),1,figsize=(9,13),sharex=True)
     m=(rt>=0.05)&(rt<=1.5)&(abs(rt-0.2)>1/60)&(abs(rt-0.26)>1/60)   # fora de um ciclo dos eventos (janela da DFT)
     print(name)
-    for a,(lab,t1,y1,t2,y2) in zip(ax,series):
-        a.plot(t1,y1,lw=1.3,label='EMT trifásica (seq. positiva, DFT 60 Hz)');a.plot(t2,y2,'--',lw=1.3,label='RMS fasorial');a.set_ylabel(lab,fontsize=8);a.grid(alpha=.3)
+    for i,(a,(lab,t1,y1,t2,y2)) in enumerate(zip(ax,series)):
+        yp=y1.copy()
+        if i<3: yp[(abs(t1-0.2)<1/60)|(abs(t1-0.26)<1/60)]=np.nan   # a DFT de 1 ciclo não vale na janela dos eventos: não desenhar
+        a.plot(t1,yp,lw=1.3,label='EMT trifásica (seq. positiva, DFT 60 Hz)');a.plot(t2,y2,'--',lw=1.3,label='RMS fasorial');a.set_ylabel(lab,fontsize=8);a.grid(alpha=.3)
         ev=np.interp(rt,t1,y1);err=(ev-y2)[m];print(f'  {lab:36s} máx|erro| {np.max(np.abs(err)):.4g}  eficaz {np.sqrt(np.mean(err**2)):.4g}  escala {np.max(np.abs(y2[m])-0):.4g}')
-    ax[0].legend(fontsize=8);ax[0].set_title(title,fontsize=10);ax[-1].set_xlabel('t (s)');fig.tight_layout();fig.savefig(f'/tmp/work/emt_rms_{tag}_{name}.png',dpi=110)
+    ax[0].legend(fontsize=8);ax[0].set_title(title,fontsize=10);ax[-1].set_xlabel('t (s)');fig.tight_layout();fig.savefig(f'{__import__("os").environ.get("OUTDIR","/tmp/work")}/emt_rms_{tag}_{name}.png',dpi=110)

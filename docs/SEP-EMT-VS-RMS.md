@@ -4,6 +4,23 @@ Rede de 13,8 kV (500 MVA, X/R 10) com duas linhas de 10 km em paralelo e uma má
 A EMT parte do regime (`steadyStart`) com torque constante no eixo e campo em tensão constante; a RMS parte do fluxo com `flowPm = −3 MW` e `flowV = 13,8 kV`. A tensão de campo da EMT é a que dá 13,8 kV no terminal (busca por secante, só no ponto de partida); nada foi ajustado depois.
 Da EMT se extrai a sequência positiva em 60 Hz (DFT de um ciclo, janela centrada) de tensão e corrente; P = 1,5·Re(V⁺·I⁺*); o ângulo do rotor é o ângulo elétrico menos ωt, e a tensão é referida à da fonte. Gráficos: `docs/img/emt-rms-falta.png` e `emt-rms-falta-abre.png` (Lq = 8 mH) e `emt-rms-falta-lq-xd.png` (Lq = X′d); refazer com `OUT=a.json node scripts/emt-vs-rms/run.mjs` e `python3 scripts/emt-vs-rms/analyze.py a.json rótulo " título"` (matplotlib); `run2.mjs` aceita `LQ`, `MAF`, `LF`, `VA`.
 
+## Rodada com a síncrona de 3ª ordem (PR 806, `rms_sync_model = transient`)
+A RMS passou a ter queda de fluxo, `−(Xd − X′d)·Id`, e Xq no eixo q. A comparação foi refeita com os mesmos dois casos e **sem ajustar parâmetro algum**: máquina típica com Xq = Xd (Ld = Lq = 8 mH), falta de 60 ms e, no segundo caso, a linha B aberta ao eliminar a falta. Gráficos: `docs/img/emt-rms-3a-ordem-falta.png` e `docs/img/emt-rms-3a-ordem-falta-abre.png`; scripts em `scripts/emt-vs-rms/` (`run2.mjs`, `run.mjs`, `analyze.py`).
+
+| | período da oscilação (EMT / RMS) | amplitude de δ (EMT / RMS) | tensão no terminal, erro eficaz (máx.) de 13,8 kV | δ do rotor, erro eficaz (máx.) | Δω, erro eficaz |
+|---|---|---|---|---|---|
+| falta | 0,596 s / 0,593 s (0,5 %) | ±44,5° / ±41,6° (+7 %) | 0,105 kV (0,17) | 2,3° (4,3°) | 0,0011 pu |
+| falta e abertura da linha B | 0,718 s / 0,714 s (0,6 %) | ±53,1° / ±49,7° (+7 %) | 0,129 kV (0,22) | 2,8° (5,2°) | 0,0012 pu |
+
+Com o modelo clássico o período era 0,60 s contra 0,52 s (13 %) e o erro eficaz de δ, 29° na janela de 1,5 s; agora o período bate em 0,6 % e o erro eficaz de δ cai para cerca de um décimo, de modo que a causa apontada abaixo (saliência transitória e queda de fluxo) estava certa. A tensão e o ângulo na janela de ±1 ciclo dos eventos não entram nas estatísticas nem no desenho (a DFT de 1 ciclo não vale ali).
+
+**O que ainda difere**: a EMT balança cerca de 7 % mais que a RMS, nos dois casos e com o mesmo período, e a tensão da EMT tem um pouco de ondulação no dobro da frequência da oscilação depois da falta (um segundo pico por oscilação). Não isolei a causa. Candidatos: a componente contínua e os transitórios do estator durante os 60 ms de falta, que a RMS não representa, e a resistência do estator (a RMS não tem a perda de 2,3 kW do Rs). Para uma rede forte e uma falta curta o erro é pequeno frente à excursão (δ: 2,3° eficaz para 42° de excursão).
+
+### Exemplos irmãos no menu
+Os dois arquivos do menu "Exemplos" são esse circuito: `maquina-rede-falta-emt.evlm` (modo EMT, com fonte de campo e torque no eixo) e `maquina-rede-falta-rms.evlm` (modo RMS, partindo do fluxo de potência). São dois arquivos porque a região só tem um modo por vez e a RMS não aceita componentes de fora da região, como fonte de campo e torque no eixo. Os dois saem de `scripts/build-emt-rms-examples.mjs` (`--check` confere), com parâmetros típicos (Xq = Xd) e o instante de abertura da linha B no parâmetro `T_abre` (cenário "linha B abre"). Rodados pelos mesmos caminhos do FastSim, a RMS do arquivo é idêntica à do script de comparação (diferença 0) e a EMT difere em 1e-5 rad no ângulo do rotor. O "Comparar" do FastSim só sobrepõe sinais de mesmo nome, e o que cada modo registra tem nomes diferentes (EMT: `M.theta`, `M.w`, `M.Te`; RMS: `M.delta`, `M.speed`, `M.Pe`, `M.Vt`), por isso o gráfico sobreposto é o feito pelos scripts acima, não pelo "Comparar".
+
+Os resultados abaixo, até "Segundo caso", são da rodada com o modelo clássico (`rms_sync_model = classic`), mantidos como histórico da causa.
+
 ## O que bateu
 - **Antes da falta** (0,05–0,19 s): tensão 13,8 kV com diferença de 7 V; potência 2,997 MW (EMT) contra 2,9995 (RMS), a diferença é a perda no Rs, que a RMS não tem; ângulo da barra a 0,6° (0,5° de ruído da DFT); velocidade e ângulo do rotor parados nos dois. Teste: `tests/sep-emt-vs-rms.test.mjs`.
 - **Durante a falta** (0,21–0,25 s): queda de tensão (12,0 kV), aceleração do rotor e primeira inclinação de δ e de Δω iguais; erro máximo de 0,26 kV na tensão, 2,0° em δ, 0,003 pu em Δω.
