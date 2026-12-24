@@ -1,3 +1,4 @@
+import { LECTURE_CODE_LANGUAGES } from './code.js';
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, lectureAppProblem } from './app.js';
@@ -7,6 +8,7 @@ import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttribut
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
+import { isLectureReadingText, LECTURE_SHOW } from './reading.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
 import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
@@ -30,7 +32,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
+  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -109,6 +111,8 @@ function validateAttributes(tag, attrs, path, { references, ids }) {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
   }
+  if (tag === 'pre' && Object.hasOwn(attrs, 'data-language')) requireValue(Object.hasOwn(LECTURE_CODE_LANGUAGES, attrs['data-language']),
+    'invalid-code', path, `Use ${Object.keys(LECTURE_CODE_LANGUAGES).join(', ')}.`);
   if (tag === 'aside') requireValue(Object.hasOwn(attrs, 'data-role') && attrs['data-role'] === 'speaker-note', 'invalid-note', path,
     'O bloco aside precisa de data-role="speaker-note".');
   if (tag === 'th' && Object.hasOwn(attrs, 'scope')) requireValue(['row', 'col'].includes(attrs.scope),
@@ -210,6 +214,15 @@ function validateFile({ file, content }, path) {
   requireValue(['img', 'pre', 'table'].includes(content.tag), 'invalid-file', path, 'Só uma imagem, um código ou uma tabela tem arquivo vinculado.');
 }
 
+/** Mode where the object appears: only on the slides, or only in the reading. Without it, in both. */
+function validateShow(object, path) {
+  if (!Object.hasOwn(object, 'show')) return;
+  requireValue(LECTURE_SHOW.includes(object.show), 'invalid-show', `${path}.show`, `Use data-show="${LECTURE_SHOW.join('" ou "')}".`);
+  requireValue(object.content.tag !== 'aside', 'invalid-show', `${path}.show`, 'A nota do professor não aparece em nenhum dos modos.');
+  requireValue(!isLectureReadingText(object) || (isPlainTextBox(object.content) && !['layout', 'area', 'generated'].some(key => Object.hasOwn(object, key))),
+    'invalid-show', `${path}.show`, 'O texto de leitura é uma caixa de texto sem posição no slide.');
+}
+
 /** Background images: each one is in the file once, and the themes refer to it by id. */
 function validateImages(document, ids) {
   if (!Object.hasOwn(document, 'images')) return new Set();
@@ -288,13 +301,14 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, { references, ids });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
         'A lista de referências é uma caixa de texto.');
       validateArea(object, objectPath);
       if (Object.hasOwn(object, 'file')) validateFile(object, objectPath);
+      validateShow(object, objectPath);
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
         'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
@@ -329,6 +343,7 @@ function serializeNode(node, object, depth) {
   if (object?.file) Object.assign(extra, { 'data-file': object.file.path, 'data-file-from': object.file.from, 'data-file-hash': object.file.hash });
   if (object?.generated) extra['data-generated'] = 'references';
   if (object?.group) extra['data-group'] = object.group;
+  if (object?.show) extra['data-show'] = object.show;
   if (object?.column !== undefined) extra['data-column'] = String(object.column);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

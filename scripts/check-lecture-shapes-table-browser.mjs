@@ -151,7 +151,7 @@ try {
   await press('Escape');
   assert.deepEqual(await own(), before0);
   // The end of an arrow: eight directions with Shift, the grid with Ctrl.
-  await mouse('#add-arrow');
+  await mouse('#add-arrow'); await mouse('[data-choice="arrow"]');
   for (const [dx, dy, expected] of [[-110, 97, 'right-down'], [-10, 13, 'right'], [-215, 120, 'down'], [-120, -80, 'right-up']]) {
     await drag('.selection [data-end]', dx, dy, null, SHIFT | ALT);
     const [, , w, h] = await own();
@@ -187,7 +187,7 @@ try {
   await undo();
   await set('fill', 'accent'); await set('stroke', 'heading');
   // Opacity is dragged from 0 to 100%: the steps of one drag are one step of the history.
-  const opacity = () => ev("[document.querySelector('[data-field=\"opacity\"]').type, document.querySelector('.range-value').textContent, document.querySelector('.stage-object[data-selected] svg').style.opacity]");
+  const opacity = () => ev("[document.querySelector('[data-field=\"opacity\"]').type, document.querySelector('[data-field=\"opacity\"] ~ .range-value').textContent, document.querySelector('.stage-object[data-selected] svg').style.opacity]");
   await set('opacity', '70', 'input'); await set('opacity', '40', 'input'); await set('opacity', '40');
   assert.deepEqual(await opacity(), ['range', '40%', '0.4']);
   await page.shot('forma-opacidade');
@@ -209,7 +209,7 @@ try {
   assert.equal(await ev(`document.elementFromPoint(${box.x + 6}, ${box.y + 6}).closest('[data-object]')`), null);
   await undo(); await undo();
   // The connector is still there, with its own button.
-  await mouse('#add-arrow');
+  await mouse('#add-arrow'); await mouse('[data-choice="arrow"]');
   assert.deepEqual(await ev("(() => { const { dataset } = document.querySelector('.stage-object[data-selected] [data-shape]'); return [dataset.shape, !!document.querySelector('.selection [data-end]:not([hidden])')]; })()"), ['arrow', true]);
   // From the right button, where the menu was.
   const at = await spot(700, 420);

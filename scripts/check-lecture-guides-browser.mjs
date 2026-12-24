@@ -243,7 +243,7 @@ try {
   await undo();
   await more('show-guides');
   // Another object, and the end of an arrow.
-  await mouse('#add-arrow');
+  await mouse('#add-arrow'); await mouse('[data-choice="arrow"]');
   const arrow = await box('seta-1');
   await shift('.selection [data-end]', 302 - arrow.right, 2, { hold: async () => assert.deepEqual(await lines(), [`x300`, `y${Math.round((arrow.top + arrow.bottom) / 2)}`]) });
   near(Math.min((await box('seta-1')).left, 300), (await box('seta-1')).left, 'Ponta da seta');

@@ -326,7 +326,7 @@ export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
   // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Tipos validados: Agrupar e Separar (mux/demux com condutores ABC); os demais entram quando forem validados
-  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL}}),
+  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL, phase_order: ALL, phase_select: ALL}}),
   item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   // só a fonte trifásica tem modelo no fluxo e no curto-circuito (sep-flow-network.js); as de uma e duas fases e as controladas valem na região EMT
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, t === 'vsine3p' ? ALL : ['transient']]))}),
@@ -337,6 +337,7 @@ export const SEP_COMPAT = Object.freeze([
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região
   item('sep_transformer', 'transformers', 'transformer3ph', {scope: 'region', symbol: 'transformer', preset: {inputMode: 'plate'}}),
+  item('voltage_regulator', 'transformers', 'voltage_regulator', {scope: 'region'}),   // step voltage regulator (docs/SEP-VOLTAGE-REGULATOR.md)
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
@@ -352,7 +353,6 @@ export const SEP_COMPAT = Object.freeze([
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
   // futuros exclusivos da região (sem componente ainda): aparecem desabilitados com o motivo
-  item('voltage_regulator', 'transformers', null, {scope: 'region'}),
   item('recloser', 'switching', null, {scope: 'region'}),
   item('relay', 'measurement', null, {scope: 'region'}),
 ]);

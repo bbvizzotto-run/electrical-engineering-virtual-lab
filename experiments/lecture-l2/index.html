@@ -35,18 +35,18 @@
     <div class="tool-menu" data-collapse>
       <button type="button" class="tool" id="insert-menu" data-icon="plus" data-menu-button aria-expanded="false" aria-controls="insert-items"><span class="tool-name" data-label="insert"></span></button>
       <div class="tool-items" id="insert-items">
-        <button type="button" class="tool" id="add-text" data-icon="text"><span class="tool-name" data-label="add-text"></span></button>
-        <button type="button" class="tool" id="add-list" data-icon="list-ul" aria-pressed="false" aria-keyshortcuts="Control+Shift+8" data-keys="Ctrl+Shift+8"><span class="tool-name" data-label="add-list"></span></button>
-        <button type="button" class="tool" id="add-numbered" data-icon="list-ol" aria-pressed="false" aria-keyshortcuts="Control+Shift+7" data-keys="Ctrl+Shift+7"><span class="tool-name" data-label="add-numbered"></span></button>
-        <button type="button" class="tool" id="add-symbols"><span class="tool-icon tool-glyph" aria-hidden="true">π</span><span class="tool-name" data-label="symbols"></span></button>
-        <button type="button" class="tool" id="add-equation" data-icon="sigma"><span class="tool-name" data-label="add-equation"></span></button>
-        <button type="button" class="tool" id="add-reference"><span class="tool-icon tool-glyph is-small" aria-hidden="true">[1]</span><span class="tool-name" data-label="add-reference"></span></button>
+        <button type="button" class="tool" id="add-text" data-icon="textbox"><span class="tool-name" data-label="add-text"></span></button>
         <button type="button" class="tool" id="add-code" data-icon="code"><span class="tool-name" data-label="add-code"></span></button>
         <button type="button" class="tool" id="add-image" data-icon="image"><span class="tool-name" data-label="add-image"></span></button>
         <button type="button" class="tool" id="add-table" data-icon="table" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-table"></span></button>
         <button type="button" class="tool" id="add-shape" data-icon="shapes" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-shape"></span></button>
-        <button type="button" class="tool" id="add-arrow" data-icon="arrow"><span class="tool-name" data-label="add-arrow"></span></button>
+        <button type="button" class="tool" id="add-arrow" data-icon="arrow" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-arrow"></span></button>
         <button type="button" class="tool" id="add-app" data-icon="app"><span class="tool-name" data-label="add-app"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-list" data-icon="list-ul" aria-pressed="false" aria-keyshortcuts="Control+Shift+8" data-keys="Ctrl+Shift+8"><span class="tool-name" data-label="add-list"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-numbered" data-icon="list-ol" aria-pressed="false" aria-keyshortcuts="Control+Shift+7" data-keys="Ctrl+Shift+7"><span class="tool-name" data-label="add-numbered"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-symbols"><span class="tool-icon tool-glyph" aria-hidden="true">π</span><span class="tool-name" data-label="symbols"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-equation" data-icon="sigma"><span class="tool-name" data-label="add-equation"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-reference"><span class="tool-icon tool-glyph is-small" aria-hidden="true">[1]</span><span class="tool-name" data-label="add-reference"></span></button>
       </div>
     </div>
     <span class="separator" aria-hidden="true"></span>
@@ -62,10 +62,13 @@
         <button type="button" class="tool" id="add-guide-y" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-y"></span></button>
         <button type="button" class="tool" id="clear-guides" data-icon="trash"><span class="tool-name" data-label="menu-clear-guides"></span></button>
         <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
+        <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
+        <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
       </div>
     </div>
     <span class="tool-space"></span>
+    <button type="button" class="tool" id="read" data-icon="book" data-compact><span class="tool-name" data-label="read"></span></button>
     <button type="button" class="tool tool-primary" id="present" data-icon="play" aria-keyshortcuts="Shift+F5" data-keys="Shift+F5"><span class="tool-name" data-label="present"></span></button>
     <button type="button" class="tool" id="toggle-inspector" data-icon="panel-right" aria-pressed="true" aria-controls="inspector"><span class="tool-name" data-label="properties"></span></button>
   </div>
@@ -96,6 +99,7 @@
     </aside>
     <div class="split-rail" id="split-rail" data-aria="resize-rail"></div>
     <div class="stage-area" id="stage-area">
+      <div class="context-bar" id="context-bar" role="toolbar" data-aria="context-bar"></div>
       <div class="stage-view">
         <div class="ruler-corner" aria-hidden="true"></div>
         <div class="ruler" id="ruler-x" data-axis="x" aria-hidden="true"></div>
@@ -110,9 +114,16 @@
         </main>
       </div>
       <div class="split-notes" id="split-notes" data-aria="resize-notes"></div>
-      <section class="notes-panel" id="notes-panel" data-aria="notes">
+      <section class="notes-panel" id="notes-panel" data-aria="side-texts">
+        <div class="notes-bar">
+          <div class="tabs" role="tablist" data-aria="side-texts">
+            <button type="button" role="tab" id="tab-notes" aria-controls="notes-field" data-label="notes"></button>
+            <button type="button" role="tab" id="tab-reading" aria-controls="notes-field" data-label="reading-text"></button>
+          </div>
+          <label class="notes-first" hidden><input type="checkbox" id="reading-first"><span data-label="reading-first"></span></label>
+        </div>
         <p class="hint" hidden><span data-label="notes-structure"></span> <button type="button" id="notes-convert" data-label="notes-convert"></button></p>
-        <textarea id="notes-field" data-kind="box" data-aria="notes" data-placeholder="notes-placeholder"></textarea>
+        <textarea id="notes-field" data-kind="box"></textarea>
       </section>
     </div>
     <aside class="inspector" id="inspector" data-aria="properties">

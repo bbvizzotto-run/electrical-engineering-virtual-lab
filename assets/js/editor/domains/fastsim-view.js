@@ -9,7 +9,7 @@ import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
 import {returnPin} from '../port-profile.js?v=1.1.183';
-import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
 import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../phase-sets.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -198,6 +198,18 @@ function sepSourceBody({path, spec, text}, kind) {
   path(`${spec.ports.filter((q) => q.offset.x === spec.W).map(({offset: o}) => `M${o.x} ${o.y}H${o.x - 8}`).join('')}${spec.ports.filter((q) => q.offset.y === 0).map(({offset: o}) => `M${o.x} 0V8`).join('')}`);
 }
 const DRAW = {
+  phase_select: ({path, add, text, spec, W, H, p}) => {   // Seletor de fase: a barra do feixe com a letra da fase tirada dele
+    const bar = [W / 2 - 5, W / 2 + 5];
+    for (const q of spec.ports) add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+    text(String(p?.phase ?? 'A'), W / 2, 4, 9);
+  },
+  phase_order: ({path, add, spec, W, H}) => {   // Ordem das fases: a barra do feixe com as fases cruzadas dentro
+    const bar = [W / 2 - 5, W / 2 + 5], y = H / 2;
+    for (const q of spec.ports) add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+    path(`M${bar[0]} ${y - 10}L${bar[1]} ${y + 10}M${bar[0]} ${y + 10}L${bar[1]} ${y - 10}`);
+  },
   equivalent_grid: ({path, spec, p}) => {   // quadrado hachurado: o sistema externo
     const y0 = p.view === 'uni' ? 12 : 6, y1 = p.view === 'uni' ? 48 : 70;
     let hatch = '';
@@ -218,11 +230,19 @@ const DRAW = {
     path(uni ? 'M36 8L22 34H36L26 58' : 'M40 12L24 38H40L30 60'); path(uni ? 'M24 48L26 58L34 52M26 58H30V60' : 'M27 50L30 60L38 53');
   },
   line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
-    if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H8M32 10H40'); path('M8 4H32V16H8Z'); return; }   // caixa sobre o próprio fio; o valor fica no rótulo
+    if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H40', {class: 'fs-line-run', 'stroke-width': 5, 'stroke-linecap': 'round'}); return; }   // o traço continua o do fio agrupado, sem caixa; o valor fica no rótulo, embaixo
     const pin = lineGroundPin(p);
-    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); return; }
-    path(`${phaseLeads(spec, 20)}M20 10H80V90H20Z${pin ? 'M50 90V100' : ''}`);
+    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); if (lineNeutral(p)) path(`M12 ${y + 30}H88`, {'stroke-dasharray': '7 4'}); return; }   // o neutro, tracejado, abaixo das fases
+    path(`${phaseLeads(spec, 20)}M20 10H80V${spec.H - 10}H20Z${pin ? 'M50 90V100' : ''}`);
     text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
+  },
+  voltage_regulator: ({path, spec, p, W}) => {   // the winding of an autotransformer crossed by the arrow of the variable ratio
+    const uni = p.view === 'uni', y = uni ? spec.ports[0].offset.y : 50;
+    if (!uni) path('M16 8H64V92H16Z');
+    path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M${W / 2} ${uni ? y + 18 : 92}V${spec.H}` : ''}`);
+    path(`M16 ${y}H22a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H64`);
+    path(`M26 ${y + 16}L54 ${y - 16}`, {class: 'fs-arrow'}); path(`M46 ${y - 14}L54 ${y - 16}L53 ${y - 8}`, {class: 'fs-arrow'});
+    if (uni) path(returnPin(p) ? `M40 ${y}V${y + 18}` : `M40 ${y}V${y + 20}M32 ${y + 20}H48M35 ${y + 24}H45M38 ${y + 28}H42`);
   },
   phase_tap: ({path, add, p}) => {   // the three phases on the left; only those of the lateral go on to the right
     if (p.view === 'uni') { path('M0 20H40'); path(conductorTicks(4, 3) + conductorTicks(26, phaseList(p).length), {'stroke-width': 1}); add('circle', {...dot([20, 20], 3), class: 'fs-fill'}); return; }
@@ -763,12 +783,13 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
     pinDots(add, spec, W);
     return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
   }
+  const run = component.type === 'line' && p.lineModel === 'impedance' && p.view === 'uni';   // só um traço: o valor fica junto dele (embaixo; ao lado, na vertical) e também serve para clicar e arrastar
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
   measureArrow(add, spec, p);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /**
  * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,

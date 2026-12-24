@@ -1,6 +1,6 @@
 # EEVL Lecture — convenção de HTML nativo, versão 1
 
-O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`. O programa reconstrói o modelo em memória ao abrir o arquivo. A mesma estrutura pode ser escrita por uma pessoa ou por um assistente. O arquivo abre no navegador como conteúdo semântico em sequência.
+O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`. O programa reconstrói o modelo em memória ao abrir o arquivo. A mesma estrutura pode ser escrita por uma pessoa ou por um assistente, com o [guia para IA](EEVL-LECTURE-AI.md). O arquivo abre no navegador como conteúdo semântico em sequência.
 
 ## Estrutura mínima
 
@@ -45,7 +45,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | IDs e referências | IDs únicos em toda a aula, em minúsculas e separados por hífen. Não altere o ID ao renomear o título. O destino de `href="#id"` deve ser um slide ou objeto da mesma aula. |
 | Layout opcional | No elemento raiz do objeto, informe juntos `data-layout-x`, `data-layout-y`, `data-layout-width`, `data-layout-height` e `data-layout-layer`. Coordenadas no plano do slide, com dimensões positivas e camada inteira não negativa. A leitura em sequência segue a ordem da marcação. |
 | Rotação opcional | `data-layout-rotation`, junto dos cinco atributos de layout: graus no sentido horário, em torno do centro da caixa. `x`, `y`, largura e altura descrevem a caixa antes do giro. Sem o atributo, a rotação é zero. Linhas e setas não aceitam rotação: elas são definidas pelas duas pontas. |
-| Grupo opcional | `data-group` no elemento raiz do objeto: um nome na forma dos IDs, como `grupo-1`, igual em todos os membros. Vale só dentro do slide e não precisa ser único na aula. Não há grupo dentro de grupo. O membro precisa dos cinco atributos de layout e não pode ter `data-area`; notas e a lista de referências não entram. O grupo serve a quem edita e não muda a leitura nem a apresentação. O editor descarta um grupo com um só objeto. Versões do editor anteriores aos grupos recusam uma aula que tenha este atributo. |
+| Grupo opcional | `data-group` no elemento raiz do objeto: um nome na forma dos IDs, como `grupo-1`, igual em todos os membros. Vale só dentro do slide e não precisa ser único na aula. Não há grupo dentro de grupo. O membro precisa dos cinco atributos de layout e não pode ter `data-area`; notas e a lista de referências não entram. O grupo serve a quem edita e não muda a apresentação. No [modo leitura](EEVL-LECTURE-READING.md), um grupo que tem formas aparece inteiro como uma figura. O editor descarta um grupo com um só objeto. Versões do editor anteriores aos grupos recusam uma aula que tenha este atributo. |
 | Layout de slide opcional | `data-layout` no `section`, posição no `h2` e `data-area` nos objetos. Só nesse caso o título pode ficar vazio, e as coordenadas partem de um ponto fixo. Veja [Layouts](EEVL-LECTURE-LAYOUTS.md#formato). |
 | Tema opcional | Atributos `data-theme-*` no `main` ou no `section`. Os campos e valores estão em [Temas](EEVL-LECTURE-L2B.md). |
 | Numeração opcional | `data-number-*` no `main`, `data-section` no `section`, `id` e `data-number` nas equações, `a[data-ref]` e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md#formato). |
@@ -74,12 +74,14 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   - A altura de uma tabela posicionada é a soma das suas linhas, e não a de `data-layout-height`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
+- **Linguagem do código.** `pre` aceita `data-language`: `python`, `matlab`, `c`, `javascript`, `shell`, `vhdl` ou `spice`. As cores aparecem no editor e na apresentação; o arquivo guarda só o texto.
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
 - **Arquivo vinculado.** Um objeto `img`, `pre` ou `table` pode ter `data-file`, `data-file-from` e `data-file-hash`, sempre os três. O conteúdo está inteiro na aula; os atributos só dizem ao editor onde procurar uma versão mais nova.
   - `data-file-from="folder"`: `data-file` é o caminho na pasta aberta, a começar pelo nome dela, como `Aula 1/figuras/onda.svg`.
   - `data-file-from="fast-sim"`: `data-file` é o nome de um modelo salvo pelo FastSim no navegador.
   - `data-file-hash`: SHA-256, em hexadecimal, do arquivo que gerou o conteúdo. Num circuito Spice de uma pasta, também dos caminhos e textos das bibliotecas e símbolos dela (`.lib`, `.inc`, `.mod`, `.sub`, `.subckt`, `.lb`, `.asy`), que mudam o desenho.
   - A pasta é reconhecida pelo nome no arquivo da aula. Outra pasta com o mesmo nome, ou um navegador que ainda não a conhece, só atualiza os slides depois de uma confirmação.
+- **Modo leitura.** `data-show="slides"` deixa um objeto fora do texto corrido, e uma caixa de texto com `data-show="reading"`, sem posição, só aparece nele. Veja [Modo leitura](EEVL-LECTURE-READING.md#formato).
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento

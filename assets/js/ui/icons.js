@@ -10,6 +10,8 @@ export const ICON_PATHS = {
   box: 'M6 5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   text: 'M5 4h14M12 4v16',
+  crop: 'M6 2v16h16M2 6h16v16',
+  textbox: 'M3 6V3h3M10 3h4M18 3h3v3M21 10v4M21 18v3h-3M14 21h-4M6 21H3v-3M3 14v-4M8 8h8M12 8v9',
   'list-ul': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
   'list-ol': 'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 8h3M3 15h3l-3 4h3',
   indent: 'M11 9h9M11 14h9M4 5h16M4 19h16M4 9l4 3-4 3',
@@ -91,6 +93,7 @@ export const ICON_PATHS = {
   // EEVL Lecture editor.
   'file-new': 'M6 3h9l4 4v14H6ZM15 3v4h4M12.5 10.5v6M9.5 13.5h6',
   sigma: 'M18 7V4H6l7 8-7 8h12v-3',
+  book: 'M12 6.5C10 5 7 4.5 3.5 4.5v14c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-14c-3.5 0-6.5.5-8.5 2ZM12 6.5v14',
   app: 'M4 4h16v16H4ZM4 8.5h16M7 6.3h.01M9.5 6.3h.01M7 16l2.5-3 2.5 2 5-4',
   shapes: 'M3 3h10v10H3ZM21 15.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Z',
   table: 'M3 5h18v14H3ZM3 10h18M9 5v14M15 5v14',
