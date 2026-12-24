@@ -40,7 +40,7 @@ function lineIcon(drawing) {
 
 /**
  * `colorOf(name)` is a color of the theme of the slide. `actions`: shape(name, value), font(key, value), align(value),
- * language(value), box(name, value), order(where), arrange(where) to align or distribute, and crop().
+ * language(value), box(name, value), order(where), painter(), arrange(where) to align or distribute, and crop().
  */
 export function createContextBar({ bar, label, colorOf, actions }) {
   const group = (name, ...items) => {
@@ -169,6 +169,14 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     return group(label('text-valign'), spaced, placed);
   }
 
+  /** The brush: takes the looks of the selection, and the next press on an object gives them to it. */
+  function painterTools({ armed }) {
+    const item = button('painter', label('format-painter'), lineIcon('M7 3h10v7H7zM6 10h12v3H6zM10 13v5a2 2 0 0 0 4 0v-5'));
+    item.setAttribute('aria-pressed', String(armed));
+    item.addEventListener('click', actions.painter);
+    return group(label('format-painter'), item);
+  }
+
   function codeTools(language) {
     const select = makeElement('select');
     select.dataset.context = 'language';
@@ -231,8 +239,9 @@ export function createContextBar({ bar, label, colorOf, actions }) {
      * What is selected: { attrs } of a shape, { text, alignment } of what takes a font, { language } of a code, `crop` for an image
      * `align` ({ distribute }) for several of them and `order` ({ front, forward, backward, back }) for objects. Nothing shows the hint.
      */
-    show({ attrs, text, alignment, language, box, crop, align, order } = {}) {
+    show({ attrs, text, alignment, language, box, crop, align, order, painter } = {}) {
       const groups = [];
+      if (painter) groups.push(painterTools(painter));
       if (attrs) groups.push(shapeTools(attrs));
       if (text) groups.push(textTools(text, alignment));
       if (box) groups.push(boxTools(box));

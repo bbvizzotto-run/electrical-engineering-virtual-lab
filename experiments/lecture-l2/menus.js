@@ -20,6 +20,10 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
   ];
+  const formatItems = ({ paintable, painted }) => [
+    paintable && item('copy-format', actions.copyFormat, { hint: 'Ctrl+Alt+C' }),
+    painted && item('paste-format', actions.pasteFormat, { hint: 'Ctrl+Alt+V' }),
+  ];
   const groupItems = ({ groupProblem, grouped }) => [
     // With a finger there is no Shift to choose more than one.
     matchMedia('(any-pointer: coarse)').matches && item('pick-more', actions.pickMore),
@@ -33,7 +37,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   const readingItem = ({ reading }) => reading !== undefined && item('show-in-reading', actions.toggleReading, { checked: reading });
 
   const severalItems = state => [
-    ...clipItems(state.full), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
+    ...clipItems(state.full), ...formatItems(state), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
     ...groupItems(state), ...orderItems(state.orders), SEPARATOR,
     state.align && item('align', actions.openAlign), ...centerItems(), SEPARATOR, readingItem(state), item('properties', actions.properties),
   ].filter(Boolean);
@@ -47,6 +51,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       reference && item('reference', actions.reference),
       numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
       ...clipItems(full),
+      ...formatItems(state),
       // With a cell chosen, the key takes only its text.
       item('delete', actions.remove, table ? { label: label('menu-table-delete') } : { hint: 'Delete' }),
       SEPARATOR,

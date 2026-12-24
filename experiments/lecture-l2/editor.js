@@ -51,6 +51,7 @@ import { createImportDialog } from './import-dialog.js';
 import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
+import { paintLectureFormat, pickLectureFormat } from '../../assets/js/lecture/format-paint.js';
 import { closeFloating, isFloatingOf } from './floating.js';
 import { openShapeGallery, openTableGrid } from './insert-gallery.js';
 import { createLayoutGallery, layoutPreview } from './layout-gallery.js';
@@ -292,6 +293,65 @@ function changeStyle(change, id = objectId) {
     else delete slide.titleAttrs;
   });
 }
+// Format painter: the looks of one object, given to others by a click or by the keys.
+let copied = null;
+let painting = false;
+/** The looks of the selected object, or cell; null when it has none to give. */
+function selectedFormat() {
+  if (objectIds.length !== 1) return null;
+  const content = objectId === TITLE ? currentObject().content : lectureNodeAt(currentObject().content, cellPath ?? []);
+  return pickLectureFormat(content);
+}
+function setPainting(value) {
+  painting = value;
+  get('sheet').toggleAttribute('data-painting', value);
+  showContextBar();
+}
+function copyFormat() {
+  const format = selectedFormat();
+  if (!format) return false;
+  copied = format;
+  say('format-copied');
+  return true;
+}
+function pasteFormat() {
+  if (!copied || !objectIds.length) return;
+  const paint = content => paintLectureFormat(content, copied);
+  if (objectIds.length === 1) { changeStyle(paint); return; }
+  const ids = objectIds;
+  editor.endGroup();
+  edit(draft => {
+    for (const id of ids) {
+      if (id !== TITLE) { paint(changeObject(draft, id).content); continue; }
+      const slide = changeSlide(draft);
+      const { content } = titleOf(slide);
+      paint(content);
+      if (Object.keys(content.attrs).length) slide.titleAttrs = content.attrs;
+      else delete slide.titleAttrs;
+    }
+  });
+}
+// With the painter in hand, a press on an object paints it, and does not drag or open it.
+document.addEventListener('pointerdown', event => {
+  if (!painting || event.button !== 0 || !event.target.closest?.('#sheet')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const id = event.target.closest('[data-object]')?.dataset.object;
+  setPainting(false);
+  if (!id) return;
+  selectObject(canvas.unitOf(id));
+  pasteFormat();
+}, true);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && painting) { event.preventDefault(); event.stopPropagation(); setPainting(false); return; }
+  // As in Google Slides. Not while a text is written, where these keys can type a sign.
+  if (!event.altKey || (!event.ctrlKey && !event.metaKey) || event.shiftKey || !['KeyC', 'KeyV'].includes(event.code)) return;
+  if (event.target.closest('input, textarea, select, [contenteditable="true"], dialog') || !objectIds.length) return;
+  event.preventDefault();
+  if (event.code === 'KeyC') copyFormat();
+  else pasteFormat();
+}, true);
+
 /** Side of a text without an alignment of its own. */
 let contextBarView;
 const naturalSide = ({ id, area, content }) => isLectureShape(content) || area === 'subtitle' || (id === TITLE && currentSlide().layout === 'cover') ? 'center' : 'left';
@@ -763,6 +823,10 @@ const contextBar = () => (contextBarView ??= createContextBar({
       });
     },
     order: arrange,
+    painter() {
+      if (painting) setPainting(false);
+      else if (copyFormat()) setPainting(true);
+    },
     arrange: alignObjects,
     crop: () => openCrop(currentObject()),
   },
@@ -785,6 +849,8 @@ function showContextBar() {
     } : null,
     language: content?.tag === 'pre' ? content.attrs['data-language'] ?? '' : undefined,
     crop: content?.tag === 'img' && content.attrs.src.startsWith('data:'),
+    // Only when there is something to copy, or with the brush in hand, to put it down.
+    painter: painting || selectedFormat() ? { armed: painting } : null,
     align: objectIds.length > 1 && alignUnits() > 1 ? { distribute: alignUnits() > 2 } : null,
     order: orderable ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : null,
   });
@@ -1663,7 +1729,7 @@ function canBeAutomatic(object) {
 
 /** What the menus of one object and of several have in common. */
 const shared = () => ({
-  full: clipboard.full, groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
+  full: clipboard.full, paintable: !!selectedFormat(), painted: !!copied, groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
   orders: objectIds.length ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : {},
 });
 const menus = createMenus({
@@ -1721,6 +1787,8 @@ const menus = createMenus({
     list: setList,
     cut() { clipboard.copy(); removeObjects(); },
     copy: clipboard.copy,
+    copyFormat,
+    pasteFormat,
     paste: clipboard.paste,
     duplicate,
     remove: removeObjects,
