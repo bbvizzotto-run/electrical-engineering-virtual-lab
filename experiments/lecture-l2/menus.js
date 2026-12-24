@@ -24,14 +24,21 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     paintable && item('copy-format', actions.copyFormat, { hint: 'Ctrl+Alt+C' }),
     painted && item('paste-format', actions.pasteFormat, { hint: 'Ctrl+Alt+V' }),
   ];
-  const groupItems = ({ groupProblem, grouped }) => [
-    // With a finger there is no Shift to choose more than one.
-    matchMedia('(any-pointer: coarse)').matches && item('pick-more', actions.pickMore),
-    item('group', actions.group, { hint: 'Ctrl+G', disabled: !!groupProblem, disabledTip: groupProblem ? label(groupProblem) : '' }),
-    item('ungroup', actions.ungroup, { hint: 'Ctrl+Shift+G', disabled: !grouped }),
-    SEPARATOR,
-  ];
-  const orderItems = orders => ['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] }));
+  // What has nothing to do with the selection is left out. It is shown unavailable only when that tells something.
+  const groupItems = ({ groupProblem, grouped }) => {
+    const items = [
+      // With a finger there is no Shift to choose more than one.
+      matchMedia('(any-pointer: coarse)').matches && item('pick-more', actions.pickMore),
+      !groupProblem && item('group', actions.group, { hint: 'Ctrl+G' }),
+      // Several objects that cannot be grouped: the menu says why.
+      groupProblem === 'group-kinds' && item('group', actions.group, { hint: 'Ctrl+G', disabled: true, disabledTip: label(groupProblem) }),
+      grouped && item('ungroup', actions.ungroup, { hint: 'Ctrl+Shift+G' }),
+    ].filter(Boolean);
+    return items.length ? [...items, SEPARATOR] : [];
+  };
+  // The four places of a layer stay together: who is already in front sees that place unavailable.
+  const orderItems = orders => Object.values(orders).some(Boolean)
+    ? ['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })) : [];
   const centerItems = () => ['x', 'y'].map(axis => item(`center-${axis}`, () => actions.center(axis)));
 
   const readingItem = ({ reading }) => reading !== undefined && item('show-in-reading', actions.toggleReading, { checked: reading });
@@ -61,11 +68,11 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
         item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action, end ?? cell) })), SEPARATOR,
       item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(`table-join-${lectureMergeProblem(object.content, cell, end ?? cell) ?? 'one'}`) }),
-      item('cells-split', actions.splitCells, { disabled: !canSplitLectureCells(object.content, cell, end ?? cell) }), SEPARATOR] : []),
+      ...(canSplitLectureCells(object.content, cell, end ?? cell) ? [item('cells-split', actions.splitCells)] : []), SEPARATOR] : []),
       ...orderItems(orders),
       SEPARATOR,
       ...centerItems(),
-      item('automatic', actions.automatic, { disabled: !automatic }),
+      automatic && item('automatic', actions.automatic),
       SEPARATOR,
       readingItem(state),
       croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
@@ -76,7 +83,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   }
 
   const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
-  const slideCopy = generated => item('duplicate-slide', actions.duplicateSlide, { disabled: generated });
+  const slideCopy = generated => !generated && item('duplicate-slide', actions.duplicateSlide);
 
   const viewItems = () => {
     const { rulers: withRulers, guides } = actions.view();
@@ -86,7 +93,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     guide && item('remove-guide', () => actions.removeGuide(guide), { hint: 'Delete' }),
     guide && SEPARATOR,
     ...['x', 'y'].map(axis => item(`add-guide-${axis}`, () => actions.addGuide(axis))),
-    item('clear-guides', actions.clearGuides, { disabled: !actions.view().any }),
+    actions.view().any && item('clear-guides', actions.clearGuides),
     SEPARATOR,
     ...viewItems(),
   ].filter(Boolean);

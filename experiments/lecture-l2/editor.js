@@ -882,7 +882,9 @@ function groupTools() {
     const button = makeElement('button');
     button.type = 'button';
     button.dataset.group = name;
+    // Grouping stays in sight, to say that these cannot be grouped; what has no use at all does not appear.
     button.disabled = !enabled;
+    button.hidden = !enabled && !(name === 'group' && groupProblem() === 'group-kinds');
     button.append(strokeIcon(name, { className: 'tool-icon' }), label(`menu-${name}`));
     button.title = `${label(`menu-${name}`)} · Ctrl+${name === 'group' ? '' : 'Shift+'}G`;
     button.addEventListener('click', run);
@@ -896,6 +898,8 @@ function orderTools() {
   const actions = makeElement('div', 'text-tools order-tools');
   actions.setAttribute('role', 'group');
   actions.setAttribute('aria-label', label('layer'));
+  // Nothing over or under the selection: there is no order to change.
+  actions.hidden = !['front', 'forward', 'backward', 'back'].some(where => newLayers(where));
   for (const where of ['front', 'forward', 'backward', 'back']) {
     const button = makeElement('button');
     button.type = 'button';

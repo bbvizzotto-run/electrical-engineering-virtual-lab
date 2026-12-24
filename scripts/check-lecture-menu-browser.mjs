@@ -74,8 +74,8 @@ try {
   await click('#add-shape'); await click('[data-choice="rectangle"]');
   // Without a fill, the inside of a shape is not part of it.
   await set('[data-field="fill"]', 'surface');
-  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'copy-format', 'delete', 'group-', 'ungroup-', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
-    'center-x', 'center-y', 'automatic-', 'show-in-reading', 'properties']);
+  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'copy-format', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
+    'center-x', 'center-y', 'show-in-reading', 'properties']);
   assert.equal(await selected(), 'texto-1');
   await page.shot('menu-objeto');
   await choose('duplicate');
