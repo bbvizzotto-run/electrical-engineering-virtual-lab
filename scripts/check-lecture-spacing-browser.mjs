@@ -66,6 +66,16 @@ try {
   await choose('valign', 'top');
   await choose('spacing', 'theme');
   assert.equal(await ev(`document.querySelector('${BOX}').getAttributeNames().filter(name => name === 'data-spacing' || name === 'data-valign').length`), 0);
+  // In a narrow window the bar gives way to the properties, which have the same two choices.
+  await page.size(420, 800);
+  const field = name => `#object-properties [data-field="${name}"], #properties [data-field="${name}"]`;
+  const top = (await lines()).top;
+  await ev(`(() => { const x = document.querySelector('${field('valign')}'); x.value = 'bottom'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.ok((await lines()).top > top + 30);
+  // A text taller than its box starts at the top of it, also while it is written.
+  await ev(`(() => { const x = document.querySelector('[data-field="height"]'); x.value = '30'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const first = () => ev(`document.querySelector('${BOX} p').getBoundingClientRect().y - document.querySelector('.stage-object[data-selected]').getBoundingClientRect().y`);
+  assert.ok(Math.abs(await first()) < 20, String(await first()));
   assert.deepEqual(page.runtimeErrors, []);
   console.log('OK: o texto aberto fica no mesmo lugar, o desfazer volta um passo e o padrão não é gravado.');
 } finally {
