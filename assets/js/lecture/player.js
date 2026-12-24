@@ -352,6 +352,17 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   let scale = 1;
   let isReading = false;
   const mounted = new Map();
+  // What appears one click at a time, slide by slide, in the order of the file.
+  for (const stage of stages) {
+    stage.shown = 0;
+    stage.steps = Array.from(stage.blocks.querySelectorAll('.stage-object:not(.object-ghost) > .object-content > [data-appear]')).flatMap(element => {
+      // A line without anything is no step. A list inside an item comes with it.
+      const parts = element.dataset.appear !== 'items' ? []
+        : Array.from(element.querySelectorAll(':scope > :is(p, h3), :scope > :is(ul, ol) > li')).filter(part => part.textContent.trim() || part.firstElementChild);
+      // What has no lines comes whole.
+      return parts.length ? parts : [element.closest('.stage-object')];
+    });
+  }
   const container = id => document.getElementById(id);
   const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
 
@@ -416,6 +427,26 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   function setHash(id) {
     // Some hosts, such as sandboxed frames, do not allow history changes.
     try { window.history.replaceState(null, '', `#${id}`); } catch { /* The address is optional. */ }
+  }
+
+  /** Shows the first `count` steps of a slide, and keeps the others waiting. */
+  function appear(index, count) {
+    const stage = stages[index];
+    stage.shown = Math.max(0, Math.min(count, stage.steps.length));
+    stage.steps.forEach((element, at) => element.toggleAttribute('data-lecture-waiting', at >= stage.shown));
+    if (index !== active) return;
+    previous.setAttribute('aria-disabled', String(index === 0 && !stage.shown));
+    next.setAttribute('aria-disabled', String(index === stages.length - 1 && stage.shown === stage.steps.length));
+  }
+  /** One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete. */
+  function step(way) {
+    const stage = stages[active];
+    if (!isReading && (way > 0 ? stage.shown < stage.steps.length : stage.shown > 0)) {
+      appear(active, stage.shown + way);
+      if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    show(active + way, { complete: way < 0 });
   }
 
   function mark(index) {
@@ -494,7 +525,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     show(index);
   }
 
-  function show(index, { focus = true, hash = true } = {}) {
+  function show(index, { focus = true, hash = true, complete = false } = {}) {
     if (!Number.isInteger(index) || index < 0 || index >= stages.length) return;
     if (isReading) {
       scrollTo(index, focus);
@@ -507,6 +538,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     mark(index);
     slides.forEach((slide, at) => { slide.hidden = at !== index; });
     slides[index].scrollTop = 0;
+    // A slide starts with nothing of what waits for a click.
+    appear(index, complete ? stages[index].steps.length : 0);
     fit();
     for (const id of viewsOf(index)) {
       container(id).replaceChildren();
@@ -526,6 +559,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const index = slides.findIndex(slide => slide.contains(target || null));
     if (index === -1) return;
     show(index, { focus: false, hash: false });
+    // A link to something in the slide shows it, also when it waits for a click.
+    if (target !== slides[index]) appear(index, stages[index].steps.length);
     if (!focus) return;
     const destination = target !== slides[index] && target.getClientRects().length ? target : startOf(stages[index]);
     if (!destination.hasAttribute('tabindex')) destination.tabIndex = -1;
@@ -589,19 +624,25 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const page = key === 'PageDown' || key === 'ArrowDown' || key === 'Enter' || letter === 'n' || (key === ' ' && !event.shiftKey) ? 1
       : key === 'PageUp' || key === 'ArrowUp' || key === 'Backspace' || letter === 'p' || key === ' ' ? -1 : 0;
     const section = slides[active];
+    const way = page || (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0);
+    const { shown, steps } = stages[active];
     let index;
+    if (way && (way > 0 ? shown < steps.length : shown > 0)) {
+      event.preventDefault();
+      step(way);
+      return;
+    }
     if (page) {
       // Presentation remotes send these keys. Read a tall slide to its end before changing it.
       const room = page > 0 ? section.scrollHeight - section.clientHeight - section.scrollTop : section.scrollTop;
       if (room > 2) section.scrollBy({ top: page * section.clientHeight * .85 });
       else index = active + page;
-    } else if (key === 'ArrowRight') index = active + 1;
-    else if (key === 'ArrowLeft') index = active - 1;
+    } else if (way) index = active + way;
     else if (key === 'Home') index = 0;
     else if (key === 'End') index = stages.length - 1;
     else return;
     event.preventDefault();
-    if (index !== undefined) show(index);
+    if (index !== undefined) show(index, { complete: way < 0 });
   }
 
   let touch = null;
@@ -615,12 +656,12 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const dx = event.clientX - touch.x;
     const dy = event.clientY - touch.y;
     touch = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) show(active + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
   });
   main.addEventListener('pointercancel', () => { touch = null; });
 
-  previous.addEventListener('click', () => show(active - 1));
-  next.addEventListener('click', () => show(active + 1));
+  previous.addEventListener('click', () => step(-1));
+  next.addEventListener('click', () => step(1));
   choice.addEventListener('change', () => show(Number(choice.value)));
   mode.addEventListener('click', () => setReading(!isReading));
   main.addEventListener('scroll', track, { passive: true });

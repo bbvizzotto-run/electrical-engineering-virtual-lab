@@ -25,6 +25,9 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     painted && item('paste-format', actions.pasteFormat, { hint: 'Ctrl+Alt+V' }),
   ];
   // What has nothing to do with the selection is left out. It is shown unavailable only when that tells something.
+  // In the presentation: whole, or one line at a time, at the click. A second choice of the same takes it away.
+  const appearItems = ({ appear }) => !appear ? [] : ['object', ...(appear.items ? ['items'] : [])].map(value =>
+    item(`appear-${value}`, () => actions.appear(appear.value === value ? 'none' : value), { checked: appear.value === value }));
   const groupItems = ({ groupProblem, grouped }) => {
     const items = [
       // With a finger there is no Shift to choose more than one.
@@ -74,6 +77,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       ...centerItems(),
       automatic && item('automatic', actions.automatic),
       SEPARATOR,
+      ...appearItems(state),
       readingItem(state),
       croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
       item('properties', actions.properties),

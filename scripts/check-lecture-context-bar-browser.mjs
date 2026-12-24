@@ -24,7 +24,7 @@ try {
   await click('.shape-gallery [data-choice="rectangle"]');
   await page.wait(() => ev("!!document.querySelector('#context-bar [data-context=\"fill\"]')"), 'Barra da forma');
   assert.equal(await top(), before, 'o slide não se move ao selecionar');
-  assert.deepEqual(await offered(), ['painter', 'stroke', 'fill', 'stroke-width', 'stroke-style', 'opacity', 'order-front', 'order-forward', 'order-backward', 'order-back']);
+  assert.deepEqual(await offered(), ['painter', 'stroke', 'fill', 'stroke-width', 'stroke-style', 'opacity', 'appear', 'order-front', 'order-forward', 'order-backward', 'order-back']);
   await choose('fill', 'accent');
   assert.equal(await fill(), 'var(--lecture-accent)');
   assert.equal(await ev("document.activeElement.dataset.context"), 'fill');

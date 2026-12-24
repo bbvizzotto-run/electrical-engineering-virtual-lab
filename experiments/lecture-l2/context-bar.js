@@ -28,6 +28,12 @@ const ALIGN_PATHS = Object.freeze({
   'distribute-y': 'M3 4h18M3 20h18M7 10h10v4H7z',
 });
 const SPACING_PATH = 'M11 6h9M11 12h9M11 18h9M5 4v16M2.5 6.5 5 4l2.5 2.5M2.5 17.5 5 20l2.5-2.5';
+/** Drawings of how an object comes: at once, at a click, or line by line. */
+const APPEAR_PATHS = Object.freeze({
+  none: 'M4 6h16v12H4z',
+  object: 'M4 4h12v7M4 4v10h5M13 12l8 4-3.5 1L20 21l-2 1-2.5-4-2.5 2.5z',
+  items: 'M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h3M15 18h1M18 18h2',
+});
 const alignIcon = name => lineIcon(ALIGN_PATHS[name]);
 function lineIcon(drawing) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -40,7 +46,7 @@ function lineIcon(drawing) {
 
 /**
  * `colorOf(name)` is a color of the theme of the slide. `actions`: shape(name, value), font(key, value), align(value),
- * language(value), box(name, value), order(where), painter(), arrange(where) to align or distribute, and crop().
+ * language(value), box(name, value), order(where), painter(), appear(value), arrange(where) to align or distribute, and crop().
  */
 export function createContextBar({ bar, label, colorOf, actions }) {
   const group = (name, ...items) => {
@@ -177,6 +183,14 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     return group(label('format-painter'), item);
   }
 
+  /** How the object comes in the presentation. */
+  function appearTools({ value, items }) {
+    const drawing = name => lineIcon(APPEAR_PATHS[name]);
+    const name = choice => label(`appear-${choice}`);
+    return group(label('appear'), menu('appear', label('appear'), drawing(value), value, name(value),
+      ['none', 'object', ...(items ? ['items'] : [])].map(choice => [choice, name(choice), drawing(choice)]), actions.appear));
+  }
+
   function codeTools(language) {
     const select = makeElement('select');
     select.dataset.context = 'language';
@@ -239,7 +253,7 @@ export function createContextBar({ bar, label, colorOf, actions }) {
      * What is selected: { attrs } of a shape, { text, alignment } of what takes a font, { language } of a code, `crop` for an image
      * `align` ({ distribute }) for several of them and `order` ({ front, forward, backward, back }) for objects. Nothing shows the hint.
      */
-    show({ attrs, text, alignment, language, box, crop, align, order, painter } = {}) {
+    show({ attrs, text, alignment, language, box, crop, align, order, painter, appear } = {}) {
       const groups = [];
       if (painter) groups.push(painterTools(painter));
       if (attrs) groups.push(shapeTools(attrs));
@@ -251,6 +265,7 @@ export function createContextBar({ bar, label, colorOf, actions }) {
         item.addEventListener('click', actions.crop);
         groups.push(group(label('crop'), item));
       }
+      if (appear) groups.push(appearTools(appear));
       if (align) groups.push(alignTools(align));
       if (order && Object.values(order).some(Boolean)) groups.push(orderTools(order));
       if (!groups.length) groups.push(makeElement('p', 'hint', label('selection-hint')));
