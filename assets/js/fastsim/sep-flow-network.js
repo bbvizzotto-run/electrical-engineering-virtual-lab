@@ -35,7 +35,7 @@ export function flowTerminals(type, params = {}) {
 }
 function fullTerminals(type, params) {
   switch (type) {
-    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': return [ABC];
+    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': case 'sep_shunt_current': case 'sep_shunt_voltage': case 'sep_phasor_meter': return [ABC];
     case 'line': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
     case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
@@ -122,7 +122,11 @@ export function regionFlowNetwork(comps, region) {
   for (const x of mine) if (state.get(x.id) === null && !singlePole(x)) say('flow-switch-command', 'error', { component: x.id });
 
   const laterals = byPhase ? [] : mine.filter((x) => (x.type === 'phase_tap' || flowTerminals(x.type, x.params)) && isLateral(x.params) && !(isSwitch(x) && Number(x.params.poles) < 3)).map((x) => x.id);
-  if (laterals.length) say('flow-lateral', 'error', { component: laterals[0], components: laterals });
+  // `region.lateral = 'balanced'` (dinâmica RMS, sequência positiva): o ramal vira o equivalente trifásico equilibrado, com a mesma potência total; as linhas e os transformadores de n fases
+  // ficam com impedância 3/n vezes maior (as mesmas perdas e a mesma queda de tensão) e a capacitância n/3. É uma aproximação: não há desequilíbrio nem retorno pelo neutro.
+  const equiv = region.lateral === 'balanced';
+  if (laterals.length) say(equiv ? 'flow-lateral-balanced' : 'flow-lateral', equiv ? 'warning' : 'error', { component: laterals[0], components: laterals });
+  const share = (x, n) => (equiv && isLateral(x.params) && !byPhase ? n(x.params) / 3 : 1);   // fração dos condutores que o componente tem
 
   /* barras: as redes das fases de cada terminal, na posição da fase; terminais que têm uma rede em comum são a mesma barra, mesmo que cada um tenha só parte das fases */
   const busOfNet = new Map(), found = new Map(), sides = new Map(), last = (b) => { while (b.into) b = b.into; return b; };
@@ -224,7 +228,8 @@ export function regionFlowNetwork(comps, region) {
       const m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') });
       if (!byPhase && [m.R, m.L, m.C].some((M) => M && !balanced(M))) say('flow-untransposed', 'warning', { component: x.id });
       const pos = (M) => (M.length === 3 ? phaseToSequence(M).x1 : M[0][0] - (M[0][1] ?? 0)) / N, r = cascadePi([[c.make(pos(m.R), W * pos(m.L))]], m.C ? [[c.make(0, W * pos(m.C))]] : null, N);
-      branches.push({ id: x.id, kind: 'line', from, to, z: r.z[0][0], ...(r.y ? { yShunt: r.y[0][0] } : {}) });
+      const f = share(x, (q) => phaseList(q).length);
+      branches.push({ id: x.id, kind: 'line', from, to, z: c.scale(r.z[0][0], 1 / f), ...(r.y ? { yShunt: c.scale(r.y[0][0], f) } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'line', terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
     },
     bank(x, [from, to]) {
@@ -254,11 +259,11 @@ export function regionFlowNetwork(comps, region) {
       if (turns.some((n) => !(n > 0))) return say('flow-parameter', 'error', { component: x.id, param: 'n1', value: turns.join(' : ') });
       const z = ends.map((_, k) => (ideal ? c.make() : c.make(num(x, `r${k + 1}`, 0) / wye[k], W * num(x, `ll${k + 1}`, 0) / wye[k]))), m = inner(`${x.id}.m`, ends[0]);
       if (byPhase && num(x, 'lm0', 0) !== 0 && !(num(x, 'lm0', 0) > 0 && !ideal && num(x, 'lm', 0.1) > 0)) return say('flow-parameter', 'error', { component: x.id, param: 'lm0', value: x.params.lm0 });
-      const lm = ideal ? 0 : num(x, 'lm', 0.1), rp = ideal ? 0 : num(x, 'rpar', 1e8);
-      if (lm > 0) addShunt(m, c.make(0, -wye[0] / (W * lm)));
-      if (rp > 0) addShunt(m, c.make(wye[0] / rp, 0));
-      branches.push({ id: `${x.id}#1`, kind: 'line', from: ends[0], to: m, z: z[0] });
-      for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: z[k], ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]) });
+      const f = share(x, (q) => windingPhases(q, 0).length), lm = ideal ? 0 : num(x, 'lm', 0.1), rp = ideal ? 0 : num(x, 'rpar', 1e8);   // f < 1: o ramal tem menos unidades
+      if (lm > 0) addShunt(m, c.make(0, -wye[0] * f / (W * lm)));
+      if (rp > 0) addShunt(m, c.make(wye[0] * f / rp, 0));
+      branches.push({ id: `${x.id}#1`, kind: 'line', from: ends[0], to: m, z: c.scale(z[0], 1 / f) });
+      for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: c.scale(z[k], 1 / f), ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]) });
       elements.push({ id: x.id, type: x.type, kind: 'transformer', terminals: ends.map((bus, k) => ({ bus, branch: `${x.id}#${k + 1}`, end: k === 0 ? 'from' : 'to' })) });
     },
     cpl_ac3(x, [bus]) {
@@ -272,6 +277,14 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip, per }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
+    // fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): no fluxo a fonte é a geração P + jQ de partida (carga negativa, marcada `inverter`) e o medidor não conduz
+    inverter(x, [bus]) {
+      const P = num(x, 'P0', 0), Q = num(x, 'Q0', 0);
+      if (!Number.isFinite(P) || !Number.isFinite(Q)) return say('flow-parameter', 'error', { component: x.id, param: 'P0', value: x.params.P0 });
+      spec.get(bus).loads.push({ id: x.id, P: -P, Q: -Q, inverter: true });
+      elements.push({ id: x.id, type: x.type, kind: 'load', inverter: true, terminals: [{ bus, load: x.id }], load: { parts: [[-P, -Q]], zip: null, per: false }, limits: { Imax: Infinity, Vmin: 0, Slim: 0 } });
+    },
+    phasorMeter(x, [bus]) { elements.push({ id: x.id, type: x.type, kind: 'shunt', y: c.make(), meter: true, terminals: [{ bus, shunt: true }] }); },
     machine(x, [bus]) {
       const machine = phasorMachine(x, region.fNom);
       /** P e Q trifásicas (W, var) com a tensão de linha V, e as derivadas em relação a ela. */
@@ -303,6 +316,7 @@ export function regionFlowNetwork(comps, region) {
   };
   build.switch_nc = build.switch;
   build.induction_motor = build.pmsm = build.wfsm = build.machine;
+  build.sep_shunt_current = build.sep_shunt_voltage = build.inverter; build.sep_phasor_meter = build.phasorMeter;
   for (const x of mine) {
     const ends = sides.get(x.id);
     if (!ends) continue;

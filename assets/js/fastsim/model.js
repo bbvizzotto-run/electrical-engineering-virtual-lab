@@ -108,6 +108,11 @@ function portSpecsOf(type, params = {}) {
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
+    case 'sep_phasor_meter': case 'sep_shunt_current': case 'sep_shunt_voltage': {   // RMS phasor measurement and commanded shunt sources (docs/SEP-RMS-INVERTER.md)
+      const cmd = type === 'sep_phasor_meter' ? [] : type === 'sep_shunt_current' ? (params.frame === 'voltage' ? ['ip', 'iq'] : ['ire', 'iim']) : (params.frame === 'voltage' ? ['ed', 'eq'] : ['ere', 'eim']);
+      const out = type === 'sep_phasor_meter' ? ['vre', 'vim', 'vmag', 'vang'] : ['itre', 'itim', 'ipt', 'iqt', 'P', 'Q'];
+      return [...['a', 'b', 'c'].map((id) => ({ id, dir: 'e' })), ...cmd.map(I), ...out.map(O)];
+    }
     case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', ...(returnPin(params) ? ['n'] : [])].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
@@ -844,6 +849,8 @@ export function optionalPorts(type, params = {}, specs = null) {
   return new Set();
 }
 /** Pinos que o ponto de operação de uma Região SEP não lê (docs/SEP-FLOW-CANVAS.md): nele podem ficar sem ligação. */
+/** Fontes shunt comandadas e medidor de fasor: componentes fasoriais da RMS (docs/SEP-RMS-INVERTER.md), sem modelo na simulação no tempo. */
+const RMS_ONLY = new Set(['sep_shunt_current', 'sep_shunt_voltage', 'sep_phasor_meter']);
 const FLOW_UNREAD = Object.freeze({ induction_motor: ['shaft'], pmsm: ['shaft'], wfsm: ['shaft', 'f', 'fn'], cpl_ac3: ['theta'], switch: ['g'], switch_nc: ['g'] });
 /** `flow`: o modelo só será usado no ponto de operação de Regiões SEP. */
 export function validateFlat(flat, { flow = false } = {}) {
@@ -853,6 +860,7 @@ export function validateFlat(flat, { flow = false } = {}) {
   for (const c of flat.components) {
     if (ids.has(c.id)) errors.push(`id duplicado '${c.id}'`);
     ids.add(c.id);
+    if (!flow && RMS_ONLY.has(c.type)) { errors.push(`${c.id}: ${c.type} só existe na análise de dinâmica RMS da Região SEP (não tem modelo no tempo)`); continue; }
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
     const optional = optionalPorts(c.type, c.params, specs);

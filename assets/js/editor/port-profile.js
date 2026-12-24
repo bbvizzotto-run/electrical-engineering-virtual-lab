@@ -43,6 +43,7 @@ export const returnPin = (params = {}) => String(params?.grounding ?? 'pin') !==
 // rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn` (só com `grounding` = pin).
 PROFILES.equivalent_grid = {uni: (p) => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: returnPin(p) ? neutralOf('Sn', 'n') : null}]};
 // falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
+for (const t of ['sep_phasor_meter', 'sep_shunt_current', 'sep_shunt_voltage']) PROFILES[t] = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]};   // RMS: fonte shunt e medidor de fasor (docs/SEP-RMS-INVERTER.md)
 PROFILES.fault = {uni: (p) => [{group: 'F', ...present(p, ['a', 'b', 'c']), neutral: returnPin(p) ? neutralOf('Fn', 'n') : null}]};
 // linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π com `grounding` = pin) é o `G`.
 PROFILES.line = {uni: (params = {}) => [{group: 'P', ...present(params, ['a', 'b', 'c']), neutral: lineGroundPin(params) ? neutralOf('G', 'g') : null}, {group: 'Q', ...present(params, ['a2', 'b2', 'c2']), neutral: null}]};

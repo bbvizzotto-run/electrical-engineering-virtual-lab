@@ -12524,6 +12524,417 @@
     }
    }
   },
+  "sep_phasor_meter": {
+   "category": null,
+   "palette": false,
+   "prefix": "FM",
+   "name": {
+    "pt-BR": "Medidor de fasor (RMS)",
+    "en": "Phasor meter (RMS)",
+    "es": "Medidor de fasor (RMS)"
+   },
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "vre",
+     "kind": "out"
+    },
+    {
+     "id": "vim",
+     "kind": "out"
+    },
+    {
+     "id": "vmag",
+     "kind": "out"
+    },
+    {
+     "id": "vang",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "vre",
+      "kind": "out"
+     },
+     {
+      "id": "vim",
+      "kind": "out"
+     },
+     {
+      "id": "vmag",
+      "kind": "out"
+     },
+     {
+      "id": "vang",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "sep_shunt_current": {
+   "category": null,
+   "palette": false,
+   "prefix": "FSI",
+   "name": {
+    "pt-BR": "Fonte shunt de corrente (RMS)",
+    "en": "Shunt current source (RMS)",
+    "es": "Fuente shunt de corriente (RMS)"
+   },
+   "primary": "P0",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "ire",
+     "kind": "in"
+    },
+    {
+     "id": "iim",
+     "kind": "in"
+    },
+    {
+     "id": "itre",
+     "kind": "out"
+    },
+    {
+     "id": "itim",
+     "kind": "out"
+    },
+    {
+     "id": "ipt",
+     "kind": "out"
+    },
+    {
+     "id": "iqt",
+     "kind": "out"
+    },
+    {
+     "id": "P",
+     "kind": "out"
+    },
+    {
+     "id": "Q",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "frame",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "ire",
+      "kind": "in"
+     },
+     {
+      "id": "iim",
+      "kind": "in"
+     },
+     {
+      "id": "itre",
+      "kind": "out"
+     },
+     {
+      "id": "itim",
+      "kind": "out"
+     },
+     {
+      "id": "ipt",
+      "kind": "out"
+     },
+     {
+      "id": "iqt",
+      "kind": "out"
+     },
+     {
+      "id": "P",
+      "kind": "out"
+     },
+     {
+      "id": "Q",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "frame": {
+     "kind": "choice",
+     "default": "network",
+     "choices": [
+      "network",
+      "voltage"
+     ],
+     "label": {
+      "pt-BR": "Referencial do comando",
+      "en": "Command frame",
+      "es": "Referencial del comando"
+     }
+    },
+    "P0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência ativa de partida (P)",
+      "en": "Starting active power (P)",
+      "es": "Potencia activa de partida (P)"
+     }
+    },
+    "Q0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var",
+     "label": {
+      "pt-BR": "Potência reativa de partida (Q)",
+      "en": "Starting reactive power (Q)",
+      "es": "Potencia reactiva de partida (Q)"
+     }
+    },
+    "g": {
+     "kind": "number",
+     "default": "0",
+     "unit": "S",
+     "label": {
+      "pt-BR": "Condutância em paralelo (G)",
+      "en": "Parallel conductance (G)",
+      "es": "Conductancia en paralelo (G)"
+     }
+    },
+    "b": {
+     "kind": "number",
+     "default": "0",
+     "unit": "S",
+     "label": {
+      "pt-BR": "Susceptância em paralelo (B)",
+      "en": "Parallel susceptance (B)",
+      "es": "Susceptancia en paralelo (B)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "sep_shunt_voltage": {
+   "category": null,
+   "palette": false,
+   "prefix": "FSV",
+   "name": {
+    "pt-BR": "Fonte shunt de tensão (RMS)",
+    "en": "Shunt voltage source (RMS)",
+    "es": "Fuente shunt de tensión (RMS)"
+   },
+   "primary": "P0",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "ere",
+     "kind": "in"
+    },
+    {
+     "id": "eim",
+     "kind": "in"
+    },
+    {
+     "id": "itre",
+     "kind": "out"
+    },
+    {
+     "id": "itim",
+     "kind": "out"
+    },
+    {
+     "id": "ipt",
+     "kind": "out"
+    },
+    {
+     "id": "iqt",
+     "kind": "out"
+    },
+    {
+     "id": "P",
+     "kind": "out"
+    },
+    {
+     "id": "Q",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "frame",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "ere",
+      "kind": "in"
+     },
+     {
+      "id": "eim",
+      "kind": "in"
+     },
+     {
+      "id": "itre",
+      "kind": "out"
+     },
+     {
+      "id": "itim",
+      "kind": "out"
+     },
+     {
+      "id": "ipt",
+      "kind": "out"
+     },
+     {
+      "id": "iqt",
+      "kind": "out"
+     },
+     {
+      "id": "P",
+      "kind": "out"
+     },
+     {
+      "id": "Q",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "frame": {
+     "kind": "choice",
+     "default": "network",
+     "choices": [
+      "network",
+      "voltage"
+     ],
+     "label": {
+      "pt-BR": "Referencial do comando",
+      "en": "Command frame",
+      "es": "Referencial del comando"
+     }
+    },
+    "P0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência ativa de partida (P)",
+      "en": "Starting active power (P)",
+      "es": "Potencia activa de partida (P)"
+     }
+    },
+    "Q0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var",
+     "label": {
+      "pt-BR": "Potência reativa de partida (Q)",
+      "en": "Starting reactive power (Q)",
+      "es": "Potencia reactiva de partida (Q)"
+     }
+    },
+    "r": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência em série (R)",
+      "en": "Series resistance (R)",
+      "es": "Resistencia en serie (R)"
+     }
+    },
+    "x": {
+     "kind": "number",
+     "default": "5",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Reatância em série (X)",
+      "en": "Series reactance (X)",
+      "es": "Reactancia en serie (X)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "shaft_torque": {
    "category": "mechanical",
    "palette": true,
