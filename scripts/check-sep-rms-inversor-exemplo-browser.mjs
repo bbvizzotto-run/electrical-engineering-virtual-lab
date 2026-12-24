@@ -18,14 +18,20 @@ try {
     await page.navigate('/experiments/fast-sim/index.html?test=1');
     await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), `ready pt-BR (${label})`);
     await ev(`(async()=>JSON.stringify(await ${T}.openModelText(${J(text)},'inverter-pll-pq.evlm')))()`);
-    await wait(() => ev(`${T}.doc.state.components.length>=45`), `modelo aberto (${label})`);
+    await wait(() => ev(`${T}.doc.state.components.length>=12`), `modelo aberto (${label})`);
     const types = JSON.parse(await ev(`JSON.stringify(${T}.doc.state.components.map((c)=>c.type))`));
-    for (const t of ['sep_shunt_current', 'sep_phasor_meter', 'sep_region', 'integrator', 'fault', 'wfsm']) assert.ok(types.includes(t), `${label}: ${t} no diagrama`);
+    for (const t of ['sep_shunt_current', 'sep_phasor_meter', 'sep_region', 'fault', 'wfsm']) assert.ok(types.includes(t), `${label}: ${t} no diagrama`);
+    if (!mobile) await page.cdp('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 2, mobile: false});   // sharper picture of the drawing
     await page.shot(`exemplo-inversor-${label}`);
     await ev(`document.querySelector('#run-sim').click();true`);
     await wait(() => ev(`/dinâmica RMS concluída/i.test(document.body.innerText)`), `RMS concluída (${label})`, 60000);
     await sleep(300);
     await page.shot(`exemplo-inversor-resultado-${label}`);
+    if (!mobile) for (const n of [1, 2, 3]) {   // the figures of the run, one picture each
+      await ev(`[...document.querySelectorAll('button,[role=tab]')].find((b) => b.textContent.trim() === 'Figura ${n}')?.click(); true`);
+      await sleep(400); await page.shot(`exemplo-inversor-figura${n}-${label}`);
+    }
+    if (!mobile) await page.cdp('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 1, mobile: false});
   }
   assert.deepEqual(runtimeErrors, [], 'sem erros de execução');
   console.log('check-sep-rms-inversor-exemplo-browser: ok');
