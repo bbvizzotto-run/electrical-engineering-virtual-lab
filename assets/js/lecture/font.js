@@ -62,8 +62,10 @@ export function writeLectureStyle(content, values) {
 export const LECTURE_STYLE_RULES = [
   ...Object.entries(LECTURE_FONTS).map(([name, family]) => `:is(.sheet, main) [data-font="${name}"] { font-family: ${family} !important; }`),
   ...LECTURE_FONT_SIZES.map(size => `:is(.sheet, main) [data-size="${size}"] { font-size: ${size}px !important; }`),
-  ...Object.entries(LECTURE_TEXT_COLORS).map(([name, color]) => `:is(.sheet, main) [data-color="${name}"], :is(.sheet, main) [data-color="${name}"] a { color: ${color} !important; }`),
+  ...Object.entries(LECTURE_TEXT_COLORS).map(([name, color]) => `:is(.sheet, main) [data-color="${name}"] { color: ${color} !important; }`),
   ...Object.entries(LECTURE_HIGHLIGHTS).map(([name, color]) => `:is(.sheet, main) span[data-highlight="${name}"] { background-color: ${color}; }`),
+  // A link takes the color of the nearest text around it that has one, so the order of the rules above does not matter.
+  ':is(.sheet, main) :is([data-color], [data-highlight]) a:not([data-color]) { color: inherit !important; }',
   // Over a highlighter the text is dark, unless a color was chosen for it.
   ':is(.sheet, main) span[data-highlight]:not([data-color]) { color: #111111; }',
   ...LECTURE_ALIGNMENTS.map(align => `:is(.sheet, main) [data-align="${align}"] { text-align: ${align} !important; }`),

@@ -325,7 +325,8 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
   function font(key, value) {
     sync();
     const text = state.lines.some(({ units }) => units.length);
-    if (isCaret() && text) pending = fontMarks(pending ?? richMarksAt(state), key, value === 'theme' ? null : value);
+    // A highlighter marks only letters: without any yet, it waits for the ones to be written.
+    if (isCaret() && (text || key === 'highlight')) pending = fontMarks(pending ?? richMarksAt(state), key, value === 'theme' ? null : value);
     else apply(setRichFont(state, key, value));
     host.focus({ preventScroll: true });
     restore();
