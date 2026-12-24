@@ -27,7 +27,9 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
    com 100 A, 60 Hz: esperado 377 V de pico; com dt = 50 µs resulta 344 V (R = 10 Ω), 290 V (100 Ω), 12,8 V (1 kΩ) e 0 V (10 kΩ); com dt = 10 µs e 1 kΩ, 219 V
    (`repro-fonte-corrente-indutor.mjs`). Na barra do inversor, só com linhas `series`, a tensão não responde à injeção de Q (0,9990 → 0,9988 com 0,3 pu); com um capacitor de 0,3 pu no
    mesmo ponto sobe 0,072 (o valor de Thévenin). Contorno usado: capacitor de 20 µF na barra, nos dois modos (CB=0 tira). Com 5 µF a malha da EMT ainda não assenta.
-   Caso aberto numa thread própria; quando houver correção, repetir `inversor-pll.mjs` com CB=0.
+   A PR 829 corrige o caso mínimo (fonte senoidal e comandos por caminho temporal puro viram parábola por passo: 352,8 / 377,0 / 376,7 V contra 352,8 / 377,0 / 377,0 analíticos).
+   Repeti `inversor-pll.mjs` com CB=0 sobre a 829 (fonte da `icontrolled` comandada pela malha de P/Q com PLL): a tensão no degrau de Q continua sem responder (+0,0000 na EMT contra +0,0040 na RMS) e a recuperação
+   depois da falta segue pior (Q −0,118 pu aos 0,2 s contra +0,051 na RMS). A correção não alcança o comando realimentado; o contorno do capacitor de 20 µF fica.
 3. **Partida em regime com atuador comandado por controle.** O `steadyStart` da EMT recusa fonte comandada por sinal que não seja constante nem degrau, então o inversor em malha
    fechada e o AVR em malha fechada partem do repouso com um aquecimento de 4 s (a máquina fica com inércia grande para não oscilar durante ele; a tensão de campo e o ângulo
    inicial do rotor são o único ajuste, de condição inicial). O AVR não foi rodado em malha fechada na EMT: o degrau de campo é a resposta a malha aberta que ele comanda.
