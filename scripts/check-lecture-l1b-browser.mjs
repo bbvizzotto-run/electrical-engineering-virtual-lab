@@ -162,6 +162,146 @@ try {
   assert.ok(['table-span', 'image-linked'].every(wanted => codes(mixed.report).includes(wanted)));
   console.log('OK: página hostil sem execução, Reveal.js, página contínua, equações, tabelas e listas.');
 
+  // Boxes joined by arrows are a diagram. In the lesson it is a line of text, that the editor draws.
+  const parts = async body => {
+    const { lesson, report } = await convert(page2(`<section class="slide"><h2>D</h2>${body}</section>`));
+    return [lesson.slides[0].objects.map(({ content }) => `${content.children[0]?.tag ?? content.tag} ${textOf(content)}`), codes(report).filter(code => !['style', 'script'].includes(code))];
+  };
+  const box = (...items) => items.map(item => `<div class="node">${item}</div>`).join('<span class="arrow">→</span>');
+  for (const [body, objects, reported] of [
+    [`<div class="diagram">${box('Alice<br><span class="small">mensagem</span>', 'Cifra com a<br><b>pública</b>', 'João')}</div><ul><li>depois</li></ul>`, ['p Alice (mensagem) → Cifra com a pública → João', 'ul depois'], ['diagram-line']],
+    [`<div>${box('A', 'B')}</div>`, ['p A → B'], ['diagram-line']],
+    [`<p>${'Longo. '.repeat(20)}</p>${box('A', 'B')} --&gt; <p>C</p><p>D</p>`, [`p ${'Longo. '.repeat(20).trim()}`, 'p A → B --> C', 'p D'], ['diagram-line']],
+    ['<figure class="fluxo-diagrama"><h4>Título</h4><div><h5>A</h5><p>faz</p></div><div class="seta">HTTP ↓</div><div>B</div><figcaption>Legenda</figcaption></figure>', ['h3 Título', 'p A (faz) HTTP ↓ B', 'p Legenda'], ['diagram-line']],
+    ['<div class="diagram"><div>A</div><span>chave</span><div>B</div></div>', ['p A · chave · B'], ['diagram-line']],
+    ['<div class="row"><div>A</div><i class="icon-arrow-left"></i><div>B</div></div>', ['p A ← B'], ['diagram-line']],
+    // A sentence, ordinary blocks, long texts and what has more than text are what they were.
+    ['<p>A → B</p><div><b>A</b> → <b>B</b></div>', ['p A → B', 'p A → B'], []],
+    ['<div class="flow"><p>A</p><p>B</p></div>', ['p A', 'p B'], []],
+    [`<div>A</div><div>→</div><div>${'b '.repeat(60)}</div>`, ['p A', 'p →', `p ${'b '.repeat(60).trim()}`], []],
+    ['<div class="diagram"><div><ul><li>A</li></ul></div><div>→</div><div>B</div></div>', ['ul A', 'p →', 'p B'], []],
+    ['<nav><a>←</a><a>1</a><a>→</a></nav><div class="diagram"><div>A</div><div>→</div><div hidden>B</div></div>', ['p A', 'p →'], ['control', 'hidden']],
+  ]) assert.deepEqual(await parts(body), [objects, reported], body);
+  const linked = await convert(page2('<section class="slide"><h2>D</h2><div id="a">A <a href="#b">ver</a></div><div>→</div><div id="b">B <a href="#x">z</a></div><p><a href="#a">volta</a></p></section>'));
+  assert.deepEqual([linked.html.match(/href="#diagrama-1"/g).length, codes(linked.report)], [2, ['diagram-line', 'link']]);
+
+  // Slides made at random, drawn with the sizes of the page and then presented: every word is there, nothing covers another object, every
+  // text fits in its box and no box leaves the slide.
+  const openEditor = async () => {
+    await page.navigate('/experiments/lecture-l2/');
+    await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor depois dos diagramas');
+  };
+  for (const size of [21, 28]) {
+    await openEditor();
+    const { html, words, drawn, fitting } = await ev(`(async () => {
+      const [{ importLectureHtml }, { drawLectureDiagrams }, { openContentRuler }, { createLectureMath }, { resolveLectureTheme }, { buildLecturePage }] = await Promise.all(['/assets/js/lecture/import.js', '/assets/js/lecture/diagram.js',
+        '/experiments/lecture-l2/content-ruler.js', '/assets/js/lecture/math.js', '/assets/js/lecture/theme.js', '/assets/js/lecture/page.js'].map(name => import(name)));
+      let seed = ${size};
+      const next = limit => (seed = seed * 48271 % 2147483647) % limit;
+      const pick = list => list[next(list.length)];
+      let word = 0;
+      const text = longest => Array.from({ length: 1 + next(longest) }, () => 'w' + word++ + 'q' + 'a'.repeat(next(9))).join(' ');
+      const diagram = () => {
+        const sign = pick(['→', '→', '←', '↔', '↓', '']);
+        const kind = () => pick([() => '<div class="node">' + text(3) + '</div>', () => '<div class="node">' + text(2) + '<br><small>' + text(4) + '</small></div>', () => '<div class="node">' + text(1) + ' \\\\(x^2\\\\)</div>',
+          () => sign ? '<div><h4>' + text(1) + '</h4><p>' + text(3) + '</p></div>' : '<span class="key">' + text(2) + '</span>'])();
+        return '<div class="diagram"><div>' + text(2) + '</div>' + Array.from({ length: 1 + next(8) }, () => (sign ? '<div class="arrow">' + sign + (next(3) ? '' : ' ' + text(4).slice(0, 38)) + '</div>' : ' ') + kind()).join('') + '</div>';
+      };
+      const other = () => pick([() => '<p>' + text(40) + '</p>', () => '<ul><li>' + text(5) + '</li><li>' + text(5) + '</li></ul>', () => '<pre>' + text(3) + '</pre>', () => '<p>\\\\[ \\\\frac{a}{b} \\\\]</p>',
+        () => '<table><tr><td>' + text(2) + '</td><td>' + text(2) + '</td></tr></table>', () => '<h3>' + text(3) + '</h3>', diagram])();
+      const some = () => Array.from({ length: next(3) }, other).join('');
+      const source = Array.from({ length: 80 }, () => '<section class="slide"><h2>' + text(6) + '</h2>' + some() + diagram() + some() + '</section>').join('');
+      const math = createLectureMath(document);
+      const read = importLectureHtml('<body>' + source);
+      const { lesson, report } = await drawLectureDiagrams(read, slide => openContentRuler(slide, resolveLectureTheme([{ size: ${size} }]), { label: name => name, math }));
+      lesson.theme = { size: ${size} };
+      return { html: buildLecturePage(lesson, { equations: await math.all(lesson) }), words: [...new Set(source.match(/w\\d+q/g))], drawn: report.filter(({ code }) => /^diagram(-tall)?$/.test(code)).length,
+        fitting: [...new Set(report.filter(({ code }) => code === 'diagram').map(({ slide }) => slide))] };
+    })()`);
+    assert.deepEqual(words.filter(item => !html.includes(item)), [], 'Palavras perdidas');
+    assert.ok(drawn > 50, `${drawn} desenhos`);
+    await page.cdp('Page.navigate', { url: pathToFileURL(await write(`diagramas-${size}.html`, html)).href });
+    await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Diagramas na apresentação');
+    assert.deepEqual(await ev(`(async () => {
+      const problems = [];
+      const slides = [...document.querySelectorAll('main > section')];
+      for (const [index, slide] of slides.entries()) {
+        await new Promise(done => requestAnimationFrame(() => setTimeout(done)));
+        const boxes = [...slide.querySelectorAll('.stage-object:not(.object-ghost)')].map(element => {
+          const content = element.querySelector('.object-content');
+          const shape = content.querySelector(':scope > [data-shape]');
+          const [outside, inside] = [element, shape?.querySelector('.shape-label') ?? content.firstElementChild].map(item => item.getBoundingClientRect());
+          const arrow = shape?.dataset.shape === 'arrow';
+          const words = arrow && shape.querySelector('.shape-label') ? inside : null;
+          // The words of an arrow are higher than its line, but not wider.
+          return { id: content.firstElementChild.id, arrow, outside, words, spills: words ? inside.left < outside.left - 1 || inside.right > outside.right + 1
+            : !arrow && (inside.left < outside.left - 1 || inside.right > outside.right + 1 || inside.top < outside.top - 1 || inside.bottom > outside.bottom + 1 || content.scrollHeight > content.clientHeight + 1) };
+        });
+        const sheet = slide.querySelector('.sheet').getBoundingClientRect();
+        const say = (name, ...ids) => problems.push([index + 1, name, ...ids]);
+        if (!sheet.width) say('slide fechado');
+        // What the report gives as a diagram, without the notice of a tall slide, fits on the screen.
+        if (${JSON.stringify(fitting)}.includes(index) && slide.querySelector('.sheet').offsetHeight > 540) say('slide mais alto que a tela');
+        for (const { id, outside, spills } of boxes) {
+          if (spills) say('texto fora da caixa', id);
+          if (outside.left < sheet.left || outside.right > sheet.right || outside.bottom > sheet.bottom) say('fora do slide', id);
+        }
+        const solid = boxes.filter(({ arrow, words }) => !arrow || words).map(({ id, outside, words }) => ({ id, place: words ?? outside }));
+        solid.forEach((a, at) => solid.slice(at + 1).forEach(b => {
+          const [x, y] = [['right', 'left'], ['bottom', 'top']].map(([end, start]) => Math.min(a.place[end], b.place[end]) - Math.max(a.place[start], b.place[start]));
+          if (x > 1 && y > 1) say('sobreposição', a.id, b.id);
+        }));
+        document.querySelector('[data-next]').click();
+      }
+      return problems.slice(0, 12);
+    })()`), [], `Fonte de ${size}`);
+    console.log(`OK: 80 slides ao acaso com diagramas, fonte de ${size}: ${drawn} desenhados, sem sobreposição, sem palavra perdida e sem texto fora da caixa.`);
+  }
+  await openEditor();
+
+  // In the editor: the report says what became a drawing, a click takes the whole drawing, and the saved lesson opens as it was.
+  await setFile(await write('rede.html', page2(`<section class="slide"><h2>Rede</h2><p>Antes</p><div class="diagram">${box('A', 'B', 'C')}</div><p>Depois</p></section><section class="slide"><h2>Foto</h2><img src="a.png" alt="x"><div class="diagram">${box('D', 'E')}</div></section>`)));
+  await page.wait(() => ev("document.querySelector('#import-dialog').open"), 'Relatório dos diagramas');
+  assert.deepEqual(await ev("[...document.querySelectorAll('#import-report li')].map(item => item.dataset.code).filter(code => /diagram/.test(code))"), ['diagram', 'diagram-line']);
+  await click('#import-accept');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 2"), 'Aula com diagrama');
+  const places = () => ev("Object.fromEntries([...document.querySelectorAll('#blocks .stage-object[data-object]')].map(element => [element.dataset.object, [element.offsetLeft, element.offsetTop]]))");
+  const drawing = ['diagrama-1', 'seta-1', 'forma-1', 'seta-2', 'forma-2'];
+  const start = await places();
+  assert.deepEqual(Object.keys(start), ['texto-1', ...drawing, 'texto-2']);
+  await ev("document.querySelector('[data-object=\"forma-1\"]').click()");
+  assert.deepEqual(await ev("[...document.querySelectorAll('#blocks .stage-object[data-selected]')].map(element => element.dataset.object)"), drawing);
+  await ev("document.querySelector('[data-object=\"forma-1\"]').focus()");
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  const moved = await places();
+  const step = moved['diagrama-1'][0] - start['diagrama-1'][0];
+  assert.ok(step > 0);
+  assert.deepEqual(moved, Object.fromEntries(Object.entries(start).map(([id, [x, y]]) => [id, [x + (drawing.includes(id) ? step : 0), y]])));
+  await click('#undo');
+  assert.deepEqual(await places(), start);
+  // What is added goes below everything, in one step of the history: the flow of this slide does not know where the drawing is.
+  const lowest = await ev("Math.max(...[...document.querySelectorAll('#blocks .stage-object[data-object]')].map(element => element.offsetTop + element.offsetHeight))");
+  for (const kind of ['text', 'equation', 'code']) {
+    await click(`#add-${kind}`);
+    const added = await page.wait(() => ev(`(() => { const element = document.querySelector('#blocks .stage-object[data-selected][data-positioned]'); return element && element.offsetTop; })()`), `Objeto novo: ${kind}`);
+    assert.equal(added, lowest + 10, kind);
+    await click('#undo');
+    assert.deepEqual(await places(), start, kind);
+  }
+  await click('#save-lesson');
+  const network = await page.wait(() => readFile(join(folder, 'rede-lecture.html'), 'utf8'), 'Aula com diagrama salva');
+  assert.match(network, /<p>D → E<\/p>/);
+  await setFile(await write('rede-de-novo.html', network));
+  await page.wait(() => ev("document.querySelector('#file-name').textContent === 'rede-de-novo.html'"), 'Reabertura da aula com diagrama');
+  assert.deepEqual(await places(), start);
+  console.log('OK: no editor, o desenho importado é selecionado e movido inteiro, um objeto novo não o cobre, e tudo volta igual depois de salvar.');
+  await openEditor();
+  await ev(`Promise.all(['import', 'document', 'html'].map(name => import('/assets/js/lecture/' + name + '.js'))).then(([a, b, c]) => {
+    window.convert = source => { try { const result = a.importLectureHtml(source); const html = b.serializeLecture(result.lesson); c.parseLectureHtml(html); return { ...result, html }; }
+      catch (error) { return { error: error.code ?? error.stack }; } };
+  })`);
+
   // Pages made at random: each word is in the lesson or in the report.
   const lostWords = await ev(`(() => {
     let seed = 11;
