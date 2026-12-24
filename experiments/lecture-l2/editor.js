@@ -18,7 +18,7 @@ import {
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
-import { canGroupLecture, groupLectureObjects, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
+import { alignLectureBoxes, canGroupLecture, groupLectureObjects, LECTURE_DISTRIBUTIONS, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
 import { joinLectureNotes, settleLectureReading } from '../../assets/js/lecture/notes.js';
@@ -752,6 +752,7 @@ const contextBar = () => (contextBarView ??= createContextBar({
     align: value => changeStyle(content => setLectureAlign(content, value)),
     language(value) { setLanguage(objectId, value); },
     order: arrange,
+    arrange: alignObjects,
     crop: () => openCrop(currentObject()),
   },
 }));
@@ -770,6 +771,7 @@ function showContextBar() {
     alignment: takesFont ? naturalSide(object) : null,
     language: content?.tag === 'pre' ? content.attrs['data-language'] ?? '' : undefined,
     crop: content?.tag === 'img' && content.attrs.src.startsWith('data:'),
+    align: objectIds.length > 1 && alignUnits() > 1 ? { distribute: alignUnits() > 2 } : null,
     order: orderable ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : null,
   });
 }
@@ -1537,6 +1539,26 @@ function centerObjects(axis) {
   placeObjects(layout => ({ ...layout, [axis]: Math.round((layout[axis] + shift) * 100) / 100 }));
 }
 
+/** The selected objects as they take part in an alignment: the objects of a group move together. */
+function alignItems() {
+  const { objects } = currentSlide();
+  return objectIds.map(id => ({ id, unit: objects.find(object => object.id === id)?.group ?? id, box: lectureBounds(canvas.layoutOf(id)) }));
+}
+/** How many units there are to align: none or one gives nothing to do. */
+const alignUnits = () => new Set(alignItems().map(({ unit }) => unit)).size;
+function alignObjects(where) {
+  const shifts = alignLectureBoxes(alignItems(), where);
+  if (!shifts.size) return;
+  const round = value => Math.round(value * 100) / 100;
+  // All of them get a layout, so that the ones that stay do not move with the flow.
+  const layouts = new Map(objectIds.map(id => {
+    const layout = canvas.layoutOf(id);
+    return [id, { ...layout, x: round(layout.x + shifts.get(id).x), y: round(layout.y + shifts.get(id).y) }];
+  }));
+  editor.endGroup();
+  if (edit(draft => { for (const { id } of titleLast(objectIds.map(id => ({ id })))) changeObject(draft, id).layout = layouts.get(id); })) canvas.focus(objectIds[0]);
+}
+
 function newLayers(where) {
   const own = objectIds.map(id => lectureBounds(canvas.layoutOf(id)));
   const slide = currentSlide();
@@ -1646,7 +1668,7 @@ const menus = createMenus({
       if (several || unit.length > 1) {
         themes.show(false);
         if (!several) selectObject(unit);
-        return { several: true, ...shared(), element: get('sheet').querySelector(`[data-object="${objectIds[0]}"]`) };
+        return { several: true, align: alignUnits() > 1, ...shared(), element: get('sheet').querySelector(`[data-object="${objectIds[0]}"]`) };
       }
       const id = over ?? (target.matches('.selection') ? objectId : null);
       const path = cell ? JSON.parse(cell.dataset.cell) : target.matches('.selection') ? cellPath : null;
@@ -1688,6 +1710,7 @@ const menus = createMenus({
     ungroup: ungroupSelection,
     pickMore() { canvas.pickMore(); if (toolbar.compact) toolbar.showPanel('inspector', false); say('pick-more'); },
     arrange,
+    openAlign: () => get('context-bar').querySelector('[data-context="align"]').click(),
     center: centerObjects,
     automatic() {
       const id = objectId;
