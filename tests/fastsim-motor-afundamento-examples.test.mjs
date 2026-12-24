@@ -56,3 +56,26 @@ test('partem do mesmo escorregamento (−1,6 %) e o afundamento curto dá o mín
   assert.ok(Math.abs(mn(q) + 0.0304) < 5e-4 && Math.abs(mn(s) + 0.0310) < 5e-4, `mínimo ${mn(q)} × ${mn(s)}`);
   assert.ok(Math.abs(mn(s) / mn(q) - 1) < 0.08, 'os dois dentro de 8 %');
 });
+
+for (const [nome, P, minSlip] of [['longo (Rf 0,05 Ω, 1 s)', {R_falta: 0.05, T_fim: 1.2}, -0.138], ['profundo (Rf 0,02 Ω, 1,5 s)', {R_falta: 0.02, T_fim: 1.7}, -0.230]]) {
+  test(`cenário ${nome}: o mínimo do escorregamento cai quando a falta acaba, o motor reacelera ao mesmo tempo nos dois modos e volta ao escorregamento de partida`, async () => {
+    const e = load(ids[0]).view.model, r = load(ids[1]).view.model;
+    const emt = await runModel(e, P, {loader}), rms = solveRegionRms(await resolveComponents(r, P, {loader}), regionsOfState(r.diagram).regions[0], {});
+    assert.ok(rms.ok, JSON.stringify(rms.diagnostics));
+    const summary = (t, s) => {
+      let mi = 0; s.forEach((v, i) => { if (v < s[mi]) mi = i; });
+      const back = t.find((_, i) => i > mi && s[i] >= 1.1 * s[0]);   // volta a menos de 110% do escorregamento inicial (negativo)
+      return {min: s[mi], tMin: t[mi], back, final: s.at(-1), start: s[0]};
+    };
+    const a = summary(Array.from(emt.t), Array.from(emt.signals['M.speed'])), b = summary(Array.from(rms.time), Array.from(rms.signals['M.speed']));
+    for (const q of [a, b]) {
+      assert.ok(Math.abs(q.tMin - P.T_fim) < 0.02, `o mínimo em ${q.tMin} s, a falta acaba em ${P.T_fim} s`);
+      assert.ok(Number.isFinite(q.back) && q.back > P.T_fim, 'reacelera depois da falta');
+      assert.ok(Math.abs(q.final - q.start) < 1e-3, `volta ao escorregamento de partida: ${q.final} × ${q.start}`);
+    }
+    // sem impor casamento absoluto na falta funda: o mínimo fica na faixa que a validação registra (RMS e EMT dentro de 5 % um do outro) e a reaceleração coincide em 0,03 s
+    assert.ok(Math.abs(b.min - minSlip) < 0.01 && Math.abs(a.min - minSlip) < 0.01, `mínimos ${b.min} (RMS) e ${a.min} (EMT) perto de ${minSlip}`);
+    assert.ok(Math.abs(a.min / b.min - 1) < 0.05, `RMS ${b.min} × EMT ${a.min}`);
+    assert.ok(Math.abs(a.back - b.back) < 0.03, `reaceleração em ${b.back} (RMS) × ${a.back} (EMT)`);
+  });
+}
