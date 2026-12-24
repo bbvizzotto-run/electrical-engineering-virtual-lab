@@ -749,14 +749,19 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   /* Current source driven by a signal that is not a known function of time (a controller, a sampled or stateful block) at a node with only R, L and current sources:
    * the source is a staircase, its jump is absorbed by L within L/R, and the voltage recorded at the end of each step is near zero instead of L·di/dt. Say so. */
   if (E && onLog) try {
-    const els = E.elements ?? [], stair = new Set(slopeIdx), tc = E.net.timeConstants(sw);
+    const all = E.elements ?? [], stair = new Set(slopeIdx), tc = E.net.timeConstants(sw);
     if (tc.tauMin < dt) {
-      const touching = (n) => els.filter((e) => e.a === n || e.b === n), bad = [];
+      // an ammeter (a 0 V source) is a wire: its two nodes are one
+      const zero = (x) => x.kind === 'V' && E.inputs[x.input]?.kind === 'dc' && E.inputs[x.input].value === 0, root = new Map();
+      const find = (n) => { while (root.has(n) && root.get(n) !== n) n = root.get(n); return n; };
+      for (const x of all) if (zero(x)) { const a = find(x.a), b = find(x.b); if (a !== b) root.set(a === '0' ? b : a, a === '0' ? a : b); }
+      const NODE_STATE = new Set(['C', 'MC', 'NC', 'V', 'E', 'H', 'XF']);   // what gives the node a capacitance or fixes its voltage; switches, diodes and resistors do neither
+      const els = all.filter((x) => !zero(x)), touching = (n) => els.filter((x) => find(x.a) === n || find(x.b) === n), bad = [];
       for (const e of els) {
         if (e.kind !== 'I' || E.inputs[e.input]?.kind !== 'sig' || stair.has(e.input)) continue;
-        for (const n of [e.a, e.b]) if (n !== '0' && touching(n).every((x) => x.kind === 'R' || x.kind === 'L' || x.kind === 'I') && touching(n).some((x) => x.kind === 'L')) bad.push(`${e.id} (nó ${n})`);
+        for (const n0 of [e.a, e.b]) { const n = find(n0); if (n !== '0' && !touching(n).some((x) => NODE_STATE.has(x.kind)) && touching(n).some((x) => x.kind === 'L')) bad.push(`${e.id} (nó ${n0})`); }
       }
-      if (bad.length) log(`aviso: fonte de corrente comandada por sinal que não é função conhecida do tempo em nó só com R, L e fontes de corrente: ${bad.join(', ')}. A corrente é uma escada por passo e a tensão do nó, registrada no fim do passo, sai perto de zero em vez de L·di/dt (τmin = ${fmtT(tc.tauMin)} < dt = ${fmtT(dt)}). Ponha um capacitor no nó ou reduza o passo.`);
+      if (bad.length) log(`aviso: fonte de corrente comandada por sinal que não é função conhecida do tempo em nó sem capacitância nem tensão imposta, só com indutâncias e resistências: ${[...new Set(bad)].join(', ')}. A corrente é uma escada por passo e a tensão do nó, registrada no fim do passo, sai perto de zero em vez de L·di/dt (τmin = ${fmtT(tc.tauMin)} < dt = ${fmtT(dt)}). Ponha um capacitor no nó ou reduza o passo.`);
     }
   } catch { /* informativo */ }
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
