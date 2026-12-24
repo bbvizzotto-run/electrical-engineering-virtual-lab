@@ -124,7 +124,7 @@ try {
   // Whether `a` is drawn over `b`: by its layer and, in the same layer, by coming later.
   const over = (a, b) => ev(`(() => { const [a, b] = ['${a}', '${b}'].map(id => document.querySelector('.stage-object[data-object="' + id + '"]'));
     const by = Number(a.style.zIndex) - Number(b.style.zIndex); return by ? by > 0 : !!(b.compareDocumentPosition(a) & 4); })()`);
-  assert.deepEqual((await offered()).filter(name => !name.startsWith('order-')), []);
+  assert.deepEqual((await offered()).filter(name => !name.startsWith('order-')), ['align']);
   await click('#add-shape');
   await click('.shape-gallery [data-choice="rectangle"]');
   await place(220, 60);

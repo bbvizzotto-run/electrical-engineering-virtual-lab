@@ -34,7 +34,8 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
 
   const severalItems = state => [
     ...clipItems(state.full), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
-    ...groupItems(state), ...orderItems(state.orders), SEPARATOR, ...centerItems(), SEPARATOR, readingItem(state), item('properties', actions.properties),
+    ...groupItems(state), ...orderItems(state.orders), SEPARATOR,
+    state.align && item('align', actions.openAlign), ...centerItems(), SEPARATOR, readingItem(state), item('properties', actions.properties),
   ].filter(Boolean);
 
   function objectItems(state) {
