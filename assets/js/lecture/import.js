@@ -4,6 +4,7 @@ import { findLectureApp, lectureAppContent } from './app.js';
 import { lectureArrowOf, lectureDiagramLine, splitLectureArrow } from './diagram.js';
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
+import { selectorWeight, splitSelectors, withoutImports } from './selector.js';
 import { cleanLectureSvg } from './svg.js';
 import { LECTURE_SPAN_MAX } from './table.js';
 import { isLectureList, isPlainTextBox, LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
@@ -91,21 +92,19 @@ function findSlides(document) {
  * shows later, is not closed. Returns { always(element), sometimes(element) }: a rule for some sizes of the screen only closes sometimes,
  * and one for paper never does.
  */
-function closedReader(css, window) {
+function closedReader(sheets, window) {
   const rules = [];
   const conditional = [];
-  const weigh = selector => [/#[\w-]+/g, /\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:|not\b|is\b|where\b)[\w-]+/g, /(?<![\w#.:[-])[a-z][\w-]*/gi]
-    .reduce((total, pattern) => total * 1000 + (selector.match(pattern)?.length ?? 0), 0);
-  if (/display\s*:\s*none|max-height\s*:\s*0/i.test(css)) {
-    const sheet = new window.CSSStyleSheet();
-    // An @import is not allowed here, and it would only be ignored with a warning.
-    sheet.replaceSync(css.replace(/@import\b[^;]*;?/gi, ''));
+  if (sheets.some(css => /display\s*:\s*none|max-height\s*:\s*0/i.test(css))) {
+    const probe = window.document.createElement('i');
+    // A selector that this browser does not know closes nothing: the rest of the page goes on.
+    const isKnown = selector => { try { probe.matches(selector); return true; } catch { return false; } };
     const read = (list, target) => {
       for (const rule of list) {
         if (rule.selectorText) {
           const { selectorText, style } = rule;
           if (!style.display && !style.maxHeight && !style.overflowY) continue;
-          for (const selector of selectorText.split(/,(?![^(]*\))/)) target.push({ selector: selector.trim(), style, weight: weigh(selector) });
+          for (const selector of splitSelectors(selectorText)) if (isKnown(selector)) target.push({ selector, style, weight: selectorWeight(selector) });
         } else if (rule.media) {
           const media = rule.media.mediaText.trim().toLowerCase();
           if (/^(?:all|(?:only )?screen|not print|)$/.test(media)) read(rule.cssRules, target);
@@ -113,7 +112,12 @@ function closedReader(css, window) {
         }
       }
     };
-    read(sheet.cssRules, rules);
+    for (const css of sheets) {
+      const sheet = new window.CSSStyleSheet();
+      // An @import is not allowed here, and it would only be ignored with a warning.
+      sheet.replaceSync(withoutImports(css));
+      read(sheet.cssRules, rules);
+    }
     rules.sort((a, b) => a.weight - b.weight);
   }
   const known = new WeakMap();
@@ -151,17 +155,23 @@ const HEAD = /^(?:title|meta|link|base|style)$/;
 
 /**
  * The page as an inert fragment, the same way the lessons are read: nothing runs and nothing is requested.
- * A fragment has no html, head or body elements, so what they hold is read apart.
+ * A fragment has no html, head or body elements, so what they hold is read apart. New ones take their place, with the names of the first
+ * ones, for the rules of the page that start from them.
  */
 function readPage(source, ownerDocument) {
   const template = ownerDocument.createElement('template');
   const { content } = template;
   const outer = readOuterTags(source, ownerDocument);
   template.innerHTML = source;
-  const body = content.ownerDocument.createElement('div');
+  const [html, head, body] = ['html', 'head', 'body'].map(tag => {
+    const element = content.ownerDocument.createElement(tag);
+    for (const { name, value } of outer[tag].attributes) if (/^(?:class|id|data-(?!eevl)[\w-]+)$/.test(name)) element.setAttribute(name, value);
+    return element;
+  });
+  html.append(head, body);
   // One at a time: a large page has more nodes than a call can have arguments.
   for (const item of Array.from(content.childNodes)) if (!HEAD.test(item.localName ?? '')) body.append(item);
-  content.append(body);
+  content.append(html);
   return {
     body, outer: Object.values(outer), lang: outer.html.getAttribute('lang') ?? '',
     title: [...content.children].find(item => item.localName === 'title')?.textContent ?? '',
@@ -208,10 +218,11 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   const repeated = given.find((id, index) => given.indexOf(id) !== index);
   if (repeated) throw new LectureFormatError('duplicate-id', 'aula', `Identificador de slide repetido: ${excerpt(repeated)}.`);
 
-  const css = [...document.querySelectorAll('style')].map(style => style.textContent).join('\n');
+  const sheets = [...document.querySelectorAll('style')].map(style => style.textContent);
+  const css = sheets.join('\n');
   const hiddenNote = /\.notes?\s*\{[^}]*display\s*:\s*none/i.test(css);
   const isNote = element => element.matches(NOTE) || (hiddenNote && element.matches('.note, .notes'));
-  const closed = closedReader(css, window);
+  const closed = closedReader(sheets, window);
   const isClosed = closed.always;
   // The closed answers of a slide, that go to its reading text. While one of them is read, nothing else is closed.
   let shut = null;

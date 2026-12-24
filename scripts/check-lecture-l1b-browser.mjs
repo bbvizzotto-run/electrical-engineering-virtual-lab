@@ -227,6 +227,44 @@ try {
     const [objects] = await quiz('<div class="q"><p>a</p><div class="answer" id="k">b</div></div>', css);
     assert.equal(objects.at(-1).startsWith('slide'), shown, css);
   }
+  // A comma inside of a selector, an address with a semicolon and a selector that the browser does not know do not stop the import.
+  for (const css of ['.answer[data-label="a,b"]{display:none}', ".x[title='(,'],.answer[data-label='a,b']{display:none}", '.z, .answer, .w{display:none}', ':is(.z,.answer):not(.a,.b){display:none}', '.a\\,b,.answer{display:none}',
+    '.answer:foo{display:block}.answer{display:none}', '@import url("https://a.example/css2?family=Inter:wght@400;700&display=swap");.answer{display:none}', '</style><style>.answer{display:none}</style><style>.x{']) {
+    assert.deepEqual(await quiz('<p>a?</p><div class="answer" data-label="a,b">b</div>', css), [['slide: p a?', 'reading: p Resposta: b'], ['reading']], css);
+  }
+  // Style sheets made at random: what the importer takes as closed is what the browser does not show.
+  const unlike = await ev(`(() => {
+    let seed = 803;
+    const next = limit => (seed = seed * 48271 % 2147483647) % limit;
+    const pick = list => list[next(list.length)];
+    const simple = () => pick(['.answer', '#k', 'div', '.q', '[data-label]', '[data-label="a,b"]', "[data-label='x)']", '.no', '.aula', 'body', 'section', '*', '[title="}"]', ':not(.no)', ':not(.q, #k)', ':is(.no, .answer)', ':is(#k, i)', ':where(#k)', ':nth-child(2)', '.r\\\\,s', ':first-child', '::before', ':hover']);
+    const compound = () => { const parts = Array.from({ length: 1 + next(2) }, simple); return parts.sort((a, b) => /^[a-z*]/.test(b) - /^[a-z*]/.test(a)).filter((part, index) => !index || !/^[a-z*]/.test(part)).join(''); };
+    const selector = () => Array.from({ length: 1 + next(2) }, compound).join(pick([' ', ' > ', ' + ', ' ~ ']));
+    const rule = () => Array.from({ length: 1 + next(3) }, selector).join(pick([',', ' , '])) + '{' + pick(['display:none', 'display:none', 'display:block', 'display:flex', 'color:red', 'display:none!important', 'display:block!important', 'max-height:0;overflow:hidden']) + '}';
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const { contentDocument: page, contentWindow: view } = frame;
+    page.body.className = 'aula';
+    const body = '<section class="slide"><div class="q r,s"><p title="}">a?</p><div class="answer" id="k" data-label="a,b">b</div></div></section>';
+    const found = [];
+    let closed = 0;
+    for (let round = 0; round < 4000 && found.length < 5; round++) {
+      const css = Array.from({ length: 1 + next(6) }, () => pick([rule, rule, rule, () => '@media screen{' + rule() + '}', () => '@media print{' + rule() + '}'])()).join('');
+      const sheet = new view.CSSStyleSheet();
+      sheet.replaceSync(css);
+      page.adoptedStyleSheets = [sheet];
+      page.body.innerHTML = body;
+      // The answer is also closed when what is around it is. The slide does not count: a presentation closes all but one.
+      const hidden = ['#k', '.q'].map(name => view.getComputedStyle(page.querySelector(name))).some(style => style.display === 'none' || (style.maxHeight === '0px' && style.overflowY === 'hidden'));
+      const result = window.convert('<html><head><style>' + css + '</style></head><body class="aula">' + body + '</body></html>');
+      const mine = result.error ?? result.lesson.slides[0].objects.some(({ show }) => show === 'reading');
+      closed += hidden;
+      if (mine !== hidden) found.push([css, hidden, mine]);
+    }
+    frame.remove();
+    return { found, closed };
+  })()`);
+  assert.deepEqual(unlike.found, []);
+  assert.ok(unlike.closed > 500 && unlike.closed < 3500, `${unlike.closed} fechadas`);
   // A rule for some sizes of the screen does not decide, but the report says what it would close.
   assert.deepEqual(await quiz('<p>a?</p><div class="answer">b</div><div class="tab">c</div>', '@media (min-width:600px){.answer,.tab{display:none}}'), [['slide: p a?', 'slide: p b', 'slide: p c'], ['closed-sometimes']]);
   const jump = await convert(page2('<section class="slide"><h2>D</h2><p>a? <a href="#k">ver</a></p><div id="k" class="answer" hidden>b</div></section>'));
@@ -243,7 +281,7 @@ try {
     assert.deepEqual(await seen(), [reading, true, reading]);
   }
   await openEditor();
-  console.log('OK: respostas fechadas vão para o texto de leitura, com a questão de cada uma; abas e painéis continuam no slide.');
+  console.log('OK: respostas fechadas vão para o texto de leitura, com a questão de cada uma; abas e painéis continuam no slide; 4.000 folhas de estilo ao acaso lidas como no navegador.');
 
   // Slides made at random, drawn with the sizes of the page and then presented: every word is there, nothing covers another object, every
   // text fits in its box and no box leaves the slide.
