@@ -2749,6 +2749,15 @@
   "param.sep_region.rms_sync_model": "Modelo da máquina síncrona (RMS)",
   "opt.sep_region.classic": "Clássico (fluxo constante)",
   "example.name.inverter-pll-pq": "Inversor com PLL e controle de P e Q num afundamento de tensão (SEP, RMS)"
+  "bus.base.title": "Tensão de base da barra",
+  "bus.base.hint": "Vale para toda a zona desta barra e fica na lista de bases manuais da região {region}, a mesma do painel \"Bases e zonas\". Vazio retira a base manual.",
+  "bus.base.noregion": "Coloque a barra e o que está ligado a ela dentro de uma Região SEP para definir a tensão de base.",
+  "bus.base.zone": "Zona da barra: {vb} ({source}).",
+  "bus.base.nozone": "A zona desta barra ainda não tem base: informe uma tensão aqui ou defina a barra inicial da região.",
+  "bus.base.invalid": "Informe uma tensão maior que zero.",
+  "bases.vbase.noanchor": "A tensão-base inicial só vale na barra inicial: escolha a \"Barra inicial\" abaixo (ou use uma base manual) para a zona ser calculada.",
+  "bases.busbars.missing": "Barras desenhadas que não aparecem aqui: {ids}. Uma barra só aparece se houver componentes da região {id} ligados direto a ela; para definir a tensão dela, ligue-a a um componente da região ou escolha outro pino.",
+  "bus.base.menu": "Definir tensão de base…"
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -5500,6 +5509,15 @@
   "param.sep_region.rms_sync_model": "Synchronous machine model (RMS)",
   "opt.sep_region.classic": "Classical (constant flux)",
   "example.name.inverter-pll-pq": "Inverter with PLL and P/Q control through a voltage sag (SEP, RMS)"
+  "bus.base.title": "Bus base voltage",
+  "bus.base.hint": "Applies to this bus's whole zone and is kept in the manual bases of region {region}, the same list as the \"Bases and zones\" panel. Empty removes the manual base.",
+  "bus.base.noregion": "Put the bus and what is connected to it inside an SEP Region to set the base voltage.",
+  "bus.base.zone": "Bus zone: {vb} ({source}).",
+  "bus.base.nozone": "This bus zone has no base yet: enter a voltage here or set the region's anchor bus.",
+  "bus.base.invalid": "Enter a voltage greater than zero.",
+  "bases.vbase.noanchor": "The initial base voltage only applies to the anchor bus: choose the \"Anchor bus\" below (or use a manual base) so the zone is computed.",
+  "bases.busbars.missing": "Drawn buses not listed here: {ids}. A bus only shows up if components of region {id} are connected directly to it; to set its voltage, connect it to a region component or pick another pin.",
+  "bus.base.menu": "Set base voltage…"
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -8251,5 +8269,14 @@
   "param.sep_region.rms_sync_model": "Modelo de la máquina síncrona (RMS)",
   "opt.sep_region.classic": "Clásico (flujo constante)",
   "example.name.inverter-pll-pq": "Inversor con PLL y control de P y Q en un hueco de tensión (SEP, RMS)"
+  "bus.base.title": "Tensión base de la barra",
+  "bus.base.hint": "Vale para toda la zona de esta barra y queda en la lista de bases manuales de la región {region}, la misma del panel \"Bases y zonas\". Vacío quita la base manual.",
+  "bus.base.noregion": "Ponga la barra y lo que está conectado a ella dentro de una Región SEP para definir la tensión base.",
+  "bus.base.zone": "Zona de la barra: {vb} ({source}).",
+  "bus.base.nozone": "La zona de esta barra aún no tiene base: indique una tensión aquí o defina la barra inicial de la región.",
+  "bus.base.invalid": "Indique una tensión mayor que cero.",
+  "bases.vbase.noanchor": "La tensión base inicial solo vale en la barra inicial: elija la \"Barra inicial\" abajo (o use una base manual) para calcular la zona.",
+  "bases.busbars.missing": "Barras dibujadas que no aparecen aquí: {ids}. Una barra solo aparece si hay componentes de la región {id} conectados directamente a ella; para definir su tensión, conéctela a un componente de la región o elija otro pin.",
+  "bus.base.menu": "Definir tensión base…"
  }
 }

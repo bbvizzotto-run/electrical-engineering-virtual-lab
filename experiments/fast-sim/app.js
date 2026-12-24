@@ -92,7 +92,8 @@ import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
 import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState} from './protection.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
-import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {basesReport, baseLabelPlan, basesView, formatVoltage} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {busbarNamer, busbarBaseInfo, basesWithBusbar} from '../../assets/js/editor/busbar-base.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {createRegionFlow} from './region-flow.js?v=1.1.183';
 import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
@@ -377,6 +378,34 @@ function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.
 let netlistMemo = null;
 const isElectricalPin = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
 /** Relatório de bases de uma região sobre a rede do documento atual (a netlist é refeita só quando o documento muda); null se a rede não pode ser montada. */
+/** Netlist ao vivo do documento atual (uma por estado). */
+function liveNetlist() {
+  if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
+  return netlistMemo.netlist;
+}
+/** Nome da barra desenhada (busbar) de um pino, para o painel "Bases e zonas"; sem barras ou com a netlist falhando, nenhum pino tem nome. */
+function busNamerNow() { try { return busbarNamer(doc.state, registry, liveNetlist()); } catch { return () => null; } }
+/** Propriedades da barra desenhada: tensão de base da zona dela. Escreve na lista `bases` da região, a mesma do painel "Bases e zonas". */
+function buildBusbarBasePanel(comp, {h, t}) {
+  if (comp.type !== 'busbar') return null;
+  let netlist, info;
+  try { netlist = liveNetlist(); info = busbarBaseInfo(doc.state, registry, comp.id, {regions: regionsOfState(doc.state).regions, netlist, reportOf}); } catch (e) { console.warn('busbar base', e); return null; }
+  const box = h('div', {class: 'fs-bus-base'}, h('h4', {class: 'eev-param-group', text: t('bus.base.title')}));
+  if (!info.region) { box.append(h('p', {class: 'eev-field-hint', role: 'status', text: t('bus.base.noregion')})); return box; }
+  const k = info.region.units?.voltage === 'V' ? 1 : 1e3, unit = k === 1 ? 'V' : 'kV', id = `bus-base-${comp.id}`;
+  const input = h('input', {id, type: 'number', step: 'any', min: '0', class: 'eev-input', value: info.manual === null ? '' : Number(info.manual / k), 'aria-label': `${t('bus.base.title')} (${unit})`});
+  box.append(h('label', {for: id, class: 'eev-field-hint', text: `${unit}: `}), input, h('p', {class: 'eev-field-hint', text: t('bus.base.hint', {region: info.region.id})}));
+  const zone = h('p', {class: 'eev-field-hint', role: 'status', 'data-zone': ''});
+  const showZone = () => { zone.textContent = info.Vb === null ? t('bus.base.nozone') : t('bus.base.zone', {vb: formatVoltage(info.Vb, unit), source: tr('bases.source.' + info.source)}); };
+  showZone(); box.append(zone);
+  input.addEventListener('change', () => {
+    const raw = input.value.trim(), v = raw === '' ? null : Number((Number(raw) * k).toPrecision(12));
+    if (v !== null && !(Number.isFinite(v) && v > 0)) { input.value = info.manual === null ? '' : Number(info.manual / k); say(t('bus.base.invalid')); return; }
+    try { stack.setParam(info.region.id, 'bases', basesWithBusbar(info.region, info, netlist, v)); } catch (e) { say(e.message); input.value = info.manual === null ? '' : Number(info.manual / k); return; }
+    try { netlist = liveNetlist(); info = busbarBaseInfo(doc.state, registry, comp.id, {regions: regionsOfState(doc.state).regions, netlist, reportOf}); showZone(); } catch (e) { console.warn('busbar base', e); }   // a janela segue aberta; só a linha da zona muda
+  });
+  return box;
+}
 function reportOf(region) {
   try {
     if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
@@ -466,7 +495,7 @@ function syncSepBases(force = false) {
     }),
     remove: (index) => guard(() => save((r.conversions ?? []).filter((_, i) => i !== index))),
   };
-  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
+  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, busOf: busNamerNow(), busbars: doc.state.components.filter((c) => c.type === 'busbar').map((c) => c.id), setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
   if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
 }
 const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };
@@ -2749,7 +2778,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -2795,6 +2824,13 @@ async function boot() {
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
+  // botão direito (ou toque longo) numa barra desenhada: define a tensão de base dela, que é o campo das propriedades da barra
+  view.addContextMenuProvider(({selection}) => {
+    const keys = selection.filter((k) => k.startsWith('c:'));
+    const c = keys.length === 1 && selection.length === 1 ? doc.getComponent(keys[0].slice(2)) : null;
+    if (c?.type !== 'busbar') return [];
+    return [{id: 'bus-base', label: tr('bus.base.menu'), run: () => { view.inspector.show(c.id); view.inspector.focus?.(); setTimeout(() => document.getElementById(`bus-base-${c.id}`)?.focus(), 80); }}];
+  });
   shell = initFastSimShell();
   buildPalette();
 
