@@ -1,5 +1,6 @@
 import { LECTURE_SPACINGS, LECTURE_VERTICAL_PLACES } from '../../assets/js/lecture/font.js';
 import { createContextBar } from './context-bar.js';
+import { readLectureLink, settleLectureConnections } from '../../assets/js/lecture/connect.js';
 import { createFindPanel } from './find-panel.js';
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
@@ -180,8 +181,15 @@ const canvas = createLectureCanvas({
   },
   onLayout(items, id, focus) {
     edit(draft => {
-      for (const { id: at, layout, direction, rows } of titleLast(items)) {
+      for (const { id: at, layout, direction, rows, links = {} } of titleLast(items)) {
         const object = changeObject(draft, at);
+        for (const [name, value] of Object.entries(links)) {
+          if (value === null) { delete object.content.attrs[name]; continue; }
+          object.content.attrs[name] = value;
+          // What an arrow holds on to needs a place of its own: it keeps the one that it has on the screen.
+          const target = changeObject(draft, readLectureLink(value).id);
+          target.layout ??= canvas.layoutOf(target.id);
+        }
         if (rows) setLectureRows(object.content, rows);
         object.layout = layout;
         if (direction === 'right') delete object.content.attrs['data-direction'];
@@ -1066,7 +1074,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); settleLectureReading(draft, lesson); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
