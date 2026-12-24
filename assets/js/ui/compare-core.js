@@ -57,17 +57,18 @@ export function compareSignal(ref, cur, label) {
   if (!sa || !sb) return null;
   const t0 = Math.max(sa[0], sb[0]), t1 = Math.min(sa[1], sb[1]);
   if (!(t1 >= t0)) return null;
-  const xi = [], yi = [];
-  for (let i = 0; i < b.x.length; i++) if (b.x[i] >= t0 && b.x[i] <= t1 && Number.isFinite(b.y[i])) { xi.push(b.x[i]); yi.push(b.y[i]); }
+  const xi = [], yi = [], bi = [];   // bi: index in the current run of each sample, to tell where samples were left out
+  for (let i = 0; i < b.x.length; i++) if (b.x[i] >= t0 && b.x[i] <= t1 && Number.isFinite(b.y[i])) { xi.push(b.x[i]); yi.push(b.y[i]); bi.push(i); }
   if (!xi.length) return null;
   const x = Float64Array.from(xi), cy = Float64Array.from(yi), ry = resample(a.x, a.y, x, !!a.discrete);
   const keep = []; for (let i = 0; i < x.length; i++) if (Number.isFinite(ry[i])) keep.push(i);   // pairs whose reference value is missing are left out of the error
   if (!keep.length) return null;
   const px = Float64Array.from(keep, (i) => x[i]), pc = Float64Array.from(keep, (i) => cy[i]), pr = Float64Array.from(keep, (i) => ry[i]);
-  const err = new Float64Array(px.length);
+  const err = new Float64Array(px.length), brk = new Uint8Array(px.length);   // brk[k] = 1: samples were left out between pair k-1 and pair k (a gap with no data to compare)
   for (let i = 0; i < px.length; i++) err[i] = pc[i] - pr[i];
+  for (let k = 1; k < keep.length; k++) brk[k] = keep[k] - keep[k - 1] !== 1 || bi[keep[k]] - bi[keep[k - 1]] !== 1 ? 1 : 0;
   const all0 = Math.min(a.x[0], b.x[0]), all1 = Math.max(a.x[a.x.length - 1], b.x[b.x.length - 1]);
-  return {x: px, cur: pc, ref: pr, err, t0: px[0], t1: px[px.length - 1], partial: px[0] > all0 || px[px.length - 1] < all1 || keep.length < x.length || xi.length < b.x.length};
+  return {x: px, cur: pc, ref: pr, err, brk, t0: px[0], t1: px[px.length - 1], partial: px[0] > all0 || px[px.length - 1] < all1 || keep.length < x.length || xi.length < b.x.length};
 }
 
 /** [x of the first finite sample, x of the last finite sample] of a series, or null when it has none. */
@@ -78,19 +79,21 @@ function finiteSpan(s) {
   return i <= j ? [s.x[i], s.x[j]] : null;
 }
 
-/** Time-weighted RMS (trapezoids) of f over x; plain RMS when x has a single point. */
-function rmsOver(x, f) {
+/** Time-weighted RMS (trapezoids) of f over x, only across the intervals with data on both ends: `brk[k]` = 1 cuts the interval before k, so a gap is not bridged and does not count in the duration.
+ *  Plain RMS when x has a single point or no interval is covered. */
+function rmsOver(x, f, brk) {
   const n = x.length; if (n === 1) return Math.abs(f[0]);
-  let s = 0;
-  for (let i = 1; i < n; i++) s += 0.5 * (f[i] * f[i] + f[i - 1] * f[i - 1]) * (x[i] - x[i - 1]);
-  const T = x[n - 1] - x[0];
-  return T > 0 ? Math.sqrt(s / T) : Math.abs(f[0]);
+  let s = 0, T = 0;
+  for (let i = 1; i < n; i++) { if (brk?.[i]) continue; s += 0.5 * (f[i] * f[i] + f[i - 1] * f[i - 1]) * (x[i] - x[i - 1]); T += x[i] - x[i - 1]; }
+  if (T > 0) return Math.sqrt(s / T);
+  let q = 0; for (let i = 0; i < n; i++) q += f[i] * f[i];
+  return Math.sqrt(q / n);
 }
 
 /** Metrics of the drop-down list. `fn(cmp)` takes the result of compareSignal; value in the unit of the signal. Overshoot and settling time come later. */
 export const METRICS = Object.freeze([
   {id: 'maxError', fn: (c) => c.err.reduce((m, e) => (Math.abs(e) > Math.abs(m) ? e : m), 0)},   // signed value of the largest |error|
-  {id: 'rmsError', fn: (c) => rmsOver(c.x, c.err)},
+  {id: 'rmsError', fn: (c) => rmsOver(c.x, c.err, c.brk)},
   {id: 'finalDiff', fn: (c) => c.err[c.err.length - 1]},
 ]);
 export const metricValue = (id, cmp) => METRICS.find((m) => m.id === id)?.fn(cmp) ?? NaN;
