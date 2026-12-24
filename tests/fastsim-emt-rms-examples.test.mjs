@@ -82,3 +82,18 @@ test('rmsRunResult: o resultado RMS vira uma execução comum (t, sinais, d_delt
   assert.ok(Math.abs(d[1] - 0.5 * w0 * 0.01 * 0.5) < 1e-12 && Math.abs(d[2] - (d[1] + w0 * 0.01 * 0.5)) < 1e-12);
   assert.equal(rmsRunResult([{ok: false, region: 'R', time: [], signals: {}}], []), null);
 });
+
+test('rmsRunResult: duas regiões com bases de tempo diferentes entram as duas, cada uma com o seu tempo e o seu ω₀', () => {
+  const A = {ok: true, region: 'A', time: [0, 0.5, 1], signals: {'G1.speed': [0, 0.01, 0.01], 'G1.Vt': [1, 1, 1]}};
+  const B = {ok: true, region: 'B', time: [0, 1, 2, 3], signals: {'G2.speed': [0, 0.02, 0.02, 0.02], 'G1.Vt': [2, 2, 2, 2]}};
+  const run = rmsRunResult([A, B, {ok: false, region: 'C', time: [], signals: {}}], [{id: 'A', fNom: 60}, {id: 'B', fNom: 50}]);
+  assert.deepEqual([...run.t], [0, 0.5, 1]); assert.deepEqual(run.rmsRegions, ['A', 'B']);
+  assert.deepEqual(Object.keys(run.signals).sort(), ['B.G1.Vt', 'G1.Vt', 'G1.d_delta', 'G1.speed', 'G2.d_delta', 'G2.speed']);   // o nome repetido é qualificado
+  assert.deepEqual(Object.keys(run.times).sort(), ['B.G1.Vt', 'G2.d_delta', 'G2.speed']);   // só a região de outra base carrega o próprio tempo
+  assert.deepEqual([...run.times['G2.speed']], [0, 1, 2, 3]);
+  const w50 = 2 * Math.PI * 50, d = run.signals['G2.d_delta'];
+  assert.ok(Math.abs(d[1] - 0.5 * w50 * 0.02 * 1) < 1e-12 && Math.abs(d[3] - (d[1] + w50 * 0.02 * 2)) < 1e-12, 'ω₀ da região B (50 Hz)');
+  assert.equal(run.signals['G1.d_delta'][0], 0);
+  // regiões com a mesma base compartilham o tempo
+  assert.deepEqual(Object.keys(rmsRunResult([A, {ok: true, region: 'B', time: [0, 0.5, 1], signals: {'H.speed': [0, 0, 0]}}]).times), []);
+});
