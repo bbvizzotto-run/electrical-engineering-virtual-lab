@@ -62,8 +62,25 @@ try {
   await page.wait(() => ev("!!document.querySelector('.s-ctx-item')"), 'Menu');
   assert.equal(await ev("(() => { const item = [...document.querySelectorAll('.s-ctx-item')].find(node => node.textContent.includes('Align and distribute') || node.textContent.includes('Alinhar e distribuir')); item?.click(); return !!item; })()"), true);
   await page.wait(() => ev("document.querySelectorAll('.context-menu [data-value]').length === 8"), 'Opções de alinhar');
-  assert.deepEqual(page.runtimeErrors, []);
+  await press('Escape', 'Escape', 27);
   console.log('OK: o menu do botão direito abre as mesmas opções.');
+
+  // A narrow window has no bar above the slide: the options open at the selection, and give the focus back to it.
+  await page.size(800, 900);
+  await page.sleep(500);
+  await ev("document.querySelector('.stage-object[data-object^=forma]').focus()");
+  await press('a', 'KeyA', 65, 2);
+  const target = await ev("(() => { const r = document.querySelector('.stage-object[data-object^=forma]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 2 }; })()");
+  for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, ...target, button: 'right', clickCount: 1, buttons: type === 'mousePressed' ? 2 : 0 });
+  await page.wait(() => ev("!!document.querySelector('.s-ctx-item')"), 'Menu estreito');
+  await ev("[...document.querySelectorAll('.s-ctx-item')].find(node => /Align and distribute|Alinhar e distribuir/.test(node.textContent)).click()");
+  await page.wait(() => ev("!!document.querySelector('.context-menu [data-value]')"), 'Opções na janela estreita');
+  const [menu, shape] = await ev("['.context-menu', '.stage-object[data-object^=forma]'].map(selector => { const r = document.querySelector(selector).getBoundingClientRect(); return { x: r.x, y: r.y }; })");
+  assert.ok(Math.abs(menu.x - shape.x) < 260 && menu.y > shape.y, JSON.stringify([menu, shape]));
+  await press('Escape', 'Escape', 27);
+  assert.equal(await ev("document.activeElement.dataset.object?.startsWith('forma')"), true);
+  assert.deepEqual(page.runtimeErrors, []);
+  console.log('OK: na janela estreita, as opções abrem junto da seleção e o foco volta a ela.');
 } finally {
   await page?.close();
 }
