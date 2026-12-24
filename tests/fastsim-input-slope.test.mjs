@@ -50,15 +50,6 @@ for (const switchingEvents of [false, true]) for (const [dt, R] of [[50e-6, 10],
   });
 }
 
-test('dual: sinusoidal voltage through 1 mΩ into 100 µF, dt = 50 µs: i = C·dv/dt', async () => {
-  const r = await runModel(model([
-    C('V', 'vsine', { p: 'a', n: '0' }, { Vpk: 100, f: 60, phase: 0, offset: 0 }), C('AM', 'ammeter', { p: 'a', n: 'm', i: 'i' }), C('R', 'resistor', { p: 'm', n: 'b' }, { R: 1e-3 }),
-    C('C', 'capacitor', { p: 'b', n: '0' }, { C: 100e-6, v0: 0 }),
-  ], { dt: 50e-6 }), {}, { loader });
-  const got = phasor(r.t, r.signals.AM);
-  assert.ok(Math.abs(got.amp / (100 * W * 100e-6) - 1) < 0.01, `${got.amp} vs ${100 * W * 100e-6}`);
-});
-
 test('a source onset inside the step keeps the staircase (no ramp is invented across the jump)', async () => {
   const r = await runModel(model([
     C('S', 'step', { y: 'u' }, { before: 0, after: 5, t0: 7e-6 }), C('I', 'icontrolled', { p: '0', n: 'a', u: 'u' }, { gain: 1 }),

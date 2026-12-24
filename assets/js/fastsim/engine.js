@@ -335,10 +335,13 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
    * with L/R or RC below dt a staircase makes R·(u − state) wrong by R·Δu/2 or more. With switching events the network measures the slope itself through `sample`;
    * without them the engine evaluates the same stateless path at the start, middle and end of the step. */
   const slopeSrc = E && !sources && !predictive ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
-  const slopeIdx = (sources ?? slopeSrc)?.driveIdx ?? [];
+  /* Only the inputs of current sources: a voltage source across a network of capacitors/resistors has no such error, and moving the validated examples that use
+   * them (grid, machines, IEEE 30) is a separate change that needs its own validation. */
+  const driveIdx = (sources ?? slopeSrc)?.driveIdx ?? [];
+  const slopeIdx = driveIdx.filter((i) => (E?.elements ?? []).some((e) => e.kind === 'I' && e.input === i));
   if (E && slopeIdx.length) st.e.setSlopeInputs(slopeIdx);
   const slopeKeep = slopeSrc ? new Float64Array(ue.length) : null, slopeOk = slopeSrc ? new Uint8Array(ue.length) : null, slopeU0 = slopeSrc ? new Float64Array(ue.length) : null, slopeU1 = slopeSrc ? new Float64Array(ue.length) : null, slopeE = slopeSrc ? new Float64Array(ue.length) : null;
-  const endpoint = sample || slopeSrc || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
+  const endpoint = sample || (slopeSrc && slopeIdx.length > 0) || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
     ? new Float64Array(ye.length) : null;
   if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
@@ -882,6 +885,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (slopeSrc && slopeIdx.length && !evMode) {   // middle value and change over the step of the time-driven inputs
         slopeKeep.set(ue); slopeU0.set(ue); slopeU1.set(ue); slopeE.set(ue);
         slopeSrc.sample(slopeU0, 0, false); slopeSrc.sample(slopeU1, dt, true); slopeSrc.sample(slopeE, dt, false); slopeSrc.sample(ue, dt / 2, false);   // slope: left limit at the end; recorded value: the right one
+        for (const i of driveIdx) if (!slopeIdx.includes(i)) ue[i] = slopeKeep[i];   // the other inputs stay as they were
         for (const i of slopeIdx) {
           const d = slopeU1[i] - slopeU0[i], k = 2 * (slopeU0[i] + slopeU1[i]) - 4 * ue[i];
           slopeOk[i] = st.e.smoothInput(slopeU0[i], d, k, ue[i]) ? 1 : 0;

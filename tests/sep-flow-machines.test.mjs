@@ -136,22 +136,8 @@ for (const [name, type, params, T0, dt, fit, tol, extra] of [['indução', 'indu
   ['ímãs salientes', 'pmsm', {...PM, B: 0}, 1, 2e-5, {n: 6, order: 1, off: 0.15}, 0.003], ['campo externo saliente', 'wfsm', {...WF, Lq: 8.5e-3}, 6, 2e-5, {n: 9, order: 3, off: 0.1}, 0.025],
   ['ímãs salientes com cargas RL e capacitor', 'pmsm', {...PM, B: 0}, 1, 2e-5, {n: 6, order: 1, off: 0.15}, 0.004, [C('RR', 'resistor3ph', abc('g'), {R: 12}), C('LL', 'inductor3ph', abc('g'), {L: 0.05, rpar: 1e5}), C('CC', 'capacitor3ph', abc('g'), {C: 60e-6})]]]) {
   test(`${name}: pré-falta e correntes de falta iguais ao EMT`, async () => {
-    // Phase tolerance 2e-3: the EMT angle differs from the flow by an error proportional to dt (1.4e-3 at 5e-5, 2.8e-4 at 1e-5) from the machine coupling (its EMF is held for the step).
-    // With the sources piecewise linear inside the step (PR: input slope) the half-step lag of the staircase, which partly cancelled it (5.3e-4 before), is gone.
     const pre = await emt(type, params, null, STEADY, {T0, dt, extra}), t = el(pre.r, 'M').terminals[0].phases, b = pre.r.buses[0].phases;
-    PH.forEach((_, k) => { near(pre.I[k] / t[k].I, 1, 2e-3, `I ${pre.I[k]} ${t[k].I}`); near(c.abs(pre.V[k]) / b[k].V, 1, 1e-3); near(Math.sin(c.arg(pre.V[k]) - b[k].angle / DEG), 0, 2e-3); });
+    PH.forEach((_, k) => { near(pre.I[k] / t[k].I, 1, 2e-3, `I ${pre.I[k]} ${t[k].I}`); near(c.abs(pre.V[k]) / b[k].V, 1, 1e-3); near(Math.sin(c.arg(pre.V[k]) - b[k].angle / DEG), 0, 1e-3); });
     for (const faultType of ['abcg', 'ag', 'bc']) { const q = await emt(type, params, faultType, fit, {T0, dt, extra}), i = el(q.r, 'M').terminals[0].phases, top = Math.max(...i.map((x) => x.I)); PH.forEach((_, k) => near((q.I[k] - i[k].I) / top, 0, tol, `${faultType} ${PH[k]}: EMT ${q.I[k]}, cálculo ${i[k].I}`)); }
   });
 }
-
-// A limitation, recorded: the phase of the EMT voltage against the flow is off by an error that is first order in dt, from the machine coupling (the EMF of the machine is held for the step).
-// The tolerance of the table above (2e-3 at dt = 5e-5) is that error, not a sloppy check: 1.4e-3 at 5e-5, 1.1e-3 at 4e-5 and 2.8e-4 at 1e-5 (a ratio of 5 for 5 in dt).
-test('indução: o erro de fase pré-falta do EMT é de primeira ordem em dt (limite do acoplamento da máquina, não da fonte)', async () => {
-  const err = [];
-  for (const dt of [4e-5, 2e-5]) {
-    const pre = await emt('induction_motor', SLOW, null, STEADY, {T0: 20, dt, extra: []}), b = pre.r.buses[0].phases;
-    err.push(Math.max(...PH.map((_, k) => Math.abs(Math.sin(c.arg(pre.V[k]) - b[k].angle / DEG)))));
-  }
-  assert.ok(err[0] / err[1] > 1.7 && err[0] / err[1] < 2.3, `erros ${err}`);
-  assert.ok(err[0] < 2e-3);
-});
