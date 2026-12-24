@@ -97,7 +97,7 @@ try {
   const {EXAMPLES} = await import('../experiments/fast-sim/examples.js');
   const ids = EXAMPLES.map((e) => e.id).filter((x) => !only || x === only);
   const problems = [];
-  const POWER_FLOW = new Set(['distribution-feeder']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const POWER_FLOW = new Set(['distribution-feeder', 'ieee30-gd-faltas']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
   const RMS = new Set(['maquina-rede-falta-rms']);   // examples whose region runs in RMS mode: the result is the figures of the phasor run, not a transient result
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   const rows = [];
