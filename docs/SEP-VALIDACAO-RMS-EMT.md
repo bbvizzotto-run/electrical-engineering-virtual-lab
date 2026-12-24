@@ -12,7 +12,11 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
 | Motor de indução 5 kW, afundamento por falta (4 durações e profundidades) | EMT | mínimo do escorregamento −3,04% × −3,10%; −6,08% × −6,53%; −13,6% × −14,0%; −22,6% × −23,3%; reaceleração a 0,5% em 1,633 × 1,642 s e 2,267 × 2,276 s | `motor-inducao.mjs` |
 | Síncrona, degrau de −20% no torque do eixo | EMT | Δω máximo 6,41·10⁻⁴ × 6,67·10⁻⁴ pu (4%); Δδ máximo −0,0517 × −0,0527 rad (2%); instantes dos picos iguais | `maquina-degraus.mjs` |
 | Síncrona, degrau de +5% na tensão de campo | EMT | ΔVt final +426,6 × +422,1 V (1%); Δδ −0,01585 × −0,01604 rad | `maquina-degraus.mjs` |
-| Alimentador trifásico desequilibrado (fluxo por fase, regulador, neutro) | EMT, já em `tests/fastsim-distribution-feeder.test.mjs` | fluxo igual à EMT a menos de 0,3% da tensão; Newton = varredura = 012 a 10⁻⁷ | (existente) |
+| Alimentador trifásico desequilibrado (fluxo por fase, regulador, neutro), IEEE 13 barras | OpenDSS (EPRI) com os dados do caso IEEE 13; taps dos resultados publicados | 35 tensões de nó: erro máximo 2,8·10⁻⁵ pu no módulo e 0,0009° no ângulo; sem os ZIP e Δ seria 3,4·10⁻³ pu | `scripts/validacao-distribuicao/ieee13.mjs` |
+| Alimentador do exemplo (fluxo × EMT) | EMT, já em `tests/fastsim-distribution-feeder.test.mjs` | fluxo igual à EMT a menos de 0,3% da tensão; Newton = varredura = 012 a 10⁻⁷ | (existente) |
+| Carga ZIP (cpl_ac3) no afundamento por falta, 3 misturas (Z, mista, P), carga acima de 0,7 pu | EMT | V da carga na falta 0,7529 × 0,7535 pu (0,08%); Z 0,7571 × 0,7574; P 0,7470 × 0,7480; oscilação de δ a 0,5–2,4% | `zip-afundamento.mjs` |
+| O mesmo com afundamento a 0,48 pu e a 0,16 pu na carga | EMT | 0,48 pu: V da carga −0,3% a −2%, δ 2%; 0,16 pu: V da carga −5% a −17%, δ 6% (a RMS troca para impedância constante abaixo de `zipVmin` = 0,7; com `zipVmin` = 0,1 a tensão fecha em 0,3% e o δ difere 13%) | `zip-afundamento.mjs` (`ZVMIN`) |
+| AVR desenhado (proporcional) com degrau de potência mecânica, 3ª ordem com saliência | RK4 independente escrito no teste | δ 1,9·10⁻⁵ rad numa oscilação de 0,26 rad; Pe 7,6·10⁻⁵; Vt 2,4·10⁻⁷; Efd 1,9·10⁻⁶; a Vf0 de regime sai da solução independente e confere com a que a RMS exige a 0,1% | `tests/sep-rms-avr-independente.test.mjs` |
 
 ## Achados
 1. **Balanço da EMT 7% maior.** A razão de 1,059 muda com a fase em que a falta é aplicada (1,025 a 1,059) e não muda com Rs nem com a R da rede.
@@ -27,10 +31,15 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
    inicial do rotor são o único ajuste, de condição inicial). O AVR não foi rodado em malha fechada na EMT: o degrau de campo é a resposta a malha aberta que ele comanda.
 
 ## O que ficou sem validar
-- **Alimentadores IEEE de 13 e 34 barras contra resultados publicados:** os dados e as soluções estão em arquivos de ewh.ieee.org e cmte.ieee.org, que a rede deste ambiente bloqueia
-  (os textos que abriram não trazem as matrizes de impedância nem as tabelas de resultados). Precisa dos arquivos ou da liberação do host.
+- **IEEE 34 barras e a tabela publicada do IEEE 13:** os arquivos do IEEE (ewh.ieee.org, cmte.ieee.org) estão bloqueados aqui. O IEEE 13 foi conferido contra o OpenDSS com o
+  arquivo `IEEE13Nodeckt.dss` do repositório público dss-extensions/electricdss-tst (OpenDSS, EPRI, licença BSD-3); as tensões do OpenDSS com os taps publicados (1,0625; 1,05; 1,06875)
+  batem com os valores publicados de memória a 10⁻³, mas a tabela publicada em si não foi lida. Ficam de fora: o regulador com o controle de tap (aqui os taps são fixos), o transformador da
+  subestação, e o caminho pelo editor (Região SEP e arquivo .evlm); o teste usa o motor trifásico puro, com a fase ausente de um ramal como impedância de 10⁷ Ω. O IEEE 34 não foi tentado.
 - **Partida do motor de indução do repouso:** a RMS parte do ponto do fluxo (escorregamento de regime), então só o afundamento e a reaceleração foram comparados.
-- **AVR em malha fechada, CER, OLTC e cargas ZIP na EMT:** não há CER nem comutador de tap no tempo; a ZIP e o AVR fechados pedem o `steadyStart` com atuador comandado (item 3).
+- **AVR em malha fechada na EMT:** o `steadyStart` recusa fonte comandada por controlador (`settled` só aceita constantes, degraus e uma senoide), mesmo com um ganho ligado por degrau;
+  a alternativa é um aquecimento de segundos com inércia grande, e um estimador de tensão eficaz de 1 ciclo no lugar do voltímetro. O AVR foi conferido contra um integrador independente, não contra a EMT.
+- **CER e OLTC:** não há equivalente no tempo; as leis (droop, limites, atraso de primeira ordem, passos do tap) têm testes próprios, sem integrador independente do circuito completo.
+- **Carga ZIP abaixo de 0,5 pu:** RMS e EMT tratam a carga de modo diferente (piso `zipVmin` da RMS × regularização do `cpl_ac3`); não confie nesse trecho.
 - **Tensão e potência da máquina na EMT** (M.Vt, M.Pe) ainda não são registradas pelos exemplos irmãos (falta um medidor fasorial trifásico).
 
 Figuras: `docs/img/validacao-inversor-pll.png`, `docs/img/validacao-motor-degrau.png`.
