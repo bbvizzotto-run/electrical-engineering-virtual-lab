@@ -69,7 +69,7 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
     for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, at);
   }
   return {
-    cuts, boundaries, averages, electrical: drives.length > 0,
+    cuts, boundaries, averages, electrical: drives.length > 0, driveIdx: drives.map(d => d.i),
     setPhysical(p) { physical = p; },
     sample(u, tau, left) {
       evaluate(tau, left);
@@ -330,7 +330,14 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const sample = sources?.electrical ? (tau, left) => sources.sample(ue, tau, left) : null;
   const physical = predictive ? physicalInputs(plan, inst, sigs, c, sources, trajectories) : null;
   sources?.setPhysical(physical);
-  const endpoint = sample || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
+  /* Inputs that are known functions of time (sources, and the stateless paths that feed them) are piecewise linear inside a step, not a staircase:
+   * with L/R or RC below dt a staircase makes R·(u − state) wrong by R·Δu/2 or more. With switching events the network measures the slope itself through `sample`;
+   * without them the engine evaluates the same stateless path at the start, middle and end of the step. */
+  const slopeSrc = E && !sources && !predictive ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
+  const slopeIdx = (sources ?? slopeSrc)?.driveIdx ?? [];
+  if (E && slopeIdx.length) st.e.setSlopeInputs(slopeIdx);
+  const slopeKeep = slopeSrc ? new Float64Array(ue.length) : null, slopeOk = slopeSrc ? new Uint8Array(ue.length) : null, slopeU0 = slopeSrc ? new Float64Array(ue.length) : null, slopeU1 = slopeSrc ? new Float64Array(ue.length) : null, slopeE = slopeSrc ? new Float64Array(ue.length) : null;
+  const endpoint = sample || slopeSrc || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
     ? new Float64Array(ye.length) : null;
   if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
@@ -843,6 +850,15 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (predictive && thermIg.length) applyThermal(c.t + dt / 2);
       applyPv();
       fillElec(c.t, true);
+      if (slopeSrc && slopeIdx.length && !evMode) {   // middle value and change over the step of the time-driven inputs
+        slopeKeep.set(ue); slopeU0.set(ue); slopeU1.set(ue); slopeE.set(ue);
+        slopeSrc.sample(slopeU0, 0, false); slopeSrc.sample(slopeU1, dt, true); slopeSrc.sample(slopeE, dt, false); slopeSrc.sample(ue, dt / 2, false);   // slope: left limit at the end; recorded value: the right one
+        for (const i of slopeIdx) {
+          const d = slopeU1[i] - slopeU0[i], k = 2 * (slopeU0[i] + slopeU1[i]) - 4 * ue[i];
+          slopeOk[i] = st.e.smoothInput(slopeU0[i], d, k, ue[i]) ? 1 : 0;
+          if (slopeOk[i]) { st.e.du[i] = d; st.e.dk[i] = k; } else { st.e.du[i] = 0; st.e.dk[i] = 0; ue[i] = slopeKeep[i]; }   // not smooth (an onset or jump inside the step): staircase as before
+        }
+      }
       if (predictive) for (let k = 0; k < motors.length; k++) {
         const mo = motors[k], {motor, iOut, base} = mo.m;
         for (let j = 0; j < iOut.length; j++) mo.i[j] = ye[iOut[j]];
@@ -869,6 +885,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
           if (!sample && s.kind === 'sine') ue[i] = s.amp * sineFactor(s, c.t + dt) + s.off;
           if (predictive && s.kind === 'sig') ue[i] = physical.next[s.sig][0];
         }
+        if (slopeSrc && !evMode) for (const i of slopeIdx) if (slopeOk[i]) ue[i] = slopeE[i];
         if (sample) sample(dt, false);
         if (sample && atJump) {
           try { st.e.resolveInputs(xe, ue, endpoint, dt); } catch (error) { throw electricalError(error); }

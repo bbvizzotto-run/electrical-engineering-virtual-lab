@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runModel } from '../assets/js/fastsim/runner.js';
+import { c2dSlope, c2d } from '../assets/js/core/control.js';
+import { C, makeLoader } from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-slope-'));
+const loader = makeLoader(dir);
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+
+const W = 2 * Math.PI * 60;
+const model = (components, simulation) => ({ format: 'eevl-fastsim-model', version: 1, name: 'slope', netlist: { components }, simulation: { tStop: 0.12, decimation: 1, ...simulation } });
+/** Amplitude and phase (rad, relative to sin) of the signal over the last 3 cycles, by least squares. */
+function phasor(t, x, f = 60) {
+  let a = 0, b = 0, n = 0;
+  for (let k = 0; k < t.length; k++) { if (t[k] < 0.12 - 3 / f) continue; a += x[k] * Math.sin(2 * Math.PI * f * t[k]); b += x[k] * Math.cos(2 * Math.PI * f * t[k]); n++; }
+  return { amp: 2 / n * Math.hypot(a, b), ph: Math.atan2(b, a) };
+}
+
+test('c2dSlope: Bs and Bq of a scalar system against numerical quadrature, including the stiff limit', () => {
+  for (const [a, h] of [[10, 0.01], [1e5, 50e-6], [1e9, 1e-5], [0, 0.3]]) {
+    // ∫₀ʰ a·e^{−a(h−s)}·f(s) ds by composite Simpson with a fine grid (the kernel is sharp when a·h is large: refine around s = h)
+    const q = (f) => { const n = 200000; let acc = 0; for (let i = 0; i <= n; i++) { const s = h * (i / n), w = i === 0 || i === n ? 1 : i % 2 ? 4 : 2; acc += w * a * Math.exp(-a * (h - s)) * f(s); } return acc * (h / n) / 3; };
+    const bs = q((s) => s / h - 0.5), bq = q((s) => ((s - h / 2) / h) ** 2);
+    const got = c2dSlope([[-a]], [[a]], h);
+    assert.ok(Math.abs(got.Bs[0][0] - bs) < 1e-6 * (1 + Math.abs(bs)), `Bs ${a}: ${got.Bs[0][0]} vs ${bs}`);
+    assert.ok(Math.abs(got.Bq[0][0] - bq) < 1e-6 * (1 + Math.abs(bq)), `Bq ${a}: ${got.Bq[0][0]} vs ${bq}`);
+  }
+  const stiff = c2dSlope([[-1e9]], [[1e9]], 1e-5);
+  assert.ok(Math.abs(stiff.Bs[0][0] - 0.5) < 1e-4 && Math.abs(stiff.Bq[0][0] - 0.25) < 1e-4);   // the state follows the input to its end value
+  assert.deepEqual(c2dSlope([[-1]], [[0]], 1), { Bs: [[0]], Bq: [[0]] });
+  assert.ok(Math.abs(c2d([[-3]], [[3]], 0.2).Bd[0][0] - (1 - Math.exp(-0.6))) < 1e-12);   // c2d itself is untouched
+});
+
+// L ∥ R at the node of a sinusoidal current source: v = L·di/dt, |Z| = |jωL ∥ R|. A staircase source gives R·Δi/2 (955 V) or ~0 (icontrolled), depending on R and dt.
+for (const switchingEvents of [false, true]) for (const [dt, R] of [[50e-6, 10], [50e-6, 100], [50e-6, 1e3], [50e-6, 1e4], [10e-6, 1e3]]) for (const type of ['isine', 'icontrolled']) {
+  test(`${type} into L = 10 mH ∥ R = ${R} Ω, dt = ${dt * 1e6} µs, switchingEvents=${switchingEvents}: voltage of the analytic steady state`, async () => {
+    const src = type === 'isine'
+      ? [C('I', 'isine', { p: '0', n: 'a' }, { Ipk: 100, f: 60, phase: 0, offset: 0 })]
+      : [C('S', 'sine', { y: 'u' }, { amp: 100, f: 60, phase: 0, offset: 0 }), C('I', 'icontrolled', { p: '0', n: 'a', u: 'u' }, { gain: 1 })];
+    const r = await runModel(model([...src, C('L', 'inductor', { p: 'a', n: '0' }, { L: 10e-3 }), C('R', 'resistor', { p: 'a', n: '0' }, { R }), C('VM', 'voltmeter', { p: 'a', n: '0', v: 'v' })], { dt, switchingEvents }), {}, { loader });
+    const y = 1 / R, b = 1 / (W * 10e-3);   // Y = G − jB
+    const zmag = 1 / Math.hypot(y, b), zph = Math.atan2(b, y);   // v = I·Z∠φ, with I = 100 sin(ωt): φ = atan(R/(ωL)) lead
+    const got = phasor(r.t, r.signals.VM);
+    assert.ok(Math.abs(got.amp / (100 * zmag) - 1) < 0.005, `amplitude ${got.amp} vs ${100 * zmag}`);
+    assert.ok(Math.abs(got.ph - zph) < 0.002, `phase ${got.ph} vs ${zph}`);
+  });
+}
+
+test('dual: sinusoidal voltage through 1 mΩ into 100 µF, dt = 50 µs: i = C·dv/dt', async () => {
+  const r = await runModel(model([
+    C('V', 'vsine', { p: 'a', n: '0' }, { Vpk: 100, f: 60, phase: 0, offset: 0 }), C('AM', 'ammeter', { p: 'a', n: 'm', i: 'i' }), C('R', 'resistor', { p: 'm', n: 'b' }, { R: 1e-3 }),
+    C('C', 'capacitor', { p: 'b', n: '0' }, { C: 100e-6, v0: 0 }),
+  ], { dt: 50e-6 }), {}, { loader });
+  const got = phasor(r.t, r.signals.AM);
+  assert.ok(Math.abs(got.amp / (100 * W * 100e-6) - 1) < 0.01, `${got.amp} vs ${100 * W * 100e-6}`);
+});
+
+test('a source onset inside the step keeps the staircase (no ramp is invented across the jump)', async () => {
+  const r = await runModel(model([
+    C('S', 'step', { y: 'u' }, { before: 0, after: 5, t0: 7e-6 }), C('I', 'icontrolled', { p: '0', n: 'a', u: 'u' }, { gain: 1 }),
+    C('L', 'inductor', { p: 'a', n: '0' }, { L: 1e-3 }), C('R', 'resistor', { p: 'a', n: '0' }, { R: 1 }), C('VM', 'voltmeter', { p: 'a', n: '0', v: 'v' }),
+  ], { dt: 10e-6, tStop: 40e-6, switchingEvents: false }), {}, { loader });
+  assert.ok(r.signals.VM.every(Number.isFinite) && Math.max(...r.signals.VM.map(Math.abs)) <= 5 * 1.0001);   // v = R·(i − iL) never exceeds R·5 A
+});

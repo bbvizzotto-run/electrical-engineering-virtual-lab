@@ -116,6 +116,35 @@ export function c2d(A, B, dt) {
   return { Ad: E.slice(0, n).map((r, i) => r.slice(0, n).map((v, j) => v * d[i] / d[j])), Bd: E.slice(0, n).map((r, i) => r.slice(n).map(v => v * d[i])) };
 }
 
+/**
+ * Termos de inclinação e de curvatura da entrada, em torno do valor no meio do passo.
+ * Com s' = s/h − 1/2 ∈ [−1/2, 1/2] e u = um + b·s' + k·s'² (b = u(h) − u(0), k = 2(u(0) + u(h)) − 4um: parábola pelos três valores), a resposta
+ * de ẋ = Ax + Bu é x(h) = Ad·x0 + Bd·um + Bs·b + Bq·k, com
+ *   Bs = (1/h)∫₀ʰ e^{A(h−s)}B·s ds − Bd/2,
+ *   Bq = (1/h²)∫₀ʰ e^{A(h−s)}B·(s − h/2)² ds.
+ * As integrais vêm dos blocos de expm([[A,B,0,0],[0,0,I,0],[0,0,0,I],[0,0,0,0]]·h). Sem estes termos a entrada é uma escada (ZOH): quando h ≫ L/R
+ * (ou RC), uma entrada que cresce linearmente dá erro de R·Δu/2 em R·(u − estado), e uma senoide, de R·(u − um) na outra extremidade do passo.
+ * @param {number[][]} A n×n @param {number[][]} B n×m @param {number} dt @returns {{Bs:number[][], Bq:number[][]}} n×m cada
+ */
+export function c2dSlope(A, B, dt) {
+  finitePos(dt, 'dt');
+  const [n, c] = mat(A, 'A');
+  if (n !== c) throw new RangeError('A deve ser quadrada');
+  const [nb, m] = mat(B, 'B');
+  if (n === 0 || m === 0) return { Bs: zerosMat(n, m), Bq: zerosMat(n, m) };
+  if (nb !== n) throw new RangeError('B deve ter n linhas');
+  const N = n + 3 * m, M = zerosMat(N, N);
+  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = A[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] * dt; }
+  for (let j = 0; j < m; j++) { M[n + j][n + m + j] = dt; M[n + m + j][n + 2 * m + j] = dt; }
+  const E = expm(M), h = dt;
+  const blk = (q) => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => E[i][n + q * m + j]));
+  const G1 = blk(0), G2 = blk(1), G3 = blk(2).map((r) => r.map((v) => 2 * v));   // ∫ e^{A(h−s)}B · {1, s, s²} ds
+  return {
+    Bs: G1.map((r, i) => r.map((g1, j) => G2[i][j] / h - 0.5 * g1)),
+    Bq: G1.map((r, i) => r.map((g1, j) => (G3[i][j] - h * G2[i][j] + 0.25 * h * h * g1) / (h * h))),
+  };
+}
+
 /* ------------------------- discreto → contínuo ------------------------- */
 // Conversão discreto → contínuo, inversa de c2d (ZOH) e da transformação bilinear (Tustin).
 // sys: {A,B,C,D,dt} (D escalar ou matriz; MIMO permitido) ou {num,den,dt} (SISO), com dt > 0.
