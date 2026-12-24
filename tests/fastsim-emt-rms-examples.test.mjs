@@ -87,26 +87,38 @@ test('rmsRunResult: duas regiões com bases de tempo diferentes entram as duas, 
   const A = {ok: true, region: 'A', time: [0, 0.5, 1], signals: {'G1.speed': [0, 0.01, 0.01], 'G1.Vt': [1, 1, 1]}};
   const B = {ok: true, region: 'B', time: [0, 1, 2, 3], signals: {'G2.speed': [0, 0.02, 0.02, 0.02], 'G1.Vt': [2, 2, 2, 2]}};
   const run = rmsRunResult([A, B, {ok: false, region: 'C', time: [], signals: {}}], [{id: 'A', fNom: 60}, {id: 'B', fNom: 50}]);
-  assert.deepEqual([...run.t], [0, 1, 2, 3], 'a base é a da região mais longa'); assert.deepEqual(run.rmsRegions, ['A', 'B']);
+  assert.deepEqual([...run.t], [0, 0.5, 1, 2, 3], 'a base é a união dos instantes'); assert.deepEqual(run.rmsRegions, ['A', 'B']);
   assert.deepEqual(Object.keys(run.signals).sort(), ['B.G1.Vt', 'G1.Vt', 'G1.d_delta', 'G1.speed', 'G2.d_delta', 'G2.speed']);   // o nome repetido é qualificado
   assert.deepEqual(run.times, {}, 'nenhum sinal contínuo vai para times');
   const sp = run.signals['G1.speed'];   // região A (0, .5, 1) interpolada em 0..3: linear dentro, NaN depois de 1
-  assert.ok(sp[0] === 0 && Math.abs(sp[1] - 0.01) < 1e-15 && Number.isNaN(sp[2]) && Number.isNaN(sp[3]));
+  assert.ok(sp[0] === 0 && Math.abs(sp[1] - 0.01) < 1e-15 && sp[2] === 0.01 && Number.isNaN(sp[3]) && Number.isNaN(sp[4]));
   const w50 = 2 * Math.PI * 50, d = run.signals['G2.d_delta'];
-  assert.ok(Math.abs(d[1] - 0.5 * w50 * 0.02 * 1) < 1e-12 && Math.abs(d[3] - (d[1] + w50 * 0.02 * 2)) < 1e-12, 'ω₀ da região B (50 Hz), na base dela');
+  assert.ok(Math.abs(d[2] - 0.5 * w50 * 0.02 * 1) < 1e-12 && Math.abs(d[4] - (d[2] + w50 * 0.02 * 2)) < 1e-12, 'ω₀ da região B (50 Hz), na base dela');
   const dA = run.signals['G1.d_delta'];   // trapézio na base da A (0, .5, 1) com ω₀ de 60 Hz, depois interpolada
-  assert.ok(Math.abs(dA[1] - (0.5 * 2 * Math.PI * 60 * (0 + 0.01) * 0.5 + 0.5 * 2 * Math.PI * 60 * 0.02 * 0.5)) < 1e-9);
+  assert.ok(Math.abs(dA[2] - (0.5 * 2 * Math.PI * 60 * (0 + 0.01) * 0.5 + 0.5 * 2 * Math.PI * 60 * 0.02 * 0.5)) < 1e-9);
 });
 
 test('rmsRunResult: mesmos extremos e mesmo comprimento mas instantes internos diferentes não contam como a mesma base', () => {
   const A = {ok: true, region: 'A', time: [0, 0.2, 1], signals: {'G.Vt': [0, 2, 10]}};
   const B = {ok: true, region: 'B', time: [0, 0.8, 1], signals: {'H.Vt': [0, 8, 10]}};
   const run = rmsRunResult([A, B]);
-  assert.deepEqual([...run.t], [0, 0.2, 1]);                       // empate: a primeira
-  assert.deepEqual([...run.signals['G.Vt']], [0, 2, 10]);
+  assert.deepEqual([...run.t], [0, 0.2, 0.8, 1]);                   // união
+  assert.ok(Math.abs(run.signals['G.Vt'][2] - (2 + 8 * 0.6 / 0.8)) < 1e-12);     // A em 0.8, linear
   const h = run.signals['H.Vt'];                                    // B em t = 0.2 vale 2 (linear entre 0 e 0.8), não 8
-  assert.ok(Math.abs(h[1] - 2) < 1e-12 && h[2] === 10, [...h].join(','));
+  assert.ok(Math.abs(h[1] - 2) < 1e-12 && h[2] === 8 && h[3] === 10, [...h].join(','));
   // mesma base de verdade: sem interpolar
   const same = rmsRunResult([A, {ok: true, region: 'B', time: [0, 0.2, 1], signals: {'H.Vt': [5, 5, 5]}}]);
   assert.deepEqual([...same.signals['H.Vt']], [5, 5, 5]);
+});
+
+test('rmsRunResult: a região curta não perde o afundamento na malha da longa, e o Comparar usa só a janela finita', async () => {
+  const {compareSignal, metricValue} = await import('../assets/js/ui/compare-core.js');
+  const A = {ok: true, region: 'A', time: [0, 0.5, 1], signals: {'G.Vt': [1, 0.2, 1]}};
+  const B = {ok: true, region: 'B', time: [0, 1, 2, 3], signals: {'H.Vt': [1, 1, 1, 1]}};
+  const run = rmsRunResult([A, B]), i = [...run.t].indexOf(0.5);
+  assert.ok(i >= 0 && Math.abs(run.signals['G.Vt'][i] - 0.2) < 1e-15, 'o mínimo de 0,2 pu em 0,5 s continua na base');
+  const ref = {series: [{label: 'G.Vt', x: Float64Array.from([0, 0.5, 1, 2]), y: Float64Array.from([1, 0.2, 1, 1])}]};
+  const cmp = compareSignal(ref, {series: [{label: 'G.Vt', x: run.t, y: run.signals['G.Vt']}]}, 'G.Vt');
+  assert.ok(cmp && cmp.partial && cmp.t0 === 0 && cmp.t1 === 1, `janela finita comum [0, 1]: ${cmp?.t0}-${cmp?.t1}`);
+  for (const m of ['maxError', 'rmsError', 'finalDiff']) assert.ok(Number.isFinite(metricValue(m, cmp)) && Math.abs(metricValue(m, cmp)) < 1e-12, m);
 });
