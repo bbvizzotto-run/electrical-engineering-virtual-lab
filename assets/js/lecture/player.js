@@ -22,8 +22,35 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const window = document.defaultView;
   const root = document.documentElement;
   const main = document.querySelector('main[data-eevl-lecture-version]');
-  const slides = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
-  if (!slides.length) return null;
+  const all = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
+  if (!all.length) return null;
+  // A hidden slide is only of the editor: who opens the lesson never sees it. With all of them hidden, all are shown.
+  const visible = all.filter(section => !section.hasAttribute('data-skip'));
+  const slides = visible.length ? visible : all;
+  // Slides and sections keep their numbers, which the references of the text have.
+  const numbers = new Map(all.map((section, index) => [section, index + 1]));
+  let count = 0;
+  let waiting = null;
+  for (const section of all) {
+    if (section.dataset.section) {
+      section.dataset.sectionNumber = String(++count);
+      waiting = section;
+    }
+    if (!slides.includes(section)) {
+      section.remove();
+      continue;
+    }
+    // A section that starts at a hidden slide starts at the next one.
+    if (waiting && waiting !== section && !section.dataset.section) {
+      for (const name of ['section', 'sectionTitle', 'sectionNumber']) section.dataset[name] = waiting.dataset[name];
+    }
+    waiting = null;
+  }
+  /** Where the slide of this place in the file is shown, or the next one when it is hidden. */
+  const placeOf = number => {
+    const at = slides.findIndex(section => numbers.get(section) >= number);
+    return at === -1 ? slides.length - 1 : at;
+  };
   for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
   const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
@@ -91,7 +118,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     let fixed = !!placed?.rotation;
     if (section.dataset.layout) sheet.dataset.layout = section.dataset.layout;
     const { numberSlides, numberCover } = main.dataset;
-    if (numberSlides && !(numberCover && section.dataset.layout === 'cover')) sheet.dataset.slideNumber = numberSlides === 'n' ? String(index + 1) : `${index + 1}/${slides.length}`;
+    if (numberSlides && !(numberCover && section.dataset.layout === 'cover')) sheet.dataset.slideNumber = numberSlides === 'n' ? String(numbers.get(section)) : `${numbers.get(section)}/${all.length}`;
     const items = [];
     for (const element of objects) {
       // Teacher notes and empty areas of the layout stay hidden, outside the stage.
@@ -266,10 +293,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const cover = slides[0].dataset.layout === 'cover' && !stages[0].title.hidden;
     if (cover) main.dataset.cover = '';
     let last = cover ? '' : main.querySelector('h1').textContent.trim();
-    let sections = 0;
     for (const { section, title, frame, sheet } of stages) {
       if (section.dataset.section) {
-        const start = make('p', 'reading-section', `${++sections} · ${section.dataset.sectionTitle}`);
+        const start = make('p', 'reading-section', `${section.dataset.sectionNumber} · ${section.dataset.sectionTitle}`);
         start.setAttribute('role', 'heading');
         start.setAttribute('aria-level', '2');
         frame.before(start);
@@ -330,14 +356,13 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const choice = make('select');
   choice.setAttribute('aria-label', goText);
   let group = choice;
-  let sections = 0;
   stages.forEach(({ name, section }, index) => {
     if (section.dataset.section) {
       group = make('optgroup');
-      group.label = `${++sections} · ${section.dataset.sectionTitle}`;
+      group.label = `${section.dataset.sectionNumber} · ${section.dataset.sectionTitle}`;
       choice.append(group);
     }
-    group.append(new window.Option(`${index + 1}. ${name}`, String(index)));
+    group.append(new window.Option(`${numbers.get(section)}. ${name}`, String(index)));
   });
   const name = make('span', 'lecture-name', main.querySelector('h1').textContent);
   name.setAttribute('aria-hidden', 'true');
@@ -429,22 +454,14 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     try { window.history.replaceState(null, '', `#${id}`); } catch { /* The address is optional. */ }
   }
 
-  // A hidden slide is passed over by what goes forward and back. A link or the list of slides still shows it.
-  const skipped = index => slides[index].hasAttribute('data-skip');
-  /** The first slide that is not hidden, from `index` in this direction; `index - way` when there is none. */
-  function near(index, way) {
-    for (let at = index; at >= 0 && at < stages.length; at += way) if (!skipped(at)) return at;
-    return index - way;
-  }
-
   /** Shows the first `count` steps of a slide, and keeps the others waiting. */
   function appear(index, count) {
     const stage = stages[index];
     stage.shown = Math.max(0, Math.min(count, stage.steps.length));
     stage.steps.forEach((element, at) => element.toggleAttribute('data-lecture-waiting', at >= stage.shown));
     if (index !== active) return;
-    previous.setAttribute('aria-disabled', String(near(index - 1, -1) === index && !stage.shown));
-    next.setAttribute('aria-disabled', String(near(index + 1, 1) === index && stage.shown === stage.steps.length));
+    previous.setAttribute('aria-disabled', String(index === 0 && !stage.shown));
+    next.setAttribute('aria-disabled', String(index === stages.length - 1 && stage.shown === stage.steps.length));
   }
   /** One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete. */
   function step(way) {
@@ -454,7 +471,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
       return;
     }
-    const index = isReading ? active + way : near(active + way, way);
+    const index = Math.max(0, Math.min(stages.length - 1, active + way));
     // Nothing further in this direction: showing the slide again would take back what has appeared.
     if (index !== active) show(index, { complete: way < 0 });
   }
@@ -464,7 +481,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     choice.value = String(index);
     previous.setAttribute('aria-disabled', String(index === 0));
     next.setAttribute('aria-disabled', String(index === stages.length - 1));
-    position.textContent = `${index + 1} / ${stages.length}`;
+    position.textContent = `${numbers.get(slides[index])} / ${all.length}`;
   }
   /** Element that takes the focus for a slide: the reading hides a title that is repeated. */
   function startOf({ start, sheet }) {
@@ -628,7 +645,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     if ((key === ' ' || (key === 'Enter' && !number)) && event.target.closest?.('button, a, summary')) return;
     if (key === 'Enter' && number) {
       event.preventDefault();
-      show(Math.max(0, Math.min(Number(number), stages.length) - 1));
+      show(placeOf(Number(number)));
       return;
     }
     const page = key === 'PageDown' || key === 'ArrowDown' || key === 'Enter' || letter === 'n' || (key === ' ' && !event.shiftKey) ? 1
@@ -646,13 +663,13 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       // Presentation remotes send these keys. Read a tall slide to its end before changing it.
       const room = page > 0 ? section.scrollHeight - section.clientHeight - section.scrollTop : section.scrollTop;
       if (room > 2) section.scrollBy({ top: page * section.clientHeight * .85 });
-      else index = near(active + page, page);
-    } else if (way) index = near(active + way, way);
-    else if (key === 'Home') index = near(0, 1);
-    else if (key === 'End') index = near(stages.length - 1, -1);
+      else index = active + page;
+    } else if (way) index = active + way;
+    else if (key === 'Home') index = 0;
+    else if (key === 'End') index = stages.length - 1;
     else return;
     event.preventDefault();
-    if (index !== undefined && index !== active) show(index, { complete: way < 0 });
+    if (index !== active) show(index, { complete: way < 0 });
   }
 
   let touch = null;
@@ -748,7 +765,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   root.dataset.lecturePlayer = '';
   for (const id of Object.keys(views)) container(id)?.replaceChildren(views[id].snapshot());
   follow(false);
-  if (active === -1) show(Math.max(0, near(0, 1)), { focus: false, hash: false });
+  if (active === -1) show(0, { focus: false, hash: false });
   // aula.html?mode=reading opens in the reading.
   if (new window.URLSearchParams(window.location.search).get('mode') === 'reading') { setReading(true); follow(); }
   // The size of an image, and so of its drawing, is only known when it arrives.
@@ -788,5 +805,5 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     });
     for (const body of sheet.querySelectorAll('[data-positioned] > .object-content')) reach.observe(body);
   }
-  return { show, go, setReading, get reading() { return isReading; }, get index() { return active; }, get scale() { return scale; } };
+  return { show, placeOf, go, setReading, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }
