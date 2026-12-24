@@ -625,3 +625,7 @@ body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar 
 .ink.is-highlight[data-ink="pink"] { background: #ffc1dd; }
 .ink.is-highlight[data-ink="orange"] { background: #ffd59e; }
 .ink.is-highlight[data-ink="gray"] { background: #dddddd; }
+
+/* With the format painter in hand, what can be painted shows it. */
+#sheet[data-painting], #sheet[data-painting] * { cursor: copy !important; }
+.context-bar button[aria-pressed="true"] { background: #dcebfa; border-color: #1569a8; }
