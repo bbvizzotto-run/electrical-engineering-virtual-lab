@@ -44,6 +44,7 @@ import { createReferencePicker } from './reference-picker.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createFilesPanel } from './files-panel.js';
+import { copyAiGuide, lectureAiGuide } from './ai-guide.js';
 import { createImportDialog } from './import-dialog.js';
 import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
@@ -893,6 +894,13 @@ async function openReference() {
   }
 }
 
+async function loadAiGuide() {
+  const embedded = get('lecture-ai-guide');
+  const response = embedded ? null : await fetch('../../docs/EEVL-LECTURE-AI.md');
+  if (response && !response.ok) throw new Error(response.statusText);
+  return lectureAiGuide(embedded ? JSON.parse(embedded.textContent) : await response.text(), await loadApps());
+}
+
 async function save() {
   if (busy) return;
   document.activeElement?.blur();
@@ -1243,6 +1251,7 @@ get('lesson-file').addEventListener('change', event => {
   if (file) void openFile(file, null, ++loadVersion);
 });
 get('reference').addEventListener('click', openReference);
+get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
 get('organize').addEventListener('click', () => {
   get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
   get('slide-grid').showModal();

@@ -1,6 +1,6 @@
 # EEVL Lecture — convenção de HTML nativo, versão 1
 
-O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`. O programa reconstrói o modelo em memória ao abrir o arquivo. A mesma estrutura pode ser escrita por uma pessoa ou por um assistente. O arquivo abre no navegador como conteúdo semântico em sequência.
+O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`. O programa reconstrói o modelo em memória ao abrir o arquivo. A mesma estrutura pode ser escrita por uma pessoa ou por um assistente, com o [guia para IA](EEVL-LECTURE-AI.md). O arquivo abre no navegador como conteúdo semântico em sequência.
 
 ## Estrutura mínima
 
