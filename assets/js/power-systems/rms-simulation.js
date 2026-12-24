@@ -128,13 +128,13 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // Controlled shunt sources (docs/SEP-RMS-INVERTER.md): a Norton pair at a bus, a commanded current Is (complex, pu, network frame, held between controller samples) with a
   // parallel admittance Y. kind 'current': {y?} (default 0); kind 'voltage': {z} series impedance, Is = E/z and Y = 1/z with E the commanded emf. The terminal current
   // injected into the network is Is − Y·V. The start is the load-flow injection at the bus (Is0 = I0 + Y·V0, or E0 = V0 + z·I0).
-  // Several controlled sources may share a bus: each starts with its `share` of the bus flow injection (complex ratio or real, default 1/n; the shares of a bus add to 1),
+  // Several controlled sources may share a bus: each starts with its `share` of the bus flow injection (a complex or real fraction of the CURRENT, default 1/n; with S = V·conj(I) a source starting at power S_k takes conj(S_k/ΣS); the shares of a bus add to 1),
   // the network sees the sum of their Norton injections and admittances, and the measures (current, power) stay per source.
   const perBus=new Map();for(const q of inverters)if(q&&q.kind!=='meter')perBus.set(q.bus,[...(perBus.get(q.bus)??[]),q]);
   const shareOf=new Map();
   for(const [bus,list] of perBus){
     const sh=list.map(q=>q.share===undefined?c.make(1/list.length,0):complex(q.share,'inverter share')),sum=sh.reduce((a,b)=>c.add(a,b),c.make());
-    if(list.length>1&&c.abs(c.sub(sum,c.make(1,0)))>1e-6)throw new RangeError('Inverter shares on bus '+bus+' must add to 1');
+    if(c.abs(c.sub(sum,c.make(1,0)))>1e-6)throw new RangeError('Inverter shares on bus '+bus+' must add to 1');
     list.forEach((q,i)=>shareOf.set(q,sh[i]));
   }
   const invIds=new Set(),INV=inverters.map(q=>{
