@@ -1,3 +1,4 @@
+import { LECTURE_SPACINGS, LECTURE_VERTICAL_PLACES } from '../../assets/js/lecture/font.js';
 import { createContextBar } from './context-bar.js';
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
@@ -722,6 +723,38 @@ function renderSlides() {
   if (get('slide-grid').open) get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
 }
 
+/** The space between the lines and the place of the text in the height of a text box or a shape. */
+function setBox(name, value) {
+  const id = objectId;
+  editor.endGroup();
+  edit(draft => {
+    const { attrs } = changeObject(draft, id).content;
+    // As the other looks: what the box has by itself is not written to the file.
+    const own = name === 'spacing' ? 'theme' : attrs['data-shape'] ? 'middle' : 'top';
+    if (value === own) delete attrs[`data-${name}`];
+    else attrs[`data-${name}`] = value;
+  });
+}
+/** The same two choices of the bar above the slide, which a narrow window does not have. */
+function boxFields({ content }) {
+  const number = new Intl.NumberFormat(document.documentElement.lang);
+  return [
+    ['spacing', 'line-spacing', ['theme', ...LECTURE_SPACINGS].map(value => [value, value === 'theme' ? label('text-theme') : number.format(Number(value))]), 'theme'],
+    ['valign', 'text-valign', LECTURE_VERTICAL_PLACES.map(value => [value, label(`valign-${value}`)]), isLectureShape(content) ? 'middle' : 'top'],
+  ].map(([name, title, options, own]) => {
+    const field = makeElement('label');
+    const select = makeElement('select');
+    select.dataset.field = name;
+    for (const [value, text] of options) select.add(new Option(text, value, false, value === (content.attrs[`data-${name}`] ?? own)));
+    select.addEventListener('change', () => {
+      setBox(name, select.value);
+      get('inspector').querySelector(`[data-field="${name}"]`)?.focus();
+    });
+    field.append(makeElement('span', '', label(title)), select);
+    return field;
+  });
+}
+
 /** The language of a code, by which it is colored. */
 function languageField(object) {
   const field = makeElement('label');
@@ -787,6 +820,7 @@ function inspector() {
     if (object.content.tag === 'table') tablePanel.panel(panel, object, cellPath, find);
     if (object.content.tag === 'pre') panel.append(languageField(object));
     textPanel.panel(panel, object, cellPath, find, naturalSide(object), !!cellEnd);
+    if (object.content.tag === 'div' && (isLectureShape(object.content) ? object.content.children.length : object.content.attrs['data-role'] === 'text')) panel.append(...boxFields(object));
   }
 
   cropPanel(panel, object);
@@ -841,17 +875,7 @@ const contextBar = () => (contextBarView ??= createContextBar({
     font: (key, value) => changeStyle(content => setLectureFont(content, key, value)),
     align: value => changeStyle(content => setLectureAlign(content, value)),
     language(value) { setLanguage(objectId, value); },
-    box(name, value) {
-      const id = objectId;
-      editor.endGroup();
-      edit(draft => {
-        const { attrs } = changeObject(draft, id).content;
-        // As the other looks: what the box has by itself is not written to the file.
-        const own = name === 'spacing' ? 'theme' : attrs['data-shape'] ? 'middle' : 'top';
-        if (value === own) delete attrs[`data-${name}`];
-        else attrs[`data-${name}`] = value;
-      });
-    },
+    box: setBox,
     order: arrange,
     appear: setAppear,
     painter() {
