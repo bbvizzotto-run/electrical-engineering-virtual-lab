@@ -8,7 +8,7 @@ import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUT
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
-import { isLectureReadingText, LECTURE_SHOW } from './reading.js';
+import { isLectureReadingText, LECTURE_APPEARS, LECTURE_SHOW } from './reading.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
 import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
@@ -214,6 +214,13 @@ function validateFile({ file, content }, path) {
   requireValue(['img', 'pre', 'table'].includes(content.tag), 'invalid-file', path, 'Só uma imagem, um código ou uma tabela tem arquivo vinculado.');
 }
 
+/** In the presentation the object waits for a click, whole or one paragraph and item at a time. */
+function validateAppear(object, path) {
+  if (!Object.hasOwn(object, 'appear')) return;
+  requireValue(LECTURE_APPEARS.includes(object.appear), 'invalid-appear', `${path}.appear`, `Use data-appear="${LECTURE_APPEARS.join('" ou "')}".`);
+  requireValue(object.content.tag !== 'aside', 'invalid-appear', `${path}.appear`, 'A nota do professor não aparece na apresentação.');
+}
+
 /** Mode where the object appears: only on the slides, or only in the reading. Without it, in both. */
 function validateShow(object, path) {
   if (!Object.hasOwn(object, 'show')) return;
@@ -301,7 +308,7 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show', 'appear']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, { references, ids });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
@@ -309,6 +316,7 @@ export function validateLecture(document) {
       validateArea(object, objectPath);
       if (Object.hasOwn(object, 'file')) validateFile(object, objectPath);
       validateShow(object, objectPath);
+      validateAppear(object, objectPath);
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
         'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
@@ -344,6 +352,7 @@ function serializeNode(node, object, depth) {
   if (object?.generated) extra['data-generated'] = 'references';
   if (object?.group) extra['data-group'] = object.group;
   if (object?.show) extra['data-show'] = object.show;
+  if (object?.appear) extra['data-appear'] = object.appear;
   if (object?.column !== undefined) extra['data-column'] = String(object.column);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

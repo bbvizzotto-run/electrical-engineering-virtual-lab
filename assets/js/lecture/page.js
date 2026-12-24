@@ -82,6 +82,8 @@ ${SLIDES} main > section { box-sizing: border-box; height: 100%; padding: 0; bor
 [data-lecture-flow] .blocks { min-height: 0 !important; }
 [data-lecture-flow] .object-content > [data-app] { height: 70vh !important; }
 [data-lecture-flow] .object-ghost { display: none; }
+/* What waits for its click. Only on the screen: paper and the reading show everything. */
+${SLIDES} [data-lecture-waiting] { visibility: hidden !important; }
 }
 main .sheet:focus, main:focus { outline: none; }
 main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outline-offset: 2px; }

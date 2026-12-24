@@ -359,6 +359,27 @@ document.addEventListener('keydown', event => {
   else pasteFormat();
 }, true);
 
+/** How the selected object comes in the presentation, or null when it has no choice: a title, an empty area, several objects. */
+function appearState() {
+  if (objectIds.length !== 1 || objectId === TITLE) return null;
+  const object = currentObject();
+  if (!object || isLecturePlaceholder(object) || !isLectureOnSlide(object)) return null;
+  const { content } = object;
+  const lines = content.tag === 'div' && content.attrs['data-role'] === 'text'
+    ? content.children.reduce((sum, child) => sum + (['ul', 'ol'].includes(child.tag) ? child.children.length : 1), 0) : 0;
+  // One item at a time is offered when there is more than one.
+  return { value: object.appear ?? 'none', items: lines > 1 || object.appear === 'items' };
+}
+function setAppear(value) {
+  const id = objectId;
+  editor.endGroup();
+  edit(draft => {
+    const object = changeObject(draft, id);
+    if (value === 'none') delete object.appear;
+    else object.appear = value;
+  });
+}
+
 /** Side of a text without an alignment of its own. */
 let contextBarView;
 const naturalSide = ({ id, area, content }) => isLectureShape(content) || area === 'subtitle' || (id === TITLE && currentSlide().layout === 'cover') ? 'center' : 'left';
@@ -830,6 +851,7 @@ const contextBar = () => (contextBarView ??= createContextBar({
       });
     },
     order: arrange,
+    appear: setAppear,
     painter() {
       if (painting) setPainting(false);
       else if (copyFormat()) setPainting(true);
@@ -857,6 +879,7 @@ function showContextBar() {
     language: content?.tag === 'pre' ? content.attrs['data-language'] ?? '' : undefined,
     crop: content?.tag === 'img' && content.attrs.src.startsWith('data:'),
     // Only when there is something to copy, or with the brush in hand, to put it down.
+    appear: appearState(),
     painter: painting || selectedFormat() ? { armed: painting } : null,
     align: objectIds.length > 1 && alignUnits() > 1 ? { distribute: alignUnits() > 2 } : null,
     order: orderable ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : null,
@@ -1740,7 +1763,7 @@ function canBeAutomatic(object) {
 
 /** What the menus of one object and of several have in common. */
 const shared = () => ({
-  full: clipboard.full, paintable: !!selectedFormat(), painted: !!copied, groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
+  full: clipboard.full, paintable: !!selectedFormat(), painted: !!copied, appear: appearState(), groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
   orders: objectIds.length ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : {},
 });
 const menus = createMenus({
@@ -1800,6 +1823,7 @@ const menus = createMenus({
     copy: clipboard.copy,
     copyFormat,
     pasteFormat,
+    appear: value => { const id = objectId; setAppear(value); canvas.focus(id); },
     paste: clipboard.paste,
     duplicate,
     remove: removeObjects,
