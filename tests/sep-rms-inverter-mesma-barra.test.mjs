@@ -37,5 +37,6 @@ test('duas fontes na barra: lei das correntes por conta própria, e equivale a u
 });
 test('frações que não somam 1 na barra são recusadas; um medidor a mais e frações por padrão (1/n) são aceitos', () => {
   assert.throws(() => run([A, {...B, share: z(0.5)}]), /add to 1/);
+  assert.throws(() => run([{...A, share: z(0.5)}]), /add to 1/);   // uma fonte só com fração diferente de 1 também quebraria a partida
   assert.doesNotThrow(() => run([{id: 'A', bus: 'load', kind: 'current'}, {id: 'V', bus: 'load', kind: 'voltage', z: z(0.01, 0.1)}, {id: 'M1', bus: 'load', kind: 'meter'}]));
 });

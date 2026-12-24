@@ -51,9 +51,8 @@ test('erros: dois pinos de comando de referenciais diferentes, fonte na barra da
   assert.ok(!noZ.ok && noZ.diagnostics.some((d) => d.code === 'rms-inverter' && /r\/x/.test(d.reason)), JSON.stringify(noZ.diagnostics));
 });
 
-test('duas fontes desenhadas na mesma barra (corrente e tensão): cada uma parte da sua P0/Q0 e o conjunto é o mesmo no fluxo', async () => {
-  const sigA = {ire: 'sa1', iim: 'sa2'}, sigB = {ere: 'sb1', eim: 'sb2'};
-  const extra = (v) => [C('IA', 'sep_shunt_current', {...abc('m'), ...sigA, ipt: 'ia', iqt: 'iqa'}, {P0: 1.0e6, Q0: 2e5}), C('VB', 'sep_shunt_voltage', {...abc('m'), ...sigB}, {P0: 0.5e6, Q0: 1e5, r: 0.5, x: 5}),
+const twoOnABus = async (a, b) => {   // corrente (IA) e tensão (VB) desenhadas na mesma barra, cada uma com a sua P0/Q0; os comandos de partida vêm da calibração
+  const extra = (v) => [C('IA', 'sep_shunt_current', {...abc('m'), ire: 'sa1', iim: 'sa2'}, {P0: a[0], Q0: a[1]}), C('VB', 'sep_shunt_voltage', {...abc('m'), ere: 'sb1', eim: 'sb2'}, {P0: b[0], Q0: b[1], r: 0.5, x: 5}),
     C('KA1', 'constant', {y: 'sa1'}, {value: v.IA_ire ?? 0}), C('KA2', 'constant', {y: 'sa2'}, {value: v.IA_iim ?? 0}), C('KB1', 'constant', {y: 'sb1'}, {value: v.VB_ere ?? 0}), C('KB2', 'constant', {y: 'sb2'}, {value: v.VB_eim ?? 0})];
   const v = {};
   let r;
@@ -61,12 +60,41 @@ test('duas fontes desenhadas na mesma barra (corrente e tensão): cada uma parte
     r = await solve(extra(v));
     const d = r.diagnostics.find((q) => q.code === 'rms-control-init-command');
     if (!d) break;
-    const name = {ire: 'IA_ire', iim: 'IA_iim', ere: 'VB_ere', eim: 'VB_eim'}[d.component.split('.')[1]];
-    v[name] = d.expected;
+    v[{ire: 'IA_ire', iim: 'IA_iim', ere: 'VB_ere', eim: 'VB_eim'}[d.component.split('.')[1]]] = d.expected;
+  }
+  return r;
+};
+
+test('duas fontes desenhadas na mesma barra (corrente e tensão): cada uma parte da sua P0/Q0, com fatores de potência e sinais distintos', async () => {
+  // P e Q individuais ficam por fonte (S = V·conj(I): a fração da corrente é a conjugada da razão das potências); o par (1 MW, 0) + (0, 1 Mvar) trocaria as potências sem a conjugação
+  for (const [a, b] of [[[1.0e6, 2e5], [0.5e6, 1e5]], [[1e6, 0], [0, 1e6]], [[1.2e6, 3e5], [0.2e6, -0.5e6]], [[1.5e6, -4e5], [-0.3e6, 2e5]]]) {
+    const r = await twoOnABus(a, b);
+    assert.ok(r.ok, JSON.stringify([a, b, r.diagnostics.filter((d) => d.severity === 'error')]));
+    for (const [id, [P, Q]] of [['IA', a], ['VB', b]]) {
+      assert.ok(Math.abs(r.signals[id + '.P'][0] - P) < 1 && Math.abs(r.signals[id + '.Q'][0] - Q) < 1, `${id} parte de ${P}, ${Q}: ${r.signals[id + '.P'][0]}, ${r.signals[id + '.Q'][0]}`);
+      const n = r.signals[id + '.P'].length - 1;
+      assert.ok(Math.abs(r.signals[id + '.P'][n] - P) < 1 && Math.abs(r.signals[id + '.Q'][n] - Q) < 1, `${id}: sem perturbação nada se move`);
+    }
+  }
+});
+
+test('soma de P + jQ nula (ou quase) com potências individuais não nulas: erro explícito, e a quase nula ainda divide certo', async () => {
+  const exact = await twoOnABus([1e6, 2e5], [-1e6, -2e5]);
+  assert.ok(!exact.ok && exact.diagnostics.some((d) => d.code === 'rms-inverter' && /sum/.test(d.reason)), JSON.stringify(exact.diagnostics));
+  const near = await twoOnABus([1e6, 2e5], [-0.9e6, -1.8e5]);   // soma = 10 % de uma delas: a divisão é bem definida
+  assert.ok(near.ok, JSON.stringify(near.diagnostics.filter((d) => d.severity === 'error')));
+  assert.ok(Math.abs(near.signals['IA.P'][0] - 1e6) < 1 && Math.abs(near.signals['VB.P'][0] + 0.9e6) < 1);
+});
+
+test('configuração em texto (rms_inverters): duas fontes na mesma barra com (1 MW, 0) e (0, 1 Mvar) partem de suas potências', async () => {
+  const inv = [{id: 'INV1', bus: 'L1.a2', kind: 'current', P: 1e6, Q: 0}, {id: 'INV2', bus: 'L1.a2', kind: 'current', P: 0, Q: 1e6}], v = {};
+  let r;
+  for (let i = 0; i < 8; i++) {
+    r = await solve(['INV1', 'INV2'].flatMap((id) => ['ire', 'iim'].map((p) => `${id}_${p}`)).map((k, n) => C(`Z${n}`, 'constant', {y: k}, {value: v[k] ?? 0})), inv);
+    const d = r.diagnostics.find((q) => q.code === 'rms-control-init-command');
+    if (!d) break;
+    v[d.component.replace('.', '_')] = d.expected;
   }
   assert.ok(r.ok, JSON.stringify(r.diagnostics.filter((d) => d.severity === 'error')));
-  assert.ok(Math.abs(r.signals['IA.P'][0] - 1.0e6) < 1 && Math.abs(r.signals['IA.Q'][0] - 2e5) < 1, 'IA parte da sua P0/Q0');
-  assert.ok(Math.abs(r.signals['VB.P'][0] - 0.5e6) < 1 && Math.abs(r.signals['VB.Q'][0] - 1e5) < 1, 'VB parte da sua P0/Q0');
-  const n = r.signals['IA.P'].length - 1;
-  assert.ok(Math.abs(r.signals['IA.P'][n] - 1.0e6) < 1, 'sem perturbação nada se move');
+  assert.ok(Math.abs(r.signals['INV1.P'][0] - 1e6) < 1 && Math.abs(r.signals['INV1.Q'][0]) < 1 && Math.abs(r.signals['INV2.P'][0]) < 1 && Math.abs(r.signals['INV2.Q'][0] - 1e6) < 1, 'cada fonte parte da sua potência');
 });

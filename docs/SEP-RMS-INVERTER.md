@@ -25,9 +25,9 @@ Liga a rede fasorial da região SEP ao tempo do FastSim: o controle é desenhado
 
 Dois ou mais inversores na mesma barra são aceitos. A rede enxerga a soma das injeções de Norton (I_k = cmd_k) e a soma das admitâncias (Σ y_k), que é o que a lei das
 correntes da barra exige; a corrente, a tensão e a potência de cada fonte continuam separadas nas medidas (`I_k = cmd_k − y_k·V`, `S_k = V·conj(I_k)`).
-A partida divide a injeção do fluxo na barra pela razão complexa `S_k / ΣS`, com `S_k = P0 + jQ0` de cada fonte (nos componentes desenhados) ou `P + jQ` (texto); no motor
-(`simulateRms`) a fração é o campo `share` de cada fonte (número ou complexo; padrão 1/n), e as frações de uma barra precisam somar 1 (erro `Inverter shares … must add to 1`).
-Vários medidores de fasor na mesma barra sempre foram aceitos. A conferência é a lei das correntes da barra escrita à parte no teste, a equivalência com uma fonte única
+A partida divide a corrente de injeção do fluxo na barra; como `S = V·conj(I)`, a fração da corrente de cada fonte é a **conjugada** da razão complexa de potências, `conj(S_k / ΣS)`, com `S_k = P0 + jQ0` de cada fonte (nos componentes desenhados) ou `P + jQ` (texto); no motor
+(`simulateRms`) a fração de CORRENTE é o campo `share` de cada fonte (número ou complexo; padrão 1/n, validado também para uma fonte só), e as frações de uma barra precisam somar 1 (erro `Inverter shares … must add to 1`).
+Se a soma `ΣS` é nula (ou menor que 1e-6 da maior potência) com potências individuais não nulas, a injeção do fluxo não carrega a divisão e o adaptador recusa com o erro `rms-inverter` (soma de P+jQ nula), em vez de dividir por igual e trocar as potências. Vários medidores de fasor na mesma barra sempre foram aceitos. A conferência é a lei das correntes da barra escrita à parte no teste, a equivalência com uma fonte única
 de comando e admitância somados e a partida de cada fonte em sua P0/Q0 (`tests/sep-rms-inverter-mesma-barra.test.mjs`, `tests/sep-rms-inverter-drawn.test.mjs`).
 
 ## Conferência

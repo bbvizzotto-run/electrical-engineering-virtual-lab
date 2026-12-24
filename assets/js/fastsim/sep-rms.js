@@ -258,11 +258,15 @@ export function solveRegionRms(comps, region, options = {}) {
       drawn.push({ id, kind: 'current', ports: x.ports, frame });
     }
   }
-  // várias fontes na mesma barra: cada uma parte da fração `S_k / ΣS` (razão complexa de P + jQ) da injeção do fluxo; a rede soma as injeções de Norton e as medidas ficam por fonte
+  // várias fontes na mesma barra: como S = V·conj(I), a fração da CORRENTE de cada fonte é conj(S_k / ΣS) (razão complexa de P + jQ, conjugada); o motor recebe essa fração em `share`.
+  // Se a soma é nula (ou quase) com potências individuais não nulas a injeção do fluxo não carrega a divisão: o erro é explícito, em vez de uma divisão uniforme que trocaria as potências.
   for (const bus of new Set(inverters.filter((v) => v.kind !== 'meter').map((v) => v.bus))) {
-    const list = inverters.filter((v) => v.kind !== 'meter' && v.bus === bus);
+    const list = inverters.filter((v) => v.kind !== 'meter' && v.bus === bus), top = Math.max(...list.map((w) => Math.hypot(w.S[0], w.S[1])));
+    if (list.length < 2) continue;
     const sum = list.reduce((a, v) => [a[0] + v.S[0], a[1] + v.S[1]], [0, 0]), d = sum[0] ** 2 + sum[1] ** 2;
-    for (const v of list) v.share = list.length < 2 ? undefined : d > 1e-12 * Math.max(1, ...list.map((w) => w.S[0] ** 2 + w.S[1] ** 2)) ? { re: (v.S[0] * sum[0] + v.S[1] * sum[1]) / d, im: (v.S[1] * sum[0] - v.S[0] * sum[1]) / d } : 1 / list.length;
+    if (top === 0) { for (const v of list) v.share = 1 / list.length; continue; }
+    if (!(Math.sqrt(d) > 1e-6 * top)) { say('rms-inverter', 'error', { inverter: list[0].id, reason: `P+jQ sum at bus ${bus} is zero` }); continue; }
+    for (const v of list) v.share = { re: (v.S[0] * sum[0] + v.S[1] * sum[1]) / d, im: -(v.S[1] * sum[0] - v.S[0] * sum[1]) / d };
   }
   for (const v of inverters) delete v.S;
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
