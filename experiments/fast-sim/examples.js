@@ -19,6 +19,8 @@ export const EXAMPLES = Object.freeze([
   {id: 'inverter-pll-pq', path: 'examples/inverter-pll-pq.evlm', format: 'text'},   // SEP region in RMS dynamics: controlled shunt current source, PLL and P/Q control made of blocks outside the region, through a three-phase fault (docs/SEP-RMS-INVERTER.md)
   {id: 'maquina-rede-falta-emt', path: 'examples/maquina-rede-falta-emt.evlm', format: 'text'},   // SEP region, three-phase EMT: machine, strong grid, fault and line opening; sibling of the RMS example (docs/SEP-EMT-VS-RMS.md)
   {id: 'maquina-rede-falta-rms', path: 'examples/maquina-rede-falta-rms.evlm', format: 'text'},   // the same circuit in the RMS phasor mode
+  {id: 'motor-afundamento-emt', path: 'examples/motor-afundamento-emt.evlm', format: 'text'},   // induction motor voltage sag in three-phase EMT; sibling of the RMS example (docs/SEP-VALIDACAO-RMS-EMT.md)
+  {id: 'motor-afundamento-rms', path: 'examples/motor-afundamento-rms.evlm', format: 'text'},   // the same circuit in the RMS phasor mode
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches one example: the parsed JSON model, or the source text for `format: 'text'`; rejects with an Error (message already readable) when it is missing or invalid JSON. */

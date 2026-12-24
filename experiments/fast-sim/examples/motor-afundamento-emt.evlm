@@ -1,0 +1,86 @@
+evlm 1
+model motor_afundamento_emt
+  title = text(
+    en='Induction motor voltage sag: three-phase EMT (SEP region)',
+    pt_BR='Motor de indução em afundamento de tensão: EMT trifásico (Região SEP)',
+    es='Motor de inducción en hundimiento de tensión: EMT trifásico (Región SEP)',
+  )
+  description = text(
+    en='A 5 kW induction motor on a 380 V, 2 MVA grid through a 1 km line, with a three-phase fault at its terminals at t = 0.2 s. The scenarios change the fault resistance and duration: a short sag the motor rides through, a 1 s sag it reaccelerates from, and a deeper 1.5 s one. The load torque is constant and the simulation starts at the steady state. Run the RMS sibling and use Compare to see the slip of both: the minimum slip agrees within 2 to 7 % and the reacceleration time within 0.5 % (docs/SEP-VALIDACAO-RMS-EMT.md).',
+    pt_BR='Um motor de indução de 5 kW numa rede de 380 V e 2 MVA por uma linha de 1 km, com uma falta trifásica nos terminais em t = 0,2 s. Os cenários mudam a resistência e a duração da falta: um afundamento curto que o motor atravessa, um de 1 s do qual ele reacelera e outro mais fundo, de 1,5 s. O torque de carga é constante e a simulação parte do regime. Rode o irmão RMS e use Comparar para ver o escorregamento dos dois: o mínimo concorda em 2 a 7 % e o tempo de reaceleração em 0,5 % (docs/SEP-VALIDACAO-RMS-EMT.md).',
+    es='Un motor de inducción de 5 kW en una red de 380 V y 2 MVA por una línea de 1 km, con una falla trifásica en sus bornes en t = 0,2 s. Los escenarios cambian la resistencia y la duración de la falla: un hundimiento corto que el motor atraviesa, uno de 1 s del que reacelera y otro más profundo, de 1,5 s. El par de carga es constante y la simulación parte del régimen. Ejecute el hermano RMS y use Comparar para ver el deslizamiento de ambos: el mínimo coincide entre 2 y 7 % y el tiempo de reaceleración en 0,5 % (docs/SEP-VALIDACAO-RMS-EMT.md).',
+  )
+  parameters
+    R_falta = param(0.2, unit='ohm', label='resistência da falta trifásica', open=true)
+    T_fim = param(0.3, unit='s', label='instante em que a falta é eliminada', open=true)
+  end
+  scenarios
+    afundamento_curto = scenario(label='Afundamento curto: Rf 0,2 Ω por 0,1 s', values={R_falta: 0.2, T_fim: 0.3})
+    afundamento_longo = scenario(
+      label='Afundamento longo: Rf 0,05 Ω por 1 s, o motor reacelera',
+      values={R_falta: 0.05, T_fim: 1.2},
+    )
+    afundamento_longo_fundo = scenario(
+      label='Afundamento profundo: Rf 0,02 Ω por 1,5 s',
+      values={R_falta: 0.02, T_fim: 1.7},
+    )
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, Sn=gnd, Vn=380, Scc=2000000, xr=5, z0z1=2, view=uni)
+    GN1 = ground(p=gnd)
+    L1 = line(P=n1, Q=n2, lineModel=series, len=1, R1=0.05, L1=0.0003, R0=0.15, L0=0.0009, view=uni)
+    F1 = fault(F=n2, faultType=abc, grounding=solid, Rf=R_falta, t_on=0.2, t_off=T_fim, view=uni)
+    M = induction_motor(S=n2, shaft=n3, view=uni, J=1, B=0)
+    TQ = constant(y=n4, value=-26.9566)
+    SH = shaft_torque(p=n5, u=n4)
+    SPM = speed_meter(p=n3, p2=n5, w=n6)
+    KW = gain(u=n6, y=n7, K=0.0053051648)
+    C1 = constant(y=n8)
+    SUM = sum(u1=n7, u2=n8, y=n9)
+    PSP = probe(u=n9, name='M.speed')
+  end
+  simulation = transient(tStop=3, dt=0.00005, decimation=20, steadyStart=true)
+  layout
+    EQ1 = place(x=140, y=120)
+    GN1 = place(x=150, y=270)
+    L1 = place(x=350, y=100)
+    F1 = place(x=760, y=280)
+    M = place(x=760, y=120)
+    TQ = place(x=1140, y=30)
+    SH = place(x=1130, y=130, mirror=true)
+    SPM = place(x=880, y=130)
+    KW = place(x=760, y=480)
+    C1 = place(x=850, y=550)
+    SUM = place(x=1020, y=470)
+    PSP = place(x=1150, y=480)
+  end
+  wires
+    BB1 = busbar(pitch=160, x=640, y=130, rot=90)
+    W1 = wire(EQ1.Sn, GN1.p)
+    W2 = wire(EQ1.S, L1.P)
+    W3 = wire(L1.Q, BB1.T2)
+    W4 = wire(M.S, BB1.T1)
+    W5 = wire(F1.F, BB1.T3)
+    W6 = wire(M.shaft, SPM.p)
+    W7 = wire(SPM.p2, SH.p)
+    W8 = wire(TQ.y, SH.u, via=[1100 50])
+    W9 = wire(SPM.w, KW.u, via=[760 130])
+    W10 = wire(KW.y, SUM.u1)
+    W11 = wire(C1.y, SUM.u2, via=[1050 570])
+    W12 = wire(SUM.y, PSP.u)
+  end
+  drawings
+    SEP1 = sep_region(
+      label='EMT trifásico',
+      width=1430,
+      height=940,
+      mode=emt,
+      S_base=100000,
+      V_base=380,
+      members=['BB1', 'EQ1', 'GN1', 'L1', 'F1', 'M', 'TQ', 'SH', 'SPM', 'KW', 'C1', 'SUM', 'PSP'],
+      anchor='EQ1.S',
+      x=20,
+      y=-130,
+    )
+  end
+end

@@ -43,3 +43,8 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
 - **Tensão e potência da máquina na EMT** (M.Vt, M.Pe) ainda não são registradas pelos exemplos irmãos (falta um medidor fasorial trifásico).
 
 Figuras: `docs/img/validacao-inversor-pll.png`, `docs/img/validacao-motor-degrau.png`.
+
+## Exemplos do menu
+Os dois irmãos "Motor de indução em afundamento de tensão" (`motor-afundamento-emt` e `motor-afundamento-rms`, Simulação > Exemplos) são o caso do motor desta validação: o mesmo circuito nos dois modos
+da Região SEP, três cenários (afundamento curto, longo e profundo) e `M.speed` com o mesmo nome e unidade nos dois, então Salvar execução e Comparar mostram as curvas juntas.
+Gerados por `node scripts/build-motor-examples.mjs` (`--check` confere); teste em `tests/fastsim-motor-afundamento-examples.test.mjs`.

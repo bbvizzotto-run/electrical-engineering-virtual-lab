@@ -98,7 +98,7 @@ try {
   const ids = EXAMPLES.map((e) => e.id).filter((x) => !only || x === only);
   const problems = [];
   const POWER_FLOW = new Set(['distribution-feeder']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
-  const RMS = new Set(['maquina-rede-falta-rms']);   // examples whose region runs in RMS mode: the result is the figures of the phasor run, not a transient result
+  const RMS = new Set(['maquina-rede-falta-rms', 'motor-afundamento-rms']);   // examples whose region runs in RMS mode: the result is the figures of the phasor run, not a transient result
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   const rows = [];
   const setLang = (lang) => cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','light');localStorage.removeItem('eevl:canvas-artwork-styles')}catch{}`});
