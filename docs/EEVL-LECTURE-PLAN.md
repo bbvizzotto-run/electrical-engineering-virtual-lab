@@ -84,7 +84,7 @@ Toda aula também abre em [modo leitura](EEVL-LECTURE-READING.md), em texto corr
 próprio por slide e a escolha do que é só para a fala.
 
 O [guia para IA](EEVL-LECTURE-AI.md) ensina um assistente externo a escrever ou converter uma aula neste formato. O
-editor o copia, com o catálogo de aplicativos. A integração prevista no L12 continua pendente.
+editor o copia, com o catálogo de aplicativos, e [confere](EEVL-LECTURE-UI.md#conferir-aula) o que a aula pronta tem a corrigir. A integração prevista no L12 continua pendente.
 
 A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
 blocos opacos dependem da decisão 17 da seção 12.1.

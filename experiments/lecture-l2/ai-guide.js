@@ -18,20 +18,22 @@ export function lectureAiGuide(markdown, apps) {
   ].join('\n'))}\n`;
 }
 
-/** Copies the instructions, or downloads them where the browser does not allow copying. `load` returns the text. */
-export async function copyAiGuide(load, say) {
-  const text = load();
+/** Copies a text that can still be on its way. Returns false when the browser did not allow it, and then the text is downloaded. */
+export async function copyOrSave(text, name) {
   const item = text.then(value => new Blob([value], { type: 'text/plain' }));
   // When the browser refuses first, nobody else waits for it.
   item.catch(() => {});
   try {
-    try {
-      // The text can still be on its way: Safari only accepts a copy that starts in the click itself.
-      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': item })]);
-      say('ai-guide-copied');
-    } catch {
-      downloadBlob(new Blob([await text], { type: 'text/markdown;charset=utf-8' }), 'instrucoes-ia-eevl-lecture.md');
-      say('ai-guide-saved');
-    }
-  } catch (error) { say('error-ai-guide', error); }
+    // Safari only accepts a copy that starts in the click itself, and not after the text arrives.
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': item })]);
+    return true;
+  } catch {
+    downloadBlob(new Blob([await text], { type: 'text/plain;charset=utf-8' }), name);
+    return false;
+  }
+}
+
+/** Copies the instructions, or downloads them. `load` returns a promise of the text. */
+export async function copyAiGuide(load, say) {
+  try { say(await copyOrSave(load(), 'instrucoes-ia-eevl-lecture.md') ? 'ai-guide-copied' : 'ai-guide-saved'); } catch (error) { say('error-ai-guide', error); }
 }

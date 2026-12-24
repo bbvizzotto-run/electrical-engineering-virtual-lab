@@ -58,6 +58,7 @@ export function createThumbnails({ label, math }) {
       // As in the presentation, an empty area, the notes and the reading text are not shown.
       if (isLecturePlaceholder(object) || !isLectureOnSlide(object)) continue;
       const element = makeElement('div', 'stage-object');
+      element.dataset.objectId = object.id;
       const body = makeElement('div', 'object-content');
       body.append(objectView(object, label));
       element.append(body);

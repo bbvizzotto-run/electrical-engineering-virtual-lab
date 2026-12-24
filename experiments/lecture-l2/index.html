@@ -65,6 +65,7 @@
         <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
+        <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
       </div>
     </div>
     <span class="tool-space"></span>
@@ -184,6 +185,15 @@
         <button type="submit" class="primary" data-label="app-add-link"></button>
       </div>
     </form>
+  </dialog>
+  <dialog id="check-dialog" class="window" aria-labelledby="check-title">
+    <h2 id="check-title" data-label="check-lesson"></h2>
+    <p id="check-summary"></p>
+    <div id="check-report"></div>
+    <div class="crop-actions">
+      <button type="button" id="check-copy" data-label="check-copy"></button>
+      <button type="button" class="primary" id="check-close" data-label="close"></button>
+    </div>
   </dialog>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <h2 id="import-title" data-label="import-title"></h2>

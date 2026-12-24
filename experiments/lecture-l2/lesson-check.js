@@ -1,0 +1,153 @@
+import { LECTURE_CHECK_NOTICES, checkLectureContents, lectureExcerpt } from '../../assets/js/lecture/check.js';
+import { isLectureApp } from '../../assets/js/lecture/app.js';
+import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
+import { isLectureLine } from '../../assets/js/lecture/shape.js';
+import { copyOrSave } from './ai-guide.js';
+import { makeElement } from './canvas.js';
+import { createThumbnails } from './thumbnail.js';
+
+const get = id => document.getElementById(id);
+const WIDTH = 960;
+const HEIGHT = 540;
+
+/** Lines of text of an element, without the empty space above and below the letters. */
+function linesOf(element) {
+  const lines = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (walker.nextNode()) {
+    if (!walker.currentNode.data.trim()) continue;
+    range.selectNodeContents(walker.currentNode);
+    for (const { left, right, top, bottom, width, height } of range.getClientRects()) {
+      if (width > 1) lines.push({ left, right, top: top + height * .2, bottom: bottom - height * .2 });
+    }
+  }
+  return lines;
+}
+
+/** Does the text leave the outline, or touch it above or below? The corners of an ellipse and of a diamond are out of them. */
+function leavesShape(lines, box, kind) {
+  const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+  return lines.some(({ left, right, top, bottom }) => [[left, top], [right, top], [left, bottom], [right, bottom]].some(([px, py]) => {
+    const [dx, dy] = [Math.abs(px - x) / (box.width / 2), Math.abs(py - y) / (box.height / 2)];
+    return kind === 'diamond' ? dx + dy > 1.08 : kind === 'ellipse' ? dx * dx + dy * dy > 1.12 : dx > 1 || dy > .96;
+  }));
+}
+
+const clip = (lines, box) => lines.map(({ left, right, top, bottom }) => ({
+  left: Math.max(left, box.left), right: Math.min(right, box.right), top: Math.max(top, box.top), bottom: Math.min(bottom, box.bottom),
+})).filter(({ left, right, top, bottom }) => right > left && bottom > top);
+const meet = (one, other) => one.some(a => other.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3));
+
+/** What does not fit in one slide, drawn as in the presentation. `host` is a miniature with the real size. */
+function measureSlide(slide, host, add) {
+  const sheet = host.shadowRoot.querySelector('.sheet');
+  sheet.style.height = 'auto';
+  const page = sheet.getBoundingClientRect();
+  const title = sheet.querySelector('.sheet-title');
+  if (title && slide.titleLayout && title.scrollHeight > title.clientHeight + 1) add('title', null, `${title.scrollHeight} / ${title.clientHeight}`);
+  const texts = title ? [{ id: null, lines: linesOf(title) }] : [];
+  const elements = [...sheet.querySelectorAll('.stage-object:not(.object-ghost)')];
+  // An object out of the slide explains by itself what happens to the height.
+  let outside = false;
+  for (const element of elements) {
+    const body = element.querySelector(':scope > .object-content');
+    const { dataset: { objectId: id } } = element;
+    const { content, layout } = slide.objects.find(object => object.id === id);
+    const box = element.getBoundingClientRect();
+    if (layout && (box.left < page.left - 2 || box.right > page.left + WIDTH + 2 || box.top < page.top - 2 || box.bottom > page.top + HEIGHT + 2)) {
+      outside = true;
+      add('outside', id);
+    }
+    const kind = content.attrs['data-shape'];
+    if (isLectureApp(content)) { texts.push({ id, lines: [box] }); continue; }
+    const lines = linesOf(body);
+    if (kind) {
+      if (!isLectureLine(kind) && !layout?.rotation && leavesShape(lines, box, kind)) add('shape', id);
+    } else if (layout) {
+      const [height, width] = [body.scrollHeight - body.clientHeight, body.scrollWidth - body.clientWidth];
+      if (height > 1) add('height', id, `${Math.ceil(layout.height + height)} / ${Math.round(layout.height)}`);
+      else if (width > 1) add('width', id, `${Math.ceil(layout.width + width)} / ${Math.round(layout.width)}`);
+    }
+    texts.push({ id, lines: kind || !layout ? lines : clip(lines, box) });
+  }
+  texts.forEach(({ id, lines }, index) => {
+    const under = id !== null && texts.slice(0, index).find(other => meet(lines, other.lines));
+    if (under) add('overlap', id, '', under.id);
+  });
+  if (page.height > HEIGHT + 1 && !outside) add('tall', null, `${Math.round(page.height)} / ${HEIGHT}`);
+}
+
+/**
+ * What does not fit or needs attention in the lesson, in the order of the slides: { slide, id, code, detail, other }.
+ * `other` is the object under this one. `view(index)` returns { slide, theme, image, paint(host) }: the slide with its numbers, and how to put its theme in the miniature.
+ */
+export async function checkLesson(lesson, { view, label, math, apps, broken }) {
+  // The equations and the fonts have their real size only when they are here.
+  const equations = await math.all(lesson);
+  await document.fonts.ready;
+  const mistakes = new Map(equations.filter(({ error }) => error).map(({ latex, mode, error }) => [`${mode} ${latex}`, error]));
+  const issues = checkLectureContents(lesson, { apps, broken, mathError: (latex, mode) => mistakes.get(`${mode} ${latex}`) });
+  const thumbnail = createThumbnails({ label, math });
+  const room = makeElement('div', 'measure-room');
+  room.setAttribute('aria-hidden', 'true');
+  document.body.append(room);
+  try {
+    for (const index of lesson.slides.keys()) {
+      const { slide, theme, image, paint } = view(index);
+      if (!slide.title && !slide.objects.some(isLectureOnSlide)) continue;
+      const host = thumbnail(slide, theme, image);
+      paint(host);
+      room.replaceChildren(host);
+      // Without its size, an image would seem to leave room.
+      await Promise.all(Array.from(host.shadowRoot.querySelectorAll('img'), item => item.decode().catch(() => {})));
+      measureSlide(slide, host, (code, id, detail = '', other = null) => issues.push({ slide: index, id, code, detail, other }));
+    }
+  } finally { room.remove(); }
+  return issues.sort((a, b) => a.slide - b.slide);
+}
+
+export const needsCorrection = ({ code }) => !LECTURE_CHECK_NOTICES.includes(code);
+
+/** The list, with a button to go to each issue and another to copy all of them for the AI that wrote the lesson. */
+export function createCheckDialog({ label, onGo, say }) {
+  const dialog = get('check-dialog');
+  let text = '';
+  get('check-close').addEventListener('click', () => dialog.close());
+  get('check-copy').addEventListener('click', async () => {
+    say(await copyOrSave(Promise.resolve(text), 'avisos-da-aula.txt') ? 'check-copied' : 'check-saved');
+    dialog.close();
+  });
+  const words = ({ code, detail }) => `${label(`check-${code}`)}${detail ? `: ${detail}` : ''}`;
+
+  function group(title, lesson, issues) {
+    if (!issues.length) return [];
+    const list = makeElement('ul', 'check-list');
+    for (const issue of issues) {
+      const { id, title: name, objects } = lesson.slides[issue.slide];
+      const object = objects.find(item => item.id === issue.id);
+      const excerpt = object && lectureExcerpt(object.content);
+      const button = makeElement('button', 'check-issue');
+      button.type = 'button';
+      button.dataset.code = issue.code;
+      button.append(makeElement('strong', '', `${label('slide')} ${issue.slide + 1}${name ? ` · ${name}` : ''}`), makeElement('span', '', words(issue)), ...(excerpt && issue.code !== 'figure' ? [makeElement('span', 'hint', `“${excerpt}”`)] : []));
+      button.addEventListener('click', () => { dialog.close(); onGo(id, issue.id); });
+      const item = makeElement('li');
+      item.append(button);
+      list.append(item);
+    }
+    return [makeElement('h3', '', label(title)), list];
+  }
+
+  return {
+    open(lesson, issues) {
+      // The ids are for the AI: they find the place in the file, and mean nothing to who reads the slides.
+      text = `${label('check-for-ai').replace('{title}', () => lesson.title)}\n\n${issues.map(issue =>
+        `- ${label('slide')} ${issue.slide + 1} (${[lesson.slides[issue.slide].id, issue.id].filter(Boolean).map(id => `#${id}`).join(', ')}): ${words(issue)}${issue.other ? ` (#${issue.other})` : ''}`).join('\n')}\n`;
+      get('check-summary').textContent = label(issues.length ? 'check-found' : 'check-fine');
+      get('check-copy').hidden = !issues.length;
+      get('check-report').replaceChildren(...group('check-fix', lesson, issues.filter(needsCorrection)), ...group('check-look', lesson, issues.filter(issue => !needsCorrection(issue))));
+      dialog.showModal();
+    },
+  };
+}
