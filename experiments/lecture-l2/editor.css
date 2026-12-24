@@ -600,3 +600,28 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 @media (max-width: 900px) { .context-bar { display: none; } }
 /* While a text is written, its own bar over it has the formatting. */
 body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar > * { visibility: hidden; }
+
+/* Swatches of the color of a text and of the highlighter. */
+.ink { display: grid; place-items: center; width: 22px; height: 22px; font: 700 15px/1 system-ui, sans-serif; color: #15273c; }
+.ink.is-color { border-bottom: 4px solid #15273c; height: 24px; }
+.ink.is-highlight { border: 1px solid #0003; border-radius: 4px; background: #fff; }
+.ink-panel { display: grid; grid-template-columns: repeat(7, 2.25rem); justify-content: start; gap: 2px; flex-basis: 100%; }
+.ink-panel[hidden] { display: none; }
+.ink.is-color[data-ink="accent"] { border-bottom-color: var(--lecture-accent, #1569a8); }
+.ink.is-color[data-ink="heading"] { border-bottom-color: var(--lecture-heading, #0d3b66); }
+.ink.is-color[data-ink="muted"] { border-bottom-color: var(--lecture-muted, #5b6b7d); }
+.ink.is-color[data-ink="red"] { border-bottom-color: #d32f2f; }
+.ink.is-color[data-ink="orange"] { border-bottom-color: #d9680b; }
+.ink.is-color[data-ink="green"] { border-bottom-color: #2e8b45; }
+.ink.is-color[data-ink="teal"] { border-bottom-color: #00838f; }
+.ink.is-color[data-ink="blue"] { border-bottom-color: #1e6fd0; }
+.ink.is-color[data-ink="purple"] { border-bottom-color: #8e44ad; }
+.ink.is-color[data-ink="gray"] { border-bottom-color: #777777; }
+.ink.is-color[data-ink="black"] { border-bottom-color: #111111; }
+.ink.is-color[data-ink="white"] { border-bottom-color: #ffffff; }
+.ink.is-highlight[data-ink="yellow"] { background: #fff176; }
+.ink.is-highlight[data-ink="green"] { background: #b9f6ca; }
+.ink.is-highlight[data-ink="cyan"] { background: #b2ebf2; }
+.ink.is-highlight[data-ink="pink"] { background: #ffc1dd; }
+.ink.is-highlight[data-ink="orange"] { background: #ffd59e; }
+.ink.is-highlight[data-ink="gray"] { background: #dddddd; }

@@ -103,9 +103,9 @@ function validateAttributes(tag, attrs, path, { references, ids }) {
   }
   const style = lectureStyleProblem(attrs);
   if (style) throw new LectureFormatError('invalid-style', `${path}.${style.name}`, style.message);
-  requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size ou os dois.');
+  requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size, data-color ou data-highlight.');
   if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
-    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || LECTURE_FONT_ATTRIBUTES.includes(name)), 'invalid-attributes', path,
+    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || (LECTURE_FONT_ATTRIBUTES.includes(name) && name !== 'data-highlight')), 'invalid-attributes', path,
       'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
   } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
     const problem = lectureShapeProblem(attrs);

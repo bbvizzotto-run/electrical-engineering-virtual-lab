@@ -8,7 +8,7 @@ import { isLectureLine, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_OPTIONS } from '..
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
 import { closeFloating, isFloatingOf, openFloating } from './floating.js';
-import { createAlignChoice, createFontChoice } from './font-choice.js';
+import { colorOptions, colorSample, createAlignChoice, createFontChoice } from './font-choice.js';
 import { LECTURE_STROKE_WIDTHS, shapeSample } from './shape-panel.js';
 
 const ORDER = Object.freeze(['front', 'forward', 'backward', 'back']);
@@ -129,7 +129,11 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     const now = lectureAlignOf(content);
     sides.show(now === undefined ? alignment : now);
     for (const item of sides.elements) { item.dataset.context = `align-${item.dataset.alignChoice}`; delete item.dataset.alignChoice; }
-    return group(label('format'), ...fonts.elements, ...sides.elements);
+    const color = lectureFontOf(content, 'color');
+    const names = colorOptions(label, 'color');
+    const ink = menu('text-color', label('text-color'), colorSample('color', color), color, names.find(([value]) => value === color)?.[1] ?? '—',
+      names.map(([value, name]) => [value, name, colorSample('color', value)]), value => actions.font('color', value));
+    return group(label('format'), ...fonts.elements, ink, ...sides.elements);
   }
 
   function codeTools(language) {
