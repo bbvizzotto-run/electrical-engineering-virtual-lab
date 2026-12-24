@@ -410,5 +410,8 @@ test('a script of a link: only what its text names, beside it, and what it decla
   const r = await run("% @file f.m\n% @file outro.csv sha256=" + '0'.repeat(64) + "\nx = readmatrix('dados/a.csv'); y = f(); z = component('cargas/m.evlm'); w = readmatrix('falta.csv'); v = readmatrix('../fora.csv');\n");
   assert.equal(r.folder, 'ana/p'); assert.deepEqual(Object.keys(r.files).sort(), ['cargas/l.evlm', 'cargas/m.evlm', 'dados/a.csv', 'dados/b.csv', 'f.m']); assert.deepEqual(r.fileProblems, { 'outro.csv': { code: 'fileHash', params: {} } });
   assert.ok(!asked.includes('../fora.csv')); assert.equal(new Set(asked).size, asked.length, 'each once');
+  assert.deepEqual([...r.unchecked].sort(), ['cargas/l.evlm', 'cargas/m.evlm', 'dados/a.csv', 'dados/b.csv', 'f.m', 'falta.csv'], 'what no sha256 of the script checks, a missing file too');
+  const { sha256Text } = await import('../assets/js/evlm/sha256.js'), hash = (p) => `% @file ${p} sha256=${sha256Text(F[p])}\n`;
+  assert.deepEqual((await run(`${hash('f.m')}y = f();\n`)).unchecked, ['dados/b.csv'], 'read by a function that is checked'); assert.deepEqual((await run(`${hash('f.m')}${hash('dados/b.csv')}y = f();\n`)).unchecked, []); assert.deepEqual((await run(`${hash('cargas/m.evlm')}z = component('cargas/m.evlm');\n`)).unchecked, ['cargas/l.evlm']);
   const many = await run(Array.from({ length: 40 }, (_, i) => `% @file d${i}.csv`).join('\n') + '\n'); assert.equal(Object.keys(many.fileProblems).length, 8); assert.equal(many.fileProblems['d39.csv'].code, 'fileLinkLimit');
 });

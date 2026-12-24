@@ -125,7 +125,7 @@ export function downloadNames(paths) {
 /**
  * O mesmo para um script aberto por link, sem pasta: `beside(caminho) -> {text} | {error}` lê o vizinho no mesmo repositório e na mesma revisão. Um link não lista uma pasta, então
  * vão os arquivos que o texto nomeia: os de readmatrix e parecidos, os `component('x.evlm')`, e os das linhas `% @file` (nome calculado e funções em outro `.m`), que também podem
- * trazer o sha256. `caminho` é a partir do arquivo aberto, e nada sai dessa pasta, como na pasta do computador.
+ * trazer o sha256. `unchecked`: tudo o que foi pedido, direto ou por uma função ou modelo ao lado, sem sha256 no script. `caminho` é a partir do arquivo aberto, e nada sai dessa pasta, como na pasta do computador.
  */
 async function besideLinkFiles(out, source, beside, knownVariables) {
   out.folder = beside.folder;
@@ -147,6 +147,7 @@ async function besideLinkFiles(out, source, beside, knownVariables) {
   // o que uma função em outro arquivo lê também conta, e os modelos trazem os deles
   for (const n of names.filter((x) => /\.(m|evls)$/i.test(x) && out.files[x])) for (const m of scanFileNames(out.files[n]).read) put(m, await get(m));
   for (const [text, from] of [[source, ''], ...Object.entries(out.files).filter(([n]) => /\.evlm$/i.test(n)).map(([n, t]) => [t, n])]) for (const [p, t] of Object.entries((await collectFilesAsync(text, { path: from, read: get })).files)) put(p, t);
+  out.unchecked = [...seen.keys()].filter((p) => !declared.get(p));
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;
 }
