@@ -224,13 +224,16 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return {...e,k};
   }).sort((a,b)=>a.time-b.time||a.k-b.k);
   const apply=e=>{
+    peekT=e.time;
     if(e.type==='branch')branches.find(b=>b.id===e.id).enabled=e.enabled;
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
     else if(e.type==='mark'){}
     else if(e.type==='relay')return relayCheck(e.time);
     else if(e.type==='oltc')return oltcCheck(e.time);
     else if(e.type==='tick'){
-      const ctl=C.find(q=>q.src===e.src),st=state(y);
+      const ctl=C.find(q=>q.src===e.src);
+      peekT=e.time;if(e.src.implicit)e.src.begin(e.time);
+      const st=state(y);
       e.src.tick(e.time,ctl.measOf(st.gen,e.time,st.inv));
       // commanded injections of the controlled shunt sources (complex pu, network frame): held until the next sample
       const out=e.src.inject?.();
@@ -309,7 +312,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   };
   /** System frequency (pu of nominal) as the inertia-weighted mean of the machines' rotor frequencies: the load power follows it through 1 + k·(f − 1). */
   const systemFrequency=y=>{let hw=0,fw=0;for(const m of M){const w=m.H*m.rating,sp=m.induction?-y[m.off+2]:y[m.off+1];hw+=w;fw+=w*(1+sp);}return fw/hw;};
-  const state=y=>{
+  const stateRaw=y=>{
     if(zips.some(z=>z.kp||z.kq)){const f=systemFrequency(y);for(const z of zips){z.fp=1+z.kp*(f-1);z.fq=1+z.kq*(f-1);}}
     for(const q of SV){q.b=y[q.off];svcB.set(q.bus,c.make(0,q.b));refreshShunt(q.bus);}
     const voltage=new Map(fixed);
@@ -347,6 +350,51 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const svc=SV.map(q=>({id:q.id,b:q.b,v:c.abs(byNode.get(q.bus).voltage)}));
     const inv=INV.map(o=>{const V=byNode.get(o.bus).voltage,I=c.sub(o.cmd,c.mul(o.y,V));return {id:o.id,bus:o.bus,V,I,S:c.mul(V,c.conj(I)),cmd:o.cmd,y:o.y};});
     return {r,gen,svc,inv};
+  };
+  // Implicit coupling of controllers that command shunt sources (`implicit`, `begin`, `peek`; docs/SEP-RMS-INVERTER.md): the command is a function of the measures of the very
+  // instant, so the network and the control are solved together. cmd = F(meas(network(cmd))) is solved by Newton (finite-difference Jacobian, damped fixed point as a fallback);
+  // the block states of the controller advance only at its sampling instants. Not converging is reported (controlWarnings), never silent.
+  let peekT=0;const controlWarnings=[];let warnedAt=new Set();
+  const state=y=>{
+    const ctls=C.filter(k=>k.system&&k.src.implicit&&k.src.peek);
+    if(!ctls.length)return stateRaw(y);
+    const objs=[];for(const k of ctls)for(const id of k.src.inverters??[]){const o=INV.find(q=>q.id===id);if(o&&o.kind!=='meter')objs.push({o,ctl:k});}
+    if(!objs.length)return stateRaw(y);
+    const pack=()=>objs.flatMap(({o})=>[o.cmd.re,o.cmd.im]);
+    const put=x=>objs.forEach(({o},i)=>{o.cmd=c.make(x[2*i],x[2*i+1]);});
+    const evalG=x=>{
+      put(x);const st=stateRaw(y),want=new Map();
+      for(const k of ctls){const out=k.src.peek(peekT,k.measOf(st.gen,peekT,st.inv));for(const [id,v] of Object.entries(out)){if(!Number.isFinite(v?.re)||!Number.isFinite(v?.im))throw new RangeError('Invalid inverter command: '+id);want.set(id,v);}}
+      return {st,g:x.map((v,i)=>v-(i%2===0?want.get(objs[i>>1].o.id).re:want.get(objs[i>>1].o.id).im))};
+    };
+    const tol=1e-12,norm=v=>Math.max(...v.map(Math.abs));
+    let x=pack(),e=evalG(x),n=x.length;
+    for(let it=0;it<30&&norm(e.g)>tol;it++){
+      const J=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1:0));
+      for(let j=0;j<n;j++){
+        const d=1e-7*Math.max(1,Math.abs(x[j])),xp=x.slice();xp[j]+=d;const ep=evalG(xp);
+        for(let i=0;i<n;i++)J[i][j]=(ep.g[i]-e.g[i])/d;
+      }
+      let dx;try{dx=msolve(J,e.g.map(v=>[v])).map(r=>r[0]);}catch{break;}
+      if(!dx.every(Number.isFinite))break;
+      let w=1,next=null;
+      for(let tries=0;tries<8;tries++){
+        const xn=x.map((v,i)=>v-w*dx[i]),en=evalG(xn);
+        if(Number.isFinite(norm(en.g))&&norm(en.g)<norm(e.g)){next={x:xn,e:en};break;}
+        w/=2;
+      }
+      if(!next)break;
+      x=next.x;e=next.e;
+    }
+    if(!(norm(e.g)<=1e-9)){   // damped fixed point before giving up
+      let xf=x,ef=e;
+      for(let it=0;it<200&&norm(ef.g)>1e-9;it++){xf=xf.map((v,i)=>v-0.5*ef.g[i]);ef=evalG(xf);}
+      if(norm(ef.g)<norm(e.g)){x=xf;e=ef;}
+    }
+    put(x);
+    const res=norm(e.g);
+    if(!(res<=1e-9)){const key=Math.round(peekT*1e6);if(!warnedAt.has(key)&&controlWarnings.length<20){warnedAt.add(key);controlWarnings.push({code:'rms-control-algebraic',time:peekT,residual:res});}}
+    return stateRaw(y);
   };
   // Controllers: states appended after the machine states; derivative and outputs
   // are evaluated together with the machine equations so that implicit methods
@@ -424,6 +472,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     C.push(ctl);
   }
   const rhsFull=(t,y)=>{
+    peekT=t;
     const {gen,svc}=state(y),out=new Map(),dyC=[];
     for(const ctl of C){
       const x=y.slice(ctl.off,ctl.off+ctl.n);
@@ -491,6 +540,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return y;
   };
   const record=(time,y,side)=>{
+    peekT=time;
     const {r,gen,inv}=state(y);const r0inv=()=>inv.map(q=>({id:q.id,V:q.V,I:q.I,S:q.S,cmd:q.cmd}));
     const keep=leftAt;leftAt=side==='before'?time:NaN;rhs(time,y);leftAt=keep; // refreshes the actual mechanical power and field voltage of this state
     gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
@@ -528,5 +578,5 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     t=end;y=r.y.at(-1);
   }
-  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves};
+  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves,controlWarnings};
 }

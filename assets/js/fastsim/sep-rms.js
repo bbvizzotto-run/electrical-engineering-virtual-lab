@@ -286,6 +286,7 @@ export function solveRegionRms(comps, region, options = {}) {
     return fail();
   }
 
+  for (const w of out.controlWarnings ?? []) diagnostics.push({ code: w.code, severity: 'warning', region: region.id, time: w.time, residual: w.residual });   // controle e rede não fecharam no mesmo instante
   const time = [], sides = [], signals = {}, push = (k, v) => (signals[k] ??= []).push(v), ref = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, net.islands[b.island]?.phase ?? 0]));
   const meters = new Set(inverters.filter((q) => q.kind === 'meter').map((q) => q.id));
   const weight = new Map(coiSet.map((m) => [m.id, m.H * m.rating]));

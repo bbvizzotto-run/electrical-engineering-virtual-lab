@@ -72,15 +72,44 @@ export function createBlockRunner(blocks, sensors, actuators, dt, scriptHost = n
   };
   /** Maior período de amostragem dos blocos, em passos do motor: a fila de um atraso só avança a cada `period` passos. */
   const period = () => run.reduce((n, b) => { let ts = 0; try { ts = Number(b.B.sampleTime?.(b.pb.params)) || 0; } catch { ts = 0; } return Math.max(n, Math.round(ts / dt) || 1); }, 1);
+  // Acoplamento implícito (docs/SEP-RMS-INVERTER.md): o estado dos blocos só avança no início do passo SEGUINTE (reaplicando as entradas guardadas), de modo que, entre dois
+  // passos, `peek` recalcula as saídas com a medida do instante, com o estado do último passo: a parte algébrica (ganho proporcional, produtos, raiz, divisão) responde
+  // na hora e a parte com memória (integradores, filas) fica no passo do controlador. Em `peek` com a mesma medida do passo, a saída é a do próprio passo.
+  let defer = false, pending = null, peekK = null;
+  const sense = (values) => values.forEach((v, i) => { sensorSig[i][0] = v; });
+  const outputs = () => { for (const b of run) b.B.output(b.state, b.ins, b.outs, c); };
+  const flush = () => {
+    if (!pending) return;
+    c.t = pending.t; c.k = pending.k; sense(pending.values); outputs();
+    for (const b of updaters) b.B.update(b.state, b.ins, c);
+    pending = null;
+  };
   return {
     errors: [],
     runner: {
       memory, period, snapshot,
+      /** Há bloco com período de amostragem próprio (amostrador, retentor, filtro discreto, medidor amostrado): o acoplamento implícito não vale, o atraso do bloco é parte do controle. */
+      discrete: () => run.some((b) => { try { return Number(b.B.sampleTime?.(b.pb.params)) > 0; } catch { return true; } }),
+      /** Liga o estado adiado (acoplamento implícito); desligado, cada passo atualiza os estados na hora, como sempre. */
+      defer(on) { defer = !!on; },
+      /** Início do passo `k`: aplica a atualização adiada do passo anterior e fixa o índice com que `peek` calcula as saídas. */
+      begin(k) { flush(); peekK = k; },
+      /** Saídas dos blocos com a medida `values` no índice do passo corrente, sem avançar nenhum estado. */
+      peek(t, values) {
+        c.t = t; c.k = peekK ?? pending?.k ?? 0; sense(values); outputs();
+        return actuatorSig.map((s) => s[0]);
+      },
       /** Um passo do motor: sensores -> saídas dos blocos na ordem do plano -> comandos dos atuadores (lidos antes de avançar o estado). */
       tick(t, k, values) {
+        if (defer) {
+          flush(); c.t = t; c.k = k; sense(values); outputs();
+          const cmd = actuatorSig.map((s) => s[0]);
+          pending = { t, k, values: Array.from(values) }; peekK = k;
+          return cmd;
+        }
         c.t = t; c.k = k;
-        values.forEach((v, i) => { sensorSig[i][0] = v; });
-        for (const b of run) b.B.output(b.state, b.ins, b.outs, c);
+        sense(values);
+        outputs();
         const cmd = actuatorSig.map((s) => s[0]);
         for (const b of updaters) b.B.update(b.state, b.ins, c);
         return cmd;

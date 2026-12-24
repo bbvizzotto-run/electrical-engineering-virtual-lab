@@ -50,6 +50,6 @@ O que a rede da região já recusa (por exemplo, elétrico ligado à região e f
 ## Verificação e limites
 `node --test tests/sep-rms-control.test.mjs`: AVR proporcional e com integrador, regulador de velocidade com atraso de turbina em `tf`, Tustin × ode45,
 partida sem transitório, recusas; `tests/sep-rms-script.test.mjs`: bloco script no AVR (mesma resposta que o ganho, com o atraso de um passo do acoplamento amostrado) e script com estado; `scripts/check-sep-rms-browser.mjs` desenha o AVR fora da região e roda no navegador com os dois métodos.
-Limites: os demais blocos do FastSim rodam amostrados, com um passo de atraso (seção acima);
+Limites: os demais blocos do FastSim rodam amostrados, com um passo de atraso (seção acima), exceto os grupos contínuos que comandam só fontes shunt, resolvidos junto com a rede (implícito, [SEP-RMS-INVERTER.md](SEP-RMS-INVERTER.md));
 sem PSS dedicado (um PSS é um filtro `tf` sobre a velocidade somado à referência do AVR, e já cabe nos blocos acima); sem limitadores com anti-windup;
 só a máquina `wfsm`.
