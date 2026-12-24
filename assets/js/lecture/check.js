@@ -28,12 +28,12 @@ export function lectureExcerpt(content, size = 40) {
 export function checkLectureContents({ slides }, { apps = null, broken = [], mathError = () => null } = {}) {
   const issues = [];
   const reads = slides.some(({ objects }) => objects.some(isLectureReadingText));
-  for (const [slide, { id: slideId, layout, objects }] of slides.entries()) {
+  for (const [slide, { id: slideId, layout, skip, objects }] of slides.entries()) {
     const add = (code, id = null, detail = '') => issues.push({ slide, id, code, detail });
     const shown = objects.filter(object => isLectureOnSlide(object) && !isLecturePlaceholder(object));
     if (!shown.length && layout !== 'cover') add('empty');
-    // The bullets are only for the talk, and nothing took their place in the reading.
-    if (reads && layout !== 'cover' && shown.length && shown.every(({ show }) => show === 'slides') && !objects.some(isLectureReadingText)) add('unread');
+    // The bullets are only for the talk, and nothing took their place in the reading. A hidden slide is out of it on purpose.
+    if (reads && !skip && layout !== 'cover' && shown.length && shown.every(({ show }) => show === 'slides') && !objects.some(isLectureReadingText)) add('unread');
     for (const { id, content } of objects) {
       const images = nodesOf(content, ({ tag }) => tag === 'img');
       if (images.some(({ attrs }) => !attrs.alt?.trim())) add('alt', id);

@@ -37,6 +37,7 @@ const good = [
   slide('figura', `<img id="imagem" alt="ponto" src="${PIXEL}" ${at(0, 90, 300, 200)}><table id="tabela" ${at(400, 90, 400, 80)}><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`, 'title-only'),
   // The height of a table is the one of its rows, whatever the box in the file (EEVL-LECTURE-FORMAT.md): alone, this one is as it should be.
   slide('linhas', rows('crescida', 6, at(0, 90, 400, 60)) + text('depois', 'Abaixo da tabela', at(0, 380, 400, 42)) + text('colchetes', '[Pausa para perguntas]', at(450, 90, 400, 42)), 'title-only'),
+  slide('oculto', text('oculto-1', 'Só na fala', 'data-show="slides"')).replace('<section', '<section data-skip="true"'),
 ];
 const bad = [
   slide('alto', text('alto-1', WORDS.slice(0, 1300)) + text('alto-2', 'Leitura.', 'data-show="reading"')),
@@ -51,6 +52,8 @@ const bad = [
   slide('vazio', ''),
   slide('sobre', rows('empurra', 6, at(0, 90, 400, 60)) + text('coberto', 'Texto sob a tabela', at(0, 200, 400, 42)), 'title-only'),
   slide('sai', rows('comprida', 12, at(0, 90, 400, 300)), 'title-only'),
+  // Placed at the bottom of its box, a text that does not fit grows from the top.
+  slide('base', text('na-base', WORDS.slice(0, 300), `${at(0, 200, 500, 60)} data-valign="bottom"`), 'title-only'),
 ];
 
 const page = await launchPage({ shots: process.env.SHOTS });
@@ -102,7 +105,7 @@ try {
     '6 math \\frac{1}{', '6 app RC”', '6 tall',
     '7 unread',
     // A table that grows is a mistake when it reaches another text or the end of the slide.
-    '9 overlap Texto sob', '10 outside Palavra P',
+    '9 overlap Texto sob', '10 outside Palavra P', '11 height a tensão ',
     // What is only to look at comes last.
     '6 alt', '6 figure', '8 empty',
   ]);

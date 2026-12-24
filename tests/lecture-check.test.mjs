@@ -30,6 +30,9 @@ test('Conferir aula: slide vazio, com áreas por preencher, e slide que some na 
   assert.deepEqual(codes(checkLectureContents({ slides })), [[0, null, 'empty'], [1, null, 'empty'], [2, null, 'empty']]);
   slides.push(slide('leitura', [{ id: 'd', content: text('x') }, { id: 'e', content: text('y'), show: 'reading' }]));
   assert.deepEqual(codes(checkLectureContents({ slides })).at(-1), [3, null, 'unread']);
+  // A hidden slide is not in the reading, and that is not a mistake.
+  slides[3].skip = true;
+  assert.deepEqual(codes(checkLectureContents({ slides })).at(-1), [2, null, 'empty']);
 });
 
 test('Conferir aula: imagens, figuras por inserir, equações, referências e aplicativos', () => {
