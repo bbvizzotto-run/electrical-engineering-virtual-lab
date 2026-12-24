@@ -123,6 +123,7 @@ test('tempo crítico de abertura (falta na barra 7, abre a linha 5–7): motor R
     res[nome] = [a, b];
     console.log(`  [wscc9] CCT, ${nome}: motor ${(a * 1000).toFixed(1)} ms, independente ${(b * 1000).toFixed(1)} ms`);
     assert.ok(Math.abs(a - b) < 0.002, `${nome}: ${a} contra ${b}`);
+    if (nome === 'H na base do sistema') { const ode = cct((tc) => engineLost(engine({tc, H, trapezoidal: false})), 0.02, 0.6); assert.ok(Math.abs(ode - a) < 0.001, `motor: ode45 ${ode} contra Tustin ${a}`); }   // convergência do motor: outro integrador, tolerância apertada
     const fino = cct((tc) => independent({tc, H, dt: 0.00025}).lost, 0.02, 0.6);   // convergência com o passo: reduzir o passo do RK4 mexe menos de 1 ms
     assert.ok(Math.abs(fino - b) < 0.001, `${nome}: passo fino ${fino} contra ${b}`);
   }
