@@ -133,11 +133,12 @@ export function c2dSlope(A, B, dt) {
   const [nb, m] = mat(B, 'B');
   if (n === 0 || m === 0) return { Bs: zerosMat(n, m), Bq: zerosMat(n, m) };
   if (nb !== n) throw new RangeError('B deve ter n linhas');
+  const { B: Ab, d } = balanceia(A, n);   // mesma similaridade diagonal de c2d: T = diag(d), A' = T⁻¹AT, B' = T⁻¹B, e as linhas de estado voltam por T
   const N = n + 3 * m, M = zerosMat(N, N);
-  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = A[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] * dt; }
+  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = Ab[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] / d[i] * dt; }
   for (let j = 0; j < m; j++) { M[n + j][n + m + j] = dt; M[n + m + j][n + 2 * m + j] = dt; }
   const E = expm(M), h = dt;
-  const blk = (q) => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => E[i][n + q * m + j]));
+  const blk = (q) => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => E[i][n + q * m + j] * d[i]));
   const G1 = blk(0), G2 = blk(1), G3 = blk(2).map((r) => r.map((v) => 2 * v));   // ∫ e^{A(h−s)}B · {1, s, s²} ds
   return {
     Bs: G1.map((r, i) => r.map((g1, j) => G2[i][j] / h - 0.5 * g1)),

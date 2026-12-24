@@ -128,3 +128,32 @@ for (const diodeLocalization of ['fast', 'precise']) test(`current with a shape 
   assert.ok(afterStep > 20, 'the clamp at 200 V conducts after the step');
   assert.ok(worst < 1.5, `max |Δv| ${worst} V`);
 });
+
+// Review points: balancing in c2dSlope (stiff MIMO with very different state scales), the integrator, and what smoothInput accepts or rejects.
+test('c2dSlope: integrator A = 0, B = 1 gives Bs = 0 and Bq = h/12', () => {
+  for (const h of [1e-5, 0.3, 7]) {
+    const { Bs, Bq } = c2dSlope([[0]], [[1]], h);
+    assert.ok(Math.abs(Bs[0][0]) < 1e-12 * h && Math.abs(Bq[0][0] - h / 12) < 1e-12 * h, `${h}: ${Bs[0][0]} ${Bq[0][0]}`);
+  }
+});
+
+test('c2dSlope: stiff MIMO with states of very different scales equals the decoupled solution, back-transformed (balancing as in c2d)', () => {
+  const a = [1e8, 1e5, 10], h = 50e-6, th = Math.PI / 6, cs = Math.cos(th), sn = Math.sin(th), S = [1e4, 1, 1e-3];
+  // x' = −a⊙x + a⊙u (diagonal); y = S·R·x with a rotation between the two first states: A' = T A T⁻¹, B' = T B, T = S·R
+  const R = [[cs, -sn, 0], [sn, cs, 0], [0, 0, 1]], T = R.map((r, i) => r.map((v) => v * S[i]));
+  const Tinv = R.map((_, i) => R.map((__, j) => R[j][i] / S[j]));   // (S·R)⁻¹ = Rᵀ·S⁻¹
+  const mul = (P, Q) => P.map((r) => Q[0].map((_, j) => r.reduce((s, v, k) => s + v * Q[k][j], 0)));
+  const A0 = a.map((v, i) => a.map((_, j) => (i === j ? -v : 0))), B0 = a.map((v, i) => a.map((_, j) => (i === j ? v : 0)));
+  const A = mul(mul(T, A0), Tinv), B = mul(T, B0), got = c2dSlope(A, B, h), ref = a.map((v) => c2dSlope([[-v]], [[v]], h));
+  const want = (key) => mul(T, ref.map((r, i) => a.map((_, j) => (i === j ? r[key][0][0] : 0))));
+  for (const key of ['Bs', 'Bq']) { const w = want(key); got[key].forEach((row, i) => row.forEach((g, j) => assert.ok(Math.abs(g - w[i][j]) <= 1e-6 * (1e-3 + Math.abs(w[i][j])) + 1e-9 * S[i], `${key}[${i}][${j}] ${g} vs ${w[i][j]}`))); }
+});
+
+test('smoothInput: accepts a 60 Hz sine at every phase, including the extremes, and rejects a jump inside the step', () => {
+  const net = createNetwork({ elements: [{ id: 'I', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1 }], probes: [] }).stepper(50e-6), dt = 50e-6, f = (t) => 100 * Math.sin(W * t);
+  for (let k = 0; k < 400; k++) {   // 400 phases over one period, including the peaks (k = 100, 300)
+    const t = k / 400 / 60, u0 = f(t), u1 = f(t + dt), um = f(t + dt / 2);
+    assert.ok(net.smoothInput(u0, u1 - u0, 2 * (u0 + u1) - 4 * um, um), `phase ${k}`);
+  }
+  for (const [u0, u1, um] of [[0, 5, 5], [0, 5, 0], [0, 5, 2.5 + 2], [1, -1, 1]]) assert.ok(!net.smoothInput(u0, u1 - u0, 2 * (u0 + u1) - 4 * um, um), `jump ${u0} ${u1} ${um}`);   // step: no ramp is invented
+});
