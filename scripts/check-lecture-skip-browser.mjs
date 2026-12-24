@@ -1,4 +1,4 @@
-// A hidden slide: marked in the editor, passed over by the presentation of the saved file.
+// A hidden slide: marked in the editor, not there for who opens the saved file.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -43,6 +43,8 @@ try {
   for (const at of [0, 2, 3]) lesson.slides[at].skip = true;
   // Something that appears on the only visible slide: going on at the end does not hide it again.
   lesson.slides[1].objects = [{ id: 'aparece', appear: 'object', content: { tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag: 'p', attrs: {}, children: ['aparece'] }] } }];
+  // A section that starts at a hidden slide starts at the next one, with its number.
+  lesson.slides[0].section = { id: 'secao-1', title: 'Início' };
   const html = buildLecturePage(lesson);
   assert.equal(html.match(/<section[^>]* data-skip="true"/g).length, 3);
   const file = join(folder, 'ocultos.html');
@@ -54,14 +56,14 @@ try {
   await page.wait(() => ev("!!document.querySelector('[data-next]')"), 'Apresentação');
   const at = () => ev("[...document.querySelectorAll('main > section')].findIndex(x => !x.hidden)");
   const ends = () => ev("['previous', 'next'].map(name => document.querySelector(`[data-${name}]`).getAttribute('aria-disabled'))");
-  assert.equal(await at(), 1, 'começa no primeiro que não está oculto');
+  assert.equal(await at(), 0, 'começa no primeiro que não está oculto');
   const waiting = () => ev("document.querySelectorAll('[data-lecture-waiting]').length");
   assert.equal(await waiting(), 1);
   await press('PageDown', 'PageDown', 34);
   assert.equal(await waiting(), 0);
   for (const [key, code] of [['PageDown', 34], ['ArrowRight', 39], ['End', 35]]) {
     await press(key, key, code);
-    assert.deepEqual([await at(), await waiting()], [1, 0], `${key} no fim`);
+    assert.deepEqual([await at(), await waiting()], [0, 0], `${key} no fim`);
   }
   await ev("document.querySelector('[data-next]').click()");
   assert.equal(await waiting(), 0, 'o botão no fim');
@@ -71,16 +73,30 @@ try {
   assert.deepEqual(await ends(), ['true', 'false']);
   for (const [key, code] of [['PageDown', 34], ['PageUp', 33], ['End', 35], ['Home', 36]]) {
     await press(key, key, code);
-    assert.equal(await at(), 1, key);
+    assert.equal(await at(), 0, key);
   }
-  await ev("(() => { const x = document.querySelector('.lecture-bar select'); x.value = '2'; x.dispatchEvent(new Event('change')); })()");
-  assert.equal(await at(), 2, 'a lista ainda mostra o oculto');
-  await press('PageDown', 'PageDown', 34);
-  assert.equal(await at(), 2);
-  await press('PageUp', 'PageUp', 33);
-  assert.equal(await at(), 1);
+  // Who opens the lesson does not have the hidden slides: not in the list, the reading nor the print.
+  assert.deepEqual(await ev("[[...document.querySelectorAll('main > section')].map(x => x.id), [...document.querySelectorAll('.lecture-bar option')].map(x => x.textContent), document.querySelector('.lecture-position').textContent]"),
+    [['dois'], ['2. Dois'], '2 / 4']);
+  assert.equal(await ev("document.querySelector('.lecture-bar optgroup').label"), '1 · Início');
+  await ev("document.querySelector('[data-mode]').click()");
+  assert.equal(await ev("/Um|Três|Quatro/.test(document.querySelector('main').innerText)"), false);
+  // The presentation of the editor closes at the slide that was shown, also after a hidden one.
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor de volta');
+  await click('#add-slide');
+  await click('#add-slide');
+  const current = () => ev("[...document.querySelectorAll('#slide-list .slide-choice')].findIndex(x => x.hasAttribute('aria-current'))");
+  await ev("document.querySelectorAll('#slide-list .slide-choice')[0].click()");
+  await menu();
+  await click('.s-ctx [data-id="skip-slide"]');
+  await ev("document.querySelectorAll('#slide-list .slide-choice')[1].click()");
+  await click('#present');
+  await page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('[data-back]')"), 'Apresentação no editor');
+  await ev("document.querySelector('#presentation iframe').contentDocument.querySelector('[data-back]').click()");
+  assert.equal(await current(), 1);
   assert.deepEqual(page.runtimeErrors, []);
-  console.log('OK: a apresentação salva pula os ocultos.');
+  console.log('OK: a aula salva não mostra os ocultos.');
 } finally {
   await page?.close();
   await rm(folder, { recursive: true, force: true });
