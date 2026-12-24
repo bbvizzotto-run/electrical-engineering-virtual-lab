@@ -10,6 +10,7 @@ import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {runModel, resolveComponents} from '../assets/js/fastsim/runner.js';
 import {solveRegionRms} from '../assets/js/fastsim/sep-rms.js';
 import {regionsOfState} from '../assets/js/editor/region-component.js';
+import {rmsRunResult} from '../assets/js/fastsim/sep-rms-result.js';
 import {EXAMPLES} from '../experiments/fast-sim/examples.js';
 import {makeLoader} from './helpers/harness.mjs';
 
@@ -55,4 +56,29 @@ test('partem do mesmo ponto: 13,8 kV e 3 MW no terminal, velocidade síncrona', 
   assert.ok(Math.abs(r.signals['M.Vt'][0] - 13800) < 1 && Math.abs(r.signals['M.Pe'][0] - 3e6) < 5e3, `${r.signals['M.Vt'][0]} V, ${r.signals['M.Pe'][0]} W`);
   const Te = e.signals['M.Te'][k], P = Math.abs(Te) * w[k];   // potência no eixo na EMT, antes da falta
   assert.ok(Math.abs(P - 3e6) < 0.05e6, `EMT ${P} W`);
+});
+
+test('os dois irmãos registram M.speed e M.d_delta com os mesmos nomes e unidades, e os valores concordam', async () => {
+  const em = load(ids[0]).view.model, rm = load(ids[1]).view.model;
+  const e = await runModel(em, {T_abre: -1}, {loader});
+  const parts = await resolveComponents(rm, {T_abre: -1}, {loader}), region = regionsOfState(rm.diagram).regions[0];
+  const res = solveRegionRms(parts, region, {tStop: 2, step: 0.001}), run = rmsRunResult([res], [region]);
+  for (const n of ['M.speed', 'M.d_delta']) assert.ok(e.signals[n] && run.signals[n], n);
+  const at = (t, ts, ys) => ys[ts.findIndex((x) => x >= t - 1e-9)];
+  let ds = 0, dd = 0, ps = 0, pd = 0;
+  for (let t = 0.05; t <= 2; t += 0.05) {
+    const a = at(t, e.t, e.signals['M.speed']), b = at(t, run.t, run.signals['M.speed']), c = at(t, e.t, e.signals['M.d_delta']), d = at(t, run.t, run.signals['M.d_delta']);
+    ds = Math.max(ds, Math.abs(a - b)); dd = Math.max(dd, Math.abs(c - d)); ps = Math.max(ps, Math.abs(b)); pd = Math.max(pd, Math.abs(d));
+  }
+  assert.ok(ds < 0.15 * ps, `velocidade: diferença ${ds} para excursão ${ps}`);   // a EMT balança cerca de 7 % mais, e a fase se desloca um pouco
+  assert.ok(dd < 0.25 * pd, `d_delta: diferença ${dd} para excursão ${pd}`);
+  assert.ok(Math.abs(e.signals['M.speed'][0]) < 1e-3 && e.signals['M.d_delta'][0] === 0 && run.signals['M.d_delta'][0] === 0);
+});
+
+test('rmsRunResult: o resultado RMS vira uma execução comum (t, sinais, d_delta pela regra do trapézio)', () => {
+  const t = [0, 0.5, 1], speed = [0, 0.01, 0.01], run = rmsRunResult([{ok: true, region: 'R', time: t, signals: {'G.speed': speed, 'G.Vt': [1, 1, 1], lixo: ['a']}}], [{id: 'R', fNom: 50}]);
+  assert.deepEqual([...run.t], t); assert.deepEqual(Object.keys(run.signals).sort(), ['G.Vt', 'G.d_delta', 'G.speed']);
+  const w0 = 2 * Math.PI * 50, d = run.signals['G.d_delta'];
+  assert.ok(Math.abs(d[1] - 0.5 * w0 * 0.01 * 0.5) < 1e-12 && Math.abs(d[2] - (d[1] + w0 * 0.01 * 0.5)) < 1e-12);
+  assert.equal(rmsRunResult([{ok: false, region: 'R', time: [], signals: {}}], []), null);
 });

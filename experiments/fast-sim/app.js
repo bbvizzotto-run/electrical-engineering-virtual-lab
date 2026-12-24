@@ -23,6 +23,7 @@ import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {planRmsFigures} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
+import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -1861,6 +1862,7 @@ function runRegionRms(m) {
       for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
       const ok = data.results.filter((r) => r.ok);
       showRmsFigures(ok);
+      const run = rmsRunResult(ok, regions); if (run) showWorkspace(run);   // Salvar execução e Comparar tratam a RMS como uma execução qualquer
       const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
     }

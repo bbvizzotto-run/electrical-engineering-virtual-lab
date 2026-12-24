@@ -10,7 +10,7 @@ export const VF = 1185.05;   // tensão de campo (V) que dá 13,8 kV no terminal
 const reg = createFastSimRegistry();
 const comp = (id, type, x, y, params = {}, o = {}) => ({id, type, domainId: reg.getType(type).domainId, position: {x, y}, rotation: 0, mirror: false, ...o, params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, v]) => [k, v.default])), ...('view' in reg.getType(type).params ? {view: 'uni'} : {}), ...params}});
 const portAt = (c, id) => portsOf(reg, c).find((p) => p.id === id).position;
-const fmt = (v) => (typeof v === 'string' && !/^[-+0-9.e]+$/i.test(v) && !/^[A-Za-z_]\w*$/.test(v) ? `'${v}'` : String(v));
+const fmt = (v) => (typeof v === 'string' && !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) && !/^[A-Za-z_]\w*$/.test(v) ? `'${v}'` : String(v));
 const rnd = (n) => Math.round(n / 10) * 10;
 const LINE = {lineModel: 'series', len: 10, R1: 0.1, L1: 0.0012, R0: 0.3, L0: 0.003};
 const FAULT = {faultType: 'abc', grounding: 'solid', Rf: 2, Rg: 0.01, control: 'time', t_on: 0.2, t_off: 0.26};
@@ -25,7 +25,11 @@ export function netlist(emt) {
     ['M', 'wfsm', {S: 'b2', shaft: 'sh', f: 'fd', fn: 'gnd'}, {...WF, flowPm: -P0, flowExc: 'voltage', flowV: 13800}],
   ];
   if (!emt) e.push(['JG', 'inertia', {p: 'sh'}, {J: 0.001}], ['IF1', 'idc', {p: 'gnd', n: 'fd'}, {I: 100}]);   // só fecham os pinos: a RMS usa o J da máquina e a excitação do fluxo de potência
-  if (emt) e.push(['VF1', 'vdc', {p: 'fd', n: 'gnd'}, {V: VF}], ['TQ', 'constant', {y: 'tq'}, {value: +(P0 / (W / 2)).toPrecision(8)}], ['SH', 'shaft_torque', {p: 'sh', u: 'tq'}, {gain: 1}]);
+  if (emt) e.push(['VF1', 'vdc', {p: 'fd', n: 'gnd'}, {V: VF}], ['TQ', 'constant', {y: 'tq'}, {value: +(P0 / (W / 2)).toPrecision(8)}], ['SH', 'shaft_torque', {p: 'sh2', u: 'tq'}, {gain: 1}],
+    // medição com os nomes que a RMS registra: M.speed = ω/ωs − 1 (pu) e M.d_delta = ∫ ω₀·(ω/ωs − 1) dt (rad), a variação do ângulo do rotor desde o regime
+    ['SPM', 'speed_meter', {p: 'sh', p2: 'sh2', w: 'wm'}, {}], ['KW', 'gain', {u: 'wm', y: 'wpu'}, {K: +(1 / (W / 2)).toPrecision(8)}], ['C1', 'constant', {y: 'one'}, {value: 1}],
+    ['SUM', 'sum', {u1: 'wpu', u2: 'one', y: 'spd'}, {signs: '+-'}], ['PSP', 'probe', {u: 'spd'}, {name: 'M.speed'}],
+    ['KD', 'gain', {u: 'spd', y: 'dw'}, {K: +W.toPrecision(8)}], ['INT', 'integrator', {u: 'dw', y: 'dd'}, {ki: 1, x0: 0}], ['PDD', 'probe', {u: 'dd'}, {name: 'M.d_delta'}]);
   return e;
 }
 export function build(emt) {
@@ -52,9 +56,15 @@ export function build(emt) {
     at('JG', 'p', msh.x + 60, msh.y - 70); wires.push(['M', 'shaft', 'JG', 'p']);
     at('IF1', 'n', mf.x, mf.y - 90); wires.push(['IF1', 'n', 'M', 'f']); gnd('IF1', 'p', -50, 30); gw.push(['M', 'fn', 'GN' + grounds.length, 'p']);
   } else {
-    C.SH.mirror = true; at('SH', 'p', msh.x + 110, msh.y);
+    at('SPM', 'p', msh.x + 60, msh.y); C.SPM.mirror = false;
+    C.SH.mirror = true; at('SH', 'p', portAt(C.SPM, 'p2').x + 130, msh.y);
     at('TQ', 'y', portAt(C.SH, 'u').x + 120, portAt(C.SH, 'u').y - 80);
-    wires.push(['M', 'shaft', 'SH', 'p'], ['TQ', 'y', 'SH', 'u']);
+    wires.push(['M', 'shaft', 'SPM', 'p'], ['SPM', 'p2', 'SH', 'p'], ['TQ', 'y', 'SH', 'u']);
+    // cadeia de medição abaixo da falta, da esquerda para a direita
+    const y0 = r3.y + 170, x0 = r3.x + 120, step = 130;
+    at('KW', 'u', x0, y0 + 20); at('C1', 'y', x0 + step + 40, y0 + 90); at('SUM', 'u1', x0 + 2 * step, y0 + 20); at('PSP', 'u', x0 + 3 * step, y0 - 40);
+    at('KD', 'u', x0 + 3 * step, y0 + 40); at('INT', 'u', x0 + 4 * step, y0 + 40); at('PDD', 'u', x0 + 5 * step, y0 + 40);
+    wires.push(['SPM', 'w', 'KW', 'u'], ['KW', 'y', 'SUM', 'u1'], ['C1', 'y', 'SUM', 'u2'], ['SUM', 'y', 'PSP', 'u'], ['SUM', 'y', 'KD', 'u'], ['KD', 'y', 'INT', 'u'], ['INT', 'y', 'PDD', 'u']);
     at('VF1', 'p', mf.x - 20, mf.y - 90); wires.push(['M', 'f', 'VF1', 'p']); gnd('VF1', 'n', 40, 30); gw.push(['M', 'fn', 'GN' + grounds.length, 'p']);
   }
   return {els, C, grounds, wires: [...wires, ...gw], bars: [BB1, BB2]};
