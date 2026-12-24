@@ -1419,8 +1419,8 @@ function syncLock() {
 }
 /** The run settings that are not values of a scenario, as one text. */
 const simulationSign = () => { const {tStop, dt, decimation, open, ...rest} = model.simulation ?? {}; void tStop; void dt; void decimation; void open; return JSON.stringify(Object.entries({...DEFAULT_SIM, ...rest}).sort(([a], [b]) => (a < b ? -1 : 1))); };
-const lockStates = () => { if (!lock || lock.kind === 'own' || !modelPanel) return []; const now = currentValues();
-  return publicationState(lock, {values: valuesSign(now), simulation: simulationSign(), scenarios: scenarioList().map((s) => valuesSign({...now, ...valuesOf(s)})), probes: authorProbes(), analysis: !!readerCode.trim()}); };
+/** The state of what is open, or of a run with `values` (each scenario of several that run together). */
+const lockStates = (values = null) => (!lock || lock.kind === 'own' || !modelPanel ? [] : publicationState(lock, {values: values ?? currentValues(), simulation: simulationSign(), scenarios: scenarioList().map(valuesOf), probes: authorProbes(), analysis: !!readerCode.trim()}));
 let lockFrame = 0;
 /** The bar again after a change of a value, a probe or the analysis. */
 function syncLockSoon() { if (!lock) return; cancelAnimationFrame(lockFrame); lockFrame = requestAnimationFrame(syncLock); }
@@ -1486,7 +1486,7 @@ function openModelTextHere(text, name, protect = null) {
   const previous = lock;
   lock = null;
   const r = readModelText(text, name);
-  setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes(), base: {values: valuesSign(currentValues()), simulation: simulationSign()}} : null);
+  setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes(), base: {values: currentValues(), simulation: simulationSign()}} : null);
   if (r.ok) startScenarios();
   return r;
 }
@@ -2397,7 +2397,7 @@ function compareScenarios(names) {
 function originOf(s) {
   const w = model.work, p = w?.publication, values = {...currentValues(), ...valuesOf(s)};
   const from = lock?.kind === 'link' ? `${lock.origin}${lock.sha256 ? ` sha256=${lock.sha256}` : ''}` : lock?.kind === 'example' ? tr('origin.example') : /^[ \t]*%[ \t]*(?:Cópia de|Copy of|Copia de)[ \t]+(https:\S+(?: sha256=[0-9a-f]{64})?)/m.exec(evlmDoc?.text ?? '')?.[1];
-  return {states: lockStates(), rows: [['model', model.title?.[lang] || Object.values(model.title ?? {})[0] || model.name], ['authors', (w?.authors ?? []).map(personName).join('; ')], ['license', w?.license], ['paper', [p?.title, p?.doi && `https://doi.org/${p.doi}`].filter(Boolean).join('. ')],
+  return {states: lockStates(values), rows: [['model', model.title?.[lang] || Object.values(model.title ?? {})[0] || model.name], ['authors', (w?.authors ?? []).map(personName).join('; ')], ['license', w?.license], ['paper', [p?.title, p?.doi && `https://doi.org/${p.doi}`].filter(Boolean).join('. ')],
     [from && !lock ? 'copyOf' : 'from', from], ['tested', testedLabel(model.tested)], ['eevl', `${EEVL_VERSION}, ${localDay()}`], ['scenario', s.label],
     ['values', Object.entries(values).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => `${k} = ${valueText(v)}`).join('; ')]]};
 }
