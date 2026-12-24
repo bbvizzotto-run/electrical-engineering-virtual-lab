@@ -41,6 +41,8 @@ try {
     lesson.slides.push(slide);
   }
   for (const at of [0, 2, 3]) lesson.slides[at].skip = true;
+  // Something that appears on the only visible slide: going on at the end does not hide it again.
+  lesson.slides[1].objects = [{ id: 'aparece', appear: 'object', content: { tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag: 'p', attrs: {}, children: ['aparece'] }] } }];
   const html = buildLecturePage(lesson);
   assert.equal(html.match(/<section[^>]* data-skip="true"/g).length, 3);
   const file = join(folder, 'ocultos.html');
@@ -53,7 +55,20 @@ try {
   const at = () => ev("[...document.querySelectorAll('main > section')].findIndex(x => !x.hidden)");
   const ends = () => ev("['previous', 'next'].map(name => document.querySelector(`[data-${name}]`).getAttribute('aria-disabled'))");
   assert.equal(await at(), 1, 'começa no primeiro que não está oculto');
-  assert.deepEqual(await ends(), ['true', 'true']);
+  const waiting = () => ev("document.querySelectorAll('[data-lecture-waiting]').length");
+  assert.equal(await waiting(), 1);
+  await press('PageDown', 'PageDown', 34);
+  assert.equal(await waiting(), 0);
+  for (const [key, code] of [['PageDown', 34], ['ArrowRight', 39], ['End', 35]]) {
+    await press(key, key, code);
+    assert.deepEqual([await at(), await waiting()], [1, 0], `${key} no fim`);
+  }
+  await ev("document.querySelector('[data-next]').click()");
+  assert.equal(await waiting(), 0, 'o botão no fim');
+  assert.deepEqual(await ends(), ['false', 'true']);
+  await press('PageUp', 'PageUp', 33);
+  assert.equal(await waiting(), 1);
+  assert.deepEqual(await ends(), ['true', 'false']);
   for (const [key, code] of [['PageDown', 34], ['PageUp', 33], ['End', 35], ['Home', 36]]) {
     await press(key, key, code);
     assert.equal(await at(), 1, key);

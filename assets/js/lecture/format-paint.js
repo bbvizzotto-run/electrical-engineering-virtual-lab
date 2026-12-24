@@ -6,6 +6,9 @@ const SHAPE_LOOKS = ['stroke', 'fill', 'stroke-width', 'stroke-style', 'opacity'
 const TEXT_LOOKS = ['font', 'size', 'color'];
 const BOX_LOOKS = ['spacing', 'valign'];
 
+// Where the text stays when the object does not say: the default of a shape is not the one of a text box.
+const plainValign = content => isLectureShape(content) ? 'middle' : 'top';
+
 const takesText = content => !['img', 'pre'].includes(content.tag) && !content.attrs['data-app'];
 const takesBox = content => content.tag === 'div' && (isLectureShape(content) || content.attrs['data-role'] === 'text');
 
@@ -16,7 +19,7 @@ export function pickLectureFormat(content) {
   const text = takesText(content) && (!shape || content.children.length) ? {
     ...Object.fromEntries(TEXT_LOOKS.map(key => [key, lectureFontOf(content, key)])),
     align: lectureAlignOf(content) ?? null,
-    box: takesBox(content) ? Object.fromEntries(BOX_LOOKS.map(name => [name, content.attrs[`data-${name}`] ?? null])) : null,
+    box: takesBox(content) ? Object.fromEntries(BOX_LOOKS.map(name => [name, content.attrs[`data-${name}`] ?? (name === 'valign' ? plainValign(content) : null)])) : null,
   } : null;
   return shape || text ? { shape, text } : null;
 }
@@ -42,7 +45,7 @@ export function paintLectureFormat(content, { shape, text }) {
   for (const key of TEXT_LOOKS) if (text[key] !== null) setLectureFont(content, key, text[key]);
   if (text.align) setLectureAlign(content, text.align);
   if (text.box && takesBox(content)) for (const [name, value] of Object.entries(text.box)) {
-    if (value === null) delete content.attrs[`data-${name}`];
+    if (value === null || (name === 'valign' && value === plainValign(content))) delete content.attrs[`data-${name}`];
     else content.attrs[`data-${name}`] = value;
   }
 }
