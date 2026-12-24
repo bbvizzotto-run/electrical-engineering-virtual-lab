@@ -59,10 +59,12 @@ test('the copy of a model from a link says where it came from and means the same
 });
 
 test('the state against what was published: a scenario of the author is the original, and only a change of values may change the results', () => {
-  const lock = { kind: 'link', probes: ['vx'], base: { values: 'a', simulation: 's' } }, now = { values: 'a', simulation: 's', scenarios: ['b'], probes: ['vx'], analysis: false }, of = (x, l = lock) => publicationState(l, { ...now, ...x });
-  assert.deepEqual([of({}), of({ values: 'b' }), of({ values: 'c' }), of({ simulation: 't' })], [['original'], ['original'], ['modified'], ['modified']]);
-  assert.deepEqual(of({ values: 'c', probes: ['vx', 'meu'], analysis: true }), ['modified', 'probes', 'analysis']); assert.deepEqual(of({ probes: ['vx', 'meu'] }), ['probes']);
-  assert.deepEqual([of({}, null), of({ values: 'c' }, { kind: 'own', probes: [] })], [[], []]); for (const values of ['a', 'c']) assert.deepEqual(of({ values }, { kind: 'link', probes: ['vx'] }), ['unknown'], 'a session kept from before has nothing to compare with');
+  const base = { values: { G: 10, R: 1, L: '1e-3' }, simulation: 's' }, lock = { kind: 'link', probes: ['vx'], base }, now = { values: base.values, simulation: 's', scenarios: [{ G: 4 }, { G: 7, L: 0.002 }], probes: ['vx'], analysis: false };
+  const of = (x, l = lock) => publicationState(l, { ...now, ...x }), values = (v) => of({ values: { ...base.values, ...v } });
+  assert.deepEqual([of({}), values({ L: 0.001 }), values({ G: 4 }), values({ G: 7, L: '2e-3' })], [['original'], ['original'], ['original'], ['original']]); assert.deepEqual([values({ G: 5 }), values({ G: 7 }), of({ simulation: 't' })], [['modified'], ['modified'], ['modified']]);
+  assert.deepEqual([values({ R: 2 }), values({ G: 4, R: 2 }), values({ G: 7, L: '2e-3', R: 2 })], [['modified'], ['modified'], ['modified']], 'what no scenario sets, changed before or after a scenario is opened');
+  assert.deepEqual(of({ values: { ...base.values, G: 5 }, probes: ['vx', 'meu'], analysis: true }), ['modified', 'probes', 'analysis']); assert.deepEqual(of({ probes: ['vx', 'meu'] }), ['probes']);
+  const other = { values: { ...base.values, G: 5 } }; assert.deepEqual([of({}, null), of(other, { kind: 'own', probes: [] })], [[], []]); for (const x of [{}, other]) assert.deepEqual(of(x, { kind: 'link', probes: ['vx'] }), ['unknown'], 'a session kept from before has nothing to compare with');
   assert.deepEqual(of({ analysis: true }, { kind: 'link', probes: ['vx'] }), ['unknown', 'analysis']);
   assert.equal(originText([['Modelo', 'a\nb'], ['Autores', ''], ['EEVL', undefined], ['Cenário', 0]]), 'Modelo: a b\r\nCenário: 0\r\n');
 });

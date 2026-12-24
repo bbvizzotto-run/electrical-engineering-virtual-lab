@@ -3,6 +3,7 @@
 // It avoids changes by mistake. It is not a secret nor a licence check: the .evlm stays a plain file anyone can edit elsewhere.
 // `lock`: null (free) or {kind: 'example' | 'link' | 'own', text, name, origin, sha256, probes: [names of the author's probes]}.
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {valuesSign} from './scenario-results.js';
 
 /** Whether the value of root parameter `name` can change: always in a free model; in a protected one, only when released. Inside a submodel, never. */
 export const mayEditParam = (lock, model, path, name) => !lock || (!path.length && model.parameters?.[name]?.open === true);
@@ -12,13 +13,14 @@ export const mayEditSimulation = (lock, model) => !lock || model.simulation?.ope
 export const mayRemoveProbe = (lock, name) => !lock || !lock.probes.includes(name);
 /**
  * What is on screen, against what was published: ['original'], or what the reader added or changed: 'probes', 'analysis', 'modified'. Only 'modified' may make the results other than
- * the published ones; 'unknown' when what was published is not at hand to compare. A scenario of the author is the original. `now`: {values, simulation, scenarios: [values of each], probes, analysis}, signs as texts. [] for a project of one's own.
+ * the published ones; 'unknown' when what was published is not at hand to compare. A scenario of the author is the original. It is the values of the model as published with the ones the scenario
+ * sets, and never the values on screen: a change of what no scenario sets counts. `now`: {values, simulation (a text), scenarios: [{key: value} of each], probes, analysis}; `lock.base`: {values, simulation}. [] for a project of one's own.
  */
 export function publicationState(lock, now) {
   if (!lock || lock.kind === 'own') return [];
   const out = [], {base} = lock;
   if (!base) out.push('unknown');   // a tab kept from before the page took this note: nothing to compare with, until Restore
-  else if (base.simulation !== now.simulation || (base.values !== now.values && !now.scenarios.includes(now.values))) out.push('modified');
+  else if (base.simulation !== now.simulation || ![{}, ...now.scenarios].some((s) => valuesSign({...base.values, ...s}) === valuesSign(now.values))) out.push('modified');
   if (now.probes.some((n) => !lock.probes.includes(n))) out.push('probes');
   if (now.analysis) out.push('analysis');
   return out.length ? out : ['original'];
