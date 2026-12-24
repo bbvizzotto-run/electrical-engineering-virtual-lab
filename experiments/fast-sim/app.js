@@ -1862,7 +1862,8 @@ function runRegionRms(m) {
       for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
       const ok = data.results.filter((r) => r.ok);
       showRmsFigures(ok);
-      const run = rmsRunResult(ok, regions); if (run) showWorkspace(run);   // Salvar execução e Comparar tratam a RMS como uma execução qualquer
+      const run = rmsRunResult(ok, regions); if (run) showWorkspace(run);
+      if (run?.gridLimited) log({'pt-BR': 'Regiões RMS com muitos instantes: a região mais densa foi decimada para salvar e comparar.', en: 'RMS regions with many instants: the densest region was thinned for saving and comparing.', es: 'Regiones RMS con muchos instantes: la región más densa se diezmó para guardar y comparar.'}[lang] ?? 'RMS: grid thinned.', 'warn');   // Salvar execução e Comparar tratam a RMS como uma execução qualquer
       const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
     }

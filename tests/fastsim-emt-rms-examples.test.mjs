@@ -122,3 +122,23 @@ test('rmsRunResult: a região curta não perde o afundamento na malha da longa, 
   assert.ok(cmp && cmp.partial && cmp.t0 === 0 && cmp.t1 === 1, `janela finita comum [0, 1]: ${cmp?.t0}-${cmp?.t1}`);
   for (const m of ['maxError', 'rmsError', 'finalDiff']) assert.ok(Number.isFinite(metricValue(m, cmp)) && Math.abs(metricValue(m, cmp)) < 1e-12, m);
 });
+
+test('Comparar: o último ponto finito da referência conta, nas duas direções', async () => {
+  const {compareSignal, metricValue, resample} = await import('../assets/js/ui/compare-core.js');
+  const f = (x, y) => ({series: [{label: 'S', x: Float64Array.from(x), y: Float64Array.from(y)}]});
+  assert.equal(resample([0, 1, 2], [0, 0, NaN], [1])[0], 0);
+  const a = compareSignal(f([0, 1, 2], [0, 0, NaN]), f([0, 1], [0, 5]), 'S');
+  assert.ok(a.t1 === 1 && metricValue('finalDiff', a) === 5 && metricValue('maxError', a) === 5, JSON.stringify([a.t1, [...a.err]]));
+  const b = compareSignal(f([0, 1], [0, 5]), f([0, 1, 2], [0, 0, NaN]), 'S');
+  assert.ok(b.t1 === 1 && metricValue('finalDiff', b) === -5);
+});
+
+test('rmsRunResult: acima do limite a região curta não some, o primeiro e o último instante ficam, e gridLimited avisa', () => {
+  const A = {ok: true, region: 'A', time: Array.from({length: 101}, (_, i) => i / 100 * 2), signals: {'G.Vt': Array(101).fill(1)}};
+  const B = {ok: true, region: 'B', time: [0.25, 0.5, 0.75], signals: {'H.Vt': [1, 0.1, 1]}};
+  const run = rmsRunResult([A, B], [], 20), h = run.signals['H.Vt'];
+  assert.ok(run.gridLimited && run.t.length <= 20 && run.t[0] === 0 && run.t[run.t.length - 1] === 2);
+  assert.ok([...h].some((v) => Math.abs(v - 0.1) < 1e-12), 'o mínimo da região curta está na base');
+  const tiny = rmsRunResult([{ok: true, region: 'A', time: [0, 1, 2], signals: {'G.Vt': [1, 1, 1]}}, B], [], 3);
+  assert.ok(tiny.gridLimited && [...tiny.signals['H.Vt']].some(Number.isFinite), 'mesmo com limite mínimo a região curta tem amostras');
+});
