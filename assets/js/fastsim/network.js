@@ -773,7 +773,7 @@ export function createNetwork(spec) {
     /** Avança até `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. Com NL/NC o avanço pode parar no cruzamento de um
      *  segmento (`consumed` = m efetivamente avançado, a rotina externa continua). @returns {number} iterações */
     /* Without `sample` the inputs with a shape (du, dk) are held at their value at the position of each check inside a sub-interval: start, middle and end of it (`slBase` = value at the middle of the whole step, as the caller gave it). */
-    const slBase = new Float64Array(nu);
+    const slBase = new Float64Array(nu), trA = new Float64Array(nu), trB = new Float64Array(nu), trC = new Float64Array(nu), trE = new Float64Array(nu);
     let hold = false;
     const holdAt = (u, f) => { const e = f - 0.5; for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; u[q] = slBase[q] + du[q] * e + dk[q] * e * e; } };
     function subCore(x, u, m, detect, start, sample) {
@@ -965,10 +965,24 @@ export function createNetwork(spec) {
         throw new RangeError('fastsim: tolerâncias de localização inválidas');
       const roots = [];
       const trialX = new Float64Array(nx), trialY = new Float64Array(ny);
-      const savedU = sample ? Array.from(u) : null;
+      const savedU = sample || nsl ? Array.from(u) : null;
+      /* Shape of the inputs over the trial interval [start, start + q]: values at its start, middle and end (sampled, or read from the parabola of the whole step), the
+       * middle one left in `u` for the propagation and the end ones in trE for the guard. Same rule as in subCore0, including the staircase for a non-smooth input. */
+      const trial = (q) => {
+        const f0 = start / nq, f1 = (start + q) / nq, fm = (start + q / 2) / nq;
+        if (sample) {
+          sample(dt * start / nq, false); for (let j = 0; j < nsl; j++) trA[j] = u[slopeIdx[j]];
+          sample(dt * (start + q) / nq, true); for (let j = 0; j < nsl; j++) trE[j] = u[slopeIdx[j]];
+          sample(dt * (start + q / 2) / nq, false);
+        } else for (let j = 0; j < nsl; j++) { const i = slopeIdx[j], at = (f) => slBase[i] + du[i] * (f - 0.5) + dk[i] * (f - 0.5) ** 2; trA[j] = at(f0); trE[j] = at(f1); u[i] = at(fm); }
+        for (let j = 0; j < nsl; j++) {
+          const b = trE[j] - trA[j], k = 2 * (trA[j] + trE[j]) - 4 * u[slopeIdx[j]];
+          if (smoothInput(trA[j], b, k, u[slopeIdx[j]])) { trB[j] = b; trC[j] = k; } else { trB[j] = 0; trC[j] = 0; }
+        }
+      };
       const evalAt = (q, d, on, threshold) => {
-        if (sample) sample(dt * (start + q / 2) / nq, false);
-        if (nx === 1) {
+        if (nsl) trial(q); else if (sample) sample(dt * (start + q / 2) / nq, false);
+        if (nx === 1 && !nsl) {
           trialX[0] = scalarZoh(topology, xs[0], u, dt * q / nq);
         } else {
           let Ad = [], Bd = [];
@@ -986,8 +1000,9 @@ export function createNetwork(spec) {
             for (let j = 0; j < nu; j++) v += Bd[i][j] * u[j];
             trialX[i] = v;
           }
+          if (nsl) addSlope(slopeMat(trialCache.get(key), topology.cont, dt * q / nq), trB, trC, trialX);
         }
-        if (sample) sample(dt * (start + q) / nq, true);
+        if (nsl) { for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = trE[j]; } else if (sample) sample(dt * (start + q) / nq, true);
         evalRows(topology, trialX, u, trialY);
         return on ? threshold - d.sign * trialY[d.cur] : d.sign * trialY[d.volt] - threshold;
       };

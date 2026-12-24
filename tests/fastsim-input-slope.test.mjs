@@ -93,6 +93,33 @@ for (const diodeLocalization of ['fast', 'precise']) for (const type of ['isine'
     let worst = 0, clipped = 0;
     for (let k = 0; k < r.t.length; k++) { if (r.t[k] < 0.05) continue; worst = Math.max(worst, Math.abs(r.signals.VM[k] - ref.signals.VM[k])); if (ref.signals.VM[k] > 299) clipped++; }
     assert.ok(clipped > 50, 'the diode conducts part of the cycle');
-    assert.ok(worst < 1, `max |Δv| ${worst} V`);
+    assert.ok(worst < (diodeLocalization === 'precise' ? 0.05 : 1), `max |Δv| ${worst} V`);   // precise: the crossing instant is the converged one
   });
 }
+
+// The stepper used directly, without `sample` (the caller gives the value at the middle of the step and its shape in `du`, `dk`): the diode crossing is localized by `refineCrossing`,
+// whose trial propagations must follow the same parabola as the accepted step. L ∥ R, 100 A sine, diode clamp at 300 V; dt = 50 µs against 2 µs, both sides of the crossings.
+import { createNetwork } from '../assets/js/fastsim/network.js';
+for (const precise of [true, false]) test(`stepper without sample, ${precise ? 'precise' : 'fast'} localization: clamp crossing of the shaped source follows the fine step`, () => {
+  const run = (dt, every) => {
+    const net = createNetwork({ elements: [{ id: 'I', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'L', kind: 'L', a: 'a', b: '0', value: 10e-3 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1e3 },
+      { id: 'D', kind: 'D', a: 'a', b: '0', ron: 0.01, roff: 1e12, vf: 300 }], probes: [{ id: 'v', type: 'v', a: 'a', b: '0' }] });
+    const st = net.stepper(dt, { locateDiodes: true, preciseDiodes: precise }), x = net.x0(), u = [0], y = new Float64Array(net.ny), out = [], iv = net.outputIndex('v');
+    st.setSlopeInputs([0]);
+    const f = (t) => 100 * Math.sin(W * t);
+    for (let k = 0; k * dt < 0.1 - 1e-12; k++) {
+      const t0 = k * dt, a = f(t0), b = f(t0 + dt), m = f(t0 + dt / 2);
+      u[0] = m; st.du[0] = b - a; st.dk[0] = 2 * (a + b) - 4 * m;
+      st.step(x, u, [], y);
+      // recorded value: the end of the step with the end input, as the engine does
+      if ((k + 1) % every === 0 && t0 + dt >= 0.05) { u[0] = b; out.push(st.project(x, u, new Float64Array(net.ny))[iv]); }
+    }
+    return out;
+  };
+  const fine = run(2e-6, 25), coarse = run(50e-6, 1);
+  assert.equal(fine.length, coarse.length);
+  let worst = 0, clipped = 0;
+  coarse.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - fine[i])); if (fine[i] > 299) clipped++; });
+  assert.ok(clipped > 50, 'the diode conducts part of the cycle');
+  assert.ok(worst < 1.5, `max |Δv| ${worst} V`);
+});
