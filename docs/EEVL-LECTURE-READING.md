@@ -15,6 +15,8 @@ As duas usam as mesmas marcas, com listas, equações numeradas e referências. 
 
 **Mostrar na leitura**, nas propriedades e no botão direito, vale para um objeto, um grupo ou vários selecionados, e começa marcado. Desmarque o que é só para a fala, como os tópicos que o texto já explica. Esconder em um modo não protege a informação: quem recebe o arquivo pode ler tudo.
 
+Ao [importar HTML](EEVL-LECTURE-L1B.md#respostas-fechadas), as respostas que a página mantinha fechadas entram no texto de leitura.
+
 ## O que a leitura faz com o slide
 
 - **Ordem.** De cima para baixo e, lado a lado, da esquerda para a direita, como na [numeração](EEVL-LECTURE-NUMBERING.md). Se algum objeto está na posição automática, vale a ordem do arquivo.
