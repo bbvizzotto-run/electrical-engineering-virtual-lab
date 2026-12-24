@@ -252,7 +252,7 @@ export function createContextBar({ bar, label, colorOf, actions }) {
         groups.push(group(label('crop'), item));
       }
       if (align) groups.push(alignTools(align));
-      if (order) groups.push(orderTools(order));
+      if (order && Object.values(order).some(Boolean)) groups.push(orderTools(order));
       if (!groups.length) groups.push(makeElement('p', 'hint', label('selection-hint')));
       // The bar is made again at each change. Who was using one of its controls stays on it, or on the next one that serves.
       const used = bar.contains(document.activeElement) ? document.activeElement.dataset.context : null;

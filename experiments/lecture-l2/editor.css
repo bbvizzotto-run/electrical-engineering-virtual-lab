@@ -629,3 +629,6 @@ body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar 
 /* With the format painter in hand, what can be painted shows it. */
 #sheet[data-painting], #sheet[data-painting] * { cursor: copy !important; }
 .context-bar button[aria-pressed="true"] { background: #dcebfa; border-color: #1569a8; }
+
+/* A button with no use for the selection is not shown, whatever its own display. */
+.group-actions button[hidden], .order-tools[hidden] { display: none; }

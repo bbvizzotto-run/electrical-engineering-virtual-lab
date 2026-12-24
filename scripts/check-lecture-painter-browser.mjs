@@ -32,6 +32,8 @@ try {
   // Above the title of the cover, and two more beside it, all apart.
   for (let times = 0; times < 14; times++) await press('ArrowUp', 'ArrowUp', 38, 8);
   for (let times = 0; times < 20; times++) await press('ArrowLeft', 'ArrowLeft', 37, 8);
+  // The only object of the slide has no layer to change: the bar does not offer it.
+  assert.equal(await ev("document.querySelectorAll('#context-bar [data-context^=order-]').length"), 0);
   for (let count = 2; count <= 3; count++) {
     await press('d', 'KeyD', 68, 2);
     await page.wait(async () => (await looks()).length === count, 'Cópia');
@@ -42,6 +44,10 @@ try {
   await choose('stroke-width', '8');
   assert.deepEqual(await looks(), ['accent 8', '- -', '- -']);
 
+  await mouse(await ev("(() => { const r = document.querySelector('#sheet').getBoundingClientRect(); return { x: r.right - 12, y: r.bottom - 12 }; })()"));
+  await page.wait(() => ev("!document.querySelector('.stage-object[data-selected]')"), 'Nada selecionado');
+  assert.equal(await ev("document.querySelectorAll('#context-bar [data-context=painter]').length"), 0, 'sem seleção, sem pincel');
+  await focusShape(0);
   await click('#context-bar [data-context="painter"]');
   assert.equal(await ev("document.querySelector('#context-bar [data-context=painter]').getAttribute('aria-pressed')"), 'true');
   assert.equal(await ev(`getComputedStyle(document.querySelector('${SHAPES}')).cursor`), 'copy');
