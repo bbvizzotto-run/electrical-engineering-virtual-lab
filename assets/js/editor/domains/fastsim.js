@@ -12,7 +12,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
 import {neutralCarry, returnPin} from '../port-profile.js?v=1.1.183';
 import {PHASE_SETS, bankConnection, loadWye, phaseSet, presentPins, switchPoles, windingPhases} from '../phase-sets.js?v=1.1.183';
-import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {plateModelParams} from '../transformer-nameplate.js?v=1.1.183';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
@@ -220,22 +220,25 @@ const GRID_FLOW = {flowBus: {type: 'enum', options: ['emf', 'slack', 'pv'], defa
 def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridLayout({}).ports, layout: gridLayout, portCarry: (b, a) => neutralCarry('equivalent_grid', b, a), val: ['Scc', 'VA'],
   params: {grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true}, Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...GRID_FLOW, ...VIEW}});
 // Three-phase line of lumped parameters (Etapa C5): `sections` π cells with full 3×3 R, L and C matrices, given by sequence values per km (`input` = sequence: transposed line) or as matrices per km
-// (`input` = matrix: untransposed). `lineModel` = series drops the capacitances and the pin `g`; impedance is the total R + jX (Ω or pu) without length, drawn as a small box on the wire in the grouped profile:
+// (`input` = matrix: untransposed) or from the conductors and the soil (`input` = geometry: Carson, line-geometry.js). `lineModel` = series drops the capacitances and the pin `g`; impedance is the total R + jX (Ω or pu) without length, drawn as a small box on the wire in the grouped profile:
 // it is what "line impedance" of a grouped wire of a SEP region inserts (editor/series-insert.js). `grounding` = solid ties the return of the capacitances to ground inside the part (no pin); pin (default, older drawings) brings it out as `g`. Compiled by lineElements (model.js); matrices checked in line-parameters.js.
 const lineLayout = (p) => {
   const pin = lineGroundPin(p), h = pin || !lineHasShunt(p) ? 50 : 20, g = (id, x, y = h) => groupPort(p, id, x, y);
   if (p.view === 'uni' && p.lineModel === 'impedance') return {W: 40, H: 20, ports: [g('P', 0, 10), g('Q', 40, 10)]};
-  if (p.view === 'uni') return {W: 100, H: 2 * h, ports: [g('P', 0), g('Q', 100), ...(pin ? [port('e', 'G', 50, 100)] : [])]};
-  return {W: 100, H: 100, ports: [...presentPins(p, ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k))), ...presentPins(p, ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k))), ...(pin ? [port('e', 'g', 50, 100)] : [])]};
+  const own = lineNeutral(p), four = (ids, y) => (own ? ids.map((id, k) => port('e', id, 100 * k, y)) : []);   // the neutral conductor runs below the phases
+  if (p.view === 'uni') return {W: 100, H: own ? Math.max(2 * h, h + 40) : 2 * h, ports: [g('P', 0), g('Q', 100), ...(pin ? [port('e', 'G', 50, 100)] : []), ...four(['Pn', 'Qn'], h + 30)]};
+  return {W: 100, H: own ? 130 : 100, ports: [...presentPins(p, ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k))), ...presentPins(p, ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k))), ...(pin ? [port('e', 'g', 50, 100)] : []), ...four(['pn', 'qn'], 110)]};
 };
 {
-  const perKm = {lineModel: ['pi', 'series']}, seq = {input: ['sequence'], ...perKm}, mat = {input: ['matrix'], ...perKm}, total = {lineModel: ['impedance']}, pi = {lineModel: ['pi']}, by = (d, u, when) => ({...num(d, u), since: true, when});
+  const perKm = {lineModel: ['pi', 'series']}, seq = {input: ['sequence'], ...perKm}, mat = {input: ['matrix'], ...perKm}, geo = {input: ['geometry'], ...perKm}, own = {...geo, neutral: ['wire', 'grounded']}, total = {lineModel: ['impedance']}, pi = {lineModel: ['pi']}, by = (d, u, when) => ({...num(d, u), since: true, when});
   def('line', {prefix: 'LN', cat: 'variant', W: 100, H: 100, ports: lineLayout({}).ports, layout: lineLayout, portCarry: (b, a) => neutralCarry('line', b, a), val: ['len', 'km'],
-    params: {lineModel: {type: 'enum', options: ['pi', 'series', 'impedance'], default: 'pi', since: true}, ...PHASES, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true, when: pi}, input: {type: 'enum', options: ['sequence', 'matrix'], default: 'sequence', since: true, when: perKm}, len: {...num('50', 'km'), since: true, when: perKm},
+    params: {lineModel: {type: 'enum', options: ['pi', 'series', 'impedance'], default: 'pi', since: true}, ...PHASES, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true, when: {...pi, neutral: ['none', 'grounded']}}, input: {type: 'enum', options: ['sequence', 'matrix', 'geometry'], default: 'sequence', since: true, when: perKm}, neutral: {type: 'enum', options: ['none', 'wire', 'grounded'], default: 'none', since: true, when: perKm}, len: {...num('50', 'km'), since: true, when: perKm},
       R1t: by('', 'Ω', total), X1t: by('', 'Ω', total), R0t: by('', 'Ω', total), X0t: by('', 'Ω', total), fX: by('60', 'Hz', total),
       R1: by('0.1', 'Ω/km', seq), L1: by('1.2e-3', 'H/km', seq), C1: by('10e-9', 'F/km', {...seq, ...pi}), R0: by('0.35', 'Ω/km', seq), L0: by('3.6e-3', 'H/km', seq), C0: by('6e-9', 'F/km', {...seq, ...pi}),
       Rm: by('[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]', 'Ω/km', mat), Lm: by('[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]', 'H/km', mat),
-      Cm: by('[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]', 'F/km', {...mat, ...pi}), sections: {...num('1', ''), since: true, when: perKm}, tau: {...num('1e-8', 's'), since: true, when: perKm}, ...VIEW}});
+      Cm: by('[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]', 'F/km', {...mat, ...pi}),
+      Rc: by('0.19', 'Ω/km', geo), gmr: by('7.4', 'mm', geo), diam: by('18.3', 'mm', {...geo, ...pi}), xc: by('[-1.1 0 1.1]', 'm', {...geo, phases: ['ABC', 'AB', 'BC', 'AC']}), hc: by('10', 'm', geo),
+      Rn: by('0.37', 'Ω/km', own), gmrn: by('2.5', 'mm', own), diamn: by('14.3', 'mm', {...own, ...pi}), xn: by('0', 'm', own), hn: by('8.5', 'm', own), rho: by('100', 'Ω·m', geo), fg: by('60', 'Hz', geo), sections: {...num('1', ''), since: true, when: perKm}, tau: {...num('1e-8', 's'), since: true, when: perKm}, ...VIEW}});
 }
 // Busbar (Etapa C5; `bus(...)` is a reserved word of the EVLM, the signal bus): `taps` grouped pins T1..Tn that are one and the same node per conductor (descriptor flag `tie`: computeNets joins them). No equation and no element: toNetlist drops it.
 // Odd taps are above the bar and even ones below, `pitch` px apart, so a new tap never moves the existing ones and `pitch` stretches the bar.
@@ -255,6 +258,20 @@ const tapLayout = (p) => (p.view === 'uni'
   ? {W: 40, H: 40, ports: [groupPort({}, 'P', 0, 20), groupPort(p, 'Q', 40, 20)]}
   : {W: 60, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...presentPins(p, ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 60, 20 + 30 * k)))]});
 def('phase_tap', {prefix: 'DF', cat: 'variant', ...tapLayout({phases: 'A'}), layout: tapLayout, params: {phases: {type: 'enum', options: TAP_SETS, default: 'A'}, ...VIEW}, val: ['phases', '']});
+// Step voltage regulator (docs/SEP-VOLTAGE-REGULATOR.md): one autotransformer per phase present, line to neutral, whose ratio 1 + tap·range/steps follows a voltage relay with a dead band, two delays and line-drop compensation
+// (`control` = auto; `gang`: one relay for all phases) or stays at the given taps (fixed). The same relay settles the taps in the power flow and moves them in the time simulation (fastsim/voltage-regulator.js).
+const regulatorLayout = (p) => {
+  const back = returnPin(p), h = back ? 40 : 30;
+  if (p.view === 'uni') return {W: 80, H: back ? 80 : 60, ports: [groupPort(p, 'P', 0, h), groupPort(p, 'Q', 80, h), ...(back ? [port('e', 'N', 40, 80)] : [])]};
+  return {W: 80, H: 100, ports: [...presentPins(p, ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k))), ...presentPins(p, ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 80, 20 + 30 * k))), ...(back ? [port('e', 'n', 40, 100)] : [])]};
+};
+{
+  const auto = {control: ['auto']}, has = (k) => ({phases: PHASE_SETS.filter((s) => s.includes(k))}), tap = (k) => ({...num('0', ''), when: has(k)});
+  def('voltage_regulator', {prefix: 'RV', cat: 'variant', ...regulatorLayout({}), layout: regulatorLayout, portCarry: (b, a) => neutralCarry('voltage_regulator', b, a), val: ['Vset', 'pu'],
+    params: {...PHASES, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin'}, control: {type: 'enum', options: ['auto', 'fixed'], default: 'auto'}, gang: {type: 'enum', options: ['independent', 'gang'], default: 'independent', when: auto},
+      Vn: num('13800', 'V'), Vset: {...num('1', 'pu'), when: auto}, band: {...num('1.67', '%'), when: auto}, Rldc: {...num('0', 'Ω'), when: auto}, Xldc: {...num('0', 'Ω'), when: auto}, delay1: {...num('30', 's'), when: auto}, delay2: {...num('5', 's'), when: auto},
+      range: num('10', '%'), steps: num('16', ''), tapA: tap('A'), tapB: tap('B'), tapC: tap('C'), Rs: num('0', 'Ω'), Ls: num('0', 'H'), f: num('60', 'Hz'), ...VIEW}});
+}
 // Three-phase fault (Etapa C5): a time-controlled short circuit, `faultType` = the phases involved and whether the fault touches the ground (pin `n`): abc, abcg, ag, bg, cg, ab, bc, ca, abg, bcg, cag.
 // Each faulted phase goes through its own path of resistance `Rf` to a common fault node (closed at `t_on`; from `t_off` > t_on each phase clears at its next current zero; t_off < 0 = never); `Rg` joins that node to `n`
 // in the grounded types. Compiled by faultBank (model.js).

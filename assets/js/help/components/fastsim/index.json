@@ -108,7 +108,8 @@
     "voltmeter",
     "vsine",
     "vsine3",
-    "zoh"
+    "zoh",
+    "voltage_regulator"
   ],
   "referencesRequired": []
 }

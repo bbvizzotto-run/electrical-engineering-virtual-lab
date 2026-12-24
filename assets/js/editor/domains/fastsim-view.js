@@ -9,7 +9,7 @@ import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
 import {returnPin} from '../port-profile.js?v=1.1.183';
-import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
 import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../phase-sets.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -220,9 +220,17 @@ const DRAW = {
   line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
     if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H8M32 10H40'); path('M8 4H32V16H8Z'); return; }   // caixa sobre o próprio fio; o valor fica no rótulo
     const pin = lineGroundPin(p);
-    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); return; }
-    path(`${phaseLeads(spec, 20)}M20 10H80V90H20Z${pin ? 'M50 90V100' : ''}`);
+    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); if (lineNeutral(p)) path(`M12 ${y + 30}H88`, {'stroke-dasharray': '7 4'}); return; }   // o neutro, tracejado, abaixo das fases
+    path(`${phaseLeads(spec, 20)}M20 10H80V${spec.H - 10}H20Z${pin ? 'M50 90V100' : ''}`);
     text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
+  },
+  voltage_regulator: ({path, spec, p, W}) => {   // the winding of an autotransformer crossed by the arrow of the variable ratio
+    const uni = p.view === 'uni', y = uni ? spec.ports[0].offset.y : 50;
+    if (!uni) path('M16 8H64V92H16Z');
+    path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M${W / 2} ${uni ? y + 18 : 92}V${spec.H}` : ''}`);
+    path(`M16 ${y}H22a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H64`);
+    path(`M26 ${y + 16}L54 ${y - 16}`, {class: 'fs-arrow'}); path(`M46 ${y - 14}L54 ${y - 16}L53 ${y - 8}`, {class: 'fs-arrow'});
+    if (uni) path(returnPin(p) ? `M40 ${y}V${y + 18}` : `M40 ${y}V${y + 20}M32 ${y + 20}H48M35 ${y + 24}H45M38 ${y + 28}H42`);
   },
   phase_tap: ({path, add, p}) => {   // the three phases on the left; only those of the lateral go on to the right
     if (p.view === 'uni') { path('M0 20H40'); path(conductorTicks(4, 3) + conductorTicks(26, phaseList(p).length), {'stroke-width': 1}); add('circle', {...dot([20, 20], 3), class: 'fs-fill'}); return; }

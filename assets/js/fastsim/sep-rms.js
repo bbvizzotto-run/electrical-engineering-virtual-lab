@@ -7,6 +7,7 @@ import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
 import { regionFlowNetwork, MIN_Z } from './sep-flow-network.js';
 import { solveRegionFlow } from './sep-flow.js';
+import { useTaps } from './voltage-regulator.js';
 import { compileRmsControl } from './sep-rms-control.js';
 import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 
@@ -62,6 +63,7 @@ export function solveRegionRms(comps, region, options = {}) {
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
   const invComp = new Set(net.elements.filter((e) => e.live && e.inverter).map((e) => e.id)), isInvLoad = (l) => invComp.has(l.id) || String(l.id).startsWith('__inv:');
+  useTaps(net, flow);   // reguladores de tensão: as posições do fluxo, fixas durante a simulação
   const input = cloneInput(net.input), byId = new Map(input.buses.map((b) => [b.id, b]));
   const zipBuses = new Set(), machines = [], held = new Set(), info = new Map(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
   /** Máquina síncrona de ímãs (campo constante: fem fixa atrás de Ld, sem Tdo) ou de indução (3ª ordem: fem E′ atrás de Rs + jX′, com o escorregamento como estado). */

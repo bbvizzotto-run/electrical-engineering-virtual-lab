@@ -337,6 +337,7 @@ export const SEP_COMPAT = Object.freeze([
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região
   item('sep_transformer', 'transformers', 'transformer3ph', {scope: 'region', symbol: 'transformer', preset: {inputMode: 'plate'}}),
+  item('voltage_regulator', 'transformers', 'voltage_regulator', {scope: 'region'}),   // step voltage regulator (docs/SEP-VOLTAGE-REGULATOR.md)
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
@@ -352,7 +353,6 @@ export const SEP_COMPAT = Object.freeze([
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
   // futuros exclusivos da região (sem componente ainda): aparecem desabilitados com o motivo
-  item('voltage_regulator', 'transformers', null, {scope: 'region'}),
   item('recloser', 'switching', null, {scope: 'region'}),
   item('relay', 'measurement', null, {scope: 'region'}),
 ]);
