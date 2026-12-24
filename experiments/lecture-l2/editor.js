@@ -235,6 +235,7 @@ const inlineEdit = createInlineEdit({
   sheet: get('sheet'), label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
   find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
   onClose(id, refocus, next) {
+    queueMicrotask(() => showTextTools());
     // What was pressed in the properties stays there to receive the click. The fields are already up to date.
     if (!next?.closest?.('#object-properties')) inspector();
     if (refocus) canvas.focus(id ?? TITLE);
@@ -300,7 +301,31 @@ function listType() {
 function showLists() {
   const type = listType();
   for (const [id, name] of [['add-list', 'ul'], ['add-numbered', 'ol']]) get(id).setAttribute('aria-pressed', String(type === name));
+  showTextTools();
 }
+
+// Fields beside the slide that take what the bar writes. The names, numbers and addresses of the properties do not.
+const SYMBOL_FIELDS = '.inspector textarea, #notes-field:not([readonly]), #slide-title, #lesson-title, .inspector input[data-field="alt"]';
+/**
+ * The toolbar offers only what acts where the cursor is: everything in a text box, without the lists in another text of the slide,
+ * and symbols (with references, where they can be read) in a field.
+ */
+function showTextTools(focused = document.activeElement) {
+  const field = focused?.matches?.(SYMBOL_FIELDS) ? focused : null;
+  const writing = inlineEdit.listType !== undefined ? 'box' : inlineEdit.rich ? 'text' : inlineEdit.open || field ? 'field' : null;
+  const bar = get('toolbar');
+  if (writing) bar.dataset.writing = writing;
+  else delete bar.dataset.writing;
+  bar.toggleAttribute('data-citing', inlineEdit.rich || ['box', 'inline'].includes(field?.dataset.kind));
+}
+// The toolbar and what opens from it use the field that had the cursor.
+document.addEventListener('focusin', event => {
+  if (!event.target.closest?.('#toolbar, [role="menu"], [role="dialog"], .floating, dialog')) showTextTools(event.target);
+});
+// A press on the slide can leave the field without the focus going anywhere.
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest?.('#toolbar, [role="menu"], [role="dialog"], .floating, dialog')) setTimeout(() => showTextTools());
+});
 
 /** The keys of an object apply with the focus on the slide, and not in a field, a panel or a window. */
 function onStage() {
@@ -1317,6 +1342,7 @@ function setList(type) {
 }
 // The open text keeps the focus and the selection.
 for (const id of ['add-list', 'add-numbered']) get(id).addEventListener('mousedown', event => { if (inlineEdit.listType !== undefined) event.preventDefault(); });
+get('add-equation').addEventListener('mousedown', event => { if (inlineEdit.rich) event.preventDefault(); });
 const paragraph = (...children) => ({ tag: 'p', attrs: {}, children });
 function addShape({ attrs, width, height }) {
   const { objects } = currentSlide();
@@ -1352,14 +1378,14 @@ const insertions = {
   text: () => { if (!writeInArea()) addObject('texto', lectureTextBox([paragraph(label('added-text'))])); },
   list: () => setList('ul'),
   numbered: () => setList('ol'),
-  equation: () => addObject('equacao', lectureTextBox([paragraph(
+  equation: () => { if (!inlineEdit.math()) addObject('equacao', lectureTextBox([paragraph(
     { tag: 'code', attrs: { 'data-math': 'display' }, children: ['v(t) = V_0\\, e^{-t/\\tau}'] },
-  )])),
+  )])); },
   code: () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
     { tag: 'code', attrs: {}, children: [label('added-code')] },
   ] }),
   shape: at => openInsert(openShapeGallery, 'add-shape', addShape, at),
-  arrow: () => addShape({ attrs: { 'data-shape': 'arrow' }, width: 220, height: 16 }),
+  arrow: at => openInsert(place => openShapeGallery({ ...place, groups: ['lines'] }), 'add-arrow', addShape, at),
   table: at => openInsert(openTableGrid, 'add-table', addTable, at),
   reference: () => openReferences(),
   image: () => get('image-file').click(),

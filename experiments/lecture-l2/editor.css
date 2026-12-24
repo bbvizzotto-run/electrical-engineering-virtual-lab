@@ -37,6 +37,11 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 .tool-space { flex: 1; }
 .tool { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 42px; min-height: 42px; padding: 8px; border: 1px solid transparent; border-radius: 6px; color: #15273c; background: transparent; }
 .tool:hover:not(:disabled), .tool:focus-visible { background: #eef3f8; border-color: transparent; }
+/* The tools of the inside of a text are offered only while something is written. */
+#toolbar:not([data-writing="box"]) :is(#add-list, #add-numbered) { display: none; }
+#toolbar:not([data-writing="box"], [data-writing="text"]) #add-equation { display: none; }
+#toolbar:not([data-writing]) #add-symbols { display: none; }
+#toolbar:not([data-citing]) #add-reference { display: none; }
 .tool[aria-pressed="true"], .tool[aria-expanded="true"] { color: #1569a8; background: #e6f1fb; border-color: #1569a8; }
 .tool:disabled { opacity: .5; }
 .tool-primary, .tool-primary:hover:not(:disabled), .tool-primary:focus-visible { background: #1569a8; border-color: #1569a8; color: #fff; }

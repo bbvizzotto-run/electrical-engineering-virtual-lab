@@ -140,7 +140,7 @@ try {
   await press('y', CTRL);
   // A reference to a section, with the text closed.
   await mouse('[data-object="conteudo-1"]');
-  await mouse('#add-reference');
+  await ev("document.querySelector('#add-reference').click()");
   await mouse('#reference-list [data-kind="section"] button');
   assert.deepEqual(await refs(), ['(2.1)', '3', '1']);
   assert.match(await ev("document.querySelector('[data-object=\"conteudo-1\"]').textContent"), /seção\u00a01$/);

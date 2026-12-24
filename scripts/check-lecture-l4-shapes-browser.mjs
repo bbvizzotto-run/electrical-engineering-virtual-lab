@@ -95,7 +95,7 @@ try {
   for (let step = 0; step < 6; step++) await click('#undo');
   assert.equal(await ev("document.querySelectorAll('.stage-object [data-shape=\"block-arrow\"]').length"), 0);
 
-  await click('#add-arrow');
+  await click('#add-arrow'); await click('[data-choice="arrow"]');
   assert.deepEqual(await layout(), { x: 328, y: 168, width: 220, height: 16 });
   await set(field('x'), '410');
   await set(field('y'), '228');

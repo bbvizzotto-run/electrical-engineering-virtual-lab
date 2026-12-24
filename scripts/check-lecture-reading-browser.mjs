@@ -128,7 +128,7 @@ try {
   assert.equal(await ev("(() => { const item = [...document.querySelectorAll('[role^=menuitem]')].find(x => x.textContent.includes('Mostrar na leitura')); const on = item.getAttribute('aria-checked'); item.click(); return on; })()"), 'true');
   assert.equal(await ev("document.querySelector('[data-field=show]').checked"), false);
   // The same choice for several objects at once: a mixture is shown as such, and the first change brings all of them back.
-  await click('#add-arrow');
+  await click('#add-arrow'); await click('[data-choice="arrow"]');
   await ev("document.querySelector('#workspace').focus()");
   await press('a', { modifiers: 2, windowsVirtualKeyCode: 65 });
   const choice = () => ev("(() => { const x = document.querySelector('[data-field=show]'); return [x.checked, x.indeterminate]; })()");
