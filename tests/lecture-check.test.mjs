@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EEVL_SITE } from '../assets/js/lecture/app.js';
 import { checkLectureContents, lectureExcerpt } from '../assets/js/lecture/check.js';
+import { LECTURE_STAND_INS, lectureStandIn } from '../assets/js/lecture/stand-in.js';
 import { messages } from '../experiments/lecture-l2/messages.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
@@ -49,6 +50,15 @@ test('Conferir aula: imagens, figuras por inserir, equações, referências e ap
   assert.deepEqual(codes(checkLectureContents({ slides }, { ...options, apps })), expected);
   // Without the catalog, nothing is said about the applications.
   assert.deepEqual(codes(checkLectureContents({ slides }, options)), expected.slice(0, -1));
+});
+
+test('Conferir aula: só conta como figura por inserir o que tem o nome de um conteúdo', () => {
+  for (const names of Object.values(LECTURE_STAND_INS)) for (const name of Object.values(names)) {
+    assert.equal(lectureStandIn(`[${name}]`), name);
+    assert.equal(lectureStandIn(` [${name}: o que mostra] `), `${name}: o que mostra`);
+  }
+  assert.equal(lectureStandIn('[Figura 3: diagrama\n de blocos]'), 'Figura 3: diagrama de blocos');
+  for (const text of ['[Pausa para o café]', '[Resposta no quadro]', '[12, 13]', '[Imagens do dia]', '[Figurante]', 'Veja [Figura: x]', '[Figura: x] e [Figura: y]', '']) assert.equal(lectureStandIn(text), null, text);
 });
 
 test('Conferir aula: o começo do texto identifica o objeto, sem juntar blocos', () => {

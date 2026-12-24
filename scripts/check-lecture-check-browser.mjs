@@ -21,6 +21,8 @@ const slide = (id, content, layout = '', title = 'Título') => `<section id="${i
 const text = (id, content, extra = '') => `<div data-role="text" id="${id}" ${extra}><p>${content}</p></div>`;
 const form = (id, kind, place, content = '') => `<div id="${id}" data-shape="${kind}" ${place}>${content}</div>`;
 
+const rows = (id, count, place) => `<table id="${id}" ${place}><tbody>${'<tr><td>Palavra</td><td>Palavra</td></tr>'.repeat(count)}</tbody></table>`;
+
 const good = [
   slide('capa', text('subtitulo', 'Subtítulo', `data-area="subtitle" ${at(87, 220, 700, 84)}`), 'cover'),
   slide('texto', text('texto-1', WORDS.slice(0, 700)) + text('texto-2', WORDS, 'data-show="reading"')),
@@ -33,6 +35,8 @@ const good = [
     form('moldura', 'box', at(400, 280, 300, 120)), text('na-moldura', 'Texto na moldura', at(420, 300, 260, 42)),
   ].join(''), 'title-only'),
   slide('figura', `<img id="imagem" alt="ponto" src="${PIXEL}" ${at(0, 90, 300, 200)}><table id="tabela" ${at(400, 90, 400, 80)}><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`, 'title-only'),
+  // The height of a table is the one of its rows, whatever the box in the file (EEVL-LECTURE-FORMAT.md): alone, this one is as it should be.
+  slide('linhas', rows('crescida', 6, at(0, 90, 400, 60)) + text('depois', 'Abaixo da tabela', at(0, 380, 400, 42)) + text('colchetes', '[Pausa para perguntas]', at(450, 90, 400, 42)), 'title-only'),
 ];
 const bad = [
   slide('alto', text('alto-1', WORDS.slice(0, 1300)) + text('alto-2', 'Leitura.', 'data-show="reading"')),
@@ -45,6 +49,8 @@ const bad = [
     <div id="trocado" data-app="entropy-coding"><a href="${SITE}simulators/electrical-circuits/rl-rc/index.html">RC</a></div>`),
   slide('topicos', text('topicos-1', 'Só na fala', 'data-show="slides"')),
   slide('vazio', ''),
+  slide('sobre', rows('empurra', 6, at(0, 90, 400, 60)) + text('coberto', 'Texto sob a tabela', at(0, 200, 400, 42)), 'title-only'),
+  slide('sai', rows('comprida', 12, at(0, 90, 400, 300)), 'title-only'),
 ];
 
 const page = await launchPage({ shots: process.env.SHOTS });
@@ -95,6 +101,8 @@ try {
     '4 width Palavra P', '5 title',
     '6 math \\frac{1}{', '6 app RC”', '6 tall',
     '7 unread',
+    // A table that grows is a mistake when it reaches another text or the end of the slide.
+    '9 overlap Texto sob', '10 outside Palavra P',
     // What is only to look at comes last.
     '6 alt', '6 figure', '8 empty',
   ]);

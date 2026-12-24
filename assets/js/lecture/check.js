@@ -2,6 +2,7 @@
 import { findLectureApp, isLectureApp, lectureAppLink } from './app.js';
 import { isLecturePlaceholder } from './layouts.js';
 import { isLectureOnSlide, isLectureReadingText } from './reading.js';
+import { lectureStandIn } from './stand-in.js';
 import { isPlainTextBox } from './text.js';
 
 /** Codes that ask for a look, and not for a correction. */
@@ -39,8 +40,8 @@ export function checkLectureContents({ slides }, { apps = null, broken = [], mat
       for (const { attrs } of images) if (!attrs.src.startsWith('data:')) add('linked', id, attrs.src);
       if (isLectureApp(content) && apps && findLectureApp(lectureAppLink(content).attrs.href, apps)?.id !== content.attrs['data-app']) add('app', id);
       // As the instructions for an AI ask, and as the import leaves what it could not convert: [Figure: what it shows].
-      const text = isPlainTextBox(content) ? line(textOf(content)) : '';
-      if (/^\[\p{L}[^\]]{4,}\]$/u.test(text)) add('figure', id, text.slice(1, -1));
+      const missing = isPlainTextBox(content) && lectureStandIn(textOf(content));
+      if (missing) add('figure', id, missing);
       for (const node of nodesOf(content, ({ attrs }) => Object.hasOwn(attrs, 'data-math'))) {
         const mistake = textOf(node).trim() && mathError(textOf(node), node.attrs['data-math']);
         if (mistake) add('math', id, line(mistake));

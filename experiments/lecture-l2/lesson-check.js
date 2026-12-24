@@ -61,6 +61,13 @@ function measureSlide(slide, host, add) {
     }
     const kind = content.attrs['data-shape'];
     if (isLectureApp(content)) { texts.push({ id, lines: [box] }); continue; }
+    // A table is as tall as its rows, and not as its box in the file: what matters is where it really goes, and what is in the way.
+    if (content.tag === 'table') {
+      const wide = body.scrollWidth - body.clientWidth;
+      if (layout && wide > 1) add('width', id, `${Math.ceil(layout.width + wide)} / ${Math.round(layout.width)}`);
+      texts.push({ id, lines: Array.from(body.querySelectorAll('th, td, caption'), cell => cell.textContent.trim() ? cell.getBoundingClientRect() : null).filter(Boolean) });
+      continue;
+    }
     const lines = linesOf(body);
     if (kind) {
       if (!isLectureLine(kind) && !layout?.rotation && leavesShape(lines, box, kind)) add('shape', id);
@@ -103,7 +110,10 @@ export async function checkLesson(lesson, { view, label, math, apps, broken }) {
       await Promise.all(Array.from(host.shadowRoot.querySelectorAll('img'), item => item.decode().catch(() => {})));
       measureSlide(slide, host, (code, id, detail = '', other = null) => issues.push({ slide: index, id, code, detail, other }));
     }
-  } finally { room.remove(); }
+  } finally {
+    thumbnail.release();
+    room.remove();
+  }
   return issues.sort((a, b) => a.slide - b.slide);
 }
 
