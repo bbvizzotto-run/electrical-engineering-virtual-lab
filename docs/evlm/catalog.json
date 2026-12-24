@@ -9515,6 +9515,72 @@
     }
    }
   },
+  "phase_order": {
+   "category": "routing",
+   "palette": true,
+   "prefix": "PO",
+   "name": {
+    "pt-BR": "Ordem das fases (permuta A, B e C do feixe)",
+    "en": "Phase order (permutes A, B and C of the bundle)",
+    "es": "Orden de las fases (permuta A, B y C del haz)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "e"
+    },
+    {
+     "id": "y",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "order": {
+     "kind": "choice",
+     "default": "ACB",
+     "choices": [
+      "ACB",
+      "BAC",
+      "BCA",
+      "CAB",
+      "CBA"
+     ]
+    }
+   }
+  },
+  "phase_select": {
+   "category": "routing",
+   "palette": true,
+   "prefix": "PS",
+   "name": {
+    "pt-BR": "Seletor de fase (extrai uma fase do feixe)",
+    "en": "Phase selector (takes one phase out of the bundle)",
+    "es": "Selector de fase (extrae una fase del haz)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "e"
+    },
+    {
+     "id": "y",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "phase": {
+     "kind": "choice",
+     "default": "A",
+     "choices": [
+      "A",
+      "B",
+      "C"
+     ]
+    }
+   }
+  },
   "phase_tap": {
    "category": null,
    "palette": false,
