@@ -33,3 +33,11 @@ test('the same values at other instants are another result', () => {
   assert.deepEqual(compareExample(of(v), of(v)), []); assert.ok(compareExample(of(v), of(late)).some((t) => /window/.test(t)));
   for (const r of Object.values(examples)) for (const s of Object.values(r.signals)) assert.equal(s.windows.length, 8);
 });
+
+test('the RMS references are the RMS result of the region: the motor in the sag has its slip and its minimum', () => {
+  const m = examples['motor-afundamento-rms'].signals, g = examples['maquina-rede-falta-rms'].signals;
+  assert.ok(m['M.speed'] && m['M.Vt'] && !m['M.theta'], 'the RMS run of the motor has slip (M.speed), not the angle of the run in time');
+  assert.ok(Math.abs(m['M.speed'].min - -0.0304) < 5e-4, 'minimum slip in the sag (-3.04 %, the same of the scenario test)');
+  assert.ok(m['M.Vt'].max > 370 && m['M.Vt'].min < 250, 'the voltage starts at the rated value and falls in the fault');
+  assert.ok(g['M.delta'] && g['M.Vt'] && !g['M.theta'], 'the RMS run of the machine has the load angle');
+});

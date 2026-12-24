@@ -40,8 +40,10 @@ export async function measureExample(ex) {
   const text = exampleText(ex), r = checkModel(ex.format === 'text' ? createEvlmDocument(text).view.model : JSON.parse(text)); if (!r.ok) throw new Error(`${ex.id}: ${r.message}`);
   const model = structuredClone(r.model), loader = makeLoader(mkdtempSync(join(tmpdir(), 'reference-')));
   // an example that only the RMS dynamics of the SEP region simulates (phasor sources and meters have no time-domain model): its reference is the RMS run
-  if ((model.diagram?.components ?? model.netlist?.components ?? []).some((c) => RMS_ONLY.has(c.type))) {
-    const run = solveRegionRms(await resolveComponents(model, {}, { loader }), regionsOfState(model.diagram ?? model.netlist).regions[0], {});
+  // (or whose region is in the RMS mode: the run in time would not be its RMS result, as in the motor in a sag)
+  const state = model.diagram ?? model.netlist, rmsRegion = regionsOfState(state).regions.find((r) => r.mode === 'rms');
+  if (rmsRegion || (state?.components ?? []).some((c) => RMS_ONLY.has(c.type))) {
+    const run = solveRegionRms(await resolveComponents(model, {}, { loader }), rmsRegion ?? regionsOfState(state).regions[0], {});
     if (!run.ok) throw new Error(`${ex.id}: ${JSON.stringify(run.diagnostics.filter((d) => d.severity === 'error'))}`);
     return { points: run.time.length, signals: Object.fromEntries(Object.entries(run.signals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
   }
