@@ -220,6 +220,15 @@ end
   await ev(`(${T}.scenarioActions.add('x'),${T}.scenarioActions.remove('sol'),true)`); assert.equal((await cards()).length, 2);
   await click('#scn-run'); await wait(async () => /cenários simulados|Não terminaram/.test(await status()), 'protected run', 40000); assert.match(await status(), /2 cenários simulados/);
   await shot('protegido');
+  // a value the author left free and no scenario sets: changed after a scenario of the author is opened, neither the model nor any of the runs is the original
+  const FREE = MODEL.replace("G = param(10, label='Tensão')", "G = param(10, label='Tensão', open=true)").replace('L = param(2)', 'L = param(2, open=true)').replace('  netlist', "  scenarios\n    sol = scenario(label='Sol', values={G: 10})\n    sombra = scenario(label='Sombra', values={G: 4})\n  end\n  netlist");
+  const state = async (want) => wait(async () => (await ev("document.querySelector('.fs-lock-state').dataset.state")) === want, 'state ' + want), origins = () => ev(`['sol','sombra'].map(n=>${T}.scnResults.get(n).origin).map(o=>[o.states.join(),o.rows.at(-1)[1]])`);
+  await ev(`${T}.openModelText(${J(FREE)},'livre.evlm',null,null,{kind:'link',origin:'https://example.org/livre.evlm'})`); await settle(); await state('original'); await open('sombra'); await state('original');
+  const both = async () => { await ev("(document.querySelector('#run-status').textContent='',true)"); await click('#scn-run'); await wait(async () => /2 cenários simulados/.test(await status()), 'both', 40000); return origins(); };
+  for (const [o, G] of (await both()).map((x, i) => [x, [10, 4][i]])) { assert.equal(o[0], 'original'); assert.match(o[1], new RegExp(`G = ${G}\\b.*L = 2\\b`)); }
+  await ev("document.querySelector('#tab-model').click()"); await type(cell('L'), '5'); await settle(); await state('modified'); await click('#tab-scenarios'); await settle(); await open('sol'); await state('modified');
+  for (const [o, G] of (await both()).map((x, i) => [x, [10, 4][i]])) { assert.equal(o[0], 'modified'); assert.match(o[1], new RegExp(`G = ${G}\\b.*L = 5\\b`)); }
+  await ev("document.querySelector('#lock-restore').click()"); await settle(); await state('original'); await click('#tab-scenarios'); await settle();
   for (const l of ['en', 'es']) { await ev(`(()=>{const s=document.querySelector('#language');s.value=${J(l)};s.dispatchEvent(new Event('change'));return true})()`); await settle(); assert.equal(await ev("/scn\\.|undefined/.test(document.querySelector('#pane-scenarios').textContent)"), false); }
   await size(390, 780, true); await sleep(200);
   assert.ok(await ev("[...document.querySelectorAll('[data-tabs=edit] [role=tab]')].length===5"));

@@ -6,7 +6,7 @@ import {createWorkDialog} from '../../assets/js/ui/work-dialog.js?v=1.1.183';
 import {LinkError, besideFixed, besideLink, fetchLinkedText, linkPath, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {dirOf, fileRefs} from '../../assets/js/evlm/files.js';
-import {scanFileNames} from '../../assets/js/script/translate/files.js';
+import {needsFiles, prepareRunFiles} from './files-io.js';
 import {readHeader, writeHeader} from '../../assets/js/script-header.js';
 import {personName} from '../../assets/js/evlm/work.js';
 
@@ -18,11 +18,21 @@ const PARAM = 'script', isScript = (name) => /\.(m|evls|txt)$/i.test(name);
  */
 export function createScriptLinks({tr, say, announce, active, open, setText}) {
   const reason = (e) => (e instanceof LinkError ? tr(`link.err.${e.kind}`, e.params) : String(e?.message ?? e));
-  /** Whether the script reads files beside it that nobody checks and that may change: not in the same commit, and without a sha256 in a `% @file` line. */
-  function movingFiles({url, text}) {
-    if (besideFixed(url)) return false;
-    const declared = readHeader(text).files, checked = new Set(declared.filter((f) => f.sha256).map((f) => f.path)), {read, dynamic} = scanFileNames(text);
-    return dynamic || declared.some((f) => !f.sha256) || read.some((f) => !checked.has(f)) || fileRefs(text).length > 0;
+  /** How a run reads what is beside a linked script (files-io.js): paths from the folder of the script, in the same repository and revision. */
+  function beside(url) {
+    const dir = dirOf(linkPath(url));
+    return {folder: linkSource(url), read: async (path) => {
+      const at = besideLink(url, dir ? `${dir}/${path}` : path); if (!at) return {error: 'linkMissing'};
+      try { return {text: (await fetchLinkedText(at)).text}; } catch (e) { return {error: e.kind ?? 'linkNetwork', mb: e.params?.mb}; }
+    }};
+  }
+  /**
+   * Whether a run reads something beside the script that may change and nobody checks: not in the same commit, and without a sha256 in a `% @file` line of the script. It asks for the
+   * same files a run does, so what a function or a model beside it reads counts too, and so does a file that is not there yet.
+   */
+  async function movingFiles({url, text}) {
+    if (besideFixed(url) || !(needsFiles(text) || readHeader(text).files.length || fileRefs(text).length)) return false;
+    return (await prepareRunFiles({source: text, dirHandle: null, beside: beside(url)})).unchecked.length > 0;
   }
   async function fetchScript(link) {
     const file = await fetchLinkedText(link);
@@ -33,7 +43,7 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
     try {
       const file = await fetchScript(link), tab = open(file.name, file.text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), {url: file.url, sha256: file.sha256 ?? ''}); if (!tab) return {ok: false, message: tr('link.err.notOpened')};
       const said = {name: tab.name, from: linkSource(file.url)}, key = file.sha256 ? 'link.openedPinned' : 'link.opened';
-      if (movingFiles(file)) announce(`${tr(key, said)} ${tr('files.moving')}`); else say(key, said);
+      if (await movingFiles(file)) announce(`${tr(key, said)} ${tr('files.moving')}`); else say(key, said);
       return {ok: true};
     } catch (e) { return {ok: false, message: reason(e)}; }
   }
@@ -41,7 +51,7 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   /** The published file, compared with the open one, and the texts to share it. */
   async function check(link) {
     let file; try { file = await fetchScript(link); } catch (e) { return {ok: false, message: reason(e)}; }
-    const head = readHeader(file.text), {fixed: revision, ref} = linkRevision(file.url), fixed = revision && !movingFiles(file), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)}), lines = (t) => t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd();
+    const head = readHeader(file.text), {fixed: revision, ref} = linkRevision(file.url), fixed = revision && !(await movingFiles(file)), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)}), lines = (t) => t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd();
     add('ok', 'share.opens');
     const mine = active(); if (mine?.text.trim()) add(...(lines(mine.text) === lines(file.text) ? ['ok', 'share.same'] : ['warn', 'share.different']));
     if (/\brng\s*\(\s*['"]shuffle['"]/i.test(file.text)) add('warn', 'share.shuffle');
@@ -57,14 +67,7 @@ export function createScriptLinks({tr, say, announce, active, open, setText}) {
   const workDialog = createWorkDialog({tr, onSave: ({title, work}) => { const tab = active(); if (!tab) return; const next = writeHeader(tab.text, {title, work}); if (next !== tab.text) setText(next); say('work.saved'); }});
   return {
     source: linkSource,
-    /** How a run reads what is beside a linked script (files-io.js): paths from the folder of the script, in the same repository and revision. */
-    beside(url) {
-      const dir = dirOf(linkPath(url));
-      return {folder: linkSource(url), read: async (path) => {
-        const at = besideLink(url, dir ? `${dir}/${path}` : path); if (!at) return {error: 'linkMissing'};
-        try { return {text: (await fetchLinkedText(at)).text}; } catch (e) { return {error: e.kind ?? 'linkNetwork', mb: e.params?.mb}; }
-      }};
-    },
+    beside,
     async fromPage() {
       let link; try { link = pageLink(location.href, PARAM); } catch (e) { openDialog.show('', reason(e)); return; }
       if (!link) return;
