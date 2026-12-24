@@ -190,6 +190,13 @@ function lateralLegs(p) {
   return {d: d.join(''), dots, polarity};
 }
 const phaseLeads = (spec, x) => spec.ports.filter((q) => q.offset.x === 0 || q.offset.x === spec.W).map(({offset: q}) => `M${q.x} ${q.y}H${q.x === 0 ? x : spec.W - x}`).join('');
+function sepSourceBody({path, spec, text}, kind) {
+  const y = spec.H / 2;
+  path(`${phaseLeads(spec, 14)}M14 ${y - 20}V${y + 20}M14 ${y}H22`);
+  path(`M22 ${y}m0 0a22 22 0 1 0 44 0a22 22 0 1 0 -44 0`);
+  if (kind === 'I') { path(`M30 ${y}H58M52 ${y - 5}L58 ${y}L52 ${y + 5}`); path(`M44 ${y - 22}V${y - 30}`); } else { path(`M28 ${y}q4 -8 8 0t8 0t8 0`); text('E', 44, y - 12, 10); }
+  path(`${spec.ports.filter((q) => q.offset.x === spec.W).map(({offset: o}) => `M${o.x} ${o.y}H${o.x - 8}`).join('')}${spec.ports.filter((q) => q.offset.y === 0).map(({offset: o}) => `M${o.x} 0V8`).join('')}`);
+}
 const DRAW = {
   equivalent_grid: ({path, spec, p}) => {   // quadrado hachurado: o sistema externo
     const y0 = p.view === 'uni' ? 12 : 6, y1 = p.view === 'uni' ? 48 : 70;
@@ -200,6 +207,10 @@ const DRAW = {
     }
     path(`M8 ${y0}H44V${y1}H8Z`); path(hatch, {'stroke-width': 0.8}); path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M30 ${y1}V80` : ''}`);
   },
+  // medidor de fasor (círculo com φ) e fontes shunt comandadas (círculo com seta de corrente, ou com ~ para a de tensão); as fases entram à esquerda, os comandos por cima e as medidas à direita
+  sep_phasor_meter: ({path, spec, text, p}) => { const y = spec.H / 2; path(`${phaseLeads(spec, 14)}M14 ${y - 20}V${y + 20}`); path(`M14 ${y}H40`, {'stroke-width': 0}); path(`M60 ${y}m-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0`); text('φ', 47, y, 18); path(`${spec.ports.filter((q) => q.offset.x === spec.W).map(({offset: o}) => `M${o.x} ${o.y}H${o.x - 8}`).join('')}`); void p; },
+  sep_shunt_current: (a) => sepSourceBody(a, 'I'),
+  sep_shunt_voltage: (a) => sepSourceBody(a, 'V'),
   fault: ({path, spec, p}) => {   // raio: curto-circuito
     const uni = p.view === 'uni';
     if (!uni) path('M14 6V70');

@@ -65,7 +65,11 @@
       "phases": "Region phases for the bases: three (three-phase: total power and RMS line voltage, Ib = Sb/(√3·Vb)) or single (single-phase: circuit power and voltage, without √3). Zb = Vb²/Sb in both cases.",
       "anchor": "Anchor bus pin, in the format Component.pin. The voltage of this bus is V_base. From it, the base voltages propagate through the transformers' nominal ratios. Without anchor or bases there is no base verification.",
       "bases": "Manual bases per bus, as a list of texts 'Component.pin=line voltage in V'. A manual base on another winding may differ from the nominal ratio: the difference is kept as a residual ratio in the per-unit model.",
-      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order."
+      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order.",
+      "rms_sync_model": {
+        "text": "Model of the field-controlled synchronous machine (wfsm) in RMS. transient (default): third order, with the flux decay Tdo·dE′q/dt = Efd − E′q − (Xd − X′d)·Id and Xq on the q axis (transient saliency); it uses the machine's Ld, Lq, Lf, Maf and Rf. classic: constant flux behind X′d (one reactance), to compare with the classical model.",
+        "example": "transient"
+      }
     },
     "notes": [
       "The region is ignored when the simulation model is assembled: changing it never changes the results.",

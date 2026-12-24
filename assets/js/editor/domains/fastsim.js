@@ -266,6 +266,27 @@ const faultLayout = (p) => {
     ? {W: 60, H: 80, ports: [groupPort(p, 'F', 0, 30), ...(returnPin(p) ? [port('e', 'Fn', 30, 80)] : []), ...cmd]}
     : {W: 60, H: 80, ports: [...presentPins(p, ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k))), ...(returnPin(p) ? [port('e', 'n', 30, 80)] : []), ...cmd]};
 };
+// ---- Fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): só na região SEP em análise de dinâmica RMS. Pinos elétricos a, b, c (ou a porta `S` no perfil unifilar), comandos
+// em cima e medidas à direita, todos sinais reais ligados por fio aos blocos do FastSim fora da região. `frame` escolhe o referencial do comando (rede: ire/iim ou ere/eim; eixo da tensão: ip/iq ou ed/eq).
+const SEP_MEASURE_OUT = ['itre', 'itim', 'ipt', 'iqt', 'P', 'Q'];
+const SEP_SIGNALS = {
+  sep_phasor_meter: () => ({ins: [], outs: ['vre', 'vim', 'vmag', 'vang']}),
+  sep_shunt_current: (p) => ({ins: p.frame === 'voltage' ? ['ip', 'iq'] : ['ire', 'iim'], outs: SEP_MEASURE_OUT}),
+  sep_shunt_voltage: (p) => ({ins: p.frame === 'voltage' ? ['ed', 'eq'] : ['ere', 'eim'], outs: SEP_MEASURE_OUT}),
+};
+const sepSourceLayout = (type) => (p) => {
+  const {ins, outs} = SEP_SIGNALS[type](p), W = 80, H = Math.max(80, 24 + 18 * outs.length);
+  const elec = p.view === 'uni' ? [groupPort(p, 'S', 0, H / 2)] : ['a', 'b', 'c'].map((id, k) => port('e', id, 0, H / 2 - 20 + 20 * k));
+  return {W, H, ports: [...elec, ...ins.map((id, k) => ({...port('in', id, 20 + 30 * k, 0), side: 't'})), ...outs.map((id, k) => port('out', id, W, 20 + 18 * k))]};
+};
+for (const [type, prefix, params, val] of [
+  ['sep_phasor_meter', 'FM', {}, null],
+  ['sep_shunt_current', 'FSI', {frame: {type: 'enum', options: ['network', 'voltage'], default: 'network'}, P0: num('0', 'W'), Q0: num('0', 'var'), g: num('0', 'S'), b: num('0', 'S')}, ['P0', 'W']],
+  ['sep_shunt_voltage', 'FSV', {frame: {type: 'enum', options: ['network', 'voltage'], default: 'network'}, P0: num('0', 'W'), Q0: num('0', 'var'), r: num('1', 'Ω'), x: num('5', 'Ω')}, ['P0', 'W']],
+]) {
+  const layout = sepSourceLayout(type), first = layout({});
+  def(type, {prefix, cat: 'variant', W: first.W, H: first.H, ports: first.ports, layout, params: {...params, ...VIEW}, ...(val ? {val} : {})});
+}
 def('fault', {prefix: 'FLT', cat: 'variant', W: 60, H: 80, ports: faultLayout({}).ports, layout: faultLayout, portCarry: (b, a) => neutralCarry('fault', b, a), val: ['faultType', ''],
   params: {...PHASES, control: {type: 'enum', options: ['time', 'signal', 'vector'], default: 'time', since: true}, faultType: {type: 'enum', options: FAULT_TYPES, default: 'abcg', since: true, when: {control: ['time', 'signal']}}, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true}, Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, Lf: {...num('0', 'H'), since: true}, Lg: {...num('0', 'H'), since: true}, t_on: {...num('0.1', 's'), since: true, when: {control: ['time']}}, t_off: {...num('-1', 's'), since: true, when: {control: ['time']}}, ...VIEW}});
 

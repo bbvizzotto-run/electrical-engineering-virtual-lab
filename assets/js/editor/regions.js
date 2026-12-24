@@ -18,7 +18,8 @@ export const FLOW_METHODS = Object.freeze(['newton', 'sweep']);
 export const FLOW_DEFAULTS = Object.freeze({method: 'newton', tolerance: 1e-9, maxIter: 100});
 /** Dinâmica RMS (docs/SEP-RMS-CANVAS.md): integração por Tustin implícito (passo fixo `step`, s) ou ode45, e duração `tStop` (s). */
 export const RMS_METHODS = Object.freeze(['trapezoidal', 'ode45']);
-export const RMS_DEFAULTS = Object.freeze({method: 'trapezoidal', step: 0.005, tStop: 5});
+export const RMS_SYNC_MODELS = Object.freeze(['transient', 'classic']);   // síncrona de campo: 3ª ordem (queda de fluxo + Xq) ou clássico (fluxo constante)
+export const RMS_DEFAULTS = Object.freeze({method: 'trapezoidal', step: 0.005, tStop: 5, syncModel: 'transient'});
 export const INIT_MODES = Object.freeze(['existing', 'steady-state']);
 export const MIN_SIZE = Object.freeze({w: 120, h: 80});
 export const GRID = 10;
@@ -108,7 +109,7 @@ export function normalizeRegion(raw) {
   const rawSolver = isObj(raw.solver) ? raw.solver : {}, solver = {method: pick(rawSolver.method, FLOW_METHODS, FLOW_DEFAULTS.method, 'region-method-invalid'), tolerance: num(rawSolver.tolerance, FLOW_DEFAULTS.tolerance, 'region-tolerance-invalid'), maxIter: num(rawSolver.maxIter, FLOW_DEFAULTS.maxIter, 'region-iterations-invalid')};
   if (!isInt(solver.maxIter)) { diagnostics.push(diag('region-iterations-invalid', 'error', {id, value: solver.maxIter})); solver.maxIter = FLOW_DEFAULTS.maxIter; }
   if (Object.keys(FLOW_DEFAULTS).some((k) => solver[k] !== FLOW_DEFAULTS[k])) region.solver = solver;
-  const rawRms = isObj(raw.rms) ? raw.rms : {}, rms = {method: pick(rawRms.method, RMS_METHODS, RMS_DEFAULTS.method, 'region-rms-method-invalid'), step: num(rawRms.step, RMS_DEFAULTS.step, 'region-rms-step-invalid'), tStop: num(rawRms.tStop, RMS_DEFAULTS.tStop, 'region-rms-tstop-invalid')};
+  const rawRms = isObj(raw.rms) ? raw.rms : {}, rms = {method: pick(rawRms.method, RMS_METHODS, RMS_DEFAULTS.method, 'region-rms-method-invalid'), syncModel: pick(rawRms.syncModel, RMS_SYNC_MODELS, RMS_DEFAULTS.syncModel, 'region-rms-sync-model-invalid'), step: num(rawRms.step, RMS_DEFAULTS.step, 'region-rms-step-invalid'), tStop: num(rawRms.tStop, RMS_DEFAULTS.tStop, 'region-rms-tstop-invalid')};
   if (!(rms.step > 0)) { diagnostics.push(diag('region-rms-step-invalid', 'error', {id, value: rms.step})); rms.step = RMS_DEFAULTS.step; }
   if (!(rms.tStop > 0)) { diagnostics.push(diag('region-rms-tstop-invalid', 'error', {id, value: rms.tStop})); rms.tStop = RMS_DEFAULTS.tStop; }
   // relés de proteção da RMS (docs/SEP-RMS-ANATEM.md): a lista é validada pelo solucionador, que diz o motivo; aqui só se guardam objetos simples
@@ -343,6 +344,10 @@ export const SEP_COMPAT = Object.freeze([
   item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ['transient'], cpl_ac3: ALL}}),
   item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
+  // RMS: fontes shunt comandadas (corrente ou tensão com impedância) e medidor de fasor; os sinais vão por fio aos blocos fora da região (docs/SEP-RMS-INVERTER.md)
+  item('sep_shunt_current', 'generation', 'sep_shunt_current', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
+  item('sep_shunt_voltage', 'generation', 'sep_shunt_voltage', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
+  item('sep_phasor_meter', 'measurement', 'sep_phasor_meter', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),

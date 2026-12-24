@@ -65,7 +65,11 @@
       "phases": "Fases da região para as bases: three (trifásico: potência total e tensão RMS de linha, Ib = Sb/(√3·Vb)) ou single (monofásico: potência e tensão do circuito, sem √3). Zb = Vb²/Sb nos dois casos.",
       "anchor": "Pino da barra inicial, no formato Componente.pino. A tensão dessa barra é V_base. A partir dela as tensões-base se propagam pelas relações nominais dos transformadores. Sem anchor nem bases não há verificação de bases.",
       "bases": "Bases manuais por barra, como lista de textos 'Componente.pino=tensão de linha em V'. Uma base manual em outro enrolamento pode diferir da relação nominal: a diferença fica como relação residual no modelo em pu.",
-      "base_decisions": "Decisões explícitas para zonas em conflito, como lista de textos 'Componente.pino=tensão de linha em V'. Necessárias quando as relações nominais não fecham num laço ou há transformadores em paralelo incompatíveis; nada é escolhido pela ordem de percurso."
+      "base_decisions": "Decisões explícitas para zonas em conflito, como lista de textos 'Componente.pino=tensão de linha em V'. Necessárias quando as relações nominais não fecham num laço ou há transformadores em paralelo incompatíveis; nada é escolhido pela ordem de percurso.",
+      "rms_sync_model": {
+        "text": "Modelo da máquina síncrona de campo (wfsm) na RMS. transient (padrão): 3ª ordem, com a queda de fluxo Tdo·dE′q/dt = Efd − E′q − (Xd − X′d)·Id e o Xq no eixo q (saliência transitória); usa Ld, Lq, Lf, Maf e Rf da máquina. classic: fluxo constante atrás de X′d (uma reatância), útil para comparar com o modelo clássico.",
+        "example": "transient"
+      }
     },
     "notes": [
       "A região é ignorada na montagem do modelo de simulação: mudá-la nunca muda os resultados.",

@@ -35,7 +35,7 @@ export function flowTerminals(type, params = {}) {
 }
 function fullTerminals(type, params) {
   switch (type) {
-    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': return [ABC];
+    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': case 'sep_shunt_current': case 'sep_shunt_voltage': case 'sep_phasor_meter': return [ABC];
     case 'line': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
     case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
@@ -277,6 +277,14 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip, per }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
+    // fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): no fluxo a fonte é a geração P + jQ de partida (carga negativa, marcada `inverter`) e o medidor não conduz
+    inverter(x, [bus]) {
+      const P = num(x, 'P0', 0), Q = num(x, 'Q0', 0);
+      if (!Number.isFinite(P) || !Number.isFinite(Q)) return say('flow-parameter', 'error', { component: x.id, param: 'P0', value: x.params.P0 });
+      spec.get(bus).loads.push({ id: x.id, P: -P, Q: -Q, inverter: true });
+      elements.push({ id: x.id, type: x.type, kind: 'load', inverter: true, terminals: [{ bus, load: x.id }], load: { parts: [[-P, -Q]], zip: null, per: false }, limits: { Imax: Infinity, Vmin: 0, Slim: 0 } });
+    },
+    phasorMeter(x, [bus]) { elements.push({ id: x.id, type: x.type, kind: 'shunt', y: c.make(), meter: true, terminals: [{ bus, shunt: true }] }); },
     machine(x, [bus]) {
       const machine = phasorMachine(x, region.fNom);
       /** P e Q trifásicas (W, var) com a tensão de linha V, e as derivadas em relação a ela. */
@@ -308,6 +316,7 @@ export function regionFlowNetwork(comps, region) {
   };
   build.switch_nc = build.switch;
   build.induction_motor = build.pmsm = build.wfsm = build.machine;
+  build.sep_shunt_current = build.sep_shunt_voltage = build.inverter; build.sep_phasor_meter = build.phasorMeter;
   for (const x of mine) {
     const ends = sides.get(x.id);
     if (!ends) continue;
