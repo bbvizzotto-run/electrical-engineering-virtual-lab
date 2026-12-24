@@ -23,6 +23,8 @@ import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {planRmsFigures} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
+import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.1.183';
+import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -252,7 +254,8 @@ let exampleLinks;
 /** Milestones the guided tour (tour/) can wait for; a plain document event, so nothing changes when the tour is not loaded. */
 const tourEvent = (name) => document.dispatchEvent(new CustomEvent('fastsim:tour-event', {detail: name}));
 let activeOrigin = null, tourTabId = null;
-const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
+let onTabsChanged = () => {};   // the Compare tab lists the saved runs of the other tabs: it redraws when a tab opens, closes or is left (set where the Compare tab is built)
+const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); onTabsChanged(); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
   capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
@@ -1861,6 +1864,8 @@ function runRegionRms(m) {
       for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
       const ok = data.results.filter((r) => r.ok);
       showRmsFigures(ok);
+      const run = rmsRunResult(ok, regions); if (run) showWorkspace(run);
+      if (run?.gridLimited) log({'pt-BR': 'Regiões RMS com muitos instantes: a região mais densa foi decimada para salvar e comparar.', en: 'RMS regions with many instants: the densest region was thinned for saving and comparing.', es: 'Regiones RMS con muchos instantes: la región más densa se diezmó para guardar y comparar.'}[lang] ?? 'RMS: grid thinned.', 'warn');   // Salvar execução e Comparar tratam a RMS como uma execução qualquer
       const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
     }
@@ -2234,6 +2239,7 @@ function saveScenarioFiles(msg, name) {
 // ---------- saved runs (in memory, per tab): snapshots of a finished run to overlay on later ones ----------
 const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); renderCompare(); }});
 let runsPanel = null, comparePanel = null, wsTab = 'ws';
+onTabsChanged = () => renderCompare();
 function syncSaveRun() { const b = $('#ws-saverun'); if (b) b.disabled = !lastResult?.signals || running(); }
 /** Series, workspace and flat parameters of the current result, as saved-runs.js takes them to save or to compare. */
 const currentRunData = () => (lastResult?.signals ? runDataOf(lastResult) : null);
@@ -2635,7 +2641,7 @@ async function boot() {
       }},
     ];
   }});
-  comparePanel = createComparePanel({host: $('#compare-body'), store: savedRuns, getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, getFigures: () => figures.exportState().figures.map((f) => ({id: f.id, spec: f.spec})), createGallery: (h) => createFigureGallery({host: h, label: tr('cmp.figure')}), tr});
+  comparePanel = createComparePanel({host: $('#compare-body'), store: createSharedRunsView(savedRuns, () => projectTabs.peekStates('savedRuns')), getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, getFigures: () => figures.exportState().figures.map((f) => ({id: f.id, spec: f.spec})), createGallery: (h) => createFigureGallery({host: h, label: tr('cmp.figure')}), tr});
   for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
