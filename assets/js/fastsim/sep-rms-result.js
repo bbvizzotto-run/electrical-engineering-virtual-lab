@@ -15,17 +15,34 @@ const sameBase = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]
 /** Linear interpolation of (xs, ys) at xq inside [xs[0], xs.at(-1)], NaN outside (resample already gives NaN outside). */
 const onGrid = (xs, ys, t) => resample(xs, ys, t);
 
+/** Instants of the largest and smallest finite value of every signal of a region: the extremes survive the thinning, so a peak is not cut off by the stride. */
+const extremeTimes = (r) => {
+  const out = new Set();
+  for (const v of Object.values(r.signals ?? {})) {
+    if (!v?.length || v.length !== r.time.length || typeof v[0] !== 'number') continue;
+    let lo = -1, hi = -1;
+    for (let i = 0; i < v.length; i++) if (Number.isFinite(v[i])) { if (lo < 0 || v[i] < v[lo]) lo = i; if (hi < 0 || v[i] > v[hi]) hi = i; }
+    if (lo >= 0) { out.add(r.time[lo]); out.add(r.time[hi]); }
+  }
+  return out;
+};
+
 /** Over the cost limit: every instant of the regions other than the densest one is kept (they are the short or coarse ones, where an event hides), the densest region is thinned by a
- *  stride that keeps its first and last instants; if the others alone exceed the limit, the whole union is thinned the same way, always keeping the first and last instant of every region. */
+ *  stride that keeps its first and last instants and the instants of the extremes of its signals; if the others alone exceed the limit, the whole union is thinned the same way, always keeping the first and last instant of every region.
+ *  The result never has more than `maxPoints` instants, except when the first and last instants of the regions alone are more than that. */
 const thinUnion = (ok, maxPoints) => {
   const dense = ok.reduce((b, r) => (r.time.length > b.time.length ? r : b));
   const keep = new Set(ok.flatMap((r) => [r.time[0], r.time[r.time.length - 1]]));
   const others = new Set(ok.filter((r) => r !== dense).flatMap((r) => [...r.time]));
   const light = others.size + keep.size <= maxPoints;
   const base = light ? [...dense.time] : [...new Set([...others, ...dense.time])], fixed = light ? others : new Set();
-  const room = Math.max(0, maxPoints - new Set([...keep, ...fixed]).size), stride = Math.max(1, Math.ceil(base.length / Math.max(1, room)));
-  const out = new Set([...keep, ...fixed]);
-  for (let i = 0; i < base.length; i += stride) out.add(base[i]);
+  const must = new Set([...keep, ...fixed]);
+  // the extremes only while they fit in half of what is left, so they never starve the stride
+  const free = Math.max(0, maxPoints - must.size);
+  const peaks = [...extremeTimes(dense)].filter((x) => !must.has(x)).slice(0, Math.floor(free / 2));
+  for (const x of peaks) must.add(x);
+  const room = Math.max(0, maxPoints - must.size), out = new Set(must);
+  if (room > 0) { const stride = Math.max(1, Math.ceil(base.length / room)); for (let i = 0; i < base.length; i += stride) out.add(base[i]); }
   return Float64Array.from(out).sort();
 };
 
@@ -33,11 +50,9 @@ export const rmsRunResult = (results, regions = [], maxPoints = MAX_UNION_POINTS
   const ok = (results ?? []).filter((r) => r.ok && r.time?.length);
   if (!ok.length) return null;
   let t = Float64Array.from(ok[0].time), gridLimited = false;
-  if (ok.length > 1) {
-    const union = Float64Array.from(new Set(ok.flatMap((r) => [...r.time]))).sort();
-    if (union.length <= maxPoints) t = union;
-    else { t = thinUnion(ok, maxPoints); gridLimited = true; }
-  }
+  const union = ok.length > 1 ? Float64Array.from(new Set(ok.flatMap((r) => [...r.time]))).sort() : t;   // one region: its own grid, which the limit also applies to
+  if (union.length <= maxPoints) t = union;
+  else { t = thinUnion(ok, maxPoints); gridLimited = true; }
   const signals = {};
   for (const r of ok) {
     const own = Float64Array.from(r.time), n = own.length, shared = sameBase(own, t), mine = {};
