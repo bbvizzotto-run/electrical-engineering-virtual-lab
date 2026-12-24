@@ -41,6 +41,7 @@ const FAST_CEILING = {
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
+  'maquina-rede-falta-emt.evlm': { uTurns: 2, crossings: 3, crossingsNearPin: 3, throughBody: 1 }, 'maquina-rede-falta-rms.evlm': { uTurns: 1, crossings: 2, crossingsNearPin: 2 },   // sibling EMT/RMS examples; automatic rebuild only, the stored single-line drawing is hand arranged
   'distribution-feeder.evlm': { uTurns: 4 },   // automatic rebuild only; the stored single-line drawing is hand arranged (checked below)
   // auto-layout of the bare netlist (110 blocks, three submodel instances); this test ignores `layout`/`wires`, so the ceiling is the automatic result with the unit symbol of the example (electrical pins on the right), measured with the straight shafts of the auto-layout (no net labels on mechanical nets): 5/4/6/6/0/0, was 9/9/9/9/1/3 with the default pin sides. The hand-arranged stored drawing is checked below.
   'synchronous-generators.evlm': { throughBody: 5, uTurns: 4, crossings: 6, crossingsNearPin: 6 },

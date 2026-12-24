@@ -107,6 +107,7 @@ try {
   const problems = [];
   const RMS_ONLY = new Set(['inverter-pll-pq']);   // examples that only the RMS region simulates: opening them offline is the check (the time-domain run has no model; scripts/check-sep-rms-inversor-exemplo-browser.mjs runs them)
   const POWER_FLOW = new Set(['distribution-feeder']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const RMS = new Set(['maquina-rede-falta-rms']);   // region in RMS mode: the result is the figures of the phasor run
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   for (const lang of ['en', 'pt-BR', 'es']) {
     await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}')}catch{}`});
@@ -123,6 +124,12 @@ try {
         await wait(() => ev(`!document.querySelector('#run-sim').disabled && ${buses}>0`), `${ex.id} power flow offline`, 60000);
         if (runtimeErrors.length) problems.push(`${ex.id} [${lang}]: ${runtimeErrors[0].slice(0, 200)}`);
         console.log(`ok    offline ${ex.id} [${lang}]: power flow, ${await ev(buses)} buses`);
+        continue;
+      }
+      if (RMS.has(ex.id)) {
+        await wait(() => ev(`!document.querySelector('#run-sim').disabled && ${T}.figures.snapshot().figures.length>0`), `${ex.id} RMS run offline`, 60000);
+        if (runtimeErrors.length) problems.push(`${ex.id} [${lang}]: ${runtimeErrors[0].slice(0, 200)}`);
+        console.log(`ok    offline ${ex.id} [${lang}]: RMS run, ${await ev(`${T}.figures.snapshot().figures.length`)} figures`);
         continue;
       }
       await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), `${ex.id} run offline`, 60000);
