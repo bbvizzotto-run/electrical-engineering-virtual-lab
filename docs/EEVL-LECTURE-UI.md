@@ -258,6 +258,10 @@ A aula salva leva o conteúdo atual e não depende da pasta. O nome da pasta e o
 
 O editor começa com uma aula nova, com uma capa vazia, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
 
+## Instruções para IA
+
+**Instruções para IA**, no menu Mais, copia o [guia](EEVL-LECTURE-AI.md) que ensina um assistente externo a escrever ou converter uma aula, com o catálogo de aplicativos que o site tem no momento. Se o navegador não deixar copiar, o texto é baixado em um arquivo. O editor não se conecta a nenhum serviço de IA. O guia está em português também nas outras línguas da interface.
+
 ## Reprodução
 
 ```sh
@@ -283,6 +287,8 @@ node --test tests/lecture-guides.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-guides-browser.mjs
 node --test tests/lecture-files.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-files-browser.mjs
+node --test tests/lecture-ai-guide.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-ai-browser.mjs
 node --test tests/lecture-layouts.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
 ```
