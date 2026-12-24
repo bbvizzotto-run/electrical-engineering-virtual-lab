@@ -15,7 +15,16 @@ export const LECTURE_FONTS = Object.freeze({
 });
 /** Units of the 960 x 540 slide, which are the points of a widescreen slide in PowerPoint. */
 export const LECTURE_FONT_SIZES = Object.freeze([10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96]);
-export const LECTURE_FONT_KEYS = Object.freeze(['font', 'size']);
+/** Colors of a text: the ones of the theme, which follow it, and fixed ones that are legible in light and in dark themes. */
+export const LECTURE_TEXT_COLORS = Object.freeze({
+  accent: 'var(--lecture-accent)', heading: 'var(--lecture-heading)', muted: 'var(--lecture-muted)', red: '#d32f2f', orange: '#d9680b',
+  green: '#2e8b45', teal: '#00838f', blue: '#1e6fd0', purple: '#8e44ad', gray: '#777777', black: '#111111', white: '#ffffff',
+});
+/** Highlighters. They are light, so the text over them is dark also in a dark theme. */
+export const LECTURE_HIGHLIGHTS = Object.freeze({ yellow: '#fff176', green: '#b9f6ca', cyan: '#b2ebf2', pink: '#ffc1dd', orange: '#ffd59e', gray: '#dddddd' });
+/** Lists of the font and size; the colors are chosen by swatches. */
+export const LECTURE_FONT_LISTS = Object.freeze(['font', 'size']);
+export const LECTURE_FONT_KEYS = Object.freeze([...LECTURE_FONT_LISTS, 'color', 'highlight']);
 export const LECTURE_FONT_ATTRIBUTES = Object.freeze(LECTURE_FONT_KEYS.map(key => `data-${key}`));
 export const LECTURE_ALIGNMENTS = Object.freeze(['left', 'center', 'right', 'justify']);
 export const LECTURE_STYLE_ATTRIBUTES = Object.freeze([...LECTURE_FONT_ATTRIBUTES, 'data-align']);
@@ -23,9 +32,13 @@ export const LECTURE_STYLE_ATTRIBUTES = Object.freeze([...LECTURE_FONT_ATTRIBUTE
 const FONT_OWNERS = ['aside', 'blockquote', 'caption', 'div', 'figcaption', 'figure', 'h2', 'span', 'table', 'td', 'th'];
 /** The alignment is of each block or cell. In a `div` it is the label of a shape: a text box aligns its blocks. */
 const ALIGNED = ['caption', 'div', 'figcaption', 'h2', 'h3', 'li', 'p', 'td', 'th'];
-export const lectureStyleAttributes = tag => [...(FONT_OWNERS.includes(tag) ? LECTURE_FONT_ATTRIBUTES : []), ...(ALIGNED.includes(tag) ? ['data-align'] : [])];
+// A highlighter marks a part of a line, never a whole box.
+export const lectureStyleAttributes = tag => [...(FONT_OWNERS.includes(tag) ? LECTURE_FONT_ATTRIBUTES.filter(name => tag === 'span' || name !== 'data-highlight') : []), ...(ALIGNED.includes(tag) ? ['data-align'] : [])];
 
-const VALUES = { font: Object.keys(LECTURE_FONTS), size: LECTURE_FONT_SIZES.map(String), align: LECTURE_ALIGNMENTS };
+const VALUES = {
+  font: Object.keys(LECTURE_FONTS), size: LECTURE_FONT_SIZES.map(String), color: Object.keys(LECTURE_TEXT_COLORS),
+  highlight: Object.keys(LECTURE_HIGHLIGHTS), align: LECTURE_ALIGNMENTS,
+};
 export const isLectureStyleValue = (key, value) => VALUES[key].includes(value);
 
 /** Returns null or { name, message } for the first invalid attribute. */
@@ -49,6 +62,10 @@ export function writeLectureStyle(content, values) {
 export const LECTURE_STYLE_RULES = [
   ...Object.entries(LECTURE_FONTS).map(([name, family]) => `:is(.sheet, main) [data-font="${name}"] { font-family: ${family} !important; }`),
   ...LECTURE_FONT_SIZES.map(size => `:is(.sheet, main) [data-size="${size}"] { font-size: ${size}px !important; }`),
+  ...Object.entries(LECTURE_TEXT_COLORS).map(([name, color]) => `:is(.sheet, main) [data-color="${name}"], :is(.sheet, main) [data-color="${name}"] a { color: ${color} !important; }`),
+  ...Object.entries(LECTURE_HIGHLIGHTS).map(([name, color]) => `:is(.sheet, main) span[data-highlight="${name}"] { background-color: ${color}; }`),
+  // Over a highlighter the text is dark, unless a color was chosen for it.
+  ':is(.sheet, main) span[data-highlight]:not([data-color]) { color: #111111; }',
   ...LECTURE_ALIGNMENTS.map(align => `:is(.sheet, main) [data-align="${align}"] { text-align: ${align} !important; }`),
   // The markers go with the text.
   '.object-content li:is([data-align="center"], [data-align="right"]) { list-style-position: inside; }',
