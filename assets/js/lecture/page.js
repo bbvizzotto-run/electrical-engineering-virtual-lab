@@ -62,6 +62,7 @@ ${READING} .drawing > .drawing-plane { position: absolute; left: 0; top: 0; widt
 const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-measure] [data-lecture-live] { display: none; }
 ${READING_RULES}
+main > section[data-skip] { display: none !important; }
 @media screen {
 [data-lecture-player] body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #102a49; }
 [data-lecture-player] main { min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }

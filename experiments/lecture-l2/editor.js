@@ -676,13 +676,15 @@ function slideItem(slide, index, grid = false) {
   button.type = 'button';
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
+  if (slide.skip) button.dataset.skip = '';
   if (!grid && selection.several(slide.id)) { button.dataset.selected = ''; button.setAttribute('aria-pressed', 'true'); }
   const theme = themes.resolve(slide);
   const thumb = thumbnails(resolveLectureSlide(lesson, index, numbers), theme, lectureBackgroundImage(lesson, theme), grid ? 'grid' : 'list');
   paintTheme(thumb, theme);
   thumb.setAttribute('aria-hidden', 'true');
   button.append(thumb, makeElement('span', 'slide-caption', slide.title ? `${index + 1} · ${slide.title}` : `${index + 1}`));
-  button.title = name;
+  button.title = slide.skip ? `${name} · ${label('slide-hidden')}` : name;
+  if (slide.skip) button.setAttribute('aria-label', button.title);
   button.addEventListener('click', event => {
     if (grid) get('slide-grid').close();
     if (grid || !selection.click(slide.id, event)) goToSlide(slide.id);
@@ -1170,7 +1172,7 @@ async function present({ fromStart = false, reading = false } = {}) {
   if (busy) return;
   document.activeElement?.blur();
   const { model } = editor;
-  const index = fromStart ? 0 : model.slides.findIndex(slide => slide.id === slideId);
+  const index = fromStart ? Math.max(0, model.slides.findIndex(slide => !slide.skip)) : model.slides.findIndex(slide => slide.id === slideId);
   const version = loadVersion;
   try {
     const equations = await math.all(model);
@@ -1820,7 +1822,7 @@ const menus = createMenus({
       const end = inside ? cellEnd : null;
       selectObject(id, inside ? cellPath : path, end);
       const object = currentObject();
-      const state = { object, cell: cellPath, end, ...shared(), single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
+      const state = { object, cell: cellPath, end, ...shared(), single: isOnlySlide(), generated: isReferencesSlide(currentSlide()), slide: slideId, skip: Boolean(currentSlide().skip) };
       if (!object) return state;
       const picture = pictureOf(object.content);
       return {
@@ -1885,6 +1887,7 @@ const menus = createMenus({
       return {
         several, up: selection.canMove(-1), down: selection.canMove(1), single: !selection.canRemove(),
         generated: !several && isReferencesSlide(currentSlide()), full: selection.full,
+        hidden: lesson.slides.filter(slide => selection.ids().includes(slide.id)).every(slide => slide.skip),
       };
     },
     newSlide: addSlide,
@@ -1897,6 +1900,10 @@ const menus = createMenus({
     pickSlides() { selection.pickMore(); say('pick-slides'); },
     deleteSlide,
     moveSlide: offset => reorder(offset),
+    /** Hides the chosen slides from the presentation, or shows them again. */
+    skipSlides(skip, ids = selection.ids()) {
+      edit(draft => { for (const slide of draft.slides.filter(({ id }) => ids.includes(id))) if (skip) slide.skip = true; else delete slide.skip; });
+    },
     background: openBackground,
     theme() { themes.show(true); toolbar.showPanel('inspector', true); get('theme-base').focus(); },
   },

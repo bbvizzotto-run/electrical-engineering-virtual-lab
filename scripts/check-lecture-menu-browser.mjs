@@ -191,7 +191,7 @@ try {
 
   // Slide and miniatures.
   assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app',
-    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'numbering', 'theme', 'rulers', 'guides']);
+    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'skip-slide', 'numbering', 'theme', 'rulers', 'guides']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
   await choose('numbered');
@@ -199,7 +199,7 @@ try {
   await menuAt(await spot(900, 500));
   await choose('duplicate-slide');
   assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-3', 'forma-3', 'forma-4', 'texto-4']]);
-  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'cut', 'copy', 'paste-', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'section', 'delete-slide']);
+  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'cut', 'copy', 'paste-', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'section', 'skip-slide', 'delete-slide']);
   await page.shot('menu-miniatura');
   assert.equal(await current(), 'slide-1');
   await choose('new-slide');

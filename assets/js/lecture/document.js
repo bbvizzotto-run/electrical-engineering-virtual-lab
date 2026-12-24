@@ -296,7 +296,8 @@ export function validateLecture(document) {
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section']);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section', 'skip']);
+    requireValue(!Object.hasOwn(slide, 'skip') || slide.skip === true, 'invalid-model', `${path}.skip`, 'Um slide oculto é marcado com true.');
     validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
     if (Object.hasOwn(slide, 'section')) {
@@ -384,7 +385,7 @@ export function serializeLecture(document) {
     .concat(LECTURE_GUIDE_AXES.filter(axis => guides[axis]).map(axis => ` data-guides-${axis}="${guides[axis].map(writeLectureGuide).join(' ')}"`)).join('');
   const sectionOf = ({ section }) => section ? ` data-section="${section.id}" data-section-title="${normalizedText(section.title)}"` : '';
   const body = slides.map(slide => [
-    `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
+    `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)}${slide.skip ? ' data-skip="true"' : ''} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
     ...slide.objects.map(object => `    ${serializeNode(resolveLectureNode(object.content, numbers), object, 2)}`), '  </section>',
   ].join('\n')).concat(sources.map(source =>
     `  <p${LECTURE_SOURCE_FIELDS.filter(field => source[field]).map(field => ` data-${field}="${normalizedText(source[field])}"`).join('')} data-role="source" hidden id="${source.id}"></p>`,

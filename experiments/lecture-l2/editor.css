@@ -127,6 +127,9 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .slide-choice[aria-current="true"] { border-color: #2b65a7; background: #e9f2fe; color: #174981; }
 .thumb { display: block; background: var(--lecture-background); border: 1px solid var(--line); border-radius: .2rem; }
 .slide-caption { display: block; margin-top: .32rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A slide that the presentation passes over: faded, with its number struck through. */
+.slide-choice[data-skip] > :not(.slide-caption) { opacity: .35; }
+.slide-choice[data-skip] .slide-caption { text-decoration: line-through; }
 .reorder { justify-content: flex-start; }
 .reorder { gap: .25rem; }
 .reorder button { flex: 1 1 0; min-width: 0; padding-inline: 0; }

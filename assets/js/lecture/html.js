@@ -145,12 +145,14 @@ function readTheme(element) {
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
-  attributes(element, ['id', 'data-layout', 'data-section', 'data-section-title', ...THEME_ATTRIBUTES], path);
+  attributes(element, ['id', 'data-layout', 'data-section', 'data-section-title', 'data-skip', ...THEME_ATTRIBUTES], path);
+  if (element.hasAttribute('data-skip') && element.getAttribute('data-skip') !== 'true') throw new LectureFormatError('invalid-slide', path, 'data-skip aceita apenas "true".');
   const section = element.hasAttribute('data-section') || element.hasAttribute('data-section-title')
     ? { section: { id: element.getAttribute('data-section'), title: element.getAttribute('data-section-title') } } : {};
   const [title, ...objects] = structure(element, path);
   return {
     id: element.getAttribute('id'), ...readTitle(element, title, path), ...section,
+    ...(element.hasAttribute('data-skip') ? { skip: true } : {}),
     objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
   };
 }
