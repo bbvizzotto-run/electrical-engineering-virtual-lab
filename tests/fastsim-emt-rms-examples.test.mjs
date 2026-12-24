@@ -142,3 +142,18 @@ test('rmsRunResult: acima do limite a região curta não some, o primeiro e o ú
   const tiny = rmsRunResult([{ok: true, region: 'A', time: [0, 1, 2], signals: {'G.Vt': [1, 1, 1]}}, B], [], 3);
   assert.ok(tiny.gridLimited && [...tiny.signals['H.Vt']].some(Number.isFinite), 'mesmo com limite mínimo a região curta tem amostras');
 });
+
+test('rmsRunResult: uma região só também respeita o limite, mantém primeiro, último e extremos, e o limite esgotado não ganha amostra extra', () => {
+  const n = 5001, time = Array.from({length: n}, (_, i) => i * 1e-3), v = time.map((t) => Math.sin(t)), peak = 3777;
+  v[peak] = 7; v[1234] = -7;   // picos que um passo fixo perderia
+  const one = rmsRunResult([{ok: true, region: 'A', time, signals: {'G.Vt': v}}], [], 1000);
+  assert.ok(one.gridLimited && one.t.length <= 1000, `uma região: ${one.t.length} pontos`);
+  assert.equal(one.t[0], 0); assert.equal(one.t[one.t.length - 1], time[n - 1]);
+  assert.ok(one.signals['G.Vt'].includes(7) && one.signals['G.Vt'].includes(-7), 'os extremos do sinal ficam na base');
+  assert.equal(rmsRunResult([{ok: true, region: 'A', time, signals: {'G.Vt': v}}], [], n).gridLimited, false, 'no limite exato não há afinamento');
+  // limite esgotado: só os primeiros e últimos instantes das regiões, nenhum a mais
+  const A = {ok: true, region: 'A', time: Array.from({length: 40}, (_, i) => i), signals: {'G.Vt': Array(40).fill(1)}}, B = {ok: true, region: 'B', time: Array.from({length: 30}, (_, i) => i + 0.5), signals: {'H.Vt': Array(30).fill(1)}};
+  const none = rmsRunResult([A, B], [], 4);
+  assert.ok(none.gridLimited && none.t.length <= 4, `limite 4 deu ${none.t.length} pontos`);
+  assert.deepEqual([...none.t], [0, 0.5, 29.5, 39]);
+});
