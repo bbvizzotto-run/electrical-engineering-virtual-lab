@@ -751,6 +751,17 @@ const contextBar = () => (contextBarView ??= createContextBar({
     font: (key, value) => changeStyle(content => setLectureFont(content, key, value)),
     align: value => changeStyle(content => setLectureAlign(content, value)),
     language(value) { setLanguage(objectId, value); },
+    box(name, value) {
+      const id = objectId;
+      editor.endGroup();
+      edit(draft => {
+        const { attrs } = changeObject(draft, id).content;
+        // As the other looks: what the box has by itself is not written to the file.
+        const own = name === 'spacing' ? 'theme' : attrs['data-shape'] ? 'middle' : 'top';
+        if (value === own) delete attrs[`data-${name}`];
+        else attrs[`data-${name}`] = value;
+      });
+    },
     order: arrange,
     arrange: alignObjects,
     crop: () => openCrop(currentObject()),
@@ -769,6 +780,9 @@ function showContextBar() {
     attrs: shape ? content.attrs : null,
     text: takesFont ? node : null,
     alignment: takesFont ? naturalSide(object) : null,
+    box: takesFont && content.tag === 'div' && (shape || content.attrs['data-role'] === 'text') ? {
+      spacing: content.attrs['data-spacing'] ?? 'theme', valign: content.attrs['data-valign'] ?? (shape ? 'middle' : 'top'),
+    } : null,
     language: content?.tag === 'pre' ? content.attrs['data-language'] ?? '' : undefined,
     crop: content?.tag === 'img' && content.attrs.src.startsWith('data:'),
     align: objectIds.length > 1 && alignUnits() > 1 ? { distribute: alignUnits() > 2 } : null,

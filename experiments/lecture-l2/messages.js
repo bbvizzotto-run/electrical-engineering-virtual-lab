@@ -410,6 +410,8 @@ export const messages = {
   'align-objects-bottom': ['Alinhar na base', 'Align bottom', 'Alinear abajo'],
   'distribute-x': ['Distribuir na horizontal', 'Distribute horizontally', 'Distribuir horizontalmente'],
   'distribute-y': ['Distribuir na vertical', 'Distribute vertically', 'Distribuir verticalmente'],
+  'line-spacing': ['Espaço entre linhas', 'Line spacing', 'Interlineado'],
+  'text-valign': ['Posição do texto na caixa', 'Text position in the box', 'Posición del texto en la caja'],
   'menu-center-x': ['Centralizar na horizontal', 'Center horizontally', 'Centrar horizontalmente'],
   'menu-center-y': ['Centralizar na vertical', 'Center vertically', 'Centrar verticalmente'],
   'menu-automatic': ['Voltar à posição automática', 'Back to automatic position', 'Volver a la posición automática'],

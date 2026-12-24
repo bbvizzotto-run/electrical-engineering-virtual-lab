@@ -4,7 +4,7 @@ import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { lectureFileProblem } from './files.js';
-import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
+import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
@@ -101,11 +101,11 @@ function validateAttributes(tag, attrs, path, { references, ids }) {
     const problem = lectureCropProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
   }
-  const style = lectureStyleProblem(attrs);
+  const style = lectureStyleProblem(attrs, tag);
   if (style) throw new LectureFormatError('invalid-style', `${path}.${style.name}`, style.message);
   requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size, data-color ou data-highlight.');
   if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
-    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || (LECTURE_FONT_ATTRIBUTES.includes(name) && name !== 'data-highlight')), 'invalid-attributes', path,
+    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || ((LECTURE_FONT_ATTRIBUTES.includes(name) && name !== 'data-highlight') || LECTURE_BOX_ATTRIBUTES.includes(name))), 'invalid-attributes', path,
       'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
   } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
     const problem = lectureShapeProblem(attrs);

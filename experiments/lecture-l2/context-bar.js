@@ -2,7 +2,7 @@
 // present value by a drawing and opens the others, also drawn. The properties at the side keep the same fields, and more.
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { LECTURE_FILL_COLORS } from '../../assets/js/lecture/fill.js';
-import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
+import { LECTURE_FONT_KEYS, LECTURE_SPACINGS, LECTURE_VERTICAL_PLACES } from '../../assets/js/lecture/font.js';
 import { LECTURE_ALIGNMENTS, LECTURE_DISTRIBUTIONS } from '../../assets/js/lecture/group.js';
 import { lectureAlignOf, lectureFontOf } from '../../assets/js/lecture/rich-text.js';
 import { isLectureLine, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_OPTIONS } from '../../assets/js/lecture/shape.js';
@@ -27,18 +27,20 @@ const ALIGN_PATHS = Object.freeze({
   'distribute-x': 'M4 3v18M20 3v18M10 7h4v10h-4z',
   'distribute-y': 'M3 4h18M3 20h18M7 10h10v4H7z',
 });
-function alignIcon(name) {
+const SPACING_PATH = 'M11 6h9M11 12h9M11 18h9M5 4v16M2.5 6.5 5 4l2.5 2.5M2.5 17.5 5 20l2.5-2.5';
+const alignIcon = name => lineIcon(ALIGN_PATHS[name]);
+function lineIcon(drawing) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'aria-hidden': 'true', class: 'tool-icon' })) svg.setAttribute(key, value);
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', ALIGN_PATHS[name]);
+  path.setAttribute('d', drawing);
   svg.append(path);
   return svg;
 }
 
 /**
  * `colorOf(name)` is a color of the theme of the slide. `actions`: shape(name, value), font(key, value), align(value),
- * language(value), order(where), arrange(where) to align or distribute, and crop().
+ * language(value), box(name, value), order(where), arrange(where) to align or distribute, and crop().
  */
 export function createContextBar({ bar, label, colorOf, actions }) {
   const group = (name, ...items) => {
@@ -157,6 +159,16 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     return group(label('format'), ...fonts.elements, ink, ...sides.elements);
   }
 
+  /** The space between the lines and the place of the text in the height of the box. */
+  function boxTools({ spacing, valign }) {
+    const spacingName = value => value === 'theme' ? label('text-theme') : new Intl.NumberFormat(document.documentElement.lang).format(Number(value));
+    const spaced = menu('spacing', label('line-spacing'), lineIcon(SPACING_PATH), spacing, spacingName(spacing),
+      ['theme', ...LECTURE_SPACINGS].map(value => [value, spacingName(value), makeElement('span', 'context-text', spacingName(value))]), value => actions.box('spacing', value));
+    const placed = menu('valign', label('text-valign'), strokeIcon(`valign-${valign}`, { className: 'tool-icon' }), valign, label(`valign-${valign}`),
+      LECTURE_VERTICAL_PLACES.map(value => [value, label(`valign-${value}`), strokeIcon(`valign-${value}`, { className: 'tool-icon' })]), value => actions.box('valign', value));
+    return group(label('text-valign'), spaced, placed);
+  }
+
   function codeTools(language) {
     const select = makeElement('select');
     select.dataset.context = 'language';
@@ -215,10 +227,11 @@ export function createContextBar({ bar, label, colorOf, actions }) {
      * What is selected: { attrs } of a shape, { text, alignment } of what takes a font, { language } of a code, `crop` for an image
      * `align` ({ distribute }) for several of them and `order` ({ front, forward, backward, back }) for objects. Nothing shows the hint.
      */
-    show({ attrs, text, alignment, language, crop, align, order } = {}) {
+    show({ attrs, text, alignment, language, box, crop, align, order } = {}) {
       const groups = [];
       if (attrs) groups.push(shapeTools(attrs));
       if (text) groups.push(textTools(text, alignment));
+      if (box) groups.push(boxTools(box));
       if (language !== undefined) groups.push(codeTools(language));
       if (crop) {
         const item = button('crop', label('crop-open'), strokeIcon('crop', { className: 'tool-icon' }), label('crop'));
