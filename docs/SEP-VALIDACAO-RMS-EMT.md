@@ -1,0 +1,36 @@
+# Validação da dinâmica RMS contra a EMT trifásica do FastSim
+
+Cada caso roda o **mesmo circuito** nos dois modos da Região SEP, **sem ajustar parâmetro para bater**, e compara as curvas. Os scripts estão em `scripts/emt-vs-rms/`;
+a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor com fem constante) estão em [SEP-EMT-VS-RMS.md](SEP-EMT-VS-RMS.md).
+
+| Caso | Referência | Resultado (RMS × EMT) | Script |
+|---|---|---|---|
+| Síncrona 3 MW, falta de 60 ms: oscilação da 1ª oscilação | EMT | pico de d_delta 41,6° × 44,1° (EMT 5,9% maior); período 0,593 × 0,596 s | `causa-balanco.mjs` |
+| O mesmo, com a falta 45° adiante | EMT | 41,6° × 42,7° (2,6%); a diferença depende da fase de aplicação da falta | `causa-balanco.mjs` |
+| O mesmo, Rs → 0 ou R da rede → 0 | EMT | a razão não muda (1,059 e 1,058): perdas e decaimento CC da rede não explicam | `causa-balanco.mjs` |
+| Inversor com PLL e controle de P e Q, degrau de Q e afundamento a 0,66 pu (mesmos blocos de controle) | EMT | V no afundamento 0,6604 × 0,6623 pu; P 0,1439 × 0,1436 pu; Q 0,0752 × 0,0754 pu; V final 1,0142 × 1,0141; P volta a 2% em 1,218 × 1,223 s | `inversor-pll.mjs` |
+| Motor de indução 5 kW, afundamento por falta (4 durações e profundidades) | EMT | mínimo do escorregamento −3,04% × −3,10%; −6,08% × −6,53%; −13,6% × −14,0%; −22,6% × −23,3%; reaceleração a 0,5% em 1,633 × 1,642 s e 2,267 × 2,276 s | `motor-inducao.mjs` |
+| Síncrona, degrau de −20% no torque do eixo | EMT | Δω máximo 6,41·10⁻⁴ × 6,67·10⁻⁴ pu (4%); Δδ máximo −0,0517 × −0,0527 rad (2%); instantes dos picos iguais | `maquina-degraus.mjs` |
+| Síncrona, degrau de +5% na tensão de campo | EMT | ΔVt final +426,6 × +422,1 V (1%); Δδ −0,01585 × −0,01604 rad | `maquina-degraus.mjs` |
+| Alimentador trifásico desequilibrado (fluxo por fase, regulador, neutro) | EMT, já em `tests/fastsim-distribution-feeder.test.mjs` | fluxo igual à EMT a menos de 0,3% da tensão; Newton = varredura = 012 a 10⁻⁷ | (existente) |
+
+## Achados
+1. **Balanço da EMT 7% maior.** A razão de 1,059 muda com a fase em que a falta é aplicada (1,025 a 1,059) e não muda com Rs nem com a R da rede.
+   O resto é a componente contínua do fluxo do estator e o torque pulsante que ela cria, que a RMS não representa. Não é erro de cálculo da RMS.
+2. **Erro do motor EMT com fonte de corrente ideal num nó só com indutores.** Três fases de indutor de 10 mH em paralelo com R a terra, alimentadas por `icontrolled`
+   com 100 A, 60 Hz: esperado 377 V de pico; com dt = 50 µs resulta 344 V (R = 10 Ω), 290 V (100 Ω), 12,8 V (1 kΩ) e 0 V (10 kΩ); com dt = 10 µs e 1 kΩ, 219 V
+   (`repro-fonte-corrente-indutor.mjs`). Na barra do inversor, só com linhas `series`, a tensão não responde à injeção de Q (0,9990 → 0,9988 com 0,3 pu); com um capacitor de 0,3 pu no
+   mesmo ponto sobe 0,072 (o valor de Thévenin). Contorno usado: capacitor de 20 µF na barra, nos dois modos (CB=0 tira). Com 5 µF a malha da EMT ainda não assenta.
+   Caso aberto numa thread própria; quando houver correção, repetir `inversor-pll.mjs` com CB=0.
+3. **Partida em regime com atuador comandado por controle.** O `steadyStart` da EMT recusa fonte comandada por sinal que não seja constante nem degrau, então o inversor em malha
+   fechada e o AVR em malha fechada partem do repouso com um aquecimento de 4 s (a máquina fica com inércia grande para não oscilar durante ele; a tensão de campo e o ângulo
+   inicial do rotor são o único ajuste, de condição inicial). O AVR não foi rodado em malha fechada na EMT: o degrau de campo é a resposta a malha aberta que ele comanda.
+
+## O que ficou sem validar
+- **Alimentadores IEEE de 13 e 34 barras contra resultados publicados:** os dados e as soluções estão em arquivos de ewh.ieee.org e cmte.ieee.org, que a rede deste ambiente bloqueia
+  (os textos que abriram não trazem as matrizes de impedância nem as tabelas de resultados). Precisa dos arquivos ou da liberação do host.
+- **Partida do motor de indução do repouso:** a RMS parte do ponto do fluxo (escorregamento de regime), então só o afundamento e a reaceleração foram comparados.
+- **AVR em malha fechada, CER, OLTC e cargas ZIP na EMT:** não há CER nem comutador de tap no tempo; a ZIP e o AVR fechados pedem o `steadyStart` com atuador comandado (item 3).
+- **Tensão e potência da máquina na EMT** (M.Vt, M.Pe) ainda não são registradas pelos exemplos irmãos (falta um medidor fasorial trifásico).
+
+Figuras: `docs/img/validacao-inversor-pll.png`, `docs/img/validacao-motor-degrau.png`.
