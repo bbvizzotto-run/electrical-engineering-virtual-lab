@@ -135,16 +135,32 @@ test('a seta do fluxo segue o fio, não o desvio curto junto ao pino', async () 
   const port = (id, pin) => k.doc.ports(id).find((p) => p.id === pin).position, [S, H] = [port(g, 'S'), port(t, 'H')]; assert.ok(Math.abs(S.y - H.y) <= 20 && S.y !== H.y);
   k.stack.addWire({from: {componentId: g, portId: 'S'}, to: {componentId: t, portId: 'H'}, vertices: [{x: H.x, y: S.y}]}); k.wire(t, 'X', c, 'S');
   const r = solveRegionFlow(await resolveComponents(model({diagram: k.doc.toJSON()}), {}, {loader}), region([g, t, c], {representation: 'positive'})); assert.ok(r.ok, JSON.stringify(r.diagnostics));
-  const labels = flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, r, {state: k.doc.state, registry: reg});
+  const own = {...r, elements: r.elements.filter((e) => e.id !== g)};   // sem a fonte: o fio dela já traria o mesmo valor
+  const labels = flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, own, {state: k.doc.state, registry: reg});
   const label = labels.find((l) => l.key === `${t}.1`);
   assert.deepEqual([label.arrow.dx, label.arrow.dy], [1, 0]);   // para a direita, ao longo do fio horizontal, e não para cima ou para baixo pelo desvio
   assert.ok(label.arrow.x < H.x && label.arrow.y === S.y && !label.lines[0].startsWith('→'));
   // porta sem fio: nenhuma seta solta; fio com desvios curtos junto ao pino: a seta fica no trecho longo; fio diagonal: segue a tangente
-  const plan = (wires) => flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, r, {state: {...k.doc.state, wires}, registry: reg}).find((l) => l.key === `${t}.1`);
+  const plan = (wires) => flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, own, {state: {...k.doc.state, wires}, registry: reg}).find((l) => l.key === `${t}.1`);
   assert.equal(plan([]).arrow, undefined);
   const wire = k.doc.state.wires.find((w) => w.to.componentId === t), via = (vertices) => plan(k.doc.state.wires.map((w) => (w === wire ? {...w, vertices} : w))).arrow;
   const short = via([{x: H.x - 6, y: S.y}, {x: H.x - 6, y: H.y}]);
   assert.ok(short.x < H.x - 6 && short.x > S.x && short.y === S.y, JSON.stringify(short));   // pula os dois desvios curtos e fica no trecho longo, sobre o fio
   const diagonal = via([{x: H.x - 30, y: S.y}]);
   assert.ok(diagonal.dx !== 0 && diagonal.dy !== 0 && Math.abs(Math.hypot(diagonal.dx, diagonal.dy) - 1) < 1e-9, JSON.stringify(diagonal));
+});
+
+test('fluxo na linha entre duas barras: cada valor junto da sua barra e nenhum repetido', async () => {
+  const plan = async (params, edit = (r) => r) => {
+    const k = scene({show_flow: true}), g = k.at('equivalent_grid', 40, 100), b1 = k.at('busbar', 240, 100, {}), l = k.at('line', 460, 100, {lineModel: 'impedance', ...params}), b2 = k.at('busbar', 760, 100, {}), c = k.at('cpl_ac3', 960, 100);
+    const end = (id, pin) => ({componentId: id, portId: pin}), join = (a, b) => k.stack.addWire({from: end(...a), to: end(...b)}), ids = [g, l, c]; join([g, 'S'], [b1, 'T2']); join([b1, 'T1'], [l, 'P']); join([l, 'Q'], [b2, 'T2']); join([b2, 'T1'], [c, 'S']);
+    const own = region(ids, {representation: 'positive'}), r = solveRegionFlow(await resolveComponents(model({diagram: k.doc.toJSON()}), {}, {loader}), own); assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    const at = (id, pin) => k.doc.ports(id).find((p) => p.id === pin).position;
+    return {l, labels: flowLabelPlan({...own, showFlow: {enabled: true, buses: false, branches: true}}, edit(r, l), {state: k.doc.state, registry: reg}).filter((x) => x.key.startsWith(l + '.')), from: at(b1, 'T1'), to: at(b2, 'T2')};
+  };
+  const {l, labels, from, to} = await plan({R1t: '2', X1t: '4'}); assert.deepEqual(labels.map((x) => x.key), [`${l}.1`, `${l}.2`]); assert.notDeepEqual(labels[0].lines, labels[1].lines);
+  assert.ok(Math.abs(labels[0].x - from.x) < 20, 'a ponta de envio junto da primeira barra'); assert.ok(Math.abs(labels[1].x + labels[1].w - to.x) < 20, 'a de recepção junto da segunda'); for (const [x, px] of [[labels[0], from.x + 10], [labels[1], to.x - 10]]) assert.deepEqual(x.arrow, {x: px, y: x.arrow.y, dx: 1, dy: 0}, 'a seta sobre o fio, junto da barra');
+  // sem diferença entre as pontas, uma vez só, na de envio
+  const lossless = await plan({R1t: '2', X1t: '4'}, (r, id) => ({...r, elements: r.elements.map((e) => (e.id === id ? {...e, terminals: [e.terminals[0], {...e.terminals[1], P: -e.terminals[0].P, Q: -e.terminals[0].Q}]} : e))}));
+  assert.deepEqual(lossless.labels.map((x) => x.key), [`${lossless.l}.1`]);
 });

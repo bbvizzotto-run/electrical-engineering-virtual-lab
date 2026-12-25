@@ -66,7 +66,7 @@ try {
   const status = () => ev(`document.getElementById('run-status').textContent`);
   const type = (t) => ev(`document.querySelector('.ce-sim-types [data-sim-type=${t}]').click();document.getElementById('sim-type').value`);
   const run = async () => { await ev(`${T}.runSimulation();true`); await wait(() => ev(`!document.getElementById('run-sim').disabled`), 'run ended', 30000); await sleep(200); };
-  const labels = () => ev(`[...document.querySelectorAll('.fs-flow-label')].map(g=>[g.dataset.flow,[...g.children].map(t=>t.textContent).join(' ')])`);
+  const labels = () => ev(`[...document.querySelectorAll('.fs-flow-label')].map(g=>[g.dataset.flow,[...g.querySelectorAll('text')].map(t=>t.textContent).join(' ')])`);
   const rows = (id) => ev(`[...document.querySelectorAll('#${'${id}'} tbody tr')].map(r=>[...r.children].map(c=>c.textContent))`.replace('${id}', id));
   const state = () => ev(`document.querySelector('.fs-flow-state')?.dataset.state ?? ''`);
 
