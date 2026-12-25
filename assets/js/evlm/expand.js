@@ -16,7 +16,7 @@
  */
 import { readWork } from './work.js';
 import { parseSignalText } from './csv-table.js';
-import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf } from './validate.js';
+import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf, conditionHolds, instanceHasPort } from './validate.js';
 import { formatExpr } from './format.js';
 import { canonicalSet, defaultConductors } from './conductors.js';
 import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
@@ -25,6 +25,16 @@ import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERS
 
 /** The texts of `'a'` or `['a', 'b']`; [] for anything else. */
 const textsOf = (n) => (n?.type === 'string' ? [n.value] : n?.type === 'list' ? n.rows.flat().filter((x) => x.type === 'string').map((x) => x.value) : []).filter((t) => t.trim());
+/** What each option is called: `labels={a: 'Two levels', b: text(pt_BR='...', en='...')}` -> {a: 'Two levels', b: {'pt-BR': ..., en: ...}}, or null. */
+export function optionLabels(node) {
+  if (node?.type !== 'map') return null;
+  const out = {};
+  for (const { key, value: v } of node.entries) {
+    if (v.type === 'string') out[key] = v.value;
+    else if (v.type === 'call' && v.callee === 'text') out[key] = Object.fromEntries(v.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name.replace('_', '-'), k.value.value]));
+  }
+  return out;
+}
 export const IR_FORMAT = 'evlm-ir';
 export const IR_VERSION = 1;
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
@@ -158,10 +168,13 @@ class ModelExpander {
       }
       const v = this.lookup(name);
       if (json(v) !== undefined) p.value = v;
+      if (typeof v !== 'string' && this.readsParameter(s.value.args[0])) p.derived = true;   // `b = param(a)`: it follows the `a` of each instance
       for (const k of ['unit', 'label', 'group']) { const x = kwOf(c, k); if (x?.type === 'string') p[k] = x.value; }
       for (const k of ['min', 'max']) { const x = kwOf(c, k); if (x) Object.assign(p, { [k]: valueOf(x, this.lookup) ?? formatExpr(x) }); }
       const ch = kwOf(c, 'choices');
       if (ch?.type === 'list') p.choices = ch.rows.flat().map((x) => (x.type === 'string' ? x.value : formatExpr(x)));
+      const names = optionLabels(kwOf(c, 'labels'));
+      if (names) p.labels = names;
       const when = kwOf(c, 'when');
       if (when) p.when = formatExpr(when);
       for (const k of ['structural', 'open']) if (plain(kwOf(c, k)) === 'true') p[k] = true;
@@ -189,7 +202,7 @@ class ModelExpander {
       }
       for (const k of ['initial', 'runAtStart']) { const x = kwOf(c, k); if (x) port[k] = valueOf(x, this.lookup) ?? formatExpr(x); }
       const when = kwOf(c, 'when');
-      if (when) { port.when = formatExpr(when); const w = tryEval(when, this.lookup); if (typeof w === 'boolean') port.active = w; }
+      if (when) { port.when = formatExpr(when); const w = tryEval(when, this.lookup); if (w !== undefined) port.active = conditionHolds(w); }
       port.source = this.source(s);
       ir.ports.push(port);
     }
@@ -340,6 +353,7 @@ class ModelExpander {
       for (const k of call.kwargs) {
         if (flag(k)) continue;
         const p = ports.get(k.name);
+        if (p && !instanceHasPort(p, call, sub, this.lookup)) continue;   // W213: this instance has no such port, so what the line says of it connects nothing
         if (p) {
           const role = SECTION_CALLS.ports[p.value.callee]?.role;
           const isBus = plain(kwOf(p.value, 'type')) === 'bus';
@@ -454,8 +468,38 @@ class ModelExpander {
 
 /** Versions of one submodel a model may need: more than this is a mistake (or a cycle being drawn), and would only fill the memory. */
 export const MAX_VERSIONS = 64;
-/** Parameters that change how a submodel is built: the structural ones and those that choose a `case` of `variants`. */
-const buildParams = (ir, node) => new Set([...Object.keys(ir.parameters).filter((k) => ir.parameters[k].structural), ...node.items.filter((i) => i.type === 'variants').map((i) => i.param)]);
+/**
+ * Parameters that change how a submodel is built, by submodel: the structural ones, those that choose a `case` of `variants`, those a port's `when=` reads,
+ * and those whose value reaches one of these: through a default (`on = param(a)`), a constant, or an instance inside it (`X1 = conv(..., topology=t)`).
+ */
+function buildParams(lib) {
+  const known = new Map(), sectionOf = (items, name) => items.filter((i) => i.type === 'section' && i.name === name).flatMap((s) => s.statements);
+  const itemsOf = (m) => m.items.flatMap((i) => (i.type === 'variants' ? i.cases.flatMap((c) => c.items) : [i]));
+  const flat = (list) => list.flatMap((s) => (s.type === 'for' ? flat(s.statements ?? []) : [s]));
+  const of = (name) => {
+    if (known.has(name)) return known.get(name);
+    const m = lib[name], out = new Set();
+    known.set(name, out);   // a submodel that contains itself is an error said elsewhere
+    const params = new Map(calls(sectionOf(m.items, 'parameters')).map((s) => [s.name, s.value])), consts = new Map(calls(sectionOf(m.items, 'constants')).map((s) => [s.name, s.value.args[0]]));
+    const seen = new Set();
+    const take = (n) => {
+      if (seen.has(n) || (!params.has(n) && !consts.has(n))) return;
+      seen.add(n);
+      if (params.has(n)) out.add(n);
+      const from = params.has(n) ? params.get(n).args[0] : consts.get(n);
+      if (from) namesOf(from).forEach(take);
+    };
+    for (const [n, c] of params) if (plain(kwOf(c, 'structural')) === 'true') take(n);
+    for (const v of m.items) if (v.type === 'variants') take(v.param);
+    for (const p of calls(sectionOf(m.items, 'ports'))) { const w = kwOf(p.value, 'when'); if (w) namesOf(w).forEach(take); }
+    for (const s of calls(flat(sectionOf(itemsOf(m), 'netlist')))) if (Object.hasOwn(lib, s.value.callee)) {
+      const inner = of(s.value.callee);
+      for (const k of s.value.kwargs) if (inner.has(k.name)) namesOf(k.value).forEach(take);
+    }
+    return out;
+  };
+  return of;
+}
 /**
  * The submodels as each instance builds them. `models` keeps one definition per submodel, with its default values: what the text says and the
  * editor draws. An instance that gives another value to a parameter that changes the netlist (`X = conv(..., topology='npc')`, `N=3`) uses a
@@ -464,7 +508,8 @@ const buildParams = (ir, node) => new Set([...Object.keys(ir.parameters).filter(
  * elaborated with its values too. Only the values that change the netlist make a version: the others stay parameters of the run.
  */
 function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned }) {
-  const versions = {}, use = {}, byValues = new Map(), count = new Map();
+  const follow = (type, name) => { const d = calls(lib[type].items.filter((i) => i.type === 'section' && i.name === 'parameters').flatMap((s) => s.statements)).find((s) => s.name === name)?.value.args[0]; return !!d && d.type !== 'string' && [...namesOf(d)].some((n) => !['true', 'false', 'inf', 'pi', 'inherit', 'continuous', 'auto', 'none'].includes(n)); };
+  const building = buildParams(lib), versions = {}, use = {}, byValues = new Map(), count = new Map();
   const queue = [[root.name, root], ...Object.entries(models)];
   for (let i = 0; i < queue.length; i++) {
     const [owner, ir] = queue[i];
@@ -472,9 +517,12 @@ function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned
       const base = c.origin === 'submodel' ? models[c.type] : null;
       if (!base) continue;
       const values = {};
-      for (const name of [...buildParams(base, lib[c.type])].sort()) {
+      for (const name of [...building(c.type)].sort()) {
         const v = c.params[name]?.value;
-        if (v !== undefined && base.parameters[name] && JSON.stringify(v) !== JSON.stringify(base.parameters[name].value)) values[name] = v;
+        if (v === undefined || !base.parameters[name]) continue;
+        // the same value as the default still counts when the default follows another parameter, that this instance may give too (`a=3, on=0` with `on = param(a)`)
+        const follows = follow(c.type, name);
+        if (follows || JSON.stringify(v) !== JSON.stringify(base.parameters[name].value)) values[name] = v;
       }
       if (!Object.keys(values).length) continue;
       const key = `${c.type} ${JSON.stringify(values)}`;

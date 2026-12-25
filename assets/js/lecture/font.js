@@ -32,8 +32,13 @@ export const LECTURE_STYLE_ATTRIBUTES = Object.freeze([...LECTURE_FONT_ATTRIBUTE
 const FONT_OWNERS = ['aside', 'blockquote', 'caption', 'div', 'figcaption', 'figure', 'h2', 'span', 'table', 'td', 'th'];
 /** The alignment is of each block or cell. In a `div` it is the label of a shape: a text box aligns its blocks. */
 const ALIGNED = ['caption', 'div', 'figcaption', 'h2', 'h3', 'li', 'p', 'td', 'th'];
+/** Space between the lines, and where the text is in the height of its box: of a text box or of the text of a shape. */
+export const LECTURE_SPACINGS = Object.freeze(['1', '1.15', '1.5', '2']);
+export const LECTURE_VERTICAL_PLACES = Object.freeze(['top', 'middle', 'bottom']);
+const BOX_VALUES = { spacing: LECTURE_SPACINGS, valign: LECTURE_VERTICAL_PLACES };
+export const LECTURE_BOX_ATTRIBUTES = Object.keys(BOX_VALUES).map(key => `data-${key}`);
 // A highlighter marks a part of a line, never a whole box.
-export const lectureStyleAttributes = tag => [...(FONT_OWNERS.includes(tag) ? LECTURE_FONT_ATTRIBUTES.filter(name => tag === 'span' || name !== 'data-highlight') : []), ...(ALIGNED.includes(tag) ? ['data-align'] : [])];
+export const lectureStyleAttributes = tag => [...(FONT_OWNERS.includes(tag) ? LECTURE_FONT_ATTRIBUTES.filter(name => tag === 'span' || name !== 'data-highlight') : []), ...(ALIGNED.includes(tag) ? ['data-align'] : []), ...(tag === 'div' ? LECTURE_BOX_ATTRIBUTES : [])];
 
 const VALUES = {
   font: Object.keys(LECTURE_FONTS), size: LECTURE_FONT_SIZES.map(String), color: Object.keys(LECTURE_TEXT_COLORS),
@@ -42,8 +47,9 @@ const VALUES = {
 export const isLectureStyleValue = (key, value) => VALUES[key].includes(value);
 
 /** Returns null or { name, message } for the first invalid attribute. */
-export function lectureStyleProblem(attrs) {
-  for (const [key, values] of Object.entries(VALUES)) {
+export function lectureStyleProblem(attrs, tag) {
+  // A cell has a data-valign of its own, which the table checks.
+  for (const [key, values] of Object.entries(tag === 'div' ? { ...VALUES, ...BOX_VALUES } : VALUES)) {
     const name = `data-${key}`;
     if (Object.hasOwn(attrs, name) && !values.includes(attrs[name])) return { name, message: `Use ${values.join(', ')}.` };
   }
@@ -69,6 +75,12 @@ export const LECTURE_STYLE_RULES = [
   // Over a highlighter the text is dark, unless a color was chosen for it.
   ':is(.sheet, main) span[data-highlight]:not([data-color]) { color: #111111; }',
   ...LECTURE_ALIGNMENTS.map(align => `:is(.sheet, main) [data-align="${align}"] { text-align: ${align} !important; }`),
+  ...LECTURE_SPACINGS.map(value => `:is(.sheet, main) [data-spacing="${value}"], :is(.sheet, main) [data-spacing="${value}"] :is(p, li, h3) { line-height: ${value} !important; }`),
+  // A box lower than its text keeps the start of it in view.
+  '.object-content > [data-role="text"]:is([data-valign="middle"], [data-valign="bottom"]) { display: flex; flex-direction: column; height: 100%; justify-content: safe center; }',
+  '.object-content > [data-role="text"][data-valign="bottom"] { justify-content: safe flex-end; }',
+  '.object-content [data-shape][data-valign="top"] { align-items: flex-start; }',
+  '.object-content [data-shape][data-valign="bottom"] { align-items: flex-end; }',
   // The markers go with the text.
   '.object-content li:is([data-align="center"], [data-align="right"]) { list-style-position: inside; }',
   '.object-content li:is([data-align="left"], [data-align="justify"]) { list-style-position: outside; }',
