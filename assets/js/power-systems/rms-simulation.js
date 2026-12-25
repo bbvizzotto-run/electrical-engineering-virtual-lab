@@ -361,7 +361,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const state=y=>{
     const ctls=C.filter(k=>k.system&&k.src.implicit&&k.src.peek);
     if(!ctls.length)return stateRaw(y);
-    const objs=[];for(const k of ctls)for(const id of k.src.inverters??[]){const o=INV.find(q=>q.id===id);if(o&&o.kind!=='meter')objs.push({o,ctl:k});}
+    const objs=[];for(const k of ctls)for(const id of k.src.controlled??k.src.inverters??[]){const o=INV.find(q=>q.id===id);if(o&&o.kind!=='meter')objs.push({o,ctl:k});}
     if(!objs.length)return stateRaw(y);
     const pack=()=>objs.flatMap(({o})=>[o.cmd.re,o.cmd.im]);
     const put=x=>objs.forEach(({o},i)=>{o.cmd=c.make(x[2*i],x[2*i+1]);});
