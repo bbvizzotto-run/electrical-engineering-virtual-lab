@@ -545,8 +545,8 @@
    ]
   },
   "motor-afundamento-rms": {
-   "version": 2,
-   "sha256": "42124a53e2900c4e1cfb17af1c288877a4bc5364d1fb1d52ebd9d1041358bd58",
+   "version": 3,
+   "sha256": "15fd13e580db9cc5d8235d41650661a89ac32c8583ed128dc30005ce222ca24b",
    "tolerance": 0.000001,
    "points": 3003,
    "signals": {
@@ -576,6 +576,12 @@
      "date": "2026-12-24",
      "sha256": "42124a53e2900c4e1cfb17af1c288877a4bc5364d1fb1d52ebd9d1041358bd58",
      "reason": "Referência RMS refeita com a solução RMS da região (antes saía do caminho no tempo, sem a dinâmica RMS do motor)"
+    },
+    {
+     "version": 3,
+     "date": "2026-12-25",
+     "sha256": "15fd13e580db9cc5d8235d41650661a89ac32c8583ed128dc30005ce222ca24b",
+     "reason": "Texto do exemplo RMS: desvio de velocidade (ω/ωs − 1) e torque de carga constante, como no irmão EMT; os números não mudam"
     }
    ]
   },
