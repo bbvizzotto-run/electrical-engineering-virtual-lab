@@ -790,6 +790,8 @@ class ModelCheck {
       case 'external':
         if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined });
         if (kw('when')) this.checkExpr(kw('when'));   // a drawing shown only with some values: the names are parameters of the model
+        // a note that shows a parameter (`text='f = {fsw}'`, outside `$...$`) uses it
+        if (call.callee === 'note' && kw('text')?.type === 'string') for (const [i, part] of kw('text').value.split('$').entries()) if (i % 2 === 0) for (const m of part.matchAll(/\{([A-Za-z_]\w*)\}/g)) this.refs.add(m[1]);
         break;
       default: break;
     }

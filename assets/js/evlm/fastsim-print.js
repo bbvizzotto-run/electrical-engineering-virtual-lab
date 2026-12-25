@@ -186,6 +186,11 @@ function regionLine(c, id, nameOf) {
 /** `symbol`: a drawing of a block's symbol, where no colour or width means the ink and line of the symbol: the ones it has are written even when they are the default. */
 export function drawingLine(c, id, nameOf = (m) => m, { symbol = false } = {}) {
   if (c.type === SEP_REGION_TYPE) return regionLine(c, id, nameOf);
+  if (c.type === 'glyph') {   // the symbol of a catalog component inside a block's symbol (evlm/symbol-drawings.js)
+    const a = [quote(c.glyph), ...(c.position?.x ? [`x=${num(c.position.x)}`] : []), ...(c.position?.y ? [`y=${num(c.position.y)}`] : []), ...(c.rotation ? [`rot=${c.rotation}`] : []), ...(c.mirror ? ['mirror=true'] : []),
+      ...(c.tone ? [`color=${quote(c.tone)}`] : c.color ? [`color=${quote(c.color)}`] : []), ...(c.when ? [`when=${c.when}`] : [])];
+    return `${id} = glyph(${a.join(', ')})`;
+  }
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
   const kind = note ? 'note' : c.params?.kind ?? 'line', args = [];
   for (const [k, s] of Object.entries(spec)) {

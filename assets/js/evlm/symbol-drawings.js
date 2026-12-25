@@ -9,15 +9,20 @@
  * In a symbol, a drawing without `color` or `strokeWidth` has none in `params`: it is drawn with the ink and the line of the symbol, in both themes.
  * Colours by role follow the theme: `color='ink'` (the default), `'muted'` or `'accent'` (`tone` of the drawing) and `fill='fill'` (`fillTone`: a light fill of the
  * colour of its line). `when=` (an expression of the parameters, `when`) shows the drawing only for the instances whose values make it true.
+ * `glyph('igbt', x=, y=, rot=, mirror=)`: the symbol of a component of the catalog, as the Canvas draws it, without its pins (`{type: 'glyph', glyph, position, ...}`).
+ * A note's text may show the value an instance gives a parameter: `{fsw}`.
  * @module evlm/symbol-drawings
  */
 import { DRAWING_TYPE, DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor } from '../editor/drawing.js?v=1.1.183';
+import { component } from './catalog.js';
 
 export const MAX_SYMBOL_DRAWINGS = 200;
 /** Limits of `box(width=, height=)`, in px of the diagram. */
 export const SYMBOL_SIZE = Object.freeze({ min: 20, max: 1000 });
 /** Colours of a symbol by role (they follow the theme); `ink` is the one a drawing has when it sets none. */
 export const SYMBOL_TONES = Object.freeze(['ink', 'muted', 'accent']);
+/** Types that are not a symbol to draw inside another: texts, drawings, regions and net labels. */
+const NOT_GLYPHS = new Set(['note', 'drawing', 'sep_region', 'label', 'net_label']);
 /** A pin's place along its side: on the grid of 10 px, from 10 px of the corner on; null when it is not one. */
 export const pinPlace = (v) => (Number.isFinite(v) && v >= 10 && v <= SYMBOL_SIZE.max && Number.isInteger(v / 10) ? v : null);
 const specOf = (type) => (type === 'note' ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
@@ -52,6 +57,15 @@ export function symbolFromExternal(ext) {
       continue;
     }
     if (e.type === 'sep_profile') continue;   // o perfil SEP não é desenho
+    if (e.type === 'glyph') {
+      const rot = e.rot ?? 0, ok = drawings.length < MAX_SYMBOL_DRAWINGS && typeof e.glyph === 'string' && component(e.glyph) && !NOT_GLYPHS.has(e.glyph)
+        && [0, 90, 180, 270].includes(rot) && [e.x ?? 0, e.y ?? 0].every((v) => Number.isFinite(v) && Math.abs(v) <= SYMBOL_SIZE.max)
+        && (e.mirror === undefined || typeof e.mirror === 'boolean') && (e.color === undefined || SYMBOL_TONES.includes(e.color) || /^#[0-9a-f]{6}$/i.test(e.color));
+      if (!ok) { lost.push(e.name); continue; }
+      drawings.push({ id: e.name, type: 'glyph', glyph: e.glyph, domainId: 'fastsim', position: { x: e.x ?? 0, y: e.y ?? 0 }, rotation: rot, mirror: e.mirror === true, params: {},
+        ...(SYMBOL_TONES.includes(e.color) && e.color !== 'ink' ? { tone: e.color } : /^#/.test(e.color ?? '') ? { color: e.color } : {}), ...(typeof e.when === 'string' && e.when.trim() ? { when: e.when } : {}) });
+      continue;
+    }
     if (e.type === 'box') {
       if (e.name !== 'symbol') { lost.push(e.name); continue; }
       if (typeof e.label === 'string') symbol.label = e.label;

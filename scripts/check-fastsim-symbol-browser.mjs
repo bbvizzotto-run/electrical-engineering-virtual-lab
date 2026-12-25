@@ -60,6 +60,23 @@ try {
   await ev(`${T}.stack.setParam('X','tipo',"'boost'")`); await sleep(100);
   assert.equal(await drawn(), 'L1,C1,C3,N2', 'the drawing of the other type'); await shot('papeis-boost');
   console.log('PASS  colours by role follow the theme, each type shows its drawings, a pin sits where it is written');
+  // S2b: a catalog component drawn in the symbol (glyph), and a text with the value of a parameter
+  const GL = `model conv\n${PORTS}parameters\ntipo = param('buck', choices=['buck', 'boost'])\nfsw = param(20e3)\nend\nexternal\nsymbol = box(width=120, height=80)\nvi = pin(side='left', order=1)\nref = pin(side='left', order=2)\nvo = pin(side='right', order=1)\nS = glyph('igbt', x=30, y=6)\nD = glyph('diode', x=70, y=20, rot=90, color='muted', when=tipo == 'boost')\nN1 = note(text='$f_{s}$ = {fsw}', size=10, x=30, y=58)\nend\nend\n`;
+  await ev(`${T}.openModelText(${J(MAIN.replace('X = buck(', 'X = conv(').replace(BUCK, GL))},'s2b.evlm')`);
+  await wait(() => ev(`!!${T}.model.submodels.conv`), 'open'); await sleep(300);
+  assert.equal(await drawn(), 'S,N1');
+  assert.ok(await X("return c.querySelectorAll('[data-symbol-drawing=S] path,[data-symbol-drawing=S] line,[data-symbol-drawing=S] polyline').length") > 2, 'the IGBT is drawn');
+  assert.equal(await X("return c.querySelectorAll('[data-symbol-drawing=S] .fs-port,[data-symbol-drawing=S] [data-pin]').length"), 0, 'without its own pins');
+  assert.equal(await X("return [...c.querySelectorAll('[data-pin]')].map(p=>p.dataset.pin).sort().join()"), 'ref,vi,vo', 'the pins are the block\'s');
+  const note = () => X("return c.querySelector('[data-symbol-drawing=N1]').textContent");
+  assert.match(await note(), /20000|2e\+?4|20e3/, 'the value of fsw'); assert.doesNotMatch(await note(), /\{fsw\}/);
+  await shot('glyph-buck');
+  await ev(`${T}.stack.setParam('X','tipo',"'boost'")`); await ev(`${T}.stack.setParam('X','fsw','50e3')`); await sleep(150);
+  assert.equal(await drawn(), 'S,D,N1', 'the diode of the boost');
+  assert.equal(await X("return getComputedStyle(c.querySelector('[data-symbol-drawing=D] path,[data-symbol-drawing=D] line,[data-symbol-drawing=D] polygon,[data-symbol-drawing=D] polyline')).stroke"), await css('--muted'));
+  assert.match(await note(), /50e3|50000/, 'the value this instance gives');
+  await shot('glyph-boost');
+  console.log('PASS  a catalog component inside the symbol, without its pins; a text shows the value of a parameter of each instance');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  no console errors');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }

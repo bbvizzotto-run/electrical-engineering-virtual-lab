@@ -527,6 +527,8 @@ external
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
   L2 = line(points=[10 70; 110 70], color='muted')         % cor por papel, que segue o tema
   N1 = note(text='MRAC', x=40, y=60, when=ctrl == 'mrac')  % só nas instâncias com ctrl='mrac'
+  S = glyph('igbt', x=30, y=10)                            % símbolo de um componente do catálogo
+  N2 = note(text='$f_s$ = {fsw}', x=30, y=60)             % o valor de fsw de cada instância
 end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
@@ -541,6 +543,11 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
   `fill='fill'` preenche de leve com a cor da linha (a do papel ou a `#rrggbb` dela). No modo Símbolo o papel fica com o desenho enquanto nenhuma outra cor for escolhida para ele.
 - **Desenho de um tipo só:** `when=` com uma expressão dos parâmetros (`when=topologia == 'npc'`) mostra o desenho só nas instâncias em que ela vale, como as portas com `when=`;
   as miniaturas do Inspetor mostram cada opção com os seus desenhos. Um nome que não é parâmetro é erro E106. O modo Símbolo mostra todos os desenhos, e a condição fica com cada um.
+- **Componente do catálogo no símbolo:** `glyph('igbt', x=, y=, rot=, mirror=, color=, when=)` desenha o símbolo de um componente do catálogo como o Canvas o desenha, com os valores padrão
+  e sem os pinos dele (os pinos são os do bloco). `rot` é 0, 90, 180 ou 270; `color` aceita os papéis e `#rrggbb`. Tipo que não existe, que não é símbolo (`note`, `sep_region`, `label`)
+  ou fora do bloco: W211. O modo Símbolo mostra o glyph embaixo dos desenhos, sem editá-lo, e ele fica como foi escrito.
+- **Valor de um parâmetro no texto:** numa `note`, `{nome}` mostra o valor que a instância dá ao parâmetro `nome` (um texto, sem as aspas). Dentro de `$...$` as chaves são da
+  fórmula e não mudam; um nome que não é parâmetro fica como está. O parâmetro citado assim conta como usado (sem W201).
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
 - O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 

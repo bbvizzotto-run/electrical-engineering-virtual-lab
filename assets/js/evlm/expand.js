@@ -300,7 +300,7 @@ class ModelExpander {
     const drawings = calls(this.section(items, 'drawings'));
     if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])), source: this.source(s) }));
     const ext = calls(this.section(items, 'external'));
-    if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value), ...(kwOf(s.value, 'when') ? { when: formatExpr(kwOf(s.value, 'when')) } : {}) }));   // `when=`: decided by each instance
+    if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...(s.value.callee === 'glyph' && s.value.args[0] ? { glyph: plainValue(s.value.args[0]) } : {}), ...args(s.value), ...(kwOf(s.value, 'when') ? { when: formatExpr(kwOf(s.value, 'when')) } : {}) }));   // `when=`: decided by each instance
     const lost = this.engine?.symbolOf?.(ir.external).lost;
     if (lost?.length) this.warn('symbolIgnored', ext.find((s) => lost.includes(s.name))?.line ?? ext[0].line, { names: lost.join(', ') });
     return ir;
