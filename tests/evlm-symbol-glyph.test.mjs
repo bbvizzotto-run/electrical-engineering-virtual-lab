@@ -9,7 +9,7 @@ import { createDocument, emptyState } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
 import { createFastSimRegistry, reconcileModel } from '../assets/js/fastsim/submodel.js';
 import { flattenModel } from '../assets/js/fastsim/model.js';
-import { externalFromState, symbolDocument } from '../assets/js/evlm/symbol-edit.js';
+import { externalFromState, symbolDocument, symbolRefusal } from '../assets/js/evlm/symbol-edit.js';
 
 const EXT = `external\nsymbol = box(width=120, height=80)\nvi = pin(side='left', order=1)\nref = pin(side='left', order=2)\nvo = pin(side='right', order=1)\nS = glyph('igbt', x=30, y=10)\nD = glyph('diode', x=60, y=30, rot=90, color='muted', when=tipo == 'boost')\nN1 = note(text='$f_{s}$ = {fsw}', x=30, y=60)\nend\n`;
 const model = (ext = EXT) => `evlm 1\nmodel t\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nX = conv(vi=a, ref=gnd, vo=o)\nR1 = resistor(p=o, n=gnd, R=1)\nend\nmodel conv\nports\nvi = electrical()\nref = electrical()\nvo = electrical()\nend\nparameters\ntipo = param('buck', choices=['buck', 'boost'])\nfsw = param(20e3, unit='Hz')\nend\nnetlist\nR1 = resistor(p=vi, n=vo, R=1)\nR2 = resistor(p=vo, n=ref, R=9)\nend\n${ext}end\nend\n`;
@@ -28,11 +28,32 @@ test('glyph chega ao símbolo e o texto escrito de volta é o mesmo; o símbolo 
 });
 
 test('glyph de tipo que não existe, que não é símbolo, girado fora de 90° ou fora do bloco: W211, e o resto fica', () => {
-  for (const bad of ["glyph('nada', x=0)", "glyph('note')", "glyph('sep_region')", "glyph('igbt', rot=45)", "glyph('igbt', x=5000)", "glyph('igbt', color='roxo')"]) {
+  for (const bad of ["glyph('nada', x=0)", "glyph('note')", "glyph('sep_region')", "glyph('igbt', rot=45)", "glyph('igbt', x=5000)", "glyph('igbt', color='roxo')", "glyph('igbt', x=500)", "glyph('igbt', x=-30)", "glyph('igbt', y=81)"]) {
     const v = evlmView(model(EXT.replace("glyph('igbt', x=30, y=10)", bad)), { lang: 'pt-BR' });
     assert.match(JSON.stringify(v.problems.validation), /W211[^]*\bS\b|\bS\b[^]*W211/, bad);
     assert.deepEqual(v.model.submodels.conv.external.symbol.drawings.map((x) => x.id), ['D', 'N1'], bad);
   }
+});
+
+test('o canto do glyph no limite do bloco vale (x=120, y=80 num bloco de 120 x 80)', () => {
+  const v = evlmView(model(EXT.replace("glyph('igbt', x=30, y=10)", "glyph('igbt', x=120, y=80)")), { lang: 'pt-BR' });
+  assert.doesNotMatch(JSON.stringify(v.problems.validation), /W211/);
+});
+
+test('o limite de 200 conta os glyphs: no Canvas do símbolo não se passa dele, e nada some na ida e volta', () => {
+  const notes = (n) => Array.from({ length: n }, (_, i) => `T${i} = note(text='t', x=${i % 100}, y=40)`).join('\n');
+  const ext = (n) => `external\nsymbol = box(width=120, height=80)\nvi = pin(side='left', order=1)\nref = pin(side='left', order=2)\nvo = pin(side='right', order=1)\nS = glyph('igbt', x=30, y=10)\n${notes(n)}\nend\n`;
+  const doc = createEvlmDocument(model(ext(199)), { lang: 'pt-BR' }), s = structuredClone(doc.view.model).submodels.conv;
+  assert.equal(s.external.symbol.drawings.length, 200);
+  const state = symbolDocument(s.external, emptyState('fastsim'));
+  assert.equal(symbolRefusal(state, state), null, 'at the limit');
+  const more = { ...state, components: [...state.components, { ...state.components[0], id: 'T999' }] };
+  assert.equal(symbolRefusal(more, state), 'sym.full', 'one more drawing is refused');
+  const fewer = { ...state, components: state.components.slice(1) };
+  assert.equal(symbolRefusal(fewer, state), null, 'one less is fine');
+  const back = externalFromState(state, s.external, ['vi', 'ref', 'vo']);
+  assert.equal(back.symbol.drawings.length, 200);
+  assert.deepEqual(evlmView(model(ext(199)), { lang: 'pt-BR' }).problems.validation.filter((p) => p.code === 'W211'), []);
 });
 
 test('no Canvas do símbolo o glyph não é editado e fica como estava, embaixo dos desenhos', () => {

@@ -24,7 +24,9 @@ export const allowedInSymbol = (c) => c?.type === DRAWING_TYPE || c?.type === DR
 /** Why the symbol cannot become `state`: 'sym.onlyDrawings', 'sym.full' (more than MAX_SYMBOL_DRAWINGS), or null. One that already passes a limit can still get smaller. */
 export function symbolRefusal(state, now = null) {
   if (!state.components.every(allowedInSymbol)) return 'sym.onlyDrawings';
-  return state.components.length > MAX_SYMBOL_DRAWINGS && state.components.length > (now?.components.length ?? 0) ? 'sym.full' : null;
+  // the glyphs are not in the document, but count in the limit (`meta.symbol.glyphs`, set by symbolDocument)
+  const total = (s) => s.components.length + (s.meta?.symbol?.glyphs ?? 0);
+  return total(state) > MAX_SYMBOL_DRAWINGS && total(state) > (now ? total(now) : 0) ? 'sym.full' : null;
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -52,7 +54,8 @@ export function symbolDocument(external, empty) {
   });
   // new drawings are numbered after the ones there, so an id never comes back for another drawing in the same view
   for (const { id } of components) { const m = /^([A-Za-z]+)(\d{1,6})$/.exec(id); if (m) component[m[1]] = Math.max(component[m[1]] ?? 0, Number(m[2])); }
-  const frame = { ports: structuredClone(external?.ports ?? []), names };
+  const glyphs = (symbol.drawings ?? []).length - list.length;
+  const frame = { ports: structuredClone(external?.ports ?? []), names, ...(glyphs ? { glyphs } : {}) };
   for (const k of ['label', 'width', 'height']) if (symbol[k] !== undefined) frame[k] = symbol[k];
   return { ...empty, components, counters: { ...empty.counters, component }, meta: { ...empty.meta, symbol: frame } };
 }

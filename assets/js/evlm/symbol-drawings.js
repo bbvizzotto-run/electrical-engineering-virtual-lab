@@ -10,6 +10,7 @@
  * Colours by role follow the theme: `color='ink'` (the default), `'muted'` or `'accent'` (`tone` of the drawing) and `fill='fill'` (`fillTone`: a light fill of the
  * colour of its line). `when=` (an expression of the parameters, `when`) shows the drawing only for the instances whose values make it true.
  * `glyph('igbt', x=, y=, rot=, mirror=)`: the symbol of a component of the catalog, as the Canvas draws it, without its pins (`{type: 'glyph', glyph, position, ...}`).
+ * Its corner (`x`, `y`) is inside the block (the size written in `box`); the drawing, of the component's own size, may pass the edge.
  * A note's text may show the value an instance gives a parameter: `{fsw}`.
  * @module evlm/symbol-drawings
  */
@@ -47,6 +48,8 @@ function valid(spec, v) {
 }
 export function symbolFromExternal(ext) {
   const symbol = {}, lost = [], drawings = [], pins = {}, sides = {};
+  // the frame a glyph's corner must be inside: the size written in `box`, wherever the line is (more room only when it is not written)
+  const box = (ext ?? []).find((e) => e.type === 'box' && e.name === 'symbol'), side = (k) => (Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max);
   for (const e of ext ?? []) {
     if (e.type === 'pin') {
       const side = e.side ?? 'left', vertical = side === 'left' || side === 'right', at = vertical ? e.y : e.x, other = vertical ? e.x : e.y, axis = vertical ? 'y' : 'x';
@@ -59,7 +62,7 @@ export function symbolFromExternal(ext) {
     if (e.type === 'sep_profile') continue;   // o perfil SEP não é desenho
     if (e.type === 'glyph') {
       const rot = e.rot ?? 0, ok = drawings.length < MAX_SYMBOL_DRAWINGS && typeof e.glyph === 'string' && component(e.glyph) && !NOT_GLYPHS.has(e.glyph)
-        && [0, 90, 180, 270].includes(rot) && [e.x ?? 0, e.y ?? 0].every((v) => Number.isFinite(v) && Math.abs(v) <= SYMBOL_SIZE.max)
+        && [0, 90, 180, 270].includes(rot) && [[e.x ?? 0, side('width')], [e.y ?? 0, side('height')]].every(([v, most]) => Number.isFinite(v) && v >= 0 && v <= most)
         && (e.mirror === undefined || typeof e.mirror === 'boolean') && (e.color === undefined || SYMBOL_TONES.includes(e.color) || /^#[0-9a-f]{6}$/i.test(e.color));
       if (!ok) { lost.push(e.name); continue; }
       drawings.push({ id: e.name, type: 'glyph', glyph: e.glyph, domainId: 'fastsim', position: { x: e.x ?? 0, y: e.y ?? 0 }, rotation: rot, mirror: e.mirror === true, params: {},
