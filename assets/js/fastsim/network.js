@@ -25,7 +25,7 @@
  */
 import { msolve, inv } from '../core/matrix.js';
 import { activeKernels } from '../core/wasm-kernels.js';
-import { c2d } from '../core/control.js';
+import { c2d, c2dSlope } from '../core/control.js';
 import { eigvals } from '../core/eigen.js';
 
 const GROUND = new Set(['0', 'gnd', 'GND', 0]);
@@ -553,6 +553,24 @@ export function createNetwork(spec) {
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
+    /* Input shape inside the step (see c2dSlope): the inputs listed by setSlopeInputs follow the parabola through their start, middle and end values instead of a staircase.
+     * `u` then carries the value at the middle of the interval; `du` (end − start) and `dk` (2(start + end) − 4·middle) the rest of the shape (inside sub-steps with `sample`
+     * the network samples them itself). Without the list nothing changes. */
+    let slopeIdx = [], nsl = 0;
+    const du = new Float64Array(nu), dk = new Float64Array(nu), slA = new Float64Array(nu), slB = new Float64Array(nu), slC = new Float64Array(nu);
+    /** Matrices Bs and Bq (nx × nsl) of a discretization, computed on first use and kept with it. */
+    const slopeMat = (obj, cont, h) => {
+      if (obj.Bs && obj.BsN === nsl) return obj;
+      const cols = cont.B.map((row) => slopeIdx.map((j) => row[j]));
+      const r = nx ? c2dSlope(cont.A, cols, h) : { Bs: [], Bq: [] };
+      const fs = new Float64Array(nx * nsl), fq = new Float64Array(nx * nsl);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nsl; j++) { fs[i * nsl + j] = r.Bs[i][j]; fq[i * nsl + j] = r.Bq[i][j]; }
+      obj.Bs = fs; obj.Bq = fq; obj.BsN = nsl;
+      return obj;
+    };
+    /** The parabola is close to the straight line (a sine is, to second order; an onset or a jump inside the interval is not). */
+    const smoothInput = (u0, d, k, um) => Math.abs(k) <= 0.25 * Math.abs(d) + 2e-3 * Math.max(Math.abs(u0), Math.abs(um), Math.abs(u0 + d));
+    const addSlope = (m, d, k, xo) => { for (let i = 0; i < nx; i++) { let a = 0; for (let j = 0; j < nsl; j++) a += m.Bs[i * nsl + j] * d[j] + m.Bq[i * nsl + j] * k[j]; xo[i] += a; } };
     /** Segmentos de estado (NL/NC) a partir de x; `forced` (cruzamento dividido) vale uma vez. */
     function selectStateSegs(x) {
       for (let q = 0; q < nss; q++) {
@@ -760,7 +778,17 @@ export function createNetwork(spec) {
     let consumed = 0;
     /** Avança até `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. Com NL/NC o avanço pode parar no cruzamento de um
      *  segmento (`consumed` = m efetivamente avançado, a rotina externa continua). @returns {number} iterações */
+    /* Without `sample` the inputs with a shape (du, dk) are held at their value at the position of each check inside a sub-interval: start, middle and end of it (`slBase` = value at the middle of the whole step, as the caller gave it). */
+    const slBase = new Float64Array(nu), trA = new Float64Array(nu), trB = new Float64Array(nu), trC = new Float64Array(nu), trE = new Float64Array(nu);
+    let hold = false;
+    const holdAt = (u, f) => { const e = f - 0.5; for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; u[q] = slBase[q] + du[q] * e + dk[q] * e * e; } };
     function subCore(x, u, m, detect, start, sample) {
+      if (!nsl || sample) return subCore0(x, u, m, detect, start, sample);
+      for (let j = 0; j < nsl; j++) slBase[slopeIdx[j]] = u[slopeIdx[j]];
+      hold = true;
+      try { return subCore0(x, u, m, detect, start, sample); } finally { hold = false; for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = slBase[slopeIdx[j]]; }
+    }
+    function subCore0(x, u, m, detect, start, sample) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
       if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
@@ -774,6 +802,7 @@ export function createNetwork(spec) {
         for (;;) {
           it++;
           t = lookup();
+          if (hold) holdAt(u, start / nq);
           if (ndio || hook) {
             // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
             // least-index exchange rule of principal pivoting, which terminates for monotone networks where simultaneous changes cycle.
@@ -787,8 +816,20 @@ export function createNetwork(spec) {
               continue;
             }
           }
-          if (sample) sample(dt * (start + mm / 2) / nq, false);
-          if (precise && nx === 1 && mm !== nq) {
+          if (nsl) {   // value at the middle of the sub-interval and the shape (change, curvature) over it
+            if (sample) {
+              for (let j = 0; j < nsl; j++) slA[j] = u[slopeIdx[j]];
+              sample(dt * (start + mm) / nq, true);
+              for (let j = 0; j < nsl; j++) slB[j] = u[slopeIdx[j]] - slA[j];
+              sample(dt * (start + mm / 2) / nq, false);
+              for (let j = 0; j < nsl; j++) { const um = u[slopeIdx[j]], k = 2 * (2 * slA[j] + slB[j]) - 4 * um; if (smoothInput(slA[j], slB[j], k, um)) slC[j] = k; else { slB[j] = 0; slC[j] = 0; } }
+            } else {
+              const w = mm / nq, sc = (start + mm / 2) / nq - 0.5;
+              for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; slB[j] = (du[q] + 2 * dk[q] * sc) * w; slC[j] = dk[q] * w * w; }
+              holdAt(u, (start + mm / 2) / nq);
+            }
+          } else if (sample) sample(dt * (start + mm / 2) / nq, false);
+          if (precise && nx === 1 && mm !== nq && !nsl) {
             xn[0] = scalarZoh(t, xs[0], u, h);
           } else {
             if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
@@ -813,7 +854,9 @@ export function createNetwork(spec) {
               for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
               xn[i] = s;
             }
+            if (nsl) addSlope(slopeMat(mm === nq ? t : tauCache.get(`${t.key}@${mm}`), t.cont, h), slB, slC, xn);
           }
+          if (hold) holdAt(u, (start + mm) / nq);
           if (sample) sample(dt * (start + mm) / nq, true);
           evalOut(t, xn, u, y1);
           if (nchk === 0) break;
@@ -830,7 +873,9 @@ export function createNetwork(spec) {
           // Segment crossing of an algebraic NR (its voltage is not a state): the interval is cut where the voltage reaches the vertex (linear interpolation between the
           // start and end voltages, as for the NL/NC state segments) instead of using the end segment for the whole interval, which switched it early by up to a step.
           if (nrCuts < NR_CUTS && flipNR(y1, false)) {
+            if (hold) holdAt(u, start / nq);
             evalOut(t, xs, u, y0);
+            if (hold) holdAt(u, (start + mm) / nq);
             let fmin = Infinity;
             for (let k = 0; k < nNR; k++) {
               const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y1[r.volt], cur);
@@ -926,10 +971,24 @@ export function createNetwork(spec) {
         throw new RangeError('fastsim: tolerâncias de localização inválidas');
       const roots = [];
       const trialX = new Float64Array(nx), trialY = new Float64Array(ny);
-      const savedU = sample ? Array.from(u) : null;
+      const savedU = sample || nsl ? Array.from(u) : null;
+      /* Shape of the inputs over the trial interval [start, start + q]: values at its start, middle and end (sampled, or read from the parabola of the whole step), the
+       * middle one left in `u` for the propagation and the end ones in trE for the guard. Same rule as in subCore0, including the staircase for a non-smooth input. */
+      const trial = (q) => {
+        const f0 = start / nq, f1 = (start + q) / nq, fm = (start + q / 2) / nq;
+        if (sample) {
+          sample(dt * start / nq, false); for (let j = 0; j < nsl; j++) trA[j] = u[slopeIdx[j]];
+          sample(dt * (start + q) / nq, true); for (let j = 0; j < nsl; j++) trE[j] = u[slopeIdx[j]];
+          sample(dt * (start + q / 2) / nq, false);
+        } else for (let j = 0; j < nsl; j++) { const i = slopeIdx[j], at = (f) => slBase[i] + du[i] * (f - 0.5) + dk[i] * (f - 0.5) ** 2; trA[j] = at(f0); trE[j] = at(f1); u[i] = at(fm); }
+        for (let j = 0; j < nsl; j++) {
+          const b = trE[j] - trA[j], k = 2 * (trA[j] + trE[j]) - 4 * u[slopeIdx[j]];
+          if (smoothInput(trA[j], b, k, u[slopeIdx[j]])) { trB[j] = b; trC[j] = k; } else { trB[j] = 0; trC[j] = 0; }
+        }
+      };
       const evalAt = (q, d, on, threshold) => {
-        if (sample) sample(dt * (start + q / 2) / nq, false);
-        if (nx === 1) {
+        if (nsl) trial(q); else if (sample) sample(dt * (start + q / 2) / nq, false);
+        if (nx === 1 && !nsl) {
           trialX[0] = scalarZoh(topology, xs[0], u, dt * q / nq);
         } else {
           let Ad = [], Bd = [];
@@ -947,8 +1006,10 @@ export function createNetwork(spec) {
             for (let j = 0; j < nu; j++) v += Bd[i][j] * u[j];
             trialX[i] = v;
           }
+          if (nsl) addSlope(slopeMat(trialCache.get(key), topology.cont, dt * q / nq), trB, trC, trialX);
         }
-        if (sample) sample(dt * (start + q) / nq, true);
+        if (sample) sample(dt * (start + q) / nq, true);   // every channel at the end of the trial, also those without a shape (the guard sees them as subCore0 does)
+        else if (nsl) for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = trE[j];
         evalRows(topology, trialX, u, trialY);
         return on ? threshold - d.sign * trialY[d.cur] : d.sign * trialY[d.volt] - threshold;
       };
@@ -1082,6 +1143,17 @@ export function createNetwork(spec) {
 
     const api = {
       diodeStates,
+      /** Shape of the inputs of setSlopeInputs inside the step: change (end − start) and curvature (2(start + end) − 4·middle). Filled by the caller before `step`; `stepEvents` with `sample` measures them itself. */
+      du, dk,
+      smoothInput,
+      /** Inputs treated as piecewise linear inside the step (see c2dSlope). Pass [] to return to the staircase. */
+      setSlopeInputs(list) {
+        slopeIdx = Array.from(new Set(list)).filter((j) => Number.isInteger(j) && j >= 0 && j < nu).sort((a, b) => a - b);
+        nsl = slopeIdx.length; du.fill(0); dk.fill(0);
+        for (const t of cache.values()) { t.Bs = null; }
+        for (const t of tauCache.values()) { t.Bs = null; }
+        if (trialCache) trialCache.clear();   // as matrizes de teste da localização dependem dos índices escolhidos
+      },
       /**
        * Avança um passo dt. Atualiza x in place; escreve y (fim do passo) em out.
        * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
@@ -1096,11 +1168,13 @@ export function createNetwork(spec) {
           res.iterations = it; res.topologyKey = topo.key;
           return res;
         }
+        if (nsl) for (let j = 0; j < nsl; j++) slBase[slopeIdx[j]] = u[slopeIdx[j]];
         xs.set(x);
         let it = 0, t;
         for (;;) {
           it++;
           t = lookup();
+          if (nsl) holdAt(u, 0);   // entradas com forma: início do passo para a consistência inicial
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
             if (it === CAREFUL_FROM + 1) resetCareful(3);
@@ -1113,6 +1187,7 @@ export function createNetwork(spec) {
               continue;
             }
           }
+          if (nsl) holdAt(u, 0.5);   // a propagação usa o valor do meio e os termos de inclinação/curvatura
           const { Ad, Bd } = t;
           if (wasmMv) wasmMv(Ad, Bd, xs, u, xn);
           else for (let i = 0; i < nx; i++) {
@@ -1121,6 +1196,8 @@ export function createNetwork(spec) {
             for (let j = 0; j < nu; j++) s += Bd[i * nb + j] * u[j];
             xn[i] = s;
           }
+          if (nsl) { for (let j = 0; j < nsl; j++) { slA[j] = du[slopeIdx[j]]; slB[j] = dk[slopeIdx[j]]; } addSlope(slopeMat(t, t.cont, dt), slA, slB, xn); }
+          if (nsl) holdAt(u, 1);   // saídas e verificação do fim do passo com o valor do fim
           evalOut(t, xn, u, ys);
           if (nchk === 0) break;
           // consistência no fim do passo
@@ -1133,8 +1210,11 @@ export function createNetwork(spec) {
             if (!cr) break;
             if (it >= lim) throw convergenceError('fim do passo', dt); }
         }
+        if (nsl) holdAt(u, 0);
         if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
+        if (nsl) holdAt(u, 1);
         it += settleBoundary(u, ys, dt);
+        if (nsl) holdAt(u, 0.5);   // u volta ao valor do meio
         x.set(xn);
         if (out) for (let i = 0; i < ny; i++) out[i] = ys[i];
         res.iterations = it; res.topologyKey = topo.key;

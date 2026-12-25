@@ -36,7 +36,7 @@
       "kind": "entrada de sinal",
       "var": "ângulo da rede",
       "unit": "rad",
-      "text": "Ângulo $\\theta$ da rede (à esquerda, sempre existe). Com $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: o eixo $d$ fica em $\\theta$ medido a partir da fase a e o eixo $q$ adiantado de $90^\\circ$ (convenção dos blocos `abc2dq` e `dq2abc`). Não há PLL interna. Não existe com `angle` = `int`.",
+      "text": "Ângulo $\\theta$ da rede (à esquerda, sempre existe). Com $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: o eixo $d$ fica em $\\theta$ medido a partir da fase a e o eixo $q$ adiantado de $90^\\circ$ (convenção dos blocos `abc2dq` e `dq2abc`). Não há PLL interna. Não existe com `angle` = `int`. Numa Região SEP em regime ou em RMS, o pino sem fio não aparece: o ângulo é o da própria tensão.",
       "example": "theta=th"
     },
     {

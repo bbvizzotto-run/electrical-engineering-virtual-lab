@@ -30,7 +30,7 @@ export const REGION_DRAWINGS = Object.freeze(['uni', 'conv']);
 export const REGION_DEFAULTS = Object.freeze({
   name: '', mode: 'steady', drawing: 'uni', representation: 'positive', analysis: 'power-flow', fNom: 60, Sbase: 100e6, Vbase: null,
   units: Object.freeze({power: 'MVA', voltage: 'kV', impedance: 'pu'}), init: 'existing',
-  showFlow: Object.freeze({enabled: false, buses: true, branches: true}), collapsed: false,
+  showFlow: Object.freeze({enabled: false, buses: true, branches: true}), voltageColors: true, collapsed: false,
 });
 
 /** Dados de base da região (Etapa B2): fases, barra inicial (`anchor`, com `Vbase`), bases manuais e decisões explícitas. Cada barra é nomeada por um PINO (`Comp.pino`). */
@@ -102,7 +102,7 @@ export function normalizeRegion(raw) {
     mode, drawing: pick(raw.drawing, REGION_DRAWINGS, REGION_DEFAULTS.drawing, 'region-drawing-invalid'), representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
     Sbase: num(raw.Sbase, REGION_DEFAULTS.Sbase, 'region-sbase-invalid'), Vbase: raw.Vbase === undefined ? null : num(raw.Vbase, null, 'region-vbase-invalid', {nullable: true}),
     units, init: pick(raw.init, INIT_MODES, REGION_DEFAULTS.init, 'region-init-invalid'),
-    showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
+    showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false}, voltageColors: raw.voltageColors !== false,
     collapsed: raw.collapsed === true, members,
   };
   // método do fluxo: como a base, só entra na região quando difere do padrão
@@ -343,6 +343,8 @@ export const SEP_COMPAT = Object.freeze([
   item('capacitor', 'loads', 'capacitor', {}),
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC e o monofásico não têm modelo no fluxo.
   item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ['transient'], cpl_ac3: ALL}}),
+  // Carga do unifilar (P e Q constantes ou ZIP): o mesmo `cpl_ac3` da família acima, já trifásico e com o símbolo de seta; só dentro de uma região
+  item('sep_load', 'loads', 'cpl_ac3', {scope: 'region', symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_ac3: ALL, cpl_dc: ['transient'], cpl_ac1: ['transient']}}),
   item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   // RMS: fontes shunt comandadas (corrente ou tensão com impedância) e medidor de fasor; os sinais vão por fio aos blocos fora da região (docs/SEP-RMS-INVERTER.md)
@@ -478,7 +480,8 @@ export function sepLibrary(region, {catalog = SEP_CATALOG, known = null} = {}) {
   const shown = new Set(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids));
   return SEP_LIBRARY_LAYOUT.map(({group}) => ({group, items: catalog.filter((i) => i.group === group && shown.has(i.id)).map((i) => {
     if (i.ref === null || (known && !known.has(i.ref))) return {id: i.id, ref: null, enabled: false, reason: 'not-implemented'};
-    if (i.preset && !region) return {id: i.id, ref: i.ref, preset: i.preset, enabled: false, reason: 'needs-region'};
+    // um item da região que parte de um tipo compartilhado (Transformador de SEP, Carga) só existe dentro dela; fora, o tipo está na categoria de origem
+    if (!region && i.scope === 'region' && catalogItemForType(i.ref, catalog)?.scope === 'shared') return {id: i.id, ref: i.ref, ...(i.preset ? {preset: i.preset} : {}), enabled: false, reason: 'needs-region'};
     if (i.ref === SEP_REGION_TYPE) return region ? {id: i.id, ref: i.ref, enabled: false, reason: 'no-nesting'} : {id: i.id, ref: i.ref, enabled: true};
     const ok = itemTypes(i).filter((t) => compatibility(t, region, catalog).ok);
     if (ok.length) return {id: i.id, ref: i.ref, enabled: true, ...(i.preset ? {preset: i.preset} : {}), ...(i.variants ? {variants: ok} : {})};
