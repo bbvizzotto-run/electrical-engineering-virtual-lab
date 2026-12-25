@@ -496,7 +496,7 @@ Nos dois casos vale o botão da seção 8.1: a simulação **como foi deixada na
 | Plotly 2.35.2 completo (hoje em `assets/vendor`) | 4,56 MB | 1,33 MB |
 | KaTeX (`katex.mjs` 610 KB) mais as fontes (60 arquivos, 1,07 MB em três formatos) | cerca de 0,6 MB mais fontes | a medir |
 
-Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o **Plotly** e, em segundo lugar, o KaTeX. (2) O HTML embutido não é comprimido ao ser enviado ao Moodle, então vale o tamanho bruto, e não o gzip. (3) Para a aula ficar pequena, a versão simplificada **não deve embutir o Plotly completo**: usar um pacote parcial do Plotly (só `scatter`, a medir) ou um traçador próprio em SVG para as vistas simples (a decidir por medição), e **pré-renderizar as equações** no export (HTML+MathML com só o CSS e as fontes usadas), sem embutir o KaTeX. Meta de partida a validar: um quadro SISO simplificado abaixo de cerca de 0,5 MB.
+Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o **Plotly** e, em segundo lugar, o KaTeX. (2) O HTML embutido não é comprimido ao ser enviado ao Moodle, então vale o tamanho bruto, e não o gzip. (3) Para a aula ficar pequena, a versão simplificada **não deve embutir o Plotly completo**: usar uma biblioteca de gráficos leve (uPlot candidata, mais um traçador SVG próprio; ver 8.3) ou, como alternativa, um pacote parcial do Plotly (só `scatter`, a medir), e **pré-renderizar as equações** no export (HTML+MathML com só o CSS e as fontes usadas), sem embutir o KaTeX. Meta de partida a validar: um quadro SISO simplificado abaixo de cerca de 0,5 MB.
 
 **Extração do que a aula usa (requisito do autor).** Feita **no build**, não no navegador:
 
@@ -521,6 +521,32 @@ Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o 
 - **Divergência** entre a versão simplificada e o aplicativo completo (duas implementações de um mesmo gráfico): mitigar usando o mesmo núcleo numérico e testes de referência por vista.
 - **Manutenção:** cada aplicativo exige um ponto de entrada e um manifesto; começar só pelo piloto (SISO) e ampliar conforme o contrato de estado (seção 7) existir.
 - **Estado no botão:** o estado vem do contrato por aplicativo (8.1), com versão e teto de tamanho.
+
+### 8.3 Biblioteca de gráficos leve para as simulações embutidas **[Proposta, sugerida em 25/12/2026]**
+
+**Escopo:** vale para as simulações embutidas das aulas em geral, não só para o SISO. Em 25/12/2026, 23 arquivos de `simulators`, `assets/js` e `experiments` mencionam Plotly, e todos hoje dependem do pacote completo (4,56 MB). Contando os `type:` declarados no código, predomina o `scatter` (26 ocorrências), seguido por `scatter3d` (5), `table` (4), `contour` (2) e uma de cada de `surface`, `scatterpolar` e `bar`.
+
+**Candidata: uPlot** (MIT, canvas 2D). Medido em 25/12/2026: `uPlot.iife.min.js` com 51 KB (22 KB com gzip) e CSS com 1,9 KB, contra 4,56 MB do Plotly completo, ou seja, cerca de 90 vezes menor. É uma biblioteca de séries com x ordenado, muito rápida, com escala logarítmica, vários eixos y, sincronização de cursores entre gráficos, legenda, zoom por arraste e ganchos de desenho para marcas e anotações. Roda como script clássico, o que combina com a seção 8.2 (`file://`).
+
+| Gráfico das aulas | uPlot | Observação |
+|---|---|---|
+| Resposta no tempo, formas de onda, espectro, curvas I×V com x crescente | Cobre | Caso principal |
+| Bode (módulo e fase, eixo de frequência logarítmico) | Cobre | Dois gráficos sincronizados, em vez dos dois eixos empilhados do Plotly; margens de ganho e fase por gancho de desenho |
+| Lugar das raízes, Nyquist, Nichols, plano s e z, fasores | **Não cobre bem** | Curvas paramétricas, sem x ordenado; o modo XY do uPlot é experimental. Usar um traçador SVG próprio pequeno |
+| Barras de harmônicas | Parcial | Há desenho em barras, mas é mais simples um SVG próprio |
+| Polar, mapa de calor, contorno, superfície e 3D | **Não cobre** | Ficam só na opção "do site", ou como instantâneo estático |
+| Tabela | Não é gráfico | HTML comum |
+| Rótulos com LaTeX nos eixos | Não cobre | Texto simples ou equação pré-renderizada |
+
+**Desenho proposto:** uma camada fina "gráfico da aula" (`lecture-plot`) com uma especificação comum de séries, eixos e anotações, e **dois traçadores**: uPlot para séries com x ordenado e SVG próprio (poucos KB) para curvas paramétricas, harmônicas e polar simples. O aplicativo completo continua com Plotly; só a versão simplificada usa a camada. A lista de gráficos que cada aplicativo precisa vem do manifesto (seção 8.2), para que o editor avise quando uma vista não tiver traçador leve e só puder ser usada na opção "do site".
+
+**Teste previsto, antes de adotar:**
+1. No SISO, trocar apenas na vista simplificada: resposta ao degrau e Bode em uPlot. Comparar os dados numéricos com o aplicativo completo (devem ser idênticos, pois o núcleo é o mesmo) e conferir a aparência em claro e escuro, no celular e na impressão.
+2. Lugar das raízes e Nyquist no traçador SVG, comparados com o Plotly, com atenção ao desempenho ao arrastar um parâmetro.
+3. Medir o tamanho do quadro SISO simplificado com a camada nova (meta: abaixo de cerca de 0,5 MB, seção 8.2) e repetir com um aplicativo de outra área, por exemplo um de eletrônica de potência (formas de onda), para confirmar que a camada serve às aulas em geral.
+4. Registrar o que faltou e decidir entre ampliar o traçador próprio e manter a vista só na opção "do site".
+
+**Alternativas a medir no mesmo teste:** um pacote parcial do Plotly (só `scatter`, que mantém a aparência atual, mas pesa mais que o uPlot) e outras bibliotecas leves. A escolha final depende da medição, e não está decidida.
 
 ## 9. Experiência de autoria visual **[Proposta]**
 
