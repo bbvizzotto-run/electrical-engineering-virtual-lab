@@ -72,3 +72,13 @@ test('exemplos com região SEP: nenhuma regra obrigatória violada no desenho gu
 test('ligação só em barra: SWER e regulador de tensão têm barra onde antes dois fios dividiam um pino', () => {
   for (const f of ['swer-line.evlm', 'voltage-regulator.evlm']) assert.match(readFileSync(new URL(f, EXAMPLES_DIR), 'utf8'), /BB1 = busbar\(/, f);
 });
+
+test('members: uma junção de potência em outra região não é violação da região analisada (fronteira: a rede pertence à região se algum fio termina num membro)', () => {
+  const comps = [bar('BA', 100, 100), bar('BB', 400, 100), bar('BC', 100, 600), bar('BD', 400, 600)];
+  const viaJ = (id, a, b, j) => [{...w(id + 'a', a, b), to: {junctionId: j}}, {id: id + 'b', from: {junctionId: j}, to: {componentId: b.split('.')[0], portId: b.split('.')[1]}, vertices: []}];
+  const state = doc(comps, [w('W1', 'BA.T1', 'BB.T1'), ...viaJ('X', 'BC.T1', 'BD.T1', 'J1')], [{id: 'J1', position: {x: 300, y: 640}}]);
+  const all = analyzeSepDrawing(state, reg, {bodyOf}), onlyA = analyzeSepDrawing(state, reg, {bodyOf, members: new Set(['BA', 'BB'])}), onlyB = analyzeSepDrawing(state, reg, {bodyOf, members: new Set(['BC', 'BD'])});
+  assert.equal(all.junctions.length, 1);
+  assert.equal(onlyA.junctions.length, 0);
+  assert.equal(onlyB.junctions.length, 1);
+});

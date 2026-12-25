@@ -37,7 +37,9 @@ export function analyzeSepDrawing(state, registry, {bodyOf, members = null, labe
   const kindOf = new Map();
   for (const c of comps0) for (const p of componentPorts(registry, c)) kindOf.set(`${c.id}.${p.id}`, p.kind);
   const power = (e) => e?.componentId && ['electrical', 'bundle'].includes(kindOf.get(`${e.componentId}.${e.portId}`));
-  const nets0 = computeNets({...state, components: comps0}, registry), powerWire = new Set(nets0.filter((n) => n.wires.some((id) => { const w = state.wires.find((x) => x.id === id); return power(w.from) || power(w.to); })).flatMap((n) => n.wires));
+  const nets0 = computeNets({...state, components: comps0}, registry);
+  const touchesRegion = (id) => { const w = state.wires.find((x) => x.id === id); return !members || inRegion({id: w.from?.componentId}) || inRegion({id: w.to?.componentId}); };   // boundary rule: a power net belongs to the region when any of its wires ends on a member
+  const powerWire = new Set(nets0.filter((n) => n.wires.some((id) => { const w = state.wires.find((x) => x.id === id); return power(w.from) || power(w.to); }) && n.wires.some(touchesRegion)).flatMap((n) => n.wires));
   const powerJ = new Set(nets0.filter((n) => n.wires.some((id) => powerWire.has(id))).flatMap((n) => n.junctions));
   state = {...state, wires: state.wires.filter((w) => powerWire.has(w.id)), junctions: state.junctions.filter((j) => powerJ.has(j.id))};
   const comps = comps0;
