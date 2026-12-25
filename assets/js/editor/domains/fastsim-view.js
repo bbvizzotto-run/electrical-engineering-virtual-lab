@@ -27,7 +27,7 @@ import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 import {renderSepRegion} from '../view/region-view.js?v=1.1.183';
 import {contextualSymbol} from '../regions.js?v=1.1.183';
-import {appendUnifilar} from '../view/unifilar-symbol.js?v=1.1.183';
+import {appendUnifilar, unifilarGeometry} from '../view/unifilar-symbol.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
 /** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
@@ -197,6 +197,16 @@ function sepSourceBody({path, spec, text}, kind) {
   if (kind === 'I') { path(`M30 ${y}H58M52 ${y - 5}L58 ${y}L52 ${y + 5}`); path(`M44 ${y - 22}V${y - 30}`); } else { path(`M28 ${y}q4 -8 8 0t8 0t8 0`); text('E', 44, y - 12, 10); }
   path(`${spec.ports.filter((q) => q.offset.x === spec.W).map(({offset: o}) => `M${o.x} ${o.y}H${o.x - 8}`).join('')}${spec.ports.filter((q) => q.offset.y === 0).map(({offset: o}) => `M${o.x} 0V8`).join('')}`);
 }
+/** The transformer has a variable ratio: `tap` is not 1 (an expression counts, its value is only known in a run), or an on-load tap changer of its region names it (`rms_oltcs`). */
+export function variableTap(p, region, id) {
+  const tap = String(p.tap ?? '').trim();
+  return (tap !== '' && Number(tap) !== 1) || !!region?.rms?.oltcs?.some((q) => q.transformer === id);
+}
+/** Arrow across a symbol, from (x1, y1) to its head at (x2, y2). */
+function arrowAcross(path, x1, y1, x2, y2) {
+  const a = Math.atan2(y2 - y1, x2 - x1), wing = (s) => `${(x2 - 8 * Math.cos(a + s)).toFixed(1)} ${(y2 - 8 * Math.sin(a + s)).toFixed(1)}`;
+  path(`M${x1} ${y1}L${x2} ${y2}M${wing(0.45)}L${x2} ${y2}L${wing(-0.45)}`, {class: 'fs-arrow'});
+}
 const DRAW = {
   phase_select: ({path, add, text, spec, W, H, p}) => {   // Seletor de fase: a barra do feixe com a letra da fase tirada dele
     const bar = [W / 2 - 5, W / 2 + 5];
@@ -338,7 +348,8 @@ const DRAW = {
   // polarity dot at the phase terminal). A star side ties the coil ends to a neutral bus leading to the N / n pin; a delta side joins the end of each coil to the
   // terminal of the next phase (the last one back to the first). A wire that only crosses another hops over it with a small arc; a dot marks a connection.
   // The connection of each side is also drawn below the legs as a small star or triangle.
-  transformer3ph: ({path, add, p, spec}) => {
+  transformer3ph: ({path, add, p, spec, region, id}) => {
+    const tapped = variableTap(p, region, id), tapArrow = (x1, y1, x2, y2) => { if (tapped) arrowAcross(path, x1, y1, x2, y2); };   // the arrow of the variable ratio
     const there = new Set(spec.ports.map((q) => q.id)), leads = (o) => path(Object.entries(o).filter(([id]) => there.has(id)).map(([, d]) => d).join(''));   // leads of the phases present
     // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
@@ -356,11 +367,13 @@ const DRAW = {
         if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
         if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
         mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+        tapArrow(60, 98, 82, 20);
       } else {
         path(`${ring([40, 50])}${ring([80, 50])}M0 50H18M120 50H102`);
         if (gnd(1) === 'pin') path('M40 72V100'); else if (gnd(1) === 'solid') path('M40 72V82' + earth(40, 82));
         if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
         mark(p.conn1, Ystar([40, 50]), Dtri([40, 50])); mark(p.conn2, Ystar([80, 50]), Dtri([80, 50]));
+        tapArrow(44, 84, 76, 16);
       }
       return;
     }
@@ -379,6 +392,7 @@ const DRAW = {
       if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
       const Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
       mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+      tapArrow(60, 98, 82, 20);
       return;
     }
     if (p.symbolStyle === 'circles') {
@@ -391,6 +405,7 @@ const DRAW = {
       if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
       const Ystar = (cx) => `M${cx - 6} 42L${cx} 50L${cx + 6} 42M${cx} 50V59`, Dtri = (cx) => `M${cx} 41L${cx + 8} 57H${cx - 8}Z`;   // an upright Δ
       mark(p.conn1, Ystar(40), Dtri(40)); mark(p.conn2, Ystar(80), Dtri(80));
+      tapArrow(44, 84, 76, 16);
       return;
     }
     const turns = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4), star = (x) => `M${x - 6} 120L${x} 128L${x + 6} 120M${x} 128V138`, delta = (x) => `M${x} 120L${x + 7} 134H${x - 7}Z`;
@@ -413,6 +428,7 @@ const DRAW = {
     if (side1 && gnd(1) === 'pin') path(`M10 ${few ? 126 : 34}V140H0`); else if (side1 && gnd(1) === 'solid') path((few ? '' : 'M10 34V126') + earth(10, 126));
     if (side2 && gnd(2) === 'pin') path(`M70 ${few ? 126 : 34}V140H80`); else if (side2 && gnd(2) === 'solid') path((few ? '' : 'M70 34V126') + earth(70, 126));
     mark(p.conn1, star(27), delta(27)); mark(p.conn2, star(53), delta(53));
+    for (const k of phaseList(p)) tapArrow(24, Y[k] + 13, 58, Y[k] - 12);
   },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
@@ -769,7 +785,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
     const transform = uprightTransform(component, cx, cy);
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
-  const ctx = {g, doc, p, W, H, add, path, text, spec};
+  const ctx = {g, doc, p, W, H, add, path, text, spec, region, id: component.id};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and FastSim (editor/meter-symbols.js, controlled-source-symbols.js,
   // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
@@ -780,6 +796,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   const uni = region ? contextualSymbol(component.type, region) : null;
   if (uni?.context === 'unifilar' && spec.ports.every((q) => q.kind !== 'bundle')) {
     appendUnifilar(g, doc, {key: uni.key, W, H, ports: spec.ports, label: component.type === 'induction_motor' ? 'M' : 'SM'});
+    if (uni.key === 'transformer' && variableTap(p, region, component.id)) { const {center: {x, y}, r} = unifilarGeometry({W, H, ports: spec.ports}); arrowAcross(path, x - 0.75 * r, y + 1.5 * r, x + 0.75 * r, y - 1.5 * r); }
     pinDots(add, spec, W);
     return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
   }
