@@ -26,7 +26,7 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[] } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[], strictControl=false } = {}) {
   if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
   if(!Array.isArray(inverters))throw new RangeError('Invalid RMS inverters');
   if(!Array.isArray(oltcs))throw new RangeError('Invalid RMS tap changers');positive(oltcDt,'oltcDt');
@@ -354,7 +354,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // Implicit coupling of controllers that command shunt sources (`implicit`, `begin`, `peek`; docs/SEP-RMS-INVERTER.md): the command is a function of the measures of the very
   // instant, so the network and the control are solved together. cmd = F(meas(network(cmd))) is solved by Newton (finite-difference Jacobian, damped fixed point as a fallback);
   // the block states of the controller advance only at its sampling instants. Not converging is reported (controlWarnings), never silent.
-  let peekT=0;const controlWarnings=[];let warnedAt=new Set();
+  let peekT=0,controlFailures=0;const controlWarnings=[];let warnedAt=new Set();
   const state=y=>{
     const ctls=C.filter(k=>k.system&&k.src.implicit&&k.src.peek);
     if(!ctls.length)return stateRaw(y);
@@ -393,7 +393,11 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     put(x);
     const res=norm(e.g);
-    if(!(res<=1e-9)){const key=Math.round(peekT*1e6);if(!warnedAt.has(key)&&controlWarnings.length<20){warnedAt.add(key);controlWarnings.push({code:'rms-control-algebraic',time:peekT,residual:res});}}
+    if(!(res<=1e-9)){   // every evaluation counts (also the rejected stages of ode45); the first 20 instants are listed
+      if(strictControl)throw new Error('RMS control and network did not converge at t='+peekT+' (residual '+res+')');
+      controlFailures++;
+      const key=Math.round(peekT*1e6);if(!warnedAt.has(key)&&controlWarnings.length<20){warnedAt.add(key);controlWarnings.push({code:'rms-control-algebraic',time:peekT,residual:res});}
+    }
     return stateRaw(y);
   };
   // Controllers: states appended after the machine states; derivative and outputs
@@ -578,5 +582,5 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     t=end;y=r.y.at(-1);
   }
-  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves,controlWarnings};
+  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves,controlWarnings,controlFailures,controlUnreliable:controlFailures>0};
 }
