@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
-import { compareExample, exampleText, measureExample, numbers, readReference, rmsRegionOf } from '../scripts/reference-examples.mjs';
+import { compareExample, exampleText, measureExample, numbers, readReference, rmsRegionOf, flowSignals } from '../scripts/reference-examples.mjs';
 import { needsColdStartNotice, onlyFlowRegionsOf } from '../assets/js/editor/region-flow-model.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { checkModel } from '../experiments/fast-sim/model-core.js';
@@ -100,4 +100,18 @@ test('the RMS reference refuses an example that is not of one region only, by ei
   const twoMeter = structuredClone(phasor); twoMeter.components.push({ ...structuredClone(twoMeter.components.find((c) => c.type === 'sep_region')), id: 'SEP2' });
   assert.throws(() => rmsRegionOf(twoMeter, 'medidor e duas'), /2 regiões/, 'a phasor meter and two regions (the way that did not check)');
   assert.throws(() => rmsRegionOf({ components: [{ id: 'PM1', type: 'sep_phasor_meter', params: {} }] }, 'nenhuma'), /0 regiões/, 'a phasor meter and no region');
+});
+
+test('the algebraic reference accepts a fault on a partial branch (absent phase is not a zero current) and a region with no element in a vector', () => {
+  const out = { buses: [{ id: 'B1', live: true, V: 1000, Vnom: 1000, angle: 0 }, { id: 'B2', live: true, V: 990, Vnom: 1000, angle: -1 }], elements: [{ id: 'L1', live: true, loss: { P: 5 } }, { id: 'L2', live: true }],
+    faults: [{ id: 'F1', bus: 'B2', phases: [{ I: 120, angle: -80 }, null, { I: 118, angle: 40 }] }] };
+  const s = flowSignals(out);
+  assert.deepEqual(Object.keys(s).sort(), ['fault.F1.I.a', 'fault.F1.I.c', 'fault.F1.angle.a', 'fault.F1.angle.c', 'flow.Vpu', 'flow.angle', 'flow.loss.P']);
+  assert.equal(s['fault.F1.I.c'].values['F1.B2.c'], 118, 'the phase c keeps its index and its identity');
+  assert.ok(!('fault.F1.I.b' in s), 'phase b absent: not recorded as zero');
+  const none = flowSignals({ ...out, elements: [{ id: 'L2', live: true }], faults: [] });
+  assert.ok(!('flow.loss.P' in none), 'no element with loss: the signal is left out, with no NaN or Infinity');
+  for (const sig of Object.values(none)) for (const v of Object.values(sig)) assert.ok(typeof v !== 'number' || Number.isFinite(v));
+  assert.deepEqual(compareExample({ points: 2, tolerance: 1e-6, signals: none }, { points: 2, signals: structuredClone(none) }), [], 'compares with no loss vector');
+  assert.ok(compareExample({ points: 2, tolerance: 1e-6, signals: s }, { points: 2, signals: none }).some((t) => /flow.loss.P: missing/.test(t)), 'a signal that left is said');
 });

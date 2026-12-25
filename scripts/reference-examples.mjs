@@ -37,6 +37,15 @@ export function numbers(v) {
   let min = Infinity, max = -Infinity, sum = 0, square = 0; for (const y of v) { const x = Number(y); min = Math.min(min, x); max = Math.max(max, x); sum += x; square += x * x; }
   return { ...Object.fromEntries(Object.entries({ min, max, mean: sum / v.length, rms: Math.sqrt(square / v.length), last: Number(v[v.length - 1]) }).map(([k, x]) => [k, Number(x.toPrecision(10))])), windows: windows(v) };
 }
+/** The signals of the algebraic solution of a region (power flow and fault study), each by the id of the bus, element or phase (`values`), so that a swap between two of them is noticed.
+ *  A vector with no element (no losses, for instance) is left out, and so is a phase that the fault does not touch (a single-phase or two-phase branch), which is not a zero current. */
+export function flowSignals(out, tag = '') {
+  const signals = {}, put = (name, labels, v) => { if (!labels.length) return; signals[`${tag}${name}`] = { ...numbers(v), values: Object.fromEntries(labels.map((l, i) => [l, Number(Number(v[i]).toPrecision(10))])) }; };
+  const live = out.buses.filter((b) => b.live), loss = out.elements.filter((e) => e.live && e.loss);
+  put('flow.Vpu', live.map((b) => b.id), live.map((b) => b.V / b.Vnom)); put('flow.angle', live.map((b) => b.id), live.map((b) => b.angle)); put('flow.loss.P', loss.map((e) => e.id), loss.map((e) => e.loss.P));
+  for (const f of out.faults ?? []) f.phases.forEach((p, i) => { if (!p) return; put(`fault.${f.id}.I.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.I]); put(`fault.${f.id}.angle.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.angle]); });
+  return signals;
+}
 /** The region whose RMS result is the reference of an example (a region in the RMS mode, or the only one of a drawing with phasor sources or meters), or null if it is not an RMS example.
  *  Only one region is accepted: with several (hybrid or multi-region) the first would be referenced and the rest left out, silently. */
 export function rmsRegionOf(state, id = 'example') {
@@ -61,16 +70,13 @@ export async function measureExample(ex) {
   // would be a cold start of the whole network (machines at rest, no operating point) that depends on the step and does not represent what the example shows
   const drawn = model.diagram ?? model.netlist, flow = regionsOfState(drawn).regions.filter(isFlowRegion);
   if (onlyFlowRegionsOf(drawn?.components ?? [], flow) && flow.some(isFaultStudy)) {
-    const comps = await resolveComponents(model, {}, { loader }), signals = {}, vec = (labels, v) => ({ ...numbers(v), values: Object.fromEntries(labels.map((l, i) => [l, Number(Number(v[i]).toPrecision(10))])) });   // `values`: the value of each bus, element or phase by its id, so a swap between two of them is noticed
+    const comps = await resolveComponents(model, {}, { loader }), signals = {};
     for (const r of flow) {
       const out = solveRegionFlow(comps, r); if (!out.ok) throw new Error(`${ex.id}: ${JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error'))}`);
-      const live = out.buses.filter((b) => b.live), loss = out.elements.filter((e) => e.live && e.loss), tag = flow.length > 1 ? `${r.id}.` : '';
-      signals[`${tag}flow.Vpu`] = vec(live.map((b) => b.id), live.map((b) => b.V / b.Vnom)); signals[`${tag}flow.angle`] = vec(live.map((b) => b.id), live.map((b) => b.angle));
-      signals[`${tag}flow.loss.P`] = vec(loss.map((e) => e.id), loss.map((e) => e.loss.P));
-      for (const f of out.faults ?? []) f.phases.forEach((p, i) => { signals[`${tag}fault.${f.id}.I.${'abc'[i]}`] = vec([`${f.id}.${f.bus}.${'abc'[i]}`], [p.I]); signals[`${tag}fault.${f.id}.angle.${'abc'[i]}`] = vec([`${f.id}.${f.bus}.${'abc'[i]}`], [p.angle]); });
+      Object.assign(signals, flowSignals(out, flow.length > 1 ? `${r.id}.` : ''));
     }
     // points: the buses (live) of the first region; the other vectors have their ids in `values`
-    return { points: Object.keys(signals[`${flow.length > 1 ? `${flow[0].id}.` : ''}flow.Vpu`].values).length, signals: Object.fromEntries(Object.entries(signals).sort(([a], [b]) => (a < b ? -1 : 1))) };
+    return { points: Object.keys(signals[`${flow.length > 1 ? `${flow[0].id}.` : ''}flow.Vpu`]?.values ?? {}).length, signals: Object.fromEntries(Object.entries(signals).sort(([a], [b]) => (a < b ? -1 : 1))) };
   }
   await buildSimpleC(model, (job) => compileWithWcc(job, { wasmBytes: readFileSync(at('assets/vendor/wcc/1/cc.wasm')), sysroot: JSON.parse(readFileSync(at('assets/vendor/wcc/1/sysroot.json'), 'utf8')) }));
   const result = await runModel(model, Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), { loader });
