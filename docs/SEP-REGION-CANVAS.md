@@ -101,7 +101,7 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 - **Valores com que os componentes nascem** (`INSERT_DEFAULTS` em `view/region-interaction.js`), escolhidos para que rede, transformador, linha e carga ligados em sequência já resolvam com tensões normais. Só valem na inserção; o padrão de cada tipo, isto é, o de desenhos e textos já salvos, não muda.
   - Rede equivalente de 69 kV e falta com a terra por dentro (`grounding` = `solid`, sem pino de retorno; `returnPin` em `port-profile.js`).
   - Transformador 69/13,8 kV com neutros aterrados por dentro, dispersão de 0,08 pu em 10 MVA e sem ramo de magnetização.
-  - Carga de potência constante trifásica (a variante trifásica no desenho unifilar: `defaultVariant`), 1 MW e 0,3 Mvar, que mede o próprio ângulo (`angle` = `int`, sem pino `theta`).
+  - Carga de potência constante trifásica (a variante trifásica no desenho unifilar: `defaultVariant`), 1 MW e 0,3 Mvar, que mede o próprio ângulo (`angle` = `int`, sem pino `theta`), também no desenho por fase. A paleta da região tem um item próprio (`sep_load`). O símbolo é a seta de carga, com a marca ZIP quando `loadModel` = `zip`.
   - Chave de três polos com comando próprio (`symbolStyle` = `timed`, sem pino de sinal), fechada, com abertura no zero de corrente. O estado inicial é o do fluxo; `tFlip` e `tBack` são os instantes de manobra na simulação no tempo.
   - Máquina síncrona de campo externo de 13,8 kV e 5 MVA, que entrega 3 MW e controla a tensão da barra ([Controle de tensão](SEP-MACHINES.md#controle-de-tensão)).
   - Motor de indução de 13,8 kV e cerca de 1 MVA, com 0,8 MW no eixo no fluxo.

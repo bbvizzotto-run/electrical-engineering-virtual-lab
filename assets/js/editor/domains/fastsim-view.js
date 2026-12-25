@@ -450,9 +450,20 @@ const DRAW = {
     path(p.pdir === 'gen' ? 'M35 18V4M32 8L35 4L38 8' : 'M35 4V18M32 14L35 18L38 14');
   },
   // constant-power load / generator (three-phase AC): rectangle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
-  cpl_ac3: ({path, add, text, p, W, H, spec}) => {
-    if (p.view === 'uni' && !spec.ports.some((q) => q.kind !== 'bundle' && q.domain !== 'electrical')) {   // carga do unifilar: seta para fora da barra (gerador: para a barra)
-      path(`M20 0V${p.pdir === 'gen' ? 60 : 44}${loadWye(p) ? 'M20 40H40' : ''}`); path(p.pdir === 'gen' ? 'M12 26L20 10L28 26Z' : 'M12 42H28L20 58Z', {fill: 'currentColor'});
+  cpl_ac3: ({path, add, text, plain, p, W, H, spec}) => {
+    if (p.view === 'uni') {   // carga do unifilar: seta para fora da barra (gerador: para a barra), com a marca ZIP quando P e Q dependem da tensão
+      const gen = p.pdir === 'gen', ins = spec.ports.filter((q) => q.kind !== 'bundle' && q.domain !== 'electrical'), zip = p.loadModel === 'zip';
+      if (!ins.length && W === 40) {
+        path(`M20 0V${gen ? 60 : 44}${loadWye(p) ? 'M20 40H40' : ''}`); path(gen ? 'M12 26L20 10L28 26Z' : 'M12 42H28L20 58Z', {fill: 'currentColor'});
+        if (zip) plain('ZIP', 8, 33);
+        return;
+      }
+      // com entradas de sinal (ângulo externo ou P, Q e FP por fio): a mesma seta, com as entradas numa barra fina à esquerda (na rede fasorial θ não aparece)
+      cplInputLabels({text, spec});
+      const last = Math.max(98, ins.at(-1)?.offset.y ?? 0);
+      path(`M${W} 70H56V${gen ? 118 : 90}${loadWye(p) ? `M56 106V114H68V150H${W}` : ''}`); path(gen ? 'M48 102L56 86L64 102Z' : 'M48 90H64L56 106Z', {fill: 'currentColor'});
+      if (ins.length) path(`${ins.map(({offset: {y}}) => `M32 ${y}H36`).join('')}M36 ${ins[0].offset.y}V${last}M36 98H44M41 95L44 98L41 101`, {class: 'fs-arrow'});
+      if (zip) plain('ZIP', 56, 126);
       return;
     }
     cplInputLabels({text, spec});
@@ -767,15 +778,19 @@ function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', internalDisplayText: !!custom};
 }
 
-/** `region`: a Região SEP de que o componente é membro (ou null). Dentro dela o corpo é o símbolo unifilar do catálogo SEP; fora, o convencional. */
-export function fastsimSymbolRenderer(component, {document: doc = document, region = null} = {}) {
+/** Pinos que a análise da região não lê: na rede fasorial (regime e dinâmica RMS) o ângulo é o da própria tensão, então a carga não precisa do sinal θ. Só o desenho os esconde, e só sem fio; o modelo salvo não muda. */
+const idlePins = (type, region) => (type === 'cpl_ac3' && region && region.mode !== 'emt' ? ['theta'] : []);
+
+/** `connected(id)`: o pino tem fio? (sem a função, nenhum tem). O resultado traz em `hidePorts` os pinos que não aparecem (`idlePins`). `region`: a Região SEP de que o componente é membro (ou null). Dentro dela o corpo é o símbolo unifilar do catálogo SEP; fora, o convencional. */
+export function fastsimSymbolRenderer(component, {document: doc = document, region = null, connected = null} = {}) {
   if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
   if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
   if (component.type === 'sep_region') return renderSepRegion(mk(doc, 'g'), component, doc);
   const sub = getSubSpec(component.type);
   if (sub) return subSymbol(component, sub, doc);
-  const spec = getSpec(component.type, component.params);
-  if (!spec) throw new RangeError('Unknown fastsim type: ' + component.type);
+  const full = getSpec(component.type, component.params);
+  if (!full) throw new RangeError('Unknown fastsim type: ' + component.type);
+  const hidePorts = idlePins(component.type, region).filter((id) => !connected?.(id) && full.ports.some((q) => q.id === id)), spec = hidePorts.length ? {...full, ports: full.ports.filter((q) => !hidePorts.includes(q.id))} : full;
   if (spec.netLabel) return labelSymbol(component, spec, doc);
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
   const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
@@ -785,7 +800,8 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
     const transform = uprightTransform(component, cx, cy);
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
-  const ctx = {g, doc, p, W, H, add, path, text, spec, region, id: component.id};
+  const plain = (str, x, y, size = 9) => { add('text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 700, fill: 'currentColor', stroke: 'none', class: 'fs-text', transform: uprightTransform(component, x, y)}).textContent = str; };   // a word, not mathematics
+  const ctx = {g, doc, p, W, H, add, path, text, plain, spec, region, id: component.id};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and FastSim (editor/meter-symbols.js, controlled-source-symbols.js,
   // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
@@ -797,8 +813,9 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   if (uni?.context === 'unifilar' && spec.ports.every((q) => q.kind !== 'bundle')) {
     appendUnifilar(g, doc, {key: uni.key, W, H, ports: spec.ports, label: component.type === 'induction_motor' ? 'M' : 'SM'});
     if (uni.key === 'transformer' && variableTap(p, region, component.id)) { const {center: {x, y}, r} = unifilarGeometry({W, H, ports: spec.ports}); arrowAcross(path, x - 0.8 * r, y + 1.9 * r, x + 0.8 * r, y - 1.9 * r); }
+    if (uni.key === 'load' && p.loadModel === 'zip') { const {center: {x, y}, r} = unifilarGeometry({W, H, ports: spec.ports}); plain('ZIP', x, y + 1.3 * r + 6); }
     pinDots(add, spec, W);
-    return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+    return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), hidePorts};
   }
   const run = component.type === 'line' && p.lineModel === 'impedance' && p.view === 'uni';   // só um traço: o valor fica junto dele (embaixo; ao lado, na vertical) e também serve para clicar e arrastar
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
@@ -806,7 +823,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
   measureArrow(add, spec, p);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), hidePorts, ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /**
  * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,
