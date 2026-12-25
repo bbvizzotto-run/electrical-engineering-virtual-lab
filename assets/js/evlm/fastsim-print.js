@@ -213,6 +213,11 @@ export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.n
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
+/** `provenance = source(library=..., ...)`, or '' when there is none. */
+export function provenanceLine(p) {
+  const from = isObj(p) ? PROVENANCE_KEYS.filter((k) => typeof p[k] === 'string' && p[k]) : [];
+  return from.length ? `provenance = source(${from.map((k) => `${k}=${quote(p[k].replace(/\s*\n\s*/g, ' '))}`).join(', ')})` : '';
+}
 export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   // a submodel's own library (`submodels` inside it) is written inside its block: the same scope, the inner name first
   const own = isObj(model.submodels) ? model.submodels : {}, subs = isRoot ? outer : { ...outer, ...own };
@@ -223,8 +228,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   for (const [f, text] of Object.entries(workLines(model.work))) if (text) L.push(`${I(1)}${f} = ${text}`);
   const works = (Array.isArray(model.references) ? model.references : []).filter((t) => typeof t === 'string' && t.trim());
   if (works.length) L.push(`${I(1)}references = works(${works.map((t) => quote(t.replace(/\s*\n\s*/g, ' '))).join(', ')})`);
-  const from = isObj(model.provenance) ? PROVENANCE_KEYS.filter((k) => typeof model.provenance[k] === 'string' && model.provenance[k]) : [];
-  if (from.length) L.push(`${I(1)}provenance = source(${from.map((k) => `${k}=${quote(model.provenance[k].replace(/\s*\n\s*/g, ' '))}`).join(', ')})`);
+  const from = provenanceLine(model.provenance);
+  if (from) L.push(I(1) + from);
   const tested = testedCall(model.tested);
   if (tested) L.push(`${I(1)}tested = ${tested}`);
   const comps = readableNetlist(model, subs);
@@ -240,7 +245,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     L.push(`${I(1)}ports`);
     for (const p of ports) {
       const kind = PORT_WORD[p.params?.portKind] ? p.params.portKind : 'e', pn = portName.get(p.id), net = p.ports[PORT_PIN[kind]];
-      L.push(`${I(2)}${pn} = ${PORT_WORD[kind]}(${net && net !== pn ? `net=${net}` : ''})`);
+      L.push(`${I(2)}${pn} = ${PORT_WORD[kind]}(${[...(net && net !== pn ? [`net=${net}`] : []), ...(model.portWhen?.[p.params?.name] ? [`when=${model.portWhen[p.params.name]}`] : [])].join(', ')})`);
     }
     L.push(`${I(1)}end`);
   }
@@ -256,6 +261,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       // what the parameter window needs, as the text had it (`structural` stays out: the loops it counts are already unrolled here)
       for (const w of ['min', 'max']) if (isObj(p) && typeof p[w] === 'number') extra.push(`${w}=${num(p[w])}`);
       if (isObj(p) && Array.isArray(p.choices) && p.choices.length) extra.push(`choices=[${p.choices.map(quote).join(', ')}]`);
+      const names = isObj(p) && isObj(p.labels) ? Object.entries(p.labels).filter(([o]) => IDENT.test(o)) : [];
+      if (names.length) extra.push(`labels={${names.map(([o, t]) => `${o}: ${typeof t === 'string' ? quote(t) : `text(${textMap(t)})`}`).join(', ')}}`);
       if (isObj(p) && typeof p.group === 'string' && p.group) extra.push(`group=${quote(p.group)}`);
       if (isObj(p) && typeof p.when === 'string' && p.when) extra.push(`when=${p.when}`);
       if (isObj(p) && p.open === true) extra.push('open=true');

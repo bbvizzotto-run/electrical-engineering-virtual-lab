@@ -58,6 +58,7 @@ export function createThumbnails({ label, math }) {
       // As in the presentation, an empty area, the notes and the reading text are not shown.
       if (isLecturePlaceholder(object) || !isLectureOnSlide(object)) continue;
       const element = makeElement('div', 'stage-object');
+      element.dataset.objectId = object.id;
       const body = makeElement('div', 'object-content');
       body.append(objectView(object, label));
       element.append(body);
@@ -92,7 +93,7 @@ export function createThumbnails({ label, math }) {
   }
 
   /** The same miniature is kept while the slide and its theme do not change. */
-  return function thumbnail(slide, theme, image, place = 'list') {
+  function thumbnail(slide, theme, image, place = 'list') {
     const key = JSON.stringify([slide.title, slide.layout, slide.titleLayout, slide.titleAttrs, slide.number, slide.objects, theme, document.documentElement.lang]);
     const id = `${place}:${slide.id}`;
     let entry = cache.get(id);
@@ -101,5 +102,8 @@ export function createThumbnails({ label, math }) {
       cache.set(id, entry = { key, image, host: build(slide, image) });
     }
     return entry.host;
-  };
+  }
+  /** For miniatures that nobody sees any more, as the ones that only measure a slide. */
+  thumbnail.release = () => { observer.disconnect(); cache.clear(); };
+  return thumbnail;
 }
