@@ -54,3 +54,20 @@ O exemplo é um estudo **algébrico** da região (fluxo de potência e correntes
 Limitações anotadas, não corrigidas aqui:
 1. **Partida em regime (steadyStart) recusada** ("a rede elétrica não tem regime permanente único"): as 21 cargas `cpl_ac3` são de potência constante, e o cálculo do regime não as aceita; as máquinas também precisariam de torque e campo vindos do fluxo.
 2. **RMS recusa o caso** (`rms-load-on-machine-bus` em GS2, GS5 e GS8): essas máquinas dividem a barra com carga, e mudar isso alteraria a topologia do IEEE 30. Sem isso, não há comparação RMS × EMT para este exemplo.
+
+## Comparação com o OpenDSS (fluxo de potência e correntes de curto-circuito)
+O exemplo foi montado também no **OpenDSS** (dss-python 0.15.7, licença BSD-3, EPRI), de forma independente do motor do FastSim: `scripts/validacao-ieee30/ieee30-opendss.py` lê os dados em pu (`ieee30-dados.mjs`: caso `case_ieee30` do MATPOWER, despacho do artigo e a GD de 10 MW na barra 12 e 6 MW na 18) e monta linhas, transformadores com tap (`wdg=1 tap=τ`, convenção do MATPOWER), capacitores, cargas PQ constantes, geradores PV (`Model=3`) e a barra 1 como fonte. A saída fica em `scripts/validacao-ieee30/dss_ieee30.json`; o teste `tests/sep-ieee30-opendss.test.mjs` compara o motor com ela e não roda o OpenDSS. `scripts/validacao-ieee30/ieee30-motor.mjs` imprime a comparação.
+
+| Grandeza | Com GD | Sem GD |
+|---|---|---|
+| Tensão das 30 barras (pu na tensão da zona), maior diferença | 2,8e-4 | 2,4e-4 |
+| Ângulo das 30 barras, maior diferença | 0,011° | 0,011° |
+| Potência da fonte (motor × OpenDSS) | 194,57 × 194,38 MW | 212,04 × 211,82 MW |
+| Perdas ativas (motor × OpenDSS) | 10,976 × 10,964 MW | 12,421 × 12,406 MW |
+| Corrente de curto trifásica franca, 29 barras (X′d = 0,3 pu, GD aberta, fonte ideal) | até 0,75 %, motor sempre abaixo | |
+
+- A maior diferença de tensão (barra 5) vem do gerador PV do OpenDSS, que fecha a tensão com tolerância própria (1,0097 em vez de 1,01 pu); no motor as barras PV ficam exatas.
+- A potência reativa de cada máquina difere até 2 %, pela mesma tolerância do PV e pela Rs das máquinas do exemplo (a potência ativa no terminal sai 0,1 a 0,3 % abaixo da pedida).
+- No estudo de falta o OpenDSS usa X′d = 0,3 pu na base de cada máquina (a hipótese do exemplo), a GD aberta e a fonte ideal. O motor liga a carga pelas tensões pré-falta e o OpenDSS, pelas suas regras de carga; não isolei a causa da diferença de até 0,75 %.
+- Não foi tentado: faltas assimétricas, sequência zero (o exemplo usa sequência zero = positiva) e os limites de potência reativa (Qmax/Qmin) dos geradores, que o OpenDSS foi mantido sem limite.
+- Para repetir: `pip install dss-python==0.15.7; node scripts/validacao-ieee30/ieee30-dados.mjs > /tmp/ieee30_dados.json; python3 scripts/validacao-ieee30/ieee30-opendss.py /tmp/ieee30_dados.json scripts/validacao-ieee30/dss_ieee30.json`.
