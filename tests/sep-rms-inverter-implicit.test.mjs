@@ -97,3 +97,33 @@ test('laço que não fecha: o resultado é marcado como não confiável, com con
   const good = await run(loop(2, i0, vre0), {events: FAULT});
   assert.ok(good.ok && !good.controlUnreliable);
 });
+
+test('fonte medida mas comandada por outro grupo (a corrente dela alimenta o controle de B): sem erro e o comando de B segue a função do controle', async () => {
+  const INV2 = C('INV2', 'sep_shunt_current', {...abc('m'), ire: 'cre2', iim: 'cim2', itre: 'it2'}, {P0: 1e6, Q0: 0});
+  const withInv2 = async (blocks, rms = {}) => {
+    const list = [...NET, ...DRAWN, INV2, ...blocks], region = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: list.map((p) => p.id), Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics', rms: {tStop: 1, step: 0.005, ...rms}}).region;
+    return solveRegionRms(await resolveComponents(model(list), {}, {loader}), region, {events: rms.events ?? []});
+  };
+  // regimes dos comandos: INV2 é comandada por um grupo só de constantes; INV1 pelo controle que mede a corrente de INV2
+  const v = {INV1: {ire: 0, iim: 0}, INV2: {ire: 0, iim: 0}}; let r;
+  // o grupo de INV2 tem um retentor (período próprio): é amostrado, não implícito; INV1 é implícita e só MEDE a corrente de INV2
+  const probe = (blocksOf) => [K('A2', 'ca2', v.INV2.ire), C('H2', 'zoh', {u: 'ca2', y: 'cre2'}, {Ts: 0.005}), K('B2', 'cim2', v.INV2.iim), ...blocksOf];
+  for (let i = 0; i < 6; i++) {
+    r = await withInv2(probe([K('A', 'cre', v.INV1.ire), K('B', 'cim', v.INV1.iim), C('ZZ', 'gain', {u: 'it2', y: 'zz'}, {K: 0}), C('SZ', 'sum', {u1: 'zz', u2: 'zz', y: 'zs'}, {signs: '++'})]));
+    const ds = r.diagnostics.filter((q) => q.code === 'rms-control-init-command'); if (!ds.length) break;
+    for (const d of ds) { const [id, pin] = d.component.split('.'); v[id][pin] = d.expected; }
+  }
+  const it20 = r.signals['INV2.itre'][0], vm0 = r.signals['FM1.vre'][0];
+  const blocks = probe([K('KI0', 'i0', v.INV1.ire), K('KT0', 't0', it20), C('ST', 'sum', {u1: 'it2', u2: 't0', y: 'dt'}, {signs: '+-'}), C('GT', 'gain', {u: 'dt', y: 'gt'}, {K: 0.5}),
+    K('KV0', 'v0', vm0), C('SE', 'sum', {u1: 'v0', u2: 'mre', y: 'ev'}, {signs: '+-'}), C('GK', 'gain', {u: 'ev', y: 'gv'}, {K: 2}), C('S3', 'sum', {u1: 'gt', u2: 'gv', y: 'gs'}, {signs: '++'}),
+    C('SI', 'sum', {u1: 'i0', u2: 'gs', y: 'cre'}, {signs: '++'}), K('KIM', 'cim', v.INV1.iim)]);
+  const out = await withInv2(blocks, {events: FAULT});
+  assert.ok(out.ok, JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error')));
+  assert.ok(!out.diagnostics.some((d) => d.code === 'rms-control-algebraic'), JSON.stringify(out.diagnostics));
+  assert.ok(Math.min(...out.signals['FM1.vre']) < 0.95 * vm0, 'a falta afunda a tensão');
+  // INV1 (implícita) reage à falta e à corrente medida de INV2 (grupo amostrado); INV2 só segura o comando
+  const i1 = out.signals['INV1.itre'], i2 = out.signals['INV2.itre'];
+  assert.ok(i1.every(Number.isFinite) && i2.every(Number.isFinite));
+  assert.ok(Math.max(...i1) - Math.min(...i1) > 1e-3, 'o comando de B segue a tensão na falta');
+  assert.ok(out.diagnostics.some((d) => d.code === 'rms-control-sampled'), 'o grupo amostrado de INV2 continua avisado');
+});
