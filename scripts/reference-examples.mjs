@@ -35,13 +35,23 @@ export function numbers(v) {
   let min = Infinity, max = -Infinity, sum = 0, square = 0; for (const y of v) { const x = Number(y); min = Math.min(min, x); max = Math.max(max, x); sum += x; square += x * x; }
   return { ...Object.fromEntries(Object.entries({ min, max, mean: sum / v.length, rms: Math.sqrt(square / v.length), last: Number(v[v.length - 1]) }).map(([k, x]) => [k, Number(x.toPrecision(10))])), windows: windows(v) };
 }
+/** The region whose RMS result is the reference of an example (a region in the RMS mode, or the only one of a drawing with phasor sources or meters), or null if it is not an RMS example.
+ *  Only one region is accepted: with several (hybrid or multi-region) the first would be referenced and the rest left out, silently. */
+export function rmsRegionOf(state, id = 'example') {
+  const regions = regionsOfState(state).regions, rms = regions.find((r) => r.mode === 'rms'), only = (state?.components ?? []).some((c) => RMS_ONLY.has(c.type));
+  if (!rms && !only) return null;
+  if (regions.length !== 1) throw new Error(`${id}: a referência RMS só vale para um exemplo de uma única região (${regions.length} regiões)`);
+  return rms ?? regions[0];
+}
 /** Simulates an example as it opens and returns {points, signals: {name: {min, max, mean, rms, last, windows: [8 means]}}}. */
 export async function measureExample(ex) {
   const text = exampleText(ex), r = checkModel(ex.format === 'text' ? createEvlmDocument(text).view.model : JSON.parse(text)); if (!r.ok) throw new Error(`${ex.id}: ${r.message}`);
   const model = structuredClone(r.model), loader = makeLoader(mkdtempSync(join(tmpdir(), 'reference-')));
   // an example that only the RMS dynamics of the SEP region simulates (phasor sources and meters have no time-domain model): its reference is the RMS run
-  if ((model.diagram?.components ?? model.netlist?.components ?? []).some((c) => RMS_ONLY.has(c.type))) {
-    const run = solveRegionRms(await resolveComponents(model, {}, { loader }), regionsOfState(model.diagram ?? model.netlist).regions[0], {});
+  // (or whose region is in the RMS mode: the run in time would not be its RMS result, as in the motor in a sag)
+  const state = model.diagram ?? model.netlist, rmsRegion = rmsRegionOf(state, ex.id);
+  if (rmsRegion) {
+    const run = solveRegionRms(await resolveComponents(model, {}, { loader }), rmsRegion, {});
     if (!run.ok) throw new Error(`${ex.id}: ${JSON.stringify(run.diagnostics.filter((d) => d.severity === 'error'))}`);
     return { points: run.time.length, signals: Object.fromEntries(Object.entries(run.signals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
   }
