@@ -25,7 +25,7 @@ model inversor_pll_pq
     th0 = param(
       0.058292852531678846,
       unit='rad',
-      label='ângulo inicial da PLL (ângulo da tensão da barra na partida)',
+      label='valor inicial do integrador da PLL (a partida acomoda a PLL no ângulo da barra do fluxo; só importa para o transitório da partida)',
       open=true,
     )
   end
@@ -51,7 +51,7 @@ model inversor_pll_pq
       flowExc=voltage,
     )
     F = fault(F=n2, Fn=gnd, faultType=abc, Rf=Rflt, t_on=1, t_off=1.1, view=uni)
-    INV = sep_shunt_current(S=n2, ire=cire, iim=ciim, P=pm, Q=qm, P0=1.5e6, Q0=3e5, view=uni)
+    INV = sep_shunt_current(S=n2, ire=cire, iim=ciim, P=pm, Q=qm, P0=Pref*1e7, Q0=Qref0*1e7, view=uni)
     FM = sep_phasor_meter(S=n2, vre=n5, vim=n6, vmag=vmag, view=uni)
     GND = ground(p=gnd)
     MG = mech_ground(p=gnd)

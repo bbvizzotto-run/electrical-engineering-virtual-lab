@@ -189,10 +189,18 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
             } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
             // a saída parada não prova o regime: uma não linearidade (zona morta, saturação) pode esconder um estado que ainda evolui; os estados também têm de estar parados
             if (still >= need) {
-              const before = made.runner.snapshot();
-              try { for (let j = 0; j < need; j++) made.runner.tick(0, limit + j, values(meas)); } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
-              const after = made.runner.snapshot();
-              if (after.length !== before.length || after.some((v, i) => v !== before[i] && !(Math.abs(v - before[i]) <= 1e-9 * (1 + Math.abs(v))))) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'há estados internos que ainda evoluem (um integrador atrás de zona morta ou saturação, por exemplo): regime não provado' }); return null; }
+              // um estado que só decai (um transitório da partida ainda no fim, como o da PLL) assenta em algumas rodadas; um que deriva (integrador atrás de saturação) não
+              let before = made.runner.snapshot(), moving = true;
+              for (let round = 0; round < 12 && moving; round++) {
+                let last = cmd;
+                try { for (let j = 0; j < need; j++) last = made.runner.tick(0, limit + round * need + j, values(meas)).map((v, i) => actuatorE[i].gain * v); } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
+                const after = made.runner.snapshot();
+                // saídas e estados têm de ficar parados juntos: um estado oculto que atravessa uma zona morta muda a saída, e é a saída do fim que vale como condição inicial
+                const outMoved = last.some((v, i) => !(Math.abs(v - cmd[i]) <= 1e-9 * (1 + Math.abs(v))));
+                moving = outMoved || after.length !== before.length || after.some((v, i) => v !== before[i] && !(Math.abs(v - before[i]) <= 1e-9 * (1 + Math.abs(v))));
+                before = after; cmd = last;
+              }
+              if (moving) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'há estados internos que ainda evoluem (um integrador atrás de zona morta ou saturação, por exemplo): regime não provado' }); return null; }
             }
             if (still < need) { say('rms-control-engine', { component: actuatorE[0].id, reason: `as saídas não assentaram em ${limit} passos (regime não provado)` }); return null; }
             const bad = cmd.findIndex((v, i) => !(Math.abs(v - expect[i]) <= 1e-6 * (1 + Math.abs(expect[i]))));
