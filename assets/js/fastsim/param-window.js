@@ -25,6 +25,8 @@ function fieldText(v) {
   if (Array.isArray(v)) return '[' + v.map((r) => (Array.isArray(r) ? r.join(' ') : r)).join('; ') + ']';
   return String(v ?? '');
 }
+/** Options of a parameter with `role=` that go on miniatures or on a bar of buttons; more, and they are a list (the inspector's grid holds 2 x 4). */
+export const MAX_SHOWN = 8;
 const textOf = (d) => (typeof d === 'string' ? d : isObj(d) ? d.en ?? Object.values(d)[0] ?? '' : '');
 
 /** The name of an option: a text, or {'pt-BR', en, es} for the inspector to choose from; null when there is none. */
@@ -38,7 +40,8 @@ export function paramControl(p) {
   if (Array.isArray(e.choices) && e.choices.length) {
     const options = [...new Set(e.choices.map(String))].map(quote), now = unquote(e.value) ?? String(e.value);
     // role= says how the Inspector shows the choices: miniatures of the symbol (topology, symbol) or one bar of buttons (level)
-    const shown = e.role === 'level' ? { segmented: true } : e.role === 'topology' || e.role === 'symbol' ? { pictures: true } : {};
+    // (more options than the grid or the bar holds: the list; the miniatures check this again by the room the grid has)
+    const shown = options.length > MAX_SHOWN ? {} : e.role === 'level' ? { segmented: true } : e.role === 'topology' || e.role === 'symbol' ? { pictures: true } : {};
     return { type: 'enum', options, optionLabels: Object.fromEntries(options.map((o) => [o, labelOf(e.labels?.[unquote(o)]) ?? unquote(o)])), default: options.includes(quote(now)) ? quote(now) : options[0], ...shown, ...extra };
   }
   const range = { ...(typeof e.min === 'number' && Number.isFinite(e.min) ? { min: e.min } : {}), ...(typeof e.max === 'number' && Number.isFinite(e.max) ? { max: e.max } : {}) };

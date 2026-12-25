@@ -46,3 +46,19 @@ test("role='symbol' que muda o circuito: E124, direto, por constante, por varian
   // topology pode mudar o circuito
   assert.deepEqual(codes(T("st = param('1', choices=['1', '2'], role='topology')", 'R1 = resistor(p=p, n=n, R=st)')), []);
 });
+
+test("role='symbol' numa porta que entra e sai (when=) ou muda de tamanho, direto ou por constante: E124; com topology, nada", () => {
+  const port = (line, extra = '', role = 'symbol') => T(`kind = param('a', choices=['a', 'b'], role='${role}')`, 'R1 = resistor(p=p, n=n, R=1)', extra).replace('n = electrical()\nend', `n = electrical()\n${line}\nend`);
+  assert.match(codes(port("o = electrical(when=kind == 'b')"))[0]?.message ?? '', /ports: o/);
+  assert.match(codes(port("o = electrical(when=big)", "constants\nbig = const(strcmp(kind, 'b'))\nend\n"))[0]?.message ?? '', /ports: o/);
+  assert.deepEqual(codes(port("o = electrical(when=kind == 'b')", '', 'topology')), []);
+});
+
+test('mais de oito opções: a lista, também para level', () => {
+  const many = Array.from({length: 9}, (_, i) => `o${i}`);
+  for (const role of ['level', 'topology', 'symbol']) {
+    const c = paramControl({value: 'o0', choices: many, role});
+    assert.deepEqual([c.type, c.segmented, c.pictures], ['enum', undefined, undefined], role);
+    assert.equal(paramControl({value: 'o0', choices: many.slice(0, 8), role})[role === 'level' ? 'segmented' : 'pictures'], true, role);
+  }
+});

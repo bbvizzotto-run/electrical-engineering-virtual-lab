@@ -1420,6 +1420,8 @@ class ModelCheck {
         ...(plain(call.kwargs.find((k) => k.name === 'structural')?.value) === 'true' ? ['structural=true'] : []),
         ...this.variants.filter((v) => reads.has(v.param)).map((v) => `variants ${v.param}`),
         ...[...reads].filter((n) => this.netRefs.has(n)).map((n) => `netlist: ${n}`),
+        // a port that comes and goes (`when=`) or changes its size takes wires with it: that is the circuit too
+        ...[...this.ports].filter(([, p]) => (p.value?.kwargs ?? []).some((k) => k.name !== 'unit' && [...namesOf(k.value)].some((n) => reads.has(n)))).map(([port]) => `ports: ${port}`),
       ];
       if (where.length) this.add('roleSymbolNetlist', r, { name, where: where.join(', ') });
     }
