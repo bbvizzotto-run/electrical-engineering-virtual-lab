@@ -546,7 +546,8 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
 - **Componente do catálogo no símbolo:** `glyph('igbt', x=, y=, rot=, mirror=, color=, when=)` desenha o símbolo de um componente do catálogo como o Canvas o desenha, com os valores padrão
   e sem os pinos dele (os pinos são os do bloco). `rot` é 0, 90, 180 ou 270; `color` aceita os papéis e `#rrggbb`. Tipo que não existe, que não é símbolo (`note`, `sep_region`, `label`)
   ou com o canto (`x`, `y`) fora do bloco (o tamanho escrito em `box`): W211. O desenho tem o tamanho do componente e pode passar da borda. O modo Símbolo mostra
-  o glyph embaixo dos desenhos, sem editá-lo, e ele fica como foi escrito; os glyphs contam no limite de 200 desenhos.
+  todos os glyphs (também os condicionais) embaixo dos desenhos, sem editá-los, e eles ficam como foram escritos; a moldura não diminui a ponto de deixar o canto
+  de um glyph de fora, e os glyphs contam no limite de 200 desenhos.
 - **Valor de um parâmetro no texto:** numa `note`, `{nome}` mostra o valor que a instância dá ao parâmetro `nome` (um texto, sem as aspas). Dentro de `$...$` as chaves são da
   fórmula e não mudam; um nome que não é parâmetro fica como está. O parâmetro citado assim conta como usado (sem W201).
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.

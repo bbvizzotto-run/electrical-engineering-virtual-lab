@@ -784,7 +784,7 @@ function symbolDrawing(component, d, sx, sy, doc) {
 }
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 /** The frame, pins and title of a block, without its drawings (`spec` of deriveSubSpec): what stays under them in the symbol view. */
-export const renderSubFrame = (spec, doc = document) => subSymbol({id: '', params: {}, rotation: 0, mirror: false}, {...spec, shown: null}, doc, {drawings: false}).node;   // every pin has its place in the symbol, also the ones of another choice
+export const renderSubFrame = (spec, doc = document) => subSymbol({id: '', params: {}, rotation: 0, mirror: false}, {...spec, shown: null, drawn: null}, doc, {drawings: false}).node;   // every pin has its place in the symbol, also the ones of another choice; every glyph too, whatever its condition
 function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
