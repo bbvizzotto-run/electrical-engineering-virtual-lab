@@ -262,6 +262,17 @@ O editor começa com uma aula nova, com uma capa vazia, já com o tema do profes
 
 **Instruções para IA**, no menu Mais, copia o [guia](EEVL-LECTURE-AI.md) que ensina um assistente externo a escrever ou converter uma aula, com o catálogo de aplicativos que o site tem no momento. Se o navegador não deixar copiar, o texto é baixado em um arquivo. O editor não se conecta a nenhum serviço de IA. O guia está em português também nas outras línguas da interface.
 
+## Conferir aula
+
+**Conferir aula**, no menu Mais, desenha cada slide fora da tela, como na apresentação, e lista o que precisa de atenção. Um toque no aviso leva ao objeto. **Copiar para a IA** copia a lista com os `id`, para devolver a quem escreveu o arquivo.
+
+| Grupo | Avisos |
+| --- | --- |
+| Corrigir | Slide mais alto que 540; título ou texto maior que a sua área; tabela mais larga que a sua área; texto fora do contorno da forma; título ou objeto fora do slide; texto em cima de outro; equação com erro; referência sem destino; aplicativo que não combina com o catálogo; slide que some no modo leitura |
+| Verificar | Slide só com o título; imagem sem descrição ou em arquivo separado; figura por inserir, escrita como `[Figura: …]` ou com o nome que a importação deixa, como `[Vídeo: …]` |
+
+O giro conta: o texto é medido na posição em que aparece. A altura de uma tabela é a das suas linhas, e não a do arquivo, como define o [formato](EEVL-LECTURE-FORMAT.md). Por isso, uma tabela alta só gera aviso quando sai do slide ou alcança outro texto. O aviso de leitura só aparece em uma aula que tem texto de leitura; sem nenhum, a janela diz que isso não foi conferido. O tamanho de uma imagem em arquivo separado também não é conferido, porque o editor não a abre. Ao abrir um arquivo com algo a corrigir, o rodapé avisa. A conferência não avalia o conteúdo, e o tamanho do texto depende das fontes do computador. Verificado em Chrome e Firefox, com os mesmos avisos; Safari ainda requer teste. Os conteúdos são conferidos em [check.js](../assets/js/lecture/check.js), sem página, e as medidas, em [lesson-check.js](../experiments/lecture-l2/lesson-check.js).
+
 ## Reprodução
 
 ```sh
@@ -289,6 +300,8 @@ node --test tests/lecture-files.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-files-browser.mjs
 node --test tests/lecture-ai-guide.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-ai-browser.mjs
+node --test tests/lecture-check.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-check-browser.mjs
 node --test tests/lecture-layouts.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
 ```

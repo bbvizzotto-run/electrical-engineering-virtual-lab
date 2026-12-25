@@ -64,13 +64,15 @@ const MESSAGES = {
     twoSources: 'A rede de sinal {net} tem duas saídas: {first} e {second}.', mixedDomains: 'A rede {net} mistura {a} ({first}) e {b} ({second}).',
     vectorScalar: 'A rede {net} leva um vetor ({from}) a um pino escalar ({to}).', noReference: 'A rede elétrica {net} não chega ao gnd: ligue o circuito à referência.',
     inheritNoSource: '{name} herda o período, mas nenhuma origem discreta alimenta suas entradas: dê um Ts numérico.',
-    variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
+    portOff: '{name} não tem a porta {pin} com os valores que recebe (when={when}): a ligação fica fora.', variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
     variantUnknown: '{value} não é opção de {param}: as opções são {choices}.', requirementFailed: 'Requisito não atendido: {message}',
     instanceChoiceIgnored: 'O valor de {name} muda a montagem de {type} e precisa ser conhecido antes de simular; aqui ele depende do script init, e a instância usa o valor padrão ({value}).',
     tooManyVersions: 'As instâncias de {type} pedem mais de {max} montagens diferentes. Reduza as combinações dos parâmetros que mudam o circuito.',
     nestedVariants: 'variants dentro de um case ainda não é lido: o que está nele fica fora da simulação. Use dois blocos variants lado a lado.',
     symbolIgnored: 'Isto não pode ser desenhado no símbolo do bloco: {names}. Confira os pontos, as cores, os tamanhos (20 a 1000) e o limite de 200 desenhos.',
     unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
+    voltageLoop: '{name} fecha um laço de fontes de tensão ideais (com {other}): a rede fica singular. Ponha uma resistência em série ou retire uma das fontes.',
+    currentCut: 'A rede {net} só liga fontes de corrente ideais ({pins}): a corrente não tem por onde fechar. Ligue um resistor ou outro caminho à rede.',
     similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
     literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
     did: 'Você quis dizer {did}?', available: 'Disponíveis: {available}.',
@@ -132,13 +134,15 @@ const MESSAGES = {
     twoSources: 'The signal net {net} has two outputs: {first} and {second}.', mixedDomains: 'The net {net} mixes {a} ({first}) and {b} ({second}).',
     vectorScalar: 'The net {net} takes a vector ({from}) to a scalar pin ({to}).', noReference: 'The electrical net {net} does not reach gnd: connect the circuit to the reference.',
     inheritNoSource: '{name} inherits its period, but no discrete source feeds its inputs: give it a numeric Ts.',
-    variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
+    portOff: '{name} does not have the port {pin} with the values it is given (when={when}): the connection is left out.', variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
     variantUnknown: '{value} is not an option of {param}: the options are {choices}.', requirementFailed: 'Requirement not met: {message}',
     instanceChoiceIgnored: 'The value of {name} changes how {type} is built and must be known before simulating; here it depends on the init script, so the instance uses the default value ({value}).',
     tooManyVersions: 'The instances of {type} need more than {max} different versions. Reduce the combinations of the parameters that change the circuit.',
     nestedVariants: 'variants inside a case is not read yet: what is in it is left out of the simulation. Use two variants blocks side by side.',
     symbolIgnored: 'This cannot be drawn in the block symbol: {names}. Check the points, the colors, the sizes (20 to 1000) and the limit of 200 drawings.',
     unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
+    voltageLoop: '{name} closes a loop of ideal voltage sources (with {other}): the network is singular. Add a series resistance or remove one of the sources.',
+    currentCut: 'The net {net} connects only ideal current sources ({pins}): the current has no path to close. Connect a resistor or another path to the net.',
     similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
     literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
     did: 'Did you mean {did}?', available: 'Available: {available}.',
@@ -200,13 +204,15 @@ const MESSAGES = {
     twoSources: 'La red de señal {net} tiene dos salidas: {first} y {second}.', mixedDomains: 'La red {net} mezcla {a} ({first}) y {b} ({second}).',
     vectorScalar: 'La red {net} lleva un vector ({from}) a un pin escalar ({to}).', noReference: 'La red eléctrica {net} no llega a gnd: conecte el circuito a la referencia.',
     inheritNoSource: '{name} hereda el período, pero ningún origen discreto alimenta sus entradas: dele un Ts numérico.',
-    variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
+    portOff: '{name} no tiene el puerto {pin} con los valores que recibe (when={when}): la conexión queda fuera.', variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
     variantUnknown: '{value} no es una opción de {param}: las opciones son {choices}.', requirementFailed: 'Requisito no cumplido: {message}',
     instanceChoiceIgnored: 'El valor de {name} cambia el montaje de {type} y debe conocerse antes de simular; aquí depende del script init, y la instancia usa el valor predeterminado ({value}).',
     tooManyVersions: 'Las instancias de {type} piden más de {max} montajes diferentes. Reduzca las combinaciones de los parámetros que cambian el circuito.',
     nestedVariants: 'variants dentro de un case todavía no se lee: lo que contiene queda fuera de la simulación. Use dos bloques variants uno al lado del otro.',
     symbolIgnored: 'Esto no se puede dibujar en el símbolo del bloque: {names}. Revise los puntos, los colores, los tamaños (20 a 1000) y el límite de 200 dibujos.',
     unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
+    voltageLoop: '{name} cierra un lazo de fuentes de tensión ideales (con {other}): la red queda singular. Ponga una resistencia en serie o quite una de las fuentes.',
+    currentCut: 'La red {net} solo conecta fuentes de corriente ideales ({pins}): la corriente no tiene por dónde cerrarse. Conecte un resistor u otro camino a la red.',
     similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
     literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
     did: '¿Quiso decir {did}?', available: 'Disponibles: {available}.',
@@ -236,10 +242,13 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
   scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioShows: 'E123', checkScenario: 'E123', unknownScenario: 'E106', matchReference: 'E103', scenarioOff: 'W212',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
-  variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
+  portOff: 'W213', variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
+  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', voltageLoop: 'W214', currentCut: 'W215', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
 };
 /** Code (E101, W201, ...) of a kind of diagnostic. */
+/** Ideal sources of the catalog (pins p, n): a loop of the first or a net of only the second makes the network singular. */
+const VOLTAGE_SOURCES = new Set(['vdc', 'vsine', 'vsinec', 'vcontrolled']);
+const CURRENT_SOURCES = new Set(['idc', 'isine', 'isinec', 'icontrolled']);
 export const codeOf = (kind) => CODE[kind];
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -253,6 +262,40 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 
 /* ----------------------------- helpers ----------------------------- */
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
+/** What the value of a `when=` says: any known value counts as true or false (0 is false), and one that is not known yet does not hide. The same rule in the window, in the symbol and in the run. */
+export const conditionHolds = (value) => value === undefined || !!value;
+/** The defaults of a submodel by name: `params` and `constants`, each name with its expression. Read once per submodel. */
+const defaultsBySub = new WeakMap();
+function defaultsOf(sub) {
+  if (!defaultsBySub.has(sub)) {
+    const of = (name) => new Map(sub.items.filter((i) => i.type === 'section' && i.name === name).flatMap((i) => i.statements).filter((s) => s.value?.type === 'call' && s.value.args[0]).map((s) => [s.name, s.value.args[0]]));
+    defaultsBySub.set(sub, { params: of('parameters'), constants: of('constants') });
+  }
+  return defaultsBySub.get(sub);
+}
+/**
+ * The parameters and constants of the submodel `sub` as the instance `call` has them: the value it gives, or the default, worked out with the values of
+ * the other ones (`on = param(a)` follows an `a` the instance gives). `lookup`: the names of the model the instance is in.
+ */
+export function instanceEnv(sub, call, lookup) {
+  const { params, constants } = defaultsOf(sub), done = new Map(), busy = new Set();
+  const env = (n) => {
+    if (done.has(n)) return done.get(n);
+    if (busy.has(n)) return undefined;   // a cycle is an error said elsewhere
+    const given = params.has(n) ? call.kwargs.find((x) => x.name === n) : null, d = params.get(n) ?? constants.get(n);
+    if (!given && !d) return undefined;
+    busy.add(n);
+    const value = given ? tryEval(given.value, lookup) : tryEval(d, env);
+    busy.delete(n); done.set(n, value);
+    return value;
+  };
+  return env;
+}
+/** Whether the instance `call` of the submodel `sub` has the port `port` (a statement of its `ports`), with the values it gives. */
+export function instanceHasPort(port, call, sub, lookup) {
+  const when = port.value.kwargs.find((x) => x.name === 'when')?.value;
+  return !when || conditionHolds(tryEval(when, instanceEnv(sub, call, lookup)));
+}
 /** Every name an expression reads (functions included: they never collide with a parameter that is read). */
 export function namesOf(node, out = new Set()) {
   if (!node || typeof node !== 'object') return out;
@@ -680,6 +723,9 @@ class ModelCheck {
           const v = given ? String(this.values[s.name]) : dflt.type === 'string' ? dflt.value : plain(dflt);
           if (v !== null && !opts.includes(v)) this.add('badChoice', dflt, { value: v, arg: s.name, choices: opts.join(', '), did: closest(v, opts) ?? undefined });
         }
+        // the names of the options: only of options there are
+        const names = kw('labels'), known = choices?.type === 'list' ? choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x))) : [];
+        for (const e of names?.type === 'map' ? names.entries : []) if (!known.includes(e.key)) this.add('badChoice', e.value, { value: e.key, arg: `${s.name}.labels`, choices: known.join(', ') || '-', did: closest(e.key, known) ?? undefined });
         // min and max hold for the default and for a value given for the run
         const value = this.env()(s.name);
         for (const [k, bad] of [['min', (v, l) => v < l], ['max', (v, l) => v > l]]) {
@@ -1026,6 +1072,7 @@ class ModelCheck {
       used.add(k.name);
       if (universal(k)) continue;
       const p = ports.get(k.name);
+      if (p && this.portOff(k, p, call, sub, env, name, once)) continue;   // out of the nets: it connects nothing
       if (p) {
         const role = SECTION_CALLS.ports[p.value.callee]?.role;
         const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
@@ -1086,6 +1133,13 @@ class ModelCheck {
     if (tryEval(k.value, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n))) !== undefined) return;
     const structural = specs.get(k.name).kwargs.some((x) => x.name === 'structural' && plain(x.value) === 'true');
     if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
+  }
+  /** W213: a connection of a port that this instance does not have, with the values it gives (`o = electrical(when=type == 'npc')`). */
+  portOff(k, port, call, sub, env, instance, once) {
+    const parent = this.env();
+    if (instanceHasPort(port, call, sub, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n)))) return false;
+    once(() => this.add('portOff', k, { name: instance, pin: k.name, when: formatExpr(port.value.kwargs.find((x) => x.name === 'when').value) }));
+    return true;
   }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {
@@ -1148,6 +1202,7 @@ class ModelCheck {
 
   /** E107, E108, E109, E106 (signal without source), E110, E111, W202 for one variant combination. */
   netRules(nets, comps) {
+    this.sourceRules(nets, comps);
     const D = MESSAGES.en.domain;
     for (const [net, eps] of nets) {
       if (REFERENCE_NETS.includes(net)) continue;
@@ -1226,6 +1281,32 @@ class ModelCheck {
       }
     }
     for (const c of comps) if (c.ts?.kind === 'inherit' && !discrete.has(c.name) && !c.disabled) this.add('inheritNoSource', c.ts.node, { name: c.name });
+  }
+  /**
+   * W214 (a loop of ideal voltage sources, parallel ones included) and W215 (a net with only ideal current sources: series sources or one open source).
+   * The simulator only finds both at run time, as one generic singular-network error (network.js); here they come with the line.
+   */
+  sourceRules(nets, comps) {
+    const node = (n) => (REFERENCE_NETS.includes(n) ? REFERENCE_NETS[0] : n);
+    const parent = new Map(), find = (x) => { if (!parent.has(x)) parent.set(x, x); while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const via = new Map();   // root -> the source that first joined it, to name the other one
+    for (const c of comps) {
+      if (c.disabled || !VOLTAGE_SOURCES.has(c.type)) continue;
+      const p = c.endpoints.find((e) => e.pin === 'p'), n = c.endpoints.find((e) => e.pin === 'n');
+      if (!p || !n || p.kind !== 'e' || n.kind !== 'e') continue;
+      const a = find(node(p.net)), b = find(node(n.net));
+      if (a === b) { this.add('voltageLoop', c.s, { name: c.name, other: via.get(a) ?? c.name }); continue; }
+      parent.set(a, b);
+      via.set(b, via.get(a) ?? via.get(b) ?? c.name);
+    }
+    const sourceOf = new Map(comps.filter((c) => !c.disabled && CURRENT_SOURCES.has(c.type)).map((c) => [c.name, c]));
+    for (const [net, eps] of nets) {
+      if (REFERENCE_NETS.includes(net) || !eps.length) continue;
+      if (eps.some((e) => e.port || e.kind === '?')) continue;
+      const elec = eps.filter((e) => e.kind === 'e');
+      if (!elec.length || !elec.every((e) => sourceOf.has(e.comp) && (e.pin === 'p' || e.pin === 'n'))) continue;
+      this.add('currentCut', elec[0].node, { net, pins: elec.map((e) => `${e.comp}.${e.pin}`).join(', ') });
+    }
   }
   mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net) || Boolean(this.groupMentions?.has(net)); }
   collectMentions() {

@@ -26,7 +26,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 - **Bases:** `Sbase` é a da região; a tensão nominal parte da fonte de referência e segue as relações nominais. Num laço de relações diferentes, a diferença fica no tap do ramo.
 - **Partida:** tensão nominal com a defasagem dos transformadores já somada.
 - **Fronteira:** um componente de fora da região ligado a uma barra dela, ou um membro sem modelo de fluxo, é erro. Nada é ignorado em silêncio.
-- **Pinos que o cálculo não lê** podem ficar sem ligação no ponto de operação: o eixo e o campo das máquinas, o ângulo `theta` da carga trifásica e o comando da chave com o estado escolhido. A simulação temporal ainda os exige.
+- **Pinos que o cálculo não lê** podem ficar sem ligação no ponto de operação: o eixo e o campo das máquinas, o ângulo `theta` da carga trifásica e o comando da chave com o estado escolhido. A simulação temporal ainda os exige. O pino `theta` sem fio nem aparece no desenho em regime e na dinâmica RMS (`hidePorts` em `domains/fastsim-view.js`); o modelo salvo não muda, e o pino volta com a região em EMT.
 
 | Componente | Modelo no fluxo |
 | --- | --- |
@@ -62,13 +62,20 @@ O método é Newton ou, em redes radiais, a [varredura](SEP-RADIAL-SWEEP.md). O 
 ## Resultados
 
 - **Tensão** de linha RMS e ângulo relativo à fonte de referência da ilha. Em pu, usa a base da zona declarada na região ou, sem ela, a nominal calculada.
-- **Potência** positiva entra no elemento; nas fontes, a tabela mostra a potência entregue. No diagrama, a seta dá o sentido da potência ativa (da reativa, se a ativa é nula).
+- **Potência** positiva entra no elemento; nas fontes, a tabela mostra a potência entregue. No diagrama, uma ponta de seta sobre o fio, junto ao terminal, dá o sentido da potência ativa (da reativa, se a ativa é nula); o texto traz os valores, em cor neutra.
 - **Por fase (ABC) ou por sequência (012):** tensões à referência em cada barra, |V2|/|V1|, e P, Q e I em cada terminal. No diagrama, a barra mostra as três tensões e o terminal a potência total.
 - **Totais:** fontes = cargas e derivações + perdas nos ramos.
 - **Sem convergência não há valores**, só o diagnóstico.
 - **Tensão fora de 0,8 a 1,2 pu** gera aviso. É uma heurística, não um limite de norma.
 - **Validade:** mudar a rede, um parâmetro elétrico ou um ajuste elétrico da região marca o resultado como desatualizado; desfazer a mudança o revalida. Posição, unidades e visibilidade só refazem os textos.
 - Os rótulos desviam dos símbolos, dos textos e, quando cabe, dos fios. Não são salvos no modelo.
+
+## Cor por nível de tensão
+
+Com o parâmetro `show_voltage_colors` da região (ligado por padrão), fios, barras e terminais dos símbolos unifilares recebem uma cor por tensão de base, como no Anarede: o nível mais alto é o primeiro da paleta,
+e níveis a menos de 0,5 % um do outro são o mesmo. A tensão vem das bases declaradas (painel Bases e zonas) ou, sem elas, da nominal do último fluxo convergido; sem nenhuma das duas o desenho fica como estava.
+Uma rede sem base definida fica cinza. A legenda em kV (V, se a região usa V) fica no canto inferior direito da região. Sinais, eixos e a terra não entram. O cálculo é de `assets/js/editor/voltage-levels.js`,
+a marca no SVG de `experiments/fast-sim/voltage-colors.js` e as cores do tema (`--kv-N`, claro e escuro) de `assets/css/editor-shell.css`. Os níveis são sempre acompanhados da legenda: a cor nunca é o único sinal.
 
 ## Verificação
 
@@ -77,6 +84,8 @@ linha π em três trechos); PV com limites, duas fontes, transformadores em para
 `tests/sep-flow-canvas-abc.test.mjs`: caso equilibrado igual ao de sequência positiva; oito circuitos desequilibrados comparados fase a fase com o EMT (0,2 % e 0,15°), com Δ–Y, neutro por resistor,
 núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y e Δ (0,05 %) e com ZIP (0,6 %). No EMT as três fases da carga usam o mesmo θ, e o teste desconta esse desvio de ângulo, exceto no ZIP.
 `node scripts/check-region-flow-browser.mjs --shots=<pasta>` confere a execução, os rótulos, o painel e a validade no navegador.
+
+`tests/sep-voltage-levels.test.mjs`: níveis, índice por rede, cinza sem base, legenda e o parâmetro que desliga a cor.
 
 `tests/sep-flow-switch.test.mjs`: chave fechada, monopolar aberta e no neutro contra o EMT; aberta contra a rede sem ela; varredura, curto-circuito e cada diagnóstico.
 

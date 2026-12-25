@@ -14,7 +14,7 @@ import {isDrawingType} from '../../assets/js/editor/drawing.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
-import {hasUniProfile, drawnPinMessage} from '../../assets/js/editor/port-profile.js?v=1.1.183';
+import {hasUniProfile, drawnPinMessage, groupsOf} from '../../assets/js/editor/port-profile.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
@@ -83,19 +83,21 @@ import {collectFilesAsync, fileRefs} from '../../assets/js/evlm/files.js';
 import {packModel} from '../../assets/js/evlm/pack.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
-import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {componentFromModel, missingPorts, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {choiceOf, placeText, updateText} from '../../assets/js/fastsim/component-text.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
 import {externalFromState, symbolDocument, symbolRefusal} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
 import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
 import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState} from './protection.js?v=1.1.183';
-import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, portsLost, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView, formatVoltage} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {busbarNamer, busbarBaseInfo, basesWithBusbar} from '../../assets/js/editor/busbar-base.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {createRegionFlow} from './region-flow.js?v=1.1.183';
+import {createVoltageColors} from './voltage-colors.js?v=1.1.183';
 import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
 import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
 import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
@@ -107,7 +109,7 @@ import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {evlmSaveText, simulateBlock} from '../../assets/js/evlm/fastsim-sync.js';
+import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
@@ -426,7 +428,19 @@ function syncPuIssues() {
   box.hidden = !list.length;
   box.textContent = list.length ? `${tr('pu.issues')} ${list.map((i) => i.text).join(' ')}` : '';
 }
-let baseLabelLayer = null, baseLabelFrame = 0;
+/**
+ * Tensão de base (V) de cada porta desenhada de uma região, para colorir por nível de tensão: a das bases declaradas (painel Bases e zonas) ou, sem elas, a nominal do último
+ * fluxo de potência que convergiu. A porta agrupada do desenho unifilar vale pelo pino de fase de menor índice do grupo.
+ */
+function regionVoltage(region) {
+  const report = reportOf(region), flow = regionFlow?.stateOf(region), nominal = new Map();
+  if (flow?.result?.ok && !flow.stale) for (const b of flow.result.buses) if (b.Vnom) for (const pin of b.pins) nominal.set(pin, b.Vnom);
+  return (componentId, portId) => {
+    const c = doc.getComponent(componentId), pin = `${componentId}.${(c && groupsOf(c.type, c.params).find((g) => g.group === portId)?.pins?.[0]) ?? portId}`;
+    return (report?.declared ? report.pins.get(pin)?.Vb : null) ?? nominal.get(pin) ?? null;
+  };
+}
+let baseLabelLayer = null, baseLabelFrame = 0, voltageColors = null;
 /** Fluxo de potência das Regiões SEP (region-flow.js): resultados por região, anotações sobre o desenho e painel. */
 let regionFlow = null;
 const flowRegions = () => regionsOfState(doc.state).regions.filter(isFlowRegion);
@@ -455,7 +469,7 @@ function syncBaseLabels() {
       const report = reportOf(r);
       if (report?.declared) labels.push(...baseLabelPlan(r, report, (componentId, portId) => endpointPosition(doc.state, registry, {componentId, portId})));
     }
-    baseLabelLayer.redraw(labels); regionFlow?.refresh();
+    baseLabelLayer.redraw(labels); regionFlow?.refresh(); voltageColors?.refresh();
   });
 }
 let basesSig = null;
@@ -564,6 +578,31 @@ function syncLibraryButtons(region) {
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
   ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const libraryError = (e) => libraryPanel.problemText(e?.kind ? {kind: e.kind, params: e.params} : {message: String(e?.message ?? e)});
+/**
+ * A component with choices (`variants`, a structural parameter, `component(...)`) lives in the model's text, which holds all of them: the
+ * diagram's changes are written there first, `change(doc)` puts the block in, and from then on the document is a text whose lines are kept.
+ * Returns what `change` returned, or null with the reason said.
+ */
+function changeText(change) {
+  if (modelEvlmText({withDraft: false}) === null) return null;
+  const wasGenerated = evlmGenerated;
+  try {
+    // a text just printed may name things in its own way: the diagram is then drawn from it, so that the next changes find their lines
+    if (wasGenerated && diagramSteps(evlmDoc.view, wholeModel(), {lang}).steps.length) loadModel(checkModel(evlmDoc.view.model).model, tr('file.openUndo'));
+    const r = change(evlmDoc);
+    evlmGenerated = false; showDocumentText();
+    return r;
+  } catch (e) { say(libraryError(e)); return null; }
+}
+/** The submodels of a view, ready for the page. */
+const subsOfView = (v, keys) => Object.fromEntries(keys.map((k) => [k, normalizeSub(structuredClone(v.model.submodels[k]))]));
+/** The text as Save would write it now, read from a copy; null when the model has no text of its own. */
+function writtenView() {
+  if (!textView()) return null;
+  const create = (t) => createEvlmDocument(t, {lang});
+  return create(evlmSaveText({doc: create(evlmDoc.text), generated: false, model: wholeModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view;
+}
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
 function updateCopy(key, {entry, component: c}) {
   if (refuseLocked()) return false;
@@ -571,9 +610,11 @@ function updateCopy(key, {entry, component: c}) {
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
   captureContext();
-  const u = updateComponent(model, key, r, provenanceOf(entry, c, r));
+  const byText = r.choices || choiceOf(textView()?.ir, [key, ...usedSubmodels(model.submodels, key)]), missing = byText ? missingPorts(model.submodels[key], r) : [];
+  const u = !byText ? updateComponent(model, key, r, provenanceOf(entry, c, r)) : missing.length ? {missing} : changeText((d) => { const {view: v} = updateText(d, key, r, provenanceOf(entry, c, r)); return {submodels: subsOfView(v, Object.keys(v.model.submodels))}; });
+  if (!u) return false;
   if (u.missing) { say(tr('lib.updatePorts', {name, ports: u.missing.join(', ')})); return false; }
-  for (const s of Object.values(u.submodels)) normalizeSub(s);
+  if (!byText) for (const s of Object.values(u.submodels)) normalizeSub(s);
   model.submodels = u.submodels; registry.setSubmodels(model.submodels);
   const type = subTypeName(key), params = registry.getType(type).params;
   for (const m of [model, ...Object.values(model.submodels)]) for (const x of m.diagram?.components ?? []) if (x.type === type) x.params = Object.fromEntries(Object.entries(params).map(([k, d]) => [k, Object.hasOwn(x.params ?? {}, k) ? x.params[k] : d.default]));
@@ -588,15 +629,16 @@ function placeFromLibrary(entry, c, label) {
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
   captureContext();
-  const p = placeComponent(model.submodels, r, provenanceOf(entry, c, r));
+  const p = !r.choices ? placeComponent(model.submodels, r, provenanceOf(entry, c, r)) : changeText((d) => { const before = d.text, wasGenerated = evlmGenerated, x = placeText(d, r, provenanceOf(entry, c, r)); return {...x, before, wasGenerated, submodels: {...model.submodels, ...subsOfView(x.view, x.added)}}; });
+  if (!p) return;
   if (path.some((k) => k === p.key || usedSubmodels(p.submodels, p.key).includes(k))) { say(tr('lib.err.insideItself', {name: label})); return; }
-  for (const k of p.added) normalizeSub(p.submodels[k]);
+  if (!r.choices) for (const k of p.added) normalizeSub(p.submodels[k]);
   model.submodels = p.submodels; registry.setSubmodels(model.submodels);
   if (p.added.length) buildPalette();
   subPanel?.refresh();
   const type = subTypeName(p.key);
   activeType = type; view.setTool('insert', {type, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true});
-  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model} : null;
+  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model, ...(r.choices ? {text: {doc: evlmDoc, after: evlmDoc.text, before: p.before, wasGenerated: p.wasGenerated}} : {})} : null;
   say(tr(p.added.length ? 'lib.placing' : 'lib.placingAgain', {name: label}));
 }
 /** The insertion was given up before anything changed in the diagram: the copy it brought goes away with it. */
@@ -605,6 +647,8 @@ function dropUnplaced() {
   if (!p || p.model !== model || p.state !== doc.state) return;
   const next = {...model.submodels}; for (const k of p.added) delete next[k];
   model.submodels = next; registry.setSubmodels(next); buildPalette(); subPanel?.refresh();
+  const t = p.text;   // and its block leaves the text, when nobody wrote there meanwhile
+  if (t && t.doc === evlmDoc && evlmDoc.text === t.after) { evlmDoc.setText(t.before); evlmGenerated = t.wasGenerated; showDocumentText(); }
 }
 /** The current text's own view of the model, when the diagram comes from an .evlm (what it says about loops and variants). */
 const textView = () => (evlmDoc && !evlmGenerated && !evlmDoc.view.stale ? evlmDoc.view : null);
@@ -620,7 +664,7 @@ function addToLibrary(key) {
     // a copy that goes back to its own library is that library's component again; one from another library keeps the credit
     const strip = (s) => { if (s?.provenance?.library !== libraryId) return s; const {provenance, ...rest} = s; void provenance; return rest; };
     const source = key === null ? strip(model) : {...model, submodels: {...model.submodels, [key]: strip(model.submodels[key])}};
-    return componentFromModel(source, key, {name, title, view: textView()});
+    return componentFromModel(source, key, {name, title, view: writtenView()});
   }});
 }
 /** What the manager offers to add: the open submodel, or the main model when it has ports. */
@@ -2818,7 +2862,9 @@ async function boot() {
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   regionFlow = createRegionFlow({svg: view.svg, doc, registry, tr, lang: () => lang, regions: () => (path.length ? [] : flowRegions()), reportOf, model: () => model,
     netlist: () => { if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})}; return netlistMemo.netlist; },
+    onResults: () => voltageColors?.refresh(),
     setParam: (id, name, value) => { try { stack.setParam(id, name, value); } catch (e) { say(e.message); } }});
+  voltageColors = createVoltageColors({svg: view.svg, doc, tr, regions: () => (path.length ? [] : regionsOfState(doc.state).regions), voltageOf: regionVoltage});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: () => { syncLockSoon(); return probeList(); }, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
@@ -2913,6 +2959,7 @@ async function boot() {
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe((e) => { if (path.length || !['do', 'undo', 'redo'].includes(e.type)) return; const next = followNames(model.scenarios, e.previous, e.state); if (next) model.scenarios = next; });
+  stack.subscribe((e) => { const lost = e.type === 'do' ? portsLost(e.previous, e.state, registry) : []; if (lost.length) say(tr('sub.portsLost', {ports: lost.join(', ')})); });   // another type of a submodel's instance
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe((e) => { if (!loading && !path.length && e?.previous !== e?.state && circuitSign(e?.previous) !== circuitSign(e?.state)) scnRev++; invalidateSimulationResults(); });
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
   $('#sep-bases').addEventListener('toggle', () => syncSepBases(true)); $('#sep-flow').addEventListener('toggle', () => syncRegionFlow());

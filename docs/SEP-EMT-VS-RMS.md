@@ -48,3 +48,6 @@ Mesma rede (13,8 kV, 300 MVA, linhas de 8 e 5 km) com máquina de ímãs de 1,8 
 - Durante 1,5 s, fora de um ciclo dos eventos: tensão da barra 0,0036 pu eficaz (0,007 máximo); ângulo da barra 0,46° eficaz (1,3° máximo); ângulo do rotor 2,3° eficaz (4,9° máximo) para uma excursão de 64°; velocidade 0,0016 pu eficaz para uma excursão de 0,048. A amplitude do balanço do rotor é 6 % maior na EMT, e o período é igual.
 - Com a fonte de corrente ideal (`kind=current`) a EMT deu tensões sem sentido (a barra só tem indutâncias, e a fonte de corrente ideal obriga di/dt nas indutâncias); a comparação com a fonte de corrente fica para quando houver G e B realistas em paralelo nos dois modos.
 - Degrau na fem em vez de falta: a EMT comandada por sinal parte do repouso e a máquina perde o sincronismo na energização, então não foi comparada.
+
+
+Outras validações (inversor com PLL em malha fechada, motor de indução, degraus da síncrona, causa do balanço maior): [SEP-VALIDACAO-RMS-EMT.md](SEP-VALIDACAO-RMS-EMT.md).

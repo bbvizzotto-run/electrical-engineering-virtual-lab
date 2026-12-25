@@ -23,7 +23,7 @@ export const SECTION_CALLS = Object.freeze({
     trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
   },
   constants: { const: { pos: [1, 1], kw: ['unit', 'label'] } },
-  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface', 'open'] } },
+  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'labels', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
   scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'dt', 'decimation', 'disabled', 'save', 'shows'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
@@ -62,7 +62,7 @@ export const SECTION_CALLS = Object.freeze({
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
     // Região SEP (docs/SEP-REGION-CANVAS.md): retângulo, configurações da região e membros por nome; só gráfico, sem efeito nos motores
     sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'drawing', 'representation', 'analysis', 'flow_method', 'flow_tolerance', 'flow_iterations', 'rms_method', 'rms_sync_model', 'rms_step', 'rms_t_stop', 'rms_relays', 'rms_oltcs', 'rms_inverters', 'rms_control_dt', 'rms_reference', 'rms_angle_ref', 'rms_svcs', 'rms_load_kpf', 'rms_load_kqf', 'rms_load_freq_loads', 'f_nom', 'S_base', 'V_base', 'unit_power',
-      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
+      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'show_voltage_colors', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
   },
 });
 
