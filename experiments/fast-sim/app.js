@@ -1958,11 +1958,11 @@ async function runSimulation() {
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
-      if (needsColdStartNotice(coldStart ?? {}, msg.stats)) { const m = tr('an.tranColdStart'); say(m); log(m, 'warn'); }   // the settings actually in effect: with a steady-state start applied there is no cold start
-      coldStart = null;
       tourEvent('sim:finished');
       if (msg.stats && 'minTs' in msg.stats) { minTsExact = msg.stats.minTs?.Ts ?? null; simulationSummary?.refresh(); }
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
+      if (needsColdStartNotice(coldStart ?? {}, msg.stats)) { const m = tr('an.tranColdStart'); say(m); log(m, 'warn'); }   // the settings actually in effect: with a steady-state start applied there is no cold start
+      coldStart = null;
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }

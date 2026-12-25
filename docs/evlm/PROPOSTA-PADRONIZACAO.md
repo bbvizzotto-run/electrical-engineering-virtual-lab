@@ -348,6 +348,8 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | W210 | `variants` dentro de um `case`: o conteúdo fica fora da simulação | aviso |
 | W211 | Tamanho ou desenho em `external` com valor inválido ou acima do limite: fica fora do símbolo | aviso |
 | W213 | Ligação de uma porta que a instância não tem com os valores que recebe (`when=`): fica fora | aviso |
+| W214 | Laço de fontes de tensão ideais (`vdc`, `vsine`, `vsinec`, `vcontrolled`), paralelas ou em anel: a rede fica singular | aviso |
+| W215 | Rede que só liga fontes de corrente ideais (`idc`, `isine`, `isinec`, `icontrolled`), em série ou uma só: a corrente não fecha | aviso |
 | E120 | Submodelos em ciclo, direto ou por um parâmetro de modelo, com a cadeia inteira (`a1 > b1 > M: a1`) | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |

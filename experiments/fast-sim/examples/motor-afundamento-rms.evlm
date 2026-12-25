@@ -1,0 +1,70 @@
+evlm 1
+model motor_afundamento_rms
+  title = text(
+    en='Induction motor voltage sag: RMS phasor (SEP region)',
+    pt_BR='Motor de indução em afundamento de tensão: RMS fasorial (Região SEP)',
+    es='Motor de inducción en hundimiento de tensión: RMS fasorial (Región SEP)',
+  )
+  description = text(
+    en='The same circuit as the example "Induction motor voltage sag: three-phase EMT" (5 kW motor, 380 V and 2 MVA grid, 1 km line, three-phase fault at t = 0.2 s, same three scenarios), now in the SEP region in RMS phasor mode. It starts at the power-flow point and the load torque is constant, the same as in the EMT sibling (the reference power is the one at synchronous speed). Save the run and open the EMT sibling to Compare the speed deviation (M.speed = ω/ωs − 1, negative for a motor) of both.',
+    pt_BR='O mesmo circuito do exemplo "Motor de indução em afundamento de tensão: EMT trifásico" (motor de 5 kW, rede de 380 V e 2 MVA, linha de 1 km, falta trifásica em t = 0,2 s, os mesmos três cenários), agora na Região SEP em modo RMS fasorial. Parte do ponto do fluxo de potência e o torque de carga é constante, o mesmo do irmão EMT (a potência de referência é a da velocidade síncrona). Salve a execução e abra o irmão EMT para Comparar o desvio de velocidade (M.speed = ω/ωs − 1, negativo num motor) dos dois.',
+    es='El mismo circuito del ejemplo "Motor de inducción en hundimiento de tensión: EMT trifásico" (motor de 5 kW, red de 380 V y 2 MVA, línea de 1 km, falla trifásica en t = 0,2 s, los mismos tres escenarios), ahora en la Región SEP en modo RMS fasorial. Parte del punto del flujo de potencia y el par de carga es constante, el mismo del hermano EMT (la potencia de referencia es la de la velocidad síncrona). Guarde la ejecución y abra el hermano EMT para Comparar la desviación de velocidad (M.speed = ω/ωs − 1, negativa en un motor) de ambos.',
+  )
+  parameters
+    R_falta = param(0.2, unit='ohm', label='resistência da falta trifásica', open=true)
+    T_fim = param(0.3, unit='s', label='instante em que a falta é eliminada', open=true)
+  end
+  scenarios
+    afundamento_curto = scenario(label='Afundamento curto: Rf 0,2 Ω por 0,1 s', values={R_falta: 0.2, T_fim: 0.3})
+    afundamento_longo = scenario(
+      label='Afundamento longo: Rf 0,05 Ω por 1 s, o motor reacelera',
+      values={R_falta: 0.05, T_fim: 1.2},
+    )
+    afundamento_longo_fundo = scenario(
+      label='Afundamento profundo: Rf 0,02 Ω por 1,5 s',
+      values={R_falta: 0.02, T_fim: 1.7},
+    )
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, Sn=gnd, Vn=380, Scc=2000000, xr=5, z0z1=2, view=uni)
+    GN1 = ground(p=gnd)
+    L1 = line(P=n1, Q=n2, lineModel=series, len=1, R1=0.05, L1=0.0003, R0=0.15, L0=0.0009, view=uni)
+    F1 = fault(F=n2, faultType=abc, grounding=solid, Rf=R_falta, t_on=0.2, t_off=T_fim, view=uni)
+    M = induction_motor(S=n2, shaft=n3, view=uni, J=1, B=0, flowPm=5000)
+    JG = inertia(p=n3, J=0.001)
+  end
+  simulation = transient(tStop=3, dt=0.001, decimation=1)
+  layout
+    EQ1 = place(x=140, y=120)
+    GN1 = place(x=150, y=270)
+    L1 = place(x=350, y=100)
+    F1 = place(x=760, y=280)
+    M = place(x=760, y=120)
+    JG = place(x=880, y=60)
+  end
+  wires
+    BB1 = busbar(pitch=160, x=640, y=130, rot=90)
+    W1 = wire(EQ1.Sn, GN1.p)
+    W2 = wire(EQ1.S, L1.P)
+    W3 = wire(L1.Q, BB1.T2)
+    W4 = wire(M.S, BB1.T1)
+    W5 = wire(F1.F, BB1.T3)
+    W6 = wire(M.shaft, JG.p, via=[880 150])
+  end
+  drawings
+    SEP1 = sep_region(
+      label='RMS fasorial',
+      width=1160,
+      height=640,
+      mode=rms,
+      rms_step=0.001,
+      rms_t_stop=3,
+      S_base=100000,
+      V_base=380,
+      members=['BB1', 'EQ1', 'GN1', 'L1', 'F1', 'M', 'JG'],
+      anchor='EQ1.S',
+      x=20,
+      y=-100,
+    )
+  end
+end

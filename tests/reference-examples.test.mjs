@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
-import { compareExample, exampleText, measureExample, numbers, readReference } from '../scripts/reference-examples.mjs';
+import { compareExample, exampleText, measureExample, numbers, readReference, rmsRegionOf } from '../scripts/reference-examples.mjs';
 import { needsColdStartNotice, onlyFlowRegionsOf } from '../assets/js/editor/region-flow-model.js';
+import { createEvlmDocument } from '../assets/js/evlm/edit.js';
+import { checkModel } from '../experiments/fast-sim/model-core.js';
 
 const { examples } = readReference(), how = (id) => `Um exemplo de referência não muda para esconder uma regressão. Se a mudança é de propósito: node scripts/reference-examples.mjs --update ${id} --reason "..."`;
 
@@ -76,4 +78,26 @@ test('the drawing that is only flow regions is the one of the app: drawings and 
   assert.equal(onlyFlowRegionsOf([{ id: 'L1', type: 'line' }, { id: 'G1', type: 'wfsm' }, { id: 'X', type: 'resistor3ph' }], [region]), false);
   assert.equal(onlyFlowRegionsOf([{ id: 'X', type: 'line' }], [{ ...region, members: [] }]), false, 'no members');
   assert.equal(onlyFlowRegionsOf([{ id: 'L1', type: 'line' }], [{ ...region, mode: 'emt' }]), false, 'not a flow region');
+});
+
+test('the RMS references are the RMS result of the region: the motor in the sag has its slip and its minimum', () => {
+  const m = examples['motor-afundamento-rms'].signals, g = examples['maquina-rede-falta-rms'].signals;
+  assert.ok(m['M.speed'] && m['M.Vt'] && !m['M.theta'], 'the RMS run of the motor has slip (M.speed), not the angle of the run in time');
+  assert.ok(Math.abs(m['M.speed'].min - -0.0304) < 5e-4, 'minimum slip in the sag (-3.04 %, the same of the scenario test)');
+  assert.ok(m['M.Vt'].max > 370 && m['M.Vt'].min < 250, 'the voltage starts at the rated value and falls in the fault');
+  assert.ok(g['M.delta'] && g['M.Vt'] && !g['M.theta'], 'the RMS run of the machine has the load angle');
+});
+
+test('the RMS reference refuses an example that is not of one region only, by either way of choosing the RMS path', () => {
+  const stateOf = (id) => { const ex = EXAMPLES.find((e) => e.id === id), r = checkModel(createEvlmDocument(exampleText(ex)).view.model); assert.ok(r.ok, id); return structuredClone(r.model.diagram ?? r.model.netlist); };
+  const state = stateOf('motor-afundamento-rms'), region = state.components.find((c) => c.type === 'sep_region');
+  assert.equal(rmsRegionOf(state, 'ok')?.mode, 'rms', 'one region in the RMS mode');
+  const two = structuredClone(state); two.components.push({ ...structuredClone(region), id: 'SEP2', params: { ...region.params, label: 'outra' } });
+  assert.throws(() => rmsRegionOf(two, 'duas'), /uma única região \(2 regiões\)/, 'two regions, one in the RMS mode');
+  const phasor = stateOf('ieee30-gd-faltas'); assert.equal(rmsRegionOf(phasor, 'fluxo'), null, 'a region of power flow is not an RMS example');
+  phasor.components.push({ id: 'PM1', type: 'sep_phasor_meter', params: {} });
+  assert.equal(rmsRegionOf(phasor, 'medidor')?.mode, 'steady', 'a phasor meter and one region: that region');
+  const twoMeter = structuredClone(phasor); twoMeter.components.push({ ...structuredClone(twoMeter.components.find((c) => c.type === 'sep_region')), id: 'SEP2' });
+  assert.throws(() => rmsRegionOf(twoMeter, 'medidor e duas'), /2 regiões/, 'a phasor meter and two regions (the way that did not check)');
+  assert.throws(() => rmsRegionOf({ components: [{ id: 'PM1', type: 'sep_phasor_meter', params: {} }] }, 'nenhuma'), /0 regiões/, 'a phasor meter and no region');
 });
