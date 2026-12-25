@@ -52,6 +52,8 @@ export const MODULES = Object.freeze({
   presenter: {paths: ['assets/js/presenter/'], tests: /^presenter-/, browser: ['scripts']},
   // Integrated simulators: the legacy tests read every page of simulators/ to check translations and full-page mode.
   legacy: {paths: ['simulators/'], tests: /^(?:legacy-|lesson-view\.|lecture-embedded-app\.)/},
+  // The names of these files are only known when the test reads the catalog.
+  lectureApps: {paths: ['data/lecture-apps/'], tests: /^lecture-embedded-app\./, browser: ['lecture']},
   electromagnetics: {paths: ['simulators/electromagnetics/', 'docs/validation/electrostatics.md', 'docs/validation/magnetostatics.md'], tests: /^(?:electrostatics|magnetostatics)\./},
 });
 
@@ -73,6 +75,16 @@ export const BROWSER = Object.freeze({
     scripts: ['scripts/check-worker-browser.mjs', 'scripts/vendor-spice-solver.mjs', 'scripts/vendor-spice-foundation.mjs',
       'scripts/vendor-spice-schematic.mjs', 'scripts/check-schematic-browser.mjs', 'scripts/benchmarks/check-browser.mjs'],
     paths: ['scripts/benchmarks/', 'simulators/electrical-circuits/', 'tests/browser/'],
+  },
+  // Applications inside the file of a lesson: their frame and its policy only exist in a browser.
+  lecture: {
+    pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html',
+      'simulators/digital-communications/adaptive-streaming/index.html', 'simulators/signal-processing/image-compression-dct/index.html'],
+    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/build-lecture-apps.mjs'],
+    // Read when a lesson is saved, and not imported by any page.
+    paths: ['assets/js/lecture/embedded/', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
+      'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/adaptive-streaming/',
+      'simulators/signal-processing/image-compression-dct/'],
   },
 });
 
