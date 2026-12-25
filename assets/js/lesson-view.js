@@ -12,26 +12,32 @@ export function readLessonView(search = '') {
 // A page without parts has no compact view: it stays as it is, whatever the address says.
 export const lessonView = globalThis.document?.querySelector('[data-part]') ? readLessonView(globalThis.location?.search) : null;
 
-/** The address of the link is always ready, for a click, for another tab or to be copied. */
+/**
+ * The link always has the present state, for a click, for the keyboard, for another tab or to be copied: it changes in the same
+ * event as the state, and gets its shorter form a moment later.
+ */
 function keepState(link, stateHash) {
   let last = 0;
   const update = async () => {
+    let hash;
+    // A value that is not accepted does not change the results on the page, nor the link.
+    try { hash = stateHash(); } catch { return; }
     const turn = ++last;
-    try {
-      const hash = await stateHash();
-      if (turn === last) link.href = location.pathname + hash;
-    } catch { /* A value that is not accepted does not change the results on the page, nor the link. */ }
+    // Without an address for this state yet, the link waits: the one of another state would be wrong.
+    if (hash.now) link.href = location.pathname + hash.now;
+    else link.removeAttribute('href');
+    const short = await hash.short;
+    if (turn === last) link.href = location.pathname + short;
   };
-  // The controls of the application answer first: these events reach the document after them.
-  for (const type of ['input', 'change', 'click']) document.addEventListener(type, update);
-  for (const type of ['pointerenter', 'pointerdown', 'focus']) link.addEventListener(type, update);
+  // The controls of the application answer first: these events reach the document after them. What changes later comes in appstatechange.
+  for (const type of ['input', 'change', 'click', 'appstatechange']) document.addEventListener(type, update);
   update();
 }
 
 /**
  * Buttons that show one part at a time. A section may be in more than one part: data-part="source tree".
  * `label` gives the short name of a part. `fullPage` is the text of the link to the ordinary page, which opens with the
- * present values when `stateHash` gives them, as appStateHash of app-state.js. Does nothing in the ordinary page.
+ * present values when `stateHash` gives them, as appStateHash of app-state.js does. Does nothing in the ordinary page.
  */
 export function setupLessonParts({label, fullPage, stateHash}) {
   if (!lessonView) return;

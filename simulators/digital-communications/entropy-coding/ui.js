@@ -2,7 +2,7 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml, downloadBlob} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {setupLessonParts} from '../../../assets/js/lesson-view.js';
-import {appStateHash, openAppState} from '../../../assets/js/app-state.js';
+import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {bounds, checkState, presets, simulate} from './model.js';
 import {equations} from './equations.js';
@@ -116,6 +116,7 @@ function run() {
     result = simulate(readInput());
     showError('');
     render();
+    appStateChanged();
   } catch (error) {
     showError(error?.code || 'GENERIC');
   }

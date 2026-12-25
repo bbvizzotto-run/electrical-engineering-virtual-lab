@@ -34,7 +34,7 @@ O link **Simulador completo ↗** leva os valores depois do `#`, parte do endere
 …/entropy-coding/index.html#lecture-state=1.<JSON compactado, em base64url>
 ```
 
-O `1.` é a forma de compactar (`deflate-raw`). O JSON tem o `id` do aplicativo, a versão do estado e o estado. Quem monta o endereço é o próprio aplicativo: uma aula aberta no computador ou no Moodle está em outra origem e não consegue ler o quadro.
+O `1.` indica o JSON compactado com `deflate-raw`. A compactação leva alguns milissegundos: até ela terminar, o link usa `0.`, o mesmo JSON sem compactar. Assim, um clique, a tecla Enter ou uma cópia do endereço levam sempre o estado atual. A página completa abre as duas formas e recusa qualquer outra. O JSON tem o `id` do aplicativo, a versão do estado e o estado. Quem monta o endereço é o próprio aplicativo: uma aula aberta no computador ou no Moodle está em outra origem e não consegue ler o quadro.
 
 A página completa abre com esses valores e diz isso abaixo da introdução. Uma recarga abre os mesmos valores. Um endereço de outro aplicativo, de outra versão ou com valores que o aplicativo não aceita é recusado, com aviso, e ficam os valores que já estavam na página.
 
@@ -57,8 +57,9 @@ setupLessonParts({label, fullPage: t('fullSimulator'), stateHash: () => appState
 ```
 
 - `check` fica no modelo, sem DOM. Devolve uma cópia só com os campos do estado ou lança um erro. O endereço é escrito por qualquer pessoa: confira tipo, limites e listas fechadas, e nunca execute o conteúdo.
+- Chame `appStateChanged()` depois de aplicar uma mudança. O link já segue os eventos `input`, `change` e `click`; o aviso cobre o que termina depois deles, como a leitura de um arquivo.
 - Aumente `version` quando um estado antigo deixar de valer.
-- O estado compactado tem até 8.000 caracteres. Acima disso, o link abre a página sem estado; um aplicativo que passe do limite precisa oferecer um arquivo. Nos três atuais, o maior estado aceito cabe, e um teste confere.
+- O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos três atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
 ## Reprodução
 

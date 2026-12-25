@@ -1,9 +1,14 @@
 // State of an application in the address: the link of the compact view opens the ordinary page with the same values and results.
 import assert from 'node:assert/strict';
+import {readAppState} from '../assets/js/app-state.js';
+import * as streaming from '../simulators/digital-communications/adaptive-streaming/model.js';
+import * as dctModel from '../simulators/signal-processing/image-compression-dct/model.js';
 import {launchPage} from './lib/browser-page.mjs';
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox';
 const set = (selector, value, type = 'input') => `(() => { const x = document.querySelector(${JSON.stringify(selector)}); if (${type === 'check'}) x.click(); else { x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event('${type}', {bubbles: true})); } })()`;
+/** Chooses a block of the image. */
+const pick = "(() => { const c = document.querySelector('#canvas-original'), b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: b.left + b.width * .7, clientY: b.top + b.height * .2})); })()";
 const press = selector => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const apps = [
   {
@@ -27,7 +32,7 @@ const apps = [
     path: 'simulators/signal-processing/image-compression-dct/index.html',
     results: ['#metrics', '#inspector-title', '#grid-levels', '#symbols'],
     cases: {
-      bordas: [press('[data-preset="ringing"]'), set('#quality-slider', '37'), press('input[name="table"][value="uniform"]')],
+      bordas: [press('[data-preset="ringing"]'), set('#quality-slider', '37'), press('input[name="table"][value="uniform"]'), pick],
     },
     invalid: [set('#quality-number', '0')], error: '#error-box',
   },
@@ -36,6 +41,7 @@ const apps = [
 const page = await launchPage({shots: process.env.SHOTS});
 const {ev} = page;
 const link = () => ev("document.querySelector('.lesson-parts a').href");
+const decode = (id, model, address) => readAppState({id, version: 1, check: model.checkState}, new URL(address).hash);
 const note = () => ev("document.querySelector('#app-state-note')?.textContent ?? null");
 const ready = () => page.wait(() => ev("document.querySelector('h1')?.textContent.length > 3 && !!document.querySelector('.experiments [aria-pressed]')"), 'Aplicativo');
 /** Everything that the reader sees of the values and of the results. The compact view may show the controls in another order. */
@@ -58,11 +64,13 @@ try {
       await page.wait(() => ev("!!document.querySelector('.lesson-parts a')?.hash"), `${name} compacto`);
       assert.equal(await ev("document.querySelector('.lesson-parts a').textContent"), 'Simulador completo ↗');
       const first = await link();
-      for (const step of steps) await ev(step);
-      // The inspected block goes along.
-      if (name === 'image-compression-dct') await ev("(() => { const c = document.querySelector('#canvas-original'), b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: b.left + b.width * .7, clientY: b.top + b.height * .2})); })()");
+      for (const step of steps.slice(0, -1)) await ev(step);
+      // The link is right in the same instant as the last change, with nothing to wait for.
+      const address = await ev(`(${steps.at(-1)}, document.querySelector('.lesson-parts a').href)`);
       await settle();
-      const [before, address] = [await seen(app), await link()];
+      const before = await seen(app);
+      const short = await link();
+      assert.ok(short.length < address.length);
       assert.notEqual(address, first);
       assert.equal(new URL(address).search, '', 'nada vai na parte do endereço que chega ao servidor');
       await page.shot(`estado-${name}-${label}-compacto`);
@@ -71,14 +79,18 @@ try {
       for (const step of app.invalid) await ev(step);
       await settle();
       assert.equal(await ev(`document.querySelector('${app.error}').hidden`), false);
-      assert.equal(await link(), address);
+      assert.equal(await link(), short);
 
-      await page.cdp('Page.navigate', {url: address});
-      await ready();
-      await page.wait(note, `${name}: aviso`);
-      await settle();
-      assert.equal(await note(), 'Aberto com os valores que estavam na aula.');
-      assert.deepEqual(await seen(app), before, `${name} ${label}`);
+      for (const url of [address, short]) {
+        await page.navigate('/locales/es.json');
+        await page.wait(() => ev("location.pathname === '/locales/es.json'"), 'Outra página');
+        await page.cdp('Page.navigate', {url});
+        await ready();
+        await page.wait(note, `${name}: aviso`);
+        await settle();
+        assert.equal(await note(), 'Aberto com os valores que estavam na aula.');
+        assert.deepEqual(await seen(app), before, `${name} ${label}`);
+      }
       assert.equal(await ev("!!document.querySelector('.lesson-parts')"), false);
       await page.shot(`estado-${name}-${label}-completo`);
 
@@ -119,31 +131,65 @@ try {
   await ev(`(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#357'; g.fillRect(9, 5, 30, 41);
     const data = new DataTransfer(); data.items.add(new File([await new Promise(r => c.toBlob(r))], 'foto.png', {type: 'image/png'}));
     const x = document.querySelector('#upload'); x.files = data.files; x.dispatchEvent(new Event('change', {bubbles: true})); })()`);
-  await page.wait(() => ev("!document.querySelector('#custom-choice').hidden"), 'Imagem enviada');
-  await ev(set('#quality-slider', '22'));
-  await settle();
-  await page.cdp('Page.navigate', {url: await link()});
+  // The image is ready after the event of the file: the link follows it, without another action of the reader.
+  const sent = await page.wait(() => ev("!document.querySelector('#custom-choice').hidden && document.querySelector('.lesson-parts a').href"), 'Imagem enviada');
+  assert.equal((await decode('image-compression-dct', dctModel, sent)).image, 'custom');
+  await page.cdp('Page.navigate', {url: sent});
   await ready();
   await page.wait(note, 'DCT completo');
   assert.deepEqual(await ev("[document.querySelector('#image-left').hidden, document.querySelector('#image-left').textContent, document.querySelector('#quality-number').value]"),
-    [false, 'A imagem enviada na aula não vem junto. Para continuar com ela, envie-a de novo aqui.', '22']);
+    [false, 'A imagem enviada na aula não vem junto. Para continuar com ela, envie-a de novo aqui.', '75']);
   await page.shot('estado-imagem-enviada');
   console.log('OK: a imagem enviada na aula não vai no endereço, e a página completa avisa.');
 
-  // In a slide, a real click opens another tab, out of the sandbox, with the state.
+  // In a slide, a click and the keyboard open another tab, out of the sandbox, with the present state, even while the compression is held.
+  const {identifier} = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `for (const name of ['CompressionStream', 'DecompressionStream']) {
+    const Real = globalThis[name], free = new Promise(done => { globalThis['free' + name] = done; });
+    globalThis[name] = class { constructor(format) {
+      const gate = new TransformStream({async transform(chunk, controller) { await free; controller.enqueue(chunk); }});
+      this.writable = gate.writable; this.readable = gate.readable.pipeThrough(new Real(format));
+    } };
+  }`});
   await page.navigate(`/locales/es.json`);
   await page.wait(() => ev("location.pathname === '/locales/es.json'"), 'Página da aula');
   await ev(`(() => { const f = document.createElement('iframe'); f.setAttribute('sandbox', '${SANDBOX}'); f.style.cssText = 'position:fixed;inset:0;width:874px;height:420px;background:#fff'; f.src = '/${apps[1].path}?lesson=1&lang=pt-BR&theme=light'; document.body.append(f); })()`);
   await page.wait(() => ev("!!document.querySelector('iframe').contentDocument.querySelector('.lesson-parts a')?.hash"), 'Quadro');
-  const box = await ev("(() => { const b = document.querySelector('iframe').contentDocument.querySelector('.lesson-parts a').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()");
-  await ev("(() => { const d = document.querySelector('iframe').contentDocument; d.querySelector('[data-preset=\"gapped\"]').click(); })()");
-  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', {type, x: box[0], y: box[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1});
-  const target = await page.wait(async () => (await page.cdp('Target.getTargets')).targetInfos.find(item => item.type === 'page' && item.url.includes('#lecture-state=1.')), 'Outra aba');
-  const {sessionId} = await page.cdp('Target.attachToTarget', {targetId: target.targetId, flatten: true});
-  assert.ok(sessionId);
-  assert.ok(target.url.includes(apps[1].path) && !target.url.includes('lesson=1'));
-  assert.equal(await ev("document.querySelector('iframe').contentDocument.location.search.includes('lesson=1')"), true, 'o slide continua com o aplicativo');
-  console.log('OK: no slide, um clique abre outra aba com o estado, e a aula continua como estava.');
+  const inside = expression => ev(`(document => ${expression})(document.querySelector('iframe').contentDocument)`);
+  const opened = async known => {
+    const found = await page.wait(async () => (await page.cdp('Target.getTargets')).targetInfos.find(item => item.type === 'page' && item.url.includes('#lecture-state=') && !known.includes(item.targetId)), 'Outra aba');
+    assert.ok(found.url.includes(apps[1].path) && !found.url.includes('lesson=1'));
+    return {id: found.targetId, state: await decode('adaptive-streaming', streaming, found.url)};
+  };
+  const [x, y] = await inside("(b => [b.left + b.width / 2, b.top + b.height / 2])(document.querySelector('.lesson-parts a').getBoundingClientRect())");
+  await inside("document.querySelector('[data-preset=\"gapped\"]').click()");
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', {type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1});
+  const clicked = await opened([]);
+  assert.deepEqual([clicked.state.ladder, clicked.state.preset], ['gapped', 'gapped']);
+  await page.cdp('Page.bringToFront');
+  await inside("(document.querySelector('.lesson-parts a').focus(), (box => { box.value = '7.5'; box.dispatchEvent(new Event('input', {bubbles: true})); })(document.querySelector('#mean-slider')))");
+  for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', {type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? {text: '\r'} : {})});
+  const typed = await opened([clicked.id]);
+  assert.equal(typed.state.meanMbps, 7.5);
+  // Two changes and then the compression of both: the link keeps the last one.
+  const held = await inside("document.querySelector('.lesson-parts a').href");
+  assert.match(held, /#lecture-state=0\./);
+  await ev("document.querySelector('iframe').contentWindow.freeCompressionStream()");
+  const freed = await page.wait(() => inside("(href => href.includes('#lecture-state=1.') && href)(document.querySelector('.lesson-parts a').href)"), 'Forma curta');
+  assert.deepEqual(await decode('adaptive-streaming', streaming, freed), typed.state);
+  assert.equal(await inside("document.location.search.includes('lesson=1')"), true, 'o slide continua com o aplicativo');
+  console.log('OK: no slide, o clique e o teclado abrem outra aba com o estado atual, sem esperar a compactação, e a aula continua como estava.');
+
+  // Two addresses in a row: the first one, that takes longer to read, does not come over the second.
+  const second = `#lecture-state=0.${Buffer.from(JSON.stringify({app: 'adaptive-streaming', version: 1, state: {...typed.state, meanMbps: 1.5}})).toString('base64url')}`;
+  await page.navigate(`/${apps[1].path}`);
+  await ready();
+  await ev(`(() => { location.hash = ${JSON.stringify(new URL(freed).hash)}; setTimeout(() => { location.hash = ${JSON.stringify(second)}; }, 50); })()`);
+  await page.wait(() => ev("document.querySelector('#mean-number').value === '1.5'"), 'Segundo endereço');
+  await ev('freeDecompressionStream()');
+  await settle();
+  assert.equal(await ev("document.querySelector('#mean-number').value"), '1.5');
+  await page.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier});
+  console.log('OK: com dois endereços seguidos, vale o último, mesmo que o primeiro demore mais.');
 
   // The page of the DCT writes the refused quality in the console.
   assert.deepEqual(page.runtimeErrors.filter(message => !/favicon\.ico|^RangeError: QUALITY/.test(message)), []);

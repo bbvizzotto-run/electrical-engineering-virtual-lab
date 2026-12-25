@@ -2,7 +2,7 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {lessonView, setupLessonParts} from '../../../assets/js/lesson-view.js';
-import {appStateHash, openAppState} from '../../../assets/js/app-state.js';
+import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {dctBasis} from '../../../assets/js/core/transform-coding.js';
 import {bounds, checkState, presets, syntheticImage, analyzeImage, encode, rateDistortion, inspectBlock} from './model.js';
@@ -84,6 +84,7 @@ function run() {
     showError('');
     render();
     ensureCurves(current.key);
+    appStateChanged();
   } catch (error) {
     console.error(error);
     showError(error?.code || 'GENERIC');
