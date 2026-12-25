@@ -425,6 +425,7 @@ notas privadas antes de compartilhar o arquivo.
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
 | PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
+| **Abrir no simulador completo** (aula baixada → site) | **[Proposta, sem teste]** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
 **Caso de uso: aula em HTML dentro do Moodle [Hipótese, decisão do autor de mirar nesse uso]:** o professor
@@ -454,6 +455,24 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
   as bibliotecas. O modo leve existe justamente para evitar HTML grande; o autor aceita dependências no site.
 - Modo leve aberto por `file://`: carregar módulos do site depende de CORS e de `import()` entre origens;
   **[Pendente]** testar. Como alternativa, o modo leve pode ser servido/aberto pelo próprio site.
+
+### 8.1 Abrir no simulador completo, com o estado da aula **[Proposta, sugerida em 25/12/2026]**
+
+Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
+
+- **Botão por quadro de aplicativo.** Em aulas baixadas, cada quadro de aplicativo ganha um botão discreto "Abrir no simulador completo". Hoje o quadro mostra o aplicativo em iframe (`assets/js/lecture/app.js`) e, sem rede, só avisa que precisa de internet; não há caminho do aluno para a página completa com o que ele fez.
+- **Estado no endereço.** O estado serializado por `exportarEstado` vai no fragmento (`#`), nunca na query, para não ir ao servidor. Proposta: JSON → `CompressionStream('deflate-raw')` (já existe no navegador) → base64url, com prefixo de versão (por exemplo `#lecture-state=1.…`). Não adicionar LZ-String. O formato é um contrato **por aplicativo**, versionado, e o site recusa com mensagem clara estado de versão desconhecida ou inválido. O SISO já lê configuração de `location.hash` (`decodeConfigHash`) e serve de ponto de partida.
+- **Limite de tamanho.** Definir um teto (a medir; endereços muito longos falham em alguns navegadores e no Moodle). Acima do teto, oferecer baixar o estado como arquivo (`.evlm` ou o formato do aplicativo) em vez de pôr no endereço. Isso preserva a decisão da seção 8 de não propor estado grande no endereço.
+- **Sem rede.** Testar a conexão como o quadro já faz (imagem do próprio site), não só `navigator.onLine`. Sem resposta, mostrar mensagem amigável e oferecer baixar o estado.
+- **Quadros que não funcionam sem o site** (aplicativo pesado, ou fora do modo completo): mostrar o instantâneo estático e destacar o botão. Coerente com o instantâneo já usado nas miniaturas (seção 9.1).
+- **Ordem sugerida.** (1) definir o contrato de estado em um aplicativo piloto (o SISO, por já ter hash); (2) botão e teto de tamanho; (3) estender aos demais conforme exportem estado. Só depois discutir o aluno voltar da página completa para a aula.
+- **Segurança.** O estado vindo do endereço é dado, não código: validar por esquema, sem `eval`, como na política das seções 4 e 7.4.
+
+**Não adotado, e por quê:**
+
+- **JSON oculto no HTML para reabrir no editor.** A aula já é HTML no formato Lecture e o editor a lê de volta (seção 7.3; `html.js` e `import.js`). Um JSON paralelo duplicaria a fonte de verdade.
+- **Extração de funções por AST no navegador (tree-shaking).** Os aplicativos são módulos ES com Workers por Blob e `import()` dinâmico. Para o download completo (seção 8), o caminho previsto é o empacotamento por aplicativo, em tempo de build, e não um extrator no navegador. Reavaliar apenas se o tamanho do pacote do W1 for inaceitável.
+- **Abrir o HTML baixado por duplo clique.** Continua não prometido (`file://`, seção 8).
 
 ## 9. Experiência de autoria visual **[Proposta]**
 
