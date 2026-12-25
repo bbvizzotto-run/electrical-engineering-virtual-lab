@@ -173,3 +173,24 @@ test('step without states or event localization evaluates diodes and outputs at 
   const v = run(true);
   assert.ok(v > 1.49 && v < 1.6, `with diode ${v}`);
 });
+
+// Review: changing the selection of shaped inputs (same count, other index) of a reused precise stepper must not reuse the Bs/Bq of the old selection in the crossing trials.
+test('setSlopeInputs with another input of the same count: a reused precise stepper equals a fresh one in diode crossings', () => {
+  const mk = () => createNetwork({ elements: [{ id: 'I0', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'I1', kind: 'I', a: 'a', b: '0', input: 1 }, { id: 'L', kind: 'L', a: 'a', b: '0', value: 10e-3 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1e3 },
+    { id: 'D', kind: 'D', a: 'a', b: '0', ron: 0.01, roff: 1e12, vf: 300 }], probes: [{ id: 'v', type: 'v', a: 'a', b: '0' }] });
+  const dt = 250e-6, f = (t) => 100 * Math.sin(W * t);
+  const run = (net, st, sel, sgn) => {   // input `sel` carries ±f; the other is zero
+    st.setSlopeInputs([sel]);
+    const x = net.x0(), u = [0, 0], y = new Float64Array(net.ny), out = [], iv = net.outputIndex('v');
+    for (let k = 0; k * dt < 0.04; k++) {
+      const t0 = k * dt, a = sgn * f(t0), b = sgn * f(t0 + dt), m = sgn * f(t0 + dt / 2);
+      u[sel] = m; u[1 - sel] = 0; st.du[sel] = b - a; st.dk[sel] = 2 * (a + b) - 4 * m; st.du[1 - sel] = 0; st.dk[1 - sel] = 0;
+      st.step(x, u, [], y); u[sel] = b; out.push(st.project(x, u, new Float64Array(net.ny))[iv]);
+    }
+    return out;
+  };
+  const n1 = mk(), reused = n1.stepper(dt, { locateDiodes: true, preciseDiodes: true }); run(n1, reused, 0, 1);
+  const got = run(n1, reused, 1, -1), n2 = mk(), want = run(n2, n2.stepper(dt, { locateDiodes: true, preciseDiodes: true }), 1, -1);
+  assert.ok(want.some((v) => v > 299), 'the diode conducts'); 
+  got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `${i}: ${v} vs ${want[i]}`));
+});

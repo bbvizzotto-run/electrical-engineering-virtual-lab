@@ -1152,6 +1152,7 @@ export function createNetwork(spec) {
         nsl = slopeIdx.length; du.fill(0); dk.fill(0);
         for (const t of cache.values()) { t.Bs = null; }
         for (const t of tauCache.values()) { t.Bs = null; }
+        if (trialCache) trialCache.clear();   // as matrizes de teste da localização dependem dos índices escolhidos
       },
       /**
        * Avança um passo dt. Atualiza x in place; escreve y (fim do passo) em out.
