@@ -48,6 +48,7 @@ export const SEP_REGION_PARAMS = Object.freeze({
   show_flow: {type: 'boolean', default: false},
   show_flow_buses: {type: 'boolean', default: true},
   show_flow_branches: {type: 'boolean', default: true},
+  show_voltage_colors: {type: 'boolean', default: true},   // cor dos fios, barras e símbolos pelo nível de tensão de base, com legenda
   collapsed: {type: 'boolean', default: false},
   members: {type: 'string', default: '[]', hidden: true, validate: jsonList},   // ids dos componentes da região (JSON); associação explícita
   extra: {type: 'string', default: '', hidden: true, validate: jsonObj},        // dados exclusivos de outros modos (JSON)
@@ -124,7 +125,7 @@ export function regionFromComponent(c) {
     id: c.id, name: p.label, rect: {x: c.position.x, y: c.position.y, w: p.width, h: p.height}, mode: p.mode, drawing: p.drawing, representation: p.representation,
     analysis: p.analysis, fNom: p.f_nom, Sbase: p.S_base, Vbase: p.V_base ? p.V_base : null,
     units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
-    showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra, base, conversions,
+    showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, voltageColors: p.show_voltage_colors, collapsed: p.collapsed, members, extra, base, conversions,
     solver: {method: p.flow_method, tolerance: p.flow_tolerance, maxIter: p.flow_iterations},
     rms: {method: p.rms_method, syncModel: p.rms_sync_model, step: p.rms_step, tStop: p.rms_t_stop, relays: parseRelays(p.rms_relays).list, svcs: parseSvcs(p.rms_svcs).list, oltcs: parseOltcs(p.rms_oltcs).list, inverters: parseInverters(p.rms_inverters).list, controlDt: p.rms_control_dt, reference: p.rms_reference, angleRef: p.rms_angle_ref,
       loadFreq: {...(p.rms_load_kpf ? {kpf: p.rms_load_kpf} : {}), ...(p.rms_load_kqf ? {kqf: p.rms_load_kqf} : {}), ...(Object.keys(parseLoadFreq(p.rms_load_freq_loads).loads).length ? {loads: parseLoadFreq(p.rms_load_freq_loads).loads} : {})}},
@@ -137,7 +138,7 @@ export function componentFromRegion(r) {
     type: SEP_REGION_TYPE, position: {x: r.rect.x, y: r.rect.y},
     params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, drawing: r.drawing, representation: r.representation, analysis: r.analysis, flow_method: r.solver?.method ?? FLOW_DEFAULTS.method, flow_tolerance: r.solver?.tolerance ?? FLOW_DEFAULTS.tolerance, rms_relays: formatRelays(r.rms?.relays), rms_svcs: formatSvcs(r.rms?.svcs), rms_oltcs: formatOltcs(r.rms?.oltcs), rms_inverters: formatInverters(r.rms?.inverters), rms_control_dt: r.rms?.controlDt ?? 0, rms_reference: r.rms?.reference ?? '', rms_angle_ref: r.rms?.angleRef ?? '', rms_load_kpf: r.rms?.loadFreq?.kpf ?? 0, rms_load_kqf: r.rms?.loadFreq?.kqf ?? 0, rms_load_freq_loads: formatLoadFreq(r.rms?.loadFreq?.loads), flow_iterations: r.solver?.maxIter ?? FLOW_DEFAULTS.maxIter, rms_method: r.rms?.method ?? RMS_DEFAULTS.method, rms_step: r.rms?.step ?? RMS_DEFAULTS.step, rms_t_stop: r.rms?.tStop ?? RMS_DEFAULTS.tStop, f_nom: r.fNom, S_base: r.Sbase,
       V_base: r.Vbase ?? 0, unit_power: r.units.power, unit_voltage: r.units.voltage, unit_impedance: r.units.impedance, init: r.init,
-      show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, collapsed: r.collapsed,
+      show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, show_voltage_colors: r.voltageColors !== false, collapsed: r.collapsed,
       members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : '',
       phases: r.base?.phases ?? BASE_DEFAULTS.phases, anchor: r.base?.anchor ?? '', bases: JSON.stringify((r.base?.points ?? []).map(formatPinValue)), base_decisions: JSON.stringify((r.base?.decisions ?? []).map(formatPinValue)),
       conversions: JSON.stringify((r.conversions ?? []).map(formatConversion))},

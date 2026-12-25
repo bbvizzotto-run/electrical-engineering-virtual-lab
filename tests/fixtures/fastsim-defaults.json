@@ -1122,6 +1122,7 @@
    "show_flow": false,
    "show_flow_branches": true,
    "show_flow_buses": true,
+   "show_voltage_colors": true,
    "unit_impedance": "pu",
    "unit_power": "MVA",
    "unit_voltage": "kV",

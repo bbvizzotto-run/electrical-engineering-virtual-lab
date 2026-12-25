@@ -36,7 +36,7 @@
       "kind": "entrada de señal",
       "var": "ángulo de la red",
       "unit": "rad",
-      "text": "Ángulo $\\theta$ de la red (a la izquierda, siempre existe). Con $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: el eje $d$ queda en $\\theta$ medido desde la fase a y el eje $q$ adelantado de $90^\\circ$ (convención de los bloques `abc2dq` y `dq2abc`). No hay PLL interno. No existe con `angle` = `int`.",
+      "text": "Ángulo $\\theta$ de la red (a la izquierda, siempre existe). Con $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: el eje $d$ queda en $\\theta$ medido desde la fase a y el eje $q$ adelantado de $90^\\circ$ (convención de los bloques `abc2dq` y `dq2abc`). No hay PLL interno. No existe con `angle` = `int`. En una Región SEP en régimen o en RMS, el pin sin cable no aparece: el ángulo es el de la propia tensión.",
       "example": "theta=th"
     },
     {
