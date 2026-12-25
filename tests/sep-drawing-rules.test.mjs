@@ -90,3 +90,12 @@ test('members: sobreposição só entre símbolos de fora da região não a inva
   assert.equal(onlyA.bodyOverlaps.length, 0);
   assert.equal(onlyL.bodyOverlaps.length, 1);
 });
+
+test('R5: fios com extremo comum só podem se tocar no extremo; trecho comum é sobreposição', () => {
+  const comps = [bar('BA', 100, 100, 4), bar('BB', 500, 100, 4)];   // BA.T1 em (100,120), BB.T2 em (460,120), BB.T4 em (460,230)
+  const two = (v2) => doc(comps, [w('W1', 'BA.T1', 'BB.T2'), w('W2', 'BA.T1', 'BB.T4', v2)]);
+  const same = check(two([{x: 300, y: 120}, {x: 300, y: 230}]));   // corre junto com W1 de x = 100 a 300
+  assert.ok(same.overlaps.length >= 1);
+  const apart = check(two([{x: 100, y: 70}, {x: 380, y: 70}, {x: 380, y: 230}]));   // sai por outro lado: só o contato no pino
+  assert.equal(apart.overlaps.length + apart.touches.length, 0);
+});

@@ -60,23 +60,25 @@ export function analyzeSepDrawing(state, registry, {bodyOf, members = null, labe
   }
   // wires are compared by what they are wired to, not by net: all the taps of a bar are one net, but two wires on different taps are two wires
   const ends = (w) => [w.from, w.to].map((e) => (e.componentId ? `${e.componentId}.${e.portId}` : e.junctionId ? `j:${e.junctionId}` : null));
-  const sharesEnd = (a, b) => ends(a).some((k) => k && ends(b).includes(k));
+  const endPts = (w) => [w.pts[0], w.pts[w.pts.length - 1]];
+  const sharedPts = (a, b) => { const ea = ends(a), eb = ends(b), pa = endPts(a), pb = endPts(b); return ea.flatMap((k, i) => (k && eb.includes(k) ? [pa[i], pb[eb.indexOf(k)]] : [])); };   // the common end: the only contact two wires may have
+  const at = (q, pts) => pts.some((s) => s.x === q.x && s.y === q.y);
   const pinPts = pinsOf({...state, components: comps}, registry).map((q) => q.pos), jPts = state.junctions.map((j) => j.position);
   out.crossingsNearPin = []; out.overlaps = []; out.touches = []; out.crossings = 0;
   const onSeg = (p, a, b) => (a.x === b.x ? p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) : p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));   // inclusive: corner on corner also reads as a junction
   for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {
     const A = paths[i], B = paths[j];
-    if (sharesEnd(A, B)) continue;
+    const common = sharedPts(A, B);   // wires with a common end are compared too: only the contact AT that end is legitimate
     let ov = 0;
     for (let a = 1; a < A.pts.length; a++) for (let b = 1; b < B.pts.length; b++) {
       const [a0, a1, b0, b1] = [A.pts[a - 1], A.pts[a], B.pts[b - 1], B.pts[b]];
       ov += overlapLength(a0, a1, b0, b1);
       const c = crossPoint(a0, a1, b0, b1);
-      if (c) { out.crossings++; if ([...pinPts, ...jPts].some((q) => Math.abs(q.x - c.x) + Math.abs(q.y - c.y) <= near)) out.crossingsNearPin.push({wires: [A.id, B.id], at: c}); }
+      if (c && !at(c, common)) { out.crossings++; if ([...pinPts, ...jPts].some((q) => Math.abs(q.x - c.x) + Math.abs(q.y - c.y) <= near)) out.crossingsNearPin.push({wires: [A.id, B.id], at: c}); }
     }
     if (ov > 0) out.overlaps.push({wires: [A.id, B.id], length: ov});
     // a vertex or end of one wire lying on a segment of the other (corners included) reads as a junction
-    for (const [X, Y] of [[A, B], [B, A]]) for (const p of X.pts) for (let b = 1; b < Y.pts.length; b++) if (onSeg(p, Y.pts[b - 1], Y.pts[b])) out.touches.push({wires: [X.id, Y.id], at: p});
+    for (const [X, Y] of [[A, B], [B, A]]) for (const p of X.pts) for (let b = 1; b < Y.pts.length; b++) if (!at(p, common) && onSeg(p, Y.pts[b - 1], Y.pts[b])) out.touches.push({wires: [X.id, Y.id], at: p});
   }
   const bars = comps.filter((c) => isBar(c) && inRegion(c)).map((c) => ({id: c.id, r: rectOf(bodyOf(c))}));
   const labels = labelsOf ? comps.filter(inRegion).flatMap((c) => (labelsOf(c) ?? []).map((b) => ({id: c.id, r: rectOf(b)}))) : [];

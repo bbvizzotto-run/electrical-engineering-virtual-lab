@@ -151,7 +151,7 @@ model swer_line
     W14 = wire(RC2.n, GC2.p)
     W15 = wire(TD2.X, CP2.S, via=[1080 340])
     W16 = wire(CP2.Sn, GL2.p)
-    W17 = wire(TD2.Hn, VN2.p, via=[900 400; 980 400])
+    W17 = wire(RC2.p, VN2.p, via=[980 420])
     W18 = wire(VN2.v, PN2.u)
     W19 = wire(BB1.T1, LM2.P)
   end

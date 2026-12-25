@@ -687,8 +687,8 @@
    ]
   },
   "swer-line": {
-   "version": 2,
-   "sha256": "748b792ed1b3f7e5e8447e93c7b728312e40d189c3b6b324853e74cca43e8958",
+   "version": 3,
+   "sha256": "e31d3b4bbe29a7473b0c688eca03809523854804157092072faccdc05c0892a8",
    "tolerance": 0.000001,
    "points": 10001,
    "signals": {
@@ -709,6 +709,12 @@
      "date": "2026-12-25",
      "sha256": "748b792ed1b3f7e5e8447e93c7b728312e40d189c3b6b324853e74cca43e8958",
      "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
+    },
+    {
+     "version": 3,
+     "date": "2026-12-25",
+     "sha256": "e31d3b4bbe29a7473b0c688eca03809523854804157092072faccdc05c0892a8",
+     "reason": "Regras de desenho do unifilar SEP: fio do voltímetro sai de RC2.p (mesmo nó), sem trecho comum; resultados iguais"
     }
    ]
   },
