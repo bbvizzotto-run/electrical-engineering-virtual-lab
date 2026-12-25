@@ -68,11 +68,12 @@ O método é Newton ou, em redes radiais, a [varredura](SEP-RADIAL-SWEEP.md). O 
 - **Sem convergência não há valores**, só o diagnóstico.
 - **Tensão fora de 0,8 a 1,2 pu** gera aviso. É uma heurística, não um limite de norma.
 - **Validade:** mudar a rede, um parâmetro elétrico ou um ajuste elétrico da região marca o resultado como desatualizado; desfazer a mudança o revalida. Posição, unidades e visibilidade só refazem os textos.
+- **Valores no diagrama:** a linha mostra a potência nas duas pontas, cada uma junto da barra a que chega; a diferença entre elas é a perda na linha. Se os dois valores mostrados são iguais (elemento em série sem perdas), aparece só o da ponta de envio. Dois elementos ligados um ao outro por um só fio, sem barra no meio, mostram o valor uma vez. A tabela traz sempre todos os terminais.
 - Os rótulos desviam dos símbolos, dos textos e, quando cabe, dos fios. Não são salvos no modelo.
 
 ## Cor por nível de tensão
 
-Com o parâmetro `show_voltage_colors` da região (ligado por padrão), fios, barras e terminais dos símbolos unifilares recebem uma cor por tensão de base, como no Anarede: o nível mais alto é o primeiro da paleta,
+Com o parâmetro `show_voltage_colors` da região (ligado por padrão), fios (e a linha com impedância, que é um trecho do fio), barras e terminais dos símbolos unifilares recebem uma cor por tensão de base, como no Anarede: o nível mais alto é o primeiro da paleta,
 e níveis a menos de 0,5 % um do outro são o mesmo. A tensão vem das bases declaradas (painel Bases e zonas) ou, sem elas, da nominal do último fluxo convergido; sem nenhuma das duas o desenho fica como estava.
 Uma rede sem base definida fica cinza. A legenda em kV (V, se a região usa V) fica no canto inferior direito da região. Sinais, eixos e a terra não entram. O cálculo é de `assets/js/editor/voltage-levels.js`,
 a marca no SVG de `experiments/fast-sim/voltage-colors.js` e as cores do tema (`--kv-N`, claro e escuro) de `assets/css/editor-shell.css`. Os níveis são sempre acompanhados da legenda: a cor nunca é o único sinal.
