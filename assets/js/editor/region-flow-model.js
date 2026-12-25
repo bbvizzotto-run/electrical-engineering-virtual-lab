@@ -2,6 +2,7 @@
 // posição das anotações sobre o desenho e a assinatura que diz se o resultado ainda vale. Sem DOM e sem resolver nada: mudar unidade ou visibilidade só refaz os textos.
 import {portsOf, wirePoints} from './document.js?v=1.1.183';
 import {rectsIntersect} from './view/geometry.js?v=1.1.183';
+import {isDrawingType} from './drawing.js?v=1.1.183';
 
 /** Portas desenhadas de cada lado de um elemento: `conv` (a da fase a; num ramal sem a fase a, a da primeira presente) e `uni` (a porta agrupada), na ordem dos terminais de `flowTerminals` (fastsim/sep-flow-network.js). */
 const DRAWN = Object.freeze({
@@ -15,6 +16,13 @@ const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'b', 'c', 'S']])[side] 
 /** Uma região que o tipo de simulação Ponto de operação resolve: fluxo de potência ou curto-circuito. */
 export const isFlowRegion = (region) => region.mode === 'steady' && ['power-flow', 'short-circuit'].includes(region.analysis);
 export const isFaultStudy = (region) => region.analysis === 'short-circuit';
+/** O desenho é só de regiões de fluxo ou curto-circuito (o que o app roda sozinho como Ponto de operação): há membros e todo componente é membro ou desenho. O app e a referência dos exemplos usam esta regra. */
+export const onlyFlowRegionsOf = (components, regions) => {
+  const members = new Set(regions.filter(isFlowRegion).flatMap((r) => r.members));
+  return members.size > 0 && components.every((c) => members.has(c.id) || isDrawingType(c.type));
+};
+/** Aviso de energização a frio: a pessoa escolheu a simulação no tempo de um desenho só de regiões com estudo de falta e a partida em regime **não** foi aplicada (`stats.steadyStart.applied`, a configuração efetiva do motor). */
+export const needsColdStartNotice = ({picked, onlyFlow, faultStudy}, stats) => Boolean(picked && onlyFlow && faultStudy && stats?.steadyStart?.applied !== true);
 
 const minus = (s) => s.replace('-', '−');
 const digits = (v, n) => { if (Math.abs(v) < 1e-9) return '0'; const s = Number(v.toPrecision(n)); return minus(Math.abs(s) >= 1e6 || Math.abs(s) < 1e-4 ? s.toExponential() : String(s)); };

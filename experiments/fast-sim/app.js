@@ -96,7 +96,7 @@ import {basesReport, baseLabelPlan, basesView, formatVoltage} from '../../assets
 import {busbarNamer, busbarBaseInfo, basesWithBusbar} from '../../assets/js/editor/busbar-base.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {createRegionFlow} from './region-flow.js?v=1.1.183';
-import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
+import {isFaultStudy, isFlowRegion, onlyFlowRegionsOf, needsColdStartNotice} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
 import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
 import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
@@ -972,12 +972,9 @@ function syncExec() {
   simulationSummary?.refresh();
 }
 /** Escolheu-se o tipo de simulação nesta visita? Sem escolha, um desenho que é só de Regiões SEP de fluxo ou curto-circuito roda como ponto de operação (`runSimulation`). */
-let analysisPicked = false, autoOp = false;   // autoOp: o ponto de operação foi escolhido aqui, não pela pessoa nem pelo arquivo
+let analysisPicked = false, autoOp = false, coldStart = null;   // autoOp: o ponto de operação foi escolhido aqui, não pela pessoa nem pelo arquivo
 /** Todo componente do desenho pertence a uma região que o ponto de operação resolve. */
-function onlyFlowRegions() {
-  const members = new Set(flowRegions().flatMap((r) => r.members));
-  return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type));
-}
+function onlyFlowRegions() { return onlyFlowRegionsOf(doc.state.components, flowRegions()); }
 /** Desfaz a escolha automática do ponto de operação quando a condição dela deixa de valer: a região passou ao modo EMT, o desenho ganhou uma parte a simular no tempo, ou a aba é outra. A escolha da pessoa fica. */
 function leaveAutoOp() { if (an.type === 'op' && autoOp && !analysisPicked && !onlyFlowRegions()) { setAnalysisType('tran'); autoOp = false; } }
 /** O erro do motor com os nomes das portas desenhadas (a porta agrupada, não cada fase). */
@@ -1883,7 +1880,7 @@ async function runSimulation() {
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
   leaveAutoOp();
-  if (an.type === 'tran' && analysisPicked && onlyFlowRegions()) { const m = tr('an.tranColdStart'); say(m); log(m, 'warn'); }   // chosen by the person: it runs, but says what it is
+  coldStart = {picked: an.type === 'tran' && analysisPicked, onlyFlow: onlyFlowRegions(), faultStudy: flowRegions().some(isFaultStudy)};   // chosen by the person: it runs, and says after the run if it started cold (needsColdStartNotice)
   if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = prepareOpenModel(); if (!m) return;
@@ -1930,6 +1927,8 @@ async function runSimulation() {
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
+      if (needsColdStartNotice(coldStart ?? {}, msg.stats)) { const m = tr('an.tranColdStart'); say(m); log(m, 'warn'); }   // the settings actually in effect: with a steady-state start applied there is no cold start
+      coldStart = null;
       tourEvent('sim:finished');
       if (msg.stats && 'minTs' in msg.stats) { minTsExact = msg.stats.minTs?.Ts ?? null; simulationSummary?.refresh(); }
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
 import { compareExample, exampleText, measureExample, numbers, readReference } from '../scripts/reference-examples.mjs';
+import { needsColdStartNotice, onlyFlowRegionsOf } from '../assets/js/editor/region-flow-model.js';
 
 const { examples } = readReference(), how = (id) => `Um exemplo de referência não muda para esconder uma regressão. Se a mudança é de propósito: node scripts/reference-examples.mjs --update ${id} --reason "..."`;
 
@@ -34,10 +35,45 @@ test('the same values at other instants are another result', () => {
   for (const r of Object.values(examples)) for (const s of Object.values(r.signals)) assert.equal(s.windows.length, 8);
 });
 
-test('the IEEE 30-bus example is referenced by the solution of its region (power flow and fault), not by a cold start in time', () => {
+test('the IEEE 30-bus example is referenced by the solution of its region (power flow and fault), by id, not by a cold start in time', () => {
   const s = examples['ieee30-gd-faltas'].signals;
   assert.deepEqual(Object.keys(s).filter((k) => /^(GS|DG|JG)/.test(k)), [], 'no machine trace of the run in time, which depends on the step');
-  assert.ok(s['flow.Vpu'] && s['flow.angle'] && s['fault.FLT12.I'], 'bus voltages, angles and the fault current');
+  assert.ok(s['flow.Vpu'] && s['flow.angle'] && s['flow.loss.P'], 'bus voltages, angles and losses');
   assert.equal(examples['ieee30-gd-faltas'].points, 30, 'the 30 buses');
-  assert.ok(Math.abs(s['fault.FLT12.I'].mean - 10389.59) < 0.5, 'the three phases of the fault carry the same current');
+  assert.equal(Object.keys(s['flow.Vpu'].values).length, 30); assert.equal(Object.keys(s['flow.angle'].values).length, 30);
+  assert.ok(Object.keys(s['flow.loss.P'].values).length > 30, 'the losses are by element id, with their own size');
+  // each phase of the fault by its own: the same current and the 120 degrees between them
+  const I = ['a', 'b', 'c'].map((p) => s[`fault.FLT12.I.${p}`]), A = ['a', 'b', 'c'].map((p) => s[`fault.FLT12.angle.${p}`]);
+  for (const [i, p] of I.entries()) { assert.deepEqual(Object.keys(p.values), [`FLT12.LN12_14.a.${'abc'[i]}`]); assert.ok(Math.abs(Object.values(p.values)[0] - 10389.59) < 0.5, `phase ${'abc'[i]}`); }
+  const ang = A.map((p) => Object.values(p.values)[0]), wrap = (x) => ((x + 540) % 360) - 180;
+  assert.ok(Math.abs(wrap(ang[1] - ang[0] - 240)) < 1e-6 && Math.abs(wrap(ang[2] - ang[0] - 120)) < 1e-6, `the phases of the fault: ${ang}`);
+});
+
+test('two buses with their values swapped keep the five numbers and the windows, and the reference by id notices', () => {
+  const ref = examples['ieee30-gd-faltas'], ids = Object.keys(ref.signals['flow.Vpu'].values), [i0, i1] = ids.filter((id) => ref.signals['flow.Vpu'].values[id] < 1).slice(0, 2);
+  const swapped = structuredClone(ref); [swapped.signals['flow.Vpu'].values[i0], swapped.signals['flow.Vpu'].values[i1]] = [ref.signals['flow.Vpu'].values[i1], ref.signals['flow.Vpu'].values[i0]];
+  assert.notEqual(ref.signals['flow.Vpu'].values[i0], ref.signals['flow.Vpu'].values[i1]);
+  const {values: _a, ...statsOnly} = swapped.signals['flow.Vpu'], {values: _b, ...refStats} = ref.signals['flow.Vpu']; assert.deepEqual(statsOnly, refStats, 'a swap does not change the numbers by themselves');
+  const said = compareExample(ref, swapped); assert.ok(said.some((t) => t.includes(i0)) && said.some((t) => t.includes(i1)), said.join('; '));
+  const gone = structuredClone(ref); delete gone.signals['flow.Vpu'].values[i0]; assert.ok(compareExample(ref, gone).some((t) => t.includes(i0)), 'a bus that left');
+  assert.deepEqual(compareExample(ref, structuredClone(ref)), []);
+});
+
+test('the notice of a cold start follows the settings in effect and the kind of drawing', () => {
+  const on = { picked: true, onlyFlow: true, faultStudy: true };
+  assert.equal(needsColdStartNotice(on, { steadyStart: { applied: false, reason: 'x' } }), true, 'the steady start was refused');
+  assert.equal(needsColdStartNotice(on, {}), true, 'not requested');
+  assert.equal(needsColdStartNotice(on, { steadyStart: { applied: true } }), false, 'a steady start applied: no cold start');
+  assert.equal(needsColdStartNotice({ ...on, picked: false }, {}), false, 'the type was not chosen by the person');
+  assert.equal(needsColdStartNotice({ ...on, onlyFlow: false }, {}), false, 'a drawing with parts to simulate in time');
+  assert.equal(needsColdStartNotice({ ...on, faultStudy: false }, {}), false, 'a power flow region is not generalized');
+});
+
+test('the drawing that is only flow regions is the one of the app: drawings and notes outside are ignored, a plain component outside is not', () => {
+  const region = { mode: 'steady', analysis: 'short-circuit', members: ['L1', 'G1'] };
+  assert.equal(onlyFlowRegionsOf([{ id: 'L1', type: 'line' }, { id: 'G1', type: 'wfsm' }, { id: 'R', type: 'sep_region' }], [region]), true);
+  assert.equal(onlyFlowRegionsOf([{ id: 'L1', type: 'line' }, { id: 'G1', type: 'wfsm' }, { id: 'N1', type: 'note' }], [region]), true, 'a note outside the region');
+  assert.equal(onlyFlowRegionsOf([{ id: 'L1', type: 'line' }, { id: 'G1', type: 'wfsm' }, { id: 'X', type: 'resistor3ph' }], [region]), false);
+  assert.equal(onlyFlowRegionsOf([{ id: 'X', type: 'line' }], [{ ...region, members: [] }]), false, 'no members');
+  assert.equal(onlyFlowRegionsOf([{ id: 'L1', type: 'line' }], [{ ...region, mode: 'emt' }]), false, 'not a flow region');
 });

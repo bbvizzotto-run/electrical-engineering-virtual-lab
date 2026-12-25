@@ -48,8 +48,8 @@ O exemplo é um estudo **algébrico** da região (fluxo de potência e correntes
 - As cinco máquinas partem do repouso (`w = 0`), sem torque mecânico no eixo e com campo constante de 100 A (valor ilustrativo, não é o ponto de operação). É uma energização a frio, com ressonâncias LC sem amortecimento que dependem do passo (a velocidade final de GS11 foi −0,37, +1,15 e +2,59 rad/s com 100 µs, dt/5 e dt/20; com a GD zerada, −0,27 e +1,97 com 100 µs e dt/5).
 - A falta FLT12 não chega a atuar: o `t_on` padrão do componente é 0,1 s, igual ao `tStop`.
 - O que parecia perda de sincronismo, portanto, não é físico nem vem dos dados do IEEE 30 ou da GD: não há torque de equilíbrio nem partida em regime.
-- Escolher o tipo *Transitório* à mão num desenho só de regiões em regime permanente agora avisa isso no console (`an.tranColdStart`).
-- A referência do exemplo (`data/reference-examples.json`) passou a ser a solução da região (tensão em pu e ângulo por barra, perdas e correntes de falta), que não depende do passo. A anterior era a energização a frio.
+- Escolher o tipo *Transitório* à mão num desenho só de regiões com estudo de falta avisa no console, depois da execução, **se a partida em regime não foi aplicada** (`an.tranColdStart`, `needsColdStartNotice`): com `steadyStart` aplicado não há aviso, e uma região só de fluxo não é generalizada.
+- A referência do exemplo (`data/reference-examples.json`) passou a ser a solução da região (tensão em pu e ângulo de cada barra, perda de cada elemento e corrente e ângulo de cada fase da falta, **guardados por id**, de modo que trocar o valor de duas barras é notado), que não depende do passo. A anterior era a energização a frio.
 
 Limitações anotadas, não corrigidas aqui:
 1. **Partida em regime (steadyStart) recusada** ("a rede elétrica não tem regime permanente único"): as 21 cargas `cpl_ac3` são de potência constante, e o cálculo do regime não as aceita; as máquinas também precisariam de torque e campo vindos do fluxo.
