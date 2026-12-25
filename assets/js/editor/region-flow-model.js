@@ -119,15 +119,16 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     const at = free([...solid, ...out, ...wires]) ?? free([...solid, ...out]) ?? free(out) ?? boxes[0];
     out.push({kind, key, lines, ...at, ...(arrow ? {arrow} : {})});
   };
-  /** Sentido de saída de uma porta: o do fio ligado a ela, sem contar um desvio curto junto ao pino; sem fio, o da própria porta. `from`: onde esse trecho do fio começa (a seta do sentido da potência fica sobre ele). */
+  /** Sentido de saída de uma porta: o do fio ligado a ela, sem contar um desvio curto junto ao pino; sem fio, o da própria porta. `trace`: o trecho real do fio (início, comprimento e tangente) onde fica a seta do sentido da potência; sem fio, não há. */
   const outward = (p) => {
     for (const w of state.wires) for (const [e, near] of [[w.from, (pts) => pts], [w.to, (pts) => [...pts].reverse()]]) {
       if (e.componentId !== p.componentId || e.portId !== p.id) continue;
       const pts = near(wirePoints(state, registry, w) ?? [p.position, p.position]), far = (k) => Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
       const at = Math.max(0, pts.slice(1).findIndex((_, k) => far(k) > JOG)), [a, b] = [pts[at], pts[at + 1]], dx = b.x - a.x, dy = b.y - a.y;
-      if (dx || dy) return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0, from: a} : {x: 0, y: Math.sign(dy), from: a};
+      const len = Math.hypot(dx, dy), trace = {from: a, len, t: {x: dx / len, y: dy / len}};   // trecho real do fio: onde a seta pode ficar
+      if (len > 0) return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0, trace} : {x: 0, y: Math.sign(dy), trace};
     }
-    return {...p.dir, from: p.position};
+    return {...p.dir};
   };
   /** Pontos em volta de `p`, primeiro do lado de fora do símbolo (`d`), depois subindo e descendo. */
   const around = (p, d) => (w, h) => {
@@ -156,8 +157,9 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
       if (amps) return put('branch', `${e.id}.${side + 1}`, amps.map(([k, v]) => `${k}: ${formatFaultCurrent(v.I)} kA`), around(p.position, d));
       const lead = Math.abs(t.P) > 1e-6 * Math.abs(t.Q) ? t.P : t.Q, sign = lead < 0 ? -1 : 1, s = formatFlowPower({P: sign * t.P, Q: sign * t.Q}, u.power, region.Sbase);
       // potência positiva entra no elemento: sentido oposto ao da saída do pino. A seta sobre o fio (`arrow`) é a do sentido da potência; o texto traz só os valores
-      const into = {x: -sign * d.x, y: -sign * d.y};
-      put('branch', `${e.id}.${side + 1}`, [s.P, s.Q], around(p.position, d), {x: d.from.x + d.x * ARROW_AT, y: d.from.y + d.y * ARROW_AT, dx: into.x + 0, dy: into.y + 0});
+      // a seta só existe sobre um trecho real do fio (porta sem fio não tem), a no máximo metade do trecho do começo dele, e segue a tangente (fio diagonal incluído)
+      const tr = d.trace, at = tr ? Math.min(ARROW_AT, tr.len / 2) : 0, arrow = tr && {x: tr.from.x + tr.t.x * at, y: tr.from.y + tr.t.y * at, dx: -sign * tr.t.x + 0, dy: -sign * tr.t.y + 0};
+      put('branch', `${e.id}.${side + 1}`, [s.P, s.Q], around(p.position, d), arrow);
     });
   }
   return out;

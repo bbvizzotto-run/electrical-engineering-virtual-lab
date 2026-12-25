@@ -138,5 +138,13 @@ test('a seta do fluxo segue o fio, não o desvio curto junto ao pino', async () 
   const labels = flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, r, {state: k.doc.state, registry: reg});
   const label = labels.find((l) => l.key === `${t}.1`);
   assert.deepEqual([label.arrow.dx, label.arrow.dy], [1, 0]);   // para a direita, ao longo do fio horizontal, e não para cima ou para baixo pelo desvio
-  assert.ok(label.arrow.x < H.x && label.arrow.y === S.y && !label.lines[0].startsWith('→'));   // a seta fica sobre o trecho longo do fio (à esquerda do pino), não no texto
+  assert.ok(label.arrow.x < H.x && label.arrow.y === S.y && !label.lines[0].startsWith('→'));
+  // porta sem fio: nenhuma seta solta; fio com desvios curtos junto ao pino: a seta fica no trecho longo; fio diagonal: segue a tangente
+  const plan = (wires) => flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, r, {state: {...k.doc.state, wires}, registry: reg}).find((l) => l.key === `${t}.1`);
+  assert.equal(plan([]).arrow, undefined);
+  const wire = k.doc.state.wires.find((w) => w.to.componentId === t), via = (vertices) => plan(k.doc.state.wires.map((w) => (w === wire ? {...w, vertices} : w))).arrow;
+  const short = via([{x: H.x - 6, y: S.y}, {x: H.x - 6, y: H.y}]);
+  assert.ok(short.x < H.x - 6 && short.x > S.x && short.y === S.y, JSON.stringify(short));   // pula os dois desvios curtos e fica no trecho longo, sobre o fio
+  const diagonal = via([{x: H.x - 30, y: S.y}]);
+  assert.ok(diagonal.dx !== 0 && diagonal.dy !== 0 && Math.abs(Math.hypot(diagonal.dx, diagonal.dy) - 1) < 1e-9, JSON.stringify(diagonal));
 });
