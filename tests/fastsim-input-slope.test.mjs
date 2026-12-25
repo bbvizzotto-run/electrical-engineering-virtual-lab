@@ -137,3 +137,69 @@ for (const diodeLocalization of ['fast', 'precise']) test(`current with a shape 
   assert.ok(afterStep > 20, 'the clamp at 200 V conducts after the step');
   assert.ok(worst < 1.5, `max |Δv| ${worst} V`);
 });
+
+// Review points: balancing in c2dSlope (stiff MIMO with very different state scales), the integrator, and what smoothInput accepts or rejects.
+test('c2dSlope: integrator A = 0, B = 1 gives Bs = 0 and Bq = h/12', () => {
+  for (const h of [1e-5, 0.3, 7]) {
+    const { Bs, Bq } = c2dSlope([[0]], [[1]], h);
+    assert.ok(Math.abs(Bs[0][0]) < 1e-12 * h && Math.abs(Bq[0][0] - h / 12) < 1e-12 * h, `${h}: ${Bs[0][0]} ${Bq[0][0]}`);
+  }
+});
+
+test('c2dSlope: stiff MIMO with states of very different scales equals the decoupled solution, back-transformed (balancing as in c2d)', () => {
+  const a = [1e8, 1e5, 10], h = 50e-6, th = Math.PI / 6, cs = Math.cos(th), sn = Math.sin(th), S = [1e4, 1, 1e-3];
+  // x' = −a⊙x + a⊙u (diagonal); y = S·R·x with a rotation between the two first states: A' = T A T⁻¹, B' = T B, T = S·R
+  const R = [[cs, -sn, 0], [sn, cs, 0], [0, 0, 1]], T = R.map((r, i) => r.map((v) => v * S[i]));
+  const Tinv = R.map((_, i) => R.map((__, j) => R[j][i] / S[j]));   // (S·R)⁻¹ = Rᵀ·S⁻¹
+  const mul = (P, Q) => P.map((r) => Q[0].map((_, j) => r.reduce((s, v, k) => s + v * Q[k][j], 0)));
+  const A0 = a.map((v, i) => a.map((_, j) => (i === j ? -v : 0))), B0 = a.map((v, i) => a.map((_, j) => (i === j ? v : 0)));
+  const A = mul(mul(T, A0), Tinv), B = mul(T, B0), got = c2dSlope(A, B, h), ref = a.map((v) => c2dSlope([[-v]], [[v]], h));
+  const want = (key) => mul(T, ref.map((r, i) => a.map((_, j) => (i === j ? r[key][0][0] : 0))));
+  for (const key of ['Bs', 'Bq']) { const w = want(key); got[key].forEach((row, i) => row.forEach((g, j) => assert.ok(Math.abs(g - w[i][j]) <= 1e-6 * (1e-3 + Math.abs(w[i][j])) + 1e-9 * S[i], `${key}[${i}][${j}] ${g} vs ${w[i][j]}`))); }
+});
+
+test('smoothInput: accepts a 60 Hz sine at every phase, including the extremes, and rejects a jump inside the step', () => {
+  const net = createNetwork({ elements: [{ id: 'I', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1 }], probes: [] }).stepper(50e-6), dt = 50e-6, f = (t) => 100 * Math.sin(W * t);
+  for (let k = 0; k < 400; k++) {   // 400 phases over one period, including the peaks (k = 100, 300)
+    const t = k / 400 / 60, u0 = f(t), u1 = f(t + dt), um = f(t + dt / 2);
+    assert.ok(net.smoothInput(u0, u1 - u0, 2 * (u0 + u1) - 4 * um, um), `phase ${k}`);
+  }
+  for (const [u0, u1, um] of [[0, 5, 5], [0, 5, 0], [0, 5, 2.5 + 2], [1, -1, 1]]) assert.ok(!net.smoothInput(u0, u1 - u0, 2 * (u0 + u1) - 4 * um, um), `jump ${u0} ${u1} ${um}`);   // step: no ramp is invented
+});
+
+// Review (P2): the fast route of `step` (no states, no event localization, no recovery) checked diodes and returned outputs with the middle value of a shaped input.
+// A 0 → 2 A ramp into R = 1 Ω ∥ diode (vf = 1.5 V): at the middle the node is at 1 V (diode off), at the end the diode must conduct and clamp near 1.5 V; without the diode the end value is 2 V.
+test('step without states or event localization evaluates diodes and outputs at the end of the step for a shaped input', () => {
+  const run = (withDiode) => {
+    const net = createNetwork({ elements: [{ id: 'I', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1 }, ...(withDiode ? [{ id: 'D', kind: 'D', a: 'a', b: '0', ron: 0.01, roff: 1e12, vf: 1.5 }] : [])], probes: [{ id: 'v', type: 'v', a: 'a', b: '0' }] });
+    const st = net.stepper(1e-3), x = net.x0(), u = [1], y = new Float64Array(net.ny);
+    st.setSlopeInputs([0]); st.du[0] = 2; st.dk[0] = 0;
+    st.step(x, u, [], y);
+    assert.equal(u[0], 1, 'u is restored to the middle value');
+    return y[net.outputIndex('v')];
+  };
+  assert.ok(Math.abs(run(false) - 2) < 1e-9, `without diode ${run(false)}`);
+  const v = run(true);
+  assert.ok(v > 1.49 && v < 1.6, `with diode ${v}`);
+});
+
+// Review: changing the selection of shaped inputs (same count, other index) of a reused precise stepper must not reuse the Bs/Bq of the old selection in the crossing trials.
+test('setSlopeInputs with another input of the same count: a reused precise stepper equals a fresh one in diode crossings', () => {
+  const mk = () => createNetwork({ elements: [{ id: 'I0', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'I1', kind: 'I', a: 'a', b: '0', input: 1 }, { id: 'L', kind: 'L', a: 'a', b: '0', value: 10e-3 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1e3 },
+    { id: 'D', kind: 'D', a: 'a', b: '0', ron: 0.01, roff: 1e12, vf: 300 }], probes: [{ id: 'v', type: 'v', a: 'a', b: '0' }] });
+  const dt = 250e-6, f = (t) => 100 * Math.sin(W * t);
+  const run = (net, st, sel, sgn) => {   // input `sel` carries ±f; the other is zero
+    st.setSlopeInputs([sel]);
+    const x = net.x0(), u = [0, 0], y = new Float64Array(net.ny), out = [], iv = net.outputIndex('v');
+    for (let k = 0; k * dt < 0.04; k++) {
+      const t0 = k * dt, a = sgn * f(t0), b = sgn * f(t0 + dt), m = sgn * f(t0 + dt / 2);
+      u[sel] = m; u[1 - sel] = 0; st.du[sel] = b - a; st.dk[sel] = 2 * (a + b) - 4 * m; st.du[1 - sel] = 0; st.dk[1 - sel] = 0;
+      st.step(x, u, [], y); u[sel] = b; out.push(st.project(x, u, new Float64Array(net.ny))[iv]);
+    }
+    return out;
+  };
+  const n1 = mk(), reused = n1.stepper(dt, { locateDiodes: true, preciseDiodes: true }); run(n1, reused, 0, 1);
+  const got = run(n1, reused, 1, -1), n2 = mk(), want = run(n2, n2.stepper(dt, { locateDiodes: true, preciseDiodes: true }), 1, -1);
+  assert.ok(want.some((v) => v > 299), 'the diode conducts'); 
+  got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `${i}: ${v} vs ${want[i]}`));
+});

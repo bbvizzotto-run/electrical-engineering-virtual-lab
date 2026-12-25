@@ -1152,6 +1152,7 @@ export function createNetwork(spec) {
         nsl = slopeIdx.length; du.fill(0); dk.fill(0);
         for (const t of cache.values()) { t.Bs = null; }
         for (const t of tauCache.values()) { t.Bs = null; }
+        if (trialCache) trialCache.clear();   // as matrizes de teste da localização dependem dos índices escolhidos
       },
       /**
        * Avança um passo dt. Atualiza x in place; escreve y (fim do passo) em out.
@@ -1167,11 +1168,13 @@ export function createNetwork(spec) {
           res.iterations = it; res.topologyKey = topo.key;
           return res;
         }
+        if (nsl) for (let j = 0; j < nsl; j++) slBase[slopeIdx[j]] = u[slopeIdx[j]];
         xs.set(x);
         let it = 0, t;
         for (;;) {
           it++;
           t = lookup();
+          if (nsl) holdAt(u, 0);   // entradas com forma: início do passo para a consistência inicial
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
             if (it === CAREFUL_FROM + 1) resetCareful(3);
@@ -1184,6 +1187,7 @@ export function createNetwork(spec) {
               continue;
             }
           }
+          if (nsl) holdAt(u, 0.5);   // a propagação usa o valor do meio e os termos de inclinação/curvatura
           const { Ad, Bd } = t;
           if (wasmMv) wasmMv(Ad, Bd, xs, u, xn);
           else for (let i = 0; i < nx; i++) {
@@ -1193,6 +1197,7 @@ export function createNetwork(spec) {
             xn[i] = s;
           }
           if (nsl) { for (let j = 0; j < nsl; j++) { slA[j] = du[slopeIdx[j]]; slB[j] = dk[slopeIdx[j]]; } addSlope(slopeMat(t, t.cont, dt), slA, slB, xn); }
+          if (nsl) holdAt(u, 1);   // saídas e verificação do fim do passo com o valor do fim
           evalOut(t, xn, u, ys);
           if (nchk === 0) break;
           // consistência no fim do passo
@@ -1205,8 +1210,11 @@ export function createNetwork(spec) {
             if (!cr) break;
             if (it >= lim) throw convergenceError('fim do passo', dt); }
         }
+        if (nsl) holdAt(u, 0);
         if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
+        if (nsl) holdAt(u, 1);
         it += settleBoundary(u, ys, dt);
+        if (nsl) holdAt(u, 0.5);   // u volta ao valor do meio
         x.set(xn);
         if (out) for (let i = 0; i < ny; i++) out[i] = ys[i];
         res.iterations = it; res.topologyKey = topo.key;
