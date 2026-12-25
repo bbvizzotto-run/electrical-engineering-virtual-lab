@@ -787,7 +787,10 @@ class ModelCheck {
       case 'layout': this.layoutRefs.push(s); break;
       case 'drawings': if (call.callee === 'sep_region') (this._regions ?? (this._regions = [])).push(s); break;
       case 'wires': if (call.callee === 'wire') call.args.forEach((a) => this.wireRefs.push(a)); break;
-      case 'external': if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined }); break;
+      case 'external':
+        if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined });
+        if (kw('when')) this.checkExpr(kw('when'));   // a drawing shown only with some values: the names are parameters of the model
+        break;
       default: break;
     }
   }

@@ -8,7 +8,7 @@
  *   symbolDocument(external, empty, prefixes) -> state        the document state to show (`empty`: emptyState of the domain)
  *   externalFromState(state, previous, portNames) -> external what the document says now; a part nobody changed is the one of `previous`
  *   withFrame(state, patch) -> state                          another size, title or pins
- *   movePin(ports, id, side, at) -> ports                     pin `id` on `side`, near the position `at` (px along it)
+ *   movePin(ports, id, side, at, written) -> ports            pin `id` on `side`, near the position `at` (px along it); the others keep a place `written` for them
  *   allowedInSymbol(component)                                only drawings and texts
  *   symbolRefusal(next, now) -> text key | null               why a change of the document is refused in the symbol view
  * @module evlm/symbol-edit
@@ -66,7 +66,13 @@ export function externalFromState(state, previous, portNames = []) {
     for (let k = 2; used.has(id); k++) id = `${names[c.id] ?? c.id}_${k}`;
     used.add(id);
     const old = before.get(id);
-    return old && shape(toEditor(old, id)) === shape({ ...c, params: { ...c.params, behind: false } }) ? old : toStored(c, id);
+    if (old && shape(toEditor(old, id)) === shape({ ...c, params: { ...c.params, behind: false } })) return old;
+    // what the Canvas does not hold stays with the drawing: its condition, and its colour by role while no other colour is chosen for it
+    const stored = toStored(c, id);
+    if (old?.when) stored.when = old.when;
+    if (old?.tone && (stored.params.color === undefined || stored.params.color === 'currentColor')) stored.tone = old.tone;
+    if (old?.fillTone && (stored.params.fill ?? 'none') === 'none') stored.fillTone = true;
+    return stored;
   });
   const symbol = { ...(label ? { label } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}), ...(drawings.length ? { drawings } : {}) };
   const old = previous?.symbol ?? {};
@@ -83,15 +89,18 @@ export function frameSize(v) {
   const n = Number(v);
   return v === '' || v === null || v === undefined || !Number.isFinite(n) || n <= 0 ? null : Math.min(SYMBOL_SIZE.max, Math.max(SYMBOL_SIZE.min, 20 * Math.round(n / 20)));
 }
-/** `placed`: the pins as drawn now ([{id, side, offset}] of deriveSubSpec). Only the order in a side counts, so the ones of both sides are numbered again. */
-export function movePin(placed, id, side, at) {
+/**
+ * `placed`: the pins as drawn now ([{id, side, offset}] of deriveSubSpec). Only the order in a side counts, so the ones of both sides are numbered again; a pin
+ * with its place written (`at`, in `written`: the ports of the frame) keeps it, unless it is the one moved, which goes by its order from then on.
+ */
+export function movePin(placed, id, side, at, written = []) {
   const along = (p) => (p.side === 'l' || p.side === 'r' ? p.offset.y : p.offset.x), pin = placed.find((p) => p.id === id);
   if (!pin) return null;
   const out = [];
   for (const s of ['l', 'r', 't', 'b']) {
     const list = placed.filter((p) => p.side === s && p !== pin).sort((a, b) => along(a) - along(b)).map((p) => p.id);
     if (s === side) list.splice(Math.max(0, Math.min(list.length, Math.round((at - 20) / 20))), 0, id);
-    list.forEach((name, order) => out.push({ id: name, side: s, order }));
+    list.forEach((name, order) => { const w = written.find((p) => p.id === name && p.side === s); out.push({ id: name, side: s, order, ...(name !== id && Number.isFinite(w?.at) ? { at: w.at } : {}) }); });
   }
   return out;
 }

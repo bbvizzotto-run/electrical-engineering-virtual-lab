@@ -738,9 +738,14 @@ function displayLines(doc, g, component, value, x, y, width, height, measureWidt
   }
 }
 
-/** One drawing of a submodel's symbol (evlm/symbol-drawings.js), stretched with the instance; a text keeps its size and stays upright, about its centre. */
+/** A colour no drawing uses, so the fill by role can be found after the drawing is made. */
+const FILL_MARK = '#010203';
+/**
+ * One drawing of a submodel's symbol (evlm/symbol-drawings.js), stretched with the instance; a text keeps its size and stays upright, about its centre.
+ * A colour by role (`tone`: muted, accent) is a class that follows the theme.
+ */
 function symbolDrawing(component, d, sx, sy, doc) {
-  const x = d.position.x * sx, y = d.position.y * sy, g = mk(doc, 'g', {'data-symbol-drawing': d.id});
+  const x = d.position.x * sx, y = d.position.y * sy, g = mk(doc, 'g', {'data-symbol-drawing': d.id, ...(d.tone ? {class: `fs-sym-${d.tone}`} : {})});
   if (d.type === 'note') {
     const out = renderCanvasNote(mk(doc, 'g'), {...d, mirror: false}, doc), cx = out.bbox.x + out.bbox.w / 2, cy = out.bbox.y + out.bbox.h / 2;
     out.node.setAttribute('transform', `translate(${-cx} ${-cy})`);
@@ -751,7 +756,11 @@ function symbolDrawing(component, d, sx, sy, doc) {
   const points = JSON.stringify(JSON.parse(d.params.points).map((p) => ({x: p.x * sx, y: p.y * sy})));
   const scaled = {...d, params: {...d.params, points, x: d.params.x * sx, y: d.params.y * sy, width: d.params.width * sx, height: d.params.height * sy}};
   g.setAttribute('transform', `translate(${x} ${y}) rotate(${d.rotation}) scale(${d.mirror ? -1 : 1} 1)`);
-  g.appendChild(renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node);
+  if (d.fillTone) scaled.params.fill = FILL_MARK;
+  const node = renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node;
+  // `fill='fill'`: a light fill of the colour of the line, in both themes
+  if (d.fillTone) for (const el of [node, ...node.querySelectorAll('*')]) if (el.getAttribute?.('fill') === FILL_MARK) { el.setAttribute('fill', 'currentColor'); el.setAttribute('fill-opacity', '0.15'); }
+  g.appendChild(node);
   return g;
 }
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */

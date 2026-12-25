@@ -44,7 +44,7 @@ export function createSymbolMode({view, doc, stack, tr, active, locked, key, sub
   const mine = (e) => drag && e.pointerId === drag.pointer;
   const plan = (e) => {
     const p = world(e), f = frame();
-    if (drag.pin) { const {side, at} = nearestSide(p, drag.s.W, drag.s.H); return {...f, ports: movePin(drag.s.ports, drag.pin, side, at) ?? f.ports}; }
+    if (drag.pin) { const {side, at} = nearestSide(p, drag.s.W, drag.s.H); return {...f, ports: movePin(drag.s.ports, drag.pin, side, at, f.ports) ?? f.ports}; }
     // never smaller than the pins need: deriveSubSpec says the size it really has
     return {...f, ...(drag.size !== 's' ? {width: frameSize(Math.max(20, drag.s.W + p.x - drag.start.x))} : {}), ...(drag.size !== 'e' ? {height: frameSize(Math.max(20, drag.s.H + p.y - drag.start.y))} : {})};
   };

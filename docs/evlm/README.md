@@ -523,15 +523,24 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 external
   symbol = box(width=120, height=80, label='PLL')
   abc = pin(side=left, order=1)                            % lado e ordem de cada porta
+  f = pin(side=right, y=50)                                % ou o lugar, na grade de 10 px
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
+  L2 = line(points=[10 70; 110 70], color='muted')         % cor por papel, que segue o tema
+  N1 = note(text='MRAC', x=40, y=60, when=ctrl == 'mrac')  % só nas instâncias com ctrl='mrac'
 end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
 ([FAST-SIM.md](../FAST-SIM.md), «Símbolo no Canvas»).
 
 - **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
+- **Lugar de uma porta:** `y=` numa porta à esquerda ou à direita, `x=` no alto ou embaixo, em px do canto, múltiplo de 10 e a partir de 10. O bloco cresce até ela, e as outras portas do lado
+  ocupam pela ordem os lugares de 20 em 20 px que não esbarram nela. Fora da grade, a porta volta à ordem, com o aviso W211. Arrastada no modo Símbolo, a porta passa a ir pela ordem.
 - **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto
   superior esquerdo do bloco. Sem `color` ou `strokeWidth`, o desenho usa a tinta e o traço do símbolo, no tema claro e no escuro; uma cor `#rrggbb` vale nos dois.
+- **Cores por papel:** `color='ink'` (a tinta, o mesmo que não escrever), `'muted'` (secundária) e `'accent'` (destaque) seguem o tema, e a exportação em SVG usa as do tema claro.
+  `fill='fill'` preenche de leve com a cor da linha. No modo Símbolo o papel fica com o desenho enquanto nenhuma outra cor for escolhida para ele.
+- **Desenho de um tipo só:** `when=` com uma expressão dos parâmetros (`when=topologia == 'npc'`) mostra o desenho só nas instâncias em que ela vale, como as portas com `when=`;
+  as miniaturas do Inspetor mostram cada opção com os seus desenhos. Um nome que não é parâmetro é erro E106. O modo Símbolo mostra todos os desenhos, e a condição fica com cada um.
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
 - O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 
