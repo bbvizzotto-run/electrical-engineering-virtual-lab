@@ -9,7 +9,7 @@ import {SEP_COMPAT} from '../assets/js/editor/regions.js';
 
 const reg = createFastSimRegistry(), defaults = (type) => Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, s]) => [k, s.default]));
 const dom = {createElementNS: (ns, tag) => { const a = {}; return {tag, a, children: [], setAttribute(k, v) { a[k] = v; }, appendChild(c) { this.children.push(c); return c; }, append(...c) { this.children.push(...c); }, set textContent(v) { this.text = v; }}; }};
-const arrows = (params, region = null) => fastsimSymbolRenderer({id: 'T1', type: 'transformer3ph', params: {...defaults('transformer3ph'), ...params}, rotation: 0, mirror: false}, {document: dom, region}).node.children.filter((q) => q.a.class === 'fs-arrow').length;
+const arrows = (params, region = null) => fastsimSymbolRenderer({id: 'T1', type: 'transformer3ph', params: {...defaults('transformer3ph'), ...params}, rotation: 0, mirror: false}, {document: dom, region}).node.children.filter((q) => q.a.class === 'fs-tap-arrow').length;
 const STYLES = [[{view: 'uni'}, 1], [{view: 'uni', windings: '3'}, 1], [{windings: '3'}, 1], [{symbolStyle: 'circles'}, 1], [{}, 3], [{phases: 'AB'}, 2], [{phases: 'B'}, 1]];
 
 test('a seta aparece em todas as variantes do símbolo só com tap variável', () => {
