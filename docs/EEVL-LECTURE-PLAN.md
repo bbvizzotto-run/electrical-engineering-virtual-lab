@@ -170,6 +170,7 @@ servem de referência para os testes.
   instantâneo à parte, nunca sobrescrevendo a linha de base sem ação explícita.
 - Três níveis de interatividade por quadro: **somente visualização**, **parâmetros e
   execução**, **edição completa**; o nível é propriedade do quadro, não do aplicativo.
+- **Versão simplificada [Proposta, pedido do autor em 25/12/2026]:** no nível "parâmetros e execução", o professor escolhe **quais parâmetros** o aluno pode mudar (lista de ids declarada pelo aplicativo, com limites e passo definidos pelo professor); os demais ficam fixos. Os parâmetros expostos fazem parte do documento do quadro, junto da linha de base. O aplicativo declara quais parâmetros são expostáveis (esquema do inspetor, seção 4), e o professor só escolhe entre eles; o aluno nunca edita o circuito. Ver 8.1.
 
 ### 6.4 Critérios de aceitação do motor próprio
 
@@ -460,6 +461,7 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 
 Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
 
+- **Versão simplificada na aula, completa no site.** A aula mostra a versão simplificada (só os parâmetros expostos pelo professor, seção 6.3). O botão leva à página completa com o estado atual, onde o aluno pode mexer em tudo. O estado no endereço inclui, portanto, a linha de base mais os valores atuais dos parâmetros expostos. O esquema de parâmetros expostáveis é o mesmo do contrato `exportarEstado`, e deve ser definido junto com ele (piloto no SISO).
 - **Botão por quadro de aplicativo.** Em aulas baixadas, cada quadro de aplicativo ganha um botão discreto "Abrir no simulador completo". Hoje o quadro mostra o aplicativo em iframe (`assets/js/lecture/app.js`) e, sem rede, só avisa que precisa de internet; não há caminho do aluno para a página completa com o que ele fez.
 - **Estado no endereço.** O estado serializado por `exportarEstado` vai no fragmento (`#`), nunca na query, para não ir ao servidor. Proposta: JSON → `CompressionStream('deflate-raw')` (já existe no navegador) → base64url, com prefixo de versão (por exemplo `#lecture-state=1.…`). Não adicionar LZ-String. O formato é um contrato **por aplicativo**, versionado, e o site recusa com mensagem clara estado de versão desconhecida ou inválido. O SISO já lê configuração de `location.hash` (`decodeConfigHash`) e serve de ponto de partida.
 - **Limite de tamanho.** Definir um teto (a medir; endereços muito longos falham em alguns navegadores e no Moodle). Acima do teto, oferecer baixar o estado como arquivo (`.evlm` ou o formato do aplicativo) em vez de pôr no endereço. Isso preserva a decisão da seção 8 de não propor estado grande no endereço.
