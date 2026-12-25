@@ -118,32 +118,33 @@ model swer_line
     TI = place(x=220, y=290)
     RT = place(x=320, y=420, rot=90)
     LM1 = place(x=400, y=320)
-    TD1 = place(x=580, y=490)
-    RC1 = place(x=640, y=620, rot=90)
-    CP1 = place(x=760, y=580)
+    TD1 = place(x=640, y=500)
+    RC1 = place(x=700, y=630, rot=90)
+    CP1 = place(x=820, y=590)
     LM2 = place(x=640, y=320)
     TD2 = place(x=860, y=290)
     RC2 = place(x=920, y=420, rot=90)
     CP2 = place(x=1060, y=380)
     GT = place(x=280, y=500)
-    GC1 = place(x=600, y=700)
-    GL1 = place(x=780, y=640)
+    GC1 = place(x=660, y=710)
+    GL1 = place(x=840, y=650)
     GC2 = place(x=880, y=500)
     GL2 = place(x=1080, y=440)
     VN2 = place(x=960, y=520)
     PN2 = place(x=1080, y=530)
   end
   wires
+    BB1 = busbar(conductors=A, taps=8, pitch=70, x=590, y=320, rot=90)
     W1 = wire(EQ1.S, DF1.P)
     W2 = wire(DF1.Q, TI.H)
     W3 = wire(TI.X, LM1.P)
     W4 = wire(TI.Xn, RT.p)
     W5 = wire(RT.n, GT.p)
-    W6 = wire(LM1.Q, LM2.P)
-    W7 = wire(LM1.Q, TD1.H, via=[540 340; 540 540])
+    W6 = wire(LM1.Q, BB1.T2)
+    W7 = wire(BB1.T7, TD1.H)
     W8 = wire(TD1.Hn, RC1.p)
     W9 = wire(RC1.n, GC1.p)
-    W10 = wire(TD1.X, CP1.S, via=[780 540])
+    W10 = wire(TD1.X, CP1.S, via=[840 550])
     W11 = wire(CP1.Sn, GL1.p)
     W12 = wire(LM2.Q, TD2.H)
     W13 = wire(TD2.Hn, RC2.p)
@@ -152,6 +153,7 @@ model swer_line
     W16 = wire(CP2.Sn, GL2.p)
     W17 = wire(TD2.Hn, VN2.p, via=[900 400; 980 400])
     W18 = wire(VN2.v, PN2.u)
+    W19 = wire(BB1.T1, LM2.P)
   end
   drawings
     SEP1 = sep_region(
@@ -163,7 +165,7 @@ model swer_line
       V_base=13800,
       unit_power=kVA,
       show_flow=true,
-      members=['CP1', 'CP2', 'DF1', 'EQ1', 'GC1', 'GC2', 'GL1', 'GL2', 'GT', 'LM1', 'LM2', 'PN2', 'RC1', 'RC2', 'RT', 'TD1', 'TD2', 'TI', 'VN2'],
+      members=['BB1', 'CP1', 'CP2', 'DF1', 'EQ1', 'GC1', 'GC2', 'GL1', 'GL2', 'GT', 'LM1', 'LM2', 'PN2', 'RC1', 'RC2', 'RT', 'TD1', 'TD2', 'TI', 'VN2'],
       x=0,
       y=200,
     )

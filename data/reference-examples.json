@@ -415,8 +415,8 @@
    ]
   },
   "inverter-pll-pq": {
-   "version": 1,
-   "sha256": "45fb58049ffc24b3b4d5286edfdd21972e0c6c41a036bb0381362d56c99a5c32",
+   "version": 2,
+   "sha256": "e4b1af1ab950893118a66211486090b3ba481a5c1a26d435f4a1b0119fbb3aeb",
    "tolerance": 0.000001,
    "points": 1503,
    "signals": {
@@ -456,12 +456,18 @@
      "date": "2026-12-24",
      "sha256": "45fb58049ffc24b3b4d5286edfdd21972e0c6c41a036bb0381362d56c99a5c32",
      "reason": "Exemplo novo: inversor com PLL e controle de P e Q num afundamento de tensão (RMS); a referência é a simulação RMS da região"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "e4b1af1ab950893118a66211486090b3ba481a5c1a26d435f4a1b0119fbb3aeb",
+     "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
     }
    ]
   },
   "maquina-rede-falta-emt": {
-   "version": 1,
-   "sha256": "15f2d97041d41d1ecfd021e9860f3a990c991742626b3780d641ff117656f811",
+   "version": 2,
+   "sha256": "fc802765156f38ae48421e2e8ad6f1f182335429b0eb7cd3fa39359de79f12b0",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -478,12 +484,18 @@
      "date": "2026-12-24",
      "sha256": "15f2d97041d41d1ecfd021e9860f3a990c991742626b3780d641ff117656f811",
      "reason": "Exemplo novo: máquina síncrona, rede forte e falta, em EMT trifásico"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "fc802765156f38ae48421e2e8ad6f1f182335429b0eb7cd3fa39359de79f12b0",
+     "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
     }
    ]
   },
   "maquina-rede-falta-rms": {
-   "version": 1,
-   "sha256": "e085af7d7a8550d098458fcc539cb3fd3c60c1f62a1ed9e59d5a19a29fd856f4",
+   "version": 2,
+   "sha256": "6f23869e7cacd875737182a24d8aafecc9b699b2a24d6c67606d1c3d9ef7b5c8",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -497,12 +509,18 @@
      "date": "2026-12-24",
      "sha256": "e085af7d7a8550d098458fcc539cb3fd3c60c1f62a1ed9e59d5a19a29fd856f4",
      "reason": "Exemplo novo: o mesmo circuito em RMS fasorial"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "6f23869e7cacd875737182a24d8aafecc9b699b2a24d6c67606d1c3d9ef7b5c8",
+     "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
     }
    ]
   },
   "ieee30-gd-faltas": {
-   "version": 1,
-   "sha256": "83851e135bb2350a6772f848f25fe80183b56585dab26d5f8452f579612b94ac",
+   "version": 2,
+   "sha256": "d619f9cc8775ead1481167d32de0787c485e6b1e3620b9fc0d34b1c0558d2f9f",
    "tolerance": 0.000001,
    "points": 1001,
    "signals": {
@@ -574,12 +592,18 @@
      "date": "2026-12-24",
      "sha256": "83851e135bb2350a6772f848f25fe80183b56585dab26d5f8452f579612b94ac",
      "reason": "Exemplo novo: sistema IEEE de 30 barras com geração distribuída e faltas"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "d619f9cc8775ead1481167d32de0787c485e6b1e3620b9fc0d34b1c0558d2f9f",
+     "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
     }
    ]
   },
   "swer-line": {
-   "version": 1,
-   "sha256": "c147117d8ad31cc000e8fc02ddc88f7f536d4fde3104d008674a58a38a9d62cb",
+   "version": 2,
+   "sha256": "748b792ed1b3f7e5e8447e93c7b728312e40d189c3b6b324853e74cca43e8958",
    "tolerance": 0.000001,
    "points": 10001,
    "signals": {
@@ -594,12 +618,18 @@
      "date": "2026-12-24",
      "sha256": "c147117d8ad31cc000e8fc02ddc88f7f536d4fde3104d008674a58a38a9d62cb",
      "reason": "Exemplo novo: rede monofilar com retorno por terra (MRT)"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "748b792ed1b3f7e5e8447e93c7b728312e40d189c3b6b324853e74cca43e8958",
+     "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
     }
    ]
   },
   "voltage-regulator": {
-   "version": 1,
-   "sha256": "ca9c52a065ca2c3f6e0fcd18ccbd2e213acf9ccf7a2699f58f353d8c6a0a9254",
+   "version": 2,
+   "sha256": "e4c996503a4cd7ef7f4c1228ab5ab68343b977240e42b5676cab98182e854165",
    "tolerance": 0.000001,
    "points": 60001,
    "signals": {
@@ -619,6 +649,12 @@
      "date": "2026-12-24",
      "sha256": "ca9c52a065ca2c3f6e0fcd18ccbd2e213acf9ccf7a2699f58f353d8c6a0a9254",
      "reason": "Exemplo novo: alimentador com regulador de tensão por degraus"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "e4c996503a4cd7ef7f4c1228ab5ab68343b977240e42b5676cab98182e854165",
+     "reason": "Regras de desenho do unifilar SEP: só o desenho (fios, posições, barra BB1) mudou; netlist e resultados iguais"
     }
    ]
   }
