@@ -101,8 +101,10 @@ export function solvePhasorNetwork(network, { voltages, injections = new Map(), 
  * `extra` (Map bus → complex) is a shunt admittance that changes at every call (ZIP loads follow the voltage): it is taken as a diagonal correction D of the
  * factored matrix and solved by the chord iteration x ← Z(rhs − D x), which converges fast while D is small; when it does not, the entry is refactored with the
  * current `extra` as its reference. The result has the shape of solvePhasorNetwork. */
+const ZERO = Object.freeze({ re: 0, im: 0 }), ONE = Object.freeze({ re: 1, im: 0 });
 export function createNetworkSolver({ cacheLimit = 256 } = {}) {
   // same scheme as the FastSim network (fastsim/network.js): one entry per network state, hit/miss counters in stats()
+  let last = null;
   const maxEntries = Math.max(1, cacheLimit), cache = new Map(), st = { cacheHits: 0, cacheMisses: 0, buildMs: 0, refactors: 0 };
   const num = (x) => (x === 0 ? 0 : x);   // -0 and 0 give the same key
   const signature = (network, known) => {
@@ -129,22 +131,50 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
     const Yre = new Float64Array(n * n), Yim = new Float64Array(n * n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { Yre[i * n + j] = Y[i][j].re; Yim[i * n + j] = Y[i][j].im; }
     const ref = new Map(); if (extra) for (const [k, v] of extra) ref.set(k, c.make(v.re, v.im));
-    return { ids, index, stamps, free, kn, n, nf, Zre, Zim, Yre, Yim, ref, x: null };
+    return { ids, index, stamps, free, kn, n, nf, Zre, Zim, Yre, Yim, ref, x: null, snap: snapshot(network, known) };
+  };
+  // allocation-free test that the network is the one an entry was built for: the same buses, branches, values and fixed-voltage buses (the string key is only built on a miss)
+  const snapshot = (network, known) => {
+    const nums = [], names = [], knownSet = new Set(known);
+    for (const b of network.buses) { const s = b.shunt ?? zero(); names.push(b.id); nums.push(knownSet.has(b.id) ? 1 : 0, s.re, s.im); }
+    for (const b of network.branches) { const y = b.yShunt ?? zero(), t = b.tap ?? one(); names.push(b.id, b.from, b.to); nums.push(b.enabled === false ? 0 : 1, b.z.re, b.z.im, y.re, y.im, t.re, t.im); }
+    return { names, nums: Float64Array.from(nums), nb: network.buses.length, nbr: network.branches.length };
+  };
+  const matches = (e, network, voltages) => {
+    const { names, nums, nb, nbr } = e.snap;
+    if (network.buses.length !== nb || network.branches.length !== nbr) return false;
+    let a = 0, k = 0;
+    for (const b of network.buses) {
+      const s = b.shunt ?? ZERO;
+      if (names[a++] !== b.id || nums[k++] !== (voltages.has(b.id) ? 1 : 0) || nums[k++] !== s.re || nums[k++] !== s.im) return false;
+    }
+    for (const b of network.branches) {
+      const y = b.yShunt ?? ZERO, t = b.tap ?? ONE;
+      if (names[a++] !== b.id || names[a++] !== b.from || names[a++] !== b.to || nums[k++] !== (b.enabled === false ? 0 : 1) || nums[k++] !== b.z.re || nums[k++] !== b.z.im
+        || nums[k++] !== y.re || nums[k++] !== y.im || nums[k++] !== t.re || nums[k++] !== t.im) return false;
+    }
+    return true;
   };
   const solve = (network, { voltages, injections = new Map(), extra = null } = {}) => {
     if (!(voltages instanceof Map) || !(injections instanceof Map)) throw new TypeError('Expected voltage and injection Maps');
-    const known = [];
-    for (const b of network.buses) if (voltages.has(b.id)) known.push(b.id);
-    for (const key of [...voltages.keys(), ...injections.keys()]) if (!network.buses.some(b => b.id === key)) throw new RangeError('Unknown bus: ' + key);
-    const sig = signature(network, known);
-    let e = cache.get(sig);
-    if (e) { st.cacheHits++; cache.delete(sig); cache.set(sig, e); }
+    let e = last && matches(last, network, voltages) ? last : null;
+    if (e) st.cacheHits++;
     else {
-      st.cacheMisses++; const t0 = performance.now();
-      e = build(network, known, extra); st.buildMs += performance.now() - t0;
-      cache.set(sig, e);
-      if (cache.size > maxEntries) cache.delete(cache.keys().next().value);
+      const known = [];
+      for (const b of network.buses) if (voltages.has(b.id)) known.push(b.id);
+      const sig = signature(network, known);
+      e = cache.get(sig);
+      if (e) { st.cacheHits++; cache.delete(sig); cache.set(sig, e); }
+      else {
+        st.cacheMisses++; const t0 = performance.now();
+        e = build(network, known, extra); st.buildMs += performance.now() - t0;
+        e.sig = sig; cache.set(sig, e);
+        if (cache.size > maxEntries) cache.delete(cache.keys().next().value);
+      }
     }
+    last = e;
+    for (const key of voltages.keys()) if (!e.index.has(key)) throw new RangeError('Unknown bus: ' + key);
+    for (const key of injections.keys()) if (!e.index.has(key)) throw new RangeError('Unknown bus: ' + key);
     const { ids, free, kn, n, nf } = e;
     const Vre = new Float64Array(n), Vim = new Float64Array(n), Ire = new Float64Array(n), Iim = new Float64Array(n), Dre = new Float64Array(n), Dim = new Float64Array(n);
     ids.forEach((k, i) => {
@@ -182,9 +212,10 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
       if (dMax === 0 || change < 1e-15) { converged = true; break; }
     }
     if (!converged) {   // the correction is too large for this reference: refactor around the current extra and solve exactly
-      cache.delete(sig); st.refactors++; const t1 = performance.now();
+      st.refactors++; const t1 = performance.now();
+      const known = []; for (const b of network.buses) if (voltages.has(b.id)) known.push(b.id);
       const fresh = build(network, known, extra); st.buildMs += performance.now() - t1;
-      cache.set(sig, fresh);
+      fresh.sig = e.sig; cache.set(e.sig, fresh); last = fresh;
       return solve(network, { voltages, injections, extra });
     }
     e.x = { re: xr.slice(), im: xi.slice() };
@@ -209,5 +240,5 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
       residual
     };
   };
-  return { solve, stats: () => ({ topologies: cache.size, ...st }), clear: () => cache.clear() };
+  return { solve, stats: () => ({ topologies: cache.size, ...st }), clear: () => { cache.clear(); last = null; } };
 }

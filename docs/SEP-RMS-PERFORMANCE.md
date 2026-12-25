@@ -50,3 +50,18 @@ Medido (gerador síncrono + falta, 1,5 s a 1 ms, 1500 passos, com o cache da red
 
 A diferença nos resultados é da ordem da tolerância do Newton (1e-10), não de um erro novo. `tests/sep-rms-cache-rede.test.mjs` confere até 1e-8 (máquina, falta e ZIP) e que
 os Jacobianos montados caem mais de 20 vezes.
+
+## Teste de igualdade do estado sem montar texto
+
+Depois do cache e do Jacobiano guardado, o perfil (30 trechos) mostrava 27 % do tempo na montagem da chave de texto e 24 % no produto matriz-vetor; o resolvedor denso
+(`msolve`) **não aparece** entre as funções mais pesadas, porque a rede só é invertida uma vez por estado e o Jacobiano uma vez por trecho sem eventos. Por isso a troca
+do resolvedor denso não foi feita: ela só ganha onde o resolvedor ainda domina (a `main`, antes do cache). Agora o último estado usado é comparado campo a campo, sem alocar
+(mesmas barras, ramos, valores e barras de tensão fixa); a chave de texto só é montada quando o estado muda. A verificação de barras desconhecidas passou a usar o índice da entrada.
+
+Tempo (mesmo cenário, 1,5 s a 1 ms, gerador síncrono + falta; mesma máquina, uma rodada):
+
+| trechos | `main` | + cache, Jacobiano (832, 842, 848) | + teste de estado sem texto |
+|---|---|---|---|
+| 3 | 1,40 s | 0,46 s | 0,28 s |
+| 15 | 6,1 s | 1,1 s | 0,92 s |
+| 30 | 21,3 s | 1,5 s | 1,1 s |
