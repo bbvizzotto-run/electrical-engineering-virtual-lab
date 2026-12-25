@@ -70,7 +70,7 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
     for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, at);
   }
   return {
-    cuts, boundaries, averages, electrical: drives.length > 0,
+    cuts, boundaries, averages, electrical: drives.length > 0, driveIdx: drives.map(d => d.i),
     setPhysical(p) { physical = p; },
     sample(u, tau, left) {
       evaluate(tau, left);
@@ -331,7 +331,17 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const sample = sources?.electrical ? (tau, left) => sources.sample(ue, tau, left) : null;
   const physical = predictive ? physicalInputs(plan, inst, sigs, c, sources, trajectories) : null;
   sources?.setPhysical(physical);
-  const endpoint = sample || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
+  /* Inputs that are known functions of time (sources, and the stateless paths that feed them) are piecewise linear inside a step, not a staircase:
+   * with L/R or RC below dt a staircase makes R·(u − state) wrong by R·Δu/2 or more. With switching events the network measures the slope itself through `sample`;
+   * without them the engine evaluates the same stateless path at the start, middle and end of the step. */
+  const slopeSrc = E && !sources && !predictive ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
+  /* Only the inputs of current sources: a voltage source across a network of capacitors/resistors has no such error, and moving the validated examples that use
+   * them (grid, machines, IEEE 30) is a separate change that needs its own validation. */
+  const driveIdx = (sources ?? slopeSrc)?.driveIdx ?? [];
+  const slopeIdx = driveIdx.filter((i) => (E?.elements ?? []).some((e) => e.kind === 'I' && e.input === i));
+  if (E && slopeIdx.length) st.e.setSlopeInputs(slopeIdx);
+  const slopeKeep = slopeSrc ? new Float64Array(ue.length) : null, slopeOk = slopeSrc ? new Uint8Array(ue.length) : null, slopeU0 = slopeSrc ? new Float64Array(ue.length) : null, slopeU1 = slopeSrc ? new Float64Array(ue.length) : null, slopeE = slopeSrc ? new Float64Array(ue.length) : null;
+  const endpoint = sample || (slopeSrc && slopeIdx.length > 0) || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
     ? new Float64Array(ye.length) : null;
   if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
@@ -749,6 +759,24 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const q of igbts) { q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; }
   }
   if (E && onLog) try { warnCoupling(); } catch { /* informativo */ }
+  /* Current source driven by a signal that is not a known function of time (a controller, a sampled or stateful block) at a node with only R, L and current sources:
+   * the source is a staircase, its jump is absorbed by L within L/R, and the voltage recorded at the end of each step is near zero instead of L·di/dt. Say so. */
+  if (E && onLog) try {
+    const all = E.elements ?? [], stair = new Set(slopeIdx), tc = E.net.timeConstants(sw);
+    if (tc.tauMin < dt) {
+      // an ammeter (a 0 V source) is a wire: its two nodes are one
+      const zero = (x) => x.kind === 'V' && E.inputs[x.input]?.kind === 'dc' && E.inputs[x.input].value === 0, root = new Map();
+      const find = (n) => { while (root.has(n) && root.get(n) !== n) n = root.get(n); return n; };
+      for (const x of all) if (zero(x)) { const a = find(x.a), b = find(x.b); if (a !== b) root.set(a === '0' ? b : a, a === '0' ? a : b); }
+      const NODE_STATE = new Set(['C', 'MC', 'NC', 'V', 'E', 'H', 'XF']);   // what gives the node a capacitance or fixes its voltage; switches, diodes and resistors do neither
+      const els = all.filter((x) => !zero(x)), touching = (n) => els.filter((x) => find(x.a) === n || find(x.b) === n), bad = [];
+      for (const e of els) {
+        if (e.kind !== 'I' || E.inputs[e.input]?.kind !== 'sig' || stair.has(e.input)) continue;
+        for (const n0 of [e.a, e.b]) { const n = find(n0); if (n !== '0' && !touching(n).some((x) => NODE_STATE.has(x.kind)) && touching(n).some((x) => x.kind === 'L')) bad.push(`${e.id} (nó ${n0})`); }
+      }
+      if (bad.length) log(`aviso: fonte de corrente comandada por sinal que não é função conhecida do tempo em nó sem capacitância nem tensão imposta, só com indutâncias e resistências: ${[...new Set(bad)].join(', ')}. A corrente é uma escada por passo e a tensão do nó, registrada no fim do passo, sai perto de zero em vez de L·di/dt (τmin = ${fmtT(tc.tauMin)} < dt = ${fmtT(dt)}). Ponha um capacitor no nó ou reduza o passo.`);
+    }
+  } catch { /* informativo */ }
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus
@@ -854,6 +882,16 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       applyPv();
       if (regs.length) applyRegs(c.t);
       fillElec(c.t, true);
+      if (slopeSrc && slopeIdx.length && !evMode) {   // middle value and change over the step of the time-driven inputs
+        slopeKeep.set(ue); slopeU0.set(ue); slopeU1.set(ue); slopeE.set(ue);
+        slopeSrc.sample(slopeU0, 0, false); slopeSrc.sample(slopeU1, dt, true); slopeSrc.sample(slopeE, dt, false); slopeSrc.sample(ue, dt / 2, false);   // slope: left limit at the end; recorded value: the right one
+        for (const i of driveIdx) if (!slopeIdx.includes(i)) ue[i] = slopeKeep[i];   // the other inputs stay as they were
+        for (const i of slopeIdx) {
+          const d = slopeU1[i] - slopeU0[i], k = 2 * (slopeU0[i] + slopeU1[i]) - 4 * ue[i];
+          slopeOk[i] = st.e.smoothInput(slopeU0[i], d, k, ue[i]) ? 1 : 0;
+          if (slopeOk[i]) { st.e.du[i] = d; st.e.dk[i] = k; } else { st.e.du[i] = 0; st.e.dk[i] = 0; ue[i] = slopeKeep[i]; }   // not smooth (an onset or jump inside the step): staircase as before
+        }
+      }
       if (predictive) for (let k = 0; k < motors.length; k++) {
         const mo = motors[k], {motor, iOut, base} = mo.m;
         for (let j = 0; j < iOut.length; j++) mo.i[j] = ye[iOut[j]];
@@ -880,6 +918,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
           if (!sample && s.kind === 'sine') ue[i] = s.amp * sineFactor(s, c.t + dt) + s.off;
           if (predictive && s.kind === 'sig') ue[i] = physical.next[s.sig][0];
         }
+        if (slopeSrc && !evMode) for (const i of slopeIdx) if (slopeOk[i]) ue[i] = slopeE[i];
         if (sample) sample(dt, false);
         if (sample && atJump) {
           try { st.e.resolveInputs(xe, ue, endpoint, dt); } catch (error) { throw electricalError(error); }
