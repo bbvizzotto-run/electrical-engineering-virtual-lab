@@ -45,6 +45,8 @@ export function portExit(registry, c, port, box) {
 /* ======================================================================================================================
  *  GridRouter: A* on a grid, one tree per net (moved from scripts/build-fastsim-examples.mjs, behaviour unchanged)
  * ==================================================================================================================== */
+/** Cost of a step along a bar in the cells beside it (a wire parallel to a bar and less than two grid steps from it): larger than any detour. */
+const BAR_HUG = 400;
 const edgeKey = (i, j, a, b) => { const p = `${i},${j}`, q = `${a},${b}`; return p < q ? `${p}|${q}` : `${q}|${p}`; };
 
 export class GridRouter {
@@ -60,6 +62,7 @@ export class GridRouter {
     const Y0 = Math.min(...boxes.map((b) => b.y0)) - margin, Y1 = Math.max(...boxes.map((b) => b.y1)) + margin;
     this.ox = X0; this.oy = Y0; this.W = Math.ceil((X1 - X0) / grid) + 1; this.H = Math.ceil((Y1 - Y0) / grid) + 1;
     this.blocked = new Uint8Array(this.W * this.H); this.near = new Uint8Array(this.W * this.H);
+    this.hug = new Uint8Array(this.W * this.H);   // cells beside a bar (a body that is only a line): 1 = along a horizontal bar, 2 = along a vertical one; running parallel there costs BAR_HUG
     this.pinCell = new Map();            // cell index -> {ref, dir, i, j, pos}
     this.occ = new Map();                // cell index -> {net, h, v, node}
     this.nets = new Map();               // tag -> {refs, edges, cells}  (insertion order = routing order)
@@ -76,6 +79,12 @@ export class GridRouter {
     const b = this.boxOf(c), [i0, j0] = this.toCell({x: b.x0, y: b.y0}), [i1, j1] = this.toCell({x: b.x1, y: b.y1});
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (this.inside(i, j)) this.blocked[this.idx(i, j)] = 1;
     for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) if (this.inside(i, j) && !this.blocked[this.idx(i, j)]) this.near[this.idx(i, j)] = 1;
+    if (b.y1 === b.y0 || b.x1 === b.x0) {   // a bar: a wire may leave it or reach it across, but not run along it closer than two grid steps
+      const horiz = b.y1 === b.y0;
+      for (let j = j0 - (horiz ? 1 : 0); j <= j1 + (horiz ? 1 : 0); j++) for (let i = i0 - (horiz ? 0 : 1); i <= i1 + (horiz ? 0 : 1); i++) {
+        if (this.inside(i, j) && !this.blocked[this.idx(i, j)] && (horiz ? j !== j0 : i !== i0)) this.hug[this.idx(i, j)] = horiz ? 1 : 2;
+      }
+    }
     for (const p of componentPorts(this.registry, c)) {
       const {pos, dir, edgeDistance} = portExit(this.registry, c, p, b), [i, j] = this.toCell(pos);
       if (edgeDistance > 0) throw new Error(`${c.id}.${p.id}: pino fora da borda do símbolo`);
@@ -195,6 +204,7 @@ export class GridRouter {
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
           step += CROSS; ncr++;
         }
+        if (this.hug[nidx] && (this.hug[nidx] === 1) === (nd % 2 === 0)) step += BAR_HUG;   // moving along the bar, beside it
         if (near[nidx]) step += 3;
         if (nd !== d && !atStart) step += BEND;
         const nk = nidx * 4 + nd, nc = cost + step;

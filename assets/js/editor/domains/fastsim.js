@@ -249,9 +249,9 @@ const lineLayout = (p) => {
 //  - `pins` (drawings made before, the default of a file without `connect`): `taps` grouped pins T1..Tn, `pitch` px apart, odd ones above the bar and even ones below, drawn as short leads, so a new tap never moves the existing ones.
 //    `connect` = bar on one of them keeps its wires: each T goes to the grid pin of the same x and side (`derive` also gives `length` the length it had).
 const BUS_SETS = ['ABC', 'ABCN', 'AB', 'BC', 'AC', 'A', 'B', 'C'];
-const BUS_AXIS = 20, BUS_STEP = 10;
+const BUS_AXIS = 20, BUS_STEP = 10, BUS_MAX = 3000;   // the longest bar of the older form is 40 + 400 · 7 = 2840 px
 const busPinsWidth = (p) => 40 + Number(p.pitch) * (Math.ceil(countOf(p, 'taps') / 2) - 1);
-const busbarDerive = (p, changed) => (changed === 'connect' && p.connect === 'bar' ? {set: {length: Math.min(2000, busPinsWidth(p))}} : {});   // the length that `taps` and `pitch` gave
+const busbarDerive = (p, changed) => (changed === 'connect' && p.connect === 'bar' ? {set: {length: busPinsWidth(p)}} : {});   // the length that `taps` and `pitch` gave
 const busLayout = (p) => {
   const domain = bundleDomain(p.conductors ?? 'ABC').domain;
   if (p.connect === 'bar') {
@@ -269,7 +269,7 @@ const busLayout = (p) => {
   const when = {pins: {connect: ['pins']}, bar: {connect: ['bar']}};
   const params = {conductors: {type: 'enum', options: BUS_SETS, default: 'ABC', since: true}, connect: {type: 'enum', options: ['bar', 'pins'], default: 'pins', since: true},
     taps: {...count(4, 2, MAXN), when: when.pins}, pitch: {...count(40, 20, 400), unit: 'px', step: 10, validate: (v) => v % 10 === 0, when: when.pins},
-    length: {...count(120, 40, 2000), unit: 'px', step: 10, validate: (v) => v % 10 === 0, when: when.bar}};
+    length: {...count(120, 40, BUS_MAX), unit: 'px', step: 10, validate: (v) => v % 10 === 0, when: when.bar}};
   const carry = (b, a) => (b.connect !== 'bar' && a.connect === 'bar'
     ? Object.fromEntries(busLayout(b).ports.map((q) => [q.id, `U${q.offset.x / BUS_STEP}${q.side}`]).filter(([, to]) => Number(a.length) / BUS_STEP - 1 >= Number(to.slice(1, -1))))
     : {});

@@ -119,7 +119,7 @@ test('forma bar: pinos ocultos no eixo, dois por ponto da grade; só os que alte
   assert.equal(W({length: 200}), 200); assert.equal(W({length: 40}), 40);
   assert.deepEqual(barPorts({conductors: 'A'}).map((q) => q.domain), Array(all.length).fill('b.e#A'));
   const st = createCommandStack(createDocument({registry: reg, domain: 'fastsim'})), id = st.addComponent({type: 'busbar', params: {connect: 'bar'}});
-  for (const [k, v] of [['length', 35], ['length', 20], ['length', 2010], ['connect', 'x']]) assert.throws(() => st.setParam(id, k, v), undefined, `${k}=${v}`);
+  for (const [k, v] of [['length', 35], ['length', 20], ['length', 3010], ['connect', 'x']]) assert.throws(() => st.setParam(id, k, v), undefined, `${k}=${v}`);
   st.setParam(id, 'length', 200);
   assert.equal(reg.getType('busbar').params.taps.when.connect[0], 'pins', 'taps e pitch só valem na forma antiga');
 });
@@ -149,4 +149,16 @@ test('forma bar: editor, fios em qualquer ponto, ida e volta JSON; sem derivaç�
   assert.deepEqual(n.ports.filter((p) => p.componentId === bus && manual.has(p.portId)).map((p) => p.portId).sort(), ['U12b', 'U19t', 'U3t'], 'pinos só para fio entram na rede quando têm fio');
   assert.ok(n.ports.filter((p) => p.componentId === bus).length < componentPorts(reg, doc.getComponent(bus)).length, 'nem todos os pinos');
   assert.deepEqual(fromJSON(JSON.parse(JSON.stringify(doc.toJSON())), reg).state.components, doc.state.components);
+});
+
+test('forma bar: a barra mais longa da forma antiga (16 derivações, passo 400) passa com todos os fios e volta ao desfazer', () => {
+  const {doc, st, bus, add, wire} = editor(), ids = [add(400, 0), add(400, 400), add(600, 100)];
+  st.setParam(bus, 'taps', 16); st.setParam(bus, 'pitch', 400);
+  wire('T1', ids[0], [{x: 220, y: 40}]); wire('T15', ids[1], [{x: 2820, y: 440}]); wire('T16', ids[2], [{x: 2830, y: 140}]);
+  const n0 = bundles(doc)[0].wires.length;
+  st.setParam(bus, 'connect', 'bar');
+  assert.equal(doc.getComponent(bus).params.length, 2840);
+  assert.equal(bundles(doc).length, 1); assert.equal(bundles(doc)[0].wires.length, n0);
+  assert.deepEqual(doc.state.wires.map((w) => w.from.portId).sort(), ['U2t', 'U282b', 'U282t'].sort());
+  st.undo(); assert.equal(doc.getComponent(bus).params.connect, 'pins'); assert.deepEqual(doc.state.wires.map((w) => w.from.portId).sort(), ['T1', 'T15', 'T16']);
 });
