@@ -2810,7 +2810,7 @@ async function boot() {
   mountConsole(); translateStatic(); syncSimIcon();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
-    insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : type === 'busbar' ? {connect: 'bar'} : undefined),   // a new busbar takes the wires on the bar itself (the older ones have pins: `connect` = pins) searchModel: (id, type) => openModelSearch({id, kind: type}),
+    insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : type === 'busbar' ? {connect: 'bar'} : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),   // a new busbar takes the wires on the bar itself (the older ones have pins: `connect` = pins)
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       if (!seg) return groupMenu(view.getSelection().filter((k) => k[0] === 'c').map((k) => k.slice(2)));
