@@ -53,3 +53,12 @@ test('cache da rede: sem ZIP, um estado repetido (falta que entra e sai) reaprov
   assert.ok(st.cacheHits > 20 * st.cacheMisses, `muitos acertos por falha: ${JSON.stringify(st)}`);
   assert.ok(st.topologies <= 6, `poucos estados de rede (normal, falta, depois da falta): ${st.topologies}`);
 });
+
+test('Jacobiano reaproveitado no Tustin: mesmo resultado dentro da tolerância do Newton, com muito menos Jacobianos e avaliações de rede', async () => {
+  const hard = base.map((c) => (c.id === 'F' ? {...c, params: {...c.params, Rf: 0.3}} : c)), parts = [...hard, ...zipLoad(ZIP(0.3, 0.3, 0.5, 0.2))];
+  const fresh = await run(parts, {tStop: 1.2, step: 0.001, reuseJacobian: false}), kept = await run(parts, {tStop: 1.2, step: 0.001, reuseJacobian: true});
+  assert.ok(fresh.ok && kept.ok, JSON.stringify([fresh.diagnostics, kept.diagnostics]));
+  cmp(kept, fresh, 1e-8, 'Jacobiano reaproveitado');
+  assert.ok(kept.stats.jacobians * 20 < fresh.stats.jacobians, `Jacobianos: ${kept.stats.jacobians} contra ${fresh.stats.jacobians}`);
+  assert.ok(kept.stats.nfevals < 0.6 * fresh.stats.nfevals, `avaliações: ${kept.stats.nfevals} contra ${fresh.stats.nfevals}`);
+});

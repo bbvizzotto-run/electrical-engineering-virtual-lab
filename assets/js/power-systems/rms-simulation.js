@@ -3,7 +3,7 @@
 import { solveLoadFlow } from './load-flow.js';
 import { solvePhasorNetwork, createNetworkSolver } from './phasor-network.js';
 import { ode45 } from '../core/ode.js';
-import { msolve } from '../core/matrix.js';
+import { msolve, inv as minv } from '../core/matrix.js';
 import * as c from '../core/complex.js';
 
 const positive = (v,name) => {
@@ -26,7 +26,7 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[], strictControl=false, networkCache=true, cacheLimit=256 } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[], strictControl=false, networkCache=true, cacheLimit=256, reuseJacobian=true } = {}) {
   if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
   if(!Array.isArray(inverters))throw new RangeError('Invalid RMS inverters');
   if(!Array.isArray(oltcs))throw new RangeError('Invalid RMS tap changers');positive(oltcDt,'oltcDt');
@@ -224,7 +224,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return {...e,k};
   }).sort((a,b)=>a.time-b.time||a.k-b.k);
   const apply=e=>{
-    peekT=e.time;
+    peekT=e.time;if(e.type!=='tick')jac=null;   // a network or model change makes the kept Jacobian stale
     if(e.type==='branch')branches.find(b=>b.id===e.id).enabled=e.enabled;
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
     else if(e.type==='mark'){}
@@ -520,25 +520,37 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   /** Implicit trapezoidal (Tustin) over [t,end] in equal steps no longer than `step`.
    * Solves y1 = y0 + h/2 (f(y0)+f(y1)) by Newton with a finite-difference Jacobian
    * of the network-eliminated derivative. Fixed step, so the event is hit exactly. */
+  let jac=null;   // kept Jacobian inverse (see trapezoid)
   const trapezoid=(t0,end,yStart,onStep)=>{
     const n=Math.max(1,Math.ceil((end-t0)/step-1e-9)), h=(end-t0)/n, N=yStart.length;
     let y=yStart.slice(),f0=rhs(t0,y);stats.nfevals++;
     for(let k=1;k<=n;k++){
       if(stats.nsteps+stats.nfailed>=maxSteps)throw new Error('RMS step budget exhausted');
       const t1=k===n?end:t0+k*h;
-      let y1=y.map((v,i)=>v+h*f0[i]),f1,ok=false;
-      for(let it=0;it<maxNewton;it++){
-        f1=rhs(t1,y1);stats.nfevals++;
-        const g=y1.map((v,i)=>v-y[i]-h/2*(f0[i]+f1[i]));
-        const J=Array.from({length:N},(_,i)=>Array.from({length:N},(_,j)=>i===j?1:0));
-        for(let j=0;j<N;j++){
-          const d=1e-7*Math.max(1,Math.abs(y1[j])),yp=y1.slice();yp[j]+=d;
-          const fp=rhs(t1,yp);stats.nfevals++;
-          for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
+      let y1,f1,ok=false;
+      // modified Newton: the inverse of the Jacobian I − h/2·∂f/∂y is kept while the step size and the network are the same and refreshed when the iteration slows down
+      for(let attempt=0;attempt<2&&!ok;attempt++){
+        const reused=reuseJacobian&&jac&&jac.h===h&&jac.N===N&&attempt===0;
+        if(!reused)jac=null;
+        y1=y.map((v,i)=>v+h*f0[i]);
+        for(let it=0;it<maxNewton;it++){
+          f1=rhs(t1,y1);stats.nfevals++;
+          const g=y1.map((v,i)=>v-y[i]-h/2*(f0[i]+f1[i]));
+          if(!jac||(reused&&it>=4&&it%2===0)){
+            const J=Array.from({length:N},(_,i)=>Array.from({length:N},(_,j)=>i===j?1:0));
+            for(let j=0;j<N;j++){
+              const d=1e-7*Math.max(1,Math.abs(y1[j])),yp=y1.slice();yp[j]+=d;
+              const fp=rhs(t1,yp);stats.nfevals++;
+              for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
+            }
+            jac=reuseJacobian?{h,N,inv:minv(J)}:{h,N,inv:null,J};stats.jacobians=(stats.jacobians??0)+1;
+          }
+          const dy=jac.inv?jac.inv.map(row=>row.reduce((sum,a,i)=>sum+a*g[i],0)):msolve(jac.J,g.map(v=>[v])).map(r=>r[0]);
+          y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;
+          if(Math.max(...dy.map(Math.abs))<newtonTol){ok=true;break;}
+          if(!reuseJacobian)jac=null;
         }
-        const dy=msolve(J,g.map(v=>[v])).map(r=>r[0]);
-        y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;
-        if(Math.max(...dy.map(Math.abs))<newtonTol){ok=true;break;}
+        if(!ok&&!reused)break;
       }
       if(!ok)throw new Error('RMS Newton did not converge at t='+t1);
       f0=rhs(t1,y1);stats.nfevals++;stats.nsteps++;

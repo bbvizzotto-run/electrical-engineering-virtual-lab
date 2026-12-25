@@ -33,4 +33,20 @@ Tempo (gerador síncrono + falta trifásica, cadeia de trechos entre a grade e o
 | 15 | 4,6 s | 1,4 s |
 | 30 | 17,4 s | 2,1 s |
 
-Não foi alterado: o Jacobiano do Tustin continua por diferenças finitas, refeito a cada iteração (reaproveitá-lo mudaria os resultados na ordem da tolerância do Newton).
+## Jacobiano reaproveitado (Newton modificado no Tustin)
+
+O Jacobiano do passo implícito, `I − h/2·∂f/∂y`, por diferenças finitas, custava N + 1 avaliações da rede por iteração. Agora a **inversa** dele é guardada e reaproveitada
+nas iterações e nos passos seguintes, enquanto o passo `h` e a rede forem os mesmos (qualquer evento que não seja `tick` de controlador a descarta). O critério de
+convergência é o mesmo (`|Δy| < newtonTol`); o Jacobiano é refeito se a iteração passar de 4 sem fechar, e, se um passo com Jacobiano guardado não converge, ele é refeito do zero e o
+passo repetido uma vez antes do erro. Com o Newton modificado a convergência é linear, então há mais iterações, cada uma com **uma** avaliação da rede e um produto matriz-vetor.
+`reuseJacobian: false` volta ao comportamento anterior (referência dos testes); `stats.jacobians` conta as montagens.
+
+Medido (gerador síncrono + falta, 1,5 s a 1 ms, 1500 passos, com o cache da rede ligado nos dois casos):
+
+| trechos | Jacobiano refeito | Jacobiano guardado | avaliações da rede | diferença máxima nos sinais |
+|---|---|---|---|---|
+| 3 | 0,64 s | 0,27 s | 12 703 → 5 514 | 2,8e-10 |
+| 30 | 3,3 s | 1,2 s | 12 703 → 4 312 | 3,9e-12 |
+
+A diferença nos resultados é da ordem da tolerância do Newton (1e-10), não de um erro novo. `tests/sep-rms-cache-rede.test.mjs` confere até 1e-8 (máquina, falta e ZIP) e que
+os Jacobianos montados caem mais de 20 vezes.
