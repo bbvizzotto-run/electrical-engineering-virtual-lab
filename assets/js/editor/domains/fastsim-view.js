@@ -759,7 +759,8 @@ function symbolDrawing(component, d, sx, sy, doc) {
   if (d.fillTone) scaled.params.fill = FILL_MARK;
   const node = renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node;
   // `fill='fill'`: a light fill of the colour of the line, in both themes
-  if (d.fillTone) for (const el of [node, ...node.querySelectorAll('*')]) if (el.getAttribute?.('fill') === FILL_MARK) { el.setAttribute('fill', 'currentColor'); el.setAttribute('fill-opacity', '0.15'); }
+  const lineColour = /^#[0-9a-f]{6}$/i.test(d.params.color ?? '') ? d.params.color : 'currentColor';   // the colour the line has: its own, or the one of the theme (ink or role)
+  if (d.fillTone) for (const el of [node, ...node.querySelectorAll('*')]) if (el.getAttribute?.('fill') === FILL_MARK) { el.setAttribute('fill', lineColour); el.setAttribute('fill-opacity', '0.15'); }
   g.appendChild(node);
   return g;
 }

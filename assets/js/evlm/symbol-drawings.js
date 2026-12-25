@@ -4,7 +4,8 @@
  *
  *   drawingComponent(line)  -> the drawing or note of one line of the IR (`drawings` and `external` share the form)
  *   symbolFromExternal(ext) -> {symbol: {label?, width?, height?, drawings?}, pins: {name: at}, lost: [names]}   `lost`: what cannot be drawn, by its name
- *                              in the text; `pins`: the place written for a pin (`y=` on the left or right, `x=` on the top or bottom), when it is a good one
+ *                              in the text; `pins`: the place written for a pin (`y=` on the left or right, `x=` on the top or bottom), when it is a good one:
+ *                              on the grid of 10 px, and at least 20 px from the one written before it on the same side
  * In a symbol, a drawing without `color` or `strokeWidth` has none in `params`: it is drawn with the ink and the line of the symbol, in both themes.
  * Colours by role follow the theme: `color='ink'` (the default), `'muted'` or `'accent'` (`tone` of the drawing) and `fill='fill'` (`fillTone`: a light fill of the
  * colour of its line). `when=` (an expression of the parameters, `when`) shows the drawing only for the instances whose values make it true.
@@ -40,11 +41,13 @@ function valid(spec, v) {
   return typeof v === 'string' && (spec.validate ? spec.validate(v) : true);
 }
 export function symbolFromExternal(ext) {
-  const symbol = {}, lost = [], drawings = [], pins = {};
+  const symbol = {}, lost = [], drawings = [], pins = {}, sides = {};
   for (const e of ext ?? []) {
     if (e.type === 'pin') {
-      const vertical = e.side === 'left' || e.side === 'right' || e.side === undefined, at = vertical ? e.y : e.x, other = vertical ? e.x : e.y;
-      if (at !== undefined) { if (pinPlace(at) !== null) pins[e.name] = at; else lost.push(`${e.name}.${vertical ? 'y' : 'x'}`); }
+      const side = e.side ?? 'left', vertical = side === 'left' || side === 'right', at = vertical ? e.y : e.x, other = vertical ? e.x : e.y, axis = vertical ? 'y' : 'x';
+      // in the order of the text: a place closer than 20 px to one already taken on the same side (the room of the automatic pins) goes back to the order
+      const near = Object.entries(pins).some(([n, a]) => sides[n] === side && Math.abs(a - at) < 20);
+      if (at !== undefined) { if (pinPlace(at) !== null && !near) { pins[e.name] = at; sides[e.name] = side; } else lost.push(`${e.name}.${axis}`); }
       if (other !== undefined && !Number.isFinite(other)) lost.push(`${e.name}.${vertical ? 'x' : 'y'}`);
       continue;
     }

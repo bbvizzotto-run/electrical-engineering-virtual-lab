@@ -46,6 +46,18 @@ test('pino no lugar escrito: na grade, o bloco cresce até ele, os outros não e
   const v = evlmView(model(EXT.replace('y=50', 'y=55')), { lang: 'pt-BR' });
   assert.equal(v.model.submodels.conv.external.ports.find((p) => p.id === 'vo').at, undefined);
   assert.match(JSON.stringify(v.problems.validation), /W211.*vo\.y|vo\.y.*W211/s);
+  // dois pinos escritos no mesmo ponto, ou a menos de 20 px: o segundo volta à ordem, com W211, e cada pino tem o seu ponto
+  for (const y of [20, 30]) {
+    const two = evlmView(model(EXT.replace("vi = pin(side='left', order=1)", "vi = pin(side='left', y=20)").replace("ref = pin(side='left', order=2)", `ref = pin(side='left', y=${y})`)), { lang: 'pt-BR' });
+    assert.match(JSON.stringify(two.problems.validation), /ref\.y/, `y=${y}`);
+    const p = deriveSubSpec('conv', two.model.submodels.conv).ports, pts = p.map((q) => `${q.offset.x},${q.offset.y}`);
+    assert.equal(new Set(pts).size, pts.length, `distinct points ${pts}`);
+    assert.deepEqual([p.find((q) => q.id === 'vi').offset.y, p.find((q) => q.id === 'ref').offset.y], [20, 40]);
+  }
+  const apart = evlmView(model(EXT.replace("vi = pin(side='left', order=1)", "vi = pin(side='left', y=20)").replace("ref = pin(side='left', order=2)", "ref = pin(side='left', y=40)")), { lang: 'pt-BR' });
+  assert.doesNotMatch(JSON.stringify(apart.problems.validation), /ref\.y/, '20 px apart is fine');
+  const otherSide = evlmView(model(EXT.replace("vi = pin(side='left', order=1)", "vi = pin(side='left', y=50)")), { lang: 'pt-BR' });
+  assert.doesNotMatch(JSON.stringify(otherSide.problems.validation), /W211/, 'the same place on another side is another point');
   const bad = evlmView(model(EXT.replace("when=tipo == 'buck'", "when=tpo == 'buck'")), { lang: 'pt-BR' });
   assert.ok(bad.problems.validation.some((p) => p.code === 'E106'), 'a condition names a parameter of the model');
 });
