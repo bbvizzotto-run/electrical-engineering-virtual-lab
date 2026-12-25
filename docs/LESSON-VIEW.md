@@ -36,7 +36,7 @@ O link **Simulador completo ↗** leva os valores depois do `#`, parte do endere
 
 O `1.` indica o JSON compactado com `deflate-raw`. A compactação leva alguns milissegundos: até ela terminar, o link usa `0.`, o mesmo JSON sem compactar. Assim, um clique, a tecla Enter ou uma cópia do endereço levam sempre o estado atual. A página completa abre as duas formas e recusa qualquer outra. O JSON tem o `id` do aplicativo, a versão do estado e o estado. Quem monta o endereço é o próprio aplicativo: uma aula aberta no computador ou no Moodle está em outra origem e não consegue ler o quadro.
 
-A página completa abre com esses valores e diz isso abaixo da introdução. Uma recarga abre os mesmos valores. Um endereço de outro aplicativo, de outra versão ou com valores que o aplicativo não aceita é recusado, com aviso, e ficam os valores que já estavam na página.
+A página completa abre com esses valores e diz isso abaixo da introdução. Uma recarga abre os mesmos valores. Um endereço de outro aplicativo, de outra versão ou com valores que o aplicativo não aceita é recusado, com aviso, e ficam os valores que já estavam na página. Quando o endereço deixa de ter valores, eles ficam na página e o aviso sai.
 
 | Aplicativo | O que vai |
 | --- | --- |

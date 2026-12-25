@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {deflateRawSync} from 'node:zlib';
-import {STATE_LIMIT, appStateHash, readAppState} from '../assets/js/app-state.js';
+import {STATE_LIMIT, appStateHash, openAppState, readAppState} from '../assets/js/app-state.js';
 import * as entropy from '../simulators/digital-communications/entropy-coding/model.js';
 import * as streaming from '../simulators/digital-communications/adaptive-streaming/model.js';
 import * as dct from '../simulators/signal-processing/image-compression-dct/model.js';
@@ -106,4 +106,31 @@ test('Estado no endereço: valores fora do que o aplicativo aceita são recusado
   assert.deepEqual(streaming.checkState({...drop, show: ['x', 'bola', 'bba']}).show, ['bba', 'bola']);
   const typical = {...dct.presets.typical, block: {bx: 1, by: 2}};
   for (const change of [{image: 'x'}, {image: undefined}, {quality: 0}, {quality: 50.5}, {quality: '50'}, {table: 'x'}, {block: undefined}, {block: {bx: 32, by: 0}}, {block: {bx: -1, by: 0}}]) await send(image, {...typical, ...change});
+});
+
+test('Estado no endereço: um erro do aplicativo ao abrir vira aviso, e o aviso sai com os valores', async t => {
+  const names = ['document', 'location', 'addEventListener'];
+  const saved = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  let note = null, changed;
+  const put = (name, value) => Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+  put('document', {
+    getElementById: () => note,
+    createElement: () => ({dataset: {}, setAttribute() {}, remove() { note = null; }}),
+    querySelector: () => ({after(element) { note = element; }}),
+  });
+  put('addEventListener', (_type, listener) => { changed = listener; });
+  t.after(() => names.forEach((name, i) => { if (saved[i]) Object.defineProperty(globalThis, name, saved[i]); else delete globalThis[name]; }));
+  const logged = t.mock.method(console, 'error', () => {});
+  const state = {...entropy.presets.dyadic, preset: 'dyadic'};
+  let fails = true;
+  put('location', {hash: hashOf(text, state).now});
+  await openAppState({...text, write() { if (fails) throw new Error('falha do aplicativo'); }}, key => key);
+  assert.equal(note.textContent, 'stateInvalid');
+  assert.equal(logged.mock.callCount(), 1);
+  fails = false;
+  await changed();
+  assert.equal(note.textContent, 'stateOpened');
+  location.hash = '#main';
+  await changed();
+  assert.equal(note, null);
 });
