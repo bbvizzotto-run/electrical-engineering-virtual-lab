@@ -1,7 +1,7 @@
 /** Classical positive-sequence electromechanical RMS simulation.
  * Algebraic network eliminated at every ODE evaluation; see docs/SEP-RMS.md. */
 import { solveLoadFlow } from './load-flow.js';
-import { solvePhasorNetwork } from './phasor-network.js';
+import { solvePhasorNetwork, createNetworkSolver } from './phasor-network.js';
 import { ode45 } from '../core/ode.js';
 import { msolve } from '../core/matrix.js';
 import * as c from '../core/complex.js';
@@ -26,7 +26,7 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[], strictControl=false } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[], strictControl=false, networkCache=true, cacheLimit=256 } = {}) {
   if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
   if(!Array.isArray(inverters))throw new RangeError('Invalid RMS inverters');
   if(!Array.isArray(oltcs))throw new RangeError('Invalid RMS tap changers');positive(oltcDt,'oltcDt');
@@ -298,12 +298,15 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const u=z.vmin,P=z.fp*z.k*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.fq*z.k*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
     return c.make(-P/d,Q/d);
   };
+  // the network matrices are built and inverted once per network state (switches, faults, taps, shunts, relays) and reused while the state repeats, as the FastSim does
+  const netSolver=networkCache?createNetworkSolver({cacheLimit}):null;
   const solveNetwork=(voltage)=>{
     const injections=new Map();for(const o of INV)if(o.kind!=='meter')injections.set(o.bus,c.add(injections.get(o.bus)??c.make(),o.cmd));
-    if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
+    if(!zips.length)return netSolver?netSolver.solve({buses,branches},{voltages:voltage,injections}):solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
     const byZip=new Map(zips.map(z=>[z.id,z]));
     for(let it=0;it<80;it++){
-      const r=solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage,injections});
+      const r=netSolver?netSolver.solve({buses,branches},{voltages:voltage,injections,extra:new Map(zips.map(z=>[z.id,zipShunt(z,z.mag)]))})
+        :solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage,injections});
       let d=0;
       for(const z of zips){const m=c.abs(r.buses.find(q=>q.id===z.id).voltage);d=Math.max(d,Math.abs(m-z.mag)/z.v0);z.mag=m;}
       if(d<1e-13)return r;
@@ -582,5 +585,5 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     t=end;y=r.y.at(-1);
   }
-  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves,controlWarnings,controlFailures,controlUnreliable:controlFailures>0};
+  return {initialFlow:flow,initialResidual,samples,stats:{...stats,network:netSolver?.stats()},relays:firedRelays,taps:tapMoves,controlWarnings,controlFailures,controlUnreliable:controlFailures>0};
 }

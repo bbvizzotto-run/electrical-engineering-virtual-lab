@@ -1,0 +1,55 @@
+// Cache das matrizes da rede RMS (docs/SEP-RMS-PERFORMANCE.md): resultado igual ao de montar e resolver a rede a cada avaliação, com a rede montada uma vez por estado.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {resolveComponents} from '../assets/js/fastsim/runner.js';
+import {solveRegionRms} from '../assets/js/fastsim/sep-rms.js';
+import {normalizeRegion} from '../assets/js/editor/regions.js';
+import {C, makeLoader, nearAbs as near} from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-rmscache-')), loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const PH = ['a', 'b', 'c'], abc = (net, s = '') => Object.fromEntries(PH.map((k) => [k + s, net + k]));
+const model = (parts) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: parts}});
+const WF = {Rs: 0.01, Ls: 8e-3, Ld: 8e-3, Lq: 8e-3, Maf: 0.05, Rf: 2, Lf: 1, p: 2, J: 3000, B: 0, flowPm: -3e6, flowExc: 'voltage', flowV: 13800};
+const LINE = {lineModel: 'series', len: 10, R1: 0.1, L1: 1.2e-3, R0: 0.3, L0: 3e-3};
+const V0 = 13800 * Math.SQRT2 / Math.sqrt(3);   // tensão de fase de pico (a que o parâmetro V0 da carga usa)
+// grade em s; linha até x (gerador e falta) e outra até l (carga)
+const base = [C('EQ', 'equivalent_grid', {...abc('s'), n: '0'}, {Vn: 13800, Scc: 500e6, xr: 10}), C('L1', 'line', {...abc('s'), ...abc('x', '2')}, LINE), C('L2', 'line', {...abc('x'), ...abc('l', '2')}, LINE),
+  C('G', 'wfsm', {...abc('x'), shaft: 'sh', f: 'f', fn: '0'}, WF), C('F', 'fault', {...abc('x')}, {control: 'time', faultType: 'abcg', grounding: 'solid', Rf: 2, Rg: 0.01, t_on: 0.2, t_off: 0.3})];
+const zipLoad = (p = {}) => [C('CP', 'cpl_ac3', {...abc('l'), theta: 'thCP'}, {pqmode: 'pq', P: 2e6, Q: 5e5, Imax: 1e5, Vmin: 100, ...p}), C('KCP', 'constant', {y: 'thCP'}, {})];
+const MEM = ['EQ', 'L1', 'L2', 'G', 'F', 'CP'];
+const run = async (parts, o = {}, members = MEM) => {
+  const comps = await resolveComponents(model(parts), {}, {loader});
+  const region = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members, Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics'}).region;
+  return solveRegionRms(comps, region, {tStop: 1, step: 0.002, ...o});
+};
+const ZIP = (zp, ip, zq, iq) => ({loadModel: 'zip', V0, zp, ip, zq, iq});
+
+
+const cmp = (a, b, tol, what) => {
+  assert.deepEqual(a.time, b.time);
+  let worst = 0;
+  for (const k of Object.keys(a.signals)) for (let i = 0; i < a.time.length; i++) worst = Math.max(worst, Math.abs(a.signals[k][i] - b.signals[k][i]) / (1 + Math.abs(b.signals[k][i])));
+  assert.ok(worst < tol, `${what}: pior diferença relativa ${worst}`);
+};
+
+test('cache da rede: máquina, falta e carga ZIP dão o mesmo resultado que montar a rede a cada avaliação (Tustin e ode45)', async () => {
+  const hard = base.map((c) => (c.id === 'F' ? {...c, params: {...c.params, Rf: 0.3}} : c)), parts = [...hard, ...zipLoad(ZIP(0.3, 0.3, 0.5, 0.2))];
+  for (const method of ['trapezoidal', 'ode45']) {
+    const fast = await run(parts, {tStop: 0.8, method}), slow = await run(parts, {tStop: 0.8, method, networkCache: false});
+    assert.ok(fast.ok && slow.ok, JSON.stringify([fast.diagnostics, slow.diagnostics]));
+    cmp(fast, slow, 1e-9, method);
+  }
+});
+
+test('cache da rede: sem ZIP, um estado repetido (falta que entra e sai) reaproveita a matriz', async () => {
+  const fast = await run(base.filter((c) => c.id !== 'CP' && c.id !== 'KCP'), {tStop: 0.8}, ['EQ', 'L1', 'L2', 'G', 'F']), slow = await run(base.filter((c) => c.id !== 'CP' && c.id !== 'KCP'), {tStop: 0.8, networkCache: false}, ['EQ', 'L1', 'L2', 'G', 'F']);
+  cmp(fast, slow, 1e-9, 'sem carga');
+  const st = fast.stats?.network;
+  assert.ok(st, JSON.stringify(Object.keys(fast.stats ?? {})));
+  assert.ok(st.cacheHits > 20 * st.cacheMisses, `muitos acertos por falha: ${JSON.stringify(st)}`);
+  assert.ok(st.topologies <= 6, `poucos estados de rede (normal, falta, depois da falta): ${st.topologies}`);
+});

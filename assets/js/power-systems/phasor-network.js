@@ -3,7 +3,7 @@
  * are positive INTO the branch from their respective terminal. See docs/SEP-PHASOR.md.
  */
 import * as c from '../core/complex.js';
-import { czeros } from '../core/cmatrix.js';
+import { czeros, cinv } from '../core/cmatrix.js';
 import { requireReferenceIslands, solveFixedVoltages } from './nodal-linear.js';
 
 const zero = () => c.make(0, 0);
@@ -94,4 +94,120 @@ export function solvePhasorNetwork(network, { voltages, injections = new Map(), 
     }),
     residual
   };
+}
+
+/** Network solver that builds and inverts the free-bus block once per network state and reuses it while the state repeats (switches, faults, taps, shunts, relays:
+ * each distinct state is one cache entry). The solution is the same linear solve as solvePhasorNetwork: V_free = Yff⁻¹ (I_free − Yfk V_known).
+ * `extra` (Map bus → complex) is a shunt admittance that changes at every call (ZIP loads follow the voltage): it is taken as a diagonal correction D of the
+ * factored matrix and solved by the chord iteration x ← Z(rhs − D x), which converges fast while D is small; when it does not, the entry is refactored with the
+ * current `extra` as its reference. The result has the shape of solvePhasorNetwork. */
+export function createNetworkSolver({ cacheLimit = 256 } = {}) {
+  // same scheme as the FastSim network (fastsim/network.js): one entry per network state, hit/miss counters in stats()
+  const maxEntries = Math.max(1, cacheLimit), cache = new Map(), st = { cacheHits: 0, cacheMisses: 0, buildMs: 0, refactors: 0 };
+  const num = (x) => (x === 0 ? 0 : x);   // -0 and 0 give the same key
+  const signature = (network, known) => {
+    const parts = [known.join(',')];
+    for (const b of network.buses) { const s = b.shunt ?? zero(); parts.push(b.id, num(s.re), num(s.im)); }
+    for (const b of network.branches) {
+      const y = b.yShunt ?? zero(), t = b.tap ?? one();
+      parts.push(b.id, b.from, b.to, b.enabled === false ? 0 : 1, num(b.z.re), num(b.z.im), num(y.re), num(y.im), num(t.re), num(t.im));
+    }
+    return parts.join('|');
+  };
+  const build = (network, known, extra) => {
+    const withExtra = extra && extra.size ? { buses: network.buses.map(b => extra.has(b.id) ? { ...b, shunt: c.add(complex(b.shunt ?? zero(), 'bus shunt'), extra.get(b.id)) } : b), branches: network.branches } : network;
+    const { ids, index, Y, stamps } = buildYbus(withExtra);
+    const knownSet = new Set(known), n = ids.length;
+    const isKnown = ids.map(k => knownSet.has(k));
+    requireReferenceIslands(ids, stamps, ids.flatMap((k, i) => isKnown[i] ? [i] : []));
+    const free = [], kn = [];
+    ids.forEach((_, i) => (isKnown[i] ? kn : free).push(i));
+    const nf = free.length;
+    const Zc = nf ? cinv(free.map(i => free.map(j => Y[i][j]))) : [];
+    const Zre = new Float64Array(nf * nf), Zim = new Float64Array(nf * nf);
+    for (let i = 0; i < nf; i++) for (let j = 0; j < nf; j++) { Zre[i * nf + j] = Zc[i][j].re; Zim[i * nf + j] = Zc[i][j].im; }
+    const Yre = new Float64Array(n * n), Yim = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { Yre[i * n + j] = Y[i][j].re; Yim[i * n + j] = Y[i][j].im; }
+    const ref = new Map(); if (extra) for (const [k, v] of extra) ref.set(k, c.make(v.re, v.im));
+    return { ids, index, stamps, free, kn, n, nf, Zre, Zim, Yre, Yim, ref, x: null };
+  };
+  const solve = (network, { voltages, injections = new Map(), extra = null } = {}) => {
+    if (!(voltages instanceof Map) || !(injections instanceof Map)) throw new TypeError('Expected voltage and injection Maps');
+    const known = [];
+    for (const b of network.buses) if (voltages.has(b.id)) known.push(b.id);
+    for (const key of [...voltages.keys(), ...injections.keys()]) if (!network.buses.some(b => b.id === key)) throw new RangeError('Unknown bus: ' + key);
+    const sig = signature(network, known);
+    let e = cache.get(sig);
+    if (e) { st.cacheHits++; cache.delete(sig); cache.set(sig, e); }
+    else {
+      st.cacheMisses++; const t0 = performance.now();
+      e = build(network, known, extra); st.buildMs += performance.now() - t0;
+      cache.set(sig, e);
+      if (cache.size > maxEntries) cache.delete(cache.keys().next().value);
+    }
+    const { ids, free, kn, n, nf } = e;
+    const Vre = new Float64Array(n), Vim = new Float64Array(n), Ire = new Float64Array(n), Iim = new Float64Array(n), Dre = new Float64Array(n), Dim = new Float64Array(n);
+    ids.forEach((k, i) => {
+      if (voltages.has(k)) { const v = complex(voltages.get(k), 'voltage ' + k); Vre[i] = v.re; Vim[i] = v.im; }
+      if (injections.has(k)) { const v = complex(injections.get(k), 'injection ' + k); Ire[i] = v.re; Iim[i] = v.im; }
+    });
+    const refAt = (k) => e.ref.get(k);
+    let dMax = 0;
+    ids.forEach((k, i) => {
+      const cur = extra?.get(k), r = refAt(k);
+      if (cur || r) { const a = cur ?? zero(), b = r ?? zero(); Dre[i] = a.re - b.re; Dim[i] = a.im - b.im; dMax = Math.max(dMax, Math.abs(Dre[i]) + Math.abs(Dim[i])); }
+    });
+    // right-hand side of the free buses: I − Yfk Vk (Yre/Yim hold the reference matrix)
+    const Rre = new Float64Array(nf), Rim = new Float64Array(nf);
+    const rhs = () => {
+      for (let a = 0; a < nf; a++) {
+        const i = free[a]; let sr = Ire[i], si = Iim[i];
+        for (const j of kn) { const yr = e.Yre[i * n + j], yi = e.Yim[i * n + j]; sr -= yr * Vre[j] - yi * Vim[j]; si -= yr * Vim[j] + yi * Vre[j]; }
+        Rre[a] = sr; Rim[a] = si;
+      }
+    };
+    rhs();
+    const xr = new Float64Array(nf), xi = new Float64Array(nf), tr = new Float64Array(nf), ti = new Float64Array(nf);
+    if (e.x && dMax > 0) { xr.set(e.x.re); xi.set(e.x.im); }
+    let converged = false;
+    for (let it = 0; it < 30; it++) {
+      for (let a = 0; a < nf; a++) { const i = free[a]; tr[a] = Rre[a] - (Dre[i] * xr[a] - Dim[i] * xi[a]); ti[a] = Rim[a] - (Dre[i] * xi[a] + Dim[i] * xr[a]); }
+      let change = 0;
+      for (let a = 0; a < nf; a++) {
+        let sr = 0, si = 0; const row = a * nf;
+        for (let b = 0; b < nf; b++) { const zr = e.Zre[row + b], zi = e.Zim[row + b]; sr += zr * tr[b] - zi * ti[b]; si += zr * ti[b] + zi * tr[b]; }
+        change = Math.max(change, Math.abs(sr - xr[a]) + Math.abs(si - xi[a]));
+        xr[a] = sr; xi[a] = si;
+      }
+      if (dMax === 0 || change < 1e-15) { converged = true; break; }
+    }
+    if (!converged) {   // the correction is too large for this reference: refactor around the current extra and solve exactly
+      cache.delete(sig); st.refactors++; const t1 = performance.now();
+      const fresh = build(network, known, extra); st.buildMs += performance.now() - t1;
+      cache.set(sig, fresh);
+      return solve(network, { voltages, injections, extra });
+    }
+    e.x = { re: xr.slice(), im: xi.slice() };
+    free.forEach((i, a) => { Vre[i] = xr[a]; Vim[i] = xi[a]; });
+    const V = ids.map((_, i) => c.make(Vre[i], Vim[i]));
+    const net = ids.map((_, i) => {
+      let sr = Dre[i] * Vre[i] - Dim[i] * Vim[i], si = Dre[i] * Vim[i] + Dim[i] * Vre[i];
+      for (let j = 0; j < n; j++) { const yr = e.Yre[i * n + j], yi = e.Yim[i * n + j]; sr += yr * Vre[j] - yi * Vim[j]; si += yr * Vim[j] + yi * Vre[j]; }
+      return c.make(sr, si);
+    });
+    const I = ids.map((_, i) => c.make(Ire[i], Iim[i]));
+    const residual = free.reduce((r, i) => Math.max(r, c.abs(c.sub(net[i], I[i]))), 0);
+    const power = (v, i) => c.mul(v, c.conj(i));
+    return {
+      buses: ids.map((key, i) => ({ id: key, voltage: V[i], netInjection: net[i], referenceInjection: voltages.has(key) ? c.sub(net[i], I[i]) : null, power: power(V[i], net[i]) })),
+      branches: e.stamps.map(({ id, f, t, ff, ft, tf, tt }) => {
+        const fromCurrent = c.add(c.mul(ff, V[f]), c.mul(ft, V[t]));
+        const toCurrent = c.add(c.mul(tf, V[f]), c.mul(tt, V[t]));
+        const fromPower = power(V[f], fromCurrent), toPower = power(V[t], toCurrent);
+        return { id, fromCurrent, toCurrent, fromPower, toPower, loss: c.add(fromPower, toPower) };
+      }),
+      residual
+    };
+  };
+  return { solve, stats: () => ({ topologies: cache.size, ...st }), clear: () => cache.clear() };
 }
