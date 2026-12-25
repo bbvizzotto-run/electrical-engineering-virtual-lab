@@ -157,3 +157,19 @@ test('smoothInput: accepts a 60 Hz sine at every phase, including the extremes, 
   }
   for (const [u0, u1, um] of [[0, 5, 5], [0, 5, 0], [0, 5, 2.5 + 2], [1, -1, 1]]) assert.ok(!net.smoothInput(u0, u1 - u0, 2 * (u0 + u1) - 4 * um, um), `jump ${u0} ${u1} ${um}`);   // step: no ramp is invented
 });
+
+// Review (P2): the fast route of `step` (no states, no event localization, no recovery) checked diodes and returned outputs with the middle value of a shaped input.
+// A 0 → 2 A ramp into R = 1 Ω ∥ diode (vf = 1.5 V): at the middle the node is at 1 V (diode off), at the end the diode must conduct and clamp near 1.5 V; without the diode the end value is 2 V.
+test('step without states or event localization evaluates diodes and outputs at the end of the step for a shaped input', () => {
+  const run = (withDiode) => {
+    const net = createNetwork({ elements: [{ id: 'I', kind: 'I', a: '0', b: 'a', input: 0 }, { id: 'R', kind: 'R', a: 'a', b: '0', value: 1 }, ...(withDiode ? [{ id: 'D', kind: 'D', a: 'a', b: '0', ron: 0.01, roff: 1e12, vf: 1.5 }] : [])], probes: [{ id: 'v', type: 'v', a: 'a', b: '0' }] });
+    const st = net.stepper(1e-3), x = net.x0(), u = [1], y = new Float64Array(net.ny);
+    st.setSlopeInputs([0]); st.du[0] = 2; st.dk[0] = 0;
+    st.step(x, u, [], y);
+    assert.equal(u[0], 1, 'u is restored to the middle value');
+    return y[net.outputIndex('v')];
+  };
+  assert.ok(Math.abs(run(false) - 2) < 1e-9, `without diode ${run(false)}`);
+  const v = run(true);
+  assert.ok(v > 1.49 && v < 1.6, `with diode ${v}`);
+});
