@@ -545,10 +545,11 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 /* cores por nível de tensão (Regiões SEP): 0 = maior tensão; cinza = barra sem base definida; nunca o único sinal, pois a legenda dá os kV */
 :root{--kv-0:#c62828;--kv-1:#1565c0;--kv-2:#2e7d32;--kv-3:#e65100;--kv-4:#6a1b9a;--kv-5:#00838f;--kv-6:#ad1457;--kv-7:#5d4037;--kv-none:#7a8190}
 [data-theme=dark]{--kv-0:#ff8a80;--kv-1:#82b1ff;--kv-2:#69f0ae;--kv-3:#ffb74d;--kv-4:#ce93d8;--kv-5:#4dd0e1;--kv-6:#f48fb1;--kv-7:#bcaaa4;--kv-none:#a5adb9}
-:where(.eev-wire,.eev-comp,.fs-kv-row,.fs-uni-lead,.fs-uni-body)[data-kv]{--kv:var(--kv-none)}
+:where(.eev-wire,.eev-comp,.fs-kv-row,.fs-uni-lead,.fs-uni-body,.fs-line-run)[data-kv]{--kv:var(--kv-none)}
 [data-kv="0"]{--kv:var(--kv-0)}[data-kv="1"]{--kv:var(--kv-1)}[data-kv="2"]{--kv:var(--kv-2)}[data-kv="3"]{--kv:var(--kv-3)}[data-kv="4"]{--kv:var(--kv-4)}[data-kv="5"]{--kv:var(--kv-5)}[data-kv="6"]{--kv:var(--kv-6)}[data-kv="7"]{--kv:var(--kv-7)}
 .eev-wire[data-kv][data-dom]:not(.eev-selected),.eev-comp[data-kv]:not(.eev-selected){color:var(--kv)}
 .fs-uni-lead[data-kv],.fs-uni-body[data-kv]{stroke:var(--kv)}
+.eev-comp:not(.eev-selected) .fs-line-run.fs-line-run[data-kv]{color:var(--kv)}
 .fs-kv-swatch{stroke:var(--kv,var(--kv-none));stroke-width:3;stroke-linecap:round;fill:none}
 .fs-kv-text{font-size:10px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--paper,#fff);stroke-width:3px;stroke-linejoin:round}
 .fs-flow-arrow{fill:var(--ink);stroke:var(--paper,#fff);stroke-width:1.2px;paint-order:stroke;stroke-linejoin:round}
