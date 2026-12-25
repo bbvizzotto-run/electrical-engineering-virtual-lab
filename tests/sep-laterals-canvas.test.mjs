@@ -66,7 +66,7 @@ test('tabelas e rótulos: só as fases presentes, também em 012; níveis imposs
     assert.deepEqual([rows('BB1'), rows('BB2'), rows('BB3')], [full, ['a'], ['a']]); assert.equal(t.buses.find((b) => b.name === 'BB2').unbalance, '—');
     assert.deepEqual(t.terminals.find((x) => x.element === 'LBC').rows.map((x) => x.phase), ['b', 'c']);
     const labels = flowLabelPlan(own, r, {state, registry: freg, names}), of = (key) => labels.find((l) => l.key === key).lines;
-    assert.equal(labels.filter((l) => l.kind === 'bus').length, 5); assert.ok(labels.some((l) => l.key === 'LBC.2') && labels.some((l) => l.key === 'CP3.1')); assert.equal(of(r.buses.find((b) => names.get(b.id).name === 'BB3').id).length, 1);
+    assert.equal(labels.filter((l) => l.kind === 'bus').length, 5); assert.equal(labels.filter((l) => ['LBC.2', 'CP3.1'].includes(l.key)).length, 1, 'os dois pinos do mesmo fio: o valor uma vez só'); assert.equal(of(r.buses.find((b) => names.get(b.id).name === 'BB3').id).length, 1);
   }
   const own = {...region, analysis: 'short-circuit'}, r = solveRegionFlow(parts, own), t = flowTables(own, r, {}); assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const level = t.levels.find((l) => l.bus.startsWith('LA.')), pair = t.levels.find((l) => l.bus.startsWith('LBC.'));
