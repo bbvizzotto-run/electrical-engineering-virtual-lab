@@ -13,10 +13,33 @@ export function readLessonView(search = '') {
 export const lessonView = globalThis.document?.querySelector('[data-part]') ? readLessonView(globalThis.location?.search) : null;
 
 /**
- * Buttons that show one part at a time. A section may be in more than one part: data-part="source tree".
- * `label` gives the short name of a part. Does nothing in the ordinary page.
+ * The link always has the present state, for a click, for the keyboard, for another tab or to be copied: it changes in the same
+ * event as the state, and gets its shorter form a moment later.
  */
-export function setupLessonParts({label, fullPage}) {
+function keepState(link, stateHash) {
+  let last = 0;
+  const update = async () => {
+    let hash;
+    // A value that is not accepted does not change the results on the page, nor the link.
+    try { hash = stateHash(); } catch { return; }
+    const turn = ++last;
+    // Without an address for this state yet, the link waits: the one of another state would be wrong.
+    if (hash.now) link.href = location.pathname + hash.now;
+    else link.removeAttribute('href');
+    const short = await hash.short;
+    if (turn === last) link.href = location.pathname + short;
+  };
+  // The controls of the application answer first: these events reach the document after them. What changes later comes in appstatechange.
+  for (const type of ['input', 'change', 'click', 'appstatechange']) document.addEventListener(type, update);
+  update();
+}
+
+/**
+ * Buttons that show one part at a time. A section may be in more than one part: data-part="source tree".
+ * `label` gives the short name of a part. `fullPage` is the text of the link to the ordinary page, which opens with the
+ * present values when `stateHash` gives them, as appStateHash of app-state.js does. Does nothing in the ordinary page.
+ */
+export function setupLessonParts({label, fullPage, stateHash}) {
   if (!lessonView) return;
   const sections = [...document.querySelectorAll('[data-part]')];
   const partsOf = section => section.dataset.part.split(' ');
@@ -37,10 +60,9 @@ export function setupLessonParts({label, fullPage}) {
   }
   const link = document.createElement('a');
   link.href = location.pathname;
-  link.textContent = 'EEVL ↗';
-  link.title = fullPage;
-  link.setAttribute('aria-label', `EEVL: ${fullPage}`);
+  link.textContent = fullPage;
   bar.append(link);
+  if (stateHash) keepState(link, stateHash);
   sections[0].before(bar);
   // The equations have a part of their own.
   document.querySelectorAll('details.equations-panel').forEach(panel => { panel.open = true; });

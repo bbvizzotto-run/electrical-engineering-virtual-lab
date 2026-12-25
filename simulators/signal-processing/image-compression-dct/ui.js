@@ -2,9 +2,10 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {lessonView, setupLessonParts} from '../../../assets/js/lesson-view.js';
+import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {dctBasis} from '../../../assets/js/core/transform-coding.js';
-import {bounds, presets, syntheticImage, analyzeImage, encode, rateDistortion, inspectBlock} from './model.js';
+import {bounds, checkState, presets, syntheticImage, analyzeImage, encode, rateDistortion, inspectBlock} from './model.js';
 import {equations} from './equations.js';
 
 const $ = id => document.getElementById(id);
@@ -83,6 +84,7 @@ function run() {
     showError('');
     render();
     ensureCurves(current.key);
+    appStateChanged();
   } catch (error) {
     console.error(error);
     showError(error?.code || 'GENERIC');
@@ -286,6 +288,7 @@ async function loadUpload(file) {
     for (let i = 0; i < pixels.length; i++) pixels[i] = Math.round(0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2]);
     customImage = {id: `custom-${Date.now()}`, image: {width, height, pixels}};
     $('custom-choice').hidden = false;
+    $('image-left').hidden = true;
     form.querySelector('input[name="image"][value="custom"]').checked = true;
     currentPreset = '';
     document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', 'false'));
@@ -298,13 +301,27 @@ async function loadUpload(file) {
 }
 
 // ---------- Events ----------
-function selectPreset(name) {
-  currentPreset = name;
-  document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === name)));
-  writeInput(presets[name]);
+function openInput(input, preset) {
+  currentPreset = preset;
+  document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === preset)));
+  writeInput(input);
   applyTranslations();
   run();
 }
+const selectPreset = name => openInput(presets[name], name);
+
+const state = {
+  id: 'image-compression-dct', version: 1, check: checkState,
+  read: () => ({image: imageKey(), table: tableName(), quality: quality(), preset: currentPreset, block: {bx: selected.bx, by: selected.by}}),
+  write(input) {
+    const left = input.image === 'custom';
+    $('image-left').hidden = !left;
+    openInput(left ? {...input, image: presets.typical.image} : input, input.preset);
+    if (left) return;
+    selected = {...input.block};
+    render();
+  }
+};
 
 function pickBlock(event) {
   if (!analysis) return;
@@ -338,8 +355,9 @@ try {
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
   // In a slide the quality comes first: it is what a lesson changes most.
   if (lessonView) form.prepend($('quality-number').closest('.field-group'));
-  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')});
   selectPreset('typical');
+  await openAppState(state, t);
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
 } catch (error) {
   console.error(error);
   showError('GENERIC');

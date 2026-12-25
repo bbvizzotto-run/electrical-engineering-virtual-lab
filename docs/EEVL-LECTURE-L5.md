@@ -45,6 +45,7 @@ O roteiro usa uma cópia local do site, que sai do ar durante o teste.
 
 - A aula confere se o site responde, não se o aplicativo ainda existe. Se o endereço mudar, aparece a página de erro do site.
 - O aplicativo precisa de internet e abre com os parâmetros iniciais.
+- **Simulador completo ↗**, no modo compacto, [leva os valores](LESSON-VIEW.md#valores-no-endereço) para a página completa. Os aplicativos sem modo compacto já aparecem com a página inteira e não têm esse link.
 - Sem modo compacto, aparece a página inteira, com cabeçalho, no idioma do navegador ou da última escolha no site.
 - Com o foco dentro do aplicativo, as setas do teclado são dele. Os botões da aula continuam funcionando.
 - Fora do palco, o Chrome para o desenho e reduz os temporizadores do aplicativo. Um cálculo em `Worker` continua. Entre os aplicativos do catálogo, isso importa em FastSim e EEVL Scripts, que ficam para as etapas L6 e L7.
