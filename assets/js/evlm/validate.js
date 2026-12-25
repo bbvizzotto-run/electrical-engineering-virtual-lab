@@ -71,6 +71,8 @@ const MESSAGES = {
     nestedVariants: 'variants dentro de um case ainda não é lido: o que está nele fica fora da simulação. Use dois blocos variants lado a lado.',
     symbolIgnored: 'Isto não pode ser desenhado no símbolo do bloco: {names}. Confira os pontos, as cores, os tamanhos (20 a 1000) e o limite de 200 desenhos.',
     unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
+    voltageLoop: '{name} fecha um laço de fontes de tensão ideais (com {other}): a rede fica singular. Ponha uma resistência em série ou retire uma das fontes.',
+    currentCut: 'A rede {net} só liga fontes de corrente ideais ({pins}): a corrente não tem por onde fechar. Ligue um resistor ou outro caminho à rede.',
     similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
     literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
     did: 'Você quis dizer {did}?', available: 'Disponíveis: {available}.',
@@ -139,6 +141,8 @@ const MESSAGES = {
     nestedVariants: 'variants inside a case is not read yet: what is in it is left out of the simulation. Use two variants blocks side by side.',
     symbolIgnored: 'This cannot be drawn in the block symbol: {names}. Check the points, the colors, the sizes (20 to 1000) and the limit of 200 drawings.',
     unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
+    voltageLoop: '{name} closes a loop of ideal voltage sources (with {other}): the network is singular. Add a series resistance or remove one of the sources.',
+    currentCut: 'The net {net} connects only ideal current sources ({pins}): the current has no path to close. Connect a resistor or another path to the net.',
     similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
     literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
     did: 'Did you mean {did}?', available: 'Available: {available}.',
@@ -207,6 +211,8 @@ const MESSAGES = {
     nestedVariants: 'variants dentro de un case todavía no se lee: lo que contiene queda fuera de la simulación. Use dos bloques variants uno al lado del otro.',
     symbolIgnored: 'Esto no se puede dibujar en el símbolo del bloque: {names}. Revise los puntos, los colores, los tamaños (20 a 1000) y el límite de 200 dibujos.',
     unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
+    voltageLoop: '{name} cierra un lazo de fuentes de tensión ideales (con {other}): la red queda singular. Ponga una resistencia en serie o quite una de las fuentes.',
+    currentCut: 'La red {net} solo conecta fuentes de corriente ideales ({pins}): la corriente no tiene por dónde cerrarse. Conecte un resistor u otro camino a la red.',
     similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
     literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
     did: '¿Quiso decir {did}?', available: 'Disponibles: {available}.',
@@ -237,9 +243,12 @@ const CODE = {
   scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioShows: 'E123', checkScenario: 'E123', unknownScenario: 'E106', matchReference: 'E103', scenarioOff: 'W212',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   portOff: 'W213', variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
+  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', voltageLoop: 'W214', currentCut: 'W215', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
 };
 /** Code (E101, W201, ...) of a kind of diagnostic. */
+/** Ideal sources of the catalog (pins p, n): a loop of the first or a net of only the second makes the network singular. */
+const VOLTAGE_SOURCES = new Set(['vdc', 'vsine', 'vsinec', 'vcontrolled']);
+const CURRENT_SOURCES = new Set(['idc', 'isine', 'isinec', 'icontrolled']);
 export const codeOf = (kind) => CODE[kind];
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -1193,6 +1202,7 @@ class ModelCheck {
 
   /** E107, E108, E109, E106 (signal without source), E110, E111, W202 for one variant combination. */
   netRules(nets, comps) {
+    this.sourceRules(nets, comps);
     const D = MESSAGES.en.domain;
     for (const [net, eps] of nets) {
       if (REFERENCE_NETS.includes(net)) continue;
@@ -1271,6 +1281,32 @@ class ModelCheck {
       }
     }
     for (const c of comps) if (c.ts?.kind === 'inherit' && !discrete.has(c.name) && !c.disabled) this.add('inheritNoSource', c.ts.node, { name: c.name });
+  }
+  /**
+   * W214 (a loop of ideal voltage sources, parallel ones included) and W215 (a net with only ideal current sources: series sources or one open source).
+   * The simulator only finds both at run time, as one generic singular-network error (network.js); here they come with the line.
+   */
+  sourceRules(nets, comps) {
+    const node = (n) => (REFERENCE_NETS.includes(n) ? REFERENCE_NETS[0] : n);
+    const parent = new Map(), find = (x) => { if (!parent.has(x)) parent.set(x, x); while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const via = new Map();   // root -> the source that first joined it, to name the other one
+    for (const c of comps) {
+      if (c.disabled || !VOLTAGE_SOURCES.has(c.type)) continue;
+      const p = c.endpoints.find((e) => e.pin === 'p'), n = c.endpoints.find((e) => e.pin === 'n');
+      if (!p || !n || p.kind !== 'e' || n.kind !== 'e') continue;
+      const a = find(node(p.net)), b = find(node(n.net));
+      if (a === b) { this.add('voltageLoop', c.s, { name: c.name, other: via.get(a) ?? c.name }); continue; }
+      parent.set(a, b);
+      via.set(b, via.get(a) ?? via.get(b) ?? c.name);
+    }
+    const sourceOf = new Map(comps.filter((c) => !c.disabled && CURRENT_SOURCES.has(c.type)).map((c) => [c.name, c]));
+    for (const [net, eps] of nets) {
+      if (REFERENCE_NETS.includes(net) || !eps.length) continue;
+      if (eps.some((e) => e.port || e.kind === '?')) continue;
+      const elec = eps.filter((e) => e.kind === 'e');
+      if (!elec.length || !elec.every((e) => sourceOf.has(e.comp) && (e.pin === 'p' || e.pin === 'n'))) continue;
+      this.add('currentCut', elec[0].node, { net, pins: elec.map((e) => `${e.comp}.${e.pin}`).join(', ') });
+    }
   }
   mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net) || Boolean(this.groupMentions?.has(net)); }
   collectMentions() {

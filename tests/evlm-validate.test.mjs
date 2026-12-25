@@ -230,3 +230,23 @@ test('system with another call is reported, not a crash', () => {
   const r = run(PH.replace('power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)', 'bogus(f_nom=60)'));
   assert.deepEqual(codes(r), ['E102']);
 });
+
+test('W214: laço de fontes de tensão ideais (paralelo ou anel)', () => {
+  const parallel = swap('R1 = resistor(p=a, n=gnd, R=R)', 'R1 = resistor(p=a, n=gnd, R=R)\n    V2 = vdc(p=a, n=gnd, V=5)');
+  const i = only(parallel, 'W214', 10);
+  assert.equal(i.severity, 'warning');
+  assert.match(i.message, /V2 fecha um laço.*V1/);
+  // anel: V1 (a-gnd), V2 (b-gnd), V3 (a-b)
+  only(swap('R1 = resistor(p=a, n=gnd, R=R)', 'R1 = resistor(p=a, n=gnd, R=R)\n    V2 = vdc(p=b, n=gnd, V=5)\n    V3 = vsine(p=a, n=b)\n    R2 = resistor(p=b, n=gnd, R=R)'), 'W214', 11);
+  // em série, ou com uma resistência no meio, não é laço
+  assert.deepEqual(codes(run(swap('R1 = resistor(p=a, n=gnd, R=R)', 'R1 = resistor(p=a, n=m, R=R)\n    V2 = vdc(p=m, n=gnd, V=5)'))), []);
+});
+
+test('W215: rede só com fontes de corrente ideais (em série ou uma só)', () => {
+  const model = (body) => swap('V1 = vdc(p=a, n=gnd, V=Vin)\n    R1 = resistor(p=a, n=gnd, R=R)', body);
+  const i = only(model('I1 = idc(p=x, n=gnd, I=1)\n    I2 = idc(p=y, n=x, I=1)\n    R2 = resistor(p=y, n=gnd, R=R)\n    V1 = vdc(p=a, n=gnd, V=Vin)\n    R1 = resistor(p=a, n=gnd, R=R)'), 'W215', 8);
+  assert.equal(i.severity, 'warning');
+  assert.match(i.message, /rede x só liga fontes de corrente.*I1\.p, I2\.n/);
+  // com um resistor na rede a fonte tem por onde fechar
+  assert.deepEqual(codes(run(model('V1 = vdc(p=a, n=gnd, V=Vin)\n    R1 = resistor(p=a, n=gnd, R=R)\n    I1 = idc(p=a, n=gnd, I=1)'))), []);
+});
