@@ -94,6 +94,7 @@ test('auto-layout bends: regression ceiling over the Spice and FastSim examples 
     else if (c.name === 'ieee30-gd-faltas.evlm') assert.ok(count <= 70, 'IEEE 30 bus bends ' + count);   // 92 parts, 30 buses; auto-layout of the bare netlist (the stored drawing is arranged by the generator)
     else if (c.name === 'distribution-feeder.evlm') assert.ok(count <= 25, 'distribution feeder bends ' + count);   // single-line feeder of 20 parts; auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name.startsWith('maquina-rede-falta-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 12 : 6), c.name + ' bends ' + count);   // two sibling EMT/RMS examples (the EMT one with its measurement chain of 8 blocks); auto-layout of the bare netlist measured 10 and 4 (the stored drawing is hand arranged)
+    else if (c.name.startsWith('motor-afundamento-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 14 : 8), c.name + ' bends ' + count);   // two sibling EMT/RMS motor examples (the EMT one with its measurement chain); auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name === 'voltage-regulator.evlm') assert.ok(count <= 12, 'voltage regulator bends ' + count);   // single-line drawing of 8 parts; idem
     else if (c.name === 'swer-line.evlm') assert.ok(count <= 26, 'SWER line bends ' + count);   // single-line drawing of 19 parts; idem
     else fast += count; // Keep the original examples' combined ceiling unchanged.
