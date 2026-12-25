@@ -218,7 +218,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         for (const p of doc.ports(c.id)) { const x0 = Math.min(bbox.x, p.position.x), y0 = Math.min(bbox.y, p.position.y), x1 = Math.max(bbox.x + bbox.w, p.position.x), y1 = Math.max(bbox.y + bbox.h, p.position.y); bbox = {x: x0, y: y0, w: x1 - x0, h: y1 - y0}; }
       }
       comps.push({c, d, out, bbox, tilt});
-      for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
+      for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir, ...(p.hidden ? {hidden: true} : {})}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
@@ -357,6 +357,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const p of ports) {
       const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
+      if (p.hidden && !isHover) continue;   // a hidden pin (the bar's) shows only while it is the target of a wire
       if (isConn && !isHover) continue;   // a connected pin shows no ball (black dots mark >= 3 connections, see connectionDots); only the pin under the pointer is highlighted
       gPorts.append(S('circle', {class: 'eev-port' + (isConn ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (showAll ? ' eev-armed' : ''),
         cx: p.x, cy: p.y, r: isHover ? 5 : showAll ? 4 : 3, 'data-port': key}));

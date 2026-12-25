@@ -14,7 +14,9 @@
 //    net pair by pair with the editor's `routeOrthogonal` (view/wire-route.js, which reuses schematic/routing.js `routePair`).
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.
-import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition, placementAfter} from './document.js?v=1.1.183';
+import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts as allPorts, transformPoint, transformVector, endpointPosition, placementAfter} from './document.js?v=1.1.183';
+/** Ports the automatic layout may use: the pins a busbar has only for wiring by hand (`manual`) are left out. */
+const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.manual);
 import {splitSharedRuns} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {clearPinsFromWires} from './wire-clearance.js?v=1.1.183';
@@ -27,14 +29,16 @@ const snapTo = (v, g) => Math.round(v / g) * g;
 
 /** Bounding box {x0,y0,x1,y1} of a component placed with (position, rotation, mirror); `size` = {W,H} of its body box. */
 export function boxOf(c, size) {
-  const pts = [[0, 0], [size.W, 0], [0, size.H], [size.W, size.H]].map(([x, y]) => transformPoint({x, y}, c.rotation ?? 0, !!c.mirror, c.position));
+  const y0 = size.y0 ?? 0, y1 = y0 + size.H;   // `y0`: the body does not start at the top of the symbol (a busbar is only its axis)
+  const pts = [[0, y0], [size.W, y0], [0, y1], [size.W, y1]].map(([x, y]) => transformPoint({x, y}, c.rotation ?? 0, !!c.mirror, c.position));
   return {x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y))};
 }
 /** Position and outward direction (towards the nearest edge of the body box) of a port of a placed component. */
 export function portExit(registry, c, port, box) {
   const pos = transformPoint(port.offset, c.rotation ?? 0, !!c.mirror, c.position);
   const dl = Math.abs(pos.x - box.x0), dr = Math.abs(pos.x - box.x1), dt = Math.abs(pos.y - box.y0), db = Math.abs(pos.y - box.y1), m = Math.min(dl, dr, dt, db);
-  const dir = m === dl ? [-1, 0] : m === dr ? [1, 0] : m === dt ? [0, -1] : [0, 1];
+  let dir = m === dl ? [-1, 0] : m === dr ? [1, 0] : m === dt ? [0, -1] : [0, 1];
+  if (port.hidden && port.side) { const v = transformVector({t: {x: 0, y: -1}, b: {x: 0, y: 1}, l: {x: -1, y: 0}, r: {x: 1, y: 0}}[port.side], c.rotation ?? 0, !!c.mirror); dir = [v.x, v.y]; }   // a pin on a thin body leaves by its side
   return {pos, dir, edgeDistance: m};
 }
 
@@ -484,9 +488,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   if (prev) {
     for (const c of prev.components) if (isHelperPrev(c)) prevHelpers.add(c.id);
     prevNets = computeNets(prev, registry);
+    const manualRefs = new Set(prev.components.flatMap((c) => allPorts(registry, c).filter((p) => p.manual).map((p) => refOf(c.id, p.id))));
     const portsByNet = new Map();
     for (const pn of prevNets) {
-      const realPins = pn.ports.filter((p) => keptReal.has(p.componentId)).map((p) => refOf(p.componentId, p.portId));
+      const realPins = pn.ports.filter((p) => keptReal.has(p.componentId) && !manualRefs.has(refOf(p.componentId, p.portId))).map((p) => refOf(p.componentId, p.portId));   // a wire on a pin of the busbar's grid keeps its net
       const foreign = pn.ports.some((p) => !keptReal.has(p.componentId) && !prevHelpers.has(p.componentId));
       if (foreign || !realPins.length || realPins.some((r) => moved.has(r.split('.')[0]))) continue;
       const target = new Set(realPins.map((r) => pinInfo.get(r)?.name));

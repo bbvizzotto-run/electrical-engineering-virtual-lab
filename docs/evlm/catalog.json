@@ -578,6 +578,7 @@
     }
    ],
    "portsFrom": [
+    "connect",
     "taps"
    ],
    "params": {
@@ -600,11 +601,29 @@
       "es": "Conductores"
      }
     },
+    "connect": {
+     "kind": "choice",
+     "default": "pins",
+     "choices": [
+      "bar",
+      "pins"
+     ],
+     "label": {
+      "pt-BR": "Ligação dos fios",
+      "en": "Wire connection",
+      "es": "Conexión de los cables"
+     }
+    },
     "taps": {
      "kind": "integer",
      "default": 4,
      "min": 2,
      "max": 16,
+     "when": {
+      "connect": [
+       "pins"
+      ]
+     },
      "label": {
       "pt-BR": "Número de derivações",
       "en": "Number of taps",
@@ -617,10 +636,32 @@
      "unit": "px",
      "min": 20,
      "max": 400,
+     "when": {
+      "connect": [
+       "pins"
+      ]
+     },
      "label": {
       "pt-BR": "Distância entre derivações",
       "en": "Distance between taps",
       "es": "Distancia entre derivaciones"
+     }
+    },
+    "length": {
+     "kind": "integer",
+     "default": 120,
+     "unit": "px",
+     "min": 40,
+     "max": 2000,
+     "when": {
+      "connect": [
+       "bar"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comprimento",
+      "en": "Length",
+      "es": "Longitud"
      }
     }
    }
