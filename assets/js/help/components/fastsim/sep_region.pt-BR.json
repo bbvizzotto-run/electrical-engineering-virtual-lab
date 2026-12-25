@@ -61,6 +61,7 @@
       "show_flow": "Mostrar sobre o unifilar os resultados do último Ponto de operação convergente (fluxo de potência ou curto-circuito). Uma mudança no circuito, nas bases ou nos parâmetros os esconde até um novo cálculo.",
       "show_flow_buses": "Mostrar os resultados nas barras (módulo e ângulo da tensão).",
       "show_flow_branches": "Mostrar os resultados nos ramos (potência complexa nos terminais).",
+      "show_voltage_colors": "Colorir fios, barras e símbolos pelo nível de tensão de base (uma cor por Vb distinta, com legenda em kV). Cinza marca barra sem base definida.",
       "collapsed": "Recolher a região em um bloco com terminais externos. Ainda sem efeito nesta etapa.",
       "phases": "Fases da região para as bases: three (trifásico: potência total e tensão RMS de linha, Ib = Sb/(√3·Vb)) ou single (monofásico: potência e tensão do circuito, sem √3). Zb = Vb²/Sb nos dois casos.",
       "anchor": "Pino da barra inicial, no formato Componente.pino. A tensão dessa barra é V_base. A partir dela as tensões-base se propagam pelas relações nominais dos transformadores. Sem anchor nem bases não há verificação de bases.",

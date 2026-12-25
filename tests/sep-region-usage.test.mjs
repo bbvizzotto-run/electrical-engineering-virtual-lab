@@ -136,5 +136,7 @@ test('a seta do fluxo segue o fio, não o desvio curto junto ao pino', async () 
   k.stack.addWire({from: {componentId: g, portId: 'S'}, to: {componentId: t, portId: 'H'}, vertices: [{x: H.x, y: S.y}]}); k.wire(t, 'X', c, 'S');
   const r = solveRegionFlow(await resolveComponents(model({diagram: k.doc.toJSON()}), {}, {loader}), region([g, t, c], {representation: 'positive'})); assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const labels = flowLabelPlan({...region([g, t, c], {representation: 'positive'}), showFlow: {enabled: true, buses: false, branches: true}}, r, {state: k.doc.state, registry: reg});
-  assert.match(labels.find((l) => l.key === `${t}.1`).lines[0], /^→/);
+  const label = labels.find((l) => l.key === `${t}.1`);
+  assert.deepEqual([label.arrow.dx, label.arrow.dy], [1, 0]);   // para a direita, ao longo do fio horizontal, e não para cima ou para baixo pelo desvio
+  assert.ok(label.arrow.x < H.x && label.arrow.y === S.y && !label.lines[0].startsWith('→'));   // a seta fica sobre o trecho longo do fio (à esquerda do pino), não no texto
 });

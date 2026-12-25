@@ -30,7 +30,7 @@ export const REGION_DRAWINGS = Object.freeze(['uni', 'conv']);
 export const REGION_DEFAULTS = Object.freeze({
   name: '', mode: 'steady', drawing: 'uni', representation: 'positive', analysis: 'power-flow', fNom: 60, Sbase: 100e6, Vbase: null,
   units: Object.freeze({power: 'MVA', voltage: 'kV', impedance: 'pu'}), init: 'existing',
-  showFlow: Object.freeze({enabled: false, buses: true, branches: true}), collapsed: false,
+  showFlow: Object.freeze({enabled: false, buses: true, branches: true}), voltageColors: true, collapsed: false,
 });
 
 /** Dados de base da região (Etapa B2): fases, barra inicial (`anchor`, com `Vbase`), bases manuais e decisões explícitas. Cada barra é nomeada por um PINO (`Comp.pino`). */
@@ -102,7 +102,7 @@ export function normalizeRegion(raw) {
     mode, drawing: pick(raw.drawing, REGION_DRAWINGS, REGION_DEFAULTS.drawing, 'region-drawing-invalid'), representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
     Sbase: num(raw.Sbase, REGION_DEFAULTS.Sbase, 'region-sbase-invalid'), Vbase: raw.Vbase === undefined ? null : num(raw.Vbase, null, 'region-vbase-invalid', {nullable: true}),
     units, init: pick(raw.init, INIT_MODES, REGION_DEFAULTS.init, 'region-init-invalid'),
-    showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
+    showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false}, voltageColors: raw.voltageColors !== false,
     collapsed: raw.collapsed === true, members,
   };
   // método do fluxo: como a base, só entra na região quando difere do padrão
