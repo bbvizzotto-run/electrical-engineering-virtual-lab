@@ -54,7 +54,7 @@ try {
   assert.deepEqual(await ev(`${T}.doc.ports('${id.line}').map((p)=>p.id)`), ['P', 'Q'], 'linha sem pino de terra');
   for (const [t, p] of [['equivalent_grid', 'S'], ['fault', 'F']]) assert.deepEqual(await ev(`${T}.doc.ports('${id[t]}').map((q)=>q.id)`), [p], `${t} sem pino de terra`);
   // a barra nasce com a ligação direta: nenhum pino desenhado (nem bolinha nem haste), pinos ocultos no eixo e sem número de derivações a configurar
-  assert.equal(await ev(`${T}.doc.getComponent('${id.busbar}').params.connect`), 'bar');
+  assert.equal(await ev(`${T}.doc.getComponent('${id.busbar}').params.length`), 120);
   assert.equal(await ev(`document.querySelectorAll('[data-id="${id.busbar}"] [data-pin]').length`), 0, 'barra sem pinos desenhados');
   assert.equal(await ev(`${T}.doc.ports('${id.busbar}').every((p)=>p.hidden===true)`), true, 'pinos da barra ocultos');
   // alimentador: rede -> barra -> linha -> falta, que nascem com o retorno à terra por dentro

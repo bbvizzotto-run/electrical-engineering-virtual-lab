@@ -11,6 +11,8 @@ export const VBUS = (b) => kv(b) * 1e3;
 export const g = (x) => Number(x.toPrecision(7)).toString();
 const TRAFOS = [[6, 9], [6, 10], [9, 10], [4, 12], [12, 13], [28, 27]];
 /** @returns {{id,type,ports,params,role,buses}[]} ports: pin -> net */
+const barLen = (bb) => { const L = 40 + bb.pitch * (bb.rows - 1); return L === 120 ? {} : {length: L}; };   // barra de ligação direta: 1 pino a cada 10 px
+const barPin = (pitch, n) => `U${(20 + pitch * ((n - 1) >> 1)) / 10}${n % 2 ? 't' : 'b'}`;   // n-ésimo pino da forma antiga → pino da barra
 export function elements(o = {}) {
   const out = [], add = (id, type, ports, params, role, extra = {}) => out.push({id, type, ports, params, role, buses: Object.values(ports).filter((n) => /^b\d+$/.test(n)).map((n) => +n.slice(1)), ...extra});
   const chg = new Map();
@@ -79,9 +81,9 @@ export function build(opts) {
       mine.forEach((c, i) => { c.row = i; });
     }
   }
-  const bar = (b) => comp(bars[b].id, 'busbar', bars[b].x, bars[b].y, {taps: bars[b].rows * 2, pitch: bars[b].pitch, conductors: 'ABC'}, {rotation: 90});
+  const bar = (b) => comp(bars[b].id, 'busbar', bars[b].x, bars[b].y, {...barLen(bars[b]), conductors: 'ABC'}, {rotation: 90});
   const barComps = Object.fromEntries(Object.keys(bars).map((b) => [b, bar(b)]));
-  const tapPos = (b, side, row) => { const bc = barComps[b], n = row * 2 + (side === 'R' ? 1 : 2); return {pos: portAt(bc, 'T' + n), tap: 'T' + n}; };
+  const tapPos = (b, side, row) => { const bc = barComps[b], n = row * 2 + (side === 'R' ? 1 : 2), pin = barPin(bars[b].pitch, n); return {pos: portAt(bc, pin), tap: pin}; };
   const placed = new Map(), wires = [], comps = [], grounds = [];
   const put = (c) => { comps.push(c); placed.set(c.id, c); return c; };
   // branches: placed between the two taps
@@ -148,7 +150,7 @@ export function text(opts, meta) {
   L.push(`  simulation = transient(tStop=0.1, dt=0.0001, decimation=1)`);
   L.push('  layout', ...[...comps, ...grounds].map((c) => `    ${c.id} = place(x=${c.position.x}, y=${c.position.y}${c.rotation ? `, rot=${c.rotation}` : ''}${c.mirror ? ', mirror=true' : ''})`), '  end');
   L.push('  wires');
-  for (const b of Object.values(bars)) L.push(`    ${b.id} = busbar(taps=${b.rows * 2}, pitch=${b.pitch}, x=${b.x}, y=${b.y}, rot=90)`);
+  for (const b of Object.values(bars)) L.push(`    ${b.id} = busbar(${barLen(b).length ? `length=${barLen(b).length}, ` : ''}x=${b.x}, y=${b.y}, rot=90)`);
   [...wires, ...extraWires].forEach((w, i) => L.push(`    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]})`));
   L.push('  end');
   const members = [...els.map((e) => e.id), ...grounds.map((g) => g.id), ...Object.values(bars).map((b) => b.id)];

@@ -242,38 +242,22 @@ const lineLayout = (p) => {
       Rn: by('0.37', 'Ω/km', own), gmrn: by('2.5', 'mm', own), diamn: by('14.3', 'mm', {...own, ...pi}), xn: by('0', 'm', own), hn: by('8.5', 'm', own), rho: by('100', 'Ω·m', geo), fg: by('60', 'Hz', geo), sections: {...num('1', ''), since: true, when: perKm}, tau: {...num('1e-8', 's'), since: true, when: perKm}, ...VIEW}});
 }
 // Busbar (Etapa C5; `bus(...)` is a reserved word of the EVLM, the signal bus): one and the same node per conductor (descriptor flag `tie`: computeNets joins every pin). No equation and no element: toNetlist drops it.
-// Two forms, `connect`:
-//  - `bar` (what the palette inserts): like in power system programs, a wire lands anywhere ALONG the bar (on the 10 px grid), nothing is drawn but the bar and there is no number of connections to set. Every grid point of the
-//    bar has two hidden pins on its axis, `U<n>t` (leaves upwards) and `U<n>b` (downwards), `n` = x / 10; only the one under the pointer shows, as a ring, while a wire is being drawn. The pins that alternate (top at even
-//    n, bottom at odd n) are what the automatic layout and the text use; the others (`manual`) are only for wiring by hand and enter the net only when a wire ends on them. `length` (px, multiple of 10) is the length.
-//  - `pins` (drawings made before, the default of a file without `connect`): `taps` grouped pins T1..Tn, `pitch` px apart, odd ones above the bar and even ones below, drawn as short leads, so a new tap never moves the existing ones.
-//    `connect` = bar on one of them keeps its wires: each T goes to the grid pin of the same x and side (`derive` also gives `length` the length it had).
+// Like in power system programs, a wire lands anywhere ALONG the bar (on the 10 px grid), nothing is drawn but the bar and there is no number of connections to set. Every grid point of the bar has two hidden pins on its axis,
+// `U<n>t` (leaves upwards) and `U<n>b` (downwards), `n` = x / 10; only the one under the pointer shows, as a ring, while a wire is being drawn. The pins that alternate (top at even n, bottom at odd n) are what the
+// automatic layout and the text use; the others (`manual`) are only for wiring by hand and enter the net only when a wire ends on them. `length` (px, multiple of 10) is the length of the bar.
 const BUS_SETS = ['ABC', 'ABCN', 'AB', 'BC', 'AC', 'A', 'B', 'C'];
-const BUS_AXIS = 20, BUS_STEP = 10, BUS_MAX = 3000;   // the longest bar of the older form is 40 + 400 · 7 = 2840 px
-const busPinsWidth = (p) => 40 + Number(p.pitch) * (Math.ceil(countOf(p, 'taps') / 2) - 1);
-const busbarDerive = (p, changed) => (changed === 'connect' && p.connect === 'bar' ? {set: {length: busPinsWidth(p)}} : {});   // the length that `taps` and `pitch` gave
+const BUS_AXIS = 20, BUS_STEP = 10, BUS_MAX = 3000;
 const busLayout = (p) => {
-  const domain = bundleDomain(p.conductors ?? 'ABC').domain;
-  if (p.connect === 'bar') {
-    const W = Number(p.length ?? 120), ports = [];
-    for (let n = 1; n <= W / BUS_STEP - 1; n++) for (const side of ['t', 'b']) {
-      const auto = (n % 2 === 0) === (side === 't');
-      ports.push({id: `U${n}${side}`, kind: 'bundle', domain, side, hidden: true, ...(auto ? {} : {manual: true}), offset: {x: n * BUS_STEP, y: BUS_AXIS}});
-    }
-    return {W, H: 40, bodyY: BUS_AXIS, bodyH: 0, ports};   // the body is the bar itself (a line): the automatic layout routes to its axis
+  const domain = bundleDomain(p.conductors ?? 'ABC').domain, W = Number(p.length ?? 120), ports = [];
+  for (let n = 1; n <= W / BUS_STEP - 1; n++) for (const side of ['t', 'b']) {
+    const auto = (n % 2 === 0) === (side === 't');
+    ports.push({id: `U${n}${side}`, kind: 'bundle', domain, side, hidden: true, ...(auto ? {} : {manual: true}), offset: {x: n * BUS_STEP, y: BUS_AXIS}});
   }
-  const n = countOf(p, 'taps'), pitch = Number(p.pitch);
-  return {W: busPinsWidth(p), H: 40, ports: seqIds('T', n).map((id, i) => ({id, kind: 'bundle', domain, side: i % 2 ? 'b' : 't', offset: {x: 20 + pitch * (i >> 1), y: i % 2 ? 40 : 0}}))};
+  return {W, H: 40, bodyY: BUS_AXIS, bodyH: 0, ports};   // the body is the bar itself (a line): the automatic layout routes to its axis
 };
 {
-  const when = {pins: {connect: ['pins']}, bar: {connect: ['bar']}};
-  const params = {conductors: {type: 'enum', options: BUS_SETS, default: 'ABC', since: true}, connect: {type: 'enum', options: ['bar', 'pins'], default: 'pins', since: true},
-    taps: {...count(4, 2, MAXN), when: when.pins}, pitch: {...count(40, 20, 400), unit: 'px', step: 10, validate: (v) => v % 10 === 0, when: when.pins},
-    length: {...count(120, 40, BUS_MAX), unit: 'px', step: 10, validate: (v) => v % 10 === 0, when: when.bar}};
-  const carry = (b, a) => (b.connect !== 'bar' && a.connect === 'bar'
-    ? Object.fromEntries(busLayout(b).ports.map((q) => [q.id, `U${q.offset.x / BUS_STEP}${q.side}`]).filter(([, to]) => Number(a.length) / BUS_STEP - 1 >= Number(to.slice(1, -1))))
-    : {});
-  def('busbar', {prefix: 'BB', cat: 'variant', tie: true, ...busLayout({conductors: 'ABC', taps: 4, pitch: 40}), layout: busLayout, params, portCarry: carry});
+  const params = {conductors: {type: 'enum', options: BUS_SETS, default: 'ABC', since: true}, length: {...count(120, 40, BUS_MAX), unit: 'px', step: 10, validate: (v) => v % 10 === 0}};
+  def('busbar', {prefix: 'BB', cat: 'variant', tie: true, ...busLayout({conductors: 'ABC', length: 120}), layout: busLayout, params});
 }
 // Phase tap (docs/SEP-LATERALS.md): the start of a single- or two-phase lateral. The grouped port `P` has the three phases and `Q` only those of `phases`, each tied to the one with its name: an ideal
 // connection, like the zero-impedance line, so both sides are the same bus of the power flow. Drawn as a short lead with the ticks of the phases it takes.
@@ -1479,7 +1463,7 @@ function plateDerive(p, changed) {
   const r = plateModelParams(p, fmtNum);   // the same conversion the model compiler applies to any plate-form component (transformer-nameplate.js)
   return r.ok ? {set: r.set} : {error: r.error};
 }
-const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : type === 'busbar' ? busbarDerive : undefined;
+const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);

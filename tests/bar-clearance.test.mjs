@@ -10,7 +10,7 @@ import {barParallelClose, barAxes, BAR_CLEARANCE} from '../assets/js/editor/bar-
 const reg = createFastSimRegistry();
 const scene = () => {
   const doc = createDocument({registry: reg, domain: 'fastsim'}), st = createCommandStack(doc);
-  const bus = st.addComponent({type: 'busbar', position: {x: 200, y: 200}, params: {connect: 'bar', length: 160}});
+  const bus = st.addComponent({type: 'busbar', position: {x: 200, y: 200}, params: {length: 160}});
   const load = (x, y) => st.addComponent({type: 'demux', position: {x, y}, params: {n: 3, as: 'bundle', conductors: 'ABC'}});
   return {doc, st, bus, load};
 };
@@ -40,7 +40,7 @@ test('roteamento à mão: saindo de um pino da barra com a perna de 20 px, o fio
   assert.deepEqual(barParallelClose(doc.state, reg), [], JSON.stringify(r.points));
   // com a perna padrão de 10 px o mesmo fio passa a 10 px da barra: é o que a perna de 20 px evita
   const short = routeOrthogonal(end, pin.position, {grid: 10, lead: 10, startDir: null, endDir: pin.dir}), d2 = createDocument({registry: reg, domain: 'fastsim'}), s2 = createCommandStack(d2);
-  const b2 = s2.addComponent({type: 'busbar', position: {x: 200, y: 200}, params: {connect: 'bar', length: 160}}), a2 = s2.addComponent({type: 'demux', position: {x: 100, y: 190}, params: {n: 3, as: 'bundle', conductors: 'ABC'}});
+  const b2 = s2.addComponent({type: 'busbar', position: {x: 200, y: 200}, params: {length: 160}}), a2 = s2.addComponent({type: 'demux', position: {x: 100, y: 190}, params: {n: 3, as: 'bundle', conductors: 'ABC'}});
   s2.addWire({from: at(a2, 'u'), to: at(b2, 'U8b'), vertices: short.points.slice(1, -1)});
   assert.equal(barParallelClose(d2.state, reg).length, 1, JSON.stringify(short.points));
 });

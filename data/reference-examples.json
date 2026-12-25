@@ -390,8 +390,8 @@
    ]
   },
   "distribution-feeder": {
-   "version": 1,
-   "sha256": "546b7ba83e91d9ce56224563f17ae236aa9314a6c1ef3fd41d56a464f2d93c9f",
+   "version": 2,
+   "sha256": "78ed10db0b3ab9260dd2853cab3df05ace7b73fe6aee692024ea4c841d834b1b",
    "tolerance": 0.000001,
    "points": 10001,
    "signals": {
@@ -411,12 +411,18 @@
      "date": "2026-12-23",
      "sha256": "546b7ba83e91d9ce56224563f17ae236aa9314a6c1ef3fd41d56a464f2d93c9f",
      "reason": "Primeira referência"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "78ed10db0b3ab9260dd2853cab3df05ace7b73fe6aee692024ea4c841d834b1b",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "inverter-pll-pq": {
-   "version": 1,
-   "sha256": "45fb58049ffc24b3b4d5286edfdd21972e0c6c41a036bb0381362d56c99a5c32",
+   "version": 2,
+   "sha256": "825d994d2f424030633b2368d998f358c233f25a4980d560402c557361bbc865",
    "tolerance": 0.000001,
    "points": 1503,
    "signals": {
@@ -456,12 +462,18 @@
      "date": "2026-12-24",
      "sha256": "45fb58049ffc24b3b4d5286edfdd21972e0c6c41a036bb0381362d56c99a5c32",
      "reason": "Exemplo novo: inversor com PLL e controle de P e Q num afundamento de tensão (RMS); a referência é a simulação RMS da região"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "825d994d2f424030633b2368d998f358c233f25a4980d560402c557361bbc865",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "maquina-rede-falta-emt": {
-   "version": 1,
-   "sha256": "15f2d97041d41d1ecfd021e9860f3a990c991742626b3780d641ff117656f811",
+   "version": 2,
+   "sha256": "a45a54e3100171f6a4ff720f7c4c035005bd9448bdbd4bd81ddd2e8fc4ddc9e0",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -478,12 +490,18 @@
      "date": "2026-12-24",
      "sha256": "15f2d97041d41d1ecfd021e9860f3a990c991742626b3780d641ff117656f811",
      "reason": "Exemplo novo: máquina síncrona, rede forte e falta, em EMT trifásico"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "a45a54e3100171f6a4ff720f7c4c035005bd9448bdbd4bd81ddd2e8fc4ddc9e0",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "maquina-rede-falta-rms": {
-   "version": 1,
-   "sha256": "e085af7d7a8550d098458fcc539cb3fd3c60c1f62a1ed9e59d5a19a29fd856f4",
+   "version": 2,
+   "sha256": "fbcdc2c950da10c609d8f4330a19aeae9ec83f79e1fd18cf56d27c674cdc97c6",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -497,12 +515,18 @@
      "date": "2026-12-24",
      "sha256": "e085af7d7a8550d098458fcc539cb3fd3c60c1f62a1ed9e59d5a19a29fd856f4",
      "reason": "Exemplo novo: o mesmo circuito em RMS fasorial"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "fbcdc2c950da10c609d8f4330a19aeae9ec83f79e1fd18cf56d27c674cdc97c6",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "ieee30-gd-faltas": {
-   "version": 1,
-   "sha256": "83851e135bb2350a6772f848f25fe80183b56585dab26d5f8452f579612b94ac",
+   "version": 2,
+   "sha256": "59dbceb936e6aa46c34a3b3cc29047074bc908ae67bfea117fdc78e5e85be100",
    "tolerance": 0.000001,
    "points": 1001,
    "signals": {
@@ -574,6 +598,12 @@
      "date": "2026-12-24",
      "sha256": "83851e135bb2350a6772f848f25fe80183b56585dab26d5f8452f579612b94ac",
      "reason": "Exemplo novo: sistema IEEE de 30 barras com geração distribuída e faltas"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-25",
+     "sha256": "59dbceb936e6aa46c34a3b3cc29047074bc908ae67bfea117fdc78e5e85be100",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },

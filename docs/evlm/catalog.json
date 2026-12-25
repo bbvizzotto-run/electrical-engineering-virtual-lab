@@ -561,25 +561,96 @@
    },
    "ports": [
     {
-     "id": "T1",
+     "id": "U1t",
      "kind": "e"
     },
     {
-     "id": "T2",
+     "id": "U1b",
      "kind": "e"
     },
     {
-     "id": "T3",
+     "id": "U2t",
      "kind": "e"
     },
     {
-     "id": "T4",
+     "id": "U2b",
+     "kind": "e"
+    },
+    {
+     "id": "U3t",
+     "kind": "e"
+    },
+    {
+     "id": "U3b",
+     "kind": "e"
+    },
+    {
+     "id": "U4t",
+     "kind": "e"
+    },
+    {
+     "id": "U4b",
+     "kind": "e"
+    },
+    {
+     "id": "U5t",
+     "kind": "e"
+    },
+    {
+     "id": "U5b",
+     "kind": "e"
+    },
+    {
+     "id": "U6t",
+     "kind": "e"
+    },
+    {
+     "id": "U6b",
+     "kind": "e"
+    },
+    {
+     "id": "U7t",
+     "kind": "e"
+    },
+    {
+     "id": "U7b",
+     "kind": "e"
+    },
+    {
+     "id": "U8t",
+     "kind": "e"
+    },
+    {
+     "id": "U8b",
+     "kind": "e"
+    },
+    {
+     "id": "U9t",
+     "kind": "e"
+    },
+    {
+     "id": "U9b",
+     "kind": "e"
+    },
+    {
+     "id": "U10t",
+     "kind": "e"
+    },
+    {
+     "id": "U10b",
+     "kind": "e"
+    },
+    {
+     "id": "U11t",
+     "kind": "e"
+    },
+    {
+     "id": "U11b",
      "kind": "e"
     }
    ],
    "portsFrom": [
-    "connect",
-    "taps"
+    "length"
    ],
    "params": {
     "conductors": {
@@ -601,63 +672,12 @@
       "es": "Conductores"
      }
     },
-    "connect": {
-     "kind": "choice",
-     "default": "pins",
-     "choices": [
-      "bar",
-      "pins"
-     ],
-     "label": {
-      "pt-BR": "Ligação dos fios",
-      "en": "Wire connection",
-      "es": "Conexión de los cables"
-     }
-    },
-    "taps": {
-     "kind": "integer",
-     "default": 4,
-     "min": 2,
-     "max": 16,
-     "when": {
-      "connect": [
-       "pins"
-      ]
-     },
-     "label": {
-      "pt-BR": "Número de derivações",
-      "en": "Number of taps",
-      "es": "Número de derivaciones"
-     }
-    },
-    "pitch": {
-     "kind": "integer",
-     "default": 40,
-     "unit": "px",
-     "min": 20,
-     "max": 400,
-     "when": {
-      "connect": [
-       "pins"
-      ]
-     },
-     "label": {
-      "pt-BR": "Distância entre derivações",
-      "en": "Distance between taps",
-      "es": "Distancia entre derivaciones"
-     }
-    },
     "length": {
      "kind": "integer",
      "default": 120,
      "unit": "px",
      "min": 40,
      "max": 3000,
-     "when": {
-      "connect": [
-       "bar"
-      ]
-     },
      "label": {
       "pt-BR": "Comprimento",
       "en": "Length",
