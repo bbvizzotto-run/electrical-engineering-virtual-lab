@@ -6,7 +6,7 @@ import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../
 import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
-import { isLectureApp } from '../../assets/js/lecture/app.js';
+import { isLectureApp, isLectureAppInside } from '../../assets/js/lecture/app.js';
 import { isLectureLine, lectureShapeGrips, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_BOX_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureArea, lectureCellBeside, paintLectureTable } from '../../assets/js/lecture/table.js';
@@ -72,7 +72,7 @@ export function contentView(node, label, path = []) {
   for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES, ...LECTURE_BOX_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   if (isLectureApp(node)) {
     element.dataset.app = node.attrs['data-app'];
-    element.dataset.hint = label('app-hint');
+    element.dataset.hint = label(isLectureAppInside(node) ? 'app-inside-hint' : 'app-hint');
   }
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];

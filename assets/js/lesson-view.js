@@ -9,8 +9,16 @@ export function readLessonView(search = '') {
   const theme = query.get('theme');
   return {lang: query.get('lang') ?? '', theme: ['light', 'dark'].includes(theme) ? theme : ''};
 }
+/**
+ * Inside the file of a lesson the application has no address of its own, and its style is already in the page. The page brings the
+ * address on the site that it stands for: see assets/js/lecture/embedded-app.js.
+ */
+const embedded = globalThis.document?.documentElement?.dataset?.lessonPage;
+const address = embedded ? new URL(embedded) : globalThis.location;
+/** The ordinary page of the application. */
+const page = embedded ? address.origin + address.pathname : address?.pathname;
 // A page without parts has no compact view: it stays as it is, whatever the address says.
-export const lessonView = globalThis.document?.querySelector('[data-part]') ? readLessonView(globalThis.location?.search) : null;
+export const lessonView = globalThis.document?.querySelector('[data-part]') ? readLessonView(address?.search) : null;
 
 /**
  * The link always has the present state, for a click, for the keyboard, for another tab or to be copied: it changes in the same
@@ -24,10 +32,10 @@ function keepState(link, stateHash) {
     try { hash = stateHash(); } catch { return; }
     const turn = ++last;
     // Without an address for this state yet, the link waits: the one of another state would be wrong.
-    if (hash.now) link.href = location.pathname + hash.now;
+    if (hash.now) link.href = page + hash.now;
     else link.removeAttribute('href');
     const short = await hash.short;
-    if (turn === last) link.href = location.pathname + short;
+    if (turn === last) link.href = page + short;
   };
   // The controls of the application answer first: these events reach the document after them. What changes later comes in appstatechange.
   for (const type of ['input', 'change', 'click', 'appstatechange']) document.addEventListener(type, update);
@@ -59,7 +67,7 @@ export function setupLessonParts({label, fullPage, stateHash}) {
     bar.append(button);
   }
   const link = document.createElement('a');
-  link.href = location.pathname;
+  link.href = page;
   link.textContent = fullPage;
   bar.append(link);
   if (stateHash) keepState(link, stateHash);
@@ -73,8 +81,10 @@ export function setupLessonParts({label, fullPage, stateHash}) {
 
 if (lessonView && globalThis.document) {
   document.documentElement.dataset.lessonView = '';
-  const style = document.createElement('link');
-  style.rel = 'stylesheet';
-  style.href = new URL('../css/lesson-view.css', import.meta.url).href;
-  document.head.append(style);
+  if (!embedded) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = new URL('../css/lesson-view.css', import.meta.url).href;
+    document.head.append(style);
+  }
 }

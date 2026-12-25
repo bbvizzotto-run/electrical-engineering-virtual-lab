@@ -24,7 +24,7 @@ const NUMBERING_ATTRIBUTES = Object.keys(LECTURE_NUMBERING).map(key => `data-num
 const GUIDE_ATTRIBUTES = LECTURE_GUIDE_AXES.map(axis => `data-guides-${axis}`);
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
 const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
-  ['template', 'data-eevl-lecture-math']];
+  ['template', 'data-eevl-lecture-math'], ['template', 'data-eevl-lecture-app']];
 const DECIMAL = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 
 function attributes(element, allowed, path) {
@@ -267,7 +267,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     } else if (element.localName === 'meta' && element.getAttribute('http-equiv') === 'Content-Security-Policy') {
       attributes(element, ['http-equiv', 'content'], 'html');
     } else if (DERIVED.some(([tag, name]) => element.localName === tag && element.hasAttribute(name))) {
-      // Theme style, drawn equations and presentation engine: never read or executed here, and written again on save.
+      // Theme style, drawn equations, applications and presentation engine: never read or executed here, and written again on save.
       if (element.getAttributeNames().length > 1) attributes(element, [], 'html');
     } else {
       throw new LectureFormatError('unsupported-element', 'html', `Elemento fora do documento de aula: ${element.localName}.`);

@@ -83,10 +83,13 @@ export async function openAppState(app, translate) {
     const turn = ++last;
     let state, result = 'opened';
     try { state = await readAppState(app, location.hash); } catch (error) { result = error.code; }
-    // The address changed again in the meantime, or has no state.
-    if (turn !== last || state === null) return;
-    if (state) app.write(state);
+    // The address changed again in the meantime.
+    if (turn !== last) return;
     let note = document.getElementById('app-state-note');
+    // Without a state, the values on the page stay and are of the reader: the note would speak of another address.
+    if (state === null) { note?.remove(); return; }
+    // A state that passes the check and still fails in the application is a mistake of the application. The page says so and goes on.
+    if (state) try { app.write(state); } catch (error) { console.error(error); result = 'STATE_INVALID'; }
     if (!note) {
       note = document.createElement('p');
       note.id = 'app-state-note';

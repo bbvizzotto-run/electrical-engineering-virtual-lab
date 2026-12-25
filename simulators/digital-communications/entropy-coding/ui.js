@@ -168,12 +168,8 @@ function renderMetrics() {
   badge.textContent = ok ? `✓ ${tr('roundTripOk', {n: r.length})}` : `✗ ${tr('roundTripFail')}`;
 }
 
-function svgMath(latex, x, y, width, height, align = 'start', size = 12) {
-  const html = katex.renderToString(latex, katexOptions(false));
-  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math align-${align}" style="font-size:${size}px"><span>${html}</span></div></foreignObject>`;
-}
 function svgMixed(text, x, y, width, height, align = 'start', size = 12) {
-  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math align-${align}" style="font-size:${size}px"><span>${mixed(text)}</span></div></foreignObject>`;
+  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}" font-size="${size}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math align-${align}"><span>${mixed(text)}</span></div></foreignObject>`;
 }
 
 function renderComparison() {

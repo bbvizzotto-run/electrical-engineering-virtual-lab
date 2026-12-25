@@ -189,7 +189,14 @@ try {
   await settle();
   assert.equal(await ev("document.querySelector('#mean-number').value"), '1.5');
   await page.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier});
-  console.log('OK: com dois endereços seguidos, vale o último, mesmo que o primeiro demore mais.');
+  // The address loses its state: the values stay, and the note about them leaves.
+  assert.ok(await note());
+  await ev("location.hash = '#main'");
+  await page.wait(async () => await note() === null, 'Aviso retirado');
+  assert.equal(await ev("document.querySelector('#mean-number').value"), '1.5');
+  await ev(`location.hash = ${JSON.stringify(second)}`);
+  await page.wait(note, 'Aviso de volta');
+  console.log('OK: com dois endereços seguidos, vale o último, mesmo que o primeiro demore mais, e o aviso sai quando o endereço deixa de ter valores.');
 
   // The page of the DCT writes the refused quality in the console.
   assert.deepEqual(page.runtimeErrors.filter(message => !/favicon\.ico|^RangeError: QUALITY/.test(message)), []);
