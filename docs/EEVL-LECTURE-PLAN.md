@@ -170,6 +170,7 @@ servem de referência para os testes.
   instantâneo à parte, nunca sobrescrevendo a linha de base sem ação explícita.
 - Três níveis de interatividade por quadro: **somente visualização**, **parâmetros e
   execução**, **edição completa**; o nível é propriedade do quadro, não do aplicativo.
+- **Versão simplificada [Proposta, pedido do autor em 25/12/2026]:** no nível "parâmetros e execução", o professor escolhe **quais parâmetros** o aluno pode mudar (lista de ids declarada pelo aplicativo, com limites e passo definidos pelo professor); os demais ficam fixos. Os parâmetros expostos fazem parte do documento do quadro, junto da linha de base. O aplicativo declara quais parâmetros são expostáveis (esquema do inspetor, seção 4), e o professor só escolhe entre eles; o aluno nunca edita o circuito. Ver 8.1.
 
 ### 6.4 Critérios de aceitação do motor próprio
 
@@ -425,6 +426,8 @@ notas privadas antes de compartilhar o arquivo.
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
 | PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
+| **Abrir no simulador completo** (aula baixada → site) | **[Proposta, sem teste]** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
+| **Simulação embutida × do site** (escolha do professor, por quadro) | **[Proposta, pedido do autor em 25/12/2026]** O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
 **Caso de uso: aula em HTML dentro do Moodle [Hipótese, decisão do autor de mirar nesse uso]:** o professor
@@ -454,6 +457,97 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
   as bibliotecas. O modo leve existe justamente para evitar HTML grande; o autor aceita dependências no site.
 - Modo leve aberto por `file://`: carregar módulos do site depende de CORS e de `import()` entre origens;
   **[Pendente]** testar. Como alternativa, o modo leve pode ser servido/aberto pelo próprio site.
+
+### 8.1 Abrir no simulador completo, com o estado da aula **[Proposta, sugerida em 25/12/2026]**
+
+Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
+
+- **Versão simplificada na aula, completa no site.** A aula mostra a versão simplificada (só os parâmetros expostos pelo professor, seção 6.3). O botão leva à página completa com o estado atual, onde o aluno pode mexer em tudo. O estado no endereço inclui, portanto, a linha de base mais os valores atuais dos parâmetros expostos. O esquema de parâmetros expostáveis é o mesmo do contrato `exportarEstado`, e deve ser definido junto com ele (piloto no SISO).
+- **Botão por quadro de aplicativo.** Em aulas baixadas, cada quadro de aplicativo ganha um botão discreto "Abrir no simulador completo". Hoje o quadro mostra o aplicativo em iframe (`assets/js/lecture/app.js`) e, sem rede, só avisa que precisa de internet; não há caminho do aluno para a página completa com o que ele fez.
+- **Estado no endereço.** O estado serializado por `exportarEstado` vai no fragmento (`#`), nunca na query, para não ir ao servidor. Proposta: JSON → `CompressionStream('deflate-raw')` (já existe no navegador) → base64url, com prefixo de versão (por exemplo `#lecture-state=1.…`). Não adicionar LZ-String. O formato é um contrato **por aplicativo**, versionado, e o site recusa com mensagem clara estado de versão desconhecida ou inválido. O SISO já lê configuração de `location.hash` (`decodeConfigHash`) e serve de ponto de partida.
+- **Limite de tamanho.** Definir um teto (a medir; endereços muito longos falham em alguns navegadores e no Moodle). Acima do teto, oferecer baixar o estado como arquivo (`.evlm` ou o formato do aplicativo) em vez de pôr no endereço. Isso preserva a decisão da seção 8 de não propor estado grande no endereço.
+- **Sem rede.** Testar a conexão como o quadro já faz (imagem do próprio site), não só `navigator.onLine`. Sem resposta, mostrar mensagem amigável e oferecer baixar o estado.
+- **Quadros que não funcionam sem o site** (aplicativo pesado, ou fora do modo completo): mostrar o instantâneo estático e destacar o botão. Coerente com o instantâneo já usado nas miniaturas (seção 9.1).
+- **Ordem sugerida.** (1) definir o contrato de estado em um aplicativo piloto (o SISO, por já ter hash); (2) botão e teto de tamanho; (3) estender aos demais conforme exportem estado. Só depois discutir o aluno voltar da página completa para a aula.
+- **Segurança.** O estado vindo do endereço é dado, não código: validar por esquema, sem `eval`, como na política das seções 4 e 7.4.
+
+**Não adotado, e por quê:**
+
+- **JSON oculto no HTML para reabrir no editor.** A aula já é HTML no formato Lecture e o editor a lê de volta (seção 7.3; `html.js` e `import.js`). Um JSON paralelo duplicaria a fonte de verdade.
+- **Extração de funções por AST no navegador (tree-shaking).** Não no navegador, no momento do export: o analisador não enxerga acesso dinâmico, efeitos colaterais nem ordem de inicialização. A extração é mantida, mas feita **no build**, por grafo de dependências (seção 8.2).
+- **Abrir o HTML baixado por duplo clique.** Continua não prometido (`file://`, seção 8).
+
+### 8.2 Simulação embutida × do site, e extração do que a aula usa **[Proposta, sugerida em 25/12/2026]**
+
+**Meta do autor:** a aula em HTML deve ser **pequena e ter tudo embutido** quando o professor quiser, e continuar podendo usar o simulador completo. O tamanho do arquivo é a questão central. Por isso o professor escolhe, **por quadro**:
+
+| Opção | O que vai no HTML | Tamanho | Precisa do site? |
+|---|---|---|---|
+| **Embutida** | Versão simplificada do aplicativo (seção 6.3: só os parâmetros expostos), com apenas o código e as vistas que a aula usa | Maior; ver estimativa abaixo | Não (exceto no botão) |
+| **Do site** | Só o link e o instantâneo; o quadro abre o aplicativo em iframe (como hoje, `app.js`) | Pequeno | Sim |
+
+Nos dois casos vale o botão da seção 8.1: a simulação **como foi deixada na aula** (linha de base + parâmetros alterados pelo aluno) abre no simulador completo para mais modificações. Uma mesma aula pode misturar as opções. O editor mostra o tamanho estimado de cada quadro embutido e o total antes de baixar.
+
+**Estimativa de tamanho para o piloto (SISO).** Medido em 25/12/2026 com esbuild, só como ordem de grandeza (não é implementação):
+
+| Parte | Bruto | gzip |
+|---|---|---|
+| Código do SISO (`app.js`, `model.js`, núcleo numérico, textos), minificado, sem KaTeX nem Plotly | 143 KB | 50 KB |
+| Plotly 2.35.2 completo (hoje em `assets/vendor`) | 4,56 MB | 1,33 MB |
+| KaTeX (`katex.mjs` 610 KB) mais as fontes (60 arquivos, 1,07 MB em três formatos) | cerca de 0,6 MB mais fontes | a medir |
+
+Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o **Plotly** e, em segundo lugar, o KaTeX. (2) O HTML embutido não é comprimido ao ser enviado ao Moodle, então vale o tamanho bruto, e não o gzip. (3) Para a aula ficar pequena, a versão simplificada **não deve embutir o Plotly completo**: usar uma biblioteca de gráficos leve (uPlot candidata, mais um traçador SVG próprio; ver 8.3) ou, como alternativa, um pacote parcial do Plotly (só `scatter`, a medir), e **pré-renderizar as equações** no export (HTML+MathML com só o CSS e as fontes usadas), sem embutir o KaTeX. Meta de partida a validar: um quadro SISO simplificado abaixo de cerca de 0,5 MB.
+
+**Extração do que a aula usa (requisito do autor).** Feita **no build**, não no navegador:
+
+1. **Ponto de entrada simplificado por aplicativo** (por exemplo `lecture-entry.js`), que exporta `montar`, `exportarEstado` e `restaurarEstado` (seção 7) e chama as vistas por nome (`bode`, `degrau`, `lugar-das-raizes`…), sem importar o aplicativo inteiro.
+2. **Grafo de dependências gerado pelo empacotador** (esbuild com `metafile`): cada vista vira uma parte; o metafile dá, de forma exata, quais módulos e funções cada parte alcança. Um **manifesto por aplicativo** (gerado, versionado) lista: vistas, partes, tamanho, parâmetros expostáveis e dependências externas (Plotly parcial, fontes).
+   **Atenção (revisão da PR):** a divisão de código do esbuild (`splitting`) exige formato ESM e não equivale a concatenar partes em IIFE. A estratégia concreta de empacotamento é **[Pendente]** e será decidida no protótipo, entre: (a) um IIFE autocontido por par aplicativo e conjunto de vistas, gerado no build (código comum duplicado entre combinações); (b) uma parte comum em IIFE que registra funções num objeto de escopo fechado, mais uma IIFE por vista; (c) montar no export um único ponto de entrada sintético que importa só as vistas usadas e empacotá-lo ali. Medir tamanho e testar em `file://` cada uma antes de prometer a granularidade por vista.
+3. **Montagem no export:** o editor sabe, pelo documento, quais aplicativos, vistas e parâmetros a aula usa; o export une as **partes necessárias** (mais a parte comum, uma vez só), como um único script clássico em IIFE por aplicativo, com a configuração da aula (JSON de dados, não código). Nada de análise de código no navegador.
+4. **Granularidade:** o mínimo é por vista. Funções soltas dentro de uma vista são eliminadas pelo próprio empacotador (as dos módulos ES são analisáveis); onde houver efeito colateral ou acesso dinâmico, o módulo é marcado no manifesto e entra inteiro. Se um aplicativo não puder ser dividido em vistas, ele só tem a opção "do site" até ser refatorado.
+
+**Como testar:**
+- Por vista: montar a parte sozinha em navegador sem rede e comparar os números com o aplicativo completo (valores de referência: resposta ao degrau, margens, polos).
+- Uma aula-exemplo por combinação de vistas; conferir que o HTML contém as partes esperadas e **não** contém as demais (por exemplo, texto único de uma vista ausente).
+- Orçamento de tamanho por quadro e por aula, verificado em integração contínua.
+- Aula com dois aplicativos juntos: sem colisão de nomes, de `id` e de CSS (IIFE, estilos com escopo).
+- Conferência de que todo parâmetro exposto existe no manifesto, e de que um estado inválido é recusado.
+- Ida e volta: salvar o export e reabri-lo no editor (seção 7.4) preserva escolha embutida/do site e os parâmetros.
+
+**Riscos:**
+- **`file://`:** `import()` de módulo ES falha (E5). Por isso o export usa **script clássico em IIFE**, sem módulos, o que remove essa causa; ainda é preciso testar o duplo clique em Chrome, Firefox e Safari.
+- **Workers:** Workers por Blob e `file://`/Moodle são **[Pendente]**. Plano: a versão simplificada roda no fio principal quando a simulação for leve, com Worker por Blob só se o teste passar; sem Worker, avisar o tamanho do passo/tempo máximo.
+- **CSP:** scripts embutidos exigem hash na CSP gerada no export (seção 8) e o Moodle pode impor a sua; `worker-src blob:` pode ser bloqueado. Testar no Moodle do autor (teste W1) antes de prometer.
+- **Tamanho:** Plotly e fontes dominam; depende da medição do pacote parcial e do traçador próprio. Limite de arquivo do Moodle varia por instalação.
+- **Divergência** entre a versão simplificada e o aplicativo completo (duas implementações de um mesmo gráfico): mitigar usando o mesmo núcleo numérico e testes de referência por vista.
+- **Manutenção:** cada aplicativo exige um ponto de entrada e um manifesto; começar só pelo piloto (SISO) e ampliar conforme o contrato de estado (seção 7) existir.
+- **Estado no botão:** o estado vem do contrato por aplicativo (8.1), com versão e teto de tamanho.
+
+### 8.3 Biblioteca de gráficos leve para as simulações embutidas **[Proposta, sugerida em 25/12/2026]**
+
+**Escopo:** vale para as simulações embutidas das aulas em geral, não só para o SISO. Em 25/12/2026, 23 arquivos de `simulators`, `assets/js` e `experiments` mencionam Plotly, e todos hoje dependem do pacote completo (4,56 MB). Contando os `type:` declarados no código, predomina o `scatter` (26 ocorrências), seguido por `scatter3d` (5), `table` (4), `contour` (2) e uma de cada de `surface`, `scatterpolar` e `bar`.
+
+**Candidata: uPlot** (MIT, canvas 2D). Medido em 25/12/2026: `uPlot.iife.min.js` com 51 KB (22 KB com gzip) e CSS com 1,9 KB, contra 4,56 MB do Plotly completo, ou seja, cerca de 90 vezes menor. É uma biblioteca de séries com x ordenado, muito rápida, com escala logarítmica, vários eixos y, sincronização de cursores entre gráficos, legenda, zoom por arraste e ganchos de desenho para marcas e anotações. Roda como script clássico, o que combina com a seção 8.2 (`file://`).
+
+| Gráfico das aulas | uPlot | Observação |
+|---|---|---|
+| Resposta no tempo, formas de onda, espectro, curvas I×V com x crescente | Cobre | Caso principal |
+| Bode (módulo e fase, eixo de frequência logarítmico) | Cobre | Dois gráficos sincronizados, em vez dos dois eixos empilhados do Plotly; margens de ganho e fase por gancho de desenho |
+| Lugar das raízes, Nyquist, Nichols, plano s e z, fasores | **Não cobre bem** | Curvas paramétricas, sem x ordenado; o modo XY do uPlot é experimental. Usar um traçador SVG próprio pequeno |
+| Barras de harmônicas | Parcial | Há desenho em barras, mas é mais simples um SVG próprio |
+| Polar, mapa de calor, contorno, superfície e 3D | **Não cobre** | Ficam só na opção "do site", ou como instantâneo estático |
+| Tabela | Não é gráfico | HTML comum |
+| Rótulos com LaTeX nos eixos | Não cobre | Texto simples ou equação pré-renderizada |
+
+**Desenho proposto:** uma camada fina "gráfico da aula" (`lecture-plot`) com uma especificação comum de séries, eixos e anotações, e **dois traçadores**: uPlot para séries com x ordenado e SVG próprio (poucos KB) para curvas paramétricas, harmônicas e polar simples. O aplicativo completo continua com Plotly; só a versão simplificada usa a camada. A lista de gráficos que cada aplicativo precisa vem do manifesto (seção 8.2), para que o editor avise quando uma vista não tiver traçador leve e só puder ser usada na opção "do site".
+
+**Teste previsto, antes de adotar:**
+1. No SISO, trocar apenas na vista simplificada: resposta ao degrau e Bode em uPlot. Comparar os dados numéricos com o aplicativo completo (devem ser idênticos, pois o núcleo é o mesmo) e conferir a aparência em claro e escuro, no celular e na impressão.
+2. Lugar das raízes e Nyquist no traçador SVG, comparados com o Plotly, com atenção ao desempenho ao arrastar um parâmetro.
+3. Medir o tamanho do quadro SISO simplificado com a camada nova (meta: abaixo de cerca de 0,5 MB, seção 8.2) e repetir com um aplicativo de outra área, por exemplo um de eletrônica de potência (formas de onda), para confirmar que a camada serve às aulas em geral.
+4. Registrar o que faltou e decidir entre ampliar o traçador próprio e manter a vista só na opção "do site".
+
+**Alternativas a medir no mesmo teste:** um pacote parcial do Plotly (só `scatter`, que mantém a aparência atual, mas pesa mais que o uPlot) e outras bibliotecas leves. A escolha final depende da medição, e não está decidida.
 
 ## 9. Experiência de autoria visual **[Proposta]**
 

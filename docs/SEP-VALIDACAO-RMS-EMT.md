@@ -9,7 +9,7 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
 | O mesmo, com a falta 45° adiante | EMT | 41,6° × 42,7° (2,6%); a diferença depende da fase de aplicação da falta | `causa-balanco.mjs` |
 | O mesmo, Rs → 0 ou R da rede → 0 | EMT | a razão não muda (1,059 e 1,058): perdas e decaimento CC da rede não explicam | `causa-balanco.mjs` |
 | Inversor com PLL e controle de P e Q, degrau de Q e afundamento a 0,66 pu (mesmos blocos de controle) | EMT | V no afundamento 0,6604 × 0,6623 pu; P 0,1439 × 0,1436 pu; Q 0,0752 × 0,0754 pu; V final 1,0142 × 1,0141; P volta a 2% em 1,218 × 1,223 s | `inversor-pll.mjs` |
-| Motor de indução 5 kW, afundamento por falta (4 durações e profundidades) | EMT | mínimo do escorregamento −3,04% × −3,10%; −6,08% × −6,53%; −13,6% × −14,0%; −22,6% × −23,3%; reaceleração a 0,5% em 1,633 × 1,642 s e 2,267 × 2,276 s | `motor-inducao.mjs` |
+| Motor de indução 5 kW, afundamento por falta (4 durações e profundidades) | EMT | mínimo do desvio de velocidade (M.speed = ω/ωs − 1) −3,04% × −3,10%; −6,08% × −6,53%; −13,6% × −14,0%; −22,6% × −23,3%; reaceleração até o desvio voltar a 0,5% em 1,633 × 1,642 s (diferença de 0,5 %) e 2,267 × 2,276 s | `motor-inducao.mjs` |
 | Síncrona, degrau de −20% no torque do eixo | EMT | Δω máximo 6,41·10⁻⁴ × 6,67·10⁻⁴ pu (4%); Δδ máximo −0,0517 × −0,0527 rad (2%); instantes dos picos iguais | `maquina-degraus.mjs` |
 | Síncrona, degrau de +5% na tensão de campo | EMT | ΔVt final +426,6 × +422,1 V (1%); Δδ −0,01585 × −0,01604 rad | `maquina-degraus.mjs` |
 | Alimentador trifásico desequilibrado (fluxo por fase, regulador, neutro), IEEE 13 barras | OpenDSS (EPRI) com os dados do caso IEEE 13; taps dos resultados publicados | 35 tensões de nó: erro máximo 2,8·10⁻⁵ pu no módulo e 0,0009° no ângulo; sem os ZIP e Δ seria 3,4·10⁻³ pu | `scripts/validacao-distribuicao/ieee13.mjs` |
@@ -39,7 +39,7 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
   arquivo `IEEE13Nodeckt.dss` do repositório público dss-extensions/electricdss-tst (OpenDSS, EPRI, licença BSD-3); as tensões do OpenDSS com os taps publicados (1,0625; 1,05; 1,06875)
   batem com os valores publicados de memória a 10⁻³, mas a tabela publicada em si não foi lida. Ficam de fora: o regulador com o controle de tap (aqui os taps são fixos), o transformador da
   subestação, e o caminho pelo editor (Região SEP e arquivo .evlm); o teste usa o motor trifásico puro, com a fase ausente de um ramal como impedância de 10⁷ Ω. O IEEE 34 não foi tentado.
-- **Partida do motor de indução do repouso:** a RMS parte do ponto do fluxo (escorregamento de regime), então só o afundamento e a reaceleração foram comparados.
+- **Partida do motor de indução do repouso:** a RMS parte do ponto do fluxo (velocidade de regime), então só o afundamento e a reaceleração foram comparados.
 - **AVR em malha fechada na EMT:** o `steadyStart` recusa fonte comandada por controlador (`settled` só aceita constantes, degraus e uma senoide), mesmo com um ganho ligado por degrau;
   a alternativa é um aquecimento de segundos com inércia grande, e um estimador de tensão eficaz de 1 ciclo no lugar do voltímetro. O AVR foi conferido contra um integrador independente, não contra a EMT.
 - **CER e OLTC na EMT:** não há equivalente no tempo; foram conferidos só contra cálculos independentes (linhas da tabela), não contra a EMT.
@@ -47,3 +47,15 @@ a metodologia e as comparações anteriores (síncrona de 3ª ordem, inversor co
 - **Tensão e potência da máquina na EMT** (M.Vt, M.Pe) ainda não são registradas pelos exemplos irmãos (falta um medidor fasorial trifásico).
 
 Figuras: `docs/img/validacao-inversor-pll.png`, `docs/img/validacao-motor-degrau.png`.
+
+## Exemplos do menu
+Os dois irmãos "Motor de indução em afundamento de tensão" (`motor-afundamento-emt` e `motor-afundamento-rms`, Simulação > Exemplos) são o caso do motor desta validação: o mesmo circuito nos dois modos
+da Região SEP, três cenários (afundamento curto, longo e profundo) e `M.speed` com o mesmo nome e unidade nos dois, então Salvar execução e Comparar mostram as curvas juntas.
+Gerados por `node scripts/build-motor-examples.mjs` (`--check` confere); teste em `tests/fastsim-motor-afundamento-examples.test.mjs`.
+
+### Revisão do exemplo do motor: carga e terminologia
+- **Carga igual nos dois modos.** A RMS não usa potência mecânica constante: o torque de carga da máquina de indução é `Tl = pm + D·(s0 − s)` em pu, com `pm` a potência na velocidade síncrona, isto é, **torque constante**, e `D = B·ωm²/S` com B = 0 no exemplo. A EMT aplica o torque constante TQ = 26,9566 N·m no eixo. O teste `a carga é a mesma nos dois modos` confere `M.Pm/(ωs/p)` da RMS contra TQ (1e-4), que B, J e p são iguais e que o torque da RMS não varia com a velocidade, nem na falta funda. As diferenças restantes entre os modos (mínimo 2 a 7 %) vêm do fluxo do estator e do torque pulsante, que a RMS não representa, e não da carga.
+- **`M.speed` é o desvio relativo de velocidade `ω/ωs − 1`** (negativo num motor, −1,6 % na partida), não o escorregamento convencional `s = 1 − ω/ωs` (+1,6 %). Os textos do exemplo, os testes e esta tabela passaram a dizer desvio de velocidade.
+- **Concordância no tempo de reaceleração:** o teste mede a diferença relativa (até 0,5 %); os tempos até o desvio voltar a 110 % do inicial diferem 0,11 % e 0,04 % nos cenários longo e profundo.
+- **Ainda não comparado (evolução, não bloqueante):** tensão terminal RMS, corrente, potência ativa e torque elétrico entre EMT e RMS, com janelas e convenções compatíveis. O exemplo EMT só tem a sonda `M.speed`.
+- **`reference-examples.mjs`** só aceita a referência RMS de um exemplo de uma única região; com mais de uma, falha com mensagem em vez de validar só a primeira.
