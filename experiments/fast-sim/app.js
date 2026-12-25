@@ -14,7 +14,7 @@ import {isDrawingType} from '../../assets/js/editor/drawing.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
-import {hasUniProfile, drawnPinMessage} from '../../assets/js/editor/port-profile.js?v=1.1.183';
+import {hasUniProfile, drawnPinMessage, groupsOf} from '../../assets/js/editor/port-profile.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
@@ -97,6 +97,7 @@ import {basesReport, baseLabelPlan, basesView, formatVoltage} from '../../assets
 import {busbarNamer, busbarBaseInfo, basesWithBusbar} from '../../assets/js/editor/busbar-base.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {createRegionFlow} from './region-flow.js?v=1.1.183';
+import {createVoltageColors} from './voltage-colors.js?v=1.1.183';
 import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
 import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
 import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
@@ -427,7 +428,19 @@ function syncPuIssues() {
   box.hidden = !list.length;
   box.textContent = list.length ? `${tr('pu.issues')} ${list.map((i) => i.text).join(' ')}` : '';
 }
-let baseLabelLayer = null, baseLabelFrame = 0;
+/**
+ * Tensão de base (V) de cada porta desenhada de uma região, para colorir por nível de tensão: a das bases declaradas (painel Bases e zonas) ou, sem elas, a nominal do último
+ * fluxo de potência que convergiu. A porta agrupada do desenho unifilar vale pelo pino de fase de menor índice do grupo.
+ */
+function regionVoltage(region) {
+  const report = reportOf(region), flow = regionFlow?.stateOf(region), nominal = new Map();
+  if (flow?.result?.ok && !flow.stale) for (const b of flow.result.buses) if (b.Vnom) for (const pin of b.pins) nominal.set(pin, b.Vnom);
+  return (componentId, portId) => {
+    const c = doc.getComponent(componentId), pin = `${componentId}.${(c && groupsOf(c.type, c.params).find((g) => g.group === portId)?.pins?.[0]) ?? portId}`;
+    return (report?.declared ? report.pins.get(pin)?.Vb : null) ?? nominal.get(pin) ?? null;
+  };
+}
+let baseLabelLayer = null, baseLabelFrame = 0, voltageColors = null;
 /** Fluxo de potência das Regiões SEP (region-flow.js): resultados por região, anotações sobre o desenho e painel. */
 let regionFlow = null;
 const flowRegions = () => regionsOfState(doc.state).regions.filter(isFlowRegion);
@@ -456,7 +469,7 @@ function syncBaseLabels() {
       const report = reportOf(r);
       if (report?.declared) labels.push(...baseLabelPlan(r, report, (componentId, portId) => endpointPosition(doc.state, registry, {componentId, portId})));
     }
-    baseLabelLayer.redraw(labels); regionFlow?.refresh();
+    baseLabelLayer.redraw(labels); regionFlow?.refresh(); voltageColors?.refresh();
   });
 }
 let basesSig = null;
@@ -2849,7 +2862,9 @@ async function boot() {
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   regionFlow = createRegionFlow({svg: view.svg, doc, registry, tr, lang: () => lang, regions: () => (path.length ? [] : flowRegions()), reportOf, model: () => model,
     netlist: () => { if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})}; return netlistMemo.netlist; },
+    onResults: () => voltageColors?.refresh(),
     setParam: (id, name, value) => { try { stack.setParam(id, name, value); } catch (e) { say(e.message); } }});
+  voltageColors = createVoltageColors({svg: view.svg, doc, tr, regions: () => (path.length ? [] : regionsOfState(doc.state).regions), voltageOf: regionVoltage});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: () => { syncLockSoon(); return probeList(); }, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
