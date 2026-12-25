@@ -42,6 +42,7 @@ const FAST_CEILING = {
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
   'maquina-rede-falta-emt.evlm': { uTurns: 2, crossings: 3, crossingsNearPin: 3, throughBody: 1 }, 'maquina-rede-falta-rms.evlm': { uTurns: 1, crossings: 2, crossingsNearPin: 2 },   // sibling EMT/RMS examples; automatic rebuild only, the stored single-line drawing is hand arranged
+  'motor-afundamento-emt.evlm': { uTurns: 2 }, 'motor-afundamento-rms.evlm': { uTurns: 1 },   // sibling EMT/RMS motor examples; automatic rebuild only, the stored single-line drawing is hand arranged
   'ieee30-gd-faltas.evlm': { throughBody: 2, uTurns: 7, crossings: 5, crossingsNearPin: 4 },   // 92 parts; automatic rebuild only (the stored drawing is arranged by scripts/lib/ieee30-example.mjs)
   'distribution-feeder.evlm': { uTurns: 4 },   // automatic rebuild only; the stored single-line drawing is hand arranged (checked below)
   'voltage-regulator.evlm': { uTurns: 1 },   // idem
