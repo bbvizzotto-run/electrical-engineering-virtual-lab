@@ -53,3 +53,17 @@ test('cache da rede: sem ZIP, um estado repetido (falta que entra e sai) reaprov
   assert.ok(st.cacheHits > 20 * st.cacheMisses, `muitos acertos por falha: ${JSON.stringify(st)}`);
   assert.ok(st.topologies <= 6, `poucos estados de rede (normal, falta, depois da falta): ${st.topologies}`);
 });
+
+test('cache da rede: ids com vírgula e barra não colidem na chave (duas escolhas de tensão fixa com a mesma junção de texto)', async () => {
+  const {createNetworkSolver} = await import('../assets/js/power-systems/phasor-network.js');
+  const buses = ['a', 'a,b', 'b,c', 'c', 'x|y'].map((id) => ({id, shunt: {re: 0.1, im: 0}}));
+  const branches = [['a', 'a,b'], ['a,b', 'b,c'], ['b,c', 'c'], ['c', 'x|y'], ['a', 'c']].map(([from, to], i) => ({id: 'r' + i, from, to, z: {re: 0.1 * (i + 1), im: 0.2}}));
+  const net = {buses, branches}, cached = createNetworkSolver();
+  const cases = [new Map([['a,b', {re: 1, im: 0}], ['c', {re: 0.9, im: 0.1}]]), new Map([['a', {re: 1, im: 0}], ['b,c', {re: 0.9, im: 0.1}]])];
+  for (const volts of [...cases, ...cases]) {
+    const injections = new Map([['x|y', {re: -0.2, im: 0.05}]]);
+    const a = cached.solve(net, {voltages: volts, injections}), b = createNetworkSolver().solve(net, {voltages: volts, injections});
+    a.buses.forEach((q, i) => { assert.ok(Math.abs(q.voltage.re - b.buses[i].voltage.re) < 1e-12 && Math.abs(q.voltage.im - b.buses[i].voltage.im) < 1e-12, `barra ${q.id}`); });
+  }
+  assert.equal(cached.stats().topologies, 2, 'duas escolhas, duas entradas');
+});

@@ -106,13 +106,13 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
   const maxEntries = Math.max(1, cacheLimit), cache = new Map(), st = { cacheHits: 0, cacheMisses: 0, buildMs: 0, refactors: 0 };
   const num = (x) => (x === 0 ? 0 : x);   // -0 and 0 give the same key
   const signature = (network, known) => {
-    const parts = [known.join(',')];
+    const parts = [known];   // JSON below: ids may hold any character, so the key is a structure, not a joined string
     for (const b of network.buses) { const s = b.shunt ?? zero(); parts.push(b.id, num(s.re), num(s.im)); }
     for (const b of network.branches) {
       const y = b.yShunt ?? zero(), t = b.tap ?? one();
       parts.push(b.id, b.from, b.to, b.enabled === false ? 0 : 1, num(b.z.re), num(b.z.im), num(y.re), num(y.im), num(t.re), num(t.im));
     }
-    return parts.join('|');
+    return JSON.stringify(parts);
   };
   const build = (network, known, extra) => {
     const withExtra = extra && extra.size ? { buses: network.buses.map(b => extra.has(b.id) ? { ...b, shunt: c.add(complex(b.shunt ?? zero(), 'bus shunt'), extra.get(b.id)) } : b), branches: network.branches } : network;
