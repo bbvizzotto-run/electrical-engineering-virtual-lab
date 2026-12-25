@@ -427,6 +427,7 @@ notas privadas antes de compartilhar o arquivo.
 | PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
 | **Abrir no simulador completo** (aula baixada → site) | **[Proposta, sem teste]** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
+| **Simulação embutida × do site** (escolha do professor, por quadro) | **[Proposta, pedido do autor em 25/12/2026]** O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
 **Caso de uso: aula em HTML dentro do Moodle [Hipótese, decisão do autor de mirar nesse uso]:** o professor
@@ -473,8 +474,53 @@ Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. 
 **Não adotado, e por quê:**
 
 - **JSON oculto no HTML para reabrir no editor.** A aula já é HTML no formato Lecture e o editor a lê de volta (seção 7.3; `html.js` e `import.js`). Um JSON paralelo duplicaria a fonte de verdade.
-- **Extração de funções por AST no navegador (tree-shaking).** Os aplicativos são módulos ES com Workers por Blob e `import()` dinâmico. Para o download completo (seção 8), o caminho previsto é o empacotamento por aplicativo, em tempo de build, e não um extrator no navegador. Reavaliar apenas se o tamanho do pacote do W1 for inaceitável.
+- **Extração de funções por AST no navegador (tree-shaking).** Não no navegador, no momento do export: o analisador não enxerga acesso dinâmico, efeitos colaterais nem ordem de inicialização. A extração é mantida, mas feita **no build**, por grafo de dependências (seção 8.2).
 - **Abrir o HTML baixado por duplo clique.** Continua não prometido (`file://`, seção 8).
+
+### 8.2 Simulação embutida × do site, e extração do que a aula usa **[Proposta, sugerida em 25/12/2026]**
+
+**Meta do autor:** a aula em HTML deve ser **pequena e ter tudo embutido** quando o professor quiser, e continuar podendo usar o simulador completo. O tamanho do arquivo é a questão central. Por isso o professor escolhe, **por quadro**:
+
+| Opção | O que vai no HTML | Tamanho | Precisa do site? |
+|---|---|---|---|
+| **Embutida** | Versão simplificada do aplicativo (seção 6.3: só os parâmetros expostos), com apenas o código e as vistas que a aula usa | Maior; ver estimativa abaixo | Não (exceto no botão) |
+| **Do site** | Só o link e o instantâneo; o quadro abre o aplicativo em iframe (como hoje, `app.js`) | Pequeno | Sim |
+
+Nos dois casos vale o botão da seção 8.1: a simulação **como foi deixada na aula** (linha de base + parâmetros alterados pelo aluno) abre no simulador completo para mais modificações. Uma mesma aula pode misturar as opções. O editor mostra o tamanho estimado de cada quadro embutido e o total antes de baixar.
+
+**Estimativa de tamanho para o piloto (SISO).** Medido em 25/12/2026 com esbuild, só como ordem de grandeza (não é implementação):
+
+| Parte | Bruto | gzip |
+|---|---|---|
+| Código do SISO (`app.js`, `model.js`, núcleo numérico, textos), minificado, sem KaTeX nem Plotly | 143 KB | 50 KB |
+| Plotly 2.35.2 completo (hoje em `assets/vendor`) | 4,56 MB | 1,33 MB |
+| KaTeX (`katex.mjs` 610 KB) mais as fontes (60 arquivos, 1,07 MB em três formatos) | cerca de 0,6 MB mais fontes | a medir |
+
+Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o **Plotly** e, em segundo lugar, o KaTeX. (2) O HTML embutido não é comprimido ao ser enviado ao Moodle, então vale o tamanho bruto, e não o gzip. (3) Para a aula ficar pequena, a versão simplificada **não deve embutir o Plotly completo**: usar um pacote parcial do Plotly (só `scatter`, a medir) ou um traçador próprio em SVG para as vistas simples (a decidir por medição), e **pré-renderizar as equações** no export (HTML+MathML com só o CSS e as fontes usadas), sem embutir o KaTeX. Meta de partida a validar: um quadro SISO simplificado abaixo de cerca de 0,5 MB.
+
+**Extração do que a aula usa (requisito do autor).** Feita **no build**, não no navegador:
+
+1. **Ponto de entrada simplificado por aplicativo** (por exemplo `lecture-entry.js`), que exporta `montar`, `exportarEstado` e `restaurarEstado` (seção 7) e chama as vistas por nome (`bode`, `degrau`, `lugar-das-raizes`…), sem importar o aplicativo inteiro.
+2. **Grafo de dependências gerado pelo empacotador** (esbuild com `metafile` e divisão em partes): cada vista vira uma parte; o metafile dá, de forma exata, quais módulos e funções cada parte alcança. Um **manifesto por aplicativo** (gerado, versionado) lista: vistas, partes, tamanho, parâmetros expostáveis e dependências externas (Plotly parcial, fontes).
+3. **Montagem no export:** o editor sabe, pelo documento, quais aplicativos, vistas e parâmetros a aula usa; o export une as **partes necessárias** (mais a parte comum, uma vez só), como um único script clássico em IIFE por aplicativo, com a configuração da aula (JSON de dados, não código). Nada de análise de código no navegador.
+4. **Granularidade:** o mínimo é por vista. Funções soltas dentro de uma vista são eliminadas pelo próprio empacotador (as dos módulos ES são analisáveis); onde houver efeito colateral ou acesso dinâmico, o módulo é marcado no manifesto e entra inteiro. Se um aplicativo não puder ser dividido em vistas, ele só tem a opção "do site" até ser refatorado.
+
+**Como testar:**
+- Por vista: montar a parte sozinha em navegador sem rede e comparar os números com o aplicativo completo (valores de referência: resposta ao degrau, margens, polos).
+- Uma aula-exemplo por combinação de vistas; conferir que o HTML contém as partes esperadas e **não** contém as demais (por exemplo, texto único de uma vista ausente).
+- Orçamento de tamanho por quadro e por aula, verificado em integração contínua.
+- Aula com dois aplicativos juntos: sem colisão de nomes, de `id` e de CSS (IIFE, estilos com escopo).
+- Conferência de que todo parâmetro exposto existe no manifesto, e de que um estado inválido é recusado.
+- Ida e volta: salvar o export e reabri-lo no editor (seção 7.4) preserva escolha embutida/do site e os parâmetros.
+
+**Riscos:**
+- **`file://`:** `import()` de módulo ES falha (E5). Por isso o export usa **script clássico em IIFE**, sem módulos, o que remove essa causa; ainda é preciso testar o duplo clique em Chrome, Firefox e Safari.
+- **Workers:** Workers por Blob e `file://`/Moodle são **[Pendente]**. Plano: a versão simplificada roda no fio principal quando a simulação for leve, com Worker por Blob só se o teste passar; sem Worker, avisar o tamanho do passo/tempo máximo.
+- **CSP:** scripts embutidos exigem hash na CSP gerada no export (seção 8) e o Moodle pode impor a sua; `worker-src blob:` pode ser bloqueado. Testar no Moodle do autor (teste W1) antes de prometer.
+- **Tamanho:** Plotly e fontes dominam; depende da medição do pacote parcial e do traçador próprio. Limite de arquivo do Moodle varia por instalação.
+- **Divergência** entre a versão simplificada e o aplicativo completo (duas implementações de um mesmo gráfico): mitigar usando o mesmo núcleo numérico e testes de referência por vista.
+- **Manutenção:** cada aplicativo exige um ponto de entrada e um manifesto; começar só pelo piloto (SISO) e ampliar conforme o contrato de estado (seção 7) existir.
+- **Estado no botão:** o estado vem do contrato por aplicativo (8.1), com versão e teto de tamanho.
 
 ## 9. Experiência de autoria visual **[Proposta]**
 
