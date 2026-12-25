@@ -5,7 +5,7 @@ import {lessonView, setupLessonParts} from '../../../assets/js/lesson-view.js';
 import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {dctBasis} from '../../../assets/js/core/transform-coding.js';
-import {bounds, checkState, presets, syntheticImage, analyzeImage, encode, rateDistortion, inspectBlock} from './model.js';
+import {bounds, checkState, presets, syntheticImage, analyzeImage, encode, psnrAxis, rateDistortion, inspectBlock} from './model.js';
 import {equations} from './equations.js';
 
 const $ = id => document.getElementById(id);
@@ -178,25 +178,32 @@ function renderMetrics() {
   $('metrics').innerHTML = items.map(([k, v, cls]) => `<div class="${cls ? `metric-${cls}` : ''}"><span>${mixed(tr(k))}</span><strong>${escapeHtml(v)}</strong></div>`).join('');
 }
 
-function cell(value, text, style = '', cls = '') {
-  return `<span class="${cls}" style="${style}">${text}</span>`;
+/** Cells of an 8 × 8 grid: [text, class, background, colour]. The colours are set one by one: a lesson refuses style attributes. */
+function fillGrid(id, cells) {
+  $(id).replaceChildren(...cells.map(([text, name = '', background = '', color = '']) => {
+    const cell = document.createElement('span');
+    cell.className = name;
+    cell.textContent = text;
+    Object.assign(cell.style, {background, color});
+    return cell;
+  }));
 }
-const grayStyle = v => `background:rgb(${v},${v},${v});color:${v > 140 ? '#111' : '#fff'}`;
+const grayCell = v => [v, '', `rgb(${v},${v},${v})`, v > 140 ? '#111' : '#fff'];
 
 function renderInspector() {
   const info = inspectBlock(analysis, encoded, selected.bx, selected.by);
   $('inspector-title').innerHTML = mixed(tr('inspectorTitle', {bx: info.bx, by: info.by}));
-  $('grid-pixels').innerHTML = Array.from(info.original, v => cell(v, Math.round(v), grayStyle(Math.round(v)))).join('');
+  fillGrid('grid-pixels', Array.from(info.original, v => grayCell(Math.round(v))));
   const maxAbs = Math.max(1, ...Array.from(info.coefficients, Math.abs));
-  $('grid-dct').innerHTML = Array.from(info.coefficients, v => {
+  fillGrid('grid-dct', Array.from(info.coefficients, v => {
     const a = Math.min(1, Math.log1p(Math.abs(v)) / Math.log1p(maxAbs));
     const color = v >= 0 ? `rgba(18,100,162,${(0.08 + 0.7 * a).toFixed(2)})` : `rgba(194,92,40,${(0.08 + 0.7 * a).toFixed(2)})`;
-    return cell(v, Math.round(v), `background:${color}`, a > 0.6 ? 'strong' : '');
-  }).join('');
+    return [Math.round(v), a > 0.6 ? 'strong' : '', color];
+  }));
   const maxQ = Math.max(...info.table);
-  $('grid-table').innerHTML = Array.from(info.table, v => cell(v, v, `background:rgba(122,90,245,${(0.06 + 0.55 * v / maxQ).toFixed(2)})`)).join('');
-  $('grid-levels').innerHTML = Array.from(info.levels, v => cell(v, v, '', v === 0 ? 'zero' : 'nonzero')).join('');
-  $('grid-recon').innerHTML = Array.from(info.reconstructed, v => cell(v, v, grayStyle(v))).join('');
+  fillGrid('grid-table', Array.from(info.table, v => [v, '', `rgba(122,90,245,${(0.06 + 0.55 * v / maxQ).toFixed(2)})`]));
+  fillGrid('grid-levels', Array.from(info.levels, v => [v, v === 0 ? 'zero' : 'nonzero']));
+  fillGrid('grid-recon', Array.from(info.reconstructed, grayCell));
   const s = info.symbols;
   const list = [`<li class="sym-dc">${escapeHtml(tr('symbolsDc', {diff: s.dc.difference, size: s.dc.size}))}</li>`];
   for (const sym of s.ac) {
@@ -244,8 +251,7 @@ function renderRd() {
   const W = 560, H = 320, pad = {l: 52, r: 16, t: 14, b: 46};
   const all = sets.flatMap(s => s.data ?? []).concat([{bpp: encoded.bpp, psnr: encoded.psnr}]).filter(p => Number.isFinite(p.psnr));
   const xMax = Math.max(0.5, ...all.map(p => p.bpp)) * 1.05;
-  const yVals = all.map(p => p.psnr);
-  const yMin = Math.max(0, Math.floor((Math.min(...yVals) - 2) / 5) * 5), yMax = Math.min(80, Math.ceil((Math.max(...yVals) + 2) / 5) * 5);
+  const {min: yMin, max: yMax} = psnrAxis(all.map(p => p.psnr));
   const sx = x => pad.l + (x / xMax) * (W - pad.l - pad.r);
   const sy = y => pad.t + ((yMax - Math.min(yMax, y)) / (yMax - yMin)) * (H - pad.t - pad.b);
   let svg = '';
@@ -269,7 +275,7 @@ function renderRd() {
   $('rd-content').innerHTML = svg;
   $('rd-title').textContent = plain(tr('rdTitle'));
   $('rd-desc').textContent = tr('rdDesc');
-  $('rd-current').innerHTML = mixed(tr('rdCurrent', {q: encoded.quality}));
+  $('rd-current').innerHTML = mixed(tr(Number.isFinite(encoded.psnr) ? 'rdCurrent' : 'rdCurrentExact', {q: encoded.quality}));
 }
 
 // ---------- Upload ----------

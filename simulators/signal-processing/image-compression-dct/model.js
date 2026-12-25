@@ -204,6 +204,17 @@ export function encode(analysis, {quality, table = 'jpeg', reconstruct = true} =
   return result;
 }
 
+/**
+ * Limits of the PSNR axis, in dB. An image that comes back without error has an infinite PSNR and no place on it: when no point is
+ * left, as in an image of a single colour, the axis has a usual range.
+ */
+export function psnrAxis(values) {
+  const finite = values.filter(Number.isFinite);
+  if (!finite.length) return {min: 20, max: 60};
+  const min = Math.min(75, Math.max(0, Math.floor((Math.min(...finite) - 2) / 5) * 5));
+  return {min, max: Math.max(min + 5, Math.min(80, Math.ceil((Math.max(...finite) + 2) / 5) * 5))};
+}
+
 /** PSNR and rate over a set of quality factors for one table shape. */
 export function rateDistortion(analysis, table = 'jpeg', qualities = RD_QUALITIES) {
   return qualities.map(quality => {
