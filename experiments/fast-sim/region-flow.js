@@ -5,10 +5,17 @@ import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183
 
 const NS = 'http://www.w3.org/2000/svg', LEVELS = ['Scc', 'three', 'single', 'pair', 'pairGround', 'xr'], SC_COLUMNS = new Set(['fault', 'pre', ...LEVELS]);
 const svgText = (cls, x, y, text) => { const t = document.createElementNS(NS, 'text'); t.setAttribute('class', cls); t.setAttribute('x', String(x)); t.setAttribute('y', String(y)); t.textContent = text; return t; };
+/** Ponta de seta (triângulo cheio) em `{x, y}` apontando para `{dx, dy}` (unitário, na horizontal ou na vertical): o sentido da potência ativa sobre o fio. */
+const arrowhead = ({x, y, dx, dy}) => {
+  const p = document.createElementNS(NS, 'path'), L = 8, W = 4;
+  p.setAttribute('class', 'fs-flow-arrow');
+  p.setAttribute('d', `M${x + dx * L / 2} ${y + dy * L / 2}L${x - dx * L / 2 - dy * W} ${y - dy * L / 2 + dx * W}L${x - dx * L / 2 + dy * W} ${y - dy * L / 2 - dx * W}Z`);
+  return p;
+};
 const h = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined || v === false) continue; if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : String(v)); } n.append(...kids.flat().filter(Boolean)); return n; };
 
 /**
- * `ctx`: `{svg, doc, registry, tr, lang(), regions() (as regiões do fluxo, normalizadas), netlist() (do documento atual), model(), reportOf(region) (bases e zonas), setParam(id, nome, valor)}`.
+ * `ctx`: `{onResults() (chamado quando os resultados mudam), svg, doc, registry, tr, lang(), regions() (as regiões do fluxo, normalizadas), netlist() (do documento atual), model(), reportOf(region) (bases e zonas), setParam(id, nome, valor)}`.
  */
 export function createRegionFlow(ctx) {
   const {svg, doc, registry, tr} = ctx, layer = document.createElementNS(NS, 'g');
@@ -41,6 +48,7 @@ export function createRegionFlow(ctx) {
         const g = document.createElementNS(NS, 'g');
         g.setAttribute('class', `fs-flow-label fs-flow-${l.kind}`); g.setAttribute('data-flow', l.key);
         l.lines.forEach((t, i) => g.append(svgText('', l.x, l.y + 9.5 + 12 * i, t)));
+        if (l.arrow) g.append(arrowhead(l.arrow));
         layer.append(g);
       }
     }
@@ -104,9 +112,9 @@ export function createRegionFlow(ctx) {
     refresh, renderPanel, messages,
     /** Assinaturas das regiões no instante em que o cálculo é pedido: uma edição durante o cálculo já o deixa desatualizado. */
     signatures: (regions) => new Map(regions.map((r) => [r.id, signature(r)])),
-    set(list, signs) { results = new Map(list.map((result) => [result.region, {result, signature: signs.get(result.region)}])); refresh(); },
+    set(list, signs) { results = new Map(list.map((result) => [result.region, {result, signature: signs.get(result.region)}])); refresh(); ctx.onResults?.(); },
     has: (id) => results.has(id), stateOf: (region) => { const e = entry(region); return e && {...e}; },
-    clear() { results = new Map(); refresh(); },
-    capture: () => (results.size ? results : null), restore(saved) { results = saved ?? new Map(); refresh(); },
+    clear() { results = new Map(); refresh(); ctx.onResults?.(); },
+    capture: () => (results.size ? results : null), restore(saved) { results = saved ?? new Map(); refresh(); ctx.onResults?.(); },
   };
 }
