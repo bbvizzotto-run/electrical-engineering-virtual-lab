@@ -25,7 +25,7 @@ model inversor_pll_pq
     th0 = param(
       0.058292852531678846,
       unit='rad',
-      label='ângulo inicial da PLL = ângulo da tensão da barra no fluxo; depende de Pref e Qref0 (se mudar um deles, recalcule)',
+      label='valor inicial do integrador da PLL (a partida acomoda a PLL no ângulo da barra do fluxo; só importa para o transitório da partida)',
       open=true,
     )
   end
