@@ -104,7 +104,7 @@ const ARROWS = Object.freeze({'1,0': '→', '-1,0': '←', '0,1': '↓', '0,-1':
 
 /**
  * Anotações de um resultado sobre o desenho: `[{kind:'bus'|'branch', key, x, y, w, h, lines}]` (canto superior esquerdo da caixa). Barra: módulo e ângulo (em ABC e 012, um por fase ou sequência). Terminal de elemento: seta no sentido
- * da potência ativa (da reativa, se a ativa é nula), P total sem sinal e Q com sinal em relação à seta; no curto-circuito, a corrente de cada fase ou sequência. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
+ * da potência ativa (da reativa, se a ativa é nula), P total sem sinal e Q com sinal em relação à seta; no curto-circuito, a corrente de cada fase ou sequência. Valores iguais nas duas pontas de um elemento em série, ou nos dois pinos de um mesmo fio, aparecem uma vez só. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
  * `taken`: caixas ocupadas no desenho (símbolos e textos), medidas na tela; sem elas valem as caixas das portas.
  */
 export function flowLabelPlan(region, result, {state, registry, report = null, names, taken = null}) {
@@ -120,15 +120,28 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     const at = free([...solid, ...out, ...wires]) ?? free([...solid, ...out]) ?? free(out) ?? boxes[0];
     out.push({kind, key, lines, ...at});
   };
-  /** Sentido de saída de uma porta: o do fio ligado a ela, sem contar um desvio curto junto ao pino; sem fio, o da própria porta. */
-  const outward = (p) => {
-    for (const w of state.wires) for (const [e, near] of [[w.from, (pts) => pts], [w.to, (pts) => [...pts].reverse()]]) {
-      if (e.componentId !== p.componentId || e.portId !== p.id) continue;
-      const pts = near(wirePoints(state, registry, w) ?? [p.position, p.position]), far = (k) => Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
-      const at = Math.max(0, pts.slice(1).findIndex((_, k) => far(k) > JOG)), [a, b] = [pts[at], pts[at + 1]], dx = b.x - a.x, dy = b.y - a.y;
-      if (dx || dy) return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0} : {x: 0, y: Math.sign(dy)};
-    }
-    return p.dir;
+  /** Fios ligados a uma porta: `pts` do lado dela para o outro, e `other`, a ponta de lá. */
+  const wiresAt = (p) => state.wires.flatMap((w) => [[w.from, w.to], [w.to, w.from]].flatMap(([e, other], k) => {
+    if (e.componentId !== p.componentId || e.portId !== p.id) return [];
+    const pts = wirePoints(state, registry, w) ?? [p.position, p.position];
+    return [{pts: k ? [...pts].reverse() : pts, other}];
+  }));
+  /** Sentido em que um fio sai do primeiro ponto, sem contar um desvio curto junto dele; null se o fio não tem comprimento. */
+  const heading = (pts) => {
+    const far = (k) => Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y), at = Math.max(0, pts.slice(1).findIndex((_, k) => far(k) > JOG)), [a, b] = [pts[at], pts[at + 1]], dx = b.x - a.x, dy = b.y - a.y;
+    return dx || dy ? (Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0} : {x: 0, y: Math.sign(dy)}) : null;
+  };
+  /** Sentido de saída de uma porta: o do fio ligado a ela; sem fio, o da própria porta. */
+  const outward = (p) => wiresAt(p).map(({pts}) => heading(pts)).find(Boolean) ?? p.dir;
+  /**
+   * Onde anotar a potência de um terminal: `{at, d, into}` (ponto, lado livre e sentido de quem entra no elemento). É o pino, menos na linha desenhada só como um traço: o símbolo é curto e fica no meio do fio, e as
+   * duas pontas ficariam juntas; vale então a outra ponta do fio, junto à barra a que a linha chega.
+   */
+  const anchorOf = (e, p) => {
+    const own = wiresAt(p), c = comps.get(e.id), back = c.type === 'line' && c.params?.view === 'uni' && own.length === 1 ? heading([...own[0].pts].reverse()) : null;
+    if (back) return {at: own[0].pts.at(-1), d: back, into: back};
+    const d = outward(p);
+    return {at: p.position, d, into: {x: -d.x, y: -d.y}};
   };
   /** Pontos em volta de `p`, primeiro do lado de fora do símbolo (`d`), depois subindo e descendo. */
   const around = (p, d) => (w, h) => {
@@ -148,17 +161,28 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     const p = terminalsOfBus(result, b.id).map(({element, side}) => portOf(comps.get(element.id), registry, side)).find(Boolean);
     if (p) put('bus', b.id, text, around(p.position, outward(p)));
   }
-  if (show.branches) for (const e of result.elements) {
-    if (!e.live || e.closed?.every((x) => !x)) continue;   // a chave aberta não tem potência para mostrar
-    e.terminals.forEach((t, side) => {
-      const p = portOf(comps.get(e.id), registry, side);
-      if (!p) return;
-      const d = outward(p), amps = isFaultStudy(region) && perPhase(region, t);
-      if (amps) return put('branch', `${e.id}.${side + 1}`, amps.map(([k, v]) => `${k}: ${formatFaultCurrent(v.I)} kA`), around(p.position, d));
-      const lead = Math.abs(t.P) > 1e-6 * Math.abs(t.Q) ? t.P : t.Q, sign = lead < 0 ? -1 : 1, s = formatFlowPower({P: sign * t.P, Q: sign * t.Q}, u.power, region.Sbase);
-      // potência positiva entra no elemento: sentido oposto ao da saída do pino
-      put('branch', `${e.id}.${side + 1}`, [`${ARROWS[[0 - sign * d.x, 0 - sign * d.y].map((v) => v + 0).join(',')] ?? '→'} ${s.P}`, s.Q], around(p.position, d));
-    });
+  if (show.branches) {
+    const shown = new Map();   // `componente.porta` -> valores já escritos ali
+    for (const e of result.elements) {
+      if (!e.live || e.closed?.every((x) => !x)) continue;   // uma chave aberta não tem potência para mostrar
+      const series = e.terminals.length === 2 && e.kind !== 'transformer', drawn = [];
+      e.terminals.forEach((t, side) => {
+        const p = portOf(comps.get(e.id), registry, side);
+        if (!p) return;
+        const {at, d, into} = anchorOf(e, p), amps = isFaultStudy(region) && perPhase(region, t);
+        const lead = Math.abs(t.P) > 1e-6 * Math.abs(t.Q) ? t.P : t.Q, sign = lead < 0 ? -1 : 1, s = formatFlowPower({P: sign * t.P, Q: sign * t.Q}, u.power, region.Sbase);
+        const values = amps ? amps.map(([k, v]) => `${k}: ${formatFaultCurrent(v.I)} kA`) : [s.P, s.Q], text = values.join('\n');
+        drawn.push({side, p, at, d, values, text, sending: sign > 0, arrow: amps ? null : ARROWS[[sign * into.x, sign * into.y].map((v) => v + 0).join(',')] ?? '→'});
+      });
+      // o mesmo valor não é escrito duas vezes: nas duas pontas de um elemento em série sem perdas (fica a de onde a potência vem) nem nos dois pinos ligados só um ao outro por um fio
+      const same = series && drawn.length === 2 && drawn[0].text === drawn[1].text ? drawn.find((x) => x.sending) ?? drawn[0] : null;
+      for (const x of same ? [same] : drawn) {
+        const own = wiresAt(x.p), o = own.length === 1 ? own[0].other : null;
+        if (o?.componentId && shown.get(`${o.componentId}.${o.portId}`) === x.text && wiresAt({componentId: o.componentId, id: o.portId}).length === 1) continue;
+        shown.set(`${x.p.componentId}.${x.p.id}`, x.text);
+        put('branch', `${e.id}.${x.side + 1}`, x.arrow ? [`${x.arrow} ${x.values[0]}`, ...x.values.slice(1)] : x.values, around(x.at, x.d));
+      }
+    }
   }
   return out;
 }

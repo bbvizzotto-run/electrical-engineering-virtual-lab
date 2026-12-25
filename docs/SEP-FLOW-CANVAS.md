@@ -68,6 +68,7 @@ O método é Newton ou, em redes radiais, a [varredura](SEP-RADIAL-SWEEP.md). O 
 - **Sem convergência não há valores**, só o diagnóstico.
 - **Tensão fora de 0,8 a 1,2 pu** gera aviso. É uma heurística, não um limite de norma.
 - **Validade:** mudar a rede, um parâmetro elétrico ou um ajuste elétrico da região marca o resultado como desatualizado; desfazer a mudança o revalida. Posição, unidades e visibilidade só refazem os textos.
+- **Valores no diagrama:** a linha mostra a potência nas duas pontas, cada uma junto da barra a que chega; a diferença entre elas é a perda na linha. Se os dois valores mostrados são iguais (elemento em série sem perdas), aparece só o da ponta de envio. Dois elementos ligados um ao outro por um só fio, sem barra no meio, mostram o valor uma vez. A tabela traz sempre todos os terminais.
 - Os rótulos desviam dos símbolos, dos textos e, quando cabe, dos fios. Não são salvos no modelo.
 
 ## Verificação
