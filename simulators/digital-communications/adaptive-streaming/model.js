@@ -54,6 +54,19 @@ export function validate(input = defaults) {
 }
 
 /**
+ * State of the page in an address (assets/js/app-state.js): the input, the rules shown in the timeline and the chosen
+ * experiment, '' for none. Throws as `validate`.
+ */
+export function checkState(state) {
+  const {trace, meanMbps, ladder, segmentDuration, bufferMax, duration, seed} = validate(state);
+  if (!Array.isArray(state.show)) fail('RULES');
+  return {
+    trace, meanMbps, ladder, segmentDuration, bufferMax, duration, seed,
+    show: RULES.filter(id => state.show.includes(id)), preset: Object.hasOwn(presets, state.preset) ? state.preset : ''
+  };
+}
+
+/**
  * Throughput trace (kbit/s, 1 s steps) long enough for any session (3× the
  * video duration plus margin, since stalls stretch wall-clock time).
  * - constant: mean.

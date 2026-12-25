@@ -126,6 +126,21 @@ export function analyzeImage(image) {
   return {width, height, pixels: Uint8ClampedArray.from(pixels), blocksX, blocksY, coefficients};
 }
 
+/**
+ * State of the page in an address (assets/js/app-state.js): image, table, quality, the chosen experiment, '' for none, and the
+ * inspected block. The pixels of an image that was sent do not fit in an address: 'custom' only says that there was one.
+ */
+export function checkState(state) {
+  const {image, table, quality} = state;
+  if (image !== 'custom' && !IMAGES.includes(image)) fail('IMAGE');
+  quantizationTable(quality, table);
+  const clean = {image, table, quality, preset: Object.hasOwn(presets, state.preset) ? state.preset : ''};
+  if (image === 'custom') return clean;
+  const {bx, by} = state.block ?? {};
+  if (![bx, by].every(n => Number.isInteger(n) && n >= 0 && n < bounds.syntheticSize / BLOCK)) fail('BLOCK');
+  return {...clean, block: {bx, by}};
+}
+
 /** Quantization table for a quality factor and table shape ('jpeg' or 'uniform'). */
 export function quantizationTable(quality, table = 'jpeg') {
   if (!Number.isInteger(quality) || quality < bounds.quality[0] || quality > bounds.quality[1]) fail('QUALITY');

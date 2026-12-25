@@ -12,11 +12,28 @@ export function readLessonView(search = '') {
 // A page without parts has no compact view: it stays as it is, whatever the address says.
 export const lessonView = globalThis.document?.querySelector('[data-part]') ? readLessonView(globalThis.location?.search) : null;
 
+/** The address of the link is always ready, for a click, for another tab or to be copied. */
+function keepState(link, stateHash) {
+  let last = 0;
+  const update = async () => {
+    const turn = ++last;
+    try {
+      const hash = await stateHash();
+      if (turn === last) link.href = location.pathname + hash;
+    } catch { /* A value that is not accepted does not change the results on the page, nor the link. */ }
+  };
+  // The controls of the application answer first: these events reach the document after them.
+  for (const type of ['input', 'change', 'click']) document.addEventListener(type, update);
+  for (const type of ['pointerenter', 'pointerdown', 'focus']) link.addEventListener(type, update);
+  update();
+}
+
 /**
  * Buttons that show one part at a time. A section may be in more than one part: data-part="source tree".
- * `label` gives the short name of a part. Does nothing in the ordinary page.
+ * `label` gives the short name of a part. `fullPage` is the text of the link to the ordinary page, which opens with the
+ * present values when `stateHash` gives them, as appStateHash of app-state.js. Does nothing in the ordinary page.
  */
-export function setupLessonParts({label, fullPage}) {
+export function setupLessonParts({label, fullPage, stateHash}) {
   if (!lessonView) return;
   const sections = [...document.querySelectorAll('[data-part]')];
   const partsOf = section => section.dataset.part.split(' ');
@@ -37,10 +54,9 @@ export function setupLessonParts({label, fullPage}) {
   }
   const link = document.createElement('a');
   link.href = location.pathname;
-  link.textContent = 'EEVL ↗';
-  link.title = fullPage;
-  link.setAttribute('aria-label', `EEVL: ${fullPage}`);
+  link.textContent = fullPage;
   bar.append(link);
+  if (stateHash) keepState(link, stateHash);
   sections[0].before(bar);
   // The equations have a part of their own.
   document.querySelectorAll('details.equations-panel').forEach(panel => { panel.open = true; });

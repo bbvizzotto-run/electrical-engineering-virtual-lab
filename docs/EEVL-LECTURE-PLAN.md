@@ -426,7 +426,7 @@ notas privadas antes de compartilhar o arquivo.
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
 | PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
-| **Abrir no simulador completo** (aula baixada → site) | **[Proposta, sem teste]** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
+| **Abrir no simulador completo** (aula baixada → site) | **[Feito nos três aplicativos com modo compacto](LESSON-VIEW.md#valores-no-endereço); proposta nos demais.** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
 | **Simulação embutida × do site** (escolha do professor, por quadro) | **[Proposta, pedido do autor em 25/12/2026]** O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
@@ -458,7 +458,9 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 - Modo leve aberto por `file://`: carregar módulos do site depende de CORS e de `import()` entre origens;
   **[Pendente]** testar. Como alternativa, o modo leve pode ser servido/aberto pelo próprio site.
 
-### 8.1 Abrir no simulador completo, com o estado da aula **[Proposta, sugerida em 25/12/2026]**
+### 8.1 Abrir no simulador completo, com o estado da aula **[Primeira parte feita em 25/12/2026]**
+
+**Feito:** Codificação de entropia, Streaming adaptativo e Compressão com DCT levam os valores do slide para a página completa, no [formato proposto abaixo](LESSON-VIEW.md#valores-no-endereço). O link é do próprio aplicativo, e não da aula: em um arquivo local ou no Moodle, a aula está em outra origem e não lê o estado do quadro. **Falta:** os demais aplicativos (o SISO já lê a configuração do endereço, em outro formato), os parâmetros escolhidos pelo professor, o download do estado que não couber no endereço e o instantâneo sem rede.
 
 Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
 
