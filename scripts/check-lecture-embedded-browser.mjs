@@ -18,6 +18,14 @@ const set = (selector, value) => `(() => { const x = document.querySelector(${JS
 const press = selector => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const STEPS = {
   'entropy-coding': { changes: [set('#message', 'teoria da informação: “ação” & <b>π</b>'), `${press('[data-preset="skewed"]')}, ${press('#add-symbol')}, ${press('#new-realization')}`], invalid: set('#seed', '-4'), error: '#error-box', download: '#export-csv' },
+  'adaptive-streaming': { changes: [set('#mean-slider', '4.2'), `${press('input[name="show"][value="bba"]')}, ${press('input[name="ladder"][value="fine"]')}`], invalid: set('#duration', '7'), error: '#error-box' },
+  'image-compression-dct': {
+    changes: [set('#quality-slider', '37'), press('input[name="table"][value="uniform"]'),
+      "(() => { const c = document.querySelector('#canvas-original'); document.querySelectorAll('[data-part]').forEach(x => { x.hidden = false; }); const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + b.width * .7, clientY: b.top + b.height * .2 })); })()",
+      // An image of the reader, of a single colour: it comes back without error, and the curve has no point.
+      `(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 64, 64); const data = new DataTransfer();
+        data.items.add(new File([await new Promise(done => c.toBlob(done))], 'cinza.png', { type: 'image/png' })); const x = document.querySelector('#upload'); x.files = data.files; x.dispatchEvent(new Event('change', { bubbles: true })); })()`],
+    invalid: set('#quality-number', '0'), error: '#error-box', logs: /^RangeError: QUALITY/, busy: 'Calculando a curva' },
 };
 const LIMIT = 200; // KB that an application may add to the lesson
 
@@ -74,13 +82,25 @@ try {
     await page.wait(() => frame.ev("document.querySelectorAll('.lesson-parts button').length > 0"), 'Aplicativo pronto');
     return frame;
   };
-  /** All the text of the application, in every part, without the equations, which are drawings in the lesson, and the authors, that a slide does not show. */
+  /** All that the application shows, in every part: texts, values, colours given by the code and images. Without the equations, which are drawings in the lesson, and the authors, that a slide does not show. */
   const texts = target => target.ev(`(() => { const main = document.querySelector('main').cloneNode(true); main.querySelectorAll('.katex, .lesson-equation').forEach(x => x.replaceWith('∎')); main.querySelector('.simulator-authors')?.remove(); return main.textContent.replace(/\\s+/g, ' ')
-    + [...document.querySelectorAll('main :is(input, textarea, select)')].map(x => x.type === 'radio' || x.type === 'checkbox' ? x.checked : x.value).join('|'); })()`);
+    + [...document.querySelectorAll('main :is(input, textarea, select)')].map(x => x.type === 'radio' || x.type === 'checkbox' ? x.checked : x.value).join('|')
+    + [...document.querySelectorAll('main [style]:not(.katex *)')].map(x => x.getAttribute('style')).join('|') + [...document.querySelectorAll('main canvas')].map(x => x.toDataURL()).join('|'); })()`);
+  /** After what the application does on its own, as a longer calculation. */
+  const settled = async (target, busy) => {
+    let last = '', now;
+    for (let turn = 0; turn < 60; turn++) {
+      await page.sleep(200);
+      now = await texts(target);
+      if (now === last && !(busy && now.includes(busy))) return now;
+      last = now;
+    }
+    throw new Error('O aplicativo não parou de mudar.');
+  };
 
   await page.cdp('Network.enable');
   for (const app of apps) {
-    const { changes, invalid, error, download } = STEPS[app.id];
+    const { changes, invalid, error, download, logs, busy } = STEPS[app.id];
     await editor();
     await add(app.id);
     await page.wait(offered, 'Opção de guardar na aula');
@@ -112,7 +132,7 @@ try {
     })().then(presets => presets.map(name => press(`[data-preset="${name}"]`))), ...changes, invalid];
     const results = async target => {
       const all = [];
-      for (const step of sequence) { await target.ev(step); await page.sleep(300); all.push(await texts(target)); }
+      for (const step of sequence) { await target.ev(step); all.push(await settled(target, busy)); }
       return all;
     };
     const equations = target => target.ev("document.querySelectorAll('main :is(.katex, .lesson-equation)').length");
@@ -124,7 +144,11 @@ try {
     page.runtimeErrors.length = 0;
     const frame = await present(path);
     await page.shot(`embutido-${app.id}-aula`);
-    for (const [index, result] of (await results(frame)).entries()) assert.equal(result, expected[index], sequence[index]);
+    for (const [index, result] of (await results(frame)).entries()) {
+      const at = [...result].findIndex((character, place) => character !== expected[index][place]);
+      assert.ok(result === expected[index], `${sequence[index]}\n${result.slice(Math.max(0, at - 80), at + 80)}\n${expected[index].slice(Math.max(0, at - 80), at + 80)}`);
+      assert.ok(!/NaN|undefined/.test(result.split('data:image')[0]), sequence[index]);
+    }
     assert.equal(await equations(frame), drawn);
     assert.equal(await frame.ev("document.querySelectorAll('.lesson-equation-missing').length"), 0);
     // Each equation has the size of its drawing, whatever the rules of the application for its own drawings are.
@@ -132,7 +156,7 @@ try {
       .map(x => { const b = x.getBoundingClientRect(), v = x.viewBox.baseVal, s = x.closest('foreignObject') ? b.width / v.width / parseFloat(getComputedStyle(x).fontSize) : 0; return [b.width / b.height / (v.width / v.height), b.height, s]; }); })()`);
     assert.ok(sizes.length > 5);
     for (const [ratio, height] of sizes) assert.ok(Math.abs(ratio - 1) < .02 && height > 4 && height < 130, `${ratio} ${height}`);
-    assert.deepEqual(page.runtimeErrors, []);
+    assert.deepEqual(page.runtimeErrors.filter(message => !logs?.test(message)), []);
     console.log(`OK: ${app.id} vai dentro da aula, com ${size} KB, e dá sem internet os mesmos resultados do site em ${sequence.length} situações.`);
 
     // Apart from the lesson: it neither reads nor changes it.
@@ -153,7 +177,7 @@ try {
     await offline(false);
     await page.navigate(`/${app.path}${new URL(address).hash}`);
     await page.wait(() => ev("document.querySelector('#app-state-note')?.textContent.startsWith('Aberto')"), 'Página completa');
-    console.log(`OK: ${app.id} fica separado da aula, baixa o seu arquivo e leva os valores para a página completa.`);
+    console.log(`OK: ${app.id} fica separado da aula${download ? ', baixa o seu arquivo' : ''} e leva os valores para a página completa.`);
 
     // On paper the application is as it was left, and the lesson opens again in the editor with the same choice.
     await present(path);

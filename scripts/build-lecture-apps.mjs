@@ -65,6 +65,7 @@ async function build(app, esbuild) {
   });
   if (/<\/script|<!--/i.test(text)) throw new Error(`${app.id}: the code has a delimiter of HTML.`);
   if (/\bimport\b\s*[({"']/.test(text)) throw new Error(`${app.id}: the code still imports a module.`);
+  if (/\sstyle=\\?["']/.test(text)) throw new Error(`${app.id}: the code writes style attributes, that the CSP of a lesson refuses.`);
   const page = await read(app.path);
   // The slide does not show the header. The links of the page have to work from any place.
   const main = /<main\b[\s\S]*<\/main>/.exec(page)[0].replace(/ (href|src)="(\.[^"]*)"/g, (_all, name, address) => ` ${name}="${new URL(address, EEVL_SITE + app.path)}"`)

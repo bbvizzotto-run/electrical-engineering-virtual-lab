@@ -1562,6 +1562,7 @@
       ]
     },
     "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/digital-communications/adaptive-streaming/index.html",
     "thumbnail": "assets/images/adaptive-streaming.svg",
     "authors": [
@@ -1959,6 +1960,7 @@
       ]
     },
     "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/signal-processing/image-compression-dct/index.html",
     "thumbnail": "assets/images/image-compression-dct.svg",
     "authors": [
