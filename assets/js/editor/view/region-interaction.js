@@ -79,13 +79,14 @@ export function createRegionTools(doc, stack) {
    * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
    * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos. Soma os `INSERT_DEFAULTS` do tipo.
    */
+  // a carga trifásica mede o ângulo por dentro também no desenho por fase: numa rede não há sinal de ângulo para ligar ao pino θ
   function insertParams(type, point, preset = null) {
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
     // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
-    return view === 'uni' ? {...uniParams(type), ...insertDefaults(type, region), ...preset} : exclusive(type) ? {view, ...insertDefaults(type, region)} : {};
+    return view === 'uni' ? {...uniParams(type), ...insertDefaults(type, region), ...preset} : exclusive(type) ? {view, ...insertDefaults(type, region)} : type === 'cpl_ac3' ? insertDefaults(type, region) : {};
   }
   /** Item de biblioteca com `preset` (Transformador de SEP) solto onde o preset não se aplica (fora de região ou em região de desenho convencional): recusado em vez de virar, em silêncio, o componente comum. */
   function assertPreset(type, preset, params) {

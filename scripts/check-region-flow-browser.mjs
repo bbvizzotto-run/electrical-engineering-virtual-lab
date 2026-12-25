@@ -102,7 +102,7 @@ try {
   await ev(`document.getElementById('sep-flow-show_flow').click();true`); await sleep(300);
   const shown = await labels();
   assert.equal(shown.length, 3 + 7, JSON.stringify(shown));
-  assert.match(shown.find(([k]) => k === 'CP1.1')[1], /^[←→↑↓] 4 MW 1\.5 Mvar$/);
+  assert.match(shown.find(([k]) => k === 'CP1.1')[1], /^4 MW 1\.5 Mvar$/);
   assert.match(shown.find(([, t]) => /kV/.test(t))[1], /^\d+(\.\d+)? kV ∠ −?\d+\.\d°$/);
   await shot('flow-1');
   await ev(`${T}.stack.setParam('SEP1','unit_voltage','pu');true`); await sleep(300);
