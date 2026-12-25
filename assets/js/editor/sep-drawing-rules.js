@@ -48,7 +48,9 @@ export function analyzeSepDrawing(state, registry, {bodyOf, members = null, labe
   const base = analyzeWires({...state, components: comps}, registry, {bodyOf, touch: clearance, near});   // bars are bodies too (a symbol on a bar), but a wire at its own tap is handled by R2 below
   out.uTurns = base.uTurns; out.crossingsNearPin = base.crossingsNearPin; out.overlaps = base.overlaps; out.pinsOnWire = base.pinsOnWire;
   out.bends = base.bends; out.length = base.length;
-  out.bodyOverlaps = base.bodyOverlaps; out.symbolThrough = base.throughBody.filter((x) => !isBar(byKind.get(x.component)));
+  out.bodyOverlaps = base.bodyOverlaps.filter((o) => !members || o.components.some((id) => members.has(id)));
+  // (bodyOverlaps: at least one symbol of the pair must be a member)
+  out.symbolThrough = base.throughBody.filter((x) => !isBar(byKind.get(x.component)));
   const paths = wirePaths({...state, components: comps}, registry);
   // a lead that goes back through the symbol it leaves (a wire that enters a ground from the wrong side) is also "through"
   const bodies = new Map(comps.filter((c) => !isBar(c)).map((c) => [c.id, rectOf(bodyOf(c))]));

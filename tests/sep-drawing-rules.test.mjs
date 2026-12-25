@@ -82,3 +82,11 @@ test('members: uma junção de potência em outra região não é violação da 
   assert.equal(onlyA.junctions.length, 0);
   assert.equal(onlyB.junctions.length, 1);
 });
+
+test('members: sobreposição só entre símbolos de fora da região não a invalida', () => {
+  const state = doc([bar('BA', 100, 100), bar('BB', 400, 100), comp('L1', 'line', 100, 600, {...uni, lineModel: 'impedance'}), comp('L2', 'line', 110, 610, {...uni, lineModel: 'impedance'})], []);
+  const all = analyzeSepDrawing(state, reg, {bodyOf}), onlyA = analyzeSepDrawing(state, reg, {bodyOf, members: new Set(['BA', 'BB'])}), onlyL = analyzeSepDrawing(state, reg, {bodyOf, members: new Set(['L1'])});
+  assert.equal(all.bodyOverlaps.length, 1);
+  assert.equal(onlyA.bodyOverlaps.length, 0);
+  assert.equal(onlyL.bodyOverlaps.length, 1);
+});
