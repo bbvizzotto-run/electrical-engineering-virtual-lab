@@ -37,7 +37,9 @@ export function paramControl(p) {
   if (typeof e.value === 'boolean') return { type: 'boolean', default: e.value, ...extra };
   if (Array.isArray(e.choices) && e.choices.length) {
     const options = [...new Set(e.choices.map(String))].map(quote), now = unquote(e.value) ?? String(e.value);
-    return { type: 'enum', options, optionLabels: Object.fromEntries(options.map((o) => [o, labelOf(e.labels?.[unquote(o)]) ?? unquote(o)])), default: options.includes(quote(now)) ? quote(now) : options[0], ...extra };
+    // role= says how the Inspector shows the choices: miniatures of the symbol (topology, symbol) or one bar of buttons (level)
+    const shown = e.role === 'level' ? { segmented: true } : e.role === 'topology' || e.role === 'symbol' ? { pictures: true } : {};
+    return { type: 'enum', options, optionLabels: Object.fromEntries(options.map((o) => [o, labelOf(e.labels?.[unquote(o)]) ?? unquote(o)])), default: options.includes(quote(now)) ? quote(now) : options[0], ...shown, ...extra };
   }
   const range = { ...(typeof e.min === 'number' && Number.isFinite(e.min) ? { min: e.min } : {}), ...(typeof e.max === 'number' && Number.isFinite(e.max) ? { max: e.max } : {}) };
   return { type: 'string', default: fieldText(e.value), ...(typeof e.unit === 'string' && e.unit ? { unit: e.unit } : {}), ...(Object.keys(range).length ? { range } : {}), ...extra };
