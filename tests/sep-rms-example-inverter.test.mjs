@@ -52,17 +52,15 @@ test('limite do módulo da corrente: com Ip e Iq saturando juntos, |I| = raiz(Ip
   assert.ok(Math.abs(at('INV.P', 2) - 1.5e6) < 0.03 * 1.5e6 && Math.abs(at('INV.Q', 2) - 1.5e6) < 0.03 * 1.5e6, 'P e Q voltam às referências depois do afundamento');
 });
 
-test('Pref e Qref0 definem a partida: com outra referência inicial (e th0 do fluxo) o exemplo parte em equilíbrio, com P e Q iguais às referências', async () => {
-  const withRefs = (pref, qref0, th0) => text.replace('Pref = param(0.15', `Pref = param(${pref}`).replace('Qref0 = param(0.03', `Qref0 = param(${qref0}`).replace('0.058292852531678846', String(th0));
+test('Pref e Qref0 definem a partida: com outra referência inicial (cada uma isolada e as duas juntas, sem recalcular th0) o exemplo parte em equilíbrio, com P e Q iguais às referências', async () => {
+  const withRefs = (pref, qref0) => text.replace('Pref = param(0.15', `Pref = param(${pref}`).replace('Qref0 = param(0.03', `Qref0 = param(${qref0}`);
   const members = ['EQ', 'L1', 'L2', 'G', 'INV', 'FM', 'F'], region = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 1180, h: 360}, members, Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics', rms: {tStop: 0.9, step: 0.002}}).region;
-  const open = async (t) => resolveComponents(compileEvlm(t, {engine: FASTSIM_ENGINE}).model, {}, {loader});
-  // o ângulo da barra no fluxo da nova partida (P0/Q0 vêm de Pref e Qref0)
-  const flow = solveRegionFlow(await open(withRefs(0.2, 0.05, 0.0583)), {...region, analysis: 'power-flow'});
-  const th0 = flow.buses.find((b) => b.id === 'L1.a2').angle * Math.PI / 180;
-  const r = solveRegionRms(await open(withRefs(0.2, 0.05, th0)), region, {});
-  assert.ok(r.ok, JSON.stringify(r.diagnostics.filter((d) => d.severity === 'error')));
-  const s = r.signals, n = r.time.length;
-  assert.ok(Math.abs(s['INV.P'][0] - 2e6) < 10 && Math.abs(s['INV.Q'][0] - 5e5) < 10, `parte em P = Pref e Q = Qref0: ${s['INV.P'][0]}, ${s['INV.Q'][0]}`);
-  const flat = (k) => Math.max(...s[k].slice(0, r.time.findIndex((x) => x >= 0.39))) - Math.min(...s[k].slice(0, r.time.findIndex((x) => x >= 0.39)));
-  assert.ok(flat('INV.P') < 50 && flat('INV.Q') < 50 && n > 10, 'equilíbrio até o degrau de Q* (0,4 s)');
+  for (const [pref, qref0] of [[0.2, 0.03], [0.15, 0.06], [0.2, 0.05]]) {
+    const r = solveRegionRms(await resolveComponents(compileEvlm(withRefs(pref, qref0), {engine: FASTSIM_ENGINE}).model, {}, {loader}), region, {});
+    assert.ok(r.ok, JSON.stringify([pref, qref0, r.diagnostics.filter((d) => d.severity === 'error')]));
+    const s = r.signals, upto = r.time.findIndex((x) => x >= 0.39);
+    assert.ok(Math.abs(s['INV.P'][0] - pref * 1e7) < 10 && Math.abs(s['INV.Q'][0] - qref0 * 1e7) < 10, `parte em P = Pref e Q = Qref0: ${s['INV.P'][0]}, ${s['INV.Q'][0]}`);
+    const flat = (k) => Math.max(...s[k].slice(0, upto)) - Math.min(...s[k].slice(0, upto));
+    assert.ok(flat('INV.P') < 50 && flat('INV.Q') < 50, 'equilíbrio até o degrau de Q* (0,4 s)');
+  }
 });

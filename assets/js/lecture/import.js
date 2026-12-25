@@ -6,6 +6,7 @@ import { lectureArrowOf, lectureDiagramLine, splitLectureArrow } from './diagram
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
 import { selectorWeight, splitSelectors, withoutImports } from './selector.js';
+import { LECTURE_STAND_INS } from './stand-in.js';
 import { cleanLectureSvg } from './svg.js';
 import { LECTURE_SPAN_MAX } from './table.js';
 import { isLectureList, isPlainTextBox, LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
@@ -38,11 +39,7 @@ const EXPLAINS = /(?:^|[^\p{L}])(?:explanations?|explica[cç](?:ão|ao|ión|ion)
 const OPENS = /^(?:ver|veja|mostrar|mostre|exibir|revelar|abrir|show|see|view|reveal|open|check|conferir|confira)\b/iu;
 // What the reading text of a slide cannot have.
 const NOT_TEXT = 'table, img, svg, figure, iframe, video, audio, canvas, object, embed, applet, aside';
-const KINDS = {
-  pt: { answer: 'Resposta', image: 'Imagem', drawing: 'Desenho', video: 'Vídeo', audio: 'Áudio', canvas: 'Gráfico interativo', iframe: 'Página incorporada', other: 'Conteúdo incorporado' },
-  en: { answer: 'Answer', image: 'Image', drawing: 'Drawing', video: 'Video', audio: 'Audio', canvas: 'Interactive graphic', iframe: 'Embedded page', other: 'Embedded content' },
-  es: { answer: 'Respuesta', image: 'Imagen', drawing: 'Dibujo', video: 'Video', audio: 'Audio', canvas: 'Gráfico interactivo', iframe: 'Página incrustada', other: 'Contenido incrustado' },
-};
+const ANSWERS = { pt: 'Resposta', en: 'Answer', es: 'Respuesta' };
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
 const excerpt = value => {
@@ -196,7 +193,8 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   const document = readPage(source, window.document);
   const claimedLang = document.lang;
   const lang = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(claimedLang) ? claimedLang : 'pt-BR';
-  const kinds = KINDS[lang.split('-')[0]] ?? KINDS.en;
+  const language = lang.split('-')[0];
+  const kinds = LECTURE_STAND_INS[language] ?? LECTURE_STAND_INS.en;
   const report = [];
   const used = new Set();
   let current = null;
@@ -683,7 +681,7 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       }
       if (original && !renamed.has(original)) renamed.set(original, id);
       const parts = inner.flatMap(textBlocks);
-      const word = answer && !ANSWER.test(text.trim().split(/[\s:.–—-]/, 1)[0]) ? kinds.answer : '';
+      const word = answer && !ANSWER.test(text.trim().split(/[\s:.–—-]/, 1)[0]) ? ANSWERS[language] ?? ANSWERS.en : '';
       const several = items.length > 1;
       const name = !several ? word && `${word}:` : label?.question ?? (label?.lead ? word ? `${label.lead} — ${word.toLowerCase()}:` : `${label.lead}:`
         : word ? `${word} ${label?.number ?? index + 1}:` : label?.number ? `${label.number}.` : '');

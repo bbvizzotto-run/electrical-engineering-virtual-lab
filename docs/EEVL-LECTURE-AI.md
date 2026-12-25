@@ -5,7 +5,8 @@ Um assistente de IA, como o ChatGPT, o Claude ou o Gemini, pode escrever uma aul
 1. No [editor](../experiments/lecture-l2/index.html), escolha **Mais → Instruções para IA**. O texto abaixo é copiado, com o catálogo atual de aplicativos. Se o navegador não deixar copiar, ele é baixado em um arquivo.
 2. Cole na conversa com a IA, junto do pedido e do material: página, PDF, slides ou anotações.
 3. Salve a resposta em um arquivo `.html` e use **Abrir HTML** no editor. Se a aula for recusada, copie a mensagem do rodapé e devolva à IA.
-4. Confira cada slide, o modo leitura e principalmente o conteúdo: a IA pode errar fatos, contas e referências.
+4. Escolha **Mais → Conferir aula**. O editor lista o que não cabe ou falta, e **Copiar para a IA** leva a lista de volta à conversa.
+5. Confira cada slide, o modo leitura e principalmente o conteúdo: a IA pode errar fatos, contas e referências.
 
 O EEVL não envia nada à IA. O material vai para o serviço que você escolher: não inclua dados de alunos.
 
@@ -16,7 +17,7 @@ node --test tests/lecture-ai-guide.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-ai-browser.mjs
 ```
 
-O roteiro não mede se uma IA segue o texto: isso depende do serviço e da versão. Verificado em Chrome; a cópia em Firefox e Safari ainda requer teste.
+O roteiro não mede se uma IA segue o texto: isso depende do serviço e da versão. A cópia foi verificada em Chrome e Firefox; Safari ainda requer teste.
 
 O texto para a IA começa aqui e basta sozinho.
 
@@ -130,7 +131,7 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
       </ul>
     </div>
     <div data-role="text" id="comparacao-leitura" data-show="reading">
-      <p>Em um décimo da frequência de corte, a saída é quase igual à entrada. Dez vezes acima, ela tem cerca de um décimo da amplitude e está quase um quarto de período atrasada.</p>
+      <p>Longe do corte, a regra é simples. Bem abaixo dele, o filtro quase não altera o sinal. Bem acima, cada aumento de dez vezes na frequência divide a amplitude por dez, ou −20 dB por década, e o atraso se aproxima de um quarto de período.</p>
     </div>
   </section>
 
@@ -171,7 +172,7 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
 | Destaque | `<blockquote id="…">` com os mesmos blocos. Serve para avisos, definições e citações |
 | Texto de leitura | Caixa de texto com `data-show="reading"`, uma por slide e **sem posição**. Fica depois dos outros objetos ou, se apresenta o que vem no slide, antes deles |
 | Nota do apresentador | `<aside id="…" data-role="speaker-note" hidden>` com os mesmos blocos, uma por slide |
-| Código | `<pre id="…"><code>…</code></pre>`, com `&lt;`, `&gt;` e `&amp;` |
+| Código | `<pre id="…" data-language="python"><code>…</code></pre>`, com `&lt;`, `&gt;` e `&amp;`. O editor colore `python`, `matlab`, `c`, `javascript`, `shell`, `vhdl` e `spice`. Em outra linguagem, não use `data-language` |
 | Tabela | `<table id="…">` com `caption` opcional, `thead` e `tbody`. Em `th`, `scope="col"` ou `"row"`. Células unidas com `colspan` e `rowspan` |
 | Imagem | `<img id="…" alt="descrição" src="…">`, ou `figure` com `img` e `figcaption`. O `src` é Base64 ou um caminho relativo. **Endereço da internet é recusado** |
 | Forma, seta | Seção 6 |
@@ -273,7 +274,7 @@ Um aplicativo do EEVL funciona dentro do slide, com internet, para o aluno exper
 
 <!-- catálogo -->
 
-## 9. Se o editor recusar o arquivo
+## 9. Se o editor recusar o arquivo ou der avisos
 
 O professor vai colar a mensagem do editor. Ela diz onde está o erro, com a contagem **a partir de zero**: `aula.slides[2].objects[1]` é o segundo objeto do terceiro slide. Só o primeiro erro aparece, então procure o mesmo erro no arquivo inteiro. Devolva o arquivo completo, sem mudar o resto nem os `id`.
 
@@ -284,6 +285,15 @@ O professor vai colar a mensagem do editor. Ela diz onde está o erro, com a con
 | Identificador repetido | O mesmo `id` em dois slides, objetos ou equações |
 | Referência não encontrada | Link `#id` para algo que não existe |
 | O texto de leitura é uma caixa de texto sem posição no slide | Posição, tabela ou imagem em `data-show="reading"` |
+
+Um arquivo aceito ainda pode ter avisos, que o professor cola como uma lista. Neles, os slides são contados **a partir de um**, e os `id` do slide e do objeto vêm entre parênteses. As medidas são o necessário / o disponível.
+
+| Aviso | Como corrigir |
+| --- | --- |
+| Passa da altura do slide, ou não cabe no objeto ou na forma | Encurte o texto do slide e leve o que saiu para a leitura, ou divida em dois slides. Não diminua a letra |
+| Fica em cima de outro, ou fora do slide | Volte às medidas das seções 5 e 6 |
+| O modo leitura não mostra nada deste slide | Escreva o texto de leitura |
+| Falta inserir, imagem em arquivo separado | É com o professor: mantenha como está |
 
 ## 10. Antes de entregar
 

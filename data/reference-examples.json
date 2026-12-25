@@ -415,8 +415,8 @@
    ]
   },
   "inverter-pll-pq": {
-   "version": 3,
-   "sha256": "ebf5bc341edf0db763e0acd8f18ffd3ce4f12125ebbc143da4a44e1545ccb64d",
+   "version": 4,
+   "sha256": "32ef75187d971a5de4de3d9494910bd6dad6f702d63b4df9d559aa2873a64ab0",
    "tolerance": 0.000001,
    "points": 1503,
    "signals": {
@@ -465,9 +465,15 @@
     },
     {
      "version": 3,
-     "date": "2026-12-24",
-     "sha256": "ebf5bc341edf0db763e0acd8f18ffd3ce4f12125ebbc143da4a44e1545ccb64d",
-     "reason": "controle por blocos resolvido junto com a rede (acoplamento implícito, PR 832): sem o atraso de amostragem; mesmos limites e P/Q de regime"
+     "date": "2026-12-25",
+     "sha256": "32ef75187d971a5de4de3d9494910bd6dad6f702d63b4df9d559aa2873a64ab0",
+     "reason": "P0 e Q0 do inversor ligados a Pref e Qref0; rótulo de th0 (valor inicial do integrador da PLL) corrigido (revisão da PR 809)"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-25",
+     "sha256": "32ef75187d971a5de4de3d9494910bd6dad6f702d63b4df9d559aa2873a64ab0",
+     "reason": "Acoplamento implícito controle-rede (PR 832): os números da partida e da falta mudam em relação à 834"
     }
    ]
   },
