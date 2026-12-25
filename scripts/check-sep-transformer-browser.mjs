@@ -40,6 +40,13 @@ try {
   assert.equal(await arrow(), 0, 'sem tap, sem seta');
   await set(comp.id, 'tap', '1.05'); assert.equal(await arrow(), 1, 'tap fixo diferente de 1'); await set(comp.id, 'tap', '1'); assert.equal(await arrow(), 0);
   await set('SEP1', 'rms_oltcs', `OLTC1: transformer=${comp.id} vref=1.0`); assert.equal(await arrow(), 1, 'OLTC da região'); await set('SEP1', 'rms_oltcs', ''); assert.equal(await arrow(), 0);
+  // o item Carga da região: a trifásica com a seta do unifilar e ângulo próprio; com o ângulo externo, o pino θ sem fio só existe no EMT
+  await ev(`[...document.querySelectorAll('.ce-pal[data-sep-item][data-type="cpl_ac3"]')][0].click();true`); await move(500, 200); await click(500, 200); await ev(`${T}.view.setTool('select');true`);
+  const load = JSON.parse(await ev(`JSON.stringify(${T}.doc.state.components.filter((c)=>c.type==='cpl_ac3').pop())`)); assert.deepEqual([load.params.view, load.params.angle], ['uni', 'int']);
+  const theta = () => ev(`${T}.view.getScene().ports.some((p)=>p.componentId==='${load.id}'&&p.portId==='theta')`), region = (o) => ev(`${T}.stack.transaction('m',()=>{for (const [k,v] of Object.entries(${JSON.stringify(o)})) ${T}.stack.setParam('SEP1',k,v);});true`);
+  await set(load.id, 'angle', 'ext'); assert.equal(await theta(), true, 'EMT: θ aparece');
+  await region({mode: 'steady', representation: 'positive', analysis: 'power-flow'}); assert.equal(await theta(), false, 'regime: θ escondido'); assert.equal(await ev(`${T}.doc.getComponent('${load.id}').params.angle`), 'ext', 'o modelo salvo não muda');
+  await region({mode: 'emt', representation: 'single', analysis: 'transient'}); assert.equal(await theta(), true);
   // solto fora da região o item é recusado (não vira, em silêncio, o transformador comum)
   const before = await ev(`${T}.doc.state.components.filter((c)=>c.type==='transformer3ph').length`);
   await ev(`document.querySelector('${item}').click();true`);

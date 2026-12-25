@@ -26,7 +26,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 - **Bases:** `Sbase` é a da região; a tensão nominal parte da fonte de referência e segue as relações nominais. Num laço de relações diferentes, a diferença fica no tap do ramo.
 - **Partida:** tensão nominal com a defasagem dos transformadores já somada.
 - **Fronteira:** um componente de fora da região ligado a uma barra dela, ou um membro sem modelo de fluxo, é erro. Nada é ignorado em silêncio.
-- **Pinos que o cálculo não lê** podem ficar sem ligação no ponto de operação: o eixo e o campo das máquinas, o ângulo `theta` da carga trifásica e o comando da chave com o estado escolhido. A simulação temporal ainda os exige.
+- **Pinos que o cálculo não lê** podem ficar sem ligação no ponto de operação: o eixo e o campo das máquinas, o ângulo `theta` da carga trifásica e o comando da chave com o estado escolhido. A simulação temporal ainda os exige. O pino `theta` sem fio nem aparece no desenho em regime e na dinâmica RMS (`hidePorts` em `domains/fastsim-view.js`); o modelo salvo não muda, e o pino volta com a região em EMT.
 
 | Componente | Modelo no fluxo |
 | --- | --- |
