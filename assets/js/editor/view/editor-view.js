@@ -59,7 +59,7 @@ function isStraight(points) {
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
  * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
- * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol,
+ * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hidePorts?: unwired pins that the context leaves out (not drawn, no wire starts there), hideParams?: parameter names never written beside the symbol,
  *   labelSides?: sides tried for the label of a horizontal component, labelHit?: the label box also picks the component, before the pins around it}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
@@ -206,9 +206,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const regionList = regionTools.regions();
     for (const r of regionList) for (const m of r.members) owners.set(m, r);
     if (dropPreview?.status === 'transfer') for (const id of dropPreview.ids) { const to = regionList.find((r) => r.id === dropPreview.to); if (to) owners.set(id, to); else owners.delete(id); }
+    const wired = new Set(state.wires.flatMap((w) => [w.from, w.to]).filter((e) => e?.portId).map((e) => `${e.componentId}.${e.portId}`));
     for (const c of state.components) {
       if (isScript(c)) continue;   // initial / final script blocks live in the Scripts tab, not on the canvas
-      const out = symbolRenderer(c, owners.has(c.id) ? {region: owners.get(c.id)} : undefined);
+      const out = symbolRenderer(c, owners.has(c.id) ? {region: owners.get(c.id), connected: (portId) => wired.has(`${c.id}.${portId}`)} : undefined);
       const d = registry.getType(c.type);
       let bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position), tilt = null;
       if (c.tilt === true && TILTABLE.has(d.type)) {   // 45°: the body is drawn tilted about the pivot; the pins are on the grid, leads are stretched to them
@@ -218,7 +219,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         for (const p of doc.ports(c.id)) { const x0 = Math.min(bbox.x, p.position.x), y0 = Math.min(bbox.y, p.position.y), x1 = Math.max(bbox.x + bbox.w, p.position.x), y1 = Math.max(bbox.y + bbox.h, p.position.y); bbox = {x: x0, y: y0, w: x1 - x0, h: y1 - y0}; }
       }
       comps.push({c, d, out, bbox, tilt});
-      for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
+      for (const p of doc.ports(c.id)) { if (!out.hidePorts?.includes(p.id)) ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }

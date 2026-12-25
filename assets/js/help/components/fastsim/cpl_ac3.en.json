@@ -36,7 +36,7 @@
       "kind": "signal input",
       "var": "grid angle",
       "unit": "rad",
-      "text": "Grid angle $\\theta$ (on the left, always present). With $v_a=V\\cos\\omega t$ we have $\\theta=\\omega t$: the $d$ axis lies at $\\theta$ measured from phase a and the $q$ axis leads by $90^\\circ$ (convention of the `abc2dq` and `dq2abc` blocks). There is no internal PLL. It does not exist with `angle` = `int`.",
+      "text": "Grid angle $\\theta$ (on the left, always present). With $v_a=V\\cos\\omega t$ we have $\\theta=\\omega t$: the $d$ axis lies at $\\theta$ measured from phase a and the $q$ axis leads by $90^\\circ$ (convention of the `abc2dq` and `dq2abc` blocks). There is no internal PLL. It does not exist with `angle` = `int`. In an EPS region in steady state or RMS, the unwired pin is not shown: the angle is that of the voltage itself.",
       "example": "theta=th"
     },
     {
