@@ -262,3 +262,17 @@ test('revisão da #746 (3): método do bloco não congela o integrador (rampa an
   assert.ok(still.ok, JSON.stringify(still.diagnostics));
   for (const v of still.signals['G.Efd']) near(v, still.signals['G.Efd'][0], 1e-9, 'trajetória constante');
 });
+
+test('partida: um estado oculto que cruza a zona morta depois das primeiras rodadas muda a saída e o comando validado é o do fim', async () => {
+  const lagDz = (vf0) => [C('VM', 'voltmeter', {p: 'xa', n: '0', v: 'vt'}), C('VR', 'constant', {y: 'vref'}, {value: Vph * 1.02}), C('E', 'sum', {u1: 'vref', u2: 'vt', y: 'err0'}, {signs: '+-'}),
+    C('LG', 'tf', {u: 'err0', y: 'err1'}, {num: '[1]', den: '[0.15 1]'}), C('DZ', 'deadzone', {u: 'err1', y: 'err'}, {start: -0.01 * Vph, end: 0.01 * Vph}), C('KA', 'gain', {u: 'err', y: 'ka'}, {K: 0.05}),
+    C('F0', 'constant', {y: 'vf0'}, {value: vf0}), C('S', 'sum', {u1: 'vf0', u2: 'ka', y: 'vf'}, {signs: '++'}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  const probe = await run([...REGION, ...avr(1, Vph)]);
+  const vf0 = probe.diagnostics.find((x) => x.code === 'rms-control-init-command').expected;
+  const r = await run([...REGION, ...lagDz(vf0)]);
+  const d = r.diagnostics.find((x) => x.code === 'rms-control-init-command');
+  assert.ok(d, JSON.stringify(r.diagnostics));
+  // regime do laço: err = 0,02·Vph − 0,01·Vph (depois da zona morta), ×0,05; o valor mostrado tem de ser o do fim, não o de antes do estado cruzar a zona morta
+  const shift = 0.05 * 0.01 * Vph;
+  assert.ok(Math.abs(d.value - (vf0 + shift)) < 1e-3 * shift + 1e-6, `valor ${d.value}, esperado ${vf0 + shift}`);
+});
