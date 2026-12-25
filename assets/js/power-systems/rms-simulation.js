@@ -528,30 +528,30 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       if(stats.nsteps+stats.nfailed>=maxSteps)throw new Error('RMS step budget exhausted');
       const t1=k===n?end:t0+k*h;
       let y1,f1,ok=false;
-      // modified Newton: the inverse of the Jacobian I − h/2·∂f/∂y is kept while the step size and the network are the same and refreshed when the iteration slows down
+      // modified Newton: the inverse of the Jacobian I − h/2·∂f/∂y is kept while the step size and the network are the same and refreshed when the iteration slows down;
+      // if the step still does not converge, it is repeated with the full Newton (Jacobian rebuilt at every iteration), which is what runs without reuseJacobian
       for(let attempt=0;attempt<2&&!ok;attempt++){
-        const reused=reuseJacobian&&jac&&jac.h===h&&jac.N===N&&attempt===0;
-        if(!reused)jac=null;
+        const full=!reuseJacobian||attempt===1;
+        if(attempt===1||!(jac&&jac.h===h&&jac.N===N))jac=null;
         y1=y.map((v,i)=>v+h*f0[i]);
         for(let it=0;it<maxNewton;it++){
           f1=rhs(t1,y1);stats.nfevals++;
           const g=y1.map((v,i)=>v-y[i]-h/2*(f0[i]+f1[i]));
-          if(!jac||(reused&&it>=4&&it%2===0)){
+          if(!jac||full||(it>=4&&it%2===0)){
             const J=Array.from({length:N},(_,i)=>Array.from({length:N},(_,j)=>i===j?1:0));
             for(let j=0;j<N;j++){
               const d=1e-7*Math.max(1,Math.abs(y1[j])),yp=y1.slice();yp[j]+=d;
               const fp=rhs(t1,yp);stats.nfevals++;
               for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
             }
-            jac=reuseJacobian?{h,N,inv:minv(J)}:{h,N,inv:null,J};stats.jacobians=(stats.jacobians??0)+1;
+            jac=full?{h,N,inv:null,J}:{h,N,inv:minv(J)};stats.jacobians=(stats.jacobians??0)+1;
           }
           const dy=jac.inv?jac.inv.map(row=>row.reduce((sum,a,i)=>sum+a*g[i],0)):msolve(jac.J,g.map(v=>[v])).map(r=>r[0]);
           y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;
           if(Math.max(...dy.map(Math.abs))<newtonTol){ok=true;break;}
-          if(!reuseJacobian)jac=null;
         }
-        if(!ok&&!reused)break;
       }
+      if(!ok)jac=null;
       if(!ok)throw new Error('RMS Newton did not converge at t='+t1);
       f0=rhs(t1,y1);stats.nfevals++;stats.nsteps++;
       y=y1;onStep(t1,y,k===n);
