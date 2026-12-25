@@ -52,8 +52,9 @@ export function appendUnifilar(g, doc, {key, W, H, ports, label = ''}) {
   const body = {class: 'fs-uni-body'};
   if (key === 'transformer') {
     const dx = r * 0.55;
-    g.appendChild(node(doc, 'circle', {cx: cx - dx, cy, r, ...body}));
-    g.appendChild(node(doc, 'circle', {cx: cx + dx, cy, r, ...body}));
+    // cada círculo diz de qual terminal está mais perto: a cor por nível de tensão (fast-sim/voltage-colors.js) dá a cada lado a tensão do seu enrolamento
+    const near = (x) => segments.filter((sg) => sg.cls === 'lead').sort((a, b) => Math.hypot(a.from.x - x, a.from.y - cy) - Math.hypot(b.from.x - x, b.from.y - cy))[0]?.pin;
+    for (const x of [cx - dx, cx + dx]) g.appendChild(node(doc, 'circle', {cx: x, cy, r, ...body, ...(near(x) ? {'data-uni-of': near(x)} : {})}));
   } else if (key === 'load') {
     const s = r * 0.9;
     g.appendChild(node(doc, 'path', {d: `M${cx - s} ${cy - s * 0.7}H${cx + s}L${cx} ${cy + s}Z`, ...body}));
