@@ -20,6 +20,20 @@ Vale para aplicativos que usam `common.js`, `i18n.js` e um `main.sim-wrapper`.
 
 O Lecture só envia os parâmetros a quem está na lista, com o identificador e o endereço do mesmo aplicativo. Uma página sem `data-part` também ignora o pedido e aparece inteira.
 
+## Dentro do arquivo da aula
+
+Um aplicativo com modo compacto pode ir [dentro da aula](EEVL-LECTURE-L5.md#dentro-da-aula) e funcionar sem o site. Para oferecer isso:
+
+1. As equações ficam em `equations.js`, com `latex` em cada item, e nos textos de `locales.json`, entre `$`. O pacote desenha as que encontra nesses dois lugares.
+2. O HTML e o que o código escreve nele não têm `style="…"`, que a CSP da aula recusa. Use classes, atributos do SVG ou `element.style`.
+3. Os arquivos que o aplicativo lê com `fetch` precisam ir no pacote. Hoje, é só o `locales.json`.
+4. Acrescente `"lessonFile": true` ao aplicativo em `data/simulators.json` e rode `npm run lecture:apps`, que gera `data/lecture-apps/<id>.json`.
+5. Inclua em `check-lecture-embedded-browser.mjs` as ações do leitor que o teste compara com o site.
+
+O pacote tem o código e o conteúdo da página. O estilo e os textos entram quando a aula é salva, então mudar um deles não pede um pacote novo. Depois de alterar um módulo do pacote, rode o comando de novo: `node scripts/check.mjs` diz qual arquivo mudou.
+
+No pacote, `common.js`, `i18n.js`, o KaTeX e o `fetch` são trocados por versões que leem [o que a aula trouxe](../assets/js/lecture/embedded/data.js).
+
 ## Comportamento
 
 - A escolha de idioma e de tema que o leitor fez no site não é lida nem alterada.

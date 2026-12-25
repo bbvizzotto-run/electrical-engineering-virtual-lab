@@ -47,7 +47,9 @@ import { createToolbar } from './toolbar.js';
 import { createNumberingDialog } from './numbering-dialog.js';
 import { createReferencePicker } from './reference-picker.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
-import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
+import { createEmbeddedApps } from './embedded-apps.js';
+import { findLectureApp, isLectureApp, isLectureAppInside, lectureAppLink } from '../../assets/js/lecture/app.js';
+import { lectureAppSize } from '../../assets/js/lecture/embedded-app.js';
 import { createFilesPanel } from './files-panel.js';
 import { copyAiGuide, lectureAiGuide } from './ai-guide.js';
 import { checkLesson, createCheckDialog, needsCorrection } from './lesson-check.js';
@@ -122,6 +124,7 @@ let rulers = null;
 const toolbar = createToolbar({ onLayout: () => { if (!rulers) return; canvas.fit(); showView(); } });
 prepareOfflineMath(document);
 const math = createLectureMath(document);
+const embeddedApps = createEmbeddedApps(math);
 const tablePanel = createTablePanel({
   label, say, labeledInput, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), refresh: () => inspector(), widthsOf: id => canvas.widthsOf(id), heightsOf: id => canvas.heightsOf(id),
   end: () => cellEnd, join: joinCells, split: splitCells,
@@ -573,11 +576,26 @@ function appPanel(panel, object) {
   box.addEventListener('change', () => edit(draft => {
     const { attrs } = changeObject(draft, object.id).content;
     if (box.checked) attrs['data-app-view'] = 'compact';
-    else delete attrs['data-app-view'];
+    // Only the compact view goes in the file of the lesson.
+    else { delete attrs['data-app-view']; delete attrs['data-app-from']; }
   }));
   compact.append(box, label('app-compact'));
   compact.hidden = true;
-  panel.append(field, problem, compact, actions, makeElement('p', 'hint', label('app-hint')));
+  const inside = makeElement('label', 'check');
+  const keep = makeElement('input');
+  keep.type = 'checkbox';
+  keep.dataset.appInside = '';
+  keep.checked = isLectureAppInside(object.content);
+  keep.addEventListener('change', () => edit(draft => {
+    const { attrs } = changeObject(draft, object.id).content;
+    if (keep.checked) attrs['data-app-from'] = 'lesson';
+    else delete attrs['data-app-from'];
+  }));
+  inside.append(keep, label('app-inside'));
+  inside.hidden = true;
+  const size = makeElement('p', 'hint');
+  size.hidden = true;
+  panel.append(field, problem, compact, inside, size, actions, makeElement('p', 'hint', label(keep.checked ? 'app-inside-hint' : 'app-hint')));
   // An assistant can write the identifier and the address: both must be of the same application.
   void loadApps().then(apps => {
     const app = findLectureApp(lectureAppLink(object.content).attrs.href, apps);
@@ -585,6 +603,11 @@ function appPanel(panel, object) {
     compact.hidden = !app?.lessonView && !box.checked;
     // Written outside of the editor: the lesson opens the whole page, and the mark can be taken away.
     if (app && !app.lessonView && box.checked) compact.append(makeElement('span', 'math-error', label('app-compact-none')));
+    inside.hidden = !keep.checked && !(app?.lessonFile && box.checked);
+    if (inside.hidden) return;
+    if (!app?.lessonFile) { inside.append(makeElement('span', 'math-error', label('app-inside-none'))); return; }
+    embeddedApps.get(app.id, lesson.lang).then(ready => { size.textContent = label('app-inside-size').replace('{size}', Math.round(lectureAppSize(ready) / 1000)); },
+      () => { size.textContent = label('app-inside-error'); }).then(() => { size.hidden = false; });
   }, () => {});
 }
 
@@ -1189,8 +1212,8 @@ async function save() {
   status();
   try {
     const { model } = editor;
-    const equations = await math.all(model);
-    const html = buildLecturePage(model, { equations });
+    const [equations, { packages, failed }] = await Promise.all([math.all(model), embeddedApps.all(model)]);
+    const html = buildLecturePage(model, { equations, packages });
     if (fileHandle) {
       const stream = await fileHandle.createWritable();
       try { await stream.write(html); await stream.close(); }
@@ -1200,8 +1223,9 @@ async function save() {
     }
     if (version === loadVersion) {
       editor.markSaved(revision);
-      const complete = equations.every(({ svg }) => svg);
-      say(complete ? fileHandle ? 'saved' : 'download' : 'math-missing', !complete);
+      const complete = equations.every(({ svg }) => svg) && packages.every(app => app.complete);
+      if (failed.length) say('app-inside-missing', true, { apps: failed.join(', ') });
+      else say(complete ? fileHandle ? 'saved' : 'download' : 'math-missing', !complete);
     }
   } catch (error) {
     if (version === loadVersion) say('error-save', error);

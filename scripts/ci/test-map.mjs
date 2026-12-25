@@ -51,7 +51,7 @@ export const MODULES = Object.freeze({
   },
   presenter: {paths: ['assets/js/presenter/'], tests: /^presenter-/, browser: ['scripts']},
   // Integrated simulators: the legacy tests read every page of simulators/ to check translations and full-page mode.
-  legacy: {paths: ['simulators/'], tests: /^(?:legacy-|lesson-view\.)/},
+  legacy: {paths: ['simulators/'], tests: /^(?:legacy-|lesson-view\.|lecture-embedded-app\.)/},
   electromagnetics: {paths: ['simulators/electromagnetics/', 'docs/validation/electrostatics.md', 'docs/validation/magnetostatics.md'], tests: /^(?:electrostatics|magnetostatics)\./},
 });
 

@@ -1,7 +1,8 @@
 import { sha256Text } from '../evlm/sha256.js';
-import { EEVL_SITE, isLectureApp, lectureAppSource } from './app.js';
+import { EEVL_SITE, isLectureApp, isLectureAppInside, lectureAppLink, lectureAppSource } from './app.js';
 import { cropLectureImage } from './crop.js';
 import { serializeLecture } from './document.js';
+import { lectureAppElement } from './embedded-app.js';
 import { lecturePlayer } from './player.js';
 import { lectureReadingSource } from './reading.js';
 import { lectureCodeSource } from './code.js';
@@ -134,22 +135,29 @@ const cspHash = text => {
  * Lesson file for the student: the canonical HTML plus the presentation engine, under its own CSP.
  * `equations` are the drawings of createLectureMath. An equation without one is shown as LaTeX.
  * `site` is where the applications open: the EEVL site, or a local copy in the checks.
+ * `packages` are the applications that go inside the file, from buildLectureApp. One that asks for it and has no package opens from the site.
  * `views` is the source of a project function (document) => views for the engine. Never pass user text.
  */
-export function buildLecturePage(document, { views = '', equations = [], site = EEVL_SITE } = {}) {
-  // Only a lesson with applications can reach the site, and only for them.
-  const apps = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content)));
+export function buildLecturePage(document, { views = '', equations = [], packages = [], site = EEVL_SITE } = {}) {
+  // Only a lesson with applications can reach the site, and only for the ones that are not in the file.
+  const contents = document.slides.flatMap(({ objects }) => objects.map(({ content }) => content)).filter(isLectureApp);
+  const apps = contents.length > 0;
+  const folder = address => address.replace(/index\.html$/, '');
+  const packageOf = content => isLectureAppInside(content) && packages.find(({ id, page }) => id === content.attrs['data-app'] && folder(EEVL_SITE + page) === folder(lectureAppLink(content).attrs.href));
+  const inside = [...new Set(contents.map(packageOf).filter(Boolean))];
+  const outside = contents.some(content => !packageOf(content));
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
   const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
-  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${apps ? ` ${site}logoEEVL.svg` : ''}`, ...(apps ? [`frame-src ${site}`] : []),
-    `script-src ${cspHash(script)}`, `style-src ${cspHash(theme)} ${cspHash(rules)}`].join('; ');
+  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []),
+    // A frame with its content in the lesson follows the policy of the lesson.
+    `script-src ${[script, ...inside.map(app => app.script)].map(cspHash).join(' ')}`, `style-src ${[theme, rules, ...inside.map(app => app.style)].map(cspHash).join(' ')}`].join('; ');
   const styles = `<style data-eevl-lecture-theme>${theme}</style>\n<style data-eevl-lecture-player>${rules}</style>\n`;
   const [, start, end] = /^([\s\S]*?<title>[^<]*<\/title>\n)(?:<style[\s\S]*?<\/style>\n)?([\s\S]*)<\/body>\n<\/html>\n$/.exec(lesson);
   const drawings = equations.filter(({ svg }) => svg).map(({ svg }) => svg).join('\n');
   const math = drawings && `<template data-eevl-lecture-math>\n${drawings}\n</template>\n`;
   return `${start.replace('<meta charset="utf-8">\n', () => `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${policy}">\n`)
-  }${styles}${end}${math}<script data-eevl-lecture-player>${script}</script>\n</body>\n</html>\n`;
+  }${styles}${end}${math}${inside.map(lectureAppElement).join('')}<script data-eevl-lecture-player>${script}</script>\n</body>\n</html>\n`;
 }
