@@ -35,6 +35,11 @@ try {
   assert.ok(Math.abs(Number(comp.params.n2) - 13800 / 69000) < 1e-9, `n2 derivado da placa: ${comp.params.n2}`);
   assert.equal(comp.params.lm, '0', 'i0 = 0: sem ramo de magnetização');
   assert.ok(JSON.parse(await ev(`${T}.doc.getComponent('SEP1').params.members`)).includes(comp.id), 'vinculado à região');
+  // a seta de tap variável segue o tap do transformador e o OLTC da região
+  const arrow = () => ev(`document.querySelectorAll('.eev-comp[data-id="${comp.id}"] path.fs-tap-arrow').length`), set = (id, k, v) => ev(`${T}.stack.setParam('${id}','${k}',${JSON.stringify(v)});true`);
+  assert.equal(await arrow(), 0, 'sem tap, sem seta');
+  await set(comp.id, 'tap', '1.05'); assert.equal(await arrow(), 1, 'tap fixo diferente de 1'); await set(comp.id, 'tap', '1'); assert.equal(await arrow(), 0);
+  await set('SEP1', 'rms_oltcs', `OLTC1: transformer=${comp.id} vref=1.0`); assert.equal(await arrow(), 1, 'OLTC da região'); await set('SEP1', 'rms_oltcs', ''); assert.equal(await arrow(), 0);
   // solto fora da região o item é recusado (não vira, em silêncio, o transformador comum)
   const before = await ev(`${T}.doc.state.components.filter((c)=>c.type==='transformer3ph').length`);
   await ev(`document.querySelector('${item}').click();true`);
