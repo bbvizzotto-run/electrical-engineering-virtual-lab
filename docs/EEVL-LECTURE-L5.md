@@ -23,20 +23,22 @@ Sem JavaScript, resta o link.
 
 ## Dentro da aula
 
-O aplicativo abre do site, com internet. Nas propriedades, **Guardar na aula, para funcionar sem internet** o leva dentro do arquivo HTML, e o editor mostra quantos KB isso acrescenta. Por enquanto, vale para a Codificação de entropia, com 156 KB. Dois slides com o mesmo aplicativo levam um só pacote.
+O aplicativo abre do site, com internet. Nas propriedades, **Guardar na aula, para funcionar sem internet** o leva dentro do arquivo HTML, e o editor mostra quantos KB isso acrescenta. Vale para os três aplicativos com modo compacto. Dois slides com o mesmo aplicativo levam um só pacote, e uma aula com os três fica com 0,56 MB.
 
-| Parte do pacote | Tamanho |
-| --- | --- |
-| Código, sem o KaTeX | 31 KB |
-| Estilo do site e do aplicativo | 38 KB |
-| 30 equações desenhadas | 67 KB |
-| Textos, no idioma da aula | 7 KB |
-| Conteúdo da página | 6 KB |
-| Caracteres trocados por códigos, para o texto não ser lido como HTML | 8 KB |
+| Parte do pacote, em KB | Codificação de entropia | Streaming adaptativo | Compressão com DCT |
+| --- | --- | --- | --- |
+| Código, sem o KaTeX | 31 | 23 | 28 |
+| Estilo do site e do aplicativo | 38 | 33 | 34 |
+| Equações desenhadas | 67 | 73 | 82 |
+| Textos, no idioma da aula | 7 | 6 | 6 |
+| Conteúdo da página | 6 | 7 | 6 |
+| Caracteres trocados por códigos, para o texto não ser lido como HTML | 8 | 7 | 8 |
+| **Total** | **156** | **149** | **163** |
 
 - Os resultados são os do site: é o mesmo código. As equações são desenhos, como as da aula, e um leitor de tela lê o LaTeX.
 - A aula com todos os aplicativos dentro dela não alcança nenhum site. A CSP autoriza cada script e cada estilo por hash.
 - O aplicativo roda em um quadro com `sandbox`, sem origem própria: ele não lê nem altera a aula, e não guarda nada no navegador.
+- Na Compressão com DCT, o leitor também pode enviar uma imagem sem internet: ela é lida no próprio navegador.
 - **Simulador completo ↗** leva os valores para a página completa, com internet.
 - O pacote é montado ao salvar, com os arquivos do site naquele momento. Uma aula já salva continua com a versão que tinha. Para atualizar, abra e salve de novo.
 - Se o pacote não puder ser carregado, a aula é salva com um aviso e o aplicativo abre do site.
@@ -64,7 +66,7 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-l5-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-embedded-browser.mjs
 ```
 
-O primeiro roteiro usa uma cópia local do site, que sai do ar durante o teste. O segundo salva a aula com o aplicativo dentro, abre o arquivo sem rede e compara os resultados com os do site.
+O primeiro roteiro usa uma cópia local do site, que sai do ar durante o teste. O segundo salva a aula com o aplicativo dentro, abre o arquivo sem rede e compara com o site os textos, os valores, as cores e as imagens dos três aplicativos. Ele também roda no GitHub, quando uma mudança alcança o editor ou um desses aplicativos.
 
 ## Limites
 

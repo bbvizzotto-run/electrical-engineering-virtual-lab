@@ -17,7 +17,15 @@ const apps = JSON.parse(await readFile(new URL('data/simulators.json', repositor
 const set = (selector, value) => `(() => { const x = document.querySelector(${JSON.stringify(selector)}); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event('input', { bubbles: true })); })()`;
 const press = selector => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const STEPS = {
-  'entropy-coding': { changes: [set('#message', 'teoria da informação: “ação” & <b>π</b>'), `${press('[data-preset="skewed"]')}, ${press('#add-symbol')}, ${press('#new-realization')}`], invalid: set('#seed', '-4'), error: '#error-box', download: '#export-csv' },
+  'entropy-coding': { changes: [set('#message', 'teoria da informação: “ação” & <b>π</b>'), `${press('[data-preset="skewed"]')}, ${press('#add-symbol')}, ${press('#new-realization')}`], invalid: set('#seed', '-4'), error: '#error-box', download: { button: '#export-csv', file: 'eevl-entropy-coding.csv', content: /^\uFEFF?# EEVL entropy coding\n[\s\S]*codeword,length\n[\s\S]*\n/ } },
+  'adaptive-streaming': { changes: [set('#mean-slider', '4.2'), `${press('input[name="show"][value="bba"]')}, ${press('input[name="ladder"][value="fine"]')}`], invalid: set('#duration', '7'), error: '#error-box' },
+  'image-compression-dct': {
+    changes: [set('#quality-slider', '37'), press('input[name="table"][value="uniform"]'),
+      "(() => { const c = document.querySelector('#canvas-original'); document.querySelectorAll('[data-part]').forEach(x => { x.hidden = false; }); const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + b.width * .7, clientY: b.top + b.height * .2 })); })()",
+      // An image of the reader, of a single colour: it comes back without error, and the curve has no point.
+      `(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 64, 64); const data = new DataTransfer();
+        data.items.add(new File([await new Promise(done => c.toBlob(done))], 'cinza.png', { type: 'image/png' })); const x = document.querySelector('#upload'); x.files = data.files; x.dispatchEvent(new Event('change', { bubbles: true })); })()`],
+    invalid: set('#quality-number', '0'), error: '#error-box', logs: /^RangeError: QUALITY/, busy: 'Calculando a curva' },
 };
 const LIMIT = 200; // KB that an application may add to the lesson
 
@@ -43,17 +51,23 @@ try {
     await page.wait(() => ev("!!document.querySelector('[data-app-inside]') && !document.querySelector('#app-dialog').open"), 'Propriedades');
   };
   const offered = () => ev("!document.querySelector('[data-app-inside]').closest('label').hidden");
-  /** The text of a file that the page gave, which leaves the folder. */
-  const downloaded = async kind => {
-    const file = join(downloads, await page.wait(async () => (await readdir(downloads)).find(item => kind.test(item)), 'Arquivo'));
-    await page.sleep(200);
-    const content = await readFile(file, 'utf8');
+  /**
+   * The text of a file that the page gave, which leaves the folder. While a download goes on, the browser puts other names there, and an
+   * empty file in the place of the final one: only the file with its own name and content counts.
+   */
+  const downloaded = async (name, content) => {
+    const file = join(downloads, name);
+    let text = '';
+    try {
+      await page.wait(async () => { text = await readFile(file, 'utf8'); return content.test(text); }, `Arquivo ${name}`);
+    } catch (error) { throw new Error(`${error.message}\nNa pasta: ${(await readdir(downloads)).join(', ') || 'nada'}`); }
     await rm(file);
-    return content;
+    return text;
   };
   const save = async name => {
+    const file = await ev("document.querySelector('#file-name').textContent");
     await click('#save-lesson');
-    const html = await downloaded(/\.html$/);
+    const html = await downloaded(file, /^<!doctype html>[\s\S]*<\/html>\s*$/i);
     const path = join(folder, name);
     await writeFile(path, html);
     return { path, html };
@@ -74,13 +88,27 @@ try {
     await page.wait(() => frame.ev("document.querySelectorAll('.lesson-parts button').length > 0"), 'Aplicativo pronto');
     return frame;
   };
-  /** All the text of the application, in every part, without the equations, which are drawings in the lesson, and the authors, that a slide does not show. */
+  /** All that the application shows, in every part: texts, values, colours given by the code, geometry of the charts and images. Without the equations, which are drawings in the lesson, and the authors, that a slide does not show. */
   const texts = target => target.ev(`(() => { const main = document.querySelector('main').cloneNode(true); main.querySelectorAll('.katex, .lesson-equation').forEach(x => x.replaceWith('∎')); main.querySelector('.simulator-authors')?.remove(); return main.textContent.replace(/\\s+/g, ' ')
-    + [...document.querySelectorAll('main :is(input, textarea, select)')].map(x => x.type === 'radio' || x.type === 'checkbox' ? x.checked : x.value).join('|'); })()`);
+    + [...document.querySelectorAll('main :is(input, textarea, select)')].map(x => x.type === 'radio' || x.type === 'checkbox' ? x.checked : x.value).join('|')
+    + [...document.querySelectorAll('main [style]:not(.katex *)')].map(x => x.getAttribute('style')).join('|')
+    + [...document.querySelectorAll('main svg:not(.lesson-equation, .katex *) :not(.lesson-equation, .lesson-equation *, .katex *)')].flatMap(x => ['d', 'x', 'y', 'cx', 'cy', 'width', 'height', 'transform'].filter(name => x.hasAttribute(name)).map(name => x.getAttribute(name))).join(' ')
+    + [...document.querySelectorAll('main canvas')].map(x => x.toDataURL()).join('|'); })()`);
+  /** After what the application does on its own, as a longer calculation. */
+  const settled = async (target, busy) => {
+    let last = '', now;
+    for (let turn = 0; turn < 60; turn++) {
+      await page.sleep(200);
+      now = await texts(target);
+      if (now === last && !(busy && now.includes(busy))) return now;
+      last = now;
+    }
+    throw new Error('O aplicativo não parou de mudar.');
+  };
 
   await page.cdp('Network.enable');
   for (const app of apps) {
-    const { changes, invalid, error, download } = STEPS[app.id];
+    const { changes, invalid, error, download, logs, busy } = STEPS[app.id];
     await editor();
     await add(app.id);
     await page.wait(offered, 'Opção de guardar na aula');
@@ -112,7 +140,7 @@ try {
     })().then(presets => presets.map(name => press(`[data-preset="${name}"]`))), ...changes, invalid];
     const results = async target => {
       const all = [];
-      for (const step of sequence) { await target.ev(step); await page.sleep(300); all.push(await texts(target)); }
+      for (const step of sequence) { await target.ev(step); all.push(await settled(target, busy)); }
       return all;
     };
     const equations = target => target.ev("document.querySelectorAll('main :is(.katex, .lesson-equation)').length");
@@ -124,7 +152,11 @@ try {
     page.runtimeErrors.length = 0;
     const frame = await present(path);
     await page.shot(`embutido-${app.id}-aula`);
-    for (const [index, result] of (await results(frame)).entries()) assert.equal(result, expected[index], sequence[index]);
+    for (const [index, result] of (await results(frame)).entries()) {
+      const at = [...result].findIndex((character, place) => character !== expected[index][place]);
+      assert.ok(result === expected[index], `${sequence[index]}\n${result.slice(Math.max(0, at - 80), at + 80)}\n${expected[index].slice(Math.max(0, at - 80), at + 80)}`);
+      assert.ok(!/NaN|undefined/.test(result.split('data:image')[0]), sequence[index]);
+    }
     assert.equal(await equations(frame), drawn);
     assert.equal(await frame.ev("document.querySelectorAll('.lesson-equation-missing').length"), 0);
     // Each equation has the size of its drawing, whatever the rules of the application for its own drawings are.
@@ -132,7 +164,7 @@ try {
       .map(x => { const b = x.getBoundingClientRect(), v = x.viewBox.baseVal, s = x.closest('foreignObject') ? b.width / v.width / parseFloat(getComputedStyle(x).fontSize) : 0; return [b.width / b.height / (v.width / v.height), b.height, s]; }); })()`);
     assert.ok(sizes.length > 5);
     for (const [ratio, height] of sizes) assert.ok(Math.abs(ratio - 1) < .02 && height > 4 && height < 130, `${ratio} ${height}`);
-    assert.deepEqual(page.runtimeErrors, []);
+    assert.deepEqual(page.runtimeErrors.filter(message => !logs?.test(message)), []);
     console.log(`OK: ${app.id} vai dentro da aula, com ${size} KB, e dá sem internet os mesmos resultados do site em ${sequence.length} situações.`);
 
     // Apart from the lesson: it neither reads nor changes it.
@@ -142,8 +174,8 @@ try {
     if (download) {
       await frame.ev(press('[data-preset]'));
       await page.sleep(300);
-      await frame.ev(press(download));
-      assert.ok((await downloaded(/\.csv$/)).length > 100);
+      await frame.ev(press(download.button));
+      await downloaded(download.file, download.content);
     }
     // The link goes to the site, with the values that are on the slide.
     const address = await frame.ev("document.querySelector('.lesson-parts a').href");
@@ -153,7 +185,7 @@ try {
     await offline(false);
     await page.navigate(`/${app.path}${new URL(address).hash}`);
     await page.wait(() => ev("document.querySelector('#app-state-note')?.textContent.startsWith('Aberto')"), 'Página completa');
-    console.log(`OK: ${app.id} fica separado da aula, baixa o seu arquivo e leva os valores para a página completa.`);
+    console.log(`OK: ${app.id} fica separado da aula${download ? ', baixa o seu arquivo' : ''} e leva os valores para a página completa.`);
 
     // On paper the application is as it was left, and the lesson opens again in the editor with the same choice.
     await present(path);
@@ -214,6 +246,10 @@ try {
   const back = await save('com-pacote.html');
   assert.deepEqual(packages(back.html), [app.id]);
   console.log('OK: sem o pacote, a aula é salva com aviso e o aplicativo abre do site; a gravação seguinte tenta de novo.');
+} catch (error) {
+  // In GitHub the reason goes with the result, for who cannot open the log.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error::${String(error.stack).slice(0, 1500).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
+  throw error;
 } finally {
   await page?.close();
   await rm(folder, { recursive: true, force: true });

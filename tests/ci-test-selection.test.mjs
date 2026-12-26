@@ -37,6 +37,9 @@ test('a module change runs its tests and the tests that reach the changed files,
   const fastsim = plan('assets/js/fastsim/engine.js');
   assert.ok(fastsim.files.includes('tests/fastsim-engine.test.mjs'));
   assert.ok(fastsim.browser.includes('canvas'));
+  // An application goes inside a lesson with its code, the style and the texts of the site.
+  for (const path of ['assets/js/lecture/embedded-app.js', 'assets/js/lecture/embedded/katex.js', 'data/lecture-apps/entropy-coding.json', 'assets/js/lesson-view.js', 'locales/es.json', 'assets/css/lesson-view.css',
+    'simulators/signal-processing/image-compression-dct/ui.js', 'simulators/digital-communications/adaptive-streaming/locales.json']) assert.ok(plan(path).browser.includes('lecture'), path);
   const changedTest = plan('tests/ltspice-asc-flyback.test.mjs');
   assert.ok(changedTest.files.includes('tests/ltspice-asc-flyback.test.mjs'));
 });
@@ -118,6 +121,7 @@ test('the map names files that exist, and checks.yml has a job for every browser
   for (const [name, group] of Object.entries(BROWSER)) {
     for (const file of [...group.pages, ...group.scripts]) assert.ok(exists(file), `${name}: ${file}`);
     assert.ok(workflow.includes(`contains(fromJSON(needs.plan.outputs.browser), '${name}')`), `checks.yml job for ${name}`);
+    assert.match(workflow, new RegExp(`needs: \\[plan, .*\\bbrowser-${name}\\b`), `the result of checks.yml waits for ${name}`);
   }
 });
 

@@ -24,7 +24,7 @@ O Lecture só envia os parâmetros a quem está na lista, com o identificador e 
 
 Um aplicativo com modo compacto pode ir [dentro da aula](EEVL-LECTURE-L5.md#dentro-da-aula) e funcionar sem o site. Para oferecer isso:
 
-1. As equações ficam em `equations.js`, com `latex` em cada item, e nos textos de `locales.json`, entre `$`. O pacote desenha as que encontra nesses dois lugares.
+1. As equações ficam em `equations.js`, com `latex` em cada item, e nos textos de `locales.json`, entre `$`. O pacote desenha as que encontra nesses dois lugares. Um valor que muda fica fora do `$`: `$Q$ = {q}`, e não `$Q = {q}$`.
 2. O HTML e o que o código escreve nele não têm `style="…"`, que a CSP da aula recusa. Use classes, atributos do SVG ou `element.style`.
 3. Os arquivos que o aplicativo lê com `fetch` precisam ir no pacote. Hoje, é só o `locales.json`.
 4. Acrescente `"lessonFile": true` ao aplicativo em `data/simulators.json` e rode `npm run lecture:apps`, que gera `data/lecture-apps/<id>.json`.

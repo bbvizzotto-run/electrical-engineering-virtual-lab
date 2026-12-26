@@ -30,7 +30,7 @@
   "assets/js/lecture/embedded/katex.js": "0895ee7e8ed4c21f",
   "assets/js/lesson-view.js": "7d1a2eea831f22bf",
   "assets/js/util.js": "3cff0225574225de",
-  "scripts/build-lecture-apps.mjs": "6e22eca97be303a8",
+  "scripts/build-lecture-apps.mjs": "6b8f9d1a7748d2ff",
   "simulators/digital-communications/entropy-coding/equations.js": "3c59ee5a3f50db5f",
   "simulators/digital-communications/entropy-coding/index.html": "bae723565e57053b",
   "simulators/digital-communications/entropy-coding/model.js": "e1eabb2135ee1984",
