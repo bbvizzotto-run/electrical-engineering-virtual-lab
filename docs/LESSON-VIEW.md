@@ -29,7 +29,7 @@ O Lecture só envia os parâmetros a quem está na lista, com o identificador e 
 | `lang`, `theme` | Idioma e tema claro ou escuro da aula |
 | `part=timeline` | Parte que aparece primeiro |
 | `controls=mean,buffer` | Controles que o aluno muda. Os outros ficam desativados e fora da tela, com os valores em **Valores fixos**. Vazio é nenhum; sem o parâmetro, todos |
-| `setup=1` | Janela do editor: todos os controles ficam livres, e a página envia os valores, a parte aberta e a lista de controles a quem a abriu, com `postMessage`, a cada mudança |
+| `setup=1` | Janela do editor: todos os controles ficam livres, e a página envia os valores, a parte aberta e a lista de controles a quem a abriu, com `postMessage`, a cada mudança. Com um valor que o aplicativo não aceita, `values` vai `null` |
 | `#lecture-state=…` | [Valores](#valores-no-endereço) preparados pelo professor. No slide, não aparece o aviso de que foram abertos |
 
 ## Dentro do arquivo da aula
@@ -86,7 +86,9 @@ reset.addEventListener('click', () => { if (!resetAppState(state)) selectPreset(
 
 - `check` fica no modelo, sem DOM. Devolve uma cópia só com os campos do estado ou lança um erro. O endereço é escrito por qualquer pessoa: confira tipo, limites e listas fechadas, e nunca execute o conteúdo.
 - Chame `appStateChanged()` depois de aplicar uma mudança. O link já segue os eventos `input`, `change` e `click`; o aviso cobre o que termina depois deles, como a leitura de um arquivo.
-- Aumente `version` quando um estado antigo deixar de valer.
+- Aumente `version` só quando um estado antigo deixar de valer. O estado não está apenas em links: ele também fica [guardado nas aulas salvas](EEVL-LECTURE-L5.md#valores-e-controles). Com outra versão, a aula abre com os valores iniciais do aplicativo e um aviso, e o professor perde o que preparou.
+  - Para um campo novo, mantenha a versão e faça `check` completar o que falta com o valor que o aplicativo usava antes.
+  - Se a mudança for inevitável, o aplicativo precisa converter o estado da versão anterior. Hoje `readAppState` recusa qualquer outra versão antes de chamar `check`, então a conversão começa por ali.
 - O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos três atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
 ## Reprodução

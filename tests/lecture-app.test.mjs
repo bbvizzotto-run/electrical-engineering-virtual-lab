@@ -65,6 +65,8 @@ test('Lecture L5: valores, parte inicial e controles que o professor deixa, só 
   for (const [name, value] of Object.entries(all)) assert.throws(() => validateLecture(withSetup({ [name]: value }, '')), { code: 'invalid-app' }, name);
   for (const attrs of [
     ...['', '{', '1', 'null', '[]', '{"version":1}', '{"version":"1","state":{}}', '{"version":1,"state":[]}', '{"version":1,"state":null}', '{"version":1,"state":{},"app":"x"}',
+      // Short in the lesson and long in the address: 1e9 is written there as 1000000000.
+      `{"version":1,"state":{"list":[${Array(2400).fill('1e9').join(',')}]}}`,
       JSON.stringify({ version: 1, state: { text: 'é'.repeat(LECTURE_APP_VALUES_LIMIT / 2) } })].map(text => ({ 'data-app-values': text })),
     ...['', 'A', 'a b', '&setup=1', 'a"'].map(text => ({ 'data-app-part': text })),
     ...[' ', 'a,b', 'a  b', ' a', 'Mean', 'a&b'].map(text => ({ 'data-app-controls': text })),

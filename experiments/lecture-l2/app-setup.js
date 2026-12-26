@@ -10,10 +10,10 @@ const get = id => document.getElementById(id);
  */
 export function createAppSetup({ label, lessonLanguage }) {
   const dialog = get('app-setup');
-  const [place, choice, list, use] = ['app-setup-place', 'app-setup-controls', 'app-setup-list', 'app-setup-use'].map(get);
+  const [place, refused, choice, list, use] = ['app-setup-place', 'app-setup-refused', 'app-setup-controls', 'app-setup-list', 'app-setup-use'].map(get);
   let done = null;
   let content = null;
-  /** Last message of the application. */
+  /** Last message of the application with values that it accepts. */
   let told = null;
   /** The values of the application itself, known when it opens without the ones of the teacher. */
   let original = null;
@@ -31,6 +31,7 @@ export function createAppSetup({ label, lessonLanguage }) {
     told = original = null;
     use.disabled = choice.disabled = true;
     list.replaceChildren();
+    refused.textContent = '';
     const element = makeElement('div');
     element.lang = lessonLanguage();
     // Values that the application does not accept are not the ones of the teacher: it says so and opens with its own.
@@ -59,12 +60,16 @@ export function createAppSetup({ label, lessonLanguage }) {
   window.addEventListener('message', ({ source, data }) => {
     const frame = place.querySelector('iframe');
     if (!frame || source !== frame.contentWindow || !data?.eevlLessonApp) return;
+    // What is on the screen is not what would go in the lesson: the teacher corrects it first.
+    const valid = Boolean(data.eevlLessonApp.values);
+    use.disabled = !valid;
+    refused.textContent = valid ? '' : label('app-setup-refused');
+    if (!valid) return;
     const first = !told;
     told = data.eevlLessonApp;
     if (!first) return;
     if (!place.firstElementChild.hasAttribute('data-app-values')) original = JSON.stringify(told.values);
     showControls(told.controls);
-    use.disabled = false;
   });
 
   use.addEventListener('click', () => {

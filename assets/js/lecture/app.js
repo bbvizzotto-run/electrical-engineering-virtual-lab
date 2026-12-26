@@ -12,7 +12,7 @@ const PATH = /^(?:simulators|experiments)\/(?:[a-z0-9][a-z0-9-]*\/)+(?:index\.ht
 const NAME = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*';
 const PART = new RegExp(`^${NAME}$`);
 const CONTROLS = new RegExp(`^(?:${NAME}(?: ${NAME})*)?$`);
-/** Bytes of data-app-values: with the name of the application, they fit in the address (STATE_LIMIT in app-state.js). */
+/** Bytes of data-app-values, as written and as they go in the address with the name of the application: they fit in STATE_LIMIT of app-state.js. */
 export const LECTURE_APP_VALUES_LIMIT = 14000;
 /** What the teacher prepares in an application. It goes away with the compact view. */
 export const LECTURE_APP_SETUP = Object.freeze(['data-app-values', 'data-app-part', 'data-app-controls']);
@@ -34,11 +34,13 @@ const pathOf = href => typeof href === 'string' && href.startsWith(EEVL_SITE) ? 
 
 const isPlain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 /** The application is who knows its values: it checks them when it opens. Here, only the form. */
-function acceptsValues(text) {
-  if (new TextEncoder().encode(text).length > LECTURE_APP_VALUES_LIMIT) return false;
+function acceptsValues(text, app) {
+  const fits = json => new TextEncoder().encode(json).length <= LECTURE_APP_VALUES_LIMIT;
+  if (!fits(text)) return false;
   try {
     const { version, state, ...others } = JSON.parse(text);
-    return Number.isInteger(version) && isPlain(state) && !Object.keys(others).length;
+    // Written again, 1e9 is 1000000000.
+    return Number.isInteger(version) && isPlain(state) && !Object.keys(others).length && fits(JSON.stringify({ version, state, app }));
   } catch { return false; }
 }
 
@@ -50,7 +52,7 @@ export function lectureAppProblem({ attrs, children }) {
   if (from !== undefined && (from !== 'lesson' || view !== 'compact')) return { name: 'data-app-from', message: 'A origem do aplicativo aceita apenas lesson, com o modo compacto.' };
   const prepared = LECTURE_APP_SETUP.find(name => attrs[name] !== undefined);
   if (prepared && view !== 'compact') return { name: prepared, message: 'Os valores, a parte inicial e os controles de um aplicativo exigem o modo compacto.' };
-  if (values !== undefined && !acceptsValues(values)) return { name: 'data-app-values', message: `Os valores do aplicativo são um JSON com version e state, de até ${LECTURE_APP_VALUES_LIMIT} bytes.` };
+  if (values !== undefined && !acceptsValues(values, attrs['data-app'])) return { name: 'data-app-values', message: `Os valores do aplicativo são um JSON com version e state, de até ${LECTURE_APP_VALUES_LIMIT} bytes.` };
   if (part !== undefined && !PART.test(part)) return { name: 'data-app-part', message: 'A parte inicial do aplicativo é um nome, em minúsculas.' };
   if (controls !== undefined && !CONTROLS.test(controls)) return { name: 'data-app-controls', message: 'Os controles do aplicativo são nomes em minúsculas, separados por um espaço.' };
   if (Object.keys(others).length) return { name: 'data-app', message: 'Um aplicativo não aceita outros atributos.' };
@@ -100,7 +102,7 @@ export function mountLectureApp(element, canonical, site, compact) {
     let hash = '';
     // The same address as app-state.js, not compressed. Values that cannot be read leave the ones of the application.
     try {
-      const bytes = new TextEncoder().encode(JSON.stringify({ app: element.dataset.app, ...JSON.parse(values) }));
+      const bytes = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(values), app: element.dataset.app }));
       hash = `#lecture-state=0.${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
     } catch { /* Without values. */ }
     return `?lesson=1&lang=${encodeURIComponent(lang)}&theme=${theme}${part ? `&part=${encodeURIComponent(part)}` : ''

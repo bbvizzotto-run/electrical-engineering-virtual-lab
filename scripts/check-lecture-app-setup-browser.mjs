@@ -146,6 +146,15 @@ try {
     for (const step of use.teacher) await inside(DIALOG, step);
     await inside(DIALOG, press(`[data-show="${use.part}"]`));
     await choose(use.free);
+    // A value that the application refuses does not go in the lesson, nor the last one that it accepted in its place.
+    await inside(DIALOG, set(use.own[0], '999999'));
+    await page.wait(() => ev("document.querySelector('#app-setup-use').disabled"), 'Valor recusado');
+    assert.match(await ev("document.querySelector('#app-setup-refused').textContent"), /não aceita/);
+    await click('#app-setup-use');
+    assert.equal(await ev("document.querySelector('#app-setup').open"), true);
+    await page.shot(`preparo-${app.id}-recusado`);
+    await inside(DIALOG, set(use.own[0], use.own[1]));
+    await page.wait(() => ev("!document.querySelector('#app-setup-use').disabled && !document.querySelector('#app-setup-refused').textContent"), 'Valor corrigido');
     await page.sleep(400);
     const expected = await inside(DIALOG, textOf(use.results));
     await page.shot(`preparo-${app.id}-janela`);

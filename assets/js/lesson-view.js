@@ -38,7 +38,7 @@ function keepState(link, stateHash, tell) {
   const update = async () => {
     let hash;
     // A value that is not accepted does not change the results on the page, nor the link.
-    try { hash = stateHash(); } catch { return; }
+    try { hash = stateHash(); } catch { tell?.(null); return; }
     const turn = ++last;
     tell?.(hash.values);
     // Without an address for this state yet, the link waits: the one of another state would be wrong.
@@ -129,7 +129,8 @@ export function setupLessonParts({label, fullPage, stateHash, text, fixed}) {
   show(parts.includes(lessonView.part) ? lessonView.part : parts[0]);
   if (lessonView.setup) document.documentElement.dataset.lessonSetup = '';
   else if (lessonView.controls) fixControls(controls, lessonView.controls, fixed);
-  // Only the page that holds this one gets the message, and the editor checks who sent it. The values are not private.
+  // Only the page that holds this one gets the message, and the editor checks who sent it. The values are not private, and null is
+  // for one that the application does not accept.
   const tell = values => parent.postMessage({eevlLessonApp: {values, part: shown, parts, controls: controls.map(({name, label: title}) => ({name, label: title}))}}, '*');
   if (stateHash) keepState(link, stateHash, lessonView.setup && parent !== window ? tell : null);
 }

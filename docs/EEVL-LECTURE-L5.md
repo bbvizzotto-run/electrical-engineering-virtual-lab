@@ -28,7 +28,7 @@ Nas propriedades de um aplicativo com modo compacto, **Definir valores e control
 
 | Atributo | O que guarda | Sem ele |
 | --- | --- | --- |
-| `data-app-values` | Os valores, em JSON: `{"version":1,"state":{…}}`, com até 14.000 bytes. São os mesmos do [endereço](LESSON-VIEW.md#valores-no-endereço) | Os valores iniciais do aplicativo |
+| `data-app-values` | Os valores, em JSON: `{"version":1,"state":{…}}`, com até 14.000 bytes, contados também como vão no endereço (`1e9` vira `1000000000`). São os mesmos do [endereço](LESSON-VIEW.md#valores-no-endereço) | Os valores iniciais do aplicativo |
 | `data-app-part` | A parte que aparece primeiro, como `timeline` | A primeira |
 | `data-app-controls` | Os controles que o aluno pode mudar, separados por espaço, como `mean buffer`. Vazio é nenhum | Todos |
 
@@ -39,7 +39,8 @@ Nas propriedades de um aplicativo com modo compacto, **Definir valores e control
 - **Simulador completo ↗** abre a página do site com todos os controles, nos valores do slide. Os controles fixos orientam o aluno; não são uma restrição.
 - Vale para o aplicativo aberto do site e para o guardado na aula. Dois slides com o mesmo aplicativo podem ter valores diferentes.
 - Uma imagem enviada pelo professor na Compressão com DCT não vai com os valores, e a janela não oferece o envio.
-- Quem confere os valores é o aplicativo, ao abrir. Se não os aceita, ele avisa e abre com os seus.
+- Com um valor que o aplicativo não aceita, a janela avisa e **Usar na aula** espera a correção.
+- Quem confere os valores guardados é o aplicativo, ao abrir. Se não os aceita, ele avisa e abre com os seus.
 - A janela usa o site, como a prévia do editor: no editor em arquivo local, precisa de internet.
 
 ## Dentro da aula
