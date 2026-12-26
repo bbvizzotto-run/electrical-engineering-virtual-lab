@@ -92,6 +92,19 @@ try {
   assert.match(await ev(`${T}.modelEvlmText()`), /X = v\(p=e, n=gnd, tipo='a'\)/);
   await ev(`${T}.stack.undo();true`); assert.equal(await pins(), 'n,o,p'); assert.equal(await wires(), before); assert.match(await ev(`${T}.modelEvlmText()`), /X = v\(p=e, n=gnd, tipo='b', o=\w+\)/);
   console.log('PASS  an instance changes type: option names, port, wires, message, text and undo');
+  // role='topology': the options as miniatures of the symbol each gives (here, with and without the middle port), the name below; a click chooses
+  await ev(`${T}.openModelText(${J(two.replace("label='Tipo',", "label='Tipo', role='topology',"))},'role.evlm')`); await wait(() => ev(`${T}.doc.state.components.some(c=>c.id==='X')`), 'role');
+  await ev(`(()=>{${T}.view.selectComponents(['X']);${T}.view.inspector.show('X');return true})()`);
+  const grid = "document.querySelector('.eev-inspector [data-field^=\"icon:tipo:\"]')?.closest('.eev-kind-row')";
+  await wait(() => ev(`!!${grid}`), 'the grid of miniatures');
+  assert.deepEqual(await ev(`[...${grid}.querySelectorAll('.eev-kind-opt')].map(b=>[b.getAttribute('aria-label'),b.querySelectorAll('.eev-kind-art > svg').length,b.getAttribute('aria-checked')])`), [['Direto', 1, 'false'], ['With middle', 1, 'true']]);
+  assert.equal(await ev(`document.querySelector('.eev-inspector [data-param=tipo]').hidden`), true, 'the list gives way to the grid');
+  assert.notEqual(...await ev(`[...${grid}.querySelectorAll('.eev-kind-art > svg')].map(s=>s.innerHTML)`), 'each miniature is the symbol of its option');
+  await shot('role-miniaturas');
+  await ev(`(${grid}.querySelector('[aria-label="Direto"]').click(),true)`);
+  await wait(async () => await pins() === 'n,p', 'the chosen type'); assert.match(await ev(`${T}.modelEvlmText()`), /X = v\(p=e, n=gnd, tipo='a'\)/);
+  assert.match(await ev(`${T}.modelEvlmText()`), /role='topology'/);
+  console.log("PASS  role='topology': miniatures of each option, the click chooses the type");
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  no console errors');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }

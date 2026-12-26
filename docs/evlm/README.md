@@ -166,7 +166,7 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `labels`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `labels`, `role`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
 
 **Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
 libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
@@ -191,6 +191,7 @@ FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
 
 - `labels` dá nome às opções de `choices` na janela: `labels={two: 'Dois níveis', npc: text(pt_BR='Três níveis', en='Three levels')}`. O valor gravado continua o de `choices`; uma opção sem nome aparece como está.
+- `role` diz como a janela mostra as opções de `choices` de um submodelo: `role='topology'` e `role='symbol'` desenham cada opção como o símbolo que a instância teria com ela (as portas seguem a escolha), com o nome embaixo; `role='level'` põe as opções numa barra de botões. Sem `role`, uma lista. Até oito opções, nas miniaturas e na barra; mais que isso, a lista. Um parâmetro com `role='symbol'` só pode mudar o desenho: lido pela netlist ou pelas portas (`when=`, `size=`; direto ou por uma constante), escolhendo um `variants` ou com `structural=true`, é erro E124, e o certo é `role='topology'`. `role` sem `choices`, ou com outra palavra, também é E124.
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
 - **Valor de uma instância:** o validador avalia o valor que cada instância dá a um parâmetro do submodelo onde ele está escrito (com os
