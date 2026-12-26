@@ -2,7 +2,7 @@
 
 Implementação compartilhada em `assets/js/presenter/` e `assets/js/annotations/`.
 Contratos e limites: [API.md](API.md#apresentador-assetsjspresenter).
-Consumidores reais: EEVL Scripts e a página de integração do SISO.
+Consumidores reais: EEVL Scripts, SISO, FastSim e Lecture.
 
 ## Adaptador mínimo
 
@@ -46,9 +46,21 @@ e campos de documento, figura e console por esse mecanismo.
   mesma origem, recrie a captura após `load`; mantenha uma revisão crescente entre
   recargas. O SISO demonstra esse caso sem mudar seu arquivo de execução.
 - O espelho comum transfere DOM passivo validado, estilos locais e campos visíveis.
-  Não copia listeners, scripts, Workers, handles ou execução. Canvas, WebGL e
-  iframes aninhados não são espelhados. Senhas e conteúdo sensível devem ser
-  excluídos pelo consumidor antes da captura.
+  Não copia listeners, scripts, Workers, handles ou execução. Um canvas vai como
+  imagem PNG dos seus pixels, no tamanho que tem na página, comparada no máximo a cada
+  400 ms (desenhar não muda o DOM); canvas acima de 3 megapixels é reduzido, e as
+  imagens de uma captura ficam abaixo de 8 milhões de caracteres, e as de um mesmo
+  iframe abaixo de 3 milhões; a imagem que não cabe guarda só o lugar do canvas, sem
+  tirar o resto do aplicativo da cópia. Um canvas WebGL sem
+  `preserveDrawingBuffer` pode sair vazio, e um canvas com pixels de outra origem guarda
+  só o lugar. Um iframe da mesma origem vira um bloco do seu tamanho com a página
+  dele num shadow root (`mirror-frame-css.js`): `html` e `body` do quadro passam a
+  elementos com classes próprias, unidades de viewport valem para o tamanho do quadro
+  e as media queries são decididas pela janela do quadro no momento da captura. Um
+  iframe de outra origem, com sandbox sem a origem, ou grande demais mesmo sem as
+  imagens (mais de 4 milhões de caracteres) guarda só o lugar. Os quadros que saem da
+  página ou são recarregados deixam de ser observados na cópia seguinte. Senhas e conteúdo sensível devem ser
+  excluídos pelo consumidor antes da captura, também dentro dos quadros.
 - `getContentSignature(state)` deve incluir revisões extras quando o consumidor
   transmite outros campos. O padrão acompanha revisão/cursor do espelho, idioma,
   tema, opções e anotações. Atualizações são consultadas a cada 150 ms enquanto há
@@ -62,6 +74,27 @@ e campos de documento, figura e console por esse mecanismo.
 - Declare somente idiomas revisados do aplicativo. Controles comuns possuem
   pt-BR/en/es; não traduzem automaticamente o conteúdo capturado.
 
+## Slides: o Lecture
+
+O Lecture ([`experiments/lecture-l2/presenter.js`](../experiments/lecture-l2/presenter.js)) mostra como um consumidor
+acrescenta campos e ações sem outra infraestrutura:
+
+- Enquanto a aula é editada, o espelho é o editor, como nos outros aplicativos. Apresentada, o espelho é a janela do
+  quadro da apresentação (iframe da mesma origem), sem a barra de navegação do professor. Ao trocar de janela, a captura é
+  refeita e a revisão continua crescendo.
+- `getAnnotationContext()` devolve `slide:<id>` durante a apresentação: cada slide tem sua transparência, que volta ao
+  retornar ao slide. Fechar a aba do professor encerra todas, como antes.
+- O estado ganha `slides` (posição, total, títulos, notas e uma foto passiva do próximo slide feita com
+  `snapshotElement` sobre a miniatura do editor), validado em `presenter-core.js` antes do estado comum.
+- A página própria (`presenter.html`, `presenter-view.js`) usa `createPresenterView` com `onState` e mostra, só na Tela de
+  anotações, o próximo slide, Voltar/Avançar e as notas. As setas e Page Up/Page Down das duas janelas pedem
+  `{type:'lecture',command}`; o professor valida e clica nos mesmos botões do motor de apresentação.
+- A apresentação também é um diálogo modal: depois de abri-la, `raise()` devolve a Tela de anotações para cima. Um botão
+  na barra da apresentação reabre o modo do apresentador.
+- Aplicativos incorporados nos slides aparecem na projeção pelo espelho dos iframes e dos canvas (acima). Na apresentação
+  do editor, mesmo os marcados para ir dentro do arquivo carregam do site, da mesma origem; o quadro isolado, sem origem,
+  só existe na página do aluno, onde não há modo do apresentador.
+
 ## Recursos e verificação
 
 As páginas estáticas comuns são `assets/presenter/view.html` e `mirror.html`.
@@ -70,7 +103,7 @@ VERSION e regenere `data/offline-manifest.json` pelo gerador do repositório.
 Os recursos são preparados sob demanda, sem precache de todos os aplicativos.
 
 Execute `npm.cmd test` no Windows e `node scripts/check-presenter-browser.mjs`.
-O segundo consumidor tem checagem separada:
+O Lecture tem `node scripts/check-lecture-presenter-browser.mjs`. O segundo consumidor tem checagem separada:
 `node scripts/check-presenter-browser.mjs --only-siso`, incluindo hospedagem em
 subpasta, desenho por ponteiro real, desfazer, recarga, tema/idioma e reabertura
 offline com o servidor HTTP indisponível. Os testes usam perfil temporário.

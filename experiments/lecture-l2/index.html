@@ -7,6 +7,7 @@
   <title>EEVL Lecture</title>
   <link rel="icon" href="../../assets/branding/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/css/project-directory.css?v=1.1.183">
+  <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
   <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
@@ -16,11 +17,14 @@
       <span id="file-name" class="file-name"></span>
       <span id="dirty-state" class="dirty-state" role="status"></span>
     </div>
-    <select id="language" data-aria="language">
-      <option value="pt-BR" lang="pt-BR">PT-BR</option>
-      <option value="en" lang="en">EN</option>
-      <option value="es" lang="es">ES</option>
-    </select>
+    <div class="header-actions">
+      <button type="button" id="presenter-btn" aria-haspopup="dialog"></button>
+      <select id="language" data-aria="language">
+        <option value="pt-BR" lang="pt-BR">PT-BR</option>
+        <option value="en" lang="en">EN</option>
+        <option value="es" lang="es">ES</option>
+      </select>
+    </div>
   </header>
   <div class="toolbar" id="toolbar" role="group" data-aria="toolbar">
     <button type="button" class="tool" id="toggle-rail" data-icon="panel-left" aria-pressed="true" aria-controls="rail"><span class="tool-name" data-label="slides"></span></button>

@@ -49,7 +49,7 @@ export const MODULES = Object.freeze({
     paths: ['assets/js/editor/', 'assets/js/ui/canvas-workspace.js', 'assets/js/ui/simulation-types.js', 'assets/js/annotations/'],
     tests: /^(?:editor-|canvas-|circuit-editor-)/, browser: ['canvas'],
   },
-  presenter: {paths: ['assets/js/presenter/'], tests: /^presenter-/, browser: ['scripts']},
+  presenter: {paths: ['assets/js/presenter/', 'assets/presenter/'], tests: /^(?:presenter-|lecture-presenter\.)/, browser: ['scripts', 'lecture']},
   // Integrated simulators: the legacy tests read every page of simulators/ to check translations and full-page mode.
   legacy: {paths: ['simulators/'], tests: /^(?:legacy-|lesson-view\.|lecture-embedded-app\.)/},
   // The names of these files are only known when the test reads the catalog.
@@ -76,13 +76,13 @@ export const BROWSER = Object.freeze({
       'scripts/vendor-spice-schematic.mjs', 'scripts/check-schematic-browser.mjs', 'scripts/benchmarks/check-browser.mjs'],
     paths: ['scripts/benchmarks/', 'simulators/electrical-circuits/', 'tests/browser/'],
   },
-  // Applications in a lesson, inside its file or prepared by the teacher: their frame and its policy only exist in a browser.
+  // Applications in a lesson, inside its file or prepared by the teacher, and the editor offline: their frame, policy and worker only exist in a browser.
   lecture: {
     pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html', 'simulators/digital-communications/digital-modulation/index.html',
       'simulators/digital-communications/adaptive-streaming/index.html', 'simulators/signal-processing/image-compression-dct/index.html'],
-    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs'],
+    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs', 'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs'],
     // Read when a lesson is saved, and not imported by any page.
-    paths: ['assets/js/lecture/embedded/', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
+    paths: ['assets/js/lecture/embedded/', 'tests/browser/mirror-frames.html', 'tests/browser/mirror-frames.js', 'service-worker.js', 'assets/js/offline.js', 'data/offline-manifest.json', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
       'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/adaptive-streaming/',
       'simulators/digital-communications/digital-modulation/', 'simulators/signal-processing/image-compression-dct/'],
   },
