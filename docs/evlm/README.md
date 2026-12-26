@@ -166,7 +166,7 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `labels`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `labels`, `role`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
 
 **Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
 libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
@@ -191,6 +191,7 @@ FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
 
 - `labels` dá nome às opções de `choices` na janela: `labels={two: 'Dois níveis', npc: text(pt_BR='Três níveis', en='Three levels')}`. O valor gravado continua o de `choices`; uma opção sem nome aparece como está.
+- `role` diz como a janela mostra as opções de `choices` de um submodelo: `role='topology'` e `role='symbol'` desenham cada opção como o símbolo que a instância teria com ela (as portas seguem a escolha), com o nome embaixo; `role='level'` põe as opções numa barra de botões. Sem `role`, uma lista. Até oito opções, nas miniaturas e na barra; mais que isso, a lista. Um parâmetro com `role='symbol'` só pode mudar o desenho: lido pela netlist ou pelas portas (`when=`, `size=`; direto ou por uma constante), escolhendo um `variants` ou com `structural=true`, é erro E124, e o certo é `role='topology'`. `role` sem `choices`, ou com outra palavra, também é E124.
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
 - **Valor de uma instância:** o validador avalia o valor que cada instância dá a um parâmetro do submodelo onde ele está escrito (com os
@@ -523,15 +524,33 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 external
   symbol = box(width=120, height=80, label='PLL')
   abc = pin(side=left, order=1)                            % lado e ordem de cada porta
+  f = pin(side=right, y=50)                                % ou o lugar, na grade de 10 px
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
+  L2 = line(points=[10 70; 110 70], color='muted')         % cor por papel, que segue o tema
+  N1 = note(text='MRAC', x=40, y=60, when=ctrl == 'mrac')  % só nas instâncias com ctrl='mrac'
+  S = glyph('igbt', x=30, y=10)                            % símbolo de um componente do catálogo
+  N2 = note(text='$f_s$ = {fsw}', x=30, y=60)             % o valor de fsw de cada instância
 end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
 ([FAST-SIM.md](../FAST-SIM.md), «Símbolo no Canvas»).
 
 - **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
+- **Lugar de uma porta:** `y=` numa porta à esquerda ou à direita, `x=` no alto ou embaixo, em px do canto, múltiplo de 10 e a partir de 10. O bloco cresce até ela, e as outras portas do lado
+  ocupam pela ordem os lugares de 20 em 20 px que não esbarram nela. Fora da grade, ou a menos de 20 px de uma porta escrita antes no mesmo lado, a porta volta à ordem, com o aviso W211. Arrastada no modo Símbolo, a porta passa a ir pela ordem.
 - **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto
   superior esquerdo do bloco. Sem `color` ou `strokeWidth`, o desenho usa a tinta e o traço do símbolo, no tema claro e no escuro; uma cor `#rrggbb` vale nos dois.
+- **Cores por papel:** `color='ink'` (a tinta, o mesmo que não escrever), `'muted'` (secundária) e `'accent'` (destaque) seguem o tema, e a exportação em SVG usa as do tema claro.
+  `fill='fill'` preenche de leve com a cor da linha (a do papel ou a `#rrggbb` dela). No modo Símbolo o papel fica com o desenho enquanto nenhuma outra cor for escolhida para ele.
+- **Desenho de um tipo só:** `when=` com uma expressão dos parâmetros (`when=topologia == 'npc'`) mostra o desenho só nas instâncias em que ela vale, como as portas com `when=`;
+  as miniaturas do Inspetor mostram cada opção com os seus desenhos. Um nome que não é parâmetro é erro E106. O modo Símbolo mostra todos os desenhos, e a condição fica com cada um.
+- **Componente do catálogo no símbolo:** `glyph('igbt', x=, y=, rot=, mirror=, color=, when=)` desenha o símbolo de um componente do catálogo como o Canvas o desenha, com os valores padrão
+  e sem os pinos dele (os pinos são os do bloco). `rot` é 0, 90, 180 ou 270; `color` aceita os papéis e `#rrggbb`. Tipo que não existe, que não é símbolo (`note`, `sep_region`, `label`)
+  ou com o canto (`x`, `y`) fora do bloco (o tamanho escrito em `box`): W211. O desenho tem o tamanho do componente e pode passar da borda. O modo Símbolo mostra
+  todos os glyphs (também os condicionais) embaixo dos desenhos, sem editá-los, e eles ficam como foram escritos; a moldura não diminui a ponto de deixar o canto
+  de um glyph de fora, e os glyphs contam no limite de 200 desenhos.
+- **Valor de um parâmetro no texto:** numa `note`, `{nome}` mostra o valor que a instância dá ao parâmetro `nome` (um texto, sem as aspas). Dentro de `$...$` as chaves são da
+  fórmula e não mudam; um nome que não é parâmetro fica como está. O parâmetro citado assim conta como usado (sem W201).
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
 - O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 

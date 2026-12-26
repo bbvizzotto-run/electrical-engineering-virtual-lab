@@ -40,6 +40,43 @@ try {
   const wide = await box(); assert.ok(Math.abs(wide.w / flat.w - 1.5) < 0.1, `${wide.w} of ${flat.w}`);
   await shot('largo');
   console.log('PASS  it turns with upright text and stretches with the instance');
+  // S2a: colours by role that follow the theme, drawings of one type only (`when=`) and a pin in a written place
+  const CONV = `model conv\n${PORTS}parameters\ntipo = param('buck', choices=['buck', 'boost'])\nend\nexternal\nsymbol = box(width=100, height=80)\nvi = pin(side='left', order=1)\nref = pin(side='left', order=2)\nvo = pin(side='right', y=50)\nL1 = line(points=[20 20; 80 20], color='muted')\nC1 = circle(points=[40 30; 60 50], color='accent', fill='fill')\nC3 = circle(points=[70 30; 80 40], color='#d11a2a', fill='fill')\nN1 = note(text='buck', size=10, x=40, y=56, when=tipo == 'buck')\nN2 = note(text='boost', size=10, x=40, y=56, when=tipo == 'boost')\nend\nend\n`;
+  await ev(`${T}.openModelText(${J(MAIN.replace('X = buck(', 'X = conv(').replace(BUCK, CONV))},'s2.evlm')`);
+  await wait(() => ev(`!!${T}.model.submodels.conv`), 'open'); await sleep(200);
+  const drawn = () => X("return [...c.querySelectorAll('[data-symbol-drawing]')].map(n=>n.dataset.symbolDrawing).join()");
+  assert.equal(await drawn(), 'L1,C1,C3,N1');
+  const css = (v) => ev(`(()=>{const d=document.createElement('div');d.style.color='var(${v})';document.body.append(d);const c=getComputedStyle(d).color;d.remove();return c})()`);
+  const tone = (id) => X(`return getComputedStyle(c.querySelector('[data-symbol-drawing=${id}] line,[data-symbol-drawing=${id}] polyline,[data-symbol-drawing=${id}] ellipse,[data-symbol-drawing=${id}] circle')).stroke`);
+  assert.equal(await tone('L1'), await css('--muted')); assert.equal(await tone('C1'), await css('--blue'));
+  assert.equal(await X("return c.querySelector('[data-symbol-drawing=C1] [fill-opacity]')?.getAttribute('fill')"), 'currentColor', 'a light fill of the line colour');
+  assert.equal(await X("return c.querySelector('[data-symbol-drawing=C3] [fill-opacity]')?.getAttribute('fill')"), '#d11a2a', 'of its own colour too');
+  const pinY = () => X("const p=c.querySelector('[data-pin=vo]'),f=c.querySelector('[data-pin=vi]');return Math.round(+p.getAttribute('cy')-(+f.getAttribute('cy')))");
+  assert.equal(await pinY(), 30, 'vo at y=50, vi at y=20');
+  await shot('papeis-claro');
+  await ev("(()=>{const s=document.querySelector('#theme');s.value='dark';s.dispatchEvent(new Event('change'));return true})()"); await sleep(100);
+  assert.equal(await tone('L1'), await css('--muted'), 'muted follows the dark theme'); await shot('papeis-escuro');
+  await ev("(()=>{const s=document.querySelector('#theme');s.value='light';s.dispatchEvent(new Event('change'));return true})()");
+  await ev(`${T}.stack.setParam('X','tipo',"'boost'")`); await sleep(100);
+  assert.equal(await drawn(), 'L1,C1,C3,N2', 'the drawing of the other type'); await shot('papeis-boost');
+  console.log('PASS  colours by role follow the theme, each type shows its drawings, a pin sits where it is written');
+  // S2b: a catalog component drawn in the symbol (glyph), and a text with the value of a parameter
+  const GL = `model conv\n${PORTS}parameters\ntipo = param('buck', choices=['buck', 'boost'])\nfsw = param(20e3)\nend\nexternal\nsymbol = box(width=120, height=80)\nvi = pin(side='left', order=1)\nref = pin(side='left', order=2)\nvo = pin(side='right', order=1)\nS = glyph('igbt', x=30, y=6)\nD = glyph('diode', x=70, y=20, rot=90, color='muted', when=tipo == 'boost')\nN1 = note(text='$f_{s}$ = {fsw}', size=10, x=30, y=58)\nend\nend\n`;
+  await ev(`${T}.openModelText(${J(MAIN.replace('X = buck(', 'X = conv(').replace(BUCK, GL))},'s2b.evlm')`);
+  await wait(() => ev(`!!${T}.model.submodels.conv`), 'open'); await sleep(300);
+  assert.equal(await drawn(), 'S,N1');
+  assert.ok(await X("return c.querySelectorAll('[data-symbol-drawing=S] path,[data-symbol-drawing=S] line,[data-symbol-drawing=S] polyline').length") > 2, 'the IGBT is drawn');
+  assert.equal(await X("return c.querySelectorAll('[data-symbol-drawing=S] .fs-port,[data-symbol-drawing=S] [data-pin]').length"), 0, 'without its own pins');
+  assert.equal(await X("return [...c.querySelectorAll('[data-pin]')].map(p=>p.dataset.pin).sort().join()"), 'ref,vi,vo', 'the pins are the block\'s');
+  const note = () => X("return c.querySelector('[data-symbol-drawing=N1]').textContent");
+  assert.match(await note(), /20000|2e\+?4|20e3/, 'the value of fsw'); assert.doesNotMatch(await note(), /\{fsw\}/);
+  await shot('glyph-buck');
+  await ev(`${T}.stack.setParam('X','tipo',"'boost'")`); await ev(`${T}.stack.setParam('X','fsw','50e3')`); await sleep(150);
+  assert.equal(await drawn(), 'S,D,N1', 'the diode of the boost');
+  assert.equal(await X("return getComputedStyle(c.querySelector('[data-symbol-drawing=D] path,[data-symbol-drawing=D] line,[data-symbol-drawing=D] polygon,[data-symbol-drawing=D] polyline')).stroke"), await css('--muted'));
+  assert.match(await note(), /50e3|50000/, 'the value this instance gives');
+  await shot('glyph-boost');
+  console.log('PASS  a catalog component inside the symbol, without its pins; a text shows the value of a parameter of each instance');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  no console errors');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }

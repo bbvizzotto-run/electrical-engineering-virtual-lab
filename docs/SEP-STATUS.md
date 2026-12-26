@@ -42,6 +42,8 @@ Rede monofilar com retorno por terra: [SEP-MRT.md](SEP-MRT.md) (linha pelo condu
 
 Condutor de neutro na linha: [SEP-NEUTRAL.md](SEP-NEUTRAL.md) (quarto condutor com pinos próprios ou neutro multiaterrado reduzido).
 
+Regras de desenho do unifilar (fio sobre símbolo, barra e cruzamento): [SEP-DESENHO-UNIFILAR.md](SEP-DESENHO-UNIFILAR.md).
+
 Regulador de tensão por degraus: [SEP-VOLTAGE-REGULATOR.md](SEP-VOLTAGE-REGULATOR.md) (relé com banda, retardos e compensação de queda no fluxo e no tempo).
 
 ## Próximas entregas em PRs de escopo independente

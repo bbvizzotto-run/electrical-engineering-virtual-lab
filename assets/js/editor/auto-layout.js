@@ -152,7 +152,7 @@ export class GridRouter {
     this.nets.delete(ni);
   }
   _search(pin, mine, tree, ni, weights = null) {
-    const CROSS = weights?.cross ?? 40, BEND = weights?.bend ?? 20;
+    const CROSS = weights?.cross ?? 40, BEND = weights?.bend ?? 20, NEAR = weights?.near ?? 3;
     const {W, H, blocked, near, pinCell, occ} = this, idx = (i, j) => this.idx(i, j);
     const heap = [], push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[k] = heap[p]; k = p; } heap[k] = e; };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
@@ -189,9 +189,10 @@ export class GridRouter {
         if (o && o.net !== ni) {
           const axis = nd % 2 === 0 ? 'h' : 'v';
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
+          if (weights?.pinClear && this._pinWithin(ni2, nj, weights.pinClear)) continue;   // a crossing next to a pin reads as a connection
           step += CROSS; ncr++;
         }
-        if (near[nidx]) step += 3;
+        if (near[nidx]) step += NEAR;
         if (nd !== d && !atStart) step += BEND;
         const nk = nidx * 4 + nd, nc = cost + step;
         if (dist.has(nk) && dist.get(nk) <= nc) continue;
@@ -201,6 +202,11 @@ export class GridRouter {
       }
     }
     return null;
+  }
+  /** True when a pin cell lies within `r` cells (Chebyshev) of (i, j). */
+  _pinWithin(i, j, r) {
+    for (let b = j - r; b <= j + r; b++) for (let a = i - r; a <= i + r; a++) if (this.inside(a, b) && this.pinCell.has(this.idx(a, b))) return true;
+    return false;
   }
   /** Wires and junctions of the routed nets (in routing order). Ids continue from `wireStart` / `junctionStart`. */
   build({wireStart = 0, junctionStart = 0} = {}) {

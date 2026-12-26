@@ -50,7 +50,8 @@ export function subSizeKeys(params, ports = []) {
   return {cols: unique('symbolCols'), rows: unique('symbolRows')};
 }
 export function sizedSubSpec(all, params = {}) {
-  const spec = all.shown ? {...all, ports: all.shown(params)} : all;   // the ports this instance has (submodel.js deriveSubSpec)
+  // the ports this instance has and the drawings its values show (submodel.js deriveSubSpec)
+  const spec = all.shown || all.drawn ? {...all, ...(all.shown ? {ports: all.shown(params)} : {}), ...(all.drawn ? {drawings: all.drawn(params)} : {})} : all;
   const keys = spec.sizeKeys;
   if (!keys) return spec;
   const maxW = Math.max(400, spec.W), maxH = Math.max(240, spec.H);

@@ -125,7 +125,7 @@ test('passo do controlador menor que o da RMS: a rede é integrada em passos de 
   const blocks = [STEP('KR', 'INV1_ire', re0, re0 + 0.05, 0.3), K('KI', 'INV1_iim', im0)];
   const slow = await run(blocks, cfg, {tStop: 1}), fast = await run(blocks, cfg, {tStop: 1, controlDt: 0.001});
   assert.ok(slow.ok && fast.ok, JSON.stringify([slow.diagnostics, fast.diagnostics]));
-  assert.ok(fast.diagnostics.some((d) => d.code === 'rms-control-sampled' && d.dt === 0.001), JSON.stringify(fast.diagnostics));
+  assert.ok(!fast.diagnostics.some((d) => d.code === 'rms-control-sampled'), 'blocos contínuos comandando só fontes: acoplamento implícito, sem o aviso de amostragem');
   assert.ok(fast.diagnostics.some((d) => d.code === 'rms-control-fast' && d.dt === 0.001 && d.step === 0.005), 'aviso de passo menor que o da RMS');
   assert.ok(Math.abs(slow.signals['G.delta'].at(-1) - fast.signals['G.delta'].at(-1)) < 5e-3, 'mesmo regime final');
   assert.ok(fast.time.length > slow.time.length, 'a rede foi integrada em passos menores');

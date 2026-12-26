@@ -86,6 +86,21 @@ try {
   await ev("(()=>{const s=document.querySelector('#theme');s.value='dark';s.dispatchEvent(new Event('change'));return true})()"); await size(390, 780); await sleep(300); await shot('celular');
   const sw = await ev("(()=>{const r=document.querySelector('.fs-symbol-switch').getBoundingClientRect();return {l:r.left,r:r.right,h:r.height}})()");
   assert.ok(sw.l >= 0 && sw.r <= 390 && sw.h >= 44, J(sw));
+  // a glyph (catalog component in the symbol) shows under the drawings in the symbol view, without handles, also the conditional one; the frame keeps its corner
+  const GL = MAIN.replace('end\nend\nend\n', "end\nparameters\ntipo = param('a', choices=['a', 'b'])\nend\nexternal\nsymbol = box(width=120, height=80)\nS = glyph('igbt', x=30, y=10)\nD = glyph('diode', x=100, y=20, when=tipo == 'b')\nend\nend\nend\n");
+  await ev(`${T}.openModelText(${J(GL)},'glyph.evlm')`); await wait(() => ev(`!!${T}.model.submodels.buck`), 'open'); await sleep(200);
+  await click('[data-act=open]'); await sleep(200); await click('#crumb [data-symbol=true]'); await sleep(200);
+  const inFrame = () => ev("[...document.querySelectorAll('#canvas .fs-symbol-frame [data-symbol-drawing]')].map(n=>n.dataset.symbolDrawing).join()");
+  assert.equal(await inFrame(), 'S,D', 'both glyphs under the drawings');
+  assert.deepEqual(await ev(`${T}.doc.state.components.map(c=>c.id)`), [], 'not editable');
+  await shot('simbolo-glyph');
+  await ev(`(${T}.view.setSelection([]),true)`);
+  await drag([120, 80], [40, 40]);
+  assert.deepEqual(await ev(`[${T}.doc.state.meta.symbol.width,${T}.doc.state.meta.symbol.height]`), [100, 60], 'the frame keeps the corner of the diode (x=100); the height, what the pins need');
+  assert.equal(await inFrame(), 'S,D');
+  await ev(`${T}.stack.undo();true`); await sleep(100);
+  assert.deepEqual(await ev(`[${T}.doc.state.meta.symbol.width,${T}.doc.state.meta.symbol.height]`), [120, 80]); assert.equal(await inFrame(), 'S,D', 'and after undo');
+  console.log('PASS  glyphs show under the drawings in the symbol view, without handles; the frame does not leave their corner outside');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  it fits a phone, and no console errors');
 } catch (e) { console.error('FAIL ', e, 'status:', await status().catch(() => '')); process.exitCode = 1; } finally { await page.close(); }
