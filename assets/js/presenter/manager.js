@@ -56,7 +56,9 @@ export function createPresenterManager({ presentationUrl, getState, validateStat
     else { onWarning?.(''); refresh(true); }
     return popup;
   }
-  function close() { if (popup && !popup.closed) popup.close(); popup = null; report('waiting'); }
+  // Closing the projection says nothing about the other windows (the annotation screen): who is still connected is what the channel
+  // reports when the projection leaves (bye, or its timeout).
+  function close() { if (popup && !popup.closed) popup.close(); popup = null; }
   function stop() {
     if (timer !== null) source.clearInterval(timer);
     timer = null; host?.dispose(); host = null; signature = undefined;
