@@ -42,6 +42,14 @@ test('Estado no endereço: cada experimento dos aplicativos volta igual', async 
   }
 });
 
+test('Estado no endereço: o experimento é o nome de um deles, ou nenhum', () => {
+  for (const {id, check, presets, extra} of apps) for (const [name, input] of Object.entries(presets)) {
+    assert.equal(check({...input, ...extra, preset: name}).preset, name);
+    // An array with the name is a key of the object too.
+    for (const preset of [[name], {toString: () => name}, 'toString', '', null, undefined, 1]) assert.equal(check({...input, ...extra, preset}).preset, '', `${id} ${name}`);
+  }
+});
+
 test('Estado no endereço: os valores vão como foram digitados, sem o que não é do estado', async () => {
   const typed = {mode: 'memoryless', symbols: ['A', 'é', '😀'], probabilities: [5, 3, 0.1], length: 1000, seed: 9, preset: 'dyadic'};
   await comesBack(text, typed);

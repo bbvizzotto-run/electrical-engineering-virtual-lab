@@ -81,7 +81,7 @@ export function checkState(state) {
   const p = validate(state);
   const { show, sample, preset } = state;
   if (!Array.isArray(show) || !Number.isInteger(sample) || sample < 0 || sample >= INSPECTOR_COUNT) throw fail('invalid');
-  return { ...p, show: OVERLAYS.filter(name => show.includes(name)), sample, preset: Object.hasOwn(presets, preset) ? preset : '' };
+  return { ...p, show: OVERLAYS.filter(name => show.includes(name)), sample, preset: typeof preset === 'string' && Object.hasOwn(presets, preset) ? preset : '' };
 }
 
 // Preserve the simulator's public NaN behavior while sharing the core implementation.
