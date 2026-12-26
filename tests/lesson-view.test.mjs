@@ -7,12 +7,14 @@ const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Modo compacto: só com o pedido no endereço, com idioma e tema conferidos', () => {
   for (const search of ['', '?lang=en', '?lesson=0', '?embed=1']) assert.equal(readLessonView(search), null);
-  const plain = {lang: '', theme: '', part: '', controls: null, setup: false};
+  const plain = {lang: '', theme: '', part: '', controls: null, limits: {}, setup: false};
   assert.deepEqual(readLessonView('?lesson=1&lang=pt-BR&theme=dark'), {...plain, lang: 'pt-BR', theme: 'dark'});
   assert.deepEqual(readLessonView('?lesson=1&theme=x'), plain);
   // Without the list, the student changes every control. An empty list is none.
   assert.deepEqual(readLessonView('?lesson=1&part=tree&controls=mean,buffer'), {...plain, part: 'tree', controls: ['mean', 'buffer']});
   assert.deepEqual(readLessonView('?lesson=1&controls=&setup=1'), {...plain, controls: [], setup: true});
+  assert.deepEqual(readLessonView('?lesson=1&limits=buffer%3D10%3A40%3A5%2Cmean%3D%3A8').limits, {buffer: {min: 10, max: 40, step: 5}, mean: {max: 8}});
+  assert.deepEqual(readLessonView('?lesson=1&limits=buffer').limits, {});
 });
 
 test('Modo compacto: quem o declara no catálogo tem as partes e os nomes em três idiomas', async () => {
