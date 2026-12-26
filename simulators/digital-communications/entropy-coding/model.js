@@ -69,6 +69,18 @@ export function validate(input = defaults) {
   return {mode: 'memoryless', symbols: [...symbols], probabilities: probabilities.map(p => p / sum), rawSum: sum, length, seed};
 }
 
+/**
+ * State of the page in an address (assets/js/app-state.js): the input as it was typed, before the normalization, and the
+ * chosen experiment, '' for none. Throws as `validate`.
+ */
+export function checkState(state) {
+  validate(state);
+  const preset = Object.hasOwn(presets, state.preset) ? state.preset : '';
+  if (state.mode === 'text') return {mode: 'text', text: state.text, preset};
+  const {symbols, probabilities, length, seed} = state;
+  return {mode: 'memoryless', symbols: [...symbols], probabilities: [...probabilities], length, seed, preset};
+}
+
 /** Draw `length` i.i.d. symbol indices by inverse-CDF sampling with Mulberry32. */
 export function sampleSource(probabilities, length, seed) {
   const uniform = mulberry32(seed), cdf = [];

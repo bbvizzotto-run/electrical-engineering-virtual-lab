@@ -38,6 +38,8 @@ export function createVoltageColors(ctx) {
           if (!g) continue;
           const type = doc.getComponent(id)?.type;
           if (type === 'busbar') { const p = doc.ports(id)[0], key = p && `${id}.${p.id}`; if (levelOfPin.has(key)) mark(g, levelOfPin.get(key)); continue; }
+          const run = g.querySelector('.fs-line-run');   // linha com impedância: um trecho do próprio fio, na cor dele
+          if (run) { const p = doc.ports(id).find((q) => levelOfPin.has(`${id}.${q.id}`)); if (p) mark(run, levelOfPin.get(`${id}.${p.id}`)); continue; }
           const leads = [...g.querySelectorAll('[data-uni-pin]')];
           for (const lead of leads) { const key = `${id}.${lead.getAttribute('data-uni-pin')}`; if (levelOfPin.has(key)) mark(lead, levelOfPin.get(key)); }
           for (const body of g.querySelectorAll('.fs-uni-body')) {   // cada círculo do transformador pega o lado dele; os demais corpos, o primeiro terminal elétrico

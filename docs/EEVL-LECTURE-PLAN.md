@@ -426,8 +426,8 @@ notas privadas antes de compartilhar o arquivo.
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
 | PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
-| **Abrir no simulador completo** (aula baixada → site) | **[Proposta, sem teste]** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
-| **Simulação embutida × do site** (escolha do professor, por quadro) | **[Proposta, pedido do autor em 25/12/2026]** O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
+| **Abrir no simulador completo** (aula baixada → site) | **[Feito nos três aplicativos com modo compacto](LESSON-VIEW.md#valores-no-endereço); proposta nos demais.** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
+| **Simulação embutida × do site** (escolha do professor, por quadro) | **[Feito nos três aplicativos com modo compacto](EEVL-LECTURE-L5.md#dentro-da-aula); proposta nos demais.** Pedido do autor em 25/12/2026. O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
 **Caso de uso: aula em HTML dentro do Moodle [Hipótese, decisão do autor de mirar nesse uso]:** o professor
@@ -458,7 +458,9 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 - Modo leve aberto por `file://`: carregar módulos do site depende de CORS e de `import()` entre origens;
   **[Pendente]** testar. Como alternativa, o modo leve pode ser servido/aberto pelo próprio site.
 
-### 8.1 Abrir no simulador completo, com o estado da aula **[Proposta, sugerida em 25/12/2026]**
+### 8.1 Abrir no simulador completo, com o estado da aula **[Primeira parte feita em 25/12/2026]**
+
+**Feito:** Codificação de entropia, Streaming adaptativo e Compressão com DCT levam os valores do slide para a página completa, no [formato proposto abaixo](LESSON-VIEW.md#valores-no-endereço). O link é do próprio aplicativo, e não da aula: em um arquivo local ou no Moodle, a aula está em outra origem e não lê o estado do quadro. **Falta:** os demais aplicativos (o SISO já lê a configuração do endereço, em outro formato), os parâmetros escolhidos pelo professor, o download do estado que não couber no endereço e o instantâneo sem rede.
 
 Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
 
@@ -477,7 +479,11 @@ Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. 
 - **Extração de funções por AST no navegador (tree-shaking).** Não no navegador, no momento do export: o analisador não enxerga acesso dinâmico, efeitos colaterais nem ordem de inicialização. A extração é mantida, mas feita **no build**, por grafo de dependências (seção 8.2).
 - **Abrir o HTML baixado por duplo clique.** Continua não prometido (`file://`, seção 8).
 
-### 8.2 Simulação embutida × do site, e extração do que a aula usa **[Proposta, sugerida em 25/12/2026]**
+### 8.2 Simulação embutida × do site, e extração do que a aula usa **[Primeira parte feita em 25/12/2026]**
+
+**Feito na Codificação de entropia, no Streaming adaptativo e na Compressão com DCT:** o professor escolhe por quadro, o editor mostra o tamanho, e o aplicativo inteiro, em modo compacto, vai [dentro da aula, com cerca de 160 KB](EEVL-LECTURE-L5.md#dentro-da-aula). Do empacotamento, foi escolhida a opção (a) abaixo: um script clássico por aplicativo, gerado no build com esbuild e guardado em `data/lecture-apps/`. O estilo, os textos e as equações entram ao salvar. Abriu por duplo clique, sem rede, no Chrome 159 e no Firefox 162.
+
+O piloto não foi o SISO porque o modo compacto, que é a versão simplificada, só existe nos três aplicativos que não usam Plotly. **Falta:** os aplicativos sem modo compacto, a divisão por vistas, os parâmetros escolhidos pelo professor, o tamanho total antes de baixar, e os testes no Safari, no celular e no Moodle.
 
 **Meta do autor:** a aula em HTML deve ser **pequena e ter tudo embutido** quando o professor quiser, e continuar podendo usar o simulador completo. O tamanho do arquivo é a questão central. Por isso o professor escolhe, **por quadro**:
 

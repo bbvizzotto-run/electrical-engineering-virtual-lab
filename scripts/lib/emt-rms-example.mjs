@@ -46,6 +46,7 @@ export function build(emt) {
   mid('LA', 'P', 'Q', (t1.x + s1.x) / 2, t1.y);
   mid('LB', 'P', 'Q', t3.x + (s2.x - t3.x) / 3, t3.y);
   mid('SW', 'P', 'Q', t3.x + 2 * (s2.x - t3.x) / 3, t3.y);
+  C.M.rotation = 180; C.M.mirror = true;   // os pinos do campo (f, fn) ficam embaixo: a fonte de campo e os terras pendem da máquina (docs/SEP-DESENHO-UNIFILAR.md)
   at('M', 'S', r1.x + 120, r1.y);
   at('F1', 'F', r3.x + 120, r3.y);
   wires.push(['EQ1', 'S', 'BB1', 'T2'], ['LA', 'P', 'BB1', 'T1'], ['LA', 'Q', 'BB2', 'T2'], ['LB', 'P', 'BB1', 'T3'], ['LB', 'Q', 'SW', 'P'], ['SW', 'Q', 'BB2', 'T4'], ['M', 'S', 'BB2', 'T1'], ['F1', 'F', 'BB2', 'T3']);
@@ -54,7 +55,7 @@ export function build(emt) {
   const mf = portAt(C.M, 'f'), msh = portAt(C.M, 'shaft');
   if (!emt) {
     at('JG', 'p', msh.x + 60, msh.y - 70); wires.push(['M', 'shaft', 'JG', 'p']);
-    at('IF1', 'n', mf.x, mf.y - 90); wires.push(['IF1', 'n', 'M', 'f']); gnd('IF1', 'p', -50, 30); gw.push(['M', 'fn', 'GN' + grounds.length, 'p']);
+    at('IF1', 'n', mf.x - 20, mf.y + 30); wires.push(['IF1', 'n', 'M', 'f', [[mf.x, mf.y + 30]]]); gnd('IF1', 'p', -20, 30); gnd('M', 'fn', 0, 50);
   } else {
     at('SPM', 'p', msh.x + 60, msh.y); C.SPM.mirror = false;
     C.SH.mirror = true; at('SH', 'p', portAt(C.SPM, 'p2').x + 130, msh.y);
@@ -65,7 +66,7 @@ export function build(emt) {
     at('KW', 'u', x0, y0 + 20); at('C1', 'y', x0 + step + 40, y0 + 90); at('SUM', 'u1', x0 + 2 * step, y0 + 20); at('PSP', 'u', x0 + 3 * step, y0 - 40);
     at('KD', 'u', x0 + 3 * step, y0 + 40); at('INT', 'u', x0 + 4 * step, y0 + 40); at('PDD', 'u', x0 + 5 * step, y0 + 40);
     wires.push(['SPM', 'w', 'KW', 'u'], ['KW', 'y', 'SUM', 'u1'], ['C1', 'y', 'SUM', 'u2'], ['SUM', 'y', 'PSP', 'u'], ['SUM', 'y', 'KD', 'u'], ['KD', 'y', 'INT', 'u'], ['INT', 'y', 'PDD', 'u']);
-    at('VF1', 'p', mf.x - 20, mf.y - 90); wires.push(['M', 'f', 'VF1', 'p']); gnd('VF1', 'n', 40, 30); gw.push(['M', 'fn', 'GN' + grounds.length, 'p']);
+    C.VF1.mirror = true; at('VF1', 'p', mf.x - 20, mf.y + 30); wires.push(['M', 'f', 'VF1', 'p', [[mf.x, mf.y + 30]]]); gnd('VF1', 'n', -20, 30); gnd('M', 'fn', 0, 50);
   }
   return {els, C, grounds, wires: [...wires, ...gw], bars: [BB1, BB2]};
 }
@@ -85,7 +86,7 @@ export function text(emt, meta) {
   L.push(emt ? '  simulation = transient(tStop=2, dt=0.00005, decimation=20, steadyStart=true)' : '  simulation = transient(tStop=2, dt=0.001, decimation=1)');
   const all = [...Object.values(C), ...grounds];
   L.push('  layout', ...all.filter((c) => c.type !== 'busbar').map((c) => `    ${c.id} = place(x=${c.position.x}, y=${c.position.y}${c.rotation ? `, rot=${c.rotation}` : ''}${c.mirror ? ', mirror=true' : ''})`), '  end');
-  L.push('  wires', ...bars.map((b) => `    ${b.id} = busbar(length=200, x=${b.position.x}, y=${b.position.y}, rot=90)`), ...wires.map((w, i) => `    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]})`), '  end');
+  L.push('  wires', ...bars.map((b) => `    ${b.id} = busbar(length=200, x=${b.position.x}, y=${b.position.y}, rot=90)`), ...wires.map((w, i) => `    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]}${w[4] ? `, via=[${w[4].map((q) => `${q[0]} ${q[1]}`).join('; ')}]` : ''})`), '  end');
   const xs = all.map((c) => c.position.x), ys = all.map((c) => c.position.y), x0 = Math.min(...xs) - 120, y0 = Math.min(...ys) - 160;
   const box = {x: rnd(x0), y: rnd(y0), w: rnd(Math.max(...xs) + 300 - x0), h: rnd(Math.max(...ys) + 260 - y0)};
   L.push('  drawings', regionLine(emt ? 'emt' : 'rms', [...Object.keys(C), ...grounds.map((g) => g.id)], box), '  end');

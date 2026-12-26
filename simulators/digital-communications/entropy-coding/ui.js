@@ -2,8 +2,9 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml, downloadBlob} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {setupLessonParts} from '../../../assets/js/lesson-view.js';
+import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import {bounds, presets, simulate} from './model.js';
+import {bounds, checkState, presets, simulate} from './model.js';
 import {equations} from './equations.js';
 
 const $ = id => document.getElementById(id);
@@ -115,6 +116,7 @@ function run() {
     result = simulate(readInput());
     showError('');
     render();
+    appStateChanged();
   } catch (error) {
     showError(error?.code || 'GENERIC');
   }
@@ -166,12 +168,8 @@ function renderMetrics() {
   badge.textContent = ok ? `✓ ${tr('roundTripOk', {n: r.length})}` : `✗ ${tr('roundTripFail')}`;
 }
 
-function svgMath(latex, x, y, width, height, align = 'start', size = 12) {
-  const html = katex.renderToString(latex, katexOptions(false));
-  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math align-${align}" style="font-size:${size}px"><span>${html}</span></div></foreignObject>`;
-}
 function svgMixed(text, x, y, width, height, align = 'start', size = 12) {
-  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math align-${align}" style="font-size:${size}px"><span>${mixed(text)}</span></div></foreignObject>`;
+  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}" font-size="${size}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math align-${align}"><span>${mixed(text)}</span></div></foreignObject>`;
 }
 
 function renderComparison() {
@@ -342,14 +340,20 @@ function exportCsv() {
 }
 
 // ---------- Events ----------
-function selectPreset(name) {
-  currentPreset = name;
-  document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === name)));
-  const preset = name === 'text' ? {...presets.text, text: tr('presetText')} : presets[name];
-  writeInput(preset);
+function openInput(input, preset) {
+  currentPreset = preset;
+  document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === preset)));
+  writeInput(input);
   applyTranslations();
   run();
 }
+const selectPreset = name => openInput(name === 'text' ? {...presets.text, text: tr('presetText')} : presets[name], name);
+
+const state = {
+  id: 'entropy-coding', version: 1, check: checkState,
+  read: () => ({...readInput(), preset: currentPreset}),
+  write: input => openInput(input, input.preset)
+};
 
 document.querySelectorAll('.experiments button[data-preset]').forEach(b => b.addEventListener('click', () => selectPreset(b.dataset.preset)));
 form.addEventListener('submit', e => e.preventDefault());
@@ -405,8 +409,9 @@ try {
   await initialize();
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
   previousPresetText = tr('presetText');
-  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')});
   selectPreset('text');
+  await openAppState(state, t);
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
 } catch (error) {
   console.error(error);
   showError('GENERIC');

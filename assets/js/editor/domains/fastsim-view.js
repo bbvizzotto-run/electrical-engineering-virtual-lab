@@ -14,7 +14,7 @@ import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../pha
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines, fastsimDomain} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {simpleCPortNames} from '../../fastsim/simple-c.js';
@@ -738,10 +738,33 @@ function displayLines(doc, g, component, value, x, y, width, height, measureWidt
   }
 }
 
-/** One drawing of a submodel's symbol (evlm/symbol-drawings.js), stretched with the instance; a text keeps its size and stays upright, about its centre. */
+/** A colour no drawing uses, so the fill by role can be found after the drawing is made. */
+const FILL_MARK = '#010203';
+/**
+ * One drawing of a submodel's symbol (evlm/symbol-drawings.js), stretched with the instance; a text keeps its size and stays upright, about its centre.
+ * A colour by role (`tone`: muted, accent) is a class that follows the theme.
+ */
 function symbolDrawing(component, d, sx, sy, doc) {
-  const x = d.position.x * sx, y = d.position.y * sy, g = mk(doc, 'g', {'data-symbol-drawing': d.id});
+  const x = d.position.x * sx, y = d.position.y * sy, g = mk(doc, 'g', {'data-symbol-drawing': d.id, ...(d.tone ? {class: `fs-sym-${d.tone}`} : {})});
+  if (d.type === 'glyph') {   // a catalog component as the Canvas draws it, with its default values and without its pins (the block's are the pins)
+    const desc = fastsimDomain.types[d.glyph];
+    if (!desc) return g;
+    const params = Object.fromEntries(Object.entries(desc.params ?? {}).map(([k, s]) => [k, s.default]));
+    let out;
+    try { out = fastsimSymbolRenderer({id: '', type: d.glyph, params, position: {x: 0, y: 0}, rotation: 0, mirror: false}, {document: doc}); } catch { return g; }
+    for (const pin of out.node.querySelectorAll('.fs-port, [data-pin]')) pin.remove();
+    const {w, h} = out.bbox, c = {x: out.bbox.x + w / 2, y: out.bbox.y + h / 2};
+    g.setAttribute('transform', `translate(${x} ${y}) rotate(${d.rotation} ${c.x} ${c.y})${d.mirror ? ` translate(${2 * c.x} 0) scale(-1 1)` : ''}`);
+    if (d.color) g.setAttribute('style', `color:${d.color}`);
+    g.appendChild(out.node);
+    return g;
+  }
   if (d.type === 'note') {
+    // `{name}`: the value this instance gives the parameter `name` (a text without its quotes), outside `$...$` (where braces are the formula's); a name that
+    // is not a parameter stays as written
+    const said = (v) => { const s = String(v ?? ''), m = /^'((?:[^']|'')*)'$/s.exec(s.trim()); return m ? m[1].replace(/''/g, "'") : s; };
+    const shown = String(d.params.text ?? '').split('$').map((part, i) => (i % 2 ? part : part.replace(/\{([A-Za-z_]\w*)\}/g, (all, k) => (Object.hasOwn(component.params ?? {}, k) ? said(component.params[k]) : all)))).join('$');
+    if (shown !== d.params.text) d = {...d, params: {...d.params, text: shown}};
     const out = renderCanvasNote(mk(doc, 'g'), {...d, mirror: false}, doc), cx = out.bbox.x + out.bbox.w / 2, cy = out.bbox.y + out.bbox.h / 2;
     out.node.setAttribute('transform', `translate(${-cx} ${-cy})`);
     g.setAttribute('transform', `${uprightTransform(component, x + cx, y + cy)}`);
@@ -751,18 +774,24 @@ function symbolDrawing(component, d, sx, sy, doc) {
   const points = JSON.stringify(JSON.parse(d.params.points).map((p) => ({x: p.x * sx, y: p.y * sy})));
   const scaled = {...d, params: {...d.params, points, x: d.params.x * sx, y: d.params.y * sy, width: d.params.width * sx, height: d.params.height * sy}};
   g.setAttribute('transform', `translate(${x} ${y}) rotate(${d.rotation}) scale(${d.mirror ? -1 : 1} 1)`);
-  g.appendChild(renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node);
+  if (d.fillTone) scaled.params.fill = FILL_MARK;
+  const node = renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node;
+  // `fill='fill'`: a light fill of the colour of the line, in both themes
+  const lineColour = /^#[0-9a-f]{6}$/i.test(d.params.color ?? '') ? d.params.color : 'currentColor';   // the colour the line has: its own, or the one of the theme (ink or role)
+  if (d.fillTone) for (const el of [node, ...node.querySelectorAll('*')]) if (el.getAttribute?.('fill') === FILL_MARK) { el.setAttribute('fill', lineColour); el.setAttribute('fill-opacity', '0.15'); }
+  g.appendChild(node);
   return g;
 }
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 /** The frame, pins and title of a block, without its drawings (`spec` of deriveSubSpec): what stays under them in the symbol view. */
-export const renderSubFrame = (spec, doc = document) => subSymbol({id: '', params: {}, rotation: 0, mirror: false}, {...spec, shown: null}, doc, {drawings: false}).node;   // every pin has its place in the symbol, also the ones of another choice
+export const renderSubFrame = (spec, doc = document) => subSymbol({id: '', params: {}, rotation: 0, mirror: false}, {...spec, shown: null, drawn: null}, doc, {drawings: false}).node;   // every pin has its place in the symbol, also the ones of another choice; every glyph too, whatever its condition
 function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
   g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
-  if (drawings) for (const d of spec.drawings) g.appendChild(symbolDrawing(component, d, W / spec.base.W, H / spec.base.H, doc));
+  // without drawings (the frame of the symbol view): only the glyphs, which the Canvas does not edit
+  for (const d of spec.drawings) if (drawings || d.type === 'glyph') g.appendChild(symbolDrawing(component, d, W / spec.base.W, H / spec.base.H, doc));
   const custom = String(component.display?.text ?? '').trim();
   if (custom) {
     const area = subDisplayArea(spec);

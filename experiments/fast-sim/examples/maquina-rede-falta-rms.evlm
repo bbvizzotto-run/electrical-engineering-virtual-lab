@@ -44,6 +44,7 @@ model maquina_rede_falta_rms
     JG = inertia(p=n2, J=0.001)
     IF1 = idc(p=gnd, n=n3, I=100)
     GN1 = ground(p=gnd)
+    GN2 = ground(p=gnd)
   end
   simulation = transient(tStop=2, dt=0.001, decimation=1)
   layout
@@ -52,10 +53,11 @@ model maquina_rede_falta_rms
     LB = place(x=620, y=260)
     SW = place(x=880, y=290)
     F1 = place(x=1260, y=280)
-    M = place(x=1260, y=120)
+    M = place(x=1260, y=180, rot=180, mirror=true)
     JG = place(x=1380, y=60)
-    IF1 = place(x=1220, y=10)
-    GN1 = place(x=1150, y=60)
+    IF1 = place(x=1200, y=190)
+    GN1 = place(x=1160, y=240)
+    GN2 = place(x=1280, y=230)
   end
   wires
     NL1 = net_label('b1', x=340, y=140)
@@ -69,9 +71,9 @@ model maquina_rede_falta_rms
     BB2 = busbar(length=200, x=1160, y=130, rot=90)
     W5 = wire(LB.Q, SW.P)
     W9 = wire(M.shaft, JG.p, via=[1380 150])
-    W10 = wire(IF1.n, M.f)
-    W11 = wire(IF1.p, GN1.p, via=[1170 30])
-    W12 = wire(M.fn, GN1.p, via=[1170 120])
+    W10 = wire(IF1.n, M.f, via=[1280 210])
+    W11 = wire(IF1.p, GN1.p, via=[1180 210])
+    W12 = wire(M.fn, GN2.p)
     W13 = wire(EQ1.S, NL1.p)
     W14 = wire(LA.P, NL2.p)
     W15 = wire(LB.P, NL3.p)
@@ -84,16 +86,16 @@ model maquina_rede_falta_rms
     SEP1 = sep_region(
       label='RMS fasorial',
       width=1540,
-      height=700,
+      height=650,
       mode=rms,
       rms_step=0.001,
       rms_t_stop=2,
       S_base=10000000,
       V_base=13800,
-      members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'JG', 'IF1', 'GN1'],
+      members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'JG', 'IF1', 'GN1', 'GN2'],
       anchor='EQ1.S',
       x=140,
-      y=-150,
+      y=-100,
     )
   end
 end

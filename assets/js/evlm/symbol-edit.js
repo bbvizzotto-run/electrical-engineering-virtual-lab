@@ -8,7 +8,7 @@
  *   symbolDocument(external, empty, prefixes) -> state        the document state to show (`empty`: emptyState of the domain)
  *   externalFromState(state, previous, portNames) -> external what the document says now; a part nobody changed is the one of `previous`
  *   withFrame(state, patch) -> state                          another size, title or pins
- *   movePin(ports, id, side, at) -> ports                     pin `id` on `side`, near the position `at` (px along it)
+ *   movePin(ports, id, side, at, written) -> ports            pin `id` on `side`, near the position `at` (px along it); the others keep a place `written` for them
  *   allowedInSymbol(component)                                only drawings and texts
  *   symbolRefusal(next, now) -> text key | null               why a change of the document is refused in the symbol view
  * @module evlm/symbol-edit
@@ -24,7 +24,9 @@ export const allowedInSymbol = (c) => c?.type === DRAWING_TYPE || c?.type === DR
 /** Why the symbol cannot become `state`: 'sym.onlyDrawings', 'sym.full' (more than MAX_SYMBOL_DRAWINGS), or null. One that already passes a limit can still get smaller. */
 export function symbolRefusal(state, now = null) {
   if (!state.components.every(allowedInSymbol)) return 'sym.onlyDrawings';
-  return state.components.length > MAX_SYMBOL_DRAWINGS && state.components.length > (now?.components.length ?? 0) ? 'sym.full' : null;
+  // the glyphs are not in the document, but count in the limit (`meta.symbol.glyphs`, set by symbolDocument)
+  const total = (s) => s.components.length + (s.meta?.symbol?.glyphs ?? 0);
+  return total(state) > MAX_SYMBOL_DRAWINGS && total(state) > (now ? total(now) : 0) ? 'sym.full' : null;
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -42,7 +44,8 @@ function toStored(c, id) {
 const editable = (name) => /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !name.includes('__');
 
 export function symbolDocument(external, empty) {
-  const symbol = external?.symbol ?? {}, list = symbol.drawings ?? [], taken = new Set(list.map((d) => d.id)), names = {}, component = {};
+  // a `glyph` (a catalog component drawn in the symbol) is not a drawing of the Canvas: the view shows it under the drawings, and it stays as written
+  const symbol = external?.symbol ?? {}, list = (symbol.drawings ?? []).filter((d) => d.type !== 'glyph'), taken = new Set((symbol.drawings ?? []).map((d) => d.id)), names = {}, component = {};
   let n = 0;
   const components = list.map((d) => {
     let id = d.id;
@@ -51,7 +54,8 @@ export function symbolDocument(external, empty) {
   });
   // new drawings are numbered after the ones there, so an id never comes back for another drawing in the same view
   for (const { id } of components) { const m = /^([A-Za-z]+)(\d{1,6})$/.exec(id); if (m) component[m[1]] = Math.max(component[m[1]] ?? 0, Number(m[2])); }
-  const frame = { ports: structuredClone(external?.ports ?? []), names };
+  const glyphs = (symbol.drawings ?? []).length - list.length;
+  const frame = { ports: structuredClone(external?.ports ?? []), names, ...(glyphs ? { glyphs } : {}) };
   for (const k of ['label', 'width', 'height']) if (symbol[k] !== undefined) frame[k] = symbol[k];
   return { ...empty, components, counters: { ...empty.counters, component }, meta: { ...empty.meta, symbol: frame } };
 }
@@ -59,16 +63,24 @@ export function symbolDocument(external, empty) {
 export function externalFromState(state, previous, portNames = []) {
   const { ports = [], names = {}, label, width, height } = state.meta?.symbol ?? {}, before = new Map((previous?.symbol?.drawings ?? []).map((d) => [d.id, d]));
   // a drawing shares its section of the text with the pins and with the frame, so it cannot have the name of one; `sep` is the SEP profile of the component
-  const reserved = new Set(['symbol', 'sep', ...portNames, ...ports.map((p) => p.id)]), used = new Set(reserved);
+  const glyphs = (previous?.symbol?.drawings ?? []).filter((d) => d.type === 'glyph');   // kept as they were, under the drawings
+  const reserved = new Set(['symbol', 'sep', ...portNames, ...ports.map((p) => p.id), ...glyphs.map((d) => d.id)]), used = new Set(reserved);
   const items = state.components.filter(allowedInSymbol), behind = items.filter((c) => c.params.behind === true);
   const drawings = [...behind, ...items.filter((c) => c.params.behind !== true)].map((c) => {   // all of them: the limit is kept by symbolRefusal, before a change, and never by cutting here
     let id = names[c.id] ?? c.id;
     for (let k = 2; used.has(id); k++) id = `${names[c.id] ?? c.id}_${k}`;
     used.add(id);
     const old = before.get(id);
-    return old && shape(toEditor(old, id)) === shape({ ...c, params: { ...c.params, behind: false } }) ? old : toStored(c, id);
+    if (old && shape(toEditor(old, id)) === shape({ ...c, params: { ...c.params, behind: false } })) return old;
+    // what the Canvas does not hold stays with the drawing: its condition, and its colour by role while no other colour is chosen for it
+    const stored = toStored(c, id);
+    if (old?.when) stored.when = old.when;
+    if (old?.tone && (stored.params.color === undefined || stored.params.color === 'currentColor')) stored.tone = old.tone;
+    if (old?.fillTone && (stored.params.fill ?? 'none') === 'none') stored.fillTone = true;
+    return stored;
   });
-  const symbol = { ...(label ? { label } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}), ...(drawings.length ? { drawings } : {}) };
+  const all = [...glyphs, ...drawings];
+  const symbol = { ...(label ? { label } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}), ...(all.length ? { drawings: all } : {}) };
   const old = previous?.symbol ?? {};
   return { ...previous, ports: same(ports, previous?.ports ?? []) ? previous?.ports ?? [] : ports, symbol: same(sorted(symbol), sorted(old)) ? old : symbol };
 }
@@ -83,15 +95,18 @@ export function frameSize(v) {
   const n = Number(v);
   return v === '' || v === null || v === undefined || !Number.isFinite(n) || n <= 0 ? null : Math.min(SYMBOL_SIZE.max, Math.max(SYMBOL_SIZE.min, 20 * Math.round(n / 20)));
 }
-/** `placed`: the pins as drawn now ([{id, side, offset}] of deriveSubSpec). Only the order in a side counts, so the ones of both sides are numbered again. */
-export function movePin(placed, id, side, at) {
+/**
+ * `placed`: the pins as drawn now ([{id, side, offset}] of deriveSubSpec). Only the order in a side counts, so the ones of both sides are numbered again; a pin
+ * with its place written (`at`, in `written`: the ports of the frame) keeps it, unless it is the one moved, which goes by its order from then on.
+ */
+export function movePin(placed, id, side, at, written = []) {
   const along = (p) => (p.side === 'l' || p.side === 'r' ? p.offset.y : p.offset.x), pin = placed.find((p) => p.id === id);
   if (!pin) return null;
   const out = [];
   for (const s of ['l', 'r', 't', 'b']) {
     const list = placed.filter((p) => p.side === s && p !== pin).sort((a, b) => along(a) - along(b)).map((p) => p.id);
     if (s === side) list.splice(Math.max(0, Math.min(list.length, Math.round((at - 20) / 20))), 0, id);
-    list.forEach((name, order) => out.push({ id: name, side: s, order }));
+    list.forEach((name, order) => { const w = written.find((p) => p.id === name && p.side === s); out.push({ id: name, side: s, order, ...(name !== id && Number.isFinite(w?.at) ? { at: w.at } : {}) }); });
   }
   return out;
 }

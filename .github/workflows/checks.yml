@@ -313,9 +313,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  browser-lecture:
+    name: Lesson applications in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify applications inside the file of a lesson (network off, same results as the site)
+        timeout-minutes: 8
+        run: node scripts/check-lecture-embedded-browser.mjs
+
   result:
     name: Verify portal result
-    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-scripts, browser-solver]
+    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-scripts, browser-solver, browser-lecture]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

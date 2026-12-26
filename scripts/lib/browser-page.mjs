@@ -63,15 +63,31 @@ export async function launchPage({shots = null} = {}) {
     const r = pending.get(m.id); pending.delete(m.id);
     m.error ? r.reject(Error(m.error.message)) : r.resolve(m.result);
   };
-  const cdp = (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; pending.set(i, {resolve, reject}); ws.send(JSON.stringify({id: i, method, params})); });
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true, userGesture: true});
+  const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const i = ++id; pending.set(i, {resolve, reject}); ws.send(JSON.stringify({id: i, method, params, sessionId})); });
+  const ev = async (expression, {sessionId, contextId} = {}) => {
+    const r = await cdp('Runtime.evaluate', {expression, contextId, returnByValue: true, awaitPromise: true, userGesture: true}, sessionId);
     if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
   await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
+  /**
+   * The frame of the page that has a sandbox and no origin: `ev` for its document, and `cdp`. Its errors, also the ones from before, go to
+   * runtimeErrors. Some browsers keep it in a process of its own, as another target, and others in the one of the page.
+   */
+  const frame = async () => {
+    const apart = async () => (await cdp('Target.getTargets')).targetInfos.find((x) => x.type === 'iframe');
+    const beside = async () => (await cdp('Page.getFrameTree')).frameTree.childFrames?.[0]?.frame;
+    const found = await wait(async () => await apart() ?? await beside(), 'Frame');
+    if (found.targetId) {
+      const {sessionId} = await cdp('Target.attachToTarget', {targetId: found.targetId, flatten: true});
+      for (const domain of ['Page', 'Runtime', 'Log']) await cdp(`${domain}.enable`, {}, sessionId);
+      return {ev: (expression) => ev(expression, {sessionId}), cdp: (method, params) => cdp(method, params, sessionId)};
+    }
+    const {executionContextId} = await cdp('Page.createIsolatedWorld', {frameId: found.id, worldName: 'eevl-check'});
+    return {ev: (expression) => ev(expression, {contextId: executionContextId}), cdp};
+  };
   return {
-    port, cdp, ev, wait, sleep, runtimeErrors, warnings,
+    port, cdp, ev, frame, wait, sleep, runtimeErrors, warnings,
     /** Ids of the requests that Fetch.enable holds go to this list. Fetch.continueRequest frees one, and Fetch.disable all of them. */
     hold: (list) => { held = list; },
     size: (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile}),

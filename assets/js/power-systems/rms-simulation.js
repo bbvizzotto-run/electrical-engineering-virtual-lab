@@ -1,9 +1,9 @@
 /** Classical positive-sequence electromechanical RMS simulation.
  * Algebraic network eliminated at every ODE evaluation; see docs/SEP-RMS.md. */
 import { solveLoadFlow } from './load-flow.js';
-import { solvePhasorNetwork } from './phasor-network.js';
+import { solvePhasorNetwork, createNetworkSolver } from './phasor-network.js';
 import { ode45 } from '../core/ode.js';
-import { msolve } from '../core/matrix.js';
+import { msolve, inv as minv } from '../core/matrix.js';
 import * as c from '../core/complex.js';
 
 const positive = (v,name) => {
@@ -26,7 +26,7 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[] } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7, relays=[], relayDt=0.005, svcs=[], oltcs=[], oltcDt=0.1, inverters=[], strictControl=false, networkCache=true, cacheLimit=256, reuseJacobian=true } = {}) {
   if(!Array.isArray(svcs))throw new RangeError('Invalid RMS static compensators');
   if(!Array.isArray(inverters))throw new RangeError('Invalid RMS inverters');
   if(!Array.isArray(oltcs))throw new RangeError('Invalid RMS tap changers');positive(oltcDt,'oltcDt');
@@ -224,13 +224,16 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return {...e,k};
   }).sort((a,b)=>a.time-b.time||a.k-b.k);
   const apply=e=>{
+    peekT=e.time;if(e.type!=='tick')jac=null;   // a network or model change makes the kept Jacobian stale
     if(e.type==='branch')branches.find(b=>b.id===e.id).enabled=e.enabled;
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
     else if(e.type==='mark'){}
     else if(e.type==='relay')return relayCheck(e.time);
     else if(e.type==='oltc')return oltcCheck(e.time);
     else if(e.type==='tick'){
-      const ctl=C.find(q=>q.src===e.src),st=state(y);
+      const ctl=C.find(q=>q.src===e.src);
+      peekT=e.time;if(e.src.implicit)e.src.begin(e.time);
+      const st=state(y);
       e.src.tick(e.time,ctl.measOf(st.gen,e.time,st.inv));
       // commanded injections of the controlled shunt sources (complex pu, network frame): held until the next sample
       const out=e.src.inject?.();
@@ -295,12 +298,15 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const u=z.vmin,P=z.fp*z.k*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.fq*z.k*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
     return c.make(-P/d,Q/d);
   };
+  // the network matrices are built and inverted once per network state (switches, faults, taps, shunts, relays) and reused while the state repeats, as the FastSim does
+  const netSolver=networkCache?createNetworkSolver({cacheLimit}):null;
   const solveNetwork=(voltage)=>{
     const injections=new Map();for(const o of INV)if(o.kind!=='meter')injections.set(o.bus,c.add(injections.get(o.bus)??c.make(),o.cmd));
-    if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
+    if(!zips.length)return netSolver?netSolver.solve({buses,branches},{voltages:voltage,injections}):solvePhasorNetwork({buses,branches},{voltages:voltage,injections});
     const byZip=new Map(zips.map(z=>[z.id,z]));
     for(let it=0;it<80;it++){
-      const r=solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage,injections});
+      const r=netSolver?netSolver.solve({buses,branches},{voltages:voltage,injections,extra:new Map(zips.map(z=>[z.id,zipShunt(z,z.mag)]))})
+        :solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage,injections});
       let d=0;
       for(const z of zips){const m=c.abs(r.buses.find(q=>q.id===z.id).voltage);d=Math.max(d,Math.abs(m-z.mag)/z.v0);z.mag=m;}
       if(d<1e-13)return r;
@@ -309,7 +315,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   };
   /** System frequency (pu of nominal) as the inertia-weighted mean of the machines' rotor frequencies: the load power follows it through 1 + k·(f − 1). */
   const systemFrequency=y=>{let hw=0,fw=0;for(const m of M){const w=m.H*m.rating,sp=m.induction?-y[m.off+2]:y[m.off+1];hw+=w;fw+=w*(1+sp);}return fw/hw;};
-  const state=y=>{
+  const stateRaw=y=>{
     if(zips.some(z=>z.kp||z.kq)){const f=systemFrequency(y);for(const z of zips){z.fp=1+z.kp*(f-1);z.fq=1+z.kq*(f-1);}}
     for(const q of SV){q.b=y[q.off];svcB.set(q.bus,c.make(0,q.b));refreshShunt(q.bus);}
     const voltage=new Map(fixed);
@@ -347,6 +353,55 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const svc=SV.map(q=>({id:q.id,b:q.b,v:c.abs(byNode.get(q.bus).voltage)}));
     const inv=INV.map(o=>{const V=byNode.get(o.bus).voltage,I=c.sub(o.cmd,c.mul(o.y,V));return {id:o.id,bus:o.bus,V,I,S:c.mul(V,c.conj(I)),cmd:o.cmd,y:o.y};});
     return {r,gen,svc,inv};
+  };
+  // Implicit coupling of controllers that command shunt sources (`implicit`, `begin`, `peek`; docs/SEP-RMS-INVERTER.md): the command is a function of the measures of the very
+  // instant, so the network and the control are solved together. cmd = F(meas(network(cmd))) is solved by Newton (finite-difference Jacobian, damped fixed point as a fallback);
+  // the block states of the controller advance only at its sampling instants. Not converging is reported (controlWarnings), never silent.
+  let peekT=0,controlFailures=0;const controlWarnings=[];let warnedAt=new Set();
+  const state=y=>{
+    const ctls=C.filter(k=>k.system&&k.src.implicit&&k.src.peek);
+    if(!ctls.length)return stateRaw(y);
+    const objs=[];for(const k of ctls)for(const id of k.src.controlled??k.src.inverters??[]){const o=INV.find(q=>q.id===id);if(o&&o.kind!=='meter')objs.push({o,ctl:k});}
+    if(!objs.length)return stateRaw(y);
+    const pack=()=>objs.flatMap(({o})=>[o.cmd.re,o.cmd.im]);
+    const put=x=>objs.forEach(({o},i)=>{o.cmd=c.make(x[2*i],x[2*i+1]);});
+    const evalG=x=>{
+      put(x);const st=stateRaw(y),want=new Map();
+      for(const k of ctls){const out=k.src.peek(peekT,k.measOf(st.gen,peekT,st.inv));for(const [id,v] of Object.entries(out)){if(!Number.isFinite(v?.re)||!Number.isFinite(v?.im))throw new RangeError('Invalid inverter command: '+id);want.set(id,v);}}
+      return {st,g:x.map((v,i)=>v-(i%2===0?want.get(objs[i>>1].o.id).re:want.get(objs[i>>1].o.id).im))};
+    };
+    const tol=1e-12,norm=v=>Math.max(...v.map(Math.abs));
+    let x=pack(),e=evalG(x),n=x.length;
+    for(let it=0;it<30&&norm(e.g)>tol;it++){
+      const J=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1:0));
+      for(let j=0;j<n;j++){
+        const d=1e-7*Math.max(1,Math.abs(x[j])),xp=x.slice();xp[j]+=d;const ep=evalG(xp);
+        for(let i=0;i<n;i++)J[i][j]=(ep.g[i]-e.g[i])/d;
+      }
+      let dx;try{dx=msolve(J,e.g.map(v=>[v])).map(r=>r[0]);}catch{break;}
+      if(!dx.every(Number.isFinite))break;
+      let w=1,next=null;
+      for(let tries=0;tries<8;tries++){
+        const xn=x.map((v,i)=>v-w*dx[i]),en=evalG(xn);
+        if(Number.isFinite(norm(en.g))&&norm(en.g)<norm(e.g)){next={x:xn,e:en};break;}
+        w/=2;
+      }
+      if(!next)break;
+      x=next.x;e=next.e;
+    }
+    if(!(norm(e.g)<=1e-9)){   // damped fixed point before giving up
+      let xf=x,ef=e;
+      for(let it=0;it<200&&norm(ef.g)>1e-9;it++){xf=xf.map((v,i)=>v-0.5*ef.g[i]);ef=evalG(xf);}
+      if(norm(ef.g)<norm(e.g)){x=xf;e=ef;}
+    }
+    put(x);
+    const res=norm(e.g);
+    if(!(res<=1e-9)){   // every evaluation counts (also the rejected stages of ode45); the first 20 instants are listed
+      if(strictControl)throw new Error('RMS control and network did not converge at t='+peekT+' (residual '+res+')');
+      controlFailures++;
+      const key=Math.round(peekT*1e6);if(!warnedAt.has(key)&&controlWarnings.length<20){warnedAt.add(key);controlWarnings.push({code:'rms-control-algebraic',time:peekT,residual:res});}
+    }
+    return stateRaw(y);
   };
   // Controllers: states appended after the machine states; derivative and outputs
   // are evaluated together with the machine equations so that implicit methods
@@ -424,6 +479,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     C.push(ctl);
   }
   const rhsFull=(t,y)=>{
+    peekT=t;
     const {gen,svc}=state(y),out=new Map(),dyC=[];
     for(const ctl of C){
       const x=y.slice(ctl.off,ctl.off+ctl.n);
@@ -464,26 +520,38 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   /** Implicit trapezoidal (Tustin) over [t,end] in equal steps no longer than `step`.
    * Solves y1 = y0 + h/2 (f(y0)+f(y1)) by Newton with a finite-difference Jacobian
    * of the network-eliminated derivative. Fixed step, so the event is hit exactly. */
+  let jac=null;   // kept Jacobian inverse (see trapezoid)
   const trapezoid=(t0,end,yStart,onStep)=>{
     const n=Math.max(1,Math.ceil((end-t0)/step-1e-9)), h=(end-t0)/n, N=yStart.length;
     let y=yStart.slice(),f0=rhs(t0,y);stats.nfevals++;
     for(let k=1;k<=n;k++){
       if(stats.nsteps+stats.nfailed>=maxSteps)throw new Error('RMS step budget exhausted');
       const t1=k===n?end:t0+k*h;
-      let y1=y.map((v,i)=>v+h*f0[i]),f1,ok=false;
-      for(let it=0;it<maxNewton;it++){
-        f1=rhs(t1,y1);stats.nfevals++;
-        const g=y1.map((v,i)=>v-y[i]-h/2*(f0[i]+f1[i]));
-        const J=Array.from({length:N},(_,i)=>Array.from({length:N},(_,j)=>i===j?1:0));
-        for(let j=0;j<N;j++){
-          const d=1e-7*Math.max(1,Math.abs(y1[j])),yp=y1.slice();yp[j]+=d;
-          const fp=rhs(t1,yp);stats.nfevals++;
-          for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
+      let y1,f1,ok=false;
+      // modified Newton: the inverse of the Jacobian I − h/2·∂f/∂y is kept while the step size and the network are the same and refreshed when the iteration slows down;
+      // if the step still does not converge, it is repeated with the full Newton (Jacobian rebuilt at every iteration), which is what runs without reuseJacobian
+      for(let attempt=0;attempt<2&&!ok;attempt++){
+        const full=!reuseJacobian||attempt===1;
+        if(attempt===1||!(jac&&jac.h===h&&jac.N===N))jac=null;
+        y1=y.map((v,i)=>v+h*f0[i]);
+        for(let it=0;it<maxNewton;it++){
+          f1=rhs(t1,y1);stats.nfevals++;
+          const g=y1.map((v,i)=>v-y[i]-h/2*(f0[i]+f1[i]));
+          if(!jac||full||(it>=4&&it%2===0)){
+            const J=Array.from({length:N},(_,i)=>Array.from({length:N},(_,j)=>i===j?1:0));
+            for(let j=0;j<N;j++){
+              const d=1e-7*Math.max(1,Math.abs(y1[j])),yp=y1.slice();yp[j]+=d;
+              const fp=rhs(t1,yp);stats.nfevals++;
+              for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
+            }
+            jac=full?{h,N,inv:null,J}:{h,N,inv:minv(J)};stats.jacobians=(stats.jacobians??0)+1;
+          }
+          const dy=jac.inv?jac.inv.map(row=>row.reduce((sum,a,i)=>sum+a*g[i],0)):msolve(jac.J,g.map(v=>[v])).map(r=>r[0]);
+          y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;
+          if(Math.max(...dy.map(Math.abs))<newtonTol){ok=true;break;}
         }
-        const dy=msolve(J,g.map(v=>[v])).map(r=>r[0]);
-        y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;
-        if(Math.max(...dy.map(Math.abs))<newtonTol){ok=true;break;}
       }
+      if(!ok)jac=null;
       if(!ok)throw new Error('RMS Newton did not converge at t='+t1);
       f0=rhs(t1,y1);stats.nfevals++;stats.nsteps++;
       y=y1;onStep(t1,y,k===n);
@@ -491,6 +559,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     return y;
   };
   const record=(time,y,side)=>{
+    peekT=time;
     const {r,gen,inv}=state(y);const r0inv=()=>inv.map(q=>({id:q.id,V:q.V,I:q.I,S:q.S,cmd:q.cmd}));
     const keep=leftAt;leftAt=side==='before'?time:NaN;rhs(time,y);leftAt=keep; // refreshes the actual mechanical power and field voltage of this state
     gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
@@ -528,5 +597,5 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     }
     t=end;y=r.y.at(-1);
   }
-  return {initialFlow:flow,initialResidual,samples,stats,relays:firedRelays,taps:tapMoves};
+  return {initialFlow:flow,initialResidual,samples,stats:{...stats,network:netSolver?.stats()},relays:firedRelays,taps:tapMoves,controlWarnings,controlFailures,controlUnreliable:controlFailures>0};
 }

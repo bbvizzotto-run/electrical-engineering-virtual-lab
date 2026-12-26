@@ -335,10 +335,8 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
    * with L/R or RC below dt a staircase makes R·(u − state) wrong by R·Δu/2 or more. With switching events the network measures the slope itself through `sample`;
    * without them the engine evaluates the same stateless path at the start, middle and end of the step. */
   const slopeSrc = E && !sources && !predictive ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
-  /* Only the inputs of current sources: a voltage source across a network of capacitors/resistors has no such error, and moving the validated examples that use
-   * them (grid, machines, IEEE 30) is a separate change that needs its own validation. */
   const driveIdx = (sources ?? slopeSrc)?.driveIdx ?? [];
-  const slopeIdx = driveIdx.filter((i) => (E?.elements ?? []).some((e) => e.kind === 'I' && e.input === i));
+  const slopeIdx = driveIdx;
   if (E && slopeIdx.length) st.e.setSlopeInputs(slopeIdx);
   const slopeKeep = slopeSrc ? new Float64Array(ue.length) : null, slopeOk = slopeSrc ? new Uint8Array(ue.length) : null, slopeU0 = slopeSrc ? new Float64Array(ue.length) : null, slopeU1 = slopeSrc ? new Float64Array(ue.length) : null, slopeE = slopeSrc ? new Float64Array(ue.length) : null;
   const endpoint = sample || (slopeSrc && slopeIdx.length > 0) || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))

@@ -35,7 +35,7 @@ zero) até o passo seguinte. Por isso a malha fechada tem **um passo de atraso**
 rede; a simulação avisa disso (`rms-control-sampled`, aviso, não erro) e, com o passo pequeno diante da menor constante de tempo do regulador, o resultado se
 aproxima do compilado. Os instantes do motor são pontos de parada da integração (Tustin e ode45), sem criar amostras extras na saída.
 Os integradores desses blocos usam sempre a regra trapezoidal (Tustin): o método de integração é ajuste da simulação do FastSim, não do bloco, e os métodos por estágios não existem aqui.
-Partida: o motor roda parado nas medidas iniciais até as saídas assentarem; elas têm de igualar o que o fluxo exige, por (memória + 2) × período de amostragem passos seguidos, e os estados internos (vetores e valores fracionários) têm de estar parados em seguida: um integrador atrás de zona morta ou saturação mantém a saída em repouso enquanto cresce, e então a partida é recusada (`rms-control-engine`); contadores e índices inteiros não são conferidos (senão `rms-control-init-command`,
+Partida: o motor roda parado nas medidas iniciais até as saídas assentarem (e, depois, até os estados pararem: um transitório que só decai, como o da PLL, ganha até 12 rodadas; uma deriva, como a de um integrador atrás de saturação, não assenta e é recusada); elas têm de igualar o que o fluxo exige, por (memória + 2) × período de amostragem passos seguidos, e os estados internos (vetores e valores fracionários) têm de estar parados em seguida: um integrador atrás de zona morta ou saturação mantém a saída em repouso enquanto cresce, e então a partida é recusada (`rms-control-engine`); contadores e índices inteiros não são conferidos (senão `rms-control-init-command`,
 com o valor entregue e o esperado, como no controlador compilado). Os blocos `script` (funções de `scripts.functions`, com `state` declarado em `states`) rodam no motor de blocos, no passo da RMS (`scriptHost`, montado por `scriptHostOf` no worker);
 sem as funções do modelo o bloco continua recusado. Continuam recusados PWM, tempo de comutação, arquivos e código C
 (`rms-control-unsupported`) e o que o motor não aceita (`rms-control-engine`, com o motivo). Grupos compilados e grupos do motor de blocos podem coexistir
@@ -50,6 +50,6 @@ O que a rede da região já recusa (por exemplo, elétrico ligado à região e f
 ## Verificação e limites
 `node --test tests/sep-rms-control.test.mjs`: AVR proporcional e com integrador, regulador de velocidade com atraso de turbina em `tf`, Tustin × ode45,
 partida sem transitório, recusas; `tests/sep-rms-script.test.mjs`: bloco script no AVR (mesma resposta que o ganho, com o atraso de um passo do acoplamento amostrado) e script com estado; `scripts/check-sep-rms-browser.mjs` desenha o AVR fora da região e roda no navegador com os dois métodos.
-Limites: os demais blocos do FastSim rodam amostrados, com um passo de atraso (seção acima);
+Limites: os demais blocos do FastSim rodam amostrados, com um passo de atraso (seção acima), exceto os grupos contínuos que comandam só fontes shunt, resolvidos junto com a rede (implícito, [SEP-RMS-INVERTER.md](SEP-RMS-INVERTER.md));
 sem PSS dedicado (um PSS é um filtro `tf` sobre a velocidade somado à referência do AVR, e já cabe nos blocos acima); sem limitadores com anti-windup;
 só a máquina `wfsm`.

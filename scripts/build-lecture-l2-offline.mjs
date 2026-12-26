@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { lectureAppFiles, lectureAppPackage } from '../assets/js/lecture/embedded-app.js';
 
 const [bundle, output] = process.argv.slice(2);
 if (!bundle || !output) throw new Error('Uso: node scripts/build-lecture-l2-offline.mjs bundle.js editor.html');
@@ -20,12 +21,23 @@ const main = reference.match(/<main\b[\s\S]*<\/main>/)?.[0];
 if (!main) throw new Error('Documento de referência inválido.');
 const site = 'https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/';
 const apps = JSON.stringify(JSON.parse(await readFile(new URL('../data/simulators.json', import.meta.url), 'utf8'))
-  .filter(app => app.status === 'available').map(({ id, title, description, keywords, path, lessonView }) => ({ id, title, description, keywords, path, lessonView }))).replaceAll('<', '\\u003c');
+  .filter(app => app.status === 'available').map(({ id, title, description, keywords, path, lessonView, lessonFile }) => ({ id, title, description, keywords, path, lessonView, lessonFile }))).replaceAll('<', '\\u003c');
+// The applications that go inside a lesson, with the files that each one needs.
+const repository = new URL('../', import.meta.url);
+const appFiles = {};
+const keep = async path => { appFiles[path] ??= await readFile(new URL(path, repository), 'utf8'); return appFiles[path]; };
+for (const { id } of JSON.parse(apps).filter(app => app.lessonFile)) {
+  const source = JSON.parse(await keep(lectureAppPackage(id)));
+  for (const language of ['pt-BR', 'en', 'es']) {
+    const { locales, messages, styles } = lectureAppFiles(source, language);
+    for (const path of [locales, messages, ...styles]) await keep(path);
+  }
+}
 const guide = JSON.stringify(await readFile(new URL('../docs/EEVL-LECTURE-AI.md', import.meta.url), 'utf8')).replaceAll('<', '\\u003c');
 const policy = `default-src 'none'; script-src ${hash(js)}; style-src ${hash(css)} ${hash(katexCss)}; img-src data: ${site}logoEEVL.svg; frame-src ${site}; base-uri 'none'; form-action 'none'`;
 const html = template.replace(/(<meta http-equiv="Content-Security-Policy" content=")[^"]+/, (_match, prefix) => prefix + policy)
   .replace(/ *<link rel="icon"[^>]*>\n/, '')
   .replace('<link rel="stylesheet" href="./editor.css">', () => `<style>${css}</style>\n  <style>${katexCss}</style>`)
   .replace('<script type="module" src="./editor.js"></script>',
-    () => `<template id="lecture-reference">${main}</template>\n<script type="application/json" id="lecture-apps">${apps}</script>\n<script type="application/json" id="lecture-ai-guide">${guide}</script>\n<script type="application/json" id="lecture-math-fonts">${fonts}</script>\n<script type="module">${js}</script>`);
+    () => `<template id="lecture-reference">${main}</template>\n<script type="application/json" id="lecture-apps">${apps}</script>\n<script type="application/json" id="lecture-ai-guide">${guide}</script>\n<script type="application/json" id="lecture-app-files">${JSON.stringify(appFiles).replaceAll('<', '\\u003c')}</script>\n<script type="application/json" id="lecture-math-fonts">${fonts}</script>\n<script type="module">${js}</script>`);
 await writeFile(output, html, 'utf8');

@@ -66,7 +66,7 @@ try {
   assert.match(await ev(`document.querySelector('#canvas').textContent`), /0\.02 \+ j0\.1 pu/);
   await shot('sem-fluxo');
   // only a stretch of the line: one path with the look of the wire, the value (no name) below it; the value, the stretch and the wire beside it all lead to the same impedance
-  const drawn = () => ev(`(()=>{const g=document.querySelector('.eev-comp[data-id=${id}]'),p=[...g.querySelectorAll('path')],l=[...document.querySelectorAll('.eev-label[data-owner=${id}]')],w=document.querySelector('.eev-wire[data-dom=bundle]');
+  const drawn = () => ev(`(()=>{const g=document.querySelector('.eev-comp[data-id=${id}]'),p=[...g.querySelectorAll('path')],l=[...document.querySelectorAll('.eev-label[data-owner=${id}]')],w=document.querySelector('.eev-wire[data-id='+${T}.doc.state.wires.find(w=>[w.from,w.to].some(e=>e.componentId==='${id}')).id+']');
     return {paths:p.map(q=>q.getAttribute('d')),labels:l.map(q=>[q.textContent,q.dataset.side]),color:getComputedStyle(p[0]).stroke,wire:getComputedStyle(w).stroke,width:getComputedStyle(p[0]).strokeWidth,wireWidth:getComputedStyle(w).strokeWidth};})()`);
   await ev(`${T}.view.setSelection([]);true`); await sleep(100);
   const d = await drawn(); assert.deepEqual([d.paths, d.labels], [['M0 10H40'], [['0.02 + j0.1 pu', 'top']]]); assert.deepEqual([d.color, d.width], [d.wire, d.wireWidth], 'same look as the wire');
@@ -82,7 +82,7 @@ try {
   await click(near, 2); assert.deepEqual([await selected(), await lines(), await ev(`!!document.querySelector('.fs-limp[open]')`)], [[id], [id], false], 'the wire beside it opens the same impedance');
   const loaded = await voltage(); assert.notDeepEqual(loaded, plain, 'the impedance counts in the flow'); assert.ok(loaded.length > plain.length, 'the two ends are now different buses');
   await ev(`${T}.stack.setParam('SEP1','show_flow',true);true`); await sleep(300); await shot('impedancia-desktop');
-  await ev(`${T}.view.setSelection([]);true`); await sleep(100); await shot('linha-fluxo');
+  await ev(`${T}.view.setSelection([]);true`); await sleep(100); { const c = await drawn(); assert.equal(c.color, c.wire, 'with the voltage colours of the flow the stretch still looks like the wire beside it'); } await shot('linha-fluxo');
   await ev(`document.documentElement.dataset.theme='dark';true`); await sleep(200); await shot('impedancia-escuro'); await ev(`document.documentElement.dataset.theme='light';true`);
   const text = await ev(`${T}.printEvlmModel(${T}.buildModel()).text ?? ${T}.printEvlmModel(${T}.buildModel())`); assert.match(String(text), /lineModel=impedance/);
   // back to the plain connector, from the inspector

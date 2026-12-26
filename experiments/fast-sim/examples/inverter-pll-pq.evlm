@@ -25,7 +25,7 @@ model inversor_pll_pq
     th0 = param(
       0.058292852531678846,
       unit='rad',
-      label='ângulo inicial da PLL (ângulo da tensão da barra na partida)',
+      label='valor inicial do integrador da PLL (a partida acomoda a PLL no ângulo da barra do fluxo; só importa para o transitório da partida)',
       open=true,
     )
   end
@@ -51,7 +51,7 @@ model inversor_pll_pq
       flowExc=voltage,
     )
     F = fault(F=n2, Fn=gnd, faultType=abc, Rf=Rflt, t_on=1, t_off=1.1, view=uni)
-    INV = sep_shunt_current(S=n2, ire=cire, iim=ciim, P=pm, Q=qm, P0=1.5e6, Q0=3e5, view=uni)
+    INV = sep_shunt_current(S=n2, ire=cire, iim=ciim, P=pm, Q=qm, P0=Pref*1e7, Q0=Qref0*1e7, view=uni)
     FM = sep_phasor_meter(S=n2, vre=n5, vim=n6, vmag=vmag, view=uni)
     GND = ground(p=gnd)
     MG = mech_ground(p=gnd)
@@ -72,15 +72,15 @@ model inversor_pll_pq
   end
   simulation = transient(tStop=3, dt=0.002, decimation=1)
   layout
-    EQ = place(x=40, y=210)
-    L1 = place(x=150, y=200)
+    EQ = place(x=10, y=240)
+    L1 = place(x=150, y=220)
     L2 = place(x=450, y=530)
-    G = place(x=600, y=530)
+    G = place(x=620, y=550)
     F = place(x=210, y=500)
     INV = place(x=470, y=290)
     FM = place(x=470, y=90)
-    GND = place(x=660, y=510, rot=180)
-    MG = place(x=680, y=580, rot=270)
+    GND = place(x=680, y=530, rot=180)
+    MG = place(x=700, y=600, rot=270)
     VF = place(x=580, y=660)
     PLLU = place(x=860, y=40)
     PLOOP = place(x=1060, y=230)
@@ -117,20 +117,20 @@ model inversor_pll_pq
     NL18 = net_label('pm', x=1030, y=250, rot=270)
     NL19 = net_label('pm', x=1640, y=270, mirror=true)
     BB1 = busbar(length=260, x=330, y=30, rot=90)
-    W1 = wire(EQ.S, L1.P, via=[150 240])
-    W7 = wire(L2.Q, G.S, via=[600 580])
+    W1 = wire(EQ.S, L1.P)
+    W7 = wire(L2.Q, G.S)
     W10 = wire(PREF.y, PLOOP.pref)
     W11 = wire(QREF.y, QLOOP.qref)
     W12 = wire(G.shaft, MG.p)
     W13 = wire(G.fn, GND.p)
     W14 = wire(F.Fn, GND1.p)
     W15 = wire(VF.n, GND2.p)
-    W16 = wire(G.f, VF.p, via=[620 520; 570 520; 570 680])
-    W17 = wire(BB1.U24b, L1.Q, via=[270 270; 270 250])
+    W16 = wire(G.f, VF.p, via=[640 540; 590 540; 590 640; 560 640; 560 680])
+    W17 = wire(BB1.U24b, L1.Q)
     W18 = wire(BB1.U24t, L2.P, via=[350 270; 350 580])
-    W19 = wire(BB1.U13b, F.F, via=[260 160; 260 320; 200 320; 200 530])
-    W20 = wire(BB1.U13t, INV.S, via=[360 160; 360 360; 470 360])
-    W21 = wire(BB1.U2t, FM.S, via=[350 50; 350 140; 470 140])
+    W19 = wire(BB1.U13b, F.F, via=[110 160; 110 530])
+    W20 = wire(BB1.U13t, INV.S, via=[360 160; 360 356])
+    W21 = wire(BB1.U2t, FM.S, via=[350 50; 350 138])
     W22 = wire(QLOOP.iq, LIM.iq, via=[1160 420; 1160 360])
     W23 = wire(PLOOP.ip, LIM.ip, via=[1160 250; 1160 340])
     W46 = wire(LIM.ips, CMD.ip)

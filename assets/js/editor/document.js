@@ -150,7 +150,8 @@ function normalizeParamSchema(name, s, where) {
   checkParamValue(out, name, s.default, 'invalid-descriptor');
   if (s.multiline === true && s.type === 'string') out.multiline = true;
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
-  if (s.segmented === true && s.type === 'enum') out.segmented = true;   // the inspector draws the options as one bar of buttons (segmented control) instead of a list
+  if (s.segmented === true && s.type === 'enum') out.segmented = true;
+  if (s.pictures === true && s.type === 'enum') out.pictures = true;   // the inspector draws each option as the miniature of the symbol it gives (a submodel's role='topology' or 'symbol')   // the inspector draws the options as one bar of buttons (segmented control) instead of a list
   if (Array.isArray(s.sameSymbol) && s.type === 'enum') out.sameSymbol = s.sameSymbol.map((g) => [...g].filter((o) => out.options.includes(o)));   // enum options drawn alike: the inspector shows one icon per group
   if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)
   if (s.step !== undefined) {

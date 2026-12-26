@@ -55,8 +55,9 @@ export class GridRouter {
    * @param comps    editor components ({id,type,params,position,rotation,mirror}) = obstacles and pins
    * @param opts     {sizeOf(c)->{W,H}, grid=10, margin=160}
    */
-  constructor(registry, comps, {sizeOf, grid = G_DEFAULT, margin = 160} = {}) {
-    this.registry = registry; this.G = grid; this.sizeOf = sizeOf; this.byId = new Map();
+  // `manualPins`: a script that wires the busbar by hand may use all of its pins (two of them share a point, one on each side)
+  constructor(registry, comps, {sizeOf, grid = G_DEFAULT, margin = 160, manualPins = false} = {}) {
+    this.registry = registry; this.portsOf = manualPins ? allPorts : componentPorts; this.G = grid; this.sizeOf = sizeOf; this.byId = new Map();
     const boxes = comps.map((c) => this.boxOf(c));
     const X0 = Math.min(...boxes.map((b) => b.x0)) - margin, X1 = Math.max(...boxes.map((b) => b.x1)) + margin;
     const Y0 = Math.min(...boxes.map((b) => b.y0)) - margin, Y1 = Math.max(...boxes.map((b) => b.y1)) + margin;
@@ -64,6 +65,7 @@ export class GridRouter {
     this.blocked = new Uint8Array(this.W * this.H); this.near = new Uint8Array(this.W * this.H);
     this.hug = new Uint8Array(this.W * this.H);   // cells beside a bar (a body that is only a line): 1 = along a horizontal bar, 2 = along a vertical one; running parallel there costs BAR_HUG
     this.pinCell = new Map();            // cell index -> {ref, dir, i, j, pos}
+    this.pinRef = new Map();             // ref -> the same record (two pins of a busbar may share a cell)
     this.occ = new Map();                // cell index -> {net, h, v, node}
     this.nets = new Map();               // tag -> {refs, edges, cells}  (insertion order = routing order)
     this.crossings = 0;
@@ -85,14 +87,16 @@ export class GridRouter {
         if (this.inside(i, j) && !this.blocked[this.idx(i, j)] && (horiz ? j !== j0 : i !== i0)) this.hug[this.idx(i, j)] = horiz ? 1 : 2;
       }
     }
-    for (const p of componentPorts(this.registry, c)) {
+    for (const p of this.portsOf(this.registry, c)) {
       const {pos, dir, edgeDistance} = portExit(this.registry, c, p, b), [i, j] = this.toCell(pos);
       if (edgeDistance > 0) throw new Error(`${c.id}.${p.id}: pino fora da borda do símbolo`);
-      this.pinCell.set(this.idx(i, j), {ref: `${c.id}.${p.id}`, dir, i, j, pos});
+      const rec = {ref: `${c.id}.${p.id}`, dir, i, j, pos};
+      if (this.pinCell.has(this.idx(i, j))) (this.shared ??= new Map()).set(this.idx(i, j), [this.pinCell.get(this.idx(i, j)), rec]);
+      this.pinCell.set(this.idx(i, j), rec); this.pinRef.set(rec.ref, rec);
     }
   }
   pinPos(ref) {
-    const [id, pid] = ref.split('.'), c = this.byId.get(id), p = c && componentPorts(this.registry, c).find((q) => q.id === pid);
+    const [id, pid] = ref.split('.'), c = this.byId.get(id), p = c && this.portsOf(this.registry, c).find((q) => q.id === pid);
     if (!p) throw new Error(`pino inexistente ${ref}`);
     return transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position);
   }
@@ -123,7 +127,7 @@ export class GridRouter {
   /** Cells index -> set of occupied flags are restored by `undo`; `routeNet` returns {ok, crossings, failed?}. */
   routeNet(ni, refs, weights = null) {
     const {W, H} = this, idx = (i, j) => this.idx(i, j), occ = this.occ, pinCell = this.pinCell;
-    const pins = refs.map((ref) => ({ref, ...pinCell.get(idx(...this.toCell(this.pinPos(ref))))}));
+    const pins = refs.map((ref) => ({ref, ...this.pinRef.get(ref)}));
     if (pins.some((p) => p.i === undefined)) throw new Error(`net ${ni}: pino não encontrado`);
     const mine = new Set(pins.map((p) => idx(p.i, p.j)));
     const tree = new Map(), edges = new Set(), journal = [];
@@ -165,7 +169,7 @@ export class GridRouter {
     this.nets.delete(ni);
   }
   _search(pin, mine, tree, ni, weights = null) {
-    const CROSS = weights?.cross ?? 40, BEND = weights?.bend ?? 20;
+    const CROSS = weights?.cross ?? 40, BEND = weights?.bend ?? 20, NEAR = weights?.near ?? 3;
     const {W, H, blocked, near, pinCell, occ} = this, idx = (i, j) => this.idx(i, j);
     const heap = [], push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[k] = heap[p]; k = p; } heap[k] = e; };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
@@ -196,16 +200,17 @@ export class GridRouter {
         const pc = pinCell.get(nidx);
         if (blocked[nidx]) {
           if (!(pc && mine.has(nidx))) continue;
-          if (!(pc.dir[0] === -DIRS[nd][0] && pc.dir[1] === -DIRS[nd][1])) continue;   // may enter a pin of this net only from its outward side
+          if (!(pc.dir[0] === -DIRS[nd][0] && pc.dir[1] === -DIRS[nd][1]) && !(this.shared?.get(nidx) ?? []).some((q) => q.dir[0] === -DIRS[nd][0] && q.dir[1] === -DIRS[nd][1])) continue;   // may enter a pin of this net only from its outward side
         }
         const o = occ.get(nidx);
         if (o && o.net !== ni) {
           const axis = nd % 2 === 0 ? 'h' : 'v';
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
+          if (weights?.pinClear && this._pinWithin(ni2, nj, weights.pinClear)) continue;   // a crossing next to a pin reads as a connection
           step += CROSS; ncr++;
         }
         if (this.hug[nidx] && (this.hug[nidx] === 1) === (nd % 2 === 0)) step += BAR_HUG;   // moving along the bar, beside it
-        if (near[nidx]) step += 3;
+        if (near[nidx]) step += NEAR;
         if (nd !== d && !atStart) step += BEND;
         const nk = nidx * 4 + nd, nc = cost + step;
         if (dist.has(nk) && dist.get(nk) <= nc) continue;
@@ -215,6 +220,11 @@ export class GridRouter {
       }
     }
     return null;
+  }
+  /** True when a pin cell lies within `r` cells (Chebyshev) of (i, j). */
+  _pinWithin(i, j, r) {
+    for (let b = j - r; b <= j + r; b++) for (let a = i - r; a <= i + r; a++) if (this.inside(a, b) && this.pinCell.has(this.idx(a, b))) return true;
+    return false;
   }
   /** Wires and junctions of the routed nets (in routing order). Ids continue from `wireStart` / `junctionStart`. */
   build({wireStart = 0, junctionStart = 0} = {}) {
@@ -227,7 +237,7 @@ export class GridRouter {
       const adj = new Map();
       const add = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
       for (const e of edges) { const [a, b] = e.split('|'); add(a, b); add(b, a); }
-      const pinAt = new Map(net.refs.map((ref) => { const p = this.pinCell.get(idx(...this.toCell(this.pinPos(ref)))); return [`${p.i},${p.j}`, ref]; }));
+      const pinAt = new Map(net.refs.map((ref) => { const p = this.pinRef.get(ref); return [`${p.i},${p.j}`, ref]; }));
       const special = new Set([...pinAt.keys()]);
       for (const [c, ns] of adj) if (ns.size >= 3) special.add(c);
       for (const [c, ns] of adj) if (ns.size === 1 && !special.has(c)) throw new Error(`net: ponta solta em ${c}`);

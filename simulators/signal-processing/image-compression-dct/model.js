@@ -126,6 +126,21 @@ export function analyzeImage(image) {
   return {width, height, pixels: Uint8ClampedArray.from(pixels), blocksX, blocksY, coefficients};
 }
 
+/**
+ * State of the page in an address (assets/js/app-state.js): image, table, quality, the chosen experiment, '' for none, and the
+ * inspected block. The pixels of an image that was sent do not fit in an address: 'custom' only says that there was one.
+ */
+export function checkState(state) {
+  const {image, table, quality} = state;
+  if (image !== 'custom' && !IMAGES.includes(image)) fail('IMAGE');
+  quantizationTable(quality, table);
+  const clean = {image, table, quality, preset: Object.hasOwn(presets, state.preset) ? state.preset : ''};
+  if (image === 'custom') return clean;
+  const {bx, by} = state.block ?? {};
+  if (![bx, by].every(n => Number.isInteger(n) && n >= 0 && n < bounds.syntheticSize / BLOCK)) fail('BLOCK');
+  return {...clean, block: {bx, by}};
+}
+
 /** Quantization table for a quality factor and table shape ('jpeg' or 'uniform'). */
 export function quantizationTable(quality, table = 'jpeg') {
   if (!Number.isInteger(quality) || quality < bounds.quality[0] || quality > bounds.quality[1]) fail('QUALITY');
@@ -187,6 +202,17 @@ export function encode(analysis, {quality, table = 'jpeg', reconstruct = true} =
   };
   if (reconstruct) Object.assign(result, {reconstruction}, imageDistortion(analysis.pixels, reconstruction));
   return result;
+}
+
+/**
+ * Limits of the PSNR axis, in dB. An image that comes back without error has an infinite PSNR and no place on it: when no point is
+ * left, as in an image of a single colour, the axis has a usual range.
+ */
+export function psnrAxis(values) {
+  const finite = values.filter(Number.isFinite);
+  if (!finite.length) return {min: 20, max: 60};
+  const min = Math.min(75, Math.max(0, Math.floor((Math.min(...finite) - 2) / 5) * 5));
+  return {min, max: Math.max(min + 5, Math.min(80, Math.ceil((Math.max(...finite) + 2) / 5) * 5))};
 }
 
 /** PSNR and rate over a set of quality factors for one table shape. */

@@ -220,6 +220,17 @@ try {
   await inFrame("page.querySelector('[data-back]').click()");
   assert.equal(await ev("document.querySelector('#presentation iframe')"), null);
 
+  // The names of the commands stay inside the box of the menu, in the three languages.
+  for (const language of ['es', 'en', 'pt-BR']) {
+    await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await click('#more-menu');
+    await settle();
+    assert.deepEqual(await ev(`(() => { const box = document.querySelector('#more-items').getBoundingClientRect(); return [...document.querySelectorAll('#more-items .tool-name')]
+      .filter(x => { const own = x.getBoundingClientRect(); return own.width && (own.left < box.left || own.right > box.right || box.right > innerWidth); }).map(x => x.textContent); })()`), [], language);
+    if (language === 'pt-BR') await page.shot('us-mais-computador');
+    await press('Escape');
+  }
+
   // Leaving with changes asks for confirmation: undo the theme first.
   await click('#undo');
   assert.equal(await ev("document.querySelector('#dirty-state').textContent"), 'Sem alterações');

@@ -13,6 +13,8 @@ import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
 import { resolveComponents, runModel } from '../assets/js/fastsim/runner.js';
 import { solveRegionRms } from '../assets/js/fastsim/sep-rms.js';
+import { solveRegionFlow } from '../assets/js/fastsim/sep-flow.js';
+import { isFlowRegion, isFaultStudy, onlyFlowRegionsOf } from '../assets/js/editor/region-flow-model.js';
 import { regionsOfState } from '../assets/js/editor/region-component.js';
 import { buildSimpleC } from '../assets/js/fastsim/simple-c-build.js';
 import { compileWithWcc } from '../assets/js/c-compiler/compile-core.js';
@@ -35,6 +37,15 @@ export function numbers(v) {
   let min = Infinity, max = -Infinity, sum = 0, square = 0; for (const y of v) { const x = Number(y); min = Math.min(min, x); max = Math.max(max, x); sum += x; square += x * x; }
   return { ...Object.fromEntries(Object.entries({ min, max, mean: sum / v.length, rms: Math.sqrt(square / v.length), last: Number(v[v.length - 1]) }).map(([k, x]) => [k, Number(x.toPrecision(10))])), windows: windows(v) };
 }
+/** The signals of the algebraic solution of a region (power flow and fault study), each by the id of the bus, element or phase (`values`), so that a swap between two of them is noticed.
+ *  A vector with no element (no losses, for instance) is left out, and so is a phase that the fault does not touch (a single-phase or two-phase branch), which is not a zero current. */
+export function flowSignals(out, tag = '') {
+  const signals = {}, put = (name, labels, v) => { if (!labels.length) return; signals[`${tag}${name}`] = { ...numbers(v), values: Object.fromEntries(labels.map((l, i) => [l, Number(Number(v[i]).toPrecision(10))])) }; };
+  const live = out.buses.filter((b) => b.live), loss = out.elements.filter((e) => e.live && e.loss);
+  put('flow.Vpu', live.map((b) => b.id), live.map((b) => b.V / b.Vnom)); put('flow.angle', live.map((b) => b.id), live.map((b) => b.angle)); put('flow.loss.P', loss.map((e) => e.id), loss.map((e) => e.loss.P));
+  for (const f of out.faults ?? []) f.phases.forEach((p, i) => { if (!p) return; put(`fault.${f.id}.I.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.I]); put(`fault.${f.id}.angle.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.angle]); });
+  return signals;
+}
 /** The region whose RMS result is the reference of an example (a region in the RMS mode, or the only one of a drawing with phasor sources or meters), or null if it is not an RMS example.
  *  Only one region is accepted: with several (hybrid or multi-region) the first would be referenced and the rest left out, silently. */
 export function rmsRegionOf(state, id = 'example') {
@@ -55,6 +66,18 @@ export async function measureExample(ex) {
     if (!run.ok) throw new Error(`${ex.id}: ${JSON.stringify(run.diagnostics.filter((d) => d.severity === 'error'))}`);
     return { points: run.time.length, signals: Object.fromEntries(Object.entries(run.signals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
   }
+  // a drawing that is only SEP regions of power flow or short circuit (as the app runs it, `onlyFlowRegions`) with a fault study (short circuit): its result is the algebraic solution of the region. The run in time
+  // would be a cold start of the whole network (machines at rest, no operating point) that depends on the step and does not represent what the example shows
+  const drawn = model.diagram ?? model.netlist, flow = regionsOfState(drawn).regions.filter(isFlowRegion);
+  if (onlyFlowRegionsOf(drawn?.components ?? [], flow) && flow.some(isFaultStudy)) {
+    const comps = await resolveComponents(model, {}, { loader }), signals = {};
+    for (const r of flow) {
+      const out = solveRegionFlow(comps, r); if (!out.ok) throw new Error(`${ex.id}: ${JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error'))}`);
+      Object.assign(signals, flowSignals(out, flow.length > 1 ? `${r.id}.` : ''));
+    }
+    // points: the buses (live) of the first region; the other vectors have their ids in `values`
+    return { points: Object.keys(signals[`${flow.length > 1 ? `${flow[0].id}.` : ''}flow.Vpu`]?.values ?? {}).length, signals: Object.fromEntries(Object.entries(signals).sort(([a], [b]) => (a < b ? -1 : 1))) };
+  }
   await buildSimpleC(model, (job) => compileWithWcc(job, { wasmBytes: readFileSync(at('assets/vendor/wcc/1/cc.wasm')), sysroot: JSON.parse(readFileSync(at('assets/vendor/wcc/1/sysroot.json'), 'utf8')) }));
   const result = await runModel(model, Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), { loader });
   return { points: result.t.length, signals: Object.fromEntries(Object.entries(result.signals).flatMap(([k, v]) => columns(k, v)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
@@ -66,8 +89,12 @@ export function compareExample(reference, now) {
   const out = []; if (reference.points !== now.points) out.push(`${now.points} points, ${reference.points} in the reference`);
   for (const k of new Set([...Object.keys(reference.signals), ...Object.keys(now.signals)])) {
     const a = reference.signals[k], b = now.signals[k]; if (!a || !b) { out.push(`${k}: ${a ? 'missing' : 'new'}`); continue; }
+    if (a.values || b.values) {   // by id: the same buses, elements or phases, each with its value (a swap between two keeps the five numbers and the windows, not this)
+      const ids = new Set([...Object.keys(a.values ?? {}), ...Object.keys(b.values ?? {})]), big = Math.max(Math.abs(a.min), Math.abs(a.max), 1e-12);
+      for (const id of ids) { const x = a.values?.[id], y = b.values?.[id]; if (x === undefined || y === undefined) out.push(`${k}, ${id}: ${y === undefined ? 'missing' : 'new'}`); else if (!(Math.abs(x - y) <= reference.tolerance * big)) out.push(`${k}, ${id}: ${y}, ${x} in the reference`); }
+    }
     const size = Math.max(Math.abs(a.min), Math.abs(a.max), 1e-12);
-    const flat = ({ windows: w = [], ...rest }) => ({ ...rest, ...Object.fromEntries(w.map((x, i) => [`window ${i + 1}`, x])) }), x = flat(a), y = flat(b);
+    const flat = ({ windows: w = [], values: _v, ...rest }) => ({ ...rest, ...Object.fromEntries(w.map((x, i) => [`window ${i + 1}`, x])) }), x = flat(a), y = flat(b);
     for (const n of Object.keys(x)) if (!(Math.abs(x[n] - y[n]) <= reference.tolerance * size)) out.push(`${k}, ${n}: ${y[n]}, ${x[n]} in the reference`);
   }
   return out;

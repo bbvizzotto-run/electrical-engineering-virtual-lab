@@ -14,23 +14,73 @@ Vale para aplicativos que usam `common.js`, `i18n.js` e um `main.sim-wrapper`.
 
 1. Marque cada seção do HTML com `data-part="nome"`. Uma seção pode estar em mais de uma parte: `data-part="fonte arvore"`. Não use `data-part` em um elemento que o aplicativo já esconde com `hidden`.
 2. Em `locales.json`, dê o nome curto de cada parte em pt-BR, en e es, com a chave `part-nome`.
-3. Depois de carregar as traduções, chame `setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')})`, de [`lesson-view.js`](../assets/js/lesson-view.js).
+3. Depois de carregar as traduções, chame `setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator')})`, de [`lesson-view.js`](../assets/js/lesson-view.js).
 4. O último filho do `main` ocupa a altura restante e rola. Com `.controls` e `.results` dentro dele, cada coluna rola em separado. Os demais espaços ficam no CSS do aplicativo, sob `:root[data-lesson-view]`.
 5. Acrescente `"lessonView": true` ao aplicativo em `data/simulators.json` e a sua pasta em `LECTURE_COMPACT_APPS`, em [`app.js`](../assets/js/lecture/app.js). A aula leva essa lista no arquivo, e um teste confere se ela é igual ao catálogo.
 
 O Lecture só envia os parâmetros a quem está na lista, com o identificador e o endereço do mesmo aplicativo. Uma página sem `data-part` também ignora o pedido e aparece inteira.
 
+## Dentro do arquivo da aula
+
+Um aplicativo com modo compacto pode ir [dentro da aula](EEVL-LECTURE-L5.md#dentro-da-aula) e funcionar sem o site. Para oferecer isso:
+
+1. As equações ficam em `equations.js`, com `latex` em cada item, e nos textos de `locales.json`, entre `$`. O pacote desenha as que encontra nesses dois lugares. Um valor que muda fica fora do `$`: `$Q$ = {q}`, e não `$Q = {q}$`.
+2. O HTML e o que o código escreve nele não têm `style="…"`, que a CSP da aula recusa. Use classes, atributos do SVG ou `element.style`.
+3. Os arquivos que o aplicativo lê com `fetch` precisam ir no pacote. Hoje, é só o `locales.json`.
+4. Acrescente `"lessonFile": true` ao aplicativo em `data/simulators.json` e rode `npm run lecture:apps`, que gera `data/lecture-apps/<id>.json`.
+5. Inclua em `check-lecture-embedded-browser.mjs` as ações do leitor que o teste compara com o site.
+
+O pacote tem o código e o conteúdo da página. O estilo e os textos entram quando a aula é salva, então mudar um deles não pede um pacote novo. Depois de alterar um módulo do pacote, rode o comando de novo: `node scripts/check.mjs` diz qual arquivo mudou.
+
+No pacote, `common.js`, `i18n.js`, o KaTeX e o `fetch` são trocados por versões que leem [o que a aula trouxe](../assets/js/lecture/embedded/data.js).
+
 ## Comportamento
 
 - A escolha de idioma e de tema que o leitor fez no site não é lida nem alterada.
 - A página não registra o service worker, para que uma atualização não a recarregue durante a aula.
-- Os links abrem em outra aba. **EEVL ↗** abre a página completa, com autores e citação.
+- Os links abrem em outra aba. **Simulador completo ↗** abre a página completa, com autores e citação, nos valores em que o aplicativo está no slide.
+
+## Valores no endereço
+
+O link **Simulador completo ↗** leva os valores depois do `#`, parte do endereço que o navegador não envia ao servidor:
+
+```text
+…/entropy-coding/index.html#lecture-state=1.<JSON compactado, em base64url>
+```
+
+O `1.` indica o JSON compactado com `deflate-raw`. A compactação leva alguns milissegundos: até ela terminar, o link usa `0.`, o mesmo JSON sem compactar. Assim, um clique, a tecla Enter ou uma cópia do endereço levam sempre o estado atual. A página completa abre as duas formas e recusa qualquer outra. O JSON tem o `id` do aplicativo, a versão do estado e o estado. Quem monta o endereço é o próprio aplicativo: uma aula aberta no computador ou no Moodle está em outra origem e não consegue ler o quadro.
+
+A página completa abre com esses valores e diz isso abaixo da introdução. Uma recarga abre os mesmos valores. Um endereço de outro aplicativo, de outra versão ou com valores que o aplicativo não aceita é recusado, com aviso, e ficam os valores que já estavam na página. Quando o endereço deixa de ter valores, eles ficam na página e o aviso sai.
+
+| Aplicativo | O que vai |
+| --- | --- |
+| Codificação de entropia | Experimento, modelo da fonte e, conforme o modelo, a mensagem ou os símbolos, as probabilidades como foram digitadas, o comprimento e a semente |
+| Streaming adaptativo | Experimento, rede, vazão, escada, segmento, buffer, duração, semente e as regras mostradas |
+| Compressão de imagens com DCT | Experimento, imagem de teste, qualidade, tabela e o bloco escolhido. Uma imagem enviada pelo leitor não vai, e a página avisa |
+
+Não vão a parte aberta, o idioma nem o tema: a página completa usa os que o leitor escolheu no site. Com um valor inválido no slide, o link continua com os últimos valores aceitos, que são os dos resultados na tela.
+
+### Como oferecer
+
+O módulo é [`app-state.js`](../assets/js/app-state.js). O aplicativo declara:
+
+```js
+const state = {id: 'entropy-coding', version: 1, check: checkState, read: () => ({…}), write: input => {…}};
+await openAppState(state, t);
+setupLessonParts({label, fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
+```
+
+- `check` fica no modelo, sem DOM. Devolve uma cópia só com os campos do estado ou lança um erro. O endereço é escrito por qualquer pessoa: confira tipo, limites e listas fechadas, e nunca execute o conteúdo.
+- Chame `appStateChanged()` depois de aplicar uma mudança. O link já segue os eventos `input`, `change` e `click`; o aviso cobre o que termina depois deles, como a leitura de um arquivo.
+- Aumente `version` quando um estado antigo deixar de valer.
+- O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos três atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
 ## Reprodução
 
 ```sh
-node --test tests/lesson-view.test.mjs
+node --test tests/lesson-view.test.mjs tests/app-state.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lesson-view-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-app-state-browser.mjs
 ```
 
 O roteiro percorre todas as partes de cada aplicativo que declara o modo, em 874 × 420 e em largura de celular. Verificado em Chrome. Firefox e Safari ainda requerem teste.

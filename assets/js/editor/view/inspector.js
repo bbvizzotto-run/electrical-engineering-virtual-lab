@@ -308,6 +308,23 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
+        } else if (s.type === 'enum' && s.pictures && iconRowsOf(shownOptions)) {
+          // a submodel's role='topology' or 'symbol': each option as the symbol this instance would have with it (its ports follow the choice), with its
+          // name below; when every option draws the same symbol, the names alone. More options than the grid holds: the list stays
+          input.hidden = true;
+          const pic = (o) => { try { return typeof thumbnail === 'function' ? thumbnail(comp.type, 1, null, {...comp.params, [name]: o}) : null; } catch { return null; } };
+          const pics = new Map(shownOptions.map((o) => [o, pic(o)]));
+          const same = new Set([...pics.values()].map((x) => x?.outerHTML ?? '')).size < 2;
+          const art = (o) => {
+            const span = h('span', {class: 'eev-kind-pic'}), svg = same ? null : pics.get(o);
+            if (svg) { const box = h('span', {class: 'eev-kind-art'}); box.append(svg); span.append(box); }
+            span.append(h('span', {class: 'eev-kind-txt', text: optText(o)}));
+            return span;
+          };
+          const r = iconRow(shownOptions.map((o) => ({id: o, label: optText(o), art: () => art(o)})), label.textContent, () => input.value,
+            (o) => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); }, iconRowsOf(shownOptions), 'icon:' + name);
+          input.addEventListener('eev-linked', () => r.update());
+          const wrap = h('div', {class: 'eev-kind'}); wrap.append(r.row); line.append(wrap);
         } else if (isIconParam(name, comp)) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});

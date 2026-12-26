@@ -3,6 +3,8 @@
 // Os fios entre cada pino e a derivação da barra são roteados pelo roteador do editor ao abrir o texto; `node scripts/build-ieee30-example.mjs` grava o texto já com as vias.
 import {portsOf} from '../../assets/js/editor/document.js';
 import {createFastSimRegistry} from '../../assets/js/fastsim/submodel.js';
+import {GridRouter, boxOf, portExit} from '../../assets/js/editor/auto-layout.js';
+import {getSpec} from '../../assets/js/editor/domains/fastsim.js';
 import {BUS, GEN, BR, SBASE} from './ieee30-data.mjs';
 export {BUS, GEN, BR};
 export const SB = SBASE, W = 2 * Math.PI * 60;
@@ -61,7 +63,7 @@ const POS0 = {
 const reg = createFastSimRegistry();
 const comp = (id, type, x, y, params = {}, o = {}) => ({id, type, domainId: reg.getType(type).domainId, position: {x, y}, rotation: 0, mirror: false, ...o, params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, p]) => [k, p.default])), ...params}});
 const portAt = (c, id) => portsOf(reg, c).find((p) => p.id === id).position;
-const POS = Object.fromEntries(Object.entries(POS0).map(([k, [x, y]]) => [k, [Math.round(x * 1.3), y]]));
+const POS = Object.fromEntries(Object.entries(POS0).map(([k, [x, y]]) => [k, [Math.round(x * 1.3 / 10) * 10, y]]));
 export function build(opts) {
   const els = elements(opts);
   const conns = new Map(BUS.map((b) => [b[0], []]));   // bus -> [{el, pin, other:(x,y)}]
@@ -74,8 +76,8 @@ export function build(opts) {
   // bars
   const bars = {};
   for (const [b, list] of conns) {
-    const hasGen = list.some((c) => c.inj && ['gen'].includes(c.e.role)), PITCH = hasGen ? 150 : 110, rows = Math.max(1, list.filter((c) => c.side === 'L').length, list.filter((c) => c.side === 'R').length), H = rows * PITCH;
-    bars[b] = {pitch: PITCH, rows, H, x: POS[b][0], y: POS[b][1] - H / 2 + 0, id: `BB${b}`};
+    const hasGen = list.some((c) => c.inj && ['gen'].includes(c.e.role)), PITCH = hasGen ? 250 : 110, rows = Math.max(1, list.filter((c) => c.side === 'L').length, list.filter((c) => c.side === 'R').length), H = rows * PITCH;
+    bars[b] = {pitch: PITCH, rows, H, x: POS[b][0], y: Math.round((POS[b][1] - H / 2) / 10) * 10, id: `BB${b}`};
     for (const side of ['L', 'R']) {
       const RANK = {gen: -2e4, slack: -2e4, dg: 1e4, load: 1.1e4, shunt: 1.2e4, fault: 1.3e4}, key = (p) => (p.inj ? POS[b][1] + RANK[p.e.role] : POS[p.to][1]), mine = list.filter((c) => c.side === side).sort((p, q) => key(p) - key(q));
       mine.forEach((c, i) => { c.row = i; });
@@ -93,8 +95,9 @@ export function build(opts) {
     const ta = tapPos(A, ca.side, ca.row), tb = tapPos(B, cb.side, cb.row);
     const leftIsA = ta.pos.x < tb.pos.x, left = leftIsA ? ta : tb, right = leftIsA ? tb : ta, leftPin = leftIsA ? pa : pb;
     const c = comp(e.id, e.type, 0, 0, e.params);
-    const lp = portAt(c, leftPin), rp = portAt(c, leftPin === pa ? pb : pa);
     c.mirror = false;
+    if (portAt(c, leftPin).x > portAt(c, leftPin === pa ? pb : pa).x) c.mirror = true;   // the pin whose bus is on the left goes to the left of the symbol
+    const lp = portAt(c, leftPin), rp = portAt(c, leftPin === pa ? pb : pa);
     const w = rp.x - lp.x, mx = (left.pos.x + right.pos.x) / 2 - w / 2 - lp.x;
     const hit = (x) => Object.values(bars).some((q) => x + w + 20 > q.x - 60 && x - 20 < q.x + 20 && left.pos.y - lp.y + 120 > q.y && left.pos.y - lp.y - 40 < q.y + q.H);
     let px = Math.round(mx / 10) * 10;
@@ -103,22 +106,38 @@ export function build(opts) {
     // transformer H must be on the pin side that its bus is
     put(c); wires.push([e.id, pa, bars[A].id, ta.tap], [e.id, pb, bars[B].id, tb.tap]);
   }
-  // injections beside the bar
+  // injections beside the bar: the pin that goes to the bar faces the bar (mirror only when the pin points the wrong way)
+  const sizeOfC = (c) => { const sp = getSpec(c.type, c.params); return {W: sp.W, H: sp.H}; };
+  const outDir = (c, pin) => { const q = portsOf(reg, c).find((x) => x.id === pin); return portExit(reg, c, q, boxOf(c, sizeOfC(c))).dir; };
+  const at = (c, pin, target) => { c.position = {x: 0, y: 0}; const q = portAt(c, pin); c.position = {x: Math.round((target.x - q.x) / 10) * 10, y: Math.round((target.y - q.y) / 10) * 10}; return c; };
+  const gpos = new Map();   // 'ID.pin' -> position of the ground symbol that closes that pin
   for (const b of conns.keys()) for (const cn of conns.get(b).filter((c) => c.inj)) {
-    const e = cn.e, t = tapPos(b, cn.side, cn.row), c = comp(e.id, e.type, 0, 0, e.params), p = portAt(c, cn.pin);
-    if (cn.side === 'R') c.mirror = true;
-    const p2 = portAt(c, cn.pin), dx = cn.side === 'R' ? 160 : -160;
-    c.position = {x: Math.round((t.pos.x + dx - p2.x) / 10) * 10, y: Math.round((t.pos.y - p2.y) / 10) * 10};
+    const e = cn.e, t = tapPos(b, cn.side, cn.row), c = comp(e.id, e.type, 0, 0, e.params), want = cn.side === 'R' ? -1 : 1;
+    if (e.role === 'gen') c.rotation = 180;   // field pins (f, fn) point down: the ground and the field source hang below the machine
+    const dx0 = outDir(c, cn.pin)[0];
+    c.mirror = dx0 === 0 ? cn.side === 'R' : dx0 !== want;
+    if (e.role !== 'gen' && dx0 === 0) { c.mirror = false; for (const rot of [90, 270, 0, 180]) { c.rotation = rot; if (outDir(c, cn.pin)[0] === want) break; } }
+    const p2 = portAt(c, cn.pin);
+    const clash = (cc) => { const a = boxOf(cc, sizeOfC(cc)), M = 30; return [...comps, ...Object.values(barComps)].some((o) => { const q = boxOf(o, sizeOfC(o)); return a.x0 - M < q.x1 && q.x0 - M < a.x1 && a.y0 - M < q.y1 && q.y0 - M < a.y1; }); };
+    for (const d of [160, 240, 320, 400, 480]) {
+      const dx = cn.side === 'R' ? d : -d;
+      c.position = {x: Math.round((t.pos.x + dx - p2.x) / 10) * 10, y: Math.round((t.pos.y - p2.y) / 10) * 10};
+      if (!clash(c)) break;
+    }
     put(c); wires.push([e.id, cn.pin, bars[b].id, t.tap]);
+    if (e.role === 'gen') {
+      const sg = c.mirror ? -1 : 1, ex = (x) => ({x: x.x, y: x.y}), pin = (cc, id) => portAt(cc, id);
+      const fn = pin(c, 'fn'), f = pin(c, 'f'), sh = pin(c, 'shaft');
+      const jg = comp(`JG${b}`, 'inertia', 0, 0, els.find((x) => x.id === `JG${b}`).params), ifs = comp(`IF${b}`, 'idc', 0, 0, els.find((x) => x.id === `IF${b}`).params);
+      jg.mirror = sg > 0; at(jg, 'p', {x: sh.x - sg * 40, y: sh.y});
+      // the shaft leaves on the side opposite to the bar: inertia on that side, its pin p toward the machine
+      ifs.mirror = sg > 0; at(ifs, 'n', {x: f.x + sg * 40, y: f.y + 60});
+      put(jg); put(ifs); wires.push([e.id, 'shaft', jg.id, 'p'], [ifs.id, 'n', e.id, 'f']);
+      gpos.set(`${e.id}.fn`, {x: fn.x, y: fn.y + 40});
+      gpos.set(`${ifs.id}.p`, {x: pin(ifs, 'p').x + sg * 40, y: pin(ifs, 'p').y + 40});
+    }
   }
-  // generator auxiliaries and grounds
-  for (const e of els.filter((x) => x.role === 'aux')) {
-    const host = placed.get(e.host), hp = host.position, c = comp(e.id, e.type, 0, 0, e.params);
-    const dx = host.mirror ? -200 : 200; // beyond the shaft
-    if (e.type === 'inertia') { c.position = {x: hp.x + (host.mirror ? -150 : 130), y: hp.y - 70}; put(c); wires.push([e.host, 'shaft', e.id, 'p']); }
-    else { c.position = {x: hp.x + (host.mirror ? -10 : 10), y: hp.y - 150}; put(c); wires.push([e.id, 'n', e.host, 'f']); }
-  }
-  return {els, comps, barComps, bars, wires, conns};
+  return {els, comps, barComps, bars, wires, conns, gpos};
 }
 
 const fixed = (n) => Math.round(n / 10) * 10;
@@ -130,12 +149,25 @@ export function emit(opts) {
   for (const e of els) for (const [pin, net] of Object.entries(e.ports)) if (net === 'gnd') gndPins.push([e.id, pin]);
   for (const [id, pin] of gndPins) {
     const c = comps.find((x) => x.id === id), pp = portAt(c, pin), gid = `GN${grounds.length + 1}`, gc = comp(gid, 'ground', 0, 0), gp = portAt(gc, 'p');
-    const aux = id.startsWith('IF');   // wfsm: pinos do campo no alto -> terra acima; fonte de campo: terra ao lado
-    gc.position = {x: pp.x + (aux ? -70 : 0) - gp.x, y: pp.y + (aux ? 30 : -70) - gp.y};
-    gc.position = {x: fixed(gc.position.x), y: fixed(gc.position.y)};
+    const gp0 = r.gpos.get(`${id}.${pin}`);
+    gc.position = {x: Math.round((gp0.x - gp.x) / 10) * 10, y: Math.round((gp0.y - gp.y) / 10) * 10};
     grounds.push(gc); extraWires.push([id, pin, gid, 'p']);
   }
   return {...r, grounds, extraWires};
+}
+/** Roteia cada fio (pino -> derivação da barra, ou pino -> pino) com o roteador em grade do editor, com todos os símbolos e barras como obstáculos (regras de docs/SEP-DESENHO-UNIFILAR.md):
+ *  fios curtos primeiro; cruzar é permitido (em 90°, sem ponto) mas custa; correr colado a símbolo ou barra custa (`near`). Devolve `via` por fio, na ordem de `list`. */
+export function routeWires(r, list, weights = {cross: 60, bend: 40, near: 12, pinClear: 3}) {
+  const all = [...r.comps, ...r.grounds, ...Object.values(r.barComps)], byId = new Map(all.map((c) => [c.id, c]));
+  const router = new GridRouter(reg, all, {manualPins: true, sizeOf: (c) => { const s = getSpec(c.type, c.params); return {W: s.W, H: s.bodyH ?? s.H, y0: s.bodyY}; }});
+  const len = (w) => { const a = router.pinPos(`${w[0]}.${w[1]}`), b = router.pinPos(`${w[2]}.${w[3]}`); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); };
+  const order = list.map((w, i) => i).sort((a, b) => len(list[a]) - len(list[b]));
+  const ok = new Map();
+  for (const i of order) { const w = list[i], res = router.routeNet(`N${i}`, [`${w[0]}.${w[1]}`, `${w[2]}.${w[3]}`], weights); if (res.ok) ok.set(i, `N${i}`); }
+  const built = router.build().wires, via = new Map();
+  // build() lists the wires in routing order (one per net, two pins each)
+  [...ok.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)).forEach((i, k) => via.set(i, built[k].vertices));
+  return {via, failed: list.map((w, i) => i).filter((i) => !ok.has(i))};
 }
 export function text(opts, meta) {
   const r = emit(opts), {els, comps, bars, wires, grounds, extraWires} = r;
@@ -151,7 +183,9 @@ export function text(opts, meta) {
   L.push('  layout', ...[...comps, ...grounds].map((c) => `    ${c.id} = place(x=${c.position.x}, y=${c.position.y}${c.rotation ? `, rot=${c.rotation}` : ''}${c.mirror ? ', mirror=true' : ''})`), '  end');
   L.push('  wires');
   for (const b of Object.values(bars)) L.push(`    ${b.id} = busbar(${barLen(b).length ? `length=${barLen(b).length}, ` : ''}x=${b.x}, y=${b.y}, rot=90)`);
-  [...wires, ...extraWires].forEach((w, i) => L.push(`    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]})`));
+  const wl = [...wires, ...extraWires], routed = routeWires(r, wl);
+  if (routed.failed.length) console.warn(`fios sem rota (o editor roteia ao abrir): ${routed.failed.map((i) => `${wl[i][0]}.${wl[i][1]}`).join(", ")}`);
+  wl.forEach((w, i) => { const v = routed.via.get(i) ?? []; L.push(`    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]}${v.length ? `, via=[${v.map((p) => `${p.x} ${p.y}`).join('; ')}]` : ''})`); });
   L.push('  end');
   const members = [...els.map((e) => e.id), ...grounds.map((g) => g.id), ...Object.values(bars).map((b) => b.id)];
   const xs = [...comps, ...grounds].map((c) => c.position.x), ys = [...comps, ...grounds].map((c) => c.position.y);
@@ -181,7 +215,7 @@ export function exampleText() {
     ...FAULT_BUSES.map((b) => `falta${b} = scenario(label='Falta trifásica na barra ${b}, com GD', values={P_gd12: 10e6, P_gd18: 6e6}, disabled=[${FAULT_BUSES.filter((x) => x !== b).map((x) => `'FLT${x}'`).join(', ')}])`),
     `falta12_sem_gd = scenario(label='Falta trifásica na barra 12, sem GD', values={P_gd12: 0, P_gd18: 0}, disabled=[${FAULT_BUSES.filter((x) => x !== 12).map((x) => `'FLT${x}'`).join(', ')}])`,
   ];
-  return text({dispatch: DISPATCH, dg: DG, rs: undefined, faults: FAULT_BUSES, faultOn: [12]}, {
+  return text({dispatch: DISPATCH, dg: DG, rs: undefined, faults: FAULT_BUSES, faultOn: [12], injSide: {12: 'R'}}, {
     name: 'ieee30_gd_faltas', label: 'IEEE 30 barras', comment: ['EEVL FastSim: sistema IEEE de 30 barras com geração distribuída e faltas, na Região SEP (docs/SEP-IEEE30.md).', 'Gerado por scripts/build-ieee30-example.mjs.'],
     title: NAME.title, desc: NAME.desc,
     references: ['CHEKEMBOU, M. S. et al. An Analysis of the Effect of Fault Location on the Transient Stability of a PV-Integrated IEEE 30 Bus System with FACTS Devices. Engineering, Technology & Applied Science Research, v. 16, n. 2, 2026. DOI: 10.48084/etasr.17081 (CC BY 4.0). Exemplo adaptado, não reproduz os resultados do artigo.', 'ZIMMERMAN, R. D.; MURILLO-SÁNCHEZ, C. E.; THOMAS, R. J. MATPOWER: Steady-State Operations, Planning and Analysis Tools for Power Systems Research and Education. IEEE Trans. Power Systems, v. 26, n. 1, 2011. DOI: 10.1109/TPWRS.2010.2051168 (dados do caso IEEE de 30 barras).'],

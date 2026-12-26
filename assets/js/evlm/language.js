@@ -23,7 +23,7 @@ export const SECTION_CALLS = Object.freeze({
     trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
   },
   constants: { const: { pos: [1, 1], kw: ['unit', 'label'] } },
-  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'labels', 'group', 'when', 'structural', 'interface', 'open'] } },
+  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'labels', 'role', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
   scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'dt', 'decimation', 'disabled', 'save', 'shows'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
@@ -41,10 +41,11 @@ export const SECTION_CALLS = Object.freeze({
   },
   external: {
     box: { pos: [0, 0], kw: ['width', 'height', 'label'] },
-    pin: { pos: [0, 0], kw: ['side', 'order'] },
+    pin: { pos: [0, 0], kw: ['side', 'order', 'x', 'y'] },
     sep_profile: { pos: [0, 0], kw: ['analyses', 'representations'] },
     pen: { pos: [0, 0], kw: DRAW }, highlight: { pos: [0, 0], kw: DRAW }, line: { pos: [0, 0], kw: DRAW }, arrow: { pos: [0, 0], kw: DRAW },
     circle: { pos: [0, 0], kw: DRAW }, image: { pos: [0, 0], kw: DRAW }, note: { pos: [0, 0], kw: DRAW },
+    glyph: { pos: [1, 1], kw: ['x', 'y', 'rot', 'mirror', 'color', 'when'] },   // the symbol of a component of the catalog, drawn inside the block's
   },
   layout: { place: { pos: [0, 0], kw: PLACE } },
   wires: {

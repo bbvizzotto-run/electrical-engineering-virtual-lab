@@ -53,6 +53,7 @@ model maquina_rede_falta_emt
     INT = integrator(u=n10, y=n11)
     PDD = probe(u=n11, name='M.d_delta')
     GN1 = ground(p=gnd)
+    GN2 = ground(p=gnd)
   end
   simulation = transient(tStop=2, dt=0.00005, decimation=20, steadyStart=true)
   layout
@@ -61,8 +62,8 @@ model maquina_rede_falta_emt
     LB = place(x=620, y=260)
     SW = place(x=880, y=290)
     F1 = place(x=1260, y=280)
-    M = place(x=1260, y=120)
-    VF1 = place(x=1260, y=10)
+    M = place(x=1260, y=180, rot=180, mirror=true)
+    VF1 = place(x=1260, y=190, mirror=true)
     TQ = place(x=1640, y=30)
     SH = place(x=1630, y=130, mirror=true)
     SPM = place(x=1380, y=130)
@@ -73,7 +74,8 @@ model maquina_rede_falta_emt
     KD = place(x=1650, y=500)
     INT = place(x=1780, y=500)
     PDD = place(x=1910, y=500)
-    GN1 = place(x=1340, y=60)
+    GN1 = place(x=1160, y=240)
+    GN2 = place(x=1280, y=230)
   end
   wires
     NL1 = net_label('b1', x=340, y=140)
@@ -96,9 +98,9 @@ model maquina_rede_falta_emt
     W16 = wire(SUM.y, KD.u, via=[1650 500])
     W17 = wire(KD.y, INT.u)
     W18 = wire(INT.y, PDD.u)
-    W19 = wire(M.f, VF1.p, via=[1260 120])
-    W20 = wire(VF1.n, GN1.p, via=[1360 30])
-    W21 = wire(M.fn, GN1.p, via=[1360 120])
+    W19 = wire(M.f, VF1.p, via=[1280 210])
+    W20 = wire(VF1.n, GN1.p, via=[1180 210])
+    W21 = wire(M.fn, GN2.p)
     W22 = wire(EQ1.S, NL1.p)
     W23 = wire(LA.P, NL2.p)
     W24 = wire(LB.P, NL3.p)
@@ -111,14 +113,14 @@ model maquina_rede_falta_emt
     SEP1 = sep_region(
       label='EMT trifásico',
       width=2070,
-      height=960,
+      height=940,
       mode=emt,
       S_base=10000000,
       V_base=13800,
-      members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'VF1', 'TQ', 'SH', 'SPM', 'KW', 'C1', 'SUM', 'PSP', 'KD', 'INT', 'PDD', 'GN1'],
+      members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'VF1', 'TQ', 'SH', 'SPM', 'KW', 'C1', 'SUM', 'PSP', 'KD', 'INT', 'PDD', 'GN1', 'GN2'],
       anchor='EQ1.S',
       x=140,
-      y=-150,
+      y=-130,
     )
   end
 end

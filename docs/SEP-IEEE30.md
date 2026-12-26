@@ -43,6 +43,18 @@ Próximo passo possível: comparar a RMS com um integrador clássico independent
 - Contexto: o mesmo integrador sem a referência fictícia dá 162,0 ms; um repositório MIT de terceiros (`ferserna95/power-system-stability`) informa 161 ms para o mesmo caso. Não é artigo, e a H do livro tem leitura ambígua; fica só como ordem de grandeza.
 - Limite do motor encontrado: não aceita máquina na barra de referência, o que obriga a ligação fictícia (ela ancora o ângulo e muda o CCT em 12 ms neste caso).
 
+## Simulação no tempo: o que o exemplo não faz (e a referência dele)
+O exemplo é um estudo **algébrico** da região (fluxo de potência e correntes de falta): todo o desenho pertence à região, e o FastSim roda como *Ponto de operação* por padrão. A simulação no tempo (EMT) da rede inteira **não** é uma simulação de estabilidade, e não deve ser lida como tal:
+- As cinco máquinas partem do repouso (`w = 0`), sem torque mecânico no eixo e com campo constante de 100 A (valor ilustrativo, não é o ponto de operação). É uma energização a frio, com ressonâncias LC sem amortecimento que dependem do passo (a velocidade final de GS11 foi −0,37, +1,15 e +2,59 rad/s com 100 µs, dt/5 e dt/20; com a GD zerada, −0,27 e +1,97 com 100 µs e dt/5).
+- A falta FLT12 não chega a atuar: o `t_on` padrão do componente é 0,1 s, igual ao `tStop`.
+- O que parecia perda de sincronismo, portanto, não é físico nem vem dos dados do IEEE 30 ou da GD: não há torque de equilíbrio nem partida em regime.
+- Escolher o tipo *Transitório* à mão num desenho só de regiões com estudo de falta avisa no console, depois da execução, **se a partida em regime não foi aplicada** (`an.tranColdStart`, `needsColdStartNotice`): com `steadyStart` aplicado não há aviso, e uma região só de fluxo não é generalizada.
+- A referência do exemplo (`data/reference-examples.json`) passou a ser a solução da região (tensão em pu e ângulo de cada barra, perda de cada elemento e corrente e ângulo de cada fase da falta, **guardados por id**, de modo que trocar o valor de duas barras é notado), que não depende do passo. A anterior era a energização a frio.
+
+Limitações anotadas, não corrigidas aqui:
+1. **Partida em regime (steadyStart) recusada** ("a rede elétrica não tem regime permanente único"): as 21 cargas `cpl_ac3` são de potência constante, e o cálculo do regime não as aceita; as máquinas também precisariam de torque e campo vindos do fluxo.
+2. **RMS recusa o caso** (`rms-load-on-machine-bus` em GS2, GS5 e GS8): essas máquinas dividem a barra com carga, e mudar isso alteraria a topologia do IEEE 30. Sem isso, não há comparação RMS × EMT para este exemplo.
+
 ## Comparação com o OpenDSS (fluxo de potência e correntes de curto-circuito)
 O exemplo foi montado também no **OpenDSS** (dss-python 0.15.7, licença BSD-3, EPRI), de forma independente do motor do FastSim: `scripts/validacao-ieee30/ieee30-opendss.py` lê os dados em pu (`ieee30-dados.mjs`: caso `case_ieee30` do MATPOWER, despacho do artigo e a GD de 10 MW na barra 12 e 6 MW na 18) e monta linhas, transformadores com tap (`wdg=1 tap=τ`, convenção do MATPOWER), capacitores, cargas PQ constantes, geradores PV (`Model=3`) e a barra 1 como fonte. A saída fica em `scripts/validacao-ieee30/dss_ieee30.json`; o teste `tests/sep-ieee30-opendss.test.mjs` compara o motor com ela e não roda o OpenDSS. `scripts/validacao-ieee30/ieee30-motor.mjs` imprime a comparação.
 

@@ -2,8 +2,9 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {setupLessonParts} from '../../../assets/js/lesson-view.js';
+import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import {presets, simulate, RULES, bounds} from './model.js';
+import {presets, simulate, checkState, RULES, bounds} from './model.js';
 import {equations} from './equations.js';
 
 const $ = id => document.getElementById(id);
@@ -68,6 +69,7 @@ function run() {
     result = simulate(readInput());
     showError('');
     render();
+    appStateChanged();
   } catch (error) {
     if (!error?.code) console.error(error);
     showError(error?.code || 'GENERIC');
@@ -194,13 +196,23 @@ function renderQoe() {
 }
 
 // ---------- Events ----------
-function selectPreset(name) {
-  currentPreset = name;
-  document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === name)));
-  writeInput(presets[name]);
+function openInput(input, preset) {
+  currentPreset = preset;
+  document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === preset)));
+  writeInput(input);
   applyTranslations();
   run();
 }
+const selectPreset = name => openInput(presets[name], name);
+
+const state = {
+  id: 'adaptive-streaming', version: 1, check: checkState,
+  read: () => ({...readInput(), show: visibleRules(), preset: currentPreset}),
+  write(input) {
+    form.querySelectorAll('input[name="show"]').forEach(box => { box.checked = input.show.includes(box.value); });
+    openInput(input, input.preset);
+  }
+};
 function linkSlider(slider, number, delay) {
   $(slider).addEventListener('input', e => { $(number).value = e.target.value; schedule(delay); });
   $(number).addEventListener('input', e => { if (e.target.value !== '') $(slider).value = e.target.value; schedule(250); });
@@ -230,8 +242,9 @@ document.addEventListener('languagechange', () => {
 try {
   await initialize();
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
-  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')});
   selectPreset('drop');
+  await openAppState(state, t);
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
 } catch (error) {
   console.error(error);
   showError('GENERIC');
