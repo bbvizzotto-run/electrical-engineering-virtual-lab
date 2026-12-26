@@ -47,8 +47,7 @@ test('limite do módulo da corrente: com Ip e Iq saturando juntos, |I| = raiz(Ip
   const s = r.signals, t = r.time, at = (n, tt) => s[n][t.findIndex((v) => v >= tt)];
   const mag = s['INV.ipt'].map((v, i) => Math.hypot(v, s['INV.iqt'][i]));
   assert.ok(Math.max(...mag) <= 0.25 + 1e-9, `|I| máximo ${Math.max(...mag)}`);
-  const k = mag.findIndex((v) => v >= 0.25 - 1e-6);
-  assert.ok(k > 0 && Math.abs(s['INV.ipt'][k]) > 0.05 && Math.abs(s['INV.iqt'][k]) > 0.05, 'o limite foi atingido com os dois eixos em uso (a limitação por eixo deixaria passar |I| até 0,35)');
+  assert.ok(mag.some((v, i) => v >= 0.25 - 1e-6 && Math.abs(s['INV.ipt'][i]) > 0.05 && Math.abs(s['INV.iqt'][i]) > 0.05), 'o limite foi atingido com os dois eixos em uso (a limitação por eixo deixaria passar |I| até 0,35)');
   assert.ok(at('INV.P', 1.05) < 0.9 * 1.5e6, 'durante o afundamento o limite reduz P');
   assert.ok(Math.abs(at('INV.P', 2) - 1.5e6) < 0.03 * 1.5e6 && Math.abs(at('INV.Q', 2) - 1.5e6) < 0.03 * 1.5e6, 'P e Q voltam às referências depois do afundamento');
 });

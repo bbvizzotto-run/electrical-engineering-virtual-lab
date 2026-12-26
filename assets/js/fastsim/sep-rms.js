@@ -280,7 +280,7 @@ export function solveRegionRms(comps, region, options = {}) {
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, oltcs, oltcDt: opt.oltcDt, inverters, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, relays, relayDt: opt.relayDt ?? opt.step, svcs, oltcs, oltcDt: opt.oltcDt, inverters, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol, strictControl: !!opt.controlStrict, networkCache: opt.networkCache, reuseJacobian: opt.reuseJacobian }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
@@ -288,6 +288,7 @@ export function solveRegionRms(comps, region, options = {}) {
     return fail();
   }
 
+  for (const w of out.controlWarnings ?? []) diagnostics.push({ code: w.code, severity: 'warning', region: region.id, time: w.time, residual: w.residual, count: out.controlFailures });   // controle e rede não fecharam no mesmo instante: o resultado não é confiável
   const time = [], sides = [], signals = {}, push = (k, v) => (signals[k] ??= []).push(v), ref = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, net.islands[b.island]?.phase ?? 0]));
   const meters = new Set(inverters.filter((q) => q.kind === 'meter').map((q) => q.id));
   const weight = new Map(coiSet.map((m) => [m.id, m.H * m.rating]));
@@ -314,7 +315,7 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0) - shift) * 180 / Math.PI + 540) % 360 - 180);
     }
   }
-  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, relays: out.relays ?? [], taps: out.taps ?? [] };
+  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, controlUnreliable: !!out.controlUnreliable, relays: out.relays ?? [], taps: out.taps ?? [] };
 }
 /**
  * Com várias regiões no modelo, cada uma descarta os grupos de controle que não tocam as suas máquinas. Um grupo que nenhuma região reivindicou

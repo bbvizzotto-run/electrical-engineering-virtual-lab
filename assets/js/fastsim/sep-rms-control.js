@@ -171,9 +171,19 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
           for (const id of invIds) { const idx = actuatorE.map((a, i) => (a.kind === 'inv' && a.inv === id ? i : -1)).filter((i) => i >= 0); if (idx.length) injHold[id] = invInject(actuatorE[idx[0]], idx.map((i) => cmd[i]), meas[id]); }
         };
         const sample = (t, k, meas) => { const cmd = made.runner.tick(t, k, values(meas)); apply(cmd, meas); return cmd; };
-        diagnostics.push({ code: 'rms-control-sampled', severity: 'warning', dt, components: engBlocks.map((b) => b.id).join(', ') });
+        // fontes shunt comandadas por blocos contínuos: rede e controle são resolvidos juntos no mesmo instante (implícito, a parte algébrica responde na hora; o estado dos blocos
+        // avança no passo do controlador). Com bloco de período próprio (amostrador, retentor, filtro discreto) ou com máquina no mesmo grupo, vale o acoplamento amostrado.
+        const commandedIds = invIds.filter((id) => actuatorE.some((a) => a.kind === 'inv' && a.inv === id));   // fontes que o controle comanda (as outras só são medidas)
+        const implicit = commandedIds.length > 0 && scope.implicit !== false && !made.runner.discrete();
+        const machineSide = ids.length > 0;
+        if (!implicit || machineSide) diagnostics.push({ code: 'rms-control-sampled', severity: 'warning', dt, components: engBlocks.map((b) => b.id).join(', ') });
+        const injectOf = (cmd, meas) => {
+          const out = {};
+          for (const id of invIds) { const idx = actuatorE.map((a, i) => (a.kind === 'inv' && a.inv === id ? i : -1)).filter((i) => i >= 0); if (idx.length) out[id] = invInject(actuatorE[idx[0]], idx.map((i) => cmd[i]), meas[id]); }
+          return out;
+        };
         engineController = {
-          id: 'rms-control-blocks', type: 'system', machines: ids, inverters: invIds, dt,
+          id: 'rms-control-blocks', type: 'system', machines: ids, inverters: invIds, controlled: commandedIds, dt, implicit,
           /** Regime: o motor roda parado nas medidas iniciais até as saídas assentarem; elas têm de igualar o que o fluxo exige. */
           init(meas) {
             const expect = actuatorE.map((a) => expectedCmd(a, meas));
@@ -206,11 +216,16 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
             const bad = cmd.findIndex((v, i) => !(Math.abs(v - expect[i]) <= 1e-6 * (1 + Math.abs(expect[i]))));
             if (bad >= 0) { say('rms-control-init-command', { component: actuatorE[bad].id, value: cmd[bad], expected: expect[bad], unit: actuatorE[bad].kind === 'inv' ? 'pu' : actuatorE[bad].kind === 'field' ? 'V' : 'N·m' }); return null; }
             apply(cmd, meas, true);
+            if (implicit) { made.runner.defer(true); made.runner.begin(2); }   // a partir daqui o estado dos blocos avança no início do passo seguinte
             return [];
           },
           derive: () => ({ dx: [], efd: hold.efd, pm: hold.pm }),
           inject: () => injHold,
           tick: (t, meas) => { sample(t, Math.round(t / dt), meas); },
+          /** Acoplamento implícito: início do instante de amostragem t (aplica o estado adiado do passo anterior). */
+          begin: (t) => made.runner.begin(Math.round(t / dt)),
+          /** Comandos das fontes com a medida `meas` do instante t (sem avançar estado): a rede os usa dentro da própria solução. */
+          peek: (t, meas) => injectOf(made.runner.peek(t, values(meas)), meas),
         };
       }
     }
