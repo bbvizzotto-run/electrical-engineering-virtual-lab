@@ -99,21 +99,23 @@ model voltage_regulator_feeder
   layout
     EQ1 = place(x=40, y=310)
     LN1 = place(x=160, y=290)
-    CP1 = place(x=240, y=420)
-    RV1 = place(x=340, y=310)
-    LN2 = place(x=480, y=290)
-    CP2 = place(x=560, y=420)
-    G1 = place(x=260, y=490)
-    G2 = place(x=580, y=490)
+    CP1 = place(x=400, y=400, rot=270, mirror=true)
+    RV1 = place(x=400, y=310)
+    LN2 = place(x=540, y=290)
+    CP2 = place(x=620, y=420)
+    G1 = place(x=420, y=490)
+    G2 = place(x=640, y=490)
   end
   wires
+    BB1 = busbar(pitch=80, x=340, y=320, rot=90)
     W1 = wire(EQ1.S, LN1.P)
-    W2 = wire(LN1.Q, RV1.P)
-    W3 = wire(LN1.Q, CP1.S)
+    W2 = wire(LN1.Q, BB1.T2)
+    W3 = wire(BB1.T1, RV1.P)
     W4 = wire(CP1.Sn, G1.p)
     W5 = wire(RV1.Q, LN2.P)
     W6 = wire(LN2.Q, CP2.S)
     W7 = wire(CP2.Sn, G2.p)
+    W8 = wire(BB1.T3, CP1.S)
   end
   drawings
     SEP1 = sep_region(
@@ -125,7 +127,7 @@ model voltage_regulator_feeder
       V_base=13800,
       unit_power=kVA,
       show_flow=true,
-      members=['CP1', 'CP2', 'EQ1', 'G1', 'G2', 'LN1', 'LN2', 'RV1'],
+      members=['BB1', 'CP1', 'CP2', 'EQ1', 'G1', 'G2', 'LN1', 'LN2', 'RV1'],
       x=0,
       y=220,
     )
