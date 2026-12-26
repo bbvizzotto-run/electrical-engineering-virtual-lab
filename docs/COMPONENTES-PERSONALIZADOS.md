@@ -1,6 +1,6 @@
 # Componentes personalizados: símbolos, seletores e catálogo de bibliotecas
 
-Estado em 25/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3, P1, C1 (#831), C2 (#830 e #852), C3 (#831) e a maior parte do S2 (#853 e #855, pela #858). Faltam o resto do S2 (S2c: moldura `icon`, uso no Spice) e P2, nessa ordem; L1 e as bibliotecas oficiais (B1, B2+) estão adiadas por decisão do autor (seção 8). Este documento fica em rascunho até o plano terminar. Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
+Estado em 25/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3, P1, C1 (#831), C2 (#830 e #852), C3 (#831) e o S2 no FastSim (S2a e S2b pela #858, S2c pela #859). Faltam o uso do símbolo no Spice e o P2, os dois esperando decisão do autor (seção 7); L1 e as bibliotecas oficiais (B1, B2+) estão adiadas por decisão do autor (seção 8). Este documento fica em rascunho até o plano terminar. Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
 ([EVLIB.md](EVLIB.md), contrato; [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), decisões 1 a 22) para que um componente feito por
 professores e pesquisadores tenha símbolo, seletores e ajuda como os do EEVL, sem mudar o código do simulador.
 
