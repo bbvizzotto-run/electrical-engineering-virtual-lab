@@ -88,22 +88,21 @@ const NOTES = {opened: 'stateOpened', STATE_VERSION: 'stateVersion', STATE_INVAL
 /**
  * Puts the state of the address on the page, now and when the address changes, and says so in a line below the introduction.
  * In a slide the values are part of the lesson, and only an error is said.
- * `translate` is `t` of i18n.js. The address keeps the state: a reload opens the same values.
+ * `translate` is `t` of i18n.js. The address keeps the state: a reload opens the same values. Returns whether it opened one.
  */
 export async function openAppState(app, translate) {
-  let last = 0;
-  const open = async () => {
-    const turn = ++last;
+  let last = 0, latest;
+  const read = async turn => {
     let state, result = 'opened';
     try { state = await readAppState(app, pageHash()); } catch (error) { result = error.code; }
-    // The address changed again in the meantime.
-    if (turn !== last) return;
+    // The address changed again in the meantime: the newer one decides.
+    if (turn !== last) return latest;
     let note = document.getElementById('app-state-note');
     // Without a state, the values on the page stay and are of the reader: the note would speak of another address.
-    if (state === null) { note?.remove(); return; }
+    if (state === null) { note?.remove(); return false; }
     // A state that passes the check and still fails in the application is a mistake of the application. The page says so and goes on.
     if (state) try { app.write(state); } catch (error) { console.error(error); result = 'STATE_INVALID'; }
-    if (lessonView && result === 'opened') { prepared = state; return; }
+    if (lessonView && result === 'opened') { prepared = state; return true; }
     if (!note) {
       note = document.createElement('p');
       note.id = 'app-state-note';
@@ -114,7 +113,9 @@ export async function openAppState(app, translate) {
     // translate() of i18n.js follows data-i18n when the language changes.
     note.dataset.i18n = NOTES[result];
     note.textContent = translate(NOTES[result]);
+    return result === 'opened';
   };
+  const open = () => { latest = read(++last); return latest; };
   addEventListener('hashchange', open);
-  await open();
+  return open();
 }

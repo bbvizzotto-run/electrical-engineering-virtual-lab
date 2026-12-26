@@ -361,8 +361,8 @@ try {
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
   // In a slide the quality comes first: it is what a lesson changes most.
   if (lessonView) form.prepend($('quality-number').closest('.field-group'));
-  selectPreset('typical');
-  await openAppState(state, t);
+  // Each image takes more than a second of calculation: the first experiment only opens when there are no values in the address.
+  if (!await openAppState(state, t)) selectPreset('typical');
   setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state), text: tr, fixed: t('fixedValues')});
 } catch (error) {
   console.error(error);

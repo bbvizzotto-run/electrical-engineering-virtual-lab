@@ -134,15 +134,22 @@ test('Estado no endereço: um erro do aplicativo ao abrir vira aviso, e o aviso 
   const state = {...entropy.presets.dyadic, preset: 'dyadic'};
   let fails = true;
   put('location', {hash: hashOf(text, state).now});
-  await openAppState({...text, write() { if (fails) throw new Error('falha do aplicativo'); }}, key => key);
+  assert.equal(await openAppState({...text, write() { if (fails) throw new Error('falha do aplicativo'); }}, key => key), false);
   assert.equal(note.textContent, 'stateInvalid');
   assert.equal(logged.mock.callCount(), 1);
   fails = false;
-  await changed();
+  assert.equal(await changed(), true);
   assert.equal(note.textContent, 'stateOpened');
   location.hash = '#main';
-  await changed();
+  assert.equal(await changed(), false);
   assert.equal(note, null);
+  // Two addresses in a row: the first one is packed and arrives later, and both answers are the one of the second.
+  const {short} = hashOf(text, state);
+  location.hash = await short;
+  const written = [];
+  const first = openAppState({...text, write: value => { written.push(value.length); }}, key => key);
+  location.hash = hashOf(text, {...state, length: 77}).now;
+  assert.deepEqual([await changed(), await first, written], [true, true, [77]]);
   // Only in a slide the button of the application goes back to the values that it opened with.
   assert.equal(resetAppState({write() { throw new Error('fora do slide'); }}), false);
 });
