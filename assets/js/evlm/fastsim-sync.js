@@ -476,11 +476,13 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
   }
   const pins = (x) => new Map((x.ports ?? []).filter((p) => SIDE_WORD[p.side]).map((p) => [p.id, p]));
   const bpins = pins(bx), epins = pins(ex), irPins = new Set((view.ir?.models?.[key]?.external ?? []).filter((e) => e.type === 'pin').map((e) => e.name));
-  const pinArgs = (p) => ({ side: SIDE_WORD[p.side], ...(Number.isInteger(p.order) ? { order: String(p.order + 1) } : {}) });
+  const along = (p) => (p.side === 'l' || p.side === 'r' ? 'y' : 'x');
+  const pinArgs = (p) => ({ side: SIDE_WORD[p.side], ...(Number.isInteger(p.order) ? { order: String(p.order + 1) } : {}), ...(Number.isFinite(p.at) ? { [along(p)]: String(p.at) } : {}) });
   for (const [id, p] of epins) {
     const b = bpins.get(id);
-    if (b && b.side === p.side && b.order === p.order) continue;
-    if (irPins.has(id)) steps.push(['setStatementArgs', { model: key, section: 'external', name: id, args: pinArgs(p), drop: Number.isInteger(p.order) ? [] : ['order'] }]);
+    if (b && b.side === p.side && b.order === p.order && b.at === p.at) continue;
+    const drop = [...(Number.isInteger(p.order) ? [] : ['order']), ...['x', 'y'].filter((k) => !(k in pinArgs(p)))];   // a pin dragged in the symbol view is placed by its order again
+    if (irPins.has(id)) steps.push(['setStatementArgs', { model: key, section: 'external', name: id, args: pinArgs(p), drop }]);
     else steps.push(['addLine', { model: key, section: 'external', line: `${id} = pin(${Object.entries(pinArgs(p)).map(([k, v]) => `${k}=${v}`).join(', ')})` }]);
   }
   for (const id of bpins.keys()) if (!epins.has(id) && irPins.has(id)) steps.push(['removeStatement', { model: key, section: 'external', name: id }]);

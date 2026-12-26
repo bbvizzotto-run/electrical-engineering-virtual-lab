@@ -17,7 +17,13 @@ export function createSymbolMode({view, doc, stack, tr, active, locked, key, sub
   svg.querySelector('.eev-drawings-behind').before(under); svg.append(over);
   let drag = null;
   const frame = () => doc.state.meta?.symbol ?? {ports: []};
-  const specOf = (f) => deriveSubSpec(key(), {...sub(), external: {ports: f.ports, symbol: {label: f.label, width: f.width, height: f.height, drawings: doc.state.components}}});
+  // the glyphs (catalog components drawn in the symbol) are not in the document: they come from the submodel as written, and are drawn in the frame, under the
+  // drawings and without handles
+  const glyphs = () => (sub()?.external?.symbol?.drawings ?? []).filter((d) => d.type === 'glyph');
+  const specOf = (f) => deriveSubSpec(key(), {...sub(), external: {ports: f.ports, symbol: {label: f.label, width: f.width, height: f.height, drawings: [...glyphs(), ...doc.state.components]}}});
+  /** The frame never leaves a glyph's corner outside it (its place is written from the corner of the block). */
+  const least = (axis) => Math.max(0, ...glyphs().map((d) => d.position[axis]));
+  const fit = (v, axis) => Math.max(frameSize(v) ?? 20, 20 * Math.ceil(least(axis) / 20));
   const spec = () => specOf(drag?.frame ?? frame());
   const change = (patch, label) => { try { return stack.applyState(withFrame(doc.state, patch), tr(label)); } catch (e) { if (!locked()) console.error(e); return false; } };   // refused by the lock, with its message
 
@@ -44,9 +50,9 @@ export function createSymbolMode({view, doc, stack, tr, active, locked, key, sub
   const mine = (e) => drag && e.pointerId === drag.pointer;
   const plan = (e) => {
     const p = world(e), f = frame();
-    if (drag.pin) { const {side, at} = nearestSide(p, drag.s.W, drag.s.H); return {...f, ports: movePin(drag.s.ports, drag.pin, side, at) ?? f.ports}; }
+    if (drag.pin) { const {side, at} = nearestSide(p, drag.s.W, drag.s.H); return {...f, ports: movePin(drag.s.ports, drag.pin, side, at, f.ports) ?? f.ports}; }
     // never smaller than the pins need: deriveSubSpec says the size it really has
-    return {...f, ...(drag.size !== 's' ? {width: frameSize(Math.max(20, drag.s.W + p.x - drag.start.x))} : {}), ...(drag.size !== 'e' ? {height: frameSize(Math.max(20, drag.s.H + p.y - drag.start.y))} : {})};
+    return {...f, ...(drag.size !== 's' ? {width: fit(Math.max(20, drag.s.W + p.x - drag.start.x), 'x')} : {}), ...(drag.size !== 'e' ? {height: fit(Math.max(20, drag.s.H + p.y - drag.start.y), 'y')} : {})};
   };
   // in the capture phase: while a handle is dragged the Canvas sees none of these events
   svg.addEventListener('pointermove', (e) => { if (!mine(e)) return; e.stopImmediatePropagation(); drag.frame = plan(e); draw(); }, true);

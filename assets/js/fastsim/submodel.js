@@ -67,6 +67,8 @@ export function listSubPorts(sub) {
  * `external.ports` (`[{id: nome, side:'l'|'r'|'t'|'b', order}]`) define lado e ordem; sem ele, entradas à esquerda, saídas à direita e
  * portas físicas alternando esquerda/direita. `external.symbol.label` é o título (padrão: `name`, depois a chave).
  * Passo de 20 px (portas na grade de 10 px): H = max(40, 20·n+20) para n portas na maior lateral vertical; W idem para topo/base (mínimo 80).
+ * Uma porta com lugar escrito (`at`: `pin(side='right', y=50)`, na grade de 10 px) fica nele, e o bloco cresce até ele; as outras do lado ocupam, pela
+ * ordem, os lugares de 20 em 20 px que não esbarram nela. `drawn(values)`: os desenhos do símbolo cujo `when=` vale com os valores de uma instância.
  */
 export function deriveSubSpec(key, sub) {
   const { ports, issues } = listSubPorts(sub);
@@ -75,7 +77,7 @@ export function deriveSubSpec(key, sub) {
   const placed = ports.map((p, i) => {
     const e = ext.get(p.name);
     const side = ['l', 'r', 't', 'b'].includes(e?.side) ? e.side : p.dir === 'in' ? 'l' : p.dir === 'out' ? 'r' : (alt++ % 2 === 0 ? 'l' : 'r');
-    return { ...p, side, order: Number.isFinite(e?.order) ? e.order : i, index: i };
+    return { ...p, side, order: Number.isFinite(e?.order) ? e.order : i, index: i, ...(Number.isFinite(e?.at) ? { at: e.at } : {}) };
   });
   const bySide = { l: [], r: [], t: [], b: [] };
   for (const p of placed) bySide[p.side].push(p);
@@ -83,12 +85,24 @@ export function deriveSubSpec(key, sub) {
   // the size written in `external` (rounded up to 20 px, so both sides stay on the grid), never smaller than its ports need
   const symbol = sub?.external?.symbol, drawings = Array.isArray(symbol?.drawings) ? symbol.drawings : [];
   const size = (v, auto, least) => (Number.isFinite(v) && v > 0 ? Math.max(least, 20 * Math.ceil(Math.min(v, 1000) / 20)) : Math.max(auto, least));
-  const W = size(symbol?.width, 80, Math.max(40, 20 * Math.max(bySide.t.length, bySide.b.length) + 20));
-  const H = size(symbol?.height, 40, 20 * Math.max(bySide.l.length, bySide.r.length) + 20);
+  // the place of each pin along its side: the written ones first, then the others in order on the free places of 20 px
+  const along = new Map();
+  for (const list of Object.values(bySide)) {
+    const taken = new Set(list.filter((p) => p.at !== undefined).map((p) => p.at));
+    let next = 20;
+    for (const p of list) {
+      if (p.at !== undefined) { along.set(p, p.at); continue; }
+      while ([...taken].some((t) => Math.abs(t - next) < 20)) next += 20;
+      along.set(p, next); taken.add(next); next += 20;
+    }
+  }
+  const reach = (a, b) => Math.max(0, ...[...a, ...b].map((p) => along.get(p) + 20));   // the size the pins of two opposite sides need
+  const W = size(symbol?.width, 80, Math.max(40, 20 * Math.ceil(reach(bySide.t, bySide.b) / 20)));
+  const H = size(symbol?.height, 40, Math.max(40, 20 * Math.ceil(reach(bySide.l, bySide.r) / 20)));
   const out = [];
   for (const [side, list] of Object.entries(bySide)) {
-    list.forEach((p, i) => {
-      const offset = side === 'l' ? { x: 0, y: 20 + 20 * i } : side === 'r' ? { x: W, y: 20 + 20 * i } : side === 't' ? { x: 20 + 20 * i, y: 0 } : { x: 20 + 20 * i, y: H };
+    list.forEach((p) => {
+      const a = along.get(p), offset = side === 'l' ? { x: 0, y: a } : side === 'r' ? { x: W, y: a } : side === 't' ? { x: a, y: 0 } : { x: a, y: H };
       const [kind, domain] = INSTANCE_KIND[p.dir];
       out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir });
     });
@@ -110,7 +124,8 @@ export function deriveSubSpec(key, sub) {
   const derived = Object.fromEntries(Object.entries(isObj(sub?.portNames) ? sub.portNames : {}).map(([k, e]) => [k, { expr: e.expr, field: params[k]?.default }]));
   const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v, derived)); } : null;
   const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
-  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
+  const drawn = drawings.some((d) => d.when) ? (values = {}) => { const v = { ...defaults, ...values }; return drawings.filter((d) => portActive(d.when, v, derived)); } : null;
+  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
 }
 
 const SPECS = new Map();
