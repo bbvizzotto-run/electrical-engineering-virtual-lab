@@ -76,11 +76,11 @@ export const BROWSER = Object.freeze({
       'scripts/vendor-spice-schematic.mjs', 'scripts/check-schematic-browser.mjs', 'scripts/benchmarks/check-browser.mjs'],
     paths: ['scripts/benchmarks/', 'simulators/electrical-circuits/', 'tests/browser/'],
   },
-  // Applications inside the file of a lesson: their frame and its policy only exist in a browser.
+  // Applications in a lesson, inside its file or prepared by the teacher: their frame and its policy only exist in a browser.
   lecture: {
     pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html',
       'simulators/digital-communications/adaptive-streaming/index.html', 'simulators/signal-processing/image-compression-dct/index.html'],
-    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/build-lecture-apps.mjs'],
+    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs'],
     // Read when a lesson is saved, and not imported by any page.
     paths: ['assets/js/lecture/embedded/', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
       'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/adaptive-streaming/',
