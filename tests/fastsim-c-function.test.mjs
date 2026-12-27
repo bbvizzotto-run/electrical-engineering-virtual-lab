@@ -82,3 +82,9 @@ test('editor type: pins follow nin/nout, the files are a multiline field, the te
   const parsed = parseModelText(printModelText(mod)); assert.deepEqual(parsed.errors, []);
   const got = parsed.model.netlist.components[0].params; assert.equal(got.cFiles, p.cFiles); assert.equal(got.cStamp, p.cStamp);
 });
+
+test('the template of a new block compiles with the default ports', async () => {
+  const {DEFAULT_SOURCE, DEFAULT_MAIN} = await import('../assets/js/fastsim/c-function.js');
+  const r = await compile(cFunctionJob({Ts: 1e-4, slowRatio: 0, nin: 1, nout: 1, inNames: '', outNames: '', parNames: '', args: '', cMain: DEFAULT_MAIN, cFiles: stringifyCFiles({[DEFAULT_MAIN]: DEFAULT_SOURCE})}));
+  assert.equal(r.exitCode, 0, r.stderr);
+});

@@ -11,11 +11,11 @@ export const C_FUNCTION_ENTRY_POINTS = ['__eevl_abi', '__eevl_desc', '__eevl_inp
 export const DEFAULT_MAIN = 'main.c';
 export const DEFAULT_SOURCE = `#include "eevl.h"
 
-/* Pins and parameters of the block are plain names here (see the Ports tab). Ts is the sampling period. */
+/* Pins and parameters of the block are plain names here (declare more below). Ts is the sampling period. */
 static double integ;
 
 void eevl_step_fast(void) {
-    double e = x1 - x2;
+    double e = x1;
     integ += 0.1 * Ts * e;
     y1 = 2.0 * e + integ;
 }
