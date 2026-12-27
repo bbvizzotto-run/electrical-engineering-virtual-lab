@@ -414,7 +414,7 @@ Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda
 | **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` | **feito** (#831) |
 | **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` | adiada: sem bibliotecas oficiais o catálogo nasceria vazio (decisão de 25/12/2026) |
 | **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 | **feito** (#694, #715) |
-| **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | falta; decidida em 27/12/2026 (D12): a #646 entrou pela #671 só no texto (uma porta por condutor, `bus.A`), e no desenho a porta agrupada de um submodelo ainda não aparece; ela vira um pino de feixe na instância e uma porta com `conductors` dentro do submodelo |
+| **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | em revisão: porta agrupada pela #930 (D12: pino de feixe na instância e porta com `conductors` dentro do submodelo) e moldura `single` empilhada sobre ela (D13) |
 | **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` | em espera (D8) |
 | **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` | em espera (D8) |
 
@@ -481,5 +481,6 @@ Respondidas pelo autor em 22/12/2026, salvo a D9, que segue a recomendação e a
 | **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos | **Só as que o autor fornecer ou conferir** |
 | **D11** | Que parte do `external` o bloco `spice_subckt` desenha? | Tamanho, título, linhas, caixas e textos simples; sem glyphs (são do FastSim), LaTeX e `when=`; o símbolo vai num campo do `* @block` | **Como recomendado** (27/12/2026) |
 | **D12** | Como desenhar a porta agrupada de um submodelo? | Como os tipos nativos: um pino de feixe na instância e, dentro do submodelo, uma porta com `conductors` | **Como recomendado** (27/12/2026) |
+| **D13** | Quando uma instância usa a moldura `single`? | Como os nativos: um perfil oculto `view` (`conv`/`uni`) na instância, `uni` ao entrar numa região unifilar, escrito `view=uni` no texto, com os pinos nas bordas da moldura | **Como recomendado** (27/12/2026) |
 
-Ordem decidida em 25/12/2026: parte de miniaturas do **C2** (feita, #852), depois **S2** (S2a, S2b e S2c feitas; falta o uso no Spice) e **P2** (moldura unifilar). O uso no Spice e o P2 foram decididos em 27/12/2026 (D11, D12). L1, B1 e B2+ esperam o autor retomá-las (D8).
+Ordem decidida em 25/12/2026: parte de miniaturas do **C2** (feita, #852), depois **S2** (S2a, S2b e S2c feitas; falta o uso no Spice) e **P2** (moldura unifilar). O uso no Spice e o P2 foram decididos em 27/12/2026 (D11, D12, D13). L1, B1 e B2+ esperam o autor retomá-las (D8).
