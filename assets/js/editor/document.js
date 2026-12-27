@@ -2,7 +2,8 @@
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
 import {indexNets} from '../schematic/connectivity.js?v=1.1.183';
 import {checkBundleDomains, isIdentifiedBundle} from './conductors.js?v=1.1.183';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.183';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint} from './wire-geometry.js?v=1.1.183';
+import {hasDiagonal, isOrthogonalOr45, mayBeDiagonal, normalizeDiagonals} from './sep-diagonal.js?v=1.1.183';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 6;
@@ -803,8 +804,13 @@ export function validateState(state, registry) {
     w.vertices.forEach((v, i) => checkPoint(v, `${w.id}.vertices[${i}]`));
     const ka = epKey(from), kb = epKey(to);
     if (ka && ka === kb) fail('invalid-wire', `${w.id}: extremidades idênticas.`);
-    if (!isOrthogonalPath([endpointPosition(state, registry, from), ...w.vertices, endpointPosition(state, registry, to)])) {
-      fail('wire-not-orthogonal', `${w.id}: o traçado do fio deve ser ortogonal (segmentos horizontais/verticais).`, {id: w.id});
+    const path = [endpointPosition(state, registry, from), ...w.vertices, endpointPosition(state, registry, to)];
+    if (!isOrthogonalPath(path)) {
+      // a 45° só em fio de potência entre dois membros de uma região SEP (docs/SEP-DESENHO-UNIFILAR.md, R7)
+      const kindOf = (cid, pid) => { const c = state.components.find((x) => x.id === cid); return c && registry.hasType(c.type) ? componentPorts(registry, c).find((p) => p.id === pid)?.kind : undefined; };
+      if (!(isOrthogonalOr45(path) && mayBeDiagonal(state, {...w, from, to}, kindOf))) {
+        fail('wire-not-orthogonal', `${w.id}: o traçado do fio deve ser ortogonal (segmentos horizontais/verticais); a 45° só em fio de potência dentro de uma região SEP.`, {id: w.id});
+      }
     }
     if (ka && kb) {
       const pk = [ka, kb].sort().join('|');
@@ -1090,6 +1096,7 @@ function expandStateSpaceBoxes(data, registry) {
     const oldPoints = [endpointPosition(before, registry, w.from), ...w.vertices, endpointPosition(before, registry, w.to)];
     const a = endpointPosition(after, registry, w.from), b = endpointPosition(after, registry, w.to);
     if (!wireStillAnchored([...oldPoints, a, b])) return w;
+    if (samePoint(oldPoints[0], a) && samePoint(oldPoints.at(-1), b) && hasDiagonal(oldPoints) && isOrthogonalOr45(oldPoints)) return w;   // ends did not move: a stored path with 45° segments (SEP region) stays as it is
     return {...w, vertices: orthogonalizePath(followEnds(oldPoints, a, b)).slice(1, -1)};
   });
   const migrated = {...data, components, wires, version: 6};
@@ -1103,6 +1110,16 @@ function expandStateSpaceBoxes(data, registry) {
       fail('migration-connectivity', 'A migração alteraria conexões existentes. Reabra a versão anterior e ajuste a posição dos blocos antes de tentar novamente.');
   }
   return migrated;
+}
+
+/** A stored 45° wire whose ends are no longer both in one SEP region (text edited, member removed) is made orthogonal again, not refused. */
+function normalizeStoredDiagonals(d, registry) {
+  if (!Array.isArray(d.wires) || !Array.isArray(d.components)) return d;
+  try {
+    const pos = (e) => endpointPosition(d, registry, e);
+    const kindOf = (cid, pid) => { const c = d.components.find((x) => x.id === cid); return c && registry.hasType(c.type) ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+    return normalizeDiagonals(d, (w) => { const a = pos(w.from), b = pos(w.to); return a && b && Array.isArray(w.vertices) ? [a, ...w.vertices, b] : null; }, kindOf);
+  } catch { return d; }   // what cannot be read is left to the validation
 }
 
 export function migrateToCurrent(data, registry) {
@@ -1178,7 +1195,7 @@ export function fromJSON(input, registry) {
   if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
   if (MIGRATABLE_VERSIONS.includes(data.version)) data = migrateToCurrent(data, registry);
-  data = fillMissingParams(migrateAliases(data, registry), registry);
+  data = normalizeStoredDiagonals(fillMissingParams(migrateAliases(data, registry), registry), registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
     wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};

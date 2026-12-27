@@ -10,7 +10,7 @@ const aligned = (a, b) => a.x === b.x || a.y === b.y;
 /** True when every consecutive pair shares x or y. */
 export const isOrthogonalPath = (pts) => pts.every((q, i) => i === 0 || aligned(q, pts[i - 1]));
 
-const collinear = (a, b, c) => (a.x === b.x && b.x === c.x) || (a.y === b.y && b.y === c.y);
+const collinear = (a, b, c) => (b.x - a.x) * (c.y - b.y) === (b.y - a.y) * (c.x - b.x);   // also three points on one 45° line (and back-tracking spikes)
 
 /**
  * Drop zero-length segments and collinear middle points (including back-tracking spikes). The first and last
