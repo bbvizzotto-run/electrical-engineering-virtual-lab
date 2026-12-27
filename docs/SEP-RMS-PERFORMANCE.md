@@ -41,6 +41,12 @@ convergência é o mesmo (`|Δy| < newtonTol`); o Jacobiano é refeito se a iter
 passo repetido uma vez antes do erro. Com o Newton modificado a convergência é linear, então há mais iterações, cada uma com **uma** avaliação da rede e um produto matriz-vetor.
 `reuseJacobian: false` volta ao comportamento anterior (referência dos testes); `stats.jacobians` conta as montagens.
 
+Dois mecanismos diferentes, para não confundir: o **refresco periódico** (iteração ≥ 4 e par, dentro do mesmo passo) só refaz a inversa e continua o Newton modificado; o **fallback** é a segunda
+tentativa do passo, com Newton completo (Jacobiano refeito a cada iteração), e entra quando a primeira tentativa não converge. `stats.newtonFallbacks` conta os fallbacks (ausente quando nenhum
+ocorreu); com `reuseJacobian: false` o Newton já é completo e não há segunda tentativa duplicada. Se a inversa do Jacobiano guardado sai singular ou não finita, o passo cai nesse mesmo fallback
+em vez de abortar. `createNetworkSolver` recusa `cacheLimit` que não seja inteiro ≥ 1 (`RangeError`) e trata `enabled` diferente de `true`/`false` como erro mesmo quando a chave já está no cache
+(`tests/phasor-network-solver-cache.test.mjs` compara o solver com `solvePhasorNetwork` em A→B→A, mudanças no lugar e ZIP).
+
 Medido (gerador síncrono + falta, 1,5 s a 1 ms, 1500 passos, com o cache da rede ligado nos dois casos):
 
 | trechos | Jacobiano refeito | Jacobiano guardado | avaliações da rede | diferença máxima nos sinais |

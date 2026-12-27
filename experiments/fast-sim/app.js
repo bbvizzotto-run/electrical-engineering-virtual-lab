@@ -3,6 +3,7 @@ import {createExampleLinks, exampleURL, requestedExample} from '../../assets/js/
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
+import {buildFilterPanel} from './filter-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
@@ -2236,6 +2237,14 @@ function plotSignals(names, {fresh = false} = {}) {
   tourEvent('figure:created');
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
+/** "Ver Bode" of a Filtros block: a Bode figure of its own (it is closed with the other figures when the results are cleared). */
+function showFilterBode(spec) {
+  const id = nextFig++;
+  figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
+  shownFigs.push(id);
+  try { shell.expand('right'); } catch { /* the pane is already open */ }
+  if (mobile?.isPhone()) mobile.showPanel('ws');
+}
 /** Wire colour classes: physical domain, signal or gate command (wire-style.js), with the dtype of the last run for signals; vectors are thicker. */
 let netMemo = {state: null, byWire: new Map()}, sigInfo = {};
 // Script block: names of its inputs / outputs (from the signature of its function) and which signals are vectors (widths of the last run)
@@ -2840,7 +2849,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

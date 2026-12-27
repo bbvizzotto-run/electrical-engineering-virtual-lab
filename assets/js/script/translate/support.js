@@ -28,6 +28,7 @@ import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { summaryText } from '../runtime/fn-table-ops.js';
+import { failedPoint } from '../runtime/fn-handles.js';
 import { writeOutput } from '../runtime/io.js';
 import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
@@ -509,9 +510,9 @@ export function callAsync(name, args, nargout, io) {
       : validateResult(raw, Number(nargout) || 0, writeOutput))));
 }
 
-// ---- fminsearch, fminbnd e fzero esperando a função objetivo ----------------------------------------------------------
+// ---- fminsearch, fminbnd, fzero e particleswarm esperando a função objetivo ----------------------------------------------------------
 // A entrada do registro tem `steps(args)`: um gerador que rende cada avaliação como {fn, args} e recebe a primeira saída
-// (runtime/fn-handles.js). Aqui ele é conduzido esperando a função quando ela espera (simulate na função objetivo).
+// (runtime/fn-handles.js); particleswarm rende o enxame inteiro, {fn, batch}. Aqui ele é conduzido esperando a função quando ela espera (simulate na função objetivo).
 
 /** Entrada com `steps` e a quantidade de saídas a devolver, com as mesmas verificações de callFunction. */
 function steppedEntry(name, args, nargout) {
@@ -533,18 +534,53 @@ export function* callSteps(name, args, nargout, io) {
   const it = e.steps(args);
   let r = it.next();
   while (!r.done) {
-    const g = r.value.fn.call(r.value.args, 1, io || activeIo || undefined); // o io de quem chama: a execução corrente
-    let s = g.next();
-    while (!s.done) {
-      if (s.value && typeof s.value.then === 'function') {
-        let value, error, failed = false;
-        try { value = yield s.value; } catch (err) { error = err; failed = true; }
-        s = failed ? g.throw(error) : g.next(value);
-      } else s = g.next();
-    }
-    r = it.next(s.value[0]);
+    const { fn, args: a, batch } = r.value;
+    if (batch) {
+      const shared = parallelBatch(r.value, io);
+      const done = shared && (yield shared);
+      if (done?.results) { r = it.next(done.results); continue; }
+      const results = [];
+      if (done) results.serial = done.serial;
+      for (const point of batch) {
+        try { results.push({ value: (yield* evaluatePoint(fn, point, io))[0] }); } catch (err) { results.push(failedPoint(err)); }
+      }
+      r = it.next(results);
+    } else r = it.next((yield* evaluatePoint(fn, a, io))[0]);
   }
   return r.value.slice(0, want);
+}
+/** Liga a um valor de função o plano da região paralela equivalente e as variáveis capturadas (translate/parallel-objective.js). */
+export function withParallel(fn, plan, inputs, line) {
+  return Object.freeze({ ...fn, parallel: Object.freeze({ plan, inputs, line }) });
+}
+/**
+ * Lote pedido em paralelo ({fn, batch, parallel: {points, workers}}): promessa de {results}, um por ponto ({value} ou {failed: true}, quando
+ * a simulação do ponto falhou), ou de {serial: {line} | {detail} | {option}} quando a função não pode ir aos Workers ou a região parou: quem chama
+ * avalia em série, e um erro da função aparece ali, na linha certa. null se o lote não pede paralelismo.
+ */
+function parallelBatch({ fn, batch, parallel }, io) {
+  if (!parallel) return null;
+  const p = fn.parallel;
+  if (!p?.plan) return Promise.resolve({ serial: p ? { line: p.line } : { option: true } });
+  const S = batch.length, column = () => makeMatrix(S, 1);
+  const inputs = p.inputs.map((v) => (v === null ? parallel.points : v));
+  return Promise.resolve()
+    .then(() => io.parfor(p.plan, [1, 1, S], inputs, [column(), column()], parallel.workers))
+    .then(([cost, failed]) => ({ results: Array.from({ length: S }, (_, k) => (failed.re[k] ? { failed: true } : { value: cost.re[k] })) }),
+      (e) => ({ serial: { detail: String(e?.message ?? e) } }));
+}
+/** Uma avaliação da função do usuário na depuração: devolve as saídas. */
+function* evaluatePoint(fn, args, io) {
+  const g = fn.call(args, 1, io || activeIo || undefined); // o io de quem chama: a execução corrente
+  let s = g.next();
+  while (!s.done) {
+    if (s.value && typeof s.value.then === 'function') {
+      let value, error, failed = false;
+      try { value = yield s.value; } catch (err) { error = err; failed = true; }
+      s = failed ? g.throw(error) : g.next(value);
+    } else s = g.next();
+  }
+  return s.value;
 }
 
 /** Modo rápido: o mesmo, esperando com await a função que espera (callAsync); as demais são chamadas direto. */
@@ -553,9 +589,18 @@ export async function callStepsAsync(name, args, nargout, io) {
   const it = e.steps(args);
   let r = it.next();
   while (!r.done) {
-    const { fn, args: a } = r.value;
-    const out = typeof fn.callAsync === 'function' ? await fn.callAsync(a, 1, io) : fn.callSync(a, 1);
-    r = it.next(out[0]);
+    const { fn, args: a, batch } = r.value;
+    const point = async (p) => (typeof fn.callAsync === 'function' ? await fn.callAsync(p, 1, io) : fn.callSync(p, 1))[0];
+    if (batch) {
+      const done = await parallelBatch(r.value, io);
+      if (done?.results) { r = it.next(done.results); continue; }
+      const results = [];
+      if (done) results.serial = done.serial;
+      for (const p of batch) {
+        try { results.push({ value: await point(p) }); } catch (err) { results.push(failedPoint(err)); }
+      }
+      r = it.next(results);
+    } else r = it.next(await point(a));
   }
   return r.value.slice(0, want);
 }

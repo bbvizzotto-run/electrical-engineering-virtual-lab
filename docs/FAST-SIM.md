@@ -280,6 +280,8 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts` (e `dmethod`/`wc` opcionais, como em `dtf`): `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos instantes `offset + n·Ts` (`offset` opcional, padrão 0); sinal discreto (seção 9, "Tempo discreto e múltiplas taxas"). |
 | `integrator` | in: `u` (+ `r` reset, `h` pausa conforme `layout`); out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), regra de integração definida pela simulação (`simulation.integration`: `tustin` padrão, `predictive`, `euler`, `heun`, `rk4`, `rosenbrock`; não é parâmetro do bloco, ver seção 14); `layout`: `normal` (padrão) \| `reset` (entradas `u`, `r`) \| `reset-pause` (entradas `u`, `r`, `h`) \| `wrap-pause` (entradas `u`, `h`: só a pausa; o estado **volta** dentro de `[lower, upper)` em vez de saturar, como um módulo; sem limites finitos vale `[0, 2π)`; só real): integra uma velocidade angular em um ângulo de uma volta (PLL); ver "Integrador: reset e pausa" |
 | `dintegrator` | in: `u` (+ `r`, `h`); out: `y` | integrador de tempo discreto (só real): `Ts`, `offset`, `x0`, `lower`, `upper`, `layout` e a regra: `dmethod` (método de discretização de `1/s`, domínio *discretizado*) ou `imethod` = `forward` \| `backward` \| `trapezoidal` (domínio *discreto*); ver "Domínio contínuo, discretizado e discreto" |
+| `filter` | in: `u` (+ `h` pausa, só no `lpf`); out: `y` | Filtros (LPF, HPF, BPF, BSF), contínuo: `kind` (`lpf` padrão, `hpf`, `bpf`, `bsf`), `order` (1 ou 2; lpf e hpf), `fc` (Hz), `zeta`; `pole` (`real`, `complex` padrão, `notch` só no bsf; bpf e bsf), `f0` (Hz), `zetaB`, `f1` < `f2` (Hz), `zetaP`, `zetaZ`; `lower`, `upper` (escalares; exige `lower < upper`). Seção "Filtros" abaixo |
+| `dfilter` | in: `u` (+ `h`); out: `y` | o `filter` amostrado (só real): os mesmos parâmetros mais `Ts`, `offset` e `dmethod` (vazio = domínio *discreto*, projetado com prewarp na frequência característica) |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
 | `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
@@ -884,7 +886,7 @@ sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de r
 
 ### Domínio contínuo, discretizado e discreto (`tf`, `ss`, `integrator`)
 
-No editor, `tf`, `ss` e `integrator` são **um bloco cada**, na categoria **Sistemas Lineares** (junto com `gain` e `sum`), e o parâmetro `domain` tem três valores: `continuous` (padrão), `discretized` (contínuo discretizado) e `discrete`. Arquivos antigos, que só conhecem `continuous` e `discrete`, abrem sem mudança.
+No editor, `tf`, `ss` e `integrator` são **um bloco cada**, na categoria **Sistemas Lineares** (junto com `gain`, `sum` e `filter`), e o parâmetro `domain` tem três valores: `continuous` (padrão), `discretized` (contínuo discretizado) e `discrete`. Arquivos antigos, que só conhecem `continuous` e `discrete`, abrem sem mudança.
 
 | `domain` | o que se digita | tipo no motor |
 |---|---|---|
@@ -923,6 +925,32 @@ O bloco `tf` tem o parâmetro `form`: `polynomial` (padrão; `num`, `den`), `zpk
 - **Comando sem ligação vale 0**: os pinos `r` e `h` (e `s`/`r` do `latch`) podem ficar sem fio; a simulação roda e o bloco simplesmente não recebe esse comando (o motor liga uma constante 0 ao pino). A entrada de sinal `u` continua obrigatória. Teste: `tests/fastsim-comando-aberto.test.mjs`.
 - **`wrap-pause` (ângulo a partir da velocidade)**: só a pausa `h` (embaixo); sem `r`. O limite deixa de saturar e passa a **dar a volta**: ao cruzar `upper` o estado volta a `lower` mantendo o excesso (e o contrário abaixo de `lower`), logo `y ∈ [lower, upper)`. Ao escolher o tipo, `lower`/`upper` passam a `-pi` e `pi` (se ainda estavam em `-inf`/`inf`), ou seja `[−π, π)`; troque por `0` e `2*pi` para `[0, 2π)`. Sem `lower`/`upper` finitos o motor também usa `[−π, π)`. Vale em todos os métodos contínuos e no domínio discreto; não vale para sinal complexo (erro). Para o ângulo contínuo de volta, ligue a saída ao bloco `unwrap` (Matemática). Testes: `tests/fastsim-unwrap-wrap.test.mjs`.
 - Exemplo: `experiments/fast-sim/examples/anti-windup.evlm` (integração condicional: a pausa liga enquanto o atuador satura). Testes: `tests/fastsim-linear-systems.test.mjs`.
+
+### Filtros (`filter`, `dfilter`)
+
+Um bloco só, na categoria **Sistemas Lineares**, com o tipo escolhido por **ícones** no alto do inspetor (passa-baixas LPF, passa-altas HPF, passa-faixa BPF, rejeita-faixa BSF) e o mesmo parâmetro `domain` de `tf`, `ss` e `integrator`: `continuous` (padrão), `discretized` e `discrete`. A matemática está em `assets/js/core/filters.js` (módulo puro, com testes próprios); o motor (`BLOCKS.filter`, `BLOCKS.dfilter`) só a executa. Frequências em **Hz** (`ω = 2πf` aparece como dica no inspetor). Ganho **1** na banda passante e sem campo de ganho (ponha um `gain` em série); estado inicial nulo; sinal real, vetor = um filtro por elemento.
+
+| Tipo | Opções | H(s) |
+|---|---|---|
+| LPF | `order` 1: `fc` | `ωc/(s + ωc)` |
+| | `order` 2: `fc`, `zeta` (0,707 = Butterworth) | `ωc²/(s² + 2ζωc s + ωc²)` |
+| HPF | `order` 1: `fc` | `s/(s + ωc)` |
+| | `order` 2: `fc`, `zeta` | `s²/(s² + 2ζωc s + ωc²)` |
+| BPF | `pole` = `complex`: `f0`, `zetaB` (`Q = 1/2ζ`) | `2ζω0 s/(s² + 2ζω0 s + ω0²)`, ganho 1 em `f0` |
+| | `pole` = `real`: `f1` < `f2` | `(ω1+ω2)s/((s+ω1)(s+ω2))`, ganho 1 no pico, `f0 = √(f1 f2)` |
+| BSF | `pole` = `complex`: `f0`, `zetaB` | `(s² + ω0²)/(s² + 2ζω0 s + ω0²)` |
+| | `pole` = `real`: `f1` < `f2` | `(s² + ω1ω2)/((s+ω1)(s+ω2))` |
+| | `pole` = `notch`: `f0`, `zetaP` (largura), `zetaZ` (profundidade) | `(s² + 2ζz ω0 s + ω0²)/(s² + 2ζp ω0 s + ω0²)`; atenuação em `f0` = `ζz/ζp`; `ζz = 0` é zero exato |
+
+O BPF não oferece `notch` (o inspetor filtra a opção, `optionsFor` do descritor; trocar um BSF notch para outro tipo leva `pole` a `complex`). Realização: seções de 1ª e 2ª ordem na forma controlável de `core/tf-sections.js`, com a **saída igual a um estado no LPF** (`y = x1`).
+
+- **Domínios.** `continuous`: discretizado exatamente (ZOH) com o `dt` da simulação, como o `ss`. `discretized`: o mesmo filtro contínuo roda com período `Ts` convertido por `dmethod` (`tustin` padrão, `zoh`, `euler`, `prewarp`; `matched` não é oferecido), pelas rotinas de `core/discretization.js`. `discrete`: filtro digital de período `Ts` **projetado com prewarp na frequência característica** (`fc` ou `f0`; `√(f1 f2)` nos polos reais), então essa frequência sai exata; no motor é o `dfilter` sem `dmethod`. A frequência característica precisa ficar abaixo de Nyquist (erro de modelo). O `dfilter` roda na forma transposta II com os coeficientes `b`, `a` de `filterCoefficients`, saída segurada entre amostras; aceita `Ts = -1` (herdado). Trocar o domínio não converte campos.
+- **Mínimo e máximo** (`lower`, `upper`; padrão `-inf`, `inf`). A saída é sempre limitada. No **LPF** o estado também fica preso (anti-windup por saturação, como no integrador): no contínuo o estado `x1` é limitado e, no 2º grau, `x2` é zerado ao encostar no limite se empurrar para fora; no discreto a saída saturada realimenta a recursão. Nos outros tipos só a saída é limitada e o estado segue livre.
+- **Pausa do LPF** (entrada `h`, embaixo da caixa; nível, ≠ 0 pausa; sem fio vale 0). Congela o estado e segura a saída; ao soltar, retoma de onde parou. Age pelo estado, sem passagem direta (vale a partir do passo ou da amostra seguinte), então `h` pode vir da própria saída.
+- **Ver Bode.** Botão no inspetor: figura de ganho (dB) e fase (graus) por `freqresp`/`acBodeSpec`, de `fc/100` a `100·fc` (amostrado: até Nyquist). Resposta **linear** do filtro como digitado, sem limites nem pausa. No `discretized` sobrepõe o protótipo contínuo e o filtro discreto. Os campos precisam ser números ou expressões constantes (`assets/js/fastsim/filter-bode.js`). Nos domínios amostrados o inspetor também mostra os coeficientes `b` e `a` em `z`, para levar a um código C.
+- **Texto.** `F1 = filter(u=u, y=y, kind=lpf, order=2, fc=50, zeta=0.707, lower=-10, upper=10)`, `G1 = dfilter(u=y, y=z, kind=bsf, pole=notch, f0=60, zetaP=0.5, Ts=1e-3)`.
+- Limitações: SISO por elemento e real; sem `x0`; um notch de zero exato discretizado por `euler`/`zoh` deixa de ser exato (use `tustin` ou `discrete`); no BPF de polos reais a banda fica larga e suave (os polos são reais), então a seletividade é limitada: para faixas estreitas use polos complexos.
+- Exemplo: `experiments/fast-sim/examples/filtros-medicao.evlm` (notch de 60 Hz, LPF de Butterworth e pausa). Testes: `tests/core-filters.test.mjs`, `tests/fastsim-filters.test.mjs`, `tests/fastsim-filter-bode.test.mjs`.
 
 ### Tempo discreto e múltiplas taxas
 
