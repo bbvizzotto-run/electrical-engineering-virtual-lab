@@ -26,6 +26,7 @@
 // na execução (asyncOnly).
 
 import { makeCompileError } from './support.js';
+import { asksParallel } from './parallel-objective.js';
 
 /** Funções do registro que esperam (o código gerado as chama por rt.callAsync). */
 export const ASYNC_FUNCTIONS = Object.freeze(new Set(['simulate', 'validate']));
@@ -72,6 +73,7 @@ export function analyzeAsync(ast, info, mode) {
   function valueCallWaits(n, vars) {
     if (n.callee.type !== 'Ident') return false;
     const k = info.call.get(n);
+    if (k === 'builtin' && asksParallel(n)) return true;   // espera os Workers, simule ou não a função
     if (k === 'builtin') return STEPPED_FUNCTIONS.has(n.callee.name) && fnValueWaits(n.args[0], vars);
     return k === 'index' && vars.has(n.callee.name);
   }

@@ -536,7 +536,11 @@ export function* callSteps(name, args, nargout, io) {
   while (!r.done) {
     const { fn, args: a, batch } = r.value;
     if (batch) {
+      const shared = parallelBatch(r.value, io);
+      const done = shared && (yield shared);
+      if (done?.results) { r = it.next(done.results); continue; }
       const results = [];
+      if (done) results.serial = done.serial;
       for (const point of batch) {
         try { results.push({ value: (yield* evaluatePoint(fn, point, io))[0] }); } catch (err) { results.push(failedPoint(err)); }
       }
@@ -544,6 +548,26 @@ export function* callSteps(name, args, nargout, io) {
     } else r = it.next((yield* evaluatePoint(fn, a, io))[0]);
   }
   return r.value.slice(0, want);
+}
+/** Liga a um valor de função o plano da região paralela equivalente e as variáveis capturadas (translate/parallel-objective.js). */
+export function withParallel(fn, plan, inputs, line) {
+  return Object.freeze({ ...fn, parallel: Object.freeze({ plan, inputs, line }) });
+}
+/**
+ * Lote pedido em paralelo ({fn, batch, parallel: {points, workers}}): promessa de {results}, um por ponto ({value} ou {failed: true}, quando
+ * a simulação do ponto falhou), ou de {serial: {line} | {detail}} quando a função não pode ir aos Workers ou a região parou: quem chama
+ * avalia em série, e um erro da função aparece ali, na linha certa. null se o lote não pede paralelismo.
+ */
+function parallelBatch({ fn, batch, parallel }, io) {
+  if (!parallel) return null;
+  const p = fn.parallel;
+  if (!p?.plan) return Promise.resolve({ serial: p ? { line: p.line } : {} });
+  const S = batch.length, column = () => makeMatrix(S, 1);
+  const inputs = p.inputs.map((v) => (v === null ? parallel.points : v));
+  return Promise.resolve()
+    .then(() => io.parfor(p.plan, [1, 1, S], inputs, [column(), column()], parallel.workers))
+    .then(([cost, failed]) => ({ results: Array.from({ length: S }, (_, k) => (failed.re[k] ? { failed: true } : { value: cost.re[k] })) }),
+      (e) => ({ serial: { detail: String(e?.message ?? e) } }));
 }
 /** Uma avaliação da função do usuário na depuração: devolve as saídas. */
 function* evaluatePoint(fn, args, io) {
@@ -568,7 +592,10 @@ export async function callStepsAsync(name, args, nargout, io) {
     const { fn, args: a, batch } = r.value;
     const point = async (p) => (typeof fn.callAsync === 'function' ? await fn.callAsync(p, 1, io) : fn.callSync(p, 1))[0];
     if (batch) {
+      const done = await parallelBatch(r.value, io);
+      if (done?.results) { r = it.next(done.results); continue; }
       const results = [];
+      if (done) results.serial = done.serial;
       for (const p of batch) {
         try { results.push({ value: await point(p) }); } catch (err) { results.push(failedPoint(err)); }
       }

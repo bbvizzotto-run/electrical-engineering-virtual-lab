@@ -64,7 +64,7 @@ test('uma variável: f recebe um escalar; capturas e função recebida como par�
   assert.ok(Math.abs(r.env.x - 3) < 1e-2);
 });
 
-test('opções sem diferenciar maiúsculas e InitialSwarmMatrix; UseParallel avalia em série, com aviso', async () => {
+test('opções sem diferenciar maiúsculas e InitialSwarmMatrix; UseParallel sem executor avalia em série, com aviso', async () => {
   const r = await both("[x, J, flag, out] = particleswarm(@(x) sum(x.^2), 2, -5, 5, 'swarmsize', 6, 'MaxIterations', 0, 'InitialSwarmMatrix', [4 4; 0 0]);\nn = out.funccount;\ny = particleswarm(@(x) x^2, 1, -1, 1, 'UseParallel', true, 'MaxIterations', 2);", ['x', 'J', 'flag', 'n', 'y']);
   assert.deepEqual([nums(r.env.x), r.env.J, r.env.flag, r.env.n], [[0, 0], 0, 0, 6]);
   assert.match(r.text, /em série/);

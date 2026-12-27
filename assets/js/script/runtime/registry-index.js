@@ -2912,7 +2912,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "particleswarm": {
       "name": "particleswarm",
       "aliases": [],
-      "doc": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): busca global do mínimo por enxame de partículas, dentro dos limites lb e ub. f recebe x em linha. O método é aleatório: use rng para repetir e compare várias sementes. Opções em pares: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\".",
+      "doc": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): busca global do mínimo por enxame de partículas, dentro dos limites lb e ub. f recebe x em linha. O método é aleatório: use rng para repetir e compare várias sementes. Opções em pares: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\", \"UseParallel\", \"Workers\".",
       "example": "[x, fval] = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5])",
       "minIn": 4,
       "maxIn": Infinity,

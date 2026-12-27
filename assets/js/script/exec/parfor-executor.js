@@ -5,8 +5,9 @@ import { PARFOR_LIMITS, readPlan, inputBytes, parforError, validateParforWorkers
 export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers } = {}) {
   validateParforWorkers(workers);
   // uma região que simula (.evlm na iteração) tem prazo maior por bloco, em Workers próprios
-  const pools = { plain: [], waits: [] };
-  const createLane = (timeoutMs) => createWorkerTaskManager({ createWorker, maxQueue: 0, timeoutMs,
+  // `plan.tolerant` (particleswarm, uma região por iteração da busca) mantém os Workers entre regiões, até release()
+  const pools = { plain: [], waits: [], plainKept: [], waitsKept: [] };
+  const createLane = (timeoutMs, reuse) => createWorkerTaskManager({ createWorker, maxQueue: 0, timeoutMs, reuse,
     encode: (payload, id) => ({ type: 'parfor-task', id, ...payload }),
     decode(data, id) {
       if (data?.type !== 'parfor-task-result' || data.id !== id) return null;
@@ -25,14 +26,14 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
       const widths=resultWidths(plan,requestedWidths), stride=widths.reduce((a,b)=>a+b,0);
       if (!Number.isSafeInteger(count) || count < 0 || count > PARFOR_LIMITS.iterations || bounds[1] !== 1 || bounds[0] < 1 ||
           inputs.length !== plan.inputs.length || inputs.reduce((sum, value) => sum + inputBytes(value), 0) + count * stride * 8 + files.bytes > PARFOR_LIMITS.bytes) throw parforError('invalid parallel request');
-      const waits = plan.waits === true, lanes = waits ? pools.waits : pools.plain;
+      const waits = plan.waits === true, keep = plan.tolerant === true, lanes = pools[`${waits ? 'waits' : 'plain'}${keep ? 'Kept' : ''}`];
       busy = true;
       try {
         const activeWorkers = Math.min(requestedWorkers, count), chunks = [];
         for (let lane = 0; lane < activeWorkers; lane++) {
           const start = bounds[0] + Math.floor(lane * count / activeWorkers);
           const end = bounds[0] + Math.floor((lane + 1) * count / activeWorkers) - 1;
-          if (!lanes[lane]) lanes[lane] = createLane(waits ? PARFOR_LIMITS.waitsTimeoutMs : PARFOR_LIMITS.timeoutMs);
+          if (!lanes[lane]) lanes[lane] = createLane(waits ? PARFOR_LIMITS.waitsTimeoutMs : PARFOR_LIMITS.timeoutMs, keep);
           chunks.push(lanes[lane].submit({ text, start, end, inputs, lang, widths, ...(evlm ? { evlm } : {}) }).then(values => {
             if (values.length !== (end - start + 1) * stride) throw parforError('chunk size');
             return values;
@@ -47,6 +48,8 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
       }
       finally { busy = false; }
     },
-    dispose() { disposed = true; [...pools.plain, ...pools.waits].forEach(lane => lane.dispose()); },
+    /** Encerra os Workers mantidos entre regiões (fim da execução do script). */
+    release() { [...pools.plainKept, ...pools.waitsKept].forEach(lane => lane.release()); },
+    dispose() { disposed = true; Object.values(pools).flat().forEach(lane => lane.dispose()); },
   };
 }

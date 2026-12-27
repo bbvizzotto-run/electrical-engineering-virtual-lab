@@ -857,6 +857,7 @@ def('solvers', 'particleswarm', [
   ['[x, fval, exitflag, output] = particleswarm(@(x) (x-3)^2, 1, -10, 10)', 'também devolve o custo, o indicador de saída (1 convergiu, 0 limite de iterações, -2 nenhum ponto viável, -3 ObjectiveLimit, -5 MaxTime) e uma estrutura com iterations, funccount, message e failedcount'],
   ['rng(1); x = particleswarm(@(x) sum(x.^2 - cos(6*x)), 2, -5, 5, "SwarmSize", 40, "MaxIterations", 100)', 'rng antes da chamada repete a busca; um limite escalar vale para todas as variáveis'],
   ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5], "InitialSwarmMatrix", [0 0; 1 1])', 'pontos de partida conhecidos, um por linha; o resto do enxame é sorteado'],
+  ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5], "UseParallel", true, "Workers", 4)', 'avalia as partículas em paralelo, como um parfor; compensa quando a função é lenta (por exemplo, com simulate)'],
 ]);
 
 def('solvers', 'fminbnd', [
