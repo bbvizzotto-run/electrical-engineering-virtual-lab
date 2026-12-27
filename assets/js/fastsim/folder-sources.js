@@ -7,19 +7,28 @@ import {programmableBlocks} from './programmable-blocks.js';
 import {bytesToBase64} from './simple-c.js';
 import {BLACKBOX_MAX_BYTES} from './blackbox.js';
 
+import {joinPath as sharedJoinPath} from '../evlm/files.js';
+
 const dirOf = (p) => p.split('/').slice(0, -1).join('/');
-/** `a/b` + `../c.h` -> `a/c.h`; null when the path leaves the folder. */
-export function joinPath(dir, rel) {
-  const out = dir ? dir.split('/') : [];
-  for (const seg of String(rel).replace(/\\/g, '/').split('/')) {
-    if (seg === '' || seg === '.') continue;
-    if (seg === '..') { if (!out.length) return null; out.pop(); } else out.push(seg);
-  }
-  return out.length ? out.join('/') : null;
-}
+/** `a/b` + `../c.h` -> `a/c.h`; null when the path leaves the folder, is absolute, has a scheme or a backslash (the same rule as the .evlm files of the folder). */
+export const joinPath = (dir, rel) => sharedJoinPath(dir, rel);
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-/** The `#include "x.h"` names of a source (angle-bracket includes are the compiler's own headers). */
-export const includesOf = (text) => [...stripComments(String(text)).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
+/** Drops what `#if 0 ... #endif` leaves out of the build (nested conditionals counted), so an include there is not asked for. */
+function dropIfZero(text) {
+  const out = []; let skip = 0, depth = 0;
+  for (const line of text.split('\n')) {
+    const d = /^\s*#\s*(if|ifdef|ifndef|endif)\b(.*)/.exec(line);
+    if (skip) {
+      if (d) { if (d[1] === 'endif') { depth--; if (depth === 0) skip = 0; } else if (d[1] !== 'else') depth++; }
+      continue;
+    }
+    if (d && d[1] === 'if' && /^\s*0\s*$/.test(d[2])) { skip = 1; depth = 1; continue; }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+/** The `#include "x.h"` names of a source (angle-bracket includes are the compiler's own headers; `#if 0` blocks and comments do not count). */
+export const includesOf = (text) => [...dropIfZero(stripComments(String(text))).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
 
 /**
  * The project of a C block kept in the folder: the main .c and, recursively, every `#include "x.h"` found beside the file that includes it or at the root of
@@ -40,15 +49,37 @@ export async function collectCProject(mainPath, reader) {
     if (Object.keys(files).length > C_FUNCTION_MAX_FILES) throw new Error(`the project uses more than ${C_FUNCTION_MAX_FILES} files`);
     for (const inc of includesOf(text)) {
       if (inc === 'eevl.h') continue;
+      // an include that is not in the folder (or leaves it) is not an error here: it may sit in a conditional (#ifdef) the build never takes; if the build needs it, the compiler stops at that line
       const beside = joinPath(dirOf(path), inc), root = joinPath('', inc);
-      if (!beside && !root) throw new Error(`"${path}" includes "${inc}", which is outside the project folder`);
-      let found = null;
-      for (const cand of [beside, root]) if (cand && (cand in files || (await reader.readPath(cand)) !== null)) { found = cand; break; }
-      if (!found) throw new Error(`"${path}" includes "${inc}", which is not in the project folder`);
-      queue.push(found);
+      for (const cand of [beside, root]) if (cand && (cand in files || (await reader.readPath(cand)) !== null)) { queue.push(cand); break; }
     }
   }
   return {cMain: main, cFiles: files};
+}
+
+/** The files in which two projects (path -> text) differ: changed, only in one of them (so additions and removals show too). Paths are compared as written, `a/x.h` never stands for `b/x.h`. */
+export function projectDiff(a, b) {
+  const names = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  return [...names].filter((n) => (a ?? {})[n] !== (b ?? {})[n]).sort();
+}
+
+/**
+ * Where the files of an embedded copy go when the main goes to `target` (a folder path ending in .c). The tree keeps its shape: what lies under the folder of
+ * the current main moves with it (`ctl/main.c`, `ctl/inc/g.h` -> `new/main.c`, `new/inc/g.h`), what lies outside it (headers found at the root) stays where it is.
+ * Same target = same paths. Returns {main, files: {path: text}}; throws when two files land on the same path or a name is not valid.
+ */
+export function relocateProject({cMain, cFiles}, target) {
+  const to = joinPath('', target);
+  if (!to || !/\.c$/.test(to)) throw new Error(`the C file "${target}" must be a .c file inside the folder`);
+  const from = dirOf(cMain), toDir = dirOf(to), files = {};
+  for (const [n, text] of Object.entries(cFiles)) {
+    const rel = n === cMain ? to.split('/').at(-1) : from ? (n.startsWith(`${from}/`) ? n.slice(from.length + 1) : null) : n;
+    const p = n === cMain ? to : rel === null ? n : joinPath(toDir, rel);
+    if (!p || !validFileName(p)) throw new Error(`"${n}" cannot be saved as "${p ?? n}"`);
+    if (p in files) throw new Error(`"${n}" and another file would both be saved as "${p}"`);
+    files[p] = text;
+  }
+  return {main: to, files};
 }
 
 /** The bytes of a .wasm of the folder, as base64 (at most 4 MiB). */

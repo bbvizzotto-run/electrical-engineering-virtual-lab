@@ -6,6 +6,7 @@ import {openCodeEditorWindow} from '../../assets/js/ui/code-editor-window.js';
 import {cFunctionJob, cFunctionSignature, cFunctionDiagnostics, parseCFiles, stringifyCFiles, validFileName, DEFAULT_MAIN, DEFAULT_SOURCE, C_FUNCTION_MAX_FILES} from '../../assets/js/fastsim/c-function.js';
 import {bytesToBase64} from '../../assets/js/fastsim/simple-c.js';
 import {createCFolderControls} from './c-folder-controls.js';
+import {collectCProject, projectDiff} from '../../assets/js/fastsim/folder-sources.js';
 
 /**
  * deps: {doc, stack, view, tr, say, log, createCCompiler, folder, showError(message)} (folder: the folder panel; optional).
@@ -58,10 +59,17 @@ export function createCFunctionPanel({doc, stack, view, tr, say, log, createCCom
     const importBtn = btn('cfunc.import', () => input.click());
     const folderBtn = folder?.hasFolder ? btn('cfunc.fromFolder', async () => {
       if (!folder.hasFolder()) { setStatus(t('cfunc.noFolder')); return; }
-      const found = await folder.readFiles((n) => /\.(c|h)$/i.test(n)), byName = new Map(found.map((f) => [f.path.split('/').at(-1), f.text]));
-      const from = String(get('cFrom') ?? '').trim(), mainText = from ? await folder.readPath(from) : null;   // the copy remembers its file: the main one is updated too
-      let updated = 0; if (typeof mainText === 'string' && mainText !== files[main]) { files[main] = mainText; updated++; }
-      for (const n of Object.keys(files)) if (n !== main && byName.has(n) && byName.get(n) !== files[n]) { files[n] = byName.get(n); updated++; }
+      const from = String(get('cFrom') ?? '').trim();
+      let updated = 0;
+      if (from) {   // the copy remembers its project: the whole project of the folder (same paths, additions and removals included) replaces it
+        let now; try { now = await collectCProject(from, folder); } catch (e) { setStatus(String(e.message ?? e)); return; }
+        updated = projectDiff(files, now.cFiles).length; files = {...now.cFiles}; main = now.cMain; if (!(active in files)) active = main;
+        renderTabs();
+      } else {   // no origin: a file of the copy takes the text of the folder file with the same name, only when exactly one has it
+        const found = await folder.readFiles((n) => /\.(c|h)$/i.test(n)), byName = new Map();
+        for (const f of found) { const n = f.path.split('/').at(-1); byName.set(n, byName.has(n) ? null : f.text); }
+        for (const n of Object.keys(files)) if (typeof byName.get(n) === 'string' && byName.get(n) !== files[n]) { files[n] = byName.get(n); updated++; }
+      }
       if (active in files) { editor?.setText(files[active]); big?.editor.setText(files[active]); }
       save(); setStatus(t('cfunc.updated', {count: updated}));
     }) : null;

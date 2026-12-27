@@ -3,7 +3,7 @@
 // source (`file` set = the folder, empty = the copy inside the model) and editing changes only that one; an embedded copy remembers where it came from (`cFrom`)
 // and says so when the file of the folder is different.
 import {openCodeEditorWindow} from '../../assets/js/ui/code-editor-window.js';
-import {collectCProject, joinPath} from '../../assets/js/fastsim/folder-sources.js';
+import {collectCProject, joinPath, projectDiff, relocateProject} from '../../assets/js/fastsim/folder-sources.js';
 import {stringifyCFiles, cFunctionJob, cFunctionDiagnostics} from '../../assets/js/fastsim/c-function.js';
 
 const dirOf = (p) => p.split('/').slice(0, -1).join('/');
@@ -78,26 +78,28 @@ export function createCFolderControls({folder, t, h, get, set, apply, comp, say,
   });
   const element = h('div', {class: 'fs-cf-folder'}, select, btn('cfunc.refresh', refresh), btn('cfunc.openEditor', () => openEditor()), btn('simpleC.compile', () => compile()), exportBtn, embedBtn, headers, status);
 
-  /** Embedded copy -> folder: the files are written under the folder of `cFrom` (or the root) and the block starts to read them from there. */
+  /** Embedded copy -> folder: the tree keeps its shape (same path = same files; a new main moves what lies under its folder); a file that would be overwritten with other text is confirmed first. */
   async function saveToFolder() {
     if (!hasFolder()) { setStatus(t('cfunc.noFolderOpen')); return false; }
-    const {cMain, cFiles} = embeddedFiles(), from = String(get('cFrom') || cMain);
-    const dir = dirOf(from), written = [];
+    const copy = embeddedFiles(), from = String(get('cFrom') || copy.cMain);
     const raw = globalThis.prompt?.(t('cfunc.savePath'), from); if (raw === null || raw === undefined) return false;
-    const target = joinPath('', raw.trim()), base = target ? dirOf(target) : null;
-    if (!target || !/\.c$/.test(target)) { setStatus(t('cfunc.badPath', {path: raw})); return false; }
-    try {
-      for (const [n, text] of Object.entries(cFiles)) { const p = joinPath(base, n === cMain ? target.split('/').at(-1) : n); if (!p) throw new Error(n); await folder.writePath(p, text); written.push(p); }
-    } catch { setStatus(t('cfunc.saveFailed', {path: target})); return false; }
-    set('file', target); set('cFrom', ''); apply(); setStatus(t('cfunc.savedCount', {count: written.length, path: target})); return true;
+    let plan;
+    try { plan = relocateProject(copy, raw.trim()); } catch (e) { setStatus(t('cfunc.badPath', {path: raw})); say(String(e.message ?? e)); return false; }
+    const clash = [];
+    for (const [p, text] of Object.entries(plan.files)) { const old = await folder.readPath(p); if (typeof old === 'string' && old !== text) clash.push(p); }
+    if (clash.length && globalThis.confirm && !globalThis.confirm(t('cfunc.confirmOverwrite', {files: clash.join(', ')}))) return false;
+    const written = [];
+    try { for (const [p, text] of Object.entries(plan.files)) { await folder.writePath(p, text); written.push(p); } }
+    catch { setStatus(t('cfunc.saveFailed', {path: plan.main})); return false; }
+    set('file', plan.main); set('cFrom', ''); apply(); setStatus(t('cfunc.savedCount', {count: written.length, path: plan.main})); return true;
   }
-  /** One line when the embedded copy came from a file of the folder that is now different (empty otherwise). */
+  /** One line when the embedded copy came from a project of the folder that is now different in any file (empty otherwise). */
   async function diffNotice() {
     const from = String(get('cFrom') ?? '').trim();
     if (!from || !hasFolder()) return '';
-    const text = await folder.readPath(from), copy = embeddedFiles();
-    if (typeof text !== 'string') return t('cfunc.originGone', {path: from});
-    return text === copy.cFiles[copy.cMain] ? '' : t('cfunc.differs', {path: from});
+    let now; try { now = await collectCProject(from, folder); } catch { return t('cfunc.originGone', {path: from}); }
+    const copy = embeddedFiles(), names = projectDiff(copy.cFiles, now.cFiles);
+    return names.length ? t('cfunc.differs', {path: from, files: names.join(', ')}) : '';
   }
   return {element, refresh, diffNotice, saveToFolder};
 }
