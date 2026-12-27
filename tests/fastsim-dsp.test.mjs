@@ -95,3 +95,11 @@ end
   const again = compileEvlm(printed, {engine: FASTSIM_ENGINE});
   assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)));
 });
+
+test('prog=none with a physical ADC and a DAC in codes (and the other way round) passes the voltage through', async () => {
+  for (const [adcPhys, dacPhys] of [[1, 0], [0, 1], [1, 1], [0, 0]]) {
+    const m = model([constant('REF', 1.65, 'm'), {id: 'D1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-3, nin: 1, nout: 1, adcBits: 12, adcMin: 0, adcMax: 3.3, adcPhys, dacBits: 12, dacMin: 0, dacMax: 3.3, dacPhys}, ports: {u1: 'm', y1: 'q'}}, probe('q', 'q')], {tStop: 0.004, dt: 1e-5});
+    const q = (await runModel(m, {}, {loader})).signals.q;
+    assert.ok(Math.abs(q[q.length - 1] - 1.65) < 0.002, `adcPhys=${adcPhys} dacPhys=${dacPhys}: ${q[q.length - 1]}`);
+  }
+});

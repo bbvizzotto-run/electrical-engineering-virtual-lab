@@ -2437,7 +2437,10 @@ BLOCKS.sim_dsp = {
 function dspRun(s, ins) {
   for (let i = 0; i < s.adc.length; i++) s.codes[i][0] = adcRead(s.adc[i], ins[i][0]);
   if (s.controller) s.controller.step(s.codes, s.prog, { fast: true, slow: s.slow > 0 && s.n % s.slow === 0 });
-  else for (let j = 0; j < s.prog.length; j++) s.prog[j][0] = j < s.codes.length ? s.codes[j][0] : 0;
+  else for (let j = 0; j < s.prog.length; j++) {   // no program: ADC channel j goes to DAC channel j (code to code, volts to volts; a physical channel on one side only is converted through volts)
+    const a = s.adc[j], d = s.dac[j], x = j < s.codes.length ? s.codes[j][0] : 0;
+    s.prog[j][0] = !a || !d || a.phys === d.phys ? x : a.phys ? d.conv.code(x) : a.conv.volts(x);
+  }
   for (let j = 0; j < s.dac.length; j++) s.next[j] = dacWrite(s.dac[j], s.prog[j][0]);
   s.n++;
 }
