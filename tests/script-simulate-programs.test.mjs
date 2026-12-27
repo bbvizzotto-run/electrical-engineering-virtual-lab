@@ -15,8 +15,6 @@ import {prepareRunFiles} from '../experiments/scripts/files-io.js';
 import {compileWithWcc} from '../assets/js/c-compiler/compile-core.js';
 import {cFunctionJob, stringifyCFiles} from '../assets/js/fastsim/c-function.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
-import {parforFiles} from '../assets/js/script/exec/parfor-evlm.js';
-import {readEvlmPayload} from '../assets/js/script/exec/parfor-data.js';
 
 const wcc = await readFile(new URL('../assets/vendor/wcc/1/cc.wasm', import.meta.url));
 const sysroot = JSON.parse(await readFile(new URL('../assets/vendor/wcc/1/sysroot.json', import.meta.url)));
@@ -103,12 +101,40 @@ test('sem o arquivo na pasta o simulate diz qual falta, em vez de falhar no comp
   const {err} = await script("r = simulate('main.evlm');", 'fast', out.files);
   assert.match(String(err?.message), /ctl\/principal\.c.*not in the project folder|not in the project folder/);
 });
-test('parfor: a sessão leva os .c, .h e .wasm da região, a iteração os recebe (e a carga é conferida)', async () => {
-  const out = await prepareRunFiles({source: "r = simulate('main.evlm');", dirHandle: await folder()});
-  const got = parforFiles({evlm: ['main.evlm']}, [], (p) => (p in out.files ? out.files[p] : (() => { throw Object.assign(new Error('x'), {code: 'fileNotFound', params: {name: p}}); })()));
-  assert.deepEqual(Object.keys(got.files).sort(), ['ctl/ganho.h', 'ctl/principal.c', 'main.evlm', 'obs.wasm']);
-  const checked = readEvlmPayload(JSON.parse(JSON.stringify(got)));
-  assert.ok('obs.wasm' in checked.evlm.files);
-  const r = await runEvlm(MAIN, {files: checked.evlm.files, path: 'main.evlm', run: (m, p) => runModel(m, p, {loader}), compileC});
-  assert.ok(r.ok, JSON.stringify(r.problems)); assert.equal(Array.from(r.signals.o).at(-1), 24);
+test('nome de modelo calculado: o .wasm vai como base64 dos bytes reais (não como texto lido), e o simulate roda 2 · 4 · 3 = 24', async () => {
+  const d = await folder();
+  const src = "name = 'main.evlm'; r = simulate(name);";
+  const out = await prepareRunFiles({source: 'r = simulate(name);', dirHandle: d, knownVariables: ['name']});   // o nome vem do espaço de trabalho: a página lê tudo que não é binário
+  assert.equal(out.all, true, 'o caminho dinâmico: todos os arquivos que não são binários');
+  const real = Buffer.from(out.files['obs.wasm'], 'base64');
+  assert.equal(real.subarray(0, 4).toString('hex'), '0061736d');
+  assert.ok(real.some((b) => b > 0x7f), 'bytes não ASCII: um texto UTF-8 os corromperia');
+  assert.equal(out.files['obs.wasm'], (await (await d.getFileHandle('obs.wasm')).getFile().then((f) => f.arrayBuffer()).then((b) => Buffer.from(b))).toString('base64'));
+  for (const mode of ['debug', 'fast']) {
+    const {env, err} = await script(src, mode, out.files);
+    assert.equal(err, null, String(err?.message));
+    assert.equal(col(env.r.elems[0].get('signals').elems[0].get('o')).at(-1), 24, mode);
+  }
+});
+test('o orçamento total vale também para as dependências: .wasm demais viram "não enviado", sem parecer ausentes; o limite de 4 MiB é outro diagnóstico', async () => {
+  const big = Buffer.alloc(4 * 1048576 - 16, 7);   // base64: 5,6 milhões de caracteres cada
+  const model = (n) => `evlm 1\nmodel m\n  netlist\n    K = constant(y=a, value=1)\n${Array.from({length: n}, (_, k) => `    B${k} = blackbox(inputs={adc: a}, outputs={est: o${k}}, Ts=1e-4, file='m${k}.wasm')`).join('\n')}\n  end\nend\n`;
+  let d = new FakeDir().put('main.evlm', model(5));
+  for (let k = 0; k < 5; k++) d = d.put(`m${k}.wasm`, big);
+  const out = await prepareRunFiles({source: "r = simulate('main.evlm');", dirHandle: d});
+  const sent = Object.keys(out.files).filter((n) => n.endsWith('.wasm')), notSent = Object.entries(out.fileProblems ?? {}).filter(([, p]) => p.code === 'fileNotSent').map(([n]) => n);
+  assert.equal(sent.length, 3, 'três cabem em 20 MB (3 × 5,6 M)');
+  assert.deepEqual([...sent, ...notSent].sort(), ['m0.wasm', 'm1.wasm', 'm2.wasm', 'm3.wasm', 'm4.wasm']);
+  assert.ok(out.sentBytes <= 20 * 1048576, String(out.sentBytes));
+  // acima de 4 MiB: fileTooLarge, não ausente
+  const huge = new FakeDir().put('main.evlm', model(1)).put('m0.wasm', Buffer.alloc(4 * 1048576 + 1, 1));
+  const over = await prepareRunFiles({source: "r = simulate('main.evlm');", dirHandle: huge});
+  assert.equal(over.fileProblems['m0.wasm'].code, 'fileTooLarge'); assert.ok(!('m0.wasm' in over.files));
+  // o que o runEvlm diz de um módulo que não foi enviado
+  const r = await runEvlm(model(1), {files: {'m0.wasm': {skipped: 'budget'}}, path: 'main.evlm', run: (m, p) => runModel(m, p, {loader}), compileC});
+  assert.equal(r.ok, false); assert.match(JSON.stringify(r.problems), /not sent|exceed the size limit/);
+});
+test('includes que não são .h/.c não são seguidos (um projeto C é só .c e .h)', () => {
+  const disk = {'a.c': '#include "x.inc"\n#include "y.h"', 'x.inc': '', 'y.h': ''};
+  assert.deepEqual(Object.keys(collectFiles("C = c_function(file='a.c')", {read: (p) => disk[p] ?? null}).files).sort(), ['a.c', 'y.h']);
 });

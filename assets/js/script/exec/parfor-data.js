@@ -21,9 +21,9 @@ export function readPlan(text) {
       !Number.isSafeInteger(plan.line) || !Number.isSafeInteger(plan.bodyLine)) throw parforError('invalid plan');
   return plan;
 }
-/** Caminho de um .evlm (ou do programa de um bloco: `.c`, `.h`, `.wasm` em base64) na pasta aberta, já normalizado (assets/js/evlm/files.js): partes sem `.`, `..`, `\\`, `:` nem controle. */
+/** Caminho de um .evlm na pasta aberta, já normalizado (assets/js/evlm/files.js): partes sem `.`, `..`, `\\`, `:` nem controle. */
 export function evlmPath(path) {
-  return typeof path === 'string' && path.length <= 1024 && /\.(evlm|c|h|wasm)$/i.test(path) &&
+  return typeof path === 'string' && path.length <= 1024 && /\.evlm$/i.test(path) &&
     path.split('/').every(p => p && p !== '.' && p !== '..' && !/[\\:\u0000-\u001f]/.test(p));
 }
 /**

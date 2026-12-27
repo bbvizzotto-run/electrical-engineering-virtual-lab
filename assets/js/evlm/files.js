@@ -113,7 +113,7 @@ export function blockFileRefs(src) {
  * Respeita os limites (FILE_LIMITS: quantas leituras, lidas ou não, quão fundo, quão grande) e diz qual foi ultrapassado (`skipped`), separado do
  * arquivo que não existe (`missing`). Só as referências de verdade contam (fileRefs): uma comentada não gasta o limite.
  */
-function collector(text, path, values) {
+function collector(text, path, values, programs = true) {
   const files = {}, missing = [], skipped = {}, queue = [];
   let attempts = 0, programAttempts = 0;   // cada leitura tentada conta, lida ou não: 50 referências a arquivos que não existem não fazem 50 leituras
   const known = (p) => p in files || p in skipped || missing.includes(p) || queue.some((q) => q.path === p);
@@ -128,7 +128,7 @@ function collector(text, path, values) {
   const wantProgram = (p, kind) => { if (p && !known(p)) queue.push({ path: p, depth: 0, kind }); };
   const scan = (src, from, depth) => {
     for (const ref of fileRefs(src)) want(ref, from, depth + 1);
-    for (const b of blockFileRefs(src)) wantProgram(b.path, b.kind);
+    if (programs) for (const b of blockFileRefs(src)) wantProgram(b.path, b.kind);
   };
   scan(text, path, 0);
   for (const v of Object.values(values ?? {})) {
@@ -148,14 +148,14 @@ function collector(text, path, values) {
     /** `t`: o texto, null (não existe) ou {error: 'fileTooLarge' | ...} (existe, mas não pôde ser lido). */
     take(q, t) {
       if (q.kind) {
-        if (t && typeof t === 'object' && t.error === 'fileTooLarge') { skipped[q.path] = 'size'; return; }
+        if (t && typeof t === 'object' && (t.error === 'fileTooLarge' || t.error === 'budget')) { skipped[q.path] = t.error === 'budget' ? 'budget' : 'size'; return; }
         if (typeof t !== 'string') return;
         if (t.length > (q.kind === 'wasm' ? PROGRAM_LIMITS.wasmChars : FILE_LIMITS.chars)) { skipped[q.path] = 'size'; return; }
         files[q.path] = t;
-        if (q.kind !== 'wasm') for (const inc of includesOf(t)) { if (inc === 'eevl.h') continue; wantProgram(joinPath(dirOf(q.path), inc), 'h'); wantProgram(joinPath('', inc), 'h'); }
+        if (q.kind !== 'wasm') for (const inc of includesOf(t)) { if (inc === 'eevl.h') continue; if (!/\.[ch]$/i.test(inc)) continue; wantProgram(joinPath(dirOf(q.path), inc), 'h'); wantProgram(joinPath('', inc), 'h'); }
         return;
       }
-      if (t && typeof t === 'object' && t.error === 'fileTooLarge') { skipped[q.path] = 'size'; return; }
+      if (t && typeof t === 'object' && (t.error === 'fileTooLarge' || t.error === 'budget')) { skipped[q.path] = t.error === 'budget' ? 'budget' : 'size'; return; }
       if (typeof t !== 'string') { missing.push(q.path); return; }
       if (t.length > FILE_LIMITS.chars) { skipped[q.path] = 'size'; return; }
       files[q.path] = t;
@@ -168,10 +168,10 @@ function collector(text, path, values) {
 /**
  * Os arquivos .evlm que um texto (e os valores dados de fora) pedem, com `read(caminho) -> texto | null | {error}`, que lê da pasta
  * aberta: a pré-passagem que o Worker do EEVL Scripts faz antes do pedido, para o compilador (síncrono) receber o mapa pronto.
- * Devolve {files: {caminho: texto}, missing: [caminho], skipped: {caminho: 'count' | 'depth' | 'size'}}.
+ * Devolve {files: {caminho: texto}, missing: [caminho], skipped: {caminho: 'count' | 'depth' | 'size' | 'budget'}}.
  */
-export function collectFiles(text, { path = '', values = {}, read }) {
-  const c = collector(text, path, values);
+export function collectFiles(text, { path = '', values = {}, read, programs = true }) {
+  const c = collector(text, path, values, programs);
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = read(q.path); } catch { t = null; }
@@ -180,8 +180,8 @@ export function collectFiles(text, { path = '', values = {}, read }) {
   return c.result();
 }
 /** O mesmo, com `read` assíncrono: a página do EEVL Scripts lê só as dependências na pasta do computador, subpastas incluídas. */
-export async function collectFilesAsync(text, { path = '', values = {}, read }) {
-  const c = collector(text, path, values);
+export async function collectFilesAsync(text, { path = '', values = {}, read, programs = true }) {
+  const c = collector(text, path, values, programs);
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = await read(q.path); } catch { t = null; }

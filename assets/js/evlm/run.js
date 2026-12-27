@@ -57,8 +57,8 @@ function folderReader(folder, files) {
   if (!files) return null;
   const bytesOf = (b64) => { try { return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return null; } };
   return {
-    readPath: async (p) => (typeof files[p] === 'string' ? files[p] : files[p]?.skipped ? { error: 'fileTooLarge' } : null),
-    readBytes: async (p) => (typeof files[p] === 'string' ? bytesOf(files[p]) : files[p]?.skipped ? { error: 'fileTooLarge' } : null),
+    readPath: async (p) => (typeof files[p] === 'string' ? files[p] : files[p]?.skipped ? { error: files[p].skipped === 'budget' ? 'budget' : 'fileTooLarge' } : null),
+    readBytes: async (p) => (typeof files[p] === 'string' ? bytesOf(files[p]) : files[p]?.skipped ? { error: files[p].skipped === 'budget' ? 'budget' : 'fileTooLarge' } : null),
   };
 }
 
