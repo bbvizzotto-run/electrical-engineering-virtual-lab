@@ -579,8 +579,8 @@ function syncLibraryButtons(region) {
   }
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
-const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
-  ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const provenanceOf = ({id, library: lib, origin = ''}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
+  ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {}), ...(origin ? {origin} : {})});
 const libraryError = (e) => libraryPanel.problemText(e?.kind ? {kind: e.kind, params: e.params} : {message: String(e?.message ?? e)});
 /**
  * A component with choices (`variants`, a structural parameter, `component(...)`) lives in the model's text, which holds all of them: the
@@ -1667,7 +1667,7 @@ function offerLibraryVersions(all) {
       const done = [];
       for (const c of changes) {
         const component = {name: c.component, title: c.info.components.find((x) => x.name === c.component)?.title ?? {}, text: c.text};
-        if (updateCopy(c.name, {entry: {id: c.library, library: c.info}, component})) done.push(c.name);
+        if (updateCopy(c.name, {entry: {id: c.library, library: c.info, origin: c.ref}, component})) done.push(c.name);   // the copy keeps the origin it came from
       }
       if (done.length) { const t = tr('libv.updated', {names: done.join(', ')}); say(t); log(t); }
       return done;

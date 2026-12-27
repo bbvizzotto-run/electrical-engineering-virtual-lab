@@ -114,5 +114,39 @@ end
   const opened = packModel(TWO, { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(3) } }).text;
   assert.match(opened, /X1 = dobro\(u=u, y=y\)\n {4}X2 = dobro_2\(u=u, y=z\)/);
   assert.deepEqual(packModel(opened, { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(3) } }).changed, [], 'each copy is the content of one origin');
-  assert.deepEqual(packModel(opened, { files: { 'lib/a.evlib': LIB(4), 'lib/b.evlib': LIB(5) } }).changed, [], 'two origins with other contents: not obvious, nothing offered');
+  assert.deepEqual(packModel(opened, { files: { 'lib/a.evlib': LIB(4), 'lib/b.evlib': LIB(5) } }).changed.map((c) => [c.name, c.ref, /k = param\((\d)\)/.exec(c.text)[1]]),
+    [['dobro', 'lib/a.evlib', '4'], ['dobro_2', 'lib/b.evlib', '5']], 'each copy is offered only the version of its own origin');
+});
+
+// Review of the PR (27/12/2026): the origin of a copy is kept; one origin missing or refused is never replaced by another of the same id.
+test('one origin missing or refused, another valid with the same id: the copy of the missing or refused one is not offered the other one', () => {
+  const TWO = (pinB = '') => `evlm 1
+model t
+  a = library('lib/a.evlib')
+  b = library('lib/b.evlib'${pinB})
+  netlist
+    K1 = constant(y=u, value=3)
+    X1 = a.dobro(u=u, y=y)
+    X2 = b.dobro(u=u, y=z)
+  end
+end
+`;
+  const opened = packModel(TWO(), { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(3) } }).text;
+  assert.match(opened, /component='dobro', sha256='[0-9a-f]{64}', origin='lib\/a\.evlib'\)/);
+  const missing = packModel(opened, { files: { 'lib/b.evlib': LIB(3) } });
+  assert.deepEqual(missing.left, ['lib/a.evlib']);
+  assert.deepEqual(missing.changed, [], 'a is missing: its copy is never offered the K=3 of b');
+  const bChanged = packModel(opened, { files: { 'lib/b.evlib': LIB(5) } });
+  assert.deepEqual(bChanged.changed.map((c) => [c.name, c.ref]), [['dobro_2', 'lib/b.evlib']], 'but the copy of b is offered the new b');
+  const pinned = TWO(`, sha256='${sha256Text(LIB(3))}'`), openedPinned = packModel(pinned, { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(3) } }).text;
+  const refused = packModel(openedPinned, { files: { 'lib/a.evlib': LIB(4), 'lib/b.evlib': LIB(6) } });
+  assert.deepEqual(refused.refused.map((x) => x.ref), ['lib/b.evlib']);
+  assert.deepEqual(refused.changed.map((c) => [c.name, c.ref]), [['dobro', 'lib/a.evlib']], 'b refused: only the copy of a, from a');
+});
+
+test('a copy without origin (made by the palette) is offered an update only when every library line was read and accepted', () => {
+  const opened = packModel(MAIN, { files: { [LINK]: LIB(2) } }).text.replace(/, origin='[^']*'/, '');
+  assert.deepEqual(packModel(opened, { files: { [LINK]: LIB(3) } }).changed.map((c) => c.name), ['dobro']);
+  const withMissing = opened.replace(`  lib = library('${LINK}')`, `  lib = library('${LINK}')\n  outra = library('lib/outra.evlib')`);
+  assert.deepEqual(packModel(withMissing, { files: { [LINK]: LIB(3) } }).changed, [], 'another library line was not read: the origin is not certain');
 });
