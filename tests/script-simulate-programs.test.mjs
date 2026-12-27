@@ -134,6 +134,20 @@ test('o orçamento total vale também para as dependências: .wasm demais viram 
   const r = await runEvlm(model(1), {files: {'m0.wasm': {skipped: 'budget'}}, path: 'main.evlm', run: (m, p) => runModel(m, p, {loader}), compileC});
   assert.equal(r.ok, false); assert.match(JSON.stringify(r.problems), /not sent|exceed the size limit/);
 });
+test('um .wasm compartilhado por vários modelos é cobrado uma vez só do orçamento (nome calculado e literal)', async () => {
+  const mk = (w) => `evlm 1\nmodel m\n  netlist\n    K = constant(y=a, value=1)\n    B = blackbox(inputs={adc: a}, outputs={est: o}, Ts=1e-4, file='${w}')\n  end\nend\n`;
+  let d = new FakeDir();
+  for (const n of ['a', 'b', 'c', 'd', 'e']) d = d.put(`${n}.evlm`, mk('shared.wasm'));
+  d = d.put('z.evlm', mk('unique.wasm')).put('shared.wasm', Buffer.alloc(3 * 1048576, 5)).put('unique.wasm', Buffer.alloc(3 * 1048576, 6));
+  for (const [src, known] of [["r = simulate(name);", ['name']], ["r = simulate('a.evlm'); q = simulate('z.evlm');", []]]) {
+    const out = await prepareRunFiles({source: src, dirHandle: d, knownVariables: known});
+    assert.ok(!out.fileProblems, JSON.stringify(out.fileProblems));
+    assert.ok('shared.wasm' in out.files && 'unique.wasm' in out.files);
+    const real = Object.values(out.files).reduce((n, t) => n + t.length, 0);
+    assert.equal(out.sentBytes, real, 'o contador é o tamanho do mapa único');
+    assert.equal(out.sentCount, Object.keys(out.files).length);
+  }
+});
 test('includes que não são .h/.c não são seguidos (um projeto C é só .c e .h)', () => {
   const disk = {'a.c': '#include "x.inc"\n#include "y.h"', 'x.inc': '', 'y.h': ''};
   assert.deepEqual(Object.keys(collectFiles("C = c_function(file='a.c')", {read: (p) => disk[p] ?? null}).files).sort(), ['a.c', 'y.h']);
