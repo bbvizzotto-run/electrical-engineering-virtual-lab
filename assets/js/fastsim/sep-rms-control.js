@@ -203,11 +203,24 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
               let before = made.runner.snapshot(), moving = true;
               for (let round = 0; round < 12 && moving; round++) {
                 let last = cmd;
-                try { for (let j = 0; j < need; j++) last = made.runner.tick(0, limit + round * need + j, values(meas)).map((v, i) => actuatorE[i].gain * v); } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
+                // estados e saídas são vigiados em TODA a janela da rodada (não só nas pontas): uma oscilação interna periódica pode voltar ao mesmo valor na ponta e ainda assim não ser regime
+                if (before.some(Number.isNaN) || !cmd.every(Number.isFinite)) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'estado ou saída não finito no começo da prova de regime (regime não provado)' }); return null; }
+                const lo = before.slice(), hi = before.slice(), outLo = cmd.slice(), outHi = cmd.slice();
+                try {
+                  for (let j = 0; j < need; j++) {
+                    last = made.runner.tick(0, limit + round * need + j, values(meas)).map((v, i) => actuatorE[i].gain * v);
+                    const now = made.runner.snapshot();
+                    if (now.length !== before.length) break;
+                    // estado NaN (passa batido pelas comparações < e >) ou saída não finita nunca prova regime; estados podem guardar ±Infinity como marcadores de mínimo/máximo, por isso só NaN é vetado neles
+                    if (now.some(Number.isNaN) || !last.every(Number.isFinite)) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'estado ou saída não finito durante a prova de regime (regime não provado)' }); return null; }
+                    now.forEach((v, i) => { if (v < lo[i]) lo[i] = v; if (v > hi[i]) hi[i] = v; });
+                    last.forEach((v, i) => { if (v < outLo[i]) outLo[i] = v; if (v > outHi[i]) outHi[i] = v; });
+                  }
+                } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
                 const after = made.runner.snapshot();
                 // saídas e estados têm de ficar parados juntos: um estado oculto que atravessa uma zona morta muda a saída, e é a saída do fim que vale como condição inicial
-                const outMoved = last.some((v, i) => !(Math.abs(v - cmd[i]) <= 1e-9 * (1 + Math.abs(v))));
-                moving = outMoved || after.length !== before.length || after.some((v, i) => v !== before[i] && !(Math.abs(v - before[i]) <= 1e-9 * (1 + Math.abs(v))));
+                const wide = (a, b) => a.some((v, i) => v !== b[i] && !(Number.isFinite(v) && Number.isFinite(b[i]) && Math.abs(b[i] - v) <= 1e-9 * (1 + Math.abs(b[i]))));   // ±Infinity só vale como marcador igual; diferença com não finito é movimento
+                moving = after.length !== before.length || wide(lo, hi) || wide(outLo, outHi);
                 before = after; cmd = last;
               }
               if (moving) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'há estados internos que ainda evoluem (um integrador atrás de zona morta ou saturação, por exemplo): regime não provado' }); return null; }
