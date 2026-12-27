@@ -821,7 +821,7 @@ function resolveInstances(P, M, lib) {
       } else if (STRING_PARAMS.has(name) && !isSub) {
         if (isQuoted(a.text)) {
           const value=unquote(a.text);
-          if ((type === 'simple_c' || type === 'c_function') && (name === 'cSource' || name === 'cStamp' || name === 'cFiles') && value.startsWith('__eevl_utf8__')) {
+          if ((type === 'simple_c' || type === 'c_function' || type === 'sim_dsp') && (name === 'cSource' || name === 'cStamp' || name === 'cFiles') && value.startsWith('__eevl_utf8__')) {
             try { params[name]=decodeURIComponent(value.slice(13)); } catch { P.err('badString', {name}, a.start, a.end); }
           } else params[name]=value;
         }
@@ -1024,7 +1024,7 @@ function instanceLine(c, subs) {
     const v = c.params?.[k];
     if (v === undefined) continue;
     const dflt = spec?.defaults?.[k];
-    const preserve = (c.type === 'simple_c' || c.type === 'c_function') && (k === 'cSource' || k === 'cStamp' || k === 'cFiles');
+    const preserve = (c.type === 'simple_c' || c.type === 'c_function' || c.type === 'sim_dsp') && (k === 'cSource' || k === 'cStamp' || k === 'cFiles');
     const s = typeof v === 'string' ? (preserve ? '__eevl_utf8__' + encodeURIComponent(v) : v.trim()) : Array.isArray(v) ? fmtValue(v) : typeof v === 'boolean' ? (v ? '1' : '0') : fmtNum(v);
     if (dflt !== undefined && paramDefault(dflt) === s) continue;
     parts.push(`${key === null ? textParamName(c.type, k, portIds) : k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);

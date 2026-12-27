@@ -1,0 +1,96 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sim_dsp",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "DSP simulado",
+  "summary": "Modelo genérico de um processador digital de sinais que executa um controlador: os canais analógicos passam por um ADC (bits, faixa, arredondamento, erros de ganho e offset), o programa roda a cada interrupção (projeto C do bloco, um módulo importado ou nenhum) e os resultados saem por um DAC, opcionalmente depois de um atraso computacional. Não há presets de chip: tudo é parâmetro.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, scalar",
+      "unit": "V",
+      "text": "Canais do ADC, um por pino (nin pinos), em volts. O programa lê códigos inteiros, ou volts nos canais marcados como físicos.",
+      "example": "u1=v"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real, scalar",
+      "unit": "V",
+      "text": "Canais do DAC, um por pino (nout pinos), em volts, mantidos entre interrupções.",
+      "example": "y1=o"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": "Período da interrupção em segundos: o ADC amostra nos instantes $k\\,T_s$ e a tarefa rápida roda uma vez por interrupção.",
+      "prog": "Programa: `c` roda o projeto C do bloco (como no C Code Block), `blackbox` um módulo .wasm importado (como no BlackBox Controller), `none` leva cada código do ADC direto ao canal do DAC de mesmo número, para estudar só os conversores.",
+      "tConv": "Tempo de conversão do ADC. Somado a tComp é o atraso do disparo até a atualização das saídas; um número inteiro de passos de simulação e menor que Ts.",
+      "tComp": "Tempo de cálculo do programa, somado a tConv. Com atraso o bloco não tem ação direta, então uma malha por ele não é laço algébrico.",
+      "slowRatio": "Tarefa lenta: 0 significa nenhuma; N ≥ 1 roda a cada N interrupções.",
+      "nin": "Número de canais do ADC.",
+      "nout": "Número de canais de saída.",
+      "inNames": "Nomes dos canais do ADC no código (`name`, escalar).",
+      "outNames": "Nomes das saídas no código.",
+      "parNames": "Nomes dos parâmetros do modelo que o programa enxerga.",
+      "args": "Expressões dos parâmetros, na ordem dos nomes.",
+      "adcBits": "Resolução em bits (1 a 24), um valor ou um por canal.",
+      "adcMin": "Extremo inferior da faixa de entrada, em volts: código 0.",
+      "adcMax": "Extremo superior da faixa de entrada, em volts: o código máximo, $2^N-1$.",
+      "adcRule": "`round` converte para o código mais próximo; `floor` trunca.",
+      "adcGain": "Erro de ganho: a tensão convertida é ganho·v + offset.",
+      "adcOffset": "Erro de offset em volts.",
+      "adcPhys": "1 entrega ao programa a tensão que o código representa em vez do código inteiro; um valor ou um por canal.",
+      "dacBits": "Resolução em bits (1 a 24).",
+      "dacMin": "Extremo inferior da faixa de saída, em volts.",
+      "dacMax": "Extremo superior da faixa de saída, em volts.",
+      "dacRule": "`round` ou `floor` para o que o programa escreve.",
+      "dacGain": "Erro de ganho da saída.",
+      "dacOffset": "Erro de offset da saída, em volts.",
+      "dacPhys": "1 significa que o programa escreve volts, que o DAC arredonda para seus códigos; 0 significa que escreve códigos.",
+      "cMain": "O projeto C, editado nas abas do bloco.",
+      "cFiles": "O projeto C, editado nas abas do bloco.",
+      "cWasm": "O projeto C, editado nas abas do bloco.",
+      "cStamp": "O projeto C, editado nas abas do bloco.",
+      "bbName": "O projeto C, editado nas abas do bloco.",
+      "bbHash": "O projeto C, editado nas abas do bloco."
+    },
+    "equations": [
+      {
+        "tex": "\\mathrm{code}=\\min\\!\\left(2^N-1,\\ \\mathrm{round}\\!\\left(\\frac{(g\\,v+o)-v_{\\min}}{v_{\\max}-v_{\\min}}\\,(2^N-1)\\right)\\right)",
+        "text": "Código de um conversor ideal: a tensão é mapeada em L = 2^N níveis igualmente espaçados do mínimo ao máximo; entradas fora da faixa saturam."
+      },
+      {
+        "tex": "|e|\\le \\frac{v_{\\max}-v_{\\min}}{2\\,(2^N-1)}",
+        "text": "O erro de quantização é no máximo meio passo com `round` e um passo com `floor`."
+      },
+      {
+        "tex": "y(t)=y[k],\\quad t_k+T_d\\le t<t_{k+1}+T_d",
+        "text": "As saídas são mantidas até a próxima atualização, que vem depois do atraso computacional."
+      }
+    ],
+    "notes": [
+      "A quantização é a do bloco quantizador no modo faixa, então um DSP com os mesmos bits e faixa dá os mesmos valores.",
+      "O programa C enxerga códigos `double` por padrão: `x1` vai de 0 ao código máximo. Vetores não são permitidos: cada pino é um canal escalar.",
+      "O atraso computacional exige o passo fixo; não existe com o relógio por eventos.",
+      "O periférico de PWM vem em uma versão posterior."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Controlador com ADC de 12 bits e atraso de um passo",
+      "text": "Um canal de ADC, um canal de DAC, um programa C e um atraso de um passo de simulação.",
+      "code": "K1 = constant(y=v, value=1.5)\nD1 = sim_dsp(u1=v, y1=o, nin=1, nout=1, Ts=1e-4, prog='none', adcBits=12, adcMax=3.3, dacBits=12, dacMax=3.3, tComp=1e-4)\nP1 = probe(u=o, name='o')"
+    }
+  ],
+  "seeAlso": [
+    "c_function",
+    "blackbox",
+    "quantizer"
+  ],
+  "todo": []
+}

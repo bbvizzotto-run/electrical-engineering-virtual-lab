@@ -67,7 +67,7 @@ test('heartbeat ends a real Worker stuck in an endless loop, and leaves a chatty
   await new Promise((r) => chatty.on('exit', r)); s.stop(); assert.equal(bad, false);
 });
 test('programmableBlocks finds the blocks of the given types, also inside submodels, and skips disabled ones', () => {
-  const model = {diagram: {components: [{id: 'C1', type: 'c_function', params: {}}, {id: 'C2', type: 'dsp', params: {}, disabled: true}, {id: 'S1', type: 'sub.ctl', params: {}}, {id: 'R', type: 'resistor', params: {}}]},
+  const model = {diagram: {components: [{id: 'C1', type: 'c_function', params: {}}, {id: 'C2', type: 'sim_dsp', params: {}, disabled: true}, {id: 'S1', type: 'sub.ctl', params: {}}, {id: 'R', type: 'resistor', params: {}}]},
     submodels: {ctl: {diagram: {components: [{id: 'B1', type: 'blackbox', params: {}}]}}}};
-  assert.deepEqual([...programmableBlocks(model, ['c_function', 'blackbox', 'dsp'])].map((c) => c.id).sort(), ['B1', 'C1']);
+  assert.deepEqual([...programmableBlocks(model, ['c_function', 'blackbox', 'sim_dsp'])].map((c) => c.id).sort(), ['B1', 'C1']);
 });

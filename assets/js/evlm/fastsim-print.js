@@ -139,7 +139,8 @@ export function instanceLine(c, id, subs, fences) {
   const dflt = defaultsOf(c.type);
   for (const [k, v] of ordered(c.params, Object.keys(dflt))) {
     if (v === undefined) continue;
-    if (c.type === 'c_function' && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm')) {
+    if ((c.type === 'c_function' || c.type === 'sim_dsp') && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm')) {
+      if (k === 'cWasm') { if (String(v).trim() && (c.type === 'sim_dsp' ? String(c.params.prog) === 'blackbox' : false)) fences.push({ lang: 'wasm', target: id, text: String(v).replace(/(.{76})/g, '$1\n') }); continue; }
       if (k !== 'cFiles') continue;   // the compiled module and its stamp are derived: the text carries the code only
       let files = {}; try { files = JSON.parse(String(v)); } catch { /* unreadable: nothing to print */ }
       const mainName = String(c.params.cMain || 'main.c');

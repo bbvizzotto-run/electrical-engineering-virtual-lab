@@ -10,9 +10,11 @@ import {bytesToBase64} from '../../assets/js/fastsim/simple-c.js';
  * deps: {doc, stack, view, tr, say, log, createCCompiler, folder, showError(message)} (folder: the folder panel; optional).
  * Returns the panel factory for the inspector's `extraPanel`: (comp, {h, t, get, set, apply}) => element | null.
  */
+/** The C project panel serves the C Code Block and the Simulated DSP while its program is C. */
+const isCProject = (type, get) => type === 'c_function' || (type === 'sim_dsp' && String(get('prog') || 'c') === 'c');
 export function createCFunctionPanel({doc, stack, view, tr, say, log, createCCompiler, folder, showError}) {
   return function build(comp, {h, t, get, set, apply}) {
-    if (comp.type !== 'c_function') return null;
+    if (!isCProject(comp.type, get)) return null;
     let files = parseCFiles(get('cFiles')), main = String(get('cMain') || DEFAULT_MAIN), active = null, editor = null, big = null;
     if (!Object.keys(files).length) files = {[main]: DEFAULT_SOURCE};
     if (typeof files[main] !== 'string') main = Object.keys(files).find((n) => n.endsWith('.c')) ?? DEFAULT_MAIN;
@@ -70,7 +72,7 @@ export function createCFunctionPanel({doc, stack, view, tr, say, log, createCCom
       if (editor) files[active] = editor.getText();
       save();
       if (!apply()) return;
-      const current = doc.getComponent(comp.id); if (!current || current.type !== 'c_function') return;
+      const current = doc.getComponent(comp.id); if (!current || (current.type !== 'c_function' && current.type !== 'sim_dsp')) return;
       const params = current.params, signature = cFunctionSignature(params);
       let job; try { job = cFunctionJob(params); } catch (e) { const m = String(e.message); setStatus(t('simpleC.error', {message: m})); onStatus(status.textContent); showError(m); return; }
       const compiler = createCCompiler(); compileBtn.disabled = true; setStatus(t('simpleC.compiling')); onStatus(status.textContent);
@@ -78,7 +80,7 @@ export function createCFunctionPanel({doc, stack, view, tr, say, log, createCCom
         const result = await compiler.compile(job);
         if (result.exitCode !== 0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
         const latest = doc.getComponent(comp.id);
-        if (!latest || latest.type !== 'c_function' || cFunctionSignature(latest.params) !== signature) throw new Error(t('simpleC.changed'));
+        if (!latest || (latest.type !== 'c_function' && latest.type !== 'sim_dsp') || cFunctionSignature(latest.params) !== signature) throw new Error(t('simpleC.changed'));
         stack.transaction('Compile C Code Block', (tx) => { tx.setParam(comp.id, 'cWasm', bytesToBase64(result.wasm)); tx.setParam(comp.id, 'cStamp', signature); });
         setStatus(t('simpleC.success')); say(t('simpleC.success'));
       } catch (e) { const m = cFunctionDiagnostics(String(e?.message ?? e)); setStatus(t('simpleC.error', {message: m})); say(status.textContent); log(status.textContent, 'error'); showError(m); }

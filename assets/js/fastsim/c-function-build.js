@@ -12,7 +12,8 @@ const cache = new Map();   // stamp -> base64 module
  */
 export async function buildCFunction(model, compile) {
   let compiled = 0;
-  for (const c of programmableBlocks(model, ['c_function'])) {
+  for (const c of programmableBlocks(model, ['c_function', 'sim_dsp'])) {
+    if (c.type === 'sim_dsp' && (c.params.prog ?? 'c') !== 'c') continue;   // a DSP with an imported module or no program has nothing to compile
     const p = c.params, stamp = cFunctionSignature(p);
     if (p.cWasm && p.cStamp === stamp) continue;
     let wasm = cache.get(stamp);

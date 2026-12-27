@@ -1853,7 +1853,7 @@ function syncPause() {
 }
 function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.pause(); else stallWatch?.resume(); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
 let stallWatch = null;   // heartbeat supervisor of the run's Worker (workers/heartbeat.js), only for models with code blocks
-const CODE_BLOCKS = ['simple_c', 'c_function', 'blackbox', 'dsp'], STALL_MS = 5000;
+const CODE_BLOCKS = ['simple_c', 'c_function', 'blackbox', 'sim_dsp'], STALL_MS = 5000;
 function endRun() { stallWatch?.stop(); stallWatch = null; liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
 /** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
 function showResults(result) {

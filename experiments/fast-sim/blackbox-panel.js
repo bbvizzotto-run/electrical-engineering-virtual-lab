@@ -7,7 +7,7 @@ import {bytesToBase64} from '../../assets/js/fastsim/simple-c.js';
 /** deps: {doc, stack, tr, say, log, showError(message)}. Returns the factory for the inspector's `extraPanel`. */
 export function createBlackBoxPanel({doc, stack, tr, say, log, showError}) {
   return function build(comp, {h, t, get, apply}) {
-    if (comp.type !== 'blackbox') return null;
+    if (!(comp.type === 'blackbox' || (comp.type === 'sim_dsp' && get('prog') === 'blackbox'))) return null;
     const status = h('p', {class: 'eev-field-hint', role: 'status'});
     const summary = h('p', {class: 'eev-field-hint'});
     const show = () => {

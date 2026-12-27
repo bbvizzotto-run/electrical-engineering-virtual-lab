@@ -29,6 +29,7 @@
 import { createSimpleCInstance } from './simple-c.js';
 import { createCFunctionInstance, cFunctionPorts } from './c-function.js';
 import { createBlackBoxInstance } from './blackbox.js';
+import { adcChannels, dacChannels, adcRead, dacWrite, delaySteps } from './dsp-peripherals.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { zipConfig } from './zip.js';
@@ -100,7 +101,7 @@ export function sampleRate(type, p) {
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'blackbox', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
@@ -2393,6 +2394,53 @@ const controllerBlock = (create) => ({
 BLOCKS.c_function = controllerBlock(createCFunctionInstance);
 // BlackBox Controller: the same, with the module imported instead of compiled from source (blackbox.js).
 BLOCKS.blackbox = controllerBlock(createBlackBoxInstance);
+/**
+ * dsp: the Simulated DSP (docs/C-CONTROLLER-ABI.md, dsp-peripherals.js). ADC channels (inputs) -> program -> DAC channels (outputs), triggered every Ts (the ISR period).
+ * The program is the C project of the block (`prog` = c), an imported module (blackbox) or none (each ADC channel goes to the DAC channel of the same number).
+ * The program sees integer codes (or volts on the channels of `adcPhys`); the DAC turns what it writes into volts. The computational delay tConv + tComp
+ * (a whole number of steps, shorter than Ts) is the time from the trigger to the update of the outputs: with a delay the block has no direct feedthrough.
+ */
+const dspProg = (p) => { const v = String(p.prog ?? 'c').trim().toLowerCase(); return v === 'blackbox' || v === 'none' ? v : 'c'; };
+BLOCKS.sim_dsp = {
+  feedthrough: (p) => !(Number(p.tConv ?? 0) + Number(p.tComp ?? 0) > 0),
+  sampleTime: (p) => Number(p.Ts),
+  widths: (p, inW, c) => {
+    const r = cFunctionPorts(p);
+    for (const x of [...r.ins, ...r.outs]) if (x.width !== 1) throw new Error(`fastsim: ${c.id}: the pins of a DSP are scalar channels (${x.name} has width ${x.width})`);
+    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== 1) throw new Error(`fastsim: ${c.id}: ADC channel ${x.name} needs a scalar signal (width ${inW[i]})`); });
+    return r.outs.map(() => 1);
+  },
+  init: (p, c) => {
+    const Ts = posFinite(Number(p.Ts), 'Ts', c.id), prog = dspProg(p), nin = c.inW.length, nout = c.outW.length;
+    const d = delaySteps(p.tConv ?? 0, p.tComp ?? 0, c.dt, Ts, c.id);
+    if (d > 0 && c.clock) throw new Error(`fastsim: ${c.id}: a computational delay (tConv, tComp) needs the fixed step; it is not available with the event clock`);
+    const adc = adcChannels(p, nin, c.id), dac = dacChannels(p, nout, c.id);
+    let controller = null, slow = 0;
+    if (prog !== 'none') {
+      const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: parameter ${i + 1} must be a finite scalar`); return x; });
+      ({ controller, slow } = (prog === 'c' ? createCFunctionInstance : createBlackBoxInstance)(p, { id: c.id, values, Ts }));
+    }
+    const zero = dac.map((ch) => ch.gain * ch.conv.volts(ch.conv.code(0)) + ch.offset);
+    return { adc, dac, d, controller, slow, n: 0, lastTick: -1, pending: null, codes: adc.map(() => new Float64Array(1)), prog: Array.from({ length: nout }, () => new Float64Array(1)),
+      next: Float64Array.from(zero), hold: Float64Array.from(zero), ...schedule(p, c.dt, c.id, c.clock) };
+  },
+  output: (s, ins, outs, c) => {
+    if (s.d === 0) { if (!c.dry && hit(s, c.k) && s.lastTick !== c.k) { dspRun(s, ins); s.hold.set(s.next); s.lastTick = c.k; } }
+    else if (s.pending !== null && c.k >= s.pending) { s.hold.set(s.next); s.pending = null; }
+    for (let i = 0; i < outs.length; i++) outs[i][0] = s.hold[i];
+  },
+  update: (s, ins, c) => {
+    if (s.d > 0 && !c.dry && hit(s, c.k) && s.lastTick !== c.k) { dspRun(s, ins); s.pending = c.k + s.d; s.lastTick = c.k; }
+  },
+};
+/** One trigger of the DSP: the ADC reads the inputs, the program runs (fast task, and the slow one every `slow` triggers), the DAC converts into s.next. */
+function dspRun(s, ins) {
+  for (let i = 0; i < s.adc.length; i++) s.codes[i][0] = adcRead(s.adc[i], ins[i][0]);
+  if (s.controller) s.controller.step(s.codes, s.prog, { fast: true, slow: s.slow > 0 && s.n % s.slow === 0 });
+  else for (let j = 0; j < s.prog.length; j++) s.prog[j][0] = j < s.codes.length ? s.codes[j][0] : 0;
+  for (let j = 0; j < s.dac.length; j++) s.next[j] = dacWrite(s.dac[j], s.prog[j][0]);
+  s.n++;
+}
 /* ------------------------------ nlss: espaço de estados não linear ------------------------------ */
 /**
  * nlss (Non-linear state space; no espírito da S-Function do Simulink e do NonlinearIOSystem do python-control), escrito em EEVL Scripts:
