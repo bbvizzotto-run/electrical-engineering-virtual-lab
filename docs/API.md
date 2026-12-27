@@ -892,7 +892,7 @@ TypeError/RangeError; os kernels portados não validam resultados intermediário
 `activeKernels()` devolve os kernels ou `null` (use o JavaScript); `kernelsStatus()` diz o motor em uso e o motivo do
 fallback; `useJavaScriptKernels()` volta ao JavaScript. Em `'auto'` nunca lança. Resultado idêntico bit a bit ao
 JavaScript. Hoje: `stateSpace(nx, nu)`, o passo do FastSim, e `gaussJordan(A, B, tol)`, usado por `msolve` (e por
-`inv`, `expm`, `logm`) quando n ≥ `MSOLVE_WASM_MIN` (3), e `sparseLU()`, usado por `createSparseFactorization`
+`inv`, `expm`, `logm`) quando n ≥ `MSOLVE_WASM_MIN` (3), `gaussJordanFlat(M, n, x)`, usado por `solveAugmented` quando n ≥ `AUGMENTED_WASM_MIN` (12), e `sparseLU()`, usado por `createSparseFactorization`
 (`core/sparse.js`) a partir de `SPARSE_WASM_MIN` (64) incógnitas, e `spiceNewton(cfg)` (laço de Newton de circuitos lineares com diodos, chaves, MOSFETs e BJTs em `solveNonlinearTransient`; sessão LU por `createSparseKernelSession(A)`; `kernelsUsage()` e `DIODE_FIELDS` exportados por `wasm-kernels.js`). Ver [WASM-KERNELS.md](WASM-KERNELS.md).
 
 ### Função de transferência racional: assets/js/core/rational-tf.js
@@ -958,6 +958,12 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
   `f(a)·f(b) ≤ 0` (senão RangeError). Opções `TolX` (eps), `MaxIter` (1000), `MaxFunEvals`.
   `exitflag`: 1 raiz; 0 limite atingido; −5 descontinuidade (por exemplo `tan` em `[1, 2]`).
   Raízes sem mudança de sinal (multiplicidade par) não são encontradas.
+- `particle-swarm.js`: `particleSwarm(fun, lb, ub, opts, random, now)` → `{x, fval, exitflag, iterations, funccount}` e
+  `particleSwarmSteps(...)`, o mesmo algoritmo como gerador que rende o enxame inteiro e recebe os custos. Minimização com limites finitos por
+  partículas com vizinhança aleatória e inércia adaptativas: `v ← W·v + y1·u1·(p − x) + y2·u2·(g − x)`, `x ← x + v`; no limite, `x` fica nele e a
+  componente de `v` zera. Atualização síncrona: a ordem de avaliação não altera o resultado. `W` é ajustada a cada iteração (dobra com menos de 2
+  estagnações acumuladas, cai à metade com mais de 5). `NaN` e `+Inf` são pontos inviáveis: sem nenhum viável, a busca termina com -2 após `MaxStallIterations` iterações, e o primeiro viável reinicia a contagem. `-Inf` atinge o `ObjectiveLimit` padrão (-3). `SwarmSize × n` até `SWARM_MAX_ELEMENTS` (1e6). Opções e `exitflag` com os nomes do `particleswarm` do MATLAB, sem
+  comparação feita com ele. Não garante o mínimo global: compare várias sementes.
 - `fminbnd(f, x1, x2, opts)` → `{x, fval, exitflag, output}`: mínimo **local** de `f` escalar em
   `[x1, x2]` (≈ `fminbnd` do MATLAB), pelo método de Brent: seção áurea (`c = (3 − √5)/2`) alternada com
   interpolação parabólica pelos três melhores pontos, no algoritmo de Forsythe–Malcolm–Moler do
@@ -1081,7 +1087,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | Módulo | Exportações (★ = nova, não existe no SISO) |
 |---|---|
 | polynomial.js | ptrim, pmul, padd, pscale, pdeg, plead, pprod, polyFromRoots (só parte real), roots, aberth, matchRoots; ★polyval, polyvalComplex, polyder, polyint, conv, deconv→{q,r} |
-| matrix.js | zeros, eye, ones, diag, reshape (ordem por linhas), mmul, madd, mscale, msolve(A, B, opts), expm (Padé 6), expmTaylor (grau 16, discretização do FastSim), charpoly; ★transpose, trace, det, inv(A, opts), norm1, normInf, isSquare, logm, svd (real, reduzida: `{U,s,Vh}`), svdvals, rank, pinv |
+| matrix.js | zeros, eye, ones, diag, reshape (ordem por linhas), mmul, madd, mscale, msolve(A, B, opts), solveAugmented(M, n, x, off) (msolve com um lado direito, sem criar arrays, para laços internos), expm (Padé 6), expmTaylor (grau 16, discretização do FastSim), charpoly; ★transpose, trace, det, inv(A, opts), norm1, normInf, isSquare, logm, svd (real, reduzida: `{U,s,Vh}`), svdvals, rank, pinv |
 | sparse.js | `sparseSolve(A,b)` → Float64Array novo; `createSparseFactorization(A)` → `{solve(b), refactor(values), statistics}`; complexo: `createComplexSparseFactorization(G,C,omega=1)` → `{refactor(omega), solve(bRe,bIm) → {re,im}, statistics}` para `G + jωC` (G e C reais com o MESMO padrão CSC; padrão analisado uma vez) e `complexSparseSolve(Re,Im,bRe,bIm)` para `(Re + jIm)x = b`; erros `TypeError`/`RangeError` de validação e `SINGULAR_MATRIX` do núcleo; LU complexo MIT em `AC.json`. CSC real quadrado canônico `{format:'csc', rows, cols, colPtr, rowIndex, values}`, índices base 0, um RHS; cópias internas preservam entradas. LU/AMD MIT spice-ts fixado, sem despacho automático no msolve. [Contrato, erros, limites, licença e evidências](SPARSE-LINEAR.md). |
 | control.js | tf2ss, c2d (ZOH; A balanceada por similaridade diagonal antes do expm, como balance/ssbal), c2dWithSlope(A, B, idx, h) (Ad, Bd, e Bs, Bq das colunas idx numa só exponencial, usado pelo FastSim), c2dSlope (Bs, Bq: termos de inclinação e curvatura da entrada dentro do passo, usados pelo FastSim; ver FAST-SIM.md), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
 | delay-lft.js | Sistemas SISO contínuos com atrasos internos (LFT: `ẋ = Ax + B1u + B2w`, `y = C1x + D11u + D12w`, `z = C2x + D21u + D22w`, `w_i = z_i(t − τ_i)`): `fromIODelay(ss, τ)`, `series`, `parallel(L1, L2, sign)`, `feedback(G, H, sign = −1)` (RangeError 'ill-posed' em laço algébrico singular), `negate`, `evaluate(L, s)` (H(s) exata, complexos `{re, im}`), `dcgain`, `pade(L, N)` (ss racional) e `simulate(L, u, t, {impulse})` (u ZOH, atrasos com interpolação linear e limites laterais, subpasso ≤ τ_min/2; exato para sinais atrasados afins por partes, senão O(h²)). Usado pelo EEVL Scripts (atrasos internos, etapa 2). Testes em `tests/core-delay-lft.test.mjs`. |

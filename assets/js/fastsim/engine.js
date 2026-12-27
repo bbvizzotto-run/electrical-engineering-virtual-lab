@@ -10,7 +10,7 @@
  */
 import { minSamplingPeriod } from './min-ts.js';
 import { BLOCKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge } from './blocks.js';
-import { msolve } from '../core/matrix.js';
+import { solveAugmented } from '../core/matrix.js';
 import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
 import { createPeriodAccumulator } from './period-analysis.js';
@@ -400,27 +400,29 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const coupled = motors.map((mo, k) => ({ mo, k, n: mo.m.motor.hasField ? 4 : 3, at: 0, flux: null, N: new Float64Array(16), L: new Float64Array(4) })).filter(({ mo }) => mo.m.motor.linkage);
   coupled.forEach((q, b) => { if (b) q.at = coupled[b - 1].at + coupled[b - 1].n; });   // posição da máquina no sistema
   const coupledOuts = coupled.flatMap(({ mo, n }) => mo.m.iOut.slice(0, n)), coupledIns = coupled.flatMap(({ mo, n }) => Array.from({ length: n }, (_, j) => mo.m.base + j));
+  const nCoupled = coupledIns.length, cS = new Float64Array(nCoupled * (nCoupled + 1)), cE = new Float64Array(nCoupled), cOff = new Int32Array(nCoupled);   // [S | b] por linhas, solução e trabalho: usados a cada passo
   const coupledEmf = (states) => {
-    const h = c.dt, n = coupledIns.length, S = Array.from({ length: n }, () => new Array(n).fill(0)), rhs = Array.from({ length: n }, () => [0]);
+    const h = c.dt, n = nCoupled, w = n + 1;
     for (const q of coupled) {
       const { motor, iOut } = q.mo.m;
       if (!q.flux) { motor.linkage(q.mo.st.theta, q.N, q.L); q.flux = Float64Array.from({ length: q.n }, (_, i) => { let v = q.L[i]; for (let j = 0; j < q.n; j++) v += q.N[q.n * i + j] * ye[iOut[j]]; return v; }); }
       motor.linkage(q.mo.st.theta + motor.params.p * wmOf(q.k, true) * h, q.N, q.L);
     }
-    for (const i of coupledIns) ue[i] = 0;
+    for (let i = 0; i < n; i++) ue[coupledIns[i]] = 0;
     const { y, G } = st.e.predict(xe, ue, states, coupledOuts, coupledIns), part = h / baseStep;   // passo encurtado por um relógio: a resposta é proporcional ao tempo
+    cS.fill(0);
     for (const q of coupled) for (let i = 0; i < q.n; i++) {
       let v = q.L[i] - q.flux[i];
-      const row = S[q.at + i];
+      const row = (q.at + i) * w;
       for (let j = 0; j < q.n; j++) {
-        const o = q.at + j, m = q.N[q.n * i + j];
+        const o = q.at + j, m = q.N[q.n * i + j], mp = m * part;
         v += m * (part === 1 ? y[o] : ye[coupledOuts[o]] + part * (y[o] - ye[coupledOuts[o]]));
-        for (let k = 0; k < n; k++) row[k] -= m * part * G[o * n + k];
+        for (let k = 0; k < n; k++) cS[row + k] -= mp * G[o * n + k];
       }
-      row[q.at + i] += h; rhs[q.at + i][0] = v;
+      cS[row + q.at + i] += h; cS[row + n] = v;
     }
-    const e = msolve(S, rhs);
-    for (const q of coupled) for (let i = 0; i < q.n; i++) { const v = e[q.at + i][0]; ue[coupledIns[q.at + i]] = v; q.flux[i] += h * v; }
+    solveAugmented(cS, n, cE, cOff);
+    for (const q of coupled) for (let i = 0; i < q.n; i++) { const v = cE[q.at + i]; ue[coupledIns[q.at + i]] = v; q.flux[i] += h * v; }
   };
   /**
    * A fem é constante no passo: uma ressonância da rede com meio ciclo por passo troca de sinal junto com ela e pode crescer. Aviso, pelos modos de um passo com o rotor parado em 12 ângulos e as chaves na

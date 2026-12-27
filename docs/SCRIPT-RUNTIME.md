@@ -265,7 +265,7 @@ nomes = {'a'; 'bb'}; ok = strcmp(nomes, 'a');
 | `sys.js` | Tipo sistema (seção 7.2): `{type: 'sys', kind: 'tf' \| 'zpk' \| 'ss', Ts, nin, nout, core}`, imutável; conversões, interconexão e os operadores com sistemas, chamados por `ops.js` (`G*H`, `G+H`, `G-H`, `G/H`, `k*G`, `G^n`); propriedades (`sysProperty`: `num`, `den`, `A`...) |
 | `fn-control.js` | Construtores e dados (`tf`, `zpk`, `ss`, `tf('s')`, `tfdata`...), `series`, `parallel`, `feedback`, `minreal`, análise (`pole`, `zero`, `damp`, `dcgain`, `bode`, `margin`, `freqresp`, `isstable`...), dados de gráficos (`nyquist`, `nichols`, `pzmap`, `rlocus`), respostas no tempo (`step`, `impulse`, `lsim`, `initial`, `stepinfo`), `c2d`/`c2dm`/`d2c`/`d2d` e projeto (`ctrb`, `obsv`, `place`, `acker`, `lyap`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`) |
 | `fn-session.js` | Funções de sessão: `disp`, `print`, `clc`, `clear`, `format`, `who` (usam os ganchos da sessão e `writeOutput`; `maxOut: 0`) e as puras `class` e `π` |
-| `fn-handles.js` | Funções que recebem função (handle): `ode45`, `ode23`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd` |
+| `fn-handles.js` | Funções que recebem função (handle): `ode45`, `ode23`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd`, `particleswarm` |
 | `fn-fileio.js` | Dados numéricos em arquivos da pasta aberta: `readmatrix`, `csvread`, `dlmread`, `writematrix`, `csvwrite`, `dlmwrite` (ver "Arquivos de dados" abaixo) |
 | `delimited.js` | Texto delimitado <-> números, sem acesso a arquivos: detecção de delimitador e decimal, cabeçalho, `Range`, `formatG` (`%.Ng`) |
 | `io.js` | Canais de saída (`fprintf`) e de avisos (`warning`): o executor instala os destinos com `setOutputSink`/`setWarningSink`; sem destino, o texto fica num buffer (`takeOutput`, `takeWarnings`). Também guarda o gancho da sessão (`setSession`/`getSession`, abaixo) |
@@ -313,7 +313,7 @@ O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) c
 - **Estado por execução:** o condutor instala `setOutputSink`, `setWarningSink` (prefixo traduzido), `setSession` e chama `resetWarningState()` no início de cada execução. O gerador aleatório começa com semente 0 ao carregar o módulo (`resetRandom`), como antes.
 - **`error`/`assert`:** a mensagem mostrada é exatamente o texto do usuário (`userError`).
 - **Sistemas:** `G.num`, `G.A` etc. passam por `sysProperty` (`rt.getField`).
-- **Handles:** valores de função têm `call` (gerador) e `callSync`; `ode45`, `ode23`, `fzero`, `fsolve`, `integral`, `fminsearch` e `fminbnd` usam `callSync`.
+- **Handles:** valores de função têm `call` (gerador) e `callSync`; `ode45`, `ode23`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd` e `particleswarm` usam `callSync`.
 - **Semântica de valor:** no modo de depuração toda atribuição indexada passa por `subsasgn`, que devolve um valor novo, então `B = A; B(1) = 0` nunca altera `A`. A cópia na primeira escrita continua pendente para o **modo rápido** (fase 4), se ele escrever direto no `Float64Array`.
 
 ### Pendências
@@ -577,6 +577,7 @@ Recebem um valor função `{ type: 'function', callSync(args, nargout) → saíd
 | `[x, fval, exitflag] = fsolve(f, x0, ...)` | Resolve o sistema quadrado não linear `F(x)=0` usando o `fsolve` compartilhado de `core/solvers.js` (Newton–Raphson; Jacobiano por diferenças finitas por padrão). `x` preserva a forma de `x0` e `fval` preserva a forma devolvida por `f`. Opções em pares: `"TolFun"` (1e-8), `"TolX"` (1e-12), `"MaxIter"` (100), `"DiffType"` (`"forward"` ou `"central"`), `"LineSearch"` (0/1) e `"Jacobian"` (handle que devolve matriz n×n). `exitflag`: 1 raiz, 2 passo desprezível fora de `TolFun`, 0 limite, -2 sem passo de descida/pivô nulo, -3 divergência. Sem 4ª saída `output`; os modos `gauss-seidel`, `update` e `accel` do core não são expostos nesta interface inicial |
 | `[q, errbnd] = integral(f, a, b, ...)` | Simpson adaptativo do core (não Gauss–Kronrod); `RelTol` 1e-8 e `AbsTol` 1e-10 por padrão (MATLAB: 1e-6). **`f` é chamada com escalares**, um ponto por vez (não precisa ser vetorizada). `a`/`b` podem ser `±Inf` (mudança de variável; supõe que `f` decai). Singularidade no extremo dá erro. Não convergir emite aviso `EEVL:integral:tolerance`. Opções: `"AbsTol"`, `"RelTol"` |
 | `[x, fval, exitflag] = fminbnd(f, x1, x2, ...)` | Mínimo local em `[x1, x2]` pelo método de Brent do core (`core/solvers.js`: seção áurea e parábola, como o `fminbnd.m` do MATLAB); `f` é chamada com escalares reais, nunca nos extremos. Opções: `"TolX"` (padrão **1e-4**, como o MATLAB; o Octave usa outro padrão, por isso as referências fixam `TolX`), `"MaxIter"` e `"MaxFunEvals"` (500). `exitflag` 1 ou 0. Mínimo na fronteira dá `x` a ≈ `TolX` dela; `x1 > x2` é `badArgument`. Sem a 4ª saída `output` |
+| `[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub, ...)` | Busca global por enxame de partículas (`core/particle-swarm.js`, algoritmo e limites em [API.md](API.md)). `f` recebe `x` em **linha**; `lb` e `ub` são obrigatórios e finitos (escalar vale para todas). Opções: `"SwarmSize"` (min(100, 10·nvars)), `"MaxIterations"` (200·nvars), `"MaxStallIterations"` (20), `"FunctionTolerance"` (1e-6), `"ObjectiveLimit"`, `"MaxTime"` (s), `"InitialSwarmMatrix"`, `"InertiaRange"` ([0.1 1.1]), `"SelfAdjustmentWeight"` e `"SocialAdjustmentWeight"` (1.49), `"MinNeighborsFraction"` (0.25). `exitflag`: 1 convergiu, 0 limite de iterações, -2 nenhum ponto viável, -3 `ObjectiveLimit`, -5 `MaxTime`. `output`: `iterations`, `funccount`, `message`, `failedcount`. **Simulação que falha** (`evlmFailed`, `evlmInvalid`) ou custo `NaN` vale custo infinito e a busca continua, com um aviso no fim que conta as falhas e traz a primeira; sem nenhum ponto viável em `MaxStallIterations` iterações, termina com -2; se todo o enxame inicial falha, o erro aparece; outros erros param o script. Os sorteios são do gerador de `rand`: `rng(s)` antes repete a busca, mas os números não são os do MATLAB. `"UseParallel"` é aceito e, por ora, avalia em série com aviso. Sem `optimoptions`, `HybridFcn`, `OutputFcn`, `Display` |
 | `[x, fval, exitflag] = fminsearch(f, x0, ...)` | Nelder–Mead do `fminsearch.m` do MATLAB (o core só tem BFGS, então o simplex está no módulo): simplex inicial com +5%, `TolX` = `TolFun` = 1e-4, `MaxIter` = `MaxFunEvals` = 200·n. `f` recebe `x` no formato de `x0`. O Octave usa outro algoritmo; os resultados coincidem só até a tolerância |
 
 Exemplos (pt-BR):
@@ -587,6 +588,7 @@ Exemplos (pt-BR):
 q = integral(@(x) exp(-x.^2), -Inf, Inf);               % √π
 [x, fval] = fminsearch(@(x) (x(1)-1)^2 + (x(2)-2)^2, [0 0]);
 [x, fval] = fminbnd(@(x) (x-2).^2, 0, 5);               % x = 2 (erro < TolX = 1e-4)
+rng(1); [x, fval] = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5]);
 ```
 
 ## Funções da fase 6 (registro completo)
@@ -764,7 +766,7 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
   Worker do FastSim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
   espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
-- **Otimização:** a função objetivo de `fminsearch`, `fminbnd` e `fzero` pode simular; o otimizador espera cada simulação e avalia os
+- **Otimização:** a função objetivo de `fminsearch`, `fminbnd`, `fzero` e `particleswarm` pode simular; o otimizador espera cada simulação e avalia os
   mesmos pontos que com uma função comum.
 
   ```matlab

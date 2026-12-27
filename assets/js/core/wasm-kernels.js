@@ -289,6 +289,18 @@ function wrap(ex) {
       }
       return X;
     },
+    /** `gaussJordan` de um lado direito com [A | b] já plana (n linhas de n + 1, não alterada aqui) e tol = 0: escreve a solução em `x`. Devolve false se A é singular. */
+    gaussJordanFlat(M, n, x) {
+      const nm = n * (n + 1), offLen = (n + 1) >> 1;
+      const pM = workArea(nm + offLen + n), pOff = pM + nm * 8, pX = pOff + offLen * 8;
+      let h = mem();
+      const oM = pM / 8, oX = pX / 8;
+      for (let i = 0; i < nm; i++) h[oM + i] = M[i];
+      if (ex.gj_solve(n, 1, pM, pOff, pX, 0) !== 0) return false;
+      h = mem();
+      for (let i = 0; i < n; i++) x[i] = h[oX + i];
+      return true;
+    },
     /**
      * Laço de `expm` de core/matrix.js (Padé(6), solução e `s` quadraturas) sobre X = A·2^-s, n×n como array de linhas: resultado
      * idêntico bit a bit. Devolve a exponencial (array de linhas) ou null se o denominador é singular.
