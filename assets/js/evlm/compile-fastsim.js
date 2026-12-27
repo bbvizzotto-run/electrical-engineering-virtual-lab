@@ -233,7 +233,8 @@ class Compiler {
         continue;
       }
       let silent = false;   // a c_function that does not run already said why
-      if (c.origin === 'language' && (c.type === 'c_function' || c.type === 'blackbox')) {
+      // c_function(fn=, file=): a C function called with the inputs, its value the output (this form); without fn=, the C Code Block, a C project of its own (another form)
+      if ((c.type === 'c_function' && (c.origin === 'language' || c.fn)) || (c.origin === 'language' && c.type === 'blackbox')) {
         const lowered = c.type === 'c_function' ? this.cFunction(c, m, ports) : this.blackbox(c, m, ports);
         if (!lowered.blocked) { comps.push({ id, type: 'simple_c', params: lowered, ports }); continue; }
         silent = true;
