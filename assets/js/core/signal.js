@@ -10,40 +10,118 @@ const div=(a,b)=>{if(Math.abs(b.re)>=Math.abs(b.im)){if(b.re===0)throw new Range
 function vector(v,name){if(!Array.isArray(v))throw new TypeError(`${name} deve ser vetor.`);for(let i=0;i<v.length;i++){const z=v[i];if(!(typeof z==='number'&&Number.isFinite(z))&&!(isComplex(z)&&Number.isFinite(z.re)&&Number.isFinite(z.im)))throw new TypeError(`${name}[${i}] deve ser finito.`);}return v.map(c);}
 const output=(z,complex)=>complex?z:z.re;
 
-/** Discrete Fourier transform; radix-2 FFT and Bluestein for other lengths. */
-export function fft(input) {
-  const src=vector(input,'input'),n=src.length,out=Array.from({length:n},()=>({re:0,im:0}));
-  if(n===0)return out;
-  if((n&(n-1))===0){
-    let j=0;for(let i=1;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j)[src[i],src[j]]=[src[j],src[i]];}
-    for(let len=2;len<=n;len*=2){const angle=-2*Math.PI/len,wlen={re:Math.cos(angle),im:Math.sin(angle)};
-      for(let start=0;start<n;start+=len){let w={re:1,im:0};for(let k=0;k<len/2;k++){const u=src[start+k],v=mul(src[start+k+len/2],w);src[start+k]=add(u,v);src[start+k+len/2]=sub(u,v);w=mul(w,wlen);}}
+/* Vetores planos: partes real e imaginária em dois Float64Array. As contas são as mesmas da aritmética complexa acima, sem um objeto por amostra. */
+function planar(v,name){
+  if(!Array.isArray(v))throw new TypeError(`${name} deve ser vetor.`);
+  const n=v.length,re=new Float64Array(n),im=new Float64Array(n);let complex=false;
+  for(let i=0;i<n;i++){
+    const z=v[i];
+    if(typeof z==='number'&&Number.isFinite(z))re[i]=z;
+    else if(isComplex(z)&&Number.isFinite(z.re)&&Number.isFinite(z.im)){re[i]=z.re;im[i]=z.im;complex=true;}
+    else throw new TypeError(`${name}[${i}] deve ser finito.`);
+  }
+  return {re,im,complex};
+}
+function checkPlanar(re,im,name){
+  if(!(re instanceof Float64Array)||!(im instanceof Float64Array)||re.length!==im.length)throw new TypeError(`${name} deve ter partes re e im em Float64Array de mesmo tamanho.`);
+  for(let i=0;i<re.length;i++)if(!Number.isFinite(re[i])||!Number.isFinite(im[i]))throw new TypeError(`${name}[${i}] deve ser finito.`);
+}
+/** As transformadas escrevem nas duas partes: elas não podem ocupar a mesma memória. */
+function checkDisjoint(re,im){
+  if(re.length&&re.buffer===im.buffer&&re.byteOffset<im.byteOffset+im.byteLength&&im.byteOffset<re.byteOffset+re.byteLength)throw new TypeError('re e im não podem se sobrepor na memória.');
+}
+const boxed=(re,im)=>Array.from(re,(v,i)=>({re:v,im:im[i]}));
+
+/** Radix-2, no próprio vetor; o tamanho é potência de 2. */
+function radix2(re,im){
+  const n=re.length,wr=new Float64Array(n>>1),wi=new Float64Array(n>>1);
+  let j=0;for(let i=1;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+  for(let len=2;len<=n;len*=2){
+    const half=len>>1,angle=-2*Math.PI/len,cr=Math.cos(angle),ci=Math.sin(angle);
+    // Os fatores vêm da recorrência w ← w·wlen e valem para todos os blocos deste estágio.
+    let w=1,v=0;for(let k=0;k<half;k++){wr[k]=w;wi[k]=v;const t=w*cr-v*ci;v=w*ci+v*cr;w=t;}
+    for(let start=0;start<n;start+=len)for(let k=0;k<half;k++){
+      const p=start+k,q=p+half,xr=re[q],xi=im[q],vr=xr*wr[k]-xi*wi[k],vi=xr*wi[k]+xi*wr[k],ur=re[p],ui=im[p];
+      re[p]=ur+vr;im[p]=ui+vi;re[q]=ur-vr;im[q]=ui-vi;
     }
-    return src;
   }
-  // Bluestein expresses the DFT as a convolution padded to a power of two.
-  let m=1;while(m<2*n-1)m*=2;
-  const a=Array.from({length:m},()=>({re:0,im:0})),b=Array.from({length:m},()=>({re:0,im:0}));
-  for(let k=0;k<n;k++){
-    const angle=Math.PI*((k*k)%(2*n))/n,chirp={re:Math.cos(angle),im:Math.sin(angle)};
-    a[k]=mul(src[k],{re:chirp.re,im:-chirp.im});b[k]=chirp;if(k)b[m-k]=chirp;
-  }
-  const fa=fft(a),fb=fft(b),conv=ifft(fa.map((z,k)=>mul(z,fb[k])));
-  for(let k=0;k<n;k++){
-    const angle=Math.PI*((k*k)%(2*n))/n;
-    out[k]=mul(conv[k],{re:Math.cos(angle),im:-Math.sin(angle)});
-  }
-  return out;
 }
 
+/** `fft` de entradas já validadas; sobrescreve `re` e `im` com o resultado. */
+function transform(re,im){
+  const n=re.length;
+  if(n===0)return;
+  if((n&(n-1))===0){radix2(re,im);return;}
+  // Bluestein expresses the DFT as a convolution padded to a power of two.
+  let m=1;while(m<2*n-1)m*=2;
+  const ar=new Float64Array(m),ai=new Float64Array(m),br=new Float64Array(m),bi=new Float64Array(m),cr=new Float64Array(n),ci=new Float64Array(n);
+  for(let k=0;k<n;k++){
+    const angle=Math.PI*((k*k)%(2*n))/n,x=Math.cos(angle),y=Math.sin(angle);
+    cr[k]=x;ci[k]=-y;
+    ar[k]=re[k]*x-im[k]*-y;ai[k]=re[k]*-y+im[k]*x;
+    br[k]=x;bi[k]=y;if(k){br[m-k]=x;bi[m-k]=y;}
+  }
+  checkPlanar(ar,ai,'input');
+  radix2(ar,ai);radix2(br,bi);
+  for(let k=0;k<m;k++){const x=ar[k]*br[k]-ai[k]*bi[k],y=ar[k]*bi[k]+ai[k]*br[k];ar[k]=x;ai[k]=y;}
+  checkPlanar(ar,ai,'input');
+  inverse(ar,ai);
+  for(let k=0;k<n;k++){re[k]=ar[k]*cr[k]-ai[k]*ci[k];im[k]=ar[k]*ci[k]+ai[k]*cr[k];}
+}
+/** `ifft` de entradas já validadas, no próprio vetor. Conjugation turns the inverse into a forward transform. */
+function inverse(re,im){
+  const n=re.length;
+  for(let k=0;k<n;k++)im[k]=-im[k];
+  transform(re,im);
+  for(let k=0;k<n;k++){re[k]=re[k]/n;im[k]=-im[k]/n;}
+}
+
+/**
+ * `fft` e `ifft` sobre partes re e im em Float64Array, no próprio vetor (o conteúdo é perdido se houver erro). Mesmo resultado de `fft`/`ifft`.
+ * As partes podem ser vistas do mesmo ArrayBuffer, desde que não se sobreponham.
+ * @param {Float64Array} re @param {Float64Array} im
+ */
+export function fftInPlace(re,im){checkPlanar(re,im,'input');checkDisjoint(re,im);transform(re,im);}
+export function ifftInPlace(re,im){checkPlanar(re,im,'input');checkDisjoint(re,im);inverse(re,im);}
+
+/** Discrete Fourier transform; radix-2 FFT and Bluestein for other lengths. */
+export function fft(input){const {re,im}=planar(input,'input');transform(re,im);return boxed(re,im);}
+
 /** Inverse DFT/FFT, normalized by 1/N like NumPy and MATLAB. */
-export function ifft(input) {
-  const src=vector(input,'input'),n=src.length;
-  if(!n)return [];
-  // Conjugation turns the inverse into a forward transform.
-  const conj=src.map(z=>({re:z.re,im:-z.im}));
-  const out=fft(conj).map(z=>{const q=c(z);return {re:q.re/n,im:-q.im/n};});
-  return out;
+export function ifft(input){const {re,im}=planar(input,'input');inverse(re,im);return boxed(re,im);}
+
+/**
+ * `lfilter` sobre vetores planos: `b`, `a`, `x` e `zi` são `{re, im}` com Float64Array finitos (`zi` opcional).
+ * @returns {{y:{re:Float64Array,im:Float64Array}, zf:{re:Float64Array,im:Float64Array}}}
+ */
+export function lfilterPlanar(b,a,x,zi){
+  for(const [v,name] of [[b,'b'],[a,'a'],[x,'x'],[zi,'zi']])if(v!==undefined)checkPlanar(v.re,v.im,name);
+  return filterCore(b,a,x,zi);
+}
+function checkCoefficients(b,a){
+  if(!b.re.length||!a.re.length)throw new RangeError('b e a devem ter ao menos um coeficiente.');
+  if(a.re[0]===0&&a.im[0]===0)throw new RangeError('a[0] não pode ser zero.');
+}
+function filterCore(b,a,x,zi){
+  checkCoefficients(b,a);
+  const nb=b.re.length,na=a.re.length,n=x.re.length;
+  const order=Math.max(na,nb)-1,a0={re:a.re[0],im:a.im[0]};
+  const normalized=(v)=>{const re=new Float64Array(order+1),im=new Float64Array(order+1);for(let i=0;i<v.re.length;i++){const q=div({re:v.re[i],im:v.im[i]},a0);re[i]=q.re;im[i]=q.im;}return [re,im];};
+  const [ar,ai]=normalized(a),[br,bi]=normalized(b);
+  const sr=new Float64Array(order),si=new Float64Array(order),yr=new Float64Array(n),yi=new Float64Array(n);
+  if(zi!==undefined){if(zi.re.length!==order)throw new RangeError(`zi deve ter ${order} elementos.`);sr.set(zi.re);si.set(zi.im);}
+  // A parte imaginária é calculada também com dados reais: assim os zeros com sinal e o transbordamento de filtros instáveis seguem uma regra só.
+  for(let k=0;k<n;k++){
+    const xr=x.re[k],xi=x.im[k];
+    let vr=br[0]*xr-bi[0]*xi,vi=br[0]*xi+bi[0]*xr;
+    if(order){vr+=sr[0];vi+=si[0];}
+    yr[k]=vr;yi[k]=vi;
+    for(let i=1;i<=order;i++){
+      const dr=(br[i]*xr-bi[i]*xi)-(ar[i]*vr-ai[i]*vi),di=(br[i]*xi+bi[i]*xr)-(ar[i]*vi+ai[i]*vr);
+      if(i<order){sr[i-1]=sr[i]+dr;si[i-1]=si[i]+di;}else{sr[i-1]=dr;si[i-1]=di;}
+    }
+  }
+  return {y:{re:yr,im:yi},zf:{re:sr,im:si}};
 }
 
 /**
@@ -51,20 +129,11 @@ export function ifft(input) {
  * Returns {y,zf}; coefficients are normalized by a[0].
  */
 export function lfilter(b,a,x,zi) {
-  const B=vector(b,'b'),A=vector(a,'a'),X=vector(x,'x');
-  if(!B.length||!A.length)throw new RangeError('b e a devem ter ao menos um coeficiente.');
-  if(A[0].re===0&&A[0].im===0)throw new RangeError('a[0] não pode ser zero.');
-  const order=Math.max(A.length,B.length)-1,an=A.map(v=>div(v,A[0])),bn=B.map(v=>div(v,A[0]));
-  while(an.length<=order)an.push({re:0,im:0});while(bn.length<=order)bn.push({re:0,im:0});
-  let state=zi===undefined?Array.from({length:order},()=>({re:0,im:0})):vector(zi,'zi');
-  if(state.length!==order)throw new RangeError(`zi deve ter ${order} elementos.`);
-  const complex=[...b,...a,...x,...(zi||[])].some(isComplex),y=[];
-  for(const sample of X){
-    const value=order?add(mul(bn[0],sample),state[0]):mul(bn[0],sample);y.push(value);
-    for(let i=0;i<order-1;i++)state[i]=add(state[i+1],sub(mul(bn[i+1],sample),mul(an[i+1],value)));
-    if(order)state[order-1]=sub(mul(bn[order],sample),mul(an[order],value));
-  }
-  return {y:y.map(z=>output(z,complex)),zf:state.map(z=>output(z,complex))};
+  const B=planar(b,'b'),A=planar(a,'a'),X=planar(x,'x');
+  checkCoefficients(B,A);   // antes de `zi`: com os dois inválidos, a mensagem é a dos coeficientes
+  const Z=zi===undefined?undefined:planar(zi,'zi');
+  const {y,zf}=filterCore(B,A,X,Z),out=B.complex||A.complex||X.complex||Z?.complex?(v)=>boxed(v.re,v.im):(v)=>Array.from(v.re);
+  return {y:out(y),zf:out(zf)};
 }
 
 /** MATLAB/Octave name for the same direct-form-II transposed kernel. */
@@ -286,30 +355,29 @@ export function lfilterZi(b,a){
  * (2·x[0] - x[padlen..1] antes, 2·x[N-1] - x[N-2..N-1-padlen] depois), filtra para frente com condições iniciais de
  * regime zi·x_ext[0] (lfilterZi, o método de Gustafsson simplificado do scipy), inverte, filtra de novo com
  * zi·y[último] e inverte. padlen padrão 3·(max(length(a), length(b)) - 1) (convenção do MATLAB; o scipy usa 3·max(...)).
- * Exige length(x) > padlen. A resposta efetiva é |H|² (ordem 2n, fase nula).
+ * Exige length(x) > padlen. `b`, `a` e `x` são reais; um elemento `{re, im:0}` conta como real e a saída é sempre de números. A resposta efetiva é |H|² (ordem 2n, fase nula).
  * @param {number[]} b @param {number[]} a @param {number[]} x @param {{padlen?:number}} [opts] @returns {number[]}
  */
 export function filtfilt(b,a,x,opts={}){
   if(!Array.isArray(x))throw new TypeError('x deve ser vetor.');
-  const X=vector(x,'x');
-  if(X.some(z=>z.im!==0))throw new TypeError('x deve ser real.');
-  const xr=X.map(z=>z.re),N=xr.length;
-  const order=Math.max(vector(a,'a').length,vector(b,'b').length)-1;
+  const X=planar(x,'x');
+  if(X.im.some(v=>v!==0))throw new TypeError('x deve ser real.');
+  const xr=X.re,N=xr.length,A=planar(a,'a'),B=planar(b,'b');
+  const order=Math.max(A.re.length,B.re.length)-1;
   const padlen=opts.padlen===undefined?3*order:opts.padlen;
   if(!Number.isInteger(padlen)||padlen<0)throw new RangeError('padlen deve ser inteiro ≥ 0.');
   if(N<=padlen)throw new RangeError(`x deve ter mais de ${padlen} amostras (3 vezes a ordem do filtro); recebido ${N}.`);
   const zi=lfilterZi(b,a);
-  let ext=xr;
-  if(padlen>0){
-    const head=[],tail=[];
-    for(let i=padlen;i>=1;i--)head.push(2*xr[0]-xr[i]);
-    for(let i=N-2;i>=N-1-padlen;i--)tail.push(2*xr[N-1]-xr[i]);
-    ext=[...head,...xr,...tail];
-  }
-  const fwd=lfilter(b,a,ext,zi.map(v=>v*ext[0])).y;
-  const rev=fwd.slice().reverse();
-  const back=lfilter(b,a,rev,zi.map(v=>v*rev[0])).y.reverse();
-  return back.slice(padlen,padlen+N);
+  const ext=new Float64Array(N+2*padlen);
+  ext.set(xr,padlen);
+  for(let i=1;i<=padlen;i++){ext[padlen-i]=2*xr[0]-xr[i];ext[padlen+N-1+i]=2*xr[N-1]-xr[N-1-i];}
+  const pass=v=>{   // filtra a partir do regime de v[0]; o estado e a extensão podem transbordar
+    const im=new Float64Array(v.length),z={re:Float64Array.from(zi,q=>q*v[0]),im:new Float64Array(zi.length)};
+    checkPlanar(v,im,'x');checkPlanar(z.re,z.im,'zi');
+    return filterCore(B,A,{re:v,im},z).y.re.reverse();
+  };
+  const back=pass(pass(ext));
+  return Array.from(back.subarray(padlen,padlen+N));
 }
 
 const cx={
