@@ -7,6 +7,7 @@ import { packModel, libraryComponentText } from '../assets/js/evlm/pack.js';
 import { comparable, copyText, diffText, lineDiff } from '../assets/js/evlm/library-update.js';
 import { parseLibrary, componentHash } from '../assets/js/component-library/format.js';
 import { compileEvlm } from '../assets/js/evlm/compile-fastsim.js';
+import { sha256Text } from '../assets/js/evlm/sha256.js';
 import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
 
 const LINK = 'github:joana/eevl-lib@main/ganhos.evlib';
@@ -78,4 +79,40 @@ test('the copy is the palette copy: its hash is the one the palette writes, so t
   assert.equal(libraryComponentText(L, 'dobro').sha256, componentHash(L.components.find((x) => x.name === 'dobro').text));
   const opened = packModel(MAIN, { files: { [LINK]: LIB(2) } }).text, r = compileEvlm(opened, { engine: FASTSIM_ENGINE });
   assert.equal(r.ir.models.dobro.provenance.sha256, componentHash(L.components.find((x) => x.name === 'dobro').text));
+});
+
+// Review of the PR (27/12/2026): a pinned library that changed is an integrity problem, never an update; two origins of one id are never mixed.
+const PINNED = (sha) => MAIN.replace(`library('${LINK}')`, `library('lib/a.evlib', sha256='${sha}')`);
+
+test('a library fixed by sha256= whose content changed: refused, nothing offered as an update, and the copy keeps its provenance', () => {
+  const opened = packModel(PINNED(sha256Text(LIB(2))), { files: { 'lib/a.evlib': LIB(2) } }).text;
+  const again = packModel(opened, { files: { 'lib/a.evlib': LIB(3) } });
+  assert.deepEqual(again.refused.map((x) => [x.ref, x.reason]), [['lib/a.evlib', 'hash']]);
+  assert.deepEqual(again.changed, [], 'no update from a refused library');
+  assert.deepEqual(again.libraries, [], 'and not shown in the palette');
+  assert.equal(again.text, opened);
+  assert.match(again.text, new RegExp(`provenance = source\\(library='joana\\.ganhos', title='ganhos', version='1\\.0\\.0', component='dobro', sha256='${libraryComponentText(parseLibrary(LIB(2)).library, 'dobro').sha256}'`));
+});
+
+test('a moving link that is accepted still offers the update', () => {
+  const opened = packModel(MAIN, { files: { [LINK]: LIB(2) } }).text;
+  assert.deepEqual(packModel(opened, { files: { [LINK]: LIB(3) } }).changed.map((c) => c.name), ['dobro']);
+});
+
+test('two origins of one id: each copy is checked against the one that still has it, and none is offered when two origins disagree', () => {
+  const TWO = `evlm 1
+model t
+  a = library('lib/a.evlib')
+  b = library('lib/b.evlib')
+  netlist
+    K1 = constant(y=u, value=3)
+    X1 = a.dobro(u=u, y=y)
+    X2 = b.dobro(u=u, y=z)
+  end
+end
+`;
+  const opened = packModel(TWO, { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(3) } }).text;
+  assert.match(opened, /X1 = dobro\(u=u, y=y\)\n {4}X2 = dobro_2\(u=u, y=z\)/);
+  assert.deepEqual(packModel(opened, { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(3) } }).changed, [], 'each copy is the content of one origin');
+  assert.deepEqual(packModel(opened, { files: { 'lib/a.evlib': LIB(4), 'lib/b.evlib': LIB(5) } }).changed, [], 'two origins with other contents: not obvious, nothing offered');
 });

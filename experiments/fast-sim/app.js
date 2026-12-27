@@ -1608,12 +1608,13 @@ const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.par
  * -> {text, joined: how many files, left: the ones that were not read}.
  */
 async function joinFiles(text, path, read) {
-  if (!fileRefs(text, {links: true}).length) return joinRemote({text, joined: 0, left: [], libraries: {}, changed: []});
+  if (!fileRefs(text, {links: true}).length) return joinRemote({text, joined: 0, left: [], libraries: {}, changed: [], refused: []});
   // a biblioteca de um link (`library('https://.../x.evlib')`, docs/evlm/PLANO.md etapa 15) é baixada das mesmas três origens de Abrir de link; o resto, como antes
   const readAny = async (p) => { if (!isLink(p)) return read(p); try { return (await fetchLinkedText(p)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
-  const {files} = await collectFilesAsync(text, {path, read: readAny, links: true}), {text: whole, packed, left, changed} = packModel(text, {path, files});
-  const libraries = Object.fromEntries(Object.entries(files).filter(([p, t]) => /\.evlib$/i.test(p) && typeof t === 'string'));
-  return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left, libraries, changed});
+  const {files} = await collectFilesAsync(text, {path, read: readAny, links: true}), {text: whole, packed, left, changed, libraries: accepted, refused} = packModel(text, {path, files});
+  // only the libraries read and accepted (their sha256= matches) go to the palette; one refused is said, never shown or offered as an update
+  const libraries = Object.fromEntries(accepted.filter((p) => typeof files[p] === 'string').map((p) => [p, files[p]]));
+  return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left, libraries, changed, refused: refused.map((r) => r.ref)});
 }
 /**
  * The text files of the section `files` (`remote('https://.../limit.h', name='limit.h')`, docs/evlm/PLANO.md etapa 15), downloaded from the three origins of «Abrir de link»
@@ -1633,7 +1634,7 @@ async function joinRemote(all) {
 /** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */
 const readBeside = (url) => async (path) => { const at = besideLink(url, path); if (!at) return null; try { return (await fetchLinkedText(at)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
 /** `url`: the link they came from, to say when what was joined was not checked and may be another next time. */
-const joinedText = ({joined, left}, url = '') => [joined ? tr('files.joined', {n: joined}) : '', joined && url && !besideFixed(url) ? tr('files.moving') : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
+const joinedText = ({joined, left, refused = []}, url = '') => [joined ? tr('files.joined', {n: joined}) : '', joined && url && !besideFixed(url) ? tr('files.moving') : '', left.length ? tr('files.left', {files: left.join(', ')}) : '', refused.length ? tr('files.refused', {files: refused.join(', ')}) : ''].filter(Boolean).join(' ');
 /**
  * The libraries a model names (`library(...)`, from the folder or by link) are shown in the palette as the model opens (docs/BIBLIOTECAS-COMPONENTES.md, Decisão 24): a new
  * one is installed, the same one is already there, and the copies of the components the model uses are already in it. Another version of one that is installed stays as it

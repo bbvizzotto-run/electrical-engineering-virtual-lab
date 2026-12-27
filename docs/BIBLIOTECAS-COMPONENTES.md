@@ -710,12 +710,13 @@ autor, com a escolha mais simples e reversível em cada uma; cada **Provisório*
     aviso de versão nova da etapa 16)?
     **Respondida pela Decisão 24** (leitura provisória): o que roda é a cópia que está no modelo, com o *hash* do componente na `provenance`. Uma biblioteca que mudou
     não muda o modelo sozinha: ao abrir, a diferença é mostrada, e a pessoa escolhe atualizar ou manter (etapa 16, feita sem Comparar versões). `sha256=` na linha do `library(...)` continua
-    fixando o arquivo: outro conteúdo não gera cópias.
+    fixando o arquivo: outro conteúdo não gera cópias, não vai para a paleta e não é oferecido como atualização; a página diz que o conteúdo não confere.
 25. **Conflito de nomes.** Duas bibliotecas com componentes de mesmo nome (o apelido local, `a.buck` e `b.buck`, basta?); a mesma biblioteca em duas
     versões no mesmo modelo (a coexistência da Decisão 6 vale para a referência?); um componente da biblioteca com o nome de um submodelo local ou de uma
     cópia feita pela paleta.
     **Provisório (revisto pela Decisão 24):** a cópia leva o nome do componente, como a paleta faz (`buck`, ou `buck_2` se o nome já existe), e as chamadas passam a
-    usar esse nome; uma cópia que o modelo já tem (a mesma biblioteca e o mesmo componente na `provenance`) é reaproveitada. Lida direto do arquivo, sem cópia (EEVL
+    usar esse nome; uma cópia que o modelo já tem é reaproveitada só se é da mesma biblioteca, do mesmo componente e com o mesmo *hash*. Duas linhas `library` com o
+    mesmo id e versões diferentes do componente dão duas cópias (`buck` e `buck_2`), cada instância com a sua (Decisão 6), nunca uma só. Lida direto do arquivo, sem cópia (EEVL
     Scripts e linha de comando com a pasta), o submodelo continua com o nome `<apelido>_<componente>`.
 26. **Relação com a instalação na paleta.** `library('x.evlib')` lê o arquivo sem instalar, instala na paleta, ou exige que a biblioteca já esteja
     instalada? Uma biblioteca instalada no navegador (IndexedDB) pode ser referenciada sem arquivo ao lado? E a Questão 5 (nunca instalar sozinho) vale aqui?
