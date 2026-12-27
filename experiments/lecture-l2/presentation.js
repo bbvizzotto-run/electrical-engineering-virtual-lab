@@ -35,8 +35,10 @@ function nameApps(sources, elements) {
   return placed;
 }
 
-function startPlayer(page, index, focus) {
-  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
+// `kept`: applications that are not opened, because a running frame is about to be moved into them.
+function startPlayer(page, index, focus, kept = new Set()) {
+  const open = element => { if (!kept.has(element)) mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS); };
+  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading);
   // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
   if (focus) player.show(player.placeOf(index + 1));
   else player.show(player.placeOf(index + 1), { focus: false, hash: false });
@@ -69,10 +71,9 @@ export function renderLecturePresentation(frame, model, equations, index, { html
 
 /**
  * Writes the lesson again in a frame where `player` presents it, in the same page: an application whose slide and setup did not
- * change keeps its frame running, with what was done in it. The new lesson goes in before the old one and its player starts with
- * such an application marked as open, so that it opens nothing and arranges the slide with the frame still out of it (a frame put
- * in place the usual way loads again); then Element.moveBefore, which keeps a frame running, takes the frame into it, and the old
- * lesson goes away. Without that move, or with nothing presented yet, the page is written anew.
+ * change keeps its frame running, with what was done in it. The new lesson goes in before the old one and its player starts without
+ * opening such an application, and arranges the slide with the frame still out of it (a frame put in place the usual way loads
+ * again); then Element.moveBefore, which keeps a frame running, takes the frame into it, and the old lesson goes away. Without that move, or with nothing presented yet, the page is written anew.
  */
 export function updateLecturePresentation(frame, player, model, equations, index, { html = buildLecturePage(model, { equations }), focus = false } = {}) {
   const page = frame.contentDocument;
@@ -90,13 +91,15 @@ export function updateLecturePresentation(frame, player, model, equations, index
     const key = appKeys.get(element), running = open.get(key);
     if (!running) continue;
     open.delete(key);
-    element.dataset.appState = 'open';
     moves.push([element, running]);
   }
   // First in the page, so that the player finds this lesson and not the old one.
   page.body.prepend(...elements);
-  const started = startPlayer(page, index, focus);
-  for (const [element, running] of moves) for (const child of [...running.children]) if (child.matches('.app-frame')) element.moveBefore(child, null);
+  const started = startPlayer(page, index, focus, new Set(moves.map(([element]) => element)));
+  for (const [element, running] of moves) {
+    for (const child of [...running.children]) if (child.matches('.app-frame')) element.moveBefore(child, null);
+    element.dataset.appState = 'open';
+  }
   for (const node of before) node.remove();
   return started;
 }

@@ -94,8 +94,8 @@ acrescenta campos e ações sem outra infraestrutura:
   num programa de slides. Posição, títulos, notas, transparência e "ir para o slide" vêm da aula que está no palco, a mesma
   da captura, mesmo enquanto o editor já mudou. O palco é reescrito na mesma página (`updateLecturePresentation`):
   um aplicativo cujo slide e cuja configuração não mudaram mantém o quadro rodando, com o que foi feito nele, mesmo que
-  outra coisa no mesmo slide tenha mudado: a aula nova entra antes da velha, o player a arruma com esse aplicativo marcado
-  como aberto (arrumar um quadro do jeito comum o recarrega) e só então `Element.moveBefore` leva o quadro para ela. Mudar a configuração do
+  outra coisa no mesmo slide tenha mudado: a aula nova entra antes da velha, o player a arruma sem abrir esse aplicativo (arrumar
+  um quadro do jeito comum o recarrega) e só então `Element.moveBefore` leva o quadro para ela. Mudar a configuração do
   aplicativo (parte, controles, valores do professor) o abre de novo. Sem `moveBefore` (navegadores antigos), a página é
   reescrita inteira e os aplicativos voltam ao estado inicial. Os passos já mostrados do slide recomeçam. O player ganhou
   `destroy()`, que para o que ele escuta na página antes de a aula ser escrita de novo. O palco

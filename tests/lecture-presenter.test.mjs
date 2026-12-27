@@ -149,7 +149,9 @@ test('the stage writes the lesson again in the same page and keeps the applicati
   const player = await read('assets/js/lecture/player.js');
   assert.match(stage, /updateLecturePresentation\(frame, current, model, equations, index, \{ html: next \}\)/);
   // The frame moves after the player has arranged the slide: arranging it the usual way would load it again.
-  assert.match(presentation, /const started = startPlayer\(page, index, focus\);\n\s*for \(const \[element, running\] of moves\) for \(const child of \[\.\.\.running\.children\]\) if \(child\.matches\('\.app-frame'\)\) element\.moveBefore\(child, null\);/);
+  assert.match(presentation, /const started = startPlayer\(page, index, focus, new Set\(moves\.map\(\(\[element\]\) => element\)\)\);\n\s*for \(const \[element, running\] of moves\) \{\n\s*for \(const child of \[\.\.\.running\.children\]\) if \(child\.matches\('\.app-frame'\)\) element\.moveBefore\(child, null\);/);
+  // Only then is it open: the player arranges an application that is open as already in its place.
+  assert.match(presentation, /element\.moveBefore\(child, null\);\n\s*element\.dataset\.appState = 'open';/);
   // Without the move that keeps a frame running, the page is written anew, as before.
   assert.match(presentation, /typeof page\.body\?\.moveBefore !== 'function'\) return renderLecturePresentation\(/);
   // An application is the same when its slide and its setup, as written in the page, are.
