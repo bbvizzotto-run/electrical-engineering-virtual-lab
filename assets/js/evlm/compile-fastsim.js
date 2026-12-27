@@ -190,6 +190,8 @@ class Compiler {
     }
     // disabled=true: in the model, to be drawn and written, and out of the circuit that runs (toNetlist `live`)
     { const off = new Set(m.components.filter((c) => c.disabled).map((c) => idOfName.get(c.name))); for (const c of comps) if (off.has(c.id)) c.disabled = true; }
+    // bypass=true: in the model, drawn and written; in the circuit that runs, the output is the input (toNetlist `live`)
+    { const through = new Set(m.components.filter((c) => c.bypass).map((c) => idOfName.get(c.name))); for (const c of comps) if (through.has(c.id)) c.bypass = true; }
     { const of = new Map(m.components.filter((c) => c.group).map((c) => [idOfName.get(c.name), c.group])); for (const c of comps) if (of.has(c.id)) c.group = of.get(c.id); }
     const portKinds = {};
     for (const p of m.ports) {

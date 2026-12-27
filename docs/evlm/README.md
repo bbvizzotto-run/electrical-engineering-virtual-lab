@@ -312,8 +312,9 @@ end
   cada um, uma peça `celula` diferente. No FastSim, que tem uma lista só, a que se repete aparece com o nome do modelo que a contém
   (`boost_celula`); o texto não muda. Dois submodelos de mesmo nome no mesmo modelo são erro.
 - **group='MRAC'**: grupo de componentes, que se habilitam e desabilitam juntos na tela e nos cenários; não muda a simulação. Se um submodelo tem um parâmetro `group`, vale o parâmetro.
-- **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
-  e uma saída. Os dois nomes são reservados em todos os componentes.
+- **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: a saída do bloco é a
+  entrada, como se um fio ligasse as duas; só blocos de sinal (e submodelos) com uma entrada e uma saída (**E125** nos outros). Com os dois, vale `disabled`.
+  Os dois nomes são reservados em todos os componentes.
 
 ### Arrays de componentes: `for` estrutural
 ```

@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, isGroupName} from './document.js?v=1.1.183';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, canBypass, isGroupName} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
 import {seriesPlacement} from './series-insert.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
@@ -407,7 +407,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
 
     // ----- commands -----
     /** addComponent({type, position, rotation?, mirror?, params?, id?}) -> id. Missing params get schema defaults. */
-    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, disabled = false, group = '', params = {}, id} = {}) {
+    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, disabled = false, bypass = false, group = '', params = {}, id} = {}) {
       return run(`adicionar ${type}`, (s) => {
         const d = registry.getType(type);
         if (s.domain !== null && d.domainId !== s.domain && !d.interface) fail('domain-mismatch', `Tipo ${type} é do domínio "${d.domainId}"; o documento é "${s.domain}".`);
@@ -427,7 +427,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           counters = {...s.counters, component: {...s.counters.component, [d.prefix]: n.n}};
         }
         if (tilt && !TILTABLE.has(d.type)) fail('invalid-component', `tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
-        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), ...(disabled === true && canDisable(d, {params: p}) ? {disabled: true} : {}), ...(group && isGroupName(group) && canDisable(d, {params: p}) ? {group} : {}), params: p};
+        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), ...(disabled === true && canDisable(d, {params: p}) ? {disabled: true} : {}), ...(bypass === true && canBypass(d, {params: p}) ? {bypass: true} : {}), ...(group && isGroupName(group) && canDisable(d, {params: p}) ? {group} : {}), params: p};
         return {state: {...s, counters, components: [...s.components, comp]}, result: cid};
       });
     },
@@ -489,6 +489,17 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const next = mapComponents(s, set, (c) => { const {disabled, ...rest} = c; return on ? {...rest, disabled: true} : rest; });
         if (!on) validateState(next, registry);
         return {state: next, result: true};
+      });
+    },
+    /**
+     * setBypass(ids, on) -> boolean: the output of each block is its input in the simulation, or the block works again (`bypass`, document.js canBypass).
+     * What cannot be bypassed (not one signal input and one signal output) is left as it is; false when nothing changes.
+     */
+    setBypass(ids, on = true) {
+      return run(on ? 'passar direto' : 'deixar de passar direto', (s) => {
+        const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return (!on || canBypass(registry.getType(c.type), c)) && (c.bypass === true) !== on; }));
+        if (!set.size) return {state: s, result: false};
+        return {state: mapComponents(s, set, (c) => { const {bypass, ...rest} = c; void bypass; return on ? {...rest, bypass: true} : rest; }), result: true};
       });
     },
     /** setGroup(ids, name) -> boolean: puts the components in a group of components, or takes them out of theirs ('' as the name). What cannot be disabled is left as it is. */
@@ -672,7 +683,8 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           if (r.error) fail('invalid-param', `Parâmetro "${name}": ${r.error}`, {name, value});
           for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
         }
-        const next = mapComponents(s, new Set([id]), (x) => ({...x, params}));
+        // a block that no longer has one signal input and one signal output stops passing straight through (`bypass`)
+        const next = mapComponents(s, new Set([id]), (x) => { const y = {...x, params}; if (y.bypass === true && !canBypass(d, y)) delete y.bypass; return y; });
         if (d.netLabel?.param === name) {   // a label name joins nets: refuse a name that would mix kinds/domains or give a net two drivers
           const nets = computeNets(next, registry);
           for (const n of nets) {

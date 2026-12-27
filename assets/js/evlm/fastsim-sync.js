@@ -44,6 +44,7 @@ const MESSAGES = {
     arrayWire: '{id}: as ligações de uma instância de array vêm da linha do for; edite-as no texto.',
     arrayGroup: '{id}: uma instância de array não muda de grupo sozinha; use group=... na linha do for, no texto.',
     arrayFlag: '{id}: uma instância de array não é desabilitada sozinha; use disabled=true na linha do for, no texto.',
+    arrayBypass: '{id}: uma instância de array não passa direto sozinha; use bypass=true na linha do for, no texto.',
     name: '{id}: o nome de um componente novo tem de ser um nome livre do .evlm (letras, números e _).',
     level: 'O submodelo {key} não está no texto: as mudanças dentro dele não podem ser escritas.',
     topology: 'As ligações escritas no texto não ficaram iguais às do diagrama; nada foi salvo. Edite as ligações na aba Texto.',
@@ -62,6 +63,7 @@ const MESSAGES = {
     arrayWire: '{id}: the connections of an array instance come from the line of the for; edit them in the text.',
     arrayGroup: '{id}: an array instance does not change its group on its own; write group=... in the line of the for, in the text.',
     arrayFlag: '{id}: an array instance is not disabled on its own; write disabled=true in the line of the for, in the text.',
+    arrayBypass: '{id}: an array instance is not bypassed on its own; write bypass=true in the line of the for, in the text.',
     name: '{id}: the name of a new component must be a free .evlm name (letters, digits and _).',
     level: 'Submodel {key} is not in the text: changes inside it cannot be written.',
     topology: 'The connections written in the text did not come out the same as the diagram\'s; nothing was saved. Edit the connections in the Text tab.',
@@ -80,6 +82,7 @@ const MESSAGES = {
     arrayWire: '{id}: las conexiones de una instancia de array vienen de la línea del for; edítelas en el texto.',
     arrayGroup: '{id}: una instancia de array no cambia de grupo sola; escriba group=... en la línea del for, en el texto.',
     arrayFlag: '{id}: una instancia de array no se deshabilita sola; escriba disabled=true en la línea del for, en el texto.',
+    arrayBypass: '{id}: una instancia de array no pasa directo sola; escriba bypass=true en la línea del for, en el texto.',
     name: '{id}: el nombre de un componente nuevo debe ser un nombre libre del .evlm (letras, números y _).',
     level: 'El submodelo {key} no está en el texto: los cambios dentro de él no se pueden escribir.',
     topology: 'Las conexiones escritas en el texto no quedaron iguales a las del diagrama; no se guardó nada. Edite las conexiones en la pestaña Texto.',
@@ -159,6 +162,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const moved = !same(pos(b), pos(c));
     if (moved) steps.push(['move', { id, model: key, ...pos(c) }]);
     if ((b.disabled === true) !== (c.disabled === true)) { if (sources[id]?.index) mark(id, 'disabled', c.disabled === true); else steps.push(['setFlag', { id, model: key, name: 'disabled', on: c.disabled === true }]); }
+    if ((b.bypass === true) !== (c.bypass === true)) { if (sources[id]?.index) mark(id, 'bypass', c.bypass === true); else steps.push(['setFlag', { id, model: key, name: 'bypass', on: c.bypass === true }]); }
     if ((b.group ?? '') !== (c.group ?? '')) { if (sources[id]?.index) mark(id, 'group', c.group ?? ''); else steps.push(['setFlag', { id, model: key, name: 'group', on: !!c.group, value: quote(c.group ?? '') }]); }
     // another type (the editor keeps the parameters both types have and maps the pins): the line is written again, with its nets
     if (b.type !== c.type || profilePins(b) !== profilePins(c)) { if (sources[id]?.index) refused.push(say(lang, 'type', { id })); else retyped.push(c); continue; }
@@ -172,7 +176,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   }
   for (const { id, name, value } of marks.values()) {
     const all = [...ec.values()].filter((c) => sources[c.id]?.index && sources[c.id].span[0] === sources[id].span[0]);
-    if (all.some((c) => (name === 'group' ? c.group ?? '' : c.disabled === true) !== value)) refused.push(say(lang, name === 'group' ? 'arrayGroup' : 'arrayFlag', { id }));
+    if (all.some((c) => (name === 'group' ? c.group ?? '' : c[name] === true) !== value)) refused.push(say(lang, name === 'group' ? 'arrayGroup' : name === 'bypass' ? 'arrayBypass' : 'arrayFlag', { id }));
     else steps.push(['setFlag', { id, model: key, name, on: !!value, all: true, ...(name === 'group' ? { value: quote(value) } : {}) }]);
   }
   for (const [id, b] of bc) if (!ec.has(id) && !isDrawingType(b.type) && named(id)) removed.push(id);

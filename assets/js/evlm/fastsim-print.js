@@ -133,6 +133,7 @@ export function instanceLine(c, id, subs, fences) {
       args.push(`${k}=${literalText(v)}`);
     }
     if (c.disabled) args.push('disabled=true');
+    if (c.bypass) args.push('bypass=true');
     if (c.group && !Object.hasOwn(declared, 'group')) args.push(`group=${quote(c.group)}`);
     return `${id} = ${key}(${args.join(', ')})`;
   }
@@ -145,6 +146,7 @@ export function instanceLine(c, id, subs, fences) {
     args.push(`${name}=${paramText(c.type, k, v)}`);
   }
   if (c.disabled) args.push('disabled=true');
+  if (c.bypass) args.push('bypass=true');
   if (c.group) args.push(`group=${quote(c.group)}`);
   return `${id} = ${c.type}(${args.join(', ')})`;
 }

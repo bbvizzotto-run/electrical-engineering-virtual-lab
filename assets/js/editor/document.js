@@ -489,6 +489,20 @@ function bundleMismatchReason(a, b) {
 const NOT_DISABLED = new Set(['ground', 'mech_ground', 'thermal_ground', 'port']);
 export const canDisable = (d, c = null) => !!d && !d.drawing && !d.annotation && !d.region && !d.netLabel && !d.tie && d.status !== 'visual-only' && !NOT_DISABLED.has(d.type) && !(c && (d.type === 'mux' || d.type === 'demux') && c.params?.as === 'bundle');
 /**
+ * A block can be bypassed (component field `bypass: true`): it stays in the drawing and in the file, and in the circuit that is simulated its output is its
+ * input, as if a wire joined them. Only a block with exactly one signal input and one signal output can be (`bypassPins`); a block of two inputs and one
+ * output cannot, since nothing says which input would pass (docs/evlm/PLANO.md, etapa 10).
+ */
+export function bypassPins(d, c = null) {
+  if (!d || !canDisable(d, c)) return null;
+  let ports;
+  try { ports = descriptorPorts(d, resolveParams(d, c?.params ?? {})); } catch { return null; }
+  if (!Array.isArray(ports) || ports.length !== 2) return null;
+  const input = ports.find((p) => p.kind === 'signal-in'), output = ports.find((p) => p.kind === 'signal-out');
+  return input && output ? {input: input.id, output: output.id} : null;
+}
+export const canBypass = (d, c = null) => bypassPins(d, c) !== null;
+/**
  * A component can be in one group (component field `group: 'MRAC'`): parts that go in and out of the simulation together (docs/FAST-SIM.md, "Grupos de
  * componentes"). Only what can be disabled can be in one. The group itself has no state: it is on or off as its components are.
  */
@@ -781,6 +795,7 @@ export function validateState(state, registry) {
     if (own(c, 'tilt') && (typeof c.tilt !== 'boolean' || (c.tilt && !TILTABLE.has(d.type)))) fail('invalid-component', `${c.id}: tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
     if (own(c, 'disabled') && (typeof c.disabled !== 'boolean' || (c.disabled && !canDisable(d, c)))) fail('invalid-component', `${c.id}: disabled só vale para componentes do circuito.`);
     if (own(c, 'group') && (!isGroupName(c.group) || !canDisable(d, c))) fail('invalid-component', `${c.id}: grupo inválido.`);
+    if (own(c, 'bypass') && (typeof c.bypass !== 'boolean' || (c.bypass && !canBypass(d, c)))) fail('invalid-component', `${c.id}: bypass só vale para um bloco de uma entrada e uma saída de sinal.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);
