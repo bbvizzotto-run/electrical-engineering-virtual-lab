@@ -1851,7 +1851,7 @@ function syncPause() {
   b.setAttribute('aria-pressed', String(paused)); b.setAttribute('aria-label', name); b.title = name;
   b.replaceChildren(); b.append(strokeIcon(paused ? 'play' : 'pause', {className: 'ce-icon'}));
 }
-function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.pause(); else stallWatch?.resume(); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
+function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.requestPause(); else stallWatch?.resume(); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
 let stallWatch = null;   // heartbeat supervisor of the run's Worker (workers/heartbeat.js), only for models with code blocks
 const CODE_BLOCKS = ['simple_c', 'c_function', 'blackbox', 'dsp'], STALL_MS = 5000;
 function endRun() { stallWatch?.stop(); stallWatch = null; liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
@@ -1973,6 +1973,7 @@ async function runSimulation() {
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
       if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing, a steady-state start that was not applied and a machine that may diverge are said in Warnings
     }
+    else if (msg.type === 'pausedWait') { if (paused) stallWatch?.confirmPause(); }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
     else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
