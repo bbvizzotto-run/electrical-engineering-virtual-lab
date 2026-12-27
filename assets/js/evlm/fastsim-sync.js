@@ -204,7 +204,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   if (topoChanged) {
     // the scalar net of a conductor is named after its bus (`bus.A`), never by its pins: on the editor's side, the nets of `groupNets`; on the
     // text's, the names below. `held`: such a net where the text has another name for it that it uses elsewhere (a ground, a port, a probe).
-    const buses = groupNetsOf([...bc.values()].map((c) => ({ type: c.type, params: c.params, ports: Object.fromEntries(Object.entries(irModel?.components.find((x) => x.name === textName(c.id))?.pins ?? {}).map(([p, x]) => [p, x.net])) })));
+    const buses = groupNetsOf([...bc.values()].map((c) => ({ type: c.type, params: c.params, ports: Object.fromEntries(Object.entries(irModel?.components.find((x) => x.name === textName(c.id))?.pins ?? {}).map(([p, x]) => [p, x.net])) })), base.reg);
     const isConductor = (t) => { const dot = String(t).lastIndexOf('.'); return dot > 0 && buses.has(t.slice(0, dot)) && buses.get(t.slice(0, dot)).includes(t.slice(dot + 1)); };
     const held = [];
     const grounded = new Set(), textNet = new Map(), used = new Set(Object.keys(irModel?.nets ?? {})), fixed = new Map(), joins = [];

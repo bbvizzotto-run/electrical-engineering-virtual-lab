@@ -69,17 +69,15 @@ export function portConductors(params) {
   const c = canonicalSet(String(params.conductors));
   return c.ok && c.set.length > 1 ? c.set : null;
 }
-const SUB_SIDES = new Map();
-/** The grouped pins of the instances of a submodel type (`sub.<key>`), from its ports: [{name, set}]. Set by the submodel registry when it reads the submodel. */
-export function setSubGroups(type, groups) {
-  if (groups.length) SUB_SIDES.set(type, groups.map(({name, set}) => ({group: name, set, pins: [...set].map((k) => `${name}.${k}`), neutral: null})));
-  else SUB_SIDES.delete(type);
-}
+/** The grouped pins of a submodel instance as sides: `groups` = [{name, set}] of the submodel's ports, as its registry type gives them. */
+export const subGroupSides = (groups) => (groups ?? []).map(({name, set}) => ({group: name, set, pins: [...set].map((k) => `${name}.${k}`), neutral: null}));
 
 /** Lados trifásicos do perfil ativo: [{group, set, pins, neutral:{id,pin}|null}]. Vazio no perfil convencional ou em tipo sem perfil. */
-export function groupsOf(type, params) {
+// `registry` (optional): the one the component belongs to, which says the grouped pins of a submodel instance (`sub.<key>`): two scopes may have submodels of the
+// same name with other ports, so they come from the type of that registry and never from a table of the module. Without it, an instance has no grouped pin here.
+export function groupsOf(type, params, registry = null) {
   if (type === 'port') { const set = portConductors(params); return set ? [{group: 'p', set, pins: [...set].map((k) => `p.${k}`), neutral: null}] : []; }
-  if (SUB_SIDES.has(type)) return SUB_SIDES.get(type);
+  if (typeof type === 'string' && type.startsWith('sub.')) { let d = null; try { d = registry?.hasType?.(type) ? registry.getType(type) : null; } catch { d = null; } return subGroupSides(d?.groups); }
   if (viewOf(params) !== 'uni') return [];
   return PROFILES[type]?.uni?.(params ?? {}) ?? [];
 }
@@ -89,10 +87,10 @@ export function groupsOf(type, params) {
  * do condutor A de `bus` chama-se `bus.A`, a mesma que um pino convencional escreve como `bus.A`), e a porta de neutro vira o(s) seu(s) pino(s) físico(s). `ports` = {pino: rede};
  * devolve {ports, params}: as portas físicas (sem `view`, que só escolhe os pinos) e os parâmetros sem `view`. Sem perfil ativo devolve os mesmos pinos.
  */
-export function expandGroupPins(type, params, ports) {
+export function expandGroupPins(type, params, ports, registry = null) {
   const {view, ...rest} = params ?? {};
   void view;
-  const sides = groupsOf(type, params);
+  const sides = groupsOf(type, params, registry);
   if (!sides.length) return {ports: {...ports}, params: rest};
   const out = {...ports};
   for (const s of sides) {

@@ -101,8 +101,46 @@ test('uma porta desenhada no editor com condutores dá à instância um pino de 
   ];
   const spec = deriveSubSpec('conv', {name: 'conv', diagram: {components: comps, wires: [], junctions: []}});
   assert.deepEqual(spec.ports.map((p) => [p.id, p.kind, p.domain]), [['ac', 'bundle', 'b.e#ABC'], ['dc', 'electrical', 'electrical']]);
-  // o registro guarda os lados da instância: `ac=g` são os pinos `ac.A=g.A, ...` da netlist que o motor roda
-  createFastSimRegistry({conv: {name: 'conv', diagram: {components: comps, wires: [], junctions: []}}});
-  assert.deepEqual(groupsOf('sub.conv', {}).map((s) => [s.group, s.set]), [['ac', 'ABC']]);
-  assert.deepEqual(expandGroupPins('sub.conv', {}, {ac: 'g', dc: 'x'}).ports, {'ac.A': 'g.A', 'ac.B': 'g.B', 'ac.C': 'g.C', dc: 'x'});
+  // o tipo do registro diz os lados da instância: `ac=g` são os pinos `ac.A=g.A, ...` da netlist que o motor roda
+  const reg = createFastSimRegistry({conv: {name: 'conv', diagram: {components: comps, wires: [], junctions: []}}});
+  assert.deepEqual(groupsOf('sub.conv', {}, reg).map((s) => [s.group, s.set]), [['ac', 'ABC']]);
+  assert.deepEqual(expandGroupPins('sub.conv', {}, {ac: 'g', dc: 'x'}, reg).ports, {'ac.A': 'g.A', 'ac.B': 'g.B', 'ac.C': 'g.C', dc: 'x'});
+  assert.deepEqual(groupsOf('sub.conv', {}), [], 'without the registry of the component, no grouped pin');
+});
+
+const portDiagram = (set) => ({name: 'conv', diagram: {components: [{id: 'P1', type: 'port', domainId: 'fastsim', position: {x: 0, y: 0}, rotation: 0, mirror: false, params: {name: 'ac', portKind: 'e', conductors: set}}], wires: [], junctions: []}});
+
+test('dois registros com submodelos de mesmo nome e portas diferentes coexistem: cada um dá os seus lados', () => {
+  const a = createFastSimRegistry({conv: portDiagram('ABC')}), b = createFastSimRegistry({conv: portDiagram('AB')}), c = createFastSimRegistry({conv: portDiagram('')});
+  assert.deepEqual(groupsOf('sub.conv', {}, a).map((s) => s.set), ['ABC']);
+  assert.deepEqual(groupsOf('sub.conv', {}, b).map((s) => s.set), ['AB']);
+  assert.deepEqual(groupsOf('sub.conv', {}, c), []);
+  assert.deepEqual(groupsOf('sub.conv', {}, a).map((s) => s.set), ['ABC'], 'creating B and C did not change A');
+  // toNetlist direto, com a biblioteca crua de cada escopo
+  const nl = (set) => toNetlist({netlist: {components: [{id: 'X', type: 'sub.conv', params: {}, ports: {ac: 'g'}}]}}, {conv: portDiagram(set)}).components[0].ports;
+  assert.deepEqual(nl('ABC'), {'ac.A': 'g.A', 'ac.B': 'g.B', 'ac.C': 'g.C'});
+  assert.deepEqual(nl('AB'), {'ac.A': 'g.A', 'ac.B': 'g.B'});
+  assert.deepEqual(nl('ABC'), {'ac.A': 'g.A', 'ac.B': 'g.B', 'ac.C': 'g.C'});
+});
+
+test('submodelos locais homônimos com portas diferentes (agrupada num, simples noutro): cada instância liga as suas, e a resposta é a do circuito sem submodelos', async () => {
+  const load = (port, body) => `    model load\n      ports\n        bus = ${port}\n      end\n      netlist\n${body.map((l) => `        ${l}\n`).join('')}      end\n    end\n`;
+  const SIM = '  simulation = transient(tStop=0.05, dt=0.00002, decimation=1)\n', SRC = "    SRC = vsine3p(Vpk=310, f=60, view='uni', S=bus, Sn=gnd)\n";
+  const nested = `evlm 1\nmodel m\n${SIM}  netlist\n${SRC}    T = three(bus=bus)\n    W = one(p=bus.B)\n  end
+  model three\n    ports\n      bus = electrical(size=3, conductors='ABC')\n    end\n    netlist\n      LD = load(bus=bus)\n    end
+${load("electrical(size=3, conductors='ABC')", ['RA = resistor(p=bus.A, n=gnd, R=2)', 'RB = resistor(p=bus.B, n=gnd, R=3)', 'RC = resistor(p=bus.C, n=gnd, R=4)'])}  end
+  model one\n    ports\n      p = electrical()\n    end\n    netlist\n      LD = load(bus=p)\n    end
+${load('electrical()', ['RS = resistor(p=bus, n=x, R=5)', 'RX = resistor(p=x, n=gnd, R=5)', 'VX = voltmeter(p=x, n=gnd, v=vx, output=true)'])}  end\nend\n`;
+  const flat = `evlm 1\nmodel m\n${SIM}  netlist\n${SRC}    RA = resistor(p=bus.A, n=gnd, R=2)\n    RB = resistor(p=bus.B, n=gnd, R=3)\n    RC = resistor(p=bus.C, n=gnd, R=4)
+    RS = resistor(p=bus.B, n=x, R=5)\n    RX = resistor(p=x, n=gnd, R=5)\n    VX = voltmeter(p=x, n=gnd, v=vx, output=true)\n  end\nend\n`;
+  const a = evlmView(nested, {merge: false}), b = evlmView(flat, {merge: false});
+  assert.deepEqual(problems(a), []);
+  const sig = async (m) => { const r = (await runModel(m, {}, {loader})).signals; return r[Object.keys(r).find((k) => /VX/.test(k))]; };
+  const x = await sig(a.model), y = await sig(b.model), peak = Math.max(...y.map(Math.abs));
+  assert.ok(peak > 150 && x.length === y.length, `pico ${peak}`);
+  for (let k = 0; k < y.length; k++) assert.ok(Math.abs(x[k] - y[k]) <= 1e-9 * peak, `VX[${k}]`);
+  // o mesmo, desenhado: cada nível com o seu registro
+  const v = evlmView(nested), drawn = {format: 'eevl-fastsim-model', version: 1, name: 'm', simulation: v.model.simulation, diagram: v.model.diagram, submodels: v.model.submodels};
+  const z = await sig(drawn);
+  for (let k = 0; k < y.length; k++) assert.ok(Math.abs(z[k] - y[k]) <= 1e-9 * peak, `desenho VX[${k}]`);
 });

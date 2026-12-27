@@ -8,7 +8,7 @@ import {subSizeKeys, sizedSubSpec, subDisplayMaxWidth, fitSubDisplay} from '../e
 import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js?v=1.1.183';
 import { fastsimDomain } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
-import { portConductors, setSubGroups } from '../editor/port-profile.js?v=1.1.183';
+import { portConductors } from '../editor/port-profile.js?v=1.1.183';
 import { bundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { tokenize } from '../script/lexer.js';
 import { paramControl, orderByGroup } from './param-window.js';
@@ -145,9 +145,9 @@ export function buildSubPackage(submodels = {}) {
     if (!KEY_RE.test(key) || !isObj(sub)) continue;
     const s = deriveSubSpec(key, sub);
     SPECS.set(s.type, s);
-    setSubGroups(s.type, s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })));
     types[s.type] = {
       prefix: 'X', label: key, interface: true,
+      groups: s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })),   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
       displayMaxWidth: () => subDisplayMaxWidth(s),
       fitDisplay: (params, text, metrics) => fitSubDisplay(s, params, text, metrics),
       ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })),

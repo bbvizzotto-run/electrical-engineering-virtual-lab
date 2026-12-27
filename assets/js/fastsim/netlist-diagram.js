@@ -120,7 +120,7 @@ export function buildDiagram(args) {
   const { model, previous = null, subs = {} } = args, registry = createFastSimRegistry(subs);
   const nl = toNetlist({ netlist: model.netlist }, registry, { keepGroups: true });
   const visual = (model.wiring?.blocks?.length ?? 0) > 0 || (previous?.components ?? []).some(isVisualBlock);
-  if (!visual && !groupNetsOf(nl.components).size) return layoutNetlist(args, registry, toNetlist({ netlist: model.netlist }, registry), false);
+  if (!visual && !groupNetsOf(nl.components, registry).size) return layoutNetlist(args, registry, toNetlist({ netlist: model.netlist }, registry), false);
   // unifilar profile, or a drawing with Agrupar / Separar / busbar: the drawing must give the connections of the text once its bundles are taken apart
   const flat = toNetlist({ netlist: model.netlist }, registry);
   try {
