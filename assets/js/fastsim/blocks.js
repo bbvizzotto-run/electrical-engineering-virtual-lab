@@ -95,7 +95,13 @@ export function sampleRate(type, p) {
   const B = BLOCKS[type];
   const Ts = B?.sampleTime ? Number(B.sampleTime(p ?? {})) : 0;
   if (!(Ts > 0) || !Number.isFinite(Ts)) return null;
-  return { Ts, offset: Number(p?.offset ?? 0) || 0 };
+  return { Ts, offset: type === 'sim_dsp' ? dspOffset(p ?? {}) : Number(p?.offset ?? 0) || 0 };
+}
+/** Instant of the ADC trigger inside the interrupt period of a Simulated DSP: the carrier valley (0), its peak (half a carrier period for the triangle) or `trigOffset`. */
+export function dspOffset(p) {
+  const t = String(p.adcTrigger ?? 'valley').trim().toLowerCase();
+  if (t === 'peak') return String(p.pwmType ?? 'saw').trim().toLowerCase() === 'triangle' ? 0.5 / (Number(p.pwmFreq ?? 10000) || 10000) : 0;
+  return t === 'offset' ? Number(p.trigOffset ?? 0) || 0 : 0;
 }
 /**
  * Tipos do motor que aceitam Ts = -1 (período herdado do bloco anterior; fastsim/inherit-ts.js, resolvido em model.js antes da ordenação):
@@ -2437,7 +2443,7 @@ BLOCKS.sim_dsp = {
       if (Math.abs(m - Math.round(m)) > 1e-6 * m || Math.round(m) < 1) throw new Error(`fastsim: ${c.id}: the interrupt period Ts = ${Ts} must be a whole number of PWM periods (1/pwmFreq = ${Tc})`);
     }
     return { adc, dac, ndac, d, controller, slow, n: 0, lastTick: -1, pending: null, pw, codes: adc.map(() => new Float64Array(1)), prog: Array.from({ length: nout }, () => new Float64Array(1)),
-      next: Float64Array.from(zero), hold: Float64Array.from(zero), nextPwm: new Float64Array(npwm), ...schedule(p, c.dt, c.id, c.clock) };
+      next: Float64Array.from(zero), hold: Float64Array.from(zero), nextPwm: new Float64Array(npwm), ...schedule({ ...p, offset: dspOffset(p) }, c.dt, c.id, c.clock) };
   },
   output: (s, ins, outs, c) => {
     if (!c.dry) for (const q of s.pw) q.ch.advance(c.t, null);   // the timer reaches the step (in event mode `events` already took it there)

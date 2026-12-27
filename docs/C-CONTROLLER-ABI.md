@@ -74,7 +74,7 @@ O bloco **DSP simulado** (categoria Scripts) modela, de forma genérica e sem pr
 - **O que o programa vê:** o **código inteiro** (como `double`) por padrão; nos canais com `adcPhys = 1`, os volts que o código representa. Na saída, `dacPhys = 1` faz o programa escrever volts (o DAC arredonda para seus códigos); com 0, escreve códigos (arredondados e limitados ao DAC).
 - **DAC** (`dacBits`, `dacMin`, `dacMax`, `dacRule`, `dacGain`, `dacOffset`, `dacPhys`): mesma conversão no sentido inverso; a saída é mantida até a próxima atualização. Valor inicial: o código mais próximo de 0 V.
 - **Atraso computacional** (`tConv` + `tComp`): tempo do disparo à atualização das saídas. Número inteiro de passos `dt` e menor que `Ts` (senão erro com a conta). Com atraso o bloco **não tem ação direta**: uma malha fechada por ele não é laço algébrico. Exige o passo fixo (erro com o relógio por eventos).
-- **PWM:** ver a seção seguinte. Ainda não incluído: o disparo do ADC sincronizado à portadora (PR seguinte).
+- **PWM:** ver a seção seguinte. Disparo do ADC: `adcTrigger` = `valley` (vale da portadora, padrão), `peak` (pico da triangular, meio período depois) ou `offset` (`trigOffset`); amostrar no pico com recarga no vale reduz à metade a latência do PWM.
 - **`.evlm`:** `D1 = sim_dsp(inputs={v: a}, outputs={q: o}, prog=c, Ts=1e-4, adcBits=12, adcMax=3.3, ...)` com o programa na cerca ```` ```c D1 ```` (e `file=x.h`) ou ```` ```wasm D1 ````.
 
 ### PWM do DSP simulado

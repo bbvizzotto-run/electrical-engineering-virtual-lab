@@ -65,7 +65,9 @@
       "pwmReload": "When the shadow register (written by the program) is copied to the active one: `valley`, `peak`, `both` or `immediate`. With a sawtooth, valley and peak are the same instant.",
       "pwmActive": "`high`: g is high while the count is below CMP. `low` inverts g and gn.",
       "pwmDead": "Dead time between g and gn in seconds, as in the PWM block.",
-      "pwmPhys": "1: the program writes the duty as a fraction from 0 to 1; 0: it writes the compare value in counts. One value or one per channel."
+      "pwmPhys": "1: the program writes the duty as a fraction from 0 to 1; 0: it writes the compare value in counts. One value or one per channel.",
+      "adcTrigger": "Where in the interrupt period the ADC samples: `valley` (carrier valley, the start of the period), `peak` (the peak of a triangular carrier, half a carrier period later; the same as valley for the sawtooth) or `offset` (trigOffset). Sampling at the peak with a reload at the valley halves the latency of the PWM.",
+      "trigOffset": "Delay of the trigger from the start of the interrupt period, in seconds, used when the trigger is `offset`; a whole number of simulation steps."
     },
     "equations": [
       {

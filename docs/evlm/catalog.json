@@ -14045,6 +14045,30 @@
       "es": "DAC: el programa escribe voltios (1) o códigos (0)"
      }
     },
+    "adcTrigger": {
+     "kind": "choice",
+     "default": "valley",
+     "choices": [
+      "valley",
+      "peak",
+      "offset"
+     ],
+     "label": {
+      "pt-BR": "Disparo do ADC (na portadora)",
+      "en": "ADC trigger (on the carrier)",
+      "es": "Disparo del ADC (en la portadora)"
+     }
+    },
+    "trigOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Atraso do disparo (modo offset)",
+      "en": "Trigger delay (offset mode)",
+      "es": "Retardo del disparo (modo offset)"
+     }
+    },
     "npwm": {
      "kind": "integer",
      "default": 0,

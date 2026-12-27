@@ -156,3 +156,18 @@ end
   assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)) + '\n' + printed);
   assert.equal(again.model.netlist.components.find((x) => x.id === 'D1').ports.gn1, 'gan');
 });
+
+test('the ADC trigger can sit at the carrier valley, its peak or an offset', async () => {
+  const run = async (extra) => {
+    const m = model([{id: 'RP', type: 'ramp', params: {slope: 1000, t0: 0}, ports: {y: 'r'}},
+      {id: 'D1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-3, adcBits: 12, adcMin: 0, adcMax: 10, dacBits: 12, dacMin: 0, dacMax: 10, pwmFreq: 1000, pwmType: 'triangle', ...extra}, ports: {u1: 'r', y1: 'q'}},
+      {id: 'Z', type: 'zoh', params: {Ts: 1e-5}, ports: {u: 'q', y: 'o'}}, probe('o', 'o')], {tStop: 0.003, dt: 1e-5});
+    const o = (await runModel(m, {}, {loader})).signals.o; let first = -1;
+    for (let i = 1; i < o.length; i++) if (o[i] !== o[0] && first < 0) first = i;
+    return first;
+  };
+  // the ramp makes every conversion different: the first change of the held DAC value happens at the trigger instant of the second interrupt
+  assert.ok(Math.abs(await run({adcTrigger: 'valley'}) - 100) <= 1);
+  assert.ok(Math.abs(await run({adcTrigger: 'peak'}) - 50) <= 1);
+  assert.ok(Math.abs(await run({adcTrigger: 'offset', trigOffset: 2e-4}) - 20) <= 1);
+});

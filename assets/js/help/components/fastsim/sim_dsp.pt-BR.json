@@ -65,7 +65,9 @@
       "pwmReload": "Quando o registrador sombra (escrito pelo programa) é copiado para o ativo: `valley`, `peak`, `both` ou `immediate`. Na dente de serra, vale e pico são o mesmo instante.",
       "pwmActive": "`high`: g fica alto enquanto a contagem é menor que CMP. `low` inverte g e gn.",
       "pwmDead": "Tempo morto entre g e gn em segundos, como no bloco PWM.",
-      "pwmPhys": "1: o programa escreve a razão cíclica como fração de 0 a 1; 0: escreve o valor de comparação em contagens. Um valor ou um por canal."
+      "pwmPhys": "1: o programa escreve a razão cíclica como fração de 0 a 1; 0: escreve o valor de comparação em contagens. Um valor ou um por canal.",
+      "adcTrigger": "Em que ponto do período da interrupção o ADC amostra: `valley` (vale da portadora, o início do período), `peak` (o pico de uma portadora triangular, meio período da portadora depois; igual a valley na dente de serra) ou `offset` (trigOffset). Amostrar no pico com recarga no vale reduz à metade a latência do PWM.",
+      "trigOffset": "Atraso do disparo desde o início do período da interrupção, em segundos, usado quando o disparo é `offset`; um número inteiro de passos de simulação."
     },
     "equations": [
       {
