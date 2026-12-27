@@ -5,7 +5,7 @@ evlm 1  % EEVL 1.1.183
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo FastSim.
 model buck_isr
   title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
-  conv = library('lib/conversores.evlm')  % caminho relativo a este arquivo; o pacote único guarda uma cópia
+  conv = library('lib/conversores.evlib')  % caminho relativo a este arquivo; o pacote único guarda uma cópia
 
   files  % arquivos de fora; a página acrescenta sha256= ao salvar
     limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
