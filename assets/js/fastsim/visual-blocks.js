@@ -17,10 +17,10 @@ export const isVisualBlock = (c) => c?.type === 'busbar' || c?.type === 'phase_o
 /** Bundle pin and member pins (in the order of the lines) of an Agrupar / Separar. */
 const bundlePins = (c) => ({ bundle: c.type === 'mux' ? 'y' : 'u', members: Array.from({ length: Number(c.params.n) }, (_, i) => `${c.type === 'mux' ? 'u' : 'y'}${i + 1}`) });
 
-/** Text nets on group ports of the unifilar profile: net -> set of conductors ('ABC'). `components` = {type, params, ports}. */
-export function groupNetsOf(components) {
+/** Text nets on group ports of the unifilar profile: net -> set of conductors ('ABC'). `components` = {type, params, ports}; `registry`: the one of their level (grouped pins of submodel instances). */
+export function groupNetsOf(components, registry = null) {
   const out = new Map();
-  for (const c of components) for (const s of groupsOf(c.type, c.params)) if (c.ports?.[s.group] !== undefined) out.set(String(c.ports[s.group]), s.set);
+  for (const c of components) for (const s of groupsOf(c.type, c.params, registry)) if (c.ports?.[s.group] !== undefined) out.set(String(c.ports[s.group]), s.set);
   return out;
 }
 
@@ -36,7 +36,7 @@ export function groupNetsOf(components) {
  * @param {{isShared?: (net: string) => boolean}} [o] `isShared`: nets drawn with one symbol per pin (ground, labels of a named meter), never split
  */
 export function bundleNetlist(comps, doc, registry, { isShared = () => false } = {}) {
-  const buses = groupNetsOf(comps), ids = new Set(comps.map((c) => c.id));
+  const buses = groupNetsOf(comps, registry), ids = new Set(comps.map((c) => c.id));
   let state = null;
   if (doc) { try { state = fromJSON(doc, registry).state; } catch { state = null; } }
   const blocks = (state?.components ?? []).filter((c) => isVisualBlock(c) && !ids.has(c.id));
