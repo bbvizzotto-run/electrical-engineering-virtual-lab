@@ -1,9 +1,14 @@
 // Real-browser check of the FastSim «Comece por aqui» tutorial (experiments/fast-sim/tour/): invitation, own tab with the RC model, every step
 // shows its target (halo over it, popover inside the window and off the target), «Fazer por mim» builds the circuit and runs it, the result matches
 // the analytic RC response, pause/resume, URL entry, and no console errors or CSP violations.
-// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-tour-browser.mjs [--shots=<dir>]
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-tour-browser.mjs [--shots=<dir>] [--smoke|--full] (default: full)
 import assert from 'node:assert/strict';
 import {launchPage, sleep} from './lib/browser-page.mjs';
+
+const modes = process.argv.slice(2).filter(arg => !arg.startsWith('--shots='));
+assert.ok(modes.length <= 1 && modes.every(arg => ['--smoke', '--full'].includes(arg)), 'use --smoke or --full');
+const smoke = modes.includes('--smoke');
+console.log(`Tutorial mode: ${smoke ? 'smoke' : 'full'}`);
 
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
 const page = await launchPage({shots});
@@ -154,191 +159,210 @@ try {
   await ev(`document.querySelector('.gt-x')?.click();true`);
   console.log('PASS  pause keeps the step; the banner and the menu resume there');
 
-  // 5b) resuming in the same page goes back to the tutorial tab: the student's work and the undo history are not reloaded over
-  await open('?test=1', '#tour=wiring');
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=wiring');
-  await sleep(300);
-  await ev(`document.querySelector('.gt-doit').click();true`);
-  await waitNote('done', 'wire done');
-  const depth = await ev(`${T}.stack.undoDepth`);
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
-  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
-  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed in the same page');
-  await sleep(400);
-  assert.equal(await stepId(), 'wiring', 'resumes at the saved step');
-  assert.equal(await ev(`${T}.projectTabs.count`), 1, 'no second tutorial tab');
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the student\'s wire survives the resume');
-  assert.equal(await ev(`${T}.stack.undoDepth`), depth, 'the undo history survives the resume');
-  // and once more
-  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
-  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed again');
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
-  console.log('PASS  resuming goes back to the tutorial tab: the work and the undo history are kept');
-
-  // 5c) the path chosen in the first step is the one stored, so a resume does not load the incomplete circuit
-  await open('?test=1');
-  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens');
-  await sleep(300);
-  await ev(`document.querySelector('.gt-paths input[value=view]').click();true`);
-  await wait(() => ev(`${T}.doc.state.wires.length===4`), 'the view model is loaded');
-  await next();
-  assert.deepEqual(await ev(`(r=>[r.status,r.path])(JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')))`), ['paused', 'view'], 'the record keeps the path chosen in the app');
-  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
-  assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')).path`), 'view');
-  await open('?test=1', '', {clear: false});
-  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed after a reload');
-  await sleep(300);
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the resume loads the complete circuit');
-  console.log('PASS  the chosen path is stored and a resume loads that circuit');
-
-  // 5d) «Fazer por mim» puts the wire and the probe in one undo step (the probe lives in the model, outside the document history)
-  await open('?test=1', '#tour=run');
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=run');
-  await sleep(300);
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 3);
-  await ev(`document.querySelector('.gt-doit').click();true`);
-  await waitNote('done', 'simulation finished');
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
-  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc']);
-  await ev(`${T}.stack.undo();true`);
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 3, 'undo takes the wire back');
-  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), [], 'undo takes the probe back with it');
-  await ev(`${T}.stack.redo();true`);
-  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
-  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc'], 'redo puts the probe back');
-  console.log('PASS  undo and redo of the completed circuit carry the probe');
-
-  // 6) the tour never touches the user's own tab: a project with content stays as it was, the tutorial opens beside it
-  await open('?test=1');
-  await ev(`${T}.openExample('rl-pi');true`);
-  await wait(() => ev(`${T}.doc.state.components.length>0`), 'example open');
-  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-  await wait(() => ev(`!!document.querySelector('.gt-pop') && ${T}.projectTabs.activeName==='Tutorial'`), 'tour in its own tab');
-  assert.equal(await ev(`${T}.projectTabs.count`), 2, 'the example tab is still there');
-  console.log('PASS  the tutorial opens in a new tab and leaves the open project alone');
-
-  // 7) phone (390x844): the same 20 steps, sheet above the bottom tab bar, views switched by the adapter
-  await size(390, 844, true);
-  await open('?test=1');
-  await ev(`document.querySelector('#ce-menu-btn').click();true`);
-  await wait(() => ev(`document.querySelector('#ce-menu').classList.contains('is-open')`), 'menu open');
-  assert.equal(await ev(`getComputedStyle(document.querySelector('#menu-tour')).display!=='none'`), true, 'the entry is in the phone menu');
-  await ev(`document.querySelector('#menu-tour').click();true`);
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens on the phone');
-  await sleep(400);
-  assert.equal(await ev(`document.querySelector('.gt-pop').dataset.side`), 'sheet');
-  await walk('phone', STEPS);
-  assert.ok(await ev(`document.querySelector('.gt-root').classList.contains('gt-phone')`));
-  // the actions work on the phone too (views switch by themselves)
-  await open('?test=1', '#tour=wiring');
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'phone tour at wiring');
-  await sleep(300);
-  await ev(`document.querySelector('.gt-doit').click();true`);
-  await waitNote('done', 'phone: wire done');
-  await next();
-  await ev(`document.querySelector('.gt-doit').click();true`);
-  await waitNote('done', 'phone: probe done');
-  for (let i = 0; i < 2; i++) await next();   // simtype, init
-  await next();
-  assert.equal(await stepId(), 'run');
-  await ev(`document.querySelector('.gt-doit').click();true`);
-  await waitNote('done', 'phone: simulation finished');
-  const pv = await ev(`(()=>{const r=window.__fastSimLastResult;const k=r.t.length-1;return {t:r.t[k],v:r.signals.vc[k]}})()`);
-  assert.ok(Math.abs(pv.v - 5 * (1 - Math.exp(-pv.t / 1e-3))) < 1e-6, 'phone: same result as the analytic RC response');
-  await next();
-  assert.equal(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'workspace step shows the Workspace view');
-  console.log('PASS  phone: «Fazer por mim» builds, runs and the views follow');
-  // the phone simulation jumps to the Workspace by itself: the step that needs the scripts panel gets it back (post opened without a result)
-  await open('?test=1', '#tour=post');
-  await wait(async () => (await stepId()) === 'post', 'phone tour at post (it runs the simulation first)');
-  await sleep(400);
-  assert.equal(await stepId(), 'post');
-  assert.equal(await ev(`${T}.mobile.isPhone()`), true);
-  assert.equal(await ev(`${T}.runSimulation ? !!window.__fastSimLastResult : false`), true, 'the step ran the simulation by itself');
-  assert.notEqual(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'the scripts panel is back after the automatic simulation');
-  const postState = await state();
-  assert.equal(postState.haloHidden, false, 'phone: the highlighted scripts control is visible');
-  assert.notEqual(postState.kind, 'hidden');
-  await ev(`document.querySelector('.gt-doit').click();true`);
-  await waitNote('done', 'phone: post script ran');
-  console.log('PASS  phone: after the automatic simulation the scripts panel of the step is restored');
-
-  await open('', '', {clear: true});
-  assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), false, 'phone: the banner is offered');
-  await shot('phone-banner');
-  console.log('PASS  phone: invitation and menu entry');
-
-  // 8) languages: English and Spanish texts, rendered with the app's own control names; switching language mid-step keeps the step
-  await size(1366, 800);
-  for (const [lang, title, menu] of [['en', 'Welcome to FastSim', 'Start here'], ['es', 'Bienvenido a FastSim', 'Empiece aquí']]) {
-    await page.navigate(`${APP}?test=1`);
-    await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready');
-    await ev(`localStorage.setItem('eevl-language',${JSON.stringify(lang)});localStorage.removeItem('eevl-fastsim-tour-v1');true`);
-    await page.navigate(`${APP}?test=1`);
-    await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready');
-    assert.equal(await ev(`document.querySelector('#menu-tour').textContent`), menu, `${lang}: menu entry`);
-    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-    await wait(() => ev(`!!document.querySelector('.gt-pop')`), `${lang}: tour opens`);
-    assert.equal(await ev(`document.querySelector('.gt-title').textContent`), title);
-    assert.ok(!(await ev(`document.querySelector('.gt-pop').textContent`)).includes('Bem-vindo'), `${lang}: no Portuguese`);
-    if (lang === 'en') {
-      await ev(`document.querySelector('.gt-next').click();true`);
-      await wait(() => ev(`document.querySelector('.gt-title').textContent!==${JSON.stringify(title)}`), 'step 2');
-      await ev(`(s=>{s.value='es';s.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('#language'));true`);
-      await wait(() => ev(`document.querySelector('.gt-title').textContent==='Carpeta, componentes y scripts'`), 'language switch re-renders the current step');
-      assert.equal(await stepId(), 'layout-left', 'same step after the switch');
-    }
-  }
-  console.log('PASS  en and es: the tutorial reads in the app language; switching language keeps the step');
-
-  // 9) other phone sizes (compact, large, landscape) and a rotation in the middle of the tutorial
-  for (const [w, h] of [[360, 800], [412, 915], [844, 390]]) {
-    await size(w, h, true);
+  if (smoke) {
+    // Keep the complete desktop walkthrough, analytic RC simulation and resume checks above.
+    // On a phone, verify the invitation, first target and responsive layout without repeating every scenario.
+    await size(390, 844, true);
     await open('?test=1');
     await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-    await wait(() => ev(`!!document.querySelector('.gt-pop')`), `tour opens at ${w}x${h}`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'smoke: tutorial opens on phone');
     await sleep(400);
-    await walk(`${w}x${h}`, STEPS);
-    console.log(`PASS  ${w}x${h}: the 20 steps keep target, halo and popover inside the window`);
-  }
-  await size(390, 844, true);
-  await open('?test=1', '#tour=variants');
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens before the rotation');
-  await sleep(500);
-  const before = await stepId();
-  for (const [w, h] of [[844, 390], [390, 844], [360, 800]]) {
-    await size(w, h, true);
-    await sleep(600);
-    assert.equal(await stepId(), before, `${w}x${h}: same step after rotating`);
-    const r = await state();
-    assert.ok(r && r.pop.l >= 0 && r.pop.t >= 0 && r.pop.r <= r.vw + 0.5 && r.pop.b <= r.vh + 0.5, `${w}x${h}: popover inside the window ${JSON.stringify(r?.pop)}`);
-    assert.equal(r.haloHidden, false, `${w}x${h}: halo still on the target`);
-    assert.notEqual(r.kind, 'hidden', `${w}x${h}: target still visible`);
-  }
-  console.log('PASS  rotating the phone in the middle of the tutorial keeps the step, the halo and the popover in the window');
-
-  // a group the user hid from the palette: shown for the step that needs it, hidden again when the tutorial closes, and the choice is not touched
-  {
-    const KEY = 'eevl-fast-sim-hidden-groups', group = `document.querySelector('.ce-pal[data-type="wire-probe"]').closest('.fs-cat')`, saved = () => ev(`localStorage.getItem('${KEY}')`);
-    await size(1366, 800); await open('?test=1');
-    const id = await ev(`${group}.dataset.cat`), value = JSON.stringify([id]);
-    await ev(`localStorage.setItem('${KEY}',${JSON.stringify(value)});true`); await open('?test=1');
-    assert.equal(await ev(`${group}.hidden`), true, 'hidden before the tutorial');
+    assert.equal(await stepId(), 'welcome');
+    assert.equal(await ev(`document.querySelector('.gt-pop').dataset.side`), 'sheet');
+    await next();
+    assert.equal(await stepId(), 'layout-left');
+    const mobile = await state();
+    assert.ok(mobile && !mobile.haloHidden && mobile.kind !== 'hidden', 'smoke: first mobile target visible');
+    assert.ok(mobile.pop.l >= 0 && mobile.pop.t >= 0 && mobile.pop.r <= mobile.vw + 0.5 && mobile.pop.b <= mobile.vh + 0.5, 'smoke: mobile popover inside window');
+    console.log('PASS  smoke: desktop walkthrough, RC result, resume, phone invitation and target');
+  } else {
+    // 5b) resuming in the same page goes back to the tutorial tab: the student's work and the undo history are not reloaded over
+    await open('?test=1', '#tour=wiring');
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=wiring');
+    await sleep(300);
+    await ev(`document.querySelector('.gt-doit').click();true`);
+    await waitNote('done', 'wire done');
+    const depth = await ev(`${T}.stack.undoDepth`);
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+    await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
     await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
-    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens'); await sleep(300);
-    for (let i = 0; i < 12 && (await stepId()) !== 'probe'; i++) await next();
-    assert.equal(await stepId(), 'probe'); await sleep(200);
-    assert.equal(await ev(`${group}.hidden`), false, 'shown during its step');
-    assert.equal(await ev(`document.querySelector('.ce-pal[data-type="wire-probe"]').getBoundingClientRect().height>0`), true, 'the target is on the screen');
-    await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`); await wait(() => ev(`!document.querySelector('.gt-root')`), 'closed');
-    assert.equal(await ev(`${group}.hidden`), true, 'hidden again when it closes'); assert.equal(await saved(), value, 'the choice was not written over');
-    await open('?test=1', '', {clear: false}); assert.equal(await ev(`${group}.hidden`), true, 'and after a reload'); assert.equal(await saved(), value);
-    await ev(`localStorage.removeItem('${KEY}');true`);
-    console.log('PASS  a group hidden from the palette shows when a step needs it and goes back when the tutorial closes');
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed in the same page');
+    await sleep(400);
+    assert.equal(await stepId(), 'wiring', 'resumes at the saved step');
+    assert.equal(await ev(`${T}.projectTabs.count`), 1, 'no second tutorial tab');
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the student\'s wire survives the resume');
+    assert.equal(await ev(`${T}.stack.undoDepth`), depth, 'the undo history survives the resume');
+    // and once more
+    await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed again');
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+    console.log('PASS  resuming goes back to the tutorial tab: the work and the undo history are kept');
+
+    // 5c) the path chosen in the first step is the one stored, so a resume does not load the incomplete circuit
+    await open('?test=1');
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens');
+    await sleep(300);
+    await ev(`document.querySelector('.gt-paths input[value=view]').click();true`);
+    await wait(() => ev(`${T}.doc.state.wires.length===4`), 'the view model is loaded');
+    await next();
+    assert.deepEqual(await ev(`(r=>[r.status,r.path])(JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')))`), ['paused', 'view'], 'the record keeps the path chosen in the app');
+    await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+    assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')).path`), 'view');
+    await open('?test=1', '', {clear: false});
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed after a reload');
+    await sleep(300);
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the resume loads the complete circuit');
+    console.log('PASS  the chosen path is stored and a resume loads that circuit');
+
+    // 5d) «Fazer por mim» puts the wire and the probe in one undo step (the probe lives in the model, outside the document history)
+    await open('?test=1', '#tour=run');
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=run');
+    await sleep(300);
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 3);
+    await ev(`document.querySelector('.gt-doit').click();true`);
+    await waitNote('done', 'simulation finished');
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+    assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc']);
+    await ev(`${T}.stack.undo();true`);
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 3, 'undo takes the wire back');
+    assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), [], 'undo takes the probe back with it');
+    await ev(`${T}.stack.redo();true`);
+    assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+    assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc'], 'redo puts the probe back');
+    console.log('PASS  undo and redo of the completed circuit carry the probe');
+
+    // 6) the tour never touches the user's own tab: a project with content stays as it was, the tutorial opens beside it
+    await open('?test=1');
+    await ev(`${T}.openExample('rl-pi');true`);
+    await wait(() => ev(`${T}.doc.state.components.length>0`), 'example open');
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop') && ${T}.projectTabs.activeName==='Tutorial'`), 'tour in its own tab');
+    assert.equal(await ev(`${T}.projectTabs.count`), 2, 'the example tab is still there');
+    console.log('PASS  the tutorial opens in a new tab and leaves the open project alone');
+
+    // 7) phone (390x844): the same 20 steps, sheet above the bottom tab bar, views switched by the adapter
+    await size(390, 844, true);
+    await open('?test=1');
+    await ev(`document.querySelector('#ce-menu-btn').click();true`);
+    await wait(() => ev(`document.querySelector('#ce-menu').classList.contains('is-open')`), 'menu open');
+    assert.equal(await ev(`getComputedStyle(document.querySelector('#menu-tour')).display!=='none'`), true, 'the entry is in the phone menu');
+    await ev(`document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens on the phone');
+    await sleep(400);
+    assert.equal(await ev(`document.querySelector('.gt-pop').dataset.side`), 'sheet');
+    await walk('phone', STEPS);
+    assert.ok(await ev(`document.querySelector('.gt-root').classList.contains('gt-phone')`));
+    // the actions work on the phone too (views switch by themselves)
+    await open('?test=1', '#tour=wiring');
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'phone tour at wiring');
+    await sleep(300);
+    await ev(`document.querySelector('.gt-doit').click();true`);
+    await waitNote('done', 'phone: wire done');
+    await next();
+    await ev(`document.querySelector('.gt-doit').click();true`);
+    await waitNote('done', 'phone: probe done');
+    for (let i = 0; i < 2; i++) await next();   // simtype, init
+    await next();
+    assert.equal(await stepId(), 'run');
+    await ev(`document.querySelector('.gt-doit').click();true`);
+    await waitNote('done', 'phone: simulation finished');
+    const pv = await ev(`(()=>{const r=window.__fastSimLastResult;const k=r.t.length-1;return {t:r.t[k],v:r.signals.vc[k]}})()`);
+    assert.ok(Math.abs(pv.v - 5 * (1 - Math.exp(-pv.t / 1e-3))) < 1e-6, 'phone: same result as the analytic RC response');
+    await next();
+    assert.equal(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'workspace step shows the Workspace view');
+    console.log('PASS  phone: «Fazer por mim» builds, runs and the views follow');
+    // the phone simulation jumps to the Workspace by itself: the step that needs the scripts panel gets it back (post opened without a result)
+    await open('?test=1', '#tour=post');
+    await wait(async () => (await stepId()) === 'post', 'phone tour at post (it runs the simulation first)');
+    await sleep(400);
+    assert.equal(await stepId(), 'post');
+    assert.equal(await ev(`${T}.mobile.isPhone()`), true);
+    assert.equal(await ev(`${T}.runSimulation ? !!window.__fastSimLastResult : false`), true, 'the step ran the simulation by itself');
+    assert.notEqual(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'the scripts panel is back after the automatic simulation');
+    const postState = await state();
+    assert.equal(postState.haloHidden, false, 'phone: the highlighted scripts control is visible');
+    assert.notEqual(postState.kind, 'hidden');
+    await ev(`document.querySelector('.gt-doit').click();true`);
+    await waitNote('done', 'phone: post script ran');
+    console.log('PASS  phone: after the automatic simulation the scripts panel of the step is restored');
+
+    await open('', '', {clear: true});
+    assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), false, 'phone: the banner is offered');
+    await shot('phone-banner');
+    console.log('PASS  phone: invitation and menu entry');
+
+    // 8) languages: English and Spanish texts, rendered with the app's own control names; switching language mid-step keeps the step
+    await size(1366, 800);
+    for (const [lang, title, menu] of [['en', 'Welcome to FastSim', 'Start here'], ['es', 'Bienvenido a FastSim', 'Empiece aquí']]) {
+      await page.navigate(`${APP}?test=1`);
+      await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready');
+      await ev(`localStorage.setItem('eevl-language',${JSON.stringify(lang)});localStorage.removeItem('eevl-fastsim-tour-v1');true`);
+      await page.navigate(`${APP}?test=1`);
+      await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready');
+      assert.equal(await ev(`document.querySelector('#menu-tour').textContent`), menu, `${lang}: menu entry`);
+      await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+      await wait(() => ev(`!!document.querySelector('.gt-pop')`), `${lang}: tour opens`);
+      assert.equal(await ev(`document.querySelector('.gt-title').textContent`), title);
+      assert.ok(!(await ev(`document.querySelector('.gt-pop').textContent`)).includes('Bem-vindo'), `${lang}: no Portuguese`);
+      if (lang === 'en') {
+        await ev(`document.querySelector('.gt-next').click();true`);
+        await wait(() => ev(`document.querySelector('.gt-title').textContent!==${JSON.stringify(title)}`), 'step 2');
+        await ev(`(s=>{s.value='es';s.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('#language'));true`);
+        await wait(() => ev(`document.querySelector('.gt-title').textContent==='Carpeta, componentes y scripts'`), 'language switch re-renders the current step');
+        assert.equal(await stepId(), 'layout-left', 'same step after the switch');
+      }
+    }
+    console.log('PASS  en and es: the tutorial reads in the app language; switching language keeps the step');
+
+    // 9) other phone sizes (compact, large, landscape) and a rotation in the middle of the tutorial
+    for (const [w, h] of [[360, 800], [412, 915], [844, 390]]) {
+      await size(w, h, true);
+      await open('?test=1');
+      await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+      await wait(() => ev(`!!document.querySelector('.gt-pop')`), `tour opens at ${w}x${h}`);
+      await sleep(400);
+      await walk(`${w}x${h}`, STEPS);
+      console.log(`PASS  ${w}x${h}: the 20 steps keep target, halo and popover inside the window`);
+    }
+    await size(390, 844, true);
+    await open('?test=1', '#tour=variants');
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens before the rotation');
+    await sleep(500);
+    const before = await stepId();
+    for (const [w, h] of [[844, 390], [390, 844], [360, 800]]) {
+      await size(w, h, true);
+      await sleep(600);
+      assert.equal(await stepId(), before, `${w}x${h}: same step after rotating`);
+      const r = await state();
+      assert.ok(r && r.pop.l >= 0 && r.pop.t >= 0 && r.pop.r <= r.vw + 0.5 && r.pop.b <= r.vh + 0.5, `${w}x${h}: popover inside the window ${JSON.stringify(r?.pop)}`);
+      assert.equal(r.haloHidden, false, `${w}x${h}: halo still on the target`);
+      assert.notEqual(r.kind, 'hidden', `${w}x${h}: target still visible`);
+    }
+    console.log('PASS  rotating the phone in the middle of the tutorial keeps the step, the halo and the popover in the window');
+
+    // a group the user hid from the palette: shown for the step that needs it, hidden again when the tutorial closes, and the choice is not touched
+    {
+      const KEY = 'eevl-fast-sim-hidden-groups', group = `document.querySelector('.ce-pal[data-type="wire-probe"]').closest('.fs-cat')`, saved = () => ev(`localStorage.getItem('${KEY}')`);
+      await size(1366, 800); await open('?test=1');
+      const id = await ev(`${group}.dataset.cat`), value = JSON.stringify([id]);
+      await ev(`localStorage.setItem('${KEY}',${JSON.stringify(value)});true`); await open('?test=1');
+      assert.equal(await ev(`${group}.hidden`), true, 'hidden before the tutorial');
+      await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+      await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens'); await sleep(300);
+      for (let i = 0; i < 12 && (await stepId()) !== 'probe'; i++) await next();
+      assert.equal(await stepId(), 'probe'); await sleep(200);
+      assert.equal(await ev(`${group}.hidden`), false, 'shown during its step');
+      assert.equal(await ev(`document.querySelector('.ce-pal[data-type="wire-probe"]').getBoundingClientRect().height>0`), true, 'the target is on the screen');
+      await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`); await wait(() => ev(`!document.querySelector('.gt-root')`), 'closed');
+      assert.equal(await ev(`${group}.hidden`), true, 'hidden again when it closes'); assert.equal(await saved(), value, 'the choice was not written over');
+      await open('?test=1', '', {clear: false}); assert.equal(await ev(`${group}.hidden`), true, 'and after a reload'); assert.equal(await saved(), value);
+      await ev(`localStorage.removeItem('${KEY}');true`);
+      console.log('PASS  a group hidden from the palette shows when a step needs it and goes back when the tutorial closes');
+    }
+
   }
 
   assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
