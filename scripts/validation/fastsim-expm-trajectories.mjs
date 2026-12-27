@@ -6,6 +6,7 @@
  *   referência  a árvore atual com a exponencial em aritmética dupla-dupla (cerca de 32 dígitos), escrita aqui, sem código do núcleo
  *   perturbada  a referência com cada elemento multiplicado por 1 ± 2^-52 (sinal sorteado): o desvio que um só arredondamento já causa no modelo
  * Todas no JavaScript, com o mesmo modelo, passo e grade de gravação. Desvio de um sinal: RMS(sinal − referência) / RMS(referência), no mesmo instante, sem alinhar eventos.
+ * Se o RMS da referência não passa de ZERO (1e-9, na unidade do sinal), o desvio relativo não tem sentido: o absoluto é registrado à parte.
  *
  * Com vários `--dt` (fatores do passo do modelo, do maior para o menor), também mede o erro do próprio passo.
  *
@@ -53,6 +54,40 @@ export function expmReference(A) {
   return A.map((_, i) => Array.from(E.h.subarray(i * n, i * n + n)));
 }
 
+export const ZERO = 1e-9;
+const finite = (v, what) => { for (let i = 0; i < v.length; i++) if (!Number.isFinite(v[i])) throw new Error(`${what}: valor não finito no ponto ${i}`); };
+/** A mesma grade de tempo, a menos do arredondamento de k·dt (passos diferentes chegam ao mesmo instante por produtos diferentes). */
+function sameGrid(a, b, what) {
+  if (a.length !== b.length) throw new Error(`grades de tempo com ${a.length} e ${b.length} pontos (${what})`);
+  finite(a, 'tempo'); finite(b, 'tempo');
+  const tolerance = 1e-12 * Math.max(Math.abs(b.at(-1) ?? 0), Number.MIN_VALUE);
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > tolerance) throw new Error(`grades de tempo diferentes no ponto ${i}: ${a[i]} e ${b[i]} s (${what})`);
+}
+/**
+ * Maior desvio entre duas gravações `{t, sig: {nome: valores}, times: {nome: instantes}}` (`times`: só os sinais discretos, com grade própria); `b` é a referência. As contas são feitas em sinais divididos pelo maior módulo dos dois, para não transbordar.
+ * @returns {{max:number, name:string, absolute:{max:number, name:string}}} relativo, e absoluto dos sinais de referência quase nula
+ * @throws se as grades de tempo ou os sinais diferem, ou se há valor não finito
+ */
+export function deviation(a, b) {
+  sameGrid(a.t, b.t, 'comum');
+  const extra = Object.keys(a.sig).find((k) => !(k in b.sig)); if (extra !== undefined) throw new Error(`sinal ${extra}: ausente na referência`);
+  const relative = { max: 0, name: '' }, absolute = { max: 0, name: '' };
+  for (const [k, v] of Object.entries(b.sig)) {
+    const u = a.sig[k]; const ta = a.times?.[k], tb = b.times?.[k];
+    if (!u || u.length !== v.length || v.length !== (tb ?? b.t).length || !ta !== !tb) throw new Error(`sinal ${k}: gravação diferente`);
+    if (tb) sameGrid(ta, tb, k);
+    finite(u, `sinal ${k}`); finite(v, `sinal ${k}`);
+    let peak = 0; for (let i = 0; i < v.length; i++) peak = Math.max(peak, Math.abs(u[i]), Math.abs(v[i]));
+    if (peak === 0) continue;
+    let size = 0, d = 0; for (let i = 0; i < v.length; i++) { const p = u[i] / peak, q = v[i] / peak; size += q * q; d += (p - q) ** 2; }
+    size = Math.sqrt(size / v.length); d = Math.sqrt(d / v.length);
+    const near0 = size * peak <= ZERO, value = near0 ? d * peak : d / size, best = near0 ? absolute : relative;
+    if (!Number.isFinite(value)) throw new Error(`sinal ${k}: desvio não finito`);
+    if (value > best.max) { best.max = value; best.name = k; }
+  }
+  return { ...relative, absolute };
+}
+
 async function main() {
   const tmp = mkdtempSync(join(tmpdir(), 'eevl-expm-'));
   try {
@@ -81,25 +116,12 @@ async function main() {
         r = await runModel(m, p, { loader }); return r;
       };
       if (file.endsWith('.json')) await run(JSON.parse(text), {}); else { const e = await runEvlm(text, { run }); if (!r) throw new Error(JSON.stringify(e.problems)); }
-      const sig = { }; for (const [k, v] of Object.entries(r.signals)) (Array.isArray(v) ? v : [v]).forEach((a, i) => { if (ArrayBuffer.isView(a)) sig[Array.isArray(v) ? `${k}(${i + 1})` : k] = a; });
-      return { t: r.t, sig };
+      const sig = {}, times = {};
+      for (const [k, v] of Object.entries(r.signals)) (Array.isArray(v) ? v : [v]).forEach((a, i) => { if (!ArrayBuffer.isView(a)) return; const name = Array.isArray(v) ? `${k}(${i + 1})` : k; sig[name] = a; if (r.times?.[k]) times[name] = r.times[k]; });
+      return { t: r.t, sig, times };
     };
     const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
-    const finite = (v, what) => { for (let i = 0; i < v.length; i++) if (!Number.isFinite(v[i])) throw new Error(`${what}: valor não finito no ponto ${i}`); };
-    const deviation = (a, b) => {
-      let max = 0, name = '';
-      // mesma grade de tempo, a menos do arredondamento de k·dt (passos diferentes chegam ao mesmo instante por produtos diferentes)
-      if (a.t.length !== b.t.length) throw new Error(`grades de tempo com ${a.t.length} e ${b.t.length} pontos`);
-      finite(a.t, 'tempo'); finite(b.t, 'tempo');
-      const tolerance = 1e-12 * Math.max(Math.abs(b.t.at(-1)), Number.MIN_VALUE);
-      for (let i = 0; i < a.t.length; i++) if (Math.abs(a.t[i] - b.t[i]) > tolerance) throw new Error(`grades de tempo diferentes no ponto ${i}: ${a.t[i]} e ${b.t[i]} s`);
-      for (const [k, v] of Object.entries(b.sig)) {
-        const u = a.sig[k]; if (!u || u.length !== v.length) throw new Error(`sinal ${k}: gravação diferente`);
-        finite(u, `sinal ${k}`); finite(v, `sinal ${k}`);
-        const size = rms(v), d = rms(u.map((x, i) => x - v[i])); if (size > 1e-9 && d / size > max) { max = d / size; name = k; }
-      }
-      return { max, name };
-    };
+    const describe = (d) => `${d.max.toExponential(2)}  (${d.name})${d.absolute.max ? `; sinais quase nulos, absoluto ${d.absolute.max.toExponential(2)}  (${d.absolute.name})` : ''}`;
     const results = [];
     for (const file of EXAMPLES) { const references = []; for (const factor of DTS) {
       const reference = await simulate(ref, file, factor), used = calls, before = await simulate(old, file, factor), after = await simulate(now, file, factor), noisy = [];
@@ -112,11 +134,11 @@ async function main() {
       for (const k of Object.keys(reference.sig)) row.signals[k] = Object.fromEntries(Object.entries({ referência: reference, ...runs }).map(([n, r]) => { const a = r.sig[k], h = tail(a); return [n, { final: a.at(-1), mean: h.reduce((s, v) => s + v, 0) / h.length, rms: rms(h) }]; }));
       results.push(row);
       console.log(`\n${file}, dt × ${factor} (${used} exponenciais na referência)`);
-      for (const [k, d] of Object.entries(row.deviations)) console.log(`  ${k.padEnd(13)} ${d.max.toExponential(2)}  (${d.name})`);
+      for (const [k, d] of Object.entries(row.deviations)) console.log(`  ${k.padEnd(13)} ${describe(d)}`);
     }
     for (let i = 0; i + 1 < DTS.length; i++) {   // erro do passo, só com a referência: contra o menor passo
       const d = deviation(references[i], references.at(-1)); results.push({ file, factor: DTS[i], finest: DTS.at(-1), stepDeviation: d });
-      console.log(`  passo × ${DTS[i]} contra × ${DTS.at(-1)}, exponencial de referência: ${d.max.toExponential(2)}  (${d.name})`);
+      console.log(`  passo × ${DTS[i]} contra × ${DTS.at(-1)}, exponencial de referência: ${describe(d)}`);
     } }
     if (JSON_OUT) writeFileSync(JSON_OUT, `${JSON.stringify({ old: OLD, node: process.version, results }, null, 1)}\n`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
