@@ -75,7 +75,7 @@ export function validate(input = defaults) {
  */
 export function checkState(state) {
   validate(state);
-  const preset = Object.hasOwn(presets, state.preset) ? state.preset : '';
+  const preset = typeof state.preset === 'string' && Object.hasOwn(presets, state.preset) ? state.preset : '';
   if (state.mode === 'text') return {mode: 'text', text: state.text, preset};
   const {symbols, probabilities, length, seed} = state;
   return {mode: 'memoryless', symbols: [...symbols], probabilities: [...probabilities], length, seed, preset};
