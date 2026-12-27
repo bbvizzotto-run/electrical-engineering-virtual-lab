@@ -4,8 +4,8 @@ import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
-import {BASELINE, changedPaths, ciPlan, estimate, listTests, loadTimings, root, selectTests, shard} from '../scripts/run-ci-tests.mjs';
-import {BROWSER, BROWSER_FULL, BROWSER_SCOPED, FULL, MODULES} from '../scripts/ci/test-map.mjs';
+import {BASELINE, blendTimings, changedPaths, ciPlan, estimate, listTests, loadTimings, root, selectTests, shard, shardCount, validateLanes} from '../scripts/run-ci-tests.mjs';
+import {BROWSER, BROWSER_FULL, BROWSER_SCOPED, FULL, MODULES, NODE_LANES} from '../scripts/ci/test-map.mjs';
 import {DependencyGraph} from '../scripts/ci/dependency-graph.mjs';
 import {collect, gaps} from '../scripts/ci/audit-test-deps.mjs';
 
@@ -143,9 +143,52 @@ test('groups cover every file once and are balanced by the recorded times', () =
   assert.deepEqual(groups.flatMap(g => g.files).sort(), tests);
   const longest = Math.max(...tests.map(file => estimate([file], timings)));
   const ideal = Math.max(longest, estimate(tests, timings) / 4);
-  for (const g of groups) assert.ok(g.seconds <= ideal + longest, `${g.seconds} s`);
+  for (const g of groups) {
+    assert.ok(g.seconds <= ideal + longest, `${g.seconds} s`);
+    assert.ok(validateLanes(g.lanes, tests));
+    assert.deepEqual(g.lanes.flat().sort(), g.files);
+    assert.ok(Math.abs(g.wallSeconds - Math.max(...g.lanes.map(lane => estimate(lane, timings)))) <= 1 + 1e-8);
+  }
   assert.deepEqual(shard(tests, timings, 4), groups, 'reproducible');
   assert.deepEqual(shard(['tests/a.test.mjs'], {}, 4).map(g => g.files), [['tests/a.test.mjs']]);
+});
+
+test('serial lane balancing separates long files and keeps deterministic coverage', () => {
+  const files = Array.from({length: 14}, (_, i) => `tests/file-${String(i).padStart(2, '0')}.test.mjs`);
+  const times = Object.fromEntries(files.map((file, i) => [file, i >= 10 ? 90 : 10]));
+  const groups = shard(files, times, 2);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.flatMap(g => g.lanes.flat()).sort(), files);
+  assert.ok(groups.every(g => g.lanes.length <= NODE_LANES));
+  // Four long files should not share a serial lane; the ideal makespan is max(90, 460/6).
+  assert.equal(Math.max(...groups.map(g => g.wallSeconds)), 90);
+  assert.deepEqual(shard([...files].reverse(), times, 2), groups);
+  assert.ok(validateLanes([[files[0]], [files[1]]], files));
+  for (const bad of [null, [], [[]], [[files[0]], [files[0]]], [['unknown.test.mjs']], [files[0]], [[files[0]], [files[1]], [files[2]], [files[3]]]]) {
+    assert.equal(validateLanes(bad, files), false);
+  }
+});
+
+test('selective plans scale from one to four jobs, without changing test coverage', () => {
+  const files = ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/c.test.mjs', 'tests/d.test.mjs'];
+  for (const [seconds, expected] of [[20, 1], [50, 2], [100, 3], [200, 4]]) {
+    const timings = Object.fromEntries(files.map(file => [file, seconds]));
+    const n = shardCount(files, timings);
+    assert.equal(n, expected);
+    assert.deepEqual(shard(files, timings, n).flatMap(s => s.lanes.flat()).sort(), files);
+  }
+  assert.equal(shardCount(files, {}, true), 4);
+});
+
+test('timing forecasts smooth valid measurements and retain last known timings for unmeasured files', () => {
+  const files = ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/c.test.mjs', 'tests/d.test.mjs'];
+  assert.deepEqual(blendTimings(files, {
+    [files[0]]: 20, [files[1]]: 5, [files[2]]: -1, 'tests/removed.test.mjs': 100,
+  }, {
+    [files[0]]: 40, [files[1]]: null, [files[2]]: 8, [files[3]]: Infinity,
+  }), {[files[0]]: 30, [files[1]]: 5, [files[2]]: 8});
+  assert.equal(estimate([files[0]], {[files[0]]: -1}), 1);
+  assert.equal(estimate([files[0]], {[files[0]]: 0}), 0.05);
 });
 
 test('main, weekly and manual runs are complete, in groups, with the dependency audit', () => {

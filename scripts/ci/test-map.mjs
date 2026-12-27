@@ -269,5 +269,7 @@ export const BROWSER_FULL = Object.freeze({
 // Browser coverage is independent of this threshold.
 export const FULL_SHARE = 0.6;
 export const FULL_SHARDS = 4;
-// A selection estimated above this many seconds of summed file time (about a third of that in wall time) uses two groups.
+// Three serial lanes per GitHub runner match the previous default of three concurrent test files on a 4-core runner.
+export const NODE_LANES = 3;
+// Selective plans use one runner per this many estimated summed seconds, capped at FULL_SHARDS.
 export const SPLIT_SECONDS = 150;
