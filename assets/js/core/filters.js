@@ -88,11 +88,13 @@ export function filterSS(spec) {
   return { A: [[0, 1], [-a0, -a1]], B: [[0], [1]], C: [[b0 - b2 * a0, b1 - b2 * a1]], D: [[b2]], stateIsOutput: false };
 }
 
-/** Valida a discretização (Ts > 0; prewarp usa a frequência crítica do filtro; fc ou f0 abaixo de Nyquist). Devolve {method, wc}. */
+/** Valida a discretização (Ts > 0; prewarp usa a frequência crítica do filtro; fc, f0 ou, nos de polos reais, f2 abaixo de Nyquist). Devolve {method, wc}. */
 export function discretizationOf(spec, Ts, method = 'tustin') {
   const f = normalizeFilter(spec), m = String(method).toLowerCase() === 'bilinear' ? 'tustin' : String(method).toLowerCase();
   pos(Ts, 'Ts');
-  if (f.w >= Math.PI / Ts) throw new RangeError(`filtro: a frequência característica (${(f.w / TWO_PI).toPrecision(4)} Hz) deve ficar abaixo de Nyquist (${(0.5 / Ts).toPrecision(4)} Hz)`);
+  // critério: cada frequência do filtro abaixo de Nyquist; nos de polos reais isso é f2 (a maior), não só a média geométrica
+  const top = f.w2 ?? f.w;
+  if (top >= Math.PI / Ts) throw new RangeError(`filtro: ${f.w2 ? 'f2' : 'a frequência característica'} (${(top / TWO_PI).toPrecision(4)} Hz) deve ficar abaixo de Nyquist (${(0.5 / Ts).toPrecision(4)} Hz)`);
   return { method: m, wc: m === 'prewarp' ? f.w : undefined };
 }
 

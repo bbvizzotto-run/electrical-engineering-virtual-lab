@@ -1,6 +1,7 @@
 // Filtros lineares (core/filters.js): ganhos analíticos, realização em espaço de estados, discretização e erros de entrada.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ss2tf } from '../assets/js/core/control.js';
 import { filterTF, filterSS, filterCoefficients, filterSSDiscrete, filterResponse, filterBodeGrid, normalizeFilter } from '../assets/js/core/filters.js';
 
 const mag = (spec, f, o) => filterResponse(spec, [f], o).magDb[0];
@@ -112,4 +113,28 @@ test('grade do Bode: logarítmica, crescente, abaixo de Nyquist no amostrado', (
   const g = filterBodeGrid({ kind: 'lpf', order: 1, fc: 100 }), h = filterBodeGrid({ kind: 'lpf', order: 1, fc: 100 }, { Ts: 1e-3 });
   assert.equal(g.length, 500); assert.ok(g[0] < 2 && g.at(-1) > 5000); assert.ok(g.every((v, i) => !i || v > g[i - 1]));
   assert.ok(h.at(-1) < 500);
+});
+
+test('polos reais: Nyquist vale para f2, não só para a média geométrica f0 = √(f1 f2)', () => {
+  // Ts = 1 ms (Nyquist 500 Hz): f0 = √(100·900) = 300 Hz < Nyquist, mas f2 = 900 Hz > Nyquist
+  for (const kind of ['bpf', 'bsf']) {
+    assert.throws(() => filterCoefficients({ kind, poles: 'real', f1: 100, f2: 900 }, 1e-3), /f2.*Nyquist/, kind);
+    assert.throws(() => filterSSDiscrete({ kind, poles: 'real', f1: 100, f2: 900 }, 1e-3), /Nyquist/, kind);
+    assert.ok(filterCoefficients({ kind, poles: 'real', f1: 100, f2: 400 }, 1e-3).a.length === 3, kind + ' f2 < Nyquist');
+  }
+});
+
+test('coeficientes b/a coincidem com o espaço de estados discreto, em cada método e tipo', () => {
+  const specs = [{ kind: 'lpf', order: 1, fc: 50 }, { kind: 'lpf', order: 2, fc: 50, zeta: 0.5 }, { kind: 'hpf', order: 2, fc: 50, zeta: 0.7 },
+    { kind: 'bpf', poles: 'complex', f0: 80, zeta: 0.2 }, { kind: 'bpf', poles: 'real', f1: 20, f2: 200 }, { kind: 'bsf', poles: 'real', f1: 20, f2: 200 }, { kind: 'bsf', poles: 'notch', f0: 60, zetaP: 0.4, zetaZ: 0.05 }];
+  const Ts = 1e-3;
+  for (const method of ['tustin', 'zoh', 'euler', 'prewarp']) for (const spec of specs) {
+    const { b, a } = filterCoefficients(spec, Ts, method), d = filterSSDiscrete(spec, Ts, method), t = ss2tf(d.A, d.B, d.C, d.D);
+    for (const f of [5, 50, 150, 400]) {
+      const w = 2 * Math.PI * f * Ts, ev = (c) => c.reduce(([re, im], v, i) => { const k = c.length - 1 - i; return [re + v * Math.cos(-w * k), im + v * Math.sin(-w * k)]; }, [0, 0]);
+      const h = (n, dn) => { const N = ev(n), D = ev(dn), q = D[0] * D[0] + D[1] * D[1]; return [(N[0] * D[0] + N[1] * D[1]) / q, (N[1] * D[0] - N[0] * D[1]) / q]; };
+      const h1 = h(b, a), h2 = h(Array.from(t.num), Array.from(t.den));
+      close(Math.hypot(h1[0] - h2[0], h1[1] - h2[1]), 0, 1e-6, `${method} ${spec.kind}/${spec.poles ?? spec.order} @ ${f} Hz`);
+    }
+  }
 });
