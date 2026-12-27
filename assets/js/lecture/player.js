@@ -682,7 +682,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     else if (key === 'End') index = stages.length - 1;
     else return;
     event.preventDefault();
-    if (index !== active) show(index, { ...options, complete: way < 0 });
+    if (index !== active) show(index, { complete: way < 0 });
   }
 
   let touch = null;
