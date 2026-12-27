@@ -257,7 +257,8 @@ try {
   // Editing the lesson during the projection, here the title of the slide of the application: the application keeps running, with
   // what was done in it (a mark in its window would be gone if it opened again), and so it does after undo.
   assert.equal(await ev(`typeof ${stage}.contentDocument.body.moveBefore`), 'function', 'Element.moveBefore in this browser');
-  await ev(`(${app}.querySelector('iframe').contentWindow.__kept = 'sim', ${app}.__element = 'sim', true)`);
+  await ev(`(f => (f.contentWindow.__kept = 'sim', f.__frame = 'sim', true))(${app}.querySelector('iframe'))`);
+  const started = await ev(`${app}.querySelector('iframe').contentWindow.performance.timeOrigin`);
   const kept = () => ev(`${app}?.querySelector('iframe')?.contentWindow?.__kept ?? ''`);
   const retitled = 'Aplicativo durante a aula';
   await ev(`(f => { f.value = ${JSON.stringify(retitled)}; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })(document.getElementById('slide-title'))`);
@@ -269,8 +270,11 @@ try {
       frame.addEventListener('load', () => { frame.contentWindow.__x = 'sim'; to.moveBefore(frame, null);
         setTimeout(() => { const kept = frame.contentWindow?.__x ?? ''; from.remove(); to.remove(); done(kept); }, 500); }, { once: true });
       from.append(frame); })`);
-    const facts = await ev(`JSON.stringify({ element: ${app}?.__element ?? '', state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length, browser: navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0] })`);
-    assert.fail(`the application keeps running after the slide is edited (${facts}; a bare frame moved with moveBefore keeps its window: ${JSON.stringify(bare)})`);
+    const facts = await ev(`JSON.stringify({ frame: ${app}?.querySelector('iframe')?.__frame ?? '', loadedAgain: ${app}?.querySelector('iframe')?.contentWindow?.performance.timeOrigin - ${started}, state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length, browser: navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0] })`);
+    // And this frame of the application, moved once in its own place?
+    const own = await ev(`new Promise(done => { const frame = ${app}.querySelector('iframe'); frame.contentWindow.__y = 'sim'; frame.parentNode.moveBefore(frame, null);
+      setTimeout(() => done(frame.contentWindow?.__y ?? ''), 500); })`);
+    assert.fail(`the application keeps running after the slide is edited (${facts}; a bare frame moved with moveBefore keeps its window: ${JSON.stringify(bare)}; the frame of the application moved in place: ${JSON.stringify(own)})`);
   }
   assert.equal(await ev(`${stage}.contentDocument.querySelectorAll('.app-frame').length`), 1, 'no second frame of it, not even in the copy that keeps its space');
   assert.equal(await ev(`${app}.dataset.appState`), 'open');
