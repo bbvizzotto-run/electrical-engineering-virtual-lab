@@ -107,7 +107,7 @@ O exemplo está em [Estrutura](#estrutura). Cada `li` de `answers` tem `data-val
 
 `|x − r| ≤ T + 4ε·max(|x|, |r|, T)`, com `ε = 2⁻⁵²`.
 
-A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,01 seria recusado para `r = 1` e tolerância 0,01. Numa prova com 72 valores escritos exatamente no limite, a regra sem folga recusou 33; com a folga, nenhum. Valores um milionésimo da tolerância além do limite continuaram recusados. Com `r = 0`, só a tolerância absoluta tem efeito.
+A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,01 seria recusado para `r = 1` e tolerância 0,01. Numa prova com 72 valores escritos exatamente no limite, a regra sem folga recusou 33; com a folga, nenhum. Valores um milionésimo da tolerância além do limite continuaram recusados. Com `r = 0`, só a tolerância absoluta tem efeito. Perto do maior número do computador, a conta é feita em outra escala, para que um desvio infinito não pareça igual a uma tolerância infinita. Um número pequeno ou grande demais, no arquivo, na resposta ou depois da unidade, é recusado, e não vira zero nem infinito.
 
 **Leitura do número.**
 

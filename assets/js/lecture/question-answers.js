@@ -23,8 +23,11 @@ export function createLectureAnswers() {
 
   /** The small addition is for the rounding of the computer: without it, 1.01 would be out of 1 ± 0.01. */
   function acceptsNumber(value, { value: wanted, absolute = 0, relative = 0 }) {
-    const tolerance = Math.max(absolute, relative * Math.abs(wanted));
-    return Math.abs(value - wanted) <= tolerance + 4 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(wanted), tolerance);
+    // Near the largest number both sides would become infinite, and equal. A power of two only changes the exponent.
+    const scale = Math.max(Math.abs(value), Math.abs(wanted), absolute) > 1e300 ? 2 ** -16 : 1;
+    const [given, right] = [value * scale, wanted * scale];
+    const tolerance = Math.max(absolute * scale, relative * Math.abs(right));
+    return Math.abs(given - right) <= tolerance + 4 * Number.EPSILON * Math.max(Math.abs(given), Math.abs(right), tolerance);
   }
 
   const plain = (text, matchCase) => {
@@ -127,7 +130,8 @@ export function createLectureAnswers() {
         const { value, problem } = readNumber(answer?.text);
         if (problem) return refused(problem);
         const number = value / (question.units[answer.unit ?? 0]?.factor ?? 1);
-        if (!Number.isFinite(number)) return refused('range');
+        // As in readNumber: a number that the unit takes out of reach is not zero nor infinite.
+        if (!Number.isFinite(number) || (number === 0 && value !== 0)) return refused('range');
         details = { value };
         accepts = item => acceptsNumber(number, item);
       } else {
@@ -146,7 +150,9 @@ export function createLectureAnswers() {
       const right = pairs.map(({ item }, index) => !!items[places[index]] && same(places[index], item));
       return result(100 * right.filter(Boolean).length / pairs.length, { right });
     }
-    const gaps = Object.fromEntries(question.gaps.map(gap => [gap.name, check(gap, answer?.[gap.name])]));
+    // A gap can have the name of something that every object has, as constructor.
+    const given = name => answer && typeof answer === 'object' && Object.hasOwn(answer, name) ? answer[name] : undefined;
+    const gaps = Object.fromEntries(question.gaps.map(gap => [gap.name, check(gap, given(gap.name))]));
     const states = Object.values(gaps);
     if (states.every(({ state }) => state === 'empty')) return refused('empty');
     if (states.some(({ state }) => state === 'unreadable')) return { state: 'unreadable', grade: 0, gaps };
