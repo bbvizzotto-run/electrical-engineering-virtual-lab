@@ -105,3 +105,20 @@ test('a text file with CRLF: sha256= is the one of what was downloaded, and the 
   assert.doesNotMatch(p.text, /\r/);
   assert.deepEqual(filesOf(p.text), { 'limit.h': '#define LIM 5.0f\n// fim' });
 });
+
+test('remote names ignore query and fragment, and private declarations stay unresolved even with a shared URL', () => {
+  const url = 'https://raw.githubusercontent.com/owner/repo/main/limit.h?v=1#section';
+  const src = `evlm 1
+model t
+  files
+    pub = remote('${url}')
+    priv = remote('${url}', name='private.h', auth='github')
+  end
+end
+`;
+  assert.deepEqual(remoteFiles(src).map((f) => f.name), ['limit.h', 'private.h']);
+  const r = packRemoteFiles(src, { [url]: {text: '#define LIM 5'} });
+  assert.deepEqual(r.packed.map((f) => f.name), ['limit.h']);
+  assert.deepEqual(r.left, ['private.h']);
+  assert.doesNotMatch(r.text, /file=private\.h/);
+});
