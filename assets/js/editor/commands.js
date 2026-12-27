@@ -4,6 +4,7 @@
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
   normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, isGroupName} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
+import {chamferPath, isOrthogonalOr45, mayBeDiagonal} from './sep-diagonal.js?v=1.1.183';
 import {seriesPlacement} from './series-insert.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
@@ -965,7 +966,26 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const w = findWire(s, wireId);
         if (!Array.isArray(vertices)) fail('invalid-vertices', 'vertices deve ser uma lista.', {wireId});
         const vs = vertices.map((v) => ({x: intOr(v?.x, 'x'), y: intOr(v?.y, 'y')}));
+        const full = [pos(s, w.from), ...vs, pos(s, w.to)];
+        if (!full.every((q, i) => i === 0 || q.x === full[i - 1].x || q.y === full[i - 1].y)) {   // 45° só em fio de potência da região SEP (R7)
+          const kindOf = (cid, pid) => { const c = s.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+          if (!isOrthogonalOr45(full) || !mayBeDiagonal(s, w, kindOf)) fail('wire-not-orthogonal', `${wireId}: o traçado do fio deve ser ortogonal; a 45° só em fio de potência dentro de uma região SEP.`, {wireId});
+        }
         return {state: withWire(s, {...w, vertices: vs}), result: true};
+      });
+    },
+    /**
+     * chamferWire(wireId, size = 20) -> número de cantos cortados. Troca os cantos de 90° de um fio de potência da região SEP por cortes a 45°
+     * (docs/SEP-DESENHO-UNIFILAR.md, R7). Fio de sinal ou fora de uma região SEP não aceita 45°. Chamar de novo não muda nada (já não há cantos de 90°).
+     */
+    chamferWire(wireId, size = 20) {
+      return run('chanfrar fio', (s) => {
+        const w = findWire(s, wireId), pts = fullPts(s, w);
+        const kindOf = (cid, pid) => { const c = s.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+        if (!mayBeDiagonal(s, w, kindOf)) fail('diagonal-not-allowed', `${wireId}: 45° só em fio de potência entre dois componentes da mesma região SEP.`, {wireId});
+        if (!isInt(size) || size < 10) fail('invalid-size', 'size deve ser um inteiro de pelo menos 10.', {size});
+        const out = chamferPath(pts, size);
+        return {state: withWire(s, {...w, vertices: mapVerts(out)}), result: out.length - pts.length};
       });
     },
     /** moveWireVertex(wireId, vertexIndex, dx, dy) -> new vertex index (or -1 if it merged). Interior vertices only. */
