@@ -121,7 +121,11 @@ No GitHub Actions, o workflow Verify portal sempre executa as verificações de 
 requests, escolhe os testes a partir do diff (`scripts/run-ci-tests.mjs`): os testes que importam ou leem os arquivos
 alterados, os testes do módulo afetado (.evlm, FastSim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
 navegador são escolhidas por job Chromium (Spice/canvas, editor FastSim, offline FastSim, tutorial, SEP/compartilhamento,
-Scripts e compartilhamento de Scripts, solver e três jobs Lecture). Cada job tem seu próprio mapa de páginas e scripts; alterações em arquivos de
+Scripts e compartilhamento de Scripts, solver e três grupos Lecture). O grupo de configuração de aplicativos do Lecture
+executa três fases independentes em paralelo (controles da visão compacta, configuração pelo professor e casos
+compartilhados); a checagem de scripts da aula roda uma vez na fase compartilhada. O comando local
+`node scripts/check-lecture-app-setup-browser.mjs` continua executando todas as fases. Os navegadores mantêm perfis isolados;
+os timeouts de encerramento e do apresentador são cancelados assim que a operação termina. Cada job tem seu próprio mapa de páginas e scripts; alterações em arquivos de
 funcionalidades isoladas de tutorial e Help selecionam apenas seus jobs. O resultado agregado aguarda todos os jobs
 selecionados. O mapa fica em `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
 caminhos sem módulo mapeado, arquivos removidos ou diff indisponível executam tudo. Uma seleção acima de 60% do tempo da

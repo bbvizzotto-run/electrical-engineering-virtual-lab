@@ -409,11 +409,15 @@ jobs:
         run: node scripts/check-lecture-embedded-browser.mjs
 
   browser-lecture-setup:
-    name: Lesson application setup in Chromium
+    name: Lesson application setup (${{ matrix.phase }}) in Chromium
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'lecture-setup')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [controls, teacher, shared]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -421,8 +425,9 @@ jobs:
           browser: 'true'
       - name: Verify the values and controls that the teacher prepares in an application
         timeout-minutes: 8
-        run: node scripts/check-lecture-app-setup-browser.mjs
+        run: node scripts/check-lecture-app-setup-browser.mjs --phase=${{ matrix.phase }}
       - name: Verify the scripts of a lesson in its file (same results as EEVL Scripts, limits, no network)
+        if: matrix.phase == 'shared'
         timeout-minutes: 4
         run: node scripts/check-lecture-script-browser.mjs
 
