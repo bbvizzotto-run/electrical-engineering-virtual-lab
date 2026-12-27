@@ -55,3 +55,13 @@ test('errors', () => {
   assert.throws(() => createPwmChannel({fpwm: 1e3, counts: 10, type: 'x'}), /pwmType/);
   assert.throws(() => createPwmChannel({fpwm: 1e3, counts: 10, reload: 'x'}), /pwmReload/);
 });
+
+test('quantization of the PWM: signal rounds the duty, carrier meets it at the next step of the staircase, none is an ideal compare', () => {
+  const edge = (quant, v) => { const ch = createPwmChannel({fpwm: 1000, counts: 10, type: 'saw', quant}); ch.write(v); const ed = []; ch.advance(1.5e-3, (t, l) => ed.push([t, l])); return ed.find(([, l]) => l === 0)?.[0] * 1e4; };   // falling edge, in counts
+  assert.ok(Math.abs(edge('signal', 3.4) - 3) < 1e-6);
+  assert.ok(Math.abs(edge('signal', 3.6) - 4) < 1e-6);
+  assert.ok(Math.abs(edge('carrier', 3.1) - 4) < 1e-6);
+  assert.ok(Math.abs(edge('carrier', 3) - 3) < 1e-6);
+  assert.ok(Math.abs(edge('none', 3.37) - 3.37) < 1e-6);
+  assert.throws(() => createPwmChannel({fpwm: 1000, counts: 10, quant: 'x'}), /pwmQuant/);
+});

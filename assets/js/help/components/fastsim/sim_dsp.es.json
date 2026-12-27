@@ -63,6 +63,7 @@
       "pwmCounts": "Resolución: el número de cuentas N del temporizador en una rampa de la portadora (el período entero en el diente de sierra, la mitad en la triangular). El registro de comparación CMP va de 0 a N y el ciclo de trabajo es CMP/N.",
       "pwmType": "`saw` (diente de sierra: la salida está alta desde el inicio del período) o `triangle` (cuenta sube/baja: el pulso queda centrado en el valle).",
       "pwmReload": "Cuándo el registro sombra (escrito por el programa) se copia al activo: `valley`, `peak`, `both` o `immediate`. En el diente de sierra, valle y pico son el mismo instante.",
+      "pwmQuant": "Cómo encuentra el valor modulante a la portadora: `signal` (por defecto) redondea el ciclo de trabajo a un número entero de cuentas de pwmCounts; `carrier` mantiene el valor real y lo compara con una portadora escalonada de pwmCounts pasos (el flanco cae en el siguiente escalón); `none` es una comparación ideal, sin cuantización.",
       "pwmActive": "`high`: g está alto mientras la cuenta es menor que CMP. `low` invierte g y gn.",
       "pwmDead": "Tiempo muerto entre g y gn en segundos, como en el bloque PWM.",
       "pwmPhys": "1: el programa escribe el ciclo de trabajo como fracción de 0 a 1; 0: escribe el valor de comparación en cuentas. Un valor o uno por canal."

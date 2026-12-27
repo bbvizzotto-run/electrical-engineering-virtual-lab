@@ -63,6 +63,7 @@
       "pwmCounts": "Resolução: o número de contagens N do temporizador numa rampa da portadora (o período inteiro na dente de serra, metade na triangular). O registrador de comparação CMP vai de 0 a N e a razão cíclica é CMP/N.",
       "pwmType": "`saw` (dente de serra: a saída fica alta desde o início do período) ou `triangle` (contagem sobe/desce: o pulso fica centrado no vale).",
       "pwmReload": "Quando o registrador sombra (escrito pelo programa) é copiado para o ativo: `valley`, `peak`, `both` ou `immediate`. Na dente de serra, vale e pico são o mesmo instante.",
+      "pwmQuant": "Como o valor modulante encontra a portadora: `signal` (padrão) arredonda a razão cíclica para um número inteiro de contagens de pwmCounts; `carrier` mantém o valor real e o compara com uma portadora em degraus de pwmCounts passos (a borda cai no próximo degrau); `none` é uma comparação ideal, sem quantização.",
       "pwmActive": "`high`: g fica alto enquanto a contagem é menor que CMP. `low` inverte g e gn.",
       "pwmDead": "Tempo morto entre g e gn em segundos, como no bloco PWM.",
       "pwmPhys": "1: o programa escreve a razão cíclica como fração de 0 a 1; 0: escreve o valor de comparação em contagens. Um valor ou um por canal."
