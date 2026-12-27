@@ -27,6 +27,7 @@ import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
 import { joinLectureNotes, readLectureNote, settleLectureReading } from '../../assets/js/lecture/notes.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
+import { validateLecture } from '../../assets/js/lecture/document.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
 import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
@@ -50,6 +51,7 @@ import { createNumberingDialog } from './numbering-dialog.js';
 import { createReferencePicker } from './reference-picker.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { createAppSetup } from './app-setup.js';
+import { createQuestionDialog } from './question-dialog.js';
 import { createEmbeddedApps } from './embedded-apps.js';
 import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { lectureAppSize } from '../../assets/js/lecture/embedded-app.js';
@@ -143,6 +145,19 @@ const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change
 const cropDialog = createCropDialog({ label });
 const appDialog = createAppDialog({ label, say, language: () => language, lessonLanguage: () => lesson.lang });
 const appSetup = createAppSetup({ label, lessonLanguage: () => lesson.lang });
+const questionDialog = createQuestionDialog({
+  label, math, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
+  paint: host => paintTheme(host, themes.resolve(currentSlide())),
+  // The question alone, in the place of all the objects of this slide: the links to the rest of the lesson are still found.
+  check(content) {
+    const draft = structuredClone(lesson);
+    const { objects } = changeSlide(draft);
+    const changing = objects.find(({ id }) => id === objectId && isLectureQuestion(objects.find(object => object.id === id).content));
+    if (changing) changing.content = content;
+    else objects.push({ id: nextLectureId(draft, 'questao'), content });
+    try { validateLecture(draft); return null; } catch (error) { return error; }
+  },
+});
 const importDialog = createImportDialog({ label });
 const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
@@ -470,7 +485,7 @@ function editText(id, cell) {
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
   if (object && isLectureApp(object.content)) { changeApp(object); return; }
-  if (object && isLectureQuestion(object.content)) { showProperties(); return; }
+  if (object && isLectureQuestion(object.content)) { changeQuestion(object); return; }
   // Several texts, or an image: continue in the properties.
   if (object?.content.tag === 'table' && !cell) {
     [cell] = lectureCellPaths(object.content);
@@ -579,13 +594,28 @@ function setupApp(object) {
   });
 }
 
-/** What the question has, also what the student only sees later. Its texts and its key are not changed here yet. */
+function changeQuestion(object) {
+  const slide = slideId;
+  questionDialog.open(object.content, content => {
+    if (slide !== slideId) return;
+    edit(draft => { changeObject(draft, object.id).content = content; });
+    canvas.focus(object.id);
+  });
+}
+
+/** What the question has, also what the student only sees later. */
 function questionPanel(panel, object) {
   const { type, hints, solution, attempts } = lectureAnswers.read(object.content);
   const list = makeElement('ul', 'hint');
   list.append(...[label(`question-${type}`), Number.isFinite(attempts) && label('question-attempts').replace('{n}', attempts), hints.length && label('question-hints').replace('{n}', hints.length),
     label(solution ? 'question-solution' : 'question-no-solution')].filter(Boolean).map(text => makeElement('li', '', text)));
-  panel.append(list, makeElement('p', 'hint', label('question-hint')));
+  const button = makeElement('button', '', label('question-edit'));
+  button.type = 'button';
+  button.dataset.question = '';
+  button.addEventListener('click', () => changeQuestion(object));
+  const actions = makeElement('div', 'theme-actions');
+  actions.append(button);
+  panel.append(list, actions);
 }
 
 function appPanel(panel, object) {
@@ -1334,7 +1364,8 @@ function showNew(id, write) {
   themes.show(false);
   selectObject(id);
   revealProperties();
-  if (!write) { canvas.focus(id); return; }
+  // A question was already written in its own window.
+  if (!write || isLectureQuestion(currentObject().content)) { canvas.focus(id); return; }
   const field = get('object-properties').querySelector('textarea, input');
   field?.focus();
   // The sample text is there to be replaced, but not the marker of its line.
@@ -1737,6 +1768,7 @@ const insertions = {
   reference: () => openReferences(),
   image: () => get('image-file').click(),
   app: () => void appDialog.open(content => addObject(isLectureApp(content) ? 'aplicativo' : 'link', content)),
+  question() { selectObject([]); questionDialog.open(null, content => addObject('questao', content)); },
 };
 for (const [kind, insert] of Object.entries(insertions)) get(`add-${kind}`).addEventListener('click', () => insert());
 get('image-file').addEventListener('change', event => {
@@ -1956,6 +1988,7 @@ const menus = createMenus({
         ...state,
         element: get('sheet').querySelector(`[data-object="${id}"]`),
         app: isLectureApp(object.content),
+        question: isLectureQuestion(object.content),
         text: object.content.tag !== 'img' && !isLectureApp(object.content) && !isLectureQuestion(object.content) && (object.content.tag !== 'table' || (!!path && !end)),
         reference: !end && takesReference(object, path),
         numbered: loneDisplay(object) ? Object.hasOwn(loneDisplay(object).attrs, 'data-number') : undefined,

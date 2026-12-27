@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EEVL_SITE } from '../assets/js/lecture/app.js';
-import { checkLectureContents, lectureExcerpt } from '../assets/js/lecture/check.js';
+import { checkLectureContents, LECTURE_CHECK_NOTICES, lectureExcerpt } from '../assets/js/lecture/check.js';
 import { LECTURE_STAND_INS, lectureStandIn } from '../assets/js/lecture/stand-in.js';
 import { messages } from '../experiments/lecture-l2/messages.js';
 
@@ -73,4 +73,11 @@ test('Conferir aula: o começo do texto identifica o objeto, sem juntar blocos',
 
 test('Conferir aula: todo aviso tem texto nas três línguas', () => {
   for (const code of ['title', 'tall', 'height', 'width', 'shape', 'outside', 'overlap', 'math', 'broken', 'empty', 'unread', 'app', 'alt', 'linked', 'figure']) assert.equal(messages[`check-${code}`]?.filter(Boolean).length, 3, code);
+});
+
+test('L11d: Conferir aula olha as questões, sem pedir correção', () => {
+  const content = node('div', [node('div', [node('p', ['2 + 2?'])], { 'data-part': 'statement' }), node('ul', [node('li', [], { 'data-value': '4' })], { 'data-part': 'answers' })], { 'data-role': 'question', 'data-question': 'numeric' });
+  const issues = checkLectureContents({ slides: [{ id: 's', title: 'S', objects: [{ id: 'q', content }] }] });
+  assert.deepEqual(issues.map(({ id, code, detail }) => [id, code, detail]), [['q', 'question-exact', '4'], ['q', 'question-bare', '']]);
+  assert.ok(issues.every(({ code }) => LECTURE_CHECK_NOTICES.includes(code)));
 });

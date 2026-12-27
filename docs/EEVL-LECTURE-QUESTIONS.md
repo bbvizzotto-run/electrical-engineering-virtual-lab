@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: os sete tipos sem script funcionam** no arquivo salvo e ao apresentar no editor ([no código](#no-código)). O formulário para criar e mudar questões no editor entra na L11d; até lá, elas são escritas no HTML, à mão ou por uma IA. As questões com script e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). As questões com script e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -338,11 +338,21 @@ A questão inválida gera `LectureFormatError` com o código `invalid-question`,
 | Só avisa, em **Conferir aula** |
 | --- |
 | Numérica com tolerância zero, ou relativa com gabarito zero e sem a absoluta |
-| Várias respostas com erradas valendo 0: no Moodle, marcar tudo dá 100 |
 | Questão sem solução nem comentário |
 | Resposta que nunca é alcançada, porque uma anterior já aceita os mesmos valores |
-| Script que falhou em alguma das 200 variantes |
-| O que não tem equivalente no Moodle |
+
+Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivalente no Moodle, como várias respostas com erradas valendo 0, em que marcar tudo dá 100.
+
+## Formulário do editor
+
+**Adicionar questão** (**?** na barra ou no menu do slide) abre uma janela com os campos do tipo escolhido e, ao lado, a questão como o aluno a vê. A prévia pode ser respondida. Duplo clique, Enter, o menu da questão ou **Editar questão** nas propriedades abrem a mesma janela.
+
+- **Textos.** Os campos usam a escrita das caixas de texto: `**negrito**`, `$equação$`, `- item`. Um código fica entre duas linhas com três crases. Uma imagem vira uma linha própria, com a descrição entre colchetes e `imagem-1` entre parênteses: a descrição é mudada ali, e apagar a linha tira a imagem. O que o campo não consegue escrever sem perda aparece do mesmo jeito, como `bloco-1`, e volta igual.
+- **Números.** Vírgula ou ponto. As unidades são escritas como `1 kHz = 1000 Hz`; o arquivo guarda o multiplicador do Moodle.
+- **Alternativas.** Basta marcar a certa. **Dar um valor a cada uma** mostra as porcentagens.
+- **Lacunas.** Selecione a palavra no enunciado e use **+ Lacuna**: ela vira `[[lacuna-1]]`, e a palavra passa a ser a resposta. O nome pode ser trocado no enunciado.
+- **Trocar o tipo** mantém o enunciado, a solução e as pistas. O que era do outro tipo volta se ele for escolhido de novo, até a janela fechar.
+- Linhas vazias não entram na questão. O que falta é dito ao lado da prévia e, ao salvar, no campo. Salvar sem mudar nada não altera a aula, e assim as respostas guardadas dos alunos continuam valendo.
 
 ## No código
 
@@ -352,14 +362,15 @@ A questão inválida gera `LectureFormatError` com o código `invalid-question`,
 | [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable` |
 | [`question-view.js`](../assets/js/lecture/question-view.js) | A tela do aluno: campos, tentativas, pistas, solução, respostas guardadas e textos em português, inglês e espanhol |
 
-Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. Os avisos de **Conferir aula** ficam para a L11d.
+Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
 
 ```bash
-node --test tests/lecture-question.test.mjs
+node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-question-form-browser.mjs
 ```
 
-O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor.
+O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos.
 
 ## Equivalência com o Moodle
 

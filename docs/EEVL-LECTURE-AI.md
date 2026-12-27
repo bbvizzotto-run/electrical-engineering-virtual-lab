@@ -374,6 +374,9 @@ Um arquivo aceito ainda pode ter avisos, que o professor cola como uma lista. Ne
 | Passa da altura do slide, ou não cabe no objeto ou na forma | Encurte o texto do slide e leve o que saiu para a leitura, ou divida em dois slides. Não diminua a letra |
 | Fica em cima de outro, ou fora do slide | Volte às medidas das seções 5 e 6 |
 | O modo leitura não mostra nada deste slide | Escreva o texto de leitura |
+| Questão numérica sem tolerância | Dê uma tolerância, a não ser que só o número exato sirva |
+| Resposta que nunca é usada | Outra antes dela já aceita o mesmo: troque a ordem ou retire uma |
+| Questão sem solução nem comentário | Escreva a solução |
 | Falta inserir, imagem em arquivo separado | É com o professor: mantenha como está |
 
 ## 10. Antes de entregar

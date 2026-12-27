@@ -54,8 +54,8 @@ let lessonLanguage = '';
 /** The questions have words of their own, in the language of the lesson and not of the editor. */
 export function setQuestionLanguage(lang) { lessonLanguage = lang; }
 
-/** A question as the student finds it. Here it is only looked at: a click selects the object. */
-function questionView(node, label) {
+/** A question as the student finds it. On the slide it is only looked at (`still`): a click selects the object. */
+export function questionView(node, label, { still = true } = {}) {
   const build = (part, parent = null) => {
     if (!isLectureQuestionPart(part, parent !== null, parent)) return contentView(part, label);
     const element = makeElement(part.tag);
@@ -65,7 +65,7 @@ function questionView(node, label) {
     return element;
   };
   const element = build(node);
-  const questions = createLectureQuestions(document, lectureAnswers, lessonLanguage, { keep: false, still: true });
+  const questions = createLectureQuestions(document, lectureAnswers, lessonLanguage, { keep: false, still });
   questions.mount(questions.prepare(element));
   return element;
 }
