@@ -653,6 +653,10 @@
       "es": "Valores de los parámetros"
      }
     },
+    "file": {
+     "kind": "text",
+     "default": ""
+    },
     "bbName": {
      "kind": "text",
      "default": "",
@@ -928,6 +932,10 @@
       "en": "Parameter values",
       "es": "Valores de los parámetros"
      }
+    },
+    "file": {
+     "kind": "text",
+     "default": ""
     },
     "cMain": {
      "kind": "text",
@@ -14172,6 +14180,10 @@
       "en": "PWM: program writes duty (1) or counts (0)",
       "es": "PWM: el programa escribe ciclo de trabajo (1) o cuentas (0)"
      }
+    },
+    "file": {
+     "kind": "text",
+     "default": ""
     },
     "cMain": {
      "kind": "text",

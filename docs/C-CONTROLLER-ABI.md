@@ -86,3 +86,17 @@ Com `npwm` ≥ 1, as **últimas** `npwm` saídas do programa são canais de PWM 
 - **Bordas exatas:** o temporizador é de forma fechada, então os instantes das bordas independem do passo; com `switchingEvents` ligado elas chegam às chaves no instante exato (`events` do bloco, mesma via do bloco PWM, `pairEdge`); desligado, o gate muda na grade de passos. `Ts` (a interrupção) deve ser múltiplo inteiro do período da portadora.
 - **`.evlm`:** `D1 = sim_dsp(inputs={i: a}, outputs={}, pwm={ph: ga}, pwmn={ph: gan}, ...)`: `pwm` lista as redes dos `g` e `pwmn` as dos `gn` (nomes = nomes das saídas do programa).
 - Sem programa (`prog = none`), o canal de PWM j usa a fração de fundo de escala do canal de ADC de mesmo índice como razão cíclica (para ver a cadeia ADC → PWM sozinha).
+
+## Fonte do código: pasta do projeto ou incorporado
+
+A pasta do projeto (a mesma do EEVL Scripts e dos modelos) é a fonte principal dos programas. Um bloco com `file` preenchido lê o programa da pasta a cada simulação; o documento guarda só o caminho:
+
+```
+C1 = c_function(inputs={v: vout}, outputs={d: duty}, Ts=1e-5, file='controladores/principal.c')
+B1 = blackbox(inputs={v: vout}, outputs={x: est}, Ts=1e-5, file='controladores/observador.wasm')
+```
+
+- **C Code Block e DSP com `prog=c`:** `file` é o `.c` principal. Os `#include "x.h"` são seguidos recursivamente, primeiro ao lado do arquivo que inclui e depois na raiz da pasta (`..` que saia da pasta é recusado; no máximo 32 arquivos). Nomes só com letras, dígitos, `_`, `.` e `-`.
+- **BlackBox e DSP com `prog=blackbox`:** `file` é o `.wasm` (até 4 MiB). O módulo **só** vem da pasta; o `.evlm` não o carrega.
+- **Sem `file`**, o código C continua incorporado no modelo (cercas ` ```c `), para distribuir um modelo autocontido.
+- Sem pasta aberta, um bloco com `file` interrompe a simulação pedindo para abrir a pasta. O módulo compilado fica em cache pelo selo do projeto (`cStamp`), então só recompila quando um arquivo muda.

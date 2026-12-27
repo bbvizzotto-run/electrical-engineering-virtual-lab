@@ -139,6 +139,8 @@ export function instanceLine(c, id, subs, fences) {
   const dflt = defaultsOf(c.type);
   for (const [k, v] of ordered(c.params, Object.keys(dflt))) {
     if (v === undefined) continue;
+    const fromFolder = String(c.params.file ?? '').trim() !== '';   // the code or the module lives in the project folder: the text names the file and carries nothing else
+    if ((c.type === 'c_function' || c.type === 'sim_dsp' || c.type === 'blackbox') && fromFolder && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm' || k === 'cMain')) continue;
     if ((c.type === 'c_function' || c.type === 'sim_dsp') && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm')) {
       if (k === 'cWasm') { if (String(v).trim() && (c.type === 'sim_dsp' ? String(c.params.prog) === 'blackbox' : false)) fences.push({ lang: 'wasm', target: id, text: String(v).replace(/(.{76})/g, '$1\n') }); continue; }
       if (k !== 'cFiles') continue;   // the compiled module and its stamp are derived: the text carries the code only

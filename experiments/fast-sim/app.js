@@ -114,6 +114,7 @@ import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
 import {buildCFunction} from '../../assets/js/fastsim/c-function-build.js';
+import {resolveFolderSources} from '../../assets/js/fastsim/folder-sources.js';
 import {createCFunctionPanel} from './c-function-panel.js';
 import {createBlackBoxPanel} from './blackbox-panel.js';
 import {programmableBlocks} from '../../assets/js/fastsim/programmable-blocks.js';
@@ -2024,7 +2025,7 @@ function fieldActive(c, name) {
 /** Simple C blocks whose code changed since they were compiled (a document holds only their code) are compiled before the run. */
 async function compileSimpleCBlocks(m) {
   let compiler = null;
-  try { const compile = (job) => (compiler ??= createCCompiler()).compile(job); await buildSimpleC(m, compile); await buildCFunction(m, compile); return true; }
+  try { const compile = (job) => (compiler ??= createCCompiler()).compile(job); await resolveFolderSources(m, folder?.hasFolder?.() ? folder : null); await buildSimpleC(m, compile); await buildCFunction(m, compile); return true; }
   catch (e) { const text = tr('run.invalid', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); return false; }
   finally { compiler?.dispose(); }
 }
