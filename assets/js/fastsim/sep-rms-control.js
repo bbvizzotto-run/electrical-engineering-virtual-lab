@@ -219,7 +219,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
                 } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
                 const after = made.runner.snapshot();
                 // saídas e estados têm de ficar parados juntos: um estado oculto que atravessa uma zona morta muda a saída, e é a saída do fim que vale como condição inicial
-                const wide = (a, b) => a.some((v, i) => v !== b[i] && !(Math.abs(b[i] - v) <= 1e-9 * (1 + Math.abs(b[i]))));
+                const wide = (a, b) => a.some((v, i) => v !== b[i] && !(Number.isFinite(v) && Number.isFinite(b[i]) && Math.abs(b[i] - v) <= 1e-9 * (1 + Math.abs(b[i]))));   // ±Infinity só vale como marcador igual; diferença com não finito é movimento
                 moving = after.length !== before.length || wide(lo, hi) || wide(outLo, outHi);
                 before = after; cmd = last;
               }

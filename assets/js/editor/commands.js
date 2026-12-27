@@ -1004,9 +1004,10 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           const w = findWire(next, id), pts = fullPts(next, w);
           if (!mayBeDiagonal(next, w, kindOf)) fail('diagonal-not-allowed', `${id}: 45° só em fio de potência entre dois componentes da mesma região SEP.`, {wireId: id});
           const hasCorner = pts.some((q, i) => i > 0 && i < pts.length - 1 && segmentCorner(pts[i - 1], q, pts[i + 1]));
-          const out = hasCorner ? chamferPath(pts, size) : hasDiagonal(pts) ? unchamferPath(pts) : pts;
+          const undo = hasDiagonal(pts);   // um fio já chanfrado volta ao ortogonal mesmo que reste um canto curto demais para chanfrar
+          const out = undo ? unchamferPath(pts) : hasCorner ? chamferPath(pts, size) : pts;
           if (out === pts) continue;
-          if (hasCorner) chamfered++; else straightened++;
+          if (undo) straightened++; else chamfered++;
           next = withWire(next, {...w, vertices: mapVerts(out)});
         }
         return {state: next, result: {chamfered, straightened}};

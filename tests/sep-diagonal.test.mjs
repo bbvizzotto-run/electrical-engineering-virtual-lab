@@ -137,3 +137,13 @@ test('fio a 45° que perdeu a região volta ao ortogonal (editar membros, abrir 
 test('cruzamento a 45° em meio passo de grade é achado (ponto fora da grade)', () => {
   assert.deepEqual(crossPoint(pt(0, 0), pt(10, 10), pt(0, 10), pt(10, 0)), pt(5, 5));
 });
+
+test('toggleWire45 desfaz o chanfro mesmo quando resta um canto de 90° curto demais para chanfrar', () => {
+  const {doc, st, A, B} = scene();
+  const w = st.addWire({from: at(A, 'U1t'), to: at(B, 'U1b'), vertices: [pt(200, 120), pt(200, 125), pt(410, 125)]});
+  const orig = doc.wirePoints(w);
+  assert.deepEqual(st.toggleWire45([w]), {chamfered: 1, straightened: 0});
+  assert.ok(hasDiagonal(doc.wirePoints(w)));
+  assert.deepEqual(st.toggleWire45([w]), {chamfered: 0, straightened: 1});
+  assert.deepEqual(doc.wirePoints(w), orig);
+});
