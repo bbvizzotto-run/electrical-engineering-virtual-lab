@@ -8,24 +8,22 @@ import { localizeError } from '../messages/index.js';
  * por Worker. Um bloco simple_c precisa do compilador C, que é um Worker: na iteração ele não roda (parforSimpleC).
  * `loader` é o carregador de módulos do runner (só nos testes do Node; o navegador usa o Blob URL padrão).
  */
-const noPrograms = (lang) => () => { throw new Error(localizeError('parforPrograms', {}, lang || 'en', 'blocks with a program file (C, BlackBox) do not run inside parfor')); };
 export function createIterationEvlm({ loader } = {}) {
   let core = null;
-  const load = () => (core ??= Promise.all([import('../../evlm/run.js'), import('../../fastsim/runner.js')]));
-  return async ({ op, text, values, lang, files, path }) => {
-    const [{ validateEvlm, runEvlm }, { runModel }] = await load();
+  const load = () => (core ??= Promise.all([import('../../evlm/run.js'), import('../../fastsim/runner.js'), import('../../fastsim/c-function-build.js')]));
+  return async ({ op, text, values, lang, files, path, compiled, compileErrors }) => {
+    const [{ validateEvlm, runEvlm }, { runModel }, { seedCFunctionCache }] = await load();
     if (op === 'validate') {
       const { ok, canSimulate, problems } = validateEvlm(String(text), { values: values ?? {}, lang, files: files ?? null, path: path ?? '' });
       return { ok, canSimulate, problems };
     }
     if (op !== 'simulate') throw new Error(`unknown request ${op}`);
+    if (compiled) seedCFunctionCache(compiled, compileErrors);   // os módulos C que a página compilou: sem eles, o compilador C que não existe aqui seria chamado
     return runEvlm(String(text), {
       values: values ?? {}, lang, files: files ?? null, path: path ?? '',
       run: (model, params) => runModel(model, params, loader ? { loader } : {}),
-      compileC: () => { throw new Error(localizeError('parforSimpleC', {}, lang || 'en', 'simple_c blocks do not run inside parfor')); },
-      // os programas de blocos com file= (C Code Block, BlackBox, DSP) precisam do compilador C e do WebAssembly, que o Worker de cálculo não tem (o runtime os desativa de propósito):
-      // o erro diz isso, em vez de "arquivo ausente"
-      folder: { readPath: noPrograms(lang), readBytes: noPrograms(lang) },
+      // a iteração não tem compilador C: um simple_c não roda aqui; um bloco C cujo projeto a página não compilou antes da região (o código ou os pinos mudam com o parâmetro da iteração) também não
+      compileC: (job) => { throw new Error(job?.files && 'eevl_glue.c' in job.files ? localizeError('parforPrograms', {}, lang || 'en', 'a C block was not compiled before the region') : localizeError('parforSimpleC', {}, lang || 'en', 'simple_c blocks do not run inside parfor')); },
     });
   };
 }

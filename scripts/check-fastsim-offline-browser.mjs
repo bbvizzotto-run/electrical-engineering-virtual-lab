@@ -1,6 +1,6 @@
 // Real-browser check: FastSim after the offline download. The server stops answering (sockets destroyed) and every example still
 // opens and simulates, the help page and a component article load, in the three languages.
-// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-offline-browser.mjs
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-offline-browser.mjs [--smoke|--full] (default: full)
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp, readFile, realpath, rm, mkdir, writeFile} from 'node:fs/promises';
@@ -8,6 +8,10 @@ import {tmpdir} from 'node:os';
 import {join, resolve, relative, isAbsolute, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import http from 'node:http';
+
+const modes = process.argv.slice(2);
+assert.ok(modes.length <= 1 && modes.every(arg => ['--smoke', '--full'].includes(arg)), 'use --smoke or --full');
+const smoke = modes.includes('--smoke');
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = {
@@ -109,10 +113,16 @@ try {
   const POWER_FLOW = new Set(['distribution-feeder', 'ieee30-gd-faltas', 'swer-line', 'voltage-regulator']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
   const RMS = new Set(['maquina-rede-falta-rms', 'motor-afundamento-rms']);   // region in RMS mode: the result is the figures of the phasor run
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
+  // Smoke covers transient, submodels, rectifier, PV, power flow, RMS and an RMS-only model,
+  // and keeps the actual offline download, translated help and C compiler checks.
+  const smokeIds = ['rl-pi', 'buck-submodel', 'rectifier-12-pulse', 'pv-generator', 'distribution-feeder', 'maquina-rede-falta-rms', 'inverter-pll-pq'];
+  if (smoke) for (const id of smokeIds) assert.ok(EXAMPLES.some(ex => ex.id === id), `missing offline smoke example: ${id}`);
+  console.log(`Offline mode: ${smoke ? 'smoke' : 'full'}`);
   for (const lang of ['en', 'pt-BR', 'es']) {
     await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}')}catch{}`});
     for (const ex of EXAMPLES) {
-      if (lang !== 'en' && !['rl-pi', 'buck-submodel', 'rectifier-12-pulse', 'pv-generator'].includes(ex.id)) continue;
+      if (smoke && !smokeIds.includes(ex.id)) continue;
+      if (lang !== 'en' && !(smoke ? ['rl-pi'] : ['rl-pi', 'buck-submodel', 'rectifier-12-pulse', 'pv-generator']).includes(ex.id)) continue;
       runtimeErrors.length = 0;
       await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/experiments/fast-sim/index.html?test=1`});
       await wait(() => ev(`!!${T} && document.documentElement.dataset.ready==='1'`), `offline reload (${lang})`);
@@ -166,7 +176,7 @@ try {
   assert.deepEqual(runtimeErrors, [], `no runtime errors: ${runtimeErrors.join('\n')}`);
   console.log(`PASS  Simple C Function compiled and run offline (${wcc} compiler files in the package)`);
   if (problems.length) { console.log('\nPROBLEMS:\n' + problems.join('\n')); process.exitCode = 1; }
-  else console.log('PASS  offline: every example opens and simulates, help loads');
+  else console.log(`PASS  offline (${smoke ? 'smoke' : 'full'}): selected examples open and simulate, help loads`);
 } finally {
   offline = false;
   ws?.close();
