@@ -207,6 +207,13 @@ test('paridade: expm (Padé e quadraturas em Rust), c2d e c2dSlope idênticos bi
   assert.deepEqual(wasm, js);
 });
 
+test('o módulo guarda WebAssembly e fetch: carrega no Worker que os desliga depois da importação (EEVL Scripts)', async () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'WebAssembly');
+  Object.defineProperty(globalThis, 'WebAssembly', { configurable: true, value: new Proxy({}, { get() { throw new Error('desligado'); } }) });
+  try { assert.equal((await initKernels({ mode: 'auto', bytes })).engine, 'wasm'); }
+  finally { Object.defineProperty(globalThis, 'WebAssembly', saved); useJavaScriptKernels(); }
+});
+
 test('cache offline com o binário anterior, sem expm_pade ou out_matvec: tudo cai no JavaScript, com o resultado da referência', async () => {
   const A = [[0.1, 2, -1], [0.3, -4, 0], [1, 0, 0.5]];
   useJavaScriptKernels();
