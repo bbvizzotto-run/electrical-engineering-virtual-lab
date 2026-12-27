@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expm, expmTaylor } from '../assets/js/core/matrix.js';
 import { c2d, c2dSlope, c2dWithSlope } from '../assets/js/core/control.js';
+import { expmReference } from '../scripts/validation/fastsim-expm-trajectories.mjs';
 
 // expmTaylor (Taylor de grau 16, discretização do FastSim) e c2dWithSlope (uma exponencial para Ad, Bd, Bs e Bq).
 const relative = (A, R) => { let e = 0, m = 0; R.forEach((r, i) => r.forEach((v, j) => { e = Math.max(e, Math.abs(A[i][j] - v)); m = Math.max(m, Math.abs(v)); })); return m ? e / m : e; };
@@ -58,4 +59,18 @@ test('integrador com entrada em parábola: x(h) exato', () => {
   const h = 0.1, { Ad, Bd, Bs, Bq } = c2dWithSlope([[0]], [[1]], [0], h);
   assert.deepEqual(Ad, [[1]]);
   assert.ok(Math.abs(Bd[0][0] - h) < 1e-16 && Math.abs(Bs[0][0]) < 1e-16 && Math.abs(Bq[0][0] - h / 12) < 1e-16);
+});
+
+test('rede rígida: contra a exponencial em dupla-dupla, erro menor que o de expm (docs/validation/fastsim-expm.md)', () => {
+  // casos fechados da própria referência: [[-a, a], [0, -1]] tem e^-1 no modo lento e a/(a-1)·(e^-1 - e^-a) no acoplamento
+  for (const a of [100, 1e4, 1e6]) {
+    const A = [[-a, a], [0, -1]], R = [[Math.exp(-a), a / (a - 1) * (Math.exp(-1) - Math.exp(-a))], [0, Math.exp(-1)]];
+    assert.ok(relative(expmReference(A), R) < 4e-16, `referência, a = ${a}`);
+  }
+  let taylor = 0, pade = 0;
+  for (let k = 0; k < 20; k++) {   // modos de 1 a 1e7, acoplados
+    const n = 6, A = Array.from({ length: n }, (_, i) => { const w = 10 ** (7 * i / (n - 1)), r = Array.from({ length: n }, () => rnd() * w); r[i] = -w * (i ? n : 0.5); return r; }), E = expmReference(A);
+    taylor = Math.max(taylor, relative(expmTaylor(A), E)); pade = Math.max(pade, relative(expm(A), E));
+  }
+  assert.ok(taylor < 1e-7, String(taylor)); assert.ok(taylor < pade, `${taylor} ${pade}`);
 });

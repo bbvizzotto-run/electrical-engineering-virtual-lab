@@ -114,7 +114,8 @@ Nesses casos o erro também cresce com elas.
 | `rectifier-12-pulse` | 2,1e-2 | 2,2e-2 |
 | `inverter-motor` | 8,4e-2 | 5,4e-2 |
 
-Nos três últimos a diferença vem da comutação: um arredondamento desloca o instante de um evento em um ponto. A simulação no tempo do IEEE 30
+Nos três últimos o erro das matrizes, amplificado pelas quadraturas em redes rígidas, muda a sequência de trocas dos diodos em alguns passos, e as duas exponenciais têm
+desvio parecido. Método, convergência com o passo e limites em [fastsim-expm.md](validation/fastsim-expm.md). A simulação no tempo do IEEE 30
 barras não serve de comparação ([SEP-IEEE30.md](SEP-IEEE30.md): ressonâncias sem amortecimento, dependentes do passo).
 
 ### `mm_real` — produto de matrizes reais (Scripts)
