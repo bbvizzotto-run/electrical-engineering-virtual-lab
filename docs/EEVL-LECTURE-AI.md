@@ -354,7 +354,7 @@ end</code></pre>
 | Unidades | A primeira é a da resposta. Nas outras, o número é quantas delas equivalem a uma da resposta: 1 Hz são `0.001` kHz |
 | Resposta curta | Escreva cada variação aceita, também sem acento. Maiúsculas não importam |
 | Valores sorteados | `calculated` e `calculated-choice` dão valores diferentes a cada aluno. Cada parâmetro aparece no enunciado em um `span` vazio com `data-parameter`, fora das equações |
-| Script | EEVL Scripts (sintaxe do MATLAB). A função se chama `resposta` e recebe os parâmetros na ordem da lista. Em `calculated`, devolve uma saída por `li` de `answers`. Em `calculated-choice`, devolve `[certa, erradas]`, com `erradas` em um vetor de 1 a 9 números |
+| Script | EEVL Scripts (sintaxe do MATLAB). A função se chama `resposta` e recebe os parâmetros na ordem da lista. Em `calculated`, devolve uma saída por `li` de `answers`. Em `calculated-choice`, devolve `[certa, erradas]`, com `erradas` em um vetor de 1 a 9 números. Só cálculo: sem `rand`, figuras, arquivos nem `input` |
 | Comentário | `feedback` no fim da alternativa ou da resposta errada, dizendo qual foi o erro provável |
 | Pistas e solução | `hint` aparece depois de cada erro, um por vez. `solution` explica a resposta, e é obrigatória na dissertativa |
 | Tentativas | Sem limite. `data-attempts="3"` só se o professor pedir |

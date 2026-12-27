@@ -10,13 +10,45 @@
 import { bindFunction, compileScript, createScriptContext } from '../script/exec/function-module.js';
 import { neutralize } from '../script/exec/neutralize.js';
 import { localizeError } from '../script/messages/index.js';
+import { ENTRIES as EVLM } from '../script/runtime/fn-evlm.js';
+import { ENTRIES as FILES } from '../script/runtime/fn-fileio.js';
+import { ENTRIES as GRAPHICS } from '../script/runtime/fn-graphics.js';
+import { ENTRIES as GRAPHICS_3D } from '../script/runtime/fn-graphics3d.js';
+import { ENTRIES as GRAPHICS_MORE } from '../script/runtime/fn-graphics-more.js';
+import { registry } from '../script/runtime/registry.js';
+import { resetRandom } from '../script/runtime/runtime.js';
 
 const send = globalThis.postMessage.bind(globalThis);
 neutralize();
 
+/**
+ * A question only calculates, and the same values always have the same key: no figures, files, random numbers or clock. They leave the
+ * registry of this copy of the runtime, and so nothing finds them, neither the translator nor a function that takes a name.
+ */
+const REFUSED = new Set([...[...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILES, ...EVLM].flatMap(({ name, aliases }) => [name, ...aliases]),
+  'rand', 'randn', 'randi', 'randperm', 'rng', 'tic', 'toc', 'print']);
+for (const name of REFUSED) registry.delete(name);
+const REFUSAL = {
+  'pt-BR': name => `'${name}' não pode ser usada em uma questão, que só tem cálculos.`,
+  en: name => `'${name}' cannot be used in a question, which only has calculations.`,
+  es: name => `'${name}' no se puede usar en una pregunta, que solo tiene cálculos.`,
+};
+/** The functions that the script asks for and do not exist, with their lines. After ?? it is a variable that may have no value yet. */
+function missing(code, lang) {
+  const found = [];
+  let line = null;
+  for (const [, at, before, name] of code.matchAll(/\bln = (\d+);|(\?\? )?rt\.undefinedName\("(\w+)"/g)) {
+    if (at) line = Number(at);
+    else if (!before) found.push(REFUSED.has(name) ? { code: 'not-calculation', message: (REFUSAL[lang] ?? REFUSAL.en)(name), line } : { code: 'undefinedFunction', message: localizeError('undefinedFunction', { name }, lang), line });
+  }
+  return found;
+}
+
 function compile({ source, name, lang }) {
   const { ok, code, errors, functionArity } = compileScript(source, { exportFunctions: [name], name: 'lesson', lang });
   if (!ok) return { errors: errors.map(({ code, message, loc }) => ({ code, message, line: loc?.line ?? null })) };
+  const wrong = missing(code, lang);
+  if (wrong.length) return { errors: wrong };
   return { compiled: { code, name, inputs: functionArity[name].nin, outputs: functionArity[name].nout } };
 }
 
@@ -24,6 +56,8 @@ function run({ name, outputs, elements, lang, cases }) {
   let at = 0, sent = 0;
   try {
     for (; at < cases.length; at += 1) {
+      // particleswarm draws from the generator: it starts from the same place in every case.
+      resetRandom();
       // Another module and another context each time: a persistent variable does not go from one case to the next.
       const values = bindFunction(globalThis.eevlLessonModule(), createScriptContext({ lang }), name, { nargout: outputs })(cases[at]);
       for (const value of values) sent += value.re === undefined ? value.length ?? 1 : 2 * (value.re.length ?? 1);

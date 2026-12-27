@@ -20,6 +20,7 @@ const QUESTIONS = [
   ['laco', variant('laco', calculated, html => html.replace('  fc = 1', '  while true\n  end\n  fc = 1'))],
   ['sintaxe', variant('sintaxe', choice, html => html.replace('certa = 12*', 'certa = 12*(('))],
   // One option can be the same as the right one: with R1 equal to R2 the seed goes ahead.
+  ['sorteio', variant('sorteio', calculated, html => html.replace('fc = 1/', 'fc = rand + 1/'))],
   ['iguais', variant('iguais', choice, html => html.replaceAll('data-min="150" data-max="950"', 'data-min="100" data-max="200"').replaceAll('data-max="900"', 'data-max="200"'))],
   ['duas', variant('duas', calculated, html => html.replace('function fc = resposta(R, C)', 'function [fc, tau] = resposta(R, C)\n  tau = R*C*1e-9;')
     .replace('</ul>\n<div data-part="hint"', '</ul>\n<div data-part="hint"').replace(/(<p>Frequência de corte<\/p><\/li>)/, '$1\n    <li data-name="tau" data-relative-tolerance="0.02" data-units="s ms=1000"><p>Constante de tempo</p></li>'))],
@@ -165,7 +166,12 @@ try {
   assert.ok(Date.now() - started < 5000);
   assert.deepEqual([(await seen('laco')).message, (await seen('laco')).marks], ['O script desta questão falhou. Avise o professor.', []]);
   assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-lecture-answers/1/${'cd'.repeat(16)}')).laco.tries`), 0);
+  await go('sorteio');
+  await write('sorteio', '1');
+  await press('sorteio', 'Conferir');
+  assert.equal((await seen('sorteio')).message, 'O script desta questão falhou. Avise o professor.');
   // The values change while the script runs: what it gave before does not count.
+  await go('laco');
   await ev(`${Q('laco')}.querySelector('.question-check').click()`);
   await press('laco', 'Novos valores');
   assert.deepEqual([(await seen('laco')).message, (await seen('laco')).buttons], ['', ['Conferir', 'Ver solução', 'Novos valores']]);

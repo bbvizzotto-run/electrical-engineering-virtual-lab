@@ -85,9 +85,22 @@ test('Lecture L11f: a mesma semente dá os mesmos valores, na faixa e no passo',
   assert.deepEqual([...seen[0]].sort((a, b) => a - b), Array.from({ length: 10 }, (_, k) => 100 * (k + 1)));
   assert.deepEqual([...seen[1]].sort((a, b) => a - b), Array.from({ length: 10 }, (_, k) => Number(`${k + 1}e-7`)));
   assert.deepEqual([...seen[2]].sort((a, b) => a - b), Array.from({ length: 15 }, (_, k) => 5 + k / 2));
-  // The step does not have to reach the maximum, and one value alone is accepted.
-  const short = { parameters: read(calculated()).parameters.map(item => ({ ...item, count: 1 })) };
-  assert.deepEqual(lectureAnswers.variant(short, 7), [100, 10]);
+  // Exactly the numbers of the file: never over the maximum, nor rounded to zero.
+  const values = (...limits) => {
+    const content = calculated();
+    content.children[1].children[0] = parameter('R', ...limits);
+    const { parameters: [{ count, at }] } = read(content);
+    return Array.from({ length: Math.min(count, 5) }, (_, place) => at(place));
+  };
+  assert.deepEqual(values('0', '0.9999999995', '1'), [0]);
+  assert.deepEqual(values('1', '10', '4'), [1, 5, 9]);
+  assert.deepEqual(values('0.1', '0.3', '0.1'), [.1, .2, .3]);
+  assert.deepEqual(values('-0.5', '0.5', '0.25'), [-.5, -.25, 0, .25, .5]);
+  assert.deepEqual(values('1e-120', '1e-120', '1e-120'), [1e-120]);
+  assert.deepEqual(values('1e-310', '3e-310', '1e-310'), [1e-310, 2e-310, 3e-310]);
+  assert.deepEqual(values('1e300', '3E300', '1e300'), [1e300, 2e300, 3e300]);
+  assert.deepEqual(values('1000000', '1000000.0003', '1e-4'), [1000000, 1000000.0001, 1000000.0002, 1000000.0003]);
+  assert.deepEqual(values('0e-99999999', '0.000', '2.5e-4'), [0]);
 });
 
 test('Lecture L11f: a resposta é conferida com o que o script deu, na unidade do aluno', () => {

@@ -16,7 +16,7 @@ export function createLectureScripts(packed, limits = {}) {
   const LIMITS = { load: 30000, start: 10000, compile: 5000, case: 2000, total: 30000, cases: 1000, elements: 1e6, ...limits };
   const failure = (kind, details = {}) => Object.assign(new Error(details.message || kind), { kind }, details);
 
-  let engine = null;
+  let engine = null, waiting = 0;
   async function unpack() {
     const text = await packed();
     const bytes = Uint8Array.from(atob(text.trim()), character => character.charCodeAt(0));
@@ -28,7 +28,7 @@ export function createLectureScripts(packed, limits = {}) {
    * after it, or { result }, that ends the task. The limits of time and the signal are there from the start, also while the engine loads.
    */
   async function work(module, message, { first, signal }, next) {
-    let worker, address, timer, total, stop;
+    let worker, address, timer, total, stop, leave, arrived = false;
     try {
       return await new Promise((resolve, reject) => {
         let ready = false, at = null, over = false;
@@ -39,6 +39,7 @@ export function createLectureScripts(packed, limits = {}) {
         signal?.addEventListener('abort', stop);
 
         const start = text => {
+          arrived = true;
           if (over) return;
           address = URL.createObjectURL(new Blob([text, module], { type: 'text/javascript' }));
           // Where the page forbids Workers, some browsers throw here and others send an error.
@@ -62,13 +63,16 @@ export function createLectureScripts(packed, limits = {}) {
           wait(LIMITS.start);
           worker.postMessage(message);
         };
-        // One load serves all the tasks. The one that failed, or took too long, is not kept for the next.
+        // One load serves all the tasks. The one that failed, took too long or lost all who waited for it is not kept for the next.
         const load = engine ??= unpack();
         const forget = () => { if (engine === load) engine = null; };
+        waiting += 1;
+        leave = () => { waiting -= 1; if (!arrived && !waiting) forget(); };
         wait(LIMITS.load, () => { forget(); return failure('unavailable'); });
         load.then(start, () => { forget(); end(failure('unavailable')); });
       });
     } finally {
+      leave?.();
       clearTimeout(timer);
       clearTimeout(total);
       signal?.removeEventListener('abort', stop);

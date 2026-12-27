@@ -219,7 +219,7 @@ end</code></pre>
 - **Um parâmetro não entra em uma equação.** A aula salva leva cada equação já desenhada, sem o KaTeX, e por isso o arquivo não consegue desenhar outra. Escreva a equação com letras e os valores no texto. No Moodle, `{R}` dentro da equação funciona; ao importar, a questão terá de ser ajustada.
 - Convém declarar o parâmetro na unidade em que ele é lido (nF) e converter no script.
 
-**Variante.** É um inteiro de 32 bits sem sinal, a semente de [`mulberry32`](../assets/js/core/random.js). Para cada parâmetro, na ordem do arquivo, `k = floor(u·N)`, com `u` o próximo número do gerador e `N = floor((máximo − mínimo)/passo + 10⁻⁹) + 1`. O valor é arredondado às casas decimais do mínimo e do passo. Caso de teste: `R` de 100 a 1000 de 100 em 100, `C` de 1e-7 a 1e-6 de 1e-7 em 1e-7 e `Vin` de 5 a 12 de 0,5 em 0,5, com a semente 2026, dão 500, 4e-7 e 9,5.
+**Variante.** É um inteiro de 32 bits sem sinal, a semente de [`mulberry32`](../assets/js/core/random.js). Para cada parâmetro, na ordem do arquivo, `k = floor(u·N)`, com `u` o próximo número do gerador e `N = floor((máximo − mínimo)/passo) + 1`. A conta é exata, com os números decimais do arquivo: nenhum valor passa do máximo, e `1e-120` não vira zero. Caso de teste: `R` de 100 a 1000 de 100 em 100, `C` de 1e-7 a 1e-6 de 1e-7 em 1e-7 e `Vin` de 5 a 12 de 0,5 em 0,5, com a semente 2026, dão 500, 4e-7 e 9,5.
 
 A semente é sorteada na primeira abertura e guardada com as respostas. **Novos valores** sorteia outra e recomeça a questão, no lugar de **Recomeçar**. Com um só valor possível, o botão continua sendo **Recomeçar**.
 
@@ -229,7 +229,7 @@ A semente é sorteada na primeira abertura e guardada com as respostas. **Novos 
 - `calculated`: uma saída real e finita por item de `answers`, na ordem. O aluno vê um campo por item, com o texto do `li` como rótulo, opcional quando há um só. São até 10. Unidade e tolerância são as da [numérica](#numérica). Todos os campos têm o mesmo peso, e parte deles certa dá **parcialmente certo**.
 - `calculated-choice`: `function [certa, erradas] = resposta(…)`, com um número e um vetor de 1 a 9 números. `data-units` tem só a unidade mostrada, e `data-digits`, de 1 a 10, os algarismos significativos (padrão 3). Valores de 10⁻⁴ a 10⁶ aparecem sem potência de dez. A ordem é sempre sorteada. Se duas alternativas ficarem com o mesmo texto, a variante é descartada, e a próxima semente é a atual mais um, até 20 vezes.
 - `algorithm`: as saídas podem ser vetores, matrizes e números complexos. Cada item de `answers` tem nome e tolerância, sem unidade.
-- O script tem até 64 KB de texto e só usa cálculo: arquivo, figura, entrada do teclado e números aleatórios são recusados ao salvar a questão. **[A fazer no formulário da L11f]** Hoje o tradutor aceita `rand`, `input`, `plot` e `fopen` numa função: a recusa precisa olhar as chamadas na árvore do script.
+- O script tem até 64 KB de texto e só usa cálculo. O motor da aula não tem figuras, arquivos, simulação de `.evlm`, números aleatórios (`rand`, `rng`) nem relógio (`tic`, `toc`). Quem traduz recusa essas funções e as que não existem, com a linha, venha a questão do editor, do HTML ou da IA. Por isso a mesma variante tem sempre a mesma resposta, também ao reabrir a aula.
 - **[A fazer no formulário da L11f]** O editor roda 200 variantes ao salvar e avisa se alguma falhar, demorar ou não for finita. Até lá, erros do script só aparecem ao apresentar.
 - **Resposta certa.** Junto da solução, o número aparece com ao menos 4 algarismos, e o corte é menor que um décimo da tolerância.
 

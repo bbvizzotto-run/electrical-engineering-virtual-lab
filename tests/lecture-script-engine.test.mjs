@@ -59,9 +59,9 @@ test('Lecture L11e: cada falha tem o seu tipo, com a linha e o idioma', () => wi
   const { compile, run } = scripts({ elements: 10 });
   await fails(compile('function y = resposta(R)\n  y = (R +;\nend'), { kind: 'syntax', errors: [{ code: 'unexpectedToken', message: "Esperava uma expressão, mas encontrou ';'.", line: 2 }] });
   await fails(compile('x = 1;', { lang: 'en' }), { kind: 'syntax', errors: [{ code: 'unknownExportFunction', message: "The exported function 'resposta' is not defined in the code.", line: null }] });
-  const broken = await compile('function y = resposta(x)\n  y = x;\n  if x > 1\n    y = nada(x);\n  end\nend');
-  await fails(run(broken, [[1], [2]]), { kind: 'run', code: 'undefinedFunction', line: 4, at: 1, message: "Função ou variável 'nada' não definida." });
-  await fails(run(broken, [[2]], { lang: 'es' }), { kind: 'run', line: 4, at: 0, message: "Función o variable 'nada' no definida." });
+  const broken = await compile('function y = resposta(x)\n  v = [1 2];\n  y = v(x);\nend');
+  await fails(run(broken, [[1], [5]]), { kind: 'run', code: 'indexOutOfBounds', line: 3, at: 1, message: 'Índice 5 fora dos limites: o arranjo tem 2 elemento(s).' });
+  await fails(run(broken, [[5]], { lang: 'es' }), { kind: 'run', line: 3, at: 0, message: 'El índice 5 está fuera de los límites: el arreglo tiene 2 elemento(s).' });
   const large = await compile('function y = resposta(n)\n  y = zeros(n, 1);\nend');
   assert.equal((await run(large, [[10]]))[0][0].length, 10);
   await fails(run(large, [[10], [11]]), { kind: 'run', code: 'output-size', at: 1 });
@@ -76,6 +76,33 @@ test('Lecture L11e: cada falha tem o seu tipo, com a linha e o idioma', () => wi
   await assert.rejects(run(wordy, [[5000]]), ({ kind, message }) => kind === 'run' && message.length <= 500);
   const signal = AbortSignal.abort();
   await fails(run(large, [[1]], { signal }), { kind: 'stopped' });
+}));
+
+test('Lecture L11f: o motor recusa o que não é cálculo, e a mesma entrada dá sempre a mesma saída', () => withWorker(async () => {
+  const { compile, run } = scripts();
+  const refused = async (line, name, code = 'not-calculation', lang) => {
+    await assert.rejects(compile(`function y = resposta(x)\n  y = x;\n  ${line}\nend`, { lang }), ({ kind, errors: [error] }) => {
+      assert.deepEqual([kind, error.code, error.line], ['syntax', code, 3], line);
+      assert.ok(error.message.includes(`'${name}'`), error.message);
+      return true;
+    });
+  };
+  await refused('y = y + rand;', 'rand');
+  await refused('y = randi(6);', 'randi', 'not-calculation', 'en');
+  await refused("rng('shuffle');", 'rng');
+  await refused('y = toc;', 'toc');
+  await refused('plot(1:3, 1:3);', 'plot');
+  await refused("y = readmatrix('a.csv');", 'readmatrix');
+  await refused('f = @rand; y = f(1);', 'rand');
+  await refused('y = nada(x);', 'nada', 'undefinedFunction');
+  await refused("y = input('x');", 'input', 'undefinedFunction');
+  await refused("y = feval('rand', 1);", 'feval', 'undefinedFunction');
+  // The search of a minimum draws points, always the same ones.
+  const swarm = await compile('function y = resposta(a)\n  x = particleswarm(@(x) (x - a)^2, 1, -10, 10);\n  y = x;\nend');
+  const [[first], [second]] = await run(swarm, [[3], [3]]);
+  assert.equal(first, second);
+  assert.equal((await run(swarm, [[3]]))[0][0], first);
+  assert.ok(Math.abs(first - 3) < 1e-2, String(first));
 }));
 
 test('Lecture L11e: sem resposta, a execução termina no limite e fecha o Worker', async () => {
@@ -116,11 +143,11 @@ test('Lecture L11e: o limite de tempo e o cancelamento valem também para o carr
   const waiting = compile(source, { signal: stop.signal });
   stop.abort();
   await fails(waiting, { kind: 'stopped' });
-  // The same load serves the ones that still wait, until its own limit. Then the next one asks for the engine again.
+  // A load that no one waits for is not kept. One serves all who wait, until its limit, and then the next one asks again.
   await Promise.all([fails(compile(source), { kind: 'unavailable' }), fails(compile(source), { kind: 'unavailable' })]);
-  assert.equal(loads, 1);
-  await fails(compile(source), { kind: 'unavailable' });
   assert.equal(loads, 2);
+  await fails(compile(source), { kind: 'unavailable' });
+  assert.equal(loads, 3);
   // One that fails is not kept, and one that arrives is. With the usual limits: a busy computer takes its time to unpack it.
   const answers = [async () => { throw new Error('rede'); }, async () => packed];
   const later = createLectureScripts(() => answers.shift()());

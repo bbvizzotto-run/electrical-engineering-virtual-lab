@@ -99,12 +99,26 @@ export function createLectureAnswers() {
     };
   }
 
+  /**
+   * The values from `min` to `max`, in steps: how many, and the one in each place. The numbers of the file are decimal, and the count is made
+   * with whole ones: nothing goes over the maximum, and 1e-120 is not zero.
+   */
+  function range(...limits) {
+    const parts = limits.map(text => {
+      const [digits, power = '0'] = text.toLowerCase().split('e');
+      const [whole, decimals = ''] = digits.split('.');
+      const value = BigInt(whole + decimals);
+      return { value, power: value ? Number(power) - decimals.length : 0 };
+    });
+    const unit = Math.min(...parts.map(({ power }) => power));
+    const [min, max, step] = parts.map(({ value, power }) => value * 10n ** BigInt(power - unit));
+    return { count: Number((max - min) / step) + 1, at: place => Number(`${min + BigInt(place) * step}e${unit}`) };
+  }
+
   /** What a question with a script has. The student sees the fields, and `solve` gives their answers. */
   function readScript({ attrs, children }) {
-    const decimals = text => { const [digits, power = 0] = text.toLowerCase().split('e'); return Math.max(0, (digits.split('.')[1] ?? '').length - Number(power)); };
     const own = name => children.find(child => child.attrs['data-part'] === name);
-    const parameters = own('parameters').children.map(({ attrs: { 'data-name': name, 'data-min': min, 'data-max': max, 'data-step': step } }) => ({ name, min: Number(min), step: Number(step),
-      count: Math.floor((Number(max) - Number(min)) / Number(step) + 1e-9) + 1, decimals: Math.min(100, Math.max(decimals(min), decimals(step))) }));
+    const parameters = own('parameters').children.map(({ attrs: { 'data-name': name, 'data-min': min, 'data-max': max, 'data-step': step } }) => ({ name, ...range(min, max, step) }));
     return { parameters, script: own('script').children[0].children.join(''), ...(attrs['data-question'] === 'calculated'
       ? { gaps: own('answers').children.map(item => ({ name: item.attrs['data-name'], type: 'numeric', weight: 1, content: item.children, units: readUnits(item.attrs), answers: [],
         absolute: Number(item.attrs['data-tolerance'] ?? 0), relative: Number(item.attrs['data-relative-tolerance'] ?? 0) })) }
@@ -113,7 +127,7 @@ export function createLectureAnswers() {
   /** The value of each parameter, in the order of the file. */
   function variant({ parameters }, seed) {
     const next = random(seed);
-    return parameters.map(({ min, step, count, decimals }) => Number((min + Math.floor(next() * count) * step).toFixed(decimals)));
+    return parameters.map(({ count, at }) => at(Math.floor(next() * count)));
   }
 
   /** With so many significant digits, as text. The zeros at the end stay: they are digits too. */
