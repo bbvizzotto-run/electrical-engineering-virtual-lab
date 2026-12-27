@@ -36,7 +36,7 @@ O início é grande demais para o endereço, então a aula e o aplicativo conver
 | Aula | Aplicativo | `{type: 'eevl-lesson-start', state}`: onde começar, e para onde **Voltar ao início** leva |
 | Aplicativo | Aula | `{type: 'eevl-lesson-save', state}`: o professor salvou o que está na tela como início do slide |
 
-O aplicativo só aceita mensagens da janela que contém o quadro. Ele envia para a aula com destino `'*'`, porque a aula pode ser um arquivo do computador ou uma página do Moodle; o que vai é o modelo do professor. A aula dá o mesmo início a todas as partes da base.
+O aplicativo só aceita mensagens da janela que contém o quadro, ou de uma janela acima dela: o editor da aula apresenta a aula num quadro da sua própria página e envia o início com a sua janela (uma mensagem vem da página cujo código a envia). Uma janela acima já pode levar o quadro para outro endereço, então nada novo é concedido. Ele envia para a aula com destino `'*'`, porque a aula pode ser um arquivo do computador ou uma página do Moodle; o que vai é o modelo do professor. A aula dá o mesmo início a todas as partes da base.
 
 O `state` tem `version: 1` e o aplicativo (`app`):
 

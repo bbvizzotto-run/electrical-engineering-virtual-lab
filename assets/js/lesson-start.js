@@ -76,13 +76,19 @@ export function validLessonStart(state) {
 
 /**
  * Talks to the lesson around the frame. `apply(state)` opens a start; `capture()` gives what is on the screen as a start. Messages are
- * taken only from the window that holds this frame. -> {start (last start received), ready(), restore(), save()}
+ * taken only from the window that holds this frame, or from a window around that one: the editor of a lesson presents it in a frame
+ * of its own page and gives the start from its own window (a message comes from the page whose code sends it). A window around the
+ * frame can already send it to another address, so its start gives it nothing new. -> {start (last start received), ready(), restore(), save()}
  */
 export function connectLesson({host = globalThis, apply, capture}) {
   const lesson = host.parent && host.parent !== host ? host.parent : null;
+  const around = (source) => {
+    for (let window = host, depth = 0; depth < 20 && window.parent && window.parent !== window; window = window.parent, depth++) if (window.parent === source) return true;
+    return false;
+  };
   let start = null;
   host.addEventListener('message', (event) => {
-    if (!lesson || event.source !== lesson || event.data?.type !== LESSON_MESSAGES.start) return;
+    if (!lesson || !event.source || !around(event.source) || event.data?.type !== LESSON_MESSAGES.start) return;
     const state = validLessonStart(event.data.state);
     if (!state) return;
     start = state;
