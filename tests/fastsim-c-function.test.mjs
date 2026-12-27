@@ -65,7 +65,7 @@ test('the stamp ignores other .c files and changes with headers, ports and the s
   const s = cFunctionSignature(p);
   assert.equal(cFunctionSignature({...p, cFiles: stringifyCFiles({...files, 'other.c': 'changed'})}), s);
   for (const q of [{cFiles: stringifyCFiles({...files, 'h.h': 'x'})}, {inNames: 'q'}, {slowRatio: 3}, {nin: 2}]) assert.notEqual(cFunctionSignature({...p, ...q}), s, JSON.stringify(q));
-  assert.deepEqual(cFunctionTasks({'a.c': '/* void eevl_init(void){} */ void eevl_step_fast ( void ) {}'}), {fast: true, slow: false, init: false});
+  assert.deepEqual(cFunctionTasks({'a.c': '/* void eevl_init(void){} */ void eevl_step_fast ( void ) {}'}, 'a.c'), {fast: true, slow: false, init: false});
   assert.deepEqual(parseCFiles('not json'), {});
 });
 test('editor type: pins follow nin/nout, the files are a multiline field, the text model keeps the project', async () => {
@@ -87,4 +87,11 @@ test('the template of a new block compiles with the default ports', async () => 
   const {DEFAULT_SOURCE, DEFAULT_MAIN} = await import('../assets/js/fastsim/c-function.js');
   const r = await compile(cFunctionJob({Ts: 1e-4, slowRatio: 0, nin: 1, nout: 1, inNames: '', outNames: '', parNames: '', args: '', cMain: DEFAULT_MAIN, cFiles: stringifyCFiles({[DEFAULT_MAIN]: DEFAULT_SOURCE})}));
   assert.equal(r.exitCode, 0, r.stderr);
+});
+
+test('pins and parameters named i and p do not collide with the generated glue; only the main .c and the headers define tasks', async () => {
+  const src = '#include "eevl.h"\nvoid eevl_step_fast(void){ q = i * p; }\n';
+  const r = await compile(cFunctionJob({Ts: 1e-4, slowRatio: 0, nin: 1, nout: 1, inNames: 'i', outNames: 'q', parNames: 'p', args: '', cMain: 'main.c', cFiles: stringifyCFiles({'main.c': src})}));
+  assert.equal(r.exitCode, 0, r.stderr);
+  assert.deepEqual(cFunctionTasks({'main.c': 'void eevl_step_fast(void){}', 'other.c': 'void eevl_step_slow(void){}'}, 'main.c'), {fast: true, slow: false, init: false});
 });
