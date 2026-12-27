@@ -327,6 +327,39 @@ export function msolve(A, B, opts) {   // resolve A X = B (eliminação de Gauss
   return kmsolve(A, B, tol);
 }
 
+/** Ordem mínima para `solveAugmented` usar WebAssembly, medida com a cópia de ida e volta. Resultado idêntico. */
+export const AUGMENTED_WASM_MIN = 12;
+
+/**
+ * `msolve` com um lado direito para laços internos, sem criar arrays: resolve A x = b com a matriz aumentada [A | b] em `M` (plana, n linhas de n + 1).
+ * Mesmas operações de `msolve`, na mesma ordem: solução idêntica bit a bit. Os vetores podem ser reaproveitados entre chamadas; o conteúdo de `M` e `off` depois da chamada não é definido.
+ * Função de baixo nível: verifica só valores não finitos e singularidade. Quem chama garante n inteiro ≥ 0, `M` com n·(n + 1) posições, `x` e `off` com n, e vetores que não se sobrepõem; tamanhos errados não dão erro.
+ * @param {Float64Array} M @param {number} n ordem de A @param {Float64Array} x recebe a solução @param {Int32Array} off trabalho @returns {Float64Array} x
+ * @throws {RangeError} se há valor não finito @throws {Error} 'Matriz singular' (code 'SINGULAR_MATRIX'); nos dois casos `x` não é alterado
+ */
+export function solveAugmented(M, n, x, off) {
+  const w = n + 1;
+  for (let i = 0, e = n * w; i < e; i++) if (!Number.isFinite(M[i])) throw new RangeError(`solveAugmented: valor não finito na linha ${Math.floor(i / w) + 1}, coluna ${i % w + 1}`);
+  const kern = n >= AUGMENTED_WASM_MIN ? activeKernels() : null;
+  if (kern) { if (!kern.gaussJordanFlat(M, n, x)) throw erroSingular(); return x; }
+  for (let i = 0; i < n; i++) off[i] = i * w;
+  for (let col = 0; col < n; col++) {
+    let piv = col, mx = Math.abs(M[off[col] + col]);
+    for (let r = col + 1; r < n; r++) { const v = Math.abs(M[off[r] + col]); if (v > mx) { mx = v; piv = r; } }
+    if (mx === 0) throw erroSingular();
+    const pc = off[piv]; off[piv] = off[col]; off[col] = pc;
+    const d = M[pc + col];
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const pr = off[r], f = M[pr + col] / d;
+      if (f === 0) continue;
+      for (let j = col + 1; j < w; j++) M[pr + j] -= f * M[pc + j];   // a coluna do pivô não é mais lida
+    }
+  }
+  for (let i = 0; i < n; i++) x[i] = M[off[i] + n] / M[off[i] + i];
+  return x;
+}
+
 /**
  * Inversa de A quadrada, via msolve(A, I).
  * @param {number[][]} A @param {{absTol?:number, relTol?:number}} [opts] como em msolve @returns {number[][]}
