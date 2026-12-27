@@ -72,7 +72,7 @@ model nome                                    ← o modelo principal; as portas 
   references = works('AUTOR. Título. Ano. DOI: ...')   ← os trabalhos a citar por quem usa o modelo; opcional, só informação
   provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
   tested = eevl(version='1.0.0', date='2026-12-23')   ← com que versão do EEVL o autor simulou o modelo, e quando; opcional, só informação
-  lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
+  lib = library('caminho.evlib')              ← biblioteca de componentes .evlib usada por referência (arquivo ou link)
   files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta
   requirements ... end                        ← condições dos parâmetros, conferidas antes de simular
@@ -403,14 +403,17 @@ netlist, os seus scripts e, se quiser, os seus `checks`.
 
 ### Bibliotecas e arquivos por link
 ```
-conv = library('lib/conversores.evlm')                                   % caminho relativo a este arquivo
-ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlm')
+conv = library('lib/conversores.evlib')                                  % caminho relativo a este arquivo
+ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlib')
 files
   limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
   obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')
 end
 ```
-- Instâncias `conv.<modelo>` usam o modelo do outro arquivo; mudanças lá valem para todas.
+- `library(...)` aponta para uma biblioteca `.evlib` ([EVLIB.md](../EVLIB.md)), nunca para outro `.evlm`: o `.evlm` é o modelo que se abre e simula, e não é
+  biblioteca. Instâncias `conv.<componente>` usam um componente da biblioteca por referência, sem cópia; mudanças na biblioteca valem para todas.
+  Ainda não implementado (etapas 14 e 15 do [PLANO.md](PLANO.md)); versão, conflito de nomes e relação com a paleta estão em aberto
+  ([BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29).
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com

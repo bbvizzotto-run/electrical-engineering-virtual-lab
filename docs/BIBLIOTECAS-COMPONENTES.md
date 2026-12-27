@@ -64,6 +64,7 @@ Formato do arquivo, decidido pelo autor em 21/12/2026 (substitui o envelope JSON
 12. **A paleta copia para o circuito só o modelo do componente colocado** (com o que está dentro dele), nunca a biblioteca inteira.
 13. **Sem bloco de exemplo** (`example`) na biblioteca.
 14. **A biblioteca serve somente para colocar componentes na paleta.** O circuito não a referencia: usa a cópia do componente.
+    *Revista pela Decisão 23:* colocar pela paleta continua copiando, mas um `.evlm` pode também referenciar uma biblioteca com `library(...)`.
 15. **Funciona como uma *playlist*.** O usuário cria componentes no FastSim (modelos com portas e entradas) e os coloca na biblioteca personalizada que quiser.
     É o uso principal, e por isso entra já na PR 2.
 
@@ -79,6 +80,14 @@ Decisões de 22/12/2026 (valem sobre o texto anterior das seções seguintes):
 
 22. **Citação por componente.** Alguns componentes, poucos e específicos, são propostos num trabalho (por exemplo, a PLL de Cardoso, que ainda não existe no EEVL) e precisam
     dizer o que citar. O campo é opcional, e o botão **Citar** só mostra essa parte quando o circuito usa um deles. Antecipa a parte da Decisão 20 que ficaria para depois.
+
+Decisão de 27/12/2026 (Lucas: «`.evlm` não é biblioteca»; revê a Decisão 14):
+
+23. **Biblioteca é o `.evlib`; o `.evlm` é o modelo que se abre e simula.** A referência entre arquivos das etapas 14 e 15 de [evlm/PLANO.md](evlm/PLANO.md)
+    passa a ser a um `.evlib`: `lib = library('caminho.evlib')` (arquivo local, etapa 14) ou por link (etapa 15), e as instâncias usam componentes dessa
+    biblioteca, sem cópia, de modo que uma mudança na biblioteca vale para todas as instâncias. Um `.evlm` não é usado como biblioteca por `library(...)`.
+    A paleta continua copiando o componente (Decisão 12), e um `.evlib` continua sem apontar para outros arquivos (seção 5.1). O que falta decidir na forma
+    nova está nas Questões 23 a 29 (seção 16).
 
 Todo o resto abaixo é *Proposta* ou *Questão aberta* (seção 16).
 
@@ -229,8 +238,9 @@ end
 - ***Hash* por componente:** `sha256` da forma normalizada do bloco `model`, com o que está dentro dele; mudar o `boost` não marca o `buck` como alterado.
   O *hash* do **arquivo** é outro valor, usado só para fixar um link (seção 6).
 - **Erros** dizem arquivo, linha e motivo, como no `.evlm`.
-- **Sem referência a partir do circuito (Decisão 14):** um `.evlm` não aponta para um `.evlib`. O `library('arquivo.evlm')` das etapas 14 e 15 de
-  [evlm/PLANO.md](evlm/PLANO.md) é outro recurso, entre modelos, e não faz parte deste plano.
+- **Referência a partir do circuito (Decisão 23, que revê a 14):** colocar pela paleta continua copiando o componente. Além disso, um `.evlm` poderá usar
+  componentes de um `.evlib` por referência, com `lib = library('arquivo.evlib')` (etapa 14 de [evlm/PLANO.md](evlm/PLANO.md)) ou por link (etapa 15), e
+  uma mudança na biblioteca vale então para todas as instâncias. Um `.evlm` não é biblioteca. Ainda não implementado; as dúvidas estão nas Questões 23 a 29.
 
 **Leitura deste documento:** `models.fastsim` é o bloco `model` do componente; `models.spice` é o código Spice que o acompanhará, cuja sintaxe no `.evlib` está
 em aberto (Questão 22).
@@ -272,7 +282,8 @@ O modelo é **texto Spice** no dialeto que o EEVL Spice já lê ([SPICE-DIALECTS
   **avisa** quando uma atualização marcada como minor/patch alterou portas (erro do autor da biblioteca).
 - **Atualização.** Nunca automática e nunca silenciosa. O diálogo mostra a diferença (componentes novos, removidos, interface alterada) e pede
   confirmação. **Modelos já salvos não mudam** (seção 12): uma atualização só afeta o que o usuário colocar depois, ou o que ele pedir
-  explicitamente para atualizar num modelo (Questão 7).
+  explicitamente para atualizar num modelo (Questão 7). Isso vale para a cópia feita pela paleta. Um `.evlm` que referencia a biblioteca com
+  `library(...)` (Decisão 23) usa a biblioteca como ela estiver, salvo a versão fixada (Questão 24).
 - **Fixação.** Link com `#sha256=<hash>` só instala se o conteúdo coincidir; o arquivo instalado guarda o *hash* e a versão.
 - **Compatibilidade de motor.** `requires.blocks` do modelo FastSim e o dialeto do Spice (seção 5). O versionamento é da **biblioteca inteira**, mas o aviso
   de interface alterada é calculado **por simulador**: mudar um `.subckt` não é «major» do modelo FastSim. Nenhuma biblioteca declara versão do site por data.
@@ -457,7 +468,7 @@ Colocar o componente copia o submodelo para `model.submodels`, e o arquivo salvo
   diz; um simulador externo as ignora como comentário). Sem a linha, o circuito é igual e perde só a procedência. **A verificar** o tratamento de linhas
   `@` desconhecidas na leitura (precisam ser preservadas e não rejeitadas).
 - Isso mantém a netlist **portátil** para exportação ([SPICE-DIALECTS.md](SPICE-DIALECTS.md)) e **não** depende de `.include` nem de pasta aberta.
-  Referenciar sem copiar foi descartado (Decisões 12 e 14).
+  Referenciar sem copiar foi descartado (Decisões 12 e 14). A Decisão 23 trata só do `.evlm`; se o Spice também referencia é a Questão 28.
 - Circuitos e exemplos existentes não mudam; teste de regressão: analisar todos os exemplos antes e depois com o mesmo resultado.
 
 - **Coexistência no Spice (12.4).** Se a netlist já tem um `.subckt` de **mesmo nome** com texto diferente, o novo é inserido com nome único (`<nome>_<h8>`,
@@ -495,7 +506,7 @@ válidas em `KEY_RE`; simulação do modelo com v1+v2 igual à de dois modelos s
 de instalação. Em `submodels.<chave>.origin` no JSON; em `* @lib` no Spice (campos longos em linhas de continuação do mesmo comentário, **a verificar** o
 limite de linha).
 
-**No `.evlm`.** A forma `provenance = library(...)` abaixo **não serve como está**: `library(...)` já é a referência a arquivo da linguagem. Implementado:
+**No `.evlm`.** A forma `provenance = library(...)` abaixo **não serve como está**: `library(...)` já é a referência a uma biblioteca `.evlib` (Decisão 23). Implementado:
 `provenance = source(…)` ([EVLIB.md](EVLIB.md), seção 3). Redação original, no que vale para campos e requisitos: proposta de sintaxe, no estilo do texto atual (`title = text(…)`, `x = param(…)`; [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 2): dentro do
 bloco `model … end` da cópia, uma atribuição `provenance = library(...)` com os campos acima (`id`, `version`, `component`, `sha256`, `license`, `authors`,
 `institution`, `doi`, `references`, `source`, `modified`); no modelo raiz, `libraries = list(…)` com as bibliotecas de origem. Requisitos: (a) toda a
@@ -649,7 +660,7 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 5. **Instalar por `?lib=` ou ao abrir um modelo que cite uma biblioteca:** **Recomendado: nunca instalar sozinho**; o aplicativo apenas oferece
    «Instalar <título> (de <origem>)» num aviso.
 6. **Forma da procedência no `.evlm`** (a **preservação** já é decisão, seção 2): a sintaxe `provenance = library(…)` e `libraries = list(…)` da seção 12.5
-   serve, ou outra? **Implementado: `provenance = source(…)`**, no estilo de `title = text(…)`, porque `library(…)` já significa referência a arquivo.
+   serve, ou outra? **Implementado: `provenance = source(…)`**, no estilo de `title = text(…)`, porque `library(…)` já significa referência a uma biblioteca `.evlib`.
 7. **(Feito, só por ação explícita.) Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
 8. **(Feito, depois de cada primeira gravação da página, sem janela própria.) Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
    uma vez.**
@@ -675,3 +686,23 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 20. **Obrigatoriedade de licença e autoria** em bibliotecas de terceiros (5.1): só aviso (**recomendado**) ou recusar a instalação sem elas?
 21. **Rótulo «modificada»** (12.4): bastar o *hash* divergente (**recomendado**) ou também guardar o diff da cópia?
 22. **Código Spice no `.evlib`.** Resolvida na PR 3: uma cerca `spice` dentro do `model`, com um `.subckt`.
+
+Questões da referência a uma biblioteca pelo `.evlm` (Decisão 23, etapas 14 e 15 de [evlm/PLANO.md](evlm/PLANO.md)). Ficam em aberto, sem recomendação:
+
+23. **Como escolher o componente.** O texto de hoje escreve `X1 = lib.buck(...)` na netlist e `component(lib.buck)` no descritor
+    ([evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md](evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md)). Fica assim, ou outra forma? E a biblioteca é achada pelo caminho do
+    arquivo, pelo `id` (`autor.nome`), ou pelos dois?
+24. **Versão.** Como o `.evlm` fixa a biblioteca que testou: `version=` (semver da seção 6), `sha256=` do arquivo, o *hash* de cada componente usado, ou
+    mais de um? Quando a biblioteca muda, o modelo aceita qualquer versão nova, só as compatíveis pelo semver, ou só a fixada até a pessoa atualizar (como o
+    aviso de versão nova da etapa 16)?
+25. **Conflito de nomes.** Duas bibliotecas com componentes de mesmo nome (o apelido local, `a.buck` e `b.buck`, basta?); a mesma biblioteca em duas
+    versões no mesmo modelo (a coexistência da Decisão 6 vale para a referência?); um componente da biblioteca com o nome de um submodelo local ou de uma
+    cópia feita pela paleta.
+26. **Relação com a instalação na paleta.** `library('x.evlib')` lê o arquivo sem instalar, instala na paleta, ou exige que a biblioteca já esteja
+    instalada? Uma biblioteca instalada no navegador (IndexedDB) pode ser referenciada sem arquivo ao lado? E a Questão 5 (nunca instalar sozinho) vale aqui?
+27. **Cópia e referência.** Um componente colocado pela paleta (cópia com `provenance`) pode passar a ser referência, e o contrário? «Salvar como pacote
+    único» embute o `.evlib` inteiro ou só os componentes usados, e com que *hash*?
+28. **EEVL Spice.** A referência vale também para o Spice, que hoje copia o `.subckt` para a netlist (12.2), ou fica só no `.evlm`?
+29. **Links da etapa 15.** A referência por link segue as três origens da Decisão 18 (como a instalação por link) ou as formas da etapa 15 (`https://`
+    qualquer, `github:` e Google Drive)? E os descritores já implementados `component('arquivo.evlm')` e `component('arquivo.evlm#sub')`, que usam outro
+    modelo como submodelo, continuam como estão?
