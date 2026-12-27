@@ -39,6 +39,9 @@ test('downloaded, a text file becomes a fence of the model; a .wasm stays in the
   assert.deepEqual(p.folderOnly, ['box.wasm']);
   assert.deepEqual(p.left, ['obs.h'], 'a private repository is not read (etapa 18)');
   assert.doesNotMatch(p.text, /base64|file=box\.wasm/);
+  assert.match(p.text, /^ {4}limit_h = remote\('https:\/\/raw[^\n]*\)$/m, 'the link stays: it says where the copy comes from (Decisão 24)');
+  assert.deepEqual(remoteFiles(p.text).map((f) => [f.name, f.fenced]), [['limit.h', true], ['box.wasm', false], ['obs.h', false]]);
+  assert.equal(packRemoteFiles(p.text, { [URLH]: { text: 'outro' } }).text, p.text, 'opening again keeps the fence the model has');
   assert.deepEqual(filesOf(p.text), { 'limit.h': '#define LIM 5.0f' });
   assert.equal(isFolderOnly('observer.wasm'), true); assert.equal(isFolderOnly('limit.h'), false); assert.equal(isFolderOnly('main.c'), false);
 });

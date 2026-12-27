@@ -645,6 +645,18 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     if (!type) { if (report) add('libraryUnknown', at, { name: ref, value: decl.path, did: closest(name, [...lib.components.keys()]) ? `${alias}.${closest(name, [...lib.components.keys()])}` : undefined }); return null; }
     return { kind: 'submodel', type, label: ref, file: decl.path };
   };
+  /** Se o modelo (ou um submodelo dele) escreve `alias.algo`: uma biblioteca que nenhuma linha usa é só a origem das cópias (Decisão 24) e não é lida. */
+  const usesAlias = (m, alias) => {
+    const hit = (ref) => typeof ref === 'string' && ref.startsWith(`${alias}.`);
+    const walk = (n) => {
+      if (Array.isArray(n)) return n.some(walk);
+      if (n === null || typeof n !== 'object') return false;
+      if (n.type === 'model' && n.evlmFile) return false;
+      if (n.type === 'call' && (hit(n.callee) || (n.callee === 'component' && n.args[0]?.type === 'name' && hit(n.args[0].name)))) return true;
+      return Object.entries(n).some(([k, v]) => k !== 'span' && v && typeof v === 'object' && walk(v));
+    };
+    return walk(m.items);
+  };
   /** As bibliotecas que um modelo do texto principal declara, sobre as do pai; cada uma lida (e o problema dito) uma vez. */
   const librariesOf = (m, parent) => {
     const out = new Map(parent);
@@ -657,7 +669,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       if (!/\.evlib$/i.test(ref)) { add('libraryNotEvlib', a, { name: st.name, value: ref }); out.set(st.name, refused); continue; }
       // por link (etapa 15): lido só quando quem compila já o baixou (`files[link]`, pela pré-passagem com `links`); senão, só referência, como sem a pasta
       const link = /^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref);
-      if (files === null || (link && typeof files[ref] !== 'string')) { out.set(st.name, { path: ref, lib: null }); continue; }
+      if (files === null || (link && typeof files[ref] !== 'string') || !usesAlias(m, st.name)) { out.set(st.name, { path: ref, lib: null }); continue; }
       const p = link ? ref : joinPath(dirOf(fileOf([m])), ref);
       if (!p) { add('libraryOutside', a, { name: st.name, value: ref }); out.set(st.name, refused); continue; }
       // sha256= fixa o conteúdo que o autor testou: outro arquivo no mesmo endereço é recusado, nunca usado em silêncio

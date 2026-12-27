@@ -57,7 +57,7 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas `.evlib
 | Abrir não executa scripts; `init` e `post` só rodam ao simular | **[Existe]** | `fastsim/runner.js` |
 | Submodelos dentro do arquivo | **[Existe]** | EVLM |
 | `component('x.evlm')` em arquivo ao lado, com limites (32 arquivos, 8 níveis) e barreira de pasta | **[Existe]** no EEVL Scripts, na linha de comando e, juntado ao abrir, no FastSim (#797) | `evlm/files.js`, `evlm/pack.js` |
-| `library('x.evlib')`, componentes de uma biblioteca por referência | **[Existe]** com a pasta (etapa 14): lido, simulado e embutido no pacote único; sem a pasta, **não simulado** (E116) | `evlm/resolve-models.js`, `evlm/pack.js` |
+| `library('x.evlib')`, componentes de uma biblioteca por referência | **[Existe]** com a pasta (etapa 14) e por link (15): ao abrir no FastSim, mostrado na paleta e copiado no modelo só o que é usado (Decisão 24); sem a pasta, **não simulado** (E116) | `evlm/resolve-models.js`, `evlm/pack.js` |
 | `files` com `remote(..., sha256=, commit=)` | lido, sem efeito | etapa 15 |
 | Título, descrição e `references` do modelo | **[Existe]** | EVLM |
 | Autores, licença, versão, DOI do trabalho | **[Existe]** no `.evlm` (#766) e no `.evlib` | [EVLIB.md](../EVLIB.md) |
