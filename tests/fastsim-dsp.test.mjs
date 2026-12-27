@@ -171,3 +171,22 @@ test('the ADC trigger can sit at the carrier valley, its peak or an offset', asy
   assert.ok(Math.abs(await run({adcTrigger: 'peak'}) - 50) <= 1);
   assert.ok(Math.abs(await run({adcTrigger: 'offset', trigOffset: 2e-4}) - 20) <= 1);
 });
+
+test('ADC trigger vs reload at the same instant: the reload happens first, so a write at a valley reaches the next carrier; a trigger half a period earlier reaches the coming one', async () => {
+  const duties = async (extra) => {
+    const m = model([{id: 'RP', type: 'ramp', params: {slope: 200, t0: 0}, ports: {y: 'r'}},
+      {id: 'D1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-3, nin: 1, nout: 1, npwm: 1, adcBits: 12, adcMin: 0, adcMax: 1, pwmFreq: 1000, pwmCounts: 1000, pwmType: 'saw', pwmReload: 'valley', ...extra}, ports: {u1: 'r', g1: 'g', gn1: 'gn'}}, probe('g', 'g')], {tStop: 0.0051, dt: 1e-5});
+    const g = (await runModel(m, {}, {loader})).signals.g;
+    return [0, 1, 2, 3, 4].map((k) => { let s = 0; for (let i = k * 100; i < (k + 1) * 100; i++) s += g[i]; return Math.round(s) / 100; });
+  };
+  const at = await duties({});                                   // trigger at the valley, no delay
+  assert.deepEqual(at.slice(0, 4), [0, 0, 0.2, 0.4]);            // period k carries the conversion of the valley k-1
+  const early = await duties({adcTrigger: 'offset', trigOffset: 5e-4});
+  assert.deepEqual(early.slice(0, 4), [0, 0.1, 0.3, 0.5]);       // the conversion at k + 0.5 ms is loaded at the next valley
+});
+test('the ADC trigger instant must lie inside the interrupt period', async () => {
+  const run = (extra) => runModel(model([constant('REF', 0.25, 'm'), {id: 'D1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-3, nin: 1, nout: 1, adcMax: 1, ...extra}, ports: {u1: 'm', y1: 'q'}}, probe('q', 'q')], {tStop: 0.003, dt: 1e-5}), {}, {loader});
+  await assert.rejects(run({adcTrigger: 'offset', trigOffset: 1e-3}), /\[0, Ts\)/);
+  await assert.rejects(run({adcTrigger: 'offset', trigOffset: -1e-4}), /\[0, Ts\)/);
+  await assert.rejects(run({adcTrigger: 'bad'}), /adcTrigger/);
+});

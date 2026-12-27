@@ -2422,6 +2422,9 @@ BLOCKS.sim_dsp = {
   },
   init: (p, c) => {
     const Ts = posFinite(Number(p.Ts), 'Ts', c.id), prog = dspProg(p), nin = c.inW.length, { ndac, npwm } = dspSplit(p), nout = ndac + npwm;
+    const trig = String(p.adcTrigger ?? 'valley').trim().toLowerCase(), off = dspOffset(p);
+    if (!['valley', 'peak', 'offset'].includes(trig)) throw new Error(`fastsim: ${c.id}: adcTrigger must be valley, peak or offset (got ${p.adcTrigger})`);
+    if (!(off >= 0 && off < Ts)) throw new Error(`fastsim: ${c.id}: the ADC trigger instant (${off} s) must be in [0, Ts) with Ts = ${Ts}`);
     const d = delaySteps(p.tConv ?? 0, p.tComp ?? 0, c.dt, Ts, c.id);
     if (d > 0 && c.clock) throw new Error(`fastsim: ${c.id}: a computational delay (tConv, tComp) needs the fixed step; it is not available with the event clock`);
     const adc = adcChannels(p, nin, c.id), dac = dacChannels(p, ndac, c.id);
