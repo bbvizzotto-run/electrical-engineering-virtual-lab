@@ -2,7 +2,8 @@
  * Um modelo e os arquivos .evlm que ele pede (`component('cargas/rl.evlm')`) num arquivo só (docs/evlm/README.md, "Um arquivo só"). A página do FastSim faz isso ao abrir, por link
  * ou da pasta: o modelo aberto simula, salva e viaja sem depender de mais nada.
  *
- *   packModel(texto, {path, files}) -> {text, packed: [{path, name, sha256, component?, library?}], left: [referência], changed: [cópia que a biblioteca mudou]}
+ *   packModel(texto, {path, files}) -> {text, packed: [{path, name, sha256, component?, library?}], left: [referência], changed: [cópia que a biblioteca mudou],
+ *                                        libraries: [biblioteca lida e aceita], refused: [{ref, path, reason}]}
  *
  * Cada arquivo vira um submodelo do modelo principal, com nome próprio, e as referências passam a `component('#nome')`. De uma biblioteca `.evlib` (`conv = library('x.evlib')`),
  * entram só os componentes usados (`X = conv.buck(...)`, `component(conv.buck)`), cada um como uma cópia igual à que a paleta faz (`buck`, com `provenance`), e a linha do
@@ -73,17 +74,28 @@ function withParts(block, parts) {
   return `${block.slice(0, at)}\n${parts.map(indent).join('\n')}${block.slice(at)}`;
 }
 /**
+ * O texto de um componente de uma biblioteca lida (format.js, parseLibrary) como ele entra num modelo: o bloco, com as peças da biblioteca que ele usa dentro, e o *hash*
+ * desse bloco (o da `provenance` da cópia; sem peças, é o mesmo da paleta). Null se a biblioteca não tem o componente.
+ */
+export function libraryComponentText(library, name) {
+  const c = library?.components?.find((x) => x.name === name);
+  if (!c) return null;
+  const text = withParts(dedent(c.text), partsOf(library, c));
+  return { text, sha256: componentHash(text) };
+}
+/**
  * As bibliotecas `.evlib` de um modelo e dos submodelos dele (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md): a linha do `library(...)` fica como está (o arquivo ou o
  * link de onde a biblioteca veio, que a página mostra na paleta), cada componente usado vira uma cópia no modelo, como a paleta faz (o nome do componente, `buck_2` se
  * o nome já existe, e `provenance = source(...)` com a biblioteca, a versão e o *hash* do componente), e as chamadas passam a usar a cópia. Uma cópia que o modelo já
- * tem (a mesma biblioteca e o mesmo componente na procedência) é reaproveitada, mesmo que a biblioteca tenha mudado: a diferença vai para `changed`, e quem decide
- * atualizar é a pessoa (etapa 16). Uma biblioteca que não foi lida fica como estava (`left`).
+ * tem é reaproveitada só se é do mesmo componente, da mesma biblioteca e com o mesmo conteúdo (*hash*): duas versões do mesmo componente, de duas linhas `library`
+ * com o mesmo id, viram duas cópias e convivem (Decisão 6), nunca uma só. Só as bibliotecas lidas e aceitas (o `sha256=` confere) dão cópias e vão para
+ * `result.libraries`, que a página mostra na paleta; uma recusada pelo `sha256=` vai para `result.refused`, e uma que não foi lida, para `left`.
  */
 function libraryEdits(src, root, path, files, names, blocks, result, left) {
-  const edits = [], loaded = new Map(), chosen = new Map();
+  const edits = [], loaded = new Map(), chosen = new Map(), valid = new Map();
   const unique = (base) => { let n = base, k = 2; while (names.has(n)) n = `${base}_${k++}`; names.add(n); return n; };
-  const copies = new Map();   // `${library}#${component}` -> nome da cópia que o modelo já tem
-  for (const m of inner(root)) { const o = provenanceOf(m); if (o?.library && o.component && !copies.has(`${o.library}#${o.component}`)) copies.set(`${o.library}#${o.component}`, { name: m.name, sha256: o.sha256 ?? '' }); }
+  // as cópias que o modelo já tem (e as que este passo faz): {name, library, component, sha256}
+  const copies = inner(root).map((m) => ({ m, o: provenanceOf(m) })).filter(({ o }) => o?.library && o.component).map(({ m, o }) => ({ name: m.name, library: o.library, component: o.component, sha256: o.sha256 ?? '' }));
   const readLib = (p) => {
     if (!loaded.has(p)) {
       const t = typeof files[p] === 'string' ? files[p].replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') : null, r = t === null ? null : parseLibrary(t);
@@ -97,28 +109,29 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
       const a = st.value.args[0], ref = a?.type === 'string' ? a.value.trim() : '';
       if (!LIBRARY_REF.test(ref)) { aliases.delete(st.name); continue; }
       const p = isLink(ref) ? ref : joinPath(dirOf(path), ref), lib = p && readLib(p);
-      // sha256= escrito: só um arquivo com esse conteúdo dá cópias; outro fica de fora, e o modelo diz por quê ao compilar
-      const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
       // não lida ou recusada, a declaração local esconde mesmo assim o apelido de mesmo nome do modelo de fora: `lib.x` fica como estava, nunca vira o componente da outra biblioteca
-      if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); aliases.delete(st.name); continue; }
+      if (!lib) { left.add(ref); aliases.delete(st.name); continue; }
+      // sha256= escrito: só um arquivo com esse conteúdo dá cópias e vai para a paleta; outro é recusado, e o modelo diz por quê ao compilar
+      const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
+      if (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256) { if (!result.refused.some((x) => x.ref === ref)) result.refused.push({ ref, path: p, reason: 'hash' }); aliases.delete(st.name); continue; }
+      valid.set(p, lib);
       aliases.set(st.name, { path: p, lib });
     }
     const nameFor = (ref) => {
       const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
-      const c = d?.lib.library.components.find((x) => x.name === comp);
-      if (!c) return null;
-      const L = d.lib.library, id = `${L.id}#${comp}`, parts = partsOf(L, c), sha256 = componentHash([c.text, ...parts].join('\n'));
+      const L = d?.lib.library, now = L && libraryComponentText(L, comp);
+      if (!now) return null;
+      const id = `${d.path}#${comp}`;   // cada origem é uma: o mesmo id de biblioteca em dois arquivos não mistura as cópias
       if (!chosen.has(id)) {
-        const had = copies.get(id);
-        if (had) {
-          chosen.set(id, had.name);
-          if (had.sha256 !== sha256) result.changed.push({ path: d.path, library: L.id, component: comp, name: had.name, was: had.sha256, now: sha256, version: L.version });
-        } else {
+        const same = copies.find((x) => x.library === L.id && x.component === comp && x.sha256 === now.sha256);
+        if (same) chosen.set(id, same.name);
+        else {
           const name = unique(comp), title = L.title?.['pt-BR'] || L.title?.en || Object.values(L.title ?? {}).find(Boolean) || L.name;
-          const provenance = { library: L.id, title, version: L.version, component: comp, sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}) };
+          const provenance = { library: L.id, title, version: L.version, component: comp, sha256: now.sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}) };
           chosen.set(id, name);
-          result.packed.push({ path: d.path, name, sha256, component: comp, library: L.id, file: d.lib.sha256 });
-          blocks.push(withParts(copyBlock(c.text, name, provenance), parts));
+          copies.push({ name, library: L.id, component: comp, sha256: now.sha256 });
+          result.packed.push({ path: d.path, name, sha256: now.sha256, component: comp, library: L.id, file: d.lib.sha256 });
+          blocks.push(copyBlock(now.text, name, provenance));
         }
       }
       return chosen.get(id);
@@ -135,12 +148,13 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
     for (const child of m.items.filter((i) => i.type === 'model')) visit(child, aliases);
   };
   visit(root, new Map());
+  result.libraries = [...valid.keys()];
   return edits;
 }
 
 export function packModel(text, { path = '', files = {} } = {}) {
   const src = String(text).replace(/\r\n?/g, '\n'), main = parseEvlm(src);
-  const result = { text: String(text), packed: [], left: [], changed: [] };
+  const result = { text: String(text), packed: [], left: [], changed: [], libraries: [], refused: [] };
   if (!main.model || main.errors.length) return result;
   const parsed = new Map(), names = new Set(all(main.model).map((m) => m.name)), chosen = new Map(), blocks = [], queue = [], left = new Set();
   const read = (p) => {

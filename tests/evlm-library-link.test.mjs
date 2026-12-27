@@ -78,7 +78,7 @@ test('single package: the copy of the link goes inside the model, for offline us
   const p = packModel(MAIN(URL1, `, sha256='${sha256Text(LIB)}'`), { files: { [URL1]: LIB } });
   assert.deepEqual(p.packed.map((x) => [x.path, x.component]), [[URL1, 'dobro']]);
   assert.deepEqual(errors(compile(p.text)), []);
-  assert.deepEqual(packModel(MAIN(URL1, `, sha256='${'0'.repeat(64)}'`), { files: { [URL1]: LIB } }).left, [URL1]);
+  assert.deepEqual(packModel(MAIN(URL1, `, sha256='${'0'.repeat(64)}'`), { files: { [URL1]: LIB } }).refused.map((x) => x.ref), [URL1]);
 });
 
 test('the download keeps the three origins and the size limit of «Abrir de link»', async () => {
@@ -108,5 +108,5 @@ end
   const p = packModel(t, { files });
   assert.match(p.text, /Q = lib\.dobro\(u=u, y=y\)/);
   assert.match(p.text, /X1 = dobro\(u=u, y=y\)/);
-  assert.deepEqual(p.left, [URL2]);
+  assert.deepEqual(p.refused.map((x) => x.ref), [URL2]);
 });

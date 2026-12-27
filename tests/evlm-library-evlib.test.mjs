@@ -10,6 +10,7 @@ import { compileEvlm } from '../assets/js/evlm/compile-fastsim.js';
 import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
 import { collectFiles, fileRefs } from '../assets/js/evlm/files.js';
 import { packModel } from '../assets/js/evlm/pack.js';
+import { sha256Text } from '../assets/js/evlm/sha256.js';
 import { evlibAsEvlm } from '../assets/js/evlm/resolve-models.js';
 import { parseLibrary } from '../assets/js/component-library/format.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
@@ -138,7 +139,7 @@ test('opening and the single package: the model copies only the components used,
   assert.deepEqual(packModel(MAIN, { files: {} }).left, ['lib/ganhos.evlib']);
 });
 
-test('opening again: the copy the model has is kept; a library that changed is only reported, for the person to decide (etapa 16)', () => {
+test('opening again: the copy the model has is kept; a new use after the library changed gets its own copy, and the old one stays as it was', () => {
   const once = packModel(MAIN, { files: { 'lib/ganhos.evlib': LIB } }).text;
   const again = packModel(once, { files: { 'lib/ganhos.evlib': LIB } });
   assert.equal(again.text, once); assert.deepEqual(again.changed, []);
@@ -146,8 +147,8 @@ test('opening again: the copy the model has is kept; a library that changed is o
   assert.match(twice.text, /X3 = dobro\(u=y, y=w\)/, 'a new use of the same component takes the copy that is there');
   assert.deepEqual(twice.packed, []);
   const changed = packModel(once.replace('X1 = dobro(u=u, y=y)', 'X1 = dobro(u=u, y=y)\n    X3 = lib.dobro(u=y, y=w)'), { files: { 'lib/ganhos.evlib': LIB.replace('k = param(2)', 'k = param(3)') } });
-  assert.deepEqual(changed.changed.map((c) => [c.library, c.component, c.name]), [['teste.ganhos', 'dobro', 'dobro']]);
-  assert.match(changed.text, /k = param\(2\)/, 'the copy stays as it was');
+  assert.match(changed.text, /X1 = dobro\(u=u, y=y\)\n {4}X3 = dobro_2\(u=y, y=w\)/, 'the new use takes the new version, the old one keeps its copy: two versions live together');
+  assert.match(changed.text, /model dobro\n[\s\S]*k = param\(2\)[\s\S]*model dobro_2\n[\s\S]*k = param\(3\)/);
 });
 
 // Review of the PR (27/12/2026): a component that uses another one of the library, and a local declaration that is refused.
@@ -209,4 +210,45 @@ test('a local library line that is refused hides the one of the same name outsid
   assert.ok([...r.problems.validation, ...r.problems.engine].some((i) => /lib\.dobro/.test(i.message) && i.line === t.split('\n').findIndex((l) => l.includes('Q = lib.dobro')) + 1), 'and lib.dobro inside is not the outer one');
   const p = packModel(t, { files: { 'lib/ganhos.evlib': LIB } });
   assert.match(p.text, /Q = lib\.dobro\(u=u, y=y\)/, 'the single package leaves it as it was');
+});
+
+// Review of the PR (27/12/2026): two library lines with the same id and two versions of a component.
+const VERSION = (k) => LIB.replace("version = '1.0.0'", `version = '${k}.0.0'`).replace('k = param(2)', `k = param(${k})`);
+const TWO_LIBS = `evlm 1
+model t
+  a = library('lib/a.evlib', sha256='${sha256Text(VERSION(2))}')
+  b = library('lib/b.evlib', sha256='${sha256Text(VERSION(3))}')
+  netlist
+    K1 = constant(y=u, value=3)
+    X1 = a.dobro(u=u, y=y)
+    X2 = b.dobro(u=u, y=z)
+    PB = probe(u=y, name='y')
+    PZ = probe(u=z, name='z')
+  end
+  simulation = transient(tStop=1e-4, dt=1e-6)
+end
+`;
+
+test('two library lines with the same id and two versions of a component: two copies, each instance with its own version, after packing and reopening', async () => {
+  const files = { 'lib/a.evlib': VERSION(2), 'lib/b.evlib': VERSION(3) }, before = compile(TWO_LIBS, files);
+  assert.deepEqual(issues(before), []);
+  assert.deepEqual(await ends(before.model), [6, 9]);
+  const p = packModel(TWO_LIBS, { files });
+  assert.deepEqual(p.packed.map((x) => [x.path, x.name]), [['lib/a.evlib', 'dobro'], ['lib/b.evlib', 'dobro_2']]);
+  assert.match(p.text, /X1 = dobro\(u=u, y=y\)\n {4}X2 = dobro_2\(u=u, y=z\)/);
+  const after = compile(p.text);
+  assert.deepEqual(issues(after), []);
+  assert.deepEqual(await ends(after.model), [6, 9], 'never one copy for both');
+  const reopened = packModel(p.text, { files });
+  assert.equal(reopened.text, p.text); assert.deepEqual(reopened.packed, []);
+  assert.deepEqual(await ends(compile(reopened.text).model), [6, 9]);
+});
+
+test('a library refused by its sha256= gives no copy and is not among the libraries the page shows in the palette', () => {
+  const files = { 'lib/a.evlib': VERSION(2), 'lib/b.evlib': VERSION(4) }, p = packModel(TWO_LIBS, { files });
+  assert.deepEqual(p.libraries, ['lib/a.evlib']);
+  assert.deepEqual(p.refused, [{ ref: 'lib/b.evlib', path: 'lib/b.evlib', reason: 'hash' }]);
+  assert.deepEqual(p.left, []);
+  assert.match(p.text, /X2 = b\.dobro\(u=u, y=z\)/, 'the instance of the refused one stays as it was');
+  assert.doesNotMatch(p.text, /param\(4\)/);
 });
