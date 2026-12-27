@@ -1614,7 +1614,7 @@ const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.par
  */
 async function joinFiles(text, path, read) {
   if (!fileRefs(text).length) return {text, joined: 0, left: []};
-  const {files} = await collectFilesAsync(text, {path, read}), {text: whole, packed, left} = packModel(text, {path, files});
+  const {files} = await collectFilesAsync(text, {path, read, programs: false}), {text: whole, packed, left} = packModel(text, {path, files});
   return {text: whole, joined: new Set(packed.map((p) => p.path)).size, left};
 }
 /** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */

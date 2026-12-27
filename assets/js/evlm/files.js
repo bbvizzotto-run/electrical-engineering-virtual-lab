@@ -1,6 +1,6 @@
 /**
  * Arquivos .evlm da pasta aberta que um modelo pede com `component('x.evlm')` (docs/evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md, seção 7):
- * caminhos relativos ao arquivo que os escreve, nada fora da pasta, e a pré-passagem que reúne os textos antes de compilar. Não depende de
+ * caminhos relativos ao arquivo que os escreve, nada fora da pasta, e a pré-passagem que reúne os textos antes de compilar. Só depende de c-conditionals.js (puro, sem DOM), e não de
  * nenhum outro módulo, para o Worker do EEVL Scripts poder fazer a pré-passagem sem carregar o leitor, o compilador nem o catálogo.
  *
  *   joinPath(pasta, relativo)           -> caminho normalizado na pasta aberta, ou null (fora dela, absoluto, com esquema)
@@ -11,11 +11,15 @@
  * @module evlm/files
  */
 
+import { includesOf } from './c-conditionals.js';
+
 /** Um texto que aponta um arquivo: termina em `.evlm`, com `#submodelo` opcional. */
 export const FILE_REF = /\.evlm(#[^#]*)?$/i;
 const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 /** Limites da leitura de arquivos: quantos arquivos um modelo pode puxar e quão fundo vai a cadeia de arquivos. */
 export const FILE_LIMITS = Object.freeze({ files: 32, depth: 8, chars: 2_000_000 });
+/** Os programas dos blocos (C e cabeçalhos, .wasm): quantas leituras e o tamanho de um .wasm em base64 (4 MiB de bytes). */
+export const PROGRAM_LIMITS = Object.freeze({ files: 64, wasmChars: 5_592_408 });
 
 /** A pasta de um caminho (`conv/buck.evlm` -> `conv`). */
 export const dirOf = (path) => (String(path ?? '').includes('/') ? String(path).slice(0, String(path).lastIndexOf('/')) : '');
@@ -44,8 +48,8 @@ export const splitFileRef = (ref) => { const i = String(ref).indexOf('#'); retur
  * de um bloco) é pulada inteira enquanto não há parêntese aberto; ' colada a um nome é a transposta do EEVL Scripts. Só conta `component` seguido de `(` e de um texto que termina em
  * `.evlm` (com `#sub` opcional): a palavra component dentro de um texto ou de um comentário não conta.
  */
-export function fileRefs(src) {
-  const out = [], lines = String(src ?? '').replace(/\r\n?/g, '\n').split('\n');
+function lex(src) {
+  const lines = String(src ?? '').replace(/\r\n?/g, '\n').split('\n');
   const toks = [];   // {t: 'word'|'str'|'(', v}
   let depth = 0;
   for (let li = 0; li < lines.length; li++) {
@@ -77,11 +81,29 @@ export function fileRefs(src) {
       if (w) { toks.push({ t: 'word', v: w[0] }); i += w[0].length; continue; }
       if (c === '(' || c === '[' || c === '{') depth++;
       else if (c === ')' || c === ']' || c === '}') depth = Math.max(0, depth - 1);
-      toks.push({ t: c === '(' ? '(' : 'other' }); i++;
+      toks.push({ t: c === '(' ? '(' : 'other', v: c }); i++;
     }
   }
+  return toks;
+}
+export function fileRefs(src) {
+  const out = [], toks = lex(src);
   for (let k = 0; k + 2 < toks.length; k++) {
     if (toks[k].t === 'word' && toks[k].v === 'component' && toks[k + 1].t === '(' && toks[k + 2].t === 'str' && FILE_REF.test(toks[k + 2].v.trim())) out.push(toks[k + 2].v.trim());
+  }
+  return out;
+}
+/**
+ * Os arquivos de programa que os blocos do modelo guardam na pasta: `file='ctl/principal.c'` (C Code Block, Simulated DSP) e `file='ctl/obs.wasm'` (BlackBox),
+ * com as mesmas regras léxicas de fileRefs. Caminhos relativos à RAIZ da pasta (não ao arquivo que os escreve). Devolve [{path, kind: 'c' | 'wasm'}] já normalizados.
+ */
+export function blockFileRefs(src) {
+  const out = [], toks = lex(src);
+  for (let k = 0; k + 2 < toks.length; k++) {
+    if (toks[k].t !== 'word' || toks[k].v !== 'file' || toks[k + 1].t !== 'other' || toks[k + 1].v !== '=' || toks[k + 2].t !== 'str') continue;
+    const m = /\.(c|wasm)$/i.exec(toks[k + 2].v.trim());
+    const path = m && joinPath('', toks[k + 2].v.trim());
+    if (path && !out.some((o) => o.path === path)) out.push({ path, kind: m[1].toLowerCase() === 'c' ? 'c' : 'wasm' });
   }
   return out;
 }
@@ -91,9 +113,9 @@ export function fileRefs(src) {
  * Respeita os limites (FILE_LIMITS: quantas leituras, lidas ou não, quão fundo, quão grande) e diz qual foi ultrapassado (`skipped`), separado do
  * arquivo que não existe (`missing`). Só as referências de verdade contam (fileRefs): uma comentada não gasta o limite.
  */
-function collector(text, path, values) {
+function collector(text, path, values, programs = true) {
   const files = {}, missing = [], skipped = {}, queue = [];
-  let attempts = 0;   // cada leitura tentada conta, lida ou não: 50 referências a arquivos que não existem não fazem 50 leituras
+  let attempts = 0, programAttempts = 0;   // cada leitura tentada conta, lida ou não: 50 referências a arquivos que não existem não fazem 50 leituras
   const known = (p) => p in files || p in skipped || missing.includes(p) || queue.some((q) => q.path === p);
   const want = (ref, from, depth) => {
     const { path: rel } = splitFileRef(ref), p = joinPath(dirOf(from), rel);
@@ -101,7 +123,13 @@ function collector(text, path, values) {
     if (depth > FILE_LIMITS.depth) { skipped[p] = 'depth'; return; }
     queue.push({ path: p, depth });
   };
-  const scan = (src, from, depth) => { for (const ref of fileRefs(src)) want(ref, from, depth + 1); };
+  // os programas dos blocos (`file='ctl/principal.c'`, `file='ctl/obs.wasm'`) e os cabeçalhos que o C inclui: lidos junto, sem entrar na conta dos .evlm; uma ausência não é erro aqui
+  // (quem simula diz qual arquivo falta), e um .wasm vai como base64 em texto, porque o mapa é de textos
+  const wantProgram = (p, kind) => { if (p && !known(p)) queue.push({ path: p, depth: 0, kind }); };
+  const scan = (src, from, depth) => {
+    for (const ref of fileRefs(src)) want(ref, from, depth + 1);
+    if (programs) for (const b of blockFileRefs(src)) wantProgram(b.path, b.kind);
+  };
   scan(text, path, 0);
   for (const v of Object.values(values ?? {})) {
     if (plainObject(v) && typeof v.ref === 'string' && (v.source === 'file' || (v.source === undefined && FILE_REF.test(v.ref)))) want(v.ref, path, 1);
@@ -110,6 +138,7 @@ function collector(text, path, values) {
     next: () => {
       while (queue.length) {
         const q = queue.shift();
+        if (q.kind) { if (programAttempts >= PROGRAM_LIMITS.files) { skipped[q.path] = 'count'; continue; } programAttempts++; return q; }
         if (attempts >= FILE_LIMITS.files) { skipped[q.path] = 'count'; continue; }
         attempts++;
         return q;
@@ -118,7 +147,15 @@ function collector(text, path, values) {
     },
     /** `t`: o texto, null (não existe) ou {error: 'fileTooLarge' | ...} (existe, mas não pôde ser lido). */
     take(q, t) {
-      if (t && typeof t === 'object' && t.error === 'fileTooLarge') { skipped[q.path] = 'size'; return; }
+      if (q.kind) {
+        if (t && typeof t === 'object' && (t.error === 'fileTooLarge' || t.error === 'budget')) { skipped[q.path] = t.error === 'budget' ? 'budget' : 'size'; return; }
+        if (typeof t !== 'string') return;
+        if (t.length > (q.kind === 'wasm' ? PROGRAM_LIMITS.wasmChars : FILE_LIMITS.chars)) { skipped[q.path] = 'size'; return; }
+        files[q.path] = t;
+        if (q.kind !== 'wasm') for (const inc of includesOf(t)) { if (inc === 'eevl.h') continue; if (!/\.[ch]$/i.test(inc)) continue; wantProgram(joinPath(dirOf(q.path), inc), 'h'); wantProgram(joinPath('', inc), 'h'); }
+        return;
+      }
+      if (t && typeof t === 'object' && (t.error === 'fileTooLarge' || t.error === 'budget')) { skipped[q.path] = t.error === 'budget' ? 'budget' : 'size'; return; }
       if (typeof t !== 'string') { missing.push(q.path); return; }
       if (t.length > FILE_LIMITS.chars) { skipped[q.path] = 'size'; return; }
       files[q.path] = t;
@@ -131,10 +168,10 @@ function collector(text, path, values) {
 /**
  * Os arquivos .evlm que um texto (e os valores dados de fora) pedem, com `read(caminho) -> texto | null | {error}`, que lê da pasta
  * aberta: a pré-passagem que o Worker do EEVL Scripts faz antes do pedido, para o compilador (síncrono) receber o mapa pronto.
- * Devolve {files: {caminho: texto}, missing: [caminho], skipped: {caminho: 'count' | 'depth' | 'size'}}.
+ * Devolve {files: {caminho: texto}, missing: [caminho], skipped: {caminho: 'count' | 'depth' | 'size' | 'budget'}}.
  */
-export function collectFiles(text, { path = '', values = {}, read }) {
-  const c = collector(text, path, values);
+export function collectFiles(text, { path = '', values = {}, read, programs = true }) {
+  const c = collector(text, path, values, programs);
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = read(q.path); } catch { t = null; }
@@ -143,8 +180,8 @@ export function collectFiles(text, { path = '', values = {}, read }) {
   return c.result();
 }
 /** O mesmo, com `read` assíncrono: a página do EEVL Scripts lê só as dependências na pasta do computador, subpastas incluídas. */
-export async function collectFilesAsync(text, { path = '', values = {}, read }) {
-  const c = collector(text, path, values);
+export async function collectFilesAsync(text, { path = '', values = {}, read, programs = true }) {
+  const c = collector(text, path, values, programs);
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = await read(q.path); } catch { t = null; }
