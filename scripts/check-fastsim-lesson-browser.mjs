@@ -143,6 +143,16 @@ try {
   for (const id of Object.keys(parts)) assert.equal(await ev(`__lesson.said('${id}', 'eevl-lesson-save').length`), 0, `${id} saves nothing by itself`);
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log('PASS  Back to the start during a run in another part: no late result covers it; the slide saves nothing in the lesson');
+
+  // A parameter typed in one part just as another part ends its run: the edit is not lost, and the result is older than it.
+  await inFrame('figure', "(d.getElementById('lesson-run').click(), true)");
+  await wait(() => inFrame('figure', '!!w.__fastSimLastResult'), 'a run in the figure part', 60000);
+  await setKp(9);
+  await ev('new Promise(r => setTimeout(r, 2500))');
+  for (const id of Object.keys(parts)) assert.match(await inFrame(id, 't.modelEvlmText()'), /Kp = param\(9\b/, `${id}: the edit typed at the end of the run stays`);
+  for (const id of ['circuit', 'figure', 'workspace']) assert.ok((await figs(id)).every(f => String(f.spec.sgtitle).includes('Resultado anterior à edição')), `${id}: the graph is older than the edit`);
+  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
+  console.log('PASS  a parameter typed as another part ends its run is kept everywhere, and the graph says it is older');
 } finally {
   await page?.close();
 }

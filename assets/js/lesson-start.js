@@ -116,7 +116,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
  *   {type: 'model', model}  the model changed (a parameter, a component): the graph on the screen is now older than the model
  *   {type: 'restore'}       Back to the start of the slide
  * Each message also carries `at`, the moment it was sent.
- * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), close()}; null without a group.
+ * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), touch(), close()}; null without a group.
  */
 export function joinLessonGroup(group, onMessage, {Channel = globalThis.BroadcastChannel, now = lessonClock} = {}) {
   if (!group || typeof Channel !== 'function') return null;
@@ -131,6 +131,8 @@ export function joinLessonGroup(group, onMessage, {Channel = globalThis.Broadcas
   };
   return {
     send(message) { latest = Math.max(now(), latest); channel.postMessage({...message, at: latest}); },
+    /** Something changed here that is not sent yet (an edit while the person types): what was sent before this moment is left out. */
+    touch() { latest = Math.max(now(), latest); },
     close() { channel.close(); },
   };
 }

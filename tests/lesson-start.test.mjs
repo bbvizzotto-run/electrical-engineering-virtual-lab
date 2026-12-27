@@ -52,6 +52,11 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
   assert.equal(got.a.length, 1, 'older than the Back to the start that a heard');
   channels[0].onmessage({ data: { type: 'state', state: {} } });
   assert.equal(got.a.length, 1, 'a message without its moment');
+  // An edit being typed counts from its moment, before it is sent.
+  const sentBefore = clock + 1;
+  clock += 5; b.touch();
+  channels[1].onmessage({ data: { type: 'state', state: {}, at: sentBefore } });
+  assert.equal(got.b.length, 1, 'a result sent before the edit is left out');
   b.close(); a.send({ type: 'restore' });
   assert.equal(got.b.length, 1);
 });

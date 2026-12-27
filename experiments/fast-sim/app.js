@@ -2896,7 +2896,7 @@ function mountTourInvite() {
 let lesson = null, lessonGroup = null, lessonModel = null, lessonQuiet = false, lessonShareTimer = 0, lessonModelTimer = 0, lessonRows = null;
 // lessonRev counts what replaced the part's model or results from outside (a start, Back to the start, what another part sent); a run
 // shares its result only when none came between its start and its end, and only with the model that it ran.
-let lessonRev = 0, lessonRunRev = -1, lessonRunModel = null;
+let lessonRev = 0, lessonRunRev = -1, lessonRunModel = null, lessonEditPending = false;
 function setupLessonStart() {
   const root = document.documentElement;
   root.dataset.lessonStart = '';
@@ -2948,7 +2948,9 @@ function setupLessonStart() {
       timer = setTimeout(() => root.classList.remove('fs-part-shown'), 4000);
     }, {capture: true});
     lessonGroup = joinLessonGroup(lessonStart.group, (message) => {
-      if (message.type === 'restore') { if (running()) stopSimulation(); lesson.restore(); }
+      // Back to the start wins over an edit being typed here; a result or a model of another part does not: the edit goes first.
+      if (message.type === 'restore') { clearTimeout(lessonModelTimer); lessonEditPending = false; if (running()) stopSimulation(); lesson.restore(); }
+      else if (lessonEditPending && flushLessonEdit()) return;
       else if (message.type === 'state' && message.state && typeof message.state === 'object') { if (running()) stopSimulation(); applyLessonState(message.state); }
       else if (message.type === 'model') takeLessonModel(message.model);
     });
@@ -2997,14 +2999,20 @@ function takeLessonModel(text) {
 /** An edit in this part goes to the others of the group, once the person stops typing. */
 function lessonModelEdited() {
   if (!lessonGroup || lessonQuiet) return;
-  // (A result waiting to be shared checks the model itself: an edit here leaves it out.)
+  // The moment of the edit counts now, before it is sent: what the others sent before it is left out. (A result of this part waiting
+  // to be shared checks the model itself: an edit here leaves it out.)
+  lessonGroup.touch(); lessonEditPending = true;
   clearTimeout(lessonModelTimer);
-  lessonModelTimer = setTimeout(() => {
-    const text = modelEvlmText();
-    if (text === null || text === lessonModel) return;
-    lessonModel = text;
-    lessonGroup.send({type: 'model', model: text});
-  }, 400);
+  lessonModelTimer = setTimeout(flushLessonEdit, 400);
+}
+/** Sends the edit typed here, if the model changed: true when it went. */
+function flushLessonEdit() {
+  clearTimeout(lessonModelTimer); lessonEditPending = false;
+  const text = modelEvlmText();
+  if (text === null || text === lessonModel) return false;
+  lessonModel = text;
+  lessonGroup.send({type: 'model', model: text});
+  return true;
 }
 /** A run of this part ended (a sweep, the RMS dynamics, the power flow of the regions, the analysis after a run): the others show its result. */
 function lessonRunEnded() {

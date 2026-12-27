@@ -58,7 +58,7 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 
 Só a parte em que se aperta ▶ simula.
 
-Cada mensagem leva `at`, o momento em que saiu (o relógio é o mesmo para os quadros de um navegador). Uma parte descarta a mensagem mais antiga que a última que enviou ou recebeu. Assim, o resultado de uma execução que chega atrasado não cobre uma edição ou um **Voltar ao início** que veio depois. Além disso, uma parte só envia o resultado se nada mudou entre o início e o fim da execução (um início, um **Voltar ao início**, o que outra parte enviou) e se o modelo ainda é o que ela simulou.
+Cada mensagem leva `at`, o momento em que saiu (o relógio é o mesmo para os quadros de um navegador). Uma parte descarta a mensagem mais antiga que a última que enviou ou recebeu. Assim, o resultado de uma execução que chega atrasado não cobre uma edição ou um **Voltar ao início** que veio depois. Uma edição conta a partir do momento em que é digitada, antes de ser enviada (o envio espera a pessoa parar de digitar). Se chega o resultado ou o modelo de outra parte enquanto uma edição espera, a edição sai primeiro e a mensagem que chegou é descartada. **Voltar ao início** vale sobre a edição que espera. Além disso, uma parte só envia o resultado se nada mudou entre o início e o fim da execução (um início, um **Voltar ao início**, o que outra parte enviou) e se o modelo ainda é o que ela simulou.
 
 ## O que fica na aula
 
