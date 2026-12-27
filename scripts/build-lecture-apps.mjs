@@ -7,12 +7,12 @@
 import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {basename, delimiter, dirname, join, relative, resolve, sep} from 'node:path';
+import {dirname, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {loadBundler} from './lib/bundler.mjs';
 import {EEVL_SITE} from '../assets/js/lecture/app.js';
 import {lectureAppPackage} from '../assets/js/lecture/embedded-app.js';
 
-const BUNDLER = '0.25.12';
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const read = async path => (await readFile(resolve(root, path), 'utf8')).replace(/\r\n?/g, '\n');
 const digest = text => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -36,16 +36,6 @@ async function outdated(app) {
   if (missing) return missing;
   for (const [path, known] of Object.entries(sources)) if (!existsSync(resolve(root, path)) || digest(await read(path)) !== known) return path;
   return null;
-}
-
-/** The module of esbuild that "npm exec" put in the path, or the folder in ESBUILD. */
-async function loadBundler() {
-  const commands = (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(folder => basename(folder) === '.bin');
-  const folder = process.env.ESBUILD ?? commands.map(place => resolve(place, '../esbuild')).find(place => existsSync(join(place, 'lib/main.js')));
-  if (!folder) throw new Error(`Run: npm exec --package=esbuild@${BUNDLER} -- node ${SCRIPT}`);
-  const esbuild = (await import(pathToFileURL(join(folder, 'lib/main.js')))).default;
-  if (esbuild.version !== BUNDLER) throw new Error(`Use esbuild ${BUNDLER}, so that the packages are the same for everyone (found ${esbuild.version}).`);
-  return esbuild;
 }
 
 async function build(app, esbuild) {
@@ -90,7 +80,7 @@ if (process.argv.includes('--check')) {
     if (path) { console.error(`${lectureAppPackage(app.id)} is outdated: ${path} changed. Run npm run lecture:apps.`); process.exitCode = 1; }
   }
 } else {
-  const esbuild = await loadBundler();
+  const esbuild = await loadBundler(SCRIPT);
   await mkdir(resolve(root, 'data/lecture-apps'), {recursive: true});
   for (const app of apps) {
     const result = await build(app, esbuild);

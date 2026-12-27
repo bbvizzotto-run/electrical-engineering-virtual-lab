@@ -787,7 +787,8 @@
             "mirror": true,
             "params": {
               "name": "vin",
-              "portKind": "e"
+              "portKind": "e",
+              "conductors": ""
             }
           },
           {
@@ -802,7 +803,8 @@
             "mirror": false,
             "params": {
               "name": "g",
-              "portKind": "in"
+              "portKind": "in",
+              "conductors": ""
             }
           },
           {
@@ -955,7 +957,8 @@
             "mirror": false,
             "params": {
               "name": "vout",
-              "portKind": "e"
+              "portKind": "e",
+              "conductors": ""
             }
           },
           {
@@ -970,7 +973,8 @@
             "mirror": false,
             "params": {
               "name": "iL",
-              "portKind": "out"
+              "portKind": "out",
+              "conductors": ""
             }
           },
           {
@@ -985,7 +989,8 @@
             "mirror": true,
             "params": {
               "name": "gnd",
-              "portKind": "e"
+              "portKind": "e",
+              "conductors": ""
             }
           }
         ],

@@ -173,7 +173,11 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
     // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
-    const expand = (c) => (c.params?.view === 'uni' ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}) } : c);
+    // (also the grouped pin of a submodel instance and of its port component, D12: `bus=g` is `bus.A=g.A, ...` and the port's `p=bus` is `p.A=bus.A, ...`)
+    // the grouped pins of an instance are those of its submodel in THIS scope (`lib`), never of another submodel of the same name; without `lib` the instance keeps
+    // `bus=g`, and the flattening joins `bus.A` with `g.A` all the same (flattenModel)
+    const subReg = lib && model.netlist.components.some((c) => String(c.type).startsWith('sub.')) ? registryOf(lib) : null;
+    const expand = (c) => (c.params?.view === 'uni' || groupsOf(c.type, c.params, subReg).length ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}, subReg) } : c);
     // (`keepGroups`: the group ports stay as written, and `groupNets` names the scalar net of each conductor, as for a diagram)
     const normed = model.netlist.components.filter((c) => !live || c.disabled !== true).map(normComp);
     const grouped = live && normed.some((c) => c.bypass === true) ? normed.map((c) => runBypassed(c, registryOf(lib))).filter(Boolean) : normed;
@@ -185,7 +189,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
     }
     if (keepGroups) {
       const groupNets = new Map();
-      for (const c of comps) for (const s of groupsOf(c.type, c.params)) if (c.ports[s.group] !== undefined) for (const cond of s.set) groupNets.set(`${c.ports[s.group]}.${cond}`, { net: String(c.ports[s.group]), cond });
+      for (const c of comps) for (const s of groupsOf(c.type, c.params, subReg)) if (c.ports[s.group] !== undefined) for (const cond of s.set) groupNets.set(`${c.ports[s.group]}.${cond}`, { net: String(c.ports[s.group]), cond });
       return { components: comps, groupNets, ambiguous: false };
     }
     return { components: comps };
@@ -242,7 +246,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
   // net of conductor k of its bundle net (the same one the Agrupar/Separar pins give), a neutral port is its physical pin. The netlist is then the conventional one.
   const groupKeys = [];   // [net of conductor, bundle net, conductor] of every group port kept (keepGroups)
   for (const c of out) {
-    const sides = groupsOf(c.type, c.params);
+    const sides = groupsOf(c.type, c.params, reg);
     if (hasUniProfile(c.type) && !sides.length) { delete c.params.view; continue; }   // `view` only chooses the pins in the editor: it is not an engine parameter
     if (!sides.length) continue;
     for (const s of sides) {
@@ -823,9 +827,13 @@ export function flattenModel(model, library) {
         const subNet = netlists.get(nkey);
         for (const sp of subNet.components) {
           if (sp.type !== 'port') continue;
-          const name = sp.params.name, pn = c.ports[name];
-          const pid = Object.keys(sp.ports)[0];
-          if (pn !== undefined && pid !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, sp.ports[pid])]; union(...pair); joined.set(`${prefix}${c.id}.${name}`, pair); }
+          const name = sp.params.name;
+          // a grouped port (D12) joins conductor by conductor: its pin `p.A` with the instance's `bus.A` (or `bus` + `.A`, when the instance's pin was not expanded)
+          const set = groupsOf('port', sp.params)[0]?.set, pins = set ? [...set].map((k) => [`.${k}`, sp.ports[`p.${k}`] ?? (sp.ports.p !== undefined ? `${sp.ports.p}.${k}` : undefined)]) : [['', sp.ports[Object.keys(sp.ports)[0]]]];
+          for (const [suffix, inner] of pins) {
+            const pn = c.ports[name + suffix] ?? (suffix && c.ports[name] !== undefined ? `${c.ports[name]}${suffix}` : undefined);
+            if (pn !== undefined && inner !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, inner)]; union(...pair); joined.set(`${prefix}${c.id}.${name}${suffix}`, pair); }
+          }
         }
         expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key, ...(version ? { version } : {}) }], childLibs, def.map);
         continue;

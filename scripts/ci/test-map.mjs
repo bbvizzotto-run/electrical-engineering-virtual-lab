@@ -198,6 +198,7 @@ export const BROWSER = Object.freeze({
       'simulators/signal-processing/image-compression-dct/index.html',
     ],
     scripts: [
+      'scripts/check-lecture-script-browser.mjs', 'scripts/build-lecture-engine.mjs',
       'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs',
     ],
     paths: [
@@ -206,7 +207,7 @@ export const BROWSER = Object.freeze({
       'tests/browser/mirror-frames.js', 'service-worker.js',
       'assets/js/offline.js', 'data/offline-manifest.json',
       'locales/', 'assets/css/main.css',
-      'assets/css/lesson-view.css', 'data/lecture-apps/',
+      'assets/css/lesson-view.css', 'data/lecture-apps/', 'data/lecture-script-engine.json',
       'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/digital-modulation/',
       'simulators/digital-communications/adaptive-streaming/', 'simulators/signal-processing/image-compression-dct/',
     ],

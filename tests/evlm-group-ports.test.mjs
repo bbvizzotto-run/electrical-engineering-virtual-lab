@@ -1,5 +1,5 @@
-// Etapa U5 (parte 3): portas de modelo agrupadas na EVLM. `bus = electrical(size=3, conductors='ABC')` num submodelo vira uma porta por condutor (`bus.A`, `bus.B`, `bus.C`) e a
-// instância `LD = load3(bus=g)` liga `bus.A=g.A, ...`; o FastSim deixa de recusar `size>1` quando o conjunto de condutores é conhecido. A resposta é a do circuito sem submodelo.
+// Etapa U5 (parte 3) e D12: portas de modelo agrupadas na EVLM. `bus = electrical(size=3, conductors='ABC')` num submodelo é UMA porta com `conductors` (pino de feixe b.e#ABC) e a
+// instância `LD = load3(bus=g)` tem um pino de feixe `bus` na rede `g`, como a porta agrupada de um componente nativo; a netlist liga `bus.A` com `g.A`, ... A resposta é a do circuito sem submodelo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -9,6 +9,7 @@ import {compileEvlm} from '../assets/js/evlm/compile-fastsim.js';
 import {FASTSIM_ENGINE} from '../assets/js/evlm/fastsim-engine.js';
 import {validateEvlm} from '../assets/js/evlm/validate.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import {toNetlist} from '../assets/js/fastsim/model.js';
 import {makeLoader} from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-u5c-'));
@@ -39,12 +40,15 @@ const run = async (src) => {
   return {c, signals: (await runModel(c.model, {}, {loader})).signals};
 };
 
-test('o submodelo com porta agrupada compila em uma porta por condutor e a instância liga cada uma', async () => {
+test('o submodelo com porta agrupada compila em uma porta com condutores e a instância tem um pino de feixe (D12)', async () => {
   const {c} = await run(nested());
   const inst = c.model.netlist.components.find((x) => x.id === 'LD');
-  assert.deepEqual(inst.ports, {'bus.A': 'bus.A', 'bus.B': 'bus.B', 'bus.C': 'bus.C', nn: 'gnd'});
+  assert.deepEqual(inst.ports, {bus: 'bus', nn: 'gnd'});
   const sub = Object.values(c.model.submodels)[0];
-  assert.deepEqual(sub.netlist.components.filter((x) => x.type === 'port').map((x) => [x.params.name, x.ports.p]), [['bus.A', 'bus.A'], ['bus.B', 'bus.B'], ['bus.C', 'bus.C'], ['nn', 'nn']]);
+  assert.deepEqual(sub.netlist.components.filter((x) => x.type === 'port').map((x) => [x.params.name, x.params.conductors, x.ports.p]), [['bus', 'ABC', 'bus'], ['nn', undefined, 'nn']]);
+  // a netlist que o motor roda: um pino por condutor, `bus.A=bus.A`, ... (port-profile.js expandGroupPins)
+  const nl = toNetlist(c.model, c.model.submodels);
+  assert.deepEqual(nl.components.find((x) => x.id === 'LD').ports, {'bus.A': 'bus.A', 'bus.B': 'bus.B', 'bus.C': 'bus.C', nn: 'gnd'});
 });
 
 test('a resposta do circuito com o submodelo é a do circuito escrito sem ele (tensão em B, amostra a amostra)', async () => {
@@ -67,9 +71,9 @@ test('porta agrupada sem nomes de condutor (size=5) continua bloqueando a simula
   assert.ok(c.problems.engine.length >= 1);
 });
 
-test('porta agrupada do modelo raiz: uma porta por condutor, ligada a hv.A, hv.B, hv.C', async () => {
+test('porta agrupada do modelo raiz: uma porta com condutores, na rede de feixe hv (D12)', async () => {
   const src = `evlm 1\nmodel m\n  ports\n    hv = electrical(size=3, conductors='ABC')\n  end\n${SIM}  netlist\n    SRC = vsine3p(Vpk=310, f=60, view='uni', S=hv, Sn=gnd)\n    RA = resistor(p=hv.A, n=gnd, R=2)\n    RB = resistor(p=hv.B, n=gnd, R=2)\n    RC = resistor(p=hv.C, n=gnd, R=2)\n  end\nend\n`;
   const c = compileEvlm(src, {engine: FASTSIM_ENGINE});
-  assert.deepEqual(c.model.netlist.components.filter((x) => x.type === 'port').map((x) => [x.params.name, x.ports.p]), [['hv.A', 'hv.A'], ['hv.B', 'hv.B'], ['hv.C', 'hv.C']]);
+  assert.deepEqual(c.model.netlist.components.filter((x) => x.type === 'port').map((x) => [x.params.name, x.params.conductors, x.ports.p]), [['hv', 'ABC', 'hv']]);
   assert.equal(c.problems.validation.filter((d) => d.severity === 'error').length, 0, JSON.stringify(c.problems));
 });

@@ -10,7 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
-import {neutralCarry, returnPin} from '../port-profile.js?v=1.1.183';
+import {neutralCarry, portConductors, returnPin} from '../port-profile.js?v=1.1.183';
 import {PHASE_SETS, bankConnection, loadWye, phaseSet, presentPins, switchPoles, windingPhases} from '../phase-sets.js?v=1.1.183';
 import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
@@ -1246,11 +1246,14 @@ const portName = {name: txt('p1')};
 const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 {
   const lay = (p) => {
-    const k = PORT_KINDS_FS.includes(p.portKind) ? p.portKind : 'e';
+    const k = PORT_KINDS_FS.includes(p.portKind) ? p.portKind : 'e', set = portConductors(p);
+    // a grouped port (`conductors`, D12): one bundle pin, as the grouped port of a native component; the instance gets the same bundle pin
+    if (set) return {W: 60, H: 40, ports: [{id: 'p', kind: 'bundle', domain: bundleDomain(set).domain, offset: {x: 0, y: 20}}]};
     return {W: 60, H: 40, ports: [k === 'in' ? port('out', 'y', 60, 20) : k === 'out' ? port('in', 'u', 0, 20) : port(k, 'p', 0, 20)]};
   };
   const first = lay({portKind: 'e'});
-  def('port', {prefix: 'P', cat: 'routing', W: 60, H: 40, sym: 'port', layout: lay, ports: first.ports, params: {...portName, portKind: {type: 'enum', options: PORT_KINDS_FS, default: 'e'}}, val: ['name', '']});
+  def('port', {prefix: 'P', cat: 'routing', W: 60, H: 40, sym: 'port', layout: lay, ports: first.ports, params: {...portName, portKind: {type: 'enum', options: PORT_KINDS_FS, default: 'e'},
+    conductors: {type: 'enum', options: ['', 'ABC', 'ABCN', 'AB', 'BC', 'AC'], default: '', since: true, when: {portKind: ['e']}}}, val: ['name', '']});
 }
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
