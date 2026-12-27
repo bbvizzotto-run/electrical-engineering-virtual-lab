@@ -150,3 +150,42 @@ test('a copy without origin (made by the palette) is offered an update only when
   const withMissing = opened.replace(`  lib = library('${LINK}')`, `  lib = library('${LINK}')\n  outra = library('lib/outra.evlib')`);
   assert.deepEqual(packModel(withMissing, { files: { [LINK]: LIB(3) } }).changed, [], 'another library line was not read: the origin is not certain');
 });
+
+// Review of the PR (27/12/2026, a89a806): two origins with the same content today, and the same file pinned in one line and moving in another.
+test('two origins with the same content: two copies, so an update of one never changes the instances of the other', () => {
+  const TWO = `evlm 1
+model t
+  a = library('lib/a.evlib')
+  b = library('lib/b.evlib')
+  netlist
+    K1 = constant(y=u, value=3)
+    X1 = a.dobro(u=u, y=y)
+    X2 = b.dobro(u=u, y=z)
+  end
+end
+`;
+  const opened = packModel(TWO, { files: { 'lib/a.evlib': LIB(2), 'lib/b.evlib': LIB(2) } }).text;
+  assert.match(opened, /X1 = dobro\(u=u, y=y\)\n {4}X2 = dobro_2\(u=u, y=z\)/);
+  assert.match(opened, /origin='lib\/a\.evlib'[\s\S]*origin='lib\/b\.evlib'/);
+  assert.deepEqual(packModel(opened, { files: { 'lib/a.evlib': LIB(3), 'lib/b.evlib': LIB(2) } }).changed.map((c) => [c.name, c.ref]), [['dobro', 'lib/a.evlib']], 'only the copy of a, which only X1 uses');
+});
+
+test('the same file pinned in one line and moving in another: two origins; the refused pin is never validated by the moving line', () => {
+  const T = `evlm 1
+model t
+  a = library('lib/a.evlib', sha256='${sha256Text(LIB(2))}')
+  b = library('lib/a.evlib')
+  netlist
+    K1 = constant(y=u, value=3)
+    X1 = a.dobro(u=u, y=y)
+    X2 = b.dobro(u=u, y=z)
+  end
+end
+`;
+  const opened = packModel(T, { files: { 'lib/a.evlib': LIB(2) } }).text;
+  assert.match(opened, /X1 = dobro\(u=u, y=y\)\n {4}X2 = dobro_2\(u=u, y=z\)/);
+  assert.match(opened, new RegExp(`origin='lib/a\\.evlib#sha256=${sha256Text(LIB(2))}'`));
+  const again = packModel(opened, { files: { 'lib/a.evlib': LIB(3) } });
+  assert.deepEqual(again.refused.map((x) => x.ref), ['lib/a.evlib']);
+  assert.deepEqual(again.changed.map((c) => [c.name, c.ref]), [['dobro_2', 'lib/a.evlib']], 'the moving line updates its own copy; the pinned copy is not offered');
+});

@@ -115,16 +115,20 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
       // sha256= escrito: só um arquivo com esse conteúdo dá cópias e vai para a paleta; outro é recusado, e o modelo diz por quê ao compilar
       const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
       if (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256) { if (!result.refused.some((x) => x.ref === ref)) result.refused.push({ ref, path: p, reason: 'hash' }); aliases.delete(st.name); unaccepted++; continue; }
-      valid.set(p, lib); validRef.set(ref, { path: p, lib });
-      aliases.set(st.name, { path: p, ref, lib });
+      // a identidade da origem é a linha: o arquivo ou link e, se houver, o sha256= que o fixa (`a.evlib#sha256=...`); duas linhas para o mesmo arquivo, uma
+      // fixada e outra não, são duas origens, e uma recusada nunca é validada pela outra
+      const key = pin?.type === 'string' ? `${ref}#sha256=${pin.value.trim().toLowerCase()}` : ref;
+      valid.set(p, lib); validRef.set(key, { path: p, lib });
+      aliases.set(st.name, { path: p, ref: key, lib });
     }
     const nameFor = (ref) => {
       const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
       const L = d?.lib.library, now = L && libraryComponentText(L, comp);
       if (!now) return null;
-      const id = `${d.path}#${comp}`;   // cada origem é uma: o mesmo id de biblioteca em dois arquivos não mistura as cópias
+      const id = `${d.ref}#${comp}`;   // cada origem (a linha, com o pin) é uma: o mesmo id de biblioteca em duas origens não mistura as cópias
       if (!chosen.has(id)) {
-        const same = copies.find((x) => x.library === L.id && x.component === comp && x.sha256 === now.sha256);
+        // reaproveitada só se é a mesma origem (ou uma cópia sem origem, feita pela paleta): duas origens com o mesmo conteúdo hoje podem divergir amanhã
+        const same = copies.find((x) => x.library === L.id && x.component === comp && x.sha256 === now.sha256 && (!x.origin || x.origin === d.ref));
         if (same) chosen.set(id, same.name);
         else {
           const name = unique(comp), title = L.title?.['pt-BR'] || L.title?.en || Object.values(L.title ?? {}).find(Boolean) || L.name;
