@@ -18,7 +18,7 @@ navegador, e Rust é só ferramenta de desenvolvimento.
 ## Contrato
 
 - **Fallback obrigatório.** `initKernels({mode:'auto'})` nunca lança: sem WebAssembly, com CSP que bloqueia a compilação
-  (`script-src` sem `'wasm-unsafe-eval'` na thread principal), arquivo ausente, exportação faltando ou interface
+  (`script-src` sem `'wasm-unsafe-eval'`, na thread principal ou num Worker de Blob), arquivo ausente, exportação faltando ou interface
   (`kernels_abi()`) diferente de `KERNELS_ABI`, `activeKernels()` fica `null` e os consumidores usam o próprio JavaScript.
   `mode:'js'` força o JavaScript; `mode:'wasm'` exige o módulo e lança se não puder usá-lo (diagnóstico).
 - **Mesmo resultado.** Cada kernel repete a ordem das operações do JavaScript. WebAssembly não contrai `a*b+c` em FMA,
@@ -197,10 +197,11 @@ sincronizações e bailouts do Rust (para testes e diagnóstico).
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,
   `'wasm'`) e escreve o motor em uso no log. Num Worker de módulo carregado de arquivo, a compilação é permitida mesmo
   com `script-src 'self'`.
-- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` ao iniciar, mas **hoje o módulo não é ativado nesse Worker** e
-  tudo roda em JavaScript (conferido no Chrome em 27/12/2026). São dois bloqueios: o Worker desliga `WebAssembly` e `fetch` antes da
-  chamada (`neutralize`), e, por nascer de um Blob URL, herda a CSP da página, sem `'wasm-unsafe-eval'`. Vale também para as iterações
-  do `parfor`. Um `simulate` fora do `parfor` roda no Worker do FastSim e usa os kernels. Os tempos do Scripts neste documento são do Node.
+- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar, inclusive nos Workers das iterações do
+  `parfor`. O Worker nasce de um Blob URL e herda a CSP da página: `experiments/scripts/index.html` tem `'wasm-unsafe-eval'` (decisão do
+  autor, 27/12/2026), que só permite compilar WebAssembly; `eval` e `Function` continuam bloqueados. O Worker desliga `WebAssembly` e
+  `fetch` para o código gerado; o carregador usa as referências que guardou ao ser importado. Uma página que hospede o Scripts sem essa
+  permissão (AI Connection, por exemplo) roda em JavaScript.
 - `circuits/analysis-worker.js` (Spice) chama `initKernels()` em segundo plano ao iniciar.
 - Fora de Workers (thread principal) nada chama `initKernels`: `msolve` continua em JavaScript.
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.

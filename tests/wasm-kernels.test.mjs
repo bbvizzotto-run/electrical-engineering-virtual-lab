@@ -206,6 +206,13 @@ test('paridade: expm (Padé e quadraturas em Rust), c2d e c2dSlope idênticos bi
   assert.deepEqual(wasm, js);
 });
 
+test('o módulo guarda WebAssembly e fetch: carrega no Worker que os desliga depois da importação (EEVL Scripts)', async () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'WebAssembly');
+  Object.defineProperty(globalThis, 'WebAssembly', { configurable: true, value: new Proxy({}, { get() { throw new Error('desligado'); } }) });
+  try { assert.equal((await initKernels({ mode: 'auto', bytes })).engine, 'wasm'); }
+  finally { Object.defineProperty(globalThis, 'WebAssembly', saved); useJavaScriptKernels(); }
+});
+
 test('paridade: msolve singular lança o mesmo erro nos dois motores (com e sem tolerância)', async () => {
   const rnd = lcg(777);
   const A = Array.from({ length: 10 }, () => Array.from({ length: 10 }, rnd));

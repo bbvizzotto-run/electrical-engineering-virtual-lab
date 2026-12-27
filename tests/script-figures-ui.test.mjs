@@ -106,7 +106,7 @@ test('figures.js: sem eval, Function, innerHTML, atributo style nem <style>; Plo
   const app = await readFile(new URL('../experiments/scripts/app.js', import.meta.url), 'utf8');
   assert.match(app, /createFigurePanel/);
   const html = await readFile(new URL('../experiments/scripts/index.html', import.meta.url), 'utf8');
-  assert.ok(!html.includes('unsafe-'), 'CSP intacta');
+  assert.ok(!html.replace("'wasm-unsafe-eval'", '').includes('unsafe-'), 'CSP intacta');   // só compilar WebAssembly é permitido
 });
 
 test('grade da figura: gridState e gridOverride só mudam a visualização (o spec do runtime não é tocado)', async () => {
@@ -140,7 +140,7 @@ test('janela da figura: mesma CSP do EEVL Scripts, sem unsafe-*, ícones do spri
   const csp = (h) => /Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
   const win = await read('figure-window.html'); const idx = await readFile(new URL('../experiments/scripts/index.html', import.meta.url), 'utf8');
   assert.equal(csp(idx).split(LINKS).length, 2);   // a página principal alcança também as três origens de «Abrir de link», e só elas a mais; as páginas auxiliares não usam a rede
-  assert.equal(csp(win), csp(idx).replace(LINKS, '')); assert.ok(!win.includes('unsafe-'));
+  assert.equal(csp(win), csp(idx).replace(LINKS, '').replace(" 'wasm-unsafe-eval'", '')); assert.ok(!win.includes('unsafe-'));
   assert.ok(!/<style|style=|<script(?![^>]*src=)/.test(win), 'sem estilo nem script inline');
   assert.match(win, /figure-window\.js/);
   for (const n of ['f-grid', 'f-tip', 'f-tip-clear', 'f-png', 'f-expand', 'f-window', 'f-close']) assert.ok(ICONS[n] && ICONS[n].length, n);

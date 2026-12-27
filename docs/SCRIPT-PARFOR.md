@@ -67,8 +67,8 @@ end
 - **Onde roda:** cada iteração simula no seu próprio Worker de cálculo, com o mesmo núcleo do `.evlm` e o mesmo simulador do
   `for` (`assets/js/evlm/run.js` e `fastsim/runner.js`, carregados uma vez por Worker). Não há Worker aninhado: o Worker da
   iteração não cria outro. O resultado passa pelo mesmo `simulateResult` do `for`, então `r.t`, `r.signals`, `r.checks`,
-  `r.passed` e `r.params` são os mesmos. O Worker da iteração usa os kernels em JavaScript, idênticos bit a bit aos de
-  WebAssembly (docs/WASM-KERNELS.md).
+  `r.passed` e `r.params` são os mesmos. O Worker da iteração carrega os kernels em WebAssembly quando a página
+  permite, com o mesmo resultado bit a bit do JavaScript (docs/WASM-KERNELS.md).
 - **Igual ao for:** os testes comparam cada saída com o `for`, bit a bit, nos dois modos e com dois blocos
   (`tests/script-parfor-simulate.test.mjs`; no navegador, `node scripts/check-worker-browser.mjs --parfor`).
 - **Isolamento:** cada `simulate` começa do estado inicial do modelo (o `persistent` dos blocos `script`), também quando várias

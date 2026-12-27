@@ -2,7 +2,7 @@
  * Kernels numéricos opcionais em WebAssembly, com o JavaScript como referência e fallback (docs/WASM-KERNELS.md).
  *
  * `initKernels()` é assíncrona e deve ser chamada uma vez (por exemplo no início de um Worker). Até lá, ou se o módulo
- * não puder ser usado (sem WebAssembly, CSP sem 'wasm-unsafe-eval' na thread principal, arquivo ausente ou de outra
+ * não puder ser usado (sem WebAssembly, CSP sem 'wasm-unsafe-eval' na thread principal ou num Worker de Blob, arquivo ausente ou de outra
  * versão), `activeKernels()` devolve null e os consumidores usam o próprio JavaScript. Os kernels reproduzem a mesma
  * ordem de operações do JavaScript: o resultado é idêntico bit a bit, qualquer que seja o motor.
  * @module core/wasm-kernels
@@ -18,6 +18,11 @@ export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 
 /** Versão da interface esperada (`kernels_abi()` do módulo). */
 export const KERNELS_ABI = 1;
 const MODULE_URL = new URL('../../wasm/eevl-kernels.wasm', import.meta.url);
+
+// Guardados quando o módulo é avaliado: o Worker do EEVL Scripts desliga `WebAssembly` e `fetch` em globalThis (neutralize, em
+// script/exec/runtime-worker.js) antes de chamar initKernels. O código do usuário não alcança estas referências.
+const wasm = globalThis.WebAssembly;
+const fetchModule = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null;
 
 let active = null;
 let status = Object.freeze({ engine: 'js', reason: 'not initialized' });
@@ -41,9 +46,9 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
   active = null;
   if (mode === 'js') { status = Object.freeze({ engine: 'js', reason: 'forced' }); return status; }
   try {
-    if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') throw new Error('WebAssembly unavailable');
-    const src = bytes ?? await (await fetch(MODULE_URL)).arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(src, { env: { pow: Math.pow } });
+    if (typeof wasm !== 'object' || typeof wasm.instantiate !== 'function') throw new Error('WebAssembly unavailable');
+    const src = bytes ?? await (await fetchModule(MODULE_URL)).arrayBuffer();
+    const { instance } = await wasm.instantiate(src, { env: { pow: Math.pow } });
     active = wrap(instance.exports);
     status = Object.freeze({ engine: 'wasm' });
   } catch (e) {

@@ -13,6 +13,17 @@ function setup() {
   const run=async(source,mode='debug',extra={})=>{messages.length=0;session.run(source,{mode,lang:'en',...extra});await wait(()=>messages.some(m=>m.type==='done'));return {text:messages.filter(m=>m.type==='out').map(m=>m.text).join(''),error:messages.find(m=>m.type==='error')?.error,snapshot:messages.find(m=>m.type==='snapshot')};};
   return {session,messages,workers,run};
 }
+await check('the Scripts Worker activates the WebAssembly kernels, although generated code cannot reach WebAssembly',async()=>{
+ const base=new URL('../../assets/js/',location.href).href;
+ const source=`const post=self.postMessage.bind(self),later=setTimeout;await import('${base}script/exec/runtime-worker.js');const k=await import('${base}core/wasm-kernels.js');
+let blocked=false;try{WebAssembly.compile}catch{blocked=true}
+let n=0;(function look(){const s=k.kernelsStatus();if(s.engine==='wasm'||++n>200)post({probe:{engine:s.engine,reason:String(s.reason??''),blocked}});else later(look,25);})();`;
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'})),worker=new Worker(url,{type:'module'});
+ try{
+  const probe=await new Promise((resolve,reject)=>{worker.onmessage=e=>{if(e.data.probe)resolve(e.data.probe)};worker.onerror=e=>reject(Error(e.message||'worker'));setTimeout(()=>reject(Error('timeout')),15000);});
+  assert(probe.engine==='wasm',JSON.stringify(probe));assert(probe.blocked,'WebAssembly reachable from the Worker globals');
+ }finally{worker.terminate();URL.revokeObjectURL(url);}
+});
 for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts, defaults and per-region changes create the requested real Workers`,async()=>{
   const fixture=setup();try{
     for(const [option,count,n] of [['',2,32],[', workers = 4',4,32],[', 10',10,32],[', workers = 1',1,32],[', workers = 10',2,2],['',2,32]]){
