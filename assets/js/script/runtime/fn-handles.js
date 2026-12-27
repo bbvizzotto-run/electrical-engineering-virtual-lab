@@ -1,10 +1,11 @@
-// Function Registry do EEVL Scripts: funções que recebem função (handle): ode45, ode23, fzero, fsolve, integral, fminsearch, fminbnd.
+// Function Registry do EEVL Scripts: funções que recebem função (handle): ode45, ode23, fzero, fsolve, integral, fminsearch, fminbnd,
+// particleswarm.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Valor função (contrato do tradutor): { type: 'function', name, text, call, callSync(args, nargout) → array de saídas }.
 // Aqui só se usa `callSync(args, 1)[0]`; ScriptErrors lançados pela função do usuário atravessam os algoritmos
 // sem alteração. Erros dos algoritmos do core (RangeError/TypeError/Error) viram `badArgument` com a mensagem original.
-// fzero, fminsearch e fminbnd também têm `steps(args)` (gerador que pede cada avaliação a quem chama): o tradutor usa esse caminho
+// fzero, fminsearch, fminbnd e particleswarm também têm `steps(args)` (gerador que pede cada avaliação a quem chama): o tradutor usa esse caminho
 // para esperar uma função objetivo que simula (`simulate`; translate/support.js callSteps e callStepsAsync).
 //
 // Assinaturas (sem structs na v1: opções vão como pares nome/valor no fim, sem diferenciar maiúsculas):
@@ -15,6 +16,7 @@
 //   [q, errbnd] = integral(f, a, b, 'AbsTol', v, 'RelTol', v)
 //   [x, fval, exitflag] = fminsearch(f, x0, 'TolX', v, 'TolFun', v, 'MaxIter', v, 'MaxFunEvals', v)
 //   [x, fval, exitflag] = fminbnd(f, x1, x2, 'TolX', v, 'MaxIter', v, 'MaxFunEvals', v)
+//   [x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub, 'SwarmSize', v, 'MaxIterations', v, ...)
 //
 // Divergências deliberadas em relação ao MATLAB / Octave 8.4:
 //  1. Opções como pares nome/valor (ou omitidas), não como struct (optimset/odeset não existem). Nomes desconhecidos
@@ -41,6 +43,11 @@
 //     coincidem só até a tolerância, por isso as comparações usam TolX explícito). f é chamada com escalares reais, nunca
 //     nos extremos; mínimo na fronteira dá x a cerca de TolX dela. Mínimo LOCAL. x1 > x2 é `badArgument`. Sem a 4ª saída
 //     `output` nem opções em struct (como as demais funções deste módulo).
+//  7. particleswarm: core/particle-swarm.js. Não reproduz os sorteios do MATLAB (o gerador é o de rand; use rng antes para repetir).
+//     lb e ub são obrigatórios e finitos (escalar vale para todas as variáveis). f recebe x em LINHA. Uma simulação que falha
+//     (evlmFailed, evlmInvalid) ou um custo NaN torna a partícula inviável e a busca continua; se todas as do enxame inicial falham, o
+//     erro da primeira aparece. Os demais erros param o script. exitflag -2 = nenhum ponto viável. Sem HybridFcn, OutputFcn, Display,
+//     UseVectorized nem optimoptions.
 //
 // Metadados do registro: pure false (chamam código do usuário, que pode ter efeitos, p.ex. disp), retClass
 // 'alwaysReal', onComplex 'n/a' (argumentos numéricos reais; complexo é erro).
@@ -48,10 +55,13 @@
 import { ScriptError } from './errors.js';
 import { makeMatrix, canon, toRealScalar } from './value.js';
 import { numeric, bad, entry } from './fnlib.js';
-import { emitWarning } from './io.js';
+import { emitWarning, getSession } from './io.js';
 import { ode45 as coreOde45, ode23 as coreOde23 } from '../../core/ode.js';
 import { fzeroSteps, fsolve as coreFsolve, fminbndSteps, driveSteps } from '../../core/solvers.js';
 import { quad as coreQuad } from '../../core/numeric.js';
+import { particleSwarmSteps } from '../../core/particle-swarm.js';
+import { nextUniform } from './fn-env.js';
+import { scalarStruct } from './struct.js';
 
 export const ENTRIES = [];
 const add = (e) => ENTRIES.push(entry({ pure: false, onComplex: 'n/a', retClass: 'alwaysReal', maxIn: Infinity, ...e }));
@@ -82,6 +92,13 @@ function realVector(v, name, what) {
   return Array.from(M.re);
 }
 
+/** Matriz real como array de linhas. */
+function realRows(v, name, what) {
+  const M = numeric(v, name);
+  if (M.im) bad(name, `${what} deve ser real.`);
+  return Array.from({ length: M.rows }, (_, i) => Array.from({ length: M.cols }, (_, j) => M.re[j * M.rows + i]));
+}
+
 /** Valor de retorno da função do usuário como número real. */
 function realOut(res, name) {
   if (res === undefined) return bad(name, 'a função não devolveu valor.');
@@ -107,8 +124,24 @@ function* evaluating(name, steps, f, argOf) {
 /** Conduz o gerador `steps` de uma entrada chamando cada função pedida de forma síncrona. */
 export function runStepsSync(it) {
   let r = it.next();
-  while (!r.done) r = it.next(r.value.fn.callSync(r.value.args, 1)[0]);
+  while (!r.done) {
+    const { fn, args, batch } = r.value;
+    if (batch) r = it.next(batch.map((a) => attempt(() => fn.callSync(a, 1)[0])));
+    else r = it.next(fn.callSync(args, 1)[0]);
+  }
   return r.value;
+}
+
+// Um pedido de lote, {fn, batch: [args, ...]} (particleswarm), recebe um resultado por ponto, na ordem: {value} ou, quando a simulação
+// daquele ponto falhou, {error}. Só a falha de simulação vira resultado; qualquer outro erro atravessa e para o script.
+const SIMULATION_FAILURES = new Set(['evlmFailed', 'evlmInvalid']);
+/** {error} de uma simulação que falhou num ponto do lote; os demais erros são lançados de novo. */
+export function failedPoint(error) {
+  if (error instanceof ScriptError && SIMULATION_FAILURES.has(error.code)) return { error };
+  throw error;
+}
+function attempt(f) {
+  try { return { value: f() }; } catch (e) { return failedPoint(e); }
 }
 
 /** Pares nome/valor → objeto com as chaves canônicas. `spec`: nome minúsculo → { key, vector? }. */
@@ -120,7 +153,9 @@ function parseOptions(args, name, spec) {
     const s = spec[args[k].toLowerCase()];
     if (!s) bad(name, `opção '${args[k]}' desconhecida (opções: ${Object.values(spec).map((x) => x.key).join(', ')}).`);
     const v = args[k + 1];
-    out[s.key] = s.vector ? (numel(v) === 1 ? realOut(v, name) : realVector(v, name, s.key)) : toRealScalar(v, s.key);
+    if (s.matrix) { out[s.key] = realRows(v, name, s.key); continue; }
+    if (s.flag) { out[s.key] = toRealScalar(v, s.key) !== 0; continue; }
+    out[s.key] = s.vector ? (numel(v) === 1 && !s.array ? realOut(v, name) : realVector(v, name, s.key)) : toRealScalar(v, s.key);
   }
   return out;
 }
@@ -385,4 +420,86 @@ add({
   name: 'fminbnd', fn: (args) => runStepsSync(fminbndGen(args)), steps: fminbndGen, minIn: 3, maxOut: 3,
   doc: '[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) no intervalo [x1, x2] (Brent: seção áurea e parábola). f nunca é avaliada nos extremos. Opções em pares: "TolX" (1e-4), "MaxIter", "MaxFunEvals".',
   example: '[x, fval] = fminbnd(@(x) (x - 2).^2, 0, 5)',
+});
+
+// ---- particleswarm (PSO com limites) -------------------------------------------------------------------------------------
+
+const PSO_OPTS = {
+  swarmsize: { key: 'SwarmSize' }, maxiterations: { key: 'MaxIterations' }, maxstalliterations: { key: 'MaxStallIterations' },
+  functiontolerance: { key: 'FunctionTolerance' }, inertiarange: { key: 'InertiaRange', vector: true, array: true },
+  selfadjustmentweight: { key: 'SelfAdjustmentWeight' }, socialadjustmentweight: { key: 'SocialAdjustmentWeight' },
+  minneighborsfraction: { key: 'MinNeighborsFraction' }, objectivelimit: { key: 'ObjectiveLimit' }, maxtime: { key: 'MaxTime' },
+  initialswarmmatrix: { key: 'InitialSwarmMatrix', matrix: true }, useparallel: { key: 'UseParallel', flag: true },
+};
+const PSO_MESSAGES = {
+  'pt-BR': { 1: 'O melhor custo parou de mudar (FunctionTolerance).', 0: 'Limite de iterações atingido (MaxIterations).', '-2': 'Nenhum ponto viável foi encontrado.', '-3': 'Custo desejado atingido (ObjectiveLimit).', '-5': 'Tempo máximo atingido (MaxTime).' },
+  en: { 1: 'The best cost stopped changing (FunctionTolerance).', 0: 'Iteration limit reached (MaxIterations).', '-2': 'No feasible point was found.', '-3': 'Target cost reached (ObjectiveLimit).', '-5': 'Time limit reached (MaxTime).' },
+  es: { 1: 'El mejor costo dejó de cambiar (FunctionTolerance).', 0: 'Límite de iteraciones alcanzado (MaxIterations).', '-2': 'No se encontró ningún punto viable.', '-3': 'Costo deseado alcanzado (ObjectiveLimit).', '-5': 'Tiempo máximo alcanzado (MaxTime).' },
+};
+
+/** Confere limites e opções com as mensagens do Scripts (o core confere de novo, com os mesmos critérios). */
+function checkSwarm(name, n, lb, ub, o) {
+  for (let j = 0; j < n; j++) {
+    if (!Number.isFinite(lb[j]) || !Number.isFinite(ub[j])) bad(name, 'lb e ub devem ser finitos.');
+    if (lb[j] > ub[j]) bad(name, 'lb deve ser menor ou igual a ub em cada variável.');
+  }
+  const has = (key) => o[key] !== undefined;
+  const whole = (v, min) => Number.isInteger(v) && v >= min;
+  if (has('SwarmSize') && !whole(o.SwarmSize, 2)) bad(name, 'SwarmSize deve ser um inteiro maior ou igual a 2.');
+  if (has('MaxIterations') && !whole(o.MaxIterations, 0)) bad(name, 'MaxIterations deve ser um inteiro não negativo.');
+  if (has('MaxStallIterations') && !whole(o.MaxStallIterations, 1)) bad(name, 'MaxStallIterations deve ser um inteiro positivo.');
+  if (has('FunctionTolerance') && !(o.FunctionTolerance >= 0)) bad(name, 'FunctionTolerance deve ser um número não negativo.');
+  if (has('MaxTime') && !(o.MaxTime > 0)) bad(name, 'MaxTime deve ser um número positivo.');
+  if (has('ObjectiveLimit') && Number.isNaN(o.ObjectiveLimit)) bad(name, 'ObjectiveLimit não pode ser NaN.');
+  if (has('MinNeighborsFraction') && !(o.MinNeighborsFraction >= 0 && o.MinNeighborsFraction <= 1)) bad(name, 'MinNeighborsFraction deve ser um número entre 0 e 1.');
+  for (const key of ['SelfAdjustmentWeight', 'SocialAdjustmentWeight']) if (has(key) && !Number.isFinite(o[key])) bad(name, `${key} deve ser um número finito.`);
+  const w = o.InertiaRange;
+  if (has('InertiaRange') && !(w.length === 2 && w[0] >= 0 && w[1] >= w[0] && Number.isFinite(w[1]))) bad(name, 'InertiaRange deve ser [mínimo máximo], com 0 <= mínimo <= máximo.');
+  const m = o.InitialSwarmMatrix;
+  if (has('InitialSwarmMatrix') && (m.length > (o.SwarmSize ?? Math.min(100, 10 * n)) || m.some((x) => x.length !== n || !x.every(Number.isFinite)))) {
+    bad(name, 'InitialSwarmMatrix deve ter uma linha finita por partícula, uma coluna por variável e no máximo SwarmSize linhas.');
+  }
+}
+
+function* particleswarmGen(args) {
+  const name = 'particleswarm';
+  const f = needFn(args[0], name);
+  const n = toRealScalar(args[1], 'nvars');
+  if (!Number.isInteger(n) || n < 1) bad(name, 'nvars deve ser um inteiro positivo.');
+  const bound = (v, what) => {
+    const b = realVector(v, name, what);
+    if (b.length === 1) return new Array(n).fill(b[0]);
+    if (b.length !== n) bad(name, `${what} deve ter um valor por variável (${n}).`);
+    return b;
+  };
+  const lb = bound(args[2], 'lb'), ub = bound(args[3], 'ub');
+  const { UseParallel, ...opts } = parseOptions(args.slice(4), name, PSO_OPTS);
+  checkSwarm(name, n, lb, ub, opts);
+  if (UseParallel) emitWarning('particleswarm: a avaliação em paralelo ainda não está disponível; as partículas são avaliadas em série.', 'EEVL:particleswarm:serial');
+  const row = (x) => (n === 1 ? x[0] : canon(makeMatrix(1, n, Float64Array.from(x))));
+  const steps = guarded(name, () => particleSwarmSteps(lb, ub, opts, nextUniform));
+  let r = guarded(name, () => steps.next());
+  let failed = 0, total = 0, first = null;
+  while (!r.done) {
+    const results = yield { fn: f, batch: r.value.map((x) => [row(x)]) };
+    const costs = results.map((q) => {
+      if (!q.error) return realOut(q.value, name);
+      failed++; first ??= q.error;
+      return Infinity;   // simulação que falhou: ponto inviável
+    });
+    if (total === 0 && failed === costs.length) throw first;   // nem o enxame inicial simula: o problema é do modelo ou do script
+    total += costs.length;
+    r = guarded(name, () => steps.next(costs));
+  }
+  if (failed) emitWarning(`particleswarm: ${failed} de ${total} simulações falharam e receberam custo infinito (pontos inviáveis).`, 'EEVL:particleswarm:infeasible', { failed, total });
+  const { x, fval, exitflag, iterations, funccount } = r.value;
+  const lang = getSession()?.lang?.();
+  const message = (PSO_MESSAGES[lang] ?? PSO_MESSAGES['pt-BR'])[exitflag];
+  return [row(x), fval, exitflag, scalarStruct([['iterations', iterations], ['funccount', funccount], ['message', message], ['failedcount', failed]])];
+}
+add({
+  name: 'particleswarm', fn: (args) => runStepsSync(particleswarmGen(args)), steps: particleswarmGen, minIn: 4, maxOut: 4,
+  outputs: [null, null, null, { onComplex: 'n/a', retKind: 'struct' }],
+  doc: '[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): busca global do mínimo por enxame de partículas, dentro dos limites lb e ub. f recebe x em linha. O método é aleatório: use rng para repetir e compare várias sementes. Opções em pares: "SwarmSize", "MaxIterations", "MaxStallIterations", "FunctionTolerance", "ObjectiveLimit", "MaxTime", "InitialSwarmMatrix", "InertiaRange", "SelfAdjustmentWeight", "SocialAdjustmentWeight", "MinNeighborsFraction".',
+  example: '[x, fval] = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5])',
 });

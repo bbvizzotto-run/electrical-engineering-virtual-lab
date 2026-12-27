@@ -852,6 +852,13 @@ def('solvers', 'fminsearch', [
   ['x = fminsearch(@(x) (x-3)^2, 0, "TolX", 1e-10, "MaxIter", 500)', 'opções em pares: "TolX", "TolFun", "MaxIter", "MaxFunEvals"'],
 ]);
 
+def('solvers', 'particleswarm', [
+  ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5])', 'busca global por enxame de partículas, com 2 variáveis entre lb e ub; f recebe x em linha'],
+  ['[x, fval, exitflag, output] = particleswarm(@(x) (x-3)^2, 1, -10, 10)', 'também devolve o custo, o indicador de saída (1 convergiu, 0 limite de iterações, -2 nenhum ponto viável, -3 ObjectiveLimit, -5 MaxTime) e uma estrutura com iterations, funccount, message e failedcount'],
+  ['rng(1); x = particleswarm(@(x) sum(x.^2 - cos(6*x)), 2, -5, 5, "SwarmSize", 40, "MaxIterations", 100)', 'rng antes da chamada repete a busca; um limite escalar vale para todas as variáveis'],
+  ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5], "InitialSwarmMatrix", [0 0; 1 1])', 'pontos de partida conhecidos, um por linha; o resto do enxame é sorteado'],
+]);
+
 def('solvers', 'fminbnd', [
   ['x = fminbnd(@(x) (x - 2).^2, 0, 5)', 'mínimo local num intervalo [x1, x2] (Brent: seção áurea e parábola); nunca avalia nos extremos'],
   ['[x, fval, exitflag] = fminbnd(@(x) (x - 2).^2, 0, 5)', 'também devolve o valor mínimo e o indicador de saída (1 convergiu, 0 limite)'],
@@ -1361,7 +1368,7 @@ const RELATED_GROUPS = [
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
   ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
   ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
-  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'particleswarm', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
   ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],

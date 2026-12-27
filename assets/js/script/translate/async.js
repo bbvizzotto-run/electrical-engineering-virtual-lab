@@ -6,7 +6,7 @@
 //     usuário que espera (fechamento pelo grafo de chamadas, inclusive recursão) ou uma das chamadas de `calls`;
 //   - main: o script espera;
 //   - anons: Set das funções anônimas (nós AnonFn) cujo corpo espera;
-//   - calls: Set das chamadas (nós CallOrIndex) que esperam por causa de um valor de função: fminsearch, fminbnd ou fzero
+//   - calls: Set das chamadas (nós CallOrIndex) que esperam por causa de um valor de função: fminsearch, fminbnd, fzero ou particleswarm
 //     (STEPPED_FUNCTIONS) cujo primeiro argumento é uma função que espera, e a chamada de uma variável que guarda uma função que espera;
 //   - variants: Map(nome -> {params, calls, anons, variantCalls}) das funções que esperam só quando recebem uma função que espera
 //     em certos parâmetros (`function R = otimiza(f)` com `fminbnd(f, ...)`, inclusive passando-a adiante a outra função): o modo
@@ -30,7 +30,7 @@ import { makeCompileError } from './support.js';
 /** Funções do registro que esperam (o código gerado as chama por rt.callAsync). */
 export const ASYNC_FUNCTIONS = Object.freeze(new Set(['simulate', 'validate']));
 /** Funções do registro que chamam uma função recebida e sabem esperar por ela (entradas com `steps`, runtime/fn-handles.js). */
-export const STEPPED_FUNCTIONS = Object.freeze(new Set(['fminsearch', 'fminbnd', 'fzero']));
+export const STEPPED_FUNCTIONS = Object.freeze(new Set(['fminsearch', 'fminbnd', 'fzero', 'particleswarm']));
 
 function visit(node, fn) {
   const stack = [node];

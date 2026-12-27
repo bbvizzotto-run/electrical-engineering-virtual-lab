@@ -329,6 +329,7 @@ export const DOCS = {
  "fsolve": "[x, fval, exitflag] = fsolve(f, x0): resuelve el sistema no lineal F(x) = 0 por Newton–Raphson. x conserva la forma de x0 y fval la forma devuelta por f. Opciones en pares: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
  "integral": "[q, errbnd] = integral(f, a, b): integral definida (Simpson adaptativo). f se llama con escalares; a y b pueden ser ±Inf si f decae. Opciones en pares: \"AbsTol\", \"RelTol\".",
  "fminsearch": "[x, fval, exitflag] = fminsearch(f, x0): mínimo local sin derivadas (símplex de Nelder–Mead). f recibe x con el formato de x0. Opciones en pares: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\".",
+ "particleswarm": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): búsqueda global del mínimo por enjambre de partículas, dentro de los límites lb y ub. f recibe x en fila. El método es aleatorio: use rng para repetirlo y compare varias semillas. Opciones en pares: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\".",
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) en el intervalo [x1, x2] (Brent: sección áurea y parábola). f nunca se evalúa en los extremos. Opciones en pares: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
  "figure": "Crea una figura (figure) o hace que la figura n sea la actual (figure(n)); devuelve el número.",
  "gcf": "Número de la figura actual (crea una si no hay).",
@@ -1577,6 +1578,12 @@ export const FORMS = {
   "mínimo local sin derivadas (Nelder–Mead), a partir de x0",
   "también devuelve el valor mínimo y el indicador de salida",
   "opciones en pares: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\""
+ ],
+ "particleswarm": [
+  "búsqueda global por enjambre de partículas, con 2 variables entre lb y ub; f recibe x en fila",
+  "también devuelve el costo, el indicador de salida (1 convergió, 0 límite de iteraciones, -2 ningún punto viable, -3 ObjectiveLimit, -5 MaxTime) y una estructura con iterations, funccount, message y failedcount",
+  "rng antes de la llamada repite la búsqueda; un límite escalar vale para todas las variables",
+  "puntos de partida conocidos, uno por fila; el resto del enjambre se sortea"
  ],
  "fminbnd": [
   "mínimo local en un intervalo [x1, x2] (Brent: sección áurea y parábola); nunca evalúa en los extremos",
