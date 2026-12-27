@@ -413,8 +413,12 @@ end
 ```
 - `library(...)` aponta para uma biblioteca `.evlib` ([EVLIB.md](../EVLIB.md)), nunca para outro `.evlm`: o `.evlm` é o modelo que se abre e simula, e não é
   biblioteca. Instâncias `conv.<componente>` usam um componente da biblioteca por referência, sem cópia; mudanças na biblioteca valem para todas.
-  Ainda não implementado (etapas 14 e 15 do [PLANO.md](PLANO.md)); versão, conflito de nomes e relação com a paleta estão em aberto
-  ([BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29).
+  Com a pasta aberta (EEVL Scripts, e o FastSim ao abrir da pasta), a biblioteca é lida e cada componente usado vira um submodelo com nome próprio
+  (`conv_buck`); `component(conv.buck)` também vale num parâmetro de modelo. Sem a pasta, as instâncias ficam como referência e o FastSim não as roda
+  (E116). Só os componentes do primeiro nível são alcançáveis; uma peça auxiliar de dentro de um componente, não. Erros (**E119**): `library` que
+  aponta para um `.evlm`, biblioteca que não está na pasta ou fica fora dela, arquivo que não começa como biblioteca, componente que a biblioteca não tem
+  (com o nome mais parecido). O resultado registra o *hash* da biblioteca usada. Por link é a etapa 15 do [PLANO.md](PLANO.md). As decisões provisórias
+  (versão, conflito de nomes, relação com a paleta) estão em [BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29.
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com

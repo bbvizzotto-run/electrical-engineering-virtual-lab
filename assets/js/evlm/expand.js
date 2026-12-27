@@ -10,7 +10,7 @@
  *   - every pin mapped to a net, every net listing its endpoints with the pin kind (e, m, th, in, out);
  *   - the sample period of each block resolved: continuous, discrete (with its value), inherited from its discrete sources, or triggered;
  *   - each instance that changes how its submodel is built gets its own version of it (`instances`, elaborateInstances);
- *   - library instances kept as references (the library is read in PR 14).
+ *   - library instances kept as references when no folder is given; with `files`, resolve-models.js reads the .evlib and they are submodels.
  * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */

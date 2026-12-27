@@ -4,13 +4,15 @@
  *
  *   packModel(texto, {path, files}) -> {text, packed: [{path, name, sha256}], left: [referência]}
  *
- * Cada arquivo vira um submodelo do modelo principal, com nome próprio, e as referências passam a `component('#nome')`. É uma edição do texto, pelas posições do leitor: comentários,
+ * Cada arquivo vira um submodelo do modelo principal, com nome próprio, e as referências passam a `component('#nome')`. De uma biblioteca `.evlib` (`conv = library('x.evlib')`),
+ * entram só os componentes usados (`X = conv.buck(...)`, `component(conv.buck)`), cada um como submodelo (`buck_lib`), e a linha do `library` fica comentada com o *hash* do arquivo. É uma edição do texto, pelas posições do leitor: comentários,
  * espaços e ordem ficam como estavam. O que só vale num modelo principal (simulação, análise, sistema e checks) fica comentado. `left`: o que não foi lido e continua como estava.
  * @module evlm/pack
  */
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
-import { FILE_REF, dirOf, joinPath, splitFileRef } from './files.js';
+import { FILE_REF, LIBRARY_REF, dirOf, joinPath, splitFileRef } from './files.js';
+import { evlibAsEvlm } from './resolve-models.js';
 
 const ROOT_ONLY = new Set(['analysis', 'system', 'simulation']);
 const isModel = (i) => i.type === 'model', inner = (m) => m.items.filter(isModel), all = (m) => [m, ...inner(m).flatMap(all)];
@@ -30,6 +32,63 @@ const comment = (t) => t.replace(/^([ \t]*)(?=\S)/gm, '$1% ');
 function indent(text) {
   let fence = null;
   return text.split('\n').map((l) => { const open = /^\s*(`{3,})/.exec(l), was = fence; if (open) fence = fence ? (open[1].length >= fence && /^\s*`+\s*$/.test(l) ? null : fence) : open[1].length; return was || !l.trim() ? l : `  ${l}`; }).join('\n');
+}
+
+/**
+ * As bibliotecas `.evlib` de um modelo e dos submodelos dele no pacote único: cada componente usado vira um bloco (em `blocks`), as chamadas passam a usar o
+ * nome dele, e a linha do `library(...)` fica comentada, com o caminho e o *hash*. Uma biblioteca que não foi lida fica como estava (`left`).
+ */
+/** As linhas de um bloco sem o recuo do `end` dele (a primeira já vem sem recuo): o componente de uma biblioteca fica recuado como um submodelo. */
+function dedent(text) {
+  const lines = text.split('\n'), pad = /^[ \t]*/.exec(lines.at(-1))[0].length;
+  return lines.map((l, i) => (i === 0 ? l : l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)))).join('\n');
+}
+function libraryEdits(src, root, path, files, names, blocks, result, left) {
+  const edits = [], loaded = new Map(), chosen = new Map();
+  const unique = (base) => { let n = base, k = 2; while (names.has(n)) n = `${base}_${k++}`; names.add(n); return n; };
+  const readLib = (p) => {
+    if (!loaded.has(p)) {
+      const t = typeof files[p] === 'string' ? files[p].replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') : null, e = t === null ? null : evlibAsEvlm(t), tree = e === null ? null : parseEvlm(e);
+      loaded.set(p, tree?.model && !tree.errors.length ? { text: e, root: tree.model, sha256: sha256Text(files[p]) } : null);
+    }
+    return loaded.get(p);
+  };
+  const visit = (m, parent) => {
+    const aliases = new Map(parent);
+    for (const st of m.items.filter((i) => i.type === 'statement' && i.value?.type === 'call' && i.value.callee === 'library')) {
+      const a = st.value.args[0], ref = a?.type === 'string' ? a.value.trim() : '';
+      if (!LIBRARY_REF.test(ref)) continue;
+      const p = joinPath(dirOf(path), ref), lib = p && readLib(p);
+      if (!lib) { left.add(ref); continue; }
+      aliases.set(st.name, { path: p, lib });
+      edits.push({ from: st.span[0], to: st.span[1], text: `% ${src.slice(...st.span)}   (pacote único: ${p} sha256=${lib.sha256})` });
+    }
+    const nameFor = (ref) => {
+      const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
+      const node = d?.lib.root.items.find((i) => i.type === 'model' && i.name === comp);
+      if (!node) return null;
+      const id = `${d.path}#${comp}`;
+      if (!chosen.has(id)) {
+        const name = unique(`${comp}_lib`), t = d.lib.text, [a, b] = node.span, header = /^model\s+([A-Za-z_]\w*)/.exec(t.slice(a, b));
+        chosen.set(id, name);
+        result.packed.push({ path: d.path, name, sha256: d.lib.sha256, component: comp });
+        blocks.push(`% ${d.path}#${comp} sha256=${d.lib.sha256}\n${dedent(change(t.slice(a, b), [{ from: header[0].length - header[1].length, to: header[0].length, text: name }]))}`);
+      }
+      return chosen.get(id);
+    };
+    const walk = (n) => {
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n === null || typeof n !== 'object' || n.type === 'model') return;
+      const hit = (ref) => typeof ref === 'string' && ref.includes('.') && aliases.has(ref.slice(0, ref.indexOf('.')));
+      if (n.type === 'call' && hit(n.callee) && n.span && src.startsWith(n.callee, n.span[0])) { const x = nameFor(n.callee); if (x) edits.push({ from: n.span[0], to: n.span[0] + n.callee.length, text: x }); }
+      if (n.type === 'call' && n.callee === 'component' && n.args[0]?.type === 'name' && hit(n.args[0].name) && n.args[0].span) { const x = nameFor(n.args[0].name); if (x) edits.push({ from: n.args[0].span[0], to: n.args[0].span[1], text: x }); }
+      for (const [k, v] of Object.entries(n)) if (k !== 'span' && v && typeof v === 'object') walk(v);
+    };
+    if (aliases.size) walk(m.items.filter((i) => i.type !== 'model'));
+    for (const child of m.items.filter((i) => i.type === 'model')) visit(child, aliases);
+  };
+  visit(root, new Map());
+  return edits;
 }
 
 export function packModel(text, { path = '', files = {} } = {}) {
@@ -71,6 +130,7 @@ export function packModel(text, { path = '', files = {} } = {}) {
   };
   const edits = refEdits(main.model, path);
   while (queue.length) blocks.push(block(queue.shift()));
+  edits.push(...libraryEdits(src, main.model, path, files, names, blocks, result, left));
   result.left = [...left];
   if (!blocks.length) return result;
   const end = lineStart(src, main.model.span[1] - 1);

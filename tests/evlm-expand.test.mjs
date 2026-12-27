@@ -54,7 +54,7 @@ test('nets, submodels, libraries, code and periods', () => {
   const r = expandEvlm(read('buck_isr.evlm'), { engine });
   const top = rootOf(r), isr = r.ir.models.isr;
   assert.equal(top.components.find((c) => c.name === 'X1').origin, 'library');
-  assert.equal(top.libraries.conv, 'lib/conversores.evlm');
+  assert.equal(top.libraries.conv, 'lib/conversores.evlib');
   const ISR = top.components.find((c) => c.name === 'ISR');
   assert.equal(ISR.origin, 'submodel');
   assert.deepEqual(ISR.pins.duty, { net: 'duty', kind: 'out' });
