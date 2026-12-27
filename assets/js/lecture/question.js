@@ -6,6 +6,8 @@ import { LECTURE_FONT_ATTRIBUTES } from './font.js';
 export const LECTURE_QUESTION_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol', 'pre', 'img', 'figure']);
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+/** A number of the file that the computer can hold: 1e999 would be infinite, and 1e-999 zero. */
+const isNumber = text => NUMBER.test(text) && Number.isFinite(Number(text)) && (Number(text) !== 0 || !/[1-9]/.test(text.split(/e/i)[0]));
 const GRADE = /^-?\d{1,3}(?:\.\d{1,5})?$/;
 const MOST = Object.freeze({ options: 20, answers: 50, pairs: 20, gaps: 30, units: 12 });
 /** What the parts of each type are, beyond the common ones, and its own attributes. */
@@ -46,7 +48,7 @@ export function identifyLecture(lesson) {
 export function readLectureUnits(text) {
   const units = String(text).split(' ').map((part, index) => {
     const [, name, , factor] = /^([^\s=]+)(=(.+))?$/.exec(part) ?? [];
-    const value = factor === undefined ? (index ? NaN : 1) : NUMBER.test(factor) ? Number(factor) : NaN;
+    const value = factor === undefined ? (index ? NaN : 1) : isNumber(factor) ? Number(factor) : NaN;
     return { name, factor: value };
   });
   const valid = units.length <= MOST.units && units.every(({ name, factor }) => name && Number.isFinite(factor) && factor > 0)
@@ -123,7 +125,7 @@ export function checkLectureQuestion(question, path, tools) {
       need(Object.hasOwn(attrs, 'data-value'), place, 'Escreva a resposta em data-value.');
       if (type === 'numeric') {
         for (const name of ['data-value', 'data-tolerance', 'data-relative-tolerance']) if (Object.hasOwn(attrs, name)) {
-          need(NUMBER.test(attrs[name]) && Number.isFinite(Number(attrs[name])) && (name === 'data-value' || Number(attrs[name]) >= 0), `${place}.${name}`,
+          need(isNumber(attrs[name]) && (name === 'data-value' || Number(attrs[name]) >= 0), `${place}.${name}`,
             name === 'data-value' ? 'Use um número com ponto decimal, como 1591.55 ou 1.6e3.' : 'Use uma tolerância com ponto decimal, zero ou maior.');
         }
       } else need(attrs['data-value'].trim() && attrs['data-value'].length <= 200, `${place}.data-value`, 'Use um texto de até 200 caracteres.');

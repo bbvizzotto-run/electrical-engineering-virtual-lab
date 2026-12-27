@@ -167,6 +167,32 @@ test('L11b aceita o valor no limite da tolerância, apesar do arredondamento, e 
   assert.ok(!acceptsNumber(1, { value: 0, relative: .5 }));
 });
 
+test('L11b números extremos não viram zero nem infinito na conferência', () => {
+  const { acceptsNumber } = lectureAnswers;
+  assert.ok(!acceptsNumber(-1e308, { value: 1e308, relative: 1.8 }));
+  assert.ok(!acceptsNumber(1.7e308, { value: -1.7e308, absolute: 1.7e308 }));
+  assert.ok(acceptsNumber(-1e308, { value: 1e308, relative: 2 }));
+  assert.ok(acceptsNumber(1.01e308, { value: 1e308, relative: .01 }) && !acceptsNumber(1.02e308, { value: 1e308, relative: .01 }));
+  assert.ok(acceptsNumber(Number.MAX_VALUE, { value: Number.MAX_VALUE }) && !acceptsNumber(-Number.MAX_VALUE, { value: Number.MAX_VALUE }));
+  assert.ok(acceptsNumber(5e-324, { value: 5e-324 }) && !acceptsNumber(1e-323, { value: 5e-324 }) && !acceptsNumber(-5e-324, { value: 5e-324 }) && !acceptsNumber(5e-324, { value: 0 }));
+  const check = (units, value, text, unit = 1) => lectureAnswers.check(read(question('numeric', [answers(answer({ value }))], { 'data-units': units })), { text, unit });
+  assert.deepEqual(check('x y=1e308', 0, '1e-100'), { state: 'unreadable', grade: 0, problem: 'range' });
+  assert.deepEqual(check('x y=1e-308', 1, '1e10'), { state: 'unreadable', grade: 0, problem: 'range' });
+  assert.equal(check('x y=1e308', 0, '0').state, 'correct');
+  assert.equal(check('x y=1e308', '1e-300', '1e8').state, 'correct');
+  for (const value of ['1e-999', '-0.1e-400', '1e999']) refuses(question('numeric', [answers(answer({ value }))]), '.children[1].children[0].data-value', /ponto decimal/);
+  refuses(question('numeric', [answers(answer({ value: 1, tolerance: '1e-999' }))]), '.children[1].children[0].data-tolerance', /zero ou maior/);
+  refuses(question('numeric', [answers(answer({ value: 1 }))], { 'data-units': 'x y=1e-999' }), '.data-units', /unidades diferentes/);
+  for (const value of ['0', '0.0', '0e5', '-0', '5e-324']) read(question('numeric', [answers(answer({ value }))]));
+});
+
+test('L11b uma lacuna pode ter o nome de algo que todo objeto tem', () => {
+  const content = question('cloze', [gapPart('constructor', 'short', answers(answer({ value: 'x' })))]);
+  content.children[0].children = [p(gap('constructor'))];
+  assert.equal(state(content, {}), 'empty');
+  assert.equal(state(content, { constructor: 'x' }), 'correct');
+});
+
 test('L11b confere a numérica com unidade e com o erro comum', () => {
   const content = samples.numeric();
   const check = (text, unit) => lectureAnswers.check(read(content), { text, unit });
