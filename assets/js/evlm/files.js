@@ -5,8 +5,9 @@
  *
  *   joinPath(pasta, relativo)           -> caminho normalizado na pasta aberta, ou null (fora dela, absoluto, com esquema)
  *   dirOf(caminho), splitFileRef(ref)   -> a pasta de um caminho; {path, sub} de 'x.evlm#sub'
- *   fileRefs(texto)                     -> as referências component('x.evlm') de verdade (fora de comentários e textos)
- *   collectFiles(texto, {path, values, read}), collectFilesAsync(...) -> {files, missing, skipped}
+ *   fileRefs(texto, {links})            -> as referências component('x.evlm') e library('x.evlib') de verdade (fora de comentários e textos); com `links`,
+ *                                          também as bibliotecas por link (`library('https://.../x.evlib')`, etapa 15)
+ *   collectFiles(texto, {path, values, read, links, programs}), collectFilesAsync(...) -> {files, missing, skipped}
  *   withSkipped(resultado)              -> o mapa para o compilador, com {skipped: motivo} no lugar do que um limite deixou de fora
  * @module evlm/files
  */
@@ -15,6 +16,10 @@ import { includesOf } from './c-conditionals.js';
 
 /** Um texto que aponta um arquivo: termina em `.evlm`, com `#submodelo` opcional. */
 export const FILE_REF = /\.evlm(#[^#]*)?$/i;
+/** Um texto que aponta uma biblioteca de componentes: termina em `.evlib` (`library('lib/conversores.evlib')`). */
+export const LIBRARY_REF = /\.evlib$/i;
+/** Um endereço com esquema (`https://...`, `github:dono/repo@versão/caminho`): um link, não um caminho da pasta. */
+export const isLink = (ref) => /^[A-Za-z][A-Za-z0-9+.-]*:/.test(String(ref ?? '').trim());
 const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 /** Limites da leitura de arquivos: quantos arquivos um modelo pode puxar e quão fundo vai a cadeia de arquivos. */
 export const FILE_LIMITS = Object.freeze({ files: 32, depth: 8, chars: 2_000_000 });
@@ -86,10 +91,12 @@ function lex(src) {
   }
   return toks;
 }
-export function fileRefs(src) {
+export function fileRefs(src, { links = false } = {}) {
   const out = [], toks = lex(src);
   for (let k = 0; k + 2 < toks.length; k++) {
     if (toks[k].t === 'word' && toks[k].v === 'component' && toks[k + 1].t === '(' && toks[k + 2].t === 'str' && FILE_REF.test(toks[k + 2].v.trim())) out.push(toks[k + 2].v.trim());
+    // `library('x.evlib')`: a biblioteca de componentes que o modelo usa por referência (docs/evlm/PLANO.md, etapa 14); um link fica para a etapa 15
+    else if (toks[k].t === 'word' && toks[k].v === 'library' && toks[k + 1].t === '(' && toks[k + 2].t === 'str' && LIBRARY_REF.test(toks[k + 2].v.trim()) && (links || !isLink(toks[k + 2].v))) out.push(toks[k + 2].v.trim());
   }
   return out;
 }
@@ -113,12 +120,13 @@ export function blockFileRefs(src) {
  * Respeita os limites (FILE_LIMITS: quantas leituras, lidas ou não, quão fundo, quão grande) e diz qual foi ultrapassado (`skipped`), separado do
  * arquivo que não existe (`missing`). Só as referências de verdade contam (fileRefs): uma comentada não gasta o limite.
  */
-function collector(text, path, values, programs = true) {
+function collector(text, path, values, { links = false, programs = true } = {}) {
   const files = {}, missing = [], skipped = {}, queue = [];
   let attempts = 0, programAttempts = 0;   // cada leitura tentada conta, lida ou não: 50 referências a arquivos que não existem não fazem 50 leituras
   const known = (p) => p in files || p in skipped || missing.includes(p) || queue.some((q) => q.path === p);
   const want = (ref, from, depth) => {
-    const { path: rel } = splitFileRef(ref), p = joinPath(dirOf(from), rel);
+    // um link é lido pelo endereço como foi escrito (quem lê sabe baixar), e só quando `links` pede; um caminho, relativo a quem o escreve
+    const { path: rel } = splitFileRef(ref), p = isLink(ref) ? (links ? String(ref).trim() : null) : joinPath(dirOf(from), rel);
     if (!p || known(p)) return;
     if (depth > FILE_LIMITS.depth) { skipped[p] = 'depth'; return; }
     queue.push({ path: p, depth });
@@ -127,7 +135,7 @@ function collector(text, path, values, programs = true) {
   // (quem simula diz qual arquivo falta), e um .wasm vai como base64 em texto, porque o mapa é de textos
   const wantProgram = (p, kind) => { if (p && !known(p)) queue.push({ path: p, depth: 0, kind }); };
   const scan = (src, from, depth) => {
-    for (const ref of fileRefs(src)) want(ref, from, depth + 1);
+    for (const ref of fileRefs(src, { links })) want(ref, from, depth + 1);
     if (programs) for (const b of blockFileRefs(src)) wantProgram(b.path, b.kind);
   };
   scan(text, path, 0);
@@ -170,8 +178,8 @@ function collector(text, path, values, programs = true) {
  * aberta: a pré-passagem que o Worker do EEVL Scripts faz antes do pedido, para o compilador (síncrono) receber o mapa pronto.
  * Devolve {files: {caminho: texto}, missing: [caminho], skipped: {caminho: 'count' | 'depth' | 'size' | 'budget'}}.
  */
-export function collectFiles(text, { path = '', values = {}, read, programs = true }) {
-  const c = collector(text, path, values, programs);
+export function collectFiles(text, { path = '', values = {}, read, links = false, programs = true }) {
+  const c = collector(text, path, values, { links, programs });
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = read(q.path); } catch { t = null; }
@@ -180,8 +188,8 @@ export function collectFiles(text, { path = '', values = {}, read, programs = tr
   return c.result();
 }
 /** O mesmo, com `read` assíncrono: a página do EEVL Scripts lê só as dependências na pasta do computador, subpastas incluídas. */
-export async function collectFilesAsync(text, { path = '', values = {}, read, programs = true }) {
-  const c = collector(text, path, values, programs);
+export async function collectFilesAsync(text, { path = '', values = {}, read, links = false, programs = true }) {
+  const c = collector(text, path, values, { links, programs });
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = await read(q.path); } catch { t = null; }

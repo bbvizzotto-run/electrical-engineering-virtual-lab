@@ -5,7 +5,7 @@ import {requireElectricalReferences} from './reference.js';
  * `{components:[{id,type,params,ports:{porta:nome-da-rede}}]}`; redes chamadas '0' ou 'gnd' são a referência de qualquer domínio.
  * @module fastsim/model
  */
-import { createRegistry, fromJSON, computeNets, descriptorPorts } from '../editor/document.js?v=1.1.183';
+import { createRegistry, fromJSON, computeNets, descriptorPorts, bypassPins } from '../editor/document.js?v=1.1.183';
 import { resolvePuFields, puFieldsOf, regionsOf } from '../editor/region-pu-fields.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
@@ -145,8 +145,26 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
   const alias = FASTSIM_ALIASES[c.type];
   const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
-  return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.group ? { group: c.group } : {}) };
+  return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.bypass === true ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) };
 };
+/**
+ * bypass=true, in the circuit that runs: the block becomes a gain of 1 from its input to its output, so its output is its input (docs/evlm/PLANO.md, etapa 10).
+ * Only a block of one signal input and one signal output can be bypassed (editor/document.js bypassPins). With either pin unconnected, nothing passes and the
+ * block is left out, as a disabled one.
+ */
+/** The parameters of a netlist written as numbers or matrices (a JSON model, a compiled text), as the text the editor's descriptor reads, for the shape of the block only. */
+const asParamText = (v) => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : Array.isArray(v) ? `[${Array.isArray(v[0]) ? v.map((r) => r.join(' ')).join('; ') : v.join(' ')}]` : v);
+const shapeParams = (d, params) => Object.fromEntries(Object.entries(params ?? {}).filter(([k]) => Object.hasOwn(d.params ?? {}, k)).map(([k, v]) => [k, d.params[k]?.type === 'string' ? asParamText(v) : v]));
+function runBypassed(c, reg) {
+  if (c.bypass !== true) return c;
+  const d = reg.hasType(c.type) ? reg.getType(c.type) : reg.hasType(`sub.${c.type}`) ? reg.getType(`sub.${c.type}`) : null;
+  const pins = d && bypassPins(d, { ...c, params: shapeParams(d, c.params) });
+  if (!pins) throw new Error(`fastsim: ${c.id}: bypass só vale para um bloco de uma entrada e uma saída de sinal`);
+  const u = c.ports[pins.input], y = c.ports[pins.output];
+  if (u === undefined || y === undefined) return null;
+  return { id: c.id, type: 'gain', params: { K: 1 }, ports: { u, y }, bypass: true, ...(c.group ? { group: c.group } : {}) };
+}
+const registryOf = (lib) => (lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastSimRegistry(lib) : registry);
 /**
  * model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama.
  * Um componente desabilitado vem com `disabled: true` (é o que se escreve e se compara); com `live`, fica de fora: é o circuito que se simula.
@@ -157,7 +175,8 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
     // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
     const expand = (c) => (c.params?.view === 'uni' ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}) } : c);
     // (`keepGroups`: the group ports stay as written, and `groupNets` names the scalar net of each conductor, as for a diagram)
-    const grouped = model.netlist.components.filter((c) => !live || c.disabled !== true).map(normComp);
+    const normed = model.netlist.components.filter((c) => !live || c.disabled !== true).map(normComp);
+    const grouped = live && normed.some((c) => c.bypass === true) ? normed.map((c) => runBypassed(c, registryOf(lib))).filter(Boolean) : normed;
     const comps = attachNamedMeters((keepGroups ? grouped : grouped.map(expand)).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
     // text models: a value in pu or % needs the regions the compiled model carries in `drawings` (docs/SEP-BASES.md, B5)
     if (resolvePu && puFieldsOf(comps).length) {
@@ -179,7 +198,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
   const isTie = (c) => reg.getType(c.type).tie === true;   // busbar: computeNets already made its pins one net
   const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c) && c.type !== 'phase_order' && c.type !== 'phase_select' && !off.has(c.id));
-  const out = comps.map((c) => { const n = normalizeComponent({ id: c.id, type: c.type, params: c.params }); return { id: n.id, type: n.type, params: { ...n.params }, ports: {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.group ? { group: c.group } : {}) }; });
+  let out = comps.map((c) => { const n = normalizeComponent({ id: c.id, type: c.type, params: c.params }); return { id: n.id, type: n.type, params: { ...n.params }, ports: {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.bypass === true ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }; });
   const byId = new Map(out.map((c) => [c.id, c]));
   for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;
   // bundles are visual: line i of a bundle net is one net, i.e. the nets on member `m<i>` of every bundle/unbundle block of that bundle net are the same net
@@ -286,6 +305,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
     for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
   }
+  if (live && out.some((c) => c.bypass === true)) out = out.map((c) => runBypassed(c, reg)).filter(Boolean);
   // scalar net of a conductor of a grouped net -> {net, cond}. When two different (bundle net, conductor) pairs share one scalar net (e.g. phase A of two bundles joined by Separar),
   // the written group names could not say it: `ambiguous` tells the printer to write the conventional pins instead.
   let groupNets = null, ambiguous = false;
