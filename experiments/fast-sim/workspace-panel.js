@@ -63,5 +63,7 @@ export function createWorkspacePanel({body, table, empty, newFig, filterHost, tr
     clear() { rows = []; selection.clear(); render(); },
     refreshLabels() { filter.refreshLabels(); render(); },
     selected: () => [...selection],
+    /** The rows on the screen, as setRows got them. */
+    rows: () => [...rows],
   };
 }
