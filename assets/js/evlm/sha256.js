@@ -12,8 +12,9 @@ const K = new Uint32Array([
   0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
+/** O SHA-256 de um texto (UTF-8) ou de bytes (`Uint8Array`, um binário como um `.wasm`). */
 export function sha256Text(text) {
-  const bytes = new TextEncoder().encode(String(text));
+  const bytes = text instanceof Uint8Array ? text : new TextEncoder().encode(String(text));
   const len = bytes.length, blocks = Math.ceil((len + 9) / 64), data = new Uint8Array(blocks * 64);
   data.set(bytes);
   data[len] = 0x80;
