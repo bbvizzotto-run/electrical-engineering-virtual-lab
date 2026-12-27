@@ -22,7 +22,7 @@ const Y = (d, n = 'y') => Array.from(d.signals[n]);
 
 test('categoria "Sistemas Lineares": tf, ss, integrator, gain e sum; Contínuo deixou de existir', () => {
   const cat = (id) => FASTSIM_CATEGORIES.find((c) => c.id === id)?.types ?? [];
-  assert.deepEqual([...cat('linear')].sort(), ['gain', 'integrator', 'ss', 'sum', 'tf']);
+  assert.deepEqual([...cat('linear')].sort(), ['filter', 'gain', 'integrator', 'ss', 'sum', 'tf']);
   assert.equal(FASTSIM_CATEGORIES.some((c) => c.id === 'continuous'), false);
   assert.ok(!cat('math').includes('gain') && !cat('math').includes('sum'));
 });

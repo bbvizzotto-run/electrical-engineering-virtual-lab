@@ -101,5 +101,5 @@ test('auto-layout bends: regression ceiling over the Spice and FastSim examples 
   }
   console.log('  [bends]', JSON.stringify({ spice, fast }));
   assert.ok(spice <= 125, `spice ${spice}`);
-  assert.ok(fast <= 116, `fast ${fast}`);   // 106 + 10 of the three nlss-* examples (auto-layout, no stored layout)
+  assert.ok(fast <= 120, `fast ${fast}`);   // 106 + 10 of the three nlss-* examples + 4 of filtros-medicao (auto-layout of the bare netlist)
 });
