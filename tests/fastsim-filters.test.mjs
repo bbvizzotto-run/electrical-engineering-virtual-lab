@@ -1,0 +1,142 @@
+// Componente Filtros do FastSim (docs/FAST-SIM.md, "Filtros"): LPF, HPF, BPF, BSF contínuos, discretizados e discretos; limites; pausa do LPF.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runModel } from '../assets/js/fastsim/runner.js';
+import { fastsimDomain, FASTSIM_CATEGORIES, normalizeComponent } from '../assets/js/editor/domains/fastsim.js';
+import { portSpecs } from '../assets/js/fastsim/model.js';
+import { filterResponse } from '../assets/js/core/filters.js';
+import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
+import { C, makeLoader } from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-flt-'));
+const loader = makeLoader(dir);
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+const probe = (n) => C(`P_${n}`, 'probe', { u: n }, { name: n });
+const run = (comps, sim = {}) => runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: comps }, simulation: { tStop: 1, dt: 1e-3, decimation: 1, ...sim } }, {}, { loader });
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} vs ${b}`);
+const Y = (d, n = 'y') => Array.from(d.signals[n]);
+const one = C('K', 'constant', { y: 'u' }, { value: 1 });
+const FILTER = (p, ports = { u: 'u', y: 'y' }) => C('F', 'filter', ports, p);
+/** Amplitude em regime de um filtro excitado por seno de amplitude 1 em f Hz: máximo de |y| nos 2 últimos ciclos. */
+async function gain(p, f, dt = 2e-5) {
+  const T = 1 / f, tStop = Math.max(8 * T, 0.6), d = await run([C('S', 'sine', { y: 'u' }, { amp: 1, f, phase: 0, offset: 0 }), FILTER(p), probe('y')], { tStop, dt });
+  const y = Y(d), t = Array.from(d.t);
+  let m = 0; for (let i = 0; i < y.length; i++) if (t[i] > tStop - 2 * T) m = Math.max(m, Math.abs(y[i]));
+  return m;
+}
+
+test('palette: o item Filtros está em Sistemas Lineares; pinos conforme o tipo (h só no passa-baixas)', () => {
+  const cat = (id) => FASTSIM_CATEGORIES.find((c) => c.id === id)?.types ?? [];
+  assert.ok(cat('linear').includes('filter'));
+  assert.ok(!cat('linear').includes('dfilter'));
+  const pins = (params) => portSpecs('filter', params).map((q) => q.id);
+  assert.deepEqual(pins({ kind: 'lpf' }), ['u', 'h', 'y']);
+  for (const kind of ['hpf', 'bpf', 'bsf']) assert.deepEqual(pins({ kind }), ['u', 'y'], kind);
+  const P = fastsimDomain.types.filter.params;
+  assert.deepEqual(P.kind.options, ['lpf', 'hpf', 'bpf', 'bsf']);
+  assert.deepEqual(P.domain.options, ['continuous', 'discretized', 'discrete']);
+  assert.deepEqual(P.dmethod.options, ['tustin', 'zoh', 'euler', 'prewarp']);
+});
+
+test('normalizeComponent: contínuo = filter; discretizado = dfilter com dmethod; discreto = dfilter sem dmethod', () => {
+  const n = (params) => normalizeComponent({ id: 'F', type: 'filter', params });
+  const a = n({ domain: 'continuous', kind: 'lpf', fc: '10', Ts: '0.1' });
+  assert.equal(a.type, 'filter'); assert.equal(a.params.Ts, undefined); assert.equal(a.params.domain, undefined);
+  const b = n({ domain: 'discretized', kind: 'lpf', fc: '10', Ts: '0.001', dmethod: 'zoh' });
+  assert.equal(b.type, 'dfilter'); assert.equal(b.params.dmethod, 'zoh'); assert.equal(b.params.Ts, '0.001');
+  const c = n({ domain: 'discrete', kind: 'lpf', fc: '10', Ts: '0.001', dmethod: 'zoh' });
+  assert.equal(c.type, 'dfilter'); assert.equal(c.params.dmethod, undefined);
+  assert.equal(normalizeComponent({ id: 'F', type: 'dfilter', params: { kind: 'hpf', Ts: '0.001' } }).type, 'dfilter');
+});
+
+test('LPF contínuo: degrau de 1ª e de 2ª ordem contra a solução analítica', async () => {
+  const w = 2 * Math.PI * 5;
+  const a = await run([one, FILTER({ kind: 'lpf', order: '1', fc: '5' }), probe('y')]), ya = Y(a), t = Array.from(a.t);
+  for (const k of [10, 100, 400, 900]) near(ya[k], 1 - Math.exp(-w * t[k]), 1e-9, 'LPF1');
+  const z = 0.4, wd = w * Math.sqrt(1 - z * z);
+  const b = await run([one, FILTER({ kind: 'lpf', order: '2', fc: '5', zeta: String(z) }), probe('y')]), yb = Y(b);
+  for (const k of [10, 100, 400, 900]) near(yb[k], 1 - Math.exp(-z * w * t[k]) * (Math.cos(wd * t[k]) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t[k])), 1e-8, 'LPF2');
+});
+
+test('ganho em regime contra a resposta em frequência (HPF, BPF, BSF, notch; contínuo)', async () => {
+  const cases = [
+    [{ kind: 'hpf', order: '1', fc: '50' }, [10, 50, 400]], [{ kind: 'hpf', order: '2', fc: '50', zeta: '0.5' }, [20, 50, 300]],
+    [{ kind: 'bpf', poles: 'complex', f0: '60', zetaB: '0.2' }, [30, 60, 150]], [{ kind: 'bpf', poles: 'real', f1: '20', f2: '200' }, [10, 63, 700]],
+    [{ kind: 'bsf', poles: 'notch', f0: '60', zetaP: '0.4', zetaZ: '0.05' }, [20, 60, 90]], [{ kind: 'bsf', poles: 'real', f1: '20', f2: '200' }, [10, 63, 500]],
+  ];
+  for (const [p, fs] of cases) {
+    const spec = { kind: p.kind, order: Number(p.order ?? 1), fc: Number(p.fc), zeta: p.zeta === undefined ? undefined : Number(p.zeta), poles: p.poles, f0: Number(p.f0), f1: Number(p.f1), f2: Number(p.f2), zetaP: Number(p.zetaP), zetaZ: Number(p.zetaZ) };
+    if (p.zetaB !== undefined) spec.zeta = Number(p.zetaB);
+    for (const f of fs) {
+      const ref = 10 ** (filterResponse(spec, [f]).magDb[0] / 20);
+      near(await gain(p, f), ref, 0.02 * Math.max(ref, 0.05) + 1e-3, `${p.kind}/${p.poles ?? p.order} @ ${f} Hz`);
+    }
+  }
+});
+
+test('discretizado e discreto: degrau do LPF contra o analítico; prewarp mantém −3 dB em fc; converge com Ts → 0', async () => {
+  const w = 2 * Math.PI * 100;
+  for (const extra of [{ domain: 'discretized', dmethod: 'zoh' }, { domain: 'discretized', dmethod: 'tustin' }, { domain: 'discrete' }]) {
+    const Ts = 1e-5, d = await run([one, FILTER({ kind: 'lpf', order: '1', fc: '100', Ts: String(Ts), ...extra }), probe('y')], { dt: Ts, tStop: 0.02 }), y = Y(d), t = Array.from(d.t);
+    const k = 1000;   // 10 ms = 1 s constante de tempo × 6,28
+    near(y[k], 1 - Math.exp(-w * t[k]), 2e-4, JSON.stringify(extra));
+  }
+  // −3 dB em fc com Ts grosso (fs = 8 fc): só o prewarp acerta
+  const Ts = 1 / 800, f = 100, amp = async (e) => { const d = await run([C('S', 'sine', { y: 'u' }, { amp: 1, f, phase: 0, offset: 0 }), FILTER({ kind: 'lpf', order: '1', fc: '100', Ts: String(Ts), ...e }), probe('y')], { dt: Ts, tStop: 1 }); const y = Y(d); return Math.max(...y.slice(-16).map(Math.abs)); };
+  near(await amp({ domain: 'discrete' }), Math.SQRT1_2, 0.03, 'discreto: fc');
+});
+
+test('limites: no LPF o estado fica preso (sem windup); nos demais só a saída é limitada', async () => {
+  // degrau 1 → 0 em t = 1 s com upper = 0.5: sem windup a saída já cai de 0.5 (τ = 1/(2π·1) s)
+  const tau = 1 / (2 * Math.PI), src = C('S', 'step', { y: 'u' }, { t0: 1, before: 1, after: 0 });
+  for (const extra of [{}, { domain: 'discretized', dmethod: 'tustin', Ts: '0.001' }, { domain: 'discrete', Ts: '0.001' }]) {
+    const d = await run([src, FILTER({ kind: 'lpf', order: '1', fc: '1', upper: '0.5', ...extra }), probe('y')], { tStop: 2, dt: 0.001 }), y = Y(d), t = Array.from(d.t);
+    const at = (tt) => y[Math.round(tt / 0.001)];
+    near(at(0.9), 0.5, 1e-9, 'saturado em 0.5'); near(at(1.0 + tau), 0.5 * Math.exp(-1), 6e-3, `cai logo após o degrau ${JSON.stringify(extra)}`);
+  }
+  // LPF de 2ª ordem: x2 é zerado ao encostar no limite (sem overshoot acima)
+  const d2 = await run([one, FILTER({ kind: 'lpf', order: '2', fc: '5', zeta: '0.2', upper: '1', lower: '-1' }), probe('y')]), y2 = Y(d2);
+  assert.ok(Math.max(...y2) <= 1 + 1e-12 && y2.at(-1) > 0.99, 'LPF2 limitado em 1');
+  // HPF: só a saída é limitada (o estado continua livre)
+  const dh = await run([one, FILTER({ kind: 'hpf', order: '1', fc: '5', upper: '0.5' }), probe('y')], { tStop: 0.2 }), yh = Y(dh);
+  near(yh[1], 0.5, 1e-9, 'HPF limitado');
+  const free = await run([one, FILTER({ kind: 'hpf', order: '1', fc: '5' }), probe('y')], { tStop: 0.2 });
+  near(yh.at(-1), Y(free).at(-1), 1e-9, 'HPF: o estado não é afetado pelo limite (mesma saída quando abaixo do limite)');
+});
+
+test('pausa do LPF: segura a saída, congela o estado e retoma; nível, sem passagem direta', async () => {
+  for (const extra of [{}, { domain: 'discretized', dmethod: 'zoh', Ts: '0.001' }]) {
+    const d = await run([one, C('H1', 'step', { y: 'h1' }, { t0: 0.1, before: 0, after: 1 }), C('H2', 'step', { y: 'h2' }, { t0: 0.3, before: 0, after: 1 }), C('HS', 'sum', { u1: 'h1', u2: 'h2', y: 'hold' }, { signs: '+-' }),
+      FILTER({ kind: 'lpf', order: '1', fc: '2', ...extra }, { u: 'u', h: 'hold', y: 'y' }), probe('y')], { tStop: 0.6 });
+    const y = Y(d), t = Array.from(d.t), at = (tt) => y[t.findIndex((x) => Math.abs(x - tt) < 1e-9)], w = 2 * Math.PI * 2;
+    near(at(0.05), 1 - Math.exp(-w * 0.05), 2e-3, 'antes da pausa');
+    near(at(0.2), at(0.15), 1e-9, 'pausado'); near(at(0.25), at(0.15), 1e-9, 'valor segurado');
+    near(at(0.5), 1 - (1 - at(0.25)) * Math.exp(-w * 0.2), 5e-3, 'retoma de onde parou');
+  }
+  // pino h sem fio vale 0
+  const d = await run([one, FILTER({ kind: 'lpf', order: '1', fc: '2' }), probe('y')], { tStop: 0.2 });
+  near(Y(d).at(-1), 1 - Math.exp(-2 * Math.PI * 2 * 0.2), 2e-3, 'h aberto');
+});
+
+test('entrada vetorial: um filtro por elemento; erros de modelo claros', async () => {
+  const d = await run([C('A', 'constant', { y: 'a' }, { value: 1 }), C('B', 'constant', { y: 'b' }, { value: -2 }), C('M', 'mux', { u1: 'a', u2: 'b', y: 'u' }, { n: 2 }),
+    FILTER({ kind: 'lpf', order: '1', fc: '5', lower: '-1.5', upper: '0.8' }), C('D', 'demux', { u: 'y', y1: 'y1', y2: 'y2' }, { n: 2 }), probe('y1'), probe('y2')], { tStop: 0.5 });
+  near(Y(d, 'y1').at(-1), 0.8, 1e-9, 'elemento 1 no limite superior'); near(Y(d, 'y2').at(-1), -1.5, 1e-9, 'elemento 2 no limite inferior');
+  await assert.rejects(run([one, FILTER({ kind: 'lpf', order: '1', fc: '5', lower: '1', upper: '1' }), probe('y')]), /lower < upper/);
+  await assert.rejects(run([one, FILTER({ kind: 'bpf', poles: 'real', f1: '100', f2: '10' }), probe('y')]), /f1 < f2/);
+  await assert.rejects(run([one, FILTER({ kind: 'lpf', order: '1', fc: '600', domain: 'discrete', Ts: '0.001' }), probe('y')]), /Nyquist/);
+});
+
+test('forma textual: filter e dfilter fazem ida e volta, com o tipo e o domínio', () => {
+  const text = `model m\n  netlist\n    K = constant(y=u, value=1)\n    F = filter(u=u, h=hh, y=y, kind=lpf, order=2, fc=50, zeta=0.5, upper=2)\n    G = dfilter(u=y, y=z, kind=bsf, poles=notch, f0=60, zetaP=0.4, Ts=0.001)\n    P = probe(u=z, name=z)\n  end\nend\n`;
+  const a = parseModelText(text);
+  assert.equal(a.ok, true, JSON.stringify(a.errors));
+  const b = parseModelText(printModelText(a.model));
+  assert.equal(b.ok, true, JSON.stringify(b.errors));
+  assert.deepEqual(b.model.netlist.components.map((c) => c.type), ['constant', 'filter', 'dfilter', 'probe']);
+  const g = b.model.netlist.components[2];
+  assert.equal(g.params.kind, 'bsf'); assert.equal(g.params.poles, 'notch'); assert.equal(g.params.Ts, '0.001');
+});

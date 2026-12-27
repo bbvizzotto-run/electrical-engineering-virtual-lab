@@ -4483,6 +4483,7 @@
         "assets/js/core/control.js",
         "assets/js/core/discretization.js",
         "assets/js/core/eigen.js",
+        "assets/js/core/filters.js",
         "assets/js/core/matrix.js",
         "assets/js/core/models.js",
         "assets/js/core/numeric.js",
