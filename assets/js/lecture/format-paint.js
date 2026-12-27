@@ -1,5 +1,6 @@
 // Format painter: what an object looks like, taken to another one. Only looks: never its text, shape, size or place.
 import { setLectureAlign, lectureAlignOf, setLectureFont, lectureFontOf } from './rich-text.js';
+import { isLectureQuestion } from './question.js';
 import { isLectureLine, isLectureShape, lectureShapeProblem } from './shape.js';
 
 const SHAPE_LOOKS = ['stroke', 'fill', 'stroke-width', 'stroke-style', 'opacity', 'arrow-start', 'arrow-end'];
@@ -9,7 +10,7 @@ const BOX_LOOKS = ['spacing', 'valign'];
 // Where the text stays when the object does not say: the default of a shape is not the one of a text box.
 const plainValign = content => isLectureShape(content) ? 'middle' : 'top';
 
-const takesText = content => !['img', 'pre'].includes(content.tag) && !content.attrs['data-app'];
+const takesText = content => !['img', 'pre'].includes(content.tag) && !content.attrs['data-app'] && !isLectureQuestion(content);
 const takesBox = content => content.tag === 'div' && (isLectureShape(content) || content.attrs['data-role'] === 'text');
 
 /** The looks of an object, a cell or a title, as { shape, text }, or null when there is nothing to take from it. */

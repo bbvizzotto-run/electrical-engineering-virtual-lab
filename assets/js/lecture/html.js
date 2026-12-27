@@ -3,6 +3,7 @@ import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayout
 import { LECTURE_STYLE_ATTRIBUTES } from './font.js';
 import { LECTURE_GUIDE_AXES, LECTURE_SLIDE_SIZE, readLectureGuides } from './guides.js';
 import { LECTURE_NUMBERING } from './numbering.js';
+import { isLectureQuestionKey, isLectureQuestionPart } from './question.js';
 import { LECTURE_SOURCE_FIELDS } from './sources.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
@@ -51,7 +52,8 @@ function heading(element, tag, path, allowed = []) {
   return element.textContent;
 }
 
-function readNode(element, path, objectRoot = false, depth = 0) {
+/** `parent`: the tag of the element of a question that has this one, when it does. */
+function readNode(element, path, objectRoot = false, depth = 0, parent = null) {
   if (depth >= 40 || element.namespaceURI !== HTML_NAMESPACE) {
     throw new LectureFormatError('unsupported-element', path, 'Elemento de outra linguagem ou fora do limite de aninhamento.');
   }
@@ -66,11 +68,14 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   const attrs = Object.fromEntries(names.filter(name =>
     !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === SHOW_ATTRIBUTE || name === APPEAR_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, tag === 'code' && name === 'data-number' ? '' : element.getAttribute(name)]));
+  // Its own elements have no text, and only the file hides the key.
+  const part = (objectRoot || !!parent) && isLectureQuestionPart({ tag, attrs }, !objectRoot, parent);
+  if (part && isLectureQuestionKey(attrs)) delete attrs.hidden;
   const children = [];
   for (const child of element.childNodes) {
     if (child.nodeType === COMMENT) continue;
     if (child.nodeType === TEXT) {
-      if (lectureAcceptsText(tag, attrs) || child.data.trim()) {
+      if ((!part && lectureAcceptsText(tag, attrs)) || child.data.trim()) {
         // Comments are not part of the model. Merge text split by a comment.
         const last = children.length - 1;
         if (typeof children[last] === 'string') children[last] += child.data;
@@ -79,7 +84,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
       continue;
     }
     if (child.nodeType !== ELEMENT) throw new LectureFormatError('unexpected-node', path, 'Nó HTML não aceito.');
-    children.push(readNode(child, `${path}/${child.localName}`, false, depth + 1));
+    children.push(readNode(child, `${path}/${child.localName}`, false, depth + 1, part ? tag : null));
   }
   return { tag, attrs, children };
 }
@@ -255,7 +260,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     throw new LectureFormatError('unsupported-version', 'aula', `Versão ${version} sem migração disponível.`);
   }
 
-  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...GUIDE_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
+  attributes(main, ['data-eevl-lecture-version', 'data-lesson-id', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...GUIDE_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
   for (const element of roots) {
     if (element === main) continue;
     if (element.localName === 'title') {
@@ -283,7 +288,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     .map(key => [key, main.getAttribute(`data-${key}`)]));
   return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
-    slides: slides.map(readSlide), ...metadata, ...readGuides(main), ...readTheme(main),
+    slides: slides.map(readSlide), ...metadata, ...(main.hasAttribute('data-lesson-id') ? { lessonId: main.getAttribute('data-lesson-id') } : {}), ...readGuides(main), ...readTheme(main),
     ...(images.length ? { images: images.map(readImage) } : {}),
     ...(Object.keys(numbering).length ? { numbering } : {}),
     ...(sources.length ? { sources: sources.map(readSource) } : {}),
