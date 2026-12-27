@@ -56,8 +56,16 @@ export function readEvlmPayload(payload) {
       compiled[stamp] = wasm; bytes += wasm.length * 2;
     }
   }
+  const compileErrors = Object.create(null);   // a mensagem do compilador por selo: o Worker a repete só na simulação que usa o bloco
+  if (payload.compileErrors !== undefined) {
+    if (!plain(payload.compileErrors) || Object.keys(payload.compileErrors).length > PARFOR_LIMITS.evlmFiles) throw parforError('invalid .evlm files');
+    for (const [stamp, message] of Object.entries(payload.compileErrors)) {
+      if (!/^[\w.:+\/=-]{1,200}$/.test(stamp) || typeof message !== 'string') throw parforError('invalid .evlm files');
+      compileErrors[stamp] = message.slice(0, 4000); bytes += Math.min(message.length, 4000) * 2;
+    }
+  }
   if (bytes > PARFOR_LIMITS.bytes) throw parforError('data exceeds 16 MiB');
-  return { evlm: { files, problems, compiled }, bytes };
+  return { evlm: { files, problems, compiled, compileErrors }, bytes };
 }
 /** Entrada da região: número ou matriz real (numericBytes), ou descritores de component(...) e tabelas já codificados (parfor-evlm.js). */
 export function inputBytes(value) {

@@ -76,7 +76,7 @@ const parfor = (sandbox = true) => async (text, bounds, inputs, outputs, workers
   if (!count) return outputs;
   // a página: compila uma vez e leva os módulos junto
   let payload = evlm;
-  if (evlm && Object.keys(evlm.files).some((f) => f.endsWith('.c'))) payload = {...evlm, compiled: await compileProgramsOf(evlm.files, {compileC})};
+  if (evlm && Object.keys(evlm.files).some((f) => f.endsWith('.c'))) { const {modules, errors} = await compileProgramsOf(evlm.files, {compileC}); payload = {...evlm, compiled: modules, compileErrors: errors}; }
   const lanes = Math.min(workers, count), parts = [];
   for (let lane = 0; lane < lanes; lane++) {
     const start = bounds[0] + Math.floor(lane * count / lanes), end = bounds[0] + Math.floor((lane + 1) * count / lanes) - 1;
@@ -139,4 +139,61 @@ test('readEvlmPayload confere os módulos compilados e os arquivos de programa',
   assert.deepEqual(Object.keys(ok.evlm.compiled), ['c1-abc']);
   assert.throws(() => readEvlmPayload({files: {}, problems: {}, compiled: {'x': 'not base64!'}}), /invalid/);
   assert.throws(() => readEvlmPayload({files: {'a.exe': 'x'}, problems: {}}), /invalid/);
+});
+
+test('aspas duplas em file="…" e C num submodelo também são pré-compilados (sem filtro de texto)', async () => {
+  const d = await dirWith(MAIN().replaceAll("'ctl/principal.c'", '"ctl/principal.c"').replaceAll("'obs.wasm'", '"obs.wasm"'));
+  const out = await prepareRunFiles({source: SRC, dirHandle: d});
+  const {modules, errors} = await compileProgramsOf(out.files, {compileC});
+  assert.equal(Object.keys(modules).length, 1, 'o C com aspas duplas foi compilado antes da região');
+  assert.deepEqual(errors, {});
+});
+
+test('um C que não compila não derruba a região inteira: o erro viaja por selo e só a simulação que usa o bloco o recebe; validate segue estrutural', async () => {
+  const bad = '#include "eevl.h"\nvoid eevl_step_fast(void) { y1 = ; }\n';
+  const d = await dirWith(MAIN(), bad);
+  const out = await prepareRunFiles({source: SRC, dirHandle: d});
+  const {modules, errors} = await compileProgramsOf(out.files, {compileC});   // não lança
+  assert.deepEqual(modules, {});
+  assert.equal(Object.keys(errors).length, 1);
+  const evlm = createIterationEvlm({loader});
+  const off = sandboxOn();
+  try {
+    // validate não compila C: segue estrutural
+    const v = await evlm({op: 'validate', text: out.files['main.evlm'], values: {}, lang: 'en', files: out.files, path: 'main.evlm'});
+    assert.equal(v.canSimulate, true);
+    // a simulação que usa o bloco repete o diagnóstico do compilador (como um for serial), não a mensagem de "não compilado"
+    await assert.rejects(evlm({op: 'simulate', text: out.files['main.evlm'], values: {}, lang: 'en', files: out.files, path: 'main.evlm', compiled: modules, compileErrors: errors}), (e) => /C1/.test(e.message) && !/not compiled before the region/.test(e.message));
+  } finally { off(); }
+});
+
+test('readEvlmPayload confere compileErrors', () => {
+  const ok = readEvlmPayload({files: {'main.evlm': 'x'}, problems: {}, compileErrors: {'c1-abc': 'erro'}});
+  assert.equal(ok.evlm.compileErrors['c1-abc'], 'erro');
+  assert.throws(() => readEvlmPayload({files: {}, problems: {}, compileErrors: {'c1-abc': 3}}), /invalid/);
+});
+
+test('Parar durante a compilação do C não dispara a tarefa antiga nem cria Workers de cálculo; o Run seguinte usa executor próprio', async () => {
+  const {createSession} = await import('../assets/js/script/exec/host.js');
+  const until = async (cond) => { for (let k = 0; k < 300 && !cond(); k++) await new Promise((r) => setTimeout(r, 1)); };
+  const text = JSON.stringify({index: 'i', body: 'f(i)=0; e(i)=0;', inputs: [], outputs: ['f', 'e'], slices: ['scalar', 'scalar'], tolerant: true, line: 1, bodyLine: 1});
+  const all = [], got = [];
+  class FakeWorker {
+    constructor() { this.sent = []; this.terminated = false; this.listeners = []; all.push(this); }
+    postMessage(m) { this.sent.push(m); }
+    terminate() { this.terminated = true; }
+    addEventListener(type, f) { this.listeners.push([type, f]); }
+    removeEventListener() {}
+    say(data) { this.onmessage?.({data}); }
+  }
+  const s = createSession({workerUrl: 'http://x/runtime-worker.js', onMessage: (m) => got.push(m.type), createWorker: () => new FakeWorker()});
+  all[0].say({type: 'ready'}); s.run('x = 1');
+  const region = {type: 'parfor', id: 1, text, bounds: [1, 1, 2], inputs: [], workers: 1, widths: [1, 1], lang: 'en', evlm: {files: {'main.evlm': 'evlm 1\nmodel m\n  netlist\n  end\nend\n', 'ctl/a.c': 'int x;'}, problems: {}}};
+  all[0].say(region);   // a página começa a compilar o C…
+  s.stop();             // …e o usuário para antes de acabar
+  await until(() => false);
+  const executors = all.filter((w, k) => k > 0 && w.sent.some((m) => m.type === 'parfor-task' || m.id !== undefined && m.text === text));
+  assert.equal(executors.length, 0, 'nenhum Worker de cálculo recebeu a tarefa antiga');
+  assert.ok(!all.some((w) => w.sent.some((m) => m.type === 'parfor-result')), 'nada foi respondido à região cancelada');
+  s.dispose();
 });

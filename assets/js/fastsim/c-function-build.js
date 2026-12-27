@@ -6,12 +6,15 @@ import {programmableBlocks} from './programmable-blocks.js';
 import {bytesToBase64} from './simple-c.js';
 
 const cache = new Map();   // stamp -> base64 module
+const failures = new Map();   // stamp -> compiler message the page already got for that project (a Worker without a compiler repeats it, as a serial run would)
 /**
  * Fills `cWasm` and `cStamp` of each C Code Block that is out of date (in place). `compile({files, entryPoints, noMain})` answers
  * {exitCode, wasm, stderr, stdout}. Returns the number of modules compiled; throws with the block's id and the compiler's diagnostics.
  * `out` (optional) receives {stamp: base64 module} of every block, to hand ready modules to a place that has no compiler (the Workers of a parfor).
+ * `failed` (optional) receives {stamp: message} of the blocks that do not compile, instead of throwing: the run that really uses the block throws it later (a validate or
+ * an alternative that does not use it is not affected).
  */
-export async function buildCFunction(model, compile, out = null) {
+export async function buildCFunction(model, compile, out = null, failed = null) {
   let compiled = 0;
   for (const c of programmableBlocks(model, ['c_function', 'sim_dsp'])) {
     if (c.type === 'sim_dsp' && (c.params.prog ?? 'c') !== 'c') continue;   // a DSP with an imported module or no program has nothing to compile
@@ -19,10 +22,15 @@ export async function buildCFunction(model, compile, out = null) {
     if (p.cWasm && p.cStamp === stamp) { if (out) out[stamp] = p.cWasm; continue; }
     let wasm = cache.get(stamp);
     if (!wasm) {
-      let job; try { job = cFunctionJob(p); } catch (e) { throw new Error(`${c.id}: ${e.message}`); }
-      const r = await compile(job);
-      if (r.exitCode !== 0 || !r.wasm) throw new Error(`${c.id}: ${cFunctionDiagnostics(r.stderr || r.stdout || 'Compilation failed')}`);
-      wasm = bytesToBase64(r.wasm); cache.set(stamp, wasm); compiled++;
+      if (failures.has(stamp)) throw new Error(`${c.id}: ${failures.get(stamp)}`);
+      let job, message = null;
+      try { job = cFunctionJob(p); } catch (e) { message = e.message; }
+      if (!message) {
+        const r = await compile(job);   // a compiler that was shut down throws {disposed}: that is not a C error and goes up
+        if (r.exitCode !== 0 || !r.wasm) message = cFunctionDiagnostics(r.stderr || r.stdout || 'Compilation failed');
+        else { wasm = bytesToBase64(r.wasm); cache.set(stamp, wasm); compiled++; }
+      }
+      if (message) { if (!failed) throw new Error(`${c.id}: ${message}`); failed[stamp] = message; continue; }
     }
     p.cWasm = wasm; p.cStamp = stamp;
     if (out) out[stamp] = wasm;
@@ -31,6 +39,7 @@ export async function buildCFunction(model, compile, out = null) {
 }
 
 /** Puts ready modules ({stamp: base64}) in the cache, so a block with that stamp is not compiled (a Worker without a compiler: the iterations of a parfor). */
-export function seedCFunctionCache(modules) {
+export function seedCFunctionCache(modules, errors = null) {
+  for (const [stamp, message] of Object.entries(errors ?? {})) if (typeof message === 'string' && typeof stamp === 'string') failures.set(stamp, message);
   for (const [stamp, wasm] of Object.entries(modules ?? {})) if (typeof wasm === 'string' && typeof stamp === 'string') cache.set(stamp, wasm);
 }

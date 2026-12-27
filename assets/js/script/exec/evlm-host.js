@@ -32,6 +32,7 @@ export function createEvlmHost({ createSimWorker } = {}) {
   }
   async function compileC(job) {
     const { createCCompiler } = await import('../../c-compiler/index.js');
+    if (disposed) throw Object.assign(new Error('session closed'), { disposed: true });   // Stop during the import: no compiler is created for a host that was shut down
     return (compiler ??= createCCompiler()).compile(job);
   }
   return {
@@ -47,6 +48,7 @@ export function createEvlmHost({ createSimWorker } = {}) {
     /** Before a parfor region: compiles once the C of the blocks with a program file in `files` ({path: text}, the .evlm payload of the region); {stamp: base64 module}. */
     async prepare({ files, lang }) {
       const { compileProgramsOf } = await load();
+      if (disposed) throw Object.assign(new Error('session closed'), { disposed: true });
       return compileProgramsOf(files ?? {}, { compileC, lang: lang || 'en' });
     },
     dispose() { disposed = true; dropSim(); compiler?.dispose?.(); compiler = null; },

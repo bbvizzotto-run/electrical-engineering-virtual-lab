@@ -136,13 +136,18 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       return child;
     }});
     // os Workers de cálculo não têm o compilador C: a página compila de uma vez o C dos blocos com file= e leva os módulos prontos junto com os arquivos
-    const ready = message.evlm && Object.keys(message.evlm.files ?? {}).some((n) => /\.c$/i.test(n))
-      ? (evlmHost ??= createEvlmHost(createWorker ? { createSimWorker: (url) => createWorker(url.href ?? String(url)) } : {})).prepare({ files: message.evlm.files, lang: message.lang })
-        .then((compiled) => ({ ...message, evlm: { ...message.evlm, compiled } }))
+    // o executor e o host de agora: um Stop (ou um Run seguinte) durante a compilação não dispara a tarefa antiga nem usa o executor da execução nova
+    const exec = parallel, cHost = message.evlm && Object.keys(message.evlm.files ?? {}).some((n) => /\.c$/i.test(n))
+      ? (evlmHost ??= createEvlmHost(createWorker ? { createSimWorker: (url) => createWorker(url.href ?? String(url)) } : {})) : null;
+    const same = () => !disposed && parallel === exec && (!cHost || evlmHost === cHost) && (source === worker || source === fast?.worker);
+    const ready = cHost
+      ? cHost.prepare({ files: message.evlm.files, lang: message.lang })
+        .then(({ modules, errors }) => ({ ...message, evlm: { ...message.evlm, compiled: modules, compileErrors: errors } }))
       : Promise.resolve(message);
-    ready.then((m) => parallel.run(m)).then(values=>{
+    ready.then((m) => { if (!same()) throw Object.assign(new Error('cancelled'), { superseded: true }); return exec.run(m); }).then(values=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
     },error=>{   // um cancelamento é um DOMException, de `code` numérico
+      if(error?.superseded||error?.disposed)return;   // a região foi cancelada durante a compilação: nada a responder
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:String(error.code??'').startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});
     });
   }

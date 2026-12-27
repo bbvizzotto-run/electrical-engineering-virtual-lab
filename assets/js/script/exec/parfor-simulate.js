@@ -11,14 +11,14 @@ import { localizeError } from '../messages/index.js';
 export function createIterationEvlm({ loader } = {}) {
   let core = null;
   const load = () => (core ??= Promise.all([import('../../evlm/run.js'), import('../../fastsim/runner.js'), import('../../fastsim/c-function-build.js')]));
-  return async ({ op, text, values, lang, files, path, compiled }) => {
+  return async ({ op, text, values, lang, files, path, compiled, compileErrors }) => {
     const [{ validateEvlm, runEvlm }, { runModel }, { seedCFunctionCache }] = await load();
     if (op === 'validate') {
       const { ok, canSimulate, problems } = validateEvlm(String(text), { values: values ?? {}, lang, files: files ?? null, path: path ?? '' });
       return { ok, canSimulate, problems };
     }
     if (op !== 'simulate') throw new Error(`unknown request ${op}`);
-    if (compiled) seedCFunctionCache(compiled);   // os módulos C que a página compilou: sem eles, o compilador C que não existe aqui seria chamado
+    if (compiled) seedCFunctionCache(compiled, compileErrors);   // os módulos C que a página compilou: sem eles, o compilador C que não existe aqui seria chamado
     return runEvlm(String(text), {
       values: values ?? {}, lang, files: files ?? null, path: path ?? '',
       run: (model, params) => runModel(model, params, loader ? { loader } : {}),
