@@ -52,10 +52,24 @@ test('heartbeat: a message renews the deadline, silence terminates the worker on
   const handlers = [], worker = {addEventListener: (_, f) => handlers.push(f), removeEventListener: (_, f) => handlers.splice(handlers.indexOf(f), 1), terminate() { this.ended = (this.ended ?? 0) + 1; }};
   const stalls = []; const w = superviseWorker(worker, {stallMs: 1000, onStall: (s) => stalls.push(s), setTimer, clearTimer, now: () => clock});
   advance(900); handlers[0](); advance(900); assert.equal(stalls.length, 0);   // renewed at 900
-  w.pause(); advance(60000); assert.equal(stalls.length, 0);                  // paused: no deadline
+  w.requestPause(); assert.equal(w.confirmPause(), true); advance(60000); assert.equal(stalls.length, 0);   // paused and confirmed by the Worker: no deadline
   w.resume(); advance(999); assert.equal(stalls.length, 0); advance(2);
   assert.equal(stalls.length, 1); assert.equal(worker.ended, 1); assert.equal(stalls[0].beats, 1); assert.equal(handlers.length, 0);
   advance(10000); assert.equal(stalls.length, 1);
+});
+test('heartbeat: Pause without the Worker confirming does not stop the watch (endless loop, then Pause, then Stop)', () => {
+  let clock = 0, id = 0; const timers = new Map();
+  const setTimer = (fn, ms) => { timers.set(++id, {fn, at: clock + ms}); return id; }, clearTimer = (i) => timers.delete(i);
+  const advance = (ms) => { clock += ms; for (const [i, t] of [...timers]) if (t.at <= clock) { timers.delete(i); t.fn(); } };
+  const mk = () => { const handlers = []; return {handlers, addEventListener: (_, f) => handlers.push(f), removeEventListener: (_, f) => handlers.splice(handlers.indexOf(f), 1), terminate() { this.ended = (this.ended ?? 0) + 1; }}; };
+  const a = mk(), stallsA = [], wa = superviseWorker(a, {stallMs: 1000, onStall: (s) => stallsA.push(s), setTimer, clearTimer, now: () => clock});
+  wa.requestPause(); advance(1001);                                  // the loop never answers: no confirmation, the deadline stands
+  assert.equal(stallsA.length, 1); assert.equal(a.ended, 1);
+  assert.equal(wa.confirmPause(), false);                            // a late confirmation after the stall changes nothing
+  const b = mk(), stallsB = [], wb = superviseWorker(b, {stallMs: 1000, onStall: (s) => stallsB.push(s), setTimer, clearTimer, now: () => clock});
+  assert.equal(wb.confirmPause(), false);                            // a confirmation nobody asked for is ignored
+  wb.requestPause(); wb.stop(); advance(60000);                      // Stop right after Pause: nothing fires, nothing is left attached
+  assert.equal(stallsB.length, 0); assert.equal(b.handlers.length, 0); assert.equal(b.ended, undefined);
 });
 test('heartbeat ends a real Worker stuck in an endless loop, and leaves a chatty one alone', async () => {
   const adapt = (w) => ({addEventListener: (_, f) => { f.__h = (d) => f({data: d}); w.on('message', f.__h); }, removeEventListener: (_, f) => w.off('message', f.__h), terminate: () => w.terminate(), postMessage: (m) => w.postMessage(m)});
