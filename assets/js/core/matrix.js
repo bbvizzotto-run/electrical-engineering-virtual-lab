@@ -328,6 +328,33 @@ export function msolve(A, B, opts) {   // resolve A X = B (eliminação de Gauss
 }
 
 /**
+ * `msolve` para laços internos, sem criar arrays: resolve A x = b com a matriz aumentada [A | b] em `M` (n linhas de n + 1, plana), que é destruída.
+ * Mesmas operações de `msolve`, na mesma ordem (resultado idêntico bit a bit), e as mesmas recusas.
+ * @param {Float64Array} M @param {number} n ordem de A @param {Float64Array} x recebe a solução @param {Int32Array} off trabalho, n posições @returns {Float64Array} x
+ * @throws {RangeError} se há valor não finito @throws {Error} 'Matriz singular' (code 'SINGULAR_MATRIX')
+ */
+export function solveAugmented(M, n, x, off) {
+  const w = n + 1;
+  for (let i = 0, e = n * w; i < e; i++) if (!Number.isFinite(M[i])) throw new RangeError(`solveAugmented: valor não finito na linha ${Math.floor(i / w) + 1}, coluna ${i % w + 1}`);
+  for (let i = 0; i < n; i++) off[i] = i * w;
+  for (let col = 0; col < n; col++) {
+    let piv = col, mx = Math.abs(M[off[col] + col]);
+    for (let r = col + 1; r < n; r++) { const v = Math.abs(M[off[r] + col]); if (v > mx) { mx = v; piv = r; } }
+    if (mx === 0) throw erroSingular();
+    const pc = off[piv]; off[piv] = off[col]; off[col] = pc;
+    const d = M[pc + col];
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const pr = off[r], f = M[pr + col] / d;
+      if (f === 0) continue;
+      for (let j = col + 1; j < w; j++) M[pr + j] -= f * M[pc + j];   // a coluna do pivô não é mais lida
+    }
+  }
+  for (let i = 0; i < n; i++) x[i] = M[off[i] + n] / M[off[i] + i];
+  return x;
+}
+
+/**
  * Inversa de A quadrada, via msolve(A, I).
  * @param {number[][]} A @param {{absTol?:number, relTol?:number}} [opts] como em msolve @returns {number[][]}
  * @throws {Error} 'Matriz singular' (code 'SINGULAR_MATRIX') se A é singular
