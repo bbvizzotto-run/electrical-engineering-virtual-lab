@@ -640,7 +640,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     const dot = ref.indexOf('.'), alias = ref.slice(0, dot), name = ref.slice(dot + 1), decl = aliases.get(alias);
     if (!decl || files === null) return null;
     const lib = decl.lib;
-    if (!lib || lib.missing || lib.limit || lib.syntax || lib.notLibrary) return null;   // dito uma vez, na linha do library(...)
+    if (!lib || lib.missing || lib.limit || lib.syntax || lib.notLibrary || lib.refused) return null;   // dito uma vez, na linha do library(...)
     const type = lib.components.get(name);
     if (!type) { if (report) add('libraryUnknown', at, { name: ref, value: decl.path, did: closest(name, [...lib.components.keys()]) ? `${alias}.${closest(name, [...lib.components.keys()])}` : undefined }); return null; }
     return { kind: 'submodel', type, label: ref, file: decl.path };
@@ -650,12 +650,14 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     const out = new Map(parent);
     for (const st of m.items.filter((i) => i.type === 'statement' && i.value?.type === 'call' && i.value.callee === 'library')) {
       const a = st.value.args[0];
-      if (a?.type !== 'string') continue;
+      // recusada, a declaração esconde mesmo assim o apelido de mesmo nome do modelo de fora: `lib.x` não vira o componente de outra biblioteca
+      const refused = { path: '', lib: { refused: true } };
+      if (a?.type !== 'string') { out.set(st.name, refused); continue; }
       const ref = a.value.trim();
-      if (!/\.evlib$/i.test(ref)) { add('libraryNotEvlib', a, { name: st.name, value: ref }); continue; }
+      if (!/\.evlib$/i.test(ref)) { add('libraryNotEvlib', a, { name: st.name, value: ref }); out.set(st.name, refused); continue; }
       if (files === null || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref)) { out.set(st.name, { path: ref, lib: null }); continue; }   // sem pasta, ou por link (etapa 15): só referência
       const p = joinPath(dirOf(fileOf([m])), ref);
-      if (!p) { add('libraryOutside', a, { name: st.name, value: ref }); continue; }
+      if (!p) { add('libraryOutside', a, { name: st.name, value: ref }); out.set(st.name, refused); continue; }
       const known = libraries.has(p), lib = loadLibrary(p, st.name, a);
       if (!known) {
         if (lib.missing) add('libraryMissing', a, { name: st.name, value: p });
