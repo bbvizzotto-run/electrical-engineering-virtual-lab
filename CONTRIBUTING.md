@@ -120,11 +120,18 @@ Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; n
 No GitHub Actions, o workflow Verify portal sempre executa as verificações de integridade (`scripts/check.mjs`) e, em pull
 requests, escolhe os testes a partir do diff (`scripts/run-ci-tests.mjs`): os testes que importam ou leem os arquivos
 alterados, os testes do módulo afetado (.evlm, FastSim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
-navegador rodam por grupo (canvas, Scripts, solver e Lecture) quando o diff alcança as páginas ou scripts deles. Canvas e
-Lecture são subdivididos em jobs Chromium paralelos; o resultado agregado aguarda todos os jobs selecionados. O mapa fica
-em `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
+navegador são escolhidas por job Chromium (Spice/canvas, editor FastSim, offline FastSim, tutorial, SEP/compartilhamento,
+Scripts e compartilhamento de Scripts, solver e três jobs Lecture). Cada job tem seu próprio mapa de páginas e scripts; alterações em arquivos de
+funcionalidades isoladas de tutorial e Help selecionam apenas seus jobs. O resultado agregado aguarda todos os jobs
+selecionados. O mapa fica em `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
 caminhos sem módulo mapeado, arquivos removidos ou diff indisponível executam tudo. Uma seleção acima de 60% do tempo da
-suíte Node executa todos os testes Node, sem ampliar por esse motivo a seleção independente dos grupos Chromium.
+suíte Node executa todos os testes Node, sem ampliar por esse motivo a seleção independente dos jobs Chromium.
+Em PRs selecionadas, FastSim offline e tutorial usam `--smoke` por padrão; alterações diretas no motor/exemplos,
+manifesto/infraestrutura offline ou tutorial/layout relevante acionam `--full` no teste correspondente (mapa `BROWSER_FULL`).
+O smoke offline mantém download, rede realmente desligada, exemplos de transiente, SEP fluxo/RMS, Help nos três idiomas
+e compilação C; o tutorial mantém percurso desktop, simulação RC analítica, pausa/resume e verificação de celular.
+O modo padrão dos scripts locais é completo; `--smoke` é opcional. Em main, execução semanal/manual e fallback completo
+os dois rodam em modo completo. Se a PR modifica o próprio script de checagem, ambos os modos são exercitados nessa PR.
 Na main, na execução semanal e na manual a suíte é sempre completa, em quatro grupos Node balanceados pelo tempo medido
 de cada arquivo, e uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
 deles não selecionaria o teste, o job falha e indica o arquivo, para corrigir o mapa. Um push novo cancela a execução

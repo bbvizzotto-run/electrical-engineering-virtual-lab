@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {BASELINE, changedPaths, ciPlan, estimate, listTests, loadTimings, root, selectTests, shard} from '../scripts/run-ci-tests.mjs';
-import {BROWSER, FULL, MODULES} from '../scripts/ci/test-map.mjs';
+import {BROWSER, BROWSER_FULL, BROWSER_SCOPED, FULL, MODULES} from '../scripts/ci/test-map.mjs';
 import {DependencyGraph} from '../scripts/ci/dependency-graph.mjs';
 import {collect, gaps} from '../scripts/ci/audit-test-deps.mjs';
 
@@ -39,8 +39,9 @@ test('a module change runs its tests and the tests that reach the changed files,
   assert.ok(fastsim.files.includes('tests/fastsim-engine.test.mjs'));
   assert.ok(fastsim.browser.includes('canvas'));
   // An application goes inside a lesson with its code, the style and the texts of the site.
-  for (const path of ['assets/js/lecture/embedded-app.js', 'assets/js/lecture/embedded/katex.js', 'data/lecture-apps/entropy-coding.json', 'assets/js/lesson-view.js', 'experiments/lecture-l2/app-setup.js', 'scripts/check-lecture-app-setup-browser.mjs', 'locales/es.json', 'assets/css/lesson-view.css',
-    'simulators/signal-processing/image-compression-dct/ui.js', 'simulators/digital-communications/adaptive-streaming/locales.json']) assert.ok(plan(path).browser.includes('lecture'), path);
+  for (const path of ['assets/js/lecture/embedded-app.js', 'assets/js/lecture/embedded/katex.js', 'data/lecture-apps/entropy-coding.json', 'assets/js/lesson-view.js', 'experiments/lecture-l2/app-setup.js', 'locales/es.json', 'assets/css/lesson-view.css',
+    'simulators/signal-processing/image-compression-dct/ui.js', 'simulators/digital-communications/adaptive-streaming/locales.json']) assert.ok(plan(path).browser.some(group => group === 'lecture' || group.startsWith('lecture-')), path);
+  assert.ok(plan('scripts/check-lecture-app-setup-browser.mjs').browser.includes('lecture-setup'));
   const changedTest = plan('tests/ltspice-asc-flyback.test.mjs');
   assert.ok(changedTest.files.includes('tests/ltspice-asc-flyback.test.mjs'));
 });
@@ -54,6 +55,7 @@ test('shared, CI, removed, unmapped and unexpected paths run everything', () => 
     assert.equal(result.mode, 'full', JSON.stringify(paths));
     assert.deepEqual(result.files, tests);
     assert.deepEqual(result.browser, Object.keys(BROWSER));
+    assert.deepEqual(result.browserFull, Object.keys(BROWSER_FULL));
   }
   assert.equal(selectTests(null, {graph, tests}).mode, 'full');
   assert.equal(selectTests([], {graph, tests}).mode, 'full');
@@ -71,8 +73,8 @@ test('the wide Node fallback does not add unrelated browser groups', () => {
   const isolatedGraph = {reaches: () => false, readsFromNode: () => false};
   const smallTests = ['tests/evlm-parser.test.mjs', 'tests/script-heavy.test.mjs', 'tests/unrelated.test.mjs'];
   for (const [path, heavy, browser] of [
-    ['assets/js/evlm/parser.js', smallTests[0], []],
-    ['assets/js/script/runtime.js', smallTests[1], ['scripts']],
+    ['assets/js/evlm/parser.js', smallTests[0], ['canvas-fastsim-offline']],
+    ['assets/js/script/runtime.js', smallTests[1], ['scripts', 'scripts-sharing']],
   ]) {
     const times = Object.fromEntries(smallTests.map(file => [file, file === heavy ? 1000 : 1]));
     const result = selectTests([{status: 'M', path}], {graph: isolatedGraph, tests: smallTests, timings: times});
@@ -83,6 +85,40 @@ test('the wide Node fallback does not add unrelated browser groups', () => {
   // Unknown/shared changes still fail closed, even when the Node timing threshold is bypassed.
   const unsafe = selectTests([{status: 'M', path: 'assets/js/core/matrix.js'}], {graph: isolatedGraph, tests: smallTests});
   assert.deepEqual(unsafe.browser, Object.keys(BROWSER));
+});
+
+test('browser jobs are individually selected, with separate smoke/full coverage', () => {
+  const isolatedGraph = {reaches: () => false, readsFromNode: () => false};
+  const select = (path, status = 'M', graph = isolatedGraph) => selectTests([{status, path}], {graph, tests, timings});
+  for (const [path, group] of [
+    ['scripts/check-fastsim-symbol-browser.mjs', 'canvas-fastsim-editor'],
+    ['scripts/check-sep-bases-browser.mjs', 'canvas-sep-sharing'],
+    ['scripts/check-script-research-browser.mjs', 'scripts-sharing'],
+    ['scripts/check-lecture-app-setup-browser.mjs', 'lecture-setup'],
+    ['scripts/check-lecture-code-browser.mjs', 'lecture-editor'],
+  ]) {
+    const result = select(path);
+    assert.deepEqual(result.browser, [group], path);
+    assert.deepEqual(result.browserFull, [], path);
+    assert.deepEqual(plan(path).browser, [group], `real graph: ${path}`);
+  }
+  const ui = select('experiments/fast-sim/scenario-panel.js');
+  assert.ok(ui.browser.includes('canvas-fastsim-offline') && ui.browser.includes('canvas-fastsim-tour'));
+  assert.deepEqual(ui.browserFull, []);
+  // Direct changes always choose the extensive mode, even without a graph edge.
+  assert.deepEqual(select('experiments/fast-sim/examples.js').browserFull, ['canvas-fastsim-offline']);
+  assert.deepEqual(select('assets/js/fastsim/engine.js').browserFull, ['canvas-fastsim-offline']);
+  assert.deepEqual(select('service-worker.js').browserFull, ['canvas-fastsim-offline']);
+  const tutorial = select('experiments/fast-sim/tour/steps.js', 'M', {reaches: () => true, readsFromNode: () => true});
+  assert.deepEqual(tutorial.browser, ['canvas-fastsim-offline', 'canvas-fastsim-tour']);
+  assert.deepEqual(tutorial.browserFull, ['canvas-fastsim-tour']);
+  const help = plan('experiments/fast-sim/help.js');
+  assert.deepEqual(help.browser, ['canvas-fastsim-offline', 'canvas-fastsim-tour']);
+  assert.deepEqual(help.browserFull, ['canvas-fastsim-offline']);
+  assert.deepEqual(select('experiments/fast-sim/tour/steps.js', 'D').browserFull, Object.keys(BROWSER_FULL));
+  assert.ok(select('experiments/fast-sim/tour/new.js', 'A').browser.includes('canvas'));
+  for (const key of Object.keys(BROWSER_FULL)) assert.ok(Object.hasOwn(BROWSER, key));
+  for (const scope of BROWSER_SCOPED) for (const key of scope.groups) assert.ok(Object.hasOwn(BROWSER, key));
 });
 
 test('git diff is parsed with its status; an incomplete diff gives no list', () => {
@@ -117,6 +153,8 @@ test('main, weekly and manual runs are complete, in groups, with the dependency 
     const result = ciPlan({event});
     assert.equal(result.mode, 'full');
     assert.equal(result.audit, true);
+    assert.deepEqual(result.browser, Object.keys(BROWSER));
+    assert.deepEqual(result.browserFull, Object.keys(BROWSER_FULL));
     assert.equal(result.shards.length, 4);
     assert.deepEqual(result.shards.flatMap(s => s.files).sort(), tests);
   }
@@ -124,6 +162,10 @@ test('main, weekly and manual runs are complete, in groups, with the dependency 
   assert.equal(pr.mode, 'selective');
   assert.equal(pr.audit, false);
   assert.equal(pr.shards.length, 1);
+  assert.deepEqual(pr.verifySmoke, []);
+  const harnessChange = ciPlan({event: 'pull_request', base: 'b'.repeat(40), runGit: () => ({status: 0, stdout: 'M\0.github/workflows/checks.yml\0M\0scripts/check-fastsim-tour-browser.mjs\0'})});
+  assert.deepEqual(harnessChange.verifySmoke, ['canvas-fastsim-tour']);
+  assert.deepEqual(harnessChange.browserFull, Object.keys(BROWSER_FULL));
 });
 
 test('the map names files that exist, and checks.yml has a job for every browser group', () => {
@@ -151,7 +193,7 @@ test('every Chromium shard is planned, covered by the browser dependency map and
   for (const [, id, body] of jobs) {
     const group = body.match(/contains\(fromJSON\(needs\.plan\.outputs\.browser\), '([^']+)'\)/)?.[1];
     assert.ok(Object.hasOwn(BROWSER, group), id);
-    assert.ok(id === `browser-${group}` || id.startsWith(`browser-${group}-`), id);
+    assert.equal(id, `browser-${group}`, id);
     assert.ok(required.has(id), id);
     for (const [, script] of body.matchAll(/^\s*(?:run: )?node (scripts\/[\w/-]+\.mjs)\b/gm)) {
       assert.ok(BROWSER[group].scripts.includes(script), `${id}: ${script}`);
@@ -170,11 +212,12 @@ test('final CI check fails if a selected Chromium shard or audit is skipped', ()
     'browser-canvas': {result: 'success'}, 'browser-canvas-fastsim-editor': {result: 'success'},
     'browser-lecture': {result: 'skipped'}, audit: {result: 'skipped'},
   };
-  const run = (results, audit = 'false') => spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    env: {...process.env, RESULTS: JSON.stringify(results), PLANNED_BROWSER: '["canvas"]', PLANNED_AUDIT: audit},
+  const run = (results, audit = 'false', browser = '["canvas","canvas-fastsim-editor"]') => spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    env: {...process.env, RESULTS: JSON.stringify(results), PLANNED_BROWSER: browser, PLANNED_AUDIT: audit},
     encoding: 'utf8',
   }).status;
   assert.equal(run(jobs), 0);
+  assert.equal(run({...jobs, 'browser-canvas-fastsim-editor': {result: 'skipped'}}, 'false', '["canvas"]'), 0);
   assert.equal(run({...jobs, 'browser-canvas-fastsim-editor': {result: 'skipped'}}), 1);
   assert.equal(run({...jobs, 'browser-canvas-fastsim-editor': {result: 'failure'}}), 1);
   assert.equal(run(jobs, 'true'), 1);

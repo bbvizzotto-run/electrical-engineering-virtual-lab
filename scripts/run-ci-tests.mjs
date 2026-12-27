@@ -10,7 +10,7 @@ import {appendFileSync, mkdirSync, readFileSync, readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DependencyGraph} from './ci/dependency-graph.mjs';
-import {BASELINE, BROWSER, FULL, FULL_SHARDS, FULL_SHARE, MODULES, NO_TESTS, SPLIT_SECONDS} from './ci/test-map.mjs';
+import {BASELINE, BROWSER, BROWSER_FULL, BROWSER_SCOPED, FULL, FULL_SHARDS, FULL_SHARE, MODULES, NO_TESTS, SPLIT_SECONDS} from './ci/test-map.mjs';
 
 export {BASELINE};
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -66,63 +66,78 @@ export function shard(files, timings, count) {
 }
 
 /**
- * Plan for a list of changes ([{status, path}] or null). Returns {mode: 'full'|'selective', reasons, files, browser}.
+ * Plan for a list of changes ([{status, path}] or null). Returns {mode: 'full'|'selective', reasons, files, browser, browserFull}.
  * The mode describes Node coverage; browser groups are selected independently unless the diff itself requires a full run.
  * `graph` is a DependencyGraph, `tests` the test files, `timings` seconds per file.
  */
 export function selectTests(changes, {graph, tests, timings = {}, forceFull = false}) {
   const reasons = [];
-  const full = reason => ({mode: 'full', reasons: [reason], files: [...tests], browser: Object.keys(BROWSER)});
+  const full = reason => ({mode: 'full', reasons: [reason], files: [...tests], browser: Object.keys(BROWSER), browserFull: Object.keys(BROWSER_FULL)});
   if (forceFull) return full('complete run (main, weekly or manual)');
   if (!Array.isArray(changes) || !changes.length) return full('diff unavailable or empty');
-  const files = new Set(BASELINE.filter(file => tests.includes(file))), browser = new Set();
+  const files = new Set(BASELINE.filter(file => tests.includes(file))), browser = new Set(), browserFull = new Set();
   for (const {status, path} of changes) {
     if (!safePath(path)) return full(`unexpected path ${JSON.stringify(path)}`);
     if (!/^[AMT]$/.test(status)) return full(`${status === 'D' ? 'removed' : `status ${status}`}: ${path}`);
     if (FULL.some(entry => matches(entry, path))) return full(`shared or CI file: ${path}`);
     // Documents and stylesheets reach many pages through links; only tests that read them need to run.
     const document = NO_TESTS.some(pattern => pattern.test(path)), reaches = document ? 'readsFromNode' : 'reaches';
-    let claimed = document;
+    const scoped = status === 'M' && BROWSER_SCOPED.find(scope => scope.paths.some(entry => matches(entry, path)));
+    let claimed = document || Boolean(scoped);
     if (TEST_FILE.test(path) && tests.includes(path)) { files.add(path); claimed = true; }
     for (const test of tests) if (graph[reaches](test, path)) { files.add(test); claimed = true; }
     for (const module of Object.values(MODULES)) {
       if (!module.paths.some(entry => path.startsWith(entry))) continue;
       claimed = true;
       for (const test of tests) if (module.tests?.test(test.slice('tests/'.length))) files.add(test);
-      for (const group of module.browser ?? []) browser.add(group);
+      if (!scoped) for (const group of module.browser ?? []) browser.add(group);
     }
-    for (const [name, group] of Object.entries(BROWSER)) {
+    if (scoped) for (const name of scoped.groups) browser.add(name);
+    else for (const [name, group] of Object.entries(BROWSER)) {
       const entries = [...group.pages, ...group.scripts];
       if (entries.some(entry => matches(entry, path) || (!document && graph.reaches(entry, path))) || group.paths.some(entry => path.startsWith(entry))) {
         browser.add(name); claimed = true;
       }
+    }
+    for (const [name, paths] of Object.entries(BROWSER_FULL)) {
+      if (!paths.some(entry => matches(entry, path))) continue;
+      browser.add(name); browserFull.add(name); claimed = true;
     }
     if (!claimed) return full(`no module or test is mapped to ${path}`);
   }
   const selected = [...files].sort(), share = estimate(selected, timings) / Math.max(1e-9, estimate(tests, timings));
   if (share > FULL_SHARE) return {
     mode: 'full', reasons: [`Node selection needs ${Math.round(share * 100)}% of the full suite time; browser selection unchanged`],
-    files: [...tests], browser: [...browser].sort(),
+    files: [...tests], browser: [...browser].sort(), browserFull: [...browserFull].sort(),
   };
   reasons.push(`${changes.length} changed file(s)`);
-  return {mode: 'selective', reasons, files: selected, browser: [...browser].sort()};
+  return {mode: 'selective', reasons, files: selected, browser: [...browser].sort(), browserFull: [...browserFull].sort()};
 }
 
 export function ciPlan({event, base, dir = root, runGit = spawnSync} = {}) {
   const tests = listTests(dir), timings = loadTimings(dir);
   const forceFull = event !== 'pull_request';
-  const plan = selectTests(forceFull ? null : changedPaths(base, runGit), {graph: new DependencyGraph(dir), tests, timings, forceFull});
+  const changes = forceFull ? null : changedPaths(base, runGit);
+  const plan = selectTests(changes, {graph: new DependencyGraph(dir), tests, timings, forceFull});
+  // Exercise the smoke path as well as the full path when its implementation changes.
+  // This is a one-off regression check on that PR, not a second run on normal PRs or main.
+  const verifySmoke = Object.entries({
+    'canvas-fastsim-offline': 'scripts/check-fastsim-offline-browser.mjs',
+    'canvas-fastsim-tour': 'scripts/check-fastsim-tour-browser.mjs',
+  }).filter(([, path]) => changes?.some(change => change.path === path && /^[AMT]$/.test(change.status)))
+    .map(([group]) => group);
   const count = plan.mode === 'full' ? FULL_SHARDS : estimate(plan.files, timings) > SPLIT_SECONDS ? 2 : 1;
-  return {...plan, audit: forceFull, shards: shard(plan.files, timings, count)};
+  return {...plan, verifySmoke, audit: forceFull, shards: shard(plan.files, timings, count)};
 }
 
 function writePlan(plan) {
   const matrix = plan.shards.map((s, i) => ({shard: `${i + 1} of ${plan.shards.length}`, files: s.files.join(' ')}));
-  const outputs = [`mode=${plan.mode}`, `audit=${plan.audit}`, `shards=${JSON.stringify(matrix)}`, `browser=${JSON.stringify(plan.browser)}`];
+  const outputs = [`mode=${plan.mode}`, `audit=${plan.audit}`, `shards=${JSON.stringify(matrix)}`, `browser=${JSON.stringify(plan.browser)}`, `browserFull=${JSON.stringify(plan.browserFull)}`, `verifySmoke=${JSON.stringify(plan.verifySmoke)}`];
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);
   const summary = [`### Test plan: ${plan.mode}`, '', ...plan.reasons.map(r => `- ${r}`),
     `- Node test files: ${plan.files.length}, in ${plan.shards.length} group(s) of about ${plan.shards.map(s => `${s.seconds} s`).join(', ')} (summed file time)`,
-    `- Browser checks: ${plan.browser.length ? plan.browser.join(', ') : 'none'}`, ''];
+    `- Browser checks: ${plan.browser.length ? plan.browser.join(', ') : 'none'}`,
+    `- Extensive browser checks (full mode): ${plan.browserFull.length ? plan.browserFull.join(', ') : 'none'}`, ''];
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
   console.log(summary.join('\n'));
   if (plan.mode === 'selective') console.log(plan.files.join('\n'));
