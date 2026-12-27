@@ -69,3 +69,12 @@ Cada mensagem leva `at`, o momento em que saiu (o relógio é o mesmo para os qu
 - O que se muda no slide durante a aula fica nos quadros: só o salvar do professor chega à aula.
 
 O roteiro de navegador é `scripts/check-fastsim-lesson-browser.mjs`, com a página `tests/browser/lesson-host.html`, que faz o papel da aula.
+
+## No EEVL Lecture
+
+A aula guarda cada simulação uma vez, depois dos slides, e cada parte é um objeto que a cita (`data-sim`, `data-sim-part`, `data-sim-figure`, `data-sim-vars`). O formato está em [Partes de uma simulação](EEVL-LECTURE-FORMAT.md#partes-de-uma-simulação), e o código em [`assets/js/lecture/sim.js`](../assets/js/lecture/sim.js).
+
+- **No editor.** Na aba Arquivos, um `.evlm` oferece **Simulação no slide, em partes**: a aula ganha a simulação, só com o modelo, e o circuito entra no slide. Nas propriedades da parte, o professor escolhe a parte, o número da figura e, na workspace, as variáveis que aparecem (todas marcadas: o atributo não é gravado). **Preparar início do slide** abre o FastSim inteiro (`setup=1`) numa janela, com o início da aula; a cada **Salvar como início do slide**, o novo início vai para a simulação, e vale para todas as partes dela. **Adicionar parte** põe outra parte da mesma simulação no slide; recortar e colar a leva a outro slide, ainda ligada. Tudo pode ser desfeito.
+- **Na apresentação** (na prévia do editor, na tela do modo apresentador e no arquivo salvo), cada parte abre o FastSim do site no seu quadro (no editor, a cópia local do site) com `part`, `figure`, `vars` e `group`, e responde a `eevl-lesson-ready` com `eevl-lesson-start` e o início da simulação, enviado só para a origem do site. Os quadros de uma página abrem um depois do outro, cada um quando o anterior disse que está pronto (ou depois de 30 s). O grupo é um por simulação e início, e por página aberta: duas abas da mesma aula não se misturam. Uma parte só abre quando se chega ao slide dela; a que já abriu continua rodando em outro slide. Quando o modo apresentador escreve a aula de novo, uma parte cujo slide, atributos e início não mudaram continua com o seu quadro.
+
+O roteiro de navegador da aula é `scripts/check-lecture-sim-parts-browser.mjs`.
