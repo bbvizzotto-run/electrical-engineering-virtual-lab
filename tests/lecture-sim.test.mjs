@@ -309,12 +309,12 @@ test('Lecture simulações: o desenho copiado leva a sua simulação; sem ela, �
 
 /** A page that only has what the function that opens a part uses: elements, events, a window that receives messages. */
 function fakePage(state) {
-  const heard = [], created = [], timers = [];
+  const heard = [], created = [], timers = [], intervals = [];
   const window = {
     addEventListener(type, listener) { if (type === 'message') heard.push(listener); },
     removeEventListener(type, listener) { if (type === 'message' && heard.includes(listener)) heard.splice(heard.indexOf(listener), 1); },
     getComputedStyle: () => ({ backgroundColor: 'rgb(250, 251, 252)' }),
-    setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout(id) { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0, clearInterval() {},
+    setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout(id) { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: (run, ms) => intervals.push({ run, ms }), clearInterval(id) { if (intervals[id - 1]) intervals[id - 1].cleared = true; },
   };
   class Element {
     constructor(localName) { Object.assign(this, { localName, dataset: {}, children: [], attributes: {}, listeners: {}, isConnected: true, textContent: '' }); }
@@ -348,7 +348,9 @@ function fakePage(state) {
   const say = (source, data) => { for (const listener of heard) listener({ source, data }); };
   /** Runs the timers of `ms` that are still waiting. */
   const elapse = ms => { for (const timer of timers) if (timer.ms === ms && !timer.cleared) { timer.cleared = true; timer.run(); } };
-  return { document, part, created, say, elapse, of: tag => created.filter(element => element.localName === tag) };
+  /** Runs once the intervals of `ms` that are still running. */
+  const tick = ms => { for (const interval of intervals) if (interval.ms === ms && !interval.cleared) interval.run(); };
+  return { document, part, created, say, elapse, tick, of: tag => created.filter(element => element.localName === tag) };
 }
 const flush = () => new Promise(done => setImmediate(done));
 
@@ -425,6 +427,14 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   // The frame loaded again says it is ready again, and takes the start again.
   page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
   assert.equal(first.contentWindow.posted.length, 2);
+  // The stage drops the open first frame (the lesson was written again without it): its listener goes, with the start it holds.
+  // The second one stays in the page (the stage moved it), and keeps listening.
+  first.isConnected = false;
+  page.tick(5000);
+  page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
+  assert.equal(first.contentWindow.posted.length, 2, 'a dropped frame no longer listens');
+  page.say(second.contentWindow, { type: 'eevl-lesson-ready' });
+  assert.equal(second.contentWindow.posted.length, 2, 'a frame still in the page keeps listening');
 
   // Another page of the same lesson (another tab) has a group of its own.
   const other = fakePage(state);

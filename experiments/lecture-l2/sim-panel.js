@@ -145,6 +145,8 @@ export function createSimPanel({ label, lesson, edit, changeObject, add, setup, 
     swap.disabled = !simulation;
     swap.addEventListener('click', async () => {
       const { model } = simulation.state;
+      // The lesson that asked for the drawing: another lesson opened meanwhile may have the same ids.
+      const asked = lesson().lessonId;
       swap.disabled = true;
       status('sim-drawing-busy');
       let src;
@@ -154,10 +156,12 @@ export function createSimPanel({ label, lesson, edit, changeObject, add, setup, 
         return;
       }
       endGroup();
-      // One step of the history, in the place of the part, with its id and box. Nothing changes when the part or its model changed meanwhile.
+      // One step of the history, in the place of the part, with its id and box. Nothing changes when the part stopped being a circuit,
+      // its model changed or another lesson is open now.
       const done = edit(draft => {
         const target = objectIn(draft, object.id);
-        if (!target || !isLectureSimPart(target.content) || target.content.attrs['data-sim'] !== id || lectureSimulationOf(draft, id)?.state.model !== model) return;
+        if (!target || draft.lessonId !== asked || !isLectureSimPart(target.content) || target.content.attrs['data-sim'] !== id
+          || target.content.attrs['data-sim-part'] !== 'circuit' || lectureSimulationOf(draft, id)?.state.model !== model) return;
         target.content = lectureSimDrawingContent(target.content, src, simulation.app);
       });
       if (!done) { swap.disabled = false; status('sim-drawing-error', {}); }

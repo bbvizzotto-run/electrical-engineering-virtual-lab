@@ -212,11 +212,12 @@ export function mountLectureSimulation(element, site, paths) {
       done();
       return;
     }
-    let settled = false, frame = null, listen = null, probed = false;
+    let settled = false, frame = null, listen = null, probed = false, alive = 0;
     /** Takes away the frame and its listener, unless the frame went to another place of the page (the stage keeps it there). */
     const stop = () => {
       if (frame && frame.isConnected && frame.parentElement !== element) return;
       if (listen) window.removeEventListener('message', listen);
+      window.clearInterval(alive);
       listen = null;
       frame?.remove();
       frame = null;
@@ -270,6 +271,9 @@ export function mountLectureSimulation(element, site, paths) {
         if (!own.contentWindow || event.source !== own.contentWindow || event.data?.type !== 'eevl-lesson-ready') return;
         own.contentWindow.postMessage({ type: 'eevl-lesson-start', state: start }, origin);
         if (current() && element.dataset.appState === 'loading') { element.dataset.appState = 'open'; status.remove(); }
+        // Open, the frame keeps its listener while it is in the page (the stage may move it, which keeps it connected); once the
+        // stage drops it, the listener goes too, with the start that it holds.
+        if (!alive) alive = window.setInterval(() => { if (!own.isConnected) { window.removeEventListener('message', listen); window.clearInterval(alive); } }, 5000);
         next();
       };
       window.addEventListener('message', listen);
