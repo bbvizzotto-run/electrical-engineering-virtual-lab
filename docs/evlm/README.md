@@ -422,8 +422,11 @@ end
 - **Biblioteca por link** (etapa 15, a parte já feita): `library('https://raw.githubusercontent.com/.../x.evlib', sha256='...')` ou `library('github:dono/repo@v1.0/x.evlib')`.
   O FastSim baixa ao abrir o modelo, das mesmas três origens de Abrir de link (GitHub Raw, Gist e jsDelivr), e junta ao modelo como no pacote único: a cópia
   fica no arquivo aberto, para usar sem internet. `sha256=` fixa o conteúdo: outro arquivo no mesmo endereço é recusado (**E119**) e não entra no pacote. Sem o
-  download (sem rede, ou no EEVL Scripts, que só lê a pasta), as instâncias ficam como referência (E116). O resultado registra o link e o *hash*. Ainda não
-  feito: `files` com `remote(...)` (etapa 19), Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
+  download (sem rede, ou no EEVL Scripts, que só lê a pasta), as instâncias ficam como referência (E116). O resultado registra o link e o *hash*.
+- **Arquivos por link** (`files` com `remote(...)`, etapa 15): ao abrir o modelo, o FastSim baixa cada arquivo de um link público das mesmas três origens e o põe
+  no modelo como cerca (`` ```c file=limit.h `` em texto; `` ```base64 file=x.wasm `` para um binário), comentando a linha do `remote` com o *hash*: o
+  `c_function` e o `blackbox` que os usam rodam, também sem internet. Um arquivo que não bate com o `sha256=`, ou de repositório privado (`auth='github'`, etapa 18),
+  fica como link. Ainda não feito: Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com
@@ -598,7 +601,7 @@ AGFzbQEAAAA=
   o período é herdado.
 - **`blackbox(file='observer.wasm', inputs=[...], outputs=[...], parameters={...}, Ts=...)`** roda o módulo da cerca `` ```base64 `` como um bloco Simple C já
   compilado: o mesmo contrato (`__eevl_inputs`, `__eevl_outputs`, `__eevl_step`, `memory`, sem importações), nada a compilar.
-- No desenho os dois aparecem como bloco Simple C; o código e o módulo só mudam no texto. Por link (`files` com `remote`) ainda não.
+- No desenho os dois aparecem como bloco Simple C; o código e o módulo só mudam no texto. Por link, os arquivos de `files` entram como cercas ao abrir o modelo.
 
 ### Desenho (opcional): `layout`, `wires`, `drawings`
 Escritos pela página ao salvar; uma IA não precisa escrevê-los.

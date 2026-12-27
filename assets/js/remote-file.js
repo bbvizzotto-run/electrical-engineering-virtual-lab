@@ -44,8 +44,8 @@ export function parseLink(text) {
   return { url: u.href, sha256: pin ? pin[1].toLowerCase() : '', name: name || u.hostname };
 }
 
-/** O corpo em pedaços, com corte no limite: um arquivo enorme não chega inteiro à memória. */
-async function readLimited(response, max, stop) {
+/** O corpo em pedaços, com corte no limite: um arquivo enorme não chega inteiro à memória. `bytes`: devolve os bytes, sem decodificar (um `.wasm`). */
+async function readLimited(response, max, stop, bytes = false) {
   const tooBig = () => { stop(); return new LinkError('tooBig', { mb: max / 1048576 }); };
   if (Number(response.headers.get('content-length')) > max) throw tooBig();
   const parts = [], reader = response.body.getReader();
@@ -56,11 +56,12 @@ async function readLimited(response, max, stop) {
     if (size > max) throw tooBig();
     parts.push(value);
   }
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await new Blob(parts).arrayBuffer());
+  const buffer = await new Blob(parts).arrayBuffer();
+  return bytes ? new Uint8Array(buffer) : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer);
 }
 
-/** Baixa o texto de um link aceito. `max`: o limite em bytes. */
-export async function fetchLinkedText(link, { fetch = globalThis.fetch, timeout = 10000, max = LINK_MAX_BYTES } = {}) {
+/** Baixa o texto de um link aceito. `max`: o limite em bytes. `bytes: true` devolve `{bytes}` no lugar do texto (um binário, docs/evlm/PLANO.md etapa 15); o `#sha256=` é o dos bytes. */
+export async function fetchLinkedText(link, { fetch = globalThis.fetch, timeout = 10000, max = LINK_MAX_BYTES, bytes = false } = {}) {
   const { url, sha256, name } = parseLink(link), abort = new AbortController();
   let late = false;
   const timer = setTimeout(() => { late = true; abort.abort(); }, timeout);
@@ -68,9 +69,9 @@ export async function fetchLinkedText(link, { fetch = globalThis.fetch, timeout 
     const r = await fetch(url, { signal: abort.signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow' });
     if (r.url && !LINK_ORIGINS.includes(new URL(r.url).origin)) { abort.abort(); throw new LinkError('linkOrigin', { hosts: HOSTS }); }
     if (!r.ok) throw new LinkError(r.status === 404 ? 'linkMissing' : 'linkHttp', { status: r.status });
-    const text = await readLimited(r, max, () => abort.abort());
-    if (sha256 && sha256Text(text) !== sha256) throw new LinkError('linkHash');
-    return { text, name, url, sha256 };
+    const body = await readLimited(r, max, () => abort.abort(), bytes);
+    if (sha256 && sha256Text(body) !== sha256) throw new LinkError('linkHash');
+    return { ...(bytes ? { bytes: body } : { text: body }), name, url, sha256 };
   } catch (e) {
     if (e instanceof LinkError) throw e;
     throw new LinkError(late ? 'linkTimeout' : 'linkNetwork');

@@ -140,3 +140,54 @@ export function packModel(text, { path = '', files = {} } = {}) {
   if (/\r\n/.test(text)) result.text = result.text.replace(/\n/g, '\r\n');
   return result;
 }
+
+/**
+ * Os arquivos que um modelo traz de fora na seção `files` (`limit_h = remote('https://.../limit.h', name='limit.h', sha256='...')`, docs/evlm/PLANO.md etapa 15),
+ * de todos os modelos do texto: [{url, name, sha256, auth, line}]. `name` é o do `name=`, ou o fim do endereço.
+ */
+export function remoteFiles(text) {
+  const tree = parseEvlm(String(text).replace(/\r\n?/g, '\n'));
+  if (!tree.model || tree.errors.length) return [];
+  const out = [];
+  for (const m of all(tree.model)) {
+    for (const sec of m.items.filter((i) => i.type === 'section' && i.name === 'files')) {
+      for (const st of sec.statements ?? []) {
+        const v = st.value;
+        if (v?.type !== 'call' || v.callee !== 'remote' || v.args[0]?.type !== 'string') continue;
+        const kw = (k) => { const x = v.kwargs.find((a) => a.name === k)?.value; return x?.type === 'string' ? x.value.trim() : ''; };
+        const url = v.args[0].value.trim();
+        out.push({ url, name: kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '', sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span });
+      }
+    }
+  }
+  return out;
+}
+
+/** Bytes em base64, em linhas de 76 caracteres (a cerca `base64` de um binário). */
+const base64Lines = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).match(/.{1,76}/g) ?? ['']; };
+
+/**
+ * Os arquivos de `files` que foram baixados (`got[nome] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo principal (`` ```c file=limit.h ``, e `` ```base64 file=x.wasm ``
+ * para um binário), e cada linha `remote(...)` comentada com o endereço e o *hash*. Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=`, fica como estava
+ * (`left`). -> {text, packed: [{name, url, sha256}], left: [nome]}.
+ */
+export function packRemoteFiles(text, got = {}) {
+  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [] };
+  if (!tree.model || tree.errors.length) return result;
+  const edits = [], fences = [];
+  for (const f of remoteFiles(src)) {
+    const g = got[f.name], body = g?.bytes ?? g?.text;
+    const sha256 = body === undefined ? '' : sha256Text(body);
+    if (body === undefined || (f.sha256 && f.sha256 !== sha256)) { result.left.push(f.name); continue; }
+    edits.push({ from: f.span[0], to: f.span[1], text: `% ${src.slice(...f.span)}   (no arquivo: sha256=${sha256})` });
+    const lines = g.bytes ? base64Lines(g.bytes) : String(g.text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    const ticks = '`'.repeat(Math.max(3, ...lines.map((l) => (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1)));
+    fences.push([`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
+    result.packed.push({ name: f.name, url: f.url, sha256 });
+  }
+  if (!fences.length) return result;
+  const end = src.lastIndexOf('\n', tree.model.span[1] - 2) + 1;
+  result.text = change(src, [...edits, { from: end, to: end, text: fences.map((x) => `\n${indent(x)}\n`).join('') }]);
+  if (/\r\n/.test(text)) result.text = result.text.replace(/\n/g, '\r\n');
+  return result;
+}

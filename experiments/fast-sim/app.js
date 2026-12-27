@@ -80,7 +80,7 @@ import {EEVL_VERSION, localDay, otherVersion, testedLabel, testedNow} from '../.
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
 import {collectFilesAsync, fileRefs, isLink} from '../../assets/js/evlm/files.js';
-import {packModel} from '../../assets/js/evlm/pack.js';
+import {packModel, packRemoteFiles, remoteFiles} from '../../assets/js/evlm/pack.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, missingPorts, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
@@ -1606,11 +1606,26 @@ const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.par
  * -> {text, joined: how many files, left: the ones that were not read}.
  */
 async function joinFiles(text, path, read) {
-  if (!fileRefs(text, {links: true}).length) return {text, joined: 0, left: []};
+  if (!fileRefs(text, {links: true}).length) return joinRemote({text, joined: 0, left: []});
   // a biblioteca de um link (`library('https://.../x.evlib')`, docs/evlm/PLANO.md etapa 15) é baixada das mesmas três origens de Abrir de link; o resto, como antes
   const readAny = async (p) => { if (!isLink(p)) return read(p); try { return (await fetchLinkedText(p)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
   const {files} = await collectFilesAsync(text, {path, read: readAny, links: true}), {text: whole, packed, left} = packModel(text, {path, files});
-  return {text: whole, joined: new Set(packed.map((p) => p.path)).size, left};
+  return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left});
+}
+/**
+ * The files of the section `files` (`remote('https://.../limit.h', name='limit.h')`, docs/evlm/PLANO.md etapa 15), downloaded from the three origins of «Abrir de link» and
+ * put in the model as fences, so it runs offline. One of a private repository (`auth='github'`, etapa 18) is not read and stays as it was.
+ */
+async function joinRemote(all) {
+  const wanted = remoteFiles(all.text);
+  if (!wanted.length) return all;
+  const got = {};
+  for (const f of wanted) {
+    if (f.auth || got[f.name]) continue;
+    try { const r = await fetchLinkedText(f.url, {bytes: /\.wasm$/i.test(f.name)}); got[f.name] = r.bytes ? {bytes: r.bytes} : {text: r.text}; } catch { /* stays as a link: listed in `left` */ }
+  }
+  const p = packRemoteFiles(all.text, got);
+  return {text: p.text, joined: all.joined + p.packed.length, left: [...all.left, ...p.left]};
 }
 /** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */
 const readBeside = (url) => async (path) => { const at = besideLink(url, path); if (!at) return null; try { return (await fetchLinkedText(at)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
@@ -1618,7 +1633,7 @@ const readBeside = (url) => async (path) => { const at = besideLink(url, path); 
 const joinedText = ({joined, left}, url = '') => [joined ? tr('files.joined', {n: joined}) : '', joined && url && !besideFixed(url) ? tr('files.moving') : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
 /** A model of the open folder. With files beside it, what opens is a copy with everything, under another name: the files of the folder stay as they are. */
 async function openFolderModel(text, name, path) {
-  if (!/\.evlm$/i.test(name) || !fileRefs(text, {links: true}).length) return openModelText(text, name);
+  if (!/\.evlm$/i.test(name) || (!fileRefs(text, {links: true}).length && !remoteFiles(text).length)) return openModelText(text, name);
   const all = await joinFiles(text, path, (p) => folder.readPath(p)), r = openModelText(all.text, all.joined ? name.replace(/(\.evlm)$/i, `_${tr('files.suffix')}$1`) : name);
   if (r?.ok) { say(joinedText(all)); log(joinedText(all)); }
   return r?.ok && all.joined ? {...r, detached: true} : r;
