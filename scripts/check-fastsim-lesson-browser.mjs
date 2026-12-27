@@ -68,7 +68,7 @@ try {
   }
   const shows = {circuit: '#canvas', figure: '#fig-host', workspace: '#panel-workspace', params: '#pane-model-text'};
   for (const [id, selector] of Object.entries(shows)) {
-    const [, , width, height] = parts[id], b = await box(id, selector);
+    const [, width, height] = parts[id], b = await box(id, selector);
     console.log(`      ${id} (${width} × ${height}): ${selector} ${JSON.stringify(b)}`);
     assert.ok(b && b[2] >= width - 40 && b[3] >= height - 60, `${id}: ${selector} fills the frame`);
     for (const [other, hidden] of Object.entries(shows)) if (other !== id && !(id === 'workspace' && other === 'figure')) assert.equal(await box(id, hidden), null, `${id}: no ${hidden}`);
