@@ -45,6 +45,11 @@ de rede, no lugar de `ss_matvec` e `out_matvec`, que ficam para motores sem SIMD
 - **As decisões continuam no JavaScript:** diodos, tiristores, segmentos, eventos, cortes, cache de topologias e erros. `intervalAhead` calcula o trecho antes de saber se
   os diodos aceitam o início; se não aceitam, o resultado é descartado e nada do integrador mudou. O caminho por partes atende discretizações ainda não calculadas, o modo
   cuidadoso e o caso escalar da localização precisa.
+- **Memória.** Cada integrador tem uma sessão, dona das suas cópias: a topologia ou discretização que sai do cache é liberada na hora, e o motor encerra a sessão no fim da
+  simulação, também em erro ou interrupção (`stepper.dispose`). A coleta de lixo é só uma reserva para integradores abandonados. A memória linear não encolhe, mas é
+  reaproveitada pelas simulações seguintes do mesmo Worker. Acima de 256 MiB por sessão (`NETWORK_BUDGET`), ou se a memória não puder crescer, a sessão é encerrada e a
+  simulação segue com os outros kernels, com o mesmo resultado.
+- **Fontes.** A função `sample(tau, left)` de `stepEvents` deve depender só dos seus argumentos: com SIMD, os três instantes são amostrados antes da conta, que pode ser descartada.
 - **Painéis.** As matrizes são copiadas uma vez por topologia, em painéis de 16, 8, 4 e 2 linhas guardados por colunas. Cada linha soma as mesmas parcelas, na mesma ordem
   do JavaScript, e as linhas de um painel avançam juntas: daí o ganho, sem mudar um bit. A soma por linhas de `ss_matvec` não pode ser vetorizada sem mudar a ordem.
 

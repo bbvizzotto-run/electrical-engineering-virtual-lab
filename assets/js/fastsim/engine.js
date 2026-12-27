@@ -264,7 +264,11 @@ export function simulate(plan, opts = {}) {
  * process messages (pause, stop) or pace the run between slices; the return value is the result of `simulate`. `continuous: true` has no end time (N = infinity): only
  * the live chunks leave (`onChunk`), recording is a small buffer flushed when full, and the generator ends only when the driver stops calling `next()` or `signal` aborts.
  */
-export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [] } = {}) {
+export function* simulateSteps(plan, opts = {}) {
+  const steppers = [];
+  try { return yield* runSteps(plan, opts, steppers); } finally { for (const s of steppers) s.dispose(); }   // fim, erro, interrupção ou `return()` do gerador
+}
+function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [] }, steppers) {
   const t0 = now();
   const { sim } = plan;
   const dt = sim.dt, baseStep = dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
@@ -312,13 +316,13 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const st = {};
   let xe, ue, ye, yePrev, sw, xm, um, ym, xt, ut, yt;
   if (E) {
-    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: diodeLocalization !== 'off', preciseDiodes: diodeLocalization === 'precise', binWidth: THERMAL_BIN });
+    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: diodeLocalization !== 'off', preciseDiodes: diodeLocalization === 'precise', binWidth: THERMAL_BIN }); steppers.push(st.e);
     xe = E.net.x0(); ue = new Float64Array(E.net.nu); ye = new Float64Array(E.net.ny); yePrev = new Float64Array(E.net.ny);
     sw = new Uint8Array(E.net.switchIds.length);
   }
   const dtm = mechDec * dt, dtt = thDec * dt;
-  if (M) { st.m = M.net.stepper(dtm, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xm = M.net.x0(); um = new Float64Array(M.net.nu); ym = new Float64Array(M.net.ny); }
-  if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
+  if (M) { st.m = M.net.stepper(dtm, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); steppers.push(st.m); xm = M.net.x0(); um = new Float64Array(M.net.nu); ym = new Float64Array(M.net.ny); }
+  if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); steppers.push(st.t); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
   const predictive = sim.physicalCoupling === 'predictive';
   const trajectories = new Map();

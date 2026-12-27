@@ -19,6 +19,8 @@ export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 
 export const KERNELS_ABI = 1;
 /** Versão da interface do módulo do passo da rede (`network_abi()`). */
 export const NETWORK_ABI = 1;
+/** Limite das cópias de matrizes de uma sessão do passo da rede, em f64 (256 MiB). Acima dele `pack*` devolve 0, como sem memória. */
+export const NETWORK_BUDGET = 2 ** 25;
 const MODULE_URL = new URL('../../wasm/eevl-kernels.wasm', import.meta.url);
 const NETWORK_URL = new URL('../../wasm/eevl-network-simd.wasm', import.meta.url);
 
@@ -79,8 +81,10 @@ async function loadNetwork(bytes, download) {
 }
 
 /**
- * Passo da rede com SIMD (native/network-simd). Devolve `(nx, nu, ny) => sessão`: os vetores de um integrador na memória linear, e
- * matrizes copiadas uma vez, em painéis (`pack*`, liberadas quando `owner` é coletado; o original não pode mudar depois).
+ * Passo da rede com SIMD (native/network-simd). Devolve `(nx, nu, ny) => sessão` (null se não há memória): os vetores de um integrador na
+ * memória linear, e matrizes copiadas uma vez, em painéis (`pack*`; o original não pode mudar depois). `pack*` devolve o ponteiro, ou 0 se não há memória.
+ * A sessão é dona de todos os blocos: `free(p)` libera uma matriz (0 ou já liberada: nada) e `dispose()` libera tudo e encerra a sessão. A coleta
+ * de lixo libera uma sessão abandonada, onde houver FinalizationRegistry; é só uma reserva, porque não tem hora para acontecer.
  */
 function wrapNetwork(ex) {
   for (const name of ['memory', 'network_abi', 'network_alloc', 'network_free', 'network_affine', 'network_interval']) if (!(name in ex)) throw new Error(`WebAssembly network: export '${name}' ausente`);
@@ -88,16 +92,21 @@ function wrapNetwork(ex) {
   if (abi !== NETWORK_ABI) throw new Error(`WebAssembly network: interface ${abi}, esperada ${NETWORK_ABI}`);
   // Só `alloc` faz a memória crescer (e desanexa a vista anterior); os kernels não alocam.
   let heap = new Float64Array(ex.memory.buffer);
-  const registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(({ p, n }) => ex.network_free(p, n)) : null;
-  const alloc = (n, owner) => {
-    const p = ex.network_alloc(n);
+  const freeAll = (blocks) => { for (const [p, n] of blocks) ex.network_free(p, n); blocks.clear(); blocks.used = 0; };
+  const registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(freeAll) : null;
+  /** `blocks` (ponteiro → tamanho): os blocos vivos de uma sessão. */
+  const alloc = (n, blocks) => {
+    if (blocks.used + n > blocks.limit) return 0;
+    let p = 0;
+    try { p = ex.network_alloc(n); } catch { /* a memória linear não pode crescer: o Rust aborta antes de reservar, e o módulo continua utilizável */ }
     if (heap.buffer !== ex.memory.buffer) heap = new Float64Array(ex.memory.buffer);
-    if (registry) registry.register(owner, { p, n });
+    if (p) { blocks.set(p, n); blocks.used += n; }
     return p;
   };
   /** Painéis de 16, 8, 4 e 2 linhas, cada um por colunas; `at(i, j)` dá o elemento. */
-  const pack = (owner, rows, cols, at) => {
-    const even = (rows + 1) & ~1, p = alloc(even * cols, owner);
+  const pack = (blocks, rows, cols, at) => {
+    const even = (rows + 1) & ~1, p = alloc(even * cols, blocks);
+    if (!p) return 0;
     let o = p / 8;
     for (let r = 0; r < even;) {
       const left = even - r, w = left >= 16 ? 16 : left >= 8 ? 8 : left >= 4 ? 4 : 2;
@@ -106,17 +115,23 @@ function wrapNetwork(ex) {
     }
     return p;
   };
-  return (nx, nu, ny) => {
+  return (nx, nu, ny, limit = NETWORK_BUDGET) => {
     const n = nx + nu, nb = nu + 1, ex2 = (nx + 1) & ~1, ey = (ny + 1) & ~1;
-    const session = {}, base = alloc(3 * n + 2 * nu + ex2 + 2 * ey, session) / 8;
+    const session = {}, blocks = Object.assign(new Map(), { used: 0, limit }), base = alloc(3 * n + 2 * nu + ex2 + 2 * ey, blocks) / 8;
+    if (!base) return null;
+    if (registry) registry.register(session, blocks, blocks);
     const v0 = base, v1 = v0 + n, v2 = v1 + n, sl = v2 + n, oxn = sl + 2 * nu, oy0 = oxn + ex2, oy1 = oy0 + ey;
     return Object.assign(session, {
       /** `[D | C]` com a coluna constante de D na frente: a ordem das somas de `evalOut`. */
-      packOutputs: (owner, C, D) => pack(owner, ny, n + 1, (i, j) => (j === 0 ? D[i * nb + nu] : j <= nu ? D[i * nb + j - 1] : C[i * nx + j - nb])),
+      packOutputs: (C, D) => pack(blocks, ny, n + 1, (i, j) => (j === 0 ? D[i * nb + nu] : j <= nu ? D[i * nb + j - 1] : C[i * nx + j - nb])),
       /** `[Ad | Bd]` com a coluna constante de Bd na frente. */
-      packState: (owner, Ad, Bd) => pack(owner, nx, n + 1, (i, j) => (j === 0 ? Bd[i * nb + nu] : j <= nx ? Ad[i * nx + j - 1] : Bd[i * nb + j - 1 - nx])),
+      packState: (Ad, Bd) => pack(blocks, nx, n + 1, (i, j) => (j === 0 ? Bd[i * nb + nu] : j <= nx ? Ad[i * nx + j - 1] : Bd[i * nb + j - 1 - nx])),
       /** Colunas de Bs e Bq alternadas (`nsl` de cada). */
-      packSlope: (owner, Bs, Bq, nsl) => pack(owner, nx, 2 * nsl, (i, j) => (j & 1 ? Bq : Bs)[i * nsl + (j >> 1)]),
+      packSlope: (Bs, Bq, nsl) => pack(blocks, nx, 2 * nsl, (i, j) => (j & 1 ? Bq : Bs)[i * nsl + (j >> 1)]),
+      free(p) { const n = blocks.get(p); if (n !== undefined) { blocks.delete(p); blocks.used -= n; ex.network_free(p, n); } },
+      /** f64 em uso pela sessão. */
+      used: () => blocks.used,
+      dispose() { if (registry) registry.unregister(blocks); freeAll(blocks); },
       /** Estado e entradas do início do trecho. */
       start(x, u) { const h = heap; for (let j = 0; j < nu; j++) h[v0 + j] = u[j]; for (let i = 0; i < nx; i++) h[v0 + nu + i] = x[i]; },
       /** Entradas da propagação (meio) e das saídas do fim, quando diferem das do início. */
@@ -181,7 +196,7 @@ function wrap(ex, network) {
   // Área própria do produto de matrizes (cresce quando preciso).
   let mmPtr = 0, mmLen = 0;
   return Object.freeze({
-    /** Passo da rede com SIMD: `(nx, nu, ny) => sessão` (`wrapNetwork`), ou null se o módulo não carregou. */
+    /** Passo da rede com SIMD: `(nx, nu, ny, limite?) => sessão` (`wrapNetwork`), ou null se o módulo não carregou. */
     network,
     /**
      * Produto real out = A·B (A m×p, B p×n, column-major, Float64Array de pelo menos m·p, p·n e m·n elementos) em

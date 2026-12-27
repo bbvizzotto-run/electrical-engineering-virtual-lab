@@ -37,9 +37,9 @@ test('sessão: trecho igual à conta escalar em todas as dimensões, com a memó
     for (let c = 0; c < 260; c++) {
       const nx = 1 + c % 19, nu = c % 6, ny = (c * 7) % 41, nsl = c % 3 === 0 ? Math.min(nu, 2) : 0, constant = c % 2 === 0, nb = nu + 1, s = activeKernels().network(nx, nu, ny);
       const C = array(ny * nx), D = array(ny * nb), Ad = array(nx * nx), Bd = array(nx * nb), Bs = array(nx * nsl), Bq = array(nx * nsl), x = array(nx), u0 = array(nu), u1 = constant ? u0 : array(nu), u2 = constant ? u0 : array(nu), d = array(nsl), k = array(nsl);
-      const o = {}; keep.push(o, s);
-      const O = s.packOutputs(o, C, D), S = s.packState(o, Ad, Bd), L = nsl ? s.packSlope(o, Bs, Bq, nsl) : 0;
-      if (c % 20 === 0) s.packState(o, array(nx * nx), array(nx * nb)), keep.push(activeKernels().network(300, 300, 300));   // cresce entre a cópia e o uso
+      keep.push(s);
+      const O = s.packOutputs(C, D), S = s.packState(Ad, Bd), L = nsl ? s.packSlope(Bs, Bq, nsl) : 0;
+      if (c % 20 === 0) s.free(s.packState(array(nx * nx), array(nx * nb))), keep.push(activeKernels().network(300, 300, 300));   // cresce entre a cópia e o uso
       s.start(x, u0); if (!constant) { s.middle(u1); s.end(u2); } if (nsl) s.slope(d, k, nsl);
       s.interval(O, S, L, nsl, true, constant);
       // saídas: D antes de C; estado: Ad antes de Bd
@@ -52,6 +52,7 @@ test('sessão: trecho igual à conta escalar em todas as dimensões, com a memó
       same(y0, out(x, u0), `${label} início`); same(gx, xn, `${label} estado`); same(y1, out(xn, u2), `${label} fim`); same(y, out(x, u2), `${label} saídas`);
       s.start(x, u0); s.startInputs(back); same(back, u0, `${label} entradas`);
     }
+    for (const s of keep) { s.dispose(); assert.equal(s.used(), 0); }
   } finally { useJavaScriptKernels(); }
 });
 
@@ -108,4 +109,107 @@ test('exemplos do FastSim: mesmos sinais com e sem SIMD', async () => {
       await simd(); same(await run(), js, name);
     }
   } finally { useJavaScriptKernels(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** Tamanho da memória linear do módulo, lido por uma instância à parte da que o carregador guarda: conta as chamadas do próprio módulo. */
+async function instrumented(run) {
+  const real = WebAssembly.instantiate, log = { alloc: 0, free: 0, live: new Map(), peak: 0, bytes: () => 0, fail: false };
+  WebAssembly.instantiate = async (...args) => {
+    const r = await real(...args), ex = r.instance.exports;
+    if (!ex.network_alloc) return r;
+    let used = 0; log.bytes = () => ex.memory.buffer.byteLength;
+    return { instance: { exports: { ...ex,
+      network_alloc: (n) => { const p = log.fail ? 0 : ex.network_alloc(n); if (p) { log.alloc++; assert.ok(!log.live.has(p)); log.live.set(p, n); used += n; log.peak = Math.max(log.peak, used); } return p; },
+      network_free: (p, n) => { assert.equal(log.live.get(p), n, 'liberação dupla ou com outro tamanho'); log.live.delete(p); used -= n; log.free++; ex.network_free(p, n); } } } };
+  };
+  try { await simd(); return await run(log); } finally { WebAssembly.instantiate = real; useJavaScriptKernels(); }
+}
+
+test('memória: matrizes que saem do cache são liberadas na hora, sem coleta de lixo, e a sessão no fim', async () => {
+  const steps = 1500, net = createNetwork({ elements: [{ id: 'V', kind: 'V', a: 'p', b: '0', input: 0 }, ...Array.from({ length: 8 }, (_, k) => [
+    { id: `S${k}`, kind: 'SW', a: 'p', b: `a${k}`, ron: 0.01, roff: 1e5 }, { id: `L${k}`, kind: 'L', a: `a${k}`, b: `b${k}`, value: 1e-3 * (k + 1) }, { id: `R${k}`, kind: 'R', a: `b${k}`, b: '0', value: 2 }]).flat()] });
+  const run = (opts) => {
+    const st = net.stepper(1e-5, { cacheLimit: 4, eventCacheLimit: 4, ...opts }), x = net.x0(), out = new Float64Array(net.ny), sw = new Uint8Array(8), u = [10], trace = [], used = [];
+    for (let n = 0; n < steps; n++) {
+      if (n % 100 === 0) { st.setSlopeInputs(n % 200 ? [] : [0]); st.du[0] = n % 200 ? 0 : 0.5; }   // troca as matrizes de inclinação de topologias vivas
+      for (let k = 0; k < 8; k++) sw[k] = (n * 37 >> k) & 1;
+      if (n % 3 === 0) st.stepEvents(x, u, sw, [{ tau: 1e-5 * (0.1 + 0.8 * rnd()), switchIndex: n % 8, newState: 1 - sw[n % 8] }], out); else st.step(x, u, sw, out);
+      trace.push(...x, ...out); used.push(st.simdUsed());
+    }
+    return { st, trace, used };
+  };
+  useJavaScriptKernels(); seed = 77; const js = run();
+  await instrumented(async (log) => {
+    let bytes = 0;
+    for (let round = 0; round < 6; round++) {
+      seed = 77; const r = run();
+      same(r.trace, js.trace, `rodada ${round}`);
+      assert.ok(log.alloc > 1500, String(log.alloc));
+      assert.ok(log.live.size <= 1 + 3 * (4 + 4), `${log.live.size} blocos vivos`);
+      assert.equal(r.st.simdUsed(), [...log.live.values()].reduce((a, b) => a + b, 0));
+      r.st.dispose(); r.st.dispose();
+      assert.equal(log.live.size, 0); assert.equal(log.alloc, log.free);
+      if (round === 0) bytes = log.bytes(); else assert.equal(log.bytes(), bytes, 'a memória é reaproveitada entre simulações');
+    }
+    // depois de encerrado, o integrador continua, sem SIMD
+    seed = 77; const r = run(); r.st.dispose(); const x = net.x0(), y = new Float64Array(net.ny); r.st.setSlopeInputs([]); r.st.step(x, [10], new Uint8Array(8).fill(1), y);
+    assert.ok(y.every(Number.isFinite)); assert.equal(log.live.size, 0);
+  });
+});
+
+test('sem memória no módulo ou acima do limite: a simulação segue sem SIMD, com o mesmo resultado', async () => {
+  useJavaScriptKernels();
+  const mode = { events: true, sampled: true, slopes: true, hook: 'all' }, js = simulate(3, {}, mode), direct = simulate(3, {}, { slopes: true });
+  await instrumented(async (log) => {
+    for (const simdBudget of [0, 200, 700, 1500, 4000, 20000]) {
+      same(simulate(3, { simdBudget }, mode), js, `limite ${simdBudget}`);
+      same(simulate(3, { simdBudget }, { slopes: true }), direct, `limite ${simdBudget}, sem eventos`);
+    }
+    log.fail = true;
+    same(simulate(3, {}, mode), js, 'alocação recusada');
+  });
+});
+
+test('memória linear esgotada de verdade: pack devolve 0, e a sessão continua', async () => {
+  try {
+    await simd();
+    const s = activeKernels().network(3, 1, 4, Infinity), zero = { length: 0 };
+    const big = activeKernels().network(30000, 9000, 4, Infinity);   // Ad e Bd pediriam cerca de 9 GB; os vetores da sessão cabem
+    assert.ok(s && big); assert.equal(big.packState(zero, zero), 0);
+    const C = Float64Array.from({ length: 12 }, rnd), D = Float64Array.from({ length: 8 }, rnd), x = [1, 2, 3], y = new Float64Array(4);
+    s.outputs(s.packOutputs(C, D), x, [2], y);
+    same(y, Float64Array.from({ length: 4 }, (_, i) => { let v = D[2 * i + 1]; v += D[2 * i] * 2; for (let j = 0; j < 3; j++) v += C[3 * i + j] * x[j]; return v; }), 'depois da falha');
+    s.dispose(); big.dispose();
+  } finally { useJavaScriptKernels(); }
+});
+
+test('motor: erro, interrupção e fim da simulação liberam a memória', async () => {
+  const { simulateSteps } = await import('../assets/js/fastsim/engine.js');
+  const dir = mkdtempSync(join(tmpdir(), 'eevl-simd-mem-')), loader = makeLoader(dir);
+  try {
+    await instrumented(async (log) => {
+      const model = () => { const m = JSON.parse(readFileSync(new URL('experiments/fast-sim/examples/inverter-motor.json', root), 'utf8')); m.simulation.tStop = 0.002; m.scripts = { ...m.scripts, post: '' }; return m; };
+      await runModel(model(), {}, { loader });
+      assert.ok(log.alloc > 0); assert.equal(log.live.size, 0, 'fim');
+      const abort = new AbortController(); let calls = 0;
+      await assert.rejects(runModel(model(), {}, { loader, signal: abort.signal, onProgress: () => { if (++calls === 3) abort.abort(); } }));
+      assert.equal(log.live.size, 0, 'interrupção');
+    });
+    assert.equal(typeof simulateSteps, 'function');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('início recusado por um diodo: um só gancho por trecho aceito, e o estado e as entradas são os do JavaScript', async () => {
+  const net = createNetwork({ elements: [{ id: 'V', kind: 'V', a: 'p', b: '0', input: 0 }, { id: 'R', kind: 'R', a: 'p', b: 'q', value: 10 }, { id: 'D', kind: 'D', a: 'q', b: 'o', ron: 1e-2, roff: 1e6, vf: 0.7 }, { id: 'C', kind: 'C', a: 'o', b: '0', value: 1e-3 }] });
+  const run = () => {
+    const dt = 1e-4, st = net.stepper(dt, { maxSwitchIter: 10 }), x = net.x0(), u = [100], out = new Float64Array(net.ny), hooks = [];
+    st.setSlopeInputs([0]); st.setSubStepHook((h, y0, y1) => hooks.push([h, ...y0, ...y1]), { allOutputs: true });
+    const r = st.stepEvents(x, u, [], [], out, (tau) => { u[0] = 100 + 1000 * tau + 1e4 * tau * tau; });
+    return { hooks, x: [...x], u, out: [...out], iterations: r.iterations, diode: [...st.diodeStates] };
+  };
+  try {
+    useJavaScriptKernels(); const js = run();
+    assert.equal(js.iterations, 2); assert.deepEqual(js.diode, [1]); assert.equal(js.hooks.length, 1);
+    await simd(); assert.deepStrictEqual(run(), js);
+  } finally { useJavaScriptKernels(); }
 });

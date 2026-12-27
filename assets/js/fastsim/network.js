@@ -510,7 +510,7 @@ export function createNetwork(spec) {
   /**
    * Cria um integrador discreto exato (ZOH) de passo fixo `dt`.
    * @param {number} dt
-   * @param {{cacheLimit?:number, maxSwitchIter?:number, wasmMinWork?:number}} [opts] `wasmMinWork` substitui WASM_MIN_WORK; `simd: false` dispensa o módulo SIMD (testes)
+   * @param {{cacheLimit?:number, maxSwitchIter?:number, wasmMinWork?:number}} [opts] `wasmMinWork` substitui WASM_MIN_WORK; `simd: false` dispensa o módulo SIMD e `simdBudget` limita a memória dele, em f64 (testes)
    */
   function stepper(dt, opts = {}) {
     if (!(dt > 0) || !Number.isFinite(dt)) throw new Error('fastsim: dt deve ser > 0');
@@ -528,7 +528,7 @@ export function createNetwork(spec) {
     // bit a bit. Em redes muito pequenas a cópia de x e u custa mais que a conta: fica o JavaScript.
     const kern = activeKernels(), wasmMv = kern && nx > 0 && nx * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK) ? kern.stateSpace(nx, nu) : null;
     // Com o módulo SIMD ativo, um trecho com a topologia fixa (saídas do início, propagação, saídas do fim) é uma só chamada: `intervalAhead`.
-    const simd = kern?.network && nx > 0 && opts.simd !== false ? kern.network(nx, nu, ny) : null;
+    let simd = kern?.network && nx > 0 && opts.simd !== false ? kern.network(nx, nu, ny, opts.simdBudget) : null;
     const wasmOut = kern && ny * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK_OUT) ? kern.outputs(ny, nx, nu) : null;
     /** @type {Map<string, Topology>} */
     const cache = new Map();
@@ -563,11 +563,25 @@ export function createNetwork(spec) {
      * the network samples them itself). Without the list nothing changes. */
     let slopeIdx = [], nsl = 0;
     const du = new Float64Array(nu), dk = new Float64Array(nu), slA = new Float64Array(nu), slB = new Float64Array(nu), slC = new Float64Array(nu);
+    /** Libera as cópias em painéis de uma topologia ou discretização que sai do cache, ou só as da inclinação. */
+    const dropSlope = (obj) => { if (obj.simdSlope) { simd?.free(obj.simdSlope); obj.simdSlope = 0; } };
+    const dropPacked = (obj) => {
+      dropSlope(obj);
+      if (obj.simdState) { simd?.free(obj.simdState); obj.simdState = 0; }
+      if (obj.simdOutputs) { simd?.free(obj.simdOutputs); obj.simdOutputs = 0; }
+    };
+    const evictOldest = (map) => { const [key, obj] = map.entries().next().value; map.delete(key); dropPacked(obj); };
+    /** Encerra o SIMD (fim da simulação ou falta de memória no módulo): daqui em diante, os outros kernels ou o JavaScript, com o mesmo resultado. */
+    const closeSimd = () => {
+      if (!simd) return;
+      simd.dispose(); simd = null;
+      for (const map of [cache, tauCache]) for (const obj of map.values()) obj.simdOutputs = obj.simdState = obj.simdSlope = 0;
+    };
     /** Matrices Bs and Bq (nx × nsl) of a discretization, computed on first use and kept with it. */
     const keepSlope = (obj, r) => {
       const fs = new Float64Array(nx * nsl), fq = new Float64Array(nx * nsl);
       for (let i = 0; i < nx; i++) for (let j = 0; j < nsl; j++) { fs[i * nsl + j] = r.Bs[i][j]; fq[i * nsl + j] = r.Bq[i][j]; }
-      obj.Bs = fs; obj.Bq = fq; obj.BsN = nsl; obj.simdSlope = 0;
+      obj.Bs = fs; obj.Bq = fq; obj.BsN = nsl; dropSlope(obj);
       return obj;
     };
     /** Discretization of a topology over h: with shaped inputs, Bs and Bq come from the same exponential (c2dWithSlope). */
@@ -741,13 +755,21 @@ export function createNetwork(spec) {
       if (nsl) keepSlope(t, dz);
       st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       cache.set(key, t);
-      if (cache.size > cacheLimit) cache.delete(cache.keys().next().value);
+      if (cache.size > cacheLimit) evictOldest(cache);
       topo = t; return t;
     }
 
+    /** Cópias em painéis, feitas no primeiro uso. Falso se o módulo ficou sem memória: o SIMD é encerrado e o chamador segue sem ele. */
+    const packedOutputs = (t) => { if (t.simdOutputs ||= simd.packOutputs(t.C, t.D)) return true; closeSimd(); return false; };
+    const packedInterval = (t, obj, h) => {
+      if (!packedOutputs(t)) return false;
+      if (nsl) slopeMat(obj, t.cont, h);
+      if ((obj.simdState ||= simd.packState(obj.Ad, obj.Bd)) && (!nsl || (obj.simdSlope ||= simd.packSlope(obj.Bs, obj.Bq, nsl)))) return true;
+      closeSimd(); return false;
+    };
     function evalOut(t, x, u, y) {
       const { C, D } = t;
-      if (simd) { simd.outputs(t.simdOutputs ||= simd.packOutputs(t, C, D), x, u, y); return; }
+      if (simd && packedOutputs(t)) { simd.outputs(t.simdOutputs, x, u, y); return; }
       if (wasmOut) { wasmOut(C, D, x, u, y); return; }
       for (let i = 0; i < ny; i++) {
         let s = D[i * nb + nu];
@@ -770,18 +792,16 @@ export function createNetwork(spec) {
       }
     }
 
-    const simdState = (obj) => (obj.simdState ||= simd.packState(obj, obj.Ad, obj.Bd));
-    const simdSlope = (obj, cont, h) => { if (!nsl) return 0; slopeMat(obj, cont, h); return (obj.simdSlope ||= simd.packSlope(obj, obj.Bs, obj.Bq, nsl)); };
     /** Forma da entrada j no trecho, medida por `sample`: variação em slB, curvatura em slC (nenhuma, se não é suave). */
     const shapeAt = (j, um) => { const k = 2 * (2 * slA[j] + slB[j]) - 4 * um; if (smoothInput(slA[j], slB[j], k, um)) slC[j] = k; else { slB[j] = 0; slC[j] = 0; } };
     /** O mesmo, para a parte [start, start + mm] da parábola do passo inteiro. */
     const shapeOfPart = (mm, start) => { const w = mm / nq, sc = (start + mm / 2) / nq - 0.5; for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; slB[j] = (du[q] + 2 * dk[q] * sc) * w; slC[j] = dk[q] * w * w; } };
     /**
-     * Trecho de subCore0 numa só chamada, com a topologia `t` e a discretização `obj` (já pronta), antes de saber se os diodos aceitam o início. Mesmas contas, na
+     * Trecho de subCore0 numa só chamada, com a topologia `t` e a discretização `obj` (já prontas: `packedInterval`), antes de saber se os diodos aceitam o início. Mesmas contas, na
      * mesma ordem; só as entradas são avaliadas nos três instantes antes delas. Deixa y0 pronto; o fim fica na sessão até `simd.result`. Se o
      * início for recusado, nada do integrador mudou (`simd.startInputs` devolve u).
      */
-    function intervalAhead(t, obj, u, mm, h, start, sample) {
+    function intervalAhead(t, obj, u, mm, start, sample) {
       if (hold) holdAt(u, start / nq);
       simd.start(xs, u);
       if (sample) {
@@ -797,7 +817,7 @@ export function createNetwork(spec) {
       }
       if (nsl) simd.slope(slB, slC, nsl);
       const initial = ndio > 0 || hook !== null;
-      simd.interval(t.simdOutputs ||= simd.packOutputs(t, t.C, t.D), simdState(obj), simdSlope(obj, t.cont, h), nsl, initial, !(sample || hold));
+      simd.interval(t.simdOutputs, obj.simdState, nsl ? obj.simdSlope : 0, nsl, initial, !(sample || hold));
       if (initial) { if (hookAll) simd.initialOutputs(y0); else simd.initialRows(diodeRows, y0); }
     }
 
@@ -846,8 +866,8 @@ export function createNetwork(spec) {
           t = lookup();
           // Discretização já conhecida: calcula o trecho inteiro de uma vez. Senão (ou no modo cuidadoso), o caminho por partes abaixo.
           const tauKey = mm === nq ? '' : `${t.key}@${mm}`;
-          const obj = !simd || (it > CAREFUL_FROM && nNR > 0) || (precise && nx === 1 && mm !== nq && !nsl) ? undefined : mm === nq ? t : tauCache.get(tauKey), ahead = obj !== undefined;
-          if (ahead) intervalAhead(t, obj, u, mm, h, start, sample);
+          const obj = !simd || (it > CAREFUL_FROM && nNR > 0) || (precise && nx === 1 && mm !== nq && !nsl) ? undefined : mm === nq ? t : tauCache.get(tauKey), ahead = obj !== undefined && packedInterval(t, obj, h);
+          if (ahead) intervalAhead(t, obj, u, mm, start, sample);
           else if (hold) holdAt(u, start / nq);
           if (ndio || hook) {
             // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
@@ -893,7 +913,7 @@ export function createNetwork(spec) {
                 if (nsl) keepSlope(tt, dz);
                 st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
                 tauCache.set(tauKey, tt);
-                if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+                if (tauCache.size > tauLimit) evictOldest(tauCache);
               }
               ad = tt.Ad; bd = tt.Bd;
             }
@@ -1202,8 +1222,8 @@ export function createNetwork(spec) {
       setSlopeInputs(list) {
         slopeIdx = Array.from(new Set(list)).filter((j) => Number.isInteger(j) && j >= 0 && j < nu).sort((a, b) => a - b);
         nsl = slopeIdx.length; du.fill(0); dk.fill(0);
-        for (const t of cache.values()) { t.Bs = null; }
-        for (const t of tauCache.values()) { t.Bs = null; }
+        for (const t of cache.values()) { t.Bs = null; dropSlope(t); }
+        for (const t of tauCache.values()) { t.Bs = null; dropSlope(t); }
         if (trialCache) trialCache.clear();   // as matrizes de teste da localização dependem dos índices escolhidos
       },
       /**
@@ -1239,14 +1259,14 @@ export function createNetwork(spec) {
               continue;
             }
           }
-          if (simd && !nchk) {   // sem diodos nem segmentos: o passo inteiro numa chamada
+          if (simd && !nchk && packedInterval(t, t, dt)) {   // sem diodos nem segmentos: o passo inteiro numa chamada
             simd.start(xs, u);
             if (nsl) {
               holdAt(u, 0.5); simd.middle(u); holdAt(u, 1); simd.end(u);
               for (let j = 0; j < nsl; j++) { slA[j] = du[slopeIdx[j]]; slB[j] = dk[slopeIdx[j]]; }
               simd.slope(slA, slB, nsl);
             }
-            simd.interval(t.simdOutputs ||= simd.packOutputs(t, t.C, t.D), simdState(t), simdSlope(t, t.cont, dt), nsl, false, !nsl);
+            simd.interval(t.simdOutputs, t.simdState, nsl ? t.simdSlope : 0, nsl, false, !nsl);
             simd.result(xn, ys);
             break;
           }
@@ -1288,6 +1308,10 @@ export function createNetwork(spec) {
        * (um por `step`; um por trecho em `stepEvents`). `yInicio` já usa a topologia do trecho (depois de comutar chaves/diodos).
        */
       setSubStepHook(fn, options = {}) { hook = fn || null; hookAll = !!fn && !!options.allOutputs; },
+      /** Libera a memória do módulo SIMD. Chamar no fim da simulação; o integrador continua utilizável, sem SIMD. */
+      dispose() { closeSimd(); },
+      /** f64 em uso no módulo SIMD (0: não está em uso). */
+      simdUsed: () => simd?.used() ?? 0,
       /** Comandos aplicados, após agrupar comutações simultâneas; offset relativo ao passo. */
       setSwitchHook(fn) { switchHook = fn || null; },
       /**
@@ -1295,7 +1319,8 @@ export function createNetwork(spec) {
        * qualquer ordem); `switchStates` são os estados no início do passo. O passo é dividido nos instantes (quantizados em
        * dt·tauQuant); cada trecho usa (Ad(h), Bd(h)) por `c2d` em cache LRU (chave topologia + h quantizado). Diodos como em `step`
        * (verificados no início e no fim de cada trecho). Eventos {tau, source:true} preservam o tempo exato.
-       * sample(tau, left) atualiza u in place para cada avaliação, pelo lado esquerdo quando left=true.
+       * sample(tau, left) atualiza u in place para cada avaliação, pelo lado esquerdo quando left=true. Deve depender só de tau e left: sem estado, sorteio nem
+       * ordem, porque o número e a ordem das chamadas mudam com o motor (com SIMD, os três instantes do trecho são amostrados antes da conta, que pode ser descartada).
        * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
        * @param {Array<{tau:number, switchIndex?:number, newState?:number|boolean, source?:boolean}>} events @param {Float64Array} [out] @param {(tau:number, left:boolean)=>void} [sample] @param {number} [duration] intervalo até o próximo relógio
        */
