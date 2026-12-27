@@ -152,6 +152,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
         // An invisible copy keeps the natural space of a positioned object in the flow.
         if (ghost) {
           for (const node of [ghost, ...ghost.querySelectorAll('[id]')]) node.removeAttribute('id');
+          // An application already running (kept by a host that wrote the lesson again) is copied as before it opened.
+          for (const node of ghost.querySelectorAll('.app-frame, .app-status')) node.remove();
+          for (const node of [ghost, ...ghost.querySelectorAll('[data-app-state]')]) node.removeAttribute('data-app-state');
           const space = wrap(ghost);
           space.classList.add('object-ghost');
           space.setAttribute('aria-hidden', 'true');

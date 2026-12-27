@@ -157,4 +157,6 @@ test('the stage writes the lesson again in the same page and keeps the applicati
   assert.match(presentation, /player\.destroy\(\);/);
   for (const listener of ["document.addEventListener('keydown', onKey, { signal })", "window.addEventListener('afterprint', endPrint, { signal })"]) assert.ok(player.includes(listener), listener);
   assert.match(player, /function destroy\(\) \{\n\s*ending\.abort\(\);/);
+  // The invisible copy that keeps the space of a positioned object never takes a running application with it.
+  assert.match(player, /for \(const node of ghost\.querySelectorAll\('\.app-frame, \.app-status'\)\) node\.remove\(\);/);
 });

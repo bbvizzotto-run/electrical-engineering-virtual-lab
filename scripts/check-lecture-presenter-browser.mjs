@@ -234,7 +234,8 @@ try {
   await wait(() => inPreview("!!w.__presenter?.snapshot().state?.slides.presenting"), 'annotation screen connected again');
   const appSlide = ids.indexOf(await ev("document.querySelector('#slide-list [aria-current]').dataset.slide"));
   await inPreview(`(document.getElementById('lecture-go-number').value = '${appSlide + 1}', document.getElementById('lecture-go').requestSubmit(), true)`);
-  const app = `${stage}.contentDocument.querySelector('[data-app="entropy-coding"]')`;
+  // The application itself, not the invisible copy that keeps its space in the flow of the slide.
+  const app = `${stage}.contentDocument.querySelector(':not(.object-ghost) > .object-content > [data-app="entropy-coding"]')`;
   await wait(() => ev(`${app}?.dataset.appState === 'open' && !!${app}.querySelector('iframe').contentDocument?.querySelector('main')`), 'application open in the presentation', 30000);
   const host = "document.getElementById('mirror-frame').contentDocument.querySelector('[data-app=\"entropy-coding\"] [data-mirror-frame]')";
   await wait(() => projected(`${host}?.getAttribute('data-mirror-frame') === '' && (${host}.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application copied into the projection', 20000);
@@ -256,12 +257,13 @@ try {
   // Editing the lesson during the projection, here the title of the slide of the application: the application keeps running, with
   // what was done in it (a mark in its window would be gone if it opened again), and so it does after undo.
   assert.equal(await ev(`typeof ${stage}.contentDocument.body.moveBefore`), 'function', 'Element.moveBefore in this browser');
-  await ev(`(${app}.querySelector('iframe').contentWindow.__kept = 'sim', true)`);
+  await ev(`(${app}.querySelector('iframe').contentWindow.__kept = 'sim', ${app}.__element = 'sim', true)`);
   const kept = () => ev(`${app}?.querySelector('iframe')?.contentWindow?.__kept ?? ''`);
   const retitled = 'Aplicativo durante a aula';
   await ev(`(f => { f.value = ${JSON.stringify(retitled)}; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })(document.getElementById('slide-title'))`);
   await wait(async () => (await mirrored("document.querySelector('main section:not([hidden])')?.textContent ?? ''")).includes(retitled), 'edit of the slide of the application in the projection');
-  assert.equal(await kept(), 'sim', 'the application keeps running after the slide is edited');
+  assert.equal(await kept(), 'sim', `the application keeps running after the slide is edited (${await ev(`JSON.stringify({ element: ${app}?.__element ?? '', state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length })`)})`);
+  assert.equal(await ev(`${stage}.contentDocument.querySelectorAll('.app-frame').length`), 1, 'no second frame of it, not even in the copy that keeps its space');
   assert.equal(await ev(`${app}.dataset.appState`), 'open');
   await wait(() => projected(`(${host}?.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application still copied into the projection', 20000);
   await ev("document.getElementById('undo').click(); true");
