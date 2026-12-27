@@ -40,6 +40,14 @@ const CFUNCTION_WHY = {
   base64: { 'pt-BR': 'o arquivo não está em base64', en: 'the file is not in base64', es: 'el archivo no está en base64' },
   file: { 'pt-BR': 'o arquivo não está numa cerca do modelo (por link, em files, ainda não é lido)', en: 'the file is in no fence of the model (by link, in files, it is not read yet)', es: 'el archivo no está en un bloque del modelo (por enlace, en files, todavía no se lee)' },
   include: { 'pt-BR': 'um #include "..." não está numa cerca do modelo (por link, em files, ainda não é lido)', en: 'an #include "..." is in no fence of the model (by link, in files, it is not read yet)', es: 'un #include "..." no está en un bloque del modelo (por enlace, en files, todavía no se lee)' },
+  includeCycle: { 'pt-BR': 'um #include "..." inclui a si mesmo, direto ou por outro arquivo', en: 'an #include "..." includes itself, directly or through another file', es: 'un #include "..." se incluye a sí mismo, directo o por otro archivo' },
+  includeDepth: { 'pt-BR': 'a cadeia de #include passa de 16 níveis', en: 'the chain of #include goes deeper than 16 levels', es: 'la cadena de #include pasa de 16 niveles' },
+};
+/** Where `#include "name"` written in `from` points: beside `from` first (`c/a.h` -> `c/name`), then as written; `./` and `../` are resolved. */
+const includeCandidates = (from, name) => {
+  const norm = (p) => { const out = []; for (const part of p.split('/')) { if (part === '..') { if (!out.length) return null; out.pop(); } else if (part && part !== '.') out.push(part); } return out.join('/'); };
+  const dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/') + 1) : '';
+  return [...new Set([norm(dir + name), norm(name)].filter(Boolean))];
 };
 const MESSAGES = {
   'pt-BR': {
@@ -121,15 +129,19 @@ class Compiler {
     if (outs.length !== 1) return say('outputs');
     if (!ins.length || ins.length > 16) return say('inputs');
     if (typeof files[c.file] !== 'string') return say('file');   // in no fence of the model: by link (`files`), not read yet, or missing (the validator's E106)
-    // #include "x.h": the text of a file of the model in its place, once each (a header included twice is read once)
-    const seen = new Set();
-    const inline = (name, depth) => {
-      if (seen.has(name) || depth > 8) return '';
-      seen.add(name);
-      return String(files[name]).replace(/^[ \t]*#[ \t]*include[ \t]*"([^"]+)"[^\n]*$/gm, (all, h) => (typeof files[h] === 'string' ? inline(h, depth + 1) : all));
-    };
-    const prelude = inline(c.file, 0), left = /^[ \t]*#[ \t]*include[ \t]*"([^"]+)"/m.exec(prelude);
-    if (left) return say('include');
+    // #include "x.h": the text of a file of the model in its place, each time it is included, as the C preprocessor does (a header included twice relies on its own
+    // include guard; one under #ifdef is put there and the compiler keeps or drops it). A file that includes itself, or a chain deeper than 16, is said, never cut
+    let problem = null;
+    const inline = (name, stack) => String(files[name]).replace(/^[ \t]*#[ \t]*include[ \t]*"([^"]+)"[^\n]*$/gm, (all, h) => {
+      const at = includeCandidates(name, h).find((x) => typeof files[x] === 'string');
+      if (at === undefined || problem) return all;
+      if (stack.includes(at)) { problem ??= 'includeCycle'; return all; }
+      if (stack.length > 16) { problem ??= 'includeDepth'; return all; }
+      return inline(at, [...stack, at]);
+    });
+    const prelude = inline(c.file, [c.file]);
+    if (problem) return say(problem);
+    if (/^[ \t]*#[ \t]*include[ \t]*"([^"]+)"/m.test(prelude)) return say('include');
     const named = c.params?.parameters && typeof c.params.parameters === 'object' && !Array.isArray(c.params.parameters) ? c.params.parameters : {};
     const inNames = ins.map((x, i) => (x.name && /^[A-Za-z_]\w*$/.test(x.name) ? x.name : `x${i + 1}`)), outName = outs[0].name && /^[A-Za-z_]\w*$/.test(outs[0].name) ? outs[0].name : 'y1';
     ins.forEach((x, i) => { ports[`u${i + 1}`] = x.net; });

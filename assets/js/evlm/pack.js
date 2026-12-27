@@ -43,6 +43,21 @@ function dedent(text) {
   const lines = text.split('\n'), pad = /^[ \t]*/.exec(lines.at(-1))[0].length;
   return lines.map((l, i) => (i === 0 ? l : l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)))).join('\n');
 }
+/**
+ * Os outros componentes da biblioteca que um componente usa, direto ou por outro (`quadruplo` chama `dobro`): vão dentro da cópia, com o nome que têm, para que ela
+ * simule igual fora da biblioteca. Uma palavra igual ao nome do componente conta como uso (o mesmo critério do `x.evlm#sub`); a mais, nunca a menos.
+ */
+function partsOf(lib, node) {
+  const others = inner(lib.root).filter((m) => m !== node), used = [], words = (m) => new Set(lib.text.slice(...m.span).match(/[A-Za-z_]\w*/g));
+  for (let q = [node]; q.length;) { const w = words(q.shift()); for (const m of others) if (!used.includes(m) && w.has(m.name)) { used.push(m); q.push(m); } }
+  return used.map((m) => dedent(lib.text.slice(m.span[0], m.span[1])));
+}
+/** O bloco de uma cópia com as peças dentro dele, antes do `end` final. */
+function withParts(block, parts) {
+  if (!parts.length) return block;
+  const at = block.lastIndexOf('\nend');
+  return `${block.slice(0, at)}\n${parts.map(indent).join('\n')}${block.slice(at)}`;
+}
 function libraryEdits(src, root, path, files, names, blocks, result, left) {
   const edits = [], loaded = new Map(), chosen = new Map();
   const unique = (base) => { let n = base, k = 2; while (names.has(n)) n = `${base}_${k++}`; names.add(n); return n; };
@@ -57,11 +72,12 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
     const aliases = new Map(parent);
     for (const st of m.items.filter((i) => i.type === 'statement' && i.value?.type === 'call' && i.value.callee === 'library')) {
       const a = st.value.args[0], ref = a?.type === 'string' ? a.value.trim() : '';
-      if (!LIBRARY_REF.test(ref)) continue;
+      if (!LIBRARY_REF.test(ref)) { aliases.delete(st.name); continue; }
       const p = isLink(ref) ? ref : joinPath(dirOf(path), ref), lib = p && readLib(p);
-      // sha256= escrito: só um arquivo com esse conteúdo entra no pacote; outro fica de fora, e o modelo diz por quê ao compilar
+      // sha256= escrito: só um arquivo com esse conteúdo entra no pacote; outro fica de fora, e o modelo diz por quê ao compilar. Não lida ou recusada, a declaração
+      // local esconde mesmo assim o apelido de mesmo nome do modelo de fora: `lib.x` fica como estava, nunca vira o componente da outra biblioteca
       const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
-      if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); continue; }
+      if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); aliases.delete(st.name); continue; }
       aliases.set(st.name, { path: p, lib });
       edits.push({ from: st.span[0], to: st.span[1], text: `% ${src.slice(...st.span)}   (pacote único: ${p} sha256=${lib.sha256})` });
     }
@@ -74,7 +90,7 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
         const name = unique(`${comp}_lib`), t = d.lib.text, [a, b] = node.span, header = /^model\s+([A-Za-z_]\w*)/.exec(t.slice(a, b));
         chosen.set(id, name);
         result.packed.push({ path: d.path, name, sha256: d.lib.sha256, component: comp });
-        blocks.push(`% ${d.path}#${comp} sha256=${d.lib.sha256}\n${dedent(change(t.slice(a, b), [{ from: header[0].length - header[1].length, to: header[0].length, text: name }]))}`);
+        blocks.push(`% ${d.path}#${comp} sha256=${d.lib.sha256}\n${withParts(dedent(change(t.slice(a, b), [{ from: header[0].length - header[1].length, to: header[0].length, text: name }])), partsOf(d.lib, node))}`);
       }
       return chosen.get(id);
     };

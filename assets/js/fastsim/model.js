@@ -150,10 +150,13 @@ const normComp = (c) => {
  * Only a block of one signal input and one signal output can be bypassed (editor/document.js bypassPins). With either pin unconnected, nothing passes and the
  * block is left out, as a disabled one.
  */
+/** The parameters of a netlist written as numbers or matrices (a JSON model, a compiled text), as the text the editor's descriptor reads, for the shape of the block only. */
+const asParamText = (v) => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : Array.isArray(v) ? `[${Array.isArray(v[0]) ? v.map((r) => r.join(' ')).join('; ') : v.join(' ')}]` : v);
+const shapeParams = (d, params) => Object.fromEntries(Object.entries(params ?? {}).filter(([k]) => Object.hasOwn(d.params ?? {}, k)).map(([k, v]) => [k, d.params[k]?.type === 'string' ? asParamText(v) : v]));
 function runBypassed(c, reg) {
   if (c.bypass !== true) return c;
   const d = reg.hasType(c.type) ? reg.getType(c.type) : reg.hasType(`sub.${c.type}`) ? reg.getType(`sub.${c.type}`) : null;
-  const pins = bypassPins(d, c);
+  const pins = d && bypassPins(d, { ...c, params: shapeParams(d, c.params) });
   if (!pins) throw new Error(`fastsim: ${c.id}: bypass só vale para um bloco de uma entrada e uma saída de sinal`);
   const u = c.ports[pins.input], y = c.ports[pins.output];
   if (u === undefined || y === undefined) return null;
