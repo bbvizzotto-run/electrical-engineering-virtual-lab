@@ -7,6 +7,7 @@ export function validateParforWorkers(workers) {
   if (!Number.isSafeInteger(workers) || workers < 1 || workers > PARFOR_LIMITS.maxWorkers) throw parforError('workers must be an integer from 1 to 32');
   return workers;
 }
+// tolerant (translate/parallel-objective.js): uma simulação que falha não encerra a região; a última saída da iteração vale 1, as demais Inf
 export function readPlan(text) {
   if (typeof text !== 'string' || text.length > 65536) throw parforError('plan size');
   const plan = JSON.parse(text), name = value => typeof value === 'string' && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(value);
@@ -16,6 +17,7 @@ export function readPlan(text) {
       (plan.slices !== undefined && (!Array.isArray(plan.slices) || plan.slices.length !== plan.outputs.length || !plan.slices.every(s=>['scalar','row','column'].includes(s)))) ||
       (plan.evlm !== undefined && (!Array.isArray(plan.evlm) || !plan.evlm.length || plan.evlm.length > PARFOR_LIMITS.evlmFiles || !plan.evlm.every(evlmPath))) ||
       (plan.waits !== undefined && plan.waits !== true) ||
+      (plan.tolerant !== undefined && (plan.tolerant !== true || plan.outputs.length < 2)) ||
       !Number.isSafeInteger(plan.line) || !Number.isSafeInteger(plan.bodyLine)) throw parforError('invalid plan');
   return plan;
 }
