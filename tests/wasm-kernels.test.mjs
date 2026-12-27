@@ -11,8 +11,8 @@ import { solveNonlinearTransient } from '../assets/js/circuits/nonlinear-transie
 import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNELS_ABI } from '../assets/js/core/wasm-kernels.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
-import { c2d, c2dSlope } from '../assets/js/core/control.js';
-import { msolve, inv, expm, MSOLVE_WASM_MIN } from '../assets/js/core/matrix.js';
+import { c2d, c2dSlope, c2dWithSlope } from '../assets/js/core/control.js';
+import { msolve, inv, expm, expmTaylor, MSOLVE_WASM_MIN } from '../assets/js/core/matrix.js';
 import { makeLoader } from './helpers/harness.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -34,6 +34,7 @@ function fakeModule(abi, without = []) {
     ['mm_real', Array(6).fill(i32), null, []],
     ['out_matvec', Array(8).fill(i32), null, []],
     ['expm_pade', Array(4).fill(i32), i32, [0x41, 0]],
+    ['expm_taylor', Array(4).fill(i32), null, []],
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
@@ -194,8 +195,8 @@ test('paridade: expm (Padé e quadraturas em Rust), c2d e c2dSlope idênticos bi
   cases.push([[0, 0], [0, 0]], [[0, 1], [0, 0]], [[-0, 0], [0, -0]], [[1e200, 1], [-1, 1e200]], [[1e308, 1e308], [1e308, 1e308]]);
   const run = () => cases.map((A) => {
     const n = A.length, B = A.map((r) => [r[0], 1]);
-    const out = [bits(expm(A))];
-    try { const d = c2d(A, B, 1e-3), e = c2dSlope(A, B, 1e-3); out.push(bits(d.Ad), bits(d.Bd), bits(e.Bs), bits(e.Bq)); } catch (err) { out.push(`${n}: ${err.message}`); }
+    const out = [bits(expm(A)), bits(expmTaylor(A))];
+    try { const d = c2d(A, B, 1e-3), e = c2dSlope(A, B, 1e-3); const w = c2dWithSlope(A, B, [1], 1e-3); out.push(bits(d.Ad), bits(d.Bd), bits(e.Bs), bits(e.Bq), bits(w.Ad), bits(w.Bd), bits(w.Bs), bits(w.Bq)); } catch (err) { out.push(`${n}: ${err.message}`); }
     return out;
   });
   useJavaScriptKernels();
@@ -210,7 +211,7 @@ test('cache offline com o binário anterior, sem expm_pade ou out_matvec: tudo c
   const A = [[0.1, 2, -1], [0.3, -4, 0], [1, 0, 0.5]];
   useJavaScriptKernels();
   const ref = expm(A);
-  for (const missing of [['expm_pade'], ['out_matvec'], ['expm_pade', 'out_matvec']]) {
+  for (const missing of [['expm_pade'], ['expm_taylor'], ['out_matvec'], ['expm_pade', 'out_matvec']]) {
     const s = await initKernels({ mode: 'auto', bytes: fakeModule(KERNELS_ABI, missing) });
     assert.equal(s.engine, 'js');
     assert.match(s.reason, new RegExp(missing.join('|')));
@@ -226,9 +227,9 @@ test('paridade em dimensão grande: expm de ordem 100 e 200, densa e esparsa, id
   for (const [n, zeros] of [[100, 0], [100, 0.9], [200, 0.95]]) {
     const A = Array.from({ length: n }, () => Array.from({ length: n }, () => (rnd() < zeros ? 0 : rnd() - 0.5)));
     useJavaScriptKernels();
-    const js = bits(expm(A));
+    const js = bits(expm(A)) + bits(expmTaylor(A));
     await initKernels({ mode: 'wasm', bytes });
-    const wasm = bits(expm(A));
+    const wasm = bits(expm(A)) + bits(expmTaylor(A));
     useJavaScriptKernels();
     assert.ok(wasm === js, `n = ${n}, zeros = ${zeros}`);
   }

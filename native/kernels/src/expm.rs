@@ -1,4 +1,4 @@
-//! Exponencial de matriz por escalonamento e quadratura com Padé(6): o laço de `expm` (assets/js/core/matrix.js).
+//! Exponencial de matriz por escalonamento e quadratura: os laços de `expm` (Padé(6)) e de `expmTaylor` (grau 16) (assets/js/core/matrix.js).
 //!
 //! O JavaScript valida a entrada, escolhe o número de quadraturas `s` e entrega X = A·2^-s. Aqui ficam os produtos, a solução
 //! D·E = N e as quadraturas, na mesma ordem de operações de `kmmul`, `kmadd` e `kmsolve`: resultado idêntico bit a bit.
@@ -60,4 +60,39 @@ pub unsafe extern "C" fn expm_pade(n: usize, s: u32, x: *mut f64, work: *mut f64
     }
     if cur != x { std::ptr::copy_nonoverlapping(cur, x, nn); }
     0
+}
+
+/// `x` (n×n por linhas) recebe a exponencial de X·2^s; `work` tem 5·n² f64 de trabalho.
+///
+/// Taylor de grau 16 por Paterson–Stockmeyer: X², X³, X⁴ e três produtos de Horner em X⁴, sem sistema linear.
+#[no_mangle]
+pub unsafe extern "C" fn expm_taylor(n: usize, s: u32, x: *mut f64, work: *mut f64) {
+    let nn = n * n;
+    let p = |k: usize| work.add(k * nn);
+    let x1 = from_raw_parts_mut(x, nn);
+    let x2 = from_raw_parts_mut(p(0), nn);
+    let x3 = from_raw_parts_mut(p(1), nn);
+    let x4 = from_raw_parts_mut(p(2), nn);
+    let mut e = from_raw_parts_mut(p(3), nn);
+    let mut t = from_raw_parts_mut(p(4), nn);
+    mul(n, x1, x1, x2);
+    mul(n, x1, x2, x3);
+    mul(n, x1, x3, x4);
+    let mut f = [1.0f64; 17];
+    for k in 1..17 { f[k] = f[k - 1] / k as f64; }
+    for i in 0..nn { e[i] = f[16] * x4[i]; }
+    for b in (0..4).rev() {
+        if b < 3 {
+            mul(n, x4, e, t);
+            std::mem::swap(&mut e, &mut t);
+        }
+        let (c1, c2, c3) = (f[4 * b + 1], f[4 * b + 2], f[4 * b + 3]);
+        for i in 0..nn { e[i] = e[i] + c1 * x1[i] + c2 * x2[i] + c3 * x3[i]; }
+        for i in 0..n { e[i * n + i] += f[4 * b]; }
+    }
+    for _ in 0..s {
+        mul(n, e, e, t);
+        std::mem::swap(&mut e, &mut t);
+    }
+    x1.copy_from_slice(e);
 }
