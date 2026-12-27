@@ -412,3 +412,45 @@ test('saída por execução é limitada em bytes, com aviso de truncamento; o sn
   assert.ok(text.length < 1200, String(text.length));
   assert.match(text, /saída truncada/);
 });
+
+test('host: falha do Worker de depuração, também antes de `ready`: o próximo Run cria outro e restaura workspace, figuras e breakpoints', () => {
+  for (const failure of ['onerror', 'onmessageerror']) for (const loaded of [false, true]) {
+    FakeWorker.all = [];
+    const got = [], label = `${failure}, ${loaded ? 'depois' : 'antes'} de ready`;
+    const s = createSession({ workerUrl: 'http://x/runtime-worker.js', onMessage: (m) => got.push(m.type), createWorker: () => new FakeWorker() }), w1 = FakeWorker.all[0];
+    s.setBreakpoints([3]);
+    if (loaded) {
+      w1.say({ type: 'ready' }); s.run('x = 1');
+      w1.say({ type: 'snapshot', env: { x: 1 }, decls: { x: {} } }); w1.say({ type: 'fig', ops: [{ op: 'set', id: 2, spec: { id: 2 } }], current: 2 }); w1.say({ type: 'done' });
+    }
+    got.length = 0; s.run('x = 2');
+    const late = w1.onmessage;
+    w1[failure]({ message: 'boom', type: 'error' });
+    assert.deepEqual(got, ['error', 'done'], label); assert.equal(s.isRunning(), false); assert.equal(w1.terminated, true);
+    late({ data: { type: 'ready' } }); late({ data: { type: 'done' } });   // mensagens já na fila do navegador
+    s.setFormat('long'); s.setBreakpoints([5]); s.pause();
+    assert.equal(FakeWorker.all.length, 1, `${label}: sem pedido de execução, nada é recriado (arquivo inacessível não vira laço)`);
+    assert.equal(s.run('x = 3'), true); assert.equal(FakeWorker.all.length, 2, label);
+    const w2 = FakeWorker.all[1]; assert.deepEqual(w2.sent, []);
+    w2.say({ type: 'ready' });
+    assert.deepEqual(w2.sent.map((m) => m.type), ['restore', 'breakpoints', 'run'], label);
+    assert.deepEqual(w2.sent[0].snapshot, loaded ? { env: { x: 1 }, decls: { x: {} }, format: 'long' } : { env: {}, decls: {}, format: 'long' });
+    assert.equal(w2.sent[0].figures?.current, loaded ? 2 : undefined); assert.deepEqual(w2.sent[1].lines, [5]); assert.equal(w2.sent[2].source, 'x = 3');
+    w2.say({ type: 'done' }); assert.equal(s.isRunning(), false);
+    // segunda falha seguida: mesma recuperação
+    s.run('x = 4'); w2[failure]({ message: 'boom' }); assert.equal(s.run('x = 5'), true); assert.equal(FakeWorker.all.length, 3);
+    s.dispose(); assert.ok(FakeWorker.all.every((w) => w.terminated), label);
+  }
+});
+
+test('host: falha do Worker de depuração ocioso não interrompe o Fast Run em curso', () => {
+  FakeWorker.all = [];
+  const got = [], s = createSession({ workerUrl: 'http://x/runtime-worker.js', onMessage: (m) => got.push(m.type), createWorker: () => new FakeWorker() }), debug = FakeWorker.all[0];
+  debug.say({ type: 'ready' });
+  s.run('x = 1', { mode: 'fast' }); const fast = FakeWorker.all[1]; fast.say({ type: 'ready' });
+  debug.onerror({ message: 'boom' });
+  assert.deepEqual(got, []); assert.equal(s.isRunning(), true); assert.equal(s.isFastRunning(), true); assert.equal(fast.terminated, false); assert.equal(debug.terminated, true);
+  fast.say({ type: 'done' }); assert.deepEqual(got, ['done']); assert.equal(s.isRunning(), false);
+  s.restoreWorkspace(); assert.equal(FakeWorker.all.length, 3); FakeWorker.all[2].say({ type: 'ready' }); assert.deepEqual(FakeWorker.all[2].sent.map((m) => m.type), ['restore']);
+  s.dispose();
+});

@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname,resolve,join} from 'node:path';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {fetchBytes} from '../lib/fetch-retry.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const lock=JSON.parse(await readFile(new URL('./spice-source-lock.json',import.meta.url),'utf8'));
 const out=resolve(root,'artifacts/spice-lu'),src=join(out,'source');
@@ -14,9 +15,7 @@ for(const entry of lock.files){
   const target=join(src,entry.path);await mkdir(dirname(target),{recursive:true});
   let bytes;try{bytes=await readFile(target);}catch{}
   if(!bytes||sha(bytes)!==entry.sha256){
-    const response=await fetch(`https://raw.githubusercontent.com/spicets/spice-ts/${lock.commit}/${entry.path}`);
-    assert.ok(response.ok,`${entry.path}: HTTP ${response.status}`);
-    bytes=Buffer.from(await response.arrayBuffer());
+    bytes=await fetchBytes(`https://raw.githubusercontent.com/spicets/spice-ts/${lock.commit}/${entry.path}`);
     assert.equal(sha(bytes),entry.sha256,`${entry.path}: upstream hash mismatch`);
     await writeFile(target,bytes);
   }
