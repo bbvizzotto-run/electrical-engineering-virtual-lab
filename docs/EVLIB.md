@@ -7,6 +7,10 @@ Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas
 subcircuitos no EEVL Spice) e os coloca na biblioteca que quiser. Ela serve
 **somente para a paleta**. O circuito recebe uma cópia do componente e não depende mais da biblioteca.
 
+Planejado, ainda não implementado: um `.evlm` poderá também usar componentes de uma biblioteca por referência, com `lib = library('x.evlib')` (etapas 14
+e 15 de [evlm/PLANO.md](evlm/PLANO.md)), e aí uma mudança na biblioteca valerá para todas as instâncias. Biblioteca é sempre o `.evlib`; o `.evlm` não é
+biblioteca ([BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), Decisão 23 e Questões 23 a 29).
+
 ## 1. O arquivo
 
 ```

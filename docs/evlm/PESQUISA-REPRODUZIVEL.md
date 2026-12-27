@@ -27,7 +27,7 @@ A situação de cada etapa e o que ficou fora estão na [seção 13](#13-plano-d
 **Marcas:** **[Existe]** está na `main` (auditoria em `a2b9d76`, atualizada em 23/12/2026); **[Adaptar]** existe e precisa de mudança; **[Futuro]** não existe; **[Aprovado]** decisão do
 autor neste pedido; **[Decisão]** depende do autor (seção 16). Sem marca, é proposta.
 
-Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais e pacote único, arquivos por link, abrir por link), já descritas na
+Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas `.evlib` locais e pacote único, arquivos por link, abrir por link), já descritas na
 [linguagem](README.md) e na [proposta de padronização](PROPOSTA-PADRONIZACAO.md). Regras gerais em [AGENTS.md](../../AGENTS.md).
 
 ## 1. Resumo executivo
@@ -57,7 +57,7 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais 
 | Abrir não executa scripts; `init` e `post` só rodam ao simular | **[Existe]** | `fastsim/runner.js` |
 | Submodelos dentro do arquivo | **[Existe]** | EVLM |
 | `component('x.evlm')` em arquivo ao lado, com limites (32 arquivos, 8 níveis) e barreira de pasta | **[Existe]** no EEVL Scripts, na linha de comando e, juntado ao abrir, no FastSim (#797) | `evlm/files.js`, `evlm/pack.js` |
-| `library('…')` | lido e **não simulado** (E116) | etapa 14 |
+| `library('x.evlib')`, componentes de uma biblioteca por referência | lido e **não simulado** (E116) | etapa 14 |
 | `files` com `remote(..., sha256=, commit=)` | lido, sem efeito | etapa 15 |
 | Título, descrição e `references` do modelo | **[Existe]** | EVLM |
 | Autores, licença, versão, DOI do trabalho | **[Existe]** no `.evlm` (#766) e no `.evlib` | [EVLIB.md](../EVLIB.md) |

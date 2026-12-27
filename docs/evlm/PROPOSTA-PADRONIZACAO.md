@@ -102,23 +102,25 @@ analysis                                          analysis = ac(input=REF.y, amp
   type = ac
   ac input=REF.y amp=0.1 out='vo' ...
 end
-library                                           conv = library('lib/conversores.evlm')
-  conv = 'lib/conversores.evlm'
+library                                           conv = library('lib/conversores.evlib')
+  conv = 'lib/conversores.evlib'
 end
 ```
 Tipos de `analysis`: `op()`, `dc(...)`, `ac(...)`, `transient()` (o padrão, que pode ser omitido).
 
 ### Arquivos e bibliotecas por link (novo)
-Tudo que um modelo usa de fora, outro `.evlm`, um `.h` ou `.c`, uma caixa-preta `.wasm`, pode vir de um link. A regra é a mesma para
+Tudo que um modelo usa de fora, uma biblioteca `.evlib`, um `.h` ou `.c`, uma caixa-preta `.wasm`, pode vir de um link. A regra é a mesma para
 todos: o nome do arquivo se resolve primeiro numa cerca do próprio modelo (`` ```c file=limit.h ``) e depois numa linha de `files`.
 ```
-conv = library('lib/conversores.evlm')                                            % arquivo ao lado deste
-ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlm', sha256='9f2c...')
+conv = library('lib/conversores.evlib')                                           % arquivo ao lado deste
+ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlib', sha256='9f2c...')
 files
   limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
   obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')
 end
 ```
+- `library(...)` aponta para uma biblioteca `.evlib`, nunca para outro `.evlm` (revisto em 27/12/2026: o `.evlm` não é biblioteca;
+  [BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Decisão 23 e Questões 23 a 29).
 - `#include "limit.h"` numa cerca C e `blackbox(file='observer.wasm')` na netlist usam esses arquivos pelo `name=`.
 - **Formas de link:** `https://...` (qualquer site); `github:dono/repositório@versão/caminho`, atalho para `raw.githubusercontent.com`
   (público) ou para a API do GitHub (privado, com `auth='github'`); link público do Google Drive.

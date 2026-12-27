@@ -34,8 +34,8 @@ Cada modelo:
 | `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; `mux`, `demux` e `busbar` (blocos só do desenho) com `x`, `y` e os seus parâmetros; desenhos com seus argumentos e `points` como `[[x, y], ...]`; `sep_region` com os argumentos da região, `members` como lista de nomes e, se declaradas, `phases`, `anchor`, `bases` e `base_decisions` (listas de textos `'Componente.pino=tensão'`) |
 
 - **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...
-- **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (de uma `library(...)`, ainda só a
-  referência) ou `language` (`bus` reservado, `c_function`, `blackbox`).
+- **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (componente de uma biblioteca `.evlib` declarada com
+  `library(...)`, ainda só a referência) ou `language` (`bus` reservado, `c_function`, `blackbox`).
 - **Pinos:** `pins: {pino: {net, kind, vector?, size?, representation?}}`, com `kind` `e`, `m`, `th`, `ph`, `in`, `out` ou `?` (pino que só a
   biblioteca ou o barramento conhecem). `size` aparece quando a porta física do submodelo tem mais de um terminal, e `representation` nos
   pinos fasoriais. `lists` guarda `inputs`/`outputs` dos blocos programáveis, na ordem, com o nome no código quando é uma associação.
