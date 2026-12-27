@@ -328,7 +328,7 @@ export const DOCS = {
  "fsolve": "[x, fval, exitflag] = fsolve(f, x0): solves the nonlinear system F(x) = 0 by Newton–Raphson. x keeps the shape of x0 and fval keeps the shape returned by f. Option pairs: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
  "integral": "[q, errbnd] = integral(f, a, b): definite integral (adaptive Simpson). f is called with scalars; a and b can be ±Inf if f decays. Option pairs: \"AbsTol\", \"RelTol\".",
  "fminsearch": "[x, fval, exitflag] = fminsearch(f, x0): derivative-free local minimum (Nelder–Mead simplex). f receives x with the shape of x0. Option pairs: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\".",
- "particleswarm": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): global minimum search by particle swarm, within the bounds lb and ub. f receives x as a row. The method is random: use rng to repeat it and compare several seeds. Option pairs: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\".",
+ "particleswarm": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): global minimum search by particle swarm, within the bounds lb and ub. f receives x as a row. The method is random: use rng to repeat it and compare several seeds. Option pairs: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\", \"UseParallel\", \"Workers\".",
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): local minimum of f(x) on the interval [x1, x2] (Brent: golden section and parabola). f is never evaluated at the endpoints. Option pairs: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
  "figure": "Creates a figure (figure) or makes figure n the current one (figure(n)); returns the number.",
  "gcf": "Number of the current figure (creates one if there is none).",
@@ -1582,7 +1582,8 @@ export const FORMS = {
   "global particle swarm search, with 2 variables between lb and ub; f receives x as a row",
   "also returns the cost, the exit flag (1 converged, 0 iteration limit, -2 no feasible point, -3 ObjectiveLimit, -5 MaxTime) and a structure with iterations, funccount, message and failedcount",
   "rng before the call repeats the search; a scalar bound applies to every variable",
-  "known starting points, one per row; the rest of the swarm is drawn at random"
+  "known starting points, one per row; the rest of the swarm is drawn at random",
+  "evaluates the particles in parallel, like a parfor; worthwhile when the function is slow (for example, with simulate)"
  ],
  "fminbnd": [
   "local minimum in an interval [x1, x2] (Brent: golden section and parabola); never evaluates at the endpoints",

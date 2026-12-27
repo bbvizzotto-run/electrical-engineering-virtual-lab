@@ -126,7 +126,7 @@ export function runStepsSync(it) {
   let r = it.next();
   while (!r.done) {
     const { fn, args, batch } = r.value;
-    if (batch) r = it.next(batch.map((a) => attempt(() => fn.callSync(a, 1)[0])));
+    if (batch) r = it.next(Object.assign(batch.map((a) => attempt(() => fn.callSync(a, 1)[0])), { serial: { option: true } }));
     else r = it.next(fn.callSync(args, 1)[0]);
   }
   return r.value;
@@ -429,7 +429,7 @@ const PSO_OPTS = {
   functiontolerance: { key: 'FunctionTolerance' }, inertiarange: { key: 'InertiaRange', vector: true, array: true },
   selfadjustmentweight: { key: 'SelfAdjustmentWeight' }, socialadjustmentweight: { key: 'SocialAdjustmentWeight' },
   minneighborsfraction: { key: 'MinNeighborsFraction' }, objectivelimit: { key: 'ObjectiveLimit' }, maxtime: { key: 'MaxTime' },
-  initialswarmmatrix: { key: 'InitialSwarmMatrix', matrix: true }, useparallel: { key: 'UseParallel', flag: true },
+  initialswarmmatrix: { key: 'InitialSwarmMatrix', matrix: true }, useparallel: { key: 'UseParallel', flag: true }, workers: { key: 'Workers' },
 };
 const PSO_MESSAGES = {
   'pt-BR': { 1: 'O melhor custo parou de mudar (FunctionTolerance).', 0: 'Limite de iterações atingido (MaxIterations).', '-2': 'Nenhum ponto viável foi encontrado.', '-3': 'Custo desejado atingido (ObjectiveLimit).', '-5': 'Tempo máximo atingido (MaxTime).' },
@@ -462,6 +462,15 @@ function checkSwarm(name, n, lb, ub, o) {
   }
 }
 
+/** O enxame como matriz, uma partícula por linha. */
+function swarmMatrix(points) {
+  const S = points.length, n = points[0].length, m = makeMatrix(S, n);
+  for (let i = 0; i < S; i++) for (let j = 0; j < n; j++) m.re[j * S + i] = points[i][j];
+  return m;
+}
+const serialText = ({ line, detail }) => `particleswarm: a função objetivo não pode ser avaliada em paralelo${line ? ` (linha ${line})` : ''}${detail ? `: ${detail}` : ''}; as partículas são avaliadas em série.`;
+const optionText = "particleswarm: para avaliar em paralelo, escreva a opção 'UseParallel' como texto na própria chamada; as partículas são avaliadas em série.";
+
 function* particleswarmGen(args) {
   const name = 'particleswarm';
   const f = needFn(args[0], name);
@@ -475,25 +484,37 @@ function* particleswarmGen(args) {
     return b;
   };
   const lb = bound(args[2], 'lb'), ub = bound(args[3], 'ub');
-  const { UseParallel, ...opts } = parseOptions(args.slice(4), name, PSO_OPTS);
+  const { UseParallel, Workers, ...opts } = parseOptions(args.slice(4), name, PSO_OPTS);
+  if (Workers !== undefined && !(Number.isInteger(Workers) && Workers >= 1 && Workers <= 32)) bad(name, 'Workers deve ser um inteiro entre 1 e 32.');
   checkSwarm(name, n, lb, ub, opts);
-  if (UseParallel) emitWarning('particleswarm: a avaliação em paralelo ainda não está disponível; as partículas são avaliadas em série.', 'EEVL:particleswarm:serial');
+  let parallel = UseParallel === true;
   const row = (x) => (n === 1 ? x[0] : canon(makeMatrix(1, n, Float64Array.from(x))));
   const steps = guarded(name, () => particleSwarmSteps(lb, ub, opts, nextUniform));
   let r = guarded(name, () => steps.next());
-  let failed = 0, total = 0, first = null;
+  let failed = 0, total = 0, first = null, lost = null;   // lost: o primeiro ponto que falhou num Worker, de onde o erro não volta
   while (!r.done) {
-    const results = yield { fn: f, batch: r.value.map((x) => [row(x)]) };
-    const costs = results.map((q) => {
-      if (!q.error) return realOut(q.value, name);
+    const batch = r.value.map((x) => [row(x)]);
+    const results = yield { fn: f, batch, ...(parallel ? { parallel: { points: swarmMatrix(r.value), workers: Workers } } : {}) };
+    if (parallel && results.serial) {   // a função não pôde ir aos Workers: em série daqui em diante, com o mesmo resultado
+      parallel = false;
+      const why = results.serial;
+      emitWarning(why.option ? optionText : serialText(why), 'EEVL:particleswarm:serial', why);
+    }
+    const costs = results.map((q, k) => {
+      if (!q.error && !q.failed) return realOut(q.value, name);
       failed++; first ??= q.error;
+      if (!first) lost ??= batch[k];
       return Infinity;   // simulação que falhou: ponto inviável
     });
-    if (total === 0 && failed === costs.length) throw first;   // nem o enxame inicial simula: o problema é do modelo ou do script
+    if (total === 0 && failed === costs.length) {   // nem o enxame inicial simula: o problema é do modelo ou do script
+      first ??= (yield { fn: f, batch: batch.slice(0, 1) })[0].error;   // em paralelo o erro não volta: avalia o primeiro ponto aqui
+      if (first) throw first;
+    }
     total += costs.length;
     r = guarded(name, () => steps.next(costs));
   }
   if (failed) {
+    if (!first && lost) first = (yield { fn: f, batch: [lost] })[0].error;   // repete a primeira falha aqui, só para o aviso dizer a causa
     const detail = first ? String(first.message) : '';
     emitWarning(`particleswarm: ${failed} de ${total} simulações falharam e receberam custo infinito (pontos inviáveis).${detail ? ` Primeira falha: ${detail}` : ''}`, 'EEVL:particleswarm:infeasible', { failed, total, detail });
   }
@@ -505,6 +526,6 @@ function* particleswarmGen(args) {
 add({
   name: 'particleswarm', fn: (args) => runStepsSync(particleswarmGen(args)), steps: particleswarmGen, minIn: 4, maxOut: 4,
   outputs: [null, null, null, { onComplex: 'n/a', retKind: 'struct' }],
-  doc: '[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): busca global do mínimo por enxame de partículas, dentro dos limites lb e ub. f recebe x em linha. O método é aleatório: use rng para repetir e compare várias sementes. Opções em pares: "SwarmSize", "MaxIterations", "MaxStallIterations", "FunctionTolerance", "ObjectiveLimit", "MaxTime", "InitialSwarmMatrix", "InertiaRange", "SelfAdjustmentWeight", "SocialAdjustmentWeight", "MinNeighborsFraction".',
+  doc: '[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): busca global do mínimo por enxame de partículas, dentro dos limites lb e ub. f recebe x em linha. O método é aleatório: use rng para repetir e compare várias sementes. Opções em pares: "SwarmSize", "MaxIterations", "MaxStallIterations", "FunctionTolerance", "ObjectiveLimit", "MaxTime", "InitialSwarmMatrix", "InertiaRange", "SelfAdjustmentWeight", "SocialAdjustmentWeight", "MinNeighborsFraction", "UseParallel", "Workers".',
   example: '[x, fval] = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5])',
 });

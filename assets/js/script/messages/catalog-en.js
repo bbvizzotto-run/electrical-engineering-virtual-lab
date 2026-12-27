@@ -231,7 +231,7 @@ const warnings = {
   'Graphics:decimated3': (p) => `surface of ${p.rows}×${p.cols} points reduced to ${p.nr}×${p.nc} for the plot (the workspace values do not change).`,
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
   'EEVL:integral:tolerance': () => 'integral: the tolerance was not met; the result may be inaccurate.',
-  'EEVL:particleswarm:serial': () => 'particleswarm: parallel evaluation is not available yet; the particles are evaluated in series.',
+  'EEVL:particleswarm:serial': (p) => p.option ? "particleswarm: to evaluate in parallel, write the 'UseParallel' option as text in the call itself; the particles are evaluated in series." : `particleswarm: the objective function cannot be evaluated in parallel${p.line ? ` (line ${p.line})` : ''}${p.detail ? `: ${p.detail}` : ''}; the particles are evaluated in series.`,
   'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} of ${p.total} simulations failed and got an infinite cost (infeasible points).${p.detail ? ` First failure: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matrix is singular to working precision.',
   'MATLAB:nearlySingularMatrix': (p) => `Matrix is singular or badly conditioned; results may be inaccurate. RCOND = ${p.rcond}.`,
