@@ -17,14 +17,17 @@ import {computeNets, endpointPosition, componentPorts, transformPoint} from './d
 import {simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 const sgn = Math.sign;
-const onSeg = (p, a, b) => (a.x === b.x ? p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) : a.y === b.y && p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));
+export const onSeg = (p, a, b) => (b.x - a.x) * (p.y - a.y) === (b.y - a.y) * (p.x - a.x) && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y);   // collinear and inside the box: any of h, v, 45°
 const same = (a, b) => a.x === b.x && a.y === b.y;
 
-/** Segment (axis-aligned) intersects the OPEN interior of rect {x0,y0,x1,y1}. */
+/** Segment (horizontal, vertical or at 45°) intersects the OPEN interior of rect {x0,y0,x1,y1}. */
 export function segmentInRect(a, b, r) {
   if (a.x === b.x) return a.x > r.x0 && a.x < r.x1 && Math.max(Math.min(a.y, b.y), r.y0) < Math.min(Math.max(a.y, b.y), r.y1);
   if (a.y === b.y) return a.y > r.y0 && a.y < r.y1 && Math.max(Math.min(a.x, b.x), r.x0) < Math.min(Math.max(a.x, b.x), r.x1);
-  return false;
+  // oblique: the parameter interval inside the open x slab and the open y slab must overlap with positive length
+  const range = (p, q, lo, hi) => { const t0 = (lo - p) / (q - p), t1 = (hi - p) / (q - p); return [Math.min(t0, t1), Math.max(t0, t1)]; };
+  const [x0, x1] = range(a.x, b.x, r.x0, r.x1), [y0, y1] = range(a.y, b.y, r.y0, r.y1);
+  return Math.max(0, x0, y0) < Math.min(1, x1, y1);
 }
 /** True when three consecutive segments of the polyline form a U (first and third antiparallel on one axis, joined by a perpendicular one). */
 export function hasUTurn(pts) {
@@ -35,18 +38,19 @@ export function hasUTurn(pts) {
   }
   return false;
 }
-const overlapLen = (a, b, c, d) => {
-  if (a.x === b.x && c.x === d.x && a.x === c.x) return Math.max(0, Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y)));
-  if (a.y === b.y && c.y === d.y && a.y === c.y) return Math.max(0, Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)));
-  return 0;
+export const overlapLen = (a, b, c, d) => {
+  // collinear segments (any of h, v, 45°): length of the shared stretch
+  if ((b.x - a.x) * (c.y - a.y) !== (b.y - a.y) * (c.x - a.x) || (b.x - a.x) * (d.y - a.y) !== (b.y - a.y) * (d.x - a.x)) return 0;
+  const key = a.x !== b.x ? 'x' : 'y', lo = Math.max(Math.min(a[key], b[key]), Math.min(c[key], d[key])), hi = Math.min(Math.max(a[key], b[key]), Math.max(c[key], d[key]));
+  const along = Math.max(0, hi - lo), span = Math.abs(b[key] - a[key]);
+  return span === 0 ? 0 : along * (Math.hypot(b.x - a.x, b.y - a.y) / span);
 };
-/** Proper crossing point of two orthogonal segments (interior of both), or null. */
+/** Proper crossing point of two segments (any of h, v, 45°): interior of both, not parallel; or null. */
 export function crossPoint(a, b, c, d) {
-  const h1 = a.y === b.y, h2 = c.y === d.y;
-  if (h1 === h2) return null;
-  const [h0, h1e, v0, v1] = h1 ? [a, b, c, d] : [c, d, a, b];
-  const x = v0.x, y = h0.y;
-  return x > Math.min(h0.x, h1e.x) && x < Math.max(h0.x, h1e.x) && y > Math.min(v0.y, v1.y) && y < Math.max(v0.y, v1.y) ? {x, y} : null;
+  const r = {x: b.x - a.x, y: b.y - a.y}, q = {x: d.x - c.x, y: d.y - c.y}, den = r.x * q.y - r.y * q.x;
+  if (den === 0) return null;
+  const t = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / den, u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  return t > 0 && t < 1 && u > 0 && u < 1 ? {x: a.x + t * r.x, y: a.y + t * r.y} : null;
 }
 
 /** Wires of the state as {id, net, pts (simplified), from, to}. */

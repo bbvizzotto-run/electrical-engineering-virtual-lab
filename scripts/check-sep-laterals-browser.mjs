@@ -18,7 +18,7 @@ try {
   await wait(() => ev(`${T}.doc.state.components.length > 15`), 'example open');
   await ev(`document.querySelector('#tour-banner-no')?.click();true`);
   const status = () => ev(`document.getElementById('run-status').textContent`), run = async () => { await ev(`${T}.runSimulation();true`); await wait(() => ev(`!document.getElementById('run-sim').disabled`), 'run ended', 30000); await sleep(300); };
-  const labels = () => ev(`Object.fromEntries([...document.querySelectorAll('.fs-flow-label')].map(g=>[g.dataset.flow,[...g.children].map(t=>t.textContent)]))`);
+  const labels = () => ev(`Object.fromEntries([...document.querySelectorAll('.fs-flow-label')].map(g=>[g.dataset.flow,[...g.querySelectorAll('text')].map(t=>t.textContent)]))`);
   // the operating point is the first run of a drawing whose parts are all in the region; the choice stays explicit here
   await ev(`document.getElementById('sim-config').click();true`); await sleep(200); await ev(`document.querySelector('.ce-sim-types [data-sim-type=op]').click();document.getElementById('sim-close').click();true`);
   await run(); assert.match(await status(), /Fluxo de potência concluído/); await ev(`${T}.view.setActiveRegion('SEP1');true`); await sleep(200);
@@ -28,7 +28,7 @@ try {
   await shot('ramais-1-fluxo');
   await ev(`document.querySelector('#lock-copy').click();true`); await wait(() => ev(`!${T}.lock`), 'editable copy'); await ev(`${T}.view.setActiveRegion('SEP1');true`);
   // a part from the library, wired to the phase A lateral, becomes a phase A one; a second wire to a bus of another set is refused
-  const made = await ev(`(()=>{const s=${T}.stack,d=${T}.doc,id=s.addComponent({type:'capacitor3ph',position:{x:640,y:120},params:{view:'uni',input:'power',Qn:'1e5'}});s.addWire({from:{componentId:id,portId:'P'},to:{componentId:'BB2',portId:'T2'},vertices:[]});return [id,d.getComponent(id).params.phases,d.ports(id).map(p=>p.id+':'+p.domain)]})()`);
+  const made = await ev(`(()=>{const s=${T}.stack,d=${T}.doc,id=s.addComponent({type:'capacitor3ph',position:{x:640,y:120},params:{view:'uni',input:'power',Qn:'1e5'}});s.addWire({from:{componentId:id,portId:'P'},to:{componentId:'BB2',portId:'U10t'},vertices:[]});return [id,d.getComponent(id).params.phases,d.ports(id).map(p=>p.id+':'+p.domain)]})()`);
   assert.equal(made[1], 'A'); assert.ok(made[2].includes('P:b.e#A'), JSON.stringify(made));
   await ev(`${T}.stack.undo();${T}.stack.undo();true`);
   // sequence representation: the lateral keeps its phases

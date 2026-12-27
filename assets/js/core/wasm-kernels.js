@@ -2,7 +2,7 @@
  * Kernels numéricos opcionais em WebAssembly, com o JavaScript como referência e fallback (docs/WASM-KERNELS.md).
  *
  * `initKernels()` é assíncrona e deve ser chamada uma vez (por exemplo no início de um Worker). Até lá, ou se o módulo
- * não puder ser usado (sem WebAssembly, CSP sem 'wasm-unsafe-eval' na thread principal, arquivo ausente ou de outra
+ * não puder ser usado (sem WebAssembly, CSP sem 'wasm-unsafe-eval' na thread principal ou num Worker de Blob, arquivo ausente ou de outra
  * versão), `activeKernels()` devolve null e os consumidores usam o próprio JavaScript. Os kernels reproduzem a mesma
  * ordem de operações do JavaScript: o resultado é idêntico bit a bit, qualquer que seja o motor.
  * @module core/wasm-kernels
@@ -18,6 +18,11 @@ export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 
 /** Versão da interface esperada (`kernels_abi()` do módulo). */
 export const KERNELS_ABI = 1;
 const MODULE_URL = new URL('../../wasm/eevl-kernels.wasm', import.meta.url);
+
+// Guardados quando o módulo é avaliado: o Worker do EEVL Scripts desliga `WebAssembly` e `fetch` em globalThis (neutralize, em
+// script/exec/runtime-worker.js) antes de chamar initKernels. O código do usuário não alcança estas referências.
+const wasm = globalThis.WebAssembly;
+const fetchModule = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null;
 
 let active = null;
 let status = Object.freeze({ engine: 'js', reason: 'not initialized' });
@@ -41,9 +46,9 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
   active = null;
   if (mode === 'js') { status = Object.freeze({ engine: 'js', reason: 'forced' }); return status; }
   try {
-    if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') throw new Error('WebAssembly unavailable');
-    const src = bytes ?? await (await fetch(MODULE_URL)).arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(src, { env: { pow: Math.pow } });
+    if (typeof wasm !== 'object' || typeof wasm.instantiate !== 'function') throw new Error('WebAssembly unavailable');
+    const src = bytes ?? await (await fetchModule(MODULE_URL)).arrayBuffer();
+    const { instance } = await wasm.instantiate(src, { env: { pow: Math.pow } });
     active = wrap(instance.exports);
     status = Object.freeze({ engine: 'wasm' });
   } catch (e) {
@@ -58,7 +63,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'mm_real', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'out_matvec', 'mm_real', 'gj_solve', 'expm_pade', 'expm_taylor', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -288,6 +293,64 @@ function wrap(ex) {
         X[i] = row;
       }
       return X;
+    },
+    /** `gaussJordan` de um lado direito com [A | b] já plana (n linhas de n + 1, não alterada aqui) e tol = 0: escreve a solução em `x`. Devolve false se A é singular. */
+    gaussJordanFlat(M, n, x) {
+      const nm = n * (n + 1), offLen = (n + 1) >> 1;
+      const pM = workArea(nm + offLen + n), pOff = pM + nm * 8, pX = pOff + offLen * 8;
+      let h = mem();
+      const oM = pM / 8, oX = pX / 8;
+      for (let i = 0; i < nm; i++) h[oM + i] = M[i];
+      if (ex.gj_solve(n, 1, pM, pOff, pX, 0) !== 0) return false;
+      h = mem();
+      for (let i = 0; i < n; i++) x[i] = h[oX + i];
+      return true;
+    },
+    /**
+     * Laço de `expm` de core/matrix.js (Padé(6), solução e `s` quadraturas) sobre X = A·2^-s, n×n como array de linhas: resultado
+     * idêntico bit a bit. Devolve a exponencial (array de linhas) ou null se o denominador é singular.
+     */
+    expmPade(X, s) {
+      const n = X.length, nn = n * n, p = workArea(7 * nn + ((n + 1) >> 1));
+      let h = mem();
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = X[i]; for (let j = 0; j < n; j++) h[o + j] = row[j]; }
+      if (ex.expm_pade(n, s, p, p + nn * 8) !== 0) return null;
+      h = mem();
+      const E = new Array(n);
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = new Array(n); for (let j = 0; j < n; j++) row[j] = h[o + j]; E[i] = row; }
+      return E;
+    },
+    /**
+     * Laço de `expmTaylor` de core/matrix.js (Taylor de grau 16 e `s` quadraturas) sobre X = A·2^-s, n×n como array de linhas: resultado
+     * idêntico bit a bit. Devolve a exponencial (array de linhas).
+     */
+    expmTaylor(X, s) {
+      const n = X.length, nn = n * n, p = workArea(6 * nn);
+      let h = mem();
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = X[i]; for (let j = 0; j < n; j++) h[o + j] = row[j]; }
+      ex.expm_taylor(n, s, p, p + nn * 8);
+      h = mem();
+      const E = new Array(n);
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = new Array(n); for (let j = 0; j < n; j++) row[j] = h[o + j]; E[i] = row; }
+      return E;
+    },
+    /**
+     * Saídas da rede (mesma conta de `evalOut` em fastsim/network.js). Devolve `(C, D, x, u, y) => void`, com C ny×nx e D
+     * ny×(nu+1) por linhas, constantes (Float64Array).
+     */
+    outputs(ny, nx, nu) {
+      const len = nx + nu + ny, p = ex.kernels_alloc(len), o = p / 8, ou = o + nx, oy = ou + nu;
+      const fn = (C, D, x, u, y) => {
+        const pc = ptrOf(C), pd = ptrOf(D);
+        let h = mem();
+        for (let i = 0; i < nx; i++) h[o + i] = x[i];
+        for (let j = 0; j < nu; j++) h[ou + j] = u[j];
+        ex.out_matvec(ny, nx, nu, pc, pd, p, ou * 8, oy * 8);
+        h = mem();
+        for (let i = 0; i < ny; i++) y[i] = h[oy + i];
+      };
+      if (scratch) scratch.register(fn, [[p, len]]);
+      return fn;
     },
     /**
      * Passo do espaço de estados para um sistema nx×nu (mesma conta de fastsim/network.js). Devolve

@@ -276,3 +276,23 @@ test('partida: um estado oculto que cruza a zona morta depois das primeiras roda
   const shift = 0.05 * 0.01 * Vph;
   assert.ok(Math.abs(d.value - (vf0 + shift)) < 1e-3 * shift + 1e-6, `valor ${d.value}, esperado ${vf0 + shift}`);
 });
+
+test('partida: oscilação interna periódica não é regime, mesmo que as pontas da janela coincidam (estados vigiados em toda a janela)', async () => {
+  const vf0 = (await run([...REGION, ...avr(1, Vph)])).diagnostics.find((x) => x.code === 'rms-control-init-command').expected;
+  // relé com integrador (x' = 0,3 − sign(x)): sem equilíbrio, oscila em ciclo limite em torno de zero; a janela de prova tem de ver a oscilação inteira
+  const osc = [...avr(vf0, Vph).map((c) => (c.id === 'VC' ? {...c, pins: {...c.pins, u: 'vfx'}} : c)), C('C0', 'constant', {y: 'c0'}, {value: 0.3}),
+    C('MF', 'mathfn', {u: 'o', y: 'sg'}, {fn: 'sign'}), C('E2', 'sum', {u1: 'c0', u2: 'sg', y: 'dx'}, {signs: '+-'}),
+    C('IN', 'integrator', {u: 'dx', y: 'o'}, {ki: 50}), C('KB', 'gain', {u: 'o', y: 'kb'}, {K: 1e-3}), C('S2', 'sum', {u1: 'vf', u2: 'kb', y: 'vfx'}, {signs: '++'})];
+  const r = await run([...REGION, ...osc]);
+  assert.equal(r.ok, false, 'a oscilação sustentada não prova o regime');
+  assert.ok(r.diagnostics.some((d) => d.code === 'rms-control-engine' && /evoluem|assentaram|regime/.test(d.reason)), JSON.stringify(r.diagnostics));
+});
+
+test('partida: estado ou saída não finito nunca prova regime (NaN/Infinity passam batido por < e >, então a finitude é checada em cada amostra)', async () => {
+  const vf0 = (await run([...REGION, ...avr(1, Vph)])).diagnostics.find((x) => x.code === 'rms-control-init-command').expected;
+  const blow = [...avr(vf0, Vph).map((c) => (c.id === 'VC' ? {...c, pins: {...c.pins, u: 'vfx'}} : c)), C('C1', 'constant', {y: 'c1'}, {value: 1}),
+    C('IN', 'integrator', {u: 'c1', y: 'o'}, {ki: 1e300}), C('KB', 'gain', {u: 'o', y: 'kb'}, {K: 0}), C('S2', 'sum', {u1: 'vf', u2: 'kb', y: 'vfx'}, {signs: '++'})];
+  const r = await run([...REGION, ...blow]);
+  assert.equal(r.ok, false);
+  assert.ok(r.diagnostics.some((d) => d.severity === 'error'), JSON.stringify(r.diagnostics));   // a recusa vem da partida ou da prova de regime; o essencial é nunca aceitar
+});

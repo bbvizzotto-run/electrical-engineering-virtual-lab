@@ -58,10 +58,10 @@ export function createBlockRunner(blocks, sensors, actuators, dt, scriptHost = n
     };
     return run.reduce((n, b) => n + count(b.state), 0);
   };
-  /** Os números de estado dos blocos (conteúdo de vetores e valores fracionários): iguais em dois instantes = estados estacionários. Inteiros (contadores, índices) ficam de fora. */
+  /** Os números de estado dos blocos (conteúdo de vetores, valores fracionários e não finitos): iguais em dois instantes = estados estacionários. Inteiros (contadores, índices) ficam de fora. */
   const snapshot = () => {
     const seen = new WeakSet(), out = [], walk = (v, d) => {
-      if (typeof v === 'number') { if (Number.isFinite(v) && !Number.isInteger(v)) out.push(v); return; }
+      if (typeof v === 'number') { if (!Number.isFinite(v) || !Number.isInteger(v)) out.push(v); return; }
       if (v === null || typeof v !== 'object' || seen.has(v) || d > 6) return;
       seen.add(v);
       if (ArrayBuffer.isView(v)) { for (const q of v) out.push(q); return; }
