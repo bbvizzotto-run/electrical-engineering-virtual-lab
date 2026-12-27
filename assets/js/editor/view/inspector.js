@@ -202,7 +202,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const allow = s.optionsFor?.map[params[s.optionsFor.param]]; if (allow && !allow.includes(o)) return false; const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
       if (s.type === 'enum') {
         input = h('select', {id});
-        for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
+        for (const o of s.options) { if (s.optionsFor && o !== value && !(s.optionsFor.map[params[s.optionsFor.param]] ?? s.options).includes(o)) continue; input.append(h('option', {value: o, text: optText(o), selected: o === value})); }   // the underlying <select> offers only what optionsFor allows (keyboard and assistive technology included)
       } else if (s.type === 'boolean') {
         input = h('input', {id, type: 'checkbox', checked: value === true});
       } else if (s.type === 'string' && s.multiline) {

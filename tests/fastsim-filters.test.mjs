@@ -159,3 +159,39 @@ test('símbolo: desenha todos os tipos, polos e domínios; os quatro tipos têm 
   }
   assert.equal(seen.size, 4);
 });
+
+// LPF de 2ª ordem com limites assimétricos: saturação prolongada, liberação e reversão, em cada método de discretização
+test('LPF2 limitado: saturação prolongada, liberação e reversão sem windup (contínuo, Tustin, prewarp, ZOH, discreto)', async () => {
+  const lo = -0.2, hi = 0.5, dt = 0.001;
+  // entrada por trechos: 3 (acima de hi) até 1.5 s, 0.3 (dentro) até 2.5 s, −1 (abaixo de lo) até 3.5 s, 0.3 depois
+  const steps = [C('A', 'step', { y: 'a' }, { t0: 1.5, before: 3, after: 0.3 }), C('B', 'step', { y: 'b' }, { t0: 2.5, before: 0, after: -1.3 }), C('Cc', 'step', { y: 'c' }, { t0: 3.5, before: 0, after: 1.3 }),
+    C('S1', 'sum', { u1: 'a', u2: 'b', y: 'ab' }, { signs: '++' }), C('S2', 'sum', { u1: 'ab', u2: 'c', y: 'u' }, { signs: '++' })];
+  const sim = async (extra) => {
+    const d = await run([...steps, FILTER({ kind: 'lpf', order: '2', fc: '2', zeta: '0.5', lower: String(lo), upper: String(hi), ...extra }), probe('y')], { tStop: 5, dt });
+    const y = Y(d); return { y, at: (tt) => y[Math.round(tt / dt)] };
+  };
+  const ref = await sim({});
+  for (const extra of [{}, { domain: 'discretized', dmethod: 'tustin', Ts: '0.001' }, { domain: 'discretized', dmethod: 'prewarp', Ts: '0.001' }, { domain: 'discretized', dmethod: 'zoh', Ts: '0.001' }, { domain: 'discrete', Ts: '0.001' }]) {
+    const { y, at } = await sim(extra), tag = JSON.stringify(extra);
+    assert.ok(Math.min(...y) >= lo - 1e-9 && Math.max(...y) <= hi + 1e-9, `sempre dentro dos limites ${tag}`);
+    near(at(1.4), hi, 1e-9, `saturado em hi após saturação prolongada ${tag}`);
+    near(at(2.4), 0.3, 0.03, `liberado: volta a 0.3 em 0.9 s apesar de 1.5 s de saturação ${tag}`);
+    near(at(3.4), lo, 1e-9, `reversão: saturado em lo ${tag}`);
+    near(at(4.4), 0.3, 0.03, `liberado de lo ${tag}`);
+    for (const tt of [1.6, 1.8, 2.0, 2.45, 3.6, 3.8, 4.2]) near(at(tt), ref.at(tt), 0.04, `acompanha o contínuo em ${tt} s ${tag}`);
+  }
+});
+
+test('pausa do LPF discreto: primeira amostra e com offset', async () => {
+  // h = 1 desde t = 0: a pausa é lida na amostra anterior, então a 1ª amostra ainda roda (sem passagem direta de h); depois a saída fica parada
+  const hOn = C('H', 'constant', { y: 'hh' }, { value: 1 });
+  const d = await run([one, FILTER({ kind: 'lpf', order: '1', fc: '2', domain: 'discretized', dmethod: 'zoh', Ts: '0.01' }, { u: 'u', h: 'hh', y: 'y' }), hOn, probe('y')], { tStop: 0.2, dt: 0.01 }), y = Y(d);
+  const w = 2 * Math.PI * 2, first = y[0];
+  assert.ok(first === 0 || Math.abs(first - (1 - Math.exp(-w * 0.01))) < 1e-9, 'primeira amostra: 0 (estado inicial) ou uma passada');
+  near(y.at(-1), y[2], 1e-12, 'pausado a partir da 2ª amostra');
+  // com offset: o sinal discreto só existe em offset + n·Ts (amostras em 0.004, 0.014, 0.024 s) e o filtro corre a partir da primeira
+  const mk = (offset) => run([one, FILTER({ kind: 'lpf', order: '1', fc: '2', domain: 'discrete', Ts: '0.01', offset }), probe('y')], { tStop: 0.03, dt: 0.001 }).then(Y);
+  const yo = await mk('0.004'), y0 = await mk('0');
+  assert.equal(yo.length, 3); assert.equal(y0.length, 4);
+  near(yo[0], y0[0], 1e-12, 'a primeira amostra com offset é igual à primeira sem offset (a recursão não depende de t)'); near(yo[2], y0[2], 1e-12, 'mesma sequência');
+});
