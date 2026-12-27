@@ -93,3 +93,12 @@ test('a descriptor the block cannot show is refused (no ports, reserved names)',
   assert.throws(() => checkBlackBoxDescriptor(d([], [pin('b')])), /cannot use/);
   assert.throws(() => checkBlackBoxDescriptor(d([pin('Ts')], [pin('b')])), /cannot use/);
 });
+
+test('the 4 MiB limit counts decoded bytes including the final partial base64 group', () => {
+  for (const size of [4194303, 4194304, 4194305, 4194306]) {
+    const cWasm = Buffer.alloc(size).toString('base64');
+    // Zero bytes are not a module. At or below the limit they reach module validation.
+    assert.throws(() => createBlackBoxInstance({cWasm}), (error) =>
+      error.code === 'module' && /larger than 4 MiB/.test(error.message) === (size > 4194304));
+  }
+});
