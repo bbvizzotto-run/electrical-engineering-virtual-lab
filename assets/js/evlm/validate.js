@@ -1102,6 +1102,8 @@ class ModelCheck {
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
         continue;
       }
+      // the representation of an instance (D13): `view=uni` draws the one-line frame of the submodel (`single = box(...)`), `conv` the symbol
+      if (k.name === 'view' && !params.has('view')) { const v = k.value?.type === 'string' ? k.value.value : k.value?.type === 'name' ? k.value.name : undefined; if (v !== 'uni' && v !== 'conv') once(() => this.add('badChoice', k, { value: v ?? '?', arg: 'view', choices: 'uni, conv' })); continue; }
       if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) { this.checkInstanceValue(k, specs, env, name); once(() => this.checkInstanceUse(k, sub, specs, env, name)); } continue; }
       once(() => { const names = [...ports.keys(), ...params]; this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.join(', ') || '-' }); });
     }

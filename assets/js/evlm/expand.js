@@ -366,7 +366,8 @@ class ModelExpander {
             if (cset) pins[k.name].conductors = cset;
             if (role === 'ph') { const r = kwOf(p.value, 'representation'); pins[k.name].representation = r ? (r.type === 'string' ? r.value : r.name ?? formatExpr(r)) : 'positive'; }
           }
-        } else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
+        } else if (k.name === 'view' && !names.has('view')) params.view = { value: k.value?.type === 'string' ? k.value.value : k.value?.name, expr: k.value?.type === 'string' ? k.value.value : k.value?.name };   // the representation (D13)
+        else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
       }
     } else {
       const cat = component(call.callee), ext = cat ? NETLIST_EXTENSIONS[call.callee] ?? {} : NETLIST_LANGUAGE_COMPONENTS[call.callee] ?? {};

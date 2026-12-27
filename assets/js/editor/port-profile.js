@@ -88,8 +88,8 @@ export function groupsOf(type, params, registry = null) {
  * devolve {ports, params}: as portas físicas (sem `view`, que só escolhe os pinos) e os parâmetros sem `view`. Sem perfil ativo devolve os mesmos pinos.
  */
 export function expandGroupPins(type, params, ports, registry = null) {
-  const {view, ...rest} = params ?? {};
-  void view;
+  // `view` only chooses the pins of a native component; the one of a submodel instance chooses its frame (D13) and stays
+  const {view, ...others} = params ?? {}, rest = view !== undefined && !PROFILES[type] && type !== 'port' ? {...others, view} : others;
   const sides = groupsOf(type, params, registry);
   if (!sides.length) return {ports: {...ports}, params: rest};
   const out = {...ports};

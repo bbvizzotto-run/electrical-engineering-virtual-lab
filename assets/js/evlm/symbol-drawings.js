@@ -14,6 +14,8 @@
  * A note's text may show the value an instance gives a parameter: `{fsw}`.
  * `icon = box(width=, height=)`: the frame of the palette's icon, for when the symbol made small is not legible; a drawing with `view='icon'` belongs to it
  * (`symbol.icon = {width, height}`; the drawing keeps `view`), and the Canvas does not draw it. Without `icon`, the icon is the symbol made small.
+ * `single = box(width=, height=, label=)`: the one-line frame (D13), drawn by an instance with `view='uni'`; a drawing with `view='single'` belongs to it
+ * (`symbol.single = {width?, height?, label?}`); without `single`, every instance draws the symbol.
  * @module evlm/symbol-drawings
  */
 import { DRAWING_TYPE, DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor } from '../editor/drawing.js?v=1.1.183';
@@ -24,8 +26,8 @@ export const MAX_SYMBOL_DRAWINGS = 200;
 export const SYMBOL_SIZE = Object.freeze({ min: 20, max: 1000 });
 /** Colours of a symbol by role (they follow the theme); `ink` is the one a drawing has when it sets none. */
 export const SYMBOL_TONES = Object.freeze(['ink', 'muted', 'accent']);
-/** The views a drawing may belong to besides the symbol (`view=`): the palette's icon. ('single', the one-line frame, is for later.) */
-export const SYMBOL_VIEWS = Object.freeze(['icon']);
+/** The views a drawing may belong to besides the symbol (`view=`): the palette's icon and the one-line frame (`single = box(...)`, D13). */
+export const SYMBOL_VIEWS = Object.freeze(['icon', 'single']);
 /** Types that are not a symbol to draw inside another: texts, drawings, regions and net labels. */
 const NOT_GLYPHS = new Set(['note', 'drawing', 'sep_region', 'label', 'net_label']);
 /** A pin's place along its side: on the grid of 10 px, from 10 px of the corner on; null when it is not one. */
@@ -55,7 +57,7 @@ export function symbolFromExternal(ext) {
   // the frame a glyph's corner must be inside: the one of its view (`symbol = box(...)`, or `icon = box(...)` for `view='icon'`), as written, wherever the
   // line is (more room only when it is not written)
   const boxOf = (name) => (ext ?? []).find((e) => e.type === 'box' && e.name === name);
-  const side = (view, k) => { const box = boxOf(view === 'icon' ? 'icon' : 'symbol'); return Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max; };
+  const side = (view, k) => { const box = boxOf(view === 'icon' || view === 'single' ? view : 'symbol'); return Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max; };
   for (const e of ext ?? []) {
     if (e.type === 'pin') {
       const side = e.side ?? 'left', vertical = side === 'left' || side === 'right', at = vertical ? e.y : e.x, other = vertical ? e.x : e.y, axis = vertical ? 'y' : 'x';
@@ -82,6 +84,13 @@ export function symbolFromExternal(ext) {
       if (icon.width && icon.height) symbol.icon = icon;
       continue;
     }
+    if (e.type === 'box' && e.name === 'single') {   // the one-line frame (D13): size and title as the symbol's; an instance with view='uni' draws it
+      const single = {};
+      if (typeof e.label === 'string') single.label = e.label;
+      for (const k of ['width', 'height']) if (e[k] !== undefined) { if (Number.isFinite(e[k]) && e[k] >= SYMBOL_SIZE.min && e[k] <= SYMBOL_SIZE.max) single[k] = e[k]; else lost.push(`single.${k}`); }
+      symbol.single = single;
+      continue;
+    }
     if (e.type === 'box') {
       if (e.name !== 'symbol') { lost.push(e.name); continue; }
       if (typeof e.label === 'string') symbol.label = e.label;
@@ -103,6 +112,8 @@ export function symbolFromExternal(ext) {
       && Object.entries(c.params).every(([k, v]) => valid(spec[k], v)) && (e.type !== 'image' || c.params.src !== '');
     if (ok) drawings.push(c); else lost.push(e.name);
   }
+  // a drawing of the one-line frame with no frame to draw it in
+  if (!symbol.single) for (const d of drawings.filter((x) => x.view === 'single')) { lost.push(d.id); drawings.splice(drawings.indexOf(d), 1); }
   if (drawings.length) symbol.drawings = drawings;
   return { symbol, pins, lost };
 }

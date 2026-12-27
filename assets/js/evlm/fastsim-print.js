@@ -129,6 +129,7 @@ export function instanceLine(c, id, subs, fences) {
     const declared = subs[key]?.parameters ?? {};
     for (const [k, v] of ordered(c.params, [...Object.keys(declared), ...SUB_INSTANCE_ARGS])) {
       if (SUB_INSTANCE_ARGS.includes(k) && !v) continue;
+      if (k === 'view' && !Object.hasOwn(declared, 'view')) { if (v === 'uni') args.push('view=uni'); continue; }   // the representation (D13): only the one-line one is written
       const d = declared[k];
       if (d !== undefined && sameValue(isObj(d) ? d.value : d, v)) continue;
       args.push(`${k}=${literalText(v)}`);
@@ -367,11 +368,12 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     if (D.length) { L.push(`${I(1)}drawings`); L.push(...D.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
   }
   const ext = model.external ?? {}, sepLine = model.sep && (model.sep.analyses?.length || model.sep.representations?.length) ? `sep = sep_profile(analyses=${quote((model.sep.analyses ?? []).join(' '))}, representations=${quote((model.sep.representations ?? []).join(' '))})` : '';
-  if (isObj(ext) && (sepLine || (ext.ports ?? []).length || ['label', 'width', 'height', 'drawings', 'icon'].some((k) => ext.symbol?.[k]))) {
+  if (isObj(ext) && (sepLine || (ext.ports ?? []).length || ['label', 'width', 'height', 'drawings', 'icon', 'single'].some((k) => ext.symbol?.[k]))) {
     L.push(`${I(1)}external`);
     const box = [...['width', 'height'].filter((k) => ext.symbol?.[k]).map((k) => `${k}=${num(ext.symbol[k])}`), ...(ext.symbol?.label ? [`label=${quote(ext.symbol.label)}`] : [])];
     if (box.length) L.push(`${I(2)}symbol = box(${box.join(', ')})`);
     if (ext.symbol?.icon) L.push(`${I(2)}icon = box(width=${num(ext.symbol.icon.width)}, height=${num(ext.symbol.icon.height)})`);
+    if (isObj(ext.symbol?.single)) { const s1 = ext.symbol.single; L.push(`${I(2)}single = box(${[...['width', 'height'].filter((k) => s1[k]).map((k) => `${k}=${num(s1[k])}`), ...(s1.label ? [`label=${quote(s1.label)}`] : [])].join(', ')})`); }   // the one-line frame (D13)
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(`${I(2)}${identOf(p.id)} = pin(side=${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? `, order=${p.order + 1}` : ''}${Number.isFinite(p.at) ? `, ${p.side === 'l' || p.side === 'r' ? 'y' : 'x'}=${p.at}` : ''})`);
     for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id), undefined, { symbol: true }));
     if (sepLine) L.push(I(2) + sepLine);

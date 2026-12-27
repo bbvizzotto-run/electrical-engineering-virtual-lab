@@ -64,6 +64,7 @@ export function createRegionTools(doc, stack) {
     return {region: region.id};
   }
   const exclusive = (type) => compatibility(type, null).reason === 'needs-region';
+  const hasSingleFrame = (type) => { try { return String(type).startsWith('sub.') && !!doc.registry?.hasType?.(type) && !!doc.registry.getType(type).params?.view; } catch { return false; } };
   const targetRegion = (point) => {
     const list = regions(), target = resolveDropTarget(list, point);
     return target.status === 'none' || target.status === 'ambiguous' ? null : list.find((r) => r.id === target.id);
@@ -81,6 +82,8 @@ export function createRegionTools(doc, stack) {
    */
   // a carga trifásica mede o ângulo por dentro também no desenho por fase: numa rede não há sinal de ângulo para ligar ao pino θ
   function insertParams(type, point, preset = null) {
+    // a submodel with a one-line frame (`single = box(...)`, D13) has the hidden `view` of its instances: it is born `uni` in a one-line region, as a native component
+    if (hasSingleFrame(type)) return viewForRegion(targetRegion(point)) === 'uni' ? {view: 'uni'} : {};
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};

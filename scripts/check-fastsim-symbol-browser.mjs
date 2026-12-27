@@ -77,6 +77,19 @@ try {
   assert.match(await note(), /50e3|50000/, 'the value this instance gives');
   await shot('glyph-boost');
   console.log('PASS  a catalog component inside the symbol, without its pins; a text shows the value of a parameter of each instance');
+  // D13: the one-line frame (`single = box(...)`, drawings with view='single'), drawn by an instance with view=uni; the other keeps the symbol
+  const SG = `model conv\n${PORTS}external\nsymbol = box(width=120, height=80, label='Buck')\nsingle = box(width=40, height=40, label='CC')\nZ1 = line(points=[10 30; 30 10], view='single')\nL1 = line(points=[20 60; 100 60])\nend\nend\n`;
+  await ev(`${T}.openModelText(${J(MAIN.replace('X = buck(vi=a, ref=gnd, vo=o)', 'X = conv(vi=a, ref=gnd, vo=o, view=uni)').replace('Y = plain(', 'Y = conv(').replace(BUCK, SG))},'single.evlm')`);
+  await wait(() => ev(`!!${T}.model.submodels.conv`), 'open'); await sleep(300);
+  const frameOf = (id) => ev(`(()=>{const c=[...document.querySelectorAll('#canvas .eev-comp')].find(n=>n.dataset.id===${J(id)}||n.dataset.component===${J(id)});const r=c.querySelector('rect.fs-submodel').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),d:[...c.querySelectorAll('[data-symbol-drawing]')].map(n=>n.dataset.symbolDrawing).join()}})()`);
+  const xs = await frameOf('X'), ys = await frameOf('Y');
+  assert.equal(xs.d, 'Z1', 'X draws the one-line frame'); assert.equal(ys.d, 'L1', 'Y keeps the symbol');
+  assert.ok(ys.w > xs.w * 2, `frames ${J(xs)} ${J(ys)}`);
+  await shot('single');
+  await ev(`${T}.stack.setParam('Y','view','uni')`); await sleep(150);
+  assert.equal((await frameOf('Y')).d, 'Z1', 'Y in the one-line view too');
+  assert.match(await (async () => { await ev(`${T}.generateText();true`); await sleep(300); return ev(`${T}.evlmDoc.text`); })(), /Y = conv\([^)]*view=uni/);
+  console.log('PASS  the one-line frame: drawn by the instances with view=uni, written in the text');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  no console errors');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }

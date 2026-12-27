@@ -171,6 +171,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     for (const k of changed) {
       if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && (c.type === 'simple_c' || c.type === 'c_function' || c.type === 'blackbox' || c.type === 'sim_dsp')) || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
       if (c.type === 'from_file' && k === 'fileData' && !c.params[k] && !sources[id]?.index) { steps.push(['setFlag', { id, model: key, name: k, on: false }]); continue; }   // its table went to the files of the model
+      // the representation of a submodel instance (D13): `view=uni` written, `conv` taken out, as the printer does (a parameter of the submodel named `view` is a parameter)
+      if (k === 'view' && subKeyOf(c.type) !== null && base.reg?.getType?.(c.type)?.params?.view?.hidden && !sources[id]?.index) { steps.push(['setFlag', { id, model: key, name: 'view', on: c.params.view === 'uni', value: 'uni' }]); continue; }
       steps.push(['setParam', { id, model: key, name: k, value: c.type === 'from_file' && k === 'file' ? fileText(c.params[k]) : valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr, subKeyOf(c.type) !== null) }]);
     }
   }
