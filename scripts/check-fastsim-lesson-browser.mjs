@@ -126,10 +126,23 @@ try {
     assert.match(await inFrame(id, 't.modelEvlmText()'), /Kp = param\(2\b/, `${id}: the model of the start`);
   }
   await wait(() => inFrame('figure', 'w.__fastSimLastResult === null'), 'the figure part back to the graph of the teacher');
+  console.log('PASS  Back to the start in one part brings every part back');
+
+  // Back to the start while a part runs: the late result of that run covers nothing.
+  const setKp = (value) => inFrame('params', `(i => { i.value = '${value}'; i.dispatchEvent(new w.Event('input', {bubbles: true})); return true; })([...d.querySelectorAll('#pane-model tr')].find(r => r.querySelector('input[data-col=name]')?.value === 'Kp').querySelector('input[data-col=value]'))`);
+  await setKp(7);
+  for (const id of ['circuit', 'figure', 'workspace']) await wait(() => inFrame(id, "/Kp = param\\(7\\b/.test(t.modelEvlmText())"), `${id} takes Kp = 7`);
+  await ev("(__lesson.frame('figure').contentWindow.document.getElementById('lesson-run').click(), __lesson.frame('circuit').contentWindow.document.getElementById('lesson-restore').click(), true)");
+  for (const id of Object.keys(parts)) await wait(async () => (await kp(id)) === 2 && /Kp = param\(2\b/.test(await inFrame(id, 't.modelEvlmText()')), `${id} back to the start during a run`);
+  await ev('new Promise(r => setTimeout(r, 2500))');
+  for (const id of Object.keys(parts)) {
+    assert.equal(await kp(id), 2, `${id}: still the start, after the run was stopped`);
+    assert.match(await inFrame(id, 't.modelEvlmText()'), /Kp = param\(2\b/, `${id}: still the model of the start`);
+  }
   // What was done in the slide never went to the lesson.
   for (const id of Object.keys(parts)) assert.equal(await ev(`__lesson.said('${id}', 'eevl-lesson-save').length`), 0, `${id} saves nothing by itself`);
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
-  console.log('PASS  Back to the start in one part brings every part back; the slide saves nothing in the lesson');
+  console.log('PASS  Back to the start during a run in another part: no late result covers it; the slide saves nothing in the lesson');
 } finally {
   await page?.close();
 }

@@ -136,7 +136,7 @@ import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {parseRecord, serializeRecord, reduceRecord, inviteKind, parseTourLocation} from '../../assets/js/ui/guided-tour-core.js?v=1.1.138';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
-import {connectLesson, joinLessonGroup, lessonFigures, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.183';
+import {connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 // In a slide of EEVL Lecture (?lesson=1): the lean view, which the lesson starts from the model and the figures it keeps (lesson-start.js).
@@ -1889,7 +1889,7 @@ function setRunning(on) {
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
   paused = false; syncPause(); syncSaveRun(); syncScriptRun();
   if (on) $('#run-progress').value = 0;
-  if (lessonPartName) syncLessonBar();
+  if (lessonPartName) { if (on) { lessonRunRev = lessonRev; lessonRunModel = modelEvlmText(); } syncLessonBar(); }
 }
 let liveRun = null, runContinuous = false;
 function syncPause() {
@@ -2094,6 +2094,7 @@ function runRegionFlow(m) {
       const faults = regions.filter(isFaultStudy).length, kind = !faults ? 'flow' : faults === regions.length ? 'sc' : 'op', ok = data.results.filter((r) => r.ok), text = ok.length === data.results.length ? tr(kind + '.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr(kind + '.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error');
       $('#sep-flow').open = true; syncRegionFlow(); tourEvent('sim:finished');
+      lessonRunEnded();
     }
   };
   w.postMessage({...runMessage(m, m.diagram), type: 'flow', regions, engine: kernelEngine()});
@@ -2121,6 +2122,7 @@ function runRegionRms(m) {
       if (run?.gridLimited) log({'pt-BR': 'Regiões RMS com muitos instantes: a região mais densa foi decimada para salvar e comparar.', en: 'RMS regions with many instants: the densest region was thinned for saving and comparing.', es: 'Regiones RMS con muchos instantes: la región más densa se diezmó para guardar y comparar.'}[lang] ?? 'RMS: grid thinned.', 'warn');   // Salvar execução e Comparar tratam a RMS como uma execução qualquer
       const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
+      lessonRunEnded();
     }
   };
   w.postMessage({...runMessage(m, m.diagram), type: 'rms', regions, engine: kernelEngine()});
@@ -2177,6 +2179,7 @@ async function runSweep(m) {
         : acBodeSpec(r, {id: fig, labels: {freq: tr('an.freq'), mag: tr('an.mag'), phase: tr('an.phase'), title: tr('an.acTitle', {input: spec.input})}});
       figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...built.spec, id: fig}}], current: fig});
       const ms = Math.round(performance.now() - t0); say(tr('run.sweepDone', {ms})); log(tr('run.sweepDone', {ms}));
+      lessonRunEnded();
     }
   };
   const out0 = runMessage(m, m.diagram);
@@ -2891,6 +2894,9 @@ function mountTourInvite() {
  * gives the lesson the model and the figures on the screen. What is changed in the slide during the class does not reach the lesson.
  */
 let lesson = null, lessonGroup = null, lessonModel = null, lessonQuiet = false, lessonShareTimer = 0, lessonModelTimer = 0, lessonRows = null;
+// lessonRev counts what replaced the part's model or results from outside (a start, Back to the start, what another part sent); a run
+// shares its result only when none came between its start and its end, and only with the model that it ran.
+let lessonRev = 0, lessonRunRev = -1, lessonRunModel = null;
 function setupLessonStart() {
   const root = document.documentElement;
   root.dataset.lessonStart = '';
@@ -2909,7 +2915,7 @@ function setupLessonStart() {
       const text = modelEvlmText();
       if (text === null) return null;
       // The part of the diagram on the screen of the editor of the lesson is the one that the slide shows.
-      return {app: 'fast-sim', model: text, figures: lessonFigures(figures.exportState()), workspace: wsPanel.rows(), ...(lessonStart.setup ? {view: view.getViewBox()} : {})};
+      return {app: 'fast-sim', model: text, figures: lessonFigures(figures.exportState()), workspace: wsPanel.rows(), flow: lessonFlow(regionFlow?.capture()), ...(lessonStart.setup ? {view: view.getViewBox()} : {})};
     },
   });
   const restore = document.createElement('button');
@@ -2953,6 +2959,7 @@ function setupLessonStart() {
 }
 /** Opens a start of the slide, or what another part of the same simulation shows after its run. */
 function applyLessonState(state) {
+  lessonRev++; clearTimeout(lessonShareTimer);
   lessonQuiet = true;
   try {
     if (typeof state.model === 'string' && !openModelTextHere(state.model, 'lesson.evlm').ok) return;
@@ -2962,6 +2969,8 @@ function applyLessonState(state) {
     shownFigs = (state.figures?.figures ?? []).map((f) => f.id).filter(Number.isFinite);
     nextFig = Math.max(0, ...shownFigs) + 1; wsFig = 0;
     wsPanel.setRows(Array.isArray(state.workspace) ? state.workspace : []);
+    // The power flow or short circuit of the regions, over the diagram.
+    regionFlow?.restore(flowFromLesson(state.flow)); syncRegionFlow();
   } finally { lessonQuiet = false; }
   lessonModel = modelEvlmText();
   showLessonFigure(); syncLessonBar(); fitLessonView();
@@ -2969,7 +2978,8 @@ function applyLessonState(state) {
 /** Another part changed the model (a parameter, a component): this one takes it, and its graph shows that it is older than the model. */
 function takeLessonModel(text) {
   if (typeof text !== 'string' || text === lessonModel) return;
-  const shown = figures.exportState(), rows = wsPanel.rows();
+  lessonRev++; clearTimeout(lessonShareTimer);
+  const shown = figures.exportState(), rows = wsPanel.rows(), flow = regionFlow?.capture() ?? null;
   lessonQuiet = true;
   try {
     if (!openModelTextHere(text, 'lesson.evlm').ok) return;
@@ -2978,6 +2988,7 @@ function takeLessonModel(text) {
     shownFigs = (shown?.figures ?? []).map((f) => f.id).filter(Number.isFinite);
     nextFig = Math.max(nextFig, ...shownFigs.map((id) => id + 1)); wsFig = 0;
     wsPanel.setRows(rows);
+    regionFlow?.restore(flow); syncRegionFlow();
     lessonModel = modelEvlmText() ?? text;
     invalidateSimulationResults();
   } finally { lessonQuiet = false; }
@@ -2986,6 +2997,7 @@ function takeLessonModel(text) {
 /** An edit in this part goes to the others of the group, once the person stops typing. */
 function lessonModelEdited() {
   if (!lessonGroup || lessonQuiet) return;
+  // (A result waiting to be shared checks the model itself: an edit here leaves it out.)
   clearTimeout(lessonModelTimer);
   lessonModelTimer = setTimeout(() => {
     const text = modelEvlmText();
@@ -2994,16 +3006,18 @@ function lessonModelEdited() {
     lessonGroup.send({type: 'model', model: text});
   }, 400);
 }
-/** A run of this part ended (the analysis too, which comes after it): the others show its result. */
+/** A run of this part ended (a sweep, the RMS dynamics, the power flow of the regions, the analysis after a run): the others show its result. */
 function lessonRunEnded() {
   if (!lessonPartName) return;
   showLessonFigure();
   if (!lessonGroup) return;
   clearTimeout(lessonShareTimer);
+  const rev = lessonRev;
   lessonShareTimer = setTimeout(() => {
-    if (running()) return;
+    // Something changed since the run started or ended (an edit, Back to the start, another part's result): its result is not shared.
+    if (running() || rev !== lessonRev || lessonRunRev !== lessonRev) return;
     const state = lesson.capture();
-    if (!state) return;
+    if (!state || state.model !== lessonRunModel) return;
     lessonModel = state.model;
     lessonGroup.send({type: 'state', state});
   }, 300);

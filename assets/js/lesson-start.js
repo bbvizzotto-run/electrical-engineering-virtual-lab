@@ -59,6 +59,16 @@ export function lessonFigures(state, {maxPoints = LESSON_START.maxPoints, digits
   return {active: state.active, figures: state.figures.map(figure)};
 }
 
+/** The power flow or short circuit of the regions (a Map region -> result, region-flow.js) as JSON for a lesson; null when there is none. */
+export function lessonFlow(results) {
+  if (!(results instanceof Map) || !results.size) return null;
+  return JSON.parse(JSON.stringify([...results], (key, value) => (ArrayBuffer.isView(value) ? Array.from(value) : value)));
+}
+/** Back from lessonFlow: a Map for region-flow.js, or null. */
+export function flowFromLesson(entries) {
+  return Array.isArray(entries) && entries.length && entries.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string') ? new Map(entries) : null;
+}
+
 /** A start that came from a lesson: an object with its version, or null. The application checks the rest when it opens it. */
 export function validLessonStart(state) {
   return !!state && typeof state === 'object' && !Array.isArray(state) && state.version === LESSON_START.version ? state : null;
@@ -105,11 +115,23 @@ export function connectLesson({host = globalThis, apply, capture}) {
  *   {type: 'state', state}  a run ended: the start-like state (model, figures, workspace) to show
  *   {type: 'model', model}  the model changed (a parameter, a component): the graph on the screen is now older than the model
  *   {type: 'restore'}       Back to the start of the slide
+ * Each message also carries `at`, the moment it was sent.
  * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), close()}; null without a group.
  */
-export function joinLessonGroup(group, onMessage, {Channel = globalThis.BroadcastChannel} = {}) {
+export function joinLessonGroup(group, onMessage, {Channel = globalThis.BroadcastChannel, now = lessonClock} = {}) {
   if (!group || typeof Channel !== 'function') return null;
   const channel = new Channel(`eevl-lesson-${group}`);
-  channel.onmessage = ({data}) => { if (data && ['state', 'model', 'restore'].includes(data.type)) onMessage(data); };
-  return {send(message) { channel.postMessage(message); }, close() { channel.close(); }};
+  // Every message carries the moment it was sent (one clock for the frames of a browser): one that comes later than a newer one,
+  // sent or heard here, is left out, so that a late result never covers an edit or a Back to the start that came after it.
+  let latest = -Infinity;
+  channel.onmessage = ({data}) => {
+    if (!data || !['state', 'model', 'restore'].includes(data.type) || !(data.at >= latest)) return;
+    latest = data.at;
+    onMessage(data);
+  };
+  return {
+    send(message) { latest = Math.max(now(), latest); channel.postMessage({...message, at: latest}); },
+    close() { channel.close(); },
+  };
 }
+const lessonClock = () => (globalThis.performance?.timeOrigin ?? 0) + (globalThis.performance?.now() ?? Date.now());

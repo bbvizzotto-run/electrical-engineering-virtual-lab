@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectLesson, joinLessonGroup, lessonFigures, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -31,20 +31,39 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
     close() { this.closed = true; }
   }
   const got = { a: [], b: [], c: [] };
-  const a = joinLessonGroup('s1', m => got.a.push(m), { Channel });
-  const b = joinLessonGroup('s1', m => got.b.push(m), { Channel });
-  joinLessonGroup('s2', m => got.c.push(m), { Channel });
+  let clock = 0;
+  const now = () => ++clock;
+  const a = joinLessonGroup('s1', m => got.a.push(m), { Channel, now });
+  const b = joinLessonGroup('s1', m => got.b.push(m), { Channel, now });
+  joinLessonGroup('s2', m => got.c.push(m), { Channel, now });
   assert.equal(joinLessonGroup('', () => {}, { Channel }), null, 'a frame alone');
   assert.equal(joinLessonGroup('s1', () => {}, { Channel: null }), null, 'no channel in the browser');
   assert.equal(channels[0].name, 'eevl-lesson-s1');
   a.send({ type: 'model', model: 'evlm m' });
   a.send({ type: 'other' });
   b.send({ type: 'restore' });
-  assert.deepEqual(got.b, [{ type: 'model', model: 'evlm m' }]);
-  assert.deepEqual(got.a, [{ type: 'restore' }]);
+  assert.deepEqual(got.b, [{ type: 'model', model: 'evlm m', at: 1 }]);
+  assert.deepEqual(got.a, [{ type: 'restore', at: 3 }]);
   assert.deepEqual(got.c, [], 'another simulation of the lesson hears nothing');
+  // A message that comes after a newer one, sent or heard, is left out: a late result never covers Back to the start.
+  channels[1].onmessage({ data: { type: 'state', state: {}, at: 2 } });
+  assert.equal(got.b.length, 1, 'older than the Back to the start that b sent');
+  channels[0].onmessage({ data: { type: 'state', state: {}, at: 2 } });
+  assert.equal(got.a.length, 1, 'older than the Back to the start that a heard');
+  channels[0].onmessage({ data: { type: 'state', state: {} } });
+  assert.equal(got.a.length, 1, 'a message without its moment');
   b.close(); a.send({ type: 'restore' });
   assert.equal(got.b.length, 1);
+});
+
+test('the power flow of the regions goes in a lesson as JSON and comes back as the map of region-flow.js', () => {
+  const results = new Map([['R1', { result: { region: 'R1', ok: true, v: Float64Array.of(1, 0.98) }, signature: 'abc' }]]);
+  const kept = lessonFlow(results);
+  assert.deepEqual(kept, [['R1', { result: { region: 'R1', ok: true, v: [1, 0.98] }, signature: 'abc' }]]);
+  assert.deepEqual(flowFromLesson(JSON.parse(JSON.stringify(kept))), new Map(kept));
+  assert.equal(lessonFlow(new Map()), null);
+  assert.equal(lessonFlow(null), null);
+  for (const odd of [null, [], [['R1']], [[1, {}]], 'x']) assert.equal(flowFromLesson(odd), null, JSON.stringify(odd));
 });
 
 test('the figures that go in a lesson: curves reduced, fewer digits, plain arrays, the figures on the screen untouched', () => {
@@ -127,7 +146,11 @@ test('FastSim in a slide: one part per frame, the language and theme of the less
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-theme', theme\);/);
   assert.match(app, /const LESSON_PARTS = \['circuit', 'figure', 'workspace', 'params'\];/);
   assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
-  assert.match(app, /workspace: wsPanel\.rows\(\)/);
+  assert.match(app, /workspace: wsPanel\.rows\(\), flow: lessonFlow\(regionFlow\?\.capture\(\)\)/);
+  assert.match(app, /regionFlow\?\.restore\(flowFromLesson\(state\.flow\)\)/);
+  // Every analysis shares its result with the other parts: the transient run, its analysis, the sweeps, the RMS dynamics and the flow.
+  assert.equal(app.match(/\n\s*lessonRunEnded\(\);/g).length, 5);
+  for (const done of ["'run.sweepDone', {ms}));\n      lessonRunEnded();", "tourEvent('sim:finished');\n      lessonRunEnded();\n    }", "syncRegionFlow(); tourEvent('sim:finished');\n      lessonRunEnded();"]) assert.ok(app.includes(done), done);
   for (const part of ['circuit', 'figure', 'workspace', 'params']) assert.match(css, new RegExp(`:root\\[data-lesson-part\\]\\[data-lesson-part=${part}\\]`), part);
   assert.match(css, /:root:hover \.fs-part-bar,\.fs-part-bar:focus-within,:root\.fs-part-shown \.fs-part-bar/);
   for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun'])

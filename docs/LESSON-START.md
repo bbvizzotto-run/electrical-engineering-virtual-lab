@@ -44,6 +44,7 @@ O `state` tem `version: 1` e o aplicativo (`app`):
 | `figures` | O estado do painel de figuras (`exportState` de `assets/js/ui/figures/figures.js`), com cada curva reduzida a no máximo 4.000 pontos (mantendo o envelope) e 6 algarismos significativos, em arrays comuns (`lessonFigures`) |
 | `workspace` | As linhas da workspace: nome, tipo, tamanho, mínimo, máximo e último valor (os valores inteiros só nas variáveis de até 6 elementos) |
 | `view` | O trecho do diagrama na tela do editor: `{x, y, w, h}` |
+| `flow` | O fluxo de potência ou o curto-circuito das regiões do SEP, desenhado sobre o diagrama, como lista `[região, resultado]` |
 
 ## As partes entre si
 
@@ -52,10 +53,12 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 | Mensagem | Quando |
 | --- | --- |
 | `{type: 'model', model}` | Alguém mudou o modelo numa parte, como um parâmetro. As outras passam a usar esse modelo, e os gráficos delas mostram que são anteriores à edição |
-| `{type: 'state', state}` | Uma simulação terminou numa parte (e a análise depois dela). As outras mostram o resultado, sem simular |
+| `{type: 'state', state}` | Uma simulação terminou numa parte: transitória (e a análise depois dela), varredura CC ou CA, dinâmica RMS ou fluxo de potência das regiões. As outras mostram o resultado, sem simular |
 | `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
 
 Só a parte em que se aperta ▶ simula.
+
+Cada mensagem leva `at`, o momento em que saiu (o relógio é o mesmo para os quadros de um navegador). Uma parte descarta a mensagem mais antiga que a última que enviou ou recebeu. Assim, o resultado de uma execução que chega atrasado não cobre uma edição ou um **Voltar ao início** que veio depois. Além disso, uma parte só envia o resultado se nada mudou entre o início e o fim da execução (um início, um **Voltar ao início**, o que outra parte enviou) e se o modelo ainda é o que ela simulou.
 
 ## O que fica na aula
 
