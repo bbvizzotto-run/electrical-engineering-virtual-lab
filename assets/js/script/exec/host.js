@@ -136,8 +136,8 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     }});
     parallel.run(message).then(values=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
-    },error=>{
-      if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:error.code?.startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});
+    },error=>{   // um cancelamento é um DOMException, de `code` numérico
+      if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:String(error.code??'').startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});
     });
   }
 
@@ -192,6 +192,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     const detail = (ev && (ev.message || ev.type)) || 'erro ao carregar o Worker';
     running = false;
     clearLong();
+    cancelParallel();   // o `done` que liberaria os Workers de cálculo e de simulação não vem do Worker
     emit({
       type: 'error',
       error: { code: 'workerFailed', params: { detail: String(detail) }, message: hostMessage('workerFailed', { detail: String(detail) }, lang), line: null, func: null },

@@ -131,3 +131,39 @@ test('UseParallel vindo de uma variável: em série, com aviso que diz o que faz
   }
   assert.match(localizeWarning('EEVL:particleswarm:serial', { option: true }, 'x', 'en'), /as text in the call/);
 });
+
+test('falha do Worker de depuração libera os Workers de cálculo, ociosos ou no meio de um lote; a sessão continua', async () => {
+  const { createSession } = await import('../assets/js/script/exec/host.js');
+  const until = async (cond) => { for (let k = 0; k < 400 && !cond(); k++) await new Promise((r) => setTimeout(r, 1)); assert.ok(cond()); };
+  const text = JSON.stringify({ index: 'i', body: 'f(i)=0; e(i)=0;', inputs: [], outputs: ['f', 'e'], slices: ['scalar', 'scalar'], tolerant: true, line: 1, bodyLine: 1 });
+  for (const failure of ['onerror', 'onmessageerror']) for (const active of [false, true]) {
+    const label = `${failure}, lote ${active ? 'ativo' : 'concluído'}`, all = [], got = [];
+    class FakeWorker {
+      constructor() { this.sent = []; this.terminated = false; this.listeners = []; all.push(this); }
+      postMessage(m) { this.sent.push(m); }
+      terminate() { this.terminated = true; }
+      addEventListener(type, f) { this.listeners.push([type, f]); }
+      removeEventListener(type, f) { this.listeners = this.listeners.filter(([t, g]) => t !== type || g !== f); }
+      say(data) { this.onmessage?.({ data }); for (const [t, f] of [...this.listeners]) if (t === 'message') f({ data }); }
+    }
+    const s = createSession({ workerUrl: 'http://x/runtime-worker.js', onMessage: (m) => got.push(m.type), createWorker: () => new FakeWorker() }), main = all[0];
+    main.say({ type: 'ready' }); s.run('x = 1');
+    const region = { type: 'parfor', id: 1, text, bounds: [1, 1, 2], inputs: [], workers: 1, widths: [1, 1], lang: 'en' };
+    main.say(region);
+    await until(() => all.length === 2 && all[1].sent.length === 1);
+    const child = all[1];
+    if (!active) {
+      child.say({ type: 'parfor-task-result', id: child.sent[0].id, values: new Float64Array(4) });
+      await until(() => main.sent.some((m) => m.type === 'parfor-result'));
+      assert.equal(child.terminated, false, `${label}: guardado para a próxima iteração do enxame`);
+    }
+    main[failure]({ message: 'boom', type: 'error' });
+    assert.deepEqual(got, ['error', 'done'], label); assert.equal(s.isRunning(), false, label);
+    assert.equal(child.terminated, true, label);
+    if (active) { await until(() => main.sent.some((m) => m.type === 'parfor-result')); assert.ok(main.sent.at(-1).error, `${label}: a região termina com erro`); }
+    // outra região depois da falha usa Workers novos
+    s.run('x = 2'); main.say({ ...region, id: 2 });
+    await until(() => all.length === 3 && all[2].sent.length === 1);
+    s.dispose(); assert.ok(all.every((w) => w.terminated), label);
+  }
+});

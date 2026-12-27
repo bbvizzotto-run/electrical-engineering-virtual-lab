@@ -85,10 +85,17 @@ async function main() {
       return { t: r.t, sig };
     };
     const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+    const finite = (v, what) => { for (let i = 0; i < v.length; i++) if (!Number.isFinite(v[i])) throw new Error(`${what}: valor não finito no ponto ${i}`); };
     const deviation = (a, b) => {
       let max = 0, name = '';
+      // mesma grade de tempo, a menos do arredondamento de k·dt (passos diferentes chegam ao mesmo instante por produtos diferentes)
+      if (a.t.length !== b.t.length) throw new Error(`grades de tempo com ${a.t.length} e ${b.t.length} pontos`);
+      finite(a.t, 'tempo'); finite(b.t, 'tempo');
+      const tolerance = 1e-12 * Math.max(Math.abs(b.t.at(-1)), Number.MIN_VALUE);
+      for (let i = 0; i < a.t.length; i++) if (Math.abs(a.t[i] - b.t[i]) > tolerance) throw new Error(`grades de tempo diferentes no ponto ${i}: ${a.t[i]} e ${b.t[i]} s`);
       for (const [k, v] of Object.entries(b.sig)) {
         const u = a.sig[k]; if (!u || u.length !== v.length) throw new Error(`sinal ${k}: gravação diferente`);
+        finite(u, `sinal ${k}`); finite(v, `sinal ${k}`);
         const size = rms(v), d = rms(u.map((x, i) => x - v[i])); if (size > 1e-9 && d / size > max) { max = d / size; name = k; }
       }
       return { max, name };
