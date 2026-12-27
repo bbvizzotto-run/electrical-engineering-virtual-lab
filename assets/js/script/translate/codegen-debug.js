@@ -15,6 +15,7 @@
 // gerador fica num try/catch que faz `throw rt.atLine(e, ln, <função ou null>)`.
 
 import { mangle, targetRoot } from './resolve.js';
+import { REGION } from './parallel-objective.js';
 import { ASYNC_FUNCTIONS, STEPPED_FUNCTIONS } from './async.js';
 import { lookup } from '../runtime/registry.js';
 
@@ -43,7 +44,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'callAsync', 'callSteps', 'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
   'nameList', 'braceRef', 'braceStep', 'cellLiteral', 'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
-  'peekPath', 'persistFirst', 'persistLoad', 'persistSave', 'setPath', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
+  'peekPath', 'persistFirst', 'persistLoad', 'persistSave', 'setPath', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat', 'withParallel',
 ]));
 
 export class Frame {
@@ -183,6 +184,13 @@ export class Gen {
   frameCatchLines(nm, saves = []) {
     return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm}, io);`, '  } finally {', '    rt.leaveFrame(io);', ...saves, '  }', '}'];
   }
+  /** Valor de função com o plano da avaliação em paralelo e as variáveis capturadas (parallel-objective.js), quando o script a pede. */
+  withParallel(n, js) {
+    const p = this.info.parallelFns?.get(n);
+    if (!p) return js;
+    const inputs = p.inputs.map((name) => (name === REGION.points ? 'null' : this.varRead(name)));
+    return `rt.withParallel(${js}, ${p.plan === null ? 'null' : str(p.plan)}, [${inputs.join(', ')}], ${p.line})`;
+  }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `(yield* rt.indexOrCall(${baseJs}, [${argsJs}], ${nargoutJs}, io))`; }
   userHandleJs(name) { return `rt.userHandle(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
   registryHandleJs(name) { return `rt.registryHandle(${str(name)}, io)`; }
@@ -235,11 +243,11 @@ export class Gen {
       case 'Field': return `rt.getField(${this.expr(n.object)}, ${str(n.name)})`;
       case 'FuncHandle': {
         const k = this.info.handle.get(n);
-        if (k === 'func') return this.userHandleJs(n.name);
+        if (k === 'func') return this.withParallel(n, this.userHandleJs(n.name));
         if (k === 'builtin') return this.registryHandleJs(n.name);
         return `rt.undefinedName(${str(n.name)})`;
       }
-      case 'AnonFn': return this.anon(n);
+      case 'AnonFn': return this.withParallel(n, this.anon(n));
       case 'CallOrIndex': return `rt.one(${this.callMulti(n, '1')}, ${str(n.callee.type === 'Ident' ? n.callee.name : '?')})`;
       default: throw new Error(`nó de expressão não suportado: ${n.type}`);
     }

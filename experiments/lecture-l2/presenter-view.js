@@ -41,7 +41,6 @@ function paint(state, { preview: annotating, lang: language }) {
   $('lecture-side').hidden = !preview;
   const { presenting, position, total, next, nextTitle, notes } = slides;
   for (const id of ['lecture-next-title', 'lecture-position', 'lecture-notes-title']) $(id).closest('section, div').hidden = !presenting;
-  $('lecture-editing').hidden = presenting;
   if (!presenting) return;
   $('lecture-position').textContent = lecturePresenterText(lang, 'position', { n: position, total });
   $('lecture-go-number').max = String(total);

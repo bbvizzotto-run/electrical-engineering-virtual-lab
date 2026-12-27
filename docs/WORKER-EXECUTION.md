@@ -23,13 +23,15 @@ Controle de janelas/BroadcastChannel do apresentador também tem outra responsab
 ## Contrato implementado
 
 `assets/js/workers/task-manager.js` exporta
-`createWorkerTaskManager({createWorker,encode?,decode,maxQueue=2,timeoutMs=30000})`.
+`createWorkerTaskManager({createWorker,encode?,decode,maxQueue=2,timeoutMs=30000,reuse=false})`.
 
 - `createWorker()` deve criar um Worker novo, por código do aplicativo, sem URL ou
   código arbitrário vindo do usuário. `encode(payload,id)` gera a mensagem;
   padrão `{id,payload}`. `decode(data,id)` valida o protocolo do consumidor e retorna
   null para mensagem irrelevante, `{type:'result',result}`, `{type:'error',error}`
   ou `{type:'progress',progress}`. Erros de domínio devem ser instâncias de Error.
+- `reuse:true` mantém o Worker que terminou com resultado para a tarefa seguinte; `release()` encerra o ocioso, e erro,
+  prazo, cancelamento e `dispose()` sempre encerram (usado pelo `particleswarm` paralelo). O padrão continua um Worker por tarefa.
 - `submit(payload,{signal?,transfer=[],onProgress?})` retorna Promise. Existe uma
   única tarefa ativa e FIFO limitada a `maxQueue` tarefas esperando. Excesso rejeita
   com `code='queue-full'`; não descarta silenciosamente uma solicitação. Com fila

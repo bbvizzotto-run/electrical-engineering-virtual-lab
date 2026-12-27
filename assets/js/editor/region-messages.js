@@ -131,7 +131,7 @@ export const REGION_MESSAGES = Object.freeze({
     'rms-control-vector': '{component}: a dinâmica RMS aceita só sinais escalares neste bloco.',
     'rms-control-engine': '{component}: o motor de blocos do FastSim não aceitou este grupo de controle ({reason}).',
     'rms-control-algebraic': 'Controle e rede não convergiram juntos em t = {time} s (resíduo {residual}): o comando da fonte shunt segue o último valor calculado e o resultado NÃO é confiável ({count} avaliações sem convergir). Reduza os ganhos proporcionais que levam a tensão direto à corrente ou o passo da RMS.',
-    'rms-control-sampled': 'Blocos do FastSim no passo da RMS ({components}): o controlador amostra a rede a cada {dt} s e segura o comando até o passo seguinte, então a malha tem um atraso de um passo em relação ao controlador compilado.',
+    'rms-control-sampled': 'Blocos do FastSim no passo da RMS ({components}): o controlador amostra a rede a cada {dt} s e segura o comando até o passo seguinte, então a malha tem um atraso de um passo em relação ao controlador compilado. Em grupo misto, o atraso vale para o lado da máquina e para blocos amostrados; o comando da fonte sem bloco amostrado continua implícito.',
     'rms-control-unattached': '{component}: o controle ({components}) não está ligado a nenhuma máquina das regiões RMS do modelo. Confira os terminais (fonte controlada nos pinos de campo f, fn, com p em f; torque no eixo) e os sensores.',
     'rms-control-two-actuators': '{component}: a máquina {machine} já tem outro atuador de {kind}; o resultado dependeria da ordem. Deixe um só atuador de campo e um de torque por máquina.',
     'rms-control-limits': '{component}: integrador com limites ainda não é suportado na RMS; use uma saturação depois dele.',

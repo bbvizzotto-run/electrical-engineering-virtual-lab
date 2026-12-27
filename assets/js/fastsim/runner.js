@@ -4,7 +4,7 @@
  * @module fastsim/runner
  */
 import { signalTable, withFiles } from './signal-file.js?v=1.1.183';
-import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
+import { compileScript, loadModule, createScriptContext, runMain, copyVar, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
 import { injectSine, flattenModel, validateModel, compileModel, resolvedParams, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
@@ -241,8 +241,10 @@ async function postStage(flat, init, sim, { loader, log, continuous = false, sce
     figureOps = rp.figureOps;
     const last = figureOps.findLast((o) => o.op === 'set');
     if (figureOps.length) figures = [{ type: 'fig', ops: figureOps, current: last ? last.id : 0 }];
-    for (const [k, v] of Object.entries(rp.vars)) if (!(k in vars)) vars[k] = v;
-    for (const [k, v] of Object.entries(rp.vars)) if (!(k in pin) && !k.startsWith('__')) postVars[k] = v;
+    for (const k of Object.keys(rp.vars)) {   // os sinais recebidos também estão aqui: copiar sem converter
+      if (!(k in vars)) copyVar(rp.vars, vars, k);
+      if (!(k in pin) && !k.startsWith('__')) copyVar(rp.vars, postVars, k);
+    }
   }
   /* post dos submodelos: um por instância, no workspace do filho; sinais da instância sem o prefixo `pai/` */
   for (const sc of continuous ? [] : scopes.slice(1)) {

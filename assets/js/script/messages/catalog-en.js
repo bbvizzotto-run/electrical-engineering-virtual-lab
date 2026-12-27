@@ -162,7 +162,7 @@ const runtime = {
   parforEvlmFile: (p) => `${q(p.name)} was not sent to the parfor Workers: write the .evlm file name as text in the parfor body or in the functions it calls (for example simulate('model.evlm')).`,
   parforSimpleC: () => 'simple_c blocks need the C compiler, which does not run inside parfor: use for for this model.',
   asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval or a handle (@${p.name}).`,
-  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd and fzero wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
+  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd, fzero and particleswarm wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
 };
 
 const support = {
@@ -231,6 +231,8 @@ const warnings = {
   'Graphics:decimated3': (p) => `surface of ${p.rows}×${p.cols} points reduced to ${p.nr}×${p.nc} for the plot (the workspace values do not change).`,
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
   'EEVL:integral:tolerance': () => 'integral: the tolerance was not met; the result may be inaccurate.',
+  'EEVL:particleswarm:serial': (p) => p.option ? "particleswarm: to evaluate in parallel, write the 'UseParallel' option as text in the call itself; the particles are evaluated in series." : `particleswarm: the objective function cannot be evaluated in parallel${p.line ? ` (line ${p.line})` : ''}${p.detail ? `: ${p.detail}` : ''}; the particles are evaluated in series.`,
+  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} of ${p.total} simulations failed and got an infinite cost (infeasible points).${p.detail ? ` First failure: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matrix is singular to working precision.',
   'MATLAB:nearlySingularMatrix': (p) => `Matrix is singular or badly conditioned; results may be inaccurate. RCOND = ${p.rcond}.`,
 };
