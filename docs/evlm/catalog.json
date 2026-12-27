@@ -3513,6 +3513,207 @@
     }
    }
   },
+  "dfilter": {
+   "category": null,
+   "palette": false,
+   "prefix": "DFLT",
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "h",
+     "kind": "in",
+     "optional": true
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "kind"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "lpf",
+     "choices": [
+      "lpf",
+      "hpf",
+      "bpf",
+      "bsf"
+     ],
+     "label": {
+      "pt-BR": "Forma",
+      "en": "Shape",
+      "es": "Forma"
+     }
+    },
+    "order": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     }
+    },
+    "fc": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     }
+    },
+    "zeta": {
+     "kind": "number",
+     "default": "0.707",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ],
+      "order": [
+       "2"
+      ]
+     }
+    },
+    "pole": {
+     "kind": "choice",
+     "default": "complex",
+     "choices": [
+      "real",
+      "complex",
+      "notch"
+     ],
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ]
+     }
+    },
+    "f0": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex",
+       "notch"
+      ]
+     }
+    },
+    "zetaB": {
+     "kind": "number",
+     "default": "0.1",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex"
+      ]
+     }
+    },
+    "f1": {
+     "kind": "number",
+     "default": "20",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     }
+    },
+    "f2": {
+     "kind": "number",
+     "default": "500",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     }
+    },
+    "zetaP": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     }
+    },
+    "zetaZ": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf"
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf"
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s"
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "hidden": true
+    },
+    "dmethod": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Método de discretização",
+      "en": "Discretization method",
+      "es": "Método de discretización"
+     }
+    }
+   }
+  },
   "dintegrator": {
    "category": null,
    "palette": false,
@@ -5217,6 +5418,187 @@
       "uni"
      ],
      "hidden": true
+    }
+   }
+  },
+  "filter": {
+   "category": "linear",
+   "palette": true,
+   "prefix": "FLT",
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "h",
+     "kind": "in",
+     "optional": true
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "kind"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "lpf",
+     "choices": [
+      "lpf",
+      "hpf",
+      "bpf",
+      "bsf"
+     ],
+     "label": {
+      "pt-BR": "Forma",
+      "en": "Shape",
+      "es": "Forma"
+     }
+    },
+    "order": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     }
+    },
+    "fc": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     }
+    },
+    "zeta": {
+     "kind": "number",
+     "default": "0.707",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ],
+      "order": [
+       "2"
+      ]
+     }
+    },
+    "pole": {
+     "kind": "choice",
+     "default": "complex",
+     "choices": [
+      "real",
+      "complex",
+      "notch"
+     ],
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ]
+     }
+    },
+    "f0": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex",
+       "notch"
+      ]
+     }
+    },
+    "zetaB": {
+     "kind": "number",
+     "default": "0.1",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex"
+      ]
+     }
+    },
+    "f1": {
+     "kind": "number",
+     "default": "20",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     }
+    },
+    "f2": {
+     "kind": "number",
+     "default": "500",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     }
+    },
+    "zetaP": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     }
+    },
+    "zetaZ": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf"
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf"
     }
    }
   },
