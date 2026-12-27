@@ -111,7 +111,7 @@ export const NETLIST_EXTENSIONS = Object.freeze({
 });
 export const NETLIST_LANGUAGE_COMPONENTS = Object.freeze({
   c_function: { nets: { inputs: 'in', outputs: 'out' }, fn: true, file: true, params: ['parameters', 'Ts'] },   // Ts: período do bloco, como o do simple_c (etapa 19)
-  blackbox: { nets: { inputs: 'in', outputs: 'out' }, file: true, params: ['parameters'] },
+  blackbox: { nets: { inputs: 'in', outputs: 'out' }, file: true, params: ['parameters', 'Ts'] },   // Ts: período do bloco (etapa 19)
   bus: { reserved: true },
 });
 

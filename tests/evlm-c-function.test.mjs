@@ -88,6 +88,7 @@ test('blackbox: the module of a base64 fence runs as a compiled block, with noth
   const b64 = bytesToBase64(built.wasm), lines = b64.match(/.{1,76}/g).map((l) => `  ${l}`).join('\n');
   const t = `evlm 1\nmodel t\n  netlist\n    K1 = constant(y=u, value=3)\n    B1 = blackbox(file='obs.wasm', inputs=[u], outputs=[y], parameters={G: 4}, Ts=1e-5)\n    PB = probe(u=y, name='y')\n  end\n  simulation = transient(tStop=1e-4, dt=1e-6)\n  \`\`\`base64 file=obs.wasm\n${lines}\n  \`\`\`\nend\n`;
   const r = compile(t), c = r.model.netlist.components.find((x) => x.id === 'B1');
+  assert.deepEqual(r.problems.validation.filter((i) => i.severity === 'error'), [], 'Ts= is a word of blackbox too');
   assert.equal(c.type, 'simple_c'); assert.equal(c.params.cWasm, b64); assert.equal(c.params.cSource, '');
   let compiled = false;
   assert.equal(await buildSimpleC(r.model, () => { compiled = true; }), 0); assert.equal(compiled, false, 'nothing to compile');
