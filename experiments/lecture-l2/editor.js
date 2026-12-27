@@ -2100,15 +2100,21 @@ if (location.protocol.startsWith('http')) {
   setupOfflineButton({ before: get('language'), translate: labelWith });
 }
 
-// Presenter mode (presenter.js): projection and annotation screen, with the next slide and the notes while the lesson is presented.
-// It needs the windows of a served page; the single-file editor (file://) hides the button.
+// Presenter mode (presenter.js): projection and annotation screen. The projection shows only the lesson, as the students see it, and
+// follows the changes made here; the annotation screen adds the next slide and the notes. It needs the windows of a served page; the
+// single-file editor (file://) hides the button.
 const miniature = { lesson: null, index: -1, thumb: null };
 const presenter = location.protocol.startsWith('http') ? createLecturePresenter({
   button: get('presenter-btn'), presentation, announce: text => { get('status').textContent = text; },
   deck: {
-    slides: () => editor.model.slides,
-    title: index => editor.model.slides[index]?.title || `${label('slide')} ${index + 1}`,
-    notes: index => editor.model.slides[index] ? readLectureNote(editor.model.slides[index]).text : '',
+    // `lesson` is the model as last drawn: the same object until the next change (editor.model is a new copy at each read).
+    model: () => lesson,
+    equations: model => math.all(model),
+    current: () => lesson.slides.findIndex(slide => slide.id === slideId),
+    slides: () => lesson.slides,
+    // Of the lesson on the projection, which can be behind the editor for a moment after a change.
+    title: (index, model = lesson) => model.slides[index]?.title || `${label('slide')} ${index + 1}`,
+    notes: (index, model = lesson) => model.slides[index] ? readLectureNote(model.slides[index]).text : '',
     // Asked on every update of the projection: the same miniature while the lesson does not change.
     miniature(index) {
       if (miniature.lesson !== lesson || miniature.index !== index) {
@@ -2119,7 +2125,6 @@ const presenter = location.protocol.startsWith('http') ? createLecturePresenter(
       }
       return miniature.thumb;
     },
-    start: () => present(),
   },
 }) : null;
 if (!presenter) get('presenter-btn').hidden = true;

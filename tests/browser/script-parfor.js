@@ -13,6 +13,17 @@ function setup() {
   const run=async(source,mode='debug',extra={})=>{messages.length=0;session.run(source,{mode,lang:'en',...extra});await wait(()=>messages.some(m=>m.type==='done'));return {text:messages.filter(m=>m.type==='out').map(m=>m.text).join(''),error:messages.find(m=>m.type==='error')?.error,snapshot:messages.find(m=>m.type==='snapshot')};};
   return {session,messages,workers,run};
 }
+await check('the Scripts Worker activates the WebAssembly kernels, although generated code cannot reach WebAssembly',async()=>{
+ const base=new URL('../../assets/js/',location.href).href;
+ const source=`const post=self.postMessage.bind(self),later=setTimeout;await import('${base}script/exec/runtime-worker.js');const k=await import('${base}core/wasm-kernels.js');
+let blocked=false;try{WebAssembly.compile}catch{blocked=true}
+let n=0;(function look(){const s=k.kernelsStatus();if(s.engine==='wasm'||++n>200)post({probe:{engine:s.engine,reason:String(s.reason??''),blocked}});else later(look,25);})();`;
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'})),worker=new Worker(url,{type:'module'});
+ try{
+  const probe=await new Promise((resolve,reject)=>{worker.onmessage=e=>{if(e.data.probe)resolve(e.data.probe)};worker.onerror=e=>reject(Error(e.message||'worker'));setTimeout(()=>reject(Error('timeout')),15000);});
+  assert(probe.engine==='wasm',JSON.stringify(probe));assert(probe.blocked,'WebAssembly reachable from the Worker globals');
+ }finally{worker.terminate();URL.revokeObjectURL(url);}
+});
 for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts, defaults and per-region changes create the requested real Workers`,async()=>{
   const fixture=setup();try{
     for(const [option,count,n] of [['',2,32],[', workers = 4',4,32],[', 10',10,32],[', workers = 1',1,32],[', workers = 10',2,2],['',2,32]]){
@@ -124,6 +135,42 @@ for(const mode of ['debug','fast'])await check(mode+': simulate inside the itera
   assert(!serial.error,JSON.stringify(serial.error));
   assert(parallel.text===serial.text,'parfor differs from for: '+parallel.text+' | '+serial.text);
   assert(Math.abs(Number(parallel.text.trim().split(' ')[1])-6.3212)<0.05,'wrong RC value: '+parallel.text);
+ }finally{fixture.session.dispose();}
+});
+for(const mode of ['debug','fast'])await check(mode+': particleswarm with UseParallel equals the serial search, simulates in real Workers and reuses them',async()=>{
+ const fixture=setup();try{
+  const files={folder:'proj',files:{'rc.evlm':RC}};
+  const source="rng(1); [R,J,f,o]=particleswarm(@custo,1,-500,3000,'SwarmSize',8,'MaxIterations',6,'UseParallel',true,'Workers',3);\nfprintf('%.17g %.17g %d %d',R,J,f,o.failedcount);\nfunction J=custo(R)\n r=simulate('rc.evlm','R',R);\n J=(r.signals.VM(end)-6.3212)^2;\nend";
+  const before=fixture.workers.length;
+  const parallel=await fixture.run(source,mode,files);
+  assert(!parallel.error,JSON.stringify(parallel.error));
+  assert(fixture.workers.length-before===3+(mode==='fast'?1:0),'expected three iteration Workers for the whole search: '+(fixture.workers.length-before));
+  assert(fixture.workers.slice(before).filter(w=>w.terminated).length>=3,'iteration Workers survived the run');
+  const serial=await fixture.run(source.replace(",'UseParallel',true,'Workers',3",''),mode,files);
+  assert(!serial.error,JSON.stringify(serial.error));
+  assert(parallel.text===serial.text,'parallel differs from serial: '+parallel.text+' | '+serial.text);
+  assert(Number(/ (\d+)$/.exec(parallel.text.trim())?.[1])>0,'no failed simulation in the case: '+parallel.text);
+ }finally{fixture.session.dispose();}
+});
+await check('particleswarm: Stop during a parallel evaluation, an error and two different searches leave no state in the reused Workers',async()=>{
+ const fixture=setup();try{
+  const files={folder:'proj',files:{'rc.evlm':RC}};
+  const slow="x=particleswarm(@f,1,0,1,'SwarmSize',8,'UseParallel',true,'Workers',3);\nfunction J=f(x)\n t=svd(eye(150)); J=x+sum(t);\nend";
+  fixture.session.run(slow,{mode:'debug',lang:'en'});
+  await wait(()=>fixture.workers.length>=4);await new Promise(resolve=>setTimeout(resolve,300));fixture.session.stop();
+  await wait(()=>fixture.messages.some(m=>m.type==='stopped'));
+  assert(fixture.workers.slice(0,4).every(w=>w.terminated),'Worker survived Stop');
+  const failed=await fixture.run("x=particleswarm(@f,1,0,1,'UseParallel',true);\nfunction J=f(x)\n v=[1 2]; J=v(5);\nend",'fast');
+  assert(failed.error?.line===3,'script error lost: '+JSON.stringify(failed.error));
+  // duas buscas com funções diferentes no mesmo script, com simulação, repetidas: iguais à série
+  const two="rng(5); [a,Ja]=particleswarm(@sim,1,100,3000,'SwarmSize',6,'MaxIterations',4,'UseParallel',true);\n[b,Jb]=particleswarm(@(p) sum((p-[1 2]).^2),2,-5,5,'MaxIterations',4,'UseParallel',true);\n[c,Jc]=particleswarm(@sim,1,100,3000,'SwarmSize',6,'MaxIterations',4,'UseParallel',true);\nfprintf('%.17g ',a,Ja,b,Jb,c,Jc);\nfunction J=sim(R)\n r=simulate('rc.evlm','R',R);\n J=(r.signals.VM(end)-6.3212)^2;\nend";
+  const serial=await fixture.run(two.replaceAll(",'UseParallel',true",''),'fast',files);
+  assert(!serial.error,JSON.stringify(serial.error));
+  for(const mode of ['fast','debug','fast']){
+   const parallel=await fixture.run(two,mode,files);
+   assert(!parallel.error,JSON.stringify(parallel.error));
+   assert(parallel.text===serial.text,mode+': '+parallel.text+' | '+serial.text);
+  }
  }finally{fixture.session.dispose();}
 });
 window.__workerChecks=checks;document.getElementById('results').textContent=JSON.stringify(checks);

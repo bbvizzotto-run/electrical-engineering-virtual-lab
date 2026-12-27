@@ -127,3 +127,33 @@ test('fonte medida mas comandada por outro grupo (a corrente dela alimenta o con
   assert.ok(Math.max(...i1) - Math.min(...i1) > 1e-3, 'o comando de B segue a tensão na falta');
   assert.ok(out.diagnostics.some((d) => d.code === 'rms-control-sampled'), 'o grupo amostrado de INV2 continua avisado');
 });
+
+test('duas fontes no mesmo grupo implícito, uma medindo a corrente da outra: cada comando é a função completa do controle no mesmo instante', async () => {
+  const INV2 = C('INV2', 'sep_shunt_current', {...abc('m'), ire: 'cre2', iim: 'cim2', itre: 'it2'}, {P0: 1e6, Q0: 0});
+  const withInv2 = async (blocks, rms = {}) => {
+    const list = [...NET, ...DRAWN, INV2, ...blocks], region = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: list.map((p) => p.id), Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics', rms: {tStop: 1, step: 0.005, ...rms}}).region;
+    return solveRegionRms(await resolveComponents(model(list), {}, {loader}), region, {events: rms.events ?? []});
+  };
+  // I2 = I20 + 0,3·(V0 − Vre);  I1 = I10 + 0,5·(I2 − I2(0)) + 2·(V0 − Vre): o comando de INV1 usa a corrente de INV2 do mesmo instante
+  const law = (v, vm0, it20) => [K('KE', 'v0', vm0), C('SE', 'sum', {u1: 'v0', u2: 'mre', y: 'ev'}, {signs: '+-'}), K('K20', 'i20', v.INV2.ire), C('G2', 'gain', {u: 'ev', y: 'g2'}, {K: 0.3}), C('S2', 'sum', {u1: 'i20', u2: 'g2', y: 'cre2'}, {signs: '++'}),
+    K('K10', 'i10', v.INV1.ire), K('KT', 't0', it20), C('ST', 'sum', {u1: 'it2', u2: 't0', y: 'dt'}, {signs: '+-'}), C('GT', 'gain', {u: 'dt', y: 'gt'}, {K: 0.5}), C('G1', 'gain', {u: 'ev', y: 'g1'}, {K: 2}),
+    C('S3', 'sum', {u1: 'gt', u2: 'g1', y: 'gs'}, {signs: '++'}), C('S1', 'sum', {u1: 'i10', u2: 'gs', y: 'cre'}, {signs: '++'}), K('KIM', 'cim', v.INV1.iim), K('KIM2', 'cim2', v.INV2.iim)];
+  const v = {INV1: {ire: 0, iim: 0}, INV2: {ire: 0, iim: 0}}; let r;
+  for (let i = 0; i < 6; i++) {   // regime pedido por cada comando (constantes), de onde vêm a tensão e a corrente de partida
+    r = await withInv2([K('A', 'cre', v.INV1.ire), K('B', 'cim', v.INV1.iim), K('A2', 'cre2', v.INV2.ire), K('B2', 'cim2', v.INV2.iim), C('ZZ', 'gain', {u: 'it2', y: 'zz'}, {K: 0})]);
+    const ds = r.diagnostics.filter((q) => q.code === 'rms-control-init-command'); if (!ds.length) break;
+    for (const d of ds) { const [id, pin] = d.component.split('.'); v[id][pin] = d.expected; }
+  }
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const vm0 = r.signals['FM1.vre'][0], it20 = r.signals['INV2.itre'][0];
+  const out = await withInv2(law(v, vm0, it20), {events: FAULT});
+  assert.ok(out.ok, JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error')));
+  assert.ok(!out.diagnostics.some((d) => d.code === 'rms-control-sampled' || d.code === 'rms-control-algebraic'), JSON.stringify(out.diagnostics));
+  assert.ok(Math.min(...out.signals['FM1.vre']) < 0.95 * vm0, 'a falta afunda a tensão');
+  let worst = 0;
+  out.time.forEach((t, k) => {
+    const vr = out.signals['FM1.vre'][k], i2 = v.INV2.ire + 0.3 * (vm0 - vr), i1 = v.INV1.ire + 0.5 * (out.signals['INV2.itre'][k] - it20) + 2 * (vm0 - vr);
+    worst = Math.max(worst, Math.abs(out.signals['INV2.itre'][k] - i2), Math.abs(out.signals['INV1.itre'][k] - i1));
+  });
+  assert.ok(worst < 1e-9, `os dois comandos são a função completa do controle em todo instante (pior ${worst})`);
+});
