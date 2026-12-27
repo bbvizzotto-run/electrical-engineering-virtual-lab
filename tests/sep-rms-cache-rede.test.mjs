@@ -96,3 +96,11 @@ test('Jacobiano guardado: com orçamento de iterações apertado a segunda tenta
   const tight = await run(parts, {...opts, maxNewton: 2, reuseJacobian: false});
   assert.equal(tight.ok, false, 'sem convergir em maxNewton iterações o passo falha');
 });
+
+test('falha de Newton é a mesma com cache e reuso ligados ou desligados: passo grande com maxNewton baixo recusa em todas as combinações', async () => {
+  const hard = base.map((c) => (c.id === 'F' ? {...c, params: {...c.params, Rf: 0.05}} : c)), parts = [...hard, ...zipLoad(ZIP(0.3, 0.3, 0.5, 0.2))];
+  for (const networkCache of [true, false]) for (const reuseJacobian of [true, false]) {
+    const r = await run(parts, {tStop: 1, step: 0.05, maxNewton: 1, networkCache, reuseJacobian});
+    assert.equal(r.ok, false, `networkCache=${networkCache} reuseJacobian=${reuseJacobian}`);
+  }
+});

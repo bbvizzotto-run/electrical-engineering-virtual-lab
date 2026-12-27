@@ -204,12 +204,15 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
               for (let round = 0; round < 12 && moving; round++) {
                 let last = cmd;
                 // estados e saídas são vigiados em TODA a janela da rodada (não só nas pontas): uma oscilação interna periódica pode voltar ao mesmo valor na ponta e ainda assim não ser regime
+                if (before.some(Number.isNaN) || !cmd.every(Number.isFinite)) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'estado ou saída não finito no começo da prova de regime (regime não provado)' }); return null; }
                 const lo = before.slice(), hi = before.slice(), outLo = cmd.slice(), outHi = cmd.slice();
                 try {
                   for (let j = 0; j < need; j++) {
                     last = made.runner.tick(0, limit + round * need + j, values(meas)).map((v, i) => actuatorE[i].gain * v);
                     const now = made.runner.snapshot();
                     if (now.length !== before.length) break;
+                    // estado NaN (passa batido pelas comparações < e >) ou saída não finita nunca prova regime; estados podem guardar ±Infinity como marcadores de mínimo/máximo, por isso só NaN é vetado neles
+                    if (now.some(Number.isNaN) || !last.every(Number.isFinite)) { say('rms-control-engine', { component: actuatorE[0].id, reason: 'estado ou saída não finito durante a prova de regime (regime não provado)' }); return null; }
                     now.forEach((v, i) => { if (v < lo[i]) lo[i] = v; if (v > hi[i]) hi[i] = v; });
                     last.forEach((v, i) => { if (v < outLo[i]) outLo[i] = v; if (v > outHi[i]) outHi[i] = v; });
                   }
