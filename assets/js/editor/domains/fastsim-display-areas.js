@@ -51,7 +51,8 @@ export function subSizeKeys(params, ports = []) {
 }
 export function sizedSubSpec(whole, params = {}) {
   // an instance in the one-line representation (`view` = 'uni', D13) uses the one-line frame of its submodel, when it has one (`single = box(...)`)
-  const all = params?.view === 'uni' && whole.single ? {...whole, ...whole.single} : whole;
+  // the ports and drawings an instance shows are those of the frame it draws: the conditions of the other frame never pass to it
+  const all = params?.view === 'uni' && whole.single ? {...whole, ...whole.single, shown: whole.single.shown ?? null, drawn: whole.single.drawn ?? null} : whole;
   // the ports this instance has and the drawings its values show (submodel.js deriveSubSpec)
   const spec = all.shown || all.drawn ? {...all, ...(all.shown ? {ports: all.shown(params)} : {}), ...(all.drawn ? {drawings: all.drawn(params)} : {})} : all;
   const keys = spec.sizeKeys;

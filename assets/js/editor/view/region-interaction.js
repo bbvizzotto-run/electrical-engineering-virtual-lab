@@ -64,7 +64,7 @@ export function createRegionTools(doc, stack) {
     return {region: region.id};
   }
   const exclusive = (type) => compatibility(type, null).reason === 'needs-region';
-  const hasSingleFrame = (type) => { try { return String(type).startsWith('sub.') && !!doc.registry?.hasType?.(type) && !!doc.registry.getType(type).params?.view; } catch { return false; } };
+  const hasSingleFrame = (type) => { try { return String(type).startsWith('sub.') && !!doc.registry?.hasType?.(type) && doc.registry.getType(type).singleFrame === true; } catch { return false; } };
   const targetRegion = (point) => {
     const list = regions(), target = resolveDropTarget(list, point);
     return target.status === 'none' || target.status === 'ambiguous' ? null : list.find((r) => r.id === target.id);

@@ -117,3 +117,37 @@ test('editar o símbolo no Canvas guarda a moldura single e os desenhos dela com
   assert.deepEqual(back.symbol.single, {width: 40, height: 40, label: 'Z'});
   assert.ok(back.symbol.drawings.some((d) => d.id === 'Z1' && d.view === 'single'));
 });
+
+test('os desenhos condicionais da moldura do símbolo não passam para a unifilar (nem as portas condicionais dela)', () => {
+  const ext = EXT.replace("      L1 = line(points=[20 20; 100 20])\n", "      L1 = line(points=[20 20; 100 20])\n      L2 = line(points=[20 40; 100 40], when=k == 1)\n");
+  const src = text('view=uni', ext).replace("      nn = electrical()\n    end\n", "      nn = electrical()\n    end\n    parameters\n      k = param(1)\n    end\n");
+  const v = evlmView(src);
+  assert.deepEqual(problems(v).filter((p) => p.severity === 'error'), []);
+  const spec = deriveSubSpec('load3', v.model.submodels.load3);
+  assert.ok(spec.drawn, 'the symbol has a drawing of one value only');
+  assert.deepEqual(sizedSubSpec(spec, {view: 'uni', k: '1'}).drawings.map((d) => d.id), ['Z1']);
+  assert.deepEqual(sizedSubSpec(spec, {view: 'conv', k: '1'}).drawings.map((d) => d.id), ['L1', 'L2']);
+  assert.deepEqual(sizedSubSpec(spec, {view: 'conv', k: '2'}).drawings.map((d) => d.id), ['L1']);
+});
+
+test('um modelo com parâmetro view: a moldura single não vale (W211), o parâmetro continua do modelo, e inserir ou transferir não o muda', async () => {
+  const src = text("view=2").replace("      nn = electrical()\n    end\n", "      nn = electrical()\n    end\n    parameters\n      view = param(1)\n    end\n").replace('RA = resistor(p=bus.A, n=nn, R=2)', 'RA = resistor(p=bus.A, n=x, R=2*view)\n      RX = resistor(p=x, n=nn, R=2)\n      VX = voltmeter(p=x, n=nn, v=vx, output=true)');
+  const v = evlmView(src);
+  assert.deepEqual(problems(v).filter((p) => p.severity === 'error'), []);
+  assert.ok(v.problems.validation.some((p) => p.code === 'W211' && /single/.test(p.message)), JSON.stringify(v.problems.validation));
+  const reg = createFastSimRegistry(v.model.submodels), t = reg.getType('sub.load3');
+  assert.equal(t.singleFrame, undefined);
+  assert.equal(t.params.view.hidden, undefined, 'the field is the parameter of the model');
+  const spec = deriveSubSpec('load3', v.model.submodels.load3);
+  assert.equal(spec.single, undefined);
+  assert.equal(sizedSubSpec(spec, {view: 'uni'}).W, 120, 'no other frame');
+  assert.deepEqual(planTransfer(v.model.diagram, ['LD'], 'uni', {registry: reg}).items.map((i) => i.change), ['move'], 'the transfer leaves the parameter alone');
+  // the text keeps view=2 as the parameter, and the circuit uses it: RA = 4 Ω in LD, 2 Ω in L2 (the divider RA, RX gives another voltage at x)
+  const printed = printEvlmModel(v.model).text;
+  assert.match(printed, /LD = load3\([^)]*view=2/);
+  const run = async (s) => { const r = (await runModel(evlmView(s, {merge: false}).model, {}, {loader})).signals; return Object.keys(r).filter((k) => /^LD.*VX/.test(k)).map((k) => r[k]); };
+  const a = await run(src), b = await run(src.replace('view=2', 'view=1'));
+  assert.equal(a.length, 1);
+  const peak = (y) => Math.max(...y.map(Math.abs));
+  assert.ok(Math.abs(peak(a[0]) / peak(b[0]) - (2 / 6) / (2 / 4)) < 0.01, `view=2 changes LD, as a parameter does: ${peak(a[0])} ${peak(b[0])}`);
+});

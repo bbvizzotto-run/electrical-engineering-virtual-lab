@@ -139,7 +139,9 @@ export function deriveSubSpec(key, sub) {
     return { title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
   };
   const main = frameOf(symbol, drawings);
-  const single = symbol?.single ? frameOf(symbol.single, all.filter((d) => d.view === 'single')) : null;
+  // a parameter of the model named `view` keeps its meaning: the frame is not used, since the instance's `view` would be that parameter (W211 in the text)
+  if (symbol?.single && Object.hasOwn(specs, 'view')) issues.push("moldura 'single' ignorada: o modelo tem um parâmetro 'view'");
+  const single = symbol?.single && !Object.hasOwn(specs, 'view') ? frameOf(symbol.single, all.filter((d) => d.view === 'single')) : null;
   return { type: subTypeName(key), key, ...main, ...(single ? { single } : {}), ...(icon ? { icon } : {}), params, issues };
 }
 
@@ -156,7 +158,8 @@ export function buildSubPackage(submodels = {}) {
     SPECS.set(s.type, s);
     types[s.type] = {
       prefix: 'X', label: key, interface: true,
-      groups: s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })),   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
+      groups: s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })),
+      ...(s.single ? { singleFrame: true } : {}),   // the instances have the hidden `view` of their frame (D13): the marker the editor reads, never a parameter of the model   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
       displayMaxWidth: () => subDisplayMaxWidth(s),
       fitDisplay: (params, text, metrics) => fitSubDisplay(s, params, text, metrics),
       ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })),

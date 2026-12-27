@@ -73,7 +73,7 @@ export function planTransfer(state, ids, destino, {keep = null, registry = null}
   const moving = new Set(ids.filter((id) => !stay.has(id)));
   const destinationOf = (c) => (hasUniProfile(c.type) ? destino : viewOf(c.params));
   // a submodel instance with a one-line frame (D13): only its frame changes; its pins (grouped or not) are the same in both views, so no wire changes
-  const framed = (c) => { try { return String(c.type).startsWith('sub.') && !!registry?.hasType?.(c.type) && !!registry.getType(c.type).params?.view; } catch { return false; } };
+  const framed = (c) => { try { return String(c.type).startsWith('sub.') && !!registry?.hasType?.(c.type) && registry.getType(c.type).singleFrame === true; } catch { return false; } };
   for (const c of comps) {
     if (!hasUniProfile(c.type) && framed(c)) { const from = viewOf(c.params), to = stay.has(c.id) ? from : destino; plan.items.push({id: c.id, type: c.type, change: from === to ? 'move' : 'set-view', from, to, sides: []}); continue; }
     if (!hasUniProfile(c.type)) { plan.items.push({id: c.id, type: c.type, change: 'move', from: null, to: null, sides: []}); continue; }
