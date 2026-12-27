@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mulberry32 } from '../assets/js/core/random.js';
+import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
+import { buildLecturePage } from '../assets/js/lecture/page.js';
+import { createLectureAnswers, lectureAnswers } from '../assets/js/lecture/question-answers.js';
+import { lectureQuestionNotices } from '../assets/js/lecture/question-form.js';
+import { isLectureScripted, LECTURE_FORM_TYPES, LECTURE_QUESTION_TYPES, lectureNeedsEngine } from '../assets/js/lecture/question.js';
+
+const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
+const p = (...children) => node('p', children);
+const shown = name => node('span', [], { 'data-parameter': name });
+const parameter = (name, min, max, step) => node('li', [], { 'data-name': name, 'data-min': String(min), 'data-max': String(max), 'data-step': String(step) });
+const parameters = (...items) => node('ul', items, { 'data-part': 'parameters' });
+const script = source => node('pre', [node('code', [source])], { 'data-part': 'script' });
+const field = (name, attrs = {}, ...label) => node('li', label, { 'data-name': name, ...attrs });
+const answers = (...items) => node('ul', items, { 'data-part': 'answers' });
+const RC = 'function fc = resposta(R, C)\n  fc = 1/(2*pi*R*C*1e-9); % <corte> & "Hz"\nend\n';
+const question = (type, parts, attrs = {}) => node('div', [node('div', [p('Com R = ', shown('R'), ' Ω e C = ', shown('C'), ' nF?')], { 'data-part': 'statement' }), ...parts], { 'data-role': 'question', 'data-question': type, ...attrs });
+const RANGES = () => parameters(parameter('R', 100, 1000, 100), parameter('C', 10, 220, 10));
+const calculated = (...more) => question('calculated', [RANGES(), script(RC), answers(field('fc', { 'data-relative-tolerance': '0.02', 'data-units': 'Hz=1 kHz=0.001' }, p('Frequência de corte'))), ...more]);
+const choice = (attrs = {}) => question('calculated-choice', [RANGES(), script('function [certa, erradas] = resposta(R, C)\n  certa = R*C; erradas = [R/C, R+C];\nend')], { 'data-units': 'Hz', ...attrs });
+const lesson = (...contents) => ({ version: LECTURE_VERSION, lang: 'pt-BR', title: 'Calculadas', slides: [{ id: 'slide-1', title: 'Exercícios', objects: contents.map((content, index) => ({ id: `questao-${index + 1}`, content })) }] });
+const read = content => { validateLecture(lesson(content)); return lectureAnswers.read(content); };
+const refuses = (change, path, message, content = calculated()) => {
+  change(content);
+  assert.throws(() => validateLecture(lesson(content)), error => {
+    assert.ok(error instanceof LectureFormatError, String(error));
+    assert.deepEqual([error.code, error.path], ['invalid-question', `aula.slides[0].objects[0]${path}`]);
+    assert.match(error.message, message);
+    return true;
+  });
+};
+
+test('Lecture L11f: as questões calculadas são válidas, e o arquivo esconde os parâmetros, o script e as tolerâncias', () => {
+  const data = lesson(calculated(), choice({ 'data-digits': '4' }));
+  const before = structuredClone(data);
+  const html = serializeLecture(data);
+  assert.deepEqual(data, before);
+  assert.match(html, /<p>Com R = <span data-parameter="R"><\/span> Ω e C = <span data-parameter="C"><\/span> nF\?<\/p>/);
+  assert.match(html, /<ul data-part="parameters" hidden>\n +<li data-max="1000" data-min="100" data-name="R" data-step="100"><\/li>/);
+  assert.ok(html.includes('<pre data-part="script" hidden><code>function fc = resposta(R, C)\n  fc = 1/(2*pi*R*C*1e-9); % &lt;corte&gt; &amp; &quot;Hz&quot;\nend\n</code></pre>'), html);
+  assert.match(html, /<ul data-part="answers" hidden>\n +<li data-name="fc" data-relative-tolerance="0.02" data-units="Hz=1 kHz=0.001">\n? *<p>Frequência de corte<\/p>/);
+  assert.deepEqual(LECTURE_QUESTION_TYPES.filter(type => !LECTURE_FORM_TYPES.includes(type)), ['calculated', 'calculated-choice']);
+  assert.ok(isLectureScripted(calculated()) && lectureNeedsEngine(data) && !lectureNeedsEngine(lesson(p('x'))));
+});
+
+test('Lecture L11f: recusa parâmetros, scripts e respostas incoerentes', () => {
+  const part = (content, at) => content.children[at];
+  refuses(q => { part(q, 1).children[0].attrs['data-step'] = '0'; }, '.children[1].children[0].data-step', /maior que zero/);
+  refuses(q => { part(q, 1).children[0].attrs['data-max'] = '50'; }, '.children[1].children[0].data-max', /máximo/);
+  refuses(q => { part(q, 1).children[0].attrs['data-step'] = '1e-12'; }, '.children[1].children[0].data-step', /pequeno demais/);
+  refuses(q => { delete part(q, 1).children[1].attrs['data-min']; }, '.children[1].children[1].data-min', /ponto decimal/);
+  refuses(q => { part(q, 1).children[1].attrs['data-name'] = 'R'; }, '.children[1].children[1].data-name', /repetido: R/);
+  refuses(q => { part(q, 1).children[1].attrs['data-name'] = '2C'; }, '.children[1].children[1].data-name', /variável/);
+  refuses(q => { part(q, 1).children = []; }, '.children[1]', /1 a 12/);
+  refuses(q => { part(q, 1).children.push(parameter('Vin', 1, 2, 1)); }, '', /mostrar o parâmetro Vin/);
+  refuses(q => { part(q, 0).children[0].children.push(shown('L')); }, '', /não existe: L/);
+  refuses(q => { part(q, 2).children[0].children = ['  ']; }, '.children[2]', /Escreva o script/);
+  refuses(q => { part(q, 2).children[0].children = ['x'.repeat(65537)]; }, '.children[2]', /64 KB/);
+  refuses(q => { part(q, 2).children[0].attrs['data-math'] = 'inline'; }, '.children[2].children[0].data-math', /não aceito/);
+  refuses(q => { q.children.splice(2, 1); }, '', /data-part="script"/);
+  refuses(q => { q.children.splice(1, 1); }, '', /data-part="parameters"/);
+  refuses(q => { q.children.splice(3, 1); }, '', /data-part="answers"/);
+  refuses(q => { part(q, 3).children.push(field('tau')); }, '.children[3].children[1]', /diz qual é/);
+  refuses(q => { part(q, 3).children[0].attrs['data-tolerance'] = '-1'; }, '.children[3].children[0].data-tolerance', /tolerância/);
+  refuses(q => { part(q, 3).children[0].attrs['data-value'] = '1'; }, '.children[3].children[0].data-value', /não aceito/);
+  refuses(q => { q.attrs['data-units'] = 'Hz=1 kHz=0.001'; }, '.data-units', /única unidade/, choice());
+  refuses(q => { q.attrs['data-digits'] = '11'; }, '.data-digits', /1 a 10/, choice());
+  // A parameter is only of a question with a script.
+  refuses(q => { q.attrs['data-question'] = 'essay'; q.children.length = 1; }, '.children[0].children[0].children[1]', /data-parameter/);
+  // The other texts can show one too.
+  validateLecture(lesson(calculated(node('div', [p('Use ', shown('C'))], { 'data-part': 'hint' }))));
+});
+
+test('Lecture L11f: a mesma semente dá os mesmos valores, na faixa e no passo', () => {
+  const next = mulberry32(2026), own = lectureAnswers.random(2026);
+  for (let at = 0; at < 50; at += 1) assert.equal(own(), next());
+  const three = question('calculated', [parameters(parameter('R', 100, 1000, 100), parameter('C', '1e-7', '1e-6', '1e-7'), parameter('Vin', 5, 12, .5)), script(RC), answers(field('fc'))]);
+  three.children[0].children[0].children.push(shown('Vin'));
+  const example = read(three);
+  assert.deepEqual(lectureAnswers.variant(example, 2026), [500, 4e-7, 9.5]);
+  const seen = [new Set(), new Set(), new Set()];
+  for (let seed = 0; seed < 4000; seed += 1) lectureAnswers.variant(example, seed).forEach((value, index) => seen[index].add(value));
+  assert.deepEqual([...seen[0]].sort((a, b) => a - b), Array.from({ length: 10 }, (_, k) => 100 * (k + 1)));
+  assert.deepEqual([...seen[1]].sort((a, b) => a - b), Array.from({ length: 10 }, (_, k) => Number(`${k + 1}e-7`)));
+  assert.deepEqual([...seen[2]].sort((a, b) => a - b), Array.from({ length: 15 }, (_, k) => 5 + k / 2));
+  // The step does not have to reach the maximum, and one value alone is accepted.
+  const short = { parameters: read(calculated()).parameters.map(item => ({ ...item, count: 1 })) };
+  assert.deepEqual(lectureAnswers.variant(short, 7), [100, 10]);
+});
+
+test('Lecture L11f: a resposta é conferida com o que o script deu, na unidade do aluno', () => {
+  const { solve, check } = lectureAnswers;
+  const data = read(calculated());
+  assert.equal(solve(data, [1591.5494309189535]), 'ready');
+  const state = (text, unit = 0) => check(data, { fc: { text, unit } }).state;
+  assert.deepEqual([state('1590'), state('1,6', 1), state('1700'), state('1,6'), state(''), state('1.6.0')], ['correct', 'correct', 'incorrect', 'incorrect', 'empty', 'unreadable']);
+  for (const outputs of [[NaN], [Infinity], [], [1, 2], [{ re: 1, im: 1 }], [Float64Array.of(1, 2)]]) assert.equal(solve(read(calculated()), outputs), 'invalid');
+  // Two fields: half of them is partly right.
+  const two = read(question('calculated', [RANGES(), script(RC), answers(field('fc', { 'data-tolerance': '1' }, p('Corte')), field('tau', {}, p('Constante')))]));
+  solve(two, [10, 0]);
+  assert.deepEqual([check(two, { fc: { text: '11' }, tau: { text: '5' } }).state, check(two, { fc: { text: '9' }, tau: { text: '0' } }).state], ['partial', 'correct']);
+  assert.deepEqual(lectureQuestionNotices(question('calculated', [RANGES(), script(RC), answers(field('fc', { 'data-tolerance': '1' }, p('Corte')), field('tau', {}, p('Constante')))])),
+    [{ code: 'exact', detail: 'tau' }, { code: 'bare', detail: '' }]);
+  // The key that the student sees has only the digits that matter.
+  assert.deepEqual([{ value: 1591.5494309, relative: .02 }, { value: 1591.5494309, absolute: .01 }, { value: 1 / 3 }, { value: 0 }].map(lectureAnswers.shorter), [1592, 1591.55, 1 / 3, 0]);
+});
+
+test('Lecture L11f: as alternativas calculadas têm os algarismos pedidos e nunca se repetem', () => {
+  const { solve, check } = lectureAnswers;
+  const options = (outputs, attrs) => { const data = read(choice(attrs)); return [solve(data, outputs), data.options.map(({ content }) => content[0])]; };
+  assert.deepEqual(options([1591.549, Float64Array.of(10000, .5, 1.5e-7)]), ['ready', ['1590', '10000', '0.500', '1.50e-7']]);
+  assert.deepEqual(options([-2.5, 2.5], { 'data-digits': '1' }), ['ready', ['-3', '3']]);
+  assert.deepEqual(options([123456789, 0], { 'data-digits': '5' }), ['ready', ['1.2346e8', '0']]);
+  assert.deepEqual(options([1.001, Float64Array.of(1.002, 3)]), ['repeated', []]);
+  for (const outputs of [[1], [1, Float64Array.of()], [1, new Float64Array(10)], [NaN, 1], [1, Float64Array.of(2, NaN)], [1, { re: 1, im: 1 }]]) assert.equal(options(outputs)[0], 'invalid');
+  const data = read(choice());
+  solve(data, [1, 2]);
+  assert.deepEqual([0, 1, null].map(answer => check(data, answer).state), ['correct', 'incorrect', 'empty']);
+});
+
+test('Lecture L11f: a página do aluno leva o motor só quando ele é dado, e o motor das questões é autocontido', () => {
+  const data = lesson(calculated());
+  const scriptOf = html => /<script data-eevl-lecture-player>([\s\S]*)<\/script>/.exec(html)[1];
+  assert.match(scriptOf(buildLecturePage(data, { engine: 'AAAA' })), /scripts: \(function createLectureScripts/);
+  assert.doesNotMatch(scriptOf(buildLecturePage(data)), /createLectureScripts\(/);
+  const alone = new Function(`return (${createLectureAnswers})()`)();
+  assert.deepEqual(alone.variant(read(calculated()), 5), lectureAnswers.variant(read(calculated()), 5));
+});

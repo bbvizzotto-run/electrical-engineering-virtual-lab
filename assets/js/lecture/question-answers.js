@@ -60,6 +60,8 @@ export function createLectureAnswers() {
   const contentOf = item => item.children.filter(child => child.attrs?.['data-part'] !== 'feedback');
   const gradeOf = (item, missing) => Number(item.attrs['data-grade'] ?? missing);
 
+  const readUnits = attrs => (attrs['data-units'] === undefined ? [] : attrs['data-units'].split(' ').map(unit => { const [name, factor = 1] = unit.split('='); return { name, factor: Number(factor) }; }));
+
   /** The answers of a question or of a gap, as plain data. */
   function readAnswers(owner, type) {
     const { attrs } = owner;
@@ -68,7 +70,7 @@ export function createLectureAnswers() {
         options: part(owner, 'options').children.map(item => ({ content: contentOf(item), grade: gradeOf(item, 0), feedback: feedbackOf(item) })) };
     }
     if (type === 'numeric') {
-      return { units: attrs['data-units'] === undefined ? [] : attrs['data-units'].split(' ').map(unit => { const [name, factor = 1] = unit.split('='); return { name, factor: Number(factor) }; }),
+      return { units: readUnits(attrs),
         answers: part(owner, 'answers').children.map(item => ({ value: Number(item.attrs['data-value']), absolute: Number(item.attrs['data-tolerance'] ?? 0),
           relative: Number(item.attrs['data-relative-tolerance'] ?? 0), grade: gradeOf(item, 100), feedback: feedbackOf(item) })) };
     }
@@ -82,7 +84,70 @@ export function createLectureAnswers() {
       const prompts = children.filter(({ tag }) => tag === 'dt').map((item, index) => ({ content: item.children, item: index }));
       return { shuffle: attrs['data-shuffle'] === 'true', items, pairs: prompts.filter(({ content }) => content.length) };
     }
+    if (type === 'calculated' || type === 'calculated-choice') return readScript(owner);
     return {};
+  }
+
+  /** mulberry32, as in core/random.js: a number from 0 to 1 each time, and the same ones for the same seed. */
+  function random(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** What a question with a script has. The student sees the fields, and `solve` gives their answers. */
+  function readScript({ attrs, children }) {
+    const decimals = text => { const [digits, power = 0] = text.toLowerCase().split('e'); return Math.max(0, (digits.split('.')[1] ?? '').length - Number(power)); };
+    const own = name => children.find(child => child.attrs['data-part'] === name);
+    const parameters = own('parameters').children.map(({ attrs: { 'data-name': name, 'data-min': min, 'data-max': max, 'data-step': step } }) => ({ name, min: Number(min), step: Number(step),
+      count: Math.floor((Number(max) - Number(min)) / Number(step) + 1e-9) + 1, decimals: Math.min(100, Math.max(decimals(min), decimals(step))) }));
+    return { parameters, script: own('script').children[0].children.join(''), ...(attrs['data-question'] === 'calculated'
+      ? { gaps: own('answers').children.map(item => ({ name: item.attrs['data-name'], type: 'numeric', weight: 1, content: item.children, units: readUnits(item.attrs), answers: [],
+        absolute: Number(item.attrs['data-tolerance'] ?? 0), relative: Number(item.attrs['data-relative-tolerance'] ?? 0) })) }
+      : { unit: attrs['data-units']?.split('=')[0] ?? '', digits: Number(attrs['data-digits'] ?? 3), multiple: false, shuffle: true, options: [] }) };
+  }
+  /** The value of each parameter, in the order of the file. */
+  function variant({ parameters }, seed) {
+    const next = random(seed);
+    return parameters.map(({ min, step, count, decimals }) => Number((min + Math.floor(next() * count) * step).toFixed(decimals)));
+  }
+
+  /** With so many significant digits, as text. The zeros at the end stay: they are digits too. */
+  function rounded(value, digits) {
+    const text = value.toExponential(digits - 1);
+    const power = Number(text.split('e')[1]);
+    if (value === 0 || power < -4 || power > 5) return value === 0 ? '0' : text.replace('e+', 'e');
+    return Number(text).toFixed(Math.max(0, digits - 1 - power));
+  }
+  /** The key of a calculated answer, without the digits that say nothing: what is cut is less than a tenth of the tolerance. */
+  function shorter({ value, absolute = 0, relative = 0 }) {
+    const tolerance = Math.max(absolute, relative * Math.abs(value));
+    for (let digits = 4; digits < 16; digits += 1) if (Math.abs(Number(value.toPrecision(digits)) - value) <= tolerance / 10) return Number(value.toPrecision(digits));
+    return value;
+  }
+
+  /**
+   * Puts in the question what its script gave: the answer of each field, or the options. Returns 'ready', 'invalid' for what cannot be a key, or
+   * 'repeated' when two options would be the same text.
+   */
+  function solve(question, outputs) {
+    const real = value => typeof value === 'number' && Number.isFinite(value);
+    if (question.gaps) {
+      if (outputs.length !== question.gaps.length || !outputs.every(real)) return 'invalid';
+      question.gaps.forEach((gap, index) => { gap.answers = [{ value: outputs[index], absolute: gap.absolute, relative: gap.relative, grade: 100, feedback: null }]; });
+      return 'ready';
+    }
+    const [right, others] = outputs;
+    const wrong = typeof others === 'number' ? [others] : others?.re === undefined ? [...others ?? []] : [];
+    if (outputs.length !== 2 || !real(right) || wrong.length < 1 || wrong.length > 9 || !wrong.every(real)) return 'invalid';
+    const texts = [right, ...wrong].map(value => rounded(value, question.digits));
+    if (new Set(texts.map(text => (Number(text) === 0 ? '0' : text))).size !== texts.length) return 'repeated';
+    question.options = texts.map((text, index) => ({ content: [text], grade: index ? 0 : 100, feedback: null }));
+    return 'ready';
   }
 
   /** A question as plain data. The texts stay as nodes: { tag, attrs, children }. */
@@ -108,13 +173,13 @@ export function createLectureAnswers() {
    * Checks an answer: { state, grade, … }. `state` is 'correct', 'partial', 'incorrect', 'open' for what only the student can compare, or
    * 'empty' and 'unreadable', which do not take an attempt. `chosen` has the places of the options or answers whose comments are shown.
    * The answer is: choice, a place or, with several, a list of them; truefalse, a boolean; numeric, { text, unit } with the place of the unit;
-   * short and essay, a text; matching, the place in `items` for each pair, or null; cloze, an object with the answer of each gap by its name.
+   * short and essay, a text; matching, the place in `items` for each pair, or null; cloze and calculated, an object with the answer of each gap or field by its name.
    */
   function check(question, answer) {
     const { type } = question;
     if (type === 'essay') return String(answer ?? '').trim() ? { state: 'open', grade: 0 } : refused('empty');
     if (type === 'truefalse') return typeof answer === 'boolean' ? result(answer === question.answer ? 100 : 0) : refused('empty');
-    if (type === 'choice') {
+    if (type === 'choice' || type === 'calculated-choice') {
       const { options, multiple } = question;
       const chosen = [...new Set([answer].flat())].filter(index => Number.isInteger(index) && options[index]);
       if (!chosen.length) return refused('empty');
@@ -161,7 +226,7 @@ export function createLectureAnswers() {
     return result(question.gaps.reduce((sum, { name, weight }) => sum + weight * gaps[name].grade, 0) / total, { gaps });
   }
 
-  return { read, check, readNumber, acceptsNumber, acceptsText };
+  return { read, check, random, variant, solve, shorter, readNumber, acceptsNumber, acceptsText };
 }
 
 export const lectureAnswers = createLectureAnswers();

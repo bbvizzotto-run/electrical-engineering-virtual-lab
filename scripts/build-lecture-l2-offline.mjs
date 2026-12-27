@@ -33,8 +33,9 @@ for (const { id } of JSON.parse(apps).filter(app => app.lessonFile)) {
     for (const path of [locales, messages, ...styles]) await keep(path);
   }
 }
+await keep('data/lecture-script-engine.json');
 const guide = JSON.stringify(await readFile(new URL('../docs/EEVL-LECTURE-AI.md', import.meta.url), 'utf8')).replaceAll('<', '\\u003c');
-const policy = `default-src 'none'; script-src ${hash(js)}; style-src ${hash(css)} ${hash(katexCss)}; img-src data: ${site}logoEEVL.svg; frame-src ${site}; base-uri 'none'; form-action 'none'`;
+const policy = `default-src 'none'; script-src ${hash(js)}; style-src ${hash(css)} ${hash(katexCss)}; img-src data: ${site}logoEEVL.svg; frame-src ${site}; worker-src blob:; base-uri 'none'; form-action 'none'`;
 const html = template.replace(/(<meta http-equiv="Content-Security-Policy" content=")[^"]+/, (_match, prefix) => prefix + policy)
   .replace(/ *<link rel="icon"[^>]*>\n/, '')
   .replace('<link rel="stylesheet" href="./editor.css">', () => `<style>${css}</style>\n  <style>${katexCss}</style>`)

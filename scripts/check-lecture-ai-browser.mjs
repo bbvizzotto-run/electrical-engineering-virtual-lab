@@ -101,14 +101,22 @@ try {
 
   // The example of each type of question, alone on a slide, before and after its solution.
   const questions = [...guide.slice(guide.indexOf('## 7. Questões'), guide.indexOf('## 8. ')).matchAll(/^<div data-role="question"[^]*?\n<\/div>$/gm)].map(([html]) => html);
-  assert.equal(questions.length, 7);
+  assert.equal(questions.length, 9);
   assert.deepEqual(await present(wrap(questions.map((html, index) => slide(`questao-${index + 1}-do-guia`, html)).join(''))), []);
-  assert.deepEqual(await ev(`(() => {
-    const problems = [];
+  // The two with a script wait for what it gives.
+  const calculated = () => page.wait(() => ev("[...document.querySelectorAll('[aria-busy]')].length === 2 && !document.querySelector('[aria-busy=\"true\"]')"), 'Scripts das questões');
+  await calculated();
+  await ev(`(() => {
     for (const q of document.querySelectorAll('[data-role="question"]')) {
       const area = q.querySelector('textarea');
       if (area) { area.value = 'x'; area.dispatchEvent(new Event('input', { bubbles: true })); area.closest('[data-role="question"]').querySelector('.question-check').click(); }
       else [...q.querySelectorAll('.question-tools > button')].find(b => b.textContent === 'Ver solução').click();
+    }
+  })()`);
+  await calculated();
+  assert.deepEqual(await ev(`(() => {
+    const problems = [];
+    for (const q of document.querySelectorAll('[data-role="question"]')) {
       if (!q.querySelector('.question-solution').textContent.trim()) problems.push(q.id);
     }
     for (const section of document.querySelectorAll('main > section')) { section.hidden = false; const height = section.querySelector('.sheet').offsetHeight; if (height > 541) problems.push(section.id + ': ' + height); }
@@ -117,7 +125,7 @@ try {
   const crowded = `<div data-role="question" data-question="choice" id="cheia"><div data-part="statement"><p>${letters(230)}</p></div><ol data-part="options"><li data-grade="100"><p>${letters(60)}</p></li>${`<li><p>${letters(60)}</p></li>`.repeat(3)}</ol></div>`;
   said('Enunciado de 3 linhas e 4 alternativas de uma linha');
   assert.deepEqual(await present(wrap(slide('a', crowded))), []);
-  console.log('OK: as sete questões do guia cabem no slide, também com a solução aberta.');
+  console.log('OK: as nove questões do guia cabem no slide, também com a solução aberta.');
 
   // The room of each kind of slide.
   const paragraph = count => `<p>${letters(count)}</p>`;

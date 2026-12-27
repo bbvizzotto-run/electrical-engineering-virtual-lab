@@ -1,5 +1,5 @@
 import { emptyLectureForm, emptyLectureGap, keepLectureBlock, LECTURE_FORM_ROWS, lectureFormOf, lectureGapNames, lectureQuestionOf } from '../../assets/js/lecture/question-form.js';
-import { LECTURE_QUESTION_TYPES } from '../../assets/js/lecture/question.js';
+import { LECTURE_FORM_TYPES } from '../../assets/js/lecture/question.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { lectureLineBounds } from '../../assets/js/lecture/text-box.js';
 import { toggleLectureMark } from '../../assets/js/lecture/text.js';
@@ -423,7 +423,7 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
       editing = !!content;
       get('question-title').textContent = label(content ? 'question-edit' : 'add-question');
       use.textContent = label(content ? 'question-use' : 'question-insert');
-      kind.replaceChildren(...LECTURE_QUESTION_TYPES.map(type => new Option(label(`question-${type}`), type)));
+      kind.replaceChildren(...LECTURE_FORM_TYPES.map(type => new Option(label(`question-${type}`), type)));
       kind.value = form.type;
       const names = { strong: 'format-strong', em: 'format-em', equation: 'format-math', list: 'add-list', image: 'add-image' };
       for (const [name, key] of Object.entries(names)) { const tool = bar.querySelector(`[data-action="${name}"]`); tool.title = label(key); tool.setAttribute('aria-label', label(key)); }

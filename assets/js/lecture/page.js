@@ -153,7 +153,7 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource()}` : ''});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine)}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []),
     // A frame with its content in the lesson follows the policy of the lesson.

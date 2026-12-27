@@ -7,7 +7,7 @@ import { duplicateLectureSlide } from '../assets/js/lecture/objects.js';
 import { createLectureAnswers, lectureAnswers, lectureAnswersSource } from '../assets/js/lecture/question-answers.js';
 import { paintLectureFormat, pickLectureFormat } from '../assets/js/lecture/format-paint.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
-import { identifyLecture, isLectureQuestion, LECTURE_QUESTION_TYPES, readLectureUnits } from '../assets/js/lecture/question.js';
+import { identifyLecture, isLectureQuestion, LECTURE_FORM_TYPES, LECTURE_QUESTION_TYPES, readLectureUnits } from '../assets/js/lecture/question.js';
 import { createLectureQuestions, lectureQuestionsSource } from '../assets/js/lecture/question-view.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
@@ -50,7 +50,7 @@ const read = content => { validateLecture(lesson(content)); return lectureAnswer
 const state = (content, given) => lectureAnswers.check(read(content), given).state;
 
 test('L11b aceita os sete tipos e os grava sem mudar o modelo', () => {
-  assert.deepEqual(Object.keys(samples), [...LECTURE_QUESTION_TYPES]);
+  assert.deepEqual(Object.keys(samples), [...LECTURE_FORM_TYPES]);
   const data = lesson(...Object.values(samples).map(sample => sample()));
   const before = structuredClone(data);
   const html = serializeLecture(data);
@@ -87,7 +87,7 @@ test('L11b aceita equações, imagens e código em cada texto, e acha as equaç�
 test('L11b recusa questões incompletas ou incoerentes, com o caminho', () => {
   const wrong = (type, change) => { const content = samples[type](); change(content); return content; };
   refuses(wrong('choice', content => { content.attrs['data-question'] = 'outra'; }), '.data-question', /Tipo de questão desconhecido/);
-  refuses(question('calculated', []), '.data-question', /ainda não estão disponíveis/);
+  refuses(question('algorithm', []), '.data-question', /ainda não está disponível/);
   refuses(wrong('choice', content => { content.children.shift(); }), '.children[0]', /statement/);
   refuses(wrong('choice', content => { content.children.push(part('statement', [p('Outro')])); }), '.children[4]', /única parte/);
   refuses(wrong('choice', content => { content.children = []; }), '', /statement/);
@@ -327,7 +327,7 @@ test('L11c o pincel de formatação não passa por uma questão', () => {
   assert.deepEqual(content, samples.short());
 });
 
-test('L11c o guia para IA tem um exemplo de cada tipo sem script', () => {
+test('L11c o guia para IA tem um exemplo de cada tipo', () => {
   const guide = readFileSync(new URL('../docs/EEVL-LECTURE-AI.md', import.meta.url), 'utf8');
   assert.deepEqual([...new Set([...guide.matchAll(/data-question="([a-z-]+)"/g)].map(([, type]) => type))].sort(), [...LECTURE_QUESTION_TYPES].sort());
 });

@@ -33,7 +33,7 @@ import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
-import { identifyLecture, isLectureQuestion } from '../../assets/js/lecture/question.js';
+import { identifyLecture, isLectureQuestion, isLectureScripted, lectureNeedsEngine } from '../../assets/js/lecture/question.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, linesToMarkdown, markdownToLines, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { appendLectureReference, appendLectureText, richLinesOf, richReference, setLectureAlign, setRichLines, setLectureFont } from '../../assets/js/lecture/rich-text.js';
@@ -53,6 +53,7 @@ import { createAppDialog, loadApps } from './app-dialog.js';
 import { createAppSetup } from './app-setup.js';
 import { createQuestionDialog } from './question-dialog.js';
 import { createEmbeddedApps } from './embedded-apps.js';
+import { loadLectureEngine } from './script-engine.js';
 import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { lectureAppSize } from '../../assets/js/lecture/embedded-app.js';
 import { createFilesPanel } from './files-panel.js';
@@ -485,6 +486,7 @@ function editText(id, cell) {
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
   if (object && isLectureApp(object.content)) { changeApp(object); return; }
+  if (object && isLectureScripted(object.content)) { showProperties(); return; }
   if (object && isLectureQuestion(object.content)) { changeQuestion(object); return; }
   // Several texts, or an image: continue in the properties.
   if (object?.content.tag === 'table' && !cell) {
@@ -613,6 +615,8 @@ function questionPanel(panel, object) {
   button.type = 'button';
   button.dataset.question = '';
   button.addEventListener('click', () => changeQuestion(object));
+  // The form does not have these two types yet.
+  if (isLectureScripted(object.content)) { panel.append(list, makeElement('p', 'hint', label('question-script'))); return; }
   const actions = makeElement('div', 'theme-actions');
   actions.append(button);
   panel.append(list, actions);
@@ -1286,8 +1290,9 @@ async function save() {
   status();
   try {
     const { model } = editor;
-    const [equations, { packages, failed }] = await Promise.all([math.all(model), embeddedApps.all(model)]);
-    const html = buildLecturePage(model, { equations, packages });
+    const scripted = lectureNeedsEngine(model);
+    const [equations, { packages, failed }, engine] = await Promise.all([math.all(model), embeddedApps.all(model), scripted ? loadLectureEngine().catch(() => '') : '']);
+    const html = buildLecturePage(model, { equations, packages, engine });
     if (fileHandle) {
       const stream = await fileHandle.createWritable();
       try { await stream.write(html); await stream.close(); }
@@ -1298,7 +1303,8 @@ async function save() {
     if (version === loadVersion) {
       editor.markSaved(revision);
       const complete = equations.every(({ svg }) => svg) && packages.every(app => app.complete);
-      if (failed.length) say('app-inside-missing', true, { apps: failed.join(', ') });
+      if (scripted && !engine) say('engine-missing', true);
+      else if (failed.length) say('app-inside-missing', true, { apps: failed.join(', ') });
       else say(complete ? fileHandle ? 'saved' : 'download' : 'math-missing', !complete);
     }
   } catch (error) {

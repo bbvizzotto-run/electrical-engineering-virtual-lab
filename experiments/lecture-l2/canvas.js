@@ -99,6 +99,7 @@ export function contentView(node, label, path = []) {
     element.dataset.hint = label(isLectureAppInside(node) ? 'app-inside-hint' : 'app-hint');
   }
   if (node.attrs['data-gap']) element.dataset.gap = node.attrs['data-gap'];
+  if (node.attrs['data-parameter']) element.dataset.parameter = node.attrs['data-parameter'];
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
