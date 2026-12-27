@@ -393,26 +393,134 @@ Avisar antes de salvar se alguma dependência impedir o uso integral offline.
 
 ### 7.6 Atividades de fixação e laboratório [Proposta]
 
+**Decisões do autor em 27/12/2026** sobre tipos, imagens, Moodle, script oculto e respostas do aluno, registradas abaixo.
+
 Inserir uma atividade no ponto da explicação em que o aluno deve fazer uma previsão,
 executar um experimento ou interpretar um resultado. Permitir configurar enunciado,
-alternativas, pistas, tentativas, explicação e momento de exibição da solução.
+alternativas, pistas, tentativas, explicação e momento de exibição da solução. A discussão
+e as decisões estão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866).
 
-- **Escolha, verdadeiro ou falso e resposta discursiva.** Oferecer feedback por alternativa.
-  Para texto livre, apresentar uma resposta comentada para comparação pelo aluno.
+**Uso pretendido:** estudo formativo, sem nota. Tudo funciona offline, no próprio HTML da aula.
+
+#### 7.6.1 Tipos de questão
+
+| Tipo | Como o aluno responde | Como a resposta é conferida |
+| --- | --- | --- |
+| Múltipla escolha (uma ou várias) | Marca alternativas | Gabarito, com feedback por alternativa |
+| Verdadeiro ou falso | Marca V ou F | Gabarito |
+| Numérica | Número com unidade | Tolerância absoluta e relativa (abaixo) |
+| Resposta curta | Palavra ou expressão | Lista de respostas aceitas, com ou sem diferença de maiúsculas |
+| Associação | Liga itens de duas colunas | Pares corretos |
+| Dissertativa | Texto livre | Sem correção automática; o aluno compara com a resposta comentada |
+| Cloze (lacunas) | Preenche lacunas num texto, cada uma de um tipo (numérica, curta, escolha) | Cada lacuna pela sua regra, como no Moodle |
+| Calculada | Número com unidade, para parâmetros sorteados | Script do professor calcula a referência; tolerância |
+| Múltipla escolha calculada | Escolhe entre alternativas geradas pelo script | Script do professor gera a correta e os distratores |
+| Exercício com algoritmo | Escreve uma função no EEVL Scripts | Função do aluno e do professor rodam com os mesmos parâmetros sorteados; saídas comparadas na tolerância |
+
 - **Resposta numérica.** Definir unidade e tolerâncias. Aceitar quando a diferença absoluta
   for menor ou igual ao maior valor entre a tolerância absoluta e a relativa multiplicada
   pelo módulo da referência. Testar os limites e a referência zero.
 - **Questão parametrizada.** Sortear valores em intervalos válidos e manter a mesma
-  instância durante as tentativas. Recalcular a solução ao gerar uma nova variante.
+  instância durante as tentativas. Recalcular a solução ao gerar uma nova variante. Sem
+  identidade do aluno no HTML offline, a semente fica no armazenamento local do navegador.
+- **Imagens e equações.** Enunciado, alternativas, lacunas do Cloze, feedback e resposta
+  comentada aceitam imagem e LaTeX, com o que a [convenção HTML](EEVL-LECTURE-FORMAT.md) já
+  define para texto: `img` ou `figure` com `alt` (arquivo ao lado ou Base64) e `data-math`.
+- **Compatibilidade com o Moodle.** A maior parte das questões deve ter equivalente no Moodle
+  e seguir os campos dele onde houver (enunciado, alternativas, notas parciais, feedback,
+  tolerâncias, unidades, curingas da calculada). Ficam de fora as que dependem de scripts
+  complexos do EEVL Scripts para calcular a resposta. Importar e exportar (XML ou GIFT) fica
+  para depois da primeira versão.
 - **Laboratório.** Vincular a questão à sessão e à grandeza medida. Por exemplo, prever
   a ondulação pico a pico da corrente de um Buck em condução contínua, simular e comparar
   com um período em regime permanente. Invalidar a medição se o circuito mudar. Distinguir
   simulação indisponível de resposta incorreta.
 
+#### 7.6.2 Script do professor
+
+O script do professor é uma função com nome e assinatura fixos, por exemplo
+`function [y1, y2] = resposta(R, C, Vin)`, com as entradas na ordem dos parâmetros declarados
+na questão. Ele roda pelo caminho já existente em `assets/js/script/exec/function-module.js`
+(`compileScript`, `loadModule`, `bindFunction`): tradutor, Worker por Blob URL e CSP sem
+`unsafe-eval`. Nenhum motor novo é necessário.
+
+- **Sem WebAssembly.** O EEVL Scripts já compila o script para JavaScript. Compilar para WASM
+  exigiria outro compilador e esconderia o algoritmo no mesmo nível que a cifra abaixo.
+- **Sem JavaScript gravado.** O [AGENTS.md](../AGENTS.md) exige que todo JavaScript executado
+  venha do tradutor a partir de AST validada. O arquivo guarda o código-fonte, e o tradutor o
+  compila na hora de rodar.
+- **Tamanho.** Tradutor, runtime e core somam cerca de 1,4 MB sem minificar. A aula completa
+  deve embutir só o necessário para executar, sem editor nem figuras; a leve carrega do site.
+  Medir antes de prometer (seção 8.2).
+
+#### 7.6.3 Script oculto
+
+O arquivo da aula guarda duas cópias do script, geradas pelo Lecture ao salvar:
+
+1. **Cópia de edição**, cifrada com a senha do professor (AES-GCM pela WebCrypto, chave
+   derivada por PBKDF2-SHA-256 com sal aleatório e muitas iterações, gravados junto). A senha
+   nunca vai no arquivo. Só quem tem a senha abre e edita o script no Lecture.
+2. **Cópia de execução**, cifrada com uma chave aleatória gravada no próprio arquivo. Serve só
+   para o Lecture do aluno rodar a conferência. É ofuscação contra o aluno comum: o Lecture
+   nunca a mostra nem deixa editar, mas quem souber depurar JavaScript chega nela.
+
+Decisões do autor:
+
+- A senha é **opcional** e **uma por aula**. Sem senha, o script fica visível no editor, para
+  listas abertas.
+- O editor impõe um **tempo de espera crescente** entre tentativas erradas. Isso só vale pela
+  interface: quem copia o arquivo testa senhas fora do Lecture, e aí a defesa é o custo do
+  PBKDF2 e a força da senha.
+- Ao criar a senha, o editor **avisa para não reutilizar** uma senha de outro lugar, porque a
+  proteção do arquivo não é forte o bastante para isso.
+
+Para a cópia de execução não vazar pela interface: decifrar dentro do Worker e passar o texto
+direto ao tradutor; rodar no modo rápido, sem depuração, sem workspace publicado e sem
+figuras; mostrar erros genéricos, sem linha nem trecho do código.
+
+Sem a senha, a cópia de edição não abre (a de execução continua rodando). O editor avisa na
+primeira vez e oferece exportar o script em claro (`.evls`), que também serve para o
+professor trabalhar com uma IA, que não lê a cópia cifrada.
+
+#### 7.6.4 Exercício com algoritmo
+
+O aluno escreve, no EEVL Scripts embutido (L7), uma função com a mesma assinatura da do
+professor. O Lecture sorteia casos, roda as duas e compara as saídas na tolerância. O
+professor escolhe, em cada exercício, **quantos casos** conferir (sem limite fixo pequeno) e
+se o aluno vê **a entrada que falhou e o valor esperado** ou só "errado".
+
+#### 7.6.5 Respostas do aluno
+
+As respostas ficam guardadas no navegador entre aberturas do arquivo, com um botão para
+recomeçar, e o aluno pode imprimi-las.
+
+**A estudar:** um jeito de o aluno levar as respostas ao Moodle para correção automática por
+IA, por exemplo um arquivo ou texto gerado pelo Lecture e enviado numa tarefa. Falta definir
+o formato, como o Moodle recebe e qual IA corrige.
+
+**Opção futura para avaliações:** não guardar o script no HTML do aluno. O professor gera no
+Lecture N conjuntos de parâmetros, e o HTML leva só os parâmetros e o hash de cada resposta
+arredondada na tolerância. O formato deve deixar espaço para isso.
+
+#### 7.6.6 Regras gerais
+
 Preferir regras declarativas e JavaScript de execução conhecido. Isolar código importado
 conforme 7.4, inclusive na prévia de questões. Não ativar scripts desconhecidos ao salvar.
 Gabaritos locais são inspecionáveis. Usar a correção local para estudo formativo e retirar
 notas privadas antes de compartilhar o arquivo.
+
+#### 7.6.7 Etapas (detalham L11)
+
+| # | Etapa | Depende de |
+| --- | --- | --- |
+| L11a | Especificação do objeto de questão na convenção HTML v1, tipos, conferência, cópias cifradas e diagnósticos; atualizar o formato e o guia para IA | este plano |
+| L11b | Modelo e validação das questões locais (escolha, V/F, numérica, curta, associação, dissertativa, Cloze), sem UI; ida e volta; campos alinhados ao Moodle | L11a |
+| L11c | Aluno responde às questões locais na apresentação e no HTML baixado; respostas guardadas, recomeçar e imprimir; pt-BR, en e es | L11b, L3 |
+| L11d | Editor das questões locais (formulário, imagens e LaTeX) | L11b, L4 |
+| L11e | Conferência por script num Worker do HTML da aula; medir tamanho; verificar em `file://` e no Moodle | L11b, L10 |
+| L11f | Questão calculada e múltipla escolha calculada | L11e |
+| L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro | L11f |
+| L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor | L11g, L7 |
 
 ## 8. Distribuição e portabilidade
 
@@ -709,7 +817,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L9 | **Reutilizar Modo Apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores. Confirmar ausência de ferramentas docentes no HTML do aluno |
 | L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição) | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
 | L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
-| L11 | **Atividades de fixação** (7.6) | L2, L4 para questões locais, L8 para medições | Professor configura visualmente e aluno responde no navegador | Gabarito visível e medição desatualizada | Testar variantes, tolerâncias, tentativas e mudança de parâmetros |
+| L11 | **Atividades de fixação** (7.6; subetapas L11a a L11h em 7.6.7) | L2, L4 para questões locais; L10 para scripts no HTML da aula; L7 para o exercício com algoritmo; L8 para medições | Professor configura visualmente e aluno responde no navegador, offline | Gabarito visível, script do professor exposto, tamanho do runtime embutido e medição desatualizada | Testar variantes, tolerâncias, tentativas, mudança de parâmetros, senha errada e ida e volta das cópias cifradas |
 | L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação. Alternar edição manual da marcação e edição visual no mesmo HTML |
 | Futuro | Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
 
