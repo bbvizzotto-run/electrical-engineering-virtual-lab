@@ -62,7 +62,7 @@ export function checkState(state) {
   if (!Array.isArray(state.show)) fail('RULES');
   return {
     trace, meanMbps, ladder, segmentDuration, bufferMax, duration, seed,
-    show: RULES.filter(id => state.show.includes(id)), preset: Object.hasOwn(presets, state.preset) ? state.preset : ''
+    show: RULES.filter(id => state.show.includes(id)), preset: typeof state.preset === 'string' && Object.hasOwn(presets, state.preset) ? state.preset : ''
   };
 }
 

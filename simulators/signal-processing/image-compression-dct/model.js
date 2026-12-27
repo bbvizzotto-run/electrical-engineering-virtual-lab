@@ -134,7 +134,7 @@ export function checkState(state) {
   const {image, table, quality} = state;
   if (image !== 'custom' && !IMAGES.includes(image)) fail('IMAGE');
   quantizationTable(quality, table);
-  const clean = {image, table, quality, preset: Object.hasOwn(presets, state.preset) ? state.preset : ''};
+  const clean = {image, table, quality, preset: typeof state.preset === 'string' && Object.hasOwn(presets, state.preset) ? state.preset : ''};
   if (image === 'custom') return clean;
   const {bx, by} = state.block ?? {};
   if (![bx, by].every(n => Number.isInteger(n) && n >= 0 && n < bounds.syntheticSize / BLOCK)) fail('BLOCK');
