@@ -131,7 +131,7 @@ test('opening and the single package: the model copies only the components used,
   assert.deepEqual(p.packed.map((x) => [x.path, x.component, x.name, x.library]), [['lib/ganhos.evlib', 'dobro', 'dobro', 'teste.ganhos']]);
   assert.match(p.text, /^ {2}lib = library\('lib\/ganhos\.evlib'\)$/m, 'the library line stays: it says where the copies come from');
   assert.match(p.text, /X1 = dobro\(u=u, y=y\)/); assert.doesNotMatch(p.text, /model meio/);
-  assert.match(p.text, /\n {2}model dobro\n {4}provenance = source\(library='teste\.ganhos', title='ganhos', version='1\.0\.0', component='dobro', sha256='[0-9a-f]{64}'\)\n {4}ports\n/, 'a copy with its provenance, indented as a submodel');
+  assert.match(p.text, /\n {2}model dobro\n {4}provenance = source\(library='teste\.ganhos', title='ganhos', version='1\.0\.0', component='dobro', sha256='[0-9a-f]{64}', origin='lib\/ganhos\.evlib'\)\n {4}ports\n/, 'a copy with its provenance, indented as a submodel');
   const r = compile(p.text);
   assert.deepEqual(issues(r), []);
   assert.deepEqual(await ends(r.model), [6, 15]);

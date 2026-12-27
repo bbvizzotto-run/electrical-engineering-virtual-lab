@@ -415,7 +415,8 @@ end
   biblioteca. Instâncias `conv.<componente>` usam um componente da biblioteca. Ao abrir no FastSim (da pasta ou por link), a biblioteca aparece na paleta e
   o modelo recebe uma cópia de cada componente usado, igual à da paleta (`buck`, com `provenance`), e as chamadas passam a usar a cópia; a linha do
   `library(...)` fica, com o arquivo ou o link de origem ([BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Decisão 24). Uma linha de
-  `library` que nenhuma instância usa não é lida. No EEVL Scripts, com a pasta, a biblioteca é lida direto e cada componente usado vira um submodelo com nome
+  `library` que nenhuma instância usa não é lida. Ao abrir de novo, uma cópia cujo componente mudou na biblioteca (por exemplo, um commit novo num `@main`)
+  aparece numa janela com Atualizar, Manter e Ver mudanças (etapa 16); nada muda antes de Atualizar. No EEVL Scripts, com a pasta, a biblioteca é lida direto e cada componente usado vira um submodelo com nome
   próprio (`conv_buck`); `component(conv.buck)` também vale num parâmetro de modelo. Sem a pasta, as instâncias ficam como referência e o FastSim não as roda
   (E116). Só os componentes do primeiro nível são alcançáveis; uma peça auxiliar de dentro de um componente, não. Erros (**E119**): `library` que
   aponta para um `.evlm`, biblioteca que não está na pasta ou fica fora dela, arquivo que não começa como biblioteca, componente que a biblioteca não tem
