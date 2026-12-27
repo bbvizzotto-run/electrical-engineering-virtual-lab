@@ -1,0 +1,219 @@
+// Questions that the student answers: <div data-role="question" data-question="choice" id="…"> with its parts. No DOM here.
+// See docs/EEVL-LECTURE-QUESTIONS.md. Here, the form of a question. Who checks an answer is question-answers.js.
+import { LECTURE_FONT_ATTRIBUTES } from './font.js';
+
+/** What the teacher writes in a statement, an option, a hint, a comment or a solution. */
+export const LECTURE_QUESTION_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol', 'pre', 'img', 'figure']);
+const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+const GRADE = /^-?\d{1,3}(?:\.\d{1,5})?$/;
+const MOST = Object.freeze({ options: 20, answers: 50, pairs: 20, gaps: 30, units: 12 });
+/** What the parts of each type are, beyond the common ones, and its own attributes. */
+const TYPES = {
+  choice: { part: 'options', attrs: ['data-multiple', 'data-shuffle'] },
+  truefalse: { attrs: ['data-answer'], when: ['correct', 'incorrect'] },
+  numeric: { part: 'answers', attrs: ['data-units'] },
+  short: { part: 'answers', attrs: ['data-case'] },
+  matching: { part: 'pairs', attrs: ['data-shuffle'] },
+  // The student compares it with the solution: there is no mistake that a hint or a comment could follow.
+  essay: { attrs: ['data-lines'], open: true },
+  cloze: { part: 'gap', attrs: [] },
+};
+/** They need a script, and come later: L11f and L11h of the plan. */
+const SCRIPTED = ['calculated', 'calculated-choice', 'algorithm'];
+export const LECTURE_QUESTION_TYPES = Object.freeze(Object.keys(TYPES));
+const GAP_TYPES = { choice: ['data-shuffle'], numeric: ['data-units'], short: ['data-case'] };
+/** What the student does not see at first. The file hides it, and so it stays hidden without the presentation. */
+const KEYS = new Set(['answers', 'pairs', 'gap', 'hint', 'feedback', 'solution']);
+
+export const isLectureQuestion = node => node?.tag === 'div' && node.attrs?.['data-role'] === 'question';
+/**
+ * An element that is of the question itself, and not of its texts: it has no text of its own. `inside`: its parent is one of them, with `parent`
+ * as its tag. A list with data-part is one of them, and so is each of its items.
+ */
+export const isLectureQuestionPart = ({ tag, attrs }, inside, parent) => inside
+  ? Object.hasOwn(attrs, 'data-part') || (parent !== 'div' && ['li', 'dt', 'dd'].includes(tag))
+  : isLectureQuestion({ tag, attrs });
+export const isLectureQuestionKey = attrs => KEYS.has(attrs['data-part']);
+
+/** The units of a numeric answer, as [{ name, factor }], or null. `factor`: how many of them are one of the first. */
+export function readLectureUnits(text) {
+  const units = String(text).split(' ').map((part, index) => {
+    const [, name, , factor] = /^([^\s=]+)(=(.+))?$/.exec(part) ?? [];
+    const value = factor === undefined ? (index ? NaN : 1) : NUMBER.test(factor) ? Number(factor) : NaN;
+    return { name, factor: value };
+  });
+  const valid = units.length <= MOST.units && units.every(({ name, factor }) => name && Number.isFinite(factor) && factor > 0)
+    && units[0].factor === 1 && new Set(units.map(({ name }) => name)).size === units.length;
+  return valid ? units : null;
+}
+
+const integer = (text, low, high) => /^\d{1,3}$/.test(text) && Number(text) >= low && Number(text) <= high;
+
+/**
+ * Checks a question. `tools`: { fail(path, message), shape(node, path), text(value, path), blocks(nodes, path, { gaps, numbered }) }, all of them from the
+ * validation of the lesson. `blocks` checks the texts of the teacher; it adds to `gaps` the names of the gaps that they have, and refuses a gap when
+ * there is no such list and a numbered equation when `numbered` is false.
+ */
+export function checkLectureQuestion(question, path, tools) {
+  const { fail } = tools;
+  const need = (condition, at, message) => { if (!condition) fail(at, message); };
+
+  /** Checks the element, and returns its attributes. */
+  const element = (node, tags, at, names, message) => {
+    tools.shape(node, at);
+    need(tags.includes(node.tag), at, message);
+    need(node.attrs && typeof node.attrs === 'object' && !Array.isArray(node.attrs) && Array.isArray(node.children), at, message);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      need(names.includes(name), `${at}.${name}`, `Atributo não aceito nesta parte da questão: ${name}.`);
+      tools.text(value, `${at}.${name}`);
+    }
+    return node.attrs;
+  };
+  const flag = (attrs, name, at) => need(!Object.hasOwn(attrs, name) || attrs[name] === 'true', `${at}.${name}`, `${name} aceita apenas "true".`);
+  const texts = (nodes, at, options = {}) => {
+    need(nodes.length > 0 && nodes.every(node => typeof node === 'object'), at, `Escreva em blocos (${LECTURE_QUESTION_BLOCKS.join(', ')}), e não em texto solto.`);
+    tools.blocks(nodes, at, options);
+  };
+  const isPart = (node, name) => typeof node === 'object' && node?.attrs?.['data-part'] === name;
+
+  /** The comment comes at the end of an option or answer. Returns what is before it. */
+  const withoutFeedback = ({ children }, at) => {
+    const early = children.slice(0, -1).findIndex(child => isPart(child, 'feedback'));
+    need(early === -1, `${at}.children[${early}]`, 'Uma alternativa ou resposta tem um único comentário, no fim dela.');
+    if (!isPart(children.at(-1), 'feedback')) return children;
+    const place = `${at}.children[${children.length - 1}]`;
+    element(children.at(-1), ['div'], place, ['data-part'], 'O comentário de uma resposta é um div com data-part="feedback", no fim dela.');
+    texts(children.at(-1).children, place);
+    return children.slice(0, -1);
+  };
+  const grade = (attrs, at, low, missing) => {
+    if (!Object.hasOwn(attrs, 'data-grade')) return missing;
+    const value = GRADE.test(attrs['data-grade']) ? Number(attrs['data-grade']) : NaN;
+    need(value >= low && value <= 100, `${at}.data-grade`, `Use uma porcentagem de ${low} a 100, com até cinco casas decimais.`);
+    return value;
+  };
+
+  const options = (list, at, multiple) => {
+    element(list, ['ol'], at, ['data-part'], 'As alternativas são um ol com data-part="options".');
+    need(list.children.length >= 2 && list.children.length <= MOST.options, at, `Uma questão tem de 2 a ${MOST.options} alternativas.`);
+    const grades = list.children.map((item, index) => {
+      const place = `${at}.children[${index}]`;
+      const value = grade(element(item, ['li'], place, ['data-grade'], 'Cada alternativa é um li.'), place, -100, 0);
+      texts(withoutFeedback(item, place), place);
+      return value;
+    });
+    const total = grades.reduce((sum, value) => sum + Math.max(0, value), 0);
+    if (multiple) need(Math.abs(total - 100) <= .01, at, 'Com várias respostas, as porcentagens positivas somam 100.');
+    else need(grades.includes(100), at, 'Marque a alternativa certa com data-grade="100".');
+  };
+
+  const answers = (list, at, type) => {
+    element(list, ['ul'], at, ['data-part'], 'As respostas são um ul com data-part="answers".');
+    need(list.children.length >= 1 && list.children.length <= MOST.answers, at, `Uma questão tem de 1 a ${MOST.answers} respostas.`);
+    const grades = list.children.map((item, index) => {
+      const place = `${at}.children[${index}]`;
+      const attrs = element(item, ['li'], place, ['data-value', 'data-grade', ...(type === 'numeric' ? ['data-tolerance', 'data-relative-tolerance'] : [])], 'Cada resposta é um li.');
+      need(Object.hasOwn(attrs, 'data-value'), place, 'Escreva a resposta em data-value.');
+      if (type === 'numeric') {
+        for (const name of ['data-value', 'data-tolerance', 'data-relative-tolerance']) if (Object.hasOwn(attrs, name)) {
+          need(NUMBER.test(attrs[name]) && Number.isFinite(Number(attrs[name])) && (name === 'data-value' || Number(attrs[name]) >= 0), `${place}.${name}`,
+            name === 'data-value' ? 'Use um número com ponto decimal, como 1591.55 ou 1.6e3.' : 'Use uma tolerância com ponto decimal, zero ou maior.');
+        }
+      } else need(attrs['data-value'].trim() && attrs['data-value'].length <= 200, `${place}.data-value`, 'Use um texto de até 200 caracteres.');
+      need(!withoutFeedback(item, place).length, place, 'Uma resposta contém só o seu comentário.');
+      return grade(attrs, place, 0, 100);
+    });
+    need(grades.includes(100), at, 'Ao menos uma resposta vale 100.');
+  };
+
+  const pairs = (list, at) => {
+    element(list, ['dl'], at, ['data-part'], 'Os pares são um dl com data-part="pairs".');
+    const { children } = list;
+    need(children.length % 2 === 0 && children.length / 2 <= MOST.pairs, at, `Cada par é um dt seguido de um dd, até ${MOST.pairs}.`);
+    let complete = 0;
+    children.forEach((item, index) => {
+      const place = `${at}.children[${index}]`;
+      const tag = index % 2 ? 'dd' : 'dt';
+      element(item, [tag], place, [], 'Cada par é um dt seguido de um dd.');
+      if (tag === 'dt' && !item.children.length) return;
+      texts(item.children, place);
+      if (tag === 'dt') complete++;
+    });
+    need(complete >= 2, at, 'Uma associação tem ao menos dois pares. Um dt vazio é um item a mais, sem par.');
+    need(new Set(children.filter((_, index) => index % 2).map(({ children: item }) => JSON.stringify(item))).size > 1, at, 'A segunda coluna precisa de ao menos dois itens diferentes.');
+  };
+
+  /** What a numeric or short question has as attributes, and a gap too. */
+  const settings = (attrs, at) => {
+    for (const name of ['data-multiple', 'data-shuffle', 'data-case']) flag(attrs, name, at);
+    if (Object.hasOwn(attrs, 'data-units')) need(readLectureUnits(attrs['data-units']), `${at}.data-units`,
+      `Use até ${MOST.units} unidades diferentes, como "Hz=1 kHz=0.001". A primeira é a do gabarito, e o número é quantas dela equivalem a uma do gabarito.`);
+  };
+
+  const gap = (part, at) => {
+    const type = part.attrs?.['data-gap-type'];
+    need(typeof type === 'string' && Object.hasOwn(GAP_TYPES, type), `${at}.data-gap-type`, `Use ${Object.keys(GAP_TYPES).join(', ')}.`);
+    const attrs = element(part, ['div'], at, ['data-part', 'data-name', 'data-gap-type', 'data-weight', ...GAP_TYPES[type]], 'As respostas de uma lacuna são um div com data-part="gap".');
+    need(NAME.test(attrs['data-name'] ?? ''), `${at}.data-name`, 'Use um nome em minúsculas, sem espaços.');
+    if (Object.hasOwn(attrs, 'data-weight')) need(integer(attrs['data-weight'], 1, 100), `${at}.data-weight`, 'Use um peso inteiro de 1 a 100.');
+    settings(attrs, at);
+    const wanted = type === 'choice' ? 'options' : 'answers';
+    need(part.children.length === 1 && isPart(part.children[0], wanted), at, `Esta lacuna contém um único data-part="${wanted}".`);
+    if (type === 'choice') options(part.children[0], `${at}.children[0]`, false);
+    else answers(part.children[0], `${at}.children[0]`, type);
+    return attrs['data-name'];
+  };
+
+  const type = question.attrs['data-question'];
+  need(!SCRIPTED.includes(type), `${path}.data-question`, 'As questões com script ainda não estão disponíveis.');
+  need(typeof type === 'string' && Object.hasOwn(TYPES, type), `${path}.data-question`, `Tipo de questão desconhecido. Use ${LECTURE_QUESTION_TYPES.join(', ')}.`);
+  const { part: own, attrs: names, when = ['correct', 'partial', 'incorrect'], open = false } = TYPES[type];
+  const attrs = element(question, ['div'], path, ['data-role', 'data-question', 'data-title', ...LECTURE_FONT_ATTRIBUTES.filter(name => name !== 'data-highlight'), ...(open ? [] : ['data-attempts', 'data-reveal']), ...names], 'Uma questão é um div.');
+  if (Object.hasOwn(attrs, 'data-title')) need(attrs['data-title'].trim() && attrs['data-title'].length <= 200, `${path}.data-title`, 'Use um nome de até 200 caracteres.');
+  if (Object.hasOwn(attrs, 'data-attempts')) need(integer(attrs['data-attempts'], 1, 20), `${path}.data-attempts`, 'Use um número inteiro de 1 a 20.');
+  if (Object.hasOwn(attrs, 'data-reveal')) need(['done', 'check', 'never'].includes(attrs['data-reveal']), `${path}.data-reveal`, 'Use done, check ou never.');
+  if (Object.hasOwn(attrs, 'data-lines')) need(integer(attrs['data-lines'], 2, 40), `${path}.data-lines`, 'Use um número inteiro de 2 a 40.');
+  if (type === 'truefalse') need(['true', 'false'].includes(attrs['data-answer']), `${path}.data-answer`, 'Use data-answer="true" ou "false".');
+  settings(attrs, path);
+
+  const seen = new Set();
+  const once = (key, at, message) => { need(!seen.has(key), at, message); seen.add(key); };
+  const written = [];
+  const answered = [];
+  question.children.forEach((part, index) => {
+    const at = `${path}.children[${index}]`;
+    const name = typeof part === 'object' ? part?.attrs?.['data-part'] : undefined;
+    need((name === 'statement') === (index === 0), at, 'A questão começa por uma única parte com data-part="statement".');
+    if (name === 'statement') {
+      element(part, ['div'], at, ['data-part'], 'O enunciado é um div com data-part="statement".');
+      texts(part.children, at, { numbered: true, ...(type === 'cloze' ? { gaps: written } : {}) });
+    } else if (name === 'solution' || (name === 'hint' && !open)) {
+      if (name === 'solution') once(name, at, 'Uma questão tem uma única solução.');
+      element(part, ['div'], at, ['data-part'], 'Uma pista e a solução são um div.');
+      texts(part.children, at);
+    } else if (name === 'feedback' && !open) {
+      const { 'data-when': moment } = element(part, ['div'], at, ['data-part', 'data-when'], 'Um comentário é um div.');
+      need(when.includes(moment), `${at}.data-when`, `Use ${when.join(', ')}.`);
+      once(`feedback ${moment}`, at, `Uma questão tem um único comentário com data-when="${moment}".`);
+      texts(part.children, at);
+    } else if (own && name === own) {
+      if (own === 'gap') { answered.push(gap(part, at)); return; }
+      once(name, at, `Uma questão tem um único data-part="${name}".`);
+      if (own === 'options') options(part, at, attrs['data-multiple'] === 'true');
+      else if (own === 'pairs') pairs(part, at);
+      else answers(part, at, type);
+    } else fail(at, `Parte não aceita em uma questão ${type}: ${String(name ?? (typeof part === 'object' ? part?.tag : 'texto solto'))}.`);
+  });
+  need(question.children.length > 0, path, 'A questão começa por uma parte com data-part="statement".');
+  if (own === 'gap') {
+    need(written.length > 0 && written.length <= MOST.gaps, path, `O enunciado tem de 1 a ${MOST.gaps} lacunas, cada uma com um span vazio e data-gap.`);
+    for (const list of [written, answered]) {
+      const twice = list.find((name, index) => list.indexOf(name) !== index);
+      need(twice === undefined, path, `Lacuna repetida: ${twice}.`);
+    }
+    const alone = written.find(name => !answered.includes(name)) ?? answered.find(name => !written.includes(name));
+    need(alone === undefined, path, `A lacuna ${alone} precisa estar no enunciado e ter as suas respostas.`);
+  } else need(!own || seen.has(own), path, `Falta a parte data-part="${own}".`);
+  if (open) need(seen.has('solution'), path, 'Uma questão dissertativa precisa da resposta comentada, em data-part="solution".');
+}

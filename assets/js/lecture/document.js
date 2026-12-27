@@ -8,6 +8,7 @@ import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUT
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
+import { checkLectureQuestion, isLectureQuestion, isLectureQuestionKey, isLectureQuestionPart, LECTURE_QUESTION_BLOCKS } from './question.js';
 import { isLectureReadingText, LECTURE_APPEARS, LECTURE_SHOW } from './reading.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
@@ -132,13 +133,36 @@ export function lectureAcceptsText(tag, attrs = {}) {
   return !NO_TEXT.has(tag) && !isPlainTextBox({ tag, attrs });
 }
 
+/** The texts inside of a question follow the rules of the others. Its own elements are checked by question.js. */
+function validateQuestion(question, path, context) {
+  checkLectureQuestion(question, path, {
+    fail(at, message) { throw new LectureFormatError('invalid-question', at, message); },
+    shape: (node, at) => shape(node, ['tag', 'attrs', 'children'], at),
+    text,
+    blocks(nodes, at, { gaps = null, numbered = false }) {
+      nodes.forEach((node, index) => validateNode(node, LECTURE_QUESTION_BLOCKS, `${at}.children[${index}]`, { ...context, gaps, numbered }, 1));
+    },
+  });
+  const style = lectureStyleProblem(question.attrs, 'div');
+  if (style) throw new LectureFormatError('invalid-style', `${path}.${style.name}`, style.message);
+}
+
 function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
   requireValue(depth < 40, 'invalid-depth', path, 'Marcação aninhada além do limite do formato.');
   shape(node, ['tag', 'attrs', 'children'], path);
   const { tag, attrs, children } = node;
   requireValue(allowed.includes(tag) && !(tag === 'a' && inLink), 'unsupported-element', path,
     `Elemento não aceito nesta posição: ${String(tag)}.${!depth && LECTURE_TEXT_BLOCKS.includes(tag) ? ' Coloque o texto em <div data-role="text">.' : ''}`);
+  if (!depth && isLectureQuestion(node)) { validateQuestion(node, path, context); return; }
+  if (tag === 'span' && attrs && Object.hasOwn(attrs, 'data-gap')) {
+    requireValue(context.gaps && !inLink && Object.keys(attrs).length === 1 && typeof attrs['data-gap'] === 'string' && Array.isArray(children) && !children.length,
+      'invalid-question', path, 'Uma lacuna é um span vazio, só com data-gap, no enunciado de uma questão cloze e fora de links.');
+    context.gaps.push(attrs['data-gap']);
+    return;
+  }
   validateAttributes(tag, attrs, path, context);
+  // The number of an equation that the student does not see yet would be missing from the sequence.
+  requireValue(context.numbered !== false || tag !== 'code' || !Object.hasOwn(attrs, 'id'), 'invalid-question', path, 'Em uma questão, só o enunciado tem equações com id.');
   requireValue(Array.isArray(children), 'invalid-model', path, 'Filhos precisam ser uma lista.');
   requireValue(!isLectureReference(node) || (children.length === 0 && !inLink), 'invalid-reference', path, 'O texto de uma referência é calculado: ela não tem conteúdo e não fica dentro de um link.');
   if (isLectureApp(node)) {
@@ -219,6 +243,7 @@ function validateAppear(object, path) {
   if (!Object.hasOwn(object, 'appear')) return;
   requireValue(LECTURE_APPEARS.includes(object.appear), 'invalid-appear', `${path}.appear`, `Use data-appear="${LECTURE_APPEARS.join('" ou "')}".`);
   requireValue(object.content.tag !== 'aside', 'invalid-appear', `${path}.appear`, 'A nota do professor não aparece na apresentação.');
+  requireValue(object.appear !== 'items' || !isLectureQuestion(object.content), 'invalid-appear', `${path}.appear`, 'Uma questão aparece inteira: use data-appear="object".');
 }
 
 /** Mode where the object appears: only on the slides, or only in the reading. Without it, in both. */
@@ -345,7 +370,8 @@ function serializeTitle({ title, titleLayout, titleAttrs }) {
   return `<h2${attributes}${title.trim() ? '' : ' hidden'}>${normalizedText(title.trim() ? title : '')}</h2>`;
 }
 
-function serializeNode(node, object, depth) {
+/** `part`: the element is of the question itself. `covered`: the file already hides an element around it. */
+function serializeNode(node, object, depth, part = isLectureQuestion(node), covered = false) {
   const { tag, attrs, children } = node;
   const extra = layoutAttributes(object?.layout);
   if (object?.area) extra['data-area'] = object.area;
@@ -358,15 +384,16 @@ function serializeNode(node, object, depth) {
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   // An empty area has no text and stays hidden wherever the lesson is read.
-  const hidden = tag === 'aside' || (object && isLecturePlaceholder(object)) ? ' hidden' : '';
+  const key = part && isLectureQuestionKey(attrs);
+  const hidden = tag === 'aside' || (object && isLecturePlaceholder(object)) || (key && !covered) ? ' hidden' : '';
   const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;
   if (VOID.has(tag)) return open;
-  if (!lectureAcceptsText(tag, attrs) && tag !== 'pre' && children.length) {
+  if ((part || !lectureAcceptsText(tag, attrs)) && tag !== 'pre' && children.length) {
     const indent = '  '.repeat(depth);
-    const body = children.map(child => `${indent}  ${serializeNode(child, null, depth + 1)}`).join('\n');
+    const body = children.map(child => `${indent}  ${serializeNode(child, null, depth + 1, part && isLectureQuestionPart(child, true, tag), covered || key)}`).join('\n');
     return `${open}\n${body}\n${indent}</${tag}>`;
   }
-  const body = children.map(child => typeof child === 'string' ? normalizedText(child) : serializeNode(child, null, depth)).join('');
+  const body = children.map(child => typeof child === 'string' ? normalizedText(child) : serializeNode(child, null, depth, false)).join('');
   return `${open}${body}</${tag}>`;
 }
 

@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: [Proposta], só documentação.** O editor atual ainda **recusa** uma aula com questões. Leitura e validação entram na L11b, a apresentação na L11c e o formulário na L11d. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: proposta.** A L11b lê, valida e grava os sete tipos sem script e confere as respostas, [no código](#no-código-l11b). O editor ainda **recusa** uma aula com questões: a apresentação entra na L11c e o formulário na L11d. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -29,11 +29,11 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `statement` | Enunciado. É sempre a primeira | Uma, obrigatória |
 | `options`, `answers`, `pairs`, `gap`, `parameters`, `script`, `starter` | Depende do [tipo](#tipos) | Conforme o tipo |
 | `hint` | Pista. Depois de cada erro aparece mais uma, na ordem | Várias |
-| `feedback` | Comentário. Dentro de uma alternativa ou resposta, vale para ela. Direto na questão, `data-when` diz quando: `correct`, `partial` ou `incorrect` | Uma de cada |
+| `feedback` | Comentário. Dentro de uma alternativa ou resposta, vale para ela. Direto na questão, `data-when` diz quando: `correct`, `partial` ou `incorrect`. O de uma alternativa ou resposta fica no fim dela | Uma de cada |
 | `solution` | Resposta comentada | Uma. Obrigatória na dissertativa |
 
 - **`hidden`** está em toda parte que o aluno não vê de início, só no elemento mais externo. Assim, sem JavaScript, o arquivo mostra o enunciado e as alternativas, sem o gabarito. O serializador escreve o atributo, e o leitor aceita a falta dele.
-- **Blocos.** Enunciado, alternativas, pares, pistas, comentários e solução aceitam `p`, `h3`, `ul`, `ol`, `pre`, `img` e `figure`, com as marcas de texto, as equações e as regras de imagem do [formato](EEVL-LECTURE-FORMAT.md#objetos-e-marcação). Texto solto é recusado, como na caixa de texto. Uma tabela de dados fica em outro objeto do slide.
+- **Blocos.** Enunciado, alternativas, pares, pistas, comentários e solução aceitam `p`, `h3`, `ul`, `ol`, `pre`, `img` e `figure`, com as marcas de texto, as equações e as regras de imagem do [formato](EEVL-LECTURE-FORMAT.md#objetos-e-marcação). Texto solto é recusado, como na caixa de texto. Uma tabela de dados fica em outro objeto do slide. Só o enunciado tem equação com `id`: o aluno veria um salto na numeração.
 - **Objeto.** Valem `id`, posição, `data-area`, `data-group`, `data-show`, `data-appear="object"`, fonte e tamanho, como nas caixas de texto.
 - **Nome opcional.** `data-title` identifica a questão no editor e na exportação. O aluno não o vê.
 
@@ -97,7 +97,7 @@ O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica 
 </div>
 ```
 
-`data-answer` é `true` ou `false`. Os botões seguem o idioma da aula.
+`data-answer` é `true` ou `false`. Não existe comentário `partial`. Os botões seguem o idioma da aula.
 
 ### Numérica
 
@@ -148,7 +148,8 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 ```
 
 - Um `dt` vazio acrescenta um item a mais na segunda coluna, sem par. São ao menos dois pares, e no máximo 20 itens.
-- Dois `dd` iguais são a mesma opção, e qualquer um deles serve.
+- Dois `dd` iguais são a mesma opção, e qualquer um deles serve. A segunda coluna tem ao menos dois itens diferentes.
+- Um par sem resposta conta como errado. Com todos vazios, não gasta tentativa.
 - Cada par vale o mesmo. Acertar 3 de 4 é parcialmente certo.
 - A lista inteira fica oculta no arquivo, porque a ordem dela é a resposta. A apresentação mostra os itens com letras, e assim imagens e equações cabem nas duas colunas.
 
@@ -161,7 +162,7 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 </div>
 ```
 
-Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória, e `data-reveal="never"` e `data-attempts` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
+Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória. Pistas, comentários, `data-attempts` e `data-reveal` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
 
 ### Lacunas (Cloze)
 
@@ -186,7 +187,7 @@ O texto fica no enunciado, com um `span` vazio em cada lacuna. As respostas fica
 
 - `data-gap-type` é `choice`, `numeric` ou `short`, com as mesmas partes, atributos e regras desses tipos. Numa lacuna, `choice` tem uma só resposta.
 - Cada nome aparece uma vez no enunciado e uma vez nas partes. São de 1 a 30 lacunas.
-- `data-weight`, inteiro de 1 a 100, é o peso da lacuna. O resultado é a média ponderada.
+- `data-weight`, inteiro de 1 a 100, é o peso da lacuna. O resultado é a média ponderada, e uma lacuna vazia conta como errada. Um número ilegível em uma lacuna segura a conferência da questão inteira.
 - Alternativas só de texto viram uma lista de escolha. Com imagem ou equação, viram botões, porque uma lista do navegador só mostra texto.
 - Sem JavaScript, a lacuna aparece como um traço, desenhado pelo estilo da aula.
 - Uma lacuna não fica dentro de equação, link ou código.
@@ -342,6 +343,22 @@ A questão inválida gera `LectureFormatError` com o código `invalid-question`,
 | Script que falhou em alguma das 200 variantes |
 | O que não tem equivalente no Moodle |
 
+## No código (L11b)
+
+| Arquivo | O que faz |
+| --- | --- |
+| [`question.js`](../assets/js/lecture/question.js) | Partes, atributos e limites de cada tipo. Chamado por `validateLecture` |
+| [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable`. Não usa nada de fora, para ir inteiro na aula salva |
+
+`parseLectureHtml(html, document, { questions: true })` aceita as questões. Sem a opção, como no editor, a aula é recusada com `unsupported-question`. Os avisos de **Conferir aula** ficam para a L11d.
+
+```bash
+node --test tests/lecture-question.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
+```
+
+O segundo comando lê os exemplos deste documento no navegador, grava, lê de novo e confere que a aula salva não mostra o gabarito.
+
 ## Equivalência com o Moodle
 
 A importação e a exportação ficam para depois da primeira versão. Os campos abaixo saem da documentação do [XML](https://docs.moodle.org/en/Moodle_XML_format), da [resposta curta](https://docs.moodle.org/en/Short-Answer_question_type), da [associação](https://docs.moodle.org/en/Matching_question_type) e do [Cloze](https://docs.moodle.org/en/Embedded_Answers_(Cloze)_question_type). **[Pendente]** Conferir na documentação as calculadas, as pistas e o comentário geral, e testar tudo numa instalação de verdade.
@@ -363,7 +380,7 @@ A importação e a exportação ficam para depois da primeira versão. Os campos
 
 O [guia para IA](EEVL-LECTURE-AI.md) é copiado pelo editor para a conversa com a IA. Se ele falasse das questões agora, a IA escreveria aulas que o editor recusa. Por isso o guia só muda quando o aluno puder responder (L11c), junto do código:
 
-1. Na L11b, a seção [Objetos e marcação](EEVL-LECTURE-FORMAT.md#objetos-e-marcação) do formato ganha a questão, com link para cá.
+1. Na L11c, a seção [Objetos e marcação](EEVL-LECTURE-FORMAT.md#objetos-e-marcação) do formato ganha a questão, com link para cá.
 2. Na L11c, a seção 7 do guia, "Perguntas e respostas", passa a pedir os sete tipos locais, com um exemplo de cada. A IA não escreve `data-lesson-id` nem scripts cifrados.
 3. Na L11f, o guia ganha os parâmetros e o contrato do script.
 

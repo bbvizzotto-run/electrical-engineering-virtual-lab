@@ -531,7 +531,7 @@ notas privadas antes de compartilhar o arquivo.
 | # | Etapa | Depende de |
 | --- | --- | --- |
 | L11a | Especificação do objeto de questão na convenção HTML v1, tipos, conferência, cópias cifradas e diagnósticos: [proposta das questões](EEVL-LECTURE-QUESTIONS.md). O formato e o guia para IA mudam junto do código, porque o editor atual recusa questões | este plano |
-| L11b | Modelo e validação das questões locais (escolha, V/F, numérica, curta, associação, dissertativa, Cloze), sem UI; ida e volta; campos alinhados ao Moodle | L11a |
+| L11b | Modelo e validação das questões locais (escolha, V/F, numérica, curta, associação, dissertativa, Cloze), sem UI; ida e volta; campos alinhados ao Moodle. **[Verificado]** Também confere as respostas; o editor ainda recusa questões. [Detalhes](EEVL-LECTURE-QUESTIONS.md#no-código-l11b) | L11a |
 | L11c | Aluno responde às questões locais na apresentação e no HTML baixado; respostas guardadas, recomeçar e imprimir; pt-BR, en e es | L11b, L3 |
 | L11d | Editor das questões locais (formulário, imagens e LaTeX) | L11b, L4 |
 | L11e | Conferência por script num Worker do HTML da aula; medir tamanho; verificar em `file://` e no Moodle | L11b, L10 |
