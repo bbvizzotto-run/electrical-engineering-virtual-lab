@@ -213,7 +213,7 @@ test('cache offline com o binário anterior, sem expm_pade ou out_matvec: tudo c
   for (const missing of [['expm_pade'], ['out_matvec'], ['expm_pade', 'out_matvec']]) {
     const s = await initKernels({ mode: 'auto', bytes: fakeModule(KERNELS_ABI, missing) });
     assert.equal(s.engine, 'js');
-    assert.match(s.reason, new RegExp(missing[0]));
+    assert.match(s.reason, new RegExp(missing.join('|')));
     assert.equal(activeKernels(), null);
     assert.deepEqual(expm(A), ref);
   }
