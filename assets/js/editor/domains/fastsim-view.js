@@ -573,6 +573,24 @@ const BLOCK = {
     if (hold) text('hold', rst ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
     if (p.layout === 'wrap-pause') text('mod', 56, 12, 8, {tex: rm('mod')});
   },
+  // Filters: a sketch of the gain curve |H| (low-pass, high-pass, band-pass, band-stop; the band ones differ by their poles) and the characteristic frequency under it.
+  filter: ({path, text, p, W, H}) => {
+    const kind = p.kind ?? 'lpf', pole = p.pole ?? 'complex', hold = kind === 'lpf';
+    const curve = {
+      lpf: 'M16 12H26C38 12 40 26 52 26H64',
+      hpf: 'M16 26H28C40 26 42 12 54 12H64',
+      bpf: pole === 'real' ? 'M16 27H24C31 27 33 13 40 13C47 13 49 27 56 27H64' : 'M16 27H30C36 27 37 9 40 9C43 9 44 27 50 27H64',
+      bsf: pole === 'real' ? 'M16 12H24C31 12 33 26 40 26C47 26 49 12 56 12H64' : pole === 'notch' ? 'M16 12H35C38 12 38 30 40 30C42 30 42 12 45 12H64' : 'M16 12H30C36 12 37 30 40 30C43 30 44 12 50 12H64',
+    }[kind] ?? 'M16 12H64';
+    path(curve);
+    if (kind === 'lpf' || kind === 'hpf') { if (String(p.order) === '2') text('2', W - 16, 10, 8, {tex: '2'}); }
+    const f = kind === 'lpf' || kind === 'hpf' ? p.fc : pole === 'real' ? `${short(String(p.f1 ?? ''), 5)}–${short(String(p.f2 ?? ''), 5)}` : p.f0;
+    const label = `${short(String(f ?? '').trim(), 12)} Hz`;
+    text(label, 'mid', 38, 8.5, {tex: rm(label)});
+    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 6, 9, 7, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
+    else if (p.domain === 'discrete') text('z', W - 6, 9, 9, {tex: 'z', anchor: 'end'});
+    if (hold) text('hold', 40, H - 17, 8, {tex: rm('hold')});
+  },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
   // circular buffer: ring of 6 cells (arcs), write pointer (arrow onto the ring) and N (the size) at the centre
@@ -1040,7 +1058,7 @@ function blockBody(ctx, spec, component) {
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
-  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const cmd = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
   const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});

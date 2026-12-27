@@ -152,6 +152,11 @@ function normalizeParamSchema(name, s, where) {
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
   if (s.segmented === true && s.type === 'enum') out.segmented = true;
   if (s.pictures === true && s.type === 'enum') out.pictures = true;   // the inspector draws each option as the miniature of the symbol it gives (a submodel's role='topology' or 'symbol')   // the inspector draws the options as one bar of buttons (segmented control) instead of a list
+  if (s.optionsFor !== undefined && s.type === 'enum') {   // options that depend on another parameter: {param, map: {value: [allowed options]}}; the inspector lists only those for the current value
+    const o = s.optionsFor;
+    if (!isObj(o) || typeof o.param !== 'string' || !isObj(o.map) || Object.values(o.map).some((v) => !Array.isArray(v))) fail('invalid-descriptor', `${where}.${name}: optionsFor deve ser {param, map: {valor: [opções]}}.`);
+    out.optionsFor = Object.freeze({param: o.param, map: Object.freeze(Object.fromEntries(Object.entries(o.map).map(([k, v]) => [k, Object.freeze(v.filter((x) => out.options.includes(x)))])))});
+  }
   if (Array.isArray(s.sameSymbol) && s.type === 'enum') out.sameSymbol = s.sameSymbol.map((g) => [...g].filter((o) => out.options.includes(o)));   // enum options drawn alike: the inspector shows one icon per group
   if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)
   if (s.step !== undefined) {

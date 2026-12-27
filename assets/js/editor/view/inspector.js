@@ -82,6 +82,7 @@ export function iconRowsOf(ids, groups = null) {
 export function inspectorParamOrder(type, names) {
   if (type === 'switch' || type === 'switch_nc') return [...names.filter((n) => n === 'poles'), ...names.filter((n) => n !== 'poles')];   // beside the contact type
   if (type === 'integrator') return ['layout', ...names.filter((n) => n !== 'layout')];   // the kind (icons) first
+  if (type === 'filter') return ['kind', 'domain', ...names.filter((n) => n !== 'kind' && n !== 'domain')];   // the kind (icons), then the time domain
   if (names.includes('domain')) return ['domain', ...names.filter((n) => n !== 'domain')];   // the time domain (continuous / discrete) first, as in tf and ss
   if (type !== 'resistor') return names;
   const priority = ['value', 'R', 'symbolStyle', 'modelLevel', 'measure', 'measureV', 'measureI', 'showPolarity'];
@@ -198,7 +199,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const named = (v) => { if (typeof v !== 'object' || !v) return v; const l = document.documentElement.lang; return v[l] || v.en || v['pt-BR'] || Object.values(v).find(Boolean); };   // a name per language
       const optText = (o) => named(s.optionLabels?.[o]) ?? [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
       // options that draw the same symbol (`sameSymbol: [[a, b]]`, e.g. the diode's automatic and standard styles): one icon per group, the stored one when it belongs to it
-      const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
+      const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const allow = s.optionsFor?.map[params[s.optionsFor.param]]; if (allow && !allow.includes(o)) return false; const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
       if (s.type === 'enum') {
         input = h('select', {id});
         for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));

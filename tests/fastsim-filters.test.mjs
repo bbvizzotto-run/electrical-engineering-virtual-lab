@@ -8,6 +8,7 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { fastsimDomain, FASTSIM_CATEGORIES, normalizeComponent } from '../assets/js/editor/domains/fastsim.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { filterResponse } from '../assets/js/core/filters.js';
+import { fastsimSymbolRenderer } from '../assets/js/editor/domains/fastsim-view.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
@@ -64,15 +65,15 @@ test('LPF contínuo: degrau de 1ª e de 2ª ordem contra a solução analítica'
 test('ganho em regime contra a resposta em frequência (HPF, BPF, BSF, notch; contínuo)', async () => {
   const cases = [
     [{ kind: 'hpf', order: '1', fc: '50' }, [10, 50, 400]], [{ kind: 'hpf', order: '2', fc: '50', zeta: '0.5' }, [20, 50, 300]],
-    [{ kind: 'bpf', poles: 'complex', f0: '60', zetaB: '0.2' }, [30, 60, 150]], [{ kind: 'bpf', poles: 'real', f1: '20', f2: '200' }, [10, 63, 700]],
-    [{ kind: 'bsf', poles: 'notch', f0: '60', zetaP: '0.4', zetaZ: '0.05' }, [20, 60, 90]], [{ kind: 'bsf', poles: 'real', f1: '20', f2: '200' }, [10, 63, 500]],
+    [{ kind: 'bpf', pole: 'complex', f0: '60', zetaB: '0.2' }, [30, 60, 150]], [{ kind: 'bpf', pole: 'real', f1: '20', f2: '200' }, [10, 63, 700]],
+    [{ kind: 'bsf', pole: 'notch', f0: '60', zetaP: '0.4', zetaZ: '0.05' }, [20, 60, 90]], [{ kind: 'bsf', pole: 'real', f1: '20', f2: '200' }, [10, 63, 500]],
   ];
   for (const [p, fs] of cases) {
-    const spec = { kind: p.kind, order: Number(p.order ?? 1), fc: Number(p.fc), zeta: p.zeta === undefined ? undefined : Number(p.zeta), poles: p.poles, f0: Number(p.f0), f1: Number(p.f1), f2: Number(p.f2), zetaP: Number(p.zetaP), zetaZ: Number(p.zetaZ) };
+    const spec = { kind: p.kind, order: Number(p.order ?? 1), fc: Number(p.fc), zeta: p.zeta === undefined ? undefined : Number(p.zeta), poles: p.pole, f0: Number(p.f0), f1: Number(p.f1), f2: Number(p.f2), zetaP: Number(p.zetaP), zetaZ: Number(p.zetaZ) };
     if (p.zetaB !== undefined) spec.zeta = Number(p.zetaB);
     for (const f of fs) {
       const ref = 10 ** (filterResponse(spec, [f]).magDb[0] / 20);
-      near(await gain(p, f), ref, 0.02 * Math.max(ref, 0.05) + 1e-3, `${p.kind}/${p.poles ?? p.order} @ ${f} Hz`);
+      near(await gain(p, f), ref, 0.02 * Math.max(ref, 0.05) + 1e-3, `${p.kind}/${p.pole ?? p.order} @ ${f} Hz`);
     }
   }
 });
@@ -126,17 +127,31 @@ test('entrada vetorial: um filtro por elemento; erros de modelo claros', async (
     FILTER({ kind: 'lpf', order: '1', fc: '5', lower: '-1.5', upper: '0.8' }), C('D', 'demux', { u: 'y', y1: 'y1', y2: 'y2' }, { n: 2 }), probe('y1'), probe('y2')], { tStop: 0.5 });
   near(Y(d, 'y1').at(-1), 0.8, 1e-9, 'elemento 1 no limite superior'); near(Y(d, 'y2').at(-1), -1.5, 1e-9, 'elemento 2 no limite inferior');
   await assert.rejects(run([one, FILTER({ kind: 'lpf', order: '1', fc: '5', lower: '1', upper: '1' }), probe('y')]), /lower < upper/);
-  await assert.rejects(run([one, FILTER({ kind: 'bpf', poles: 'real', f1: '100', f2: '10' }), probe('y')]), /f1 < f2/);
+  await assert.rejects(run([one, FILTER({ kind: 'bpf', pole: 'real', f1: '100', f2: '10' }), probe('y')]), /f1 < f2/);
   await assert.rejects(run([one, FILTER({ kind: 'lpf', order: '1', fc: '600', domain: 'discrete', Ts: '0.001' }), probe('y')]), /Nyquist/);
 });
 
 test('forma textual: filter e dfilter fazem ida e volta, com o tipo e o domínio', () => {
-  const text = `model m\n  netlist\n    K = constant(y=u, value=1)\n    F = filter(u=u, h=hh, y=y, kind=lpf, order=2, fc=50, zeta=0.5, upper=2)\n    G = dfilter(u=y, y=z, kind=bsf, poles=notch, f0=60, zetaP=0.4, Ts=0.001)\n    P = probe(u=z, name=z)\n  end\nend\n`;
+  const text = `model m\n  netlist\n    K = constant(y=u, value=1)\n    F = filter(u=u, h=hh, y=y, kind=lpf, order=2, fc=50, zeta=0.5, upper=2)\n    G = dfilter(u=y, y=z, kind=bsf, pole=notch, f0=60, zetaP=0.4, Ts=0.001)\n    P = probe(u=z, name=z)\n  end\nend\n`;
   const a = parseModelText(text);
   assert.equal(a.ok, true, JSON.stringify(a.errors));
   const b = parseModelText(printModelText(a.model));
   assert.equal(b.ok, true, JSON.stringify(b.errors));
   assert.deepEqual(b.model.netlist.components.map((c) => c.type), ['constant', 'filter', 'dfilter', 'probe']);
   const g = b.model.netlist.components[2];
-  assert.equal(g.params.kind, 'bsf'); assert.equal(g.params.poles, 'notch'); assert.equal(g.params.Ts, '0.001');
+  assert.equal(g.params.kind, 'bsf'); assert.equal(g.params.pole, 'notch'); assert.equal(g.params.Ts, '0.001');
+});
+
+// o símbolo desenha sem erro em todos os tipos, polos e domínios, e as miniaturas dos ícones diferem por tipo
+
+const dom = {createElementNS: (ns, tag) => { const a = {}; return {tag, a, children: [], setAttribute(k, v) { a[k] = v; }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }}; }};
+test('símbolo: desenha todos os tipos, polos e domínios; os quatro tipos têm miniaturas diferentes', () => {
+  const defaults = Object.fromEntries(Object.entries(fastsimDomain.types.filter.params).map(([k, s]) => [k, s.default]));
+  const svg = (params) => JSON.stringify(fastsimSymbolRenderer({ id: 'F1', type: 'filter', params: { ...defaults, ...params }, rotation: 0, mirror: false }, { document: dom }).node);
+  const seen = new Set();
+  for (const kind of ['lpf', 'hpf', 'bpf', 'bsf']) for (const pole of ['real', 'complex', 'notch']) for (const domain of ['continuous', 'discretized', 'discrete']) {
+    const out = svg({ kind, pole, domain }); assert.ok(out.length > 100, `${kind}/${pole}/${domain}`);
+    if (domain === 'continuous' && pole === 'complex') seen.add(out);
+  }
+  assert.equal(seen.size, 4);
 });
