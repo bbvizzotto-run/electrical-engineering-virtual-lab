@@ -78,6 +78,36 @@ export const normalizeSparams = (text) => {
   return items.every((x) => PARAM_RE.test(x)) ? items.join(' ') : null;
 };
 
+/* ---------------- symbol (docs/COMPONENTES-PERSONALIZADOS.md, D11) ---------------- */
+// A component of an `.evlib` library may carry the symbol of its `external` section (circuits/subckt-symbol.js writes it): size, title, lines, boxes,
+// circles and plain texts, as JSON in the hidden `symbol` parameter. Limits as in evlm/symbol-drawings.js (sizes 20..1000 px, 200 drawings).
+/** Drawing kinds of the Canvas the block draws (no `image`, which points to a file). */
+export const SYMBOL_KINDS = new Set(['line', 'arrow', 'rect', 'circle', 'polyline', 'polygon']);
+const SYMBOL_TONES = ['ink', 'muted', 'accent'];
+/** Largest JSON text the block carries (the limit of `origin`). */
+export const SYMBOL_PARAM_MAX = 24000;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isPoints = (t) => { try { const v = JSON.parse(t); return Array.isArray(v) && v.length <= 200 && v.every((p) => p && isNum(p.x) && isNum(p.y)); } catch { return false; } };   // as the Canvas keeps them: JSON text of [{x, y}]
+/** The symbol of the `symbol` parameter, checked field by field (a hand-edited file draws nothing else), or null. */
+export function readSymbolParam(text) {
+  if (typeof text !== 'string' || !text || text.length > SYMBOL_PARAM_MAX || /[\r\n]/.test(text)) return null;
+  let s;
+  try { s = JSON.parse(text); } catch { return null; }
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  const size = (v) => v === undefined || (isNum(v) && v >= 20 && v <= 1000);
+  if (!size(s.width) || !size(s.height) || (s.label !== undefined && (typeof s.label !== 'string' || s.label.length > 80))) return null;
+  if (s.drawings !== undefined && (!Array.isArray(s.drawings) || s.drawings.length > 200)) return null;
+  for (const d of s.drawings ?? []) {
+    if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.position || !isNum(d.position.x) || !isNum(d.position.y)) return null;
+    if (!['note', 'drawing'].includes(d.type) || !d.params || typeof d.params !== 'object') return null;
+    if (d.type === 'drawing' && (!SYMBOL_KINDS.has(d.params.kind) || (d.params.points !== undefined && (typeof d.params.points !== 'string' || !isPoints(d.params.points))))) return null;
+    if (d.type === 'note' && (typeof d.params.text !== 'string' || d.params.text.includes('$'))) return null;
+    if (d.tone !== undefined && !SYMBOL_TONES.includes(d.tone)) return null;
+    if (d.when !== undefined || d.view !== undefined || (d.rotation !== undefined && !isNum(d.rotation))) return null;
+  }
+  return s;
+}
+
 /* ---------------- parameters ---------------- */
 export function subcktBlockParamSchema() {
   return {
@@ -87,7 +117,8 @@ export function subcktBlockParamSchema() {
     sparams: {type: 'string', default: '', optional: true, omitDefault: true, validate: (s) => normalizeSparams(s) !== null},
     // carried by the block, not typed: the `.subckt` text (it goes into the netlist, not into `* @block`) and where the component came from
     definition: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, notInBlock: true, validate: (s) => s === '' || isDefinition(s)},
-    origin: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, validate: (s) => typeof s === 'string' && s.length <= 24000 && !/[\r\n]/.test(s)}
+    origin: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, validate: (s) => typeof s === 'string' && s.length <= 24000 && !/[\r\n]/.test(s)},
+    symbol: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, validate: (s) => s === '' || readSymbolParam(s) !== null}
   };
 }
 export function checkSubcktBlockParams(params = {}) {
@@ -103,8 +134,29 @@ export function checkSubcktBlockParams(params = {}) {
 
 /* ---------------- ports and symbol ---------------- */
 const idOf = (i) => 'p' + (i + 1);
-/** Drawing ({elements, bbox, pins}; block-symbols.js chipSymbol): the title is the subcircuit name. */
+/**
+ * The box of a component that carries its symbol (`symbol`): the size it writes (body at least as tall as the pins ask, on the grid), its title (none, when it
+ * draws something and writes no title) and the pins on its edges as in the chip (left at x = 0 and right at the far edge, 20 px apart from y = 0; the bottom
+ * one in the middle). `drawings` go inside, from the body's corner (`origin`); a pin has its name written only when nothing is drawn.
+ */
+function drawnSymbol(params, sym) {
+  const pins = pinsOf(params), left = pins.filter((p) => p.side === 'l'), right = pins.filter((p) => p.side === 'r'), bottom = pins.find((p) => p.side === 'b');
+  const n = Math.max(left.length, right.length, 1), X0 = 10, top = -30, size = 10, drawings = sym.drawings ?? [];
+  const W = Math.max(40, 20 * Math.ceil((sym.width ?? CHIP_WIDTH - 20) / 20)), need = 20 * (n - 1) + 50, H = Math.max(need, 10 * Math.ceil((sym.height ?? need) / 10));
+  const X1 = X0 + W, bot = top + H, el = [{tag: 'path', attrs: {d: `M${X0} ${top}H${X1}V${bot}H${X0}Z`, fill: 'none'}}], leads = [], g = {left: [], right: [], bottom: null};
+  const title = sym.label ?? (drawings.length ? '' : String(params.subckt ?? 'SUBCKT'));
+  if (title) el.push({tag: 'text', text: title.length > 16 ? title.slice(0, 15) + '…' : title, x: (X0 + X1) / 2, y: top + 10, size, bold: true});
+  const named = !drawings.length;
+  left.forEach((p, i) => { const y = 20 * i; g.left.push({x: 0, y, side: 'l'}); leads.push(`M0 ${y}H${X0}`); if (named) el.push({tag: 'text', text: p.name, x: X0 + 3 + p.name.length * 3, y, size}); });
+  right.forEach((p, i) => { const y = 20 * i; g.right.push({x: X1 + 10, y, side: 'r'}); leads.push(`M${X1} ${y}H${X1 + 10}`); if (named) el.push({tag: 'text', text: p.name, x: X1 - 3 - p.name.length * 3, y, size}); });
+  if (bottom) { const x = (X1 + 10) / 2; g.bottom = {x, y: bot + 10, side: 'b'}; leads.push(`M${x} ${bot}V${bot + 10}`); if (named) el.push({tag: 'text', text: bottom.name, x, y: bot - 7, size}); }
+  if (leads.length) el.push({tag: 'path', attrs: {d: leads.join(''), fill: 'none'}});
+  return {elements: el, bbox: {x: 0, y: top, w: X1 + 10, h: (bottom ? bot + 10 : bot) - top}, pins: g, drawings, origin: {x: X0, y: top}};
+}
+/** Drawing ({elements, bbox, pins}; block-symbols.js chipSymbol): the title is the subcircuit name; a component that carries its symbol, drawnSymbol. */
 export function subcktBlockSymbol(params = {}) {
+  const sym = params.symbol ? readSymbolParam(params.symbol) : null;
+  if (sym) return drawnSymbol(params, sym);
   const pins = pinsOf(params), title = String(params.subckt ?? 'SUBCKT');
   const bottom = pins.find((p) => p.side === 'b');
   return chipSymbol({title: title.length > 12 ? title.slice(0, 11) + '…' : title, left: pins.filter((p) => p.side === 'l').map((p) => p.name),
