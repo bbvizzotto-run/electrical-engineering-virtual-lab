@@ -327,15 +327,21 @@ export function msolve(A, B, opts) {   // resolve A X = B (eliminação de Gauss
   return kmsolve(A, B, tol);
 }
 
+/** Ordem mínima para `solveAugmented` usar WebAssembly, medida com a cópia de ida e volta. Resultado idêntico. */
+export const AUGMENTED_WASM_MIN = 12;
+
 /**
- * `msolve` para laços internos, sem criar arrays: resolve A x = b com a matriz aumentada [A | b] em `M` (n linhas de n + 1, plana), que é destruída.
- * Mesmas operações de `msolve`, na mesma ordem (resultado idêntico bit a bit), e as mesmas recusas.
- * @param {Float64Array} M @param {number} n ordem de A @param {Float64Array} x recebe a solução @param {Int32Array} off trabalho, n posições @returns {Float64Array} x
- * @throws {RangeError} se há valor não finito @throws {Error} 'Matriz singular' (code 'SINGULAR_MATRIX')
+ * `msolve` com um lado direito para laços internos, sem criar arrays: resolve A x = b com a matriz aumentada [A | b] em `M` (plana, n linhas de n + 1).
+ * Mesmas operações de `msolve`, na mesma ordem: solução idêntica bit a bit. Os vetores podem ser reaproveitados entre chamadas; o conteúdo de `M` e `off` depois da chamada não é definido.
+ * Função de baixo nível: verifica só valores não finitos e singularidade. Quem chama garante n inteiro ≥ 0, `M` com n·(n + 1) posições, `x` e `off` com n, e vetores que não se sobrepõem; tamanhos errados não dão erro.
+ * @param {Float64Array} M @param {number} n ordem de A @param {Float64Array} x recebe a solução @param {Int32Array} off trabalho @returns {Float64Array} x
+ * @throws {RangeError} se há valor não finito @throws {Error} 'Matriz singular' (code 'SINGULAR_MATRIX'); nos dois casos `x` não é alterado
  */
 export function solveAugmented(M, n, x, off) {
   const w = n + 1;
   for (let i = 0, e = n * w; i < e; i++) if (!Number.isFinite(M[i])) throw new RangeError(`solveAugmented: valor não finito na linha ${Math.floor(i / w) + 1}, coluna ${i % w + 1}`);
+  const kern = n >= AUGMENTED_WASM_MIN ? activeKernels() : null;
+  if (kern) { if (!kern.gaussJordanFlat(M, n, x)) throw erroSingular(); return x; }
   for (let i = 0; i < n; i++) off[i] = i * w;
   for (let col = 0; col < n; col++) {
     let piv = col, mx = Math.abs(M[off[col] + col]);
