@@ -56,6 +56,7 @@ function requestEvlm({ op, text, values, files, path, lang }) {
 let iterationEvlm = null, iterationModule = null;   // o último módulo compilado: a mesma região de novo (particleswarm) não o recarrega
 async function iterationTask(message) {
   try {
+    await kernelsReady;   // a iteração é síncrona: começando antes, iria até o fim em JavaScript
     rt.setWarningSink(()=>{throw parforError('warnings unsupported in parallel iteration');});
     // simulate na iteração: o núcleo do .evlm e o simulador neste mesmo Worker (sem Worker aninhado), carregados uma vez
     iterationEvlm ??= createIterationEvlm();
@@ -382,6 +383,6 @@ self.onmessage = (ev) => {
 };
 
 // Kernels WebAssembly opcionais (A\B e inv por core/matrix.js; docs/WASM-KERNELS.md). Carregam em segundo plano: até lá,
-// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit.
-initKernels().catch(() => {});
+// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit. As iterações do parfor esperam (iterationTask); nunca rejeita.
+const kernelsReady = initKernels().catch(() => {});
 send({ type: 'ready', neutralized });

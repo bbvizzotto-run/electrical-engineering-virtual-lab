@@ -24,6 +24,20 @@ let n=0;(function look(){const s=k.kernelsStatus();if(s.engine==='wasm'||++n>200
   assert(probe.engine==='wasm',JSON.stringify(probe));assert(probe.blocked,'WebAssembly reachable from the Worker globals');
  }finally{worker.terminate();URL.revokeObjectURL(url);}
 });
+await check('the first parfor task of a Worker waits for the kernels, however slow their download is',async()=>{
+ const base=new URL('../../assets/js/',location.href).href;
+ // The download is delayed and the task arrives as soon as the Worker is ready; the engine is read when the answer leaves. The task itself is refused: only the order matters.
+ const source=`const post=self.postMessage.bind(self),later=setTimeout,download=fetch;let status=()=>null,downloads=0;
+self.fetch=(...a)=>new Promise(r=>later(()=>{downloads++;r(download(...a));},600));
+self.postMessage=(m)=>{if(m.type==='parfor-task-result')post({probe:{id:m.id,engine:status()?.engine,downloads}});};
+await import('${base}script/exec/runtime-worker.js');const k=await import('${base}core/wasm-kernels.js');status=k.kernelsStatus;
+self.onmessage({data:{type:'parfor-task',id:7}});`;
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'})),worker=new Worker(url,{type:'module'});
+ try{
+  const probe=await new Promise((resolve,reject)=>{worker.onmessage=e=>{if(e.data.probe)resolve(e.data.probe)};worker.onerror=e=>reject(Error(e.message||'worker'));setTimeout(()=>reject(Error('timeout')),15000);});
+  assert(probe.id===7&&probe.downloads>0&&probe.engine==='wasm',JSON.stringify(probe));
+ }finally{worker.terminate();URL.revokeObjectURL(url);}
+});
 for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts, defaults and per-region changes create the requested real Workers`,async()=>{
   const fixture=setup();try{
     for(const [option,count,n] of [['',2,32],[', workers = 4',4,32],[', 10',10,32],[', workers = 1',1,32],[', workers = 10',2,2],['',2,32]]){
