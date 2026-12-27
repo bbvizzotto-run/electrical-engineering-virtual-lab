@@ -22,14 +22,15 @@ const STAGE_DELAY = 300;
 /**
  * `presentation` is createPresentation. `deck` gives what the editor knows: `model()` (the lesson, a new object at each change),
  * `equations(model)` (a promise of its drawn equations), `slides()` of the lesson, `current()` index of the slide in the editor,
- * `notes(index)`, `title(index)` and `miniature(index)` (a slide miniature that is not in the page).
+ * `notes(index, model)` and `title(index, model)` of a slide of the lesson on the screen, and `miniature(index)` (a miniature of a
+ * slide of the lesson in the editor, which is not in the page).
  */
 export function createLecturePresenter({ button, presentation, deck, announce = () => {} }) {
   const document = button.ownerDocument, editor = document.defaultView;
   let capture = null, source = null, sourceGeneration = -1, sourceKey = 0, lastKey = '', revision = 0, stageWindow = null;
   const stage = createLectureStage({ document });
   // The lesson on the stage: written when the presenter mode first needs it, then again shortly after each change in the editor.
-  let staged = null, pending = null, stageVersion = 0, lastIndex = -1;
+  let staged = null, pending = null, stageVersion = 0, lastSlide;
   function writeStage(model, slideId) {
     const version = ++stageVersion;
     return deck.equations(model).then(equations => {
@@ -37,7 +38,7 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     }, () => {});
   }
   // The first time, on the slide where the presentation of the editor stopped, else on the slide that the teacher is editing.
-  const firstSlide = (model, resume) => model.slides[resume >= 0 ? resume : deck.current()]?.id;
+  const firstSlide = (model, resume) => (model.slides.some(slide => slide.id === resume) ? resume : model.slides[deck.current()]?.id);
   function followEditor(resume) {
     const model = deck.model();
     if (model === staged || pending) return;
@@ -56,12 +57,12 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
   const view = () => (presentation.isOpen ? presentation : stage);
   // The mirror follows the window of the lesson on the screen. Its revision keeps growing when that window changes.
   function mirror() {
-    if (presentation.isOpen) lastIndex = presentation.index;
+    if (presentation.isOpen) lastSlide = presentation.slideId;
     else {
       // Back from the presentation of the editor: the stage goes on from the slide where it stopped.
-      if (lastIndex >= 0 && stage.ready && stage.index !== lastIndex) stage.goTo(lastIndex);
-      followEditor(lastIndex);
-      lastIndex = -1;
+      if (lastSlide !== undefined && stage.ready) stage.goToSlide(lastSlide);
+      followEditor(lastSlide);
+      lastSlide = undefined;
     }
     if (!presentation.isOpen) stageWindow = stage.window;
     const target = presentation.window ?? stageWindow;
@@ -84,7 +85,9 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
 
   // The picture of the next slide is taken again only when its miniature changes (an equation drawn later, for example).
   let next = { host: null, observer: null, picture: null, revision: 0 };
-  function nextPicture(index) {
+  function nextPicture(id) {
+    // The miniatures are those of the lesson in the editor: a slide that is no longer there has none.
+    const index = id === undefined ? -1 : deck.slides().findIndex(slide => slide.id === id);
     if (index < 0) return null;
     const host = deck.miniature(index);
     if (host !== next.host) {
@@ -105,16 +108,19 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
 
   let startedAt = null;
   function slides() {
-    const lesson = deck.slides(), shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip), on = view();
+    const on = view(), model = on.model;
     // The stage is still being written (equations are drawn first): nothing is presented yet.
-    if (!on.isOpen && !on.ready) return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '', screen: null, startedAt: null };
+    if (!model) return { presenting: false, position: 0, total: deck.slides().filter(slide => !slide.skip).length, title: '', next: null, nextTitle: '', notes: '', screen: null, startedAt: null };
     startedAt ??= Date.now();
+    // Everything comes from the lesson on the screen, which can be behind the editor for a moment after a change.
+    const lesson = model.slides, shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip);
     const index = on.index, following = shown.find(at => at > index) ?? -1;
     return { presenting: true, position: Math.max(1, shown.filter(at => at <= index).length), total: Math.max(1, shown.length),
-      title: deck.title(index).slice(0, 500), next: nextPicture(following), nextTitle: following < 0 ? '' : deck.title(following).slice(0, 500),
-      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT), screen: on.screen, startedAt };
+      title: deck.title(index, model).slice(0, 500), next: nextPicture(lesson[following]?.id),
+      nextTitle: following < 0 ? '' : deck.title(following, model).slice(0, 500),
+      notes: deck.notes(index, model).slice(0, LECTURE_NOTES_LIMIT), screen: on.screen, startedAt };
   }
-  const slideId = () => { const on = view(); return (on.isOpen || on.ready) ? deck.slides()[on.index]?.id : undefined; };
+  const slideId = () => view().slideId;
 
   const controller = createPresenterController({ button, announce,
     presentationUrl: new URL('presenter.html', import.meta.url),
@@ -127,13 +133,13 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     onAppAction(action) {
       if (action.type !== 'lecture') return false;
       const on = view();
-      if (!on.isOpen && !on.ready) return true;
+      if (!on.model) return true;
       const covered = on.screen;
       // As in the player, B or W again, or a move, shows the slide again (a move does not change the slide while it is covered);
       // a slide number goes there and shows it.
       if (action.command === 'black' || action.command === 'white') on.cover(covered === action.command ? null : action.command);
       // The number is the position shown on the annotation screen ("Slide 3 of 5"), counted among the slides presented.
-      else if (action.command === 'go') { const at = lectureSlideIndex(deck.slides(), action.position); if (at >= 0) on.goTo(at); }
+      else if (action.command === 'go') { const at = lectureSlideIndex(on.model.slides, action.position); if (at >= 0) on.goTo(at); }
       else if (action.command === 'show' || covered) on.cover(null);
       else on.step(action.command === 'next' ? 1 : -1);
       return true;

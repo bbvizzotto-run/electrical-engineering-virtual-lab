@@ -473,8 +473,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     previous.setAttribute('aria-disabled', String(index === 0 && !stage.shown));
     next.setAttribute('aria-disabled', String(index === stages.length - 1 && stage.shown === stage.steps.length));
   }
-  /** One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete. */
-  function step(way) {
+  /**
+   * One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete.
+   * `options` go to `show` when the slide changes: a frame shown nowhere moves with `{ focus: false, hash: false }`.
+   */
+  function step(way, options = {}) {
     const stage = stages[active];
     if (!isReading && (way > 0 ? stage.shown < stage.steps.length : stage.shown > 0)) {
       appear(active, stage.shown + way);
@@ -483,7 +486,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     }
     const index = Math.max(0, Math.min(stages.length - 1, active + way));
     // Nothing further in this direction: showing the slide again would take back what has appeared.
-    if (index !== active) show(index, { complete: way < 0 });
+    if (index !== active) show(index, { ...options, complete: way < 0 });
   }
 
   function mark(index) {
@@ -679,7 +682,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     else if (key === 'End') index = stages.length - 1;
     else return;
     event.preventDefault();
-    if (index !== active) show(index, { complete: way < 0 });
+    if (index !== active) show(index, { ...options, complete: way < 0 });
   }
 
   let touch = null;
@@ -815,5 +818,5 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     });
     for (const body of sheet.querySelectorAll('[data-positioned] > .object-content')) reach.observe(body);
   }
-  return { show, placeOf, go, setReading, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
+  return { show, step, placeOf, go, setReading, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }

@@ -104,6 +104,25 @@ try {
   await wait(async () => !(await mirrored("document.body.textContent")).includes(edited), 'undo in the projection');
   console.log('PASS  a change in the editor reaches the projection on the same slide, and so does undo');
 
+  // A slide added before the projected one: the projection, its position and its transparency stay on the same slide, also in
+  // the moment before the stage is written again; undo takes it away.
+  const state = () => inPreview("(s => ({ context: s.annotationContext, position: s.slides.position, total: s.slides.total }))(w.__presenter.snapshot().state)");
+  await inPreview("(document.getElementById('lecture-go-number').value = '2', document.getElementById('lecture-go').requestSubmit(), true)");
+  await wait(async () => (await slideMirror()) === ids[1], 'second slide in the projection');
+  await wait(async () => (await state()).context === `slide:${ids[1]}`, 'transparency of the second slide');
+  await ev("document.getElementById('add-slide').click(); true");
+  assert.deepEqual(await state(), { context: `slide:${ids[1]}`, position: 2, total: 3 }, 'before the stage is written again');
+  await wait(async () => (await state()).total === 4, 'new slide on the stage');
+  assert.deepEqual(await state(), { context: `slide:${ids[1]}`, position: 3, total: 4 });
+  assert.equal(await slideMirror(), ids[1], 'the same slide projected');
+  await ev("document.getElementById('undo').click(); true");
+  await wait(async () => (await state()).total === 3, 'undo on the stage');
+  assert.deepEqual(await state(), { context: `slide:${ids[1]}`, position: 2, total: 3 });
+  assert.equal(await slideMirror(), ids[1]);
+  await inPreview("(document.getElementById('lecture-go-number').value = '1', document.getElementById('lecture-go').requestSubmit(), true)");
+  await wait(async () => (await slideMirror()) === ids[0], 'first slide again');
+  console.log('PASS  a slide added before the projected one and undone: same slide, position and transparency throughout');
+
   const slides = () => inPreview("w.__presenter.snapshot().state.slides");
   const first = await slides();
   assert.equal(first.total, 3);
@@ -134,6 +153,7 @@ try {
   await wait(async () => (await slideMirror()) === ids[second.position - 1], 'next slide in the projection');
   assert.equal(await projected("window.__presenter.snapshot().state.annotationContext"), `slide:${ids[second.position - 1]}`);
   assert.equal(await projected("Object.values(window.__presenter.snapshot().state.annotations).flat().length"), 0, 'a clean transparency on the next slide');
+  assert.equal(await ev(`document.activeElement !== ${stage} && location.hash === ''`), true, 'moving the lesson takes neither the focus nor the address of the editor');
   // Page Up, as a presentation clicker sends it, in the projection window too.
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 }, sessionId);
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 }, sessionId);

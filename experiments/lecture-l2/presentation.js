@@ -50,7 +50,7 @@ const press = (page, key) => page.body.dispatchEvent(new page.defaultView.Keyboa
  */
 export function createPresentation({ label, onClose, onOpen = () => {} }) {
   const dialog = document.getElementById('presentation');
-  let player = null;
+  let player = null, presented = null;
   let opened = false;
 
   function close() {
@@ -71,6 +71,9 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
     get window() { return dialog.open && player ? dialog.querySelector('iframe')?.contentWindow ?? null : null; },
     /** Index in the lesson of the slide on the screen. */
     get index() { return player ? player.number - 1 : -1; },
+    /** The lesson presented, as it was when the presentation opened, and the id of the slide on the screen. */
+    get model() { return player ? presented : null; },
+    get slideId() { return player ? presented.slides[player.number - 1]?.id : undefined; },
     /** One click forward or back, as the buttons of the bar: the next step of the slide, or else the next slide. */
     step(direction) {
       const control = this.window?.document.querySelector(direction > 0 ? '.lecture-bar [data-next]' : '.lecture-bar [data-previous]');
@@ -106,6 +109,7 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
       dialog.showModal();
       const page = frame.contentDocument;
       player = renderLecturePresentation(frame, model, equations, index);
+      presented = model;
       player.setReading(reading);
 
       const back = page.createElement('button');

@@ -2112,8 +2112,9 @@ const presenter = location.protocol.startsWith('http') ? createLecturePresenter(
     equations: model => math.all(model),
     current: () => lesson.slides.findIndex(slide => slide.id === slideId),
     slides: () => lesson.slides,
-    title: index => lesson.slides[index]?.title || `${label('slide')} ${index + 1}`,
-    notes: index => lesson.slides[index] ? readLectureNote(lesson.slides[index]).text : '',
+    // Of the lesson on the projection, which can be behind the editor for a moment after a change.
+    title: (index, model = lesson) => model.slides[index]?.title || `${label('slide')} ${index + 1}`,
+    notes: (index, model = lesson) => model.slides[index] ? readLectureNote(model.slides[index]).text : '',
     // Asked on every update of the projection: the same miniature while the lesson does not change.
     miniature(index) {
       if (miniature.lesson !== lesson || miniature.index !== index) {

@@ -81,3 +81,19 @@ export function lecturePresenterText(lang, key, values = {}) {
   const texts = LECTURE_PRESENTER_TEXTS[lang] ?? LECTURE_PRESENTER_TEXTS.en;
   return Object.entries(values).reduce((result, [name, value]) => result.replaceAll(`{${name}}`, String(value)), texts[key] ?? key);
 }
+
+/**
+ * The slide to show when the lesson is written again: the one with id `id` if it is still there (a hidden slide gives way to the
+ * next one shown, as in the player), else the first slide after it in `before` (the lesson as it was) that is still there, else the
+ * last one before it, else the first slide. Returns an index in `after`.
+ */
+export function lectureStageSlide(before, after, id) {
+  const at = slides => slides.findIndex(slide => slide.id === id);
+  if (at(after.slides) >= 0) return at(after.slides);
+  const old = before ? at(before.slides) : -1, kept = new Map(after.slides.map((slide, index) => [slide.id, index]));
+  if (old >= 0) {
+    for (let index = old + 1; index < before.slides.length; index++) if (kept.has(before.slides[index].id)) return kept.get(before.slides[index].id);
+    for (let index = old - 1; index >= 0; index--) if (kept.has(before.slides[index].id)) return kept.get(before.slides[index].id);
+  }
+  return 0;
+}

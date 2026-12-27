@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { followLectureTimer, lectureSlideIndex, validLectureAction, validLectureSlides, validLectureState, lecturePresenterText, LECTURE_PRESENTER_TEXTS } from '../experiments/lecture-l2/presenter-core.js';
+import { followLectureTimer, lectureSlideIndex, lectureStageSlide, validLectureAction, validLectureSlides, validLectureState, lecturePresenterText, LECTURE_PRESENTER_TEXTS } from '../experiments/lecture-l2/presenter-core.js';
 import { validMirror, HTML_TAGS } from '../assets/js/presenter/mirror-schema.js';
 import { createAnnotationSession } from '../assets/js/annotations/session.js';
 
@@ -115,4 +115,31 @@ test('a slide by its position counts only the slides presented, and the lesson t
   assert.equal(followLectureTimer(paused, 1000), paused, 'pause and reset stay while the same presentation goes on');
   assert.equal(followLectureTimer(paused, null), paused, 'nothing changes while editing');
   assert.deepEqual(followLectureTimer(paused, 9000), { start: 9000, paused: null, anchor: 9000 }, 'presenting again starts over');
+});
+
+test('when the lesson is written again on the stage, the projected slide is found by its id, not by its place', () => {
+  const lesson = (...ids) => ({ slides: ids.map(id => (typeof id === 'string' ? { id } : id)) });
+  const before = lesson('a', 'b', 'c');
+  assert.equal(lectureStageSlide(before, lesson('x', 'a', 'b', 'c'), 'b'), 2, 'a slide added before it');
+  assert.equal(lectureStageSlide(before, lesson('b', 'c'), 'b'), 0, 'a slide removed before it');
+  assert.equal(lectureStageSlide(before, lesson('c', 'b', 'a'), 'b'), 1, 'slides reordered');
+  assert.equal(lectureStageSlide(lesson('x', 'a', 'b', 'c'), before, 'b'), 1, 'undo');
+  assert.equal(lectureStageSlide(before, lesson('a', 'c'), 'b'), 1, 'the slide removed: the next one that is still there');
+  assert.equal(lectureStageSlide(lesson('a', 'b', 'c'), lesson('a', 'b'), 'c'), 1, 'the last slide removed: the one before it');
+  assert.equal(lectureStageSlide(before, lesson('a', { id: 'b', skip: true }, 'c'), 'b'), 1, 'hidden: its place, where the player shows the next one');
+  assert.equal(lectureStageSlide(null, before, undefined), 0, 'nothing on the stage yet');
+});
+
+test('position, titles, notes, transparency and moves come from the lesson on the screen, not from the editor', async () => {
+  const adapter = await read('experiments/lecture-l2/presenter.js'), stage = await read('experiments/lecture-l2/presenter-stage.js');
+  assert.match(adapter, /const on = view\(\), model = on\.model;/);
+  assert.match(adapter, /title: deck\.title\(index, model\)/);
+  assert.match(adapter, /const slideId = \(\) => view\(\)\.slideId;/);
+  assert.match(adapter, /lectureSlideIndex\(on\.model\.slides, action\.position\)/);
+  assert.match(adapter, /lastSlide = presentation\.slideId/);
+  assert.doesNotMatch(adapter, /deck\.slides\(\)\[on\.index\]/);
+  // The stage moves without taking the focus or the address of the editor.
+  assert.match(stage, /player\.step\(direction > 0 \? 1 : -1, QUIET\)/);
+  assert.doesNotMatch(stage, /\.click\(\)/);
+  assert.match(await read('assets/js/lecture/player.js'), /if \(index !== active\) show\(index, \{ \.\.\.options, complete: way < 0 \}\);/);
 });

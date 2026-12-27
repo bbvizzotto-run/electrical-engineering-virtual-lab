@@ -1,9 +1,11 @@
 // The stage of the presenter mode: the lesson as the students see it, in a frame of the editor that the teacher never sees. The
 // projection mirrors this frame, so it shows only the lesson (later, its exercises too, as they are part of the page of the
 // student), never the editor. When the lesson changes in the editor, the stage is written again on the same slide, as a slide
-// program does with a slide edited during the show.
+// program does with a slide edited during the show. Writing it again reloads the whole page: the steps shown of the slide start
+// over and the applications of the slides come back as they open (docs/PRESENTER-INTEGRATION.md).
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { renderLecturePresentation } from './presentation.js';
+import { lectureStageSlide } from './presenter-core.js';
 
 /** Size of the stage: the projection scales it to its screen, as it does with any mirrored window. */
 export const LECTURE_STAGE_SIZE = Object.freeze({ width: 1280, height: 720 });
@@ -13,11 +15,14 @@ const STYLE = { position: 'fixed', left: '0', top: '0', width: `${LECTURE_STAGE_
   border: '0', opacity: '0', 'pointer-events': 'none', 'z-index': '-1' };
 
 /**
- * `render(model, equations)` writes the lesson; it does nothing when the page of the student is the same as the one shown.
- * `index` is the slide on the stage in the lesson, `step`, `goTo` and `cover` move it as the presentation does.
+ * `render(model, equations, slideId)` writes the lesson; it does nothing when the page of the student is the same as the one shown.
+ * `model` is the lesson as written on the stage, and `index` (in it) and `slideId` the slide shown: what the projection shows, its
+ * position, title and notes and its transparency all come from that same lesson, even while the editor has moved on. `step`,
+ * `goTo` and `cover` move it as the presentation does, without taking the focus or the address of the editor.
  */
 export function createLectureStage({ document }) {
-  let frame = null, player = null, html = '', generation = 0;
+  let frame = null, player = null, html = '', generation = 0, written = null;
+  const QUIET = Object.freeze({ focus: false, hash: false });
   function ensure() {
     if (frame?.isConnected) return frame;
     frame = document.createElement('iframe');
@@ -27,7 +32,7 @@ export function createLectureStage({ document }) {
     frame.setAttribute('aria-hidden', 'true');
     for (const [name, value] of Object.entries(STYLE)) frame.style.setProperty(name, value);
     document.body.append(frame);
-    player = null; html = '';
+    player = null; html = ''; written = null;
     return frame;
   }
   const page = () => (player && frame?.isConnected ? frame.contentDocument : null);
@@ -37,41 +42,39 @@ export function createLectureStage({ document }) {
     get ready() { return !!page(); },
     /** Grows each time the page is written again: a copy of the old page must be made anew (its document was replaced). */
     get generation() { return generation; },
-    get index() { return player ? player.number - 1 : -1; },
+    get model() { return page() ? written : null; },
+    get index() { return page() ? player.number - 1 : -1; },
+    get slideId() { return page() ? written.slides[player.number - 1]?.id : undefined; },
     get screen() {
       const blank = page()?.querySelector('.lecture-blank');
       if (!blank) return null;
       return /255|#fff/i.test(blank.style.getPropertyValue('background')) ? 'white' : 'black';
     },
-    /** Writes the lesson, keeping the slide on the stage (`slideId`, if it is still in the lesson) and its black or white screen. */
+    /** Writes the lesson, keeping the slide on the stage (or `slideId`, as lectureStageSlide finds it) and its black or white screen. */
     render(model, equations, slideId) {
       const next = buildLecturePage(model, { equations });
-      if (player && next === html && frame?.isConnected) return false;
-      const screen = this.screen;
-      const id = slideId ?? model.slides[this.index]?.id;
-      let index = model.slides.findIndex(slide => slide.id === id);
-      if (index < 0) index = Math.max(0, Math.min(this.index, model.slides.length - 1));
+      if (page() && next === html) { written = model; return false; }
+      const screen = this.screen, index = lectureStageSlide(this.model, model, slideId ?? this.slideId);
       ensure();
       player = renderLecturePresentation(frame, model, equations, index, { html: next, focus: false });
-      html = next; generation++;
+      html = next; written = model; generation++;
       if (screen) this.cover(screen);
       return true;
     },
     /** One click forward or back, as the buttons of the bar: the next step of the slide, or else the next slide. */
-    step(direction) {
-      const control = page()?.querySelector(direction > 0 ? '.lecture-bar [data-next]' : '.lecture-bar [data-previous]');
-      if (control && control.getAttribute('aria-disabled') !== 'true') control.click();
-    },
+    step(direction) { page() && player.step(direction > 0 ? 1 : -1, QUIET); },
+    /** Shows the slide at `index` in `model`, or the slide with an id, and uncovers the screen. */
     goTo(index) {
       if (!page() || !Number.isSafeInteger(index) || index < 0) return;
       if (this.screen) press(page(), 'u');
-      player.show(player.placeOf(index + 1), { focus: false, hash: false });
+      player.show(player.placeOf(index + 1), QUIET);
     },
+    goToSlide(id) { const at = this.model?.slides.findIndex(slide => slide.id === id) ?? -1; if (at >= 0 && at !== this.index) this.goTo(at); },
     cover(color) {
       if (!page()) return;
       if (this.screen) press(page(), 'u');
       if (color) press(page(), color === 'white' ? 'w' : 'b');
     },
-    destroy() { frame?.remove(); frame = null; player = null; html = ''; generation++; },
+    destroy() { frame?.remove(); frame = null; player = null; html = ''; written = null; generation++; },
   };
 }

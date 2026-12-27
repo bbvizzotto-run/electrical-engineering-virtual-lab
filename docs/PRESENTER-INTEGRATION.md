@@ -89,8 +89,13 @@ acrescenta campos e ações sem outra infraestrutura:
 - O espelho nunca é o editor. Ao abrir o modo do apresentador, a projeção já mostra a aula como o aluno a vê, no slide que
   está sendo editado, sem precisar apresentar: o espelho é um palco (`presenter-stage.js`), um iframe da mesma origem
   escondido no editor, com a página do aluno e o mesmo motor de apresentação, sem a barra de navegação do professor. Uma
-  mudança no editor reescreve o palco cerca de 300 ms depois da última, no mesmo slide e com a mesma tela preta ou branca,
-  como num programa de slides; os passos já mostrados desse slide recomeçam. Se o professor também apresentar no editor, o
+  mudança no editor reescreve o palco cerca de 300 ms depois da última, no mesmo slide (achado pelo id: inserir, excluir ou
+  reordenar slides antes dele não o troca; excluído, vai ao seguinte que restou) e com a mesma tela preta ou branca, como
+  num programa de slides. Posição, títulos, notas, transparência e "ir para o slide" vêm da aula que está no palco, a mesma
+  da captura, mesmo enquanto o editor já mudou. Reescrever o palco recarrega a página inteira: os passos já mostrados do
+  slide recomeçam e os aplicativos dos slides voltam ao estado inicial (perdem o que foi feito neles), mesmo quando a
+  mudança foi em outro slide. Preservar as sessões dos aplicativos não alterados fica para uma etapa posterior. O palco
+  anda sem tomar o foco nem o endereço do editor. Se o professor também apresentar no editor, o
   espelho passa a ser essa apresentação, e ao sair dela o palco continua do slide em que ela parou. Ao trocar de janela, ou
   ao reescrever o palco, a captura é refeita e a revisão continua crescendo. Sem nenhuma janela do apresentador, o palco
   é removido (para os aplicativos dos slides) e volta a ser montado na próxima conexão. O que a página do aluno ganhar
