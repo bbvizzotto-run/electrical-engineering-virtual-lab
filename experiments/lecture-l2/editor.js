@@ -53,7 +53,7 @@ import { createAppDialog, loadApps } from './app-dialog.js';
 import { createAppSetup } from './app-setup.js';
 import { createSimPanel } from './sim-panel.js';
 import { createSimSetup } from './sim-setup.js';
-import { isLectureSimPart, lectureSimulationOf, pruneLectureSimulations } from '../../assets/js/lecture/sim.js';
+import { isLectureSimDrawing, isLectureSimPart, lectureSimulationIdOf, lectureSimulationOf, pruneLectureSimulations } from '../../assets/js/lecture/sim.js';
 import { createQuestionDialog } from './question-dialog.js';
 import { createEmbeddedApps } from './embedded-apps.js';
 import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
@@ -73,7 +73,7 @@ import { createTablePanel } from './table-panel.js';
 import { createMenus } from './menus.js';
 import { createNotesPanel } from './notes-panel.js';
 import { createRulers } from './rulers.js';
-import { readLectureImage } from './image-file.js';
+import { readCircuitDrawing, readLectureImage } from './image-file.js';
 import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
@@ -932,6 +932,7 @@ function inspector() {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
     panel.append(field);
+    if (isLectureSimDrawing(object.content)) simPanel().drawingPanel(panel, object);
   } else if (isLectureApp(object.content)) appPanel(panel, object);
   else if (isLectureSimPart(object.content)) simPanel().panel(panel, object);
   else if (isLectureQuestion(object.content)) questionPanel(panel, object);
@@ -1798,6 +1799,12 @@ let simPanelView = null;
 const simPanel = () => (simPanelView ??= createSimPanel({
   label, lesson: () => lesson, edit: (...change) => edit(...change), changeObject, endGroup: () => editor.endGroup(),
   setup: (simulation, parts, onSave) => simSetup.open(simulation, parts, onSave),
+  // The circuit of a model of FastSim, as the Files tab draws a file.
+  draw: async ({ id, app, state }) => {
+    if (app !== 'fast-sim') throw new Error();
+    return (await readCircuitDrawing(state.model, { name: `${id}.evlm`, kind: 'fastsim', lang: language })).src;
+  },
+  status: (key, error) => say(key, error),
   /** A new part beside another one of the same simulation, on the slide that has it. */
   add(content, near) {
     const { rotation: _turned, ...layout } = canvas.layoutOf(near);
@@ -1825,9 +1832,9 @@ function removeObjects() {
 /** The selected objects, to be copied. The copy of a title is a subheading: a slide has only one title. */
 function copyOf() {
   const slide = currentSlide();
-  // A part of a simulation takes its simulation along: it may be pasted after the part was cut, or in another lesson.
-  const objects = slide.objects.filter(({ id }) => objectIds.includes(id)).map(object => isLectureSimPart(object.content)
-    ? { ...object, simulation: structuredClone(lectureSimulationOf(lesson, object.content.attrs['data-sim'])) } : object);
+  // A part of a simulation, or its drawing, takes its simulation along: it may be pasted after it was cut, or in another lesson.
+  const objects = slide.objects.filter(({ id }) => objectIds.includes(id)).map(object => lectureSimulationIdOf(object.content) !== null
+    ? { ...object, simulation: structuredClone(lectureSimulationOf(lesson, lectureSimulationIdOf(object.content))) } : object);
   if (!objectIds.includes(TITLE) || !slide.title) return objects;
   const { x, y, ...rest } = canvas.layoutOf(TITLE);
   // Beside the title, and not exactly over it. With others, all of them are put beside.

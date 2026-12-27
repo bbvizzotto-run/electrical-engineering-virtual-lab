@@ -1,18 +1,24 @@
-import { lectureSimAppParts, lectureSimLink, lectureSimPartContent, lectureSimParts, lectureSimulationOf, lectureSimVars } from '../../assets/js/lecture/sim.js';
+import {
+  isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_DRAWING, lectureSimAppParts, lectureSimDrawingContent, lectureSimLink, lectureSimPartContent, lectureSimPartOfDrawing, lectureSimParts,
+  lectureSimulationOf, lectureSimVars,
+} from '../../assets/js/lecture/sim.js';
 import { openContextMenu } from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import { makeElement } from './canvas.js';
 
 /** Names of the rows of the workspace that a start has. */
 const rowsOf = state => Array.isArray(state?.workspace) ? [...new Set(state.workspace.map(row => row?.name).filter(name => typeof name === 'string' && /^[^\s,]{1,120}$/.test(name)))] : [];
 const figuresOf = state => Array.isArray(state?.figures?.figures) ? state.figures.figures.length : 0;
+/** An object on any slide: the lesson may change while the drawing of a circuit is made. */
+const objectIn = (draft, id) => draft.slides.flatMap(({ objects }) => objects).find(object => object.id === id);
 
 /**
  * Properties of a part of a simulation: which part it shows (the circuit, a figure, the workspace and its rows, the parameters), where
  * the simulation starts, and more parts of the same simulation. `lesson()` is the lesson; `edit(operation, options)` and
  * `changeObject(draft, id)` are the editor's; `add(content, near)` puts a new part on the current slide beside the object `near`;
- * `setup(simulation, parts, onSave)` opens the dialog of the start.
+ * `setup(simulation, parts, onSave)` opens the dialog of the start. `draw(simulation)` gives the drawing of its circuit, the src of an SVG
+ * image; `status(key, error)` writes in the status line of the editor. The part of the circuit can become that drawing, and back.
  */
-export function createSimPanel({ label, lesson, edit, changeObject, add, setup, endGroup }) {
+export function createSimPanel({ label, lesson, edit, changeObject, add, setup, endGroup, draw, status }) {
   const say = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), label(key));
   // A part of another application, without a text of the editor, goes by its own name.
   const partLabel = name => { try { return label(`sim-part-${name}`) || name; } catch { return name; } };
@@ -131,7 +137,56 @@ export function createSimPanel({ label, lesson, edit, changeObject, add, setup, 
     });
     actions.append(prepare, more);
     host.append(actions, makeElement('p', 'hint', label('sim-add-hint')));
+
+    if (part !== 'circuit') return;
+    const swap = makeElement('button', '', label('sim-to-drawing'));
+    swap.type = 'button';
+    swap.dataset.simToDrawing = '';
+    swap.disabled = !simulation;
+    swap.addEventListener('click', async () => {
+      const { model } = simulation.state;
+      swap.disabled = true;
+      status('sim-drawing-busy');
+      let src;
+      try { src = await draw(simulation); } catch (error) {
+        swap.disabled = false;
+        status('sim-drawing-error', error?.code === 'file-empty' ? { message: label('file-empty') } : error ?? {});
+        return;
+      }
+      endGroup();
+      // One step of the history, in the place of the part, with its id and box. Nothing changes when the part or its model changed meanwhile.
+      const done = edit(draft => {
+        const target = objectIn(draft, object.id);
+        if (!target || !isLectureSimPart(target.content) || target.content.attrs['data-sim'] !== id || lectureSimulationOf(draft, id)?.state.model !== model) return;
+        target.content = lectureSimDrawingContent(target.content, src, simulation.app);
+      });
+      if (!done) { swap.disabled = false; status('sim-drawing-error', {}); }
+    });
+    const drawing = makeElement('div', 'theme-actions');
+    drawing.append(swap);
+    host.append(drawing, makeElement('p', 'hint', label('sim-to-drawing-hint')));
   }
 
-  return { panel };
+  /** Properties of the drawing of the circuit of a simulation: it can become the part of the circuit again. */
+  function drawingPanel(host, object) {
+    const id = object.content.attrs[LECTURE_SIM_DRAWING];
+    host.append(makeElement('p', 'hint', say('sim-drawing', { id })));
+    const back = makeElement('button', '', label('sim-from-drawing'));
+    back.type = 'button';
+    back.dataset.simFromDrawing = '';
+    back.disabled = !lectureSimulationOf(lesson(), id);
+    back.addEventListener('click', () => {
+      endGroup();
+      edit(draft => {
+        const target = objectIn(draft, object.id);
+        const simulation = target && isLectureSimDrawing(target.content) && lectureSimulationOf(draft, target.content.attrs[LECTURE_SIM_DRAWING]);
+        if (simulation) target.content = lectureSimPartOfDrawing(target.content, simulation.app);
+      });
+    });
+    const actions = makeElement('div', 'theme-actions');
+    actions.append(back);
+    host.append(actions);
+  }
+
+  return { panel, drawingPanel };
 }
