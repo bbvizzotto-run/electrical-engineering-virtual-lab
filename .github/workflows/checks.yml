@@ -422,6 +422,9 @@ jobs:
       - name: Verify the values and controls that the teacher prepares in an application
         timeout-minutes: 8
         run: node scripts/check-lecture-app-setup-browser.mjs
+      - name: Verify the scripts of a lesson in its file (same results as EEVL Scripts, limits, no network)
+        timeout-minutes: 4
+        run: node scripts/check-lecture-script-browser.mjs
 
   browser-lecture-editor:
     name: Lecture editor and presenter in Chromium

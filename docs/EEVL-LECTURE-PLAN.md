@@ -534,7 +534,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11b | Modelo e validação das questões locais (escolha, V/F, numérica, curta, associação, dissertativa, Cloze), sem UI; ida e volta; campos alinhados ao Moodle. **[Verificado]** Também confere as respostas. [Detalhes](EEVL-LECTURE-QUESTIONS.md#no-código) | L11a |
 | L11c | Aluno responde às questões locais na apresentação e no HTML baixado; respostas guardadas, recomeçar e imprimir; pt-BR, en e es. **[Verificado]** no Chrome. O guia para IA ensina a escrevê-las | L11b, L3 |
 | L11d | Editor das questões locais (formulário, imagens e LaTeX). **[Verificado]** no Chrome: [formulário](EEVL-LECTURE-QUESTIONS.md#formulário-do-editor), prévia e avisos em Conferir aula | L11b, L4 |
-| L11e | Conferência por script num Worker do HTML da aula; medir tamanho; verificar em `file://` e no Moodle | L11b, L10 |
+| L11e | Conferência por script num Worker do HTML da aula. **[Verificado]** no Chrome e no Firefox, como arquivo e em quadro isolado; [tamanho, tempo e limites](EEVL-LECTURE-QUESTIONS.md#execução). Falta o Moodle | L11b, L10 |
 | L11f | Questão calculada e múltipla escolha calculada | L11e |
 | L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro | L11f |
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor | L11g, L7 |
