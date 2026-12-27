@@ -57,8 +57,11 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
   clock += 5; b.touch();
   channels[1].onmessage({ data: { type: 'state', state: {}, at: sentBefore } });
   assert.equal(got.b.length, 1, 'a result sent before the edit is left out');
+  // A part opened later asks; the answer goes to the group like any state, with the part it is for.
+  a.send({ type: 'ask', id: 'x1' });
+  assert.deepEqual(got.b.at(-1), { type: 'ask', id: 'x1', at: clock });
   b.close(); a.send({ type: 'restore' });
-  assert.equal(got.b.length, 1);
+  assert.equal(got.b.length, 2);
 });
 
 test('the power flow of the regions goes in a lesson as JSON and comes back as the map of region-flow.js', () => {

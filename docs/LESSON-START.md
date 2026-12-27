@@ -1,6 +1,6 @@
 # Simulações num slide: as partes e o início que a aula guarda
 
-O EEVL FastSim (e, em seguida, o EEVL Scripts) pode entrar nos slides do [EEVL Lecture](EEVL-LECTURE-L5.md) em partes, cada uma no seu quadro: o circuito, uma figura, a workspace e os parâmetros. O professor coloca cada parte onde quiser, até em slides diferentes (a figura 1 num lugar, a FFT em outro). Todas partem da mesma base: um `.evlm` que o professor já montou e simulou. A aula guarda essa base uma vez, com o modelo, os gráficos e a workspace, e cada parte abre já com o resultado na tela, sem simular.
+O EEVL FastSim (e, em seguida, o EEVL Scripts) pode entrar nos slides do [EEVL Lecture](EEVL-LECTURE-L5.md) em partes, cada uma no seu quadro: o circuito, uma figura, a workspace e os parâmetros. O professor coloca cada parte onde quiser, até em slides diferentes (a figura 1 num lugar, a FFT em outro). Em slides diferentes, as partes continuam ligadas: uma execução num slide aparece no outro, e uma parte que só abre quando se chega ao slide dela mostra o que já foi feito na aula, não o início. Todas partem da mesma base: um `.evlm` que o professor já montou e simulou. A aula guarda essa base uma vez, com o modelo, os gráficos e a workspace, e cada parte abre já com o resultado na tela, sem simular.
 
 O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start.js).
 
@@ -57,6 +57,7 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 | `{type: 'model', model}` | Alguém mudou o modelo numa parte, como um parâmetro. As outras passam a usar esse modelo, e os gráficos delas mostram que são anteriores à edição |
 | `{type: 'state', state}` | Uma simulação terminou numa parte: transitória (e a análise depois dela), varredura CC ou CA, dinâmica RMS ou fluxo de potência das regiões. As outras mostram o resultado, sem simular |
 | `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
+| `{type: 'ask', id}` | Uma parte abriu depois das outras, por exemplo num slide adiante: pede o que elas mostram agora. Uma parte que já mudou desde o início responde com `{type: 'state', state, to: id}`, e só a que perguntou aplica a primeira resposta |
 
 Só a parte em que se aperta ▶ simula.
 

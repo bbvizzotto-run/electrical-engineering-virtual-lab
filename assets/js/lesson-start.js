@@ -115,6 +115,8 @@ export function connectLesson({host = globalThis, apply, capture}) {
  *   {type: 'state', state}  a run ended: the start-like state (model, figures, workspace) to show
  *   {type: 'model', model}  the model changed (a parameter, a component): the graph on the screen is now older than the model
  *   {type: 'restore'}       Back to the start of the slide
+ *   {type: 'ask', id}       a part that opens later (on another slide) asks for what the others show; one answers with
+ *                           {type: 'state', state, to: id}, which only that part takes
  * Each message also carries `at`, the moment it was sent.
  * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), touch(), close()}; null without a group.
  */
@@ -125,7 +127,7 @@ export function joinLessonGroup(group, onMessage, {Channel = globalThis.Broadcas
   // sent or heard here, is left out, so that a late result never covers an edit or a Back to the start that came after it.
   let latest = -Infinity;
   channel.onmessage = ({data}) => {
-    if (!data || !['state', 'model', 'restore'].includes(data.type) || !(data.at >= latest)) return;
+    if (!data || !['state', 'model', 'restore', 'ask'].includes(data.type) || !(data.at >= latest)) return;
     latest = data.at;
     onMessage(data);
   };

@@ -2922,6 +2922,9 @@ let lesson = null, lessonGroup = null, lessonModel = null, lessonQuiet = false, 
 // lessonRev counts what replaced the part's model or results from outside (a start, Back to the start, what another part sent); a run
 // shares its result only when none came between its start and its end, and only with the model that it ran.
 let lessonRev = 0, lessonRunRev = -1, lessonRunModel = null, lessonEditPending = false;
+// lessonChanged: this part shows something else than the start (a run, an edit, what another part sent). lessonAsk: the id of the
+// question of this part, opened after the others, until one of them answers.
+let lessonChanged = false, lessonAsk = '', lessonAsked = false;
 function setupLessonStart() {
   const root = document.documentElement;
   root.dataset.lessonStart = '';
@@ -2935,7 +2938,12 @@ function setupLessonStart() {
     wsPanel.rows = () => [...lessonRows];
   }
   lesson = connectLesson({
-    apply: applyLessonState,
+    apply(state) {
+      applyLessonState(state);
+      lessonChanged = false;
+      // The first start: a part that opens after the others (on a later slide) asks them what they show now.
+      if (lessonGroup && !lessonAsk && !lessonAsked) { lessonAsked = true; lessonAsk = Math.random().toString(36).slice(2); lessonGroup.send({type: 'ask', id: lessonAsk}); setTimeout(() => { lessonAsk = ''; }, 3000); }
+    },
     capture() {
       const text = modelEvlmText();
       if (text === null) return null;
@@ -2973,16 +2981,34 @@ function setupLessonStart() {
       timer = setTimeout(() => root.classList.remove('fs-part-shown'), 4000);
     }, {capture: true});
     lessonGroup = joinLessonGroup(lessonStart.group, (message) => {
-      // Back to the start wins over an edit being typed here; a result or a model of another part does not: the edit goes first.
-      if (message.type === 'restore') { clearTimeout(lessonModelTimer); lessonEditPending = false; if (running()) stopSimulation(); lesson.restore(); }
-      else if (lessonEditPending && flushLessonEdit()) return;
-      else if (message.type === 'state' && message.state && typeof message.state === 'object') { if (running()) stopSimulation(); applyLessonState(message.state); }
+      if (message.type === 'ask') { answerLessonAsk(message.id); return; }
+      // Back to the start wins over an edit being typed here.
+      if (message.type === 'restore') { clearTimeout(lessonModelTimer); lessonEditPending = false; if (running()) stopSimulation(); lesson.restore(); return; }
+      // The answer to a question of a part opened later: only that part takes it, once, if nothing changed in it meanwhile.
+      if (message.to !== undefined) {
+        if (message.to !== lessonAsk) return;
+        lessonAsk = '';
+        if (lessonChanged) return;
+      }
+      // A result or a model of another part does not cover an edit being typed here: the edit goes first.
+      if (lessonEditPending && flushLessonEdit()) return;
+      if (message.type === 'state' && message.state && typeof message.state === 'object') { if (running()) stopSimulation(); applyLessonState(message.state); }
       else if (message.type === 'model') takeLessonModel(message.model);
     });
     addEventListener('resize', fitLessonView);
   }
   syncLessonBar();
   lesson.ready();
+}
+/** A part opened later asks what the others show: one that shows something else than the start answers (soon, so that the parts
+ *  that took the same state do not all answer at once; the first answer goes). */
+function answerLessonAsk(id) {
+  if (!lessonChanged || !lesson?.start || typeof id !== 'string' || !id) return;
+  setTimeout(() => {
+    if (running() || lessonEditPending) return;
+    const state = lesson.capture();
+    if (state) lessonGroup.send({type: 'state', state, to: id});
+  }, Math.random() * 200);
 }
 /** Opens a start of the slide, or what another part of the same simulation shows after its run. */
 function applyLessonState(state) {
@@ -3000,6 +3026,7 @@ function applyLessonState(state) {
     regionFlow?.restore(flowFromLesson(state.flow)); syncRegionFlow();
   } finally { lessonQuiet = false; }
   lessonModel = modelEvlmText();
+  lessonChanged = true;   // the start and Back to the start set it back (connectLesson's apply)
   showLessonFigure(); syncLessonBar(); fitLessonView();
 }
 /** Another part changed the model (a parameter, a component): this one takes it, and its graph shows that it is older than the model. */
@@ -3017,16 +3044,18 @@ function takeLessonModel(text) {
     wsPanel.setRows(rows);
     regionFlow?.restore(flow); syncRegionFlow();
     lessonModel = modelEvlmText() ?? text;
+    lessonChanged = true;
     invalidateSimulationResults();
   } finally { lessonQuiet = false; }
   showLessonFigure(); fitLessonView();
 }
 /** An edit in this part goes to the others of the group, once the person stops typing. */
 function lessonModelEdited() {
-  if (!lessonGroup || lessonQuiet) return;
+  // Nothing is sent before the part took its start: what it shows until then is not the simulation of the lesson.
+  if (!lessonGroup || lessonQuiet || !lesson?.start) return;
   // The moment of the edit counts now, before it is sent: what the others sent before it is left out. (A result of this part waiting
   // to be shared checks the model itself: an edit here leaves it out.)
-  lessonGroup.touch(); lessonEditPending = true;
+  lessonGroup.touch(); lessonEditPending = true; lessonChanged = true;
   clearTimeout(lessonModelTimer);
   lessonModelTimer = setTimeout(flushLessonEdit, 400);
 }
@@ -3042,6 +3071,7 @@ function flushLessonEdit() {
 /** A run of this part ended (a sweep, the RMS dynamics, the power flow of the regions, the analysis after a run): the others show its result. */
 function lessonRunEnded() {
   if (!lessonPartName) return;
+  lessonChanged = true;
   showLessonFigure();
   if (!lessonGroup) return;
   clearTimeout(lessonShareTimer);

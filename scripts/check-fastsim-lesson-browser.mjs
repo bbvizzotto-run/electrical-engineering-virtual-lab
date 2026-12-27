@@ -121,7 +121,14 @@ try {
     assert.ok((await figs(id)).every(f => !String(f.spec.sgtitle).includes('Resultado anterior à edição')), `${id}: the new graph`);
     assert.equal(await inFrame(id, 'w.__fastSimLastResult'), null, `${id}: did not run`);
   }
-  console.log('PASS  a parameter changed in one part reaches the others; a run in one part shows its result in all');
+  // A part on a later slide opens now: it shows what the others show (Kp = 5 and its run), not the start.
+  await ev(`__lesson.open('later', ${JSON.stringify(`${app}&part=figure&figure=1&group=slide1`)}, 420, 300)`);
+  await ready('later');
+  await ev(`__lesson.start('later', ${JSON.stringify(saved)})`);
+  await wait(async () => (await kp('later')) === 5 && /Kp = param\(5\b/.test(await inFrame('later', 't.modelEvlmText()')), 'the part opened later shows what the others show');
+  assert.equal(await inFrame('later', 'w.__fastSimLastResult'), null, 'the part opened later did not run');
+  for (const id of ['circuit', 'figure', 'workspace', 'params']) assert.equal(await kp(id), 5, `${id}: the question of the part opened later changed nothing`);
+  console.log('PASS  a parameter changed in one part reaches the others; a run in one part shows its result in all, also in a part opened later');
 
   // Back to the start in the circuit part: all of them go back.
   await inFrame('circuit', "(d.getElementById('lesson-restore').click(), true)");
