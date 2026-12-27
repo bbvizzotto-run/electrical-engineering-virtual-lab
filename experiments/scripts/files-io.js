@@ -38,7 +38,10 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
   if (!dirHandle) return out;
   const scan = scanFileNames(source, { knownVariables });
   const problems = {};
-  const put = (name, text) => { out.files[name] = text; out.sentCount++; out.sentBytes += text.length; };
+  const put = (name, text) => {   // trocar a entrada de um nome já enviado não conta duas vezes: o orçamento vale para o mapa único
+    if (Object.hasOwn(out.files, name)) out.sentBytes -= out.files[name].length; else out.sentCount++;
+    out.files[name] = text; out.sentBytes += text.length;
+  };
   const readFile = async (name, handle) => {
     try {
       const f = await handle.getFile();
@@ -93,7 +96,9 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
   // tamanho; o que um limite deixa de fora vai como problema do arquivo, e o validador o diz como limite, não como arquivo ausente.
   const sizes = new Map();
   let depBytes = 0;   // o que as dependências desta passagem já gastaram do orçamento total (o que já foi para out.files está em sentBytes)
-  const readAt = async (path) => {
+  const memo = new Map();   // um arquivo compartilhado por vários modelos é lido e cobrado uma vez só
+  const readAt = (path) => { if (!memo.has(path)) memo.set(path, readOnce(path)); return memo.get(path); };
+  const readOnce = async (path) => {
     const parts = path.split('/');
     let d = dirHandle;
     try {
@@ -102,7 +107,7 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
       if (f.size > FILE_LIMITS.maxFileBytes) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; }
       const wasm = /\.wasm$/i.test(path);
       if (wasm && f.size > 4 * 1048576) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; }
-      const cost = wasm ? Math.ceil(f.size / 3) * 4 : f.size;   // base64 de um .wasm: 4 caracteres para cada 3 bytes
+      const cost = Object.hasOwn(out.files, path) ? 0 : wasm ? Math.ceil(f.size / 3) * 4 : f.size;   // base64 de um .wasm: 4 caracteres para cada 3 bytes
       if (out.sentBytes + depBytes + cost > FILE_LIMITS.maxTotalBytes) return { error: 'budget' };   // o orçamento é um só para tudo o que vai à execução
       depBytes += cost;
       if (wasm) return bytesToBase64(new Uint8Array(await f.arrayBuffer()));   // o módulo de um BlackBox vai como base64 em texto, nunca como texto lido dos bytes
