@@ -11,6 +11,7 @@ import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 import {runEvlm} from '../assets/js/evlm/run.js';
 import {blockFileRefs, collectFiles} from '../assets/js/evlm/files.js';
+import {createFileSession} from '../assets/js/script/exec/files-session.js';
 import {prepareRunFiles} from '../experiments/scripts/files-io.js';
 import {compileWithWcc} from '../assets/js/c-compiler/compile-core.js';
 import {cFunctionJob, stringifyCFiles} from '../assets/js/fastsim/c-function.js';
@@ -71,12 +72,13 @@ test('prepareRunFiles lê da pasta os .c, os .h e o .wasm (base64) que os blocos
   assert.equal(Buffer.from(out.files['obs.wasm'], 'base64').subarray(0, 4).toString('hex'), '0061736d');
 });
 
-async function script(src, mode, files) {
+async function script(src, mode, files, problems = null) {
   const r = translate(src, {mode, validate: true}); assert.ok(r.ok, JSON.stringify(r.errors));
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.code).toString('base64')}`);
   const env = Object.create(null), calls = [];
-  const session = {format: () => 'short', setFormat() {}, lang: () => 'en', clc() {}, clearVars() {}, variableNames: () => Object.keys(env)};
-  const hooks = () => { rt.setOutputSink(() => {}); rt.setSession(session); rt.setFileSession({files, folder: 'proj'}); };
+  const fs = createFileSession({files, folder: 'proj', problems});   // a sessão de arquivos real: os problemas (fileNotSent) chegam ao runtime como no Worker
+  const session = {format: () => 'short', setFormat() {}, lang: () => 'en', clc() {}, clearVars() {}, variableNames: () => Object.keys(env), readTextFile: (p) => fs.readTextFile(p)};
+  const hooks = () => { rt.setOutputSink(() => {}); rt.setSession(session); rt.setFileSession({files, folder: 'proj', problems}); };
   const evlm = async (req) => { calls.push(req); try { return await runEvlm(req.text, {...req, run: (m, p) => runModel(m, p, {loader}), compileC}); } finally { hooks(); } };
   const io = {env, decls: Object.create(null), format: 'short', lang: 'en', write() {}, evlm, display() {}, publish() {}, setFormat() {}, clc() {}, clearVars() {}};
   hooks(); rt.setActiveIo(io);
@@ -147,6 +149,13 @@ test('um .wasm compartilhado por vários modelos é cobrado uma vez só do orça
     assert.equal(out.sentBytes, real, 'o contador é o tamanho do mapa único');
     assert.equal(out.sentCount, Object.keys(out.files).length);
   }
+});
+test('um programa que o orçamento deixou de enviar chega ao simulate real como "não enviado", não como ausente', async () => {
+  const out = await prepareRunFiles({source: "r = simulate('main.evlm');", dirHandle: await folder()});
+  const files = {...out.files}; delete files['obs.wasm'];
+  const {err} = await script("r = simulate('main.evlm');", 'fast', files, {'obs.wasm': {code: 'fileNotSent', params: {limit: 20}}});
+  assert.match(String(err?.message), /not sent|exceed/i);
+  assert.doesNotMatch(String(err?.message), /not in the project folder/);
 });
 test('includes que não são .h/.c não são seguidos (um projeto C é só .c e .h)', () => {
   const disk = {'a.c': '#include "x.inc"\n#include "y.h"', 'x.inc': '', 'y.h': ''};
