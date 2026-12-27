@@ -5,34 +5,19 @@ import assert from 'node:assert/strict';
 import { EXAMPLES, exampleSource } from '../experiments/scripts/examples.js';
 import { tokenize } from '../assets/js/script/lexer.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
-import { runScript, showValue } from './helpers/run-script.mjs';
-import { makeParforHost } from './helpers/parfor-host.mjs';
+import { showValue } from './helpers/run-script.mjs';
+import { makeExampleRunner, prepared, registerExampleRun } from './helpers/script-studio-example-run.mjs';
 
-const host = makeParforHost();
-test.after(() => host.dispose());
+const exec = makeExampleRunner();
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const FILES = { 'scientific-plot': 'exemplo_plot_cientifico.evls', exportgraphics: 'exemplo_exportgraphics.evls', 'fast-run': 'exemplo_fast_run.evls', filter: 'exemplo_filtro.evls', 'plane-fit': 'exemplo_plano_mmq.evls', 'classic-control': 'exemplo_controle_classico.evls', 'state-space': 'exemplo_espaco_estados.evls', 'system-identification': 'exemplo_identificacao_sistemas.evls', 'parameter-sweep': 'exemplo_varredura_parametros.evls', 'semiconductor-selection': 'exemplo_selecao_semicondutores.evls', 'experimental-comparison': 'exemplo_comparacao_ensaio.evls', 'pso-pi-tuning': 'exemplo_sintonia_pso.evls' };
-// Figuras esperadas quando o exemplo roda inteiro.
-const FIGURES = { 'scientific-plot': [1, 2], exportgraphics: [1], 'fast-run': [1], filter: [1, 2], 'plane-fit': [1, 2, 3, 4], 'classic-control': [1, 2, 3, 4], 'state-space': [3], 'system-identification': [1, 2, 3], 'parameter-sweep': [1], 'semiconductor-selection': [1], 'experimental-comparison': [1, 2], 'pso-pi-tuning': [1] };
-// Marcas de tamanho do fast-run: a fonte real usa N = 3000000 (Run leva segundos); o teste reduz N e dt (mantém a onda quadrada).
-const shrink = (src) => src.replace(/^N = [^;]+;/m, 'N = 30000;').replace(/^dt = [^;]+;/m, 'dt = 1e-6;');
-
 /** Código sem comentários e com strings neutras: o que precisa ser idêntico entre idiomas. */
 const codeShape = (src) => {
   const { tokens, errors } = tokenize(src);
   assert.deepEqual(errors, [], 'erros de léxico');
   return tokens.map((t) => (t.type === 'str' || t.type === 'section' ? t.type : t.type === 'nl' ? 'NL' : `${t.type}:${t.value}`)).join(' ');
 };
-
-async function exec(src, mode) {
-  runtime.resetFigures();
-  const r = await runScript(src, { mode, parfor: host.parfor, evlm: host.evlm });
-  const figs = runtime.snapshotFigures().map((f) => f.id);
-  return { ...r, figs };
-}
-const byId = (id) => EXAMPLES.find((e) => e.id === id);
-const prepared = (id, lang) => (id === 'fast-run' ? shrink(exampleSource(id, lang)) : exampleSource(id, lang));
 
 test('contrato: 12 exemplos, ids e arquivos, títulos, resumos de uma linha e fontes nos 3 idiomas', () => {
   assert.deepEqual(EXAMPLES.map((e) => e.id), ['scientific-plot', 'exportgraphics', 'fast-run', 'filter', 'plane-fit', 'classic-control', 'state-space', 'system-identification', 'parameter-sweep', 'semiconductor-selection', 'experimental-comparison', 'pso-pi-tuning']);
@@ -73,18 +58,10 @@ test('exemplos do autor (controle clássico e espaço de estados) mantêm o cód
   assert.match(exampleSource('state-space', 'es'), /^%\s+Ke = acker\(G', C', Pobs\)'/m, 'observador continua comentado');
 });
 
-// ---- execução completa: Run e Fast Run, 3 idiomas ----------------------------------------------------------------
+// The long PSO example has one independently scheduled file per language.
 for (const ex of EXAMPLES) {
-  for (const lang of LANGS) {
-    test(`${ex.id} (${lang}): roda sem erro em Run e Fast Run e cria as figuras esperadas`, async () => {
-      const src = prepared(ex.id, lang);
-      for (const mode of ['debug', 'fast']) {
-        const r = await exec(src, mode);
-        assert.equal(r.error, null, `${mode}: ${JSON.stringify(r.error)}`);
-        assert.deepEqual(r.figs, FIGURES[ex.id], `${mode}: figuras`);
-      }
-    });
-  }
+  if (ex.id === 'pso-pi-tuning') continue;
+  for (const lang of LANGS) registerExampleRun(ex, lang, exec);
 }
 
 test('fast-run: mesma saída numérica em Run e Fast Run e figura decimada (1000 pontos)', async () => {

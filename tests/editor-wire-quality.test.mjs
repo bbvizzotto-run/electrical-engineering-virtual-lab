@@ -4,9 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExample, parseEvlmModel } from './helpers/fastsim-examples.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createRegistry, fromJSON } from '../assets/js/editor/document.js';
-import { analogDomain } from '../assets/js/editor/domains/analog.js';
-import { parseNetlistText, symbolBodyBox } from '../assets/js/editor/domains/analog-sync.js';
+import { fromJSON } from '../assets/js/editor/document.js';
 import { EXAMPLES } from '../experiments/circuit-editor/examples.js';
 import { analyzeWires, hasUTurn, segmentInRect, crossPoint, wireQualityScore } from '../assets/js/editor/wire-quality.js';
 import { boxOf } from '../assets/js/editor/auto-layout.js';
@@ -15,15 +13,10 @@ import { parseModelText, printModelText, mergeTextIntoModel } from '../assets/js
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
-const reg = createRegistry([analogDomain]);
-const spice = (id, text = EXAMPLES.find((e) => e.id === id).text) => parseNetlistText(text, { keepNodeNames: true }).state;
-const spiceReport = (state) => analyzeWires(state, reg, { bodyOf: (c) => symbolBodyBox(reg, c) });
-const counts = (a) => ({ throughBody: a.throughBody.length, uTurns: a.uTurns.length, crossings: a.crossings.length, crossingsNearPin: a.crossingsNearPin.length, pinsOnWire: a.pinsOnWire.length, overlaps: a.overlaps.length, bends: a.bends, length: a.length });
+import { spice, spiceReport, counts, REQUIRED } from './helpers/editor-wire-quality-metrics.mjs';
 
 // Totals over the Spice examples before this work (same metrics, the layout of PR #352, measured on the commit before the adaptive spacing): the reference of the "before / after" line printed below.
 const BEFORE = { throughBody: 10, uTurns: 9, crossings: 5, crossingsNearPin: 3, pinsOnWire: 3, overlaps: 2, bends: 67, length: 10500 };
-// REQUIRED criteria: no ceilings, no tolerance. Every Spice example must have none of these (a hop next to a pin or a junction counts as a defect, it reads as a connection).
-const REQUIRED = ['throughBody', 'pinsOnWire', 'overlaps', 'crossingsNearPin'];
 // Ceilings of the SOFT measures per Spice example (a missing field is 0): they only go down.
 const SPICE_SOFT_CEILING = {
   'lab-bjt-pnp': { uTurns: 1 },
@@ -73,15 +66,6 @@ test('Spice examples: the required criteria hold with no tolerance, the soft mea
   console.log('  [wire quality] Spice examples, before -> after:', Object.keys(total).map((k) => `${k} ${BEFORE[k]} -> ${total[k]}`).join(', '));
   for (const k of ['throughBody', 'uTurns', 'crossingsNearPin', 'pinsOnWire', 'overlaps', 'bends']) assert.ok(total[k] < BEFORE[k], `${k}: ${total[k]} is not below ${BEFORE[k]}`);
   assert.ok(total.length <= BEFORE.length * 1.25, `length ${total.length}: the wider spacing may cost at most 25% of wire`);   // the price of the clearances: the D flip-flop is spaced further apart
-});
-
-test('logic-d-flipflop WITHOUT its stored layout (the algorithm alone, adaptive spacing): the required criteria hold', () => {
-  const text = EXAMPLES.find((e) => e.id === 'logic-d-flipflop').text.split('\n').filter((l) => !/^\* @(pos|ground|label|junction|wire) /.test(l)).join('\n');
-  const t0 = Date.now(), a = spiceReport(spice('logic-d-flipflop', text)), ms = Date.now() - t0;
-  console.log(`  [wire quality] D flip-flop laid out from scratch in ${ms} ms:`, JSON.stringify(counts(a)));
-  for (const k of REQUIRED) assert.equal(a[k].length, 0, `from scratch: required criterion ${k} = ${a[k].length}`);
-  assert.equal(a.bodyOverlaps.length, 0);
-  assert.ok(ms < 45000, `latency ${ms} ms`);
 });
 
 test('the stored layout of logic-d-flipflop is clean: nothing through a body, no U-turn, no crossing, no pin on a wire', () => {

@@ -40,8 +40,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
-          restore-keys: ci-test-timings-
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
+          restore-keys: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-
       - name: Choose tests from the diff
         id: plan
         env:
@@ -103,8 +103,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
-          restore-keys: ci-test-timings-
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
+          restore-keys: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-
       - name: Every file a test used must select that test
         run: node scripts/ci/audit-test-deps.mjs artifacts/ci/trace artifacts/ci/test-timings.json
       - name: Keep the measured times for the next plans
@@ -112,7 +112,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
 
   browser-canvas:
     name: Spice and shared canvas in Chromium
