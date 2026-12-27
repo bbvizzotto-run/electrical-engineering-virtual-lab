@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {dirname} from 'node:path';
 import assert from 'node:assert/strict';
+import {fetchBytes} from './lib/fetch-retry.mjs';
 const root=new URL('../',import.meta.url),vendor=new URL('assets/vendor/spice-ts/solver/',root);
 const lock=JSON.parse(await readFile(new URL('scripts/spice-ac-lock.json',root),'utf8'));
 const sha=b=>createHash('sha256').update(b).digest('hex'),check=process.argv.includes('--check');
@@ -23,8 +24,7 @@ for(const f of all){
   const own=lock.files.some(x=>x.path===f.path);
   if(!bytes){
     assert.ok(own&&!check,'Missing preserved source: '+f.path);
-    const response=await fetch(`https://raw.githubusercontent.com/spicets/spice-ts/${lock.commit}/${f.path}`);assert.ok(response.ok);
-    bytes=Buffer.from(await response.arrayBuffer());
+    bytes=await fetchBytes(`https://raw.githubusercontent.com/spicets/spice-ts/${lock.commit}/${f.path}`);
   }
   assert.equal(sha(bytes),f.sha256,f.path);
   assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),f.gitBlob,f.path);
