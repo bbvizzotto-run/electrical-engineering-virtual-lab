@@ -1,0 +1,111 @@
+// Runtime of the compiled controller blocks (C Code Block, BlackBox Controller, Simulated DSP): one WebAssembly.Instance per block
+// and per run, the ABI v2 of docs/C-CONTROLLER-ABI.md. Needs the global `WebAssembly`; call it from the simulation Worker.
+// The Simple C Function (ABI v1, simple-c.js) is a separate, smaller path and is not touched here.
+import {inspectBlackBoxModule} from './blackbox-wasm.js';
+
+export const ABI_VERSION = 2;
+export const CONTROLLER_MAX_PORTS = 16;
+export const CONTROLLER_MAX_WIDTH = 4096;
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** An error of a controller; `code` is one of 'module' | 'abi' | 'descriptor' | 'memory' | 'params' | 'trap'. */
+export class ControllerError extends Error {
+  constructor(code, message, {id} = {}) { super(id ? `${id}: ${message}` : message); this.name = 'ControllerError'; this.code = code; }
+}
+
+function readCString(memory, ptr, max = 65536) {
+  const bytes = new Uint8Array(memory.buffer);
+  if (!Number.isInteger(ptr) || ptr <= 0 || ptr >= bytes.length) return null;
+  let end = ptr; while (end < bytes.length && end - ptr < max && bytes[end] !== 0) end++;
+  return end < bytes.length && bytes[end] === 0 ? new TextDecoder().decode(bytes.subarray(ptr, end)) : null;
+}
+function ports(list, what, id) {
+  if (!Array.isArray(list) || list.length > CONTROLLER_MAX_PORTS) throw new ControllerError('descriptor', `${what}: at most ${CONTROLLER_MAX_PORTS} ports`, {id});
+  const seen = new Set();
+  return list.map((p, i) => {
+    const name = String(p?.name ?? ''), width = p?.width ?? 1;
+    if (!NAME.test(name) || seen.has(name)) throw new ControllerError('descriptor', `${what} ${i + 1}: invalid or duplicate name "${name}"`, {id});
+    if (!Number.isInteger(width) || width < 1 || width > CONTROLLER_MAX_WIDTH) throw new ControllerError('descriptor', `${what} "${name}": width must be an integer in 1–${CONTROLLER_MAX_WIDTH}`, {id});
+    seen.add(name); return {name, width};
+  });
+}
+/** Parses and checks the JSON descriptor a module publishes (`__eevl_desc`). Returns {inputs, outputs, params, slow, prec}. */
+export function parseDescriptor(text, {id} = {}) {
+  let d; try { d = JSON.parse(text); } catch { throw new ControllerError('descriptor', 'the descriptor is not valid JSON', {id}); }
+  if (d?.abi !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${d?.abi}`, {id});
+  const prec = d.prec ?? 8;
+  if (prec !== 8 && prec !== 4) throw new ControllerError('descriptor', 'prec must be 8 (double) or 4 (float)', {id});
+  const inputs = ports(d.inputs ?? [], 'input', id), outputs = ports(d.outputs ?? [], 'output', id);
+  const params = (d.params ?? []).map((n, i) => {
+    const name = String(typeof n === 'string' ? n : n?.name ?? '');
+    if (!NAME.test(name) || name === 'Ts') throw new ControllerError('descriptor', `parameter ${i + 1}: invalid name "${name}"`, {id});
+    return name;
+  });
+  if (new Set(params).size !== params.length || params.length > CONTROLLER_MAX_PORTS) throw new ControllerError('descriptor', 'duplicate or too many parameters', {id});
+  return {inputs, outputs, params, slow: d.slow === true, prec};
+}
+
+/**
+ * Checks `bytes` against ABI v2 and returns the parsed descriptor without running any step (a block's panel uses it to list pins).
+ * Throws ControllerError. The module must satisfy the black-box contract (no imports, no start section) and export `__eevl_abi`
+ * (returning 2), `__eevl_desc`, `__eevl_inputs`, `__eevl_outputs`, `__eevl_step`.
+ */
+export function describeController(bytes, {id} = {}) {
+  const check = inspectBlackBoxModule(bytes);
+  if (!check.ok) throw new ControllerError('module', `incompatible module (${check.problems.map((p) => p.code + (p.name ? `: ${p.name}` : '')).join('; ')})`, {id});
+  const names = new Set(check.exports.map((e) => e.name));
+  for (const n of ['__eevl_abi', '__eevl_desc']) if (!names.has(n)) throw new ControllerError('abi', `missing export ${n} (ABI v1 modules are not controllers of this kind)`, {id});
+  const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
+  if (e.__eevl_abi() !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${e.__eevl_abi()}`, {id});
+  const text = readCString(e.memory, e.__eevl_desc());
+  if (text === null) throw new ControllerError('descriptor', 'invalid descriptor address', {id});
+  const d = parseDescriptor(text, {id});
+  if (d.slow && !names.has('__eevl_step_slow')) throw new ControllerError('abi', 'the descriptor declares a slow task but __eevl_step_slow is not exported', {id});
+  return d;
+}
+
+/**
+ * One running instance. `values` are the parameters in the order of the descriptor, `Ts` and `TsSlow` the effective periods
+ * (written once, before `__eevl_init`). Ports are flat arrays: `ins[i]` / `outs[i]` have the width of port i.
+ * `step(ins, outs, {fast = true, slow = false})` runs the slow task first when both fall on the same instant (docs/C-CONTROLLER-ABI.md);
+ * a trap of the module is reported as ControllerError('trap') naming `id`. `reset()` starts over from the initial state of the code.
+ */
+export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0} = {}) {
+  bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const desc = describeController(bytes, {id}), module = new WebAssembly.Module(bytes);
+  if (values.length !== desc.params.length) throw new ControllerError('params', `${desc.params.length} parameters (${desc.params.join(', ')}), ${values.length} values`, {id});
+  for (const [i, v] of values.entries()) if (!Number.isFinite(Number(v))) throw new ControllerError('params', `parameter ${desc.params[i]} is not a finite number`, {id});
+  const Arr = desc.prec === 8 ? Float64Array : Float32Array, size = desc.prec;
+  let e, f, inBase, outBase;
+  const addr = (ptr, n, what) => {
+    if (!Number.isInteger(ptr) || ptr <= 0 || ptr % size || ptr + n * size > e.memory.buffer.byteLength) throw new ControllerError('memory', `invalid address of ${what}`, {id});
+    return ptr / size;
+  };
+  const trap = (fn) => { try { return fn(); } catch (err) { if (err instanceof ControllerError) throw err; throw new ControllerError('trap', `${err?.name === 'RangeError' ? 'stack or memory limit' : 'trap'}: ${err?.message ?? err}`, {id}); } };
+  function start() {
+    e = new WebAssembly.Instance(module, {}).exports;
+    const nin = desc.inputs.reduce((a, p) => a + p.width, 0), nout = desc.outputs.reduce((a, p) => a + p.width, 0);
+    inBase = addr(e.__eevl_inputs(), nin, 'the inputs'); outBase = addr(e.__eevl_outputs(), nout, 'the outputs');
+    const put = (ptr, v, what) => { new Arr(e.memory.buffer)[addr(ptr, 1, what)] = v; };
+    if (typeof e.__eevl_period === 'function') put(e.__eevl_period(), Ts, 'Ts');
+    if (desc.slow && typeof e.__eevl_period_slow === 'function') put(e.__eevl_period_slow(), TsSlow, 'TsSlow');
+    if (desc.params.length && typeof e.__eevl_param !== 'function') throw new ControllerError('abi', 'parameters declared but __eevl_param is not exported', {id});
+    desc.params.forEach((n, i) => put(e.__eevl_param(i), Number(values[i]), n));
+    if (typeof e.__eevl_init === 'function') trap(() => e.__eevl_init());
+  }
+  start();
+  const task = (name) => { if (typeof e[name] !== 'function') throw new ControllerError('abi', `${name} is not exported`, {id}); trap(() => e[name]()); };
+  return {
+    descriptor: desc,
+    reset: start,
+    /** Writes the inputs, runs the due tasks, reads the outputs. `ins`/`outs`: one array (or typed array) per port. */
+    step(ins, outs, {fast = true, slow = false} = {}) {
+      let m = new Arr(e.memory.buffer), at = inBase;
+      for (const [i, p] of desc.inputs.entries()) { const u = ins[i]; for (let k = 0; k < p.width; k++) m[at + k] = u[k]; at += p.width; }
+      if (slow) task('__eevl_step_slow');
+      if (fast) task('__eevl_step');
+      m = new Arr(e.memory.buffer); at = outBase;
+      for (const [i, p] of desc.outputs.entries()) { const y = outs[i]; for (let k = 0; k < p.width; k++) y[k] = m[at + k]; at += p.width; }
+    },
+  };
+}
