@@ -103,6 +103,9 @@ function limiteSingular(A, opts) {
  */
 export const MSOLVE_WASM_MIN = 3;
 
+/** Ordem mínima de A para calcular `expm` em WebAssembly (resultado idêntico; medição em docs/WASM-KERNELS.md). */
+export const EXPM_WASM_MIN = 2;
+
 function kmsolve(A, B, tol = 0) {
   const kern = A.length >= MSOLVE_WASM_MIN ? activeKernels() : null;
   if (kern) { const X = kern.gaussJordan(A, B, tol); if (X === null) throw erroSingular(); return X; }
@@ -388,6 +391,8 @@ export function expm(A) {   // escalonamento e quadratura + Padé(6)
   else lg = 1 + Math.max(...A.map(r => { const big = Math.max(...r.map(Math.abs)); return big === 0 ? -Infinity : Math.log2(big) + Math.log2(r.reduce((s, v) => s + Math.abs(v / big), 0)); }));
   const s = Math.max(0, Math.ceil(lg) + 1);
   const X = kmscale(A, Math.pow(2, -s));
+  const kern = n >= EXPM_WASM_MIN ? activeKernels() : null;
+  if (kern) { const E = kern.expmPade(X, s); if (E === null) throw erroSingular(); return E; }
   const q = 6;
   let c = 1, Xk = keye(n), N = keye(n), D = keye(n);
   for (let k = 1; k <= q; k++) {
