@@ -107,9 +107,11 @@ end
 - **Mesmo nome e mesma definição:** reaproveitada. **Mesmo nome e outra definição** (de outro bloco, ou de um arquivo da pasta incluído): entra como `divisor_2`.
 - **Procedência:** vai em `origin` na linha `* @block`, com os mesmos campos do FastSim, e aparece nas propriedades do bloco.
 - **Símbolo:** a mesma seção `external` do FastSim pode ficar ao lado da cerca (`circuits/subckt-symbol.js`). O componente continua só de Spice, e o bloco desenha dela o
-  tamanho, o título, as linhas, caixas e círculos e os textos simples, com as cores por papel (`color='muted'`, `'accent'`, `fill='fill'`); os pinos ficam nas bordas da
+  tamanho, o título, as linhas, setas, círculos e traços (`pen`) e os textos simples, com as cores por papel (`color='muted'`, `'accent'`, `fill='fill'`); os pinos ficam nas bordas da
   caixa, sem os nomes quando há desenho. Os lados de `pin(side='left'|'right'|'bottom')` valem para os pinos de mesmo nome do `.subckt`, se não houver `* @pins`. Ficam de
-  fora: `glyph` (é do FastSim), texto com LaTeX, desenho com `when=` ou com `view=`, imagem e pino no alto. O símbolo vai no campo `symbol` da linha `* @block`, então o
+  fora, com o nome no aviso: `glyph` (é do FastSim), texto com LaTeX, desenho com `when=` ou com `view=`, imagem, pino no alto, título com mais de 80
+  caracteres e os últimos desenhos que passariam de 24 000 caracteres no campo do bloco (cerca de cem linhas). Uma caixa dentro do símbolo não existe em `external`:
+  `box` é só a moldura (`symbol`) ou o ícone. O símbolo vai no campo `symbol` da linha `* @block`, então o
   arquivo desenha o bloco sem a biblioteca, e atualizar a cópia a partir da biblioteca traz o símbolo novo.
 - **Adicionar à biblioteca:** nas propriedades de um bloco «Subcircuito SPICE» (o de um arquivo da pasta leva junto o que usa); ou, em **Bibliotecas…**, o circuito inteiro. Nesse caso cada rótulo de rede vira um pino, à esquerda ou à direita conforme a posição no desenho, e as análises ficam de fora. O nó `0` continua sendo o terra do circuito.
 

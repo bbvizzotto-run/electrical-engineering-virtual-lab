@@ -1,12 +1,13 @@
 // Símbolo de um componente `.evlib` de Spice (docs/COMPONENTES-PERSONALIZADOS.md, D11): a seção `external` ao lado da cerca ```spice dá ao bloco
-// `spice_subckt` o tamanho, o título, linhas, caixas, círculos e textos simples, e os lados dos pinos; o comportamento elétrico continua no `.subckt`.
+// `spice_subckt` o tamanho, o título, linhas, setas, círculos, traços e textos simples, e os lados dos pinos; o comportamento elétrico continua no `.subckt`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRegistry, createDocument} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {analogDomain, buildNetlist} from '../assets/js/editor/domains/analog.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
-import {readSymbolParam, subcktBlockPortsOf, subcktBlockSymbol} from '../assets/js/editor/domains/analog-subckt-block.js';
+import {readSymbolParam, subcktBlockParamSchema, subcktBlockPortsOf, subcktBlockSymbol, SYMBOL_KINDS, SYMBOL_PARAM_MAX} from '../assets/js/editor/domains/analog-subckt-block.js';
+import {DRAWING_KINDS} from '../assets/js/editor/drawing.js';
 import {readSpiceComponent, placeSpiceComponent, updateSpiceComponent} from '../assets/js/circuits/component-library.js';
 import {componentInfo} from '../assets/js/component-library/format.js';
 
@@ -95,4 +96,32 @@ test('ao atualizar a cópia a partir da biblioteca, o símbolo vem junto (ou sai
   const now = readSpiceComponent(AMP());
   assert.equal(readSymbolParam(updateSpiceComponent(placed, now, {}).params.symbol).label, 'Amp');
   assert.equal(updateSpiceComponent(placed, readSpiceComponent(AMP('')), {}).params.symbol, '');
+});
+
+test('os tipos de desenho do bloco são os do Canvas: linha, seta, círculo e traço; box é a moldura em external, nunca um desenho', () => {
+  assert.deepEqual([...SYMBOL_KINDS].sort(), DRAWING_KINDS.filter((k) => k !== 'box' && k !== 'image').sort());
+  const ext = EXT.replace("    N1 = note(text='x10', x=30, y=44)", () => `    N1 = note(text='x10', x=30, y=44)
+    A1 = arrow(points=[10 50; 30 50])
+    P1 = pen(points=[40 10; 50 15; 60 10])
+    B1 = box(width=20, height=20)`);
+  const r = readSpiceComponent(AMP(ext)), s = readSymbolParam(r.symbol);
+  assert.deepEqual(s.drawings.map((d) => [d.id, d.params.kind ?? 'note']), [['L1', 'line'], ['C1', 'circle'], ['N1', 'note'], ['A1', 'arrow'], ['P1', 'pen']]);
+  assert.ok(r.symbolLost.includes('B1'), 'a box inside is not a drawing of external (only the frame `symbol` is)');
+  for (const kind of ['rect', 'polyline', 'polygon', 'box']) assert.equal(readSymbolParam(JSON.stringify({...s, drawings: [{...s.drawings[0], params: {...s.drawings[0].params, kind}}]})), null, kind);
+});
+
+test('no limite do bloco: um símbolo com 200 linhas guarda as que cabem, nomeia as outras e o bloco aceita o parâmetro, de ida e volta', () => {
+  const lines = Array.from({length: 200}, (_, i) => `    L${i + 1} = line(points=[${i % 60} 10; ${i % 60} 50], color='muted')`).join('\n');
+  const r = readSpiceComponent(AMP(`  external\n    symbol = box(width=80, height=60, label='${'x'.repeat(90)}')\n${lines}\n  end`));
+  assert.equal(r.ok, true);
+  assert.ok(r.symbol.length <= SYMBOL_PARAM_MAX, `${r.symbol.length}`);
+  const s = readSymbolParam(r.symbol), n = s.drawings.length;
+  assert.ok(n > 10 && n < 200, `${n} drawings kept`);
+  assert.deepEqual(s.drawings.map((d) => d.id), Array.from({length: n}, (_, i) => `L${i + 1}`), 'the first ones, in the order of the text');
+  assert.deepEqual(r.symbolLost, ['label', ...Array.from({length: 200 - n}, (_, i) => `L${n + i + 1}`)]);
+  assert.equal(s.label, undefined, 'a title longer than 80 characters is left out, and named');
+  // placed, validated by the block and written in the netlist and read back
+  const params = placeSpiceComponent(r);
+  assert.ok(subcktBlockParamSchema().symbol.validate(params.symbol));
+  assert.equal(subcktBlockSymbol(params).drawings.length, n);
 });

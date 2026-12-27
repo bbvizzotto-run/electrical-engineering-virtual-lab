@@ -9,6 +9,7 @@
 // diagram keeps the instance as this block (not flattened into its cards) only when `@block` describes it and the card agrees with it
 // (same node count, same subcircuit name); otherwise it is an ordinary instance, expanded.
 import {chipSymbol, CHIP_WIDTH} from '../block-symbols.js?v=1.1.183';
+import {DRAWING_KINDS, readDrawingPoints} from '../drawing.js?v=1.1.183';
 
 export const SUBCKT_BLOCK_TYPE = 'spice_subckt';
 export const isSubcktBlockType = (id) => id === SUBCKT_BLOCK_TYPE;
@@ -79,15 +80,17 @@ export const normalizeSparams = (text) => {
 };
 
 /* ---------------- symbol (docs/COMPONENTES-PERSONALIZADOS.md, D11) ---------------- */
-// A component of an `.evlib` library may carry the symbol of its `external` section (circuits/subckt-symbol.js writes it): size, title, lines, boxes,
-// circles and plain texts, as JSON in the hidden `symbol` parameter. Limits as in evlm/symbol-drawings.js (sizes 20..1000 px, 200 drawings).
-/** Drawing kinds of the Canvas the block draws (no `image`, which points to a file). */
-export const SYMBOL_KINDS = new Set(['line', 'arrow', 'rect', 'circle', 'polyline', 'polygon']);
+// A component of an `.evlib` library may carry the symbol of its `external` section (circuits/subckt-symbol.js writes it): size, title, lines, arrows,
+// circles, strokes and plain texts, as JSON in the hidden `symbol` parameter. Limits as in evlm/symbol-drawings.js (sizes 20..1000 px, 200 drawings).
+/** Drawing kinds of the Canvas (editor/drawing.js) the block draws: all but `box` (in `external`, `box` is the frame, never a drawing inside it) and `image` (a file). */
+export const SYMBOL_KINDS = new Set(DRAWING_KINDS.filter((k) => k !== 'box' && k !== 'image'));
 const SYMBOL_TONES = ['ink', 'muted', 'accent'];
-/** Largest JSON text the block carries (the limit of `origin`). */
+/** Largest JSON text the block carries (the limit of `origin`); the reader leaves out, and names, the drawings that would pass it. */
 export const SYMBOL_PARAM_MAX = 24000;
+/** Longest title. */
+export const SYMBOL_LABEL_MAX = 80;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const isPoints = (t) => { try { const v = JSON.parse(t); return Array.isArray(v) && v.length <= 200 && v.every((p) => p && isNum(p.x) && isNum(p.y)); } catch { return false; } };   // as the Canvas keeps them: JSON text of [{x, y}]
+const isPoints = (t) => readDrawingPoints(t) !== null;   // as the Canvas keeps and checks them: JSON text of [{x, y}]
 /** The symbol of the `symbol` parameter, checked field by field (a hand-edited file draws nothing else), or null. */
 export function readSymbolParam(text) {
   if (typeof text !== 'string' || !text || text.length > SYMBOL_PARAM_MAX || /[\r\n]/.test(text)) return null;
@@ -95,7 +98,7 @@ export function readSymbolParam(text) {
   try { s = JSON.parse(text); } catch { return null; }
   if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
   const size = (v) => v === undefined || (isNum(v) && v >= 20 && v <= 1000);
-  if (!size(s.width) || !size(s.height) || (s.label !== undefined && (typeof s.label !== 'string' || s.label.length > 80))) return null;
+  if (!size(s.width) || !size(s.height) || (s.label !== undefined && (typeof s.label !== 'string' || s.label.length > SYMBOL_LABEL_MAX))) return null;
   if (s.drawings !== undefined && (!Array.isArray(s.drawings) || s.drawings.length > 200)) return null;
   for (const d of s.drawings ?? []) {
     if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.position || !isNum(d.position.x) || !isNum(d.position.y)) return null;
