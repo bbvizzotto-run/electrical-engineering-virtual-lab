@@ -162,7 +162,7 @@ const runtime = {
   parforEvlmFile: (p) => `${q(p.name)} no se envió a los Workers del parfor: escriba el nombre del archivo .evlm como texto en el cuerpo del parfor o en las funciones que llama (por ejemplo simulate('modelo.evlm')).`,
   parforSimpleC: () => 'los bloques simple_c necesitan el compilador de C, que no se ejecuta dentro de parfor: use for para este modelo.',
   asyncOnly: (p) => `${q(p.name)} espera el resultado del simulador y solo se puede llamar por su nombre, en un script o en una función; no por feval ni por un handle (@${p.name}).`,
-  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar aquí: ode45, integral, arrayfun y similares la llaman sin esperar. fminsearch, fminbnd y fzero esperan; en Fast Run, pásele la función directamente (@f, @(x) ... o una variable del mismo script o función) o use Run.',
+  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar aquí: ode45, integral, arrayfun y similares la llaman sin esperar. fminsearch, fminbnd, fzero y particleswarm esperan; en Fast Run, pásele la función directamente (@f, @(x) ... o una variable del mismo script o función) o use Run.',
 };
 
 const support = {
@@ -231,6 +231,8 @@ const warnings = {
   'Graphics:decimated3': (p) => `la superficie de ${p.rows}×${p.cols} puntos se redujo a ${p.nr}×${p.nc} para el gráfico (los valores del espacio de trabajo no cambian).`,
   'Graphics:imaginaryIgnored': () => 'se ignoraron las partes imaginarias de X y/o Y complejos.',
   'EEVL:integral:tolerance': () => 'integral: no se alcanzó la tolerancia; el resultado puede ser impreciso.',
+  'EEVL:particleswarm:serial': (p) => p.option ? "particleswarm: para evaluar en paralelo, escriba la opción 'UseParallel' como texto en la propia llamada; las partículas se evalúan en serie." : `particleswarm: la función objetivo no se puede evaluar en paralelo${p.line ? ` (línea ${p.line})` : ''}${p.detail ? `: ${p.detail}` : ''}; las partículas se evalúan en serie.`,
+  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} de ${p.total} simulaciones fallaron y recibieron costo infinito (puntos inviables).${p.detail ? ` Primera falla: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matriz singular con la precisión de trabajo.',
   'MATLAB:nearlySingularMatrix': (p) => `Matriz singular o mal condicionada; los resultados pueden ser imprecisos. RCOND = ${p.rcond}.`,
 };

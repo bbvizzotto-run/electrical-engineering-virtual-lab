@@ -53,15 +53,16 @@ function requestEvlm({ op, text, values, files, path, lang }) {
     rawPost({ type: 'evlm', id, op, text, values, files, path, lang: lang || session.lang });
   });
 }
-let iterationEvlm = null;
+let iterationEvlm = null, iterationModule = null;   // o último módulo compilado: a mesma região de novo (particleswarm) não o recarrega
 async function iterationTask(message) {
   try {
     rt.setWarningSink(()=>{throw parforError('warnings unsupported in parallel iteration');});
     // simulate na iteração: o núcleo do .evlm e o simulador neste mesmo Worker (sem Worker aninhado), carregados uma vez
     iterationEvlm ??= createIterationEvlm();
     const values = await executeParforTask(message, rt, async code => {
+      if (iterationModule?.code === code) return iterationModule.mod;
       const url = createBlobUrl(new Blob([code], { type: 'text/javascript' }));
-      try { return await loadModule(url); } finally { revokeBlobUrl(url); }
+      try { iterationModule = { code, mod: await loadModule(url) }; return iterationModule.mod; } finally { revokeBlobUrl(url); }
     }, { evlm: iterationEvlm });
     rawPost({ type: 'parfor-task-result', id: message.id, values }, [values.buffer]);
   } catch (error) {

@@ -1043,6 +1043,50 @@ const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('
   def('dintegrator', {prefix: 'DINT', cat: '_engine', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
     params: {...INT_PARAMS, Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, imethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
 }
+/**
+ * Filtros (LPF, HPF, BPF, BSF): ONE editor block, the kind picked by icons; `domain` = continuous | discretized | discrete as in tf / ss / integrator
+ * (docs/FAST-SIM.md, "Filtros"; math in core/filters.js). Frequencies in Hz; unit gain in the pass band. `lower` / `upper` limit the output (the LPF state too);
+ * the LPF has a pause input `h` below the box (level: non zero pauses, as in the integrator). Engine: `filter` (continuous) and `dfilter` (Ts > 0; `dmethod` empty =
+ * the "discrete" domain, designed with prewarp at the characteristic frequency, otherwise the chosen method).
+ */
+export const FILTER_KINDS = Object.freeze(['lpf', 'hpf', 'bpf', 'bsf']);
+export const FILTER_POLES = Object.freeze(['real', 'complex', 'notch']);
+const LPHP = {kind: ['lpf', 'hpf']}, BAND = {kind: ['bpf', 'bsf']};
+const FILTER_PARAMS = {
+  kind: {type: 'enum', options: [...FILTER_KINDS], default: 'lpf', since: true, pictures: true},
+  domain: DOMAIN,
+  order: {type: 'enum', options: ['1', '2'], default: '1', since: true, segmented: true, when: LPHP},
+  fc: {...num('100', 'Hz'), since: true, when: LPHP},
+  zeta: {...num('0.707'), since: true, when: {...LPHP, order: ['2']}},
+  pole: {type: 'enum', options: [...FILTER_POLES], default: 'complex', since: true, pictures: true, when: BAND, optionsFor: {param: 'kind', map: {bpf: ['real', 'complex']}}},
+  f0: {...num('100', 'Hz'), since: true, when: {...BAND, pole: ['complex', 'notch']}},
+  zetaB: {...num('0.1'), since: true, when: {...BAND, pole: ['complex']}},
+  f1: {...num('20', 'Hz'), since: true, when: {...BAND, pole: ['real']}},
+  f2: {...num('500', 'Hz'), since: true, when: {...BAND, pole: ['real']}},
+  zetaP: {...num('0.5'), since: true, when: {kind: ['bsf'], pole: ['notch']}},
+  zetaZ: {...num('0'), since: true, when: {kind: ['bsf'], pole: ['notch']}},
+  lower: {...txt('-inf'), since: true}, upper: {...txt('inf'), since: true},
+  Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: DISCRETIZATION_METHODS.filter((m) => m !== 'matched')},
+};
+/** Switching the filter kind away from the BSF takes a notch back to complex poles (the BPF has no notch). */
+const filterDerive = (params, changed) => (changed === 'kind' && params.kind !== 'bsf' && params.pole === 'notch' ? {set: {pole: 'complex'}} : {});
+/** "ω = … rad/s" under a frequency field (a constant): the inspector shows it small, as fs / ωs under Ts. */
+function filterHint(name, raw, params) {
+  if (!['fc', 'f0', 'f1', 'f2'].includes(name)) return periodHint(name, raw, params);
+  const v = evalConstant(raw);
+  return v !== null && v > 0 ? `ω = ${fmtNum(Number((2 * Math.PI * v).toPrecision(6)))} rad/s` : null;
+}
+const filterPorts = (p) => {
+  const pause = (p?.kind ?? 'lpf') === 'lpf', H = pause ? 60 : 40;
+  return {W: 80, H, ports: [port('in', 'u', 0, 20), ...(pause ? [port('in', 'h', 40, H)] : []), port('out', 'y', 80, 20)]};
+};
+{
+  const first = filterPorts({});
+  def('filter', {prefix: 'FLT', cat: 'linear', layout: filterPorts, W: first.W, H: first.H, ports: first.ports, params: FILTER_PARAMS});
+  // engine-only discrete form (see boxToEngine): the same pins and parameters, with Ts / offset and `dmethod` (empty = designed with prewarp, "discrete" domain)
+  def('dfilter', {prefix: 'DFLT', cat: '_engine', layout: filterPorts, W: first.W, H: first.H, ports: first.ports,
+    params: {...Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain'].includes(k))), Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}}});
+}
 // Engine-only types (cat '_engine': not in the palette nor in the editor types): the discrete forms of tf / ss, as the engine and the text models know them.
 // `dmethod` (empty = the coefficients are already in z) makes num / den (A, B, C, D) the CONTINUOUS model, discretized by Ts with that method (`wc`: prewarp).
 const ENGINE_DISC = {dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}};
@@ -1250,12 +1294,12 @@ const COUNT_ALIASES = {
   script1: {type: 'script', params: {nin: 1, nout: 1}}, script3: {type: 'script', params: {nin: 3, nout: 3}},
   script4: {type: 'script', params: {nin: 4, nout: 4}}, script6: {type: 'script', params: {nin: 6, nout: 6}},
 };
-const BOX_ALIASES = {dtf: {type: 'tf', params: {domain: 'discrete'}}, dss: {type: 'ss', params: {domain: 'discrete'}}, dintegrator: {type: 'integrator', params: {domain: 'discrete'}}};
+const BOX_ALIASES = {dtf: {type: 'tf', params: {domain: 'discrete'}}, dss: {type: 'ss', params: {domain: 'discrete'}}, dintegrator: {type: 'integrator', params: {domain: 'discrete'}}, dfilter: {type: 'filter', params: {domain: 'discrete'}}};
 export const FASTSIM_ALIASES = Object.freeze({
   ...COUNT_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES,
 });
 /** Editor tf / ss / integrator -> engine type: `domain=discrete` is `dtf` / `dss` / `dintegrator` (keeps Ts, offset); `discretized` is the same with `dmethod` (and `wc` for prewarp); continuous drops the sampled-only params. `domain` never reaches the engine. */
-const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator'};
+const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator', filter: 'dfilter'};
 export const isUnifiedBox = (type) => type in DISCRETE_OF;
 const FORM_ENGINE = {zpk: 'zpk', parallel: 'rpk'};
 const FORM_FIELDS_ALL = ['num', 'den', 'z', 'zc', 'p', 'pc', 'k', 'r', 'rc', 'd', 'form', 'formSeen'];   // zc, pc, rc: older [re im] rows, not editor fields any more
@@ -1463,7 +1507,7 @@ function plateDerive(p, changed) {
   const r = plateModelParams(p, fmtNum);   // the same conversion the model compiler applies to any plate-form component (transformer-nameplate.js)
   return r.ok ? {set: r.set} : {error: r.error};
 }
-const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
+const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : type === 'filter' ? filterDerive : undefined;
 
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
@@ -1475,7 +1519,7 @@ export function rateReadoutLines(component) {
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'expression', 'nlss', 'tf', 'ss', 'integrator', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
@@ -1516,7 +1560,7 @@ function descriptor(type, s) {
   return descriptorWithoutFit(type, s);
 }
 function descriptorWithoutFit(type, s) {
-  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : type === 'filter' ? filterHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(type === 'line' ? {nameHidden: (p) => p.view === 'uni' && p.lineModel === 'impedance'} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
@@ -1599,6 +1643,7 @@ export const fastsimDomain = Object.freeze({
 const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf'], ['dss']].map(([t, base]) => [t,
   descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])])),
   integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator),
+  filter: descriptor('filter', {...SPECS.filter, params: Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain', 'Ts', 'offset', 'dmethod'].includes(k)))}), dfilter: descriptor('dfilter', SPECS.dfilter),
   zpk: descriptor('zpk', SPECS.zpk), rpk: descriptor('rpk', SPECS.rpk)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});
 

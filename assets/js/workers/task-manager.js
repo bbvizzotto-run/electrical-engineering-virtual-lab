@@ -1,12 +1,14 @@
 // One bounded FIFO lane. The caller owns Worker URLs, messages and domain data.
+// `reuse`: a Worker that finished a task with a result serves the next one, until release(), dispose() or a failure terminates it.
 export function createWorkerTaskManager({ createWorker, encode = (payload, id) => ({ id, payload }),
-  decode, maxQueue = 2, timeoutMs = 30000 } = {}) {
+  decode, maxQueue = 2, timeoutMs = 30000, reuse = false } = {}) {
   if (typeof createWorker !== 'function' || typeof encode !== 'function' || typeof decode !== 'function' ||
       !Number.isSafeInteger(maxQueue) || maxQueue < 0 || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new TypeError('Invalid Worker task configuration');
   }
   const queue = [];
-  let active = null, sequence = 0, disposed = false;
+  let active = null, idle = null, sequence = 0, disposed = false;
+  const release = () => { idle?.terminate(); idle = null; };
   const failure = (code, message) => Object.assign(new Error(message), { code });
   const aborted = () => new DOMException('Worker task cancelled', 'AbortError');
   function finish(task, error, result) {
@@ -18,7 +20,7 @@ export function createWorkerTaskManager({ createWorker, encode = (payload, id) =
       task.worker.removeEventListener('message', task.message);
       task.worker.removeEventListener('error', task.error);
       task.worker.removeEventListener('messageerror', task.messageError);
-      task.worker.terminate();
+      if (reuse && !error && !disposed) idle = task.worker; else task.worker.terminate();
     }
     if (active === task) active = null;
     else { const index = queue.indexOf(task); if (index >= 0) queue.splice(index, 1); }
@@ -30,7 +32,8 @@ export function createWorkerTaskManager({ createWorker, encode = (payload, id) =
     if (disposed || active || !queue.length) return;
     const task = active = queue.shift();
     try {
-      task.worker = createWorker();
+      task.worker = idle ?? createWorker();
+      idle = null;
       if (!task.worker || ['addEventListener', 'removeEventListener', 'postMessage', 'terminate'].some(key => typeof task.worker[key] !== 'function')) {
         task.worker = null;
         throw new TypeError('Worker factory returned an invalid Worker');
@@ -73,7 +76,9 @@ export function createWorkerTaskManager({ createWorker, encode = (payload, id) =
       });
     },
     cancelAll,
+    /** Terminates the Worker kept by `reuse`, if it is idle. */
+    release,
     snapshot: () => ({ running: active ? 1 : 0, queued: queue.length, disposed }),
-    dispose() { if (disposed) return; disposed = true; cancelAll(); },
+    dispose() { if (disposed) return; disposed = true; cancelAll(); release(); },
   };
 }
