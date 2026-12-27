@@ -51,6 +51,9 @@ import { createNumberingDialog } from './numbering-dialog.js';
 import { createReferencePicker } from './reference-picker.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { createAppSetup } from './app-setup.js';
+import { createSimPanel } from './sim-panel.js';
+import { createSimSetup } from './sim-setup.js';
+import { isLectureSimDrawing, isLectureSimPart, lectureSimulationIdOf, lectureSimulationOf, pruneLectureSimulations } from '../../assets/js/lecture/sim.js';
 import { createQuestionDialog } from './question-dialog.js';
 import { createEmbeddedApps } from './embedded-apps.js';
 import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
@@ -70,7 +73,7 @@ import { createTablePanel } from './table-panel.js';
 import { createMenus } from './menus.js';
 import { createNotesPanel } from './notes-panel.js';
 import { createRulers } from './rulers.js';
-import { readLectureImage } from './image-file.js';
+import { readCircuitDrawing, readLectureImage } from './image-file.js';
 import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
@@ -145,6 +148,7 @@ const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change
 const cropDialog = createCropDialog({ label });
 const appDialog = createAppDialog({ label, say, language: () => language, lessonLanguage: () => lesson.lang });
 const appSetup = createAppSetup({ label, lessonLanguage: () => lesson.lang });
+const simSetup = createSimSetup({ label, lessonLanguage: () => lesson.lang });
 const questionDialog = createQuestionDialog({
   label, math, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
   paint: host => paintTheme(host, themes.resolve(currentSlide())),
@@ -486,6 +490,8 @@ function editText(id, cell) {
   const object = currentSlide().objects.find(item => item.id === id);
   if (object && isLectureApp(object.content)) { changeApp(object); return; }
   if (object && isLectureQuestion(object.content)) { changeQuestion(object); return; }
+  // A part of a simulation has its choices in the properties.
+  if (object && isLectureSimPart(object.content)) { showProperties(); return; }
   // Several texts, or an image: continue in the properties.
   if (object?.content.tag === 'table' && !cell) {
     [cell] = lectureCellPaths(object.content);
@@ -926,7 +932,9 @@ function inspector() {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
     panel.append(field);
+    if (isLectureSimDrawing(object.content)) simPanel().drawingPanel(panel, object);
   } else if (isLectureApp(object.content)) appPanel(panel, object);
+  else if (isLectureSimPart(object.content)) simPanel().panel(panel, object);
   else if (isLectureQuestion(object.content)) questionPanel(panel, object);
   else {
     const find = (draft, id) => changeObject(draft, id);
@@ -1007,7 +1015,7 @@ function showContextBar() {
   const content = object?.content;
   const shape = !!content && isLectureShape(content);
   const node = content && (object.id === TITLE ? content : lectureNodeAt(content, cellPath ?? []));
-  const takesFont = !!content && !['img', 'pre'].includes(content.tag) && !isLectureApp(content) && !isLectureQuestion(content) && (!shape || content.children.length > 0);
+  const takesFont = !!content && !['img', 'pre'].includes(content.tag) && !isLectureApp(content) && !isLectureSimPart(content) && !isLectureQuestion(content) && (!shape || content.children.length > 0);
   const orderable = objectIds.length > 1 || (!!object && object.id !== TITLE);
   contextBar().show({
     attrs: shape ? content.attrs : null,
@@ -1171,7 +1179,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); identifyLecture(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); identifyLecture(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); pruneLectureSimulations(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -1787,6 +1795,23 @@ async function addImage(file) {
   } catch (error) { if (version === loadVersion) say('error-image', error); }
 }
 
+let simPanelView = null;
+const simPanel = () => (simPanelView ??= createSimPanel({
+  label, lesson: () => lesson, edit: (...change) => edit(...change), changeObject, endGroup: () => editor.endGroup(),
+  setup: (simulation, parts, onSave) => simSetup.open(simulation, parts, onSave),
+  // The circuit of a model of FastSim, as the Files tab draws a file.
+  draw: async ({ id, app, state }) => {
+    if (app !== 'fast-sim') throw new Error();
+    return (await readCircuitDrawing(state.model, { name: `${id}.evlm`, kind: 'fastsim', lang: language })).src;
+  },
+  status: (key, error) => say(key, error),
+  /** A new part beside another one of the same simulation, on the slide that has it. */
+  add(content, near) {
+    const { rotation: _turned, ...layout } = canvas.layoutOf(near);
+    addObject('parte', content, slideId, { ...layout, x: layout.x + 24, y: layout.y + 24 });
+  },
+}));
+
 const files = createFilesPanel({
   label, language: () => language, state: () => ({ lesson, slideId, version: origin }), say, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), canvas,
   freeArea: slide => freeArea(false, slide), onAdded: id => showNew(id, false), busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
@@ -1807,7 +1832,9 @@ function removeObjects() {
 /** The selected objects, to be copied. The copy of a title is a subheading: a slide has only one title. */
 function copyOf() {
   const slide = currentSlide();
-  const objects = slide.objects.filter(({ id }) => objectIds.includes(id));
+  // A part of a simulation, or its drawing, takes its simulation along: it may be pasted after it was cut, or in another lesson.
+  const objects = slide.objects.filter(({ id }) => objectIds.includes(id)).map(object => lectureSimulationIdOf(object.content) !== null
+    ? { ...object, simulation: structuredClone(lectureSimulationOf(lesson, lectureSimulationIdOf(object.content))) } : object);
   if (!objectIds.includes(TITLE) || !slide.title) return objects;
   const { x, y, ...rest } = canvas.layoutOf(TITLE);
   // Beside the title, and not exactly over it. With others, all of them are put beside.
@@ -1989,7 +2016,7 @@ const menus = createMenus({
         element: get('sheet').querySelector(`[data-object="${id}"]`),
         app: isLectureApp(object.content),
         question: isLectureQuestion(object.content),
-        text: object.content.tag !== 'img' && !isLectureApp(object.content) && !isLectureQuestion(object.content) && (object.content.tag !== 'table' || (!!path && !end)),
+        text: object.content.tag !== 'img' && !isLectureApp(object.content) && !isLectureSimPart(object.content) && !isLectureQuestion(object.content) && (object.content.tag !== 'table' || (!!path && !end)),
         reference: !end && takesReference(object, path),
         numbered: loneDisplay(object) ? Object.hasOwn(loneDisplay(object).attrs, 'data-number') : undefined,
         croppable: picture?.attrs.src.startsWith('data:'),

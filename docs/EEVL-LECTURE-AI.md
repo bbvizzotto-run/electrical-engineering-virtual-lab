@@ -354,6 +354,26 @@ Um aplicativo do EEVL funciona dentro do slide, com internet, para o aluno exper
 
 <!-- catálogo -->
 
+### Simulação do FastSim em partes
+
+Quando o professor manda um modelo `.evlm` do EEVL FastSim, ou pede uma simulação de circuito que o aluno possa rodar, a simulação pode entrar em partes, cada uma como um objeto do slide e até em slides diferentes: o circuito (`circuit`), uma figura (`figure`, com `data-sim-figure` de 1 a 99), a workspace (`workspace`, com `data-sim-vars` opcional, nomes separados por um espaço) e os parâmetros (`params`). Todas as partes da mesma simulação ficam ligadas na apresentação.
+
+Quando o professor quer só o desenho do circuito, sem simular, não escreva simulação: ele insere o desenho, uma imagem vetorial, a partir do arquivo, na aba Arquivos do editor. No lugar dele, deixe o marcador de imagem que você não tem, como `[Figura: circuito RC, do arquivo rc.evlm]`, e avise o professor.
+
+1. Escreva a simulação **uma vez**, num `script` depois do último slide, dentro de `main`. O conteúdo é JSON numa linha: `version` 1, `app` `"fast-sim"`, `model` com o texto do `.evlm` e `figures` `null`. No texto do modelo, cada quebra de linha vira `\n`, cada aspa vira `\"`, e cada `<` vira `\u003c`.
+2. Cada parte é um `div` com `data-sim` (o `id` do `script`), `data-sim-part` e um único link para o FastSim, copiado exatamente.
+3. Use o modelo que o professor mandou, sem mudar. Se precisar escrever um, siga o [guia do .evlm para IAs](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/main/docs/evlm/AI-GUIDE.md) e avise o professor para conferir o modelo.
+4. Não escreva gráficos nem resultados. Avise o professor para abrir a parte no editor e usar **Preparar início do slide**: ele simula e salva os gráficos, e o slide passa a abrir com eles.
+
+```html
+<section id="slide-degrau">
+  <h2>Resposta ao degrau</h2>
+  <div id="parte-circuito" data-sim="simulacao-1" data-sim-part="circuit"><a href="https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/fast-sim/">EEVL FastSim</a></div>
+  <div id="parte-grafico" data-sim="simulacao-1" data-sim-part="figure" data-sim-figure="1"><a href="https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/fast-sim/">EEVL FastSim</a></div>
+</section>
+<script data-role="simulation" data-sim-app="fast-sim" id="simulacao-1" type="application/json">{"version":1,"app":"fast-sim","model":"evlm 1\nmodel rc_degrau\n  parameters\n    R = param(1e3, unit='ohm', label='Resistência')\n    C = param(1e-6, unit='F', label='Capacitância')\n  end\n  netlist\n    REF = constant(y=u, value=1)\n    V1 = vcontrolled(p=a, n=gnd, u=u)\n    R1 = resistor(p=a, n=vc, R=R)\n    C1 = capacitor(p=vc, n=gnd, C=C)\n    VM = voltmeter(p=vc, n=gnd, v=y)\n    P1 = probe(u=y, name='vc')\n  end\n  simulation = transient(tStop=0.005, dt=1e-6)\nend\n","figures":null}</script>
+```
+
 ## 9. Se o editor recusar o arquivo ou der avisos
 
 O professor vai colar a mensagem do editor. Ela diz onde está o erro, com a contagem **a partir de zero**: `aula.slides[2].objects[1]` é o segundo objeto do terceiro slide. Só o primeiro erro aparece, então procure o mesmo erro no arquivo inteiro. Devolva o arquivo completo, sem mudar o resto nem os `id`.

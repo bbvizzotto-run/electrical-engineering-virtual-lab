@@ -1,5 +1,6 @@
 import { LECTURE_CHECK_NOTICES, checkLectureContents, lectureExcerpt } from '../../assets/js/lecture/check.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
+import { isLectureSimPart } from '../../assets/js/lecture/sim.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { isLectureLine } from '../../assets/js/lecture/shape.js';
 import { copyOrSave } from './ai-guide.js';
@@ -103,7 +104,7 @@ function measureSlide(slide, host, add) {
       const box = element.getBoundingClientRect();
       const kind = content.attrs['data-shape'];
       const addText = lines => texts.push({ id, lines: turn(lines, box, layout?.rotation) });
-      if (isLectureApp(content)) { addText([box]); return; }
+      if (isLectureApp(content) || isLectureSimPart(content)) { addText([box]); return; }
       // A table is as tall as its rows, and not as its box in the file: what matters is where it really goes, and what is in the way.
       if (content.tag === 'table') {
         const wide = body.scrollWidth - body.clientWidth;

@@ -34,3 +34,29 @@ test('Guia para IA: textos do catálogo não quebram a tabela, e um guia sem as 
   assert.throws(() => lectureAiGuide('# Guia', apps));
   assert.throws(() => lectureAiGuide(markdown.replace('<!-- catálogo -->', ''), apps));
 });
+
+test('Guia para IA: o exemplo da simulação em partes abre no editor, e o modelo dele é um .evlm válido', async () => {
+  const { validateLecture } = await import('../assets/js/lecture/document.js');
+  const { evlmValidate } = await import('../assets/js/evlm/tools.js');
+  const guide = lectureAiGuide(markdown, apps);
+  const section = guide.slice(guide.indexOf('### Simulação do FastSim em partes'));
+  const example = /```html\n([\s\S]*?)```/.exec(section)[1];
+  const attrsOf = text => Object.fromEntries([...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+  // The parts as the editor reads them: a div with its attributes and one link.
+  const parts = [...example.matchAll(/<div ([^>]*)><a href="([^"]+)">([^<]+)<\/a><\/div>/g)].map(([, attrs, href, title]) => {
+    const { id, ...rest } = attrsOf(attrs);
+    return { id, content: { tag: 'div', attrs: rest, children: [{ tag: 'a', attrs: { href }, children: [title] }] } };
+  });
+  const [, scriptAttrs, json] = /<script ([^>]*)>([^<]*)<\/script>/.exec(example);
+  const { id, 'data-sim-app': app } = attrsOf(scriptAttrs);
+  const state = JSON.parse(json);
+  assert.equal(parts.length, 2);
+  assert.doesNotThrow(() => validateLecture({
+    version: 1, lang: 'pt-BR', title: 'Exemplo', slides: [{ id: 'slide-degrau', title: 'Resposta ao degrau', objects: parts }],
+    simulations: [{ id, app, state }],
+  }));
+  assert.equal(state.figures, null, 'the teacher simulates and saves the graphs in the editor');
+  assert.ok(!json.includes('<'), 'every < of the model is written as \\u003c');
+  const checked = evlmValidate({ text: state.model });
+  assert.equal(checked.ok, true, JSON.stringify(checked.problems));
+});

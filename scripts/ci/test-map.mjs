@@ -222,8 +222,10 @@ export const BROWSER = Object.freeze({
     scripts: [
       'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs',
       'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs',
+      'scripts/check-lecture-sim-parts-browser.mjs',
     ],
     paths: [
+      'assets/js/lesson-start.js', 'experiments/fast-sim/examples/anti-windup.evlm',
       'assets/js/lecture/embedded/', 'tests/browser/mirror-webgl.html',
       'tests/browser/mirror-webgl.js', 'tests/browser/mirror-frames.html',
       'tests/browser/mirror-frames.js', 'service-worker.js',

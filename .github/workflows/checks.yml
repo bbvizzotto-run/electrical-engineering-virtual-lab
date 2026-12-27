@@ -454,6 +454,9 @@ jobs:
       - name: Verify applications in a slide in the projection (FastSim, canvas, application of the file)
         timeout-minutes: 6
         run: node scripts/check-lecture-presenter-apps-browser.mjs
+      - name: Verify parts of one FastSim simulation on different slides (start prepared in the editor, one group, no run)
+        timeout-minutes: 8
+        run: node scripts/check-lecture-sim-parts-browser.mjs
 
   result:
     name: Verify portal result

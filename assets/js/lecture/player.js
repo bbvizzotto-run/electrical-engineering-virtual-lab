@@ -6,7 +6,7 @@
  *   { mount(container, { scale }) -> { resize({ scale }), unmount() }, snapshot() -> Node }
  * A view exists only while its slide is on stage. Its session must live outside of it.
  * `drawShape` is drawLectureShape with its parts: (element, width, height).
- * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element. `drawTable` is drawLectureTable: (table).
+ * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application, or a part of a simulation (sim.js), in its element. `drawTable` is drawLectureTable: (table).
  * `reading` is lectureReading (reading.js), for the mode with the lesson as continuous text.
  * `questions` is lectureQuestionsSource, for the lesson that asks something: (document, lang, { id }) => { prepare, mount, button }.
  * snapshot() returns static content and must not start any computation.
@@ -241,7 +241,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
    */
   function hold(stage, lists, whole) {
     const { blocks, items } = stage;
-    const alone = items.flatMap(({ element }, index) => element.matches('[data-app]') && !lists.some(list => list.includes(index)) ? [[index]] : []);
+    const alone = items.flatMap(({ element }, index) => element.matches('[data-app], [data-sim]') && !lists.some(list => list.includes(index)) ? [[index]] : []);
     const all = [...lists, ...alone];
     const own = all.map(list => [...new Set(list.map(index => items[index]).filter(({ element }) => element.hasAttribute('data-app-state')).map(({ node }) => node.closest('.holder')))]);
     if (own.some(({ length }) => length > 1) || new Set(own.flat()).size < own.flat().length) return false;
@@ -270,7 +270,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     reading.order(places).forEach((index, at) => { order[index] = at; });
     items.forEach(({ node }, index) => node.style.setProperty('--order', String(order[index])));
     const facts = items.map(({ element, layout, free }, index) => ({
-      ...boxes[index], shape: free, turned: !!layout?.rotation, picture: element.matches('img, figure, [data-app]'), hidden: element.dataset.show === 'slides', group: element.dataset.group,
+      ...boxes[index], shape: free, turned: !!layout?.rotation, picture: element.matches('img, figure, [data-app], [data-sim]'), hidden: element.dataset.show === 'slides', group: element.dataset.group,
     }));
     // With an object in the flow, the place of each one depends on all the others.
     const whole = !places.every(Boolean);
@@ -537,7 +537,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     if (focus && !bar.contains(document.activeElement)) startOf(stages[index]).focus({ preventScroll: true });
   }
 
-  const appsOf = parent => parent.querySelectorAll(':not(.object-ghost) > .object-content > [data-app]');
+  const appsOf = parent => parent.querySelectorAll(':not(.object-ghost) > .object-content > :is([data-app], [data-sim])');
   const nearby = mountApp && window.IntersectionObserver ? new window.IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) if (isIntersecting && isReading) mountApp(target);
   }, { root: main, rootMargin: '200px' }) : null;

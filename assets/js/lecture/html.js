@@ -192,6 +192,20 @@ function readSource(element, index) {
     ...Object.fromEntries(LECTURE_SOURCE_FIELDS.filter(field => element.hasAttribute(`data-${field}`)).map(field => [field, element.getAttribute(`data-${field}`)])) };
 }
 
+/** The simulations whose parts are on the slides come after the slides too, as JSON in a script that the page never runs. */
+function readSimulation(element, index) {
+  const path = `aula.simulations[${index}]`;
+  attributes(element, ['data-role', 'data-sim-app', 'id', 'type'], path);
+  if (element.getAttribute('data-role') !== 'simulation' || element.getAttribute('type') !== 'application/json') {
+    throw new LectureFormatError('unsupported-element', path, 'Um script na aula tem data-role="simulation" e type="application/json".');
+  }
+  let state;
+  try { state = JSON.parse(element.textContent); } catch {
+    throw new LectureFormatError('invalid-simulation', `${path}.state`, 'O início da simulação não é um JSON válido.');
+  }
+  return { id: element.getAttribute('id'), app: element.getAttribute('data-sim-app'), state };
+}
+
 /**
  * Attributes of the html, head and body tags, which a fragment drops. Returns an inert element for each one.
  * The browser itself reads the page: each tag is first renamed to a void one that a fragment keeps, so comments, scripts,
@@ -281,7 +295,8 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
   const [title, ...parts] = structure(main, 'aula');
   const images = parts.filter(({ localName }) => localName === 'img');
   const sources = parts.filter(({ localName }) => localName === 'p');
-  const slides = parts.filter(({ localName }) => localName !== 'img' && localName !== 'p');
+  const simulations = parts.filter(({ localName }) => localName === 'script');
+  const slides = parts.filter(({ localName }) => !['img', 'p', 'script'].includes(localName));
   const numbering = Object.fromEntries(Object.keys(LECTURE_NUMBERING).filter(key => main.hasAttribute(`data-number-${key}`))
     .map(key => [key, main.getAttribute(`data-number-${key}`)]));
   const metadata = Object.fromEntries(['author', 'license'].filter(key => main.hasAttribute(`data-${key}`))
@@ -292,5 +307,6 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     ...(images.length ? { images: images.map(readImage) } : {}),
     ...(Object.keys(numbering).length ? { numbering } : {}),
     ...(sources.length ? { sources: sources.map(readSource) } : {}),
+    ...(simulations.length ? { simulations: simulations.map(readSimulation) } : {}),
   });
 }
