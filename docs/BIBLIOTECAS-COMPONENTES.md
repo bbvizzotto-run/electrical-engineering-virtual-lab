@@ -714,4 +714,5 @@ autor, com a escolha mais simples e reversível em cada uma; cada **Provisório*
 28. **EEVL Spice.** A referência vale também para o Spice, que hoje copia o `.subckt` para a netlist (12.2), ou fica só no `.evlm`? **Provisório:** só no `.evlm`.
 29. **Links da etapa 15.** A referência por link segue as três origens da Decisão 18 (como a instalação por link) ou as formas da etapa 15 (`https://`
     qualquer, `github:` e Google Drive)? E os descritores já implementados `component('arquivo.evlm')` e `component('arquivo.evlm#sub')`, que usam outro
-    modelo como submodelo, continuam como estão?
+    modelo como submodelo, continuam como estão? **Provisório:** só as três origens da Decisão 18 (e o atalho `github:dono/repo@versão/caminho`, que é o GitHub Raw),
+    baixadas pela página ao abrir o modelo, sem pergunta de site novo, porque não há site novo; Google Drive fica de fora. `component('x.evlm')` continua como está.

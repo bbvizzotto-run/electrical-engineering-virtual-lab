@@ -632,7 +632,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     const own = new Map(inner.map((x) => [x.name, x]));
     for (const x of inner) injected.set(x.name, x);
     for (const x of inner) markInterfaces(x, [tree.model]);
-    tree.dependencies.push({ path: p, sha256: sha256Text(text), library: true });
+    tree.dependencies.push({ path: p, sha256: sha256Text(text), library: true, ...(/^[A-Za-z][A-Za-z0-9+.-]*:/.test(p) ? { link: true } : {}) });
     return set({ components, inner, own });
   };
   /** O componente `alias.nome` com as bibliotecas em `aliases` (alias -> {path, at}): {type} ou null, com o problema dito em `at` quando `report`. */
@@ -653,9 +653,14 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       if (a?.type !== 'string') continue;
       const ref = a.value.trim();
       if (!/\.evlib$/i.test(ref)) { add('libraryNotEvlib', a, { name: st.name, value: ref }); continue; }
-      if (files === null || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref)) { out.set(st.name, { path: ref, lib: null }); continue; }   // sem pasta, ou por link (etapa 15): só referência
-      const p = joinPath(dirOf(fileOf([m])), ref);
+      // por link (etapa 15): lido só quando quem compila já o baixou (`files[link]`, pela pré-passagem com `links`); senão, só referência, como sem a pasta
+      const link = /^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref);
+      if (files === null || (link && typeof files[ref] !== 'string')) { out.set(st.name, { path: ref, lib: null }); continue; }
+      const p = link ? ref : joinPath(dirOf(fileOf([m])), ref);
       if (!p) { add('libraryOutside', a, { name: st.name, value: ref }); continue; }
+      // sha256= fixa o conteúdo que o autor testou: outro arquivo no mesmo endereço é recusado, nunca usado em silêncio
+      const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
+      if (pin?.type === 'string' && typeof files[p] === 'string' && pin.value.trim().toLowerCase() !== sha256Text(files[p])) { add('libraryHash', pin, { name: st.name, value: p }); continue; }
       const known = libraries.has(p), lib = loadLibrary(p, st.name, a);
       if (!known) {
         if (lib.missing) add('libraryMissing', a, { name: st.name, value: p });

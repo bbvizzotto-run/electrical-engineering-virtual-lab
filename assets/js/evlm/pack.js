@@ -11,7 +11,7 @@
  */
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
-import { FILE_REF, LIBRARY_REF, dirOf, joinPath, splitFileRef } from './files.js';
+import { FILE_REF, LIBRARY_REF, dirOf, isLink, joinPath, splitFileRef } from './files.js';
 import { evlibAsEvlm } from './resolve-models.js';
 
 const ROOT_ONLY = new Set(['analysis', 'system', 'simulation']);
@@ -58,8 +58,10 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
     for (const st of m.items.filter((i) => i.type === 'statement' && i.value?.type === 'call' && i.value.callee === 'library')) {
       const a = st.value.args[0], ref = a?.type === 'string' ? a.value.trim() : '';
       if (!LIBRARY_REF.test(ref)) continue;
-      const p = joinPath(dirOf(path), ref), lib = p && readLib(p);
-      if (!lib) { left.add(ref); continue; }
+      const p = isLink(ref) ? ref : joinPath(dirOf(path), ref), lib = p && readLib(p);
+      // sha256= escrito: só um arquivo com esse conteúdo entra no pacote; outro fica de fora, e o modelo diz por quê ao compilar
+      const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
+      if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); continue; }
       aliases.set(st.name, { path: p, lib });
       edits.push({ from: st.span[0], to: st.span[1], text: `% ${src.slice(...st.span)}   (pacote único: ${p} sha256=${lib.sha256})` });
     }

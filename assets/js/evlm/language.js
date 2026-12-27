@@ -91,7 +91,7 @@ export const MODEL_LINES = Object.freeze({
 export const PHASOR_REPRESENTATIONS = Object.freeze(['positive', 'negative', 'zero', 'abc', '012']);
 /** Frames of the phasor domain (`system = power_system(frame=...)`); 1.0 has the synchronous frame at the nominal frequency. */
 export const PHASOR_FRAMES = Object.freeze(['synchronous']);
-export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
+export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: ['sha256'] } });   // sha256=: o conteúdo testado de uma biblioteca por link (etapa 15)
 
 /** Arguments of a submodel instance besides its ports and parameters: the size of its symbol box. */
 export const SUBMODEL_INSTANCE_ARGS = Object.freeze(['symbolCols', 'symbolRows']);
