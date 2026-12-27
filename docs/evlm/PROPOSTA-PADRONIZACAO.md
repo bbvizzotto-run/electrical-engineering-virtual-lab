@@ -353,6 +353,7 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E124 | `role=` de um parâmetro: palavra que não é `topology`, `level` ou `symbol`; sem `choices`; ou `role='symbol'` num parâmetro que muda o circuito (netlist, portas, `variants`, `structural`) | erro |
 | W214 | Laço de fontes de tensão ideais (`vdc`, `vsine`, `vsinec`, `vcontrolled`), paralelas ou em anel: a rede fica singular | aviso |
 | W215 | Rede que só liga fontes de corrente ideais (`idc`, `isine`, `isinec`, `icontrolled`), em série ou uma só: a corrente não fecha | aviso |
+| E125 | `bypass=true` num bloco que não tem exatamente uma entrada e uma saída de sinal (dois sinais de entrada, porta física) | erro |
 | E120 | Submodelos em ciclo, direto ou por um parâmetro de modelo, com a cadeia inteira (`a1 > b1 > M: a1`) | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |
