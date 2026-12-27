@@ -247,6 +247,15 @@ test('every Chromium shard is planned, covered by the browser dependency map and
   for (const id of required) if (id.startsWith('browser-')) assert.ok(jobs.some(([, job]) => job === id), id);
 });
 
+test('Lecture setup runs all three independent phases and the script check exactly once', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/checks.yml'), 'utf8');
+  const body = workflow.slice(workflow.indexOf('  browser-lecture-setup:'), workflow.indexOf('  browser-lecture-editor:'));
+  assert.match(body, /fail-fast: false/);
+  assert.match(body, /phase: \[controls, teacher, shared\]/);
+  assert.ok(body.includes('node scripts/check-lecture-app-setup-browser.mjs --phase=${{ matrix.phase }}'));
+  assert.match(body, /if: matrix\.phase == 'shared'\s+timeout-minutes: 4\s+run: node scripts\/check-lecture-script-browser\.mjs/);
+});
+
 test('final CI check fails if a selected Chromium shard or audit is skipped', () => {
   const workflow = readFileSync(join(root, '.github/workflows/checks.yml'), 'utf8');
   const code = workflow.slice(workflow.indexOf('  result:')).match(/node --input-type=module -e "([\s\S]*?)"/)[1];

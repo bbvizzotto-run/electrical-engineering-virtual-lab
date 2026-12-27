@@ -18,6 +18,7 @@ export const BASELINE = Object.freeze([
 // Entries ending in '/' are folders.
 export const FULL = Object.freeze([
   'package.json', '.github/', 'scripts/ci/', 'scripts/run-ci-tests.mjs', 'scripts/check.mjs', 'scripts/lib/module-graph.mjs',
+  'scripts/lib/browser-page.mjs', 'scripts/lib/browser-deadline.mjs',
   'tests/helpers/harness.mjs',
   'assets/js/core/', 'assets/js/util.js', 'assets/js/graphics/', 'assets/js/workers/', 'assets/wasm/', 'native/',
   'assets/vendor/', 'assets/js/i18n.js', 'assets/js/common.js', 'assets/js/source-map.js', 'assets/js/virtual-files.js',
