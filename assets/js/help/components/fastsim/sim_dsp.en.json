@@ -63,6 +63,7 @@
       "pwmCounts": "Resolution: the number of counts N of the timer over a carrier ramp (the whole period for the sawtooth, half of it for the triangle). The compare register CMP goes from 0 to N and the duty is CMP/N. Edge instants are exact only with simulation.switchingEvents = true; otherwise they snap to the simulation step dt, which hides the resolution.",
       "pwmType": "`saw` (sawtooth: the output is high from the start of the period) or `triangle` (up/down count: the pulse is centred on the valley).",
       "pwmReload": "When the shadow register (written by the program) is copied to the active one: `valley`, `peak`, `both` or `immediate`. With a sawtooth, valley and peak are the same instant.",
+      "pwmQuant": "How the modulating value meets the carrier: `signal` (default) rounds the duty to a whole count of pwmCounts; `carrier` keeps the value real and compares it with a staircase carrier of pwmCounts steps (the edge falls on the next step); `none` is an ideal compare with no quantization.",
       "pwmActive": "`high`: g is high while the count is below CMP. `low` inverts g and gn.",
       "pwmDead": "Dead time between g and gn in seconds, as in the PWM block.",
       "pwmPhys": "1: the program writes the duty as a fraction from 0 to 1; 0: it writes the compare value in counts. One value or one per channel.",

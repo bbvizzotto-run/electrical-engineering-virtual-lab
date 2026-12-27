@@ -14127,6 +14127,20 @@
       "es": "PWM: recarga del registro"
      }
     },
+    "pwmQuant": {
+     "kind": "choice",
+     "default": "signal",
+     "choices": [
+      "signal",
+      "carrier",
+      "none"
+     ],
+     "label": {
+      "pt-BR": "PWM: quantização (sinal, portadora, nenhuma)",
+      "en": "PWM: quantization (signal, carrier, none)",
+      "es": "PWM: cuantización (señal, portadora, ninguna)"
+     }
+    },
     "pwmActive": {
      "kind": "choice",
      "default": "high",

@@ -2437,7 +2437,7 @@ BLOCKS.sim_dsp = {
       const td = scalar(p.pwmDead ?? 0, 'pwmDead', c.id);
       if (!(td >= 0 && Number.isFinite(td))) throw new Error(`fastsim: ${c.id}: pwmDead must be >= 0`);
       const phys = perChannel(p.pwmPhys, npwm, 'pwmPhys', c.id, 0), low = String(p.pwmActive ?? 'high').trim().toLowerCase() === 'low';
-      const cfg = { fpwm: scalar(p.pwmFreq ?? 10000, 'pwmFreq', c.id), counts: Number(scalar(p.pwmCounts ?? 1000, 'pwmCounts', c.id)), type: String(p.pwmType ?? 'saw').trim().toLowerCase(), reload: String(p.pwmReload ?? 'valley').trim().toLowerCase() };
+      const cfg = { fpwm: scalar(p.pwmFreq ?? 10000, 'pwmFreq', c.id), counts: Number(scalar(p.pwmCounts ?? 1000, 'pwmCounts', c.id)), type: String(p.pwmType ?? 'saw').trim().toLowerCase(), reload: String(p.pwmReload ?? 'valley').trim().toLowerCase(), quant: String(p.pwmQuant ?? 'signal').trim().toLowerCase() };
       for (let j = 0; j < npwm; j++) pw.push({ ch: createPwmChannel(cfg, c.id), phys: !!phys[j], inv: low ? 1 : 0, ps: { td, overlap: false, eps: Math.min(1e-6 * c.dt, td / 4), raw: new Int8Array(1).fill(-1), tch: new Float64Array(1).fill(-Infinity) } });
       const Tc = pw[0].ch.Tc, m = Ts / Tc;
       if (Math.abs(m - Math.round(m)) > 1e-6 * m || Math.round(m) < 1) throw new Error(`fastsim: ${c.id}: the interrupt period Ts = ${Ts} must be a whole number of PWM periods (1/pwmFreq = ${Tc})`);

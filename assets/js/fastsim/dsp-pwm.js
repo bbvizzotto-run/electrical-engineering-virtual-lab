@@ -8,18 +8,21 @@
 export const PWM_TYPES = Object.freeze(['saw', 'triangle']);
 export const PWM_RELOADS = Object.freeze(['valley', 'peak', 'both', 'immediate']);
 
-export function createPwmChannel({fpwm, counts, type = 'saw', reload = 'valley'}, id = 'dsp') {
+export const PWM_QUANTS = ['signal', 'carrier', 'none'];
+export function createPwmChannel({fpwm, counts, type = 'saw', reload = 'valley', quant = 'signal'}, id = 'dsp') {
   if (!(fpwm > 0) || !Number.isFinite(fpwm)) throw new Error(`fastsim: ${id}: pwmFreq must be finite and > 0 (got ${fpwm})`);
   if (!Number.isInteger(counts) || counts < 1 || counts > 2 ** 24) throw new Error(`fastsim: ${id}: pwmCounts must be an integer from 1 to ${2 ** 24} (got ${counts})`);
   if (!PWM_TYPES.includes(type)) throw new Error(`fastsim: ${id}: pwmType must be ${PWM_TYPES.join(' or ')} (got ${type})`);
+  if (!PWM_QUANTS.includes(quant)) throw new Error(`fastsim: ${id}: pwmQuant must be ${PWM_QUANTS.join(', ')} (got ${quant})`);
   if (!PWM_RELOADS.includes(reload)) throw new Error(`fastsim: ${id}: pwmReload must be ${PWM_RELOADS.join(', ')} (got ${reload})`);
   const N = counts, tri = type === 'triangle', S = tri ? 0.5 / fpwm : 1 / fpwm, imm = reload === 'immediate';
   const eps = 1e-9 * S;
   const ch = {
     N, S, Tc: 1 / fpwm, type, reload, active: 0, shadow: 0, level: 0, time: 0, seg: 0, events: [], ei: 0, built: false,
-    /** Writes the shadow register (counts, rounded and limited to 0..N); `immediate` loads it into the active one at the current time. */
+    /** Writes the shadow register (counts, limited to 0..N; rounded, taken up to the next count of the carrier, or left real: `quant`); `immediate` loads it into the active one at the current time. */
     write(v) {
-      const x = Number.isFinite(v) ? Math.min(N, Math.max(0, Math.round(v))) : 0;
+      const q = quant === 'signal' ? Math.round(v) : quant === 'carrier' ? Math.ceil(v - 1e-9) : v;   // signal: the value is rounded to a count; carrier: the value stays real and the staircase carrier meets it at the next count; none: ideal compare
+      const x = Number.isFinite(v) ? Math.min(N, Math.max(0, q)) : 0;
       ch.shadow = x;
       if (imm && x !== ch.active) { ch.active = x; if (ch.built) rebuild(ch.time); }
     },
