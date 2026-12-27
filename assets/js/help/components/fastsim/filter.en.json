@@ -1,0 +1,142 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "filter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Filter",
+  "summary": "First- or second-order linear filter with unit gain in the pass band: low-pass (LPF), high-pass (HPF), band-pass (BPF) and band-stop (BSF, with a notch option). Continuous, discretized continuous or discrete, with minimum and maximum output and, on the LPF, a pause input.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (one filter per element)",
+      "unit": "that of the filtered signal",
+      "text": "Signal to filter. Required.",
+      "example": "u=measurement"
+    },
+    {
+      "id": "h",
+      "kind": "signal (input)",
+      "var": "level logic (real scalar; ≠ 0 pauses)",
+      "unit": "dimensionless",
+      "text": "Pause, low-pass only. While active, the state is frozen and the output held; on release it resumes where it stopped. It acts through the state, without feedthrough (from the next step or sample). Unconnected = 0.",
+      "example": "h=block"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real, same width as u",
+      "unit": "that of u",
+      "text": "Filtered output, limited to [`lower`, `upper`].",
+      "example": "y=filtered"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "H_{\\mathrm{LPF}} = \\frac{\\omega_c}{s+\\omega_c}, \\qquad H_{\\mathrm{LPF}} = \\frac{\\omega_c^2}{s^2 + 2\\zeta\\omega_c s + \\omega_c^2}",
+      "text": "First- and second-order low-pass, unit gain at DC. $\\omega_c = 2\\pi f_c$."
+    },
+    {
+      "tex": "H_{\\mathrm{HPF}} = \\frac{s}{s+\\omega_c}, \\qquad H_{\\mathrm{HPF}} = \\frac{s^2}{s^2 + 2\\zeta\\omega_c s + \\omega_c^2}",
+      "text": "High-pass, unit gain at high frequency."
+    },
+    {
+      "tex": "H_{\\mathrm{BPF}} = \\frac{2\\zeta\\omega_0 s}{s^2 + 2\\zeta\\omega_0 s + \\omega_0^2}, \\qquad H_{\\mathrm{BPF}} = \\frac{(\\omega_1+\\omega_2)\\,s}{(s+\\omega_1)(s+\\omega_2)}, \\quad \\omega_0 = \\sqrt{\\omega_1\\omega_2}",
+      "text": "Band-pass: with complex poles the gain is 1 at $f_0$ and $\\zeta = 1/(2Q)$; with real poles the gain is 1 at $f_0=\\sqrt{f_1 f_2}$, the peak. $\\omega = 2\\pi f$."
+    },
+    {
+      "tex": "H_{\\mathrm{BSF}} = \\frac{s^2 + \\omega_1\\omega_2}{(s+\\omega_1)(s+\\omega_2)}, \\qquad H_{\\mathrm{notch}} = \\frac{s^2 + 2\\zeta_z\\omega_0 s + \\omega_0^2}{s^2 + 2\\zeta_p\\omega_0 s + \\omega_0^2}",
+      "text": "Band-stop: unit gain at DC and at high frequency. With real poles the zeros sit at $\\pm j\\sqrt{\\omega_1\\omega_2}$. For the notch, $\\zeta_z = 0$ gives an exact zero at $f_0$; the attenuation at $f_0$ is $\\zeta_z/\\zeta_p$."
+    },
+    {
+      "tex": "y_k = \\operatorname{sat}(v_k) \\ \\text{(LPF: } x \\leftarrow \\operatorname{sat}(x)\\text{)}, \\qquad \\operatorname{sat}(v) = \\min\\big(\\max(v,\\ \\ell),\\ h\\big)",
+      "text": "Limits $\\ell$ = `lower` and $h$ = `upper`. The output is always limited. On the LPF the state is also held (anti-windup: the saturated output feeds the filter back; in 2nd order the derivative is cleared when it reaches the limit). The other kinds limit only the output."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Type, chosen by icons: low-pass (LPF), high-pass (HPF), band-pass (BPF) and band-stop (BSF). Only the LPF has the pause input `h`.",
+      "domain": "Chosen on the Continuous | Discretized | Discrete bar. «Continuous»: the filter in $s$, discretized exactly (ZOH) with the simulation step. «Discretized»: the same continuous filter runs in discrete time with period `Ts`, converted by `dmethod`. «Discrete»: a digital filter of period `Ts` designed with prewarp at $f_c$ (or $f_0$), so the characteristic frequency is exact. Changing the domain does not convert fields.",
+      "order": {
+        "text": "1st or 2nd order (LPF and HPF).",
+        "example": "2"
+      },
+      "fc": {
+        "text": "Cutoff frequency $f_c$ in Hz (LPF and HPF). In 1st order, and in 2nd with $\\zeta = 1/\\sqrt{2}$, the gain at $f_c$ is −3 dB.",
+        "example": "100"
+      },
+      "zeta": {
+        "text": "Damping $\\zeta \\ge 0$ of the 2nd order (LPF and HPF). 0.707 = Butterworth; lower values give a resonance peak $1/(2\\zeta)$.",
+        "example": "0.707"
+      },
+      "pole": "Poles of the band-pass and band-stop: real (two frequencies $f_1 < f_2$), complex (center frequency and damping) or, band-stop only, notch (independent width and depth).",
+      "f0": {
+        "text": "Center frequency in Hz (complex poles and notch).",
+        "example": "60"
+      },
+      "zetaB": {
+        "text": "Pole damping $\\zeta > 0$ (complex poles). The smaller, the narrower the band: $Q = 1/(2\\zeta)$.",
+        "example": "0.1"
+      },
+      "f1": {
+        "text": "Lower frequency in Hz (real poles). Requires $f_1 < f_2$.",
+        "example": "20"
+      },
+      "f2": {
+        "text": "Upper frequency in Hz (real poles).",
+        "example": "500"
+      },
+      "zetaP": {
+        "text": "Notch pole damping, $\\zeta_p > 0$: sets the width.",
+        "example": "0.5"
+      },
+      "zetaZ": {
+        "text": "Notch zero damping, $\\zeta_z \\ge 0$: sets the depth ($\\zeta_z/\\zeta_p$ at $f_0$). 0 = exact zero.",
+        "example": "0"
+      },
+      "lower": {
+        "text": "Minimum output. `-inf` = no limit. Must be less than `upper`.",
+        "example": "-1"
+      },
+      "upper": {
+        "text": "Maximum output. `inf` = no limit.",
+        "example": "1"
+      },
+      "Ts": {
+        "text": "Sampling period in the Discretized and Discrete domains, in seconds; an integer multiple of the simulation step. The inspector shows $f_s$ and $\\omega_s$. The Inherit box uses the period of the previous block. The characteristic frequency must be below Nyquist.",
+        "example": "1e-4"
+      },
+      "offset": "Time of the first sample, in [0, `Ts`) (model file only).",
+      "dmethod": "Discretized domain only: Tustin (default), exact ZOH, forward Euler or Tustin with prewarp at $f_c$ ($f_0$). In «Discrete» the method is always prewarp."
+    },
+    "equations": [],
+    "notes": [
+      "Unit gain in the pass band and no gain field: put a Gain block in series if needed. Initial state is zero.",
+      "«View Bode» in the inspector shows the frequency response of the filter as configured (without limits or pause, which are not linear); in the discretized domain it compares the continuous and the discrete filter.",
+      "In the discrete domain the inspector shows the coefficients $b$ and $a$ in $z$ (transposed form II), ready for C code.",
+      "Vector input: one filter per element, with the same parameters, limits and pause. No complex signals.",
+      "A zero-exact notch ($\\zeta_z = 0$) discretized by Euler or ZOH is no longer exact: use Tustin or the Discrete domain (prewarp)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "2nd-order LPF",
+      "text": "Filters the measurement `u` at 50 Hz with Butterworth damping and limits the output to ±10.",
+      "code": "U1 = constant(y=u, value=1)\nF1 = filter(u=u, y=y, kind=lpf, order=2, fc=50, zeta=0.707, lower=-10, upper=10)"
+    },
+    {
+      "title": "60 Hz notch",
+      "text": "Rejects 60 Hz with an exact zero and width $\\zeta_p = 1/2$.",
+      "code": "U1 = constant(y=u, value=1)\nF1 = filter(u=u, y=y, kind=bsf, pole=notch, f0=60, zetaP=0.5, zetaZ=0)"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "integrator",
+    "saturation",
+    "gain"
+  ],
+  "todo": []
+}

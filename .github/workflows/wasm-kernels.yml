@@ -26,5 +26,13 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - name: Rebuild and compare
         run: node scripts/build-wasm-kernels.mjs --check
+      # Quem altera native/ sem a toolchain fixa pega aqui o binário a versionar.
+      - name: Upload the rebuilt binary when it differs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eevl-kernels-wasm
+          path: native/kernels/target/wasm32-unknown-unknown/release/eevl_kernels.wasm
+          if-no-files-found: ignore
       - name: Loader and parity tests
         run: node --test tests/wasm-kernels.test.mjs
