@@ -112,7 +112,9 @@ export function adoptLectureSimulation(lesson, simulation, { foreign = false, fr
   if (!simulation || typeof simulation !== 'object' || typeof simulation.id !== 'string') return null;
   const known = lectureSimulationOf(lesson, simulation.id);
   if (!foreign && known) return known.id;
-  const equal = (lesson.simulations ?? []).find(({ app, state }) => app === simulation.app && JSON.stringify(state) === JSON.stringify(simulation.state));
+  // Only a part from another lesson joins a simulation with the same start: in the same lesson two simulations can start the same
+  // and still be two, so a cut part comes back to its own.
+  const equal = foreign && (lesson.simulations ?? []).find(({ app, state }) => app === simulation.app && JSON.stringify(state) === JSON.stringify(simulation.state));
   if (equal) return equal.id;
   const id = !foreign && free(simulation.id) ? simulation.id : take();
   lesson.simulations = [...(lesson.simulations ?? []), { id, app: simulation.app, state: structuredClone(simulation.state) }];
@@ -174,7 +176,7 @@ export function mountLectureSimulation(element, site, paths) {
   const open = () => new Promise(done => {
     // A part that left the page before its turn (the lesson was written again) opens no frame.
     if (!element.isConnected) { delete element.dataset.appState; status.remove(); done(); return; }
-    let settled = false;
+    let settled = false, frame = null, listen = null;
     const next = () => {
       if (settled) return;
       settled = true;
@@ -182,10 +184,12 @@ export function mountLectureSimulation(element, site, paths) {
       window.clearInterval(watch);
       done();
     };
-    const limit = window.setTimeout(next, 30000);
-    const watch = window.setInterval(() => { if (!element.isConnected) next(); }, 500);
+    // The part is open only once the application said it was ready and took the start: a page that loads but whose application does
+    // not start (its modules failed) is a failure, with Try again.
     const fail = () => {
       if (element.dataset.appState !== 'loading') return;
+      if (listen) window.removeEventListener('message', listen);
+      frame?.remove();
       element.dataset.appState = 'failed';
       const again = document.createElement('button');
       again.type = 'button';
@@ -194,6 +198,9 @@ export function mountLectureSimulation(element, site, paths) {
       status.replaceChildren(failed, ' ', again);
       next();
     };
+    // The application has a while to say that it is ready; the next part waits for it, or for this limit.
+    const limit = window.setTimeout(fail, 30000);
+    const watch = window.setInterval(() => { if (!element.isConnected) next(); }, 500);
     // A frame does not tell when its page is out of reach. An image of the same site does.
     const probe = document.createElement('img');
     const timer = window.setTimeout(fail, 15000);
@@ -201,22 +208,21 @@ export function mountLectureSimulation(element, site, paths) {
     probe.addEventListener('load', () => {
       window.clearTimeout(timer);
       if (element.dataset.appState !== 'loading') return;
-      const frame = document.createElement('iframe');
+      frame = document.createElement('iframe');
       frame.className = 'app-frame';
       frame.title = link?.textContent ?? '';
       // The application cannot replace the lesson. It keeps its own storage, downloads and full screen.
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox');
       frame.allow = 'fullscreen';
       // Each time the page of the frame is ready (also after it loads again), it takes the start. Only the site gets it.
-      window.addEventListener('message', event => {
-        if (!frame.contentWindow || event.source !== frame.contentWindow || event.data?.type !== 'eevl-lesson-ready') return;
-        frame.contentWindow.postMessage({ type: 'eevl-lesson-start', state: start }, origin);
+      const own = frame;
+      listen = event => {
+        if (!own.contentWindow || event.source !== own.contentWindow || event.data?.type !== 'eevl-lesson-ready') return;
+        own.contentWindow.postMessage({ type: 'eevl-lesson-start', state: start }, origin);
+        if (element.dataset.appState === 'loading') { element.dataset.appState = 'open'; status.remove(); }
         next();
-      });
-      frame.addEventListener('load', () => {
-        element.dataset.appState = 'open';
-        status.remove();
-      }, { once: true });
+      };
+      window.addEventListener('message', listen);
       frame.src = site + path + query;
       element.append(frame);
     });

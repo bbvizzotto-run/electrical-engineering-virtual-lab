@@ -144,6 +144,20 @@ test('Lecture simulações: a parte copiada leva a sua simulação e continua li
   assert.deepEqual(cut.slides[0].objects.map(({ content }) => content.attrs['data-sim']), ['simulacao-1', 'simulacao-1', 'simulacao-1']);
   validateLecture(cut);
 
+  // Two simulations of the same lesson that start the same are still two: the cut part of one comes back to it, not to the other.
+  const twins = lesson();
+  twins.simulations.push({ id: 'simulacao-2', app: 'fast-sim', state: structuredClone(twins.simulations[0].state) });
+  twins.slides[1].objects.push({ id: 'parte-4', content: lectureSimPartContent('simulacao-2', 'circuit') });
+  const onlyOfFirst = twins.slides.flatMap(({ objects }) => objects).filter(({ content }) => content.attrs['data-sim'] === 'simulacao-1')
+    .map(object => ({ ...structuredClone(object), simulation: structuredClone(twins.simulations[0]) }));
+  twins.slides.forEach(slide => { slide.objects = slide.objects.filter(({ content }) => content.attrs['data-sim'] !== 'simulacao-1'); });
+  pruneLectureSimulations(twins);
+  assert.deepEqual(twins.simulations.map(({ id: own }) => own), ['simulacao-2']);
+  addLectureCopies(twins, 'slide-1', onlyOfFirst);
+  assert.deepEqual(twins.simulations.map(({ id: own }) => own).sort(), ['simulacao-1', 'simulacao-2']);
+  assert.ok(twins.slides[0].objects.every(({ content }) => content.attrs['data-sim'] === 'simulacao-1'), 'back to its own simulation');
+  validateLecture(twins);
+
   // In another lesson: one with the same start is taken, otherwise it comes as a new simulation, never in the place of another.
   const other = lesson(start('model outro\nend'));
   addLectureCopies(other, 'slide-1', [copy], null, { foreign: true });
@@ -188,11 +202,12 @@ test('Lecture simulações: a página do aluno abre as partes do site, e só del
 
 /** A page that only has what the function that opens a part uses: elements, events, a window that receives messages. */
 function fakePage(state) {
-  const heard = [], created = [];
+  const heard = [], created = [], timers = [];
   const window = {
     addEventListener(type, listener) { if (type === 'message') heard.push(listener); },
+    removeEventListener(type, listener) { if (type === 'message' && heard.includes(listener)) heard.splice(heard.indexOf(listener), 1); },
     getComputedStyle: () => ({ backgroundColor: 'rgb(250, 251, 252)' }),
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout(id) { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0, clearInterval() {},
   };
   class Element {
     constructor(localName) { Object.assign(this, { localName, dataset: {}, children: [], attributes: {}, listeners: {}, isConnected: true, textContent: '' }); }
@@ -224,7 +239,9 @@ function fakePage(state) {
     return element;
   };
   const say = (source, data) => { for (const listener of heard) listener({ source, data }); };
-  return { document, part, created, say, of: tag => created.filter(element => element.localName === tag) };
+  /** Runs the timers of `ms` that are still waiting. */
+  const elapse = ms => { for (const timer of timers) if (timer.ms === ms && !timer.cleared) { timer.cleared = true; timer.run(); } };
+  return { document, part, created, say, elapse, of: tag => created.filter(element => element.localName === tag) };
 }
 const flush = () => new Promise(done => setImmediate(done));
 
@@ -250,13 +267,14 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   assert.deepEqual(Object.fromEntries(query), { lesson: '1', lang: 'pt-BR', theme: 'light', part: 'circuit', group: query.get('group') });
   assert.match(query.get('group'), /^[\w-]{1,80}$/);
   first.fire('load');
-  assert.equal(circuit.dataset.appState, 'open');
+  assert.equal(circuit.dataset.appState, 'loading', 'a page that loaded is not yet an application that started');
   // Nothing else opens before the frame says that it is ready; then it takes the start, sent only to the site.
   await flush();
   assert.equal(page.of('img').length, 1);
   page.say({}, { type: 'eevl-lesson-ready' });
   assert.equal(first.contentWindow.posted.length, 0, 'only from its own frame');
   page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
+  assert.equal(circuit.dataset.appState, 'open');
   // The message was made in the context of the page: compared as data.
   assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state }, origin: 'https://example.org' }]);
   await flush();
@@ -268,7 +286,16 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   page.say(second.contentWindow, { type: 'eevl-lesson-ready' });
   await flush();
   page.of('img')[2].fire('load');
-  assert.equal(new URL(page.of('iframe')[2].src).searchParams.get('vars'), 'R,vC');
+  const third = page.of('iframe')[2];
+  assert.equal(new URL(third.src).searchParams.get('vars'), 'R,vC');
+  // The page of the third frame loads, but its application never says that it is ready: after the limit, a failure with Try again.
+  third.fire('load');
+  page.elapse(30000);
+  assert.equal(workspace.dataset.appState, 'failed');
+  assert.equal(third.removed, true, 'the frame goes away');
+  assert.equal(workspace.children.at(0).children.at(-1).textContent, 'Tentar de novo');
+  page.say(third.contentWindow, { type: 'eevl-lesson-ready' });
+  assert.equal(third.contentWindow.posted.length, 0, 'it no longer listens');
   // The frame loaded again says it is ready again, and takes the start again.
   page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
   assert.equal(first.contentWindow.posted.length, 2);
