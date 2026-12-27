@@ -3563,6 +3563,11 @@
        "lpf",
        "hpf"
       ]
+     },
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
      }
     },
     "fc": {
@@ -3574,6 +3579,11 @@
        "lpf",
        "hpf"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência de corte",
+      "en": "Cutoff frequency",
+      "es": "Frecuencia de corte"
      }
     },
     "zeta": {
@@ -3587,6 +3597,11 @@
       "order": [
        "2"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento ζ",
+      "en": "Damping ζ",
+      "es": "Amortiguamiento ζ"
      }
     },
     "pole": {
@@ -3602,6 +3617,11 @@
        "bpf",
        "bsf"
       ]
+     },
+     "label": {
+      "pt-BR": "Polos",
+      "en": "Poles",
+      "es": "Polos"
      }
     },
     "f0": {
@@ -3617,6 +3637,11 @@
        "complex",
        "notch"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência central",
+      "en": "Center frequency",
+      "es": "Frecuencia central"
      }
     },
     "zetaB": {
@@ -3630,6 +3655,11 @@
       "pole": [
        "complex"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζ",
+      "en": "Pole damping ζ",
+      "es": "Amortiguamiento de los polos ζ"
      }
     },
     "f1": {
@@ -3644,6 +3674,11 @@
       "pole": [
        "real"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência inferior",
+      "en": "Lower frequency",
+      "es": "Frecuencia inferior"
      }
     },
     "f2": {
@@ -3658,6 +3693,11 @@
       "pole": [
        "real"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência superior",
+      "en": "Upper frequency",
+      "es": "Frecuencia superior"
      }
     },
     "zetaP": {
@@ -3670,6 +3710,11 @@
       "pole": [
        "notch"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζp (largura)",
+      "en": "Pole damping ζp (width)",
+      "es": "Amortiguamiento de los polos ζp (ancho)"
      }
     },
     "zetaZ": {
@@ -3682,6 +3727,11 @@
       "pole": [
        "notch"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
+      "en": "Zero damping ζz (0 = exact zero, deepest)",
+      "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
      }
     },
     "lower": {
@@ -5425,6 +5475,11 @@
    "category": "linear",
    "palette": true,
    "prefix": "FLT",
+   "name": {
+    "pt-BR": "Filtro",
+    "en": "Filter",
+    "es": "Filtro"
+   },
    "ports": [
     {
      "id": "u",
@@ -5454,9 +5509,9 @@
       "bsf"
      ],
      "label": {
-      "pt-BR": "Forma",
-      "en": "Shape",
-      "es": "Forma"
+      "pt-BR": "Tipo",
+      "en": "Type",
+      "es": "Tipo"
      }
     },
     "order": {
@@ -5471,6 +5526,11 @@
        "lpf",
        "hpf"
       ]
+     },
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
      }
     },
     "fc": {
@@ -5482,6 +5542,11 @@
        "lpf",
        "hpf"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência de corte",
+      "en": "Cutoff frequency",
+      "es": "Frecuencia de corte"
      }
     },
     "zeta": {
@@ -5495,6 +5560,11 @@
       "order": [
        "2"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento ζ",
+      "en": "Damping ζ",
+      "es": "Amortiguamiento ζ"
      }
     },
     "pole": {
@@ -5510,6 +5580,11 @@
        "bpf",
        "bsf"
       ]
+     },
+     "label": {
+      "pt-BR": "Polos",
+      "en": "Poles",
+      "es": "Polos"
      }
     },
     "f0": {
@@ -5525,6 +5600,11 @@
        "complex",
        "notch"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência central",
+      "en": "Center frequency",
+      "es": "Frecuencia central"
      }
     },
     "zetaB": {
@@ -5538,6 +5618,11 @@
       "pole": [
        "complex"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζ",
+      "en": "Pole damping ζ",
+      "es": "Amortiguamiento de los polos ζ"
      }
     },
     "f1": {
@@ -5552,6 +5637,11 @@
       "pole": [
        "real"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência inferior",
+      "en": "Lower frequency",
+      "es": "Frecuencia inferior"
      }
     },
     "f2": {
@@ -5566,6 +5656,11 @@
       "pole": [
        "real"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência superior",
+      "en": "Upper frequency",
+      "es": "Frecuencia superior"
      }
     },
     "zetaP": {
@@ -5578,6 +5673,11 @@
       "pole": [
        "notch"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζp (largura)",
+      "en": "Pole damping ζp (width)",
+      "es": "Amortiguamiento de los polos ζp (ancho)"
      }
     },
     "zetaZ": {
@@ -5590,15 +5690,30 @@
       "pole": [
        "notch"
       ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
+      "en": "Zero damping ζz (0 = exact zero, deepest)",
+      "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
      }
     },
     "lower": {
      "kind": "number",
-     "default": "-inf"
+     "default": "-inf",
+     "label": {
+      "pt-BR": "Saída mínima",
+      "en": "Minimum output",
+      "es": "Salida mínima"
+     }
     },
     "upper": {
      "kind": "number",
-     "default": "inf"
+     "default": "inf",
+     "label": {
+      "pt-BR": "Saída máxima",
+      "en": "Maximum output",
+      "es": "Salida máxima"
+     }
     }
    }
   },
@@ -9988,7 +10103,12 @@
       "BCA",
       "CAB",
       "CBA"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
     }
    }
   },

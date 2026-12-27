@@ -8,6 +8,7 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { fastsimDomain, FASTSIM_CATEGORIES, normalizeComponent } from '../assets/js/editor/domains/fastsim.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { filterResponse } from '../assets/js/core/filters.js';
+import { fastsimSymbolRenderer } from '../assets/js/editor/domains/fastsim-view.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
@@ -139,6 +140,20 @@ test('forma textual: filter e dfilter fazem ida e volta, com o tipo e o domínio
   assert.deepEqual(b.model.netlist.components.map((c) => c.type), ['constant', 'filter', 'dfilter', 'probe']);
   const g = b.model.netlist.components[2];
   assert.equal(g.params.kind, 'bsf'); assert.equal(g.params.pole, 'notch'); assert.equal(g.params.Ts, '0.001');
+});
+
+// o símbolo desenha sem erro em todos os tipos, polos e domínios, e as miniaturas dos ícones diferem por tipo
+
+const dom = {createElementNS: (ns, tag) => { const a = {}; return {tag, a, children: [], setAttribute(k, v) { a[k] = v; }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }}; }};
+test('símbolo: desenha todos os tipos, polos e domínios; os quatro tipos têm miniaturas diferentes', () => {
+  const defaults = Object.fromEntries(Object.entries(fastsimDomain.types.filter.params).map(([k, s]) => [k, s.default]));
+  const svg = (params) => JSON.stringify(fastsimSymbolRenderer({ id: 'F1', type: 'filter', params: { ...defaults, ...params }, rotation: 0, mirror: false }, { document: dom }).node);
+  const seen = new Set();
+  for (const kind of ['lpf', 'hpf', 'bpf', 'bsf']) for (const pole of ['real', 'complex', 'notch']) for (const domain of ['continuous', 'discretized', 'discrete']) {
+    const out = svg({ kind, pole, domain }); assert.ok(out.length > 100, `${kind}/${pole}/${domain}`);
+    if (domain === 'continuous' && pole === 'complex') seen.add(out);
+  }
+  assert.equal(seen.size, 4);
 });
 
 // LPF de 2ª ordem com limites assimétricos: saturação prolongada, liberação e reversão, em cada método de discretização
