@@ -269,3 +269,7 @@
 @media (max-width:900px){.fs-scenarios input[type=text]{font-size:16px;min-height:44px}.fs-scenarios .ce-btn,.fs-scn-save{min-height:44px}}
 /* Scripts with «Minha análise»: four tabs do not fit in a line of the panel */
 [data-tabs=scripts]:has(#stab-reader:not([hidden])) { display:grid; grid-template-columns:1fr 1fr; }
+
+/* Filtros: coeficientes b e a do filtro amostrado, no inspetor */
+.eev-filter-coef { font-family: ui-monospace, Consolas, monospace; font-size: 0.85em; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
+.eev-filter-panel .eev-btn { margin-bottom: 4px; }
