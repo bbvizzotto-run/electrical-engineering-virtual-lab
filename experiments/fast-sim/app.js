@@ -136,8 +136,11 @@ import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {parseRecord, serializeRecord, reduceRecord, inviteKind, parseTourLocation} from '../../assets/js/ui/guided-tour-core.js?v=1.1.138';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
+import {connectLesson, lessonFigures, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
+// In a slide of EEVL Lecture (?lesson=1): the lean view, which the lesson starts from the model and the figures it keeps (lesson-start.js).
+const lessonStart = readLessonStart(location.search);
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, props = {}, text) => {
@@ -2780,7 +2783,7 @@ const tourRecord = () => parseRecord(store.get(TOUR_KEY));
 const saveTourRecord = (action, extra = {}) => store.set(TOUR_KEY, serializeRecord(reduceRecord(tourRecord(), action, {version: TOUR_VERSION, now: new Date().toISOString(), ...extra})));
 const projectIsEmpty = () => !path.length && !doc.state.components.length && !model.netlist && !textDirty;
 /** The tutorial does not open by itself when the URL carries a model, the presenter is on, or the open project has content. */
-const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || new URLSearchParams(location.search).has('model') || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
+const tourBlocked = () => !!lessonStart || !!requestedExample(location.href, EXAMPLES) || new URLSearchParams(location.search).has('model') || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
 function syncTourInvite() {
   const banner = $('#tour-banner'); if (!banner) return;
   const kind = inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
@@ -2839,14 +2842,67 @@ function mountTourInvite() {
   if (at.open) startTour(at.step ? {stepId: at.step} : {});
 }
 
+// ---------- in a slide of EEVL Lecture (lesson-start.js) ----------
+/**
+ * The lean view: the diagram, the figures and Run; Back to the start reopens the model and the figures that the lesson keeps. In the editor
+ * of the lesson (setup=1) the whole application stays, so that the teacher builds and runs the model, and Save as the start of the slide
+ * gives the lesson the model and the figures on the screen. What is changed in the slide during the class does not reach the lesson.
+ */
+let lesson = null;
+function setupLessonStart() {
+  const root = document.documentElement;
+  root.dataset.lessonStart = '';
+  if (lessonStart.setup) root.dataset.lessonSetup = '';
+  const refit = () => requestAnimationFrame(() => { try { view.fit(); } catch { /* the drawing fits at the next change */ } });
+  lesson = connectLesson({
+    apply(state) {
+      if (typeof state.model === 'string' && !openModelTextHere(state.model, 'lesson.evlm').ok) return;
+      // As a project tab coming back (restoreSim): the figures of the start, which the next run replaces.
+      clearSimulationResults({silent: true});
+      figures.importState(state.figures ?? null);
+      shownFigs = (state.figures?.figures ?? []).map((f) => f.id).filter(Number.isFinite);
+      nextFig = Math.max(0, ...shownFigs) + 1; wsFig = 0;
+      syncLessonBar();
+      refit();
+    },
+    capture() {
+      const text = modelEvlmText();
+      return text === null ? null : {app: 'fast-sim', model: text, figures: lessonFigures(figures.exportState())};
+    },
+  });
+  const bar = document.createElement('span');
+  bar.className = 'fs-lesson-bar';
+  const restore = document.createElement('button');
+  restore.type = 'button'; restore.className = 'ce-btn fs-lesson-act'; restore.id = 'lesson-restore';
+  restore.addEventListener('click', () => { if (running()) stopSimulation(); say(tr(lesson.restore() ? 'lesson.restored' : 'lesson.noStart')); });
+  bar.append(restore);
+  if (lessonStart.setup) {
+    const save = document.createElement('button');
+    save.type = 'button'; save.className = 'ce-btn ce-primary fs-lesson-act'; save.id = 'lesson-save';
+    save.addEventListener('click', () => { if (running()) { say(tr('lesson.waitRun')); return; } say(tr(lesson.save() ? 'lesson.saved' : 'lesson.notSaved')); syncLessonBar(); });
+    bar.append(save);
+  }
+  $('#run-progress').after(bar);
+  syncLessonBar();
+  if (!lessonStart.setup) addEventListener('resize', refit);
+  lesson.ready();
+}
+function syncLessonBar() {
+  const restore = $('#lesson-restore'), save = $('#lesson-save');
+  if (restore) { restore.textContent = '↺ ' + tr('lesson.restore'); restore.title = tr('lesson.restoreTip'); restore.disabled = !lesson?.start; }
+  if (save) { save.textContent = tr('lesson.save'); save.title = tr('lesson.saveTip'); }
+}
+
 // ---------- boot ----------
 async function boot() {
   try { locales = await (await fetch('locales.json', {cache: 'no-cache'})).json(); } catch { locales = {en: {}}; }
-  lang = resolveLanguage(); $('#language').value = lang;
-  let theme = store.get('eevl-theme'); if (!['auto', 'light', 'dark'].includes(theme)) theme = 'auto';
+  // In a slide, the language and the theme of the lesson, without changing the ones that the reader chose on the site.
+  const lessonLang = LANGS.find((l) => l.toLowerCase() === lessonStart?.lang.toLowerCase()) ?? LANGS.find((l) => l.split('-')[0] === lessonStart?.lang.split('-')[0]);
+  lang = lessonLang ?? resolveLanguage(); $('#language').value = lang;
+  let theme = lessonStart?.theme || store.get('eevl-theme'); if (!['auto', 'light', 'dark'].includes(theme)) theme = 'auto';
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
-  $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
+  $('#theme').addEventListener('change', (e) => { theme = e.target.value; if (!lessonStart) store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
@@ -2883,7 +2939,8 @@ async function boot() {
     say(tr('fontChanged', {size: tr(FONT_LABEL[fontKey])}));
   });
   document.addEventListener('languagechange', () => fontPicker.setValue(fontKey));
-  registerPWA();
+  // In a slide, no service worker: an update would load the page again during the class.
+  if (!lessonStart) registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
   setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite, work: () => citedModel()}).catch(() => {});
   translateStatic();
@@ -2999,7 +3056,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncRegionFlow(); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); refreshScenarios(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); syncLock(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; if (!lessonStart) store.set('eevl-language', lang); translateStatic(); syncLessonBar(); syncSepBases(true); syncRegionFlow(); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); refreshScenarios(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); syncLock(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -3031,7 +3088,8 @@ async function boot() {
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   const linkedExample = requestedExample(location.href, EXAMPLES);
-  if (linkedExample) await openExample(linkedExample); else await openPageLink();
+  if (lessonStart) setupLessonStart();
+  else if (linkedExample) await openExample(linkedExample); else await openPageLink();
   mountTourInvite();
   document.documentElement.dataset.ready = '1';
 }

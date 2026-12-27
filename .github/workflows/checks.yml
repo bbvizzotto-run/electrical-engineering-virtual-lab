@@ -137,6 +137,9 @@ jobs:
       - name: Verify FastSim component libraries
         timeout-minutes: 5
         run: node scripts/check-fastsim-libraries-browser.mjs
+      - name: Verify FastSim in a slide of a lesson (lean view, start saved by the teacher, back to the start)
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-lesson-browser.mjs
       - name: Verify the symbol a FastSim block draws for itself
         timeout-minutes: 4
         run: node scripts/check-fastsim-symbol-browser.mjs

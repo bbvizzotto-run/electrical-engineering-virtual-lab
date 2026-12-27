@@ -276,3 +276,18 @@
 /* Filtros: coeficientes b e a do filtro amostrado, no inspetor */
 .eev-filter-coef { font-family: ui-monospace, Consolas, monospace; font-size: 0.85em; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
 .eev-filter-panel .eev-btn { margin-bottom: 4px; }
+
+/* In a slide of EEVL Lecture (?lesson=1, assets/js/lesson-start.js). The bar of the lesson sits by Run, in both views. */
+.fs-lesson-bar{display:inline-flex;gap:4px;align-items:center;flex:none}
+.fs-lesson-act{white-space:nowrap;font-size:13px}
+/* The lean view (not in the editor of the lesson): the diagram, the figures and Run, side by side, at any width of the slide. */
+:root[data-lesson-start]:not([data-lesson-setup]) :is(.ce-top,.ce-foot,.ce-nav,#dock-left,.ce-split,#panel-console,#panel-workspace,.ce-dock-head,#doc-tabs,#lock-bar,#tour-banner,#crumb,#propbar,#pu-issues){display:none!important}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar>:not(#run-sim,#pause-sim,#stop-sim,#run-progress,.fs-lesson-bar){display:none!important}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar{justify-content:flex-start;gap:6px;padding:4px 6px}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar .ce-icon-btn{flex:none}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-main{position:static;flex-direction:row;gap:0;padding:0;overflow:hidden}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-col-center{display:flex;flex-direction:column;flex:1 1 55%;min-width:0;min-height:0}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-center{position:relative;inset:auto;visibility:visible;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:0}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-dock-right{display:flex;flex:1 1 45%;min-width:0;min-height:0;margin:0;border-width:0 0 0 1px;border-radius:0}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-dock-right>.ce-dock-body{display:flex;padding:0}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-figs{flex:1 1 auto;min-height:0}
