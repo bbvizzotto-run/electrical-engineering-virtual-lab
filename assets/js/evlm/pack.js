@@ -227,7 +227,7 @@ function remoteIn(root) {
         if (v?.type !== 'call' || v.callee !== 'remote' || v.args[0]?.type !== 'string') continue;
         const kw = (k) => { const x = v.kwargs.find((a) => a.name === k)?.value; return x?.type === 'string' ? x.value.trim() : ''; };
         const url = v.args[0].value.trim();
-        const name = kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '';
+        const name = kw('name') || url.split(/[?#]/, 1)[0].split('/').pop() || '';
         const fenced = m.items.some((i) => i.type === 'fence' && String(i.attrs?.file ?? '') === name);   // a cópia já está no modelo que declara (Decisão 24)
         out.push({ url, name, sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span, node: m, fenced });
       }
@@ -236,19 +236,29 @@ function remoteIn(root) {
   return out;
 }
 
-/** Bytes em base64, em linhas de 76 caracteres (a cerca `base64` de um binário). */
-const base64Lines = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).match(/.{1,76}/g) ?? ['']; };
+/** Um arquivo que não vai para dentro do modelo: um binário (`.wasm` e outros que não são texto) fica só na pasta do projeto (decisão do Lucas, 27/12/2026). */
+export const isFolderOnly = (name) => !/\.(c|h|cc|cpp|hpp|inc|txt|csv)$/i.test(String(name));
+/**
+ * O que veio de um endereço de `files` confere com a declaração? `body` é o texto ou os bytes baixados. O `sha256=` é opcional; quando escrito, é o do que foi
+ * baixado, byte a byte. -> {ok, sha256, reason: 'missing' | 'hash' | undefined}. Serve a qualquer um que baixe esses arquivos (a página ao abrir, o gerenciador da pasta).
+ */
+export function checkRemote(decl, body) {
+  if (body === undefined || body === null) return { ok: false, sha256: '', reason: 'missing' };
+  const sha256 = sha256Text(body);
+  return decl?.sha256 && decl.sha256 !== sha256 ? { ok: false, sha256, reason: 'hash' } : { ok: true, sha256 };
+}
 
 /**
- * Os arquivos de `files` que foram baixados (`got[endereço] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo que os declara (`` ```c file=limit.h ``, e
- * `` ```base64 file=x.wasm `` para um binário); a linha `remote(...)` fica como está, com o link de onde o arquivo vem (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md),
- * e um arquivo que já tem cerca no modelo que o declara não é trocado. Cada declaração é do seu modelo: dois submodelos com o
- * mesmo `name=` e endereços diferentes recebem cada um o seu arquivo; no mesmo modelo, o mesmo nome com dois endereços é recusado (`collisions`) e fica como estava.
- * Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=`, também fica (`left`). Um texto com CRLF é posto na cerca com LF, como todo o modelo; o `sha256=`
- * é conferido no que foi baixado. -> {text, packed: [{name, url, sha256, model}], left: [nome], collisions: [{model, name, urls}]}.
+ * Os arquivos de texto de `files` que foram baixados (`got[endereço] = {text}`) dentro do modelo, como cercas do modelo que os declara (`` ```c file=limit.h ``); a linha
+ * `remote(...)` fica como está, com o link de onde o arquivo vem (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md), e um arquivo que já tem cerca no modelo que o declara
+ * não é trocado. Um binário (`.wasm`) nunca vai para o modelo: fica só na pasta do projeto (`folderOnly`), e quem o usa o baixa e confere com checkRemote. Cada
+ * declaração é do seu modelo: dois submodelos com o mesmo `name=` e endereços diferentes recebem cada um o seu arquivo; no mesmo modelo, o mesmo nome com dois
+ * endereços é recusado (`collisions`) e fica como estava. Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=` (opcional), também fica (`left`). Um texto
+ * com CRLF vai para a cerca com LF, como todo o modelo; o `sha256=` é conferido no que foi baixado.
+ * -> {text, packed: [{name, url, sha256, model}], left: [nome], collisions: [{model, name, urls}], folderOnly: [nome]}.
  */
 export function packRemoteFiles(text, got = {}) {
-  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [], collisions: [] };
+  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [], collisions: [], folderOnly: [] };
   if (!tree.model || tree.errors.length) return result;
   const edits = [], byModel = new Map();
   const declared = remoteIn(tree.model);
@@ -256,15 +266,16 @@ export function packRemoteFiles(text, got = {}) {
     if (f.fenced) continue;   // a cópia já está no modelo: o link fica para quem quiser atualizar
     const urls = [...new Set(declared.filter((o) => o.node === f.node && o.name === f.name).map((o) => o.url))];
     if (urls.length > 1) { if (!result.collisions.some((c) => c.model === f.node.name && c.name === f.name)) result.collisions.push({ model: f.node.name, name: f.name, urls }); result.left.push(f.name); continue; }
-    const g = got[f.url], body = g?.bytes ?? g?.text;
-    const sha256 = body === undefined ? '' : sha256Text(body);
-    if (body === undefined || (f.sha256 && f.sha256 !== sha256)) { result.left.push(f.name); continue; }
+    if (f.auth) { result.left.push(f.name); continue; }   // de repositório privado (etapa 18): fica como link, mesmo que o endereço seja o de um público
+    if (isFolderOnly(f.name)) { result.folderOnly.push(f.name); continue; }   // o .wasm fica só na pasta: nunca vai para o modelo
+    const g = got[f.url], body = g?.text, { ok, sha256 } = checkRemote(f, body);
+    if (!ok) { result.left.push(f.name); continue; }
     const fences = byModel.get(f.node) ?? new Map();
     byModel.set(f.node, fences);
     if (fences.has(f.name)) continue;   // o mesmo arquivo declarado duas vezes no mesmo modelo: uma cerca
-    const lines = g.bytes ? base64Lines(g.bytes) : String(g.text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
-    const ticks = '`'.repeat(Math.max(3, ...lines.map((l) => (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1)));
-    fences.set(f.name, [`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
+    const lines = String(body).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    const ticks = '`'.repeat(lines.reduce((max, l) => Math.max(max, (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1), 3));
+    fences.set(f.name, [`${ticks}${/\.csv$/i.test(f.name) ? 'csv' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
     result.packed.push({ name: f.name, url: f.url, sha256, model: f.node.name });
   }
   if (!byModel.size) return result;

@@ -11,7 +11,7 @@
  * (fastsim-engine.js gives the FastSim's).
  *
  * What the FastSim does not run yet is one list, ENGINE_LIMITS: each case is drawn as a box with the pins of its line and stops Simulate
- * with E116 and the line (library instances without the folder, bus, c_function of several outputs, enable and trigger ports, phasor ports, physical ports with
+ * with E116 and the line (library instances, bus, c_function, blackbox, enable and trigger ports, phasor ports, physical ports with
  * size > 1, system, analysis). An unknown type stops Simulate too.
  * @module evlm/compile-fastsim
  */
@@ -21,7 +21,7 @@ import { REFERENCE_NETS } from './language.js';
 import { checkSignalNames } from './checks.js';
 
 /** What the FastSim does not run yet: the kinds of E116 this compiler gives, each with its message. */
-export const ENGINE_LIMITS = Object.freeze(['library', 'language', 'cfunction', 'unknown', 'phasor', 'size', 'port', 'system', 'analysis']);
+export const ENGINE_LIMITS = Object.freeze(['library', 'language', 'unknown', 'phasor', 'size', 'port', 'system', 'analysis']);
 
 const PORT_KIND = { e: 'e', m: 'm', th: 'th', in: 'in', out: 'out' };
 /** Pin of a port component by its kind (port_in writes `y` inside the model, port_out reads `u`). */
@@ -31,39 +31,21 @@ const SUB_INSTANCE_ARGS = ['symbolCols', 'symbolRows'];
 /** How a pin the FastSim cannot see is drawn on a placeholder: physical pins keep their domain (a phasor pin is drawn electrical). */
 const DRAW_KIND = { e: 'e', m: 'm', th: 'th', ph: 'e', in: 'in', out: 'out', '?': 'in' };
 
-/** Why a c_function does not run in the FastSim yet, in each language (the {why} of the message `cfunction`). */
-const CFUNCTION_WHY = {
-  fn: { 'pt-BR': 'falta fn=, o nome da função em C', en: 'fn=, the name of the C function, is missing', es: 'falta fn=, el nombre de la función en C' },
-  outputs: { 'pt-BR': 'o FastSim roda c_function com uma saída, o valor que a função devolve; com mais, use simple_c', en: 'the FastSim runs a c_function with one output, the value the function returns; with more, use simple_c', es: 'el FastSim ejecuta c_function con una salida, el valor que la función devuelve; con más, use simple_c' },
-  inputs: { 'pt-BR': 'são de 1 a 16 entradas', en: 'it takes 1 to 16 inputs', es: 'son de 1 a 16 entradas' },
-  outputsBox: { 'pt-BR': 'são de 1 a 16 saídas', en: 'it takes 1 to 16 outputs', es: 'son de 1 a 16 salidas' },
-  base64: { 'pt-BR': 'o arquivo não está em base64', en: 'the file is not in base64', es: 'el archivo no está en base64' },
-  file: { 'pt-BR': 'o arquivo não está numa cerca do modelo (por link, em files, ainda não é lido)', en: 'the file is in no fence of the model (by link, in files, it is not read yet)', es: 'el archivo no está en un bloque del modelo (por enlace, en files, todavía no se lee)' },
-  include: { 'pt-BR': 'um #include "..." não está numa cerca do modelo (por link, em files, ainda não é lido)', en: 'an #include "..." is in no fence of the model (by link, in files, it is not read yet)', es: 'un #include "..." no está en un bloque del modelo (por enlace, en files, todavía no se lee)' },
-  includeCycle: { 'pt-BR': 'um #include "..." inclui a si mesmo, direto ou por outro arquivo', en: 'an #include "..." includes itself, directly or through another file', es: 'un #include "..." se incluye a sí mismo, directo o por otro archivo' },
-  includeDepth: { 'pt-BR': 'a cadeia de #include passa de 16 níveis', en: 'the chain of #include goes deeper than 16 levels', es: 'la cadena de #include pasa de 16 niveles' },
-};
-/** Where `#include "name"` written in `from` points: beside `from` first (`c/a.h` -> `c/name`), then as written; `./` and `../` are resolved. */
-const includeCandidates = (from, name) => {
-  const norm = (p) => { const out = []; for (const part of p.split('/')) { if (part === '..') { if (!out.length) return null; out.pop(); } else if (part && part !== '.') out.push(part); } return out.join('/'); };
-  const dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/') + 1) : '';
-  return [...new Set([norm(dir + name), norm(name)].filter(Boolean))];
-};
 const MESSAGES = {
   'pt-BR': {
-    cfunction: '{name}: {type} ainda não roda assim no FastSim: {why}.', library: '{name}: bibliotecas ainda não são simuladas pelo FastSim ({type}).', language: '{name}: {type} ainda não é simulado pelo FastSim.',
+    library: '{name}: bibliotecas ainda não são simuladas pelo FastSim ({type}).', language: '{name}: {type} ainda não é simulado pelo FastSim.',
     unknown: '{name}: {type} não pôde ser lido; corrija a linha para simular.', phasor: 'porta {name}: o domínio fasorial ainda não é simulado pelo FastSim.',
     size: 'porta {name}: size={size} ainda não é simulado pelo FastSim.', port: 'porta {name}: {kind} ainda não é simulada pelo FastSim.',
     system: 'system (domínio fasorial) ainda não é lido pelo FastSim.', analysis: 'analysis ainda não é lida pelo FastSim.',
   },
   en: {
-    cfunction: '{name}: this {type} does not run in the FastSim yet: {why}.', library: '{name}: libraries are not simulated by the FastSim yet ({type}).', language: '{name}: {type} is not simulated by the FastSim yet.',
+    library: '{name}: libraries are not simulated by the FastSim yet ({type}).', language: '{name}: {type} is not simulated by the FastSim yet.',
     unknown: '{name}: {type} could not be read; fix the line to simulate.', phasor: 'port {name}: the phasor domain is not simulated by the FastSim yet.',
     size: 'port {name}: size={size} is not simulated by the FastSim yet.', port: 'port {name}: {kind} is not simulated by the FastSim yet.',
     system: 'system (phasor domain) is not read by the FastSim yet.', analysis: 'analysis is not read by the FastSim yet.',
   },
   es: {
-    cfunction: '{name}: este {type} todavía no se ejecuta así en el FastSim: {why}.', library: '{name}: las bibliotecas todavía no se simulan en el FastSim ({type}).', language: '{name}: {type} todavía no se simula en el FastSim.',
+    library: '{name}: las bibliotecas todavía no se simulan en el FastSim ({type}).', language: '{name}: {type} todavía no se simula en el FastSim.',
     unknown: '{name}: {type} no se pudo leer; corrija la línea para simular.', phasor: 'puerto {name}: el dominio fasorial todavía no se simula en el FastSim.',
     size: 'puerto {name}: size={size} todavía no se simula en el FastSim.', port: 'puerto {name}: {kind} todavía no se simula en el FastSim.',
     system: 'system (dominio fasorial) todavía no lo lee el FastSim.', analysis: 'analysis todavía no la lee el FastSim.',
@@ -115,66 +97,6 @@ class Compiler {
     this.placeholders[key] = { component: c.name, type: c.type };
     return { key, model: { format: this.E.format, version: 1, name: key, title: {}, description: {}, constants: {}, parameters: {}, states: {},
       scripts: { init: '', functions: '', post: '' }, simulation: {}, netlist: { components: ports }, external: { ports: [], symbol: { label: String(c.type) } }, submodels: {} } };
-  }
-
-  /**
-   * c_function(fn=limit, file='limit.c', inputs=[x], outputs=[y], parameters={K: K}, Ts=...) in the FastSim (docs/evlm/PLANO.md, etapa 19): a Simple C block whose
-   * body is `y = limit(x, K);` and whose C file (the ```c file=limit.c of the model, its `#include "x.h"` taken from the files of the model) goes before the
-   * block's wrapper. One output, the value the function returns; inputs, then the parameters, are its arguments, in order. Anything else stays E116, with the reason.
-   */
-  cFunction(c, m, ports) {
-    const files = { ...this.rootFiles, ...(m.code?.files ?? {}) }, ins = c.lists?.inputs ?? [], outs = c.lists?.outputs ?? [];
-    const say = (why) => { this.block(c.source, 'cfunction', { name: c.name, type: c.type, why: CFUNCTION_WHY[why]?.[this.lang] ?? CFUNCTION_WHY[why]?.en ?? why }); return { blocked: true }; };
-    if (!c.fn || !/^[A-Za-z_]\w*$/.test(c.fn)) return say('fn');
-    if (outs.length !== 1) return say('outputs');
-    if (!ins.length || ins.length > 16) return say('inputs');
-    if (typeof files[c.file] !== 'string') return say('file');   // in no fence of the model: by link (`files`), not read yet, or missing (the validator's E106)
-    // #include "x.h": the text of a file of the model in its place, each time it is included, as the C preprocessor does (a header included twice relies on its own
-    // include guard; one under #ifdef is put there and the compiler keeps or drops it). A file that includes itself, or a chain deeper than 16, is said, never cut
-    let problem = null;
-    const inline = (name, stack) => String(files[name]).replace(/^[ \t]*#[ \t]*include[ \t]*"([^"]+)"[^\n]*$/gm, (all, h) => {
-      const at = includeCandidates(name, h).find((x) => typeof files[x] === 'string');
-      if (at === undefined || problem) return all;
-      if (stack.includes(at)) { problem ??= 'includeCycle'; return all; }
-      if (stack.length > 16) { problem ??= 'includeDepth'; return all; }
-      return inline(at, [...stack, at]);
-    });
-    const prelude = inline(c.file, [c.file]);
-    if (problem) return say(problem);
-    if (/^[ \t]*#[ \t]*include[ \t]*"([^"]+)"/m.test(prelude)) return say('include');
-    const named = c.params?.parameters && typeof c.params.parameters === 'object' && !Array.isArray(c.params.parameters) ? c.params.parameters : {};
-    const inNames = ins.map((x, i) => (x.name && /^[A-Za-z_]\w*$/.test(x.name) ? x.name : `x${i + 1}`)), outName = outs[0].name && /^[A-Za-z_]\w*$/.test(outs[0].name) ? outs[0].name : 'y1';
-    ins.forEach((x, i) => { ports[`u${i + 1}`] = x.net; });
-    ports.y1 = outs[0].net;
-    for (const k of Object.keys(ports)) if (!/^(u\d+|y1)$/.test(k)) delete ports[k];
-    const ts = c.params?.Ts, period = ts === undefined ? '-1' : String(ts.expr ?? ts.value) === 'inherit' ? '-1' : String(ts.expr ?? ts.value);
-    return {
-      Ts: period, nin: ins.length, nout: 1, inNames: inNames.join(', '), outNames: outName, cSource: `${outName} = ${c.fn}(${[...inNames, ...Object.keys(named)].join(', ')});`,
-      cPrelude: prelude, ...(Object.keys(named).length ? { parNames: Object.keys(named).join(', '), args: Object.values(named).map((e) => (e?.expr !== undefined ? e.expr : String(e?.value ?? e))).join(', ') } : {}),
-    };
-  }
-
-  /**
-   * blackbox(file='observer.wasm', inputs=[...], outputs=[...], parameters={...}, Ts=...) in the FastSim (etapa 19): the module of a ```base64 file=observer.wasm fence
-   * runs as a compiled Simple C block (the same contract: `__eevl_inputs`, `__eevl_outputs`, `__eevl_step` and `memory`, no imports), with nothing to compile.
-   */
-  blackbox(c, m, ports) {
-    const files = { ...this.rootFiles, ...(m.code?.files ?? {}) }, ins = c.lists?.inputs ?? [], outs = c.lists?.outputs ?? [];
-    const say = (why) => { this.block(c.source, 'cfunction', { name: c.name, type: c.type, why: CFUNCTION_WHY[why]?.[this.lang] ?? CFUNCTION_WHY[why]?.en ?? why }); return { blocked: true }; };
-    if (!ins.length || ins.length > 16) return say('inputs');
-    if (!outs.length || outs.length > 16) return say('outputsBox');
-    if (typeof files[c.file] !== 'string') return say('file');
-    const b64 = files[c.file].replace(/\s+/g, '');
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4) return say('base64');
-    const named = c.params?.parameters && typeof c.params.parameters === 'object' && !Array.isArray(c.params.parameters) ? c.params.parameters : {};
-    ins.forEach((x, i) => { ports[`u${i + 1}`] = x.net; });
-    outs.forEach((x, i) => { ports[`y${i + 1}`] = x.net; });
-    for (const k of Object.keys(ports)) if (!/^[uy]\d+$/.test(k)) delete ports[k];
-    const ts = c.params?.Ts, period = ts === undefined ? '-1' : String(ts.expr ?? ts.value) === 'inherit' ? '-1' : String(ts.expr ?? ts.value);
-    const parNames = Object.keys(named).join(', ');
-    // the stamp of an empty body: buildSimpleC finds the module ready and never compiles it
-    return { Ts: period, nin: ins.length, nout: outs.length, cSource: '', cWasm: b64, cStamp: this.E.simpleCSignature('', ins.length, outs.length, '', '', parNames),
-      ...(parNames ? { parNames, args: Object.values(named).map((e) => (e?.expr !== undefined ? e.expr : String(e?.value ?? e))).join(', ') } : {}) };
   }
 
   model(m, subsOut, taken) {
@@ -232,16 +154,9 @@ class Compiler {
         comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : quotedText(e) || (e.value !== undefined && typeof e.value !== 'string') ? e.expr : textArg(e)])), ports });
         continue;
       }
-      let silent = false;   // a c_function that does not run already said why
-      // c_function(fn=, file=): a C function called with the inputs, its value the output (this form); without fn=, the C Code Block, a C project of its own (another form)
-      if ((c.type === 'c_function' && (c.origin === 'language' || c.fn)) || (c.origin === 'language' && c.type === 'blackbox')) {
-        const lowered = c.type === 'c_function' ? this.cFunction(c, m, ports) : this.blackbox(c, m, ports);
-        if (!lowered.blocked) { comps.push({ id, type: 'simple_c', params: lowered, ports }); continue; }
-        silent = true;
-      }
       const desc = c.origin === 'catalog' ? this.E.types[c.type] : null;
       if (!desc) {
-        if (!c.unresolved && !silent) this.block(c.source, c.origin === 'library' ? 'library' : c.origin === 'language' ? 'language' : 'unknown', { name: c.name, type: c.type });
+        if (!c.unresolved) this.block(c.source, c.origin === 'library' ? 'library' : c.origin === 'language' ? 'language' : 'unknown', { name: c.name, type: c.type });
         const ph = this.placeholder(c, taken, m.nets);
         subsOut[ph.key] = ph.model;
         comps.push({ id, type: this.E.subTypeName(ph.key), params: {}, ports });
@@ -352,7 +267,6 @@ function elaborationOf(ir, b, subs, taken, levels) {
 export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
   if (!engine) throw new Error('evlm: compileIr needs the engine (fastsim-engine.js)');
   const b = new Compiler(lang, engine), subs = {}, taken = new Set(Object.keys(ir.models)), sources = {}, ids = {}, levels = {};
-  b.rootFiles = ir.models[ir.root]?.code?.files ?? {};   // the ```c file=... of the main model: a c_function of any level finds them
   const root = b.model(ir.models[ir.root], subs, taken);
   sources[ir.root] = root.sources; ids[ir.root] = root.ids; levels[ir.root] = { model: root.model, idOf: root.idOf, portKinds: root.portKinds };
   for (const [k, m] of Object.entries(ir.models)) {
