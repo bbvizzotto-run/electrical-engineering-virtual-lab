@@ -107,3 +107,28 @@ test('circuit adapter preserves request ID and domain errors without importing a
   worker.say({ id: 1, error: 'resolution' }); await assert.rejects(task, { code: 'resolution' });
   execution.dispose();
 });
+
+test('reuse keeps the Worker of a finished task until release; a failure or dispose terminates it', async () => {
+  const made = [];
+  const createWorker = () => {
+    const w = new EventTarget();
+    w.terminated = false;
+    w.terminate = () => { w.terminated = true; };
+    w.postMessage = ({ id, payload }) => queueMicrotask(() => { const e = new Event('message'); e.data = { id, payload }; w.dispatchEvent(e); });
+    made.push(w);
+    return w;
+  };
+  const decode = (data, id) => (data.id !== id ? null : data.payload === 'fail' ? { type: 'error' } : { type: 'result', result: data.payload });
+  const lane = createWorkerTaskManager({ createWorker, decode, reuse: true });
+  assert.deepEqual([await lane.submit(1), await lane.submit(2)], [1, 2]);
+  assert.equal(made.length, 1);
+  await assert.rejects(lane.submit('fail'));
+  assert.ok(made[0].terminated);
+  assert.equal(await lane.submit(3), 3);
+  assert.equal(made.length, 2);
+  lane.release();
+  assert.ok(made[1].terminated);
+  assert.equal(await lane.submit(4), 4);
+  lane.dispose();
+  assert.ok(made.every((w) => w.terminated));
+});
