@@ -154,6 +154,7 @@ test('símbolo: desenha todos os tipos, polos e domínios; os quatro tipos têm 
     if (domain === 'continuous' && pole === 'complex') seen.add(out);
   }
   assert.equal(seen.size, 4);
+});
 
 // LPF de 2ª ordem com limites assimétricos: saturação prolongada, liberação e reversão, em cada método de discretização
 test('LPF2 limitado: saturação prolongada, liberação e reversão sem windup (contínuo, Tustin, prewarp, ZOH, discreto)', async () => {
