@@ -1,6 +1,6 @@
 /**
  * Ler um arquivo de texto de um link público (bibliotecas `.evlib`, docs/EVLIB.md, seção 2; modelos `.evlm`, docs/FAST-SIM.md, "Abrir por link").
- * Só três origens, as mesmas do `connect-src` das páginas que usam este módulo; só quando o usuário pede; sem credenciais nem referência. Quem
+ * Só três origens, as mesmas do `connect-src` das páginas que usam este módulo (o atalho `github:dono/repo@versão/caminho` é o GitHub Raw); só quando o usuário pede; sem credenciais nem referência. Quem
  * chama confere o conteúdo: aqui não se sabe o que o arquivo é.
  *
  *   parseLink(text)                        -> {url, sha256, name}; lança LinkError 'linkBad' ou 'linkOrigin'
@@ -25,7 +25,10 @@ const HOSTS = LINK_ORIGINS.map((o) => o.slice(8)).join(', ');
 /** Aceita também o endereço da página do arquivo no GitHub e a de um Gist, que viram o do conteúdo. `#sha256=<hash>` fixa o conteúdo. */
 export function parseLink(text) {
   let u;
-  try { u = new URL(String(text).trim()); } catch { throw new LinkError('linkBad'); }
+  // `github:dono/repositório@versão/caminho` (docs/evlm/README.md, «Bibliotecas e arquivos por link»): o atalho do arquivo público no GitHub Raw
+  const short = /^github:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)@([^/\s#]+)\/([^\s#]+)(#.*)?$/.exec(String(text).trim());
+  if (/^github:/i.test(String(text).trim()) && !short) throw new LinkError('linkBad');
+  try { u = new URL(short ? `https://raw.githubusercontent.com/${short[1]}/${short[2]}/${short[3]}/${short[4]}${short[5] ?? ''}` : String(text).trim()); } catch { throw new LinkError('linkBad'); }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) throw new LinkError('linkBad');
   // quem escreveu algo como um sha quis fixar o conteúdo: se não dá para ler, recusa em vez de baixar sem conferir
   const pin = /^#sha256=([0-9a-f]{64})$/i.exec(u.hash);

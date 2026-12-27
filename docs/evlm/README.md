@@ -419,6 +419,11 @@ end
   aponta para um `.evlm`, biblioteca que não está na pasta ou fica fora dela, arquivo que não começa como biblioteca, componente que a biblioteca não tem
   (com o nome mais parecido). O resultado registra o *hash* da biblioteca usada. Por link é a etapa 15 do [PLANO.md](PLANO.md). As decisões provisórias
   (versão, conflito de nomes, relação com a paleta) estão em [BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29.
+- **Biblioteca por link** (etapa 15, a parte já feita): `library('https://raw.githubusercontent.com/.../x.evlib', sha256='...')` ou `library('github:dono/repo@v1.0/x.evlib')`.
+  O FastSim baixa ao abrir o modelo, das mesmas três origens de Abrir de link (GitHub Raw, Gist e jsDelivr), e junta ao modelo como no pacote único: a cópia
+  fica no arquivo aberto, para usar sem internet. `sha256=` fixa o conteúdo: outro arquivo no mesmo endereço é recusado (**E119**) e não entra no pacote. Sem o
+  download (sem rede, ou no EEVL Scripts, que só lê a pasta), as instâncias ficam como referência (E116). O resultado registra o link e o *hash*. Ainda não
+  feito: `files` com `remote(...)` (etapa 19), Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com
