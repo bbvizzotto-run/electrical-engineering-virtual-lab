@@ -193,18 +193,19 @@ BLOCKS.carrier = {
   widths: () => [1],
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
   breaks: (s, t, dt) => {
-    const x0 = s.f * t + s.ph, out = periodicBreaks([0, s.d], x0, s.f, dt);
+    const x0 = s.f * t + s.ph, out = periodicBreaks(s.marks, x0, s.f, dt);
     if (s.d !== 0 && s.d !== 1) return out;
     // dente de serra: o salto precisa dos dois lados (instante repetido = limite à esquerda e valor), senão o comparador interpola através dele
+    const x1 = x0 + s.f * dt, atEnd = Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt);
+    if (!out.length && !atEnd) return out;
     const jumps = out.concat(out);
-    const x1 = x0 + s.f * dt;
-    if (Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt)) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
+    if (atEnd) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
     return jumps;
   },
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
-    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d };
+    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
   },
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
@@ -215,11 +216,14 @@ BLOCKS.carrier = {
     outs[0][0] = s.lo + (s.hi - s.lo) * y;
   },
 };
-/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `phases` (fractions of a period). */
-function periodicBreaks(phases, x0, f, dt) {
-  const out = [], marks = [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+/** The `phases` (fractions of a period) in [0, 1), in order and without repetition: once per block, for `periodicBreaks`. */
+const phaseMarks = (phases) => [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+const NO_BREAKS = Object.freeze([]);
+/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `marks` (`phaseMarks`). The caller must not change the answer. */
+function periodicBreaks(marks, x0, f, dt) {
+  let out = NO_BREAKS;
   for (let n = Math.floor(x0), guard = 0; guard < 1e6 && (n - x0) / f < dt; n++, guard++) {
-    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) out.push(tau); }
+    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) { if (out === NO_BREAKS) out = []; out.push(tau); } }
   }
   return out;
 }
@@ -228,7 +232,7 @@ BLOCKS.pulse = {
   start: (s) => s.td,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [Math.max(toVec(p.v1).length, toVec(p.v2).length)],
-  breaks: (s, t, dt) => (t + dt <= s.td ? [] : periodicBreaks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per), (t - s.td) / s.per, 1 / s.per, dt)),
+  breaks: (s, t, dt) => (t + dt <= s.td ? NO_BREAKS : periodicBreaks(s.marks ??= phaseMarks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per)), (t - s.td) / s.per, 1 / s.per, dt)),
   init: (p, c) => {
     const n = (name) => { const v = scalar(p[name], name, c.id); if (!(v >= 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${c.id}.${name} deve ser finito e >= 0`); return v; };
     const base = { v1: toVec(p.v1), v2: toVec(p.v2), td: n('td'), eps: 1e-6 * c.dt };
