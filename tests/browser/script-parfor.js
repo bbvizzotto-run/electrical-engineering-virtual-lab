@@ -24,6 +24,27 @@ let n=0;(function look(){const s=k.kernelsStatus();if(s.engine==='wasm'||++n>200
   assert(probe.engine==='wasm',JSON.stringify(probe));assert(probe.blocked,'WebAssembly reachable from the Worker globals');
  }finally{worker.terminate();URL.revokeObjectURL(url);}
 });
+// The download of the kernels is replaced and a real task (a sum over (i*A)\b, a msolve) arrives as soon as the Worker is ready; the engine is read when the answer leaves.
+for(const [name,download,engine,least,most] of [
+ ['slow: the first parfor task waits for the kernels','new Promise(r=>later(()=>r(real(...a)),600))','wasm',500,2900],
+ ['refused: the task runs in JavaScript at once','Promise.reject(new TypeError("offline"))','js',0,2000],
+ ['stalled: the task runs in JavaScript after the limit','new Promise(()=>{})','js',2500,8000]])await check(`kernels download ${name}`,async()=>{
+ const base=new URL('../../assets/js/',location.href).href;
+ const source=`const post=self.postMessage.bind(self),later=setTimeout,real=fetch;let status=()=>null,downloads=0,t0=0;
+self.fetch=(...a)=>{downloads++;return ${download};};
+self.postMessage=(m)=>{if(m.type==='parfor-task-result')post({probe:{id:m.id,engine:status()?.engine,downloads,ms:performance.now()-t0,error:m.error??null,values:m.values?[...m.values]:null}});};
+await import('${base}script/exec/runtime-worker.js');const k=await import('${base}core/wasm-kernels.js');status=k.kernelsStatus;t0=performance.now();
+const text=JSON.stringify({index:'i',inputs:['A'],outputs:['y'],line:1,bodyLine:1,body:'x=(i*A)\\\\[1;2;3;4]; y(i)=sum(x);'});
+const A={type:'matrix',dims:null,logical:false,owner:null,rows:4,cols:4,re:Float64Array.from([4,1,0,0,1,4,1,0,0,1,4,1,0,0,1,4]),im:null};
+self.onmessage({data:{type:'parfor-task',id:7,text,start:1,end:3,inputs:[A],widths:[1],lang:'en'}});`;
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'})),worker=new Worker(url,{type:'module'});
+ try{
+  const p=await new Promise((resolve,reject)=>{worker.onmessage=e=>{if(e.data.probe)resolve(e.data.probe)};worker.onerror=e=>reject(Error(e.message||'worker'));setTimeout(()=>reject(Error('timeout')),15000);});
+  const seen=JSON.stringify(p);assert(p.id===7&&!p.error&&p.downloads>0,seen);assert(p.engine===engine,seen);assert(p.ms>=least&&p.ms<=most,seen);
+  // A x = [1 2 3 4]' has sum(x) = 35/19 (exact); the iteration divides by i
+  p.values.forEach((v,i)=>assert(Math.abs(v-35/19/(i+1))<1e-14,seen));assert(p.values.length===3,seen);
+ }finally{worker.terminate();URL.revokeObjectURL(url);}
+});
 for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts, defaults and per-region changes create the requested real Workers`,async()=>{
   const fixture=setup();try{
     for(const [option,count,n] of [['',2,32],[', workers = 4',4,32],[', 10',10,32],[', workers = 1',1,32],[', workers = 10',2,2],['',2,32]]){
