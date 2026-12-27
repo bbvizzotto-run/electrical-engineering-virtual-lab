@@ -16,6 +16,8 @@ O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start
 | `vars` | Na parte `workspace`, os nomes das variáveis que aparecem, separados por vírgula. Sem `vars`, aparecem todas |
 | `group` | As partes de uma mesma simulação no slide: letras, dígitos, `_` e `-`. A aula deve gerar um grupo por base e por página aberta, para que duas abas da mesma aula não se misturem |
 
+A aula deve abrir os quadros de uma base um depois do outro, esperando cada um dizer que está pronto (`eevl-lesson-ready`): cada FastSim carrega centenas de módulos, e vários ao mesmo tempo esgotam as requisições do navegador (`net::ERR_INSUFFICIENT_RESOURCES`).
+
 Num slide, a página não registra o service worker, para que uma atualização não a recarregue durante a aula, e o tour não aparece.
 
 Na parte `circuit`, o diagrama mostra o trecho que estava na tela do editor da aula quando o professor salvou, inteiro e com o mesmo centro, no formato do quadro. Na parte `params`, só a tabela de parâmetros aparece: os nomes ficam como o professor escreveu, e os valores podem mudar.

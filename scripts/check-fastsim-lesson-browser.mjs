@@ -60,8 +60,12 @@ try {
     workspace: [`part=workspace&vars=${encodeURIComponent(vars.join(','))}`, 420, 240],
     params: ['part=params', 420, 300],
   };
-  for (const [id, [query, width, height]] of Object.entries(parts)) await ev(`__lesson.open('${id}', ${JSON.stringify(`${app}&${query}&group=slide1`)}, ${width}, ${height})`);
-  for (const id of Object.keys(parts)) await ready(id);
+  // One frame after another, as the lesson opens them: every FastSim loads hundreds of modules, and several at once run the browser
+  // out of requests (net::ERR_INSUFFICIENT_RESOURCES).
+  for (const [id, [query, width, height]] of Object.entries(parts)) {
+    await ev(`__lesson.open('${id}', ${JSON.stringify(`${app}&${query}&group=slide1`)}, ${width}, ${height})`);
+    await ready(id);
+  }
   const shows = {circuit: '#canvas', figure: '#fig-host', workspace: '#panel-workspace', params: '#pane-model-text'};
   for (const [id, selector] of Object.entries(shows)) {
     const [, , width, height] = parts[id], b = await box(id, selector);
