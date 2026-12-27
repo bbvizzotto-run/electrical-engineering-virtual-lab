@@ -86,3 +86,29 @@ test('a submodel of one input and one output passes straight through, with all t
   assert.ok(Math.abs(await last(evlmView(sub).model, 'y') - 6) < 1e-9);
   assert.ok(Math.abs(await last(evlmView(sub.replace('F = f(u=u, y=y)', 'F = f(u=u, y=y, bypass=true)')).model, 'y') - 2) < 1e-9);
 });
+
+// Review of the PR (27/12/2026): vectors and complex signals pass as they are, and a sampled block that passes straight through stops giving its rate (Ts = -1 downstream).
+const netModel = (components) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-5, decimation: 1 } });
+const C = (id, type, ports, params = {}, extra = {}) => ({ id, type, ports, params, ...extra });
+const P = (sig) => C(`P_${sig}`, 'probe', { u: sig }, { name: sig });
+
+test('a vector and a complex signal pass straight through as they are', async () => {
+  const vec = await runModel(netModel([C('K', 'constant', { y: 'u' }, { value: '[1 2 3]' }), C('G', 'gain', { u: 'u', y: 'g' }, { K: 5 }, { bypass: true }), P('g')]), {}, { loader });
+  assert.deepEqual(vec.signals.g.map((e) => e.at(-1)), [1, 2, 3], 'one series per element, each as it came');
+  const cx = await runModel(netModel([C('R', 'constant', { y: 'r' }, { value: 3 }), C('I', 'constant', { y: 'i' }, { value: 4 }), C('Z', 'real2complex', { re: 'r', im: 'i', z: 'z' }),
+    C('G', 'gain', { u: 'z', y: 'g' }, { K: 2 }, { bypass: true }), C('A', 'complex2real', { z: 'g', re: 'a', im: 'b' }), P('a'), P('b')]), {}, { loader });
+  assert.deepEqual([cx.signals.a.at(-1), cx.signals.b.at(-1)], [3, 4]);
+});
+
+test('Ts = -1 downstream: a sampled block that passes straight through gives no rate; the one before it does, and a continuous input is refused with the reason', async () => {
+  const sine = C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 500 });
+  const sampled = await runModel(netModel([sine, C('A', 'sampler', { u: 'u', y: 'a' }, { Ts: 1e-4 }), C('Z', 'zoh', { u: 'a', y: 'z' }, { Ts: 2e-4 }, { bypass: true }), C('D', 'delay', { u: 'z', y: 'd' }, { Ts: -1 }), P('d')]), {}, { loader });
+  assert.deepEqual(sampled.rates.d, { Ts: 1e-4, offset: 0 }, 'the rate of the sampler before it, not the 2e-4 of the bypassed zoh');
+  await assert.rejects(runModel(netModel([sine, C('Z', 'zoh', { u: 'u', y: 'z' }, { Ts: 2e-4 }, { bypass: true }), C('D', 'delay', { u: 'z', y: 'd' }, { Ts: -1 }), P('d')]), {}, { loader }), /D: /);
+});
+
+test('disabled and passing straight through: disabled wins (the block leaves the circuit); enabled again, it passes straight through again', async () => {
+  const m = (disabled) => netModel([C('K', 'constant', { y: 'u' }, { value: 2 }), C('G', 'gain', { u: 'u', y: 'g' }, { K: 5 }, { bypass: true, ...(disabled ? { disabled: true } : {}) }), P('g')]);
+  assert.equal(toNetlist(m(true), null, { live: true }).components.some((c) => c.id === 'G'), false);
+  assert.equal((await runModel(m(false), {}, { loader })).signals.g.at(-1), 2);
+});
