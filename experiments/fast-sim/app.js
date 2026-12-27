@@ -2595,17 +2595,17 @@ function buildSimpleCPanel(comp, {h,t,get,set,apply}) {
     const source=String(get('cSource') ?? '');
     if (!apply()) return;
     const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
-    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? ''), parNames=String(current.params.parNames ?? ''), prelude=String(current.params.cPrelude ?? '');
-    const signature=simpleCSignature(source,nin,nout,inNames,outNames,parNames,prelude);
+    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? ''), parNames=String(current.params.parNames ?? '');
+    const signature=simpleCSignature(source,nin,nout,inNames,outNames,parNames);
     const compiler=createCCompiler(); button.disabled=true; setStatus(t('simpleC.compiling')); onStatus(status.textContent);
     try {
-      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames,parNames,prelude)},entryPoints:simpleCEntryPoints,noMain:true});
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames,parNames)},entryPoints:simpleCEntryPoints,noMain:true});
       if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
       const latest=doc.getComponent(comp.id);
       const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
       const field=(n)=>live?.querySelector(`[data-param=${n}]`)?.value;
       const edited=live && (field('cSource') !== source || Number(field('nin')) !== nin || Number(field('nout')) !== nout || String(field('inNames') ?? '').trim() !== inNames.trim() || String(field('outNames') ?? '').trim() !== outNames.trim());
-      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames,latest.params.parNames,latest.params.cPrelude)!==signature) throw new Error(t('simpleC.changed'));
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames,latest.params.parNames)!==signature) throw new Error(t('simpleC.changed'));
       stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
       setStatus(t('simpleC.success')); say(t('simpleC.success'));
     } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); setStatus(t('simpleC.error',{message})); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
