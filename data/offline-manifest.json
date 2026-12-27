@@ -4905,6 +4905,7 @@
         "experiments/lecture-l2/background-dialog.js",
         "experiments/lecture-l2/canvas.js",
         "experiments/lecture-l2/clipboard.js",
+        "experiments/lecture-l2/code-keys.js",
         "experiments/lecture-l2/color-field.js",
         "experiments/lecture-l2/content-ruler.js",
         "experiments/lecture-l2/context-bar.js",
