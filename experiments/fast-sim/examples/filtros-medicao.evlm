@@ -1,0 +1,65 @@
+evlm 1
+% EEVL FastSim model in .evlm (docs/evlm/README.md): signal conditioning with the Filtros block (notch, low-pass with pause).
+model filtros_medicao
+  title = text(
+    en='Measurement conditioning with filters (notch and low-pass with pause)',
+    pt_BR='Condicionamento de medida com filtros (notch e passa-baixas com pausa)',
+    es='Acondicionamiento de medida con filtros (notch y pasa-bajos con pausa)',
+  )
+  description = text(
+    en='A 5 Hz signal corrupted by 60 Hz interference passes through an exact notch at 60 Hz and then a second-order Butterworth low-pass at 20 Hz. Between 0.6 s and 0.8 s the low-pass is paused (input h): its output holds and its state stays frozen. Open the filter and press View Bode to see each frequency response.',
+    pt_BR='Um sinal de 5 Hz com interferência de 60 Hz passa por um notch exato em 60 Hz e depois por um passa-baixas de 2ª ordem (Butterworth) em 20 Hz. Entre 0,6 s e 0,8 s o passa-baixas fica em pausa (entrada h): a saída é segurada e o estado congelado. Abra o filtro e use Ver Bode para ver cada resposta em frequência.',
+    es='Una señal de 5 Hz con interferencia de 60 Hz pasa por un notch exacto en 60 Hz y luego por un pasa-bajos de 2.º orden (Butterworth) en 20 Hz. Entre 0,6 s y 0,8 s el pasa-bajos queda en pausa (entrada h): la salida se retiene y el estado se congela. Abra el filtro y use Ver Bode para ver cada respuesta en frecuencia.',
+  )
+  parameters
+    Fsig = param(5, unit='Hz', label='signal frequency', open=true)
+    Fnoise = param(60, unit='Hz', label='interference frequency', open=true)
+    Anoise = param(0.5, label='interference amplitude', open=true)
+  end
+  netlist
+    S1 = sine(y=n1, f=Fsig)
+    S2 = sine(y=n2, amp=Anoise, f=Fnoise)
+    SUM = sum(u1=n1, u2=n2, y=n3)
+    NF = filter(u=n3, y=n4, kind=bsf, pole=notch, f0=60)
+    H1 = step(y=n5, t0=0.6)
+    H2 = step(y=n6, t0=0.8)
+    HS = sum(u1=n5, u2=n6, y=hold)
+    LP = filter(u=n4, h=hold, y=n7, order='2', fc=20)
+    P1 = probe(u=n3, name='measurement')
+    P2 = probe(u=n4, name='after_notch')
+    P3 = probe(u=n7, name='filtered')
+  end
+  simulation = transient(tStop=1, dt=0.0001, decimation=5)
+  layout
+    S1 = place(x=40, y=60)
+    S2 = place(x=40, y=180)
+    SUM = place(x=270, y=100)
+    NF = place(x=480, y=110)
+    H1 = place(x=40, y=300)
+    H2 = place(x=40, y=420)
+    HS = place(x=270, y=340)
+    LP = place(x=710, y=230)
+    P1 = place(x=490, y=230)
+    P2 = place(x=720, y=110)
+    P3 = place(x=940, y=230)
+  end
+  wires
+    NL1 = net_label('hold', x=350, y=360)
+    NL2 = net_label('hold', x=760, y=310, rot=90)
+    J1 = junction(x=460, y=130)
+    J2 = junction(x=700, y=130)
+    W1 = wire(LP.y, P3.u)
+    W2 = wire(S1.y, SUM.u1, via=[140 80; 140 130])
+    W3 = wire(H1.y, HS.u1, via=[140 320; 140 370])
+    W4 = wire(S2.y, SUM.u2, via=[300 200])
+    W5 = wire(H2.y, HS.u2, via=[300 440])
+    W6 = wire(SUM.y, J1)
+    W7 = wire(NF.u, J1)
+    W8 = wire(P1.u, J1, via=[460 250])
+    W9 = wire(NF.y, J2)
+    W10 = wire(LP.u, J2, via=[700 250])
+    W11 = wire(P2.u, J2)
+    W12 = wire(HS.y, NL1.p)
+    W13 = wire(LP.h, NL2.p)
+  end
+end

@@ -1,7 +1,7 @@
 // Componente Filtros do FastSim (docs/FAST-SIM.md, "Filtros"): LPF, HPF, BPF, BSF contínuos, discretizados e discretos; limites; pausa do LPF.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runModel } from '../assets/js/fastsim/runner.js';
@@ -158,4 +158,18 @@ test('símbolo: desenha todos os tipos, polos e domínios; os quatro tipos têm 
     if (domain === 'continuous' && pole === 'complex') seen.add(out);
   }
   assert.equal(seen.size, 4);
+});
+
+test('exemplo filtros-medicao.evlm: o notch tira os 60 Hz, o passa-baixas segue os 5 Hz e a pausa segura a saída', async () => {
+  const { parseEvlmModel } = await import('../assets/js/evlm/fastsim-view.js');
+  const r = parseEvlmModel(readFileSync(new URL('../experiments/fast-sim/examples/filtros-medicao.evlm', import.meta.url), 'utf8'));
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const d = await runModel(r.model, {}, { loader }), t = Array.from(d.t);
+  const win = (name, a, b) => Y(d, name).filter((_, i) => t[i] >= a && t[i] < b);
+  const amp = (v) => (Math.max(...v) - Math.min(...v)) / 2;
+  assert.ok(amp(win('measurement', 0.3, 0.5)) > 1.2, 'a medida tem a interferência');
+  const y = win('filtered', 0.3, 0.5);
+  assert.ok(amp(y) > 0.85 && amp(y) < 1.05, `o passa-baixas mantém os 5 Hz: ${amp(y)}`);
+  const held = win('filtered', 0.62, 0.8); near(Math.max(...held) - Math.min(...held), 0, 1e-9, 'saída segurada na pausa');
+  assert.ok(amp(win('after_notch', 0.3, 0.5)) < 1.1, 'depois do notch só resta o sinal de 5 Hz');
 });
