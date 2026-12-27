@@ -2,6 +2,7 @@ import { isLectureSimulation, LECTURE_FILE_EXTENSIONS, lectureCodeOfText, lectur
 import { nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder } from '../../assets/js/lecture/layouts.js';
 import { LECTURE_IMAGE_FRAME } from '../../assets/js/lecture/placement.js';
+import { lectureSimPartContent, lectureSimulationStart } from '../../assets/js/lecture/sim.js';
 import { imageMime } from '../../assets/js/project-directory.js?v=1.1.183';
 import { createFolderStore } from '../../assets/js/project-directory-store.js?v=1.1.183';
 import { createFolderPanel } from '../../assets/js/ui/folder-panel.js?v=1.1.183';
@@ -168,9 +169,40 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     return { x: x + 480 + step, y: y + 270 + step, area: freeArea(slideId) };
   }
 
+  /**
+   * A model of FastSim as a simulation of the lesson, with its first part (the circuit) on the slide, in one step. The start has only the
+   * model: the teacher simulates it and saves the start in the properties of the part.
+   */
+  async function insertSimulation(source, at = null) {
+    const { slideId, version: opened } = state();
+    const place = at ? spot(at) : middle(slideId);
+    let model;
+    try {
+      model = (await (await source.read()).text()).replace(/^\uFEFF/, '').replaceAll('\0', '');
+      if (!model.trim()) throw Object.assign(new Error(), { code: 'file-empty' });
+    } catch (error) { fail(source.name, error); return; }
+    const { lesson, version: now } = state();
+    if (now !== opened || !lesson.slides.some(({ id }) => id === slideId)) return;
+    endGroup();
+    let added = null;
+    if (!edit(draft => {
+      const simulation = nextLectureId(draft, 'simulacao');
+      draft.simulations = [...(draft.simulations ?? []), { id: simulation, app: 'fast-sim', state: lectureSimulationStart(model) }];
+      const { objects } = draft.slides.find(({ id }) => id === slideId);
+      added = nextLectureId(draft, 'parte');
+      const box = { width: LARGEST.width, height: LARGEST.height };
+      objects.push({ id: added, content: lectureSimPartContent(simulation, 'circuit', { title: `EEVL FastSim · ${stem(source.name)}` }),
+        layout: { x: Math.round(place.x - box.width / 2), y: Math.round(place.y - box.height / 2), ...box, layer: Math.max(0, ...objects.map(({ layout }) => layout?.layer ?? 0)) } });
+    })) return;
+    endGroup();
+    if (state().slideId === slideId) onAdded(added);
+  }
+
   const choices = (source, at = null) => [
     { id: 'file-copy', label: label('file-copy'), run: () => void insert([source], { at }) },
     { id: 'file-link', label: label('file-link'), disabled: !canLink, run: () => void insert([source], { linked: true, at }) },
+    // A model of FastSim can also run in the slide, in parts.
+    ...(/\.evlm$/i.test(source.name) ? [{ id: 'file-sim', label: label('file-sim'), run: () => void insertSimulation(source, at) }] : []),
   ];
 
   const database = `eevl-lecture:${new URL('../../', import.meta.url).pathname}`;
