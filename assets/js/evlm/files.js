@@ -7,7 +7,7 @@
  *   dirOf(caminho), splitFileRef(ref)   -> a pasta de um caminho; {path, sub} de 'x.evlm#sub'
  *   fileRefs(texto, {links})            -> as referências component('x.evlm') e library('x.evlib') de verdade (fora de comentários e textos); com `links`,
  *                                          também as bibliotecas por link (`library('https://.../x.evlib')`, etapa 15)
- *   collectFiles(texto, {path, values, read}), collectFilesAsync(...) -> {files, missing, skipped}
+ *   collectFiles(texto, {path, values, read, links, programs}), collectFilesAsync(...) -> {files, missing, skipped}
  *   withSkipped(resultado)              -> o mapa para o compilador, com {skipped: motivo} no lugar do que um limite deixou de fora
  * @module evlm/files
  */
@@ -120,7 +120,7 @@ export function blockFileRefs(src) {
  * Respeita os limites (FILE_LIMITS: quantas leituras, lidas ou não, quão fundo, quão grande) e diz qual foi ultrapassado (`skipped`), separado do
  * arquivo que não existe (`missing`). Só as referências de verdade contam (fileRefs): uma comentada não gasta o limite.
  */
-function collector(text, path, values, programs = true, links = false) {
+function collector(text, path, values, { links = false, programs = true } = {}) {
   const files = {}, missing = [], skipped = {}, queue = [];
   let attempts = 0, programAttempts = 0;   // cada leitura tentada conta, lida ou não: 50 referências a arquivos que não existem não fazem 50 leituras
   const known = (p) => p in files || p in skipped || missing.includes(p) || queue.some((q) => q.path === p);
@@ -178,8 +178,8 @@ function collector(text, path, values, programs = true, links = false) {
  * aberta: a pré-passagem que o Worker do EEVL Scripts faz antes do pedido, para o compilador (síncrono) receber o mapa pronto.
  * Devolve {files: {caminho: texto}, missing: [caminho], skipped: {caminho: 'count' | 'depth' | 'size' | 'budget'}}.
  */
-export function collectFiles(text, { path = '', values = {}, read, programs = true, links = false }) {
-  const c = collector(text, path, values, programs, links);
+export function collectFiles(text, { path = '', values = {}, read, links = false, programs = true }) {
+  const c = collector(text, path, values, { links, programs });
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = read(q.path); } catch { t = null; }
@@ -188,8 +188,8 @@ export function collectFiles(text, { path = '', values = {}, read, programs = tr
   return c.result();
 }
 /** O mesmo, com `read` assíncrono: a página do EEVL Scripts lê só as dependências na pasta do computador, subpastas incluídas. */
-export async function collectFilesAsync(text, { path = '', values = {}, read, programs = true, links = false }) {
-  const c = collector(text, path, values, programs, links);
+export async function collectFilesAsync(text, { path = '', values = {}, read, links = false, programs = true }) {
+  const c = collector(text, path, values, { links, programs });
   for (let q = c.next(); q; q = c.next()) {
     let t = null;
     try { t = await read(q.path); } catch { t = null; }
