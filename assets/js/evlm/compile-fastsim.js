@@ -172,7 +172,6 @@ class Compiler {
         params.cMain = mainName;
         params.cFiles = JSON.stringify(Object.fromEntries(Object.entries({ ...(c.codeFiles ?? {}), ...(c.code !== undefined ? { [mainName]: c.code } : {}) }).sort(([a], [b]) => (a < b ? -1 : 1))));
       }
-      if ((c.type === 'blackbox' || c.type === 'sim_dsp') && c.wasm) params.cWasm = c.wasm;
       // inputs=[...] / outputs=[...] of programmable blocks -> numbered pins and counts (names in the code for Simple C)
       for (const [list, pre, count, names] of [['inputs', 'u', 'nin', 'inNames'], ['outputs', 'y', 'nout', 'outNames']]) {
         const items = c.lists?.[list];

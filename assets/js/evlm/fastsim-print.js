@@ -142,14 +142,14 @@ export function instanceLine(c, id, subs, fences) {
     const fromFolder = String(c.params.file ?? '').trim() !== '';   // the code or the module lives in the project folder: the text names the file and carries nothing else
     if ((c.type === 'c_function' || c.type === 'sim_dsp' || c.type === 'blackbox') && fromFolder && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm' || k === 'cMain')) continue;
     if ((c.type === 'c_function' || c.type === 'sim_dsp') && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm')) {
-      if (k === 'cWasm') { if (String(v).trim() && (c.type === 'sim_dsp' ? String(c.params.prog) === 'blackbox' : false)) fences.push({ lang: 'wasm', target: id, text: String(v).replace(/(.{76})/g, '$1\n') }); continue; }
+      if (k === 'cWasm') continue;   // a module lives only in the project folder (file=): the text never carries it
       if (k !== 'cFiles') continue;   // the compiled module and its stamp are derived: the text carries the code only
       let files = {}; try { files = JSON.parse(String(v)); } catch { /* unreadable: nothing to print */ }
       const mainName = String(c.params.cMain || 'main.c');
       for (const [name, text] of Object.entries(files).sort(([a], [b]) => (a === mainName ? -1 : b === mainName ? 1 : a < b ? -1 : 1))) if (String(text).trim()) fences.push(name === mainName ? { lang: 'c', target: id, text: String(text) } : { lang: 'c', target: `${id} file=${name}`, text: String(text) });
       continue;
     }
-    if (c.type === 'blackbox' && k === 'cWasm') { if (String(v).trim()) fences.push({ lang: 'wasm', target: id, text: String(v).replace(/(.{76})/g, '$1\n') }); continue; }   // the module travels as base64 in its own fence
+    if ((c.type === 'blackbox' || c.type === 'sim_dsp') && k === 'cWasm') continue;   // a module lives only in the project folder (file=): the text never carries it
     if (c.type === 'simple_c' && k === 'cSource') { if (String(v).trim()) fences.push({ lang: 'c', target: id, text: String(v) }); continue; }
     if (k in dflt && sameValue(dflt[k], v)) continue;
     const name = PARAM_ALIAS[c.type]?.[k] && (pins.includes(k) || c.type === 'points') ? PARAM_ALIAS[c.type][k] : k;

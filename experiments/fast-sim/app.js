@@ -2598,7 +2598,7 @@ function showSimpleCError(message) {
 
 const cFunctionPanel = (comp, api) => (cFunctionPanelBuilder ??= createCFunctionPanel({doc, stack, view, tr, say, log, createCCompiler, folder, showError: showSimpleCError}))(comp, api);
 let cFunctionPanelBuilder = null;
-const blackBoxPanel = (comp, api) => (blackBoxPanelBuilder ??= createBlackBoxPanel({doc, stack, tr, say, log, showError: showSimpleCError}))(comp, api);
+const blackBoxPanel = (comp, api) => (blackBoxPanelBuilder ??= createBlackBoxPanel({doc, stack, tr, say, log, folder, showError: showSimpleCError}))(comp, api);
 let blackBoxPanelBuilder = null;
 // Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases (x1.. / y1.. or the custom names of the ports).
 // The body is edited in a CodeMirror editor (C highlighting, indentation) that can also be opened in a larger resizable window; the text always lives in the

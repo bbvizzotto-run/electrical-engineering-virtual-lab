@@ -5,7 +5,7 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "BlackBox Controller (Wasm)",
-  "summary": "Bloco discreto que executa um controlador já compilado para WebAssembly (`.wasm`) no contrato ABI v2, sem código-fonte. É importado do disco; os pinos, seus nomes, os nomes dos parâmetros e a existência de tarefa lenta vêm do próprio módulo. Use para simular um controlador entregue por terceiros ou compilado em outro lugar.",
+  "summary": "Bloco discreto que executa um controlador já compilado para WebAssembly (`.wasm`) no contrato ABI v2, sem código-fonte. É lido da pasta do projeto; os pinos, seus nomes, os nomes dos parâmetros e a existência de tarefa lenta vêm do próprio módulo. Use para simular um controlador entregue por terceiros ou compilado em outro lugar.",
   "ports": [
     {
       "id": "u1, u2, …, un",
@@ -72,7 +72,7 @@
       "Caixa-preta: o módulo não é auditado e o código-fonte não está disponível; o bloco mostra o tamanho e o SHA-256 para identificar o binário. Veja docs/C-CONTROLLER-ABI.md para o contrato.",
       "Segurança: o módulo roda em sandbox sem importações, com memória limitada a 16 MiB; um laço que nunca termina é interrompido pela página após 5 s sem progresso.",
       "Para gerar um módulo, use o C Code Block (ele compila para este mesmo contrato) ou a página do compilador do laboratório.",
-      "No `.evlm`, o módulo vai em uma cerca de linguagem wasm com o nome do bloco, contendo base64."
+      "No `.evlm`, o bloco nomeia o módulo da pasta do projeto com `file='controladores/observador.wasm'`; o módulo só existe na pasta e o texto nunca o carrega."
     ]
   },
   "examples": [

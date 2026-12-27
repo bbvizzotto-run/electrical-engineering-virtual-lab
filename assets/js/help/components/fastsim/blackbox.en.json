@@ -5,7 +5,7 @@
   "lang": "en",
   "status": "draft-for-review",
   "title": "BlackBox Controller (Wasm)",
-  "summary": "Discrete block that runs a controller already compiled to WebAssembly (`.wasm`) that follows the ABI v2 contract, with no source code. It is imported from disk; the pins, their names, the parameter names and the existence of a slow task come from the module itself. Use it to simulate a controller delivered by a third party or compiled elsewhere.",
+  "summary": "Discrete block that runs a controller already compiled to WebAssembly (`.wasm`) that follows the ABI v2 contract, with no source code. It is read from the project folder; the pins, their names, the parameter names and the existence of a slow task come from the module itself. Use it to simulate a controller delivered by a third party or compiled elsewhere.",
   "ports": [
     {
       "id": "u1, u2, …, un",
@@ -72,7 +72,7 @@
       "Black box: the module is not audited and its source is not available; the block shows its size and SHA-256 so that the binary can be identified. See docs/C-CONTROLLER-ABI.md for the contract.",
       "Safety: the module runs in a sandbox without imports, with memory limited to 16 MiB; a loop that never ends is interrupted by the page after 5 s without progress.",
       "To build a module, use the C Code Block (it compiles to this same contract) or the compiler page of the lab.",
-      "In `.evlm`, the module is written in a fence of language wasm named after the block, holding base64."
+      "In `.evlm`, the block names the module of the project folder with `file='controladores/observador.wasm'`; the module lives only in the folder and the text never carries it."
     ]
   },
   "examples": [

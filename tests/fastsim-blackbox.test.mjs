@@ -61,22 +61,22 @@ test('two modules are compared bit by bit with the same inputs', () => {
     assert.equal(diff.same, false);
   });
 });
-test('in .evlm the module is a wasm fence: it compiles, simulates, prints back and compiles again to the same module', async () => {
-  const lines = b64.match(/.{1,76}/g).map((l) => `  ${l}`).join('\n');
-  const TEXT = `evlm 1\nmodel bb\n  netlist\n    REF = constant(y=a, value=2)\n    B1 = blackbox(inputs={adc: a}, outputs={est: o}, parameters={tau: 1e-3}, Ts=1e-4)\n    P1 = probe(u=o, name='o')\n  end\n  simulation = transient(tStop=0.0009, dt=1e-4, decimation=1)\n\n  \`\`\`wasm B1\n${lines}\n  \`\`\`\nend\n`;
+test('in .evlm the module is file=: it simulates from the folder, prints back as file= and never carries the bytes', async () => {
+  const {resolveFolderSources} = await import('../assets/js/fastsim/folder-sources.js');
+  const TEXT = `evlm 1\nmodel bb\n  netlist\n    REF = constant(y=a, value=2)\n    B1 = blackbox(inputs={adc: a}, outputs={est: o}, parameters={tau: 1e-3}, Ts=1e-4, file='ctl/obs.wasm')\n    P1 = probe(u=o, name='o')\n  end\n  simulation = transient(tStop=0.0009, dt=1e-4, decimation=1)\nend\n`;
   const c = compileEvlm(TEXT, {engine: FASTSIM_ENGINE});
   assert.ok(c.canSimulate, JSON.stringify([...c.problems.syntax, ...c.problems.validation, ...c.problems.engine].slice(0, 3)));
   const comp = c.model.netlist.components.find((x) => x.id === 'B1');
-  assert.equal(comp.params.cWasm, b64);
+  assert.equal(comp.params.file, 'ctl/obs.wasm'); assert.equal(comp.params.cWasm, undefined);
   assert.equal(comp.params.nin, 1); assert.equal(comp.params.parNames, 'tau');
-  const r = await runModel(c.model, {}, {loader});
+  const run = structuredClone(c.model);
+  await resolveFolderSources(run, {readPath: async () => null, readBytes: async (p) => (p === 'ctl/obs.wasm' ? bytes : null)});
+  const r = await runModel(run, {}, {loader});
   const expect = reference(2, 10);
   r.signals.o.forEach((v, k) => assert.ok(Math.abs(v - expect[k]) < 1e-14, `${k}: ${v}`));
   const printed = printEvlmModel(c.model).text;
-  assert.match(printed, /```wasm B1\n/); assert.doesNotMatch(printed, /cWasm=/);
-  const again = compileEvlm(printed, {engine: FASTSIM_ENGINE});
-  assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)));
-  assert.equal(again.model.netlist.components.find((x) => x.id === 'B1').params.cWasm, b64);
+  assert.match(printed, /file='ctl\/obs\.wasm'/); assert.doesNotMatch(printed, /cWasm=|```wasm/);
+  assert.ok(compileEvlm(printed, {engine: FASTSIM_ENGINE}).canSimulate, printed);
 });
 
 test('a module over the size limit is refused before it is decoded, whatever the way it arrived', async () => {

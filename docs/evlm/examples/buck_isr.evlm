@@ -91,7 +91,13 @@ model buck_isr
         Ts=inherit,                   % num subsistema disparado: o período da origem do disparo (1/fsw)
       )
       LIM = c_function(inputs={x: d0}, outputs={y: duty}, Ts=inherit)
-      OBS = blackbox(inputs={adc: adc}, outputs={est: est}, parameters={tau: 1e-3}, Ts=inherit)  % módulo compilado (ABI v2), sem fonte: está na cerca ```wasm OBS
+      OBS = blackbox(  % módulo compilado (ABI v2), sem fonte: só existe na pasta do projeto
+        inputs={adc: adc},
+        outputs={est: est},
+        parameters={tau: 1e-3},
+        Ts=inherit,
+        file='controladores/observador.wasm',
+      )
     end
 
     ```c PI1
@@ -108,22 +114,6 @@ model buck_isr
     #define DMIN 0.02
     #define DMAX 0.95
     void eevl_step_fast(void) { y = clamp(x, DMIN, DMAX); }
-    ```
-
-    ```wasm OBS
-    AGFzbQEAAAABDQNgAAF/YAF/AX9gAAADDAsAAAAAAAABAgICAgUDAQABBggBfwFBgMAACweWAQoM
-    X19lZXZsX3BhcmFtAAYNX19lZXZsX3BlcmlvZAAEDl9fZWV2bF9vdXRwdXRzAAMSX19lZXZsX3Bl
-    cmlvZF9zbG93AAULX19lZXZsX3N0ZXAABw1fX2VldmxfaW5wdXRzAAILX19lZXZsX2luaXQACAtf
-    X2VldmxfZGVzYwABCl9fZWV2bF9hYmkAAAZtZW1vcnkCAAqYAgsEAEECCwgAQYDAgIAACwgAQYjB
-    gIAACwgAQZDBgIAACwgAQaDBgIAACwgAQYDBgIAAC2QBAn8jgICAgAAhAiACQRBrJICAgIAAAn8g
-    AkFwakEAQQT8CwAgAkFwaiEBIAFBmMGAgAA2AgAgAEEATgR/IABBAUgFQQALBH8gAkFwaiAAQQRs
-    aigCAAVBAAsLIAIkgICAgAALCAAQioCAgAALCAAQiYCAgAALFABBqMGAgABEAAAAAAAAAAA5AwAL
-    WABBqMGAgABBqMGAgAArAwBBiMGAgAArAwBBqMGAgAArAwChQaDBgIAAKwMAQZjBgIAAKwMAQaDB
-    gIAAKwMAoKOioDkDAEGQwYCAAEGowYCAACsDADkDAAsLggEBAEGAwAALensiYWJpIjoyLCJwcmVj
-    Ijo4LCJpbnB1dHMiOlt7Im5hbWUiOiJhZGMiLCJ3aWR0aCI6MX1dLCJvdXRwdXRzIjpbeyJuYW1l
-    IjoiZXN0Iiwid2lkdGgiOjF9XSwicGFyYW1zIjpbInRhdSJdLCJzbG93IjpmYWxzZX0AAF4EbmFt
-    ZQASES93b3JrL291dHB1dC53YXNtARwCCQllZXZsX2luaXQKDmVldmxfc3RlcF9mYXN0BxIBAA9f
-    X3N0YWNrX3BvaW50ZXIJEQEADmVldmxfZGVzY19qc29u
     ```
 
     ```c LIM file=limit.h

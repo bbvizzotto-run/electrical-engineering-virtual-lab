@@ -62,7 +62,7 @@ O bloco **BlackBox Controller (Wasm)** da categoria Scripts executa um módulo j
 
 - **Importar:** o botão "Importar .wasm" lê o arquivo (até 4 MiB), inspeciona-o num Worker (`controller-inspect-worker.js`: `describeController`, SHA-256) e grava, numa única transação desfazível, o módulo em base64 (`cWasm`), o nome e o SHA-256 (`bbName`, `bbHash`) e os pinos que o descritor declara (`nin`, `nout`, `inNames`, `outNames`, `parNames`, e `slowRatio` conforme o módulo tenha ou não tarefa lenta). O desenho não precisa de WebAssembly.
 - **Simulação:** os pinos do bloco devem ser os do módulo; se alguém os editar à mão, a simulação para com "import the module again". Os limites de memória (16 MiB) e a vigilância contra travamento valem como no C Code Block. O módulo é caixa-preta: o bloco mostra tamanho e SHA-256, e nada mais é auditável.
-- **`.evlm`:** `B1 = blackbox(inputs={adc: a}, outputs={est: o}, parameters={tau: 1e-3}, Ts=1e-4)` e o módulo em uma cerca de linguagem `wasm` com o nome do bloco, em base64 (quebras de linha ignoradas): ```` ```wasm B1 ````. Ver `docs/evlm/examples/buck_isr.evlm`.
+- **`.evlm`:** `B1 = blackbox(inputs={adc: a}, outputs={est: o}, parameters={tau: 1e-3}, Ts=1e-4)` com `file='controladores/observador.wasm'`: o módulo só existe na pasta do projeto, o `.evlm` nunca o carrega. Ver `docs/evlm/examples/buck_isr.evlm`.
 - **Gerar módulos:** o C Code Block e a página `experiments/c-wasm/` (campos de pinos, nomes, parâmetros e tarefa lenta) geram módulos neste contrato.
 
 ## DSP simulado (`sim_dsp`)
@@ -75,7 +75,7 @@ O bloco **DSP simulado** (categoria Scripts) modela, de forma genérica e sem pr
 - **DAC** (`dacBits`, `dacMin`, `dacMax`, `dacRule`, `dacGain`, `dacOffset`, `dacPhys`): mesma conversão no sentido inverso; a saída é mantida até a próxima atualização. Valor inicial: o código mais próximo de 0 V.
 - **Atraso computacional** (`tConv` + `tComp`): tempo do disparo à atualização das saídas. Número inteiro de passos `dt` e menor que `Ts` (senão erro com a conta). Com atraso o bloco **não tem ação direta**: uma malha fechada por ele não é laço algébrico. Exige o passo fixo (erro com o relógio por eventos).
 - **PWM:** ver a seção seguinte. Disparo do ADC: `adcTrigger` = `valley` (vale da portadora, padrão), `peak` (pico da triangular, meio período depois) ou `offset` (`trigOffset`); amostrar no pico com recarga no vale reduz à metade a latência do PWM. O instante precisa estar em [0, Ts). Eventos no mesmo instante: a recarga do registrador PWM acontece primeiro e só então o ADC lê e o programa roda; logo, com atraso zero, uma escrita num vale de recarga vale a partir da portadora seguinte, e um disparo meio período antes (ex.: `offset` ou `peak` com recarga no vale) vale já na próxima recarga.
-- **`.evlm`:** `D1 = sim_dsp(inputs={v: a}, outputs={q: o}, prog=c, Ts=1e-4, adcBits=12, adcMax=3.3, ...)` com o programa na cerca ```` ```c D1 ```` (e `file=x.h`) ou ```` ```wasm D1 ````.
+- **`.evlm`:** `D1 = sim_dsp(inputs={v: a}, outputs={q: o}, prog=c, Ts=1e-4, adcBits=12, adcMax=3.3, ...)` com o programa na cerca ```` ```c D1 ```` (e `file=x.h`), ou `file='…'` para o `.c` ou o `.wasm` da pasta do projeto.
 
 ### PWM do DSP simulado
 
