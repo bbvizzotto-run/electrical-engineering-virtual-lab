@@ -4,7 +4,7 @@
 // This module is pure: it builds the files of a compilation and the signature that says whether `cWasm` is still current.
 import {EEVL_HEADER} from '../c-compiler/eevl-header.js';
 import {createController, ControllerError} from './c-controller.js';
-import {activeText} from './c-conditionals.js';
+import {activeText} from '../evlm/c-conditionals.js';
 
 export const C_FUNCTION_MAX_PORTS = 16;
 export const C_FUNCTION_MAX_FILES = 32;

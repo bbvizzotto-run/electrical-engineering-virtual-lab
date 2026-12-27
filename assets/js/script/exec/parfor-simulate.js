@@ -8,6 +8,7 @@ import { localizeError } from '../messages/index.js';
  * por Worker. Um bloco simple_c precisa do compilador C, que é um Worker: na iteração ele não roda (parforSimpleC).
  * `loader` é o carregador de módulos do runner (só nos testes do Node; o navegador usa o Blob URL padrão).
  */
+const noPrograms = (lang) => () => { throw new Error(localizeError('parforPrograms', {}, lang || 'en', 'blocks with a program file (C, BlackBox) do not run inside parfor')); };
 export function createIterationEvlm({ loader } = {}) {
   let core = null;
   const load = () => (core ??= Promise.all([import('../../evlm/run.js'), import('../../fastsim/runner.js')]));
@@ -22,6 +23,9 @@ export function createIterationEvlm({ loader } = {}) {
       values: values ?? {}, lang, files: files ?? null, path: path ?? '',
       run: (model, params) => runModel(model, params, loader ? { loader } : {}),
       compileC: () => { throw new Error(localizeError('parforSimpleC', {}, lang || 'en', 'simple_c blocks do not run inside parfor')); },
+      // os programas de blocos com file= (C Code Block, BlackBox, DSP) precisam do compilador C e do WebAssembly, que o Worker de cálculo não tem (o runtime os desativa de propósito):
+      // o erro diz isso, em vez de "arquivo ausente"
+      folder: { readPath: noPrograms(lang), readBytes: noPrograms(lang) },
     });
   };
 }

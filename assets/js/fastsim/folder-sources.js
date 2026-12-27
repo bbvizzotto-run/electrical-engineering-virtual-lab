@@ -8,13 +8,12 @@ import {bytesToBase64} from './simple-c.js';
 import {BLACKBOX_MAX_BYTES} from './blackbox.js';
 
 import {joinPath as sharedJoinPath} from '../evlm/files.js';
-import {activeText} from './c-conditionals.js';
+import {includesOf} from '../evlm/c-conditionals.js';
 
 const dirOf = (p) => p.split('/').slice(0, -1).join('/');
 /** `a/b` + `../c.h` -> `a/c.h`; null when the path leaves the folder, is absolute, has a scheme or a backslash (the same rule as the .evlm files of the folder). */
 export const joinPath = (dir, rel) => sharedJoinPath(dir, rel);
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-export const includesOf = (text) => [...activeText(stripComments(String(text)), {}, {loose: true}).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
+export {includesOf};
 
 /**
  * The project of a C block kept in the folder: the main .c and, recursively, every `#include "x.h"` found beside the file that includes it or at the root of
@@ -30,12 +29,13 @@ export async function collectCProject(mainPath, reader) {
     if (!validFileName(path)) throw new Error(`"${path}": the name of a C file may only use letters, digits, _ . - and folders of that kind`);
     const text = await reader.readPath(path);
     if (text === null || text === undefined) throw new Error(path === main ? `"${path}" is not in the project folder` : `"${path}" (included) is not in the project folder`);
-    if (typeof text !== 'string') throw new Error(`"${path}": the file is too large`);
+    if (typeof text !== 'string') throw new Error(text?.error === 'budget' ? `"${path}": not sent, the files of this run exceed the size limit` : `"${path}": the file is too large`);
     files[path] = text;
     if (Object.keys(files).length > C_FUNCTION_MAX_FILES) throw new Error(`the project uses more than ${C_FUNCTION_MAX_FILES} files`);
     for (const inc of includesOf(text)) {
       if (inc === 'eevl.h') continue;
       // an include that is not in the folder (or leaves it) is not an error here: it may sit in a conditional (#ifdef) the build never takes; if the build needs it, the compiler stops at that line
+      if (!/\.[ch]$/i.test(inc)) continue;   // a C project is .c and .h files only
       const beside = joinPath(dirOf(path), inc), root = joinPath('', inc);
       for (const cand of [beside, root]) if (cand && (cand in files || (await reader.readPath(cand)) !== null)) { queue.push(cand); break; }
     }
@@ -78,7 +78,7 @@ export async function readFolderWasm(path, reader, info = null) {
   if (!p || !/\.wasm$/i.test(p)) throw new Error(`the module "${path}" must be a .wasm file inside the folder`);
   const bytes = await reader.readBytes(p);
   if (!bytes) throw new Error(`"${p}" is not in the project folder`);
-  if (!(bytes instanceof Uint8Array)) throw new Error(`"${p}": the file is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`);
+  if (!(bytes instanceof Uint8Array)) throw new Error(bytes?.error === 'budget' ? `"${p}": not sent, the files of this run exceed the size limit` : `"${p}": the file is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`);
   if (bytes.length > BLACKBOX_MAX_BYTES) throw new Error(`"${p}": the file is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`);
   if (info) info.sha = await sha256Hex(bytes);
   return bytesToBase64(bytes);

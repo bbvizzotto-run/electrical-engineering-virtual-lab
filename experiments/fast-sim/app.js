@@ -1618,7 +1618,7 @@ async function joinFiles(text, path, read) {
   if (!fileRefs(text, {links: true}).length) return joinRemote({text, joined: 0, left: [], libraries: {}, changed: [], refused: []});
   // a biblioteca de um link (`library('https://.../x.evlib')`, docs/evlm/PLANO.md etapa 15) é baixada das mesmas três origens de Abrir de link; o resto, como antes
   const readAny = async (p) => { if (!isLink(p)) return read(p); try { return (await fetchLinkedText(p)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
-  const {files} = await collectFilesAsync(text, {path, read: readAny, links: true}), {text: whole, packed, left, changed, libraries: accepted, refused} = packModel(text, {path, files});
+  const {files} = await collectFilesAsync(text, {path, read: readAny, links: true, programs: false}), {text: whole, packed, left, changed, libraries: accepted, refused} = packModel(text, {path, files});
   // only the libraries read and accepted (their sha256= matches) go to the palette; one refused is said, never shown or offered as an update
   const libraries = Object.fromEntries(accepted.filter((p) => typeof files[p] === 'string').map((p) => [p, files[p]]));
   return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left, libraries, changed, refused: refused.map((r) => r.ref)});
