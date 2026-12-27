@@ -98,7 +98,7 @@ try {
     await mkdir(join(data, 'proj', 'inc'), {recursive: true});
     await writeFile(join(data, 'proj', 'inc', 'ctrl.h'), '#define KP 2.5\n');
     await writeFile(join(data, 'proj', 'main.c'), '#include "eevl.h"\n#include "inc/ctrl.h"\nvoid eevl_step_fast(void){y1=KP*x1;}\n');
-    await writeFile(join(data, 'proj', 'broken.c'), 'int broken( {\n');
+    await writeFile(join(data, 'proj', 'broken.c'), 'void eevl_step_fast(void) { int x = ; }\n');
     await writeFile(join(data, 'proj', 'notes.txt'), 'ignored');
     const {root: doc} = await cdp('DOM.getDocument');
     const {nodeId} = await cdp('DOM.querySelector', {nodeId: doc.nodeId, selector: '#files-input'});
