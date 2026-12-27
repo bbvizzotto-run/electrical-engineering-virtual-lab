@@ -1047,7 +1047,7 @@ BLOCKS.rpk = sectionBlock('rpk');
  * Real e SISO por elemento: entrada vetorial = um filtro por elemento (mesma pausa e mesmos limites). Sem sinal complexo.
  */
 const filterSpec = (p, id) => {
-  const spec = { kind: String(p.kind ?? 'lpf').toLowerCase(), order: Number(p.order ?? 1), poles: p.poles === undefined || p.poles === '' ? undefined : String(p.poles).toLowerCase() };
+  const spec = { kind: String(p.kind ?? 'lpf').toLowerCase(), order: Number(p.order ?? 1), poles: p.pole === undefined || p.pole === '' ? undefined : String(p.pole).toLowerCase() };
   for (const k of ['fc', 'zeta', 'f0', 'f1', 'f2', 'zetaP', 'zetaZ']) if (p[k] !== undefined && p[k] !== '') spec[k] = scalar(p[k], k, id);
   // the editor keeps two damping fields (lpf / hpf: `zeta`; band filters: `zetaB`), the core one: `zeta`
   if ((spec.kind === 'bpf' || spec.kind === 'bsf') && p.zetaB !== undefined && p.zetaB !== '') spec.zeta = scalar(p.zetaB, 'zetaB', id);
