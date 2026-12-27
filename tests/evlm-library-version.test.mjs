@@ -189,3 +189,45 @@ end
   assert.deepEqual(again.refused.map((x) => x.ref), ['lib/a.evlib']);
   assert.deepEqual(again.changed.map((c) => [c.name, c.ref]), [['dobro_2', 'lib/a.evlib']], 'the moving line updates its own copy; the pinned copy is not offered');
 });
+
+
+// Review of the PR (27/12/2026, 2944227): a model packed by the previous version (main before origin=, this text was made by its packModel) has one copy for the
+// instances of two libraries of the same id. If one of them no longer has the component, or changed it differently, the origin is ambiguous and nothing is offered.
+const LEGACY = `evlm 1
+model t
+  a = library('lib/a.evlib')
+  b = library('lib/b.evlib')
+  netlist
+    K1 = constant(y=u, value=3)
+    X1 = dobro(u=u, y=y)
+    X2 = dobro(u=u, y=z)
+  end
+
+  model dobro
+    provenance = source(library='joana.ganhos', title='ganhos', version='1.0.0', component='dobro', sha256='11e298b9bdfd85852dfe7bff97b81f6a13454396c6fdd5b25c5b315793671b8f')
+    ports
+      u = input()
+      y = output()
+    end
+    parameters
+      k = param(2)
+    end
+    netlist
+      G = gain(u=u, y=y, K=k)
+    end
+  end
+end
+`;
+
+test('a model packed before origin=: one copy shared by two libraries of the same id is offered an update only when both agree', () => {
+  assert.doesNotMatch(LEGACY, /origin=/);
+  const withoutDobro = LIB(2).replace(/  model dobro[\s\S]*?\n  end\n(?=  model meio)/, '');
+  assert.doesNotMatch(withoutDobro, /model dobro/);
+  const dropped = packModel(LEGACY, { files: { 'lib/a.evlib': LIB(3), 'lib/b.evlib': withoutDobro } });
+  assert.deepEqual([dropped.left, dropped.refused, dropped.libraries], [[], [], ['lib/a.evlib', 'lib/b.evlib']]);
+  assert.deepEqual(dropped.changed, [], 'b, read and valid, no longer has dobro: not offered');
+  const other = LIB(5).replace("version = '1.1.0'", "version = '1.2.0'");
+  assert.deepEqual(packModel(LEGACY, { files: { 'lib/a.evlib': LIB(3), 'lib/b.evlib': other } }).changed, [], 'a and b changed it differently: not offered');
+  assert.deepEqual(packModel(LEGACY, { files: { 'lib/a.evlib': LIB(3), 'lib/b.evlib': LIB(2) } }).changed, [], 'only a changed: not offered');
+  assert.deepEqual(packModel(LEGACY, { files: { 'lib/a.evlib': LIB(3), 'lib/b.evlib': LIB(3) } }).changed.map((c) => c.name), ['dobro'], 'both agree: offered');
+});

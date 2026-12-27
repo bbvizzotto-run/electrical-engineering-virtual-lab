@@ -164,8 +164,10 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
       const v = validRef.get(copy.origin), c = v && v.lib.library.id === copy.library ? libraryComponentText(v.lib.library, copy.component) : null;
       if (c) pick = { p: v.path, lib: v.lib, c };
     } else if (!unaccepted) {
-      const now = [...valid].map(([p, lib]) => ({ p, lib, c: lib.library.id === copy.library ? libraryComponentText(lib.library, copy.component) : null })).filter((x) => x.c);
-      if (now.length && !now.some((x) => x.c.sha256 === copy.sha256) && new Set(now.map((x) => x.c.sha256)).size === 1) pick = now[0];
+      // cópia sem origem (paleta, ou modelo empacotado antes do origin=): todas as bibliotecas aceitas de mesmo id têm de ter o componente e concordar; uma que o
+      // tirou ou trocou torna a origem ambígua, e nada é oferecido
+      const now = [...valid].filter(([, lib]) => lib.library.id === copy.library).map(([p, lib]) => ({ p, lib, c: libraryComponentText(lib.library, copy.component) }));
+      if (now.length && now.every((x) => x.c) && !now.some((x) => x.c.sha256 === copy.sha256) && new Set(now.map((x) => x.c.sha256)).size === 1) pick = now[0];
     }
     if (!pick || pick.c.sha256 === copy.sha256) continue;
     const L = pick.lib.library;
