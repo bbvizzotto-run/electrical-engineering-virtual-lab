@@ -16,7 +16,7 @@ import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
 import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureTableProblem } from './table.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
-import { isLectureSimPart, LECTURE_SIM_ATTRIBUTES, lectureSimAppParts, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
+import { isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_ATTRIBUTES, LECTURE_SIM_DRAWING, lectureSimAppParts, lectureSimDrawingProblem, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
@@ -34,7 +34,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', 'data-app-from', ...LECTURE_APP_SETUP, ...LECTURE_SIM_ATTRIBUTES, ...LECTURE_SHAPE_ATTRIBUTES, 'data-from', 'data-to'], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
+  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', 'data-app-from', ...LECTURE_APP_SETUP, ...LECTURE_SIM_ATTRIBUTES, ...LECTURE_SHAPE_ATTRIBUTES, 'data-from', 'data-to'], img: ['alt', 'src', LECTURE_SIM_DRAWING, ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -175,6 +175,13 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
     const problem = lectureSimPartProblem(node);
     if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
     context.parts?.push({ id: attrs['data-sim'], part: attrs['data-sim-part'], path });
+  }
+  if (isLectureSimDrawing(node)) {
+    // It takes the place of a part, and so is an object of the slide too.
+    requireValue(!depth, 'invalid-simulation', path, 'O desenho de uma simulação é um objeto do slide.');
+    const problem = lectureSimDrawingProblem(node);
+    if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
+    context.drawings?.push({ id: attrs[LECTURE_SIM_DRAWING], path });
   }
   const checkTable = () => {
     const problem = lectureTableProblem(node);
@@ -342,7 +349,7 @@ export function validateLecture(document) {
   validateGuides(document);
   validateSources(document, ids);
   const simulations = validateSimulations(document, ids);
-  const references = [], parts = [];
+  const references = [], parts = [], drawings = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
     shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section', 'skip']);
@@ -360,7 +367,7 @@ export function validateLecture(document) {
       const objectPath = `${path}.objects[${at}]`;
       shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show', 'appear']);
       addId(ids, object.id, `${objectPath}.id`);
-      validateNode(object.content, BLOCKS, objectPath, { references, ids, parts });
+      validateNode(object.content, BLOCKS, objectPath, { references, ids, parts, drawings });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
         'A lista de referências é uma caixa de texto.');
       validateArea(object, objectPath);
@@ -383,6 +390,7 @@ export function validateLecture(document) {
     const offered = lectureSimAppParts(simulations.get(id));
     requireValue(offered.includes(part), 'invalid-simulation', `${path}.data-sim-part`, `As partes deste aplicativo são ${offered.join(', ')}.`);
   }
+  for (const { id, path } of drawings) requireValue(simulations.has(id), 'broken-reference', `${path}.${LECTURE_SIM_DRAWING}`, `Simulação não encontrada: ${id}.`);
   return document;
 }
 

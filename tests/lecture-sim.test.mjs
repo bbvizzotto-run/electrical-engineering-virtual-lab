@@ -7,8 +7,8 @@ import { nextLectureId } from '../assets/js/lecture/editor-state.js';
 import { addLectureCopies, addLectureSlides } from '../assets/js/lecture/objects.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import {
-  LECTURE_SIM_APPS, lectureSimAppParts, lectureSimPartContent, lectureSimParts, lectureSimulationOf, lectureSimulationsOf, lectureSimulationSource, lectureSimulationStart,
-  lectureSimVars, pruneLectureSimulations,
+  isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_APPS, lectureSimAppParts, lectureSimDrawingContent, lectureSimPartContent, lectureSimPartOfDrawing, lectureSimParts,
+  lectureSimulationIdOf, lectureSimulationOf, lectureSimulationsOf, lectureSimulationSource, lectureSimulationStart, lectureSimVars, pruneLectureSimulations,
 } from '../assets/js/lecture/sim.js';
 
 const FASTSIM = `${EEVL_SITE}experiments/fast-sim/`;
@@ -198,6 +198,113 @@ test('Lecture simulações: a página do aluno abre as partes do site, e só del
   assert.deepEqual(scripts.map(([, attrs]) => /data-role="simulation"/.test(attrs) ? 'data' : /data-eevl-lecture-player/.test(attrs) ? 'engine' : attrs), ['data', 'engine']);
   assert.match(scripts[1][2], /mountLectureSimulation/);
   assert.equal(new Set(Object.values(LECTURE_SIM_APPS)).size, 1);
+});
+
+// The drawing of a circuit as the editor makes it: an SVG, here a small one.
+const SVG = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 5h10"/></svg>').toString('base64')}`;
+/** The lesson with the part of the circuit replaced by its drawing, as the editor does it. */
+const drawn = (state = start()) => {
+  const data = lesson(state);
+  const [part] = data.slides[0].objects;
+  part.content.children[0].children = ['EEVL FastSim · rc'];
+  part.content = lectureSimDrawingContent(part.content, SVG);
+  return data;
+};
+
+test('Lecture simulações: o desenho do circuito toma o lugar da parte e guarda a simulação', () => {
+  const data = drawn();
+  const [object] = data.slides[0].objects;
+  assert.deepEqual(object.content, { tag: 'img', attrs: { src: SVG, alt: 'rc', 'data-sim-drawing': 'simulacao-1' }, children: [] });
+  assert.equal(object.id, 'parte-1', 'same object, same id');
+  assert.deepEqual(object.layout, box(40, 60), 'same place');
+  assert.ok(isLectureSimDrawing(object.content) && !isLectureSimPart(object.content), 'a drawing is not a part');
+  assert.equal(lectureSimulationIdOf(object.content), 'simulacao-1');
+  assert.deepEqual(lectureSimParts(data).map(({ object: { id } }) => id), ['parte-2', 'parte-3']);
+  validateLecture(data);
+  const html = serializeLecture(data);
+  assert.match(html, /<img alt="rc" data-layout-height="260" data-layout-layer="0" data-layout-width="400" data-layout-x="40" data-layout-y="60" data-sim-drawing="simulacao-1" id="parte-1" src="data:image\/svg\+xml;base64,[^"]+">/);
+  assert.equal(serializeLecture(structuredClone(data)), html, 'saída estável');
+  assert.equal(dataOf(html).length, 1);
+  // Back: the part of the circuit, with the name of the model in its link.
+  const part = lectureSimPartOfDrawing(object.content);
+  assert.deepEqual(part, lectureSimPartContent('simulacao-1', 'circuit', { title: 'EEVL FastSim · rc' }));
+  assert.deepEqual(lectureSimPartOfDrawing({ ...object.content, attrs: { ...object.content.attrs, alt: '' } }).children[0].children, ['EEVL FastSim']);
+  object.content = part;
+  validateLecture(data);
+});
+
+test('Lecture simulações: só o desenho também guarda a simulação, e a página não a abre', () => {
+  const data = drawn();
+  data.slides[1].objects = [];
+  pruneLectureSimulations(data);
+  assert.deepEqual(data.simulations.map(({ id }) => id), ['simulacao-1'], 'the drawing keeps it, to go back');
+  validateLecture(data);
+  const page = buildLecturePage(data);
+  assert.doesNotMatch(page, /frame-src|mountLectureSimulation/, 'a drawing opens nothing');
+  assert.match(page, /data-sim-drawing="simulacao-1"/);
+  // Without the drawing either, it goes away.
+  data.slides[0].objects = [];
+  pruneLectureSimulations(data);
+  assert.equal(Object.hasOwn(data, 'simulations'), false);
+});
+
+test('Lecture simulações: recusa o desenho de uma simulação que não está na aula', () => {
+  const missing = drawn();
+  missing.slides[0].objects[0].content.attrs['data-sim-drawing'] = 'simulacao-9';
+  fails(missing, 'broken-reference', 'data-sim-drawing');
+  const none = drawn();
+  none.slides[1].objects = [];
+  delete none.simulations;
+  fails(none, 'broken-reference', 'data-sim-drawing');
+  for (const id of ['', 'Simulação', '1']) {
+    const wrong = drawn();
+    wrong.slides[0].objects[0].content.attrs['data-sim-drawing'] = id;
+    fails(wrong, 'invalid-simulation', 'data-sim-drawing');
+  }
+  const nested = drawn();
+  nested.slides[0].objects.push({ id: 'figura', content: { tag: 'figure', attrs: {}, children: [{ tag: 'img', attrs: { src: SVG, alt: '', 'data-sim-drawing': 'simulacao-1' }, children: [] }] } });
+  fails(nested, 'invalid-simulation');
+  const div = lesson();
+  div.slides[0].objects.push({ id: 'caixa', content: { tag: 'div', attrs: { 'data-role': 'text', 'data-sim-drawing': 'simulacao-1' }, children: [{ tag: 'p', attrs: {}, children: ['x'] }] } });
+  fails(div, 'unsupported-attribute');
+});
+
+test('Lecture simulações: o desenho copiado leva a sua simulação; sem ela, é só uma imagem', () => {
+  // Cut and pasted, the drawing was the last one to keep it: its simulation comes back with the same id.
+  const cut = drawn();
+  cut.slides[1].objects = [];
+  const [object] = cut.slides[0].objects;
+  const source = { ...structuredClone(object), simulation: structuredClone(cut.simulations[0]) };
+  assert.deepEqual(lectureSimulationsOf(cut, [object]), cut.simulations);
+  cut.slides[0].objects = [];
+  pruneLectureSimulations(cut);
+  addLectureCopies(cut, 'slide-2', [source]);
+  assert.deepEqual(cut.simulations.map(({ id }) => id), ['simulacao-1']);
+  assert.equal(cut.slides[1].objects[0].content.attrs['data-sim-drawing'], 'simulacao-1');
+  validateLecture(cut);
+  // In another lesson it comes as a new simulation, never in the place of another.
+  const other = lesson(start('model outro\nend'));
+  addLectureCopies(other, 'slide-1', [source], null, { foreign: true });
+  assert.equal(other.slides[0].objects.at(-1).content.attrs['data-sim-drawing'], 'simulacao-2');
+  assert.deepEqual(other.simulations[1].state, source.simulation.state);
+  validateLecture(other);
+  // Without its simulation, from another lesson or after it went away, the drawing stays as an ordinary image.
+  const { simulation: _left, ...alone } = source;
+  const foreign = lesson();
+  addLectureCopies(foreign, 'slide-1', [alone], null, { foreign: true });
+  assert.deepEqual(foreign.slides[0].objects.at(-1).content.attrs, { src: SVG, alt: 'rc' });
+  validateLecture(foreign);
+  const empty = { version: 1, lang: 'pt-BR', title: 'Outra', slides: [{ id: 'slide-1', title: 'Capa', objects: [] }] };
+  addLectureCopies(empty, 'slide-1', [alone]);
+  assert.equal(isLectureSimDrawing(empty.slides[0].objects[0].content), false);
+  validateLecture(empty);
+  // Slides pasted in another lesson bring the simulations of their drawings too.
+  const from = drawn();
+  const slides = structuredClone(from.slides);
+  const target = { version: 1, lang: 'pt-BR', title: 'Outra', slides: [{ id: 'slide-1', title: 'Capa', objects: [] }] };
+  addLectureSlides(target, slides, 1, { foreign: true, simulations: lectureSimulationsOf(from, slides.flatMap(({ objects }) => objects)) });
+  assert.equal(target.slides[1].objects[0].content.attrs['data-sim-drawing'], target.simulations[0].id);
+  validateLecture(target);
 });
 
 /** A page that only has what the function that opens a part uses: elements, events, a window that receives messages. */

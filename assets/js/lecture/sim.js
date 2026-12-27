@@ -6,6 +6,9 @@
 // The parts are the circuit, one figure (data-sim-figure, from 1), the workspace (data-sim-vars: the rows that it shows, separated by a
 // space; all of them when it is missing) and the parameters. The file keeps an ordinary link, for paper and for when the site does not
 // answer. All the parts of one simulation open from the same start and stay linked in the presentation. See docs/EEVL-LECTURE-FORMAT.md.
+// The circuit can also be only its drawing, a vector image that keeps its simulation, so that the teacher can go back to the part:
+//   <img alt="rc" data-sim-drawing="simulacao-1" src="data:image/svg+xml;base64,…">
+// It is an ordinary image in the presentation: nothing opens in it.
 import { EEVL_SITE } from './app.js';
 
 // Parts are one mechanism for any application of the site (assets/js/lesson-start.js): an application that hosts its parts in a lesson
@@ -20,6 +23,8 @@ export const LECTURE_SIM_APP_TITLES = Object.freeze({ 'fast-sim': 'EEVL FastSim'
 /** The parts of an application ([] for one that has none here). */
 export const lectureSimAppParts = app => (Object.hasOwn(LECTURE_SIM_APP_PARTS, app) ? LECTURE_SIM_APP_PARTS[app] : []);
 export const LECTURE_SIM_ATTRIBUTES = Object.freeze(['data-sim', 'data-sim-part', 'data-sim-figure', 'data-sim-vars']);
+/** The attribute of an image that is the drawing of the circuit of a simulation. */
+export const LECTURE_SIM_DRAWING = 'data-sim-drawing';
 /** Version of the start (assets/js/lesson-start.js). */
 export const LECTURE_SIM_VERSION = 1;
 
@@ -31,6 +36,9 @@ const VARS = /^[^\s,]{1,120}(?: [^\s,]{1,120})*$/;
 const DEPTH = 64;
 
 export const isLectureSimPart = node => !!node && typeof node === 'object' && !!node.attrs && Object.hasOwn(node.attrs, 'data-sim');
+export const isLectureSimDrawing = node => !!node && typeof node === 'object' && node.tag === 'img' && !!node.attrs && Object.hasOwn(node.attrs, LECTURE_SIM_DRAWING);
+/** The simulation that an object of a slide keeps in the lesson, as a part or as a drawing, or null. */
+export const lectureSimulationIdOf = content => isLectureSimPart(content) ? content.attrs['data-sim'] : isLectureSimDrawing(content) ? content.attrs[LECTURE_SIM_DRAWING] : null;
 /** The rows of the workspace that a part shows, or null for all of them. */
 export const lectureSimVars = attrs => attrs['data-sim-vars'] === undefined ? null : attrs['data-sim-vars'].split(' ').filter(Boolean);
 export const lectureSimLink = content => content.children.find(child => typeof child === 'object' && child.tag === 'a');
@@ -52,6 +60,12 @@ export function lectureSimPartProblem({ attrs, children }) {
     return { name: 'href', message: `Uma parte de simulação contém um único link, para o aplicativo em ${EEVL_SITE}.` };
   }
   return null;
+}
+
+/** Returns null or { name, message } for the drawing of a simulation. Whether its simulation exists is up to the lesson. */
+export function lectureSimDrawingProblem({ attrs }) {
+  const id = attrs[LECTURE_SIM_DRAWING];
+  return typeof id === 'string' && ID.test(id) ? null : { name: LECTURE_SIM_DRAWING, message: 'Use o identificador de uma simulação da aula.' };
 }
 
 /** Plain JSON: what goes in the file comes back the same. */
@@ -86,6 +100,21 @@ export function lectureSimPartContent(id, part, { app = 'fast-sim', title = LECT
   return { tag: 'div', attrs, children: [{ tag: 'a', attrs: { href: EEVL_SITE + LECTURE_SIM_APPS[app] }, children: [title] }] };
 }
 
+// The link of a part names the model after the application ("EEVL FastSim · rc"); the drawing keeps the name as its text.
+const titleOf = part => lectureSimLink(part)?.children.filter(child => typeof child === 'string').join('').trim() ?? '';
+
+/** The drawing of the circuit of the part `part`, in its place: `src` is the image (an SVG of the model of its simulation). */
+export function lectureSimDrawingContent(part, src, app = 'fast-sim') {
+  const title = titleOf(part), prefix = `${LECTURE_SIM_APP_TITLES[app]} · `;
+  return { tag: 'img', attrs: { src, alt: title.startsWith(prefix) ? title.slice(prefix.length) : title, [LECTURE_SIM_DRAWING]: part.attrs['data-sim'] }, children: [] };
+}
+
+/** The part of the circuit again, in the place of its drawing: the first part that the application offers. */
+export function lectureSimPartOfDrawing(drawing, app = 'fast-sim') {
+  const name = drawing.attrs.alt?.trim() ?? '', title = LECTURE_SIM_APP_TITLES[app];
+  return lectureSimPartContent(drawing.attrs[LECTURE_SIM_DRAWING], lectureSimAppParts(app)[0], { app, title: name && name !== title ? `${title} · ${name}` : title });
+}
+
 /** The start of a simulation that only has its model: the teacher simulates it and saves the start in the editor. */
 export const lectureSimulationStart = (model, app = 'fast-sim') => ({ version: LECTURE_SIM_VERSION, app, model, figures: null });
 
@@ -94,10 +123,10 @@ export const lectureSimulationOf = (lesson, id) => (lesson.simulations ?? []).fi
 export const lectureSimParts = (lesson, id = null) => lesson.slides.flatMap(slide => slide.objects
   .filter(({ content }) => isLectureSimPart(content) && (id === null || content.attrs['data-sim'] === id)).map(object => ({ slide, object })));
 
-/** Removes the simulations that no part shows any more. */
+/** Removes the simulations that no part shows any more, and no drawing keeps. */
 export function pruneLectureSimulations(lesson) {
   if (!lesson.simulations) return;
-  const used = new Set(lectureSimParts(lesson).map(({ object }) => object.content.attrs['data-sim']));
+  const used = new Set(lesson.slides.flatMap(({ objects }) => objects.map(({ content }) => lectureSimulationIdOf(content))).filter(id => id !== null));
   lesson.simulations = lesson.simulations.filter(({ id }) => used.has(id));
   if (!lesson.simulations.length) delete lesson.simulations;
 }
@@ -121,8 +150,8 @@ export function adoptLectureSimulation(lesson, simulation, { foreign = false, fr
   return id;
 }
 
-/** The simulations that the parts among `objects` show, to go with them when they are copied. */
-export const lectureSimulationsOf = (lesson, objects) => [...new Set(objects.filter(({ content }) => isLectureSimPart(content)).map(({ content }) => content.attrs['data-sim']))]
+/** The simulations that the parts and drawings among `objects` keep, to go with them when they are copied. */
+export const lectureSimulationsOf = (lesson, objects) => [...new Set(objects.map(({ content }) => lectureSimulationIdOf(content)).filter(id => id !== null))]
   .map(id => lectureSimulationOf(lesson, id)).filter(Boolean).map(simulation => structuredClone(simulation));
 
 /**
