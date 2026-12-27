@@ -2,7 +2,7 @@
 
 O EEVL FastSim (e, em seguida, o EEVL Scripts) pode entrar nos slides do [EEVL Lecture](EEVL-LECTURE-L5.md) em partes, cada uma no seu quadro: o circuito, uma figura, a workspace e os parâmetros. O professor coloca cada parte onde quiser, até em slides diferentes (a figura 1 num lugar, a FFT em outro). Em slides diferentes, as partes continuam ligadas: uma execução num slide aparece no outro, e uma parte que só abre quando se chega ao slide dela mostra o que já foi feito na aula, não o início. Todas partem da mesma base: um `.evlm` que o professor já montou e simulou. A aula guarda essa base uma vez, com o modelo, os gráficos e a workspace, e cada parte abre já com o resultado na tela, sem simular.
 
-O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start.js).
+O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start.js). O mecanismo é o mesmo para qualquer aplicativo do site: cada um diz quais partes tem, e `figure` e `vars` valem para os que têm figuras e workspace. O FastSim é o primeiro, e o EEVL Scripts vem em seguida.
 
 ## O endereço
 
@@ -32,7 +32,7 @@ O início é grande demais para o endereço, então a aula e o aplicativo conver
 
 | De | Para | Mensagem |
 | --- | --- | --- |
-| Aplicativo | Aula | `{type: 'eevl-lesson-ready'}`: pode receber um início |
+| Aplicativo | Aula | `{type: 'eevl-lesson-ready', parts}`: pode receber um início. `parts` lista as partes que o aplicativo oferece, para o editor da aula (no FastSim, `circuit`, `figure`, `workspace` e `params`) |
 | Aula | Aplicativo | `{type: 'eevl-lesson-start', state}`: onde começar, e para onde **Voltar ao início** leva |
 | Aplicativo | Aula | `{type: 'eevl-lesson-save', state}`: o professor salvou o que está na tela como início do slide |
 

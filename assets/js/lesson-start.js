@@ -3,7 +3,7 @@
 // the workspace), and the frames of one simulation share a group (group=...), so that a run or an edit in one part reaches the others.
 // The lesson keeps where the simulation starts: the model and the figures already simulated, so that the slide opens with the graph
 // on the screen. The application and the lesson talk by messages, because the start is too large for the address:
-//   application -> lesson  {type: 'eevl-lesson-ready'}          it can take a start
+//   application -> lesson  {type: 'eevl-lesson-ready', parts}   it can take a start; the parts that it offers
 //   lesson -> application  {type: 'eevl-lesson-start', state}   where to start (and where Back to the start goes)
 //   application -> lesson  {type: 'eevl-lesson-save', state}    the teacher saves what is on the screen as the start of the slide
 // What is changed in the slide during the class stays in the application: only the teacher's save reaches the lesson.
@@ -92,7 +92,8 @@ export function connectLesson({host = globalThis, apply, capture}) {
   const send = (message) => lesson?.postMessage(message, '*');
   return {
     get start() { return start; },
-    ready() { send({type: LESSON_MESSAGES.ready}); },
+    /** `parts`: the parts of a slide that this application offers (the first opens when the address names none), for the editor of the lesson. */
+    ready({parts = []} = {}) { send({type: LESSON_MESSAGES.ready, parts: parts.filter((part) => /^[a-z]{1,20}$/.test(part))}); },
     /** What is on the screen, as a start (for the other parts of the same simulation); null when it cannot be read. */
     capture: () => capture(),
     /** Back to the start of the slide: the one that the lesson gave. False when it gave none. */
