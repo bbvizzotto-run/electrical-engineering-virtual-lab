@@ -71,6 +71,12 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 .toolbar[data-quiet] .tool > .tool-name { opacity: 0; }
 .tool:first-child > .tool-name { left: 0; translate: none; }
 .tool:last-child > .tool-name, .tool-space ~ .tool > .tool-name { left: auto; right: 0; translate: none; }
+/* Present says its name beside the screen, as the slide programs do; on a narrow screen it is a tip again. */
+@media (min-width: 901px) {
+  #present { gap: .45rem; padding-inline: .7rem .85rem; }
+  #toolbar #present > .tool-name { position: static; translate: none; opacity: 1; padding: 0; background: none; color: inherit; font-size: .92rem; font-weight: 600; }
+  #toolbar #present > .tool-name::after { content: none; }
+}
 .tool-menu { position: relative; display: flex; gap: 4px; }
 .tool-menu[data-collapse] > [data-menu-button] { display: none; }
 .tool-menu[data-collapse] > .tool-items { display: flex; gap: 4px; }
