@@ -23,6 +23,7 @@ import { compileEvlm } from './compile-fastsim.js';
 import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { formatCheck } from './checks.js';
 import { buildSimpleC } from '../fastsim/simple-c-build.js';
+import { buildCFunction } from '../fastsim/c-function-build.js';
 
 const problemOf = (p, where) => ({ where, severity: p.severity ?? 'error', code: p.code, ...(p.kind ? { kind: p.kind } : {}), line: p.line, col: p.col, ...(p.file ? { file: p.file, fileLine: p.fileLine } : {}), message: p.message });
 /** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the FastSim does not run yet. */
@@ -53,7 +54,9 @@ export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, f
   // a text parameter runs as an expression in quotes, which the init evaluates to text
   const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
   const params = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
-  await buildSimpleC(model, compileC ?? (() => { throw new Error('this model has simple_c blocks and no C compiler is available here'); }));
+  const noC = () => { throw new Error('this model has C blocks and no C compiler is available here'); };
+  await buildSimpleC(model, compileC ?? noC);
+  await buildCFunction(model, compileC ?? noC);
   const r = await run(model, params);
   const checks = (r.checks ?? []).map((x) => ({ ...x, text: formatCheck(x, lang) }));
   return {

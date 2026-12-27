@@ -149,7 +149,10 @@
 .fs-simple-c-panel { display:grid; gap:0.5rem; }
 .fs-simple-c-host { height:14rem; min-height:6rem; resize:vertical; overflow:hidden; display:flex; border:1px solid var(--line); border-radius:6px; }
 .fs-simple-c-actions { display:flex; gap:0.5rem; flex-wrap:wrap; }
-.eev-field:has(> .eev-multiline[data-param=cSource]), .eev-field:has([data-param=cSource]) { display:none; }
+.eev-field:has(> .eev-multiline[data-param=cSource]), .eev-field:has([data-param=cSource]), .eev-field:has([data-param=cFiles]), .eev-field:has([data-param=cMain]) { display:none; }
+.fs-cf-tabs { display:flex; gap:0.25rem; flex-wrap:wrap; }
+.fs-cf-tab { border:1px solid var(--line); border-radius:6px 6px 0 0; background:var(--paper); color:var(--ink); padding:0.2rem 0.6rem; font:inherit; font-size:12px; cursor:pointer; }
+.fs-cf-tab[aria-selected=true] { border-color:var(--blue); box-shadow:inset 0 -2px 0 var(--blue); font-weight:600; }
 .fs-simple-c-editor { inset:0; margin:auto; display:flex; flex-direction:column; resize:both; overflow:hidden; width:min(64rem, calc(100vw - 2rem)); height:min(40rem, calc(100vh - 2rem)); min-width:20rem; min-height:12rem; }
 .fs-simple-c-editor[open] { display:flex; }
 .fs-simple-c-editor .ce-win-body { flex:1; min-height:0; display:flex; padding:0; }

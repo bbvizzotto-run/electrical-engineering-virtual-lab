@@ -139,6 +139,13 @@ export function instanceLine(c, id, subs, fences) {
   const dflt = defaultsOf(c.type);
   for (const [k, v] of ordered(c.params, Object.keys(dflt))) {
     if (v === undefined) continue;
+    if (c.type === 'c_function' && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm')) {
+      if (k !== 'cFiles') continue;   // the compiled module and its stamp are derived: the text carries the code only
+      let files = {}; try { files = JSON.parse(String(v)); } catch { /* unreadable: nothing to print */ }
+      const mainName = String(c.params.cMain || 'main.c');
+      for (const [name, text] of Object.entries(files).sort(([a], [b]) => (a === mainName ? -1 : b === mainName ? 1 : a < b ? -1 : 1))) if (String(text).trim()) fences.push(name === mainName ? { lang: 'c', target: id, text: String(text) } : { lang: 'c', target: `${id} file=${name}`, text: String(text) });
+      continue;
+    }
     if (c.type === 'simple_c' && k === 'cSource') { if (String(v).trim()) fences.push({ lang: 'c', target: id, text: String(v) }); continue; }
     if (k in dflt && sameValue(dflt[k], v)) continue;
     const name = PARAM_ALIAS[c.type]?.[k] && (pins.includes(k) || c.type === 'points') ? PARAM_ALIAS[c.type][k] : k;

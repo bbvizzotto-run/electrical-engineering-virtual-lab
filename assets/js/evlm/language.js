@@ -108,9 +108,9 @@ export const NETLIST_EXTENSIONS = Object.freeze({
   harmonic_meter: { aliases: { f1nom: 'f1' } },        // the nominal frequency, when f1 is the frequency input pin
   script: { nets: { inputs: 'in', outputs: 'out' }, replacesPins: true },
   simple_c: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
+  c_function: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
 });
 export const NETLIST_LANGUAGE_COMPONENTS = Object.freeze({
-  c_function: { nets: { inputs: 'in', outputs: 'out' }, fn: true, file: true, params: ['parameters'] },
   blackbox: { nets: { inputs: 'in', outputs: 'out' }, file: true, params: ['parameters'] },
   bus: { reserved: true },
 });
