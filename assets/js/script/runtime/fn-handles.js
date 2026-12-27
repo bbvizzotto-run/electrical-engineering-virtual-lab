@@ -59,7 +59,7 @@ import { emitWarning, getSession } from './io.js';
 import { ode45 as coreOde45, ode23 as coreOde23 } from '../../core/ode.js';
 import { fzeroSteps, fsolve as coreFsolve, fminbndSteps, driveSteps } from '../../core/solvers.js';
 import { quad as coreQuad } from '../../core/numeric.js';
-import { particleSwarmSteps } from '../../core/particle-swarm.js';
+import { particleSwarmSteps, SWARM_MAX_ELEMENTS } from '../../core/particle-swarm.js';
 import { nextUniform } from './fn-env.js';
 import { scalarStruct } from './struct.js';
 
@@ -446,6 +446,7 @@ function checkSwarm(name, n, lb, ub, o) {
   const has = (key) => o[key] !== undefined;
   const whole = (v, min) => Number.isInteger(v) && v >= min;
   if (has('SwarmSize') && !whole(o.SwarmSize, 2)) bad(name, 'SwarmSize deve ser um inteiro maior ou igual a 2.');
+  if ((o.SwarmSize ?? Math.min(100, 10 * n)) * n > SWARM_MAX_ELEMENTS) bad(name, `SwarmSize × nvars não pode passar de ${SWARM_MAX_ELEMENTS}.`);
   if (has('MaxIterations') && !whole(o.MaxIterations, 0)) bad(name, 'MaxIterations deve ser um inteiro não negativo.');
   if (has('MaxStallIterations') && !whole(o.MaxStallIterations, 1)) bad(name, 'MaxStallIterations deve ser um inteiro positivo.');
   if (has('FunctionTolerance') && !(o.FunctionTolerance >= 0)) bad(name, 'FunctionTolerance deve ser um número não negativo.');
@@ -466,6 +467,7 @@ function* particleswarmGen(args) {
   const f = needFn(args[0], name);
   const n = toRealScalar(args[1], 'nvars');
   if (!Number.isInteger(n) || n < 1) bad(name, 'nvars deve ser um inteiro positivo.');
+  if (n * 2 > SWARM_MAX_ELEMENTS) bad(name, `SwarmSize × nvars não pode passar de ${SWARM_MAX_ELEMENTS}.`);   // antes de alocar lb e ub
   const bound = (v, what) => {
     const b = realVector(v, name, what);
     if (b.length === 1) return new Array(n).fill(b[0]);
@@ -491,7 +493,10 @@ function* particleswarmGen(args) {
     total += costs.length;
     r = guarded(name, () => steps.next(costs));
   }
-  if (failed) emitWarning(`particleswarm: ${failed} de ${total} simulações falharam e receberam custo infinito (pontos inviáveis).`, 'EEVL:particleswarm:infeasible', { failed, total });
+  if (failed) {
+    const detail = first ? String(first.message) : '';
+    emitWarning(`particleswarm: ${failed} de ${total} simulações falharam e receberam custo infinito (pontos inviáveis).${detail ? ` Primeira falha: ${detail}` : ''}`, 'EEVL:particleswarm:infeasible', { failed, total, detail });
+  }
   const { x, fval, exitflag, iterations, funccount } = r.value;
   const lang = getSession()?.lang?.();
   const message = (PSO_MESSAGES[lang] ?? PSO_MESSAGES['pt-BR'])[exitflag];

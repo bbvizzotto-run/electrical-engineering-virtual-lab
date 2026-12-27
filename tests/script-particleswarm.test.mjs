@@ -81,7 +81,7 @@ test('simulação que falha: custo infinito, a busca continua e avisa quantas fa
   const r = await both("rng(1); [R, J, flag, out] = particleswarm(@custo, 1, -2000, 3000, 'MaxIterations', 25);\nn = out.failedcount;" + FIT, ['R', 'J', 'flag', 'n']);
   assert.ok(Math.abs(r.env.R - 1000) < 20, `${r.env.R}`);
   assert.ok(r.env.n > 0);
-  assert.match(r.text, new RegExp(`${r.env.n} de \\d+ simulações falharam`));
+  assert.match(r.text, new RegExp(`${r.env.n} de \\d+ simulações falharam.*Primeira falha: O modelo .rc.evlm.`));
 });
 
 test('se todo o enxame inicial falha, ou o erro é do script, o erro aparece com a linha', async () => {
@@ -104,7 +104,7 @@ test('planta que diverge: o ponto fica inviável e a busca acha a região estáv
 
 test('erros de argumentos e opções, traduzidos', async () => {
   const cases = ['particleswarm(3, 1, 0, 1)', 'particleswarm(@(x) x, 0, 0, 1)', 'particleswarm(@(x) x, 2, [0 0 0], 1)', 'particleswarm(@(x) x, 1, 0, Inf)',
-    'particleswarm(@(x) x, 1, 1, 0)', "particleswarm(@(x) x, 1, 0, 1, 'SwarmSize', 1)", "particleswarm(@(x) x, 1, 0, 1, 'Nada', 1)",
+    'particleswarm(@(x) x, 1, 1, 0)', "particleswarm(@(x) x, 1, 0, 1, 'SwarmSize', 1)", "particleswarm(@(x) x, 1, 0, 1, 'SwarmSize', 1e9)", 'particleswarm(@(x) x, 1e8, 0, 1)', "particleswarm(@(x) x, 1, 0, 1, 'Nada', 1)",
     "particleswarm(@(x) x, 1, 0, 1, 'InertiaRange', [2 1])", "particleswarm(@(x) x, 1, 0, 1, 'InitialSwarmMatrix', [1 2])",
     "particleswarm(@(x) x, 1, 0, 1, 'MaxTime', 0)", "particleswarm(@(x) x, 1, 0, 1, 'MaxIterations', -1)", "particleswarm(@(x) x, 1, 0, 1, 'MaxStallIterations', 0)",
     "particleswarm(@(x) x, 1, 0, 1, 'FunctionTolerance', -1)", "particleswarm(@(x) x, 1, 0, 1, 'MinNeighborsFraction', 2)"];
@@ -121,4 +121,16 @@ test('erros de argumentos e opções, traduzidos', async () => {
   }
   assert.match(localizeWarning('EEVL:particleswarm:infeasible', { failed: 2, total: 9 }, 'x', 'en'), /2 of 9/);
   assert.match(localizeError('asyncInSyncCall', {}, 'en'), /particleswarm/);
+});
+
+test('custo que não é um escalar real para o script com erro; NaN e lógico são aceitos', async () => {
+  for (const mode of ['debug', 'fast']) {
+    for (const f of ['[x x]', '[]', 'x + 2i', "'ab'"]) {
+      const r = await run(`x = particleswarm(@(x) ${f}, 1, -1, 1);`, mode);
+      assert.ok(r.error, `${mode}: ${f}`);
+    }
+    const r = await run("rng(1); [x, J] = particleswarm(@f, 1, -1, 1);\n[y, K] = particleswarm(@(x) x > 0, 1, -1, 1);\nfunction J = f(x)\n  J = x^2;\n  if x < 0, J = NaN; end\nend", mode);
+    assert.equal(r.error, null, r.error?.message);
+    assert.ok(r.env.x >= 0 && r.env.J < 1e-3 && r.env.K === 0);
+  }
 });

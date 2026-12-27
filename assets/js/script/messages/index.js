@@ -160,7 +160,7 @@ export const WARNINGS_PT = {
   'Graphics:imaginaryIgnored': () => 'as partes imaginárias de X e/ou Y complexos foram ignoradas.',
   'EEVL:integral:tolerance': () => 'integral: a tolerância não foi atingida; o resultado pode ser impreciso.',
   'EEVL:particleswarm:serial': () => 'particleswarm: a avaliação em paralelo ainda não está disponível; as partículas são avaliadas em série.',
-  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} de ${p.total} simulações falharam e receberam custo infinito (pontos inviáveis).`,
+  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} de ${p.total} simulações falharam e receberam custo infinito (pontos inviáveis).${p.detail ? ` Primeira falha: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matriz singular com a precisão de trabalho.',
   'MATLAB:nearlySingularMatrix': (p) => `Matriz singular ou mal condicionada; os resultados podem ser imprecisos. RCOND = ${p.rcond}.`,
 };

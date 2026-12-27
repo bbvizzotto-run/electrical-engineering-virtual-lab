@@ -78,3 +78,23 @@ test('entradas inválidas', () => {
   bad([0], [1], { MinNeighborsFraction: 2 }); bad([0], [1], { MaxTime: 0 }); bad([0], [1], { InitialSwarmMatrix: [[1, 2]] });
   bad([0], [1], { FunctionTolerance: NaN }); bad([0], [1], { MaxStallIterations: 0 });
 });
+
+test('recuperação tardia: região viável que só aparece depois de várias iterações inviáveis', () => {
+  // viável só a partir da 16ª avaliação do enxame (iteração 15), antes de MaxStallIterations = 20
+  let calls = 0;
+  const S = 10, r = run((x) => (calls++ < 15 * S ? NaN : (x[0] - 2) ** 2), 1, 5, 3);
+  assert.equal(r.exitflag, 1);
+  assert.ok(Math.abs(r.x[0] - 2) < 1e-2, `${r.x}`);
+  assert.ok(r.iterations > 15 + 20, `o primeiro ponto viável reinicia a estagnação: ${r.iterations}`);
+});
+
+test('sem nenhum ponto viável, para depois de MaxStallIterations com -2', () => {
+  const r = run(() => Infinity, 2, 5, 3, { MaxStallIterations: 7 });
+  assert.deepEqual([r.exitflag, r.iterations, r.fval], [-2, 7, Infinity]);
+});
+
+test('custo -Inf encerra com -3; enxame grande demais é recusado antes de alocar', () => {
+  const r = run((x) => (x[0] > 0 ? -Infinity : 1), 1, 5, 3);
+  assert.deepEqual([r.exitflag, r.fval], [-3, -Infinity]);
+  assert.throws(() => run(sphere, 2, 5, 1, { SwarmSize: 1e9 }), RangeError);
+});

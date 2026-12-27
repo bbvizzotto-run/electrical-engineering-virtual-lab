@@ -232,7 +232,7 @@ const warnings = {
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
   'EEVL:integral:tolerance': () => 'integral: the tolerance was not met; the result may be inaccurate.',
   'EEVL:particleswarm:serial': () => 'particleswarm: parallel evaluation is not available yet; the particles are evaluated in series.',
-  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} of ${p.total} simulations failed and got an infinite cost (infeasible points).`,
+  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} of ${p.total} simulations failed and got an infinite cost (infeasible points).${p.detail ? ` First failure: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matrix is singular to working precision.',
   'MATLAB:nearlySingularMatrix': (p) => `Matrix is singular or badly conditioned; results may be inaccurate. RCOND = ${p.rcond}.`,
 };
