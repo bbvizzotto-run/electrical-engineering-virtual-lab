@@ -78,3 +78,18 @@ test('in .evlm the module is a wasm fence: it compiles, simulates, prints back a
   assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)));
   assert.equal(again.model.netlist.components.find((x) => x.id === 'B1').params.cWasm, b64);
 });
+
+test('a module over the size limit is refused before it is decoded, whatever the way it arrived', async () => {
+  const {BLACKBOX_MAX_BYTES} = await import('../assets/js/fastsim/blackbox.js');
+  const huge = 'A'.repeat(Math.ceil(BLACKBOX_MAX_BYTES * 4 / 3) + 8);
+  assert.throws(() => createBlackBoxInstance({...cparams, cWasm: huge}, {id: 'BB'}), /larger than 4 MiB/);
+});
+
+test('a descriptor the block cannot show is refused (no ports, reserved names)', async () => {
+  const {checkBlackBoxDescriptor} = await import('../assets/js/fastsim/blackbox.js');
+  const d = (inputs, outputs, params = []) => ({inputs, outputs, params, slow: false});
+  const pin = (name) => ({name, width: 1});
+  assert.doesNotThrow(() => checkBlackBoxDescriptor(d([pin('a')], [pin('b')], ['k'])));
+  assert.throws(() => checkBlackBoxDescriptor(d([], [pin('b')])), /cannot use/);
+  assert.throws(() => checkBlackBoxDescriptor(d([pin('Ts')], [pin('b')])), /cannot use/);
+});

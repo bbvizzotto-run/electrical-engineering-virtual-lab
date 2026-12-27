@@ -1,7 +1,7 @@
 // Inspector panel of the BlackBox Controller (`blackbox`): imports a compiled .wasm (ABI v2, docs/C-CONTROLLER-ABI.md), inspects it in a Worker and writes the
 // module and the pins it declares into the block in one undoable step. The module is a black box: no source, no audit; the panel shows its size and SHA-256.
 import {createControllerInspector} from '../../assets/js/fastsim/controller-inspect-client.js';
-import {blackBoxParamsOf, BLACKBOX_MAX_BYTES} from '../../assets/js/fastsim/blackbox.js';
+import {blackBoxParamsOf, checkBlackBoxDescriptor, BLACKBOX_MAX_BYTES} from '../../assets/js/fastsim/blackbox.js';
 import {bytesToBase64} from '../../assets/js/fastsim/simple-c.js';
 
 /** deps: {doc, stack, tr, say, log, showError(message)}. Returns the factory for the inspector's `extraPanel`. */
@@ -29,6 +29,7 @@ export function createBlackBoxPanel({doc, stack, tr, say, log, showError}) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const r = await inspector.describe(bytes);
         if (!r.ok) { fail(`${file.name}: ${r.message}`); return; }
+        try { checkBlackBoxDescriptor(r.descriptor, comp.id); } catch (e) { fail(`${file.name}: ${e.message}`); return; }
         if (!apply()) return;
         const derived = blackBoxParamsOf(r.descriptor), cur = (k) => String(doc.getComponent(comp.id)?.params?.[k] ?? get(k) ?? '');
         const parCount = r.descriptor.params.length;
