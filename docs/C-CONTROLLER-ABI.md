@@ -50,4 +50,8 @@ Nomes são identificadores C (`[A-Za-z_][A-Za-z0-9_]*`), sem repetição; `Ts` n
 
 ## Segurança
 
-Esta etapa traz só o contrato e o executor. O teto de memória, o supervisor contra laço infinito e a validação de memória com máximo declarado são a etapa seguinte do plano.
+Código de usuário ou de terceiros roda dentro do Worker da simulação, sem imports (só enxerga a própria memória).
+
+- **Memória.** O WCC declara só o mínimo (1 página). `limitMemory` (`assets/js/fastsim/wasm-limits.js`) reescreve a seção de memória do binário para que o máximo seja o teto (padrão 16 MiB) ou o máximo menor que o módulo já declare; `memory.grow` além disso falha. Mínimo acima do teto, memória compartilhada, ausente ou mais de uma: módulo recusado (`ControllerError` `memory` ou `module`). `createController` e `describeController` aplicam o teto (`maxMemory`). O `.wasm` guardado no modelo não é alterado; o teto vale no módulo que roda.
+- **Laço infinito.** O Worker não processa eventos enquanto executa Wasm, então nenhum temporizador interno o interrompe. `assets/js/workers/heartbeat.js` (`superviseWorker`) vigia de fora: toda mensagem do Worker (`progress`, `chunk`, `log`, que o motor já envia quando cede) renova um prazo, e sem mensagem em 5 s o Worker é terminado (`terminate()` interrompe até `while(1)` em Wasm). Custo por passo: zero. A pausa suspende o prazo. A página só o liga em modelos com blocos de código (`simple_c`, `c_function`, `blackbox`, `dsp`; `programmableBlocks`) e informa os ids desses blocos. Limite conhecido: um trabalho legítimo que fique mais de 5 s sem nenhuma mensagem (por exemplo, um script `init` muito pesado) seria interrompido; o prazo ainda não é configurável na janela da simulação.
+- **Traps** viram erro do bloco (ver Ciclo de vida). Instrumentação com combustível (contar instruções) fica para depois, se a vigilância por batimento se mostrar insuficiente.

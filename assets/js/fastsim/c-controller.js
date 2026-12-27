@@ -2,6 +2,7 @@
 // and per run, the ABI v2 of docs/C-CONTROLLER-ABI.md. Needs the global `WebAssembly`; call it from the simulation Worker.
 // The Simple C Function (ABI v1, simple-c.js) is a separate, smaller path and is not touched here.
 import {inspectBlackBoxModule} from './blackbox-wasm.js';
+import {limitMemory, DEFAULT_MAX_MEMORY} from './wasm-limits.js';
 
 export const ABI_VERSION = 2;
 export const CONTROLLER_MAX_PORTS = 16;
@@ -45,12 +46,18 @@ export function parseDescriptor(text, {id} = {}) {
   return {inputs, outputs, params, slow: d.slow === true, prec};
 }
 
+/** The module with a memory maximum of at most `maxMemory` bytes (wasm-limits.js); ControllerError('memory') when it cannot be. */
+function limited(bytes, maxMemory, id) {
+  try { return limitMemory(bytes, {maxBytes: maxMemory}).bytes; }
+  catch (e) { if (e instanceof RangeError && e.message === 'memory-min') throw new ControllerError('memory', `the module needs more memory than the limit of ${Math.floor(maxMemory / 1048576)} MiB`, {id}); if (e instanceof RangeError && e.message === 'memory-shape') throw new ControllerError('module', 'the module has no usable memory of its own (it must define exactly one, not shared)', {id}); throw e; }
+}
 /**
  * Checks `bytes` against ABI v2 and returns the parsed descriptor without running any step (a block's panel uses it to list pins).
  * Throws ControllerError. The module must satisfy the black-box contract (no imports, no start section) and export `__eevl_abi`
  * (returning 2), `__eevl_desc`, `__eevl_inputs`, `__eevl_outputs`, `__eevl_step`.
  */
-export function describeController(bytes, {id} = {}) {
+export function describeController(bytes, {id, maxMemory = DEFAULT_MAX_MEMORY} = {}) {
+  bytes = limited(bytes, maxMemory, id);
   const check = inspectBlackBoxModule(bytes);
   if (!check.ok) throw new ControllerError('module', `incompatible module (${check.problems.map((p) => p.code + (p.name ? `: ${p.name}` : '')).join('; ')})`, {id});
   const names = new Set(check.exports.map((e) => e.name));
@@ -68,11 +75,11 @@ export function describeController(bytes, {id} = {}) {
  * One running instance. `values` are the parameters in the order of the descriptor, `Ts` and `TsSlow` the effective periods
  * (written once, before `__eevl_init`). Ports are flat arrays: `ins[i]` / `outs[i]` have the width of port i.
  * `step(ins, outs, {fast = true, slow = false})` runs the slow task first when both fall on the same instant (docs/C-CONTROLLER-ABI.md);
- * a trap of the module is reported as ControllerError('trap') naming `id`. `reset()` starts over from the initial state of the code.
+ * the memory is limited to `maxMemory` bytes (default 16 MiB) by declaring a maximum in the module (a growth beyond it fails); a trap of the module is reported as ControllerError('trap') naming `id`. `reset()` starts over from the initial state of the code.
  */
-export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0} = {}) {
-  bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  const desc = describeController(bytes, {id}), module = new WebAssembly.Module(bytes);
+export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0, maxMemory = DEFAULT_MAX_MEMORY} = {}) {
+  bytes = limited(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), maxMemory, id);   // the memory maximum is part of the module that runs
+  const desc = describeController(bytes, {id, maxMemory}), module = new WebAssembly.Module(bytes);
   if (values.length !== desc.params.length) throw new ControllerError('params', `${desc.params.length} parameters (${desc.params.join(', ')}), ${values.length} values`, {id});
   for (const [i, v] of values.entries()) if (!Number.isFinite(Number(v))) throw new ControllerError('params', `parameter ${desc.params[i]} is not a finite number`, {id});
   const Arr = desc.prec === 8 ? Float64Array : Float32Array, size = desc.prec;

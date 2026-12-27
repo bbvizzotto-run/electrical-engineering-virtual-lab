@@ -113,6 +113,8 @@ import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fa
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
+import {programmableBlocks} from '../../assets/js/fastsim/programmable-blocks.js';
+import {superviseWorker} from '../../assets/js/workers/heartbeat.js';
 /** The last run of each document ({ir, model}): Simulate takes only the numbers that changed into it (fastsim-run.js). */
 const lastRuns = new WeakMap();
 import {printEvlmModel} from '../../assets/js/evlm/fastsim-print.js';
@@ -1846,8 +1848,10 @@ function syncPause() {
   b.setAttribute('aria-pressed', String(paused)); b.setAttribute('aria-label', name); b.title = name;
   b.replaceChildren(); b.append(strokeIcon(paused ? 'play' : 'pause', {className: 'ce-icon'}));
 }
-function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
-function endRun() { liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
+function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.pause(); else stallWatch?.resume(); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
+let stallWatch = null;   // heartbeat supervisor of the run's Worker (workers/heartbeat.js), only for models with code blocks
+const CODE_BLOCKS = ['simple_c', 'c_function', 'blackbox', 'dsp'], STALL_MS = 5000;
+function endRun() { stallWatch?.stop(); stallWatch = null; liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
 /** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
 function showResults(result) {
   const ops = [], close = shownFigs.map((id) => ({op: 'close', id}));
@@ -1950,6 +1954,12 @@ async function runSimulation() {
   const fail = (text) => { if (worker !== w) return; endRun(); say(text); log(text, 'error'); };
   w.onerror = (e) => { e.preventDefault?.(); fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
   w.onmessageerror = () => fail(tr('run.error', {message: 'message error'}));
+  const codeBlocks = [...programmableBlocks(m, CODE_BLOCKS)].map((c) => c.id);
+  if (codeBlocks.length) {   // a loop that never ends in the user's code cannot be interrupted from inside the Worker: the page watches its messages
+    let pct = 0;
+    stallWatch = superviseWorker(w, {stallMs: STALL_MS, onStall: () => fail(tr('run.stalled', {seconds: STALL_MS / 1000, pct, blocks: codeBlocks.join(', ')}))});
+    w.addEventListener('message', (ev) => { if (ev.data?.type === 'progress') pct = Math.round((ev.data.fraction ?? 0) * 100); });
+  }
   w.onmessage = (ev) => {
     if (worker !== w) return;
     const msg = ev.data ?? {};
