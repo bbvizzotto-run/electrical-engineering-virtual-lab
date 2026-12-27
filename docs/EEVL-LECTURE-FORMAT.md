@@ -89,6 +89,8 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Setas presas**: numa linha ou seta, `data-from="forma-1 right"` e `data-to="forma-2 left"` dizem a que objeto do mesmo slide e a que lado (`top`, `right`, `bottom`, `left`) o começo e o fim estão presos. A posição da linha continua gravada: a página a desenha como qualquer outra.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
+As questões para o aluno responder são uma [proposta](EEVL-LECTURE-QUESTIONS.md). O editor atual recusa um objeto `question`.
+
 ## Leitura, validação e salvamento
 
 1. `parseLectureHtml(html, document)` lê a marcação em um `template` inerte e devolve apenas dados do modelo. O argumento `document` é opcional no navegador.

@@ -1,0 +1,375 @@
+# EEVL Lecture — formato das questões (L11a)
+
+**Estado: [Proposta], só documentação.** O editor atual ainda **recusa** uma aula com questões. Leitura e validação entram na L11b, a apresentação na L11c e o formulário na L11d. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+
+As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
+
+## Estrutura
+
+Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `data-question`, e cada pedaço tem um `data-part`:
+
+```html
+<div data-role="question" data-question="numeric" data-units="Hz=1 kHz=0.001" data-attempts="3" id="questao-corte">
+  <div data-part="statement">
+    <p>Qual é a frequência de corte com <code data-math="inline">R = 1\ \text{k}\Omega</code> e <code data-math="inline">C = 100\ \text{nF}</code>?</p>
+  </div>
+  <ul data-part="answers" hidden>
+    <li data-value="1591.55" data-relative-tolerance="0.01"></li>
+    <li data-value="10000" data-relative-tolerance="0.01" data-grade="0">
+      <div data-part="feedback"><p>Esta é a frequência em rad/s. Falta dividir por <code data-math="inline">2\pi</code>.</p></div>
+    </li>
+  </ul>
+  <div data-part="hint" hidden><p>A frequência de corte depende só do produto RC.</p></div>
+  <div data-part="solution" hidden><p><code data-math="display">f_c = \frac{1}{2\pi RC} \approx 1{,}59\ \text{kHz}</code></p></div>
+</div>
+```
+
+| Parte | Conteúdo | Quantas |
+| --- | --- | --- |
+| `statement` | Enunciado. É sempre a primeira | Uma, obrigatória |
+| `options`, `answers`, `pairs`, `gap`, `parameters`, `script`, `starter` | Depende do [tipo](#tipos) | Conforme o tipo |
+| `hint` | Pista. Depois de cada erro aparece mais uma, na ordem | Várias |
+| `feedback` | Comentário. Dentro de uma alternativa ou resposta, vale para ela. Direto na questão, `data-when` diz quando: `correct`, `partial` ou `incorrect` | Uma de cada |
+| `solution` | Resposta comentada | Uma. Obrigatória na dissertativa |
+
+- **`hidden`** está em toda parte que o aluno não vê de início, só no elemento mais externo. Assim, sem JavaScript, o arquivo mostra o enunciado e as alternativas, sem o gabarito. O serializador escreve o atributo, e o leitor aceita a falta dele.
+- **Blocos.** Enunciado, alternativas, pares, pistas, comentários e solução aceitam `p`, `h3`, `ul`, `ol`, `pre`, `img` e `figure`, com as marcas de texto, as equações e as regras de imagem do [formato](EEVL-LECTURE-FORMAT.md#objetos-e-marcação). Texto solto é recusado, como na caixa de texto. Uma tabela de dados fica em outro objeto do slide.
+- **Objeto.** Valem `id`, posição, `data-area`, `data-group`, `data-show`, `data-appear="object"`, fonte e tamanho, como nas caixas de texto.
+- **Nome opcional.** `data-title` identifica a questão no editor e na exportação. O aluno não o vê.
+
+### Atributos comuns
+
+| Atributo | Valores | Sem ele |
+| --- | --- | --- |
+| `data-attempts` | Inteiro de 1 a 20 | Sem limite |
+| `data-reveal` | Quando a solução aparece: `done` (acertou, acabaram as tentativas ou o aluno pediu), `check` (depois de cada conferência) ou `never` | `done` |
+| `data-shuffle` | `true`: embaralha alternativas ou a segunda coluna | Ordem do arquivo |
+
+Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa.
+
+## Tipos
+
+| `data-question` | Tipo | Partes próprias | Etapa |
+| --- | --- | --- | --- |
+| `choice` | Múltipla escolha, uma ou várias | `options` | L11b |
+| `truefalse` | Verdadeiro ou falso | — | L11b |
+| `numeric` | Numérica | `answers` | L11b |
+| `short` | Resposta curta | `answers` | L11b |
+| `matching` | Associação | `pairs` | L11b |
+| `essay` | Dissertativa | — | L11b |
+| `cloze` | Lacunas | `gap` | L11b |
+| `calculated` | Calculada | `parameters`, `script`, `answers` | L11f |
+| `calculated-choice` | Múltipla escolha calculada | `parameters`, `script` | L11f |
+| `algorithm` | Exercício com algoritmo | `parameters`, `script`, `answers`, `starter` | L11h |
+
+### Resultado e nota parcial
+
+`data-grade` é a porcentagem de uma alternativa ou resposta, de −100 a 100, como no Moodle. Em `options`, a falta vale 0. Em `answers`, vale 100.
+
+O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica guardado para a exportação. **[Pendente: confirmar com os autores.]** Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos.
+
+### Múltipla escolha
+
+```html
+<div data-role="question" data-question="choice" data-shuffle="true" id="questao-tipo">
+  <div data-part="statement"><p>Com a saída no capacitor, o circuito RC série é um filtro:</p></div>
+  <ol data-part="options">
+    <li data-grade="100"><p>Passa-baixas</p></li>
+    <li>
+      <p>Passa-altas</p>
+      <div data-part="feedback" hidden><p>Isso acontece com a saída no resistor.</p></div>
+    </li>
+    <li><p>Rejeita-faixa</p></li>
+  </ol>
+</div>
+```
+
+- Uma resposta: ao menos uma alternativa tem 100.
+- `data-multiple="true"`: o aluno marca várias, e as porcentagens positivas somam 100. O resultado é **certo** só quando ele marca exatamente as alternativas de valor positivo. Nos outros casos vale a soma das marcadas, limitada entre 0 e 99. Sem essa regra, marcar tudo daria 100 quando as erradas valem 0.
+- De 2 a 20 alternativas.
+
+### Verdadeiro ou falso
+
+```html
+<div data-role="question" data-question="truefalse" data-answer="false" id="questao-dc">
+  <div data-part="statement"><p>Em corrente contínua e regime permanente, o capacitor ideal conduz.</p></div>
+  <div data-part="feedback" data-when="incorrect" hidden><p>Com tensão constante, a corrente do capacitor é zero.</p></div>
+</div>
+```
+
+`data-answer` é `true` ou `false`. Os botões seguem o idioma da aula.
+
+### Numérica
+
+O exemplo está em [Estrutura](#estrutura). Cada `li` de `answers` tem `data-value` e, se quiser, `data-tolerance` (absoluta) e `data-relative-tolerance` (fração: `0.01` é 1%). As respostas são testadas na ordem, e vale a primeira que aceitar. Uma resposta com `data-grade="0"` serve para comentar um erro comum.
+
+**Comparação.** Com `x` do aluno, `r` do gabarito e `T = max(absoluta, relativa·|r|)`, a resposta é aceita quando
+
+`|x − r| ≤ T + 4ε·max(|x|, |r|, T)`, com `ε = 2⁻⁵²`.
+
+A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,01 seria recusado para `r = 1` e tolerância 0,01. Numa prova com 72 valores escritos exatamente no limite, a regra sem folga recusou 33; com a folga, nenhum. Valores um milionésimo da tolerância além do limite continuaram recusados. Com `r = 0`, só a tolerância absoluta tem efeito.
+
+**Leitura do número.**
+
+- Vírgula e ponto são o separador decimal, em qualquer idioma. Não há separador de milhar.
+- O campo mostra como leu: "1.600" aparece como **1,6**. O aluno percebe a troca antes de conferir.
+- São aceitos sinal, `1,6e3`, `1,6x10^3`, `1,6×10^3` e `1,6*10^3`. Dois separadores, frações e expressões são recusados com uma explicação.
+
+**Unidades.** `data-units` lista nomes sem espaço, separados por espaço, cada um com o seu multiplicador. O sentido é o do [Moodle](https://docs.moodle.org/en/Numerical_question_type): **quantas dessas unidades equivalem a uma unidade do gabarito**. Com o gabarito em Hz, `kHz=0.001`, e 1,6 kHz vale 1,6 ÷ 0,001 = 1600 Hz. A primeira unidade é a do gabarito, e o seu `=1` pode ser omitido. Com uma só, ela aparece ao lado do campo. Com várias, o aluno escolhe numa lista.
+
+### Resposta curta
+
+```html
+<div data-role="question" data-question="short" id="questao-nome">
+  <div data-part="statement"><p>Que componente armazena energia no campo elétrico?</p></div>
+  <ul data-part="answers" hidden>
+    <li data-value="capacitor"></li>
+    <li data-value="condensador"></li>
+    <li data-value="indutor" data-grade="0"><div data-part="feedback"><p>O indutor usa o campo magnético.</p></div></li>
+  </ul>
+</div>
+```
+
+- Espaços nas pontas saem, espaços repetidos viram um, e o texto é normalizado em Unicode NFC.
+- Maiúsculas e minúsculas são iguais, a menos que a questão tenha `data-case="true"`. **Acentos contam**: para aceitar "tensao", acrescente uma resposta.
+- `*` aceita qualquer trecho, e `\*` é o asterisco, como no Moodle. Aspas e apóstrofos curvos equivalem aos retos, o que o Moodle não faz.
+
+### Associação
+
+```html
+<div data-role="question" data-question="matching" data-shuffle="true" id="questao-unidades">
+  <div data-part="statement"><p>Ligue cada grandeza à sua unidade.</p></div>
+  <dl data-part="pairs" hidden>
+    <dt><p>Capacitância</p></dt><dd><p>farad</p></dd>
+    <dt><p>Indutância</p></dt><dd><p>henry</p></dd>
+    <dt></dt><dd><p>tesla</p></dd>
+  </dl>
+</div>
+```
+
+- Um `dt` vazio acrescenta um item a mais na segunda coluna, sem par. São ao menos dois pares, e no máximo 20 itens.
+- Dois `dd` iguais são a mesma opção, e qualquer um deles serve.
+- Cada par vale o mesmo. Acertar 3 de 4 é parcialmente certo.
+- A lista inteira fica oculta no arquivo, porque a ordem dela é a resposta. A apresentação mostra os itens com letras, e assim imagens e equações cabem nas duas colunas.
+
+### Dissertativa
+
+```html
+<div data-role="question" data-question="essay" data-lines="6" id="questao-explique">
+  <div data-part="statement"><p>Explique por que o filtro vem antes da amostragem.</p></div>
+  <div data-part="solution" hidden><p>Depois da amostragem, uma componente rápida pode aparecer como uma lenta, e as duas não se separam mais.</p></div>
+</div>
+```
+
+Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória, e `data-reveal="never"` e `data-attempts` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
+
+### Lacunas (Cloze)
+
+O texto fica no enunciado, com um `span` vazio em cada lacuna. As respostas ficam em partes `gap`, com o mesmo nome:
+
+```html
+<div data-role="question" data-question="cloze" id="questao-lacunas">
+  <div data-part="statement">
+    <p>Um filtro RC de primeira ordem, <span data-gap="tipo"></span>, com corte em 1 kHz atenua um tom de 10 kHz em cerca de <span data-gap="ganho"></span>.</p>
+  </div>
+  <div data-gap-type="choice" data-name="tipo" data-part="gap" hidden>
+    <ol data-part="options">
+      <li data-grade="100"><p>passa-baixas</p></li>
+      <li><p>passa-altas</p></li>
+    </ol>
+  </div>
+  <div data-gap-type="numeric" data-name="ganho" data-part="gap" data-units="dB" data-weight="2" hidden>
+    <ul data-part="answers"><li data-value="20" data-tolerance="0.5"></li></ul>
+  </div>
+</div>
+```
+
+- `data-gap-type` é `choice`, `numeric` ou `short`, com as mesmas partes, atributos e regras desses tipos. Numa lacuna, `choice` tem uma só resposta.
+- Cada nome aparece uma vez no enunciado e uma vez nas partes. São de 1 a 30 lacunas.
+- `data-weight`, inteiro de 1 a 100, é o peso da lacuna. O resultado é a média ponderada.
+- Alternativas só de texto viram uma lista de escolha. Com imagem ou equação, viram botões, porque uma lista do navegador só mostra texto.
+- Sem JavaScript, a lacuna aparece como um traço, desenhado pelo estilo da aula.
+- Uma lacuna não fica dentro de equação, link ou código.
+
+## Questões com script
+
+### Parâmetros
+
+```html
+<div data-role="question" data-question="calculated" id="questao-calculada">
+  <div data-part="statement">
+    <p>Calcule a frequência de corte com R = <span data-parameter="R"></span> Ω e C = <span data-parameter="C"></span> nF.</p>
+  </div>
+  <ul data-part="parameters" hidden>
+    <li data-max="1000" data-min="100" data-name="R" data-step="100"></li>
+    <li data-max="220" data-min="10" data-name="C" data-step="10"></li>
+  </ul>
+  <pre data-part="script" hidden><code>function fc = resposta(R, C)
+  fc = 1/(2*pi*R*C*1e-9);
+end</code></pre>
+  <ul data-part="answers" hidden>
+    <li data-name="fc" data-relative-tolerance="0.02" data-units="Hz=1 kHz=0.001"><p>Frequência de corte</p></li>
+  </ul>
+</div>
+```
+
+- Cada parâmetro tem nome (um identificador do EEVL Scripts), mínimo, máximo e passo. São de 1 a 12. Os valores possíveis são `mínimo + k·passo`, sem passar do máximo.
+- `span data-parameter`, vazio, mostra o valor sorteado, no idioma da aula.
+- **Um parâmetro não entra em uma equação.** A aula salva leva cada equação já desenhada, sem o KaTeX, e por isso o arquivo não consegue desenhar outra. Escreva a equação com letras e os valores no texto. No Moodle, `{R}` dentro da equação funciona; ao importar, a questão terá de ser ajustada.
+- Convém declarar o parâmetro na unidade em que ele é lido (nF) e converter no script.
+
+**Variante.** É um inteiro de 32 bits sem sinal, a semente de [`mulberry32`](../assets/js/core/random.js). Para cada parâmetro, na ordem do arquivo, `k = floor(u·N)`, com `u` o próximo número do gerador e `N = floor((máximo − mínimo)/passo + 10⁻⁹) + 1`. O valor é arredondado às casas decimais do mínimo e do passo. Caso de teste: `R` de 100 a 1000 de 100 em 100, `C` de 1e-7 a 1e-6 de 1e-7 em 1e-7 e `Vin` de 5 a 12 de 0,5 em 0,5, com a semente 2026, dão 500, 4e-7 e 9,5.
+
+A semente é sorteada na primeira abertura e guardada com as respostas. **Nova variante** sorteia outra e recomeça a questão.
+
+### Contrato do script
+
+- O script define `resposta`, com uma entrada por parâmetro, na ordem do arquivo. O nome é fixo em qualquer idioma. Outras funções no mesmo script são livres.
+- `calculated`: uma saída real e finita por item de `answers`, na ordem. O aluno vê um campo por item, com o texto do `li` como rótulo. Unidade e tolerância são as da [numérica](#numérica).
+- `calculated-choice`: `function [certa, erradas] = resposta(…)`, com um número e um vetor de 1 a 9 números. `data-units` tem só a unidade mostrada, e `data-digits`, de 1 a 10, os algarismos significativos (padrão 3). Se duas alternativas ficarem com o mesmo texto, a variante é descartada, e a próxima semente é a atual mais um, até 20 vezes.
+- `algorithm`: as saídas podem ser vetores, matrizes e números complexos. Cada item de `answers` tem nome e tolerância, sem unidade.
+- O script tem até 64 KB de texto e só usa cálculo: arquivo, figura, entrada do teclado e números aleatórios são recusados na validação. **[A fazer na L11f]** Hoje o tradutor aceita `rand`, `input`, `plot` e `fopen` numa função: a recusa precisa olhar as chamadas na árvore do script.
+- O editor roda 200 variantes ao salvar e avisa se alguma falhar, demorar ou não for finita.
+
+### Exercício com algoritmo
+
+`data-cases`, de 1 a 1000 (padrão 10), é o número de casos. `data-report` diz o que o aluno vê quando erra: `case` (a entrada que falhou, a saída dele e a esperada; padrão) ou `result` (só "errado"). A parte `starter`, um `pre` opcional, é o código inicial do aluno.
+
+1. Os primeiros casos são os limites: todos os parâmetros no mínimo, todos no máximo e, para cada parâmetro que pode valer zero, ele em zero e os outros no mínimo. Os demais são sorteados. Casos repetidos saem. Com `data-cases` menor que o número de limites, valem os primeiros.
+2. As duas funções rodam com a mesma entrada, em Workers separados.
+3. A saída do aluno precisa ter o mesmo número de linhas e colunas. Um vetor linha não serve no lugar de um vetor coluna, e a mensagem diz isso. **[A fazer na L11h]** Hoje `bindFunction` devolve os elementos sem o número de linhas e colunas: `1:3` e `(1:3)'` chegam iguais.
+4. Cada elemento segue a regra de tolerância da numérica. Em complexos, `|x − r|` e `|r|` são módulos. `NaN` só é igual a `NaN`, e `Inf` só a `Inf` de mesmo sinal.
+5. O resultado é certo ou errado, sem parcial. A conferência para no primeiro caso que falha.
+
+### Execução
+
+O caminho é o de [`function-module.js`](../assets/js/script/exec/function-module.js), num Worker criado pela **página da aula**. Limites propostos, a medir na L11e: 5 s para compilar, 2 s por caso, 30 s por conferência e 10⁶ elementos por saída. Ao passar do tempo, a aula chama `terminate()` e cria outro Worker. A memória de um Worker não pode ser limitada pelo navegador.
+
+| Situação | O aluno vê | Gasta tentativa |
+| --- | --- | --- |
+| Erro ou demora no script do professor | "A referência do professor falhou" | Não |
+| Erro de sintaxe no código do aluno | A mensagem e a linha do código dele | Não |
+| Erro ou demora ao rodar o código do aluno | A mensagem e a linha do código dele | Sim |
+| O navegador não permite Worker ou cifra | "A conferência não funciona neste navegador ou página" | Não |
+
+A CSP da aula precisa liberar `blob:` para Worker e módulo, só quando há questão com script.
+
+## Script oculto
+
+Com senha, a parte `script` guarda duas cópias cifradas no lugar do código:
+
+```html
+<p data-edit="…" data-edit-iv="…" data-part="script" data-run="…" data-run-iv="…" data-run-key="…" hidden></p>
+```
+
+E a aula tem uma trava, dentro do `main` e depois dos slides:
+
+```html
+<p data-iterations="600000" data-kdf="PBKDF2-SHA-256" data-role="script-lock" data-salt="…" hidden></p>
+```
+
+| Dado | Regra |
+| --- | --- |
+| Texto cifrado | O script em UTF-8, com quebras LF |
+| Senha | Normalizada em NFC, com ao menos 10 caracteres |
+| Chave de edição | PBKDF2-SHA-256 da senha, com `data-salt` (16 bytes) e `data-iterations`: 256 bits. Uma por aula |
+| Iterações | 600 000, o valor que a [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) recomenda. O leitor aceita de 600 000 a 10 000 000 |
+| Cifra | AES-256-GCM com etiqueta de 128 bits no fim do texto cifrado, e IV de 12 bytes, novo a cada gravação |
+| Dados associados | `eevl-lecture-script/1/edit` e `eevl-lecture-script/1/run`, para uma cópia não servir no lugar da outra |
+| `data-run-key` | 32 bytes aleatórios, novos a cada gravação |
+| Codificação | Base64 com preenchimento |
+
+- **As duas cópias são sempre gravadas juntas**, a partir do mesmo texto. Ao abrir com a senha, o editor decifra as duas e avisa se forem diferentes.
+- O `id` da questão não entra nos dados associados. Se entrasse, duplicar ou renomear uma questão sem a senha tornaria o script ilegível.
+- Uma aula tem todos os scripts à vista ou todos cifrados. Para acrescentar um script a uma aula com senha, o editor pede a senha. Trocar a senha regrava todos, com outro sal.
+- Sem a senha, o editor mantém as cópias como estão e deixa editar o resto da questão, menos os parâmetros, porque a função depende deles.
+- **Espera entre tentativas erradas:** 0, 0, 0, 2, 4, 8, 16, 32 e depois 60 s. Vale só na interface.
+- A cópia de execução é ocultação, e não segredo: a chave está ao lado dela.
+
+**Caso de teste.** Senha `senha de exemplo`, sal `000102…0f`, IV de edição `101112…1b`, chave de execução `303132…4f`, IV de execução `202122…2b` e o texto de 52 bytes abaixo, terminado em LF:
+
+```
+function y = resposta(R, C)
+  y = 1/(2*pi*R*C);
+end
+```
+
+| Resultado | Valor |
+| --- | --- |
+| Chave de edição (hex) | `498b6a88d92d9abccd1dc2eb03d33d89c3ceb31161f05522e64c68c56129b342` |
+| `data-edit` | `NMYl1EbSzwQET/ufpbZnlPYzjxR0zjBPPs+PqHQ18DVhY1CsOPMZXFB0GAoXVwDcYxdHESYWoSdkdGNItZeFWJKieuw=` |
+| `data-run` | `khgRxLr4EasvXMCD5S2kSin3+j2S5YEgAVPpFRwYdlOV51S8VqCrV9zbH4p75XHpKd7XUkYjyyIsr28Z15enqyW724g=` |
+
+**Verificado no Chrome de computador, em 27/12/2026**, com uma página aberta por duplo clique (`file://`):
+
+| Onde | Cifra | Cifra num Worker por Blob | Módulo por Blob | `localStorage` |
+| --- | --- | --- | --- | --- |
+| Na própria página | Sim | Sim | Sim | Sim |
+| Num quadro com `sandbox` sem a origem da página | Sim | **Não** | Não testado | **Não** |
+
+A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle. Por isso a conferência roda na página da aula, e não num quadro. **[Pendente, L11e]** Se a aula inteira estiver num quadro assim, decifrar na página e passar o texto ao Worker. A cópia de execução já não é segredo, e a perda é pequena. Um Moodle em `http://`, sem HTTPS, não oferece a cifra.
+
+## Respostas do aluno
+
+- **Identificador da aula.** Um atributo novo no `main`, `data-lesson-id`, com 32 algarismos hexadecimais. O editor o cria ao salvar a primeira questão e não o muda mais. Sem ele, as respostas duram só enquanto a página está aberta. É necessário porque aulas diferentes podem dividir o mesmo armazenamento, no Moodle ou no computador.
+- **Versão da questão.** Não é escrita no arquivo: é o SHA-256 da questão serializada sem posição, fonte, tamanho, `data-title`, `data-show` e `data-appear`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número.
+- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed`, `tries`, `answer` e `done`. O resultado é recalculado, e não guardado.
+- **`answer`:** posições das alternativas no arquivo (`choice`), `true` ou `false`, `{text, unit}` (`numeric`), texto (`short`, `essay`, `algorithm`), a posição escolhida em cada par ou `null` (`matching`), e um objeto por lacuna ou saída (`cloze`, `calculated`).
+- Slides e leitura mostram a mesma questão, com o mesmo estado.
+- **Recomeçar** existe na questão e na aula inteira. Com o armazenamento negado ou cheio, a aula funciona e avisa que as respostas não serão guardadas.
+- **Impressão:** enunciado, resposta do aluno e resultado. A solução só sai se já apareceu na tela.
+
+## Validação
+
+A questão inválida gera `LectureFormatError` com o código `invalid-question`, o caminho até a parte e uma mensagem, como nos aplicativos.
+
+| Recusa o arquivo |
+| --- |
+| Tipo desconhecido, parte que não é do tipo, parte repetida ou enunciado fora do primeiro lugar |
+| Atributo desconhecido ou fora dos limites deste documento |
+| Gabarito ausente: nenhuma alternativa com 100, positivas que não somam 100, nenhuma resposta com 100, menos de dois pares |
+| Lacuna ou parâmetro citado que não existe, repetido ou não usado |
+| Unidade repetida, com multiplicador zero ou negativo, ou primeira diferente de 1 |
+| Faixa vazia, passo zero ou negativo |
+| Cópias cifradas incompletas, trava ausente ou sem uso, Base64 inválido, scripts à vista e cifrados na mesma aula |
+
+| Só avisa, em **Conferir aula** |
+| --- |
+| Numérica com tolerância zero, ou relativa com gabarito zero e sem a absoluta |
+| Várias respostas com erradas valendo 0: no Moodle, marcar tudo dá 100 |
+| Questão sem solução nem comentário |
+| Resposta que nunca é alcançada, porque uma anterior já aceita os mesmos valores |
+| Script que falhou em alguma das 200 variantes |
+| O que não tem equivalente no Moodle |
+
+## Equivalência com o Moodle
+
+A importação e a exportação ficam para depois da primeira versão. Os campos abaixo saem da documentação do [XML](https://docs.moodle.org/en/Moodle_XML_format), da [resposta curta](https://docs.moodle.org/en/Short-Answer_question_type), da [associação](https://docs.moodle.org/en/Matching_question_type) e do [Cloze](https://docs.moodle.org/en/Embedded_Answers_(Cloze)_question_type). **[Pendente]** Conferir na documentação as calculadas, as pistas e o comentário geral, e testar tudo numa instalação de verdade.
+
+| Aqui | Moodle | Diferença |
+| --- | --- | --- |
+| `choice` | `multichoice`, com `single` e `fraction` | O Moodle soma as porcentagens, sem a regra do conjunto exato |
+| `truefalse` | `truefalse` | — |
+| `numeric` | `numerical` | A tolerância é absoluta: exportar `T`, que é um número fixo para cada resposta |
+| `short` | `shortanswer`, com `usecase` | Apóstrofos curvos e retos são diferentes no Moodle |
+| `matching` | `matching` | Item sem par é uma pergunta vazia. Imagem e equação na segunda coluna: a testar |
+| `essay` | `essay` | A solução vai como comentário geral |
+| `cloze` | `cloze` | `choice` só de texto vira `MULTICHOICE`, e com equação ou imagem vira `MULTICHOICE_V` |
+| `calculated`, `calculated-choice` | Calculadas | Só quando o script é uma fórmula simples |
+| `algorithm` | — | Sem equivalente |
+| `hint`, `solution`, `data-when` | Pistas, `generalfeedback` e comentários combinados | — |
+
+## O que muda em cada documento, e quando
+
+O [guia para IA](EEVL-LECTURE-AI.md) é copiado pelo editor para a conversa com a IA. Se ele falasse das questões agora, a IA escreveria aulas que o editor recusa. Por isso o guia só muda quando o aluno puder responder (L11c), junto do código:
+
+1. Na L11b, a seção [Objetos e marcação](EEVL-LECTURE-FORMAT.md#objetos-e-marcação) do formato ganha a questão, com link para cá.
+2. Na L11c, a seção 7 do guia, "Perguntas e respostas", passa a pedir os sete tipos locais, com um exemplo de cada. A IA não escreve `data-lesson-id` nem scripts cifrados.
+3. Na L11f, o guia ganha os parâmetros e o contrato do script.
+
+## A decidir
+
+1. Mostrar ao aluno só "parcialmente certo", sem a porcentagem.
+2. O nome fixo `resposta` em aulas de qualquer idioma.
+3. Numerar as questões ("Questão 1") e citá-las com `data-ref`, como as equações.
+4. A conferência por **hash** para avaliações é uma hipótese do plano. O formato deixa lugar para ela numa parte nova, `variants`, sem mudar as outras.
