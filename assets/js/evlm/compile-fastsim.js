@@ -148,8 +148,8 @@ class Compiler {
     for (const c of m.components) {
       const id = idOfName.get(c.name);
       sources[id] = c.source;
-      // a grouped pin (`bus=g`, a port with conductors) is one pin per conductor: `bus.A=g.A, bus.B=g.B, ...` (the submodel has a port `bus.A` for each; U5)
-      const ports = Object.fromEntries(Object.entries(c.pins).flatMap(([p, x]) => (c.origin === 'submodel' && x.conductors && x.size > 1 ? [...x.conductors].map((k) => [`${p}.${k}`, `${x.net}.${k}`]) : [[p, x.net]])));
+      // a grouped pin (`bus=g`, a port with conductors) stays one pin on the bundle net `g`, as the grouped port of a native component (D12); the netlist joins `bus.A` with `g.A`, ... (fastsim/model.js)
+      const ports = Object.fromEntries(Object.entries(c.pins).map(([p, x]) => [p, x.net]));
       if (c.origin === 'submodel') {
         comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : quotedText(e) || (e.value !== undefined && typeof e.value !== 'string') ? e.expr : textArg(e)])), ports });
         continue;
@@ -214,12 +214,10 @@ class Compiler {
       if (p.kind === 'ph') { this.block(p.source, 'phasor', { name: p.name }); kind = 'e'; }
       else if (!kind) { this.block(p.source, 'port', { name: p.name, kind: p.kind }); kind = 'in'; }   // enable, trigger: drawn as an input
       else if (typeof p.size === 'number' && p.size > 1 && p.kind === 'e' && p.conductors && p.conductors.length === p.size) {
-        // a grouped port with named conductors: one port per conductor, `hv.A`, `hv.B`, ... on the nets `hv.A`, ... (the same names `hv.A` gives a pin inside the model)
-        for (const k of p.conductors) {
-          portKinds[`${p.name}.${k}`] = kind;
-          sources[`PORT_${p.name}.${k}`] = p.source;
-          comps.push({ id: `PORT_${p.name}.${k}`, type: 'port', params: { name: `${p.name}.${k}`, portKind: kind }, ports: { [PORT_PIN[kind]]: `${p.net}.${k}` } });
-        }
+        // a grouped port with named conductors: one port component with `conductors` on the bundle net `hv` (D12); its conductors are the nets `hv.A`, ... (the names `hv.A` gives a pin inside the model)
+        portKinds[p.name] = kind;
+        sources[`PORT_${p.name}`] = p.source;
+        comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind, conductors: [...p.conductors].join('') }, ports: { [PORT_PIN[kind]]: p.net } });
         continue;
       } else if (typeof p.size === 'number' && p.size > 1 && ['e', 'm', 'th'].includes(p.kind)) this.block(p.source, 'size', { name: p.name, size: p.size });
       portKinds[p.name] = kind;

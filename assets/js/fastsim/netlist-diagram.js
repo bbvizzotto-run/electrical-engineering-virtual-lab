@@ -27,7 +27,7 @@ const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g', switch_nc
  * (labels with its name); the Hall sensor always has its pin. A controlled source with its signal written inside (`symbolStyle=name`) has no pin either.
  */
 const toEditorComponent = (c) => {
-  if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports };
+  if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e', ...(c.params?.conductors ? { conductors: String(c.params.conductors) } : {}) }, ports: c.ports };
   const meter = canonicalMeterParams(c.type, c.params ?? {});
   if (meter && c.type === 'ammeter') {
     const ports = { ...(c.ports ?? {}) };

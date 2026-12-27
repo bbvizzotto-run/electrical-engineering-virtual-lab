@@ -2,7 +2,7 @@
 // Um componente com perfil alternativo guarda o parâmetro oculto `view` ('conv' = convencional, 'uni' = unifilar; ausente = 'conv'). Em `uni`, os pinos físicos de cada lado
 // trifásico são trocados por UMA porta agrupada identificada (`b.e#ABC`) e o neutro vira um pino elétrico próprio. O mapa de compilação abaixo diz a qual pino físico
 // cada condutor da porta agrupada corresponde: a compilação achata a porta nos MESMOS pinos do convencional, então a netlist (e a resposta física) não muda.
-import {bundleDomain} from './conductors.js?v=1.1.183';
+import {bundleDomain, canonicalSet} from './conductors.js?v=1.1.183';
 import {lineGroundPin, lineNeutral} from './line-parameters.js?v=1.1.183';
 import {bankConnection, loadWye, phaseSet, presentPins, windingPhases} from './phase-sets.js?v=1.1.183';
 
@@ -61,8 +61,25 @@ export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
 /** Lados do perfil unifilar de um tipo, qualquer que seja o perfil ativo agora (para planejar a conversão). [] se o tipo não tem perfil. */
 export const uniSides = (type, params) => PROFILES[type]?.uni?.(params ?? {}) ?? [];
 
+// Grouped ports of submodels (D12, docs/COMPONENTES-PERSONALIZADOS.md): a port `bus = electrical(size=3, conductors='ABC')` is one port component with `conductors` inside the submodel
+// and one grouped pin `bus` (b.e#ABC) on its instances. The conductors are pins `p.A`… of the port and `bus.A`… of the instance, the nets `bus.A`… as the text writes them.
+/** Conductors of a submodel port component (`port` with `conductors`, electrical only): the canonical set, or null. */
+export function portConductors(params) {
+  if (params?.conductors === undefined || params.conductors === '' || (params.portKind ?? 'e') !== 'e') return null;
+  const c = canonicalSet(String(params.conductors));
+  return c.ok && c.set.length > 1 ? c.set : null;
+}
+const SUB_SIDES = new Map();
+/** The grouped pins of the instances of a submodel type (`sub.<key>`), from its ports: [{name, set}]. Set by the submodel registry when it reads the submodel. */
+export function setSubGroups(type, groups) {
+  if (groups.length) SUB_SIDES.set(type, groups.map(({name, set}) => ({group: name, set, pins: [...set].map((k) => `${name}.${k}`), neutral: null})));
+  else SUB_SIDES.delete(type);
+}
+
 /** Lados trifásicos do perfil ativo: [{group, set, pins, neutral:{id,pin}|null}]. Vazio no perfil convencional ou em tipo sem perfil. */
 export function groupsOf(type, params) {
+  if (type === 'port') { const set = portConductors(params); return set ? [{group: 'p', set, pins: [...set].map((k) => `p.${k}`), neutral: null}] : []; }
+  if (SUB_SIDES.has(type)) return SUB_SIDES.get(type);
   if (viewOf(params) !== 'uni') return [];
   return PROFILES[type]?.uni?.(params ?? {}) ?? [];
 }
