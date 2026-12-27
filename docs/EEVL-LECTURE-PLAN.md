@@ -420,9 +420,12 @@ e as decisões estão na [issue #866](https://github.com/lucasbellinaso/electric
 - **Resposta numérica.** Definir unidade e tolerâncias. Aceitar quando a diferença absoluta
   for menor ou igual ao maior valor entre a tolerância absoluta e a relativa multiplicada
   pelo módulo da referência. Testar os limites e a referência zero.
-- **Questão parametrizada.** Sortear valores em intervalos válidos e manter a mesma
-  instância durante as tentativas. Recalcular a solução ao gerar uma nova variante. Sem
-  identidade do aluno no HTML offline, a semente fica no armazenamento local do navegador.
+- **Questão parametrizada.** Sortear valores em intervalos **e passos** definidos pelo
+  professor e manter a mesma instância durante as tentativas. O aluno pode pedir uma nova
+  variante, e a solução é recalculada. Sem identidade do aluno no HTML offline, a semente fica
+  no armazenamento local do navegador. Aula, questão e variante têm identificadores estáveis
+  (com a versão da questão), para que respostas guardadas de uma versão anterior não sejam
+  aplicadas a outra.
 - **Imagens e equações.** Enunciado, alternativas, lacunas do Cloze, feedback e resposta
   comentada aceitam imagem e LaTeX, com o que a [convenção HTML](EEVL-LECTURE-FORMAT.md) já
   define para texto: `img` ou `figure` com `alt` (arquivo ao lado ou Base64) e `data-math`.
@@ -476,11 +479,18 @@ Decisões do autor:
 
 Para a cópia de execução não vazar pela interface: decifrar dentro do Worker e passar o texto
 direto ao tradutor; rodar no modo rápido, sem depuração, sem workspace publicado e sem
-figuras; mostrar erros genéricos, sem linha nem trecho do código.
+figuras; mostrar erros genéricos, sem linha nem trecho do código. A chave da cópia de execução
+está no próprio HTML: isso é ocultação na interface, não confidencialidade nem controle
+antifraude, e por isso o uso continua restrito ao estudo formativo.
+
+**Execução.** Definir tempo máximo, limite de memória (o navegador não limita a memória de um
+Worker; ver [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 4) e cancelamento por `terminate()`. A
+função do professor e a do aluno rodam em Workers separados, sem estado compartilhado.
 
 Sem a senha, a cópia de edição não abre (a de execução continua rodando). O editor avisa na
 primeira vez e oferece exportar o script em claro (`.evls`), que também serve para o
-professor trabalhar com uma IA, que não lê a cópia cifrada.
+professor trabalhar com uma IA, que não lê a cópia cifrada. Ao importar um `.evls`, o
+Lecture regenera as duas cópias juntas, para que nunca fiquem com versões diferentes do script.
 
 #### 7.6.4 Exercício com algoritmo
 
@@ -489,10 +499,15 @@ professor. O Lecture sorteia casos, roda as duas e compara as saídas na tolerâ
 professor escolhe, em cada exercício, **quantos casos** conferir (sem limite fixo pequeno) e
 se o aluno vê **a entrada que falhou e o valor esperado** ou só "errado".
 
+Antes de comparar, validar formato e dimensão das saídas, tratar `NaN` e `Inf` explicitamente
+e incluir casos-limite (por exemplo extremos dos intervalos e zero). A comparação numérica usa
+a mesma regra de tolerância da resposta numérica.
+
 #### 7.6.5 Respostas do aluno
 
 As respostas ficam guardadas no navegador entre aberturas do arquivo, com um botão para
-recomeçar, e o aluno pode imprimi-las.
+recomeçar, e o aluno pode imprimi-las. Testar armazenamento negado ou indisponível e a
+reabertura em `file://` e no Moodle; quando não for possível guardar, avisar o aluno.
 
 **A estudar:** um jeito de o aluno levar as respostas ao Moodle para correção automática por
 IA, por exemplo um arquivo ou texto gerado pelo Lecture e enviado numa tarefa. Falta definir
@@ -500,7 +515,9 @@ o formato, como o Moodle recebe e qual IA corrige.
 
 **Opção futura para avaliações:** não guardar o script no HTML do aluno. O professor gera no
 Lecture N conjuntos de parâmetros, e o HTML leva só os parâmetros e o hash de cada resposta
-arredondada na tolerância. O formato deve deixar espaço para isso.
+arredondada na tolerância. O formato deve deixar espaço para isso. É **hipótese a validar**,
+não garantia: igualdade de hash não reproduz a tolerância absoluta e relativa (há fronteiras
+de quantização), e respostas simples podem ser descobertas por enumeração.
 
 #### 7.6.6 Regras gerais
 
