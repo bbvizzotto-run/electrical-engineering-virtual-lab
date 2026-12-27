@@ -80,7 +80,7 @@ import {EEVL_VERSION, localDay, otherVersion, testedLabel, testedNow} from '../.
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
 import {collectFilesAsync, fileRefs, isLink} from '../../assets/js/evlm/files.js';
-import {packModel, packRemoteFiles, remoteFiles} from '../../assets/js/evlm/pack.js';
+import {isFolderOnly, packModel, packRemoteFiles, remoteFiles} from '../../assets/js/evlm/pack.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, missingPorts, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
@@ -1614,16 +1614,16 @@ async function joinFiles(text, path, read) {
   return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left, libraries, changed});
 }
 /**
- * The files of the section `files` (`remote('https://.../limit.h', name='limit.h')`, docs/evlm/PLANO.md etapa 15), downloaded from the three origins of «Abrir de link» and
- * put in the model as fences, so it runs offline. One of a private repository (`auth='github'`, etapa 18) is not read and stays as it was.
+ * The text files of the section `files` (`remote('https://.../limit.h', name='limit.h')`, docs/evlm/PLANO.md etapa 15), downloaded from the three origins of «Abrir de link»
+ * and put in the model as fences, so it opens offline. A .wasm stays in the project folder (not here), and one of a private repository (`auth='github'`, etapa 18) is not read.
  */
 async function joinRemote(all) {
   const wanted = remoteFiles(all.text);
   if (!wanted.length) return all;
   const got = {};
   for (const f of wanted) {   // each address once; a declaration is of its own model (pack.js, packRemoteFiles)
-    if (f.auth || f.fenced || got[f.url]) continue;   // the copy already in the model is kept (Decisão 24)
-    try { const r = await fetchLinkedText(f.url, {bytes: /\.wasm$/i.test(f.name)}); got[f.url] = r.bytes ? {bytes: r.bytes} : {text: r.text}; } catch { /* stays as a link: listed in `left` */ }
+    if (f.auth || f.fenced || isFolderOnly(f.name) || got[f.url]) continue;   // the copy already in the model is kept (Decisão 24); a .wasm stays in the project folder
+    try { got[f.url] = {text: (await fetchLinkedText(f.url)).text}; } catch { /* stays as a link: listed in `left` */ }
   }
   const p = packRemoteFiles(all.text, got);
   return {...all, text: p.text, joined: all.joined + p.packed.length, left: [...all.left, ...p.left]};
@@ -2627,17 +2627,17 @@ function buildSimpleCPanel(comp, {h,t,get,set,apply}) {
     const source=String(get('cSource') ?? '');
     if (!apply()) return;
     const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
-    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? ''), parNames=String(current.params.parNames ?? ''), prelude=String(current.params.cPrelude ?? '');
-    const signature=simpleCSignature(source,nin,nout,inNames,outNames,parNames,prelude);
+    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? ''), parNames=String(current.params.parNames ?? '');
+    const signature=simpleCSignature(source,nin,nout,inNames,outNames,parNames);
     const compiler=createCCompiler(); button.disabled=true; setStatus(t('simpleC.compiling')); onStatus(status.textContent);
     try {
-      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames,parNames,prelude)},entryPoints:simpleCEntryPoints,noMain:true});
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames,parNames)},entryPoints:simpleCEntryPoints,noMain:true});
       if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
       const latest=doc.getComponent(comp.id);
       const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
       const field=(n)=>live?.querySelector(`[data-param=${n}]`)?.value;
       const edited=live && (field('cSource') !== source || Number(field('nin')) !== nin || Number(field('nout')) !== nout || String(field('inNames') ?? '').trim() !== inNames.trim() || String(field('outNames') ?? '').trim() !== outNames.trim());
-      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames,latest.params.parNames,latest.params.cPrelude)!==signature) throw new Error(t('simpleC.changed'));
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames,latest.params.parNames)!==signature) throw new Error(t('simpleC.changed'));
       stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
       setStatus(t('simpleC.success')); say(t('simpleC.success'));
     } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); setStatus(t('simpleC.error',{message})); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }

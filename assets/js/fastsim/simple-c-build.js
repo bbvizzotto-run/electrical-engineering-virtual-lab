@@ -34,15 +34,15 @@ function* simpleCBlocks(model) {
 export async function buildSimpleC(model, compile) {
   let compiled = 0;
   for (const c of simpleCBlocks(model)) {
-    const p = c.params, stamp = simpleCSignature(p.cSource ?? '', p.nin ?? 1, p.nout ?? 1, p.inNames, p.outNames, p.parNames, p.cPrelude);
+    const p = c.params, stamp = simpleCSignature(p.cSource ?? '', p.nin ?? 1, p.nout ?? 1, p.inNames, p.outNames, p.parNames);
     if (p.cWasm && p.cStamp === stamp) continue;
     let wasm = cache.get(stamp);
     if (!wasm) {
       let files;
-      try { files = {'controller.c': simpleCSource(p.cSource ?? '', p.nin ?? 1, p.nout ?? 1, p.inNames, p.outNames, p.parNames, p.cPrelude)}; }
+      try { files = {'controller.c': simpleCSource(p.cSource ?? '', p.nin ?? 1, p.nout ?? 1, p.inNames, p.outNames, p.parNames)}; }
       catch (e) { throw new Error(`${c.id}: ${e.message}`); }
       const r = await compile({files, entryPoints: simpleCEntryPoints, noMain: true});
-      if (r.exitCode !== 0 || !r.wasm) throw new Error(`${c.id}: ${simpleCDiagnostics(r.stderr || r.stdout || 'Compilation failed', p.cSource ?? '', p.nin ?? 1, p.nout ?? 1, p.cPrelude)}`);
+      if (r.exitCode !== 0 || !r.wasm) throw new Error(`${c.id}: ${simpleCDiagnostics(r.stderr || r.stdout || 'Compilation failed', p.cSource ?? '', p.nin ?? 1, p.nout ?? 1)}`);
       wasm = bytesToBase64(r.wasm);
       cache.set(stamp, wasm);
       compiled++;

@@ -425,10 +425,11 @@ end
   O FastSim baixa ao abrir o modelo, das mesmas três origens de Abrir de link (GitHub Raw, Gist e jsDelivr), mostra a biblioteca na paleta e copia no modelo
   os componentes usados: a cópia fica no arquivo aberto, para usar sem internet, e o link fica na linha do `library`. `sha256=` fixa o conteúdo: outro arquivo no mesmo endereço é recusado (**E119**) e não entra no pacote. Sem o
   download (sem rede, ou no EEVL Scripts, que só lê a pasta), as instâncias ficam como referência (E116). O resultado registra o link e o *hash*.
-- **Arquivos por link** (`files` com `remote(...)`, etapa 15): ao abrir o modelo, o FastSim baixa cada arquivo de um link público das mesmas três origens e o põe
-  no modelo como cerca (`` ```c file=limit.h `` em texto; `` ```base64 file=x.wasm `` para um binário), e a linha do `remote` fica com o link (Decisão 24): o
-  `c_function` e o `blackbox` que os usam rodam, também sem internet. Um arquivo que já tem cerca no modelo não é baixado de novo. Um arquivo que não bate com o `sha256=`, ou de repositório privado (`auth='github'`, etapa 18),
-  fica como link. Ainda não feito: Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
+- **Arquivos por link** (`files` com `remote(...)`, etapa 15): um mecanismo à parte dos blocos. Ao abrir o modelo, o FastSim baixa cada arquivo de texto (`.c`, `.h`,
+  `.csv`) de um link público das mesmas três origens e o põe como cerca (`` ```c file=limit.h ``) no modelo que o declara; a linha do `remote` fica com o link (Decisão 24), e um arquivo que já tem cerca não é baixado de novo.
+  Um `.wasm` nunca vai para o modelo: fica só na pasta do projeto (decisão de 27/12/2026); quem o usa o baixa e confere com `checkRemote` (`evlm/pack.js`). O
+  `sha256=` é opcional; escrito, um arquivo que não bate com ele, ou de repositório privado (`auth='github'`, etapa 18), fica como link. Os blocos que usam esses
+  arquivos (C Code Block e BlackBox Controller) são outra pilha de PRs. Ainda não feito: Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com
@@ -597,13 +598,6 @@ float limit(float x) { return clamp(x, DMIN, DMAX); }
 AGFzbQEAAAA=
 ```
 ````
-- **`c_function(fn=limit, file='limit.c', inputs=[x], outputs=[y], parameters={K: K}, Ts=1e-4)`** roda no FastSim como um bloco Simple C: a função do arquivo
-  (uma cerca `` ```c file=limit.c `` do modelo, com os `#include "x.h"` trocados pelas cercas de mesmo nome) vem antes do bloco, e o corpo é `y = limit(x, K)`.
-  As entradas e depois os parâmetros são os argumentos, na ordem; a saída, uma só, é o valor que a função devolve (com mais saídas, use `simple_c`). Sem `Ts`,
-  o período é herdado.
-- **`blackbox(file='observer.wasm', inputs=[...], outputs=[...], parameters={...}, Ts=...)`** roda o módulo da cerca `` ```base64 `` como um bloco Simple C já
-  compilado: o mesmo contrato (`__eevl_inputs`, `__eevl_outputs`, `__eevl_step`, `memory`, sem importações), nada a compilar.
-- No desenho os dois aparecem como bloco Simple C; o código e o módulo só mudam no texto. Por link, os arquivos de `files` entram como cercas ao abrir o modelo.
 
 ### Desenho (opcional): `layout`, `wires`, `drawings`
 Escritos pela página ao salvar; uma IA não precisa escrevê-los.
@@ -673,7 +667,7 @@ O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
 - **Variantes:** o desenho mostra o `case` da opção ativa; editar um componente dele muda a linha desse `case`.
 - **Erros em três níveis:** um erro de sintaxe (E113) mantém o último diagrama válido, para que uma linha digitada pela metade não apague
   o desenho; um erro de significado (E101 a E118) não impede abrir, desenhar e editar, e fica na lista de problemas; o que o motor ainda não
-  roda (E116: bibliotecas sem a pasta, `bus`, `c_function` de várias saídas, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
+  roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
   aparece como uma caixa com os pinos e só bloqueia Simular.
 
 A vista do editor do FastSim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
