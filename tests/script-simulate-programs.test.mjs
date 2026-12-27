@@ -138,3 +138,8 @@ test('includes que não são .h/.c não são seguidos (um projeto C é só .c e 
   const disk = {'a.c': '#include "x.inc"\n#include "y.h"', 'x.inc': '', 'y.h': ''};
   assert.deepEqual(Object.keys(collectFiles("C = c_function(file='a.c')", {read: (p) => disk[p] ?? null}).files).sort(), ['a.c', 'y.h']);
 });
+test('programs: false (parfor, empacotar modelo, script aberto por link) não lê nenhum programa de bloco', () => {
+  const disk = {'ctl/p.c': '', 'o.wasm': 'AAAA'}; let reads = 0;
+  const got = collectFiles("B = blackbox(file='o.wasm')\nC = c_function(file='ctl/p.c')", {programs: false, read: (p) => { reads++; return disk[p] ?? null; }});
+  assert.equal(reads, 0); assert.deepEqual(got.files, {});
+});

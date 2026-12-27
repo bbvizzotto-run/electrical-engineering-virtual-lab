@@ -158,7 +158,7 @@ async function besideLinkFiles(out, source, beside, knownVariables) {
   await Promise.all(names.map(async (n) => put(n, await get(n))));
   // o que uma função em outro arquivo lê também conta, e os modelos trazem os deles
   for (const n of names.filter((x) => /\.(m|evls)$/i.test(x) && out.files[x])) for (const m of scanFileNames(out.files[n]).read) put(m, await get(m));
-  for (const [text, from] of [[source, ''], ...Object.entries(out.files).filter(([n]) => /\.evlm$/i.test(n)).map(([n, t]) => [t, n])]) for (const [p, t] of Object.entries((await collectFilesAsync(text, { path: from, read: get })).files)) put(p, t);
+  for (const [text, from] of [[source, ''], ...Object.entries(out.files).filter(([n]) => /\.evlm$/i.test(n)).map(([n, t]) => [t, n])]) for (const [p, t] of Object.entries((await collectFilesAsync(text, { path: from, read: get, programs: false })).files)) put(p, t);
   out.unchecked = [...seen.keys()].filter((p) => !declared.get(p));
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;
