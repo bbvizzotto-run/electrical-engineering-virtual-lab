@@ -244,7 +244,21 @@ A semente é sorteada na primeira abertura e guardada com as respostas. **Nova v
 
 ### Execução
 
-O caminho é o de [`function-module.js`](../assets/js/script/exec/function-module.js), num Worker criado pela **página da aula**. Limites propostos, a medir na L11e: 5 s para compilar, 2 s por caso, 30 s por conferência e 10⁶ elementos por saída. Ao passar do tempo, a aula chama `terminate()` e cria outro Worker. A memória de um Worker não pode ser limitada pelo navegador.
+O script é traduzido **no navegador do aluno**, a cada abertura, e o JavaScript nunca é gravado no arquivo: seria código de fora executado como nosso ([#866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866)). A aula leva o motor, que é o tradutor e o runtime do EEVL Scripts num arquivo só.
+
+1. A **página da aula** cria um Worker por Blob com o motor, e ele traduz o script.
+2. Para conferir, cria outro, com o motor e o texto que o tradutor devolveu, e recebe a resposta de cada caso.
+3. O Worker é encerrado no fim de cada tarefa. Cada caso começa do zero, inclusive as variáveis `persistent`.
+
+| Limite | Valor |
+| --- | --- |
+| Abrir o Worker | 10 s |
+| Traduzir | 5 s |
+| Cada caso | 2 s |
+| Uma conferência | 30 s |
+| Elementos por saída | 10⁶ |
+
+A memória de um Worker não pode ser limitada pelo navegador.
 
 | Situação | O aluno vê | Gasta tentativa |
 | --- | --- | --- |
@@ -253,7 +267,18 @@ O caminho é o de [`function-module.js`](../assets/js/script/exec/function-modul
 | Erro ou demora ao rodar o código do aluno | A mensagem e a linha do código dele | Sim |
 | O navegador não permite Worker ou cifra | "A conferência não funciona neste navegador ou página" | Não |
 
-A CSP da aula precisa liberar `blob:` para Worker e módulo, só quando há questão com script.
+A CSP ganha só `worker-src blob:`, e só na aula com script. `script-src` continua com hashes. O motor desativa `fetch`, `WebSocket`, `importScripts` e outras capacidades antes de rodar o script, e a CSP também as recusa.
+
+**Verificado (L11e), em 27/12/2026,** no Chrome e no Firefox 162 de computador, com a aula aberta como arquivo:
+
+- Sete funções (fórmula, complexos, sistema linear, função de transferência, FFT, `ode45` e laço) dão no Chrome exatamente os números do EEVL Scripts.
+- Um laço sem fim para no limite do caso. No Chrome, tudo se repete num quadro com `sandbox="allow-scripts"`.
+- Traduzir e conferir levam de 50 a 100 ms cada, com 200 casos de uma fórmula.
+- A aula passa de 96 KB para 506 KB. O motor tem 915 KB, e vai em gzip e Base64. Descomprimir exige `DecompressionStream`: sem ele, a aula abre e a conferência fica indisponível.
+
+Não testado: Safari, Moodle e celular. **[A fazer na L11f]** Nenhuma questão usa o motor ainda.
+
+O motor está em `data/lecture-script-engine.json`, gerado por `npm run lecture:engine`. Uma mudança no EEVL Scripts não o invalida, porque o editor e o aluno usam o mesmo pacote. Gere de novo para levar a mudança às aulas.
 
 ## Script oculto
 
@@ -308,7 +333,7 @@ end
 | Na própria página | Sim | Sim | Sim | Sim |
 | Num quadro com `sandbox` sem a origem da página | Sim | **Não** | Não testado | **Não** |
 
-A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle. Por isso a conferência roda na página da aula, e não num quadro. **[Pendente, L11e]** Se a aula inteira estiver num quadro assim, decifrar na página e passar o texto ao Worker. A cópia de execução já não é segredo, e a perda é pequena. Um Moodle em `http://`, sem HTTPS, não oferece a cifra.
+A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle. Por isso a conferência roda na página da aula, e não num quadro. **[A fazer na L11g]** Se a aula inteira estiver num quadro assim, decifrar na página e passar o texto ao Worker. A cópia de execução já não é segredo, e a perda é pequena. Um Moodle em `http://`, sem HTTPS, não oferece a cifra.
 
 ## Respostas do aluno
 

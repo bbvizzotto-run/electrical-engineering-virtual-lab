@@ -14,7 +14,8 @@
     "sw:version": "node scripts/update-sw-version.mjs",
     "wasm:kernels": "node scripts/build-wasm-kernels.mjs",
     "preload:build": "node scripts/build-module-preload.mjs",
-    "lecture:apps": "npm exec --package=esbuild@0.25.12 -- node scripts/build-lecture-apps.mjs"
+    "lecture:apps": "npm exec --package=esbuild@0.25.12 -- node scripts/build-lecture-apps.mjs",
+    "lecture:engine": "npm exec --package=esbuild@0.25.12 -- node scripts/build-lecture-engine.mjs"
   },
   "engines": {
     "node": ">=22"

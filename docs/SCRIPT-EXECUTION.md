@@ -37,6 +37,7 @@ Gere o manifesto com `npm run offline:manifest`. Verificação de navegador:
 | `assets/js/script/translate/validate.js` | Validador de segurança do JavaScript emitido (seção 10) |
 | `assets/js/script/exec/conductor.js` | Condutor: consome o gerador, linha atual, pausa/passo, lotes de saída, objeto `io`, erros |
 | `assets/js/script/exec/runtime-worker.js` | Worker de sessão: traduz, carrega o módulo emitido por Blob URL, neutraliza capacidades, mantém o workspace |
+| `assets/js/script/exec/neutralize.js` | Capacidades desativadas no Worker, usado também pelo motor que vai dentro de uma aula do [Lecture](EEVL-LECTURE-QUESTIONS.md#execução) |
 | `assets/js/script/exec/host.js` | API da página: `createSession` |
 | `experiments/scripts/` | Página experimental: editor CodeMirror 6, Command Window, workspace, botão `π` |
 
