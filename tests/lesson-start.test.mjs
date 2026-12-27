@@ -90,7 +90,7 @@ test('FastSim in a slide: lean view, the language and theme of the lesson, no se
   // The choices of the reader on the site are not changed by the lesson.
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-language', lang\);/);
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-theme', theme\);/);
-  assert.match(css, /:root\[data-lesson-start\]:not\(\[data-lesson-setup\]\) \.ce-toolbar>:not\(#run-sim,#pause-sim,#stop-sim,#run-progress,\.fs-lesson-bar\)\{display:none!important\}/);
+  assert.match(css, /:root\[data-lesson-start\]:not\(\[data-lesson-setup\]\) \.ce-toolbar>:not\(\.ce-sim-controls\)\{display:none!important\}/);
   for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun'])
     assert.ok(locales[lang][key], `${lang} ${key}`);
 });

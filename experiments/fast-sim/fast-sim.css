@@ -282,7 +282,9 @@
 .fs-lesson-act{white-space:nowrap;font-size:13px}
 /* The lean view (not in the editor of the lesson): the diagram, the figures and Run, side by side, at any width of the slide. */
 :root[data-lesson-start]:not([data-lesson-setup]) :is(.ce-top,.ce-foot,.ce-nav,#dock-left,.ce-split,#panel-console,#panel-workspace,.ce-dock-head,#doc-tabs,#lock-bar,#tour-banner,#crumb,#propbar,#pu-issues){display:none!important}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar>:not(#run-sim,#pause-sim,#stop-sim,#run-progress,.fs-lesson-bar){display:none!important}
+/* Run, Pause, Stop and the progress live in .ce-sim-controls (simulation-types.js), and the bar of the lesson after them. */
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar>:not(.ce-sim-controls){display:none!important}
+:root[data-lesson-start]:not([data-lesson-setup]) .ce-sim-controls>:is(#sim-config,.ce-sim-summary){display:none!important}
 :root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar{justify-content:flex-start;gap:6px;padding:4px 6px}
 :root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar .ce-icon-btn{flex:none}
 :root[data-lesson-start]:not([data-lesson-setup]) .ce-main{position:static;flex-direction:row;gap:0;padding:0;overflow:hidden}
