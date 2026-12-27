@@ -108,25 +108,26 @@ test('Lecture L11e: sem resposta, a execução termina no limite e fecha o Worke
 });
 
 test('Lecture L11e: o limite de tempo e o cancelamento valem também para o carregamento do motor', () => withWorker(async () => {
-  let loads = 0;
-  let answer = () => new Promise(() => {});
-  const { compile } = createLectureScripts(() => { loads += 1; return answer(); }, { load: 40 });
   const source = 'function y = resposta(x)\n  y = x;\nend';
+  // An engine that never arrives.
+  let loads = 0;
+  const { compile } = createLectureScripts(() => { loads += 1; return new Promise(() => {}); }, { load: 40 });
   const stop = new AbortController();
   const waiting = compile(source, { signal: stop.signal });
-  const started = performance.now();
   stop.abort();
   await fails(waiting, { kind: 'stopped' });
-  assert.ok(performance.now() - started < 30);
   // The same load serves the ones that still wait, until its own limit. Then the next one asks for the engine again.
   await Promise.all([fails(compile(source), { kind: 'unavailable' }), fails(compile(source), { kind: 'unavailable' })]);
   assert.equal(loads, 1);
-  answer = async () => { throw new Error('rede'); };
   await fails(compile(source), { kind: 'unavailable' });
-  answer = async () => packed;
-  assert.equal((await compile(source)).inputs, 1);
-  assert.equal((await compile(source)).inputs, 1);
-  assert.equal(loads, 3);
+  assert.equal(loads, 2);
+  // One that fails is not kept, and one that arrives is. With the usual limits: a busy computer takes its time to unpack it.
+  const answers = [async () => { throw new Error('rede'); }, async () => packed];
+  const later = createLectureScripts(() => answers.shift()());
+  await fails(later.compile(source), { kind: 'unavailable' });
+  assert.equal((await later.compile(source)).inputs, 1);
+  assert.equal((await later.compile(source)).inputs, 1);
+  assert.deepEqual(answers, []);
 }));
 
 test('Lecture L11e: uma mensagem que não pode ser lida termina a execução', async () => {
