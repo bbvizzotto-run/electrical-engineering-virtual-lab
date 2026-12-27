@@ -145,7 +145,7 @@ export const RUNTIME_MESSAGES_PT = {
   evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
   parforEvlmFile: (p) => `${q(p.name)} não foi enviado aos Workers do parfor: escreva o nome do arquivo .evlm como texto no corpo do parfor ou nas funções que ele chama (por exemplo simulate('modelo.evlm')).`,
   parforSimpleC: () => 'blocos simple_c precisam do compilador C, que não roda dentro de parfor: use for para este modelo.',
-  parforPrograms: () => 'blocos com programa em arquivo (C Code Block, BlackBox, DSP com C ou Wasm) precisam do compilador C e do WebAssembly, que não rodam dentro de parfor: use for para este modelo.',
+  parforPrograms: () => 'o C deste bloco não foi compilado antes da região (o código ou os pinos dependem do parâmetro da iteração): use for para este modelo.',
   asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval nem por handle (@${p.name}).`,
   asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada aqui: ode45, integral, arrayfun e afins a chamam sem esperar. fminsearch, fminbnd, fzero e particleswarm esperam; no Fast Run, passe a função direto a elas (@f, @(x) ... ou uma variável do mesmo script ou função) ou use o Run.',
   // ---- fim modelos .evlm ----

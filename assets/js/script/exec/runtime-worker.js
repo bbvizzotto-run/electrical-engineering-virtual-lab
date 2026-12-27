@@ -22,6 +22,7 @@ import { localizeError } from '../messages/index.js';
 
 import { virtualSourceFiles } from './virtual-file-adapter.js';
 import { initKernels } from '../../core/wasm-kernels.js';
+import { holdWebAssembly } from '../../fastsim/wasm-host.js';
 function externalSources(m){return m.virtual===true?virtualSourceFiles(m.virtualFiles):m.files;}
 
 const rt = Object.freeze({ ...runtime, ...support });
@@ -92,6 +93,8 @@ function fileConfig(m) {
   return { files, folder: typeof m.folder === 'string' ? m.folder : null, problems };
 }
 
+// o motor de simulação (blocos C e BlackBox da iteração de um parfor) guarda a sua própria referência do WebAssembly antes de o global ser desligado para o código do script
+holdWebAssembly();
 const neutralized = neutralize();
 const counter = { n: 0 };
 const send = makeSender(rawPost, counter);

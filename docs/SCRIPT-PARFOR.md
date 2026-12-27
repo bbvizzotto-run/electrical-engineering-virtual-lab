@@ -86,8 +86,7 @@ end
   `isfield`. Um campo só pode ser escrito numa temporária que a iteração já atribuiu inteira (`p = struct('R', R(i)); p.V = 5;`),
   porque no `for` ela começaria com o valor da iteração anterior; nas funções locais, em qualquer variável local. As saídas
   continuam números: `y(i) = r.passed` ou `ok(i) = validate(...)` gravam 1 ou 0, como no `for`.
-- **Limites próprios:** um bloco `simple_c` precisa do compilador C, que é um Worker, e por isso não roda na iteração O mesmo vale para blocos com programa em arquivo (`file='x.c'` de C Code Block ou DSP, `file='x.wasm'` de BlackBox): precisam do compilador C e do WebAssembly, que o runtime desativa no Worker de cálculo; a iteração para com a mensagem "use for para este modelo" e os programas não são enviados aos Workers.
-  (`parforSimpleC`: use `for` para esse modelo). O prazo por bloco de uma região que simula é de 10 minutos (30 s nas demais). O
+- **Limites próprios:** um bloco `simple_c` precisa do compilador C, que é um Worker, e por isso não roda na iteração Blocos com programa em arquivo (`file='x.c'` de C Code Block ou DSP, `file='x.wasm'` de BlackBox) rodam: a página compila o C uma vez antes da região, os Workers recebem os módulos prontos e instanciam com o WebAssembly guardado pelo motor (o script continua sem acesso a ele). Se o C depende do parâmetro da iteração, não há módulo pronto e a iteração para com `parforPrograms`; um laço infinito no C só termina por Parar ou pelo prazo do bloco. Para o `simple_c` vale (`parforSimpleC`: use `for` para esse modelo). O prazo por bloco de uma região que simula é de 10 minutos (30 s nas demais). O
   limite de elementos por nova matriz vale para o código da iteração, não para a simulação. Um aviso emitido pelo código da iteração
   encerra a região, como antes.
 
