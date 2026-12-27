@@ -962,7 +962,7 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
   `particleSwarmSteps(...)`, o mesmo algoritmo como gerador que rende o enxame inteiro e recebe os custos. Minimização com limites finitos por
   partículas com vizinhança aleatória e inércia adaptativas: `v ← W·v + y1·u1·(p − x) + y2·u2·(g − x)`, `x ← x + v`; no limite, `x` fica nele e a
   componente de `v` zera. Atualização síncrona: a ordem de avaliação não altera o resultado. `W` é ajustada a cada iteração (dobra com menos de 2
-  estagnações acumuladas, cai à metade com mais de 5). `NaN` é ponto inviável. Opções e `exitflag` com os nomes do `particleswarm` do MATLAB, sem
+  estagnações acumuladas, cai à metade com mais de 5). `NaN` e `+Inf` são pontos inviáveis: sem nenhum viável, a busca termina com -2 após `MaxStallIterations` iterações, e o primeiro viável reinicia a contagem. `-Inf` atinge o `ObjectiveLimit` padrão (-3). `SwarmSize × n` até `SWARM_MAX_ELEMENTS` (1e6). Opções e `exitflag` com os nomes do `particleswarm` do MATLAB, sem
   comparação feita com ele. Não garante o mínimo global: compare várias sementes.
 - `fminbnd(f, x1, x2, opts)` → `{x, fval, exitflag, output}`: mínimo **local** de `f` escalar em
   `[x1, x2]` (≈ `fminbnd` do MATLAB), pelo método de Brent: seção áurea (`c = (3 − √5)/2`) alternada com

@@ -73,7 +73,8 @@ test('simulação que falha em algumas partículas: mesma busca, mesma contagem,
   const r = await same(`rng(2); [x, J, flag, out] = particleswarm(@custo, 2, [-3000 0.1], [5000 5], 'SwarmSize', 8, 'MaxIterations', 5, 'UseParallel', true);\nn = out.failedcount;${FIT}`, ['x', 'J', 'flag', 'n']);
   assert.ok(r.ref.env.n > 0);
   assert.equal(r.regions, 6);
-  assert.match(r.text, /simulações falharam/);
+  assert.match(r.text, /simulações falharam.*Primeira falha: O modelo 'rc.evlm'/);
+  assert.match(r.ref.text, /Primeira falha: O modelo 'rc.evlm'/);
   assert.doesNotMatch(r.text, /série/);
 });
 
@@ -117,4 +118,16 @@ test('sem executor de parfor, roda em série com aviso; sem UseParallel o códig
   assert.equal((await run("x = particleswarm(@(x) x^2, 1, 0, 1, 'Workers', 99);", 'fast')).error?.code, 'badArgument');
   assert.match(localizeWarning('EEVL:particleswarm:serial', { line: 4 }, 'x', 'en'), /in parallel \(line 4\); the particles/);
   assert.match(localizeWarning('EEVL:particleswarm:serial', { detail: 'z' }, 'x', 'es'), /en paralelo: z; las/);
+});
+
+test('UseParallel vindo de uma variável: em série, com aviso que diz o que fazer', async () => {
+  const src = "op = 'UseParallel'; rng(1); x = particleswarm(@(x) x^2, 1, -1, 1, 'MaxIterations', 3, op, true);";
+  const ref = await run(src.replace(', op, true', ''), 'fast');
+  for (const mode of ['debug', 'fast']) {
+    const r = await run(src, mode);
+    assert.equal(r.error, null);
+    assert.deepEqual(r.env.x, ref.env.x);
+    assert.equal(r.text.match(/escreva a opção 'UseParallel' como texto/g)?.length, 1, mode);
+  }
+  assert.match(localizeWarning('EEVL:particleswarm:serial', { option: true }, 'x', 'en'), /as text in the call/);
 });

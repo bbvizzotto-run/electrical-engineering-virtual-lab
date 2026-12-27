@@ -9,12 +9,17 @@
 // Atualização SÍNCRONA: todas as partículas se movem, todas são avaliadas e só então os melhores mudam. A ordem em que os custos são
 // calculados não altera o resultado, o que permite avaliar o enxame em paralelo. Todos os sorteios vêm de `random`, antes da avaliação.
 //
-// Custo NaN (ou +Inf) é um ponto inviável: nunca é o melhor. O método é estocástico e não garante o mínimo global.
+// Custo NaN (ou +Inf) é um ponto inviável: nunca é o melhor. Sem nenhum ponto viável, as partículas seguem por inércia e as iterações contam
+// como estagnação: a busca termina com exitflag -2 depois de MaxStallIterations. O primeiro ponto viável, em qualquer iteração, reinicia essa
+// contagem. Custo -Inf atinge o ObjectiveLimit padrão (-Inf) e encerra com -3. O método é estocástico e não garante o mínimo global.
 
 const number = (v, name, ok, what) => {
   if (typeof v !== 'number' || !ok(v)) throw new RangeError(`${name} deve ser ${what}.`);
   return v;
 };
+/** Máximo de números no enxame (SwarmSize × nvars), para uma opção errada não esgotar a memória. */
+export const SWARM_MAX_ELEMENTS = 1e6;
+
 const integer = (min) => (v) => Number.isInteger(v) && v >= min;
 const positive = (v) => v > 0;            // aceita Inf
 const notNaN = (v) => !Number.isNaN(v);
@@ -42,6 +47,7 @@ export function* particleSwarmSteps(lb, ub, options = {}, random = Math.random, 
   }
   const o = options;
   const S = number(o.SwarmSize ?? Math.min(100, 10 * n), 'SwarmSize', integer(2), 'um inteiro maior ou igual a 2');
+  if (S * n > SWARM_MAX_ELEMENTS) throw new RangeError(`SwarmSize × nvars não pode passar de ${SWARM_MAX_ELEMENTS}.`);
   const maxIter = number(o.MaxIterations ?? 200 * n, 'MaxIterations', integer(0), 'um inteiro não negativo');
   const maxStall = number(o.MaxStallIterations ?? 20, 'MaxStallIterations', integer(1), 'um inteiro positivo');
   const tol = number(o.FunctionTolerance ?? 1e-6, 'FunctionTolerance', (v) => v >= 0, 'um número não negativo');

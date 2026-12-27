@@ -124,14 +124,14 @@ end
 - **O que pode ir:** o que um `parfor` aceita, com as mesmas restrições nas funções locais e nas variáveis capturadas.
 - **Senão, em série:** uma função recusada, ou uma região que para com erro, passa a ser avaliada em série até o fim, com um aviso que dá a
   linha ou o motivo. Um erro da própria função aparece como na série.
-- **Simulação que falha** marca só a sua partícula (`tolerant` no plano): custo infinito, sem encerrar a região.
+- **Simulação que falha** marca só a sua partícula (`tolerant` no plano): custo infinito, sem encerrar a região. O erro
+  não volta do Worker: no fim, o primeiro ponto que falhou é simulado mais uma vez no Worker do script, só para o aviso dizer a causa.
 - **Workers:** ficam vivos entre os enxames e são encerrados quando o script termina (num `parfor` comum, ao fim de cada região).
 - **Quando compensa:** com funções lentas e mais de um núcleo livre. Chrome headless, máquina de 2 núcleos, 60 simulações: `buck_perdas`
   (cerca de 100 ms cada) 6,6 s em série, 5,0 s com 2 Workers e 6,0 s com 4; `controladores_substituiveis` (cerca de 20 ms cada) 1,2 s em série
-  e 1,5 s com 2 Workers. Mais Workers que núcleos atrapalha. O Worker da
-  iteração usa os kernels em JavaScript, e um `simulate` em série usa os de WebAssembly: em modelos dominados por eles
-  ([WASM-KERNELS.md](WASM-KERNELS.md)), a série pode ganhar.
-- A opção precisa estar escrita como texto na chamada (`'UseParallel'`).
+  e 1,5 s com 2 Workers. Mais Workers que núcleos atrapalha. Os motores
+  que cada Worker usa na simulação estão em [WASM-KERNELS.md](WASM-KERNELS.md).
+- A opção precisa estar escrita como texto na chamada (`'UseParallel'`); vinda de uma variável, avalia em série e o aviso diz isso.
 
 ## Tabelas de casos
 

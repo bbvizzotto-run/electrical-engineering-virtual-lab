@@ -59,7 +59,7 @@ import { emitWarning, getSession } from './io.js';
 import { ode45 as coreOde45, ode23 as coreOde23 } from '../../core/ode.js';
 import { fzeroSteps, fsolve as coreFsolve, fminbndSteps, driveSteps } from '../../core/solvers.js';
 import { quad as coreQuad } from '../../core/numeric.js';
-import { particleSwarmSteps } from '../../core/particle-swarm.js';
+import { particleSwarmSteps, SWARM_MAX_ELEMENTS } from '../../core/particle-swarm.js';
 import { nextUniform } from './fn-env.js';
 import { scalarStruct } from './struct.js';
 
@@ -126,7 +126,7 @@ export function runStepsSync(it) {
   let r = it.next();
   while (!r.done) {
     const { fn, args, batch } = r.value;
-    if (batch) r = it.next(Object.assign(batch.map((a) => attempt(() => fn.callSync(a, 1)[0])), { serial: {} }));
+    if (batch) r = it.next(Object.assign(batch.map((a) => attempt(() => fn.callSync(a, 1)[0])), { serial: { option: true } }));
     else r = it.next(fn.callSync(args, 1)[0]);
   }
   return r.value;
@@ -446,6 +446,7 @@ function checkSwarm(name, n, lb, ub, o) {
   const has = (key) => o[key] !== undefined;
   const whole = (v, min) => Number.isInteger(v) && v >= min;
   if (has('SwarmSize') && !whole(o.SwarmSize, 2)) bad(name, 'SwarmSize deve ser um inteiro maior ou igual a 2.');
+  if ((o.SwarmSize ?? Math.min(100, 10 * n)) * n > SWARM_MAX_ELEMENTS) bad(name, `SwarmSize × nvars não pode passar de ${SWARM_MAX_ELEMENTS}.`);
   if (has('MaxIterations') && !whole(o.MaxIterations, 0)) bad(name, 'MaxIterations deve ser um inteiro não negativo.');
   if (has('MaxStallIterations') && !whole(o.MaxStallIterations, 1)) bad(name, 'MaxStallIterations deve ser um inteiro positivo.');
   if (has('FunctionTolerance') && !(o.FunctionTolerance >= 0)) bad(name, 'FunctionTolerance deve ser um número não negativo.');
@@ -468,12 +469,14 @@ function swarmMatrix(points) {
   return m;
 }
 const serialText = ({ line, detail }) => `particleswarm: a função objetivo não pode ser avaliada em paralelo${line ? ` (linha ${line})` : ''}${detail ? `: ${detail}` : ''}; as partículas são avaliadas em série.`;
+const optionText = "particleswarm: para avaliar em paralelo, escreva a opção 'UseParallel' como texto na própria chamada; as partículas são avaliadas em série.";
 
 function* particleswarmGen(args) {
   const name = 'particleswarm';
   const f = needFn(args[0], name);
   const n = toRealScalar(args[1], 'nvars');
   if (!Number.isInteger(n) || n < 1) bad(name, 'nvars deve ser um inteiro positivo.');
+  if (n * 2 > SWARM_MAX_ELEMENTS) bad(name, `SwarmSize × nvars não pode passar de ${SWARM_MAX_ELEMENTS}.`);   // antes de alocar lb e ub
   const bound = (v, what) => {
     const b = realVector(v, name, what);
     if (b.length === 1) return new Array(n).fill(b[0]);
@@ -488,18 +491,19 @@ function* particleswarmGen(args) {
   const row = (x) => (n === 1 ? x[0] : canon(makeMatrix(1, n, Float64Array.from(x))));
   const steps = guarded(name, () => particleSwarmSteps(lb, ub, opts, nextUniform));
   let r = guarded(name, () => steps.next());
-  let failed = 0, total = 0, first = null;
+  let failed = 0, total = 0, first = null, lost = null;   // lost: o primeiro ponto que falhou num Worker, de onde o erro não volta
   while (!r.done) {
     const batch = r.value.map((x) => [row(x)]);
     const results = yield { fn: f, batch, ...(parallel ? { parallel: { points: swarmMatrix(r.value), workers: Workers } } : {}) };
     if (parallel && results.serial) {   // a função não pôde ir aos Workers: em série daqui em diante, com o mesmo resultado
       parallel = false;
       const why = results.serial;
-      emitWarning(serialText(why), 'EEVL:particleswarm:serial', why);
+      emitWarning(why.option ? optionText : serialText(why), 'EEVL:particleswarm:serial', why);
     }
-    const costs = results.map((q) => {
+    const costs = results.map((q, k) => {
       if (!q.error && !q.failed) return realOut(q.value, name);
       failed++; first ??= q.error;
+      if (!first) lost ??= batch[k];
       return Infinity;   // simulação que falhou: ponto inviável
     });
     if (total === 0 && failed === costs.length) {   // nem o enxame inicial simula: o problema é do modelo ou do script
@@ -509,7 +513,11 @@ function* particleswarmGen(args) {
     total += costs.length;
     r = guarded(name, () => steps.next(costs));
   }
-  if (failed) emitWarning(`particleswarm: ${failed} de ${total} simulações falharam e receberam custo infinito (pontos inviáveis).`, 'EEVL:particleswarm:infeasible', { failed, total });
+  if (failed) {
+    if (!first && lost) first = (yield { fn: f, batch: [lost] })[0].error;   // repete a primeira falha aqui, só para o aviso dizer a causa
+    const detail = first ? String(first.message) : '';
+    emitWarning(`particleswarm: ${failed} de ${total} simulações falharam e receberam custo infinito (pontos inviáveis).${detail ? ` Primeira falha: ${detail}` : ''}`, 'EEVL:particleswarm:infeasible', { failed, total, detail });
+  }
   const { x, fval, exitflag, iterations, funccount } = r.value;
   const lang = getSession()?.lang?.();
   const message = (PSO_MESSAGES[lang] ?? PSO_MESSAGES['pt-BR'])[exitflag];

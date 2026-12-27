@@ -555,13 +555,13 @@ export function withParallel(fn, plan, inputs, line) {
 }
 /**
  * Lote pedido em paralelo ({fn, batch, parallel: {points, workers}}): promessa de {results}, um por ponto ({value} ou {failed: true}, quando
- * a simulação do ponto falhou), ou de {serial: {line} | {detail}} quando a função não pode ir aos Workers ou a região parou: quem chama
+ * a simulação do ponto falhou), ou de {serial: {line} | {detail} | {option}} quando a função não pode ir aos Workers ou a região parou: quem chama
  * avalia em série, e um erro da função aparece ali, na linha certa. null se o lote não pede paralelismo.
  */
 function parallelBatch({ fn, batch, parallel }, io) {
   if (!parallel) return null;
   const p = fn.parallel;
-  if (!p?.plan) return Promise.resolve({ serial: p ? { line: p.line } : {} });
+  if (!p?.plan) return Promise.resolve({ serial: p ? { line: p.line } : { option: true } });
   const S = batch.length, column = () => makeMatrix(S, 1);
   const inputs = p.inputs.map((v) => (v === null ? parallel.points : v));
   return Promise.resolve()
