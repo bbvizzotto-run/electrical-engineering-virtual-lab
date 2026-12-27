@@ -32,10 +32,14 @@ function ports(list, what, id) {
 /** Parses and checks the JSON descriptor a module publishes (`__eevl_desc`). Returns {inputs, outputs, params, slow, prec}. */
 export function parseDescriptor(text, {id} = {}) {
   let d; try { d = JSON.parse(text); } catch { throw new ControllerError('descriptor', 'the descriptor is not valid JSON', {id}); }
-  if (d?.abi !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${d?.abi}`, {id});
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new ControllerError('descriptor', 'the descriptor must be a JSON object', {id});
+  if (d.abi !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${d?.abi}`, {id});
   const prec = d.prec ?? 8;
   if (prec !== 8 && prec !== 4) throw new ControllerError('descriptor', 'prec must be 8 (double) or 4 (float)', {id});
   const inputs = ports(d.inputs ?? [], 'input', id), outputs = ports(d.outputs ?? [], 'output', id);
+  if (d.params !== undefined && !Array.isArray(d.params)) throw new ControllerError('descriptor', 'params must be a list of names', {id});
+  if (d.slow !== undefined && typeof d.slow !== 'boolean') throw new ControllerError('descriptor', 'slow must be true or false', {id});
+  if (d.params?.length > CONTROLLER_MAX_PORTS) throw new ControllerError('descriptor', `at most ${CONTROLLER_MAX_PORTS} parameters`, {id});
   const params = (d.params ?? []).map((n, i) => {
     const name = String(typeof n === 'string' ? n : n?.name ?? '');
     if (!NAME.test(name) || name === 'Ts') throw new ControllerError('descriptor', `parameter ${i + 1}: invalid name "${name}"`, {id});
@@ -56,8 +60,11 @@ export function describeController(bytes, {id} = {}) {
   const names = new Set(check.exports.map((e) => e.name));
   for (const n of ['__eevl_abi', '__eevl_desc']) if (!names.has(n)) throw new ControllerError('abi', `missing export ${n} (ABI v1 modules are not controllers of this kind)`, {id});
   const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
-  if (e.__eevl_abi() !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${e.__eevl_abi()}`, {id});
-  const text = readCString(e.memory, e.__eevl_desc());
+  for (const n of ['__eevl_abi', '__eevl_desc']) if (typeof e[n] !== 'function') throw new ControllerError('abi', `${n} must be a function`, {id});
+  if (!(e.memory instanceof WebAssembly.Memory)) throw new ControllerError('abi', 'the module must export its memory', {id});
+  let abi, ptr; try { abi = e.__eevl_abi(); ptr = e.__eevl_desc(); } catch (err) { throw new ControllerError('abi', `trap while reading the descriptor: ${err?.message ?? err}`, {id}); }
+  if (abi !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${abi}`, {id});
+  const text = readCString(e.memory, ptr);
   if (text === null) throw new ControllerError('descriptor', 'invalid descriptor address', {id});
   const d = parseDescriptor(text, {id});
   if (d.slow && !names.has('__eevl_step_slow')) throw new ControllerError('abi', 'the descriptor declares a slow task but __eevl_step_slow is not exported', {id});
@@ -84,6 +91,7 @@ export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0} = 
   const trap = (fn) => { try { return fn(); } catch (err) { if (err instanceof ControllerError) throw err; throw new ControllerError('trap', `${err?.name === 'RangeError' ? 'stack or memory limit' : 'trap'}: ${err?.message ?? err}`, {id}); } };
   function start() {
     e = new WebAssembly.Instance(module, {}).exports;
+    for (const n of ['__eevl_inputs', '__eevl_outputs', '__eevl_step']) if (typeof e[n] !== 'function') throw new ControllerError('abi', `${n} must be a function`, {id});
     const nin = desc.inputs.reduce((a, p) => a + p.width, 0), nout = desc.outputs.reduce((a, p) => a + p.width, 0);
     inBase = addr(e.__eevl_inputs(), nin, 'the inputs'); outBase = addr(e.__eevl_outputs(), nout, 'the outputs');
     const put = (ptr, v, what) => { new Arr(e.memory.buffer)[addr(ptr, 1, what)] = v; };
