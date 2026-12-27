@@ -3,14 +3,15 @@
 // Very wide Node selections run all Node files, without widening the independently selected browser groups.
 // Main, the weekly run and manual runs are always complete, split into groups balanced by the recorded run time of each file.
 //   node scripts/run-ci-tests.mjs plan   writes the plan (GitHub outputs and step summary)
-//   node scripts/run-ci-tests.mjs run    runs the files in EEVL_CI_FILES (one group of the plan)
+//   node scripts/run-ci-tests.mjs run    runs EEVL_CI_LANES (one job) or legacy EEVL_CI_FILES
 //   node scripts/run-ci-tests.mjs all    runs every test file (same as npm test, with the default concurrency)
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
+import {availableParallelism} from 'node:os';
 import {appendFileSync, mkdirSync, readFileSync, readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DependencyGraph} from './ci/dependency-graph.mjs';
-import {BASELINE, BROWSER, BROWSER_FULL, BROWSER_SCOPED, FULL, FULL_SHARDS, FULL_SHARE, MODULES, NO_TESTS, SPLIT_SECONDS} from './ci/test-map.mjs';
+import {BASELINE, BROWSER, BROWSER_FULL, BROWSER_SCOPED, FULL, FULL_SHARDS, FULL_SHARE, NODE_LANES, MODULES, NO_TESTS, SPLIT_SECONDS} from './ci/test-map.mjs';
 
 export {BASELINE};
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -38,31 +39,68 @@ export function listTests(dir = root) {
   return readdirSync(resolve(dir, 'tests')).filter(f => f.endsWith('.test.mjs')).sort().map(f => `tests/${f}`);
 }
 
-// Seconds per test file: the seed in the repository, overridden by the times recorded on main (restored from the cache).
+// Seconds per test file: a repository seed and a rolling measurement cache from successful main runs.
+const validSeconds = value => Number.isFinite(value) && value >= 0;
+function readTimings(path) {
+  try {
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    return Object.fromEntries(Object.entries(data).filter(([file, seconds]) => TEST_FILE.test(file) && validSeconds(seconds)));
+  } catch { return {}; }
+}
 export function loadTimings(dir = root) {
-  const timings = {};
-  for (const file of [TIMINGS_SEED, TIMINGS_RECORDED]) {
-    try { Object.assign(timings, JSON.parse(readFileSync(resolve(dir, file), 'utf8'))); } catch { /* absent: keep the rest */ }
-  }
-  return timings;
+  return {...readTimings(resolve(dir, TIMINGS_SEED)), ...readTimings(resolve(dir, TIMINGS_RECORDED))};
+}
+
+// Smooth noisy runner measurements instead of replacing the forecast with the last run.
+// Keep older measurements for files without a valid new observation; drop removed files.
+export function blendTimings(tests, previous, observed) {
+  return Object.fromEntries(tests.flatMap(file => {
+    const old = previous[file], current = observed[file];
+    if (validSeconds(current)) return [[file, Math.round((validSeconds(old) ? (old + current) / 2 : current) * 10) / 10]];
+    return validSeconds(old) ? [[file, old]] : [];
+  }));
+}
+
+function weights(timings) {
+  const known = Object.values(timings).filter(validSeconds).sort((a, b) => a - b);
+  const fallback = Math.max(0.5, known.length ? known[known.length >> 1] : 1);
+  return file => Math.max(0.05, validSeconds(timings[file]) ? timings[file] : fallback);
 }
 
 export function estimate(files, timings) {
-  const known = Object.values(timings).filter(Number.isFinite).sort((a, b) => a - b);
-  const fallback = known.length ? known[known.length >> 1] : 1;
-  return files.reduce((sum, file) => sum + (Number.isFinite(timings[file]) ? timings[file] : fallback), 0);
+  const weight = weights(timings);
+  return files.reduce((sum, file) => sum + weight(file), 0);
 }
 
-// Longest files first, each to the lightest group; ties broken by name so the plan is reproducible.
+// Node's CLI sorts files alphabetically, so ordering a single CLI invocation longest-first cannot balance its workers.
+// Partition across all serial lanes, then distribute those lanes into at most four runners. Each lane is executed
+// with --test-concurrency=1; lanes on the same runner execute concurrently, bounded by available CPU capacity.
 export function shard(files, timings, count) {
-  const groups = Array.from({length: Math.max(1, Math.min(count, files.length))}, () => ({files: [], seconds: 0}));
-  const ordered = [...files].sort((a, b) => estimate([b], timings) - estimate([a], timings) || a.localeCompare(b));
+  if (!files.length) return [];
+  const jobs = Math.max(1, Math.min(count, files.length)), weight = weights(timings);
+  const lanes = Array.from({length: Math.min(jobs * NODE_LANES, files.length)}, () => ({files: [], seconds: 0}));
+  const ordered = [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b));
   for (const file of ordered) {
-    const lightest = groups.reduce((best, g) => g.seconds < best.seconds ? g : best);
+    const lightest = lanes.reduce((best, lane) => lane.seconds < best.seconds ? lane : best);
     lightest.files.push(file);
-    lightest.seconds += estimate([file], timings);
+    lightest.seconds += weight(file);
   }
-  return groups.map(g => ({files: g.files.sort(), seconds: Math.round(g.seconds)}));
+  const groups = Array.from({length: jobs}, () => ({files: [], lanes: [], seconds: 0, wallSeconds: 0}));
+  // Spread the longest lanes over the runners, with a fixed tie order.
+  lanes.sort((a, b) => b.seconds - a.seconds).forEach((lane, i) => {
+    const group = groups[i % jobs], sorted = lane.files.sort();
+    group.files.push(...sorted);
+    group.lanes.push(sorted);
+    group.seconds += lane.seconds;
+    group.wallSeconds = Math.max(group.wallSeconds, lane.seconds);
+  });
+  return groups.map(group => ({...group, files: group.files.sort(), seconds: Math.round(group.seconds),
+    wallSeconds: Math.ceil(group.wallSeconds)}));
+}
+
+// Small diffs stay in one job. Medium/large selective plans may use up to the full runner count.
+export function shardCount(files, timings, full = false) {
+  return full ? FULL_SHARDS : Math.max(1, Math.min(FULL_SHARDS, Math.ceil(estimate(files, timings) / SPLIT_SECONDS)));
 }
 
 /**
@@ -126,16 +164,16 @@ export function ciPlan({event, base, dir = root, runGit = spawnSync} = {}) {
     'canvas-fastsim-tour': 'scripts/check-fastsim-tour-browser.mjs',
   }).filter(([, path]) => changes?.some(change => change.path === path && /^[AMT]$/.test(change.status)))
     .map(([group]) => group);
-  const count = plan.mode === 'full' ? FULL_SHARDS : estimate(plan.files, timings) > SPLIT_SECONDS ? 2 : 1;
+  const count = shardCount(plan.files, timings, plan.mode === 'full');
   return {...plan, verifySmoke, audit: forceFull, shards: shard(plan.files, timings, count)};
 }
 
 function writePlan(plan) {
-  const matrix = plan.shards.map((s, i) => ({shard: `${i + 1} of ${plan.shards.length}`, files: s.files.join(' ')}));
+  const matrix = plan.shards.map((s, i) => ({shard: `${i + 1} of ${plan.shards.length}`, lanes: JSON.stringify(s.lanes)}));
   const outputs = [`mode=${plan.mode}`, `audit=${plan.audit}`, `shards=${JSON.stringify(matrix)}`, `browser=${JSON.stringify(plan.browser)}`, `browserFull=${JSON.stringify(plan.browserFull)}`, `verifySmoke=${JSON.stringify(plan.verifySmoke)}`];
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);
   const summary = [`### Test plan: ${plan.mode}`, '', ...plan.reasons.map(r => `- ${r}`),
-    `- Node test files: ${plan.files.length}, in ${plan.shards.length} group(s) of about ${plan.shards.map(s => `${s.seconds} s`).join(', ')} (summed file time)`,
+    `- Node test files: ${plan.files.length}, in ${plan.shards.length} group(s) of about ${plan.shards.map(s => `${s.seconds} s`).join(', ')} (summed file time); predicted concurrent lane times: ${plan.shards.map(s => `${s.wallSeconds} s`).join(', ')}`,
     `- Browser checks: ${plan.browser.length ? plan.browser.join(', ') : 'none'}`,
     `- Extensive browser checks (full mode): ${plan.browserFull.length ? plan.browserFull.join(', ') : 'none'}`, ''];
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
@@ -143,27 +181,69 @@ function writePlan(plan) {
   if (plan.mode === 'selective') console.log(plan.files.join('\n'));
 }
 
+function tracedEnv() {
+  const env = {...process.env};
+  if (env.EEVL_CI_TRACE_DIR) {
+    env.EEVL_CI_TRACE_DIR = resolve(root, env.EEVL_CI_TRACE_DIR);
+    mkdirSync(env.EEVL_CI_TRACE_DIR, {recursive: true});
+    env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(resolve(root, 'scripts/ci/trace-deps.mjs')).href}`.trim();
+  }
+  return env;
+}
+
 function runFiles(list) {
   const tests = new Set(listTests());
   const files = list.split(/\s+/).filter(Boolean);
   const bad = files.filter(file => !TEST_FILE.test(file) || !tests.has(file));
   if (!files.length || bad.length) { console.error(`Invalid test files: ${bad.join(' ') || '(none given)'}`); return 1; }
-  const env = {...process.env};
-  if (env.EEVL_CI_TRACE_DIR) {   // main: record what each test file reads, for the dependency audit and the timings
-    env.EEVL_CI_TRACE_DIR = resolve(root, env.EEVL_CI_TRACE_DIR);
-    mkdirSync(env.EEVL_CI_TRACE_DIR, {recursive: true});
-    env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(resolve(root, 'scripts/ci/trace-deps.mjs')).href}`.trim();
-  }
   console.log(`Running ${files.length} test file(s)`);
-  const run = spawnSync(process.execPath, ['--test', ...files], {cwd: root, stdio: 'inherit', env});
+  const run = spawnSync(process.execPath, ['--test', ...files], {cwd: root, stdio: 'inherit', env: tracedEnv()});
   if (run.error) { console.error(run.error); return 1; }
   return run.status ?? 1;
+}
+
+// Fail closed on malformed matrix data or duplicate/unknown test files.
+export function validateLanes(lanes, tests) {
+  if (!Array.isArray(lanes) || !lanes.length || lanes.length > NODE_LANES) return false;
+  const allowed = new Set(tests), seen = new Set();
+  for (const lane of lanes) {
+    if (!Array.isArray(lane) || !lane.length) return false;
+    for (const file of lane) {
+      if (typeof file !== 'string' || !TEST_FILE.test(file) || !allowed.has(file) || seen.has(file)) return false;
+      seen.add(file);
+    }
+  }
+  return true;
+}
+
+async function runLanes(json) {
+  let lanes;
+  try { lanes = JSON.parse(json); } catch { console.error('Invalid EEVL_CI_LANES JSON'); return 1; }
+  if (!validateLanes(lanes, listTests())) { console.error('Invalid EEVL_CI_LANES: empty, duplicate or unknown test file'); return 1; }
+  const env = tracedEnv(), concurrency = Math.min(lanes.length, Math.max(1, availableParallelism() - 1));
+  let next = 0;
+  const statuses = [];
+  const runLane = (lane, index) => new Promise(resolveStatus => {
+    console.log(`Lane ${index + 1}/${lanes.length}: ${lane.length} test file(s)`);
+    const child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...lane], {cwd: root, stdio: 'inherit', env});
+    child.once('error', error => { console.error(error); resolveStatus(1); });
+    child.once('close', code => { console.log(`Lane ${index + 1}/${lanes.length}: exit ${code ?? 'signal'}`); resolveStatus(code ?? 1); });
+  });
+  // Await every lane even if one fails: preserve diagnostics and the trace audit.
+  await Promise.all(Array.from({length: concurrency}, async () => {
+    while (next < lanes.length) {
+      const index = next++;
+      statuses[index] = await runLane(lanes[index], index);
+    }
+  }));
+  return statuses.every(status => status === 0) ? 0 : 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const command = process.argv[2];
   if (command === 'plan') writePlan(ciPlan({event: process.env.GITHUB_EVENT_NAME, base: process.env.EEVL_CI_BASE_SHA}));
-  else if (command === 'run') process.exitCode = runFiles(process.env.EEVL_CI_FILES ?? '');
+  else if (command === 'run') process.exitCode = process.env.EEVL_CI_LANES === undefined
+    ? runFiles(process.env.EEVL_CI_FILES ?? '') : await runLanes(process.env.EEVL_CI_LANES);
   else if (command === 'all') process.exitCode = runFiles(listTests().join(' '));
   else { console.error('usage: node scripts/run-ci-tests.mjs plan|run|all'); process.exitCode = 2; }
 }

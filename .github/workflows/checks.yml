@@ -74,7 +74,7 @@ jobs:
           browser: 'true'
       - name: Run test files of this group
         env:
-          EEVL_CI_FILES: ${{ matrix.files }}
+          EEVL_CI_LANES: ${{ matrix.lanes }}
           EEVL_CI_TRACE_DIR: ${{ needs.plan.outputs.audit == 'true' && 'artifacts/ci/trace' || '' }}
         run: node scripts/run-ci-tests.mjs run
       - if: needs.plan.outputs.audit == 'true' && !cancelled()
@@ -99,10 +99,16 @@ jobs:
           pattern: test-trace-*
           path: artifacts/ci/trace
           merge-multiple: true
+      - name: Restore previous Node timings for smoothing
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/ci/test-timings.json
+          key: ci-test-timings-${{ github.run_id }}
+          restore-keys: ci-test-timings-
       - name: Every file a test used must select that test
         run: node scripts/ci/audit-test-deps.mjs artifacts/ci/trace artifacts/ci/test-timings.json
       - name: Keep the measured times for the next plans
-        if: always() && hashFiles('artifacts/ci/test-timings.json') != ''
+        if: success() && needs.node-tests.result == 'success' && hashFiles('artifacts/ci/test-timings.json') != ''
         uses: actions/cache/save@v4
         with:
           path: artifacts/ci/test-timings.json
