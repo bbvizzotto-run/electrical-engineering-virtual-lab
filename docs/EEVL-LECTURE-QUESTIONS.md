@@ -252,13 +252,15 @@ O script é traduzido **no navegador do aluno**, a cada abertura, e o JavaScript
 
 | Limite | Valor |
 | --- | --- |
+| Carregar o motor | 30 s |
 | Abrir o Worker | 10 s |
 | Traduzir | 5 s |
 | Cada caso | 2 s |
 | Uma conferência | 30 s |
-| Elementos por saída | 10⁶ |
+| Casos por conferência | 1000 |
+| Números por conferência | 10⁶, somando casos, saídas e partes imaginárias (8 MB) |
 
-A memória de um Worker não pode ser limitada pelo navegador.
+O Worker soma antes de enviar, e o que passa do limite não chega à página. A memória do próprio Worker não pode ser limitada pelo navegador, mas o runtime recusa uma matriz com mais de 10⁷ elementos.
 
 | Situação | O aluno vê | Gasta tentativa |
 | --- | --- | --- |

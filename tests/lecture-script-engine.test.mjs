@@ -65,6 +65,15 @@ test('Lecture L11e: cada falha tem o seu tipo, com a linha e o idioma', () => wi
   const large = await compile('function y = resposta(n)\n  y = zeros(n, 1);\nend');
   assert.equal((await run(large, [[10]]))[0][0].length, 10);
   await fails(run(large, [[10], [11]]), { kind: 'run', code: 'output-size', at: 1 });
+  // The limit is for all the cases and outputs together, with the imaginary parts. What goes over it is not sent.
+  assert.equal((await run(large, [[4], [4], [2]])).length, 3);
+  await fails(run(large, [[4], [4], [3], [1]]), { kind: 'run', code: 'output-size', at: 2 });
+  const several = await compile('function [a, b] = resposta(n)\n  a = n*ones(1, 3); b = complexsqrt(-a);\nend');
+  assert.equal((await run(several, [[1]])).length, 1);
+  await fails(run(several, [[1], [1]]), { kind: 'run', code: 'output-size', at: 1 });
+  await fails(run(large, Array(1001).fill([0])), { kind: 'run', code: 'cases' });
+  const wordy = await compile("function y = resposta(n)\n  error(repmat('x', 1, n));\nend");
+  await assert.rejects(run(wordy, [[5000]]), ({ kind, message }) => kind === 'run' && message.length <= 500);
   const signal = AbortSignal.abort();
   await fails(run(large, [[1]], { signal }), { kind: 'stopped' });
 }));
@@ -96,6 +105,34 @@ test('Lecture L11e: sem resposta, a execução termina no limite e fecha o Worke
   assert.ok(workers.every(({ ended }) => ended));
   await withWorker(() => fails(compile(''), { kind: 'unavailable' }), class { constructor() { throw new Error('CSP'); } });
   await withWorker(() => fails(createLectureScripts(async () => 'AAAA').compile(''), { kind: 'unavailable' }));
+});
+
+test('Lecture L11e: o limite de tempo e o cancelamento valem também para o carregamento do motor', () => withWorker(async () => {
+  let loads = 0;
+  let answer = () => new Promise(() => {});
+  const { compile } = createLectureScripts(() => { loads += 1; return answer(); }, { load: 40 });
+  const source = 'function y = resposta(x)\n  y = x;\nend';
+  const stop = new AbortController();
+  const waiting = compile(source, { signal: stop.signal });
+  const started = performance.now();
+  stop.abort();
+  await fails(waiting, { kind: 'stopped' });
+  assert.ok(performance.now() - started < 30);
+  // The same load serves the ones that still wait, until its own limit. Then the next one asks for the engine again.
+  await Promise.all([fails(compile(source), { kind: 'unavailable' }), fails(compile(source), { kind: 'unavailable' })]);
+  assert.equal(loads, 1);
+  answer = async () => { throw new Error('rede'); };
+  await fails(compile(source), { kind: 'unavailable' });
+  answer = async () => packed;
+  assert.equal((await compile(source)).inputs, 1);
+  assert.equal((await compile(source)).inputs, 1);
+  assert.equal(loads, 3);
+}));
+
+test('Lecture L11e: uma mensagem que não pode ser lida termina a execução', async () => {
+  class Broken { terminate() { this.ended = true; Broken.last = this; } postMessage() { queueMicrotask(() => { this.onmessage({ data: { ready: true } }); this.onmessageerror(); }); } }
+  await withWorker(() => fails(scripts().compile(''), { kind: 'run' }), Broken);
+  assert.ok(Broken.last.ended);
 });
 
 test('Lecture L11e: só a aula com script leva o motor e aceita um Worker', () => {
