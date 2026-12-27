@@ -104,6 +104,20 @@ export function fromRuntime(v) {
   return rows(v.re);
 }
 
+/** Matrizes a partir deste número de elementos só são convertidas por `fromRuntime` quando alguém lê a variável. */
+const LAZY_MIN = 1024;
+/** Define `target[name]` como `fromRuntime(v)`, calculado na primeira leitura. Para quem lê, enumera, copia ou atribui, é uma propriedade comum. */
+function putLazy(target, name, v) {
+  let value, done = false;
+  Object.defineProperty(target, name, {
+    enumerable: true, configurable: true,
+    get() { if (!done) { value = fromRuntime(v); done = true; v = null; } return value; },
+    set(x) { Object.defineProperty(this, name, { value: x, enumerable: true, configurable: true, writable: true }); },
+  });
+}
+/** Copia a variável `name` de um workspace para outro sem forçar a conversão. */
+export function copyVar(from, to, name) { Object.defineProperty(to, name, Object.getOwnPropertyDescriptor(from, name)); }
+
 /** Executa main() com `inputs` injetados em env; devolve as variáveis numéricas do workspace. */
 export async function runMain(module, ctx, { inputs = {} } = {}) {
   if (typeof module.main !== 'function') throw new Error('módulo sem main()');
@@ -116,7 +130,9 @@ export async function runMain(module, ctx, { inputs = {} } = {}) {
   const skipped = [];
   const texts = {};   // text values (char) of the workspace, apart from `vars` (which stays numeric for every caller that reads it)
   for (const name of Object.keys(ctx.env)) {
-    const v = fromRuntime(ctx.env[name]);
+    const raw = ctx.env[name];
+    if (isMatrix(raw) && raw.rows * raw.cols >= LAZY_MIN) { putLazy(vars, name, raw); continue; }
+    const v = fromRuntime(raw);
     if (v === undefined) { skipped.push({ name, reason: 'not numeric' }); if (typeof ctx.env[name] === 'string') texts[name] = ctx.env[name]; } else vars[name] = v;
   }
   const figures = typeof ctx.rt.snapshotFigures === 'function' ? ctx.rt.snapshotFigures() : [];

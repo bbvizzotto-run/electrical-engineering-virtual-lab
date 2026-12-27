@@ -22,6 +22,15 @@ export function igbtConductionLoss(i, p = {}, gateOn = false) {
   return { igbt: 0, diode: a * (Vf + rf * a) };
 }
 
+/** Soma `igbt + diode` de `igbtConductionLoss`, sem criar um objeto: usada a cada sub-intervalo. */
+export function conductionLoss(i, p, gateOn) {
+  const { Vce0 = 0, rce = 0, Vf = 0, rf = 0 } = p;
+  if (i >= 0) return i * (Vce0 + rce * i);
+  if (gateOn && p.mos) return i * i * rce;
+  const a = -i;
+  return a * (Vf + rf * a);
+}
+
 /**
  * Energia de comutação (J) escalada linearmente: E = E_kind (|v|/Vref)(|i|/Iref).
  * @param {'on'|'off'|'rr'} kind  Eon, Eoff ou Err (recuperação reversa do diodo)
