@@ -159,20 +159,23 @@ export function packModel(text, { path = '', files = {} } = {}) {
 
 /**
  * Os arquivos que um modelo traz de fora na seção `files` (`limit_h = remote('https://.../limit.h', name='limit.h', sha256='...')`, docs/evlm/PLANO.md etapa 15),
- * de todos os modelos do texto: [{url, name, sha256, auth, line}]. `name` é o do `name=`, ou o fim do endereço.
+ * de todos os modelos do texto: [{url, name, sha256, auth, line, span, model}]. `name` é o do `name=`, ou o fim do endereço; `model` é o nome do modelo que declara.
  */
 export function remoteFiles(text) {
   const tree = parseEvlm(String(text).replace(/\r\n?/g, '\n'));
   if (!tree.model || tree.errors.length) return [];
+  return remoteIn(tree.model).map(({ node, ...f }) => ({ ...f, model: node.name }));
+}
+function remoteIn(root) {
   const out = [];
-  for (const m of all(tree.model)) {
+  for (const m of all(root)) {
     for (const sec of m.items.filter((i) => i.type === 'section' && i.name === 'files')) {
       for (const st of sec.statements ?? []) {
         const v = st.value;
         if (v?.type !== 'call' || v.callee !== 'remote' || v.args[0]?.type !== 'string') continue;
         const kw = (k) => { const x = v.kwargs.find((a) => a.name === k)?.value; return x?.type === 'string' ? x.value.trim() : ''; };
         const url = v.args[0].value.trim();
-        out.push({ url, name: kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '', sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span });
+        out.push({ url, name: kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '', sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span, node: m });
       }
     }
   }
@@ -183,27 +186,40 @@ export function remoteFiles(text) {
 const base64Lines = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).match(/.{1,76}/g) ?? ['']; };
 
 /**
- * Os arquivos de `files` que foram baixados (`got[nome] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo principal (`` ```c file=limit.h ``, e `` ```base64 file=x.wasm ``
- * para um binário), e cada linha `remote(...)` comentada com o endereço e o *hash*. Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=`, fica como estava
- * (`left`). -> {text, packed: [{name, url, sha256}], left: [nome]}.
+ * Os arquivos de `files` que foram baixados (`got[endereço] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo que os declara (`` ```c file=limit.h ``, e
+ * `` ```base64 file=x.wasm `` para um binário), e cada linha `remote(...)` comentada com o endereço e o *hash*. Cada declaração é do seu modelo: dois submodelos com o
+ * mesmo `name=` e endereços diferentes recebem cada um o seu arquivo; no mesmo modelo, o mesmo nome com dois endereços é recusado (`collisions`) e fica como estava.
+ * Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=`, também fica (`left`). Um texto com CRLF é posto na cerca com LF, como todo o modelo; o `sha256=`
+ * é conferido no que foi baixado. -> {text, packed: [{name, url, sha256, model}], left: [nome], collisions: [{model, name, urls}]}.
  */
 export function packRemoteFiles(text, got = {}) {
-  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [] };
+  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [], collisions: [] };
   if (!tree.model || tree.errors.length) return result;
-  const edits = [], fences = [];
-  for (const f of remoteFiles(src)) {
-    const g = got[f.name], body = g?.bytes ?? g?.text;
+  const edits = [], byModel = new Map();
+  const declared = remoteIn(tree.model);
+  for (const f of declared) {
+    const urls = [...new Set(declared.filter((o) => o.node === f.node && o.name === f.name).map((o) => o.url))];
+    if (urls.length > 1) { if (!result.collisions.some((c) => c.model === f.node.name && c.name === f.name)) result.collisions.push({ model: f.node.name, name: f.name, urls }); result.left.push(f.name); continue; }
+    const g = got[f.url], body = g?.bytes ?? g?.text;
     const sha256 = body === undefined ? '' : sha256Text(body);
     if (body === undefined || (f.sha256 && f.sha256 !== sha256)) { result.left.push(f.name); continue; }
     edits.push({ from: f.span[0], to: f.span[1], text: `% ${src.slice(...f.span)}   (no arquivo: sha256=${sha256})` });
+    const fences = byModel.get(f.node) ?? new Map();
+    byModel.set(f.node, fences);
+    if (fences.has(f.name)) continue;   // o mesmo arquivo declarado duas vezes no mesmo modelo: uma cerca
     const lines = g.bytes ? base64Lines(g.bytes) : String(g.text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
     const ticks = '`'.repeat(Math.max(3, ...lines.map((l) => (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1)));
-    fences.push([`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
-    result.packed.push({ name: f.name, url: f.url, sha256 });
+    fences.set(f.name, [`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
+    result.packed.push({ name: f.name, url: f.url, sha256, model: f.node.name });
   }
-  if (!fences.length) return result;
-  const end = src.lastIndexOf('\n', tree.model.span[1] - 2) + 1;
-  result.text = change(src, [...edits, { from: end, to: end, text: fences.map((x) => `\n${indent(x)}\n`).join('') }]);
+  if (!byModel.size) return result;
+  const depth = new Map([[tree.model, 1]]);
+  for (const m of all(tree.model)) for (const c of inner(m)) depth.set(c, depth.get(m) + 1);
+  for (const [m, fences] of byModel) {
+    const end = src.lastIndexOf('\n', m.span[1] - 2) + 1;
+    edits.push({ from: end, to: end, text: [...fences.values()].map((x) => { let t = x; for (let i = 0; i < depth.get(m); i++) t = indent(t); return `\n${t}\n`; }).join('') });
+  }
+  result.text = change(src, edits);
   if (/\r\n/.test(text)) result.text = result.text.replace(/\n/g, '\r\n');
   return result;
 }

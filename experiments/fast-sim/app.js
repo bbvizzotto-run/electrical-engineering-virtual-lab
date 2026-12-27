@@ -1620,9 +1620,9 @@ async function joinRemote(all) {
   const wanted = remoteFiles(all.text);
   if (!wanted.length) return all;
   const got = {};
-  for (const f of wanted) {
-    if (f.auth || got[f.name]) continue;
-    try { const r = await fetchLinkedText(f.url, {bytes: /\.wasm$/i.test(f.name)}); got[f.name] = r.bytes ? {bytes: r.bytes} : {text: r.text}; } catch { /* stays as a link: listed in `left` */ }
+  for (const f of wanted) {   // each address once; a declaration is of its own model (pack.js, packRemoteFiles)
+    if (f.auth || got[f.url]) continue;
+    try { const r = await fetchLinkedText(f.url, {bytes: /\.wasm$/i.test(f.name)}); got[f.url] = r.bytes ? {bytes: r.bytes} : {text: r.text}; } catch { /* stays as a link: listed in `left` */ }
   }
   const p = packRemoteFiles(all.text, got);
   return {text: p.text, joined: all.joined + p.packed.length, left: [...all.left, ...p.left]};
