@@ -197,3 +197,21 @@ test('Parar durante a compilação do C não dispara a tarefa antiga nem cria Wo
   assert.ok(!all.some((w) => w.sent.some((m) => m.type === 'parfor-result')), 'nada foi respondido à região cancelada');
   s.dispose();
 });
+
+test('um compilador que rejeita (não só exitCode) também é isolado por selo; Stop (disposed) continua subindo', async () => {
+  const d = await dirWith(MAIN(), '#include "eevl.h"\nvoid eevl_step_fast(void) { y1 = 7.0 * x1; }\n');   // um C só deste teste: o cache de módulos do processo não o tem
+  const out = await prepareRunFiles({source: SRC, dirHandle: d});
+  const boom = async () => { throw new Error('sum of files exceeds 2 MB'); };
+  const {modules, errors} = await compileProgramsOf(out.files, {compileC: boom});   // não lança: a região segue
+  assert.deepEqual(modules, {});
+  assert.deepEqual(Object.values(errors), ['sum of files exceeds 2 MB']);
+  // a simulação que usa o bloco recebe o erro do compilador; um novo pedido sem esse erro não o herda (nada de falha transitória guardada)
+  const evlm = createIterationEvlm({loader});
+  const off = sandboxOn();
+  try {
+    await assert.rejects(evlm({op: 'simulate', text: out.files['main.evlm'], values: {}, lang: 'en', files: out.files, path: 'main.evlm', compiled: modules, compileErrors: errors}), /C1: sum of files exceeds 2 MB/);
+    await assert.rejects(evlm({op: 'simulate', text: out.files['main.evlm'], values: {}, lang: 'en', files: out.files, path: 'main.evlm', compiled: {}, compileErrors: {}}), (e) => !/exceeds 2 MB/.test(e.message));
+  } finally { off(); }
+  const stopped = async () => { throw Object.assign(new Error('session closed'), {disposed: true}); };
+  await assert.rejects(compileProgramsOf(out.files, {compileC: stopped}), /session closed/);
+});

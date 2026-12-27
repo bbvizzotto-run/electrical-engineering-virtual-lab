@@ -26,9 +26,14 @@ export async function buildCFunction(model, compile, out = null, failed = null) 
       let job, message = null;
       try { job = cFunctionJob(p); } catch (e) { message = e.message; }
       if (!message) {
-        const r = await compile(job);   // a compiler that was shut down throws {disposed}: that is not a C error and goes up
-        if (r.exitCode !== 0 || !r.wasm) message = cFunctionDiagnostics(r.stderr || r.stdout || 'Compilation failed');
-        else { wasm = bytesToBase64(r.wasm); cache.set(stamp, wasm); compiled++; }
+        let r;
+        try { r = await compile(job); }
+        catch (e) {   // a compiler that failed (too many bytes, a resource that did not load, a timeout) is the block's error, said by the run that uses it; a Stop is not
+          if (!failed || e?.disposed || e?.name === 'AbortError' || e?.code === 20) throw e;
+          message = String(e?.message ?? e);
+        }
+        if (!message && (r.exitCode !== 0 || !r.wasm)) message = cFunctionDiagnostics(r.stderr || r.stdout || 'Compilation failed');
+        if (!message) { wasm = bytesToBase64(r.wasm); cache.set(stamp, wasm); compiled++; }
       }
       if (message) { if (!failed) throw new Error(`${c.id}: ${message}`); failed[stamp] = message; continue; }
     }
@@ -40,6 +45,7 @@ export async function buildCFunction(model, compile, out = null, failed = null) 
 
 /** Puts ready modules ({stamp: base64}) in the cache, so a block with that stamp is not compiled (a Worker without a compiler: the iterations of a parfor). */
 export function seedCFunctionCache(modules, errors = null) {
+  failures.clear();   // the errors are the ones of this region: a failure that may have been transient is never kept for the next one
   for (const [stamp, message] of Object.entries(errors ?? {})) if (typeof message === 'string' && typeof stamp === 'string') failures.set(stamp, message);
   for (const [stamp, wasm] of Object.entries(modules ?? {})) if (typeof wasm === 'string' && typeof stamp === 'string') cache.set(stamp, wasm);
 }
