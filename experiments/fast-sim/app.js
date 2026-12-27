@@ -1471,7 +1471,7 @@ async function openModelSearch({id = null, kind = ''} = {}) {
 }
 let modelCatalogReady = false;
 function openModelText(text, name, tabName, origin, protect = null) {
-  if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib\b/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // a library is installed, not opened
+  if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib\b/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // opening a library shows its summary; Install puts it in the palette
   if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
   return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name, protect)});
 }
@@ -1606,11 +1606,12 @@ const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.par
  * -> {text, joined: how many files, left: the ones that were not read}.
  */
 async function joinFiles(text, path, read) {
-  if (!fileRefs(text, {links: true}).length) return joinRemote({text, joined: 0, left: []});
+  if (!fileRefs(text, {links: true}).length) return joinRemote({text, joined: 0, left: [], libraries: {}, changed: []});
   // a biblioteca de um link (`library('https://.../x.evlib')`, docs/evlm/PLANO.md etapa 15) é baixada das mesmas três origens de Abrir de link; o resto, como antes
   const readAny = async (p) => { if (!isLink(p)) return read(p); try { return (await fetchLinkedText(p)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
-  const {files} = await collectFilesAsync(text, {path, read: readAny, links: true}), {text: whole, packed, left} = packModel(text, {path, files});
-  return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left});
+  const {files} = await collectFilesAsync(text, {path, read: readAny, links: true}), {text: whole, packed, left, changed} = packModel(text, {path, files});
+  const libraries = Object.fromEntries(Object.entries(files).filter(([p, t]) => /\.evlib$/i.test(p) && typeof t === 'string'));
+  return joinRemote({text: whole, joined: new Set(packed.map((p) => p.path)).size, left, libraries, changed});
 }
 /**
  * The files of the section `files` (`remote('https://.../limit.h', name='limit.h')`, docs/evlm/PLANO.md etapa 15), downloaded from the three origins of «Abrir de link» and
@@ -1625,17 +1626,32 @@ async function joinRemote(all) {
     try { const r = await fetchLinkedText(f.url, {bytes: /\.wasm$/i.test(f.name)}); got[f.name] = r.bytes ? {bytes: r.bytes} : {text: r.text}; } catch { /* stays as a link: listed in `left` */ }
   }
   const p = packRemoteFiles(all.text, got);
-  return {text: p.text, joined: all.joined + p.packed.length, left: [...all.left, ...p.left]};
+  return {...all, text: p.text, joined: all.joined + p.packed.length, left: [...all.left, ...p.left]};
 }
 /** Reads a file beside a linked one: same repository, same revision (remote-file.js). Null when it is not there. */
 const readBeside = (url) => async (path) => { const at = besideLink(url, path); if (!at) return null; try { return (await fetchLinkedText(at)).text; } catch (e) { return e.kind === 'tooBig' ? {error: 'fileTooLarge'} : null; } };
 /** `url`: the link they came from, to say when what was joined was not checked and may be another next time. */
 const joinedText = ({joined, left}, url = '') => [joined ? tr('files.joined', {n: joined}) : '', joined && url && !besideFixed(url) ? tr('files.moving') : '', left.length ? tr('files.left', {files: left.join(', ')}) : ''].filter(Boolean).join(' ');
+/**
+ * The libraries a model names (`library(...)`, from the folder or by link) are shown in the palette as the model opens (docs/BIBLIOTECAS-COMPONENTES.md, Decisão 24): a new
+ * one is installed, the same one is already there, and the copies of the components the model uses are already in it. Another version of one that is installed stays as it
+ * is (Bibliotecas… changes it), and a file that is not a library is only said.
+ */
+async function showModelLibraries(all) {
+  const shown = [], notes = [];
+  for (const [p, text] of Object.entries(all.libraries ?? {})) {
+    const c = libraries.check(text, {lang}), name = c.library ? localText(c.library.title, lang, c.library.name) : p.split('/').pop();
+    if (!c.ok || c.status === 'changed') { notes.push(tr(c.ok ? 'lib.shownOther' : 'lib.fileBad', {name})); continue; }
+    try { if (c.status === 'new') await libraries.install(text, {lang}); shown.push(name); } catch (e) { notes.push(libraryError(e)); }
+  }
+  const t = [shown.length ? tr('lib.shownFromModel', {names: shown.join(', ')}) : '', ...notes].filter(Boolean).join(' ');
+  if (t) { say(t); log(t); }
+}
 /** A model of the open folder. With files beside it, what opens is a copy with everything, under another name: the files of the folder stay as they are. */
 async function openFolderModel(text, name, path) {
   if (!/\.evlm$/i.test(name) || (!fileRefs(text, {links: true}).length && !remoteFiles(text).length)) return openModelText(text, name);
   const all = await joinFiles(text, path, (p) => folder.readPath(p)), r = openModelText(all.text, all.joined ? name.replace(/(\.evlm)$/i, `_${tr('files.suffix')}$1`) : name);
-  if (r?.ok) { say(joinedText(all)); log(joinedText(all)); }
+  if (r?.ok) { say(joinedText(all)); log(joinedText(all)); await showModelLibraries(all); }
   return r?.ok && all.joined ? {...r, detached: true} : r;
 }
 /** Downloads an .evlm from a public link and opens it in a tab of its own. Nothing of it runs before Simulate, and saving never touches the origin. */
@@ -1649,6 +1665,7 @@ async function openModelLink(link) {
   const r = await openModelText(all.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
   if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
   if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all, file.url)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all, file.url)].filter(Boolean).join(' ')); }
+  await showModelLibraries(all);
   return {ok: true};
 }
 const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});

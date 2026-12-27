@@ -125,14 +125,27 @@ test('the pre-pass reads the library the text names (not a commented one, not a 
   assert.deepEqual(collectFiles(t, { read }).files, { 'lib/ganhos.evlib': LIB });
 });
 
-test('single package: only the components used, each one as a submodel, the library line commented with its hash; it simulates the same without the folder', async () => {
+test('opening and the single package: the model copies only the components used, as the palette copies them, and keeps the library line', async () => {
   const p = packModel(MAIN, { files: { 'lib/ganhos.evlib': LIB } });
-  assert.deepEqual(p.packed.map((x) => [x.path, x.component, x.name]), [['lib/ganhos.evlib', 'dobro', 'dobro_lib']]);
-  assert.match(p.text, /^ {2}% lib = library\('lib\/ganhos\.evlib'\) {3}\(pacote único: lib\/ganhos\.evlib sha256=[0-9a-f]{64}\)$/m);
-  assert.match(p.text, /X1 = dobro_lib\(u=u, y=y\)/); assert.doesNotMatch(p.text, /model meio/);
-  assert.match(p.text, /\n {2}model dobro_lib\n {4}ports\n/, 'indented as a submodel');
+  assert.deepEqual(p.packed.map((x) => [x.path, x.component, x.name, x.library]), [['lib/ganhos.evlib', 'dobro', 'dobro', 'teste.ganhos']]);
+  assert.match(p.text, /^ {2}lib = library\('lib\/ganhos\.evlib'\)$/m, 'the library line stays: it says where the copies come from');
+  assert.match(p.text, /X1 = dobro\(u=u, y=y\)/); assert.doesNotMatch(p.text, /model meio/);
+  assert.match(p.text, /\n {2}model dobro\n {4}provenance = source\(library='teste\.ganhos', title='ganhos', version='1\.0\.0', component='dobro', sha256='[0-9a-f]{64}'\)\n {4}ports\n/, 'a copy with its provenance, indented as a submodel');
   const r = compile(p.text);
   assert.deepEqual(issues(r), []);
   assert.deepEqual(await ends(r.model), [6, 15]);
+  assert.deepEqual(issues(compile(p.text, {})), [], 'a folder without the library still runs the copy: an unused library is not read');
   assert.deepEqual(packModel(MAIN, { files: {} }).left, ['lib/ganhos.evlib']);
+});
+
+test('opening again: the copy the model has is kept; a library that changed is only reported, for the person to decide (etapa 16)', () => {
+  const once = packModel(MAIN, { files: { 'lib/ganhos.evlib': LIB } }).text;
+  const again = packModel(once, { files: { 'lib/ganhos.evlib': LIB } });
+  assert.equal(again.text, once); assert.deepEqual(again.changed, []);
+  const twice = packModel(once.replace('X1 = dobro(u=u, y=y)', 'X1 = dobro(u=u, y=y)\n    X3 = lib.dobro(u=y, y=w)'), { files: { 'lib/ganhos.evlib': LIB } });
+  assert.match(twice.text, /X3 = dobro\(u=y, y=w\)/, 'a new use of the same component takes the copy that is there');
+  assert.deepEqual(twice.packed, []);
+  const changed = packModel(once.replace('X1 = dobro(u=u, y=y)', 'X1 = dobro(u=u, y=y)\n    X3 = lib.dobro(u=y, y=w)'), { files: { 'lib/ganhos.evlib': LIB.replace('k = param(2)', 'k = param(3)') } });
+  assert.deepEqual(changed.changed.map((c) => [c.library, c.component, c.name]), [['teste.ganhos', 'dobro', 'dobro']]);
+  assert.match(changed.text, /k = param\(2\)/, 'the copy stays as it was');
 });

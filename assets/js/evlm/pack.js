@@ -2,17 +2,20 @@
  * Um modelo e os arquivos .evlm que ele pede (`component('cargas/rl.evlm')`) num arquivo só (docs/evlm/README.md, "Um arquivo só"). A página do FastSim faz isso ao abrir, por link
  * ou da pasta: o modelo aberto simula, salva e viaja sem depender de mais nada.
  *
- *   packModel(texto, {path, files}) -> {text, packed: [{path, name, sha256}], left: [referência]}
+ *   packModel(texto, {path, files}) -> {text, packed: [{path, name, sha256, component?, library?}], left: [referência], changed: [cópia que a biblioteca mudou]}
  *
  * Cada arquivo vira um submodelo do modelo principal, com nome próprio, e as referências passam a `component('#nome')`. De uma biblioteca `.evlib` (`conv = library('x.evlib')`),
- * entram só os componentes usados (`X = conv.buck(...)`, `component(conv.buck)`), cada um como submodelo (`buck_lib`), e a linha do `library` fica comentada com o *hash* do arquivo. É uma edição do texto, pelas posições do leitor: comentários,
+ * entram só os componentes usados (`X = conv.buck(...)`, `component(conv.buck)`), cada um como uma cópia igual à que a paleta faz (`buck`, com `provenance`), e a linha do
+ * `library` fica como está, com o arquivo ou o link de onde a biblioteca vem (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md). É uma edição do texto, pelas posições do leitor: comentários,
  * espaços e ordem ficam como estavam. O que só vale num modelo principal (simulação, análise, sistema e checks) fica comentado. `left`: o que não foi lido e continua como estava.
  * @module evlm/pack
  */
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
 import { FILE_REF, LIBRARY_REF, dirOf, isLink, joinPath, splitFileRef } from './files.js';
-import { evlibAsEvlm } from './resolve-models.js';
+import { MODEL_LINES } from './language.js';
+import { personName } from './work.js';
+import { componentHash, parseLibrary } from '../component-library/format.js';
 
 const ROOT_ONLY = new Set(['analysis', 'system', 'simulation']);
 const isModel = (i) => i.type === 'model', inner = (m) => m.items.filter(isModel), all = (m) => [m, ...inner(m).flatMap(all)];
@@ -34,22 +37,42 @@ function indent(text) {
   return text.split('\n').map((l) => { const open = /^\s*(`{3,})/.exec(l), was = fence; if (open) fence = fence ? (open[1].length >= fence && /^\s*`+\s*$/.test(l) ? null : fence) : open[1].length; return was || !l.trim() ? l : `  ${l}`; }).join('\n');
 }
 
-/**
- * As bibliotecas `.evlib` de um modelo e dos submodelos dele no pacote único: cada componente usado vira um bloco (em `blocks`), as chamadas passam a usar o
- * nome dele, e a linha do `library(...)` fica comentada, com o caminho e o *hash*. Uma biblioteca que não foi lida fica como estava (`left`).
- */
 /** As linhas de um bloco sem o recuo do `end` dele (a primeira já vem sem recuo): o componente de uma biblioteca fica recuado como um submodelo. */
 function dedent(text) {
   const lines = text.split('\n'), pad = /^[ \t]*/.exec(lines.at(-1))[0].length;
   return lines.map((l, i) => (i === 0 ? l : l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)))).join('\n');
 }
+const quote = (s) => `'${String(s).replace(/\s*\n\s*/g, ' ').replace(/'/g, "''")}'`;
+/** `provenance = source(...)` com as chaves que a linguagem conhece, na ordem dela (a mesma linha que a paleta escreve numa cópia). */
+const provenanceText = (p) => `provenance = source(${MODEL_LINES.provenance.source.kw.filter((k) => typeof p[k] === 'string' && p[k]).map((k) => `${k}=${quote(p[k])}`).join(', ')})`;
+/** O que a procedência de um submodelo do texto diz: {library, component, sha256, ...} ou null. */
+function provenanceOf(node) {
+  const v = node.items.find((i) => i.type === 'statement' && i.name === 'provenance')?.value;
+  return v?.type === 'call' ? Object.fromEntries(v.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name, k.value.value])) : null;
+}
+/** O bloco de um componente como cópia no modelo: com o nome `name` e a procedência no lugar da que ele trazia (como a paleta copia). */
+function copyBlock(text, name, provenance) {
+  const lines = dedent(text).split('\n');
+  lines[0] = lines[0].replace(/^(\s*model\s+)[A-Za-z_]\w*/, `$1${name}`);
+  const kept = lines.filter((l, i) => i === 0 || !/^ {2}provenance\s*=/.test(l));
+  return [kept[0], `  ${provenanceText(provenance)}`, ...kept.slice(1)].join('\n');
+}
+/**
+ * As bibliotecas `.evlib` de um modelo e dos submodelos dele (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md): a linha do `library(...)` fica como está (o arquivo ou o
+ * link de onde a biblioteca veio, que a página mostra na paleta), cada componente usado vira uma cópia no modelo, como a paleta faz (o nome do componente, `buck_2` se
+ * o nome já existe, e `provenance = source(...)` com a biblioteca, a versão e o *hash* do componente), e as chamadas passam a usar a cópia. Uma cópia que o modelo já
+ * tem (a mesma biblioteca e o mesmo componente na procedência) é reaproveitada, mesmo que a biblioteca tenha mudado: a diferença vai para `changed`, e quem decide
+ * atualizar é a pessoa (etapa 16). Uma biblioteca que não foi lida fica como estava (`left`).
+ */
 function libraryEdits(src, root, path, files, names, blocks, result, left) {
   const edits = [], loaded = new Map(), chosen = new Map();
   const unique = (base) => { let n = base, k = 2; while (names.has(n)) n = `${base}_${k++}`; names.add(n); return n; };
+  const copies = new Map();   // `${library}#${component}` -> nome da cópia que o modelo já tem
+  for (const m of inner(root)) { const o = provenanceOf(m); if (o?.library && o.component && !copies.has(`${o.library}#${o.component}`)) copies.set(`${o.library}#${o.component}`, { name: m.name, sha256: o.sha256 ?? '' }); }
   const readLib = (p) => {
     if (!loaded.has(p)) {
-      const t = typeof files[p] === 'string' ? files[p].replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') : null, e = t === null ? null : evlibAsEvlm(t), tree = e === null ? null : parseEvlm(e);
-      loaded.set(p, tree?.model && !tree.errors.length ? { text: e, root: tree.model, sha256: sha256Text(files[p]) } : null);
+      const t = typeof files[p] === 'string' ? files[p].replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') : null, r = t === null ? null : parseLibrary(t);
+      loaded.set(p, r?.ok ? { library: r.library, sha256: sha256Text(files[p]) } : null);
     }
     return loaded.get(p);
   };
@@ -59,22 +82,28 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
       const a = st.value.args[0], ref = a?.type === 'string' ? a.value.trim() : '';
       if (!LIBRARY_REF.test(ref)) continue;
       const p = isLink(ref) ? ref : joinPath(dirOf(path), ref), lib = p && readLib(p);
-      // sha256= escrito: só um arquivo com esse conteúdo entra no pacote; outro fica de fora, e o modelo diz por quê ao compilar
+      // sha256= escrito: só um arquivo com esse conteúdo dá cópias; outro fica de fora, e o modelo diz por quê ao compilar
       const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
       if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); continue; }
       aliases.set(st.name, { path: p, lib });
-      edits.push({ from: st.span[0], to: st.span[1], text: `% ${src.slice(...st.span)}   (pacote único: ${p} sha256=${lib.sha256})` });
     }
     const nameFor = (ref) => {
       const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
-      const node = d?.lib.root.items.find((i) => i.type === 'model' && i.name === comp);
-      if (!node) return null;
-      const id = `${d.path}#${comp}`;
+      const c = d?.lib.library.components.find((x) => x.name === comp);
+      if (!c) return null;
+      const L = d.lib.library, id = `${L.id}#${comp}`, sha256 = componentHash(c.text);
       if (!chosen.has(id)) {
-        const name = unique(`${comp}_lib`), t = d.lib.text, [a, b] = node.span, header = /^model\s+([A-Za-z_]\w*)/.exec(t.slice(a, b));
-        chosen.set(id, name);
-        result.packed.push({ path: d.path, name, sha256: d.lib.sha256, component: comp });
-        blocks.push(`% ${d.path}#${comp} sha256=${d.lib.sha256}\n${dedent(change(t.slice(a, b), [{ from: header[0].length - header[1].length, to: header[0].length, text: name }]))}`);
+        const had = copies.get(id);
+        if (had) {
+          chosen.set(id, had.name);
+          if (had.sha256 !== sha256) result.changed.push({ path: d.path, library: L.id, component: comp, name: had.name, was: had.sha256, now: sha256, version: L.version });
+        } else {
+          const name = unique(comp), title = L.title?.['pt-BR'] || L.title?.en || Object.values(L.title ?? {}).find(Boolean) || L.name;
+          const provenance = { library: L.id, title, version: L.version, component: comp, sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}) };
+          chosen.set(id, name);
+          result.packed.push({ path: d.path, name, sha256, component: comp, library: L.id, file: d.lib.sha256 });
+          blocks.push(copyBlock(c.text, name, provenance));
+        }
       }
       return chosen.get(id);
     };
@@ -95,7 +124,7 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
 
 export function packModel(text, { path = '', files = {} } = {}) {
   const src = String(text).replace(/\r\n?/g, '\n'), main = parseEvlm(src);
-  const result = { text: String(text), packed: [], left: [] };
+  const result = { text: String(text), packed: [], left: [], changed: [] };
   if (!main.model || main.errors.length) return result;
   const parsed = new Map(), names = new Set(all(main.model).map((m) => m.name)), chosen = new Map(), blocks = [], queue = [], left = new Set();
   const read = (p) => {
@@ -134,9 +163,9 @@ export function packModel(text, { path = '', files = {} } = {}) {
   while (queue.length) blocks.push(block(queue.shift()));
   edits.push(...libraryEdits(src, main.model, path, files, names, blocks, result, left));
   result.left = [...left];
-  if (!blocks.length) return result;
+  if (!blocks.length && !edits.length) return result;
   const end = lineStart(src, main.model.span[1] - 1);
-  result.text = change(src, [...edits, { from: end, to: end, text: blocks.map((x) => `\n${indent(x)}\n`).join('') }]);
+  result.text = change(src, [...edits, ...(blocks.length ? [{ from: end, to: end, text: blocks.map((x) => `\n${indent(x)}\n`).join('') }] : [])]);
   if (/\r\n/.test(text)) result.text = result.text.replace(/\n/g, '\r\n');
   return result;
 }
@@ -168,18 +197,19 @@ const base64Lines = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i
 
 /**
  * Os arquivos de `files` que foram baixados (`got[nome] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo principal (`` ```c file=limit.h ``, e `` ```base64 file=x.wasm ``
- * para um binário), e cada linha `remote(...)` comentada com o endereço e o *hash*. Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=`, fica como estava
- * (`left`). -> {text, packed: [{name, url, sha256}], left: [nome]}.
+ * para um binário); a linha `remote(...)` fica como está, com o link de onde o arquivo vem (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md: guardar o link). Um arquivo
+ * que já tem cerca no modelo não é trocado; um que não veio, ou cujo conteúdo não é o do `sha256=`, fica como estava (`left`). -> {text, packed: [{name, url, sha256}], left: [nome]}.
  */
 export function packRemoteFiles(text, got = {}) {
   const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [] };
   if (!tree.model || tree.errors.length) return result;
-  const edits = [], fences = [];
+  const fences = [], have = new Set(tree.model.items.filter((i) => i.type === 'fence' && i.attrs?.file).map((i) => String(i.attrs.file)));
   for (const f of remoteFiles(src)) {
+    if (have.has(f.name)) continue;   // a cópia já está no modelo: o link fica para quem quiser atualizar
     const g = got[f.name], body = g?.bytes ?? g?.text;
     const sha256 = body === undefined ? '' : sha256Text(body);
     if (body === undefined || (f.sha256 && f.sha256 !== sha256)) { result.left.push(f.name); continue; }
-    edits.push({ from: f.span[0], to: f.span[1], text: `% ${src.slice(...f.span)}   (no arquivo: sha256=${sha256})` });
+    have.add(f.name);
     const lines = g.bytes ? base64Lines(g.bytes) : String(g.text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
     const ticks = '`'.repeat(Math.max(3, ...lines.map((l) => (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1)));
     fences.push([`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
@@ -187,7 +217,7 @@ export function packRemoteFiles(text, got = {}) {
   }
   if (!fences.length) return result;
   const end = src.lastIndexOf('\n', tree.model.span[1] - 2) + 1;
-  result.text = change(src, [...edits, { from: end, to: end, text: fences.map((x) => `\n${indent(x)}\n`).join('') }]);
+  result.text = change(src, [{ from: end, to: end, text: fences.map((x) => `\n${indent(x)}\n`).join('') }]);
   if (/\r\n/.test(text)) result.text = result.text.replace(/\n/g, '\r\n');
   return result;
 }

@@ -57,7 +57,8 @@ test('downloaded, they become fences of the model: the c_function and the blackb
   const p = packRemoteFiles(MODEL(), { 'limit.h': { text: H }, 'box.wasm': { bytes: box.wasm } });
   assert.deepEqual(p.packed.map((x) => [x.name, x.sha256]), [['limit.h', sha256Text(H)], ['box.wasm', sha256Text(box.wasm)]]);
   assert.deepEqual(p.left, ['obs.wasm'], 'a private repository is not read (etapa 18)');
-  assert.match(p.text, /^ {4}% limit_h = remote\('https:\/\/raw[^\n]*\(no arquivo: sha256=[0-9a-f]{64}\)$/m);
+  assert.match(p.text, /^ {4}limit_h = remote\('https:\/\/raw[^\n]*\)$/m, 'the link stays: it says where the copy comes from');
+  assert.equal(packRemoteFiles(p.text, { 'limit.h': { text: 'outro' }, 'box.wasm': { bytes: box.wasm } }).text, p.text, 'opening again keeps the fences the model has');
   assert.match(p.text, /```base64 file=box\.wasm\n/);
   const r = compileEvlm(p.text, { engine: FASTSIM_ENGINE });
   assert.deepEqual(r.problems.engine, []); assert.deepEqual(r.problems.validation.filter((i) => i.severity === 'error'), []);
