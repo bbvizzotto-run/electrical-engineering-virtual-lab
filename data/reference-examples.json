@@ -197,6 +197,31 @@
     }
    ]
   },
+  "filtros-medicao": {
+   "version": 2,
+   "sha256": "7da6d92f5caca85f1c683b332707d1adc18c6608acd8a7ce025bc49f2b634381",
+   "tolerance": 0.000001,
+   "points": 2001,
+   "signals": {
+    "after_notch": { "min": -1.003864276, "max": 0.9968907644, "mean": -0.001117882405, "rms": 0.7045314227, "last": -0.09279116546, "windows": [ 0.4391064237, -0.2182202892, -0.1390978803, 0.4149595811, -0.4477687702, 0.2183062696, 0.1390118999, -0.4135904038 ] },
+    "filtered": { "min": -0.9935320909, "max": 0.9969692412, "mean": -0.08369794436, "rms": 0.6561982711, "last": -0.4278993475, "windows": [ 0.4834634336, -0.3504122323, 0.02851746313, 0.310092137, -0.5408084641, -0.4278993475, 0.1389008822, -0.3105300982 ] },
+    "measurement": { "min": -1.491128066, "max": 1.491128066, "mean": 3.243645115e-16, "rms": 0.7903718468, "last": 2.033408871e-14, "windows": [ 0.4149586573, -0.1623159844, -0.1978031372, 0.4544458102, -0.4572742373, 0.2046315644, 0.1554875573, -0.4104882771 ] }
+   },
+   "history": [
+    {
+     "version": 1,
+     "date": "2026-12-27",
+     "sha256": "9d9f31a34f58401de888be3dba5142066aee63edc096eaba2dba4348ca3aa153",
+     "reason": "exemplo novo: filtros em cadeia (notch 60 Hz + LPF com pausa)"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-27",
+     "sha256": "7da6d92f5caca85f1c683b332707d1adc18c6608acd8a7ce025bc49f2b634381",
+     "reason": "notch sintonizado em Fnoise (parâmetro aberto), em vez de 60 Hz fixo"
+    }
+   ]
+  },
   "nlss-pendulum": {
    "version": 1,
    "sha256": "6dc283410ceb888eed5b5430dc96703a1b6c7dab64511cf444a1aa2de5b0a2f2",
