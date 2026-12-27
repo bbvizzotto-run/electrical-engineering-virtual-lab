@@ -9,6 +9,47 @@ import { paintLectureTable } from '../../assets/js/lecture/table.js';
 // Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
 export const previewSite = location.protocol.startsWith('http') ? new URL('../../', location.href).href : EEVL_SITE;
 
+// The page of the student, parsed as inert data, and what it brings to the frame: its styles, language and title.
+function readLesson(frame, model, html) {
+  const page = frame.contentDocument, source = new DOMParser().parseFromString(html, 'text/html');
+  const rules = new frame.contentWindow.CSSStyleSheet();
+  rules.replaceSync([...source.querySelectorAll('style')].map(style => style.textContent).join('\n'));
+  page.adoptedStyleSheets = [rules];
+  page.documentElement.lang = model.lang;
+  page.title = model.title;
+  return [...source.body.children].filter(element => element.localName !== 'script');
+}
+
+// Which application of the lesson an element is: its slide and its setup as written in the page, with a count for repeats. The
+// same application in the lesson written again keeps what was done in it (updateLecturePresentation).
+const appKeys = new WeakMap();
+function nameApps(sources, elements) {
+  const found = sources.flatMap(element => [...element.querySelectorAll('[data-app]')]);
+  const placed = elements.flatMap(element => [...element.querySelectorAll('[data-app]')]);
+  const seen = new Map();
+  found.forEach((source, at) => {
+    const name = `${source.closest('section')?.id ?? ''}\n${source.outerHTML}`, count = seen.get(name) ?? 0;
+    seen.set(name, count + 1);
+    if (placed[at]) appKeys.set(placed[at], `${name}\n${count}`);
+  });
+  return placed;
+}
+
+function startPlayer(page, index, focus) {
+  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
+  // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
+  if (focus) player.show(player.placeOf(index + 1));
+  else player.show(player.placeOf(index + 1), { focus: false, hash: false });
+  // The frame has the address of the editor: a link to a slide or object must not load it.
+  page.querySelector('main')?.addEventListener('click', event => {
+    const link = event.target.closest?.('a[href^="#"]');
+    if (!link) return;
+    event.preventDefault();
+    player.go(link.getAttribute('href').slice(1));
+  });
+  return player;
+}
+
 /**
  * Writes the presented lesson into an empty frame of this page and starts the player on the slide at `index` (`html` is the page of
  * the lesson when the caller has it already). The page of the
@@ -20,25 +61,39 @@ export function renderLecturePresentation(frame, model, equations, index, { html
   page.open();
   page.write('<!doctype html><title></title><body>');
   page.close();
-  const source = new DOMParser().parseFromString(html, 'text/html');
-  const rules = new frame.contentWindow.CSSStyleSheet();
-  rules.replaceSync([...source.querySelectorAll('style')].map(style => style.textContent).join('\n'));
-  page.adoptedStyleSheets = [rules];
-  page.documentElement.lang = model.lang;
-  page.title = model.title;
-  page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
-  // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
-  if (focus) player.show(player.placeOf(index + 1));
-  else player.show(player.placeOf(index + 1), { focus: false, hash: false });
-  // The frame has the address of the editor: a link to a slide or object must not load it.
-  page.addEventListener('click', event => {
-    const link = event.target.closest?.('a[href^="#"]');
-    if (!link) return;
-    event.preventDefault();
-    player.go(link.getAttribute('href').slice(1));
-  });
-  return player;
+  const sources = readLesson(frame, model, html), elements = sources.map(element => page.importNode(element, true));
+  nameApps(sources, elements);
+  page.body.replaceChildren(...elements);
+  return startPlayer(page, index, focus);
+}
+
+/**
+ * Writes the lesson again in a frame where `player` presents it, in the same page: an application whose slide and setup did not
+ * change is moved into the new lesson as it is, with what was done in it (Element.moveBefore keeps a frame running). Without
+ * that move, or with nothing presented yet, the page is written anew.
+ */
+export function updateLecturePresentation(frame, player, model, equations, index, { html = buildLecturePage(model, { equations }), focus = false } = {}) {
+  const page = frame.contentDocument;
+  if (!player || typeof page.body?.moveBefore !== 'function') return renderLecturePresentation(frame, model, equations, index, { html, focus });
+  const open = new Map();
+  for (const element of page.querySelectorAll('[data-app]')) {
+    const key = appKeys.get(element);
+    if (key && (element.dataset.appState === 'open' || element.dataset.appState === 'loading')) open.set(key, element);
+  }
+  player.destroy();
+  const before = [...page.body.childNodes];
+  const sources = readLesson(frame, model, html), elements = sources.map(element => page.importNode(element, true));
+  // The new lesson goes in beside the old one: a move keeps a frame running only between places of the page.
+  page.body.append(...elements);
+  for (const element of nameApps(sources, elements)) {
+    const key = appKeys.get(element), running = open.get(key);
+    if (!running) continue;
+    open.delete(key);
+    element.parentNode.moveBefore(running, element);
+    element.remove();
+  }
+  for (const node of before) node.remove();
+  return startPlayer(page, index, focus);
 }
 
 // A key as the teacher would press it in the presentation: the player handles black and white screens and slide numbers itself.

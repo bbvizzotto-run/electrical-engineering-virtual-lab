@@ -706,9 +706,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   mode.addEventListener('click', () => setReading(!isReading));
   main.addEventListener('scroll', track, { passive: true });
   for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) main.addEventListener(type, () => { touched = true; }, { passive: true });
-  document.addEventListener('keydown', onKey);
+  // What listens to the whole page stops with destroy(), when a host writes the lesson again in the same page.
+  const ending = new window.AbortController(), { signal } = ending;
+  document.addEventListener('keydown', onKey, { signal });
   // The scroll of the reading can write another address before this event arrives.
-  window.addEventListener('hashchange', ({ newURL }) => follow(true, new window.URL(newURL)));
+  window.addEventListener('hashchange', ({ newURL }) => follow(true, new window.URL(newURL)), { signal });
   full.hidden = !document.fullscreenEnabled;
   full.addEventListener('click', () => {
     const change = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
@@ -718,7 +720,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const text = document.fullscreenElement ? exitText : fullText;
     full.title = text;
     full.setAttribute('aria-label', text);
-  });
+  }, { signal });
 
   // The live view stays mounted while its snapshot is printed in its place.
   let printing = null;
@@ -731,7 +733,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     for (const id of mounted.keys()) container(id).removeAttribute('data-lecture-live');
     if (focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   }
-  window.addEventListener('afterprint', endPrint);
+  window.addEventListener('afterprint', endPrint, { signal });
   window.addEventListener('beforeprint', () => {
     endPrint();
     // Sessions may have changed since a slide was left: print the current state of every view.
@@ -773,7 +775,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     }
     root.toggleAttribute('data-lecture-flow', flow);
     root.removeAttribute('data-lecture-measure');
-  });
+  }, { signal });
 
   root.dataset.lecturePlayer = '';
   for (const id of Object.keys(views)) container(id)?.replaceChildren(views[id].snapshot());
@@ -804,7 +806,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       late.set(image, stage);
     }, { once: true });
   }
-  const observer = new window.ResizeObserver(fit);
+  const observer = new window.ResizeObserver(fit), reaches = [];
   observer.observe(main);
   for (const { sheet, section } of stages) {
     observer.observe(sheet);
@@ -817,6 +819,16 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       }
     });
     for (const body of sheet.querySelectorAll('[data-positioned] > .object-content')) reach.observe(body);
+    reaches.push(reach);
   }
-  return { show, step, placeOf, go, setReading, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
+  /** Stops listening to the page and leaves the views, before a host writes the lesson again in the same page. */
+  function destroy() {
+    ending.abort();
+    observer.disconnect();
+    nearby?.disconnect();
+    for (const reach of reaches) reach.disconnect();
+    if (blank) uncover();
+    leave();
+  }
+  return { show, step, placeOf, go, setReading, destroy, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }

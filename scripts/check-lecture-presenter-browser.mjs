@@ -252,6 +252,23 @@ try {
   }
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log(`PASS  application of the site in a slide, copied into the projection (${sizes.join(' × ')} px${heading ? `, "${heading}"` : ''})`);
+
+  // Editing the lesson during the projection, here the title of the slide of the application: the application keeps running, with
+  // what was done in it (a mark in its window would be gone if it opened again), and so it does after undo.
+  assert.equal(await ev(`typeof ${stage}.contentDocument.body.moveBefore`), 'function', 'Element.moveBefore in this browser');
+  await ev(`(${app}.querySelector('iframe').contentWindow.__kept = 'sim', true)`);
+  const kept = () => ev(`${app}?.querySelector('iframe')?.contentWindow?.__kept ?? ''`);
+  const retitled = 'Aplicativo durante a aula';
+  await ev(`(f => { f.value = ${JSON.stringify(retitled)}; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })(document.getElementById('slide-title'))`);
+  await wait(async () => (await mirrored("document.querySelector('main section:not([hidden])')?.textContent ?? ''")).includes(retitled), 'edit of the slide of the application in the projection');
+  assert.equal(await kept(), 'sim', 'the application keeps running after the slide is edited');
+  assert.equal(await ev(`${app}.dataset.appState`), 'open');
+  await wait(() => projected(`(${host}?.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application still copied into the projection', 20000);
+  await ev("document.getElementById('undo').click(); true");
+  await wait(async () => !(await mirrored("document.body.textContent")).includes(retitled), 'undo in the projection');
+  assert.equal(await kept(), 'sim', 'and after undo');
+  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
+  console.log('PASS  editing the lesson during the projection keeps the application of the slide running, with its state');
 } finally {
   await page?.close();
 }

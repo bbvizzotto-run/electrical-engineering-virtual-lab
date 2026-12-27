@@ -1,10 +1,11 @@
 // The stage of the presenter mode: the lesson as the students see it, in a frame of the editor that the teacher never sees. The
 // projection mirrors this frame, so it shows only the lesson (later, its exercises too, as they are part of the page of the
 // student), never the editor. When the lesson changes in the editor, the stage is written again on the same slide, as a slide
-// program does with a slide edited during the show. Writing it again reloads the whole page: the steps shown of the slide start
-// over and the applications of the slides come back as they open (docs/PRESENTER-INTEGRATION.md).
+// program does with a slide edited during the show. It is written again in the same page, and an application whose slide and
+// setup did not change keeps running, with what was done in it; the steps shown of the slide start over
+// (docs/PRESENTER-INTEGRATION.md).
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
-import { renderLecturePresentation } from './presentation.js';
+import { renderLecturePresentation, updateLecturePresentation } from './presentation.js';
 import { lectureStageSlide } from './presenter-core.js';
 
 /** Size of the stage: the projection scales it to its screen, as it does with any mirrored window. */
@@ -55,8 +56,10 @@ export function createLectureStage({ document }) {
       const next = buildLecturePage(model, { equations });
       if (page() && next === html) { written = model; return false; }
       const screen = this.screen, index = lectureStageSlide(this.model, model, slideId ?? this.slideId);
+      const current = page() ? player : null;
       ensure();
-      player = renderLecturePresentation(frame, model, equations, index, { html: next, focus: false });
+      player = current ? updateLecturePresentation(frame, current, model, equations, index, { html: next })
+        : renderLecturePresentation(frame, model, equations, index, { html: next, focus: false });
       html = next; written = model; generation++;
       if (screen) this.cover(screen);
       return true;
