@@ -24,7 +24,7 @@ export function createPwmChannel({fpwm, counts, type = 'saw', reload = 'valley',
       const q = quant === 'signal' ? Math.round(v) : quant === 'carrier' ? Math.ceil(v - 1e-9) : v;   // signal: the value is rounded to a count; carrier: the value stays real and the staircase carrier meets it at the next count; none: ideal compare
       const x = Number.isFinite(v) ? Math.min(N, Math.max(0, q)) : 0;
       ch.shadow = x;
-      if (imm && x !== ch.active) { ch.active = x; if (ch.built) rebuild(ch.time); }
+      if (imm && x !== ch.active) { ch.active = x; if (ch.built) { rebuild(ch.time); const e = ch.events[0]; if (e && e.t <= ch.time + eps) ch.level = e.level; } }   // the new compare acts at this very instant: the level shows it at once (the edge itself is still reported by the next advance)
     },
     /** Moves the timer to `tEnd`, calling onEdge(t, level) for every change of the raw level in (time, tEnd], in order. */
     advance(tEnd, onEdge) {

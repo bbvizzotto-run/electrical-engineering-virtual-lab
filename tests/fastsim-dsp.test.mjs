@@ -156,3 +156,11 @@ end
   assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)) + '\n' + printed);
   assert.equal(again.model.netlist.components.find((x) => x.id === 'D1').ports.gn1, 'gan');
 });
+
+test('prog=none: the ADC fraction reaches the compare once, as counts or as a fraction (pwmPhys), at 25, 50 and 75 %', async () => {
+  for (const phys of [0, 1]) for (const f of [0.25, 0.5, 0.75]) {
+    const m = model([constant('REF', f, 'm'), {id: 'DSP1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-3, nin: 1, nout: 1, npwm: 1, adcBits: 12, adcMin: 0, adcMax: 1, pwmFreq: 1000, pwmCounts: 1000, pwmPhys: phys}, ports: {u1: 'm', g1: 'g', gn1: 'gn'}}, probe('g', 'g')], {tStop: 0.006, dt: 1e-5});
+    const g = (await runModel(m, {}, {loader})).signals.g; let s = 0; for (let i = 300; i < 500; i++) s += g[i];
+    assert.ok(Math.abs(s / 200 - f) < 0.01, `pwmPhys=${phys}, ${f}: duty ${s / 200}`);
+  }
+});
