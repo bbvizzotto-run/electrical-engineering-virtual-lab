@@ -277,19 +277,31 @@
 .eev-filter-coef { font-family: ui-monospace, Consolas, monospace; font-size: 0.85em; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
 .eev-filter-panel .eev-btn { margin-bottom: 4px; }
 
-/* In a slide of EEVL Lecture (?lesson=1, assets/js/lesson-start.js). The bar of the lesson sits by Run, in both views. */
+/* In a slide of EEVL Lecture (?lesson=1, assets/js/lesson-start.js). In the editor of the lesson the bar sits by Run. */
 .fs-lesson-bar{display:inline-flex;gap:4px;align-items:center;flex:none}
 .fs-lesson-act{white-space:nowrap;font-size:13px}
-/* The lean view (not in the editor of the lesson): the diagram, the figures and Run, side by side, at any width of the slide. */
-:root[data-lesson-start]:not([data-lesson-setup]) :is(.ce-top,.ce-foot,.ce-nav,#dock-left,.ce-split,#panel-console,#panel-workspace,.ce-dock-head,#doc-tabs,#lock-bar,#tour-banner,#crumb,#propbar,#pu-issues){display:none!important}
-/* Run, Pause, Stop and the progress live in .ce-sim-controls (simulation-types.js), and the bar of the lesson after them. */
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar>:not(.ce-sim-controls){display:none!important}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-sim-controls>:is(#sim-config,.ce-sim-summary){display:none!important}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar{justify-content:flex-start;gap:6px;padding:4px 6px}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-toolbar .ce-icon-btn{flex:none}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-main{position:static;flex-direction:row;gap:0;padding:0;overflow:hidden}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-col-center{display:flex;flex-direction:column;flex:1 1 55%;min-width:0;min-height:0}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-center{position:relative;inset:auto;visibility:visible;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:0}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-dock-right{display:flex;flex:1 1 45%;min-width:0;min-height:0;margin:0;border-width:0 0 0 1px;border-radius:0}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-dock-right>.ce-dock-body{display:flex;padding:0}
-:root[data-lesson-start]:not([data-lesson-setup]) .ce-figs{flex:1 1 auto;min-height:0}
+/* In the slide each frame shows one part of the simulation (part=circuit|figure|workspace|params), at any size of the frame and over
+   the phone layout, with ▶ ■ ↺ over it while the pointer is on it (a touch shows them for a while). */
+:root[data-lesson-part] :is(.ce-top,.ce-foot,.ce-nav,.ce-split,.ce-toolbar,#panel-console,.ce-dock-head,.fs-dock-head,#doc-tabs,#lock-bar,#tour-banner,#crumb,#propbar,#pu-issues,.ce-placebar,.ce-selbar,.ce-nudge){display:none!important}
+:root[data-lesson-part] .ce-main{position:relative!important;display:flex!important;flex-direction:column!important;flex:1 1 auto;gap:0!important;padding:0!important;margin:0!important;overflow:hidden;min-height:0}
+:root[data-lesson-part] :is(#dock-left,#col-center,#dock-right){display:none!important}
+:root[data-lesson-part][data-lesson-part=circuit] #col-center{display:flex!important;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
+:root[data-lesson-part][data-lesson-part=circuit] .ce-center{position:relative!important;inset:auto!important;visibility:visible!important;display:flex!important;flex-direction:column;flex:1 1 auto;min-height:0;padding:0!important}
+:root[data-lesson-part]:is([data-lesson-part=figure],[data-lesson-part=workspace]) #dock-right{display:flex!important;flex:1 1 auto!important;min-width:0;min-height:0;margin:0!important;border:0!important;border-radius:0!important;padding:0!important}
+:root[data-lesson-part]:is([data-lesson-part=figure],[data-lesson-part=workspace]) #dock-right-body{display:flex!important;flex-direction:column;flex:1 1 auto;min-height:0;padding:0!important;overflow:hidden}
+:root[data-lesson-part][data-lesson-part=figure] :is(#panel-workspace,#fig-host .s-panel-head,#fig-host .s-fig-tabbar){display:none!important}
+:root[data-lesson-part][data-lesson-part=figure] #fig-host{display:flex!important;flex:1 1 auto!important;min-height:0}
+:root[data-lesson-part][data-lesson-part=workspace] :is(#fig-host,#ws-tabs,#ws-filter,#compare-pane){display:none!important}
+:root[data-lesson-part][data-lesson-part=workspace] #panel-workspace{display:flex!important;flex:1 1 auto!important;min-height:0;border:0!important;border-radius:0!important}
+:root[data-lesson-part][data-lesson-part=params] #dock-left{display:flex!important;flex:1 1 auto!important;min-width:0;min-height:0;margin:0!important;border:0!important;border-radius:0!important}
+:root[data-lesson-part][data-lesson-part=params] #dock-left-body{display:flex!important;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto}
+:root[data-lesson-part][data-lesson-part=params] #dock-left .fs-pane:not(#pane-model-text){display:none!important}
+:root[data-lesson-part][data-lesson-part=params] :is(#dock-left .fs-tabs,#pane-text,#pane-model>.fs-field,#pane-model>.fs-sec:not([aria-labelledby=fs-sec-parameters]),#pane-model .fs-release,#pane-model .fs-add,#pane-model .fs-table tr>:last-child){display:none!important}
+:root[data-lesson-part][data-lesson-part=params] #pane-model-text{display:block!important;flex:1 1 auto;overflow:auto}
+/* The names of the parameters stay as the teacher wrote them; the values change. */
+:root[data-lesson-part][data-lesson-part=params] #pane-model input[data-col=name]{pointer-events:none;border-color:transparent;background:transparent}
+.fs-part-bar{position:fixed;left:8px;bottom:8px;z-index:60;display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 92%,transparent);box-shadow:0 2px 10px #0003;opacity:0;pointer-events:none;transition:opacity .2s}
+.fs-part-bar .fs-lesson-act{min-width:36px;min-height:36px;font-size:16px;justify-content:center}
+.fs-part-bar [hidden]{display:none!important}
+:root:hover .fs-part-bar,.fs-part-bar:focus-within,:root.fs-part-shown .fs-part-bar,.fs-part-bar.is-running{opacity:1;pointer-events:auto}
+@media (prefers-reduced-motion:reduce){.fs-part-bar{transition:none}}

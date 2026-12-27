@@ -1,4 +1,6 @@
-// A simulation in a slide of EEVL Lecture, in its lean view: ?lesson=1&lang=pt-BR&theme=light (setup=1 inside the editor).
+// A simulation in a slide of EEVL Lecture: ?lesson=1&lang=pt-BR&theme=light (setup=1 inside the editor). In the slide each frame
+// shows one part of the simulation (part=circuit|figure|workspace|params; figure=2 is the second figure; vars=a,b picks the rows of
+// the workspace), and the frames of one simulation share a group (group=...), so that a run or an edit in one part reaches the others.
 // The lesson keeps where the simulation starts: the model and the figures already simulated, so that the slide opens with the graph
 // on the screen. The application and the lesson talk by messages, because the start is too large for the address:
 //   application -> lesson  {type: 'eevl-lesson-ready'}          it can take a start
@@ -12,12 +14,23 @@ import {decimate} from './script/runtime/figures.js';
 export const LESSON_START = Object.freeze({version: 1, maxPoints: 4000, digits: 6});
 export const LESSON_MESSAGES = Object.freeze({ready: 'eevl-lesson-ready', start: 'eevl-lesson-start', save: 'eevl-lesson-save'});
 
-/** Request of the address: null for the ordinary page. */
+/**
+ * Request of the address: null for the ordinary page. `part` is '' in the editor of the lesson (the whole application) and the word of
+ * the address otherwise ('' when it has none: the application picks its first part). `figure` counts from 1; `vars` is null for every
+ * row of the workspace; `group` is '' when the frame is alone.
+ */
 export function readLessonStart(search = '') {
   const query = new URLSearchParams(search);
   if (query.get('lesson') !== '1') return null;
-  const theme = query.get('theme');
-  return {lang: query.get('lang') ?? '', theme: ['light', 'dark'].includes(theme) ? theme : '', setup: query.get('setup') === '1'};
+  const theme = query.get('theme'), setup = query.get('setup') === '1';
+  const part = query.get('part') ?? '', figure = Number(query.get('figure') ?? 1), group = query.get('group') ?? '';
+  const vars = query.has('vars') ? [...new Set(query.get('vars').split(',').map((name) => name.trim()).filter(Boolean))] : null;
+  return {
+    lang: query.get('lang') ?? '', theme: ['light', 'dark'].includes(theme) ? theme : '', setup,
+    part: setup || !/^[a-z]{1,20}$/.test(part) ? '' : part,
+    figure: Number.isInteger(figure) && figure >= 1 && figure <= 99 ? figure : 1,
+    vars, group: /^[\w-]{1,80}$/.test(group) ? group : '',
+  };
 }
 
 const isNumbers = (value) => ArrayBuffer.isView(value) || (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'number' || v === null));
@@ -70,6 +83,8 @@ export function connectLesson({host = globalThis, apply, capture}) {
   return {
     get start() { return start; },
     ready() { send({type: LESSON_MESSAGES.ready}); },
+    /** What is on the screen, as a start (for the other parts of the same simulation); null when it cannot be read. */
+    capture: () => capture(),
     /** Back to the start of the slide: the one that the lesson gave. False when it gave none. */
     restore() { if (!start) return false; apply(start); return true; },
     save() {
@@ -82,4 +97,19 @@ export function connectLesson({host = globalThis, apply, capture}) {
       return message.state;
     },
   };
+}
+
+/**
+ * The frames of one simulation in a lesson talk among themselves (same site, so by a BroadcastChannel of the group): each part is a
+ * frame of its own, and a run, an edit of the model or Back to the start in one of them reaches the others. Messages:
+ *   {type: 'state', state}  a run ended: the start-like state (model, figures, workspace) to show
+ *   {type: 'model', model}  the model changed (a parameter, a component): the graph on the screen is now older than the model
+ *   {type: 'restore'}       Back to the start of the slide
+ * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), close()}; null without a group.
+ */
+export function joinLessonGroup(group, onMessage, {Channel = globalThis.BroadcastChannel} = {}) {
+  if (!group || typeof Channel !== 'function') return null;
+  const channel = new Channel(`eevl-lesson-${group}`);
+  channel.onmessage = ({data}) => { if (data && ['state', 'model', 'restore'].includes(data.type)) onMessage(data); };
+  return {send(message) { channel.postMessage(message); }, close() { channel.close(); }};
 }

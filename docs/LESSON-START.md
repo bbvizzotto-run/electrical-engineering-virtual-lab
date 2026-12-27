@@ -1,6 +1,6 @@
-# Simulações num slide: o início que a aula guarda
+# Simulações num slide: as partes e o início que a aula guarda
 
-O EEVL FastSim (e, em seguida, o EEVL Scripts) pode ficar num slide do [EEVL Lecture](EEVL-LECTURE-L5.md) numa versão enxuta: o diagrama, os gráficos e **Executar**, lado a lado. A aula guarda onde a simulação começa, com o modelo e os gráficos já simulados, e o slide abre com o gráfico na tela, sem simular.
+O EEVL FastSim (e, em seguida, o EEVL Scripts) pode entrar nos slides do [EEVL Lecture](EEVL-LECTURE-L5.md) em partes, cada uma no seu quadro: o circuito, uma figura, a workspace e os parâmetros. O professor coloca cada parte onde quiser, até em slides diferentes (a figura 1 num lugar, a FFT em outro). Todas partem da mesma base: um `.evlm` que o professor já montou e simulou. A aula guarda essa base uma vez, com o modelo, os gráficos e a workspace, e cada parte abre já com o resultado na tela, sem simular.
 
 O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start.js).
 
@@ -8,13 +8,23 @@ O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start
 
 | Parâmetro | Significado |
 | --- | --- |
-| `lesson=1` | Versão enxuta, para um slide |
+| `lesson=1` | Num slide |
 | `lang`, `theme` | Idioma e tema claro ou escuro da aula. A escolha que o leitor fez no site não é lida nem alterada |
 | `setup=1` | Janela do editor da aula: o aplicativo inteiro fica, para o professor montar e rodar o modelo, com **Salvar como início do slide** |
+| `part` | A parte que o quadro mostra. No FastSim: `circuit` (o diagrama; é a parte quando não há `part`), `figure`, `workspace` ou `params` |
+| `figure` | Na parte `figure`, qual figura, contando de 1 na ordem do painel de figuras (inclui as figuras da análise, como a FFT). O número segue valendo depois de uma nova execução |
+| `vars` | Na parte `workspace`, os nomes das variáveis que aparecem, separados por vírgula. Sem `vars`, aparecem todas |
+| `group` | As partes de uma mesma simulação no slide: letras, dígitos, `_` e `-`. A aula deve gerar um grupo por base e por página aberta, para que duas abas da mesma aula não se misturem |
 
 Num slide, a página não registra o service worker, para que uma atualização não a recarregue durante a aula, e o tour não aparece.
 
-## As mensagens
+Na parte `circuit`, o diagrama mostra o trecho que estava na tela do editor da aula quando o professor salvou, inteiro e com o mesmo centro, no formato do quadro. Na parte `params`, só a tabela de parâmetros aparece: os nomes ficam como o professor escreveu, e os valores podem mudar.
+
+## A barra sobre a parte
+
+**▶ Executar** (ou **■ Parar**, durante a simulação) e **↺ Voltar ao início** ficam sobre cada parte, no canto de baixo, e aparecem quando o ponteiro passa sobre ela, como num vídeo. No toque, aparecem por alguns segundos. Durante a simulação, a barra fica visível.
+
+## As mensagens com a aula
 
 O início é grande demais para o endereço, então a aula e o aplicativo conversam por `postMessage`:
 
@@ -24,20 +34,32 @@ O início é grande demais para o endereço, então a aula e o aplicativo conver
 | Aula | Aplicativo | `{type: 'eevl-lesson-start', state}`: onde começar, e para onde **Voltar ao início** leva |
 | Aplicativo | Aula | `{type: 'eevl-lesson-save', state}`: o professor salvou o que está na tela como início do slide |
 
-O aplicativo só aceita mensagens da janela que contém o quadro. Ele envia para a aula com destino `'*'`, porque a aula pode ser um arquivo do computador ou uma página do Moodle; o que vai é o modelo do professor.
+O aplicativo só aceita mensagens da janela que contém o quadro. Ele envia para a aula com destino `'*'`, porque a aula pode ser um arquivo do computador ou uma página do Moodle; o que vai é o modelo do professor. A aula dá o mesmo início a todas as partes da base.
 
-O `state` tem `version: 1`, o aplicativo (`app`), o modelo e as figuras:
+O `state` tem `version: 1` e o aplicativo (`app`):
 
 | Campo | O que é |
 | --- | --- |
 | `model` | No FastSim, o texto `.evlm` do modelo |
 | `figures` | O estado do painel de figuras (`exportState` de `assets/js/ui/figures/figures.js`), com cada curva reduzida a no máximo 4.000 pontos (mantendo o envelope) e 6 algarismos significativos, em arrays comuns (`lessonFigures`) |
+| `workspace` | As linhas da workspace: nome, tipo, tamanho, mínimo, máximo e último valor (os valores inteiros só nas variáveis de até 6 elementos) |
+| `view` | O trecho do diagrama na tela do editor: `{x, y, w, h}` |
 
-## O comportamento
+## As partes entre si
 
-- **Executar** simula com o que está na tela, para o professor e os alunos.
-- **↺ Voltar ao início** volta ao modelo e aos gráficos do início do slide. Sem início salvo, fica desativado.
+As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`), já que estão no mesmo site:
+
+| Mensagem | Quando |
+| --- | --- |
+| `{type: 'model', model}` | Alguém mudou o modelo numa parte, como um parâmetro. As outras passam a usar esse modelo, e os gráficos delas mostram que são anteriores à edição |
+| `{type: 'state', state}` | Uma simulação terminou numa parte (e a análise depois dela). As outras mostram o resultado, sem simular |
+| `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
+
+Só a parte em que se aperta ▶ simula.
+
+## O que fica na aula
+
 - **Salvar como início do slide** só existe no editor da aula (`setup=1`). Espera a simulação terminar. Depois de salvar, **Voltar ao início** leva ao que foi salvo.
-- O que se muda no slide durante a aula fica no aplicativo: só o salvar do professor chega à aula.
+- O que se muda no slide durante a aula fica nos quadros: só o salvar do professor chega à aula.
 
-O roteiro de navegador é `scripts/check-fastsim-lesson-browser.mjs`, com a página `tests/browser/lesson-host.html`, que faz o papel do slide.
+O roteiro de navegador é `scripts/check-fastsim-lesson-browser.mjs`, com a página `tests/browser/lesson-host.html`, que faz o papel da aula.

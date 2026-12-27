@@ -1,15 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectLesson, lessonFigures, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { connectLesson, joinLessonGroup, lessonFigures, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('a simulation knows from its address that it is in a slide, and whether the teacher prepares it', () => {
   assert.equal(readLessonStart(''), null);
   assert.equal(readLessonStart('?lesson=0'), null);
-  assert.deepEqual(readLessonStart('?lesson=1&lang=pt-BR&theme=dark'), { lang: 'pt-BR', theme: 'dark', setup: false });
-  assert.deepEqual(readLessonStart('?lesson=1&setup=1&theme=blue'), { lang: '', theme: '', setup: true });
+  assert.deepEqual(readLessonStart('?lesson=1&lang=pt-BR&theme=dark'), { lang: 'pt-BR', theme: 'dark', setup: false, part: '', figure: 1, vars: null, group: '' });
+  assert.deepEqual(readLessonStart('?lesson=1&setup=1&theme=blue&part=figure'), { lang: '', theme: '', setup: true, part: '', figure: 1, vars: null, group: '' });
+});
+
+test('in a slide each frame shows one part: which figure, which rows of the workspace, and the group of its simulation', () => {
+  assert.deepEqual(readLessonStart('?lesson=1&part=figure&figure=2&group=s3-a1'), { lang: '', theme: '', setup: false, part: 'figure', figure: 2, vars: null, group: 's3-a1' });
+  const ws = readLessonStart('?lesson=1&part=workspace&vars=' + encodeURIComponent('Vo, iL ,Vo,,'));
+  assert.deepEqual(ws.vars, ['Vo', 'iL']);
+  assert.deepEqual(readLessonStart('?lesson=1&part=workspace&vars=').vars, []);
+  const odd = readLessonStart('?lesson=1&part=Fig<1>&figure=0&group=a%20b');
+  assert.equal(odd.part, '', 'an unknown word: the first part of the application');
+  assert.equal(odd.figure, 1);
+  assert.equal(odd.group, '', 'a group of letters, digits, _ and - only');
+});
+
+test('the parts of one simulation talk in their group: run, edit and Back to the start, never to themselves', () => {
+  const channels = [];
+  class Channel {
+    constructor(name) { this.name = name; channels.push(this); }
+    postMessage(data) { for (const c of channels) if (c !== this && c.name === this.name && !c.closed) c.onmessage?.({ data }); }
+    close() { this.closed = true; }
+  }
+  const got = { a: [], b: [], c: [] };
+  const a = joinLessonGroup('s1', m => got.a.push(m), { Channel });
+  const b = joinLessonGroup('s1', m => got.b.push(m), { Channel });
+  joinLessonGroup('s2', m => got.c.push(m), { Channel });
+  assert.equal(joinLessonGroup('', () => {}, { Channel }), null, 'a frame alone');
+  assert.equal(joinLessonGroup('s1', () => {}, { Channel: null }), null, 'no channel in the browser');
+  assert.equal(channels[0].name, 'eevl-lesson-s1');
+  a.send({ type: 'model', model: 'evlm m' });
+  a.send({ type: 'other' });
+  b.send({ type: 'restore' });
+  assert.deepEqual(got.b, [{ type: 'model', model: 'evlm m' }]);
+  assert.deepEqual(got.a, [{ type: 'restore' }]);
+  assert.deepEqual(got.c, [], 'another simulation of the lesson hears nothing');
+  b.close(); a.send({ type: 'restore' });
+  assert.equal(got.b.length, 1);
 });
 
 test('the figures that go in a lesson: curves reduced, fewer digits, plain arrays, the figures on the screen untouched', () => {
@@ -79,7 +114,7 @@ test('a page that is not in a frame talks to no one', () => {
   assert.equal(validLessonStart([]), null);
 });
 
-test('FastSim in a slide: lean view, the language and theme of the lesson, no service worker, the bar of the lesson by Run', async () => {
+test('FastSim in a slide: one part per frame, the language and theme of the lesson, no service worker, the bar of the lesson', async () => {
   const app = await read('experiments/fast-sim/app.js'), css = await read('experiments/fast-sim/fast-sim.css');
   const locales = JSON.parse(await read('experiments/fast-sim/locales.json'));
   assert.match(app, /const lessonStart = readLessonStart\(location\.search\);/);
@@ -90,7 +125,11 @@ test('FastSim in a slide: lean view, the language and theme of the lesson, no se
   // The choices of the reader on the site are not changed by the lesson.
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-language', lang\);/);
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-theme', theme\);/);
-  assert.match(css, /:root\[data-lesson-start\]:not\(\[data-lesson-setup\]\) \.ce-toolbar>:not\(\.ce-sim-controls\)\{display:none!important\}/);
+  assert.match(app, /const LESSON_PARTS = \['circuit', 'figure', 'workspace', 'params'\];/);
+  assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
+  assert.match(app, /workspace: wsPanel\.rows\(\)/);
+  for (const part of ['circuit', 'figure', 'workspace', 'params']) assert.match(css, new RegExp(`:root\\[data-lesson-part\\]\\[data-lesson-part=${part}\\]`), part);
+  assert.match(css, /:root:hover \.fs-part-bar,\.fs-part-bar:focus-within,:root\.fs-part-shown \.fs-part-bar/);
   for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun'])
     assert.ok(locales[lang][key], `${lang} ${key}`);
 });
