@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { conductionLoss, igbtConductionLoss } from '../assets/js/fastsim/devices.js';
 import { BLOCKS } from '../assets/js/fastsim/blocks.js';
 import { compileScript, loadModule, createScriptContext, runMain, copyVar } from '../assets/js/script/exec/function-module.js';
+import { makeMatrix } from '../assets/js/script/runtime/value.js';
 import { makeLoader } from './helpers/harness.mjs';
 
 // Caminhos do laço do FastSim reescritos para não criar objetos: mesmos valores.
@@ -44,5 +45,24 @@ test('runMain: matrizes grandes são convertidas só na leitura e se comportam c
     assert.deepEqual(structuredClone(vars).y, vars.y);
     to.y = 3; assert.equal(to.y, 3); assert.equal(vars.y.length, n);
     delete to.y; assert.equal('y' in to, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('runMain: o resultado é o do fim da execução, mesmo que a matriz de origem mude antes da leitura', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eevl-snapshot-'));
+  try {
+    const c = compileScript('y = x;', { knownVariables: ['x'], name: 'post' }), module = await loadModule(c.code, { loader: makeLoader(dir) });
+    for (const n of [1023, 1024, 1025]) for (const complex of [false, true]) for (const [rows, cols] of [[n, 1], [1, n]]) for (const readBefore of [false, true]) {
+      const raw = makeMatrix(rows, cols, new Float64Array(n).fill(2), complex ? new Float64Array(n).fill(3) : null), ctx = createScriptContext();
+      const { vars } = await runMain(module, ctx, { inputs: { x: raw } }), to = {}, label = `${rows}x${cols} complexo=${complex} lida antes=${readBefore}`;
+      copyVar(vars, to, 'y');
+      if (readBefore) { void vars.x; void to.y; }
+      raw.re[0] = 111; if (complex) raw.im[0] = 222;                             // pela entrada
+      const env = ctx.env.y; env.re[1] = 333; if (complex) env.im[1] = 444;      // pelo contexto
+      for (const v of [vars.x, vars.y, to.y]) {
+        assert.deepEqual((complex ? v.re : v).flat().slice(0, 3), [2, 2, 2], label);
+        if (complex) assert.deepEqual(v.im.flat().slice(0, 3), [3, 3, 3], label);
+      }
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

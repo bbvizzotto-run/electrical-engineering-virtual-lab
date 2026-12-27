@@ -106,12 +106,15 @@ export function fromRuntime(v) {
 
 /** Matrizes a partir deste número de elementos só são convertidas por `fromRuntime` quando alguém lê a variável. */
 const LAZY_MIN = 1024;
-/** Define `target[name]` como `fromRuntime(v)`, calculado na primeira leitura. Para quem lê, enumera, copia ou atribui, é uma propriedade comum. */
+/**
+ * Define `target[name]` como `fromRuntime(v)`, calculado na primeira leitura. Os números são copiados já aqui (a cópia plana é barata; as listas de linhas é que
+ * custam), então o valor é o do fim da execução, qualquer que seja o momento da leitura. Para quem lê, enumera, copia ou atribui, é uma propriedade comum.
+ */
 function putLazy(target, name, v) {
-  let value, done = false;
+  let value, done = false, own = makeMatrix(v.rows, v.cols, v.re.slice(), v.im ? v.im.slice() : null);
   Object.defineProperty(target, name, {
     enumerable: true, configurable: true,
-    get() { if (!done) { value = fromRuntime(v); done = true; v = null; } return value; },
+    get() { if (!done) { value = fromRuntime(own); done = true; own = null; } return value; },
     set(x) { Object.defineProperty(this, name, { value: x, enumerable: true, configurable: true, writable: true }); },
   });
 }
