@@ -1654,6 +1654,171 @@ function v = degrau(t, tau, t1)
 end
 `,
     }) }),
+  Object.freeze({ id: "pso-pi-tuning", file: "exemplo_sintonia_pso.evls",
+    title: Object.freeze({"pt-BR": "Sintonia de um PI em planta não linear com PSO", "en": "Tuning a PI on a nonlinear plant with PSO", "es": "Sintonía de un PI en una planta no lineal con PSO"}),
+    summary: Object.freeze({"pt-BR": "Busca global de Kp e Ki com particleswarm, com saturação e planta não linear.", "en": "Global search for Kp and Ki with particleswarm, with saturation and a nonlinear plant.", "es": "Búsqueda global de Kp y Ki con particleswarm, con saturación y una planta no lineal."}),
+    source: Object.freeze({
+      "pt-BR": String.raw`%% Sintonia de um PI em planta não linear com PSO
+rng(1)                                   % mesma semente, mesma busca
+
+%% 1. Busca global de Kp e Ki
+% y'' = 25*(u - 0.12*y' - y - 0.5*y^3),  u = sat(Kp*e + Ki*integral(e), -2, 2),  e = 1 - y
+% Os ganhos variam em décadas: a busca é feita em log10 e desfeita na função custo.
+lb = [-2 -2];                            % log10([Kp Ki])
+ub = [ 2  3];
+[p, J, exitflag, output] = particleswarm(@custo, 2, lb, ub);
+Kp = 10^p(1);
+Ki = 10^p(2);
+fprintf('Kp = %.4g, Ki = %.4g, J = %.5f\n', Kp, Ki, J);
+fprintf('exitflag = %d, %d simulações\n', exitflag, output.funccount);
+
+%% 2. Outras sementes: o método é aleatório e não garante o mínimo global
+J2 = zeros(1, 4);
+for s = 1:4
+    rng(s);
+    [q, J2(s)] = particleswarm(@custo, 2, lb, ub);
+end
+disp('J com as sementes 1 a 4:'); disp(J2);
+
+%% 3. Resposta com os ganhos encontrados
+[t, y, u] = simula(Kp, Ki);
+[t, y0, u0] = simula(1, 1);
+figure(1)
+subplot(2, 1, 1); plot(t, y0, 'k--', t, y, 'b'); grid on
+ylabel('y'); legend('Kp = 1, Ki = 1', 'PSO'); title('Degrau com atuador saturado');
+subplot(2, 1, 2); plot(t, u0, 'k--', t, u, 'r'); grid on
+xlabel('t (s)'); ylabel('u');
+
+function J = custo(p)
+    % ITAE: integral de t*|erro|. Um custo NaN conta como ponto inviável.
+    [t, y] = simula(10^p(1), 10^p(2));
+    J = trapz(t, t.*abs(1 - y));
+end
+
+function [t, y, u] = simula(Kp, Ki)
+    % Euler semi-implícito com passo fixo; PI sem anti-windup
+    dt = 1e-3; N = 3000;
+    t = (0:N-1)'*dt; y = zeros(N, 1); u = zeros(N, 1);
+    x = 0; v = 0; z = 0;
+    for k = 1:N
+        e = 1 - x;
+        z = z + Ki*e*dt;
+        w = Kp*e + z;
+        if w > 2, w = 2; elseif w < -2, w = -2; end
+        y(k) = x; u(k) = w;
+        v = v + dt*25*(w - 0.12*v - x - 0.5*x^3);
+        x = x + dt*v;
+    end
+end
+`,
+      "en": String.raw`%% Tuning a PI on a nonlinear plant with PSO
+rng(1)                                   % same seed, same search
+
+%% 1. Global search for Kp and Ki
+% y'' = 25*(u - 0.12*y' - y - 0.5*y^3),  u = sat(Kp*e + Ki*integral(e), -2, 2),  e = 1 - y
+% The gains span decades: the search runs in log10 and is undone in the cost function.
+lb = [-2 -2];                            % log10([Kp Ki])
+ub = [ 2  3];
+[p, J, exitflag, output] = particleswarm(@custo, 2, lb, ub);
+Kp = 10^p(1);
+Ki = 10^p(2);
+fprintf('Kp = %.4g, Ki = %.4g, J = %.5f\n', Kp, Ki, J);
+fprintf('exitflag = %d, %d simulations\n', exitflag, output.funccount);
+
+%% 2. Other seeds: the method is random and does not guarantee the global minimum
+J2 = zeros(1, 4);
+for s = 1:4
+    rng(s);
+    [q, J2(s)] = particleswarm(@custo, 2, lb, ub);
+end
+disp('J with seeds 1 to 4:'); disp(J2);
+
+%% 3. Response with the gains found
+[t, y, u] = simula(Kp, Ki);
+[t, y0, u0] = simula(1, 1);
+figure(1)
+subplot(2, 1, 1); plot(t, y0, 'k--', t, y, 'b'); grid on
+ylabel('y'); legend('Kp = 1, Ki = 1', 'PSO'); title('Step with a saturated actuator');
+subplot(2, 1, 2); plot(t, u0, 'k--', t, u, 'r'); grid on
+xlabel('t (s)'); ylabel('u');
+
+function J = custo(p)
+    % ITAE: integral of t*|error|. A NaN cost counts as an infeasible point.
+    [t, y] = simula(10^p(1), 10^p(2));
+    J = trapz(t, t.*abs(1 - y));
+end
+
+function [t, y, u] = simula(Kp, Ki)
+    % Semi-implicit Euler with a fixed step; PI without anti-windup
+    dt = 1e-3; N = 3000;
+    t = (0:N-1)'*dt; y = zeros(N, 1); u = zeros(N, 1);
+    x = 0; v = 0; z = 0;
+    for k = 1:N
+        e = 1 - x;
+        z = z + Ki*e*dt;
+        w = Kp*e + z;
+        if w > 2, w = 2; elseif w < -2, w = -2; end
+        y(k) = x; u(k) = w;
+        v = v + dt*25*(w - 0.12*v - x - 0.5*x^3);
+        x = x + dt*v;
+    end
+end
+`,
+      "es": String.raw`%% Sintonía de un PI en una planta no lineal con PSO
+rng(1)                                   % misma semilla, misma búsqueda
+
+%% 1. Búsqueda global de Kp y Ki
+% y'' = 25*(u - 0.12*y' - y - 0.5*y^3),  u = sat(Kp*e + Ki*integral(e), -2, 2),  e = 1 - y
+% Las ganancias varían en décadas: la búsqueda se hace en log10 y se deshace en la función de costo.
+lb = [-2 -2];                            % log10([Kp Ki])
+ub = [ 2  3];
+[p, J, exitflag, output] = particleswarm(@custo, 2, lb, ub);
+Kp = 10^p(1);
+Ki = 10^p(2);
+fprintf('Kp = %.4g, Ki = %.4g, J = %.5f\n', Kp, Ki, J);
+fprintf('exitflag = %d, %d simulaciones\n', exitflag, output.funccount);
+
+%% 2. Otras semillas: el método es aleatorio y no garantiza el mínimo global
+J2 = zeros(1, 4);
+for s = 1:4
+    rng(s);
+    [q, J2(s)] = particleswarm(@custo, 2, lb, ub);
+end
+disp('J con las semillas 1 a 4:'); disp(J2);
+
+%% 3. Respuesta con las ganancias encontradas
+[t, y, u] = simula(Kp, Ki);
+[t, y0, u0] = simula(1, 1);
+figure(1)
+subplot(2, 1, 1); plot(t, y0, 'k--', t, y, 'b'); grid on
+ylabel('y'); legend('Kp = 1, Ki = 1', 'PSO'); title('Escalón con actuador saturado');
+subplot(2, 1, 2); plot(t, u0, 'k--', t, u, 'r'); grid on
+xlabel('t (s)'); ylabel('u');
+
+function J = custo(p)
+    % ITAE: integral de t*|error|. Un costo NaN cuenta como punto inviable.
+    [t, y] = simula(10^p(1), 10^p(2));
+    J = trapz(t, t.*abs(1 - y));
+end
+
+function [t, y, u] = simula(Kp, Ki)
+    % Euler semiimplícito con paso fijo; PI sin anti-windup
+    dt = 1e-3; N = 3000;
+    t = (0:N-1)'*dt; y = zeros(N, 1); u = zeros(N, 1);
+    x = 0; v = 0; z = 0;
+    for k = 1:N
+        e = 1 - x;
+        z = z + Ki*e*dt;
+        w = Kp*e + z;
+        if w > 2, w = 2; elseif w < -2, w = -2; end
+        y(k) = x; u(k) = w;
+        v = v + dt*25*(w - 0.12*v - x - 0.5*x^3);
+        x = x + dt*v;
+    end
+end
+`,
+    }),
+  }),
 ]);
 
 /** Fonte do exemplo `id` no idioma `lang` (cai para pt-BR; '' se o id não existe). */

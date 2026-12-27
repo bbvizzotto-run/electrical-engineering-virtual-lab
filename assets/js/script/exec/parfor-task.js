@@ -79,6 +79,12 @@ export async function executeParforTask(message, rt, loadCode, options = {}) {
           offset+=width;
         });
       } catch (error) {
+        if (plan.tolerant && (error.code === 'evlmFailed' || error.code === 'evlmInvalid')) {
+          const at = (index - start) * stride;
+          values.fill(Infinity, at, at + stride);
+          values[at + stride - 1] = 1;
+          continue;
+        }
         const fn = error.func && parsed.ast.functions.find(fn=>fn.name===error.func);
         const original = fn && functions.find(item=>item.name===fn.name);
         const line = original ? original.line + (error.line || fn.loc.line) - fn.loc.line : plan.bodyLine + (error.line || 2) - 2;
