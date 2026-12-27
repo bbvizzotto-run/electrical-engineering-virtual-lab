@@ -202,23 +202,39 @@ export function mountLectureSimulation(element, site, paths) {
   const link = element.querySelector('a');
   status.textContent = loading;
   element.dataset.appState = 'loading';
+  // Each mount is an attempt of its own: what an older attempt of this element left running (Try again was pressed) changes nothing.
+  const attempt = element.eevlSimAttempt = (element.eevlSimAttempt ?? 0) + 1;
+  const current = () => element.eevlSimAttempt === attempt;
   const open = () => new Promise(done => {
-    // A part that left the page before its turn (the lesson was written again) opens no frame.
-    if (!element.isConnected) { delete element.dataset.appState; status.remove(); done(); return; }
-    let settled = false, frame = null, listen = null;
+    // A part that left the page before its turn (the lesson was written again), or that started again, opens no frame now.
+    if (!element.isConnected || !current()) {
+      if (current()) { delete element.dataset.appState; status.remove(); }
+      done();
+      return;
+    }
+    let settled = false, frame = null, listen = null, probed = false;
+    /** Takes away the frame and its listener, unless the frame went to another place of the page (the stage keeps it there). */
+    const stop = () => {
+      if (frame && frame.isConnected && frame.parentElement !== element) return;
+      if (listen) window.removeEventListener('message', listen);
+      listen = null;
+      frame?.remove();
+      frame = null;
+    };
     const next = () => {
       if (settled) return;
       settled = true;
       window.clearTimeout(limit);
+      window.clearTimeout(timer);
       window.clearInterval(watch);
       done();
     };
     // The part is open only once the application said it was ready and took the start: a page that loads but whose application does
     // not start (its modules failed) is a failure, with Try again.
     const fail = () => {
-      if (element.dataset.appState !== 'loading') return;
-      if (listen) window.removeEventListener('message', listen);
-      frame?.remove();
+      if (settled) return;
+      if (!current() || element.dataset.appState !== 'loading') { stop(); next(); return; }
+      stop();
       element.dataset.appState = 'failed';
       const again = document.createElement('button');
       again.type = 'button';
@@ -229,14 +245,19 @@ export function mountLectureSimulation(element, site, paths) {
     };
     // The application has a while to say that it is ready; the next part waits for it, or for this limit.
     const limit = window.setTimeout(fail, 30000);
-    const watch = window.setInterval(() => { if (!element.isConnected) next(); }, 500);
-    // A frame does not tell when its page is out of reach. An image of the same site does.
+    const watch = window.setInterval(() => { if (!element.isConnected || !current()) { stop(); next(); } }, 500);
+    // A frame does not tell when its page is out of reach. An image of the same site does. Its answer counts once, for this attempt.
     const probe = document.createElement('img');
     const timer = window.setTimeout(fail, 15000);
-    probe.addEventListener('error', () => { window.clearTimeout(timer); fail(); });
-    probe.addEventListener('load', () => {
+    const answered = () => {
+      if (probed) return false;
+      probed = true;
       window.clearTimeout(timer);
-      if (element.dataset.appState !== 'loading') return;
+      return !settled && current();
+    };
+    probe.addEventListener('error', () => { if (answered()) fail(); });
+    probe.addEventListener('load', () => {
+      if (!answered() || element.dataset.appState !== 'loading' || frame) return;
       frame = document.createElement('iframe');
       frame.className = 'app-frame';
       frame.title = link?.textContent ?? '';
@@ -248,7 +269,7 @@ export function mountLectureSimulation(element, site, paths) {
       listen = event => {
         if (!own.contentWindow || event.source !== own.contentWindow || event.data?.type !== 'eevl-lesson-ready') return;
         own.contentWindow.postMessage({ type: 'eevl-lesson-start', state: start }, origin);
-        if (element.dataset.appState === 'loading') { element.dataset.appState = 'open'; status.remove(); }
+        if (current() && element.dataset.appState === 'loading') { element.dataset.appState = 'open'; status.remove(); }
         next();
       };
       window.addEventListener('message', listen);

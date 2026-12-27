@@ -318,7 +318,7 @@ function fakePage(state) {
   };
   class Element {
     constructor(localName) { Object.assign(this, { localName, dataset: {}, children: [], attributes: {}, listeners: {}, isConnected: true, textContent: '' }); }
-    append(...nodes) { this.children.push(...nodes); }
+    append(...nodes) { for (const node of nodes) node.parentElement = this; this.children.push(...nodes); }
     replaceChildren(...nodes) { this.children = nodes; }
     remove() { this.removed = true; }
     setAttribute(name, value) { this.attributes[name] = value; }
@@ -403,6 +403,25 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   assert.equal(workspace.children.at(0).children.at(-1).textContent, 'Tentar de novo');
   page.say(third.contentWindow, { type: 'eevl-lesson-ready' });
   assert.equal(third.contentWindow.posted.length, 0, 'it no longer listens');
+
+  // The site does not answer in time, the teacher presses Try again, and then the old image answers late: only the new attempt opens a frame.
+  const slow = fakePage(state);
+  const params = slow.part({ sim: 'simulacao-1', simPart: 'params' });
+  mount(params);
+  await flush();
+  slow.elapse(15000);
+  assert.equal(params.dataset.appState, 'failed');
+  mount(params);
+  await flush();
+  assert.equal(params.dataset.appState, 'loading');
+  const [old, fresh] = slow.of('img');
+  old.fire('load');
+  assert.equal(slow.of('iframe').length, 0, 'the late answer of the old attempt opens nothing');
+  old.fire('error');
+  assert.equal(params.dataset.appState, 'loading', 'nor fails the new one');
+  fresh.fire('load');
+  fresh.fire('load');
+  assert.equal(slow.of('iframe').length, 1, 'one frame for the part');
   // The frame loaded again says it is ready again, and takes the start again.
   page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
   assert.equal(first.contentWindow.posted.length, 2);
