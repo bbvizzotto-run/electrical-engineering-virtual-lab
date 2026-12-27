@@ -175,7 +175,7 @@ function remoteIn(root) {
         if (v?.type !== 'call' || v.callee !== 'remote' || v.args[0]?.type !== 'string') continue;
         const kw = (k) => { const x = v.kwargs.find((a) => a.name === k)?.value; return x?.type === 'string' ? x.value.trim() : ''; };
         const url = v.args[0].value.trim();
-        out.push({ url, name: kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '', sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span, node: m });
+        out.push({ url, name: kw('name') || url.split(/[?#]/, 1)[0].split('/').pop() || '', sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span, node: m });
       }
     }
   }
@@ -200,6 +200,7 @@ export function packRemoteFiles(text, got = {}) {
   for (const f of declared) {
     const urls = [...new Set(declared.filter((o) => o.node === f.node && o.name === f.name).map((o) => o.url))];
     if (urls.length > 1) { if (!result.collisions.some((c) => c.model === f.node.name && c.name === f.name)) result.collisions.push({ model: f.node.name, name: f.name, urls }); result.left.push(f.name); continue; }
+    if (f.auth) { result.left.push(f.name); continue; }
     const g = got[f.url], body = g?.bytes ?? g?.text;
     const sha256 = body === undefined ? '' : sha256Text(body);
     if (body === undefined || (f.sha256 && f.sha256 !== sha256)) { result.left.push(f.name); continue; }
@@ -208,7 +209,7 @@ export function packRemoteFiles(text, got = {}) {
     byModel.set(f.node, fences);
     if (fences.has(f.name)) continue;   // o mesmo arquivo declarado duas vezes no mesmo modelo: uma cerca
     const lines = g.bytes ? base64Lines(g.bytes) : String(g.text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
-    const ticks = '`'.repeat(Math.max(3, ...lines.map((l) => (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1)));
+    const ticks = '`'.repeat(lines.reduce((max, l) => Math.max(max, (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1), 3));
     fences.set(f.name, [`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
     result.packed.push({ name: f.name, url: f.url, sha256, model: f.node.name });
   }
