@@ -8,27 +8,13 @@ import {bytesToBase64} from './simple-c.js';
 import {BLACKBOX_MAX_BYTES} from './blackbox.js';
 
 import {joinPath as sharedJoinPath} from '../evlm/files.js';
+import {activeText} from './c-conditionals.js';
 
 const dirOf = (p) => p.split('/').slice(0, -1).join('/');
 /** `a/b` + `../c.h` -> `a/c.h`; null when the path leaves the folder, is absolute, has a scheme or a backslash (the same rule as the .evlm files of the folder). */
 export const joinPath = (dir, rel) => sharedJoinPath(dir, rel);
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-/** Drops what `#if 0 ... #endif` leaves out of the build (nested conditionals counted), so an include there is not asked for. */
-function dropIfZero(text) {
-  const out = []; let skip = 0, depth = 0;
-  for (const line of text.split('\n')) {
-    const d = /^\s*#\s*(if|ifdef|ifndef|endif)\b(.*)/.exec(line);
-    if (skip) {
-      if (d) { if (d[1] === 'endif') { depth--; if (depth === 0) skip = 0; } else if (d[1] !== 'else') depth++; }
-      continue;
-    }
-    if (d && d[1] === 'if' && /^\s*0\s*$/.test(d[2])) { skip = 1; depth = 1; continue; }
-    out.push(line);
-  }
-  return out.join('\n');
-}
-/** The `#include "x.h"` names of a source (angle-bracket includes are the compiler's own headers; `#if 0` blocks and comments do not count). */
-export const includesOf = (text) => [...dropIfZero(stripComments(String(text))).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
+export const includesOf = (text) => [...activeText(stripComments(String(text)), {}, {loose: true}).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
 
 /**
  * The project of a C block kept in the folder: the main .c and, recursively, every `#include "x.h"` found beside the file that includes it or at the root of

@@ -45,7 +45,8 @@ export function createPwmChannel({fpwm, counts, type = 'saw', reload = 'valley',
   function rebuild(from) {
     const n = ch.seg, ss = n * S, cmp = ch.active, u = up(n), ev = [];
     const x = u ? (from - ss) / S * N : N - (from - ss) / S * N;
-    const now = cmp >= N ? 1 : cmp <= 0 ? 0 : (x < cmp ? 1 : 0);
+    // the level just AFTER `from` (a write that lands exactly on the crossing counts the count already moving away): rising count < CMP, falling count <= CMP
+    const now = cmp >= N ? 1 : cmp <= 0 ? 0 : ((u ? x < cmp : x <= cmp) ? 1 : 0);
     if (now !== ch.level) ev.push({t: from, level: now});
     if (cmp > 0 && cmp < N) {
       const tc = ss + (u ? cmp / N : (N - cmp) / N) * S;

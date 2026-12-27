@@ -4,6 +4,7 @@
 // This module is pure: it builds the files of a compilation and the signature that says whether `cWasm` is still current.
 import {EEVL_HEADER} from '../c-compiler/eevl-header.js';
 import {createController, ControllerError} from './c-controller.js';
+import {activeText} from './c-conditionals.js';
 
 export const C_FUNCTION_MAX_PORTS = 16;
 export const C_FUNCTION_MAX_FILES = 32;
@@ -77,10 +78,14 @@ export function cFunctionPorts(p, strict = true) {
 export const cFunctionPinLabels = (p) => { const r = cFunctionPorts(p ?? {nin: 1, nout: 1}, false); const f = (x) => (x.width > 1 ? `${x.name}[${x.width}]` : x.name); return {ins: r.ins.map(f), outs: r.outs.map(f)}; };
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-const defines = (text, fn) => new RegExp(`\\bvoid\\s+${fn}\\s*\\(\\s*(?:void)?\\s*\\)\\s*\\{`).test(stripComments(text));
+const defines = (text, fn) => new RegExp(`\\bvoid\\s+${fn}\\s*\\(\\s*(?:void)?\\s*\\)\\s*\\{`).test(text);
 /** Which optional functions the project defines: {fast, slow, init}. Only the main .c and the headers count: other .c files are not compiled. */
 export function cFunctionTasks(files, main = DEFAULT_MAIN) {
-  const all = Object.entries(files).filter(([n]) => n === main || n.endsWith('.h')).map(([, t]) => t).join('\n');
+  const texts = Object.entries(files).filter(([n]) => n === main || n.endsWith('.h')).map(([, t]) => stripComments(t));
+  // the functions of the code the build can take: a definition inside `#if 0` (or a branch the project's own #defines rule out) is not a task
+  const defs = {};
+  for (const t of texts) for (const m of t.matchAll(/^\s*#\s*define\s+([A-Za-z_]\w*)(?!\()[ \t]*([^\n]*)$/gm)) defs[m[1]] = m[2].trim();
+  const all = texts.map((t) => activeText(t, defs)).join('\n');
   return {fast: defines(all, 'eevl_step_fast'), slow: defines(all, 'eevl_step_slow'), init: defines(all, 'eevl_init')};
 }
 

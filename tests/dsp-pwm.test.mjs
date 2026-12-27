@@ -75,3 +75,17 @@ test('immediate reload: the level shows the new compare at the instant of the wr
   const ed = []; ch.advance(0.9e-3, (t, l) => ed.push([t, l]));
   assert.equal(ch.level, 0); assert.ok(ed.some(([, l]) => l === 0));
 });
+
+test('immediate reload on the falling slope: a write exactly on the crossing keeps the edge (the count is already below CMP)', () => {
+  const mk = () => createPwmChannel({fpwm: 1, counts: 100, type: 'triangle', reload: 'immediate'});
+  const ch = mk(); ch.write(20); ch.advance(0.75); assert.equal(ch.level, 0);
+  ch.write(50);   // the falling count is 50 at t = 0.75: right after, count < CMP
+  const edges = []; ch.advance(0.9, (t, l) => edges.push([t, l]));
+  assert.equal(ch.level, 1, 'high from the crossing on');
+  assert.deepEqual(edges.map((e) => e[1]), [1]); assert.ok(Math.abs(edges[0][0] - 0.75) < 1e-9);
+  // the same write one instant before and one after the crossing agree on the level at 0.9
+  for (const t of [0.749, 0.751]) { const c = mk(); c.write(20); c.advance(t); c.write(50); c.advance(0.9); assert.equal(c.level, 1, String(t)); }
+  // rising slope: the count is 50 at t = 0.25; a write of CMP = 50 exactly there turns the output low from that instant (count is no longer below CMP)
+  const up = mk(); up.write(80); up.advance(0.25); assert.equal(up.level, 1);
+  up.write(50); assert.equal(up.level, 0); up.advance(0.4); assert.equal(up.level, 0);
+});
