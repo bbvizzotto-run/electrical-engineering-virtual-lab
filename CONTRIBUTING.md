@@ -132,8 +132,13 @@ O smoke offline mantém download, rede realmente desligada, exemplos de transien
 e compilação C; o tutorial mantém percurso desktop, simulação RC analítica, pausa/resume e verificação de celular.
 O modo padrão dos scripts locais é completo; `--smoke` é opcional. Em main, execução semanal/manual e fallback completo
 os dois rodam em modo completo. Se a PR modifica o próprio script de checagem, ambos os modos são exercitados nessa PR.
-Na main, na execução semanal e na manual a suíte é sempre completa, em quatro grupos Node balanceados pelo tempo medido
-de cada arquivo, e uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
+Na main, na execução semanal e na manual a suíte é sempre completa, em quatro jobs Node. O planejador distribui os arquivos
+por até três filas seriais por job, balanceadas globalmente pelos tempos medidos (o Node ordena os arquivos alfabeticamente;
+filas explícitas evitam que um teste longo no fim deixe os demais processos ociosos). As filas executam em paralelo, limitadas
+pela CPU disponível, e todo arquivo selecionado roda uma vez. PRs seletivas usam de um a quatro jobs conforme a soma dos tempos.
+O cache de tempos é atualizado apenas por execuções completas bem-sucedidas, com média suavizada da previsão anterior e da
+nova medição. A semente versionada é a mediana das três execuções completas da main de 27/12/2026 (runs 52174489222,
+52175561530 e 52175908408). Uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
 deles não selecionaria o teste, o job falha e indica o arquivo, para corrigir o mapa. Um push novo cancela a execução
 anterior da mesma PR; execuções da main não são canceladas. O CI não instala o ngspice: as comparações externas são
 ignoradas lá e só rodam localmente, com `NGSPICE` definida. `npm test` permanece disponível para validação completa local.
