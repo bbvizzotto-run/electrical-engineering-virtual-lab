@@ -53,7 +53,7 @@ test('every example is drawn, even when the FastSim cannot run it; what it canno
   const isr = evlmView(read('buck_isr.evlm'));
   assert.equal(isr.ok, true);
   assert.equal(isr.canSimulate, false);
-  assert.deepEqual(isr.problems.engine.map((e) => e.kind).sort(), ['analysis', 'language', 'language', 'library', 'port']);
+  assert.deepEqual(isr.problems.engine.map((e) => e.kind).sort(), ['analysis', 'cfunction', 'cfunction', 'library', 'port']);   // c_function and blackbox: their files come by link
   // the library instance is a box with its pins, drawn in the domain of its nets
   const X1 = isr.model.diagram.components.find((c) => c.id === 'X1');
   assert.match(X1.type, /^sub\.evlm_X1/);

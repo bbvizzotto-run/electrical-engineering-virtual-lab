@@ -592,6 +592,13 @@ float limit(float x) { return clamp(x, DMIN, DMAX); }
 AGFzbQEAAAA=
 ```
 ````
+- **`c_function(fn=limit, file='limit.c', inputs=[x], outputs=[y], parameters={K: K}, Ts=1e-4)`** roda no FastSim como um bloco Simple C: a função do arquivo
+  (uma cerca `` ```c file=limit.c `` do modelo, com os `#include "x.h"` trocados pelas cercas de mesmo nome) vem antes do bloco, e o corpo é `y = limit(x, K)`.
+  As entradas e depois os parâmetros são os argumentos, na ordem; a saída, uma só, é o valor que a função devolve (com mais saídas, use `simple_c`). Sem `Ts`,
+  o período é herdado.
+- **`blackbox(file='observer.wasm', inputs=[...], outputs=[...], parameters={...}, Ts=...)`** roda o módulo da cerca `` ```base64 `` como um bloco Simple C já
+  compilado: o mesmo contrato (`__eevl_inputs`, `__eevl_outputs`, `__eevl_step`, `memory`, sem importações), nada a compilar.
+- No desenho os dois aparecem como bloco Simple C; o código e o módulo só mudam no texto. Por link (`files` com `remote`) ainda não.
 
 ### Desenho (opcional): `layout`, `wires`, `drawings`
 Escritos pela página ao salvar; uma IA não precisa escrevê-los.
@@ -661,7 +668,7 @@ O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
 - **Variantes:** o desenho mostra o `case` da opção ativa; editar um componente dele muda a linha desse `case`.
 - **Erros em três níveis:** um erro de sintaxe (E113) mantém o último diagrama válido, para que uma linha digitada pela metade não apague
   o desenho; um erro de significado (E101 a E118) não impede abrir, desenhar e editar, e fica na lista de problemas; o que o motor ainda não
-  roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
+  roda (E116: bibliotecas sem a pasta, `bus`, `c_function` de várias saídas, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
   aparece como uma caixa com os pinos e só bloqueia Simular.
 
 A vista do editor do FastSim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada

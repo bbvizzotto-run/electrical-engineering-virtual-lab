@@ -38,7 +38,7 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
 
 Nada é executado ao ler: os scripts (`` ```evls init|functions|post ``) são texto do EEVL Scripts e o código C fica nos blocos; a execução
 continua no runner (Worker, sem `eval`).
-O FastSim ainda não simula tudo o que a linguagem 1.0 escreve: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`,
+O FastSim ainda não simula tudo o que a linguagem 1.0 escreve: bibliotecas (`library`) sem a pasta aberta, barramentos (`bus`), `c_function` de mais de uma saída,
 `enable`, `trigger`, portas fasoriais, portas físicas com `size` maior que 1, `system` e `analysis`. No editor essas linhas são desenhadas
 como uma caixa com os pinos e só bloqueiam **Simular** (E116, com a linha); o modelo abre, é desenhado e editado.
 
@@ -76,7 +76,7 @@ nenhum bloco o tira do barramento, é usado um pino livre de um Separar que já 
 feixes desfeitos, são conferidas com as do texto; se não fecharem, o mesmo circuito é desenhado com os pinos convencionais, com um aviso.
 
 O FastSim ainda não simula tudo o que a linguagem 1.0 escreve. O que ele não lê dá erro E116 com a linha, e o arquivo não abre pela
-metade: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`, `enable`, `trigger` e portas físicas com `size` maior que 1
+metade: bibliotecas (`library`) sem a pasta aberta, barramentos (`bus`), `c_function` de mais de uma saída, `enable`, `trigger` e portas físicas com `size` maior que 1
 (e as portas do domínio fasorial, quando ele entrar na linguagem). `analysis` dá aviso E116: o resto do modelo abre.
 
 ## 4. Do editor para o texto

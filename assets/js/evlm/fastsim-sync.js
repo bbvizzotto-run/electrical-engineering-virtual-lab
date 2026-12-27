@@ -29,7 +29,7 @@ import { workLines } from './work.js';
 import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, fileText, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
-const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
+const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp', 'cPrelude']);
 const MESSAGES = {
   'pt-BR': {
     structuralMix: 'Mudar {names} redesenha o diagrama: salve primeiro essa mudança da tabela, e depois as do diagrama.',

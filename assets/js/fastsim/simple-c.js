@@ -40,9 +40,11 @@ export function simpleCParamNames(list, ports=[]) {
   }
   return names;
 }
-export function simpleCSignature(source, nin, nout, inNames='', outNames='', parNames='') {
+export function simpleCSignature(source, nin, nout, inNames='', outNames='', parNames='', prelude='') {
   const base=[String(source), count(nin), count(nout)];
-  const pars=String(parNames ?? '').trim();
+  const pars=String(parNames ?? '').trim(), pre=String(prelude ?? '');
+  // `prelude` (the C file of a c_function, docs/evlm/PLANO.md etapa 19): only when there is one, so the stamps of every other block stay as they were
+  if (pre) return JSON.stringify([...base, String(inNames ?? '').trim(), String(outNames ?? '').trim(), pars, {prelude: pre}]);
   return JSON.stringify(hasNames(inNames,outNames) || pars ? [...base, String(inNames ?? '').trim(), String(outNames ?? '').trim(), ...(pars ? [pars] : [])] : base);
 }
 /**
@@ -51,7 +53,7 @@ export function simpleCSignature(source, nin, nout, inNames='', outNames='', par
  * and, from this version, `__eevl_period` (the effective period `Ts`, written before the first step) and `__eevl_param(i)` (the address
  * of parameter i). The wrapper keeps its line count, so diagnostics of the body keep their offset.
  */
-export function simpleCSource(source, nin, nout, inNames='', outNames='', parNames='') {
+export function simpleCSource(source, nin, nout, inNames='', outNames='', parNames='', prelude='') {
   nin=count(nin); nout=count(nout);
   const ins=simpleCNames(inNames,nin,'x'), outs=simpleCNames(outNames,nout,'y',ins);
   if (ins.includes('Ts') || outs.includes('Ts')) throw new Error('Simple C Function: "Ts" is the effective period, not a port name');
@@ -61,11 +63,12 @@ export function simpleCSource(source, nin, nout, inNames='', outNames='', parNam
   const decl=`static float in[${nin}], out[${nout}], Ts${pars.map((n)=>`, ${n}`).join('')};`;
   // only names with the reserved prefix inside the generated code: a port or parameter called i or p (and its #define) cannot reach it
   const param=`float *__eevl_param(int __eevl_i){${pars.length ? `float *__eevl_p[${pars.length}]={${pars.map((n)=>`&${n}`).join(',')}};return __eevl_i>=0&&__eevl_i<${pars.length}?__eevl_p[__eevl_i]:0;` : 'return 0;'}}`;
-  return `${decl}\n${inputs}\n${outputs}\nfloat *__eevl_inputs(void){return in;} float *__eevl_period(void){return &Ts;} ${param}\nfloat *__eevl_outputs(void){return out;}\nvoid __eevl_step(void){\n${String(source)}\n}\n`;
+  // `prelude`: C code at file level before the wrapper (the functions of a c_function's file), so the port names defined below never reach it
+  return `${prelude ? `${String(prelude).replace(/\s+$/, '')}\n` : ''}${decl}\n${inputs}\n${outputs}\nfloat *__eevl_inputs(void){return in;} float *__eevl_period(void){return &Ts;} ${param}\nfloat *__eevl_outputs(void){return out;}\nvoid __eevl_step(void){\n${String(source)}\n}\n`;
 }
 /** Translate only diagnostics that refer to the user body; wrapper diagnostics retain their actual line. */
-export function simpleCDiagnostics(message, source, nin, nout) {
-  const offset=count(nin)+count(nout)+4, lines=String(source).split('\n').length;
+export function simpleCDiagnostics(message, source, nin, nout, prelude='') {
+  const offset=count(nin)+count(nout)+4+(prelude ? String(prelude).replace(/\s+$/, '').split('\n').length : 0), lines=String(source).split('\n').length;
   return String(message).replace(/(\/work\/controller\.c\()([0-9]+)(\))/g, (all,prefix,n,suffix)=>{
     const line=Number(n)-offset; return line>=1 && line<=lines ? prefix+line+suffix : all;
   });
@@ -82,7 +85,7 @@ export function bytesToBase64(bytes) { let s=''; for(let i=0;i<bytes.length;i+=0
  * the code's initial values. `values` are the parameters (in the order of `parNames`) and `Ts` the effective period, written once.
  */
 export function createSimpleCInstance(params, {values=[], Ts=Number(params.Ts)}={}) {
-  if (!params.cWasm || params.cStamp !== simpleCSignature(params.cSource,params.nin,params.nout,params.inNames,params.outNames,params.parNames)) throw new Error('Simple C Function: compile the current code and port configuration before simulation');
+  if (!params.cWasm || params.cStamp !== simpleCSignature(params.cSource,params.nin,params.nout,params.inNames,params.outNames,params.parNames,params.cPrelude)) throw new Error('Simple C Function: compile the current code and port configuration before simulation');
   let bytes; try { bytes=Uint8Array.from(atob(params.cWasm), c=>c.charCodeAt(0)); } catch { throw new Error('Simple C Function: invalid compiled code'); }
   const module=new WebAssembly.Module(bytes), inst=new WebAssembly.Instance(module,{}), e=inst.exports;
   if (!(e.memory instanceof WebAssembly.Memory) || simpleCExports.some(k=>typeof e[k] !== 'function')) throw new Error('Simple C Function: incompatible compiled module');

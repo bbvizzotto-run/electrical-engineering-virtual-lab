@@ -13588,6 +13588,11 @@
      "default": "",
      "hidden": true
     },
+    "cPrelude": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
     "cols": {
      "kind": "integer",
      "default": 5,

@@ -7,6 +7,7 @@ import { portSpecs, optionalPorts, parseLiteral, MODEL_FORMAT, STRING_PARAMS } f
 import { symbolFromExternal } from './symbol-drawings.js';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { subTypeName, KEY_RE } from '../fastsim/submodel.js';
+import { simpleCSignature } from '../fastsim/simple-c.js';
 import { normalizeRegion, checkRegionSettings, validateRegionSet, parsePinValue } from '../editor/regions.js?v=1.1.183';
 import { analyzeRegionBases } from '../editor/region-bases.js?v=1.1.183';
 import { puFieldsOf, regionComponentsFromDrawings } from '../editor/region-pu-fields.js?v=1.1.183';
@@ -72,4 +73,6 @@ export const FASTSIM_ENGINE = Object.freeze({
   groupsOf,
   /** The symbol of a block from its `external` section, and what of it cannot be drawn. */
   symbolOf: symbolFromExternal,
+  /** The stamp of a compiled Simple C block (a blackbox: its module, ready, with an empty body; docs/evlm/PLANO.md, etapa 19). */
+  simpleCSignature,
 });
