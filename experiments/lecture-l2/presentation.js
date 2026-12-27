@@ -10,12 +10,44 @@ import { paintLectureTable } from '../../assets/js/lecture/table.js';
 export const previewSite = location.protocol.startsWith('http') ? new URL('../../', location.href).href : EEVL_SITE;
 
 /**
- * Presents the lesson being edited, without saving it. The page of the student is parsed as inert data and
- * placed in an empty frame, where the same engine runs from the editor. No script of the page is executed.
+ * Writes the presented lesson into an empty frame of this page and starts the player on the slide at `index` (`html` is the page of
+ * the lesson when the caller has it already). The page of the
+ * student is parsed as inert data: no script of it runs, and the engine is the editor's. The frame must be in the document.
  */
+export function renderLecturePresentation(frame, model, equations, index, { html = buildLecturePage(model, { equations }), focus = true } = {}) {
+  const page = frame.contentDocument;
+  // An empty frame has no doctype, and tables would ignore the colors of the slide.
+  page.open();
+  page.write('<!doctype html><title></title><body>');
+  page.close();
+  const source = new DOMParser().parseFromString(html, 'text/html');
+  const rules = new frame.contentWindow.CSSStyleSheet();
+  rules.replaceSync([...source.querySelectorAll('style')].map(style => style.textContent).join('\n'));
+  page.adoptedStyleSheets = [rules];
+  page.documentElement.lang = model.lang;
+  page.title = model.title;
+  page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
+  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
+  // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
+  if (focus) player.show(player.placeOf(index + 1));
+  else player.show(player.placeOf(index + 1), { focus: false, hash: false });
+  // The frame has the address of the editor: a link to a slide or object must not load it.
+  page.addEventListener('click', event => {
+    const link = event.target.closest?.('a[href^="#"]');
+    if (!link) return;
+    event.preventDefault();
+    player.go(link.getAttribute('href').slice(1));
+  });
+  return player;
+}
+
 // A key as the teacher would press it in the presentation: the player handles black and white screens and slide numbers itself.
 const press = (page, key) => page.body.dispatchEvent(new page.defaultView.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
+/**
+ * Presents the lesson being edited, without saving it. The page of the student is parsed as inert data and
+ * placed in an empty frame, where the same engine runs from the editor. No script of the page is executed.
+ */
 export function createPresentation({ label, onClose, onOpen = () => {} }) {
   const dialog = document.getElementById('presentation');
   let player = null;
@@ -73,19 +105,7 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
       dialog.replaceChildren(frame);
       dialog.showModal();
       const page = frame.contentDocument;
-      // An empty frame has no doctype, and tables would ignore the colors of the slide.
-      page.open();
-      page.write('<!doctype html><title></title><body>');
-      page.close();
-      const source = new DOMParser().parseFromString(buildLecturePage(model, { equations }), 'text/html');
-      const rules = new frame.contentWindow.CSSStyleSheet();
-      rules.replaceSync([...source.querySelectorAll('style')].map(style => style.textContent).join('\n'));
-      page.adoptedStyleSheets = [rules];
-      page.documentElement.lang = model.lang;
-      page.title = model.title;
-      page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
-      player.show(player.placeOf(index + 1));
+      player = renderLecturePresentation(frame, model, equations, index);
       player.setReading(reading);
 
       const back = page.createElement('button');
@@ -102,13 +122,6 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
       page.addEventListener('keydown', event => {
         if (event.key === 'F5' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (!event.shiftKey) player.show(0); }
         if (event.key === 'Escape' && !event.defaultPrevented && !page.fullscreenElement) close();
-      });
-      // The frame has the address of the editor: a link to a slide or object must not load it.
-      page.addEventListener('click', event => {
-        const link = event.target.closest?.('a[href^="#"]');
-        if (!link) return;
-        event.preventDefault();
-        player.go(link.getAttribute('href').slice(1));
       });
       frame.focus();
     },

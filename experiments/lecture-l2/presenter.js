@@ -1,37 +1,81 @@
 // Presenter mode of the Lecture, on the shared one of assets/js/presenter (docs/PRESENTER-INTEGRATION.md). As in the other
-// applications, the projection is a passive mirror and the annotation screen draws over it. While the lesson is presented, the
-// mirror is the slide on the screen, each slide keeps its own annotations and the annotation screen shows the next slide, the
-// notes and the controls to move, as in the presenter view of the slide programs. While editing, the mirror is the editor.
+// applications, the projection is a passive mirror and the annotation screen draws over it. Unlike them, the mirror is never the
+// editor: from the moment the presenter mode opens, it is the lesson as the students see it, on a stage of its own
+// (presenter-stage.js) that follows every change made in the editor, as in a slide program; when the teacher also presents in the
+// editor, it is that presentation. Each slide keeps its own annotations and the annotation screen shows the next slide, the notes
+// and the controls to move, as in the presenter view of the slide programs.
 import { createPresenterController } from '../../assets/js/presenter/controller.js?v=1.1.107';
 import { createMirrorCapture, snapshotElement } from '../../assets/js/presenter/mirror.js?v=1.1.90';
 import { presenterIcon } from '../../assets/js/presenter/icons.js?v=1.1.107';
 import { PRESENTER_HOST_MESSAGES } from '../../assets/js/presenter/messages.js?v=1.1.86';
 import { LECTURE_NOTES_LIMIT, lectureSlideIndex, validLectureAction, validLectureState } from './presenter-core.js';
+import { createLectureStage } from './presenter-stage.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 // The miniature of the next slide: the slide is 960 × 540, drawn at half its size.
 export const LECTURE_NEXT_SIZE = Object.freeze({ width: 480, height: 270 });
 const PREVIEW = 'presenter-preview';
 
+// A change in the editor reaches the stage this long after the last one, so that typing does not write the lesson at every key.
+const STAGE_DELAY = 300;
+
 /**
- * `presentation` is createPresentation. `deck` gives what the editor knows: `slides()` of the lesson, `current()` index of the slide
- * in the editor, `notes(index)`, `title(index)`, `miniature(index)` (a slide miniature that is not in the page) and `start()`,
- * which presents the lesson and resolves when it is on the screen.
+ * `presentation` is createPresentation. `deck` gives what the editor knows: `model()` (the lesson, a new object at each change),
+ * `equations(model)` (a promise of its drawn equations), `slides()` of the lesson, `current()` index of the slide in the editor,
+ * `notes(index)`, `title(index)` and `miniature(index)` (a slide miniature that is not in the page).
  */
 export function createLecturePresenter({ button, presentation, deck, announce = () => {} }) {
   const document = button.ownerDocument, editor = document.defaultView;
-  let capture = null, source = null, sourceKey = 0, lastKey = '', revision = 0;
-  // The mirror follows the window on the screen. Its revision keeps growing when that window changes.
+  let capture = null, source = null, sourceGeneration = -1, sourceKey = 0, lastKey = '', revision = 0, stageWindow = null;
+  const stage = createLectureStage({ document });
+  // The lesson on the stage: written when the presenter mode first needs it, then again shortly after each change in the editor.
+  let staged = null, pending = null, stageVersion = 0, lastIndex = -1;
+  function writeStage(model, slideId) {
+    const version = ++stageVersion;
+    return deck.equations(model).then(equations => {
+      if (version === stageVersion) stage.render(model, equations, slideId);
+    }, () => {});
+  }
+  // The first time, on the slide where the presentation of the editor stopped, else on the slide that the teacher is editing.
+  const firstSlide = (model, resume) => model.slides[resume >= 0 ? resume : deck.current()]?.id;
+  function followEditor(resume) {
+    const model = deck.model();
+    if (model === staged || pending) return;
+    if (!staged) { staged = model; void writeStage(model, firstSlide(model, resume)); return; }
+    // After that, shortly after the last change, on the slide shown.
+    pending = editor.setTimeout(() => {
+      pending = null; staged = deck.model();
+      void writeStage(staged, stage.ready ? undefined : firstSlide(staged, resume));
+    }, STAGE_DELAY);
+  }
+  function stopStage() {
+    editor.clearTimeout(pending); pending = null; stageVersion++;
+    stage.destroy(); staged = null; stageWindow = null;
+  }
+  // What the projection shows and what moves it: the presentation of the editor while it is open, else the stage.
+  const view = () => (presentation.isOpen ? presentation : stage);
+  // The mirror follows the window of the lesson on the screen. Its revision keeps growing when that window changes.
   function mirror() {
-    const target = presentation.window ?? editor;
-    if (target !== source) {
+    if (presentation.isOpen) lastIndex = presentation.index;
+    else {
+      // Back from the presentation of the editor: the stage goes on from the slide where it stopped.
+      if (lastIndex >= 0 && stage.ready && stage.index !== lastIndex) stage.goTo(lastIndex);
+      followEditor(lastIndex);
+      lastIndex = -1;
+    }
+    if (!presentation.isOpen) stageWindow = stage.window;
+    const target = presentation.window ?? stageWindow;
+    // A stage written again has a new page in the same window: its copy is made anew too.
+    const generation = target === stageWindow ? stage.generation : -1;
+    if (target !== source || generation !== sourceGeneration) {
       try { capture?.destroy(); } catch { /* the frame of a closed presentation is gone */ }
-      source = target; sourceKey++;
+      source = target; sourceGeneration = generation; sourceKey++;
       capture = createMirrorCapture({ source: target,
-        // The annotation screen of the editor, the bar that the teacher uses to move and the black or white screen of the player stay
-        // out of the copy: the projection draws that screen from `slides.screen`, and the annotation screen keeps showing the slide.
-        exclude: node => !!node?.closest?.(`#${PREVIEW}, .lecture-bar, .lecture-blank`),
-        cursorHidden: () => !!document.getElementById(PREVIEW)?.open });
+        // The bar that the teacher uses to move and the black or white screen of the player stay out of the copy: the projection
+        // draws that screen from `slides.screen`, and the annotation screen keeps showing the slide.
+        exclude: node => !!node?.closest?.('.lecture-bar, .lecture-blank'),
+        // The pointer of the teacher is shown only over the presentation in the editor; the stage is seen by nobody but the copy.
+        cursorHidden: () => !presentation.isOpen || !!document.getElementById(PREVIEW)?.open });
     }
     const picture = capture.capture(), key = `${sourceKey}:${picture.revision}`;
     if (key !== lastKey) { lastKey = key; revision++; }
@@ -61,52 +105,52 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
 
   let startedAt = null;
   function slides() {
-    const lesson = deck.slides(), shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip);
-    if (!presentation.isOpen) { startedAt = null; return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '', screen: null, startedAt: null }; }
-    startedAt ??= Date.now(); // a presentation opened before this presenter mode existed
-    const index = presentation.index, following = shown.find(at => at > index) ?? -1;
+    const lesson = deck.slides(), shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip), on = view();
+    // The stage is still being written (equations are drawn first): nothing is presented yet.
+    if (!on.isOpen && !on.ready) return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '', screen: null, startedAt: null };
+    startedAt ??= Date.now();
+    const index = on.index, following = shown.find(at => at > index) ?? -1;
     return { presenting: true, position: Math.max(1, shown.filter(at => at <= index).length), total: Math.max(1, shown.length),
       title: deck.title(index).slice(0, 500), next: nextPicture(following), nextTitle: following < 0 ? '' : deck.title(following).slice(0, 500),
-      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT), screen: presentation.screen, startedAt };
+      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT), screen: on.screen, startedAt };
   }
-  const slideId = () => deck.slides()[presentation.index]?.id;
-
-  async function start() {
-    if (!presentation.isOpen) await deck.start();
-    // The presentation is a dialog too: the annotation screen goes back above it.
-    if (presentation.isOpen && controller.isPreviewOpen()) controller.raise();
-  }
+  const slideId = () => { const on = view(); return (on.isOpen || on.ready) ? deck.slides()[on.index]?.id : undefined; };
 
   const controller = createPresenterController({ button, announce,
     presentationUrl: new URL('presenter.html', import.meta.url),
     validateState: validLectureState, validateAction: validLectureAction,
-    getAnnotationContext: () => presentation.isOpen && slideId() ? `slide:${slideId()}` : 'editor',
+    getAnnotationContext: () => (slideId() ? `slide:${slideId()}` : 'lesson'),
     getContent: () => ({ mirror: mirror(), lang: LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : 'en',
       theme: 'light', options: { layout: 'mirror', showConsole: false, fontSize: 22 }, slides: slides() }),
     getContentSignature: state => [state.slides.presenting, state.slides.position, state.slides.total, state.slides.title,
       state.slides.next?.revision ?? null, state.slides.nextTitle, state.slides.notes, state.slides.screen, state.slides.startedAt],
     onAppAction(action) {
       if (action.type !== 'lecture') return false;
-      if (action.command === 'present') { void start().catch(() => {}); return true; }
-      if (!presentation.isOpen) return true;
-      const covered = presentation.screen;
+      const on = view();
+      if (!on.isOpen && !on.ready) return true;
+      const covered = on.screen;
       // As in the player, B or W again, or a move, shows the slide again (a move does not change the slide while it is covered);
       // a slide number goes there and shows it.
-      if (action.command === 'black' || action.command === 'white') presentation.cover(covered === action.command ? null : action.command);
+      if (action.command === 'black' || action.command === 'white') on.cover(covered === action.command ? null : action.command);
       // The number is the position shown on the annotation screen ("Slide 3 of 5"), counted among the slides presented.
-      else if (action.command === 'go') { const at = lectureSlideIndex(deck.slides(), action.position); if (at >= 0) presentation.goTo(at); }
-      else if (action.command === 'show' || covered) presentation.cover(null);
-      else presentation.step(action.command === 'next' ? 1 : -1);
+      else if (action.command === 'go') { const at = lectureSlideIndex(deck.slides(), action.position); if (at >= 0) on.goTo(at); }
+      else if (action.command === 'show' || covered) on.cover(null);
+      else on.step(action.command === 'next' ? 1 : -1);
       return true;
     },
-    onIdle() { try { capture?.pause(); } catch { /* gone */ } },
-    onDestroy() { try { capture?.destroy(); } catch { /* gone */ } next.observer?.disconnect(); },
+    // Nobody looks at the lesson: the stage and what runs in it (the applications of its slides) stop until a window connects again.
+    onIdle() {
+      try { capture?.pause(); } catch { /* gone */ }
+      if (source && source === stageWindow) { try { capture?.destroy(); } catch { /* gone */ } capture = null; source = null; }
+      stopStage(); startedAt = null;
+    },
+    onDestroy() { try { capture?.destroy(); } catch { /* gone */ } stopStage(); next.observer?.disconnect(); },
   });
 
   /** The same control in the bar of the presentation, where the button of the editor is covered. */
   function decorate(page) {
-    // The presentation has just opened: the lesson time counts from here, whether or not a presenter window is open.
-    startedAt = Date.now();
+    // The presentation has just opened: the lesson time counts from here if the presenter mode has not started it already.
+    startedAt ??= Date.now();
     const control = page.createElement('button');
     control.type = 'button';
     control.dataset.presenter = '';
@@ -118,5 +162,5 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     control.addEventListener('click', () => button.click());
     page.querySelector('.lecture-bar [data-back]')?.before(control);
   }
-  return { ...controller, decorate, start };
+  return { ...controller, decorate, stage };
 }

@@ -31,12 +31,13 @@ test('the presenter state of the Lecture is the shared one plus where the lesson
   const { screen, ...old } = slides(); assert.equal(validLectureSlides(old), false, 'the screen is always told');
 });
 
-test('the presenter page can only ask to move, to go to a slide, to cover the screen, to present or to annotate', () => {
-  for (const command of ['next', 'previous', 'present', 'black', 'white', 'show']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
+test('the presenter page can only ask to move, to go to a slide, to cover the screen or to annotate', () => {
+  for (const command of ['next', 'previous', 'black', 'white', 'show']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
   assert.equal(validLectureAction({ type: 'lecture', command: 'go', position: 3 }), true, 'a slide by its number');
   for (const action of [{ type: 'lecture', command: 'save' }, { type: 'lecture', command: 'next', slide: 3 }, { type: 'execute', code: 'x' },
     { type: 'lecture', command: 'go' }, { type: 'lecture', command: 'go', position: 0 }, { type: 'lecture', command: 'go', position: 2.5 },
-    { type: 'lecture', command: 'go', position: '3' }, { type: 'lecture', command: 'go', position: 3, slide: 'x' }, { type: 'lecture', command: 'black', position: 1 }])
+    { type: 'lecture', command: 'go', position: '3' }, { type: 'lecture', command: 'go', position: 3, slide: 'x' }, { type: 'lecture', command: 'black', position: 1 },
+    { type: 'lecture', command: 'present' }])
     assert.equal(validLectureAction(action), false);
   assert.equal(validLectureAction({ type: 'annotation-undo', context: 'slide:mapa' }), true);
 });
@@ -63,8 +64,11 @@ test('the Lecture uses the shared presenter: controller, mirror, view, annotatio
     'experiments/lecture-l2/index.html', 'experiments/lecture-l2/presentation.js', 'assets/js/presenter/controller.js', 'assets/js/presenter/controls.js'].map(read));
   assert.match(adapter, /createPresenterController\(/);
   assert.match(adapter, /createMirrorCapture\(/);
-  assert.match(adapter, /getAnnotationContext: \(\) => presentation\.isOpen && slideId\(\) \? `slide:\$\{slideId\(\)\}` : 'editor'/);
-  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\(`#\$\{PREVIEW\}, \.lecture-bar, \.lecture-blank`\)/);
+  assert.match(adapter, /getAnnotationContext: \(\) => \(slideId\(\) \? `slide:\$\{slideId\(\)\}` : 'lesson'\)/);
+  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\('\.lecture-bar, \.lecture-blank'\)/);
+  // The projection is never the editor: the presentation of the editor while it is open, else the stage of the lesson.
+  assert.match(adapter, /const target = presentation\.window \?\? stageWindow;/);
+  assert.doesNotMatch(adapter, /presentation\.window \?\? editor/);
   assert.match(view, /createPresenterView\(\{ validateState: validLectureState, validateAction: validLectureAction, onState: paint \}\)/);
   assert.match(view, /PageDown: 'next'/);
   assert.match(page, /assets\/presenter\/mirror\.html|presenter-view\.js/);
@@ -93,7 +97,7 @@ test('with no projection and no annotation screen, the adapters let go of the ca
   const { readFile } = await import('node:fs/promises');
   const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
   assert.match(await read('assets/js/presenter/controller.js'), /onStatus\(status\) \{ controls\.setStatus\(status\); if \(status !== 'connected'\) onIdle\(\); \}/);
-  assert.match(await read('experiments/lecture-l2/presenter.js'), /onIdle\(\) \{ try \{ capture\?\.pause\(\); \}/);
+  assert.match(await read('experiments/lecture-l2/presenter.js'), /onIdle\(\) \{\n\s*try \{ capture\?\.pause\(\); \}[^\n]*\n[^\n]*\n\s*stopStage\(\);/);
   assert.match(await read('assets/js/presenter/mirror-presenter.js'), /onIdle: \(\) => capture\.pause\(\)/);
   const mirror = await read('assets/js/presenter/mirror.js');
   assert.match(mirror, /pause\(\) \{ for \(const element of streams\.keys\(\)\) pictures\.delete\(element\); stopStreams\(\); mark\(\); \}/);

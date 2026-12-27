@@ -86,17 +86,23 @@ e campos de documento, figura e console por esse mecanismo.
 O Lecture ([`experiments/lecture-l2/presenter.js`](../experiments/lecture-l2/presenter.js)) mostra como um consumidor
 acrescenta campos e ações sem outra infraestrutura:
 
-- Enquanto a aula é editada, o espelho é o editor, como nos outros aplicativos. Apresentada, o espelho é a janela do
-  quadro da apresentação (iframe da mesma origem), sem a barra de navegação do professor. Ao trocar de janela, a captura é
-  refeita e a revisão continua crescendo.
-- `getAnnotationContext()` devolve `slide:<id>` durante a apresentação: cada slide tem sua transparência, que volta ao
+- O espelho nunca é o editor. Ao abrir o modo do apresentador, a projeção já mostra a aula como o aluno a vê, no slide que
+  está sendo editado, sem precisar apresentar: o espelho é um palco (`presenter-stage.js`), um iframe da mesma origem
+  escondido no editor, com a página do aluno e o mesmo motor de apresentação, sem a barra de navegação do professor. Uma
+  mudança no editor reescreve o palco cerca de 300 ms depois da última, no mesmo slide e com a mesma tela preta ou branca,
+  como num programa de slides; os passos já mostrados desse slide recomeçam. Se o professor também apresentar no editor, o
+  espelho passa a ser essa apresentação, e ao sair dela o palco continua do slide em que ela parou. Ao trocar de janela, ou
+  ao reescrever o palco, a captura é refeita e a revisão continua crescendo. Sem nenhuma janela do apresentador, o palco
+  é removido (para os aplicativos dos slides) e volta a ser montado na próxima conexão. O que a página do aluno ganhar
+  depois (exercícios, por exemplo) aparece na projeção sem mudar o apresentador.
+- `getAnnotationContext()` devolve `slide:<id>` do slide projetado: cada slide tem sua transparência, que volta ao
   retornar ao slide. Fechar a aba do professor encerra todas, como antes.
 - O estado ganha `slides` (posição, total, títulos, notas e uma foto passiva do próximo slide feita com
   `snapshotElement` sobre a miniatura do editor), validado em `presenter-core.js` antes do estado comum.
 - A página própria (`presenter.html`, `presenter-view.js`) usa `createPresenterView` com `onState` e mostra, só na Tela de
   anotações, o próximo slide, Voltar/Avançar e as notas. As setas e Page Up/Page Down das duas janelas pedem
   `{type:'lecture',command}`; o professor valida e clica nos mesmos botões do motor de apresentação.
-- A Tela de anotações também mostra o tempo de aula, desde que o professor começou a apresentar (`slides.startedAt`, mesmo com as janelas do apresentador fechadas), com Pausar e Zerar, e a hora.
+- A Tela de anotações também mostra o tempo de aula, desde que a aula foi projetada ou apresentada no editor (`slides.startedAt`), com Pausar e Zerar, e a hora.
   Tela preta e Tela branca, os botões ou as teclas B/`.` e W/`,` das duas janelas, pedem `black`/`white`; o professor usa
   as mesmas teclas do motor de apresentação, `slides.screen` diz a cor, a projeção desenha a tela por cima de tudo e a
   Tela de anotações continua mostrando o slide (o `.lecture-blank` do motor fica fora do espelho). Repetir a tecla, avançar

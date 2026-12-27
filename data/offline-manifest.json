@@ -4830,6 +4830,7 @@
         "experiments/lecture-l2/offline-math.js",
         "experiments/lecture-l2/presentation.js",
         "experiments/lecture-l2/presenter-core.js",
+        "experiments/lecture-l2/presenter-stage.js",
         "experiments/lecture-l2/presenter-view.js",
         "experiments/lecture-l2/presenter.css",
         "experiments/lecture-l2/presenter.html",
