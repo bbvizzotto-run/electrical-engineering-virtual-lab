@@ -709,7 +709,7 @@ autor, com a escolha mais simples e reversível em cada uma; cada **Provisório*
     mais de um? Quando a biblioteca muda, o modelo aceita qualquer versão nova, só as compatíveis pelo semver, ou só a fixada até a pessoa atualizar (como o
     aviso de versão nova da etapa 16)?
     **Respondida pela Decisão 24** (leitura provisória): o que roda é a cópia que está no modelo, com o *hash* do componente na `provenance`. Uma biblioteca que mudou
-    não muda o modelo sozinha: ao abrir, a diferença é mostrada, e a pessoa escolhe atualizar ou manter (etapa 16). `sha256=` na linha do `library(...)` continua
+    não muda o modelo sozinha: ao abrir, a diferença é mostrada, e a pessoa escolhe atualizar ou manter (etapa 16, feita sem Comparar versões). `sha256=` na linha do `library(...)` continua
     fixando o arquivo: outro conteúdo não gera cópias.
 25. **Conflito de nomes.** Duas bibliotecas com componentes de mesmo nome (o apelido local, `a.buck` e `b.buck`, basta?); a mesma biblioteca em duas
     versões no mesmo modelo (a coexistência da Decisão 6 vale para a referência?); um componente da biblioteca com o nome de um submodelo local ou de uma

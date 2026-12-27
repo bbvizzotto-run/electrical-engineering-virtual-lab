@@ -73,6 +73,16 @@ function withParts(block, parts) {
   return `${block.slice(0, at)}\n${parts.map(indent).join('\n')}${block.slice(at)}`;
 }
 /**
+ * O texto de um componente de uma biblioteca lida (format.js, parseLibrary) como ele entra num modelo: o bloco, com as peças da biblioteca que ele usa dentro, e o *hash*
+ * desse bloco (o da `provenance` da cópia; sem peças, é o mesmo da paleta). Null se a biblioteca não tem o componente.
+ */
+export function libraryComponentText(library, name) {
+  const c = library?.components?.find((x) => x.name === name);
+  if (!c) return null;
+  const text = withParts(dedent(c.text), partsOf(library, c));
+  return { text, sha256: componentHash(text) };
+}
+/**
  * As bibliotecas `.evlib` de um modelo e dos submodelos dele (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md): a linha do `library(...)` fica como está (o arquivo ou o
  * link de onde a biblioteca veio, que a página mostra na paleta), cada componente usado vira uma cópia no modelo, como a paleta faz (o nome do componente, `buck_2` se
  * o nome já existe, e `provenance = source(...)` com a biblioteca, a versão e o *hash* do componente), e as chamadas passam a usar a cópia. Uma cópia que o modelo já
@@ -107,18 +117,18 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
       const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
       const c = d?.lib.library.components.find((x) => x.name === comp);
       if (!c) return null;
-      const L = d.lib.library, id = `${L.id}#${comp}`, parts = partsOf(L, c), sha256 = componentHash([c.text, ...parts].join('\n'));
+      const L = d.lib.library, id = `${L.id}#${comp}`, { text: whole, sha256 } = libraryComponentText(L, comp);
       if (!chosen.has(id)) {
         const had = copies.get(id);
         if (had) {
           chosen.set(id, had.name);
-          if (had.sha256 !== sha256) result.changed.push({ path: d.path, library: L.id, component: comp, name: had.name, was: had.sha256, now: sha256, version: L.version });
+          if (had.sha256 !== sha256) result.changed.push({ path: d.path, library: L.id, component: comp, name: had.name, was: had.sha256, now: sha256, version: L.version, text: whole, info: L });
         } else {
           const name = unique(comp), title = L.title?.['pt-BR'] || L.title?.en || Object.values(L.title ?? {}).find(Boolean) || L.name;
           const provenance = { library: L.id, title, version: L.version, component: comp, sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}) };
           chosen.set(id, name);
           result.packed.push({ path: d.path, name, sha256, component: comp, library: L.id, file: d.lib.sha256 });
-          blocks.push(withParts(copyBlock(c.text, name, provenance), parts));
+          blocks.push(copyBlock(whole, name, provenance));
         }
       }
       return chosen.get(id);
@@ -135,6 +145,18 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
     for (const child of m.items.filter((i) => i.type === 'model')) visit(child, aliases);
   };
   visit(root, new Map());
+  // as cópias que o modelo já tem, chamadas pelo nome delas (`X = buck(...)`), também são conferidas com a biblioteca que a linha do `library` ainda aponta (etapa 16)
+  for (const [p, lib] of loaded) {
+    if (!lib) continue;
+    const L = lib.library;
+    for (const [id, had] of copies) {
+      const comp = id.slice(id.indexOf('#') + 1);
+      if (!id.startsWith(`${L.id}#`) || chosen.has(id)) continue;
+      chosen.set(id, had.name);
+      const now = libraryComponentText(L, comp);
+      if (now && had.sha256 !== now.sha256) result.changed.push({ path: p, library: L.id, component: comp, name: had.name, was: had.sha256, now: now.sha256, version: L.version, text: now.text, info: L });
+    }
+  }
   return edits;
 }
 

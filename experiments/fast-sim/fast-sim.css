@@ -212,6 +212,11 @@
 
 /* Abrir de link (ui/open-link-dialog.js) */
 .fs-link-win { inset:0; margin:auto; width:min(560px, calc(100vw - 24px)); height:fit-content; }
+/* aviso de versão nova de uma biblioteca (etapa 16 do .evlm) */
+.lib-version-win { max-height:calc(100vh - 24px); overflow:auto; }
+.lib-version-list { margin:8px 0; padding-left:18px; }
+.lib-version-list li { margin-bottom:8px; }
+.lib-version-diff { max-height:40vh; overflow:auto; margin:6px 0 0; padding:6px 8px; font:12px/1.4 ui-monospace, monospace; white-space:pre; background:var(--ce-panel, rgba(127,127,127,.08)); border-radius:4px; }
 .fs-link-form { display:flex; flex-direction:column; gap:8px; padding:14px 16px; }
 .fs-link-form input { width:100%; min-height:40px; padding:6px 10px; font:inherit; }
 .fs-work-form { max-height:calc(100dvh - 90px); overflow-y:auto; }
