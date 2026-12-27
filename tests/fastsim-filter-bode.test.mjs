@@ -1,6 +1,7 @@
 // "Ver Bode" do bloco Filtros (fastsim/filter-bode.js): dados da figura e coeficientes em z, a partir dos campos de texto do inspetor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { filterCoefficients, filterResponse } from '../assets/js/core/filters.js';
 import { filterBode, filterCoefficientText, filterFromFields } from '../assets/js/fastsim/filter-bode.js';
 import { acBodeSpec } from '../assets/js/circuits/analysis-figures.js';
 
@@ -59,4 +60,20 @@ test('coeficientes: só nos domínios amostrados; LPF de 1ª ordem por prewarp b
   const m = /b = \[(\S+) (\S+)\]\na = \[1 (\S+)\]/.exec(text);
   assert.ok(m, text); near(Number(m[1]), b0, 1e-7, 'b0'); near(Number(m[2]), b0, 1e-7, 'b1'); near(Number(m[3]), a1, 1e-7, 'a1');
   assert.equal(filterCoefficientText({ kind: 'lpf', order: '1', fc: 'x', domain: 'discrete', Ts: '1e-3' }), null);
+});
+
+test('coeficientes copiados: precisão total; filtro estreito de 2ª ordem reconstrói H(z) e mantém 1 + a1 + a2 > 0', () => {
+  // fc/fs = 1e-4: 1 + a1 + a2 ≈ 4e-8 (cancelamento forte); 8 dígitos já deslocariam os polos
+  const raw = { kind: 'lpf', order: '2', fc: '0.1', zeta: '0.7', domain: 'discretized', dmethod: 'zoh', Ts: '1e-3' };
+  const text = filterCoefficientText(raw), f = filterFromFields(raw);
+  const m = /b = \[(.+)\]\na = \[(.+)\]/.exec(text), b = m[1].split(' ').map(Number), a = m[2].split(' ').map(Number);
+  const ref = filterCoefficients(f.spec, f.Ts, f.method);
+  assert.deepEqual(b, ref.b); assert.deepEqual(a, ref.a);   // idêntico, bit a bit, ao que o motor usa
+  assert.ok(1 + a[1] + a[2] > 0, '1 + a1 + a2 positivo');
+  const freq = [0.05, 0.1, 0.5, 5], R = filterResponse(f.spec, freq, { Ts: f.Ts, method: f.method });
+  freq.forEach((fr, i) => {   // H(z) reconstruído dos coeficientes copiados
+    const w = 2 * Math.PI * fr * f.Ts, ev = (c) => c.reduce(([re, im], v, k) => [re + v * Math.cos(-w * k), im + v * Math.sin(-w * k)], [0, 0]);
+    const N = ev(b), D = ev(a), mag = 20 * Math.log10(Math.hypot(...N) / Math.hypot(...D));
+    near(mag, R.magDb[i], 1e-6, `|H| em ${fr} Hz`);
+  });
 });

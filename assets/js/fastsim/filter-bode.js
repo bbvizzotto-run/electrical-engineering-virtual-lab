@@ -47,7 +47,8 @@ export function filterBode(raw, { points = 500 } = {}) {
   } catch (e) { return { error: String(e.message).replace(/^filtro: /, '') }; }
 }
 
-const g = (v) => String(Number(Number(v).toPrecision(8)));
+// ida e volta exata em Float64 (até 17 dígitos): em filtros estreitos 1 + a1 + a2 sofre cancelamento e arredondar os coeficientes deslocaria os polos
+const g = (v) => String(Number(v));
 /** Coeficientes em z (forma transposta II, a[0] = 1) do filtro amostrado, em texto para copiar; null se o domínio é contínuo ou o campo é inválido. */
 export function filterCoefficientText(raw) {
   const f = filterFromFields(raw);
