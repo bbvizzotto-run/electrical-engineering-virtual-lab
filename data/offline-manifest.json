@@ -3933,6 +3933,8 @@
         "experiments/fast-sim/examples/dab-battery/index.html",
         "experiments/fast-sim/examples/distribution-feeder.evlm",
         "experiments/fast-sim/examples/distribution-feeder/index.html",
+        "experiments/fast-sim/examples/filtros-medicao.evlm",
+        "experiments/fast-sim/examples/filtros-medicao/index.html",
         "experiments/fast-sim/examples/ieee30-gd-faltas.evlm",
         "experiments/fast-sim/examples/ieee30-gd-faltas/index.html",
         "experiments/fast-sim/examples/inverter-motor.json",
