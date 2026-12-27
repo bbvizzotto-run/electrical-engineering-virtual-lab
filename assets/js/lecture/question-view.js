@@ -13,7 +13,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       check: 'Conferir', solve: 'Ver solução', compare: 'Ver resposta comentada', restart: 'Recomeçar', all: 'Recomeçar todas as questões', sure: 'Apagar as respostas?',
       true: 'Verdadeiro', false: 'Falso', correct: 'Certo.', partial: 'Parcialmente certo.', incorrect: 'Errado.', open: 'Compare a sua resposta com a comentada.', shown: 'Solução aberta. Recomece para tentar de novo.',
       over: 'As tentativas acabaram.', left: 'Tentativas restantes: {n}.', answer: 'Resposta', essay: 'Sua resposta', unit: 'Unidade', gap: 'Lacuna {n}', pair: 'Par do item {n}', hint: 'Pista', solution: 'Solução', key: 'Resposta certa:',
-      right: 'certa', wrong: 'errada', read: 'Lido como {n}',
+      marks: { correct: 'certa', partial: 'parcialmente certa', incorrect: 'errada' }, read: 'Lido como {n}',
       empty: 'Responda antes de conferir.', separators: 'O número tem dois separadores. Use só a vírgula ou o ponto decimal, sem separador de milhar.',
       format: 'Não foi possível ler o número. Escreva, por exemplo, 1,6 ou 1,6e3.', range: 'O número está fora do alcance do computador.',
       lost: 'As respostas não ficam guardadas: elas duram só enquanto esta página estiver aberta.',
@@ -22,7 +22,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       check: 'Check', solve: 'Show solution', compare: 'Show the sample answer', restart: 'Start again', all: 'Start all the questions again', sure: 'Erase the answers?',
       true: 'True', false: 'False', correct: 'Right.', partial: 'Partly right.', incorrect: 'Wrong.', open: 'Compare your answer with the sample one.', shown: 'Solution shown. Start again to have another try.',
       over: 'No attempts left.', left: 'Attempts left: {n}.', answer: 'Answer', essay: 'Your answer', unit: 'Unit', gap: 'Blank {n}', pair: 'Match for item {n}', hint: 'Hint', solution: 'Solution', key: 'Right answer:',
-      right: 'right', wrong: 'wrong', read: 'Read as {n}',
+      marks: { correct: 'right', partial: 'partly right', incorrect: 'wrong' }, read: 'Read as {n}',
       empty: 'Answer before checking.', separators: 'The number has two separators. Use only the decimal point or comma, without a thousands separator.',
       format: 'The number could not be read. Write, for example, 1.6 or 1.6e3.', range: 'The number is out of the reach of the computer.',
       lost: 'The answers are not kept: they last only while this page is open.',
@@ -31,7 +31,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       check: 'Comprobar', solve: 'Ver solución', compare: 'Ver respuesta comentada', restart: 'Empezar de nuevo', all: 'Empezar de nuevo todas las preguntas', sure: '¿Borrar las respuestas?',
       true: 'Verdadero', false: 'Falso', correct: 'Correcto.', partial: 'Parcialmente correcto.', incorrect: 'Incorrecto.', open: 'Compara tu respuesta con la comentada.', shown: 'Solución abierta. Empieza de nuevo para volver a intentarlo.',
       over: 'No quedan intentos.', left: 'Intentos restantes: {n}.', answer: 'Respuesta', essay: 'Tu respuesta', unit: 'Unidad', gap: 'Espacio {n}', pair: 'Pareja del elemento {n}', hint: 'Pista', solution: 'Solución', key: 'Respuesta correcta:',
-      right: 'correcta', wrong: 'incorrecta', read: 'Leído como {n}',
+      marks: { correct: 'correcta', partial: 'parcialmente correcta', incorrect: 'incorrecta' }, read: 'Leído como {n}',
       empty: 'Responde antes de comprobar.', separators: 'El número tiene dos separadores. Usa solo la coma o el punto decimal, sin separador de miles.',
       format: 'No se pudo leer el número. Escribe, por ejemplo, 1,6 o 1,6e3.', range: 'El número está fuera del alcance de la computadora.',
       lost: 'Las respuestas no se guardan: duran solo mientras esta página esté abierta.',
@@ -135,16 +135,16 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     return order;
   }
 
-  /** ✓ or ✗ beside what was answered. Not only by color. */
+  /** ✓, a half circle or ✗ beside what was answered, or nothing without a state. Not only by color. */
   function createMark() {
     const mark = make('span', 'question-mark');
     mark.hidden = true;
     mark.setAttribute('role', 'img');
-    return { mark, show(right) {
-      mark.hidden = right === null;
-      mark.textContent = right ? '✓' : '✗';
-      mark.dataset.right = String(!!right);
-      mark.setAttribute('aria-label', right ? texts.right : texts.wrong);
+    return { mark, show(state) {
+      mark.hidden = !texts.marks[state];
+      mark.textContent = { correct: '✓', incorrect: '✗' }[state] ?? '';
+      mark.dataset.state = state ?? '';
+      mark.setAttribute('aria-label', texts.marks[state] ?? '');
     } };
   }
 
@@ -174,7 +174,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       const comment = feedback && !inline ? make('div', 'question-comment', ...elementsOf(feedback)) : null;
       if (comment) comment.hidden = true;
       const item = inline ? label : make('li', '', label, ...(comment ? [comment] : []));
-      return { item, input, show, comment, right: multiple ? grade > 0 : grade === 100, index };
+      const right = multiple ? grade > 0 : grade === 100;
+      // With several answers, each one is part of the right set or is not.
+      return { item, input, show, comment, right, state: right ? 'correct' : !multiple && grade > 0 ? 'partial' : 'incorrect', index };
     });
     let order = items;
     const arrange = seed => {
@@ -192,9 +194,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       set(answer) { for (const { input, index } of items) input.checked = [answer].flat().includes(index); },
       lock(value) { for (const { input } of items) input.disabled = value; },
       mark(result) {
-        for (const { show, comment, right, index } of items) {
+        for (const { show, comment, state, index } of items) {
           const chosen = !!result?.chosen?.includes(index);
-          show(chosen ? right : null);
+          show(chosen ? state : null);
           if (comment) comment.hidden = !chosen;
         }
       },
@@ -230,7 +232,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       get: () => (select.value === '' ? null : Number(select.value)),
       set(answer) { select.value = Number.isInteger(answer) && options[answer] ? String(answer) : ''; },
       lock(value) { select.disabled = value; },
-      mark(result) { show(result && result.state !== 'empty' ? result.state === 'correct' : null); },
+      mark(result) { show(result?.state); },
       reveal() {}, key: () => [textOf(options.find(({ grade }) => grade === 100).content)],
     };
   }
@@ -275,7 +277,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         look();
       },
       lock(value) { input.disabled = value; if (unit) unit.disabled = value; },
-      mark(result) { show(result && result.state !== 'empty' ? result.state === 'correct' : null); },
+      mark(result) { show(result?.state); },
       reveal() {},
       key: () => [type === 'numeric' ? `${number(right.value)}${units.length ? ` ${units[0].name}` : ''}` : right.value.replace(/\\\*|\*/g, sign => (sign === '*' ? '…' : '*'))],
     };
@@ -316,7 +318,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       get: () => lines.map(({ select }) => (select.value === '' ? null : Number(select.value))),
       set(answer) { lines.forEach(({ select }, index) => { const place = answer?.[index]; select.value = unique.includes(place) ? String(place) : ''; }); },
       lock(value) { for (const { select } of lines) select.disabled = value; },
-      mark(result) { lines.forEach(({ show }, index) => show(result?.right ? result.right[index] : null)); },
+      mark(result) { lines.forEach(({ show }, index) => show(result?.right && (result.right[index] ? 'correct' : 'incorrect'))); },
       reveal() {}, key: () => [lines.map(({ item }, index) => `${index + 1} → ${letter(order.indexOf(item))}`).join(', ')],
     };
   }
@@ -561,8 +563,9 @@ export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { 
 .object-content .question-comment > strong + p { display: inline; }
 .object-content .question-comments:not(:has(> :not([hidden]))) { display: none; }
 .object-content .question-mark { font-weight: 700; }
-.object-content .question-mark[data-right="true"] { color: #2e8b45; }
-.object-content .question-mark[data-right="false"] { color: #d32f2f; }
+.object-content .question-mark[data-state="correct"] { color: #2e8b45; }
+.object-content .question-mark[data-state="partial"] { flex: none; align-self: center; width: .8em; height: .8em; border: .12em solid #d9680b; border-radius: 50%; background: linear-gradient(90deg, #d9680b 50%, transparent 50%); }
+.object-content .question-mark[data-state="incorrect"] { color: #d32f2f; }
 .object-content .question-field { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .15em .4em; max-width: 100%; }
 .object-content [data-gap] { display: inline-block; max-width: 100%; }
 :is(main, .object-content) [data-gap]:empty { display: inline-block; width: 4em; border-bottom: 1px solid currentColor; }

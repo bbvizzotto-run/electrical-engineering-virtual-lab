@@ -66,7 +66,7 @@ Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução
 
 `data-grade` é a porcentagem de uma alternativa ou resposta, de −100 a 100, como no Moodle. Em `options`, a falta vale 0. Em `answers`, vale 100.
 
-O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica guardado para a exportação. **[Pendente: confirmar com os autores.]** Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos.
+O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica guardado para a exportação. **[Pendente: confirmar com os autores.]** Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos. O mesmo vale para o sinal ao lado de cada resposta: ✓, um círculo pela metade ou ✗, com o nome para o leitor de tela.
 
 ### Múltipla escolha
 
@@ -107,7 +107,7 @@ O exemplo está em [Estrutura](#estrutura). Cada `li` de `answers` tem `data-val
 
 `|x − r| ≤ T + 4ε·max(|x|, |r|, T)`, com `ε = 2⁻⁵²`.
 
-A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,01 seria recusado para `r = 1` e tolerância 0,01. Numa prova com 72 valores escritos exatamente no limite, a regra sem folga recusou 33; com a folga, nenhum. Valores um milionésimo da tolerância além do limite continuaram recusados. Com `r = 0`, só a tolerância absoluta tem efeito.
+A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,01 seria recusado para `r = 1` e tolerância 0,01. Numa prova com 72 valores escritos exatamente no limite, a regra sem folga recusou 33; com a folga, nenhum. Valores um milionésimo da tolerância além do limite continuaram recusados. Com `r = 0`, só a tolerância absoluta tem efeito. Perto do maior número do computador, a conta é feita em outra escala, para que um desvio infinito não pareça igual a uma tolerância infinita. Um número pequeno ou grande demais, no arquivo, na resposta ou depois da unidade, é recusado, e não vira zero nem infinito.
 
 **Leitura do número.**
 
