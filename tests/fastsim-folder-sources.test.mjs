@@ -23,6 +23,8 @@ const folder = (files) => ({readPath: async (p) => (typeof files[p] === 'string'
 
 test('paths and includes', () => {
   assert.equal(joinPath('a/b', '../c.h'), 'a/c.h'); assert.equal(joinPath('', 'x/./y.h'), 'x/y.h'); assert.equal(joinPath('a', '../../x.h'), null);
+  assert.deepEqual(includesOf('#if 0\n#include "no3.h"\n#if X\n#endif\n#include "no4.h"\n#endif\n#include "yes.h"'), ['yes.h']);
+  assert.equal(joinPath('', '/x.c'), null); assert.equal(joinPath('', 'a\\b.c'), null); assert.equal(joinPath('', 'C:x.c'), null);
   assert.deepEqual(includesOf('#include "a.h"\n// #include "no.h"\n/* #include "no2.h" */\n  #  include "b/c.h"\n#include <math.h>'), ['a.h', 'b/c.h']);
 });
 test('a project: the main file, the headers beside it and the headers at the root', async () => {
@@ -32,8 +34,10 @@ test('a project: the main file, the headers beside it and the headers at the roo
   assert.deepEqual(Object.keys(r.cFiles).sort(), ['controladores/base.h', 'controladores/controle.h', 'controladores/principal.c', 'filtros.h']);
   await assert.rejects(collectCProject('nada.c', folder(files)), /not in the project folder/);
   await assert.rejects(collectCProject('x.txt', folder(files)), /must be a \.c file/);
-  await assert.rejects(collectCProject('a.c', folder({'a.c': '#include "../fora.h"'})), /outside the project folder/);
-  await assert.rejects(collectCProject('a.c', folder({'a.c': '#include "falta.h"'})), /falta\.h/);
+  // an include the folder lacks (or that leaves it) is the compiler's to report, only if the build takes it
+  assert.deepEqual(Object.keys((await collectCProject('a.c', folder({'a.c': '#include "../fora.h"\n#include "falta.h"'}))).cFiles), ['a.c']);
+  await assert.rejects(collectCProject('/etc/a.c', folder({})), /inside the folder/);
+  await assert.rejects(collectCProject('a\\b.c', folder({'a\\b.c': ''})), /inside the folder/);
   await assert.rejects(collectCProject('a b.c', folder({'a b.c': ''})), /name of a C file/);
 });
 const SRC = '#include "eevl.h"\n#include "controle.h"\n#include "raiz.h"\nvoid eevl_step_fast(void) { y1 = KP * x1 + OFFSET; }\n';
@@ -81,4 +85,27 @@ end
   const printed = printEvlmModel(c.model).text;
   assert.match(printed, /file='controladores\/principal\.c'/); assert.doesNotMatch(printed, /```/);
   assert.ok(compileEvlm(printed, {engine: FASTSIM_ENGINE}).canSimulate, printed);
+});
+
+test('runEvlm resolves file= blocks too (Scripts, AI Connection): from the folder reader or from the files handed in', async () => {
+  const {runEvlm} = await import('../assets/js/evlm/run.js');
+  const project = {'ctl/main.c': '#include "eevl.h"\n#include "gain.h"\nvoid eevl_step_fast(void) { y1 = G * x1; }\n', 'ctl/gain.h': '#define G 4.0\n'};
+  const printed = printEvlmModel(model({file: 'ctl/main.c'})).text;
+  assert.match(printed, /file='ctl\/main\.c'/);
+  const run = (m, params) => runModel(m, params, {loader});
+  const ok = await runEvlm(printed, {run, compileC: compile, files: project});
+  assert.equal(ok.ok, true, JSON.stringify(ok.problems)); assert.ok(Math.abs(ok.signals.b.at(-1) - 12) < 1e-9);
+  const viaFolder = await runEvlm(printed, {run, compileC: compile, folder: folder(project)});
+  assert.ok(Math.abs(viaFolder.signals.b.at(-1) - 12) < 1e-9);
+  const none = await runEvlm(printed, {run, compileC: compile});
+  assert.equal(none.ok, false); assert.match(JSON.stringify(none.problems), /open the folder/);
+  const missing = await runEvlm(printed, {run, compileC: compile, files: {}});
+  assert.equal(missing.ok, false); assert.match(JSON.stringify(missing.problems), /not in the project folder/);
+});
+test('a #if 0 include the folder lacks does not stop the project; a needed one is reported by the compiler', async () => {
+  const ok = await collectCProject('a.c', folder({'a.c': '#if 0\n#include "optional.h"\n#endif\nint x;'}));
+  assert.deepEqual(Object.keys(ok.cFiles), ['a.c']);
+  const m = model({file: 'a.c'});
+  await resolveFolderSources(m, folder({'a.c': '#include "eevl.h"\n#include "falta.h"\nvoid eevl_step_fast(void) { y1 = x1; }\n'}));
+  await assert.rejects(buildCFunction(m, compile), /falta\.h/);
 });
