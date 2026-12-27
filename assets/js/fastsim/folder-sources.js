@@ -57,6 +57,31 @@ export async function collectCProject(mainPath, reader) {
   return {cMain: main, cFiles: files};
 }
 
+/** The files in which two projects (path -> text) differ: changed, only in one of them (so additions and removals show too). Paths are compared as written, `a/x.h` never stands for `b/x.h`. */
+export function projectDiff(a, b) {
+  const names = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  return [...names].filter((n) => (a ?? {})[n] !== (b ?? {})[n]).sort();
+}
+
+/**
+ * Where the files of an embedded copy go when the main goes to `target` (a folder path ending in .c). The tree keeps its shape: what lies under the folder of
+ * the current main moves with it (`ctl/main.c`, `ctl/inc/g.h` -> `new/main.c`, `new/inc/g.h`), what lies outside it (headers found at the root) stays where it is.
+ * Same target = same paths. Returns {main, files: {path: text}}; throws when two files land on the same path or a name is not valid.
+ */
+export function relocateProject({cMain, cFiles}, target) {
+  const to = joinPath('', target);
+  if (!to || !/\.c$/.test(to)) throw new Error(`the C file "${target}" must be a .c file inside the folder`);
+  const from = dirOf(cMain), toDir = dirOf(to), files = {};
+  for (const [n, text] of Object.entries(cFiles)) {
+    const rel = n === cMain ? to.split('/').at(-1) : from ? (n.startsWith(`${from}/`) ? n.slice(from.length + 1) : null) : n;
+    const p = n === cMain ? to : rel === null ? n : joinPath(toDir, rel);
+    if (!p || !validFileName(p)) throw new Error(`"${n}" cannot be saved as "${p ?? n}"`);
+    if (p in files) throw new Error(`"${n}" and another file would both be saved as "${p}"`);
+    files[p] = text;
+  }
+  return {main: to, files};
+}
+
 /** The bytes of a .wasm of the folder, as base64 (at most 4 MiB). */
 export async function readFolderWasm(path, reader) {
   const p = joinPath('', path);
