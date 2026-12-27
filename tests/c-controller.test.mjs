@@ -112,3 +112,16 @@ test('descriptor validation', () => {
     assert.throws(() => parseDescriptor(JSON.stringify(bad)), ControllerError, JSON.stringify(bad));
   assert.throws(() => parseDescriptor('{'), (e) => e.code === 'descriptor');
 });
+
+test('a malformed descriptor is a ControllerError, never a TypeError', () => {
+  const bad = (d) => assert.throws(() => parseDescriptor(JSON.stringify(d)), (e) => e instanceof ControllerError && e.code !== undefined);
+  bad({abi: 2, inputs: [], outputs: [], params: {}});
+  bad({abi: 2, inputs: [], outputs: [], params: 'k'});
+  bad({abi: 2, inputs: [], outputs: [], slow: 'yes'});
+  bad({abi: 2, inputs: {}, outputs: []});
+  bad({abi: 2, inputs: [], outputs: [], params: Array.from({length: 17}, (_, i) => 'p' + i)});
+  assert.throws(() => parseDescriptor('null'), ControllerError);
+  assert.throws(() => parseDescriptor('[]'), ControllerError);
+  assert.throws(() => parseDescriptor('7'), ControllerError);
+  assert.deepEqual(parseDescriptor(JSON.stringify({abi: 2, inputs: [{name: 'a'}], outputs: [{name: 'b'}], slow: false})).params, []);
+});

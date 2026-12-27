@@ -65,3 +65,13 @@ test('quantization of the PWM: signal rounds the duty, carrier meets it at the n
   assert.ok(Math.abs(edge('none', 3.37) - 3.37) < 1e-6);
   assert.throws(() => createPwmChannel({fpwm: 1000, counts: 10, quant: 'x'}), /pwmQuant/);
 });
+
+test('immediate reload: the level shows the new compare at the instant of the write', () => {
+  const ch = createPwmChannel({fpwm: 1000, counts: 100, type: 'saw', reload: 'immediate'});
+  ch.advance(0.2e-3, () => {});                       // compare 0: low
+  assert.equal(ch.level, 0);
+  ch.write(50);                                       // counter at 20 < 50: high from now on
+  assert.equal(ch.level, 1);
+  const ed = []; ch.advance(0.9e-3, (t, l) => ed.push([t, l]));
+  assert.equal(ch.level, 0); assert.ok(ed.some(([, l]) => l === 0));
+});

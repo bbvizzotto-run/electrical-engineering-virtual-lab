@@ -2473,8 +2473,10 @@ BLOCKS.sim_dsp = {
 function dspRun(s, ins) {
   for (let i = 0; i < s.adc.length; i++) s.codes[i][0] = adcRead(s.adc[i], ins[i][0]);
   if (s.controller) s.controller.step(s.codes, s.prog, { fast: true, slow: s.slow > 0 && s.n % s.slow === 0 });
-  else for (let j = 0; j < s.prog.length; j++) {   // no program: ADC channel j goes to DAC channel j; a PWM channel takes the fraction of full scale of the ADC channel with its number
-    const a = s.adc[j]; s.prog[j][0] = j >= s.codes.length ? 0 : j < s.ndac ? s.codes[j][0] : (a.phys ? (s.codes[j][0] - a.conv.lo) / (a.conv.hi - a.conv.lo) : s.codes[j][0] / a.conv.top) * s.pw[j - s.ndac].ch.N;
+  else for (let j = 0; j < s.prog.length; j++) {   // no program: ADC channel j goes to DAC channel j (code to code, volts to volts; a physical channel on one side only is converted through volts); a PWM channel takes the fraction of full scale of the ADC channel with its number (as a fraction with pwmPhys, in counts without)
+    const a = s.adc[j], x = j < s.codes.length ? s.codes[j][0] : 0;
+    if (j < s.ndac) { const d = s.dac[j]; s.prog[j][0] = !a || !d || a.phys === d.phys ? x : a.phys ? d.conv.code(x) : a.conv.volts(x); }
+    else s.prog[j][0] = j >= s.codes.length ? 0 : (a.phys ? (x - a.conv.lo) / (a.conv.hi - a.conv.lo) : x / a.conv.top) * (s.pw[j - s.ndac].phys ? 1 : s.pw[j - s.ndac].ch.N);
   }
   for (let j = 0; j < s.dac.length; j++) s.next[j] = dacWrite(s.dac[j], s.prog[j][0]);
   for (let j = 0; j < s.pw.length; j++) { const v = s.prog[s.ndac + j][0]; s.nextPwm[j] = s.pw[j].phys ? v * s.pw[j].ch.N : v; }

@@ -46,3 +46,11 @@ test('delay: whole steps, shorter than the period', () => {
   assert.equal(delaySteps(0, 0, 1e-5, 1e-4, 'D'), 0); assert.equal(delaySteps(2e-6, 3e-5, 1e-6, 1e-4, 'D'), 32);
   assert.throws(() => delaySteps(0, 1.5e-6, 1e-6, 1e-4, 'D'), /whole number/); assert.throws(() => delaySteps(0, 1e-4, 1e-6, 1e-4, 'D'), /shorter/);
 });
+
+test('DAC gain and offset must be finite; NaN into a converter reads as the lowest code', async () => {
+  const {dacChannels, makeConverter, adcRead} = await import('../assets/js/fastsim/dsp-peripherals.js');
+  assert.throws(() => dacChannels({dacGain: NaN}, 1, 'D'), /finite/);
+  assert.throws(() => dacChannels({dacOffset: Infinity}, 1, 'D'), /finite/);
+  const c = makeConverter({bits: 8, lo: 0, hi: 1});
+  assert.equal(c.code(NaN), 0); assert.equal(c.code(-Infinity), 0); assert.equal(c.code(Infinity), 255);
+});
