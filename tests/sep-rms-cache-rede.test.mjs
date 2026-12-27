@@ -83,3 +83,24 @@ test('cache da rede: ids com vírgula e barra não colidem na chave (duas escolh
   }
   assert.equal(cached.stats().topologies, 2, 'duas escolhas, duas entradas');
 });
+
+test('Jacobiano guardado: com orçamento de iterações apertado a segunda tentativa (Newton completo) entra, é contada e dá o resultado do Newton completo; sem reuseJacobian não há segunda tentativa', async () => {
+  const hard = base.map((c) => (c.id === 'F' ? {...c, params: {...c.params, Rf: 0.05}} : c)), parts = [...hard, ...zipLoad(ZIP(0.3, 0.3, 0.5, 0.2))];
+  const opts = {tStop: 1, step: 0.02, maxNewton: 3};
+  const kept = await run(parts, {...opts, reuseJacobian: true}), full = await run(parts, {...opts, reuseJacobian: false});
+  assert.ok(kept.ok && full.ok, JSON.stringify([kept.diagnostics, full.diagnostics]));
+  assert.ok(kept.stats.newtonFallbacks > 0, `a segunda tentativa entrou: ${kept.stats.newtonFallbacks}`);
+  assert.equal(full.stats.newtonFallbacks, undefined, 'sem reuseJacobian não há segunda tentativa');
+  assert.ok(full.stats.newtonIterations <= full.stats.nsteps * opts.maxNewton, 'o orçamento de maxNewton não é gasto duas vezes');
+  cmp(kept, full, 1e-6, 'fallback');
+  const tight = await run(parts, {...opts, maxNewton: 2, reuseJacobian: false});
+  assert.equal(tight.ok, false, 'sem convergir em maxNewton iterações o passo falha');
+});
+
+test('falha de Newton é a mesma com cache e reuso ligados ou desligados: passo grande com maxNewton baixo recusa em todas as combinações', async () => {
+  const hard = base.map((c) => (c.id === 'F' ? {...c, params: {...c.params, Rf: 0.05}} : c)), parts = [...hard, ...zipLoad(ZIP(0.3, 0.3, 0.5, 0.2))];
+  for (const networkCache of [true, false]) for (const reuseJacobian of [true, false]) {
+    const r = await run(parts, {tStop: 1, step: 0.05, maxNewton: 1, networkCache, reuseJacobian});
+    assert.equal(r.ok, false, `networkCache=${networkCache} reuseJacobian=${reuseJacobian}`);
+  }
+});

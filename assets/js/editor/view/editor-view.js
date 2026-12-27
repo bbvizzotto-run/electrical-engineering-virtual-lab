@@ -10,6 +10,7 @@ import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld,
   rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, relocatePinDots, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
 import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, pickSlim, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
+import {mayBeDiagonal} from '../sep-diagonal.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.183';
 import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked, detourPath} from './wire-route.js?v=1.1.183';
@@ -759,7 +760,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'redo': return stack.canRedo;
       case 'rotate': case 'mirror': case 'flip-vertical':
         return tool === 'insert' || selectedComponents().length > 0;
-      case 'rotate-45': return tool === 'insert' ? !!insertType && TILTABLE.has(insertType) : tiltableIds().length > 0;
+      case 'rotate-45': return tool === 'insert' ? !!insertType && TILTABLE.has(insertType) : tiltableIds().length > 0 || diagonalWireIds().length > 0;
       case 'delete': return selection.size > 0;
       case 'duplicate': return tool !== 'insert' && selectedComponents().length > 0;
       case 'fit': case 'zoom-in': case 'zoom-out': return true;
@@ -804,7 +805,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function doBypass(on) { const ids = bypassTogglable(on); if (ids.length && attempt(() => stack.setBypass(ids, on))) say(t(on ? 'status.bypassed' : 'status.unbypassed', {count: ids.length})); }
   function doDisable(off) { const ids = togglable(!off); if (ids.length && attempt(() => stack.setDisabled(ids, off))) say(t(off ? 'status.disabled' : 'status.enabled', {count: ids.length})); }
   const tiltableIds = () => selectedComponents().filter((id) => TILTABLE.has(doc.getComponent(id)?.type));
-  function doRotate45() { const ids = tiltableIds(); if (ids.length) attempt(() => stack.rotate45(ids)); }
+  // wires of a SEP region (power, both ends in members of one region) take 45°: the same button turns their 90° corners into 45° cuts and back (docs/SEP-DESENHO-UNIFILAR.md, R7)
+  const diagonalWireIds = () => selectedWires().filter((id) => {
+    const w = doc.state.wires.find((x) => x.id === id);
+    return w && mayBeDiagonal(doc.state, w, (cid, pid) => { const c = doc.getComponent(cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; });
+  });
+  function doRotate45() {
+    const ids = tiltableIds(), wires = diagonalWireIds();
+    if (ids.length) attempt(() => stack.rotate45(ids));
+    if (wires.length) attempt(() => stack.toggleWire45(wires));
+  }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
   // ---------- copy / cut / paste / duplicate ----------
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
@@ -1027,7 +1037,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, enabled: togglable(false).length, disabled: togglable(true).length, bypassable: bypassTogglable(true).length, bypassed: bypassTogglable(false).length, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, enabled: togglable(false).length, disabled: togglable(true).length, bypassable: bypassTogglable(true).length, bypassed: bypassTogglable(false).length, tiltable: tiltableIds().length > 0 || diagonalWireIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});

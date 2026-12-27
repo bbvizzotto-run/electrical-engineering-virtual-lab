@@ -320,6 +320,9 @@ export function resetRandom(s = 0) {
   return seed;
 }
 
+/** Próximo uniforme em [0, 1) do gerador de rand (particleswarm sorteia dele, e rng reproduz a busca). */
+export const nextUniform = () => gen.uniform();
+
 /** Semente atual do gerador. */
 export const currentSeed = () => seed;
 

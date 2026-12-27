@@ -12,16 +12,12 @@
 //  R5 crossingsNearPin: no crossing within `near` px of a pin, tap or junction (it would read as a connection); no wires of different nets on top
 //                      of each other; no pin lying on the wire of another net.
 //  R6 uTurns:          orthogonal routing without U shapes (few bends and few crossings are scored, not required).
+//  R7 45 degrees:      a segment may also be at exactly 45 degrees, only on power wires between members of one region (sep-diagonal.js; the document refuses the rest); R1-R5 hold for it too.
 // What the published tools do about this was not found (docs/SEP-DESENHO-UNIFILAR.md lists the sources and what could not be confirmed).
-import {analyzeWires, segmentInRect, crossPoint, wirePaths, pinsOf} from './wire-quality.js?v=1.1.183';
+import {analyzeWires, segmentInRect, crossPoint, wirePaths, pinsOf, onSeg, overlapLen as overlapLength} from './wire-quality.js?v=1.1.183';
 import {computeNets, componentPorts} from './document.js?v=1.1.183';
 
 const isBar = (c) => c.type === 'busbar';
-const overlapLength = (a, b, c, d) => {
-  if (a.x === b.x && c.x === d.x && a.x === c.x) return Math.max(0, Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y)));
-  if (a.y === b.y && c.y === d.y && a.y === c.y) return Math.max(0, Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)));
-  return 0;
-};
 const rectOf = (b, pad = 0) => ({x0: b.x - pad, y0: b.y - pad, x1: b.x + b.w + pad, y1: b.y + b.h + pad});
 
 /**
@@ -66,7 +62,6 @@ export function analyzeSepDrawing(state, registry, {bodyOf, members = null, labe
   const at = (q, pts) => pts.some((s) => s.x === q.x && s.y === q.y);
   const pinPts = pinsOf({...state, components: comps}, registry).map((q) => q.pos), jPts = state.junctions.map((j) => j.position);
   out.crossingsNearPin = []; out.overlaps = []; out.touches = []; out.crossings = 0;
-  const onSeg = (p, a, b) => (a.x === b.x ? p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) : p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));   // inclusive: corner on corner also reads as a junction
   for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {
     const A = paths[i], B = paths[j];
     const common = sharedPts(A, B);   // wires with a common end are compared too: only the contact AT that end is legitimate
