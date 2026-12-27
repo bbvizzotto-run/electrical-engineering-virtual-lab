@@ -2,7 +2,8 @@
 // The lesson keeps the simulation once; its circuit is on one slide, its figure and its workspace on another. In the editor the
 // teacher prepares the start in FastSim (setup=1) and saves it; a new part comes from the properties, with the rows of the workspace
 // chosen there. The saved file reads back the same. In the presentation each part opens in its frame, one after another, with the
-// start of the lesson and the graph on the screen, without simulating, and all the parts share one group.
+// start of the lesson and the graph on the screen, without simulating, and all the parts share one group. The circuit part can become its
+// static drawing, a vector image that keeps the simulation, and go back.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-lecture-sim-parts-browser.mjs
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -79,6 +80,31 @@ try {
   await wait(() => ev("!document.getElementById('sim-setup').open && !document.querySelector('#sim-setup-place').childElementCount"), 'FastSim does not go on running');
   assert.match(await ev("document.querySelector('.inspector').textContent"), /Simulação simulacao-1: 2 parte\(s\)/);
   console.log('PASS  the start of the simulation, prepared and saved in FastSim inside the editor');
+
+  // Only the drawing: the circuit becomes a vector image in its place, which keeps the simulation, and comes back.
+  const PICTURE = "document.querySelector('[data-object=\"parte-1\"] img')";
+  await click('[data-sim-to-drawing]');
+  await wait(() => ev(`!!${PICTURE}?.src.startsWith('data:image/svg+xml;base64,') && !!document.querySelector('[data-sim-from-drawing]')?.getClientRects().length`), 'the drawing of the circuit', 30000);
+  assert.equal(await ev("!!document.querySelector('#blocks [data-object=\"parte-1\"] [data-sim]')"), false, 'no part on the slide any more');
+  assert.match(await ev("document.querySelector('.inspector').textContent"), /Desenho do circuito da simulação simulacao-1/);
+  const drawn = await save();
+  assert.match(drawn, /<img alt="EEVL FastSim" data-layout-height="400" data-layout-layer="0" data-layout-width="600" data-layout-x="40" data-layout-y="90" data-sim-drawing="simulacao-1" id="parte-1" src="data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+">/);
+  assert.equal((drawn.match(/data-role="simulation"/g) ?? []).length, 1, 'the drawing keeps the simulation in the lesson');
+  // One step of the history: undo brings the part back, redo the drawing.
+  await click('#undo');
+  await wait(() => ev("!!document.querySelector('#blocks [data-object=\"parte-1\"] [data-sim]')"), 'undo: the part again');
+  await click('#redo');
+  await wait(() => ev(`!!${PICTURE}`), 'redo: the drawing again');
+  // The image stays selected; a click selects it otherwise.
+  if (!(await ev("!!document.querySelector('[data-sim-from-drawing]')?.getClientRects().length"))) {
+    const at = await ev(`(b => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 }))(${PICTURE}.getBoundingClientRect())`);
+    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
+  }
+  await wait(() => ev("!!document.querySelector('[data-sim-from-drawing]')?.getClientRects().length"), 'the drawing selected');
+  await click('[data-sim-from-drawing]');
+  await wait(() => ev("!!document.querySelector('#blocks [data-object=\"parte-1\"] [data-sim]') && document.querySelector('[data-sim-part]')?.value === 'circuit'"), 'back to the part of the circuit');
+  assert.match(await ev("document.querySelector('.inspector').textContent"), /Simulação simulacao-1: 2 parte\(s\)/);
+  console.log('PASS  the circuit part becomes its static vector drawing, in one step, and goes back to the simulation');
 
   // On the second slide, a new part from the properties of the figure: the workspace, with two of its rows.
   await click('#slide-list [data-slide="slide-2"]');
