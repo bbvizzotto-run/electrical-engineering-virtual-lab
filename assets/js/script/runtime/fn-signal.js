@@ -85,7 +85,7 @@ import { makeMatrix, canon, toRealScalar, numelOf, isComplex, complexScalar, lim
 import { numeric, build, bad, dimArg, defaultDim, isEmptyArg, entry } from './fnlib.js';
 import { aberth, polyFromRoots, polyder as corePolyder, polyint as corePolyint, polyfit as corePolyfit, deconv as coreDeconv } from '../../core/polynomial.js';
 import { residue as coreResidue } from '../../core/residue.js';
-import { fft as coreFft, ifft as coreIfft, lfilter, filtfilt as coreFiltfilt, butter as coreButter, xcorr as coreXcorr, freqz as coreFreqz, hamming as coreHamming, hann as coreHann, blackman as coreBlackman } from '../../core/signal.js';
+import { fftInPlace, ifftInPlace, lfilterPlanar, filtfilt as coreFiltfilt, butter as coreButter, xcorr as coreXcorr, freqz as coreFreqz, hamming as coreHamming, hann as coreHann, blackman as coreBlackman } from '../../core/signal.js';
 import { eigvals } from '../../core/eigen.js';
 
 export const ENTRIES = [];
@@ -427,22 +427,20 @@ function transformAlong(fname, M, N, dim, kernel) {
   for (let s = 0; s < L.slices; s++) {
     const off = L.off(s);
     const m = Math.min(n, L.count);
-    const buf = new Array(n);
+    const re = new Float64Array(n), im = new Float64Array(n);
     let finite = true;
-    for (let p = 0; p < n; p++) {
-      if (p < m) {
-        const re = M.re[off + p * L.step], im = M.im ? M.im[off + p * L.step] : 0;
-        if (!Number.isFinite(re) || !Number.isFinite(im)) finite = false;
-        buf[p] = { re, im };
-      } else buf[p] = { re: 0, im: 0 };
+    for (let p = 0; p < m; p++) {
+      re[p] = M.re[off + p * L.step];
+      if (M.im) im[p] = M.im[off + p * L.step];
+      if (!Number.isFinite(re[p]) || !Number.isFinite(im[p])) finite = false;
     }
     const ooff = dim === 1 ? s * oR : s;
     if (!finite) { // NaN/Inf: a fatia inteira vira NaN, como no MATLAB
       for (let p = 0; p < n; p++) { out.re[ooff + p * ostep] = NaN; out.im[ooff + p * ostep] = NaN; }
       continue;
     }
-    const y = n === 0 ? [] : core(fname, () => kernel(buf));
-    for (let p = 0; p < n; p++) { out.re[ooff + p * ostep] = y[p].re; out.im[ooff + p * ostep] = y[p].im; }
+    core(fname, () => kernel(re, im));
+    for (let p = 0; p < n; p++) { out.re[ooff + p * ostep] = re[p]; out.im[ooff + p * ostep] = im[p]; }
   }
   return canon(out);
 }
@@ -492,25 +490,22 @@ function filter(args, nargout) {
   const L = layout(X, dim);
   const cplx = !!(B.im || A.im || X.im || (Z && Z.im));
   if (Z && len(Z) !== order * L.slices) bad('filter', `zi deve ter ${order} elemento(s) por sinal (${order * L.slices} no total).`);
-  const asArr = (M, from, count, stepSize = 1) => {
-    if (!cplx) return Array.from({ length: count }, (_, k) => M.re[from + k * stepSize]);
-    return Array.from({ length: count }, (_, k) => ({ re: M.re[from + k * stepSize], im: M.im ? M.im[from + k * stepSize] : 0 }));
+  const planar = (M, from, count, stepSize = 1) => {
+    const re = new Float64Array(count), im = new Float64Array(count);
+    for (let k = 0; k < count; k++) { re[k] = M.re[from + k * stepSize]; if (M.im) im[k] = M.im[from + k * stepSize]; }
+    return { re, im };
   };
-  const b = asArr(B, 0, len(B)), a = asArr(A, 0, len(A));
+  const b = planar(B, 0, len(B)), a = planar(A, 0, len(A));
   const y = alloc(X.rows, X.cols, cplx);
   const zf = alloc(order, order === 0 ? 0 : L.slices, cplx);
   for (let s = 0; s < L.slices; s++) {
     const off = L.off(s);
-    const x = asArr(X, off, L.count, L.step);
-    const zi = Z ? asArr(Z, s * order, order) : undefined;
-    const r = core('filter', () => lfilter(b, a, x, zi));
-    for (let p = 0; p < L.count; p++) {
-      const k = off + p * L.step;
-      if (cplx) { y.re[k] = r.y[p].re; y.im[k] = r.y[p].im; } else y.re[k] = r.y[p];
-    }
-    for (let p = 0; p < order; p++) {
-      if (cplx) { zf.re[s * order + p] = r.zf[p].re; zf.im[s * order + p] = r.zf[p].im; } else zf.re[s * order + p] = r.zf[p];
-    }
+    const x = planar(X, off, L.count, L.step);
+    const zi = Z ? planar(Z, s * order, order) : undefined;
+    const r = core('filter', () => lfilterPlanar(b, a, x, zi));
+    for (let p = 0; p < L.count; p++) { const k = off + p * L.step; y.re[k] = r.y.re[p]; if (cplx) y.im[k] = r.y.im[p]; }
+    zf.re.set(r.zf.re, s * order);
+    if (cplx) zf.im.set(r.zf.im, s * order);
   }
   return nargout > 1 ? [canon(y), canon(zf)] : [canon(y)];
 }
@@ -1062,12 +1057,12 @@ ENTRIES.push(
     example: '[r, p, k] = residue([1], [1 3 2])',
   }),
   entry({
-    name: 'fft', fn: spectrum('fft', coreFft), minIn: 1, maxIn: 3, retClass: 'alwaysComplex', onComplex: 'complex',
+    name: 'fft', fn: spectrum('fft', fftInPlace), minIn: 1, maxIn: 3, retClass: 'alwaysComplex', onComplex: 'complex',
     doc: 'Transformada discreta de Fourier por coluna (ou ao longo de dim); fft(x, N) completa com zeros ou trunca. Resultado sempre complexo.',
     example: 'fft([1 0 0 0])',
   }),
   entry({
-    name: 'ifft', fn: spectrum('ifft', coreIfft), minIn: 1, maxIn: 3, retClass: 'alwaysComplex', onComplex: 'complex',
+    name: 'ifft', fn: spectrum('ifft', ifftInPlace), minIn: 1, maxIn: 3, retClass: 'alwaysComplex', onComplex: 'complex',
     doc: 'Transformada inversa de Fourier por coluna (ou ao longo de dim). Resultado sempre complexo, mesmo se a parte imaginária for nula.',
     example: 'ifft(fft([1 2 3 4]))',
   }),

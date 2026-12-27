@@ -170,6 +170,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleWorkerMessage(gen, m) {
     if (gen !== generation || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(worker, m); return; }
+    if (m.type === 'done') parallel?.release();
     if (m.type === 'evlm') { evlmRequest(worker, m); return; }
     if (m.type === 'ready') {
       ready = true;
@@ -214,6 +215,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleFastMessage(f, m) {
     if (fast !== f || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(f.worker, m); return; }
+    if (m.type === 'done') parallel?.release();
     if (m.type === 'evlm') { evlmRequest(f.worker, m); return; }
     if (m.type === 'ready') {
       f.ready = true;

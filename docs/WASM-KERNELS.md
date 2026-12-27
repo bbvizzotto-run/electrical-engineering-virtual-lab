@@ -18,7 +18,7 @@ navegador, e Rust é só ferramenta de desenvolvimento.
 ## Contrato
 
 - **Fallback obrigatório.** `initKernels({mode:'auto'})` nunca lança: sem WebAssembly, com CSP que bloqueia a compilação
-  (`script-src` sem `'wasm-unsafe-eval'` na thread principal), arquivo ausente, exportação faltando ou interface
+  (`script-src` sem `'wasm-unsafe-eval'`, na thread principal ou num Worker de Blob), arquivo ausente, exportação faltando ou interface
   (`kernels_abi()`) diferente de `KERNELS_ABI`, `activeKernels()` fica `null` e os consumidores usam o próprio JavaScript.
   `mode:'js'` força o JavaScript; `mode:'wasm'` exige o módulo e lança se não puder usá-lo (diagnóstico).
 - **Mesmo resultado.** Cada kernel repete a ordem das operações do JavaScript. WebAssembly não contrai `a*b+c` em FMA,
@@ -52,6 +52,71 @@ Medição (`st.step`, escada RLC com chave, 200 mil passos, Node 22, mesma máqu
 
 Os exemplos atuais do FastSim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
 não há ganho. O ganho aparece em redes maiores (conversores multinível, várias fases, linhas discretizadas).
+
+### `out_matvec` — saídas da rede (FastSim)
+
+`y[i] = D[i, nu] + Σj D[i, j]·u[j] + Σj C[i, j]·x[j]`, a conta de `evalOut` em `fastsim/network.js`, usada quando
+`ny·(nx + nu + 1) ≥ WASM_MIN_WORK_OUT` (200). Por chamada, Node 22: 80 produtos 0,22 → 0,18 µs; 300, 0,71 → 0,36 µs;
+3280, 6,5 → 2,5 µs. Com 36 produtos o JavaScript ganha (0,09 contra 0,13 µs).
+
+### `expm_pade` — exponencial de matriz (discretização do FastSim, núcleo, Scripts)
+
+O laço de `expm` de `core/matrix.js`: Padé(6), solução `D·E = N` por `gj_solve` e as quadraturas. O JavaScript valida a entrada,
+escolhe o número de quadraturas e copia a matriz uma vez para dentro e uma vez para fora. Atende `c2d` e `c2dSlope`, chamadas a cada
+topologia nova de chaves e diodos e a cada fração de passo nova, e tudo o que usa `expm`. A partir de `EXPM_WASM_MIN` (2).
+
+Medição de `expm` (Node 22, mesma máquina, resultado idêntico):
+
+| n | JavaScript | WebAssembly |
+|---:|---:|---:|
+| 2 | 6,9 µs | 0,8 µs |
+| 4 | 20 µs | 1,8 µs |
+| 8 | 44 µs | 7,6 µs |
+| 20 | 519 µs | 82 µs |
+| 40 | 3,3 ms | 0,50 ms |
+| 80 | 22,9 ms | 4,2 ms |
+
+Simulações completas, com `out_matvec` e `expm_pade` (tempo de simulação, mediana de 3, Node 22, máquina de 2 núcleos com variação
+de cerca de 10%; sinais idênticos byte a byte nos doze exemplos medidos):
+
+| Exemplo | JavaScript | Kernels anteriores | Com os novos |
+|---|---:|---:|---:|
+| `ieee30-gd-faltas` | 3,25 s | 3,26 s | 1,00 s |
+| `rectifier-12-pulse-scr` | 2,65 s | 2,45 s | 1,49 s |
+| `rectifier-12-pulse` | 1,77 s | 1,68 s | 1,12 s |
+| `dab-battery` | 1,06 s | 0,99 s | 0,69 s |
+
+No Chrome headless da mesma máquina, com o Worker do FastSim (`?engine=js` contra `auto`): `ieee30-gd-faltas` 3,57 → 0,88 s;
+`rectifier-12-pulse-scr` 2,66 → 1,59 s, com os mesmos sinais.
+
+Os demais exemplos medidos não mudam além da variação: circuitos com poucos estados e poucas topologias gastam o tempo em blocos,
+eventos e testes de diodos, que continuam no JavaScript.
+
+### `expm_taylor` — exponencial da discretização do FastSim
+
+O laço de `expmTaylor` de `core/matrix.js`: Taylor de grau 16 por Paterson–Stockmeyer (6 produtos, sem sistema linear) com ‖X‖∞ ≤ 0,78, e
+duas ou três quadraturas a menos que `expm`. `c2dWithSlope` (`core/control.js`) a usa para obter `Ad`, `Bd`, `Bs` e `Bq` de uma vez; antes eram
+duas exponenciais. `expm` (Padé(6), igual bit a bit ao SISO original) continua nos demais usos.
+
+As quadraturas dominam o custo: em redes com modos muito mais rápidos que o passo são 20 a 26 nos retificadores e 40 no IEEE 30 barras.
+Nesses casos o erro também cresce com elas.
+
+**Precisão.** Pior desvio relativo RMS entre os sinais de cada exemplo, contra a mesma simulação com a exponencial em aritmética dupla-dupla
+(27/12/2026):
+
+| Exemplo | Duas exponenciais, Padé(6) | `expmTaylor` |
+|---|---:|---:|
+| `motor-afundamento-rms` | 1,5e-4 | 3,6e-6 |
+| `motor-afundamento-emt` | 1,1e-5 | 7,9e-7 |
+| `synchronous-generators` | 7,3e-8 | 6,0e-9 |
+| `dab-battery` | 9,4e-5 | 5,9e-5 |
+| `rectifier-12-pulse-scr` | 1,9e-3 | 1,8e-3 |
+| `rectifier-12-pulse` | 2,1e-2 | 2,2e-2 |
+| `inverter-motor` | 8,4e-2 | 5,4e-2 |
+
+Nos três últimos o erro das matrizes, amplificado pelas quadraturas em redes rígidas, muda a sequência de trocas dos diodos em alguns passos, e as duas exponenciais têm
+desvio parecido. Método, convergência com o passo e limites em [fastsim-expm.md](validation/fastsim-expm.md). A simulação no tempo do IEEE 30
+barras não serve de comparação ([SEP-IEEE30.md](SEP-IEEE30.md): ressonâncias sem amortecimento, dependentes do passo).
 
 ### `mm_real` — produto de matrizes reais (Scripts)
 
@@ -158,8 +223,11 @@ sincronizações e bailouts do Rust (para testes e diagnóstico).
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,
   `'wasm'`) e escreve o motor em uso no log. Num Worker de módulo carregado de arquivo, a compilação é permitida mesmo
   com `script-src 'self'`.
-- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar; enquanto carrega,
-  ou se falhar, roda o JavaScript.
+- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar, inclusive nos Workers das iterações do
+  `parfor`. O Worker nasce de um Blob URL e herda a CSP da página: `experiments/scripts/index.html` tem `'wasm-unsafe-eval'` (decisão do
+  autor, 27/12/2026), que só permite compilar WebAssembly; `eval` e `Function` continuam bloqueados. O Worker desliga `WebAssembly` e
+  `fetch` para o código gerado; o carregador usa as referências que guardou ao ser importado. Uma página que hospede o Scripts sem essa
+  permissão (AI Connection, por exemplo) roda em JavaScript.
 - `circuits/analysis-worker.js` (Spice) chama `initKernels()` em segundo plano ao iniciar.
 - Fora de Workers (thread principal) nada chama `initKernels`: `msolve` continua em JavaScript.
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.

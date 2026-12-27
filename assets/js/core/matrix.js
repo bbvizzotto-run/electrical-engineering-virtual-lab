@@ -103,6 +103,9 @@ function limiteSingular(A, opts) {
  */
 export const MSOLVE_WASM_MIN = 3;
 
+/** Ordem mínima de A para calcular `expm` em WebAssembly (resultado idêntico; medição em docs/WASM-KERNELS.md). */
+export const EXPM_WASM_MIN = 2;
+
 function kmsolve(A, B, tol = 0) {
   const kern = A.length >= MSOLVE_WASM_MIN ? activeKernels() : null;
   if (kern) { const X = kern.gaussJordan(A, B, tol); if (X === null) throw erroSingular(); return X; }
@@ -327,6 +330,39 @@ export function msolve(A, B, opts) {   // resolve A X = B (eliminação de Gauss
   return kmsolve(A, B, tol);
 }
 
+/** Ordem mínima para `solveAugmented` usar WebAssembly, medida com a cópia de ida e volta. Resultado idêntico. */
+export const AUGMENTED_WASM_MIN = 12;
+
+/**
+ * `msolve` com um lado direito para laços internos, sem criar arrays: resolve A x = b com a matriz aumentada [A | b] em `M` (plana, n linhas de n + 1).
+ * Mesmas operações de `msolve`, na mesma ordem: solução idêntica bit a bit. Os vetores podem ser reaproveitados entre chamadas; o conteúdo de `M` e `off` depois da chamada não é definido.
+ * Função de baixo nível: verifica só valores não finitos e singularidade. Quem chama garante n inteiro ≥ 0, `M` com n·(n + 1) posições, `x` e `off` com n, e vetores que não se sobrepõem; tamanhos errados não dão erro.
+ * @param {Float64Array} M @param {number} n ordem de A @param {Float64Array} x recebe a solução @param {Int32Array} off trabalho @returns {Float64Array} x
+ * @throws {RangeError} se há valor não finito @throws {Error} 'Matriz singular' (code 'SINGULAR_MATRIX'); nos dois casos `x` não é alterado
+ */
+export function solveAugmented(M, n, x, off) {
+  const w = n + 1;
+  for (let i = 0, e = n * w; i < e; i++) if (!Number.isFinite(M[i])) throw new RangeError(`solveAugmented: valor não finito na linha ${Math.floor(i / w) + 1}, coluna ${i % w + 1}`);
+  const kern = n >= AUGMENTED_WASM_MIN ? activeKernels() : null;
+  if (kern) { if (!kern.gaussJordanFlat(M, n, x)) throw erroSingular(); return x; }
+  for (let i = 0; i < n; i++) off[i] = i * w;
+  for (let col = 0; col < n; col++) {
+    let piv = col, mx = Math.abs(M[off[col] + col]);
+    for (let r = col + 1; r < n; r++) { const v = Math.abs(M[off[r] + col]); if (v > mx) { mx = v; piv = r; } }
+    if (mx === 0) throw erroSingular();
+    const pc = off[piv]; off[piv] = off[col]; off[col] = pc;
+    const d = M[pc + col];
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const pr = off[r], f = M[pr + col] / d;
+      if (f === 0) continue;
+      for (let j = col + 1; j < w; j++) M[pr + j] -= f * M[pc + j];   // a coluna do pivô não é mais lida
+    }
+  }
+  for (let i = 0; i < n; i++) x[i] = M[off[i] + n] / M[off[i] + i];
+  return x;
+}
+
 /**
  * Inversa de A quadrada, via msolve(A, I).
  * @param {number[][]} A @param {{absTol?:number, relTol?:number}} [opts] como em msolve @returns {number[][]}
@@ -355,6 +391,8 @@ export function expm(A) {   // escalonamento e quadratura + Padé(6)
   else lg = 1 + Math.max(...A.map(r => { const big = Math.max(...r.map(Math.abs)); return big === 0 ? -Infinity : Math.log2(big) + Math.log2(r.reduce((s, v) => s + Math.abs(v / big), 0)); }));
   const s = Math.max(0, Math.ceil(lg) + 1);
   const X = kmscale(A, Math.pow(2, -s));
+  const kern = n >= EXPM_WASM_MIN ? activeKernels() : null;
+  if (kern) { const E = kern.expmPade(X, s); if (E === null) throw erroSingular(); return E; }
   const q = 6;
   let c = 1, Xk = keye(n), N = keye(n), D = keye(n);
   for (let k = 1; k <= q; k++) {
@@ -364,6 +402,45 @@ export function expm(A) {   // escalonamento e quadratura + Padé(6)
     D = kmadd(D, Xk, (k % 2 ? -1 : 1) * c);
   }
   let E = kmsolve(D, N);
+  for (let k = 0; k < s; k++) E = kmmul(E, E);
+  return E;
+}
+
+/** Norma-∞ máxima de X = A·2^-s em `expmTaylor`: o primeiro termo desprezado da série de grau 16 fica em 0,78^17/17! ≈ 4e-17. */
+const EXPM_THETA = 0.78;
+
+/**
+ * Exponencial de matriz por escalonamento e quadratura, com Taylor de grau 16: usada na discretização do FastSim. `expm` (Padé(6)) continua
+ * igual bit a bit ao SISO original e atende os demais usos. Menos produtos e menos quadraturas que `expm`, sem sistema linear. Precisão perto da do double em matrizes de norma moderada; com
+ * norma muito grande (modos muito mais rápidos que o passo) o erro cresce com o número de quadraturas s.
+ */
+export function expmTaylor(A) {
+  const n = assertSquare(A, 'A');
+  if (n === 0) return [];
+  const nrm = Math.max(...A.map(r => r.reduce((s, v) => s + Math.abs(v), 0)));
+  // norma enorme: log2 sem transbordar, como em expm
+  const q2 = nrm / EXPM_THETA;
+  let lg;
+  if (Number.isFinite(q2)) lg = Math.log2(q2);
+  else lg = -Math.log2(EXPM_THETA) + Math.max(...A.map(r => { const big = Math.max(...r.map(Math.abs)); return big === 0 ? -Infinity : Math.log2(big) + Math.log2(r.reduce((s, v) => s + Math.abs(v / big), 0)); }));
+  const s = Math.max(0, Math.ceil(lg));
+  const X = kmscale(A, Math.pow(2, -s));
+  const kern = n >= EXPM_WASM_MIN ? activeKernels() : null;
+  if (kern) return kern.expmTaylor(X, s);
+  // Taylor de grau 16 por Paterson–Stockmeyer: X², X³, X⁴ e Horner em X⁴ (6 produtos, sem sistema linear)
+  const X2 = kmmul(X, X), X3 = kmmul(X, X2), X4 = kmmul(X, X3);
+  const f = [1];
+  for (let k = 1; k <= 16; k++) f.push(f[k - 1] / k);
+  let E = kmscale(X4, f[16]);
+  for (let b = 3; b >= 0; b--) {
+    if (b < 3) E = kmmul(X4, E);
+    const c1 = f[4 * b + 1], c2 = f[4 * b + 2], c3 = f[4 * b + 3];
+    for (let i = 0; i < n; i++) {
+      const e = E[i], a1 = X[i], a2 = X2[i], a3 = X3[i];
+      for (let j = 0; j < n; j++) e[j] = e[j] + c1 * a1[j] + c2 * a2[j] + c3 * a3[j];
+      e[i] += f[4 * b];
+    }
+  }
   for (let k = 0; k < s; k++) E = kmmul(E, E);
   return E;
 }

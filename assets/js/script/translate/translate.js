@@ -16,6 +16,7 @@
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { analyzeParfors } from './parfor.js';
+import { parallelObjectives } from './parallel-objective.js';
 import { analyzeAsync } from './async.js';
 import { sourceLocation } from '../../source-map.js';
 import { linkExternalFiles } from './external-files.js';
@@ -108,6 +109,7 @@ export function translate(source, options = {}) {
     const parallel = analyzeParfors(parsed.ast, resolved.info, String(source));
     if (parallel.errors.length) return fail(parallel.errors);
     resolved.info.parfors = parallel.plans;
+    resolved.info.parallelFns = parallelObjectives(parsed.ast, resolved.info, String(source)); // particleswarm com 'UseParallel'
     const waits = analyzeAsync(parsed.ast, resolved.info, mode); // simulate/validate: quem espera (async.js)
     if (waits.errors.length) return fail(waits.errors);
     resolved.info.async = waits;

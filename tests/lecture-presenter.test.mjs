@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { followLectureTimer, lectureSlideIndex, validLectureAction, validLectureSlides, validLectureState, lecturePresenterText, LECTURE_PRESENTER_TEXTS } from '../experiments/lecture-l2/presenter-core.js';
+import { followLectureTimer, lectureSlideIndex, lectureStageSlide, validLectureAction, validLectureSlides, validLectureState, lecturePresenterText, LECTURE_PRESENTER_TEXTS } from '../experiments/lecture-l2/presenter-core.js';
 import { validMirror, HTML_TAGS } from '../assets/js/presenter/mirror-schema.js';
 import { createAnnotationSession } from '../assets/js/annotations/session.js';
 
@@ -31,12 +31,13 @@ test('the presenter state of the Lecture is the shared one plus where the lesson
   const { screen, ...old } = slides(); assert.equal(validLectureSlides(old), false, 'the screen is always told');
 });
 
-test('the presenter page can only ask to move, to go to a slide, to cover the screen, to present or to annotate', () => {
-  for (const command of ['next', 'previous', 'present', 'black', 'white', 'show']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
+test('the presenter page can only ask to move, to go to a slide, to cover the screen or to annotate', () => {
+  for (const command of ['next', 'previous', 'black', 'white', 'show']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
   assert.equal(validLectureAction({ type: 'lecture', command: 'go', position: 3 }), true, 'a slide by its number');
   for (const action of [{ type: 'lecture', command: 'save' }, { type: 'lecture', command: 'next', slide: 3 }, { type: 'execute', code: 'x' },
     { type: 'lecture', command: 'go' }, { type: 'lecture', command: 'go', position: 0 }, { type: 'lecture', command: 'go', position: 2.5 },
-    { type: 'lecture', command: 'go', position: '3' }, { type: 'lecture', command: 'go', position: 3, slide: 'x' }, { type: 'lecture', command: 'black', position: 1 }])
+    { type: 'lecture', command: 'go', position: '3' }, { type: 'lecture', command: 'go', position: 3, slide: 'x' }, { type: 'lecture', command: 'black', position: 1 },
+    { type: 'lecture', command: 'present' }])
     assert.equal(validLectureAction(action), false);
   assert.equal(validLectureAction({ type: 'annotation-undo', context: 'slide:mapa' }), true);
 });
@@ -63,8 +64,11 @@ test('the Lecture uses the shared presenter: controller, mirror, view, annotatio
     'experiments/lecture-l2/index.html', 'experiments/lecture-l2/presentation.js', 'assets/js/presenter/controller.js', 'assets/js/presenter/controls.js'].map(read));
   assert.match(adapter, /createPresenterController\(/);
   assert.match(adapter, /createMirrorCapture\(/);
-  assert.match(adapter, /getAnnotationContext: \(\) => presentation\.isOpen && slideId\(\) \? `slide:\$\{slideId\(\)\}` : 'editor'/);
-  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\(`#\$\{PREVIEW\}, \.lecture-bar, \.lecture-blank`\)/);
+  assert.match(adapter, /getAnnotationContext: \(\) => \(slideId\(\) \? `slide:\$\{slideId\(\)\}` : 'lesson'\)/);
+  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\('\.lecture-bar, \.lecture-blank'\)/);
+  // The projection is never the editor: the presentation of the editor while it is open, else the stage of the lesson.
+  assert.match(adapter, /const target = presentation\.window \?\? stageWindow;/);
+  assert.doesNotMatch(adapter, /presentation\.window \?\? editor/);
   assert.match(view, /createPresenterView\(\{ validateState: validLectureState, validateAction: validLectureAction, onState: paint \}\)/);
   assert.match(view, /PageDown: 'next'/);
   assert.match(page, /assets\/presenter\/mirror\.html|presenter-view\.js/);
@@ -93,7 +97,7 @@ test('with no projection and no annotation screen, the adapters let go of the ca
   const { readFile } = await import('node:fs/promises');
   const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
   assert.match(await read('assets/js/presenter/controller.js'), /onStatus\(status\) \{ controls\.setStatus\(status\); if \(status !== 'connected'\) onIdle\(\); \}/);
-  assert.match(await read('experiments/lecture-l2/presenter.js'), /onIdle\(\) \{ try \{ capture\?\.pause\(\); \}/);
+  assert.match(await read('experiments/lecture-l2/presenter.js'), /onIdle\(\) \{\n\s*try \{ capture\?\.pause\(\); \}[^\n]*\n[^\n]*\n\s*stopStage\(\);/);
   assert.match(await read('assets/js/presenter/mirror-presenter.js'), /onIdle: \(\) => capture\.pause\(\)/);
   const mirror = await read('assets/js/presenter/mirror.js');
   assert.match(mirror, /pause\(\) \{ for \(const element of streams\.keys\(\)\) pictures\.delete\(element\); stopStreams\(\); mark\(\); \}/);
@@ -111,4 +115,51 @@ test('a slide by its position counts only the slides presented, and the lesson t
   assert.equal(followLectureTimer(paused, 1000), paused, 'pause and reset stay while the same presentation goes on');
   assert.equal(followLectureTimer(paused, null), paused, 'nothing changes while editing');
   assert.deepEqual(followLectureTimer(paused, 9000), { start: 9000, paused: null, anchor: 9000 }, 'presenting again starts over');
+});
+
+test('when the lesson is written again on the stage, the projected slide is found by its id, not by its place', () => {
+  const lesson = (...ids) => ({ slides: ids.map(id => (typeof id === 'string' ? { id } : id)) });
+  const before = lesson('a', 'b', 'c');
+  assert.equal(lectureStageSlide(before, lesson('x', 'a', 'b', 'c'), 'b'), 2, 'a slide added before it');
+  assert.equal(lectureStageSlide(before, lesson('b', 'c'), 'b'), 0, 'a slide removed before it');
+  assert.equal(lectureStageSlide(before, lesson('c', 'b', 'a'), 'b'), 1, 'slides reordered');
+  assert.equal(lectureStageSlide(lesson('x', 'a', 'b', 'c'), before, 'b'), 1, 'undo');
+  assert.equal(lectureStageSlide(before, lesson('a', 'c'), 'b'), 1, 'the slide removed: the next one that is still there');
+  assert.equal(lectureStageSlide(lesson('a', 'b', 'c'), lesson('a', 'b'), 'c'), 1, 'the last slide removed: the one before it');
+  assert.equal(lectureStageSlide(before, lesson('a', { id: 'b', skip: true }, 'c'), 'b'), 1, 'hidden: its place, where the player shows the next one');
+  assert.equal(lectureStageSlide(null, before, undefined), 0, 'nothing on the stage yet');
+});
+
+test('position, titles, notes, transparency and moves come from the lesson on the screen, not from the editor', async () => {
+  const adapter = await read('experiments/lecture-l2/presenter.js'), stage = await read('experiments/lecture-l2/presenter-stage.js');
+  assert.match(adapter, /const on = view\(\), model = on\.model;/);
+  assert.match(adapter, /title: deck\.title\(index, model\)/);
+  assert.match(adapter, /const slideId = \(\) => view\(\)\.slideId;/);
+  assert.match(adapter, /lectureSlideIndex\(on\.model\.slides, action\.position\)/);
+  assert.match(adapter, /lastSlide = presentation\.slideId/);
+  assert.doesNotMatch(adapter, /deck\.slides\(\)\[on\.index\]/);
+  // The stage moves without taking the focus or the address of the editor.
+  assert.match(stage, /player\.step\(direction > 0 \? 1 : -1, QUIET\)/);
+  assert.doesNotMatch(stage, /\.click\(\)/);
+  assert.match(await read('assets/js/lecture/player.js'), /if \(index !== active\) show\(index, \{ \.\.\.options, complete: way < 0 \}\);/);
+});
+
+test('the stage writes the lesson again in the same page and keeps the applications that did not change', async () => {
+  const presentation = await read('experiments/lecture-l2/presentation.js'), stage = await read('experiments/lecture-l2/presenter-stage.js');
+  const player = await read('assets/js/lecture/player.js');
+  assert.match(stage, /updateLecturePresentation\(frame, current, model, equations, index, \{ html: next \}\)/);
+  // The frame moves after the player has arranged the slide: arranging it the usual way would load it again.
+  assert.match(presentation, /const started = startPlayer\(page, index, focus, new Set\(moves\.map\(\(\[element\]\) => element\)\)\);\n\s*for \(const \[element, running\] of moves\) \{\n\s*for \(const child of \[\.\.\.running\.children\]\) if \(child\.matches\('\.app-frame'\)\) element\.moveBefore\(child, null\);/);
+  // Only then is it open: the player arranges an application that is open as already in its place.
+  assert.match(presentation, /element\.moveBefore\(child, null\);\n\s*element\.dataset\.appState = 'open';/);
+  // Without the move that keeps a frame running, the page is written anew, as before.
+  assert.match(presentation, /typeof page\.body\?\.moveBefore !== 'function'\) return renderLecturePresentation\(/);
+  // An application is the same when its slide and its setup, as written in the page, are.
+  assert.match(presentation, /`\$\{source\.closest\('section'\)\?\.id \?\? ''\}\\n\$\{source\.outerHTML\}`/);
+  // The old player stops listening to the page before the new one starts.
+  assert.match(presentation, /player\.destroy\(\);/);
+  for (const listener of ["document.addEventListener('keydown', onKey, { signal })", "window.addEventListener('afterprint', endPrint, { signal })"]) assert.ok(player.includes(listener), listener);
+  assert.match(player, /function destroy\(\) \{\n\s*ending\.abort\(\);/);
+  // The invisible copy that keeps the space of a positioned object never takes a running application with it.
+  assert.match(player, /for \(const node of ghost\.querySelectorAll\('\.app-frame, \.app-status'\)\) node\.remove\(\);/);
 });
