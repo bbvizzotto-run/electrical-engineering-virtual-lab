@@ -6,6 +6,7 @@ import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
 import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
 import { lectureReading } from '../../assets/js/lecture/reading.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { LECTURE_SIM_APPS, mountLectureSimulation } from '../../assets/js/lecture/sim.js';
 import { paintLectureTable } from '../../assets/js/lecture/table.js';
 
 // Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
@@ -23,14 +24,17 @@ function readLesson(frame, model, html) {
 }
 
 // Which application of the lesson an element is: its slide and its setup as written in the page, with a count for repeats. The
-// same application in the lesson written again keeps what was done in it (updateLecturePresentation).
+// same application in the lesson written again keeps what was done in it (updateLecturePresentation). A part of a simulation is
+// the same only while the start of its simulation is the same too.
 const appKeys = new WeakMap();
+const APPS = '[data-app], [data-sim]';
 function nameApps(sources, elements) {
-  const found = sources.flatMap(element => [...element.querySelectorAll('[data-app]')]);
-  const placed = elements.flatMap(element => [...element.querySelectorAll('[data-app]')]);
+  const found = sources.flatMap(element => [...element.querySelectorAll(APPS)]);
+  const placed = elements.flatMap(element => [...element.querySelectorAll(APPS)]);
   const seen = new Map();
   found.forEach((source, at) => {
-    const name = `${source.closest('section')?.id ?? ''}\n${source.outerHTML}`, count = seen.get(name) ?? 0;
+    const start = source.hasAttribute('data-sim') ? `\n${source.ownerDocument.getElementById(source.dataset.sim)?.textContent ?? ''}` : '';
+    const name = `${source.closest('section')?.id ?? ''}\n${source.outerHTML}${start}`, count = seen.get(name) ?? 0;
     seen.set(name, count + 1);
     if (placed[at]) appKeys.set(placed[at], `${name}\n${count}`);
   });
@@ -39,7 +43,11 @@ function nameApps(sources, elements) {
 
 // `kept`: applications that are not opened, because a running frame is about to be moved into them.
 function startPlayer(page, index, focus, kept = new Set()) {
-  const open = element => { if (!kept.has(element)) mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS); };
+  const open = element => {
+    if (kept.has(element)) return;
+    if (element.hasAttribute('data-sim')) mountLectureSimulation(element, previewSite, LECTURE_SIM_APPS);
+    else mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS);
+  };
   const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading, null,
     // What the teacher answers here is only a test: it is not kept.
     (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false }));
@@ -83,7 +91,7 @@ export function updateLecturePresentation(frame, player, model, equations, index
   const page = frame.contentDocument;
   if (!player || typeof page.body?.moveBefore !== 'function') return renderLecturePresentation(frame, model, equations, index, { html, focus });
   const open = new Map();
-  for (const element of page.querySelectorAll('[data-app]')) {
+  for (const element of page.querySelectorAll(APPS)) {
     const key = appKeys.get(element);
     if (key && element.dataset.appState === 'open' && element.querySelector(':scope > .app-frame')) open.set(key, element);
   }

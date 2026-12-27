@@ -3,6 +3,7 @@ import { LECTURE_LINE_LINKS, readLectureLink } from './connect.js';
 import { nextLectureId } from './editor-state.js';
 import { freeLectureGroup } from './group.js';
 import { isLectureReference, lectureEquationsIn, lectureIds } from './numbering.js';
+import { adoptLectureSimulation, isLectureSimPart } from './sim.js';
 
 const COPY_STEP = 16;
 const round = value => Math.round(value * 100) / 100 || 0;
@@ -57,9 +58,27 @@ function relinkLines(content, ids, foreign = false) {
 }
 
 /**
- * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show? }, to a slide, after the object `after` or at the end, and
+ * The simulations of the copied parts among `contents`, in the lesson: each part shows the one that it found there. `simulationOf(id)`
+ * is the copied simulation of that id, if it came along. `taken` are ids already given to the copies.
+ */
+function adoptSimulations(lesson, contents, simulationOf, { foreign = false, taken }) {
+  const found = new Map();
+  for (const content of contents) {
+    if (!isLectureSimPart(content)) continue;
+    const old = content.attrs['data-sim'];
+    if (!found.has(old)) {
+      const free = id => !lectureIds(lesson).includes(id) && ![...taken.values()].includes(id);
+      found.set(old, adoptLectureSimulation(lesson, simulationOf(old), { foreign, free, take: () => nextLectureId(lesson, 'simulacao', taken.values()) }) ?? old);
+    }
+    content.attrs = { ...content.attrs, 'data-sim': found.get(old) };
+  }
+}
+
+/**
+ * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show?, simulation? }, to a slide, after the object `after` or at the end, and
  * returns their ids. They keep the places among them and, when a whole group is copied, a group of their own. A copy never covers
- * exactly another object. The sources may come from another lesson (`foreign`).
+ * exactly another object. The sources may come from another lesson (`foreign`). A part of a simulation brings its simulation in
+ * `simulation`, for when the lesson does not have it.
  */
 export function addLectureCopies(lesson, slideId, sources, after = null, options = {}) {
   const { objects } = lesson.slides.find(slide => slide.id === slideId);
@@ -68,6 +87,8 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
   const contents = adoptLectureContents(lesson, sources.map(({ content }) => content), target => ids.get(target) ?? (known.has(target) ? target : null), options);
   for (const content of contents) relinkLines(content, ids, options.foreign);
+  adoptSimulations(lesson, contents, id => sources.find(source => isLectureSimPart(source.content) && source.content.attrs['data-sim'] === id && source.simulation)?.simulation,
+    { foreign: options.foreign, taken: ids });
   const groups = new Map();
   const copies = sources.map((source, index) => {
     const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}), ...(source.show === undefined ? {} : { show: source.show }), ...(source.appear === undefined ? {} : { appear: source.appear }) };
@@ -97,9 +118,10 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
 /**
  * Adds copies of the slides `sources` before the slide at `index` and returns their ids. The links among them point to the copies.
  * What was cut keeps its ids, and so the links to it; so does its section. From another lesson (`foreign`), the same ids are of other
- * things, and `images`, the background images of that lesson, come with the slides that use them.
+ * things, and `images`, the background images of that lesson, come with the slides that use them; so do `simulations`, the simulations
+ * whose parts they have.
  */
-export function addLectureSlides(lesson, sources, index, { foreign = false, images = [] } = {}) {
+export function addLectureSlides(lesson, sources, index, { foreign = false, images = [], simulations = [] } = {}) {
   const used = new Set(lectureIds(lesson));
   const ids = new Map();
   const free = id => !foreign && typeof id === 'string' && !used.has(id) && ![...ids.values()].includes(id);
@@ -134,6 +156,7 @@ export function addLectureSlides(lesson, sources, index, { foreign = false, imag
     [object.content] = relink(object.content, targetOf, referenceOf);
     relinkLines(object.content, ids, foreign);
   }
+  adoptSimulations(lesson, slides.flatMap(({ objects }) => objects.map(({ content }) => content)), id => simulations.find(simulation => simulation?.id === id), { foreign, taken: ids });
   lesson.slides.splice(index, 0, ...slides);
   return slides.map(({ id }) => id);
 }

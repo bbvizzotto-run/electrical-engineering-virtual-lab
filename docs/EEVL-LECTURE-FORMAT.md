@@ -51,6 +51,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Numeração opcional | `data-number-*` no `main`, `data-section` no `section`, `id` e `data-number` nas equações, `a[data-ref]` e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md#formato). |
 | Guias opcionais | `data-guides-x` (verticais, de 0 a 960) e `data-guides-y` (horizontais, de 0 a 540) no `main`: posições decimais separadas por espaço, a partir do canto superior esquerdo do slide, como em `data-guides-x="120 480"`. Servem só a quem edita e valem para todos os slides. |
 | Imagem de fundo opcional | `img` com `data-role="background"`, `alt=""`, `hidden`, `id` e `src`, dentro do `main` e depois dos slides. O tema a cita em `data-theme-image`. Veja [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo). |
+| Simulação em partes opcional | `script` com `data-role="simulation"`, `data-sim-app="fast-sim"`, `id` e `type="application/json"`, dentro do `main` e depois dos slides. Guarda o início da simulação uma vez; as partes nos slides a citam pelo `id`. Veja [Partes de uma simulação](#partes-de-uma-simulação). |
 
 ## Objetos e marcação
 
@@ -78,6 +79,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Linguagem do código.** `pre` aceita `data-language`: `python`, `matlab`, `c`, `javascript`, `shell`, `vhdl` ou `spice`. As cores aparecem no editor e na apresentação; o arquivo guarda só o texto.
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
+- **Parte de uma simulação.** `div` com `data-sim` e um único link para o aplicativo no site, como em `<div data-sim="simulacao-1" data-sim-part="figure" data-sim-figure="2"><a href="https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/fast-sim/">EEVL FastSim</a></div>`. Veja [Partes de uma simulação](#partes-de-uma-simulação).
 - **Questão para o aluno responder.** `div` com `data-role="question"`, `data-question` e as suas partes. Múltipla escolha, verdadeiro ou falso, numérica, resposta curta, associação, dissertativa e lacunas. As regras estão em [Questões](EEVL-LECTURE-QUESTIONS.md). Com uma questão, o editor grava `data-lesson-id` no `main`: 32 algarismos hexadecimais, sob os quais as respostas ficam no navegador do aluno.
 - **Arquivo vinculado.** Um objeto `img`, `pre` ou `table` pode ter `data-file`, `data-file-from` e `data-file-hash`, sempre os três. O conteúdo está inteiro na aula; os atributos só dizem ao editor onde procurar uma versão mais nova.
   - `data-file-from="folder"`: `data-file` é o caminho na pasta aberta, a começar pelo nome dela, como `Aula 1/figuras/onda.svg`.
@@ -89,6 +91,37 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Slide oculto**: `<section data-skip="true">` existe só para o editor. Quem abre a aula não o vê na apresentação, na leitura, na impressão, na lista de slides nem por links; os números dos demais slides e seções não mudam. Com todos ocultos, aparece um slide vazio que avisa isso. O conteúdo continua no arquivo, e quem recebe o HTML pode inspecioná-lo.
 - **Setas presas**: numa linha ou seta, `data-from="forma-1 right"` e `data-to="forma-2 left"` dizem a que objeto do mesmo slide e a que lado (`top`, `right`, `bottom`, `left`) o começo e o fim estão presos. A posição da linha continua gravada: a página a desenha como qualquer outra.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
+
+## Partes de uma simulação
+
+Um modelo do EEVL FastSim pode entrar na aula em partes, cada uma como um objeto do slide: o circuito, uma figura, a workspace e os parâmetros. As partes podem ficar em slides diferentes e continuam ligadas na apresentação: uma execução numa parte aparece nas outras. O contrato com o aplicativo está em [Simulações num slide](LESSON-START.md).
+
+A simulação fica na aula uma vez, depois dos slides, com o início que o professor preparou: o modelo `.evlm`, as figuras já simuladas, a workspace, o trecho do diagrama e o fluxo de potência.
+
+```html
+<script data-role="simulation" data-sim-app="fast-sim" id="simulacao-1" type="application/json">{"version":1,"app":"fast-sim","model":"…","figures":{…},"workspace":[…],"view":{…},"flow":null}</script>
+```
+
+| Atributo | Regra |
+| --- | --- |
+| `id` | Único na aula, na forma dos outros IDs. |
+| `data-sim-app` | O aplicativo: por enquanto, só `fast-sim`. |
+| Conteúdo | O início como JSON comum (números finitos, textos, listas e objetos), com `version: 1`, o mesmo `app` e o texto do modelo em `model`. Os outros campos estão em [Simulações num slide](LESSON-START.md#as-mensagens-com-a-aula). Todo `<` do JSON é escrito como `\u003c`, para que nenhum texto do modelo encerre o elemento. |
+
+O `script` não é executado: `type="application/json"` o deixa como dado, e a página da aula o lê.
+
+Cada parte é um `div` no slide, com um único link para o aplicativo no site, que fica para o papel e para quando o site não responde:
+
+| Atributo | Regra |
+| --- | --- |
+| `data-sim` | O `id` de uma simulação da aula. |
+| `data-sim-part` | `circuit`, `figure`, `workspace` ou `params`. |
+| `data-sim-figure` | Só na parte `figure`: a figura, de 1 a 99, na ordem do painel de figuras. Sem ele, a primeira. |
+| `data-sim-vars` | Só na parte `workspace`: os nomes das variáveis que aparecem, separados por um espaço, sem vírgula. Sem ele, todas. |
+
+Uma parte não aceita outros atributos além dos de objeto (layout, grupo, modo leitura, clique). Ela não fica dentro de outro objeto. O editor retira da aula a simulação que nenhuma parte cita mais. Uma parte copiada leva a sua simulação, também para outra aula. Aulas sem simulações continuam iguais. Versões do editor anteriores às simulações recusam uma aula que as tenha.
+
+Na apresentação, cada parte abre o aplicativo do site no seu quadro, com o início da aula e o gráfico já na tela, sem simular. O que os alunos mudam no slide fica nos quadros: só o **Salvar como início do slide** do professor, no editor, muda a aula.
 
 ## Leitura, validação e salvamento
 
