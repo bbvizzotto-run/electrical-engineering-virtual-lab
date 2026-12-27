@@ -464,8 +464,9 @@ ou por outra função marcada, e gera:
   receber o `yield`). Quem chama sem esperar (`callSync`, por `ode45`, `integral`, `arrayfun`) reconhece o pedido adiado e recusa com
   `asyncInSyncCall` antes de qualquer simulação; o mesmo vale para um valor de função que espera criado no rápido (`call` rende um
   pedido adiado, `callSync` recusa direto).
-- **Otimização:** `fminsearch`, `fminbnd` e `fzero` rodam como gerador (a entrada do registro tem `steps(args)`, que rende cada
-  avaliação como `{fn, args}` e recebe a primeira saída; o algoritmo é o mesmo de `fn`, que conduz o gerador com `callSync`). Na
+- **Otimização:** `fminsearch`, `fminbnd`, `fzero` e `particleswarm` rodam como gerador (a entrada do registro tem `steps(args)`, que rende cada
+  avaliação como `{fn, args}` e recebe a primeira saída; `particleswarm` rende o enxame inteiro, `{fn, batch}`, e recebe `{value}` ou
+  `{error}`, este só quando a simulação daquele ponto falhou; o algoritmo é o mesmo de `fn`, que conduz o gerador com `callSync`). Na
   depuração elas sempre são chamadas por `(yield* rt.callSteps(...))`: cada avaliação roda o gerador da função do usuário como
   `callSync` (pausas e linhas ignoradas), mas um pedido adiado sobe ao condutor. No rápido, `translate/async.js` marca o que espera:
   - a anônima cujo corpo espera vira `rt.makeAnonAsync(..., async function (...) {...})`, o `@f` de uma função que espera vira
