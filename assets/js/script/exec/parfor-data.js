@@ -21,9 +21,9 @@ export function readPlan(text) {
       !Number.isSafeInteger(plan.line) || !Number.isSafeInteger(plan.bodyLine)) throw parforError('invalid plan');
   return plan;
 }
-/** Caminho de um .evlm na pasta aberta, já normalizado (assets/js/evlm/files.js): partes sem `.`, `..`, `\\`, `:` nem controle. */
+/** Caminho de um .evlm (ou do programa de um bloco: `.c`, `.h`, `.wasm` em base64) na pasta aberta, já normalizado (assets/js/evlm/files.js): partes sem `.`, `..`, `\\`, `:` nem controle. */
 export function evlmPath(path) {
-  return typeof path === 'string' && path.length <= 1024 && /\.evlm$/i.test(path) &&
+  return typeof path === 'string' && path.length <= 1024 && /\.(evlm|c|h|wasm)$/i.test(path) &&
     path.split('/').every(p => p && p !== '.' && p !== '..' && !/[\\:\u0000-\u001f]/.test(p));
 }
 /**
@@ -47,8 +47,25 @@ export function readEvlmPayload(payload) {
     for (const [k, x] of Object.entries(p.params)) if (/^[A-Za-z]{1,40}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof x)) params[k] = typeof x === 'string' ? x.slice(0, 1024) : x;
     problems[path] = { code: p.code, params };
   }
+  // os módulos C já compilados pela página ({selo: base64}); os Workers de cálculo não têm compilador
+  const compiled = Object.create(null);
+  if (payload.compiled !== undefined) {
+    if (!plain(payload.compiled) || Object.keys(payload.compiled).length > PARFOR_LIMITS.evlmFiles) throw parforError('invalid .evlm files');
+    for (const [stamp, wasm] of Object.entries(payload.compiled)) {
+      if (!/^[\w.:+\/=-]{1,200}$/.test(stamp) || typeof wasm !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(wasm)) throw parforError('invalid .evlm files');
+      compiled[stamp] = wasm; bytes += wasm.length * 2;
+    }
+  }
+  const compileErrors = Object.create(null);   // a mensagem do compilador por selo: o Worker a repete só na simulação que usa o bloco
+  if (payload.compileErrors !== undefined) {
+    if (!plain(payload.compileErrors) || Object.keys(payload.compileErrors).length > PARFOR_LIMITS.evlmFiles) throw parforError('invalid .evlm files');
+    for (const [stamp, message] of Object.entries(payload.compileErrors)) {
+      if (!/^[\w.:+\/=-]{1,200}$/.test(stamp) || typeof message !== 'string') throw parforError('invalid .evlm files');
+      compileErrors[stamp] = message.slice(0, 4000); bytes += Math.min(message.length, 4000) * 2;
+    }
+  }
   if (bytes > PARFOR_LIMITS.bytes) throw parforError('data exceeds 16 MiB');
-  return { evlm: { files, problems }, bytes };
+  return { evlm: { files, problems, compiled, compileErrors }, bytes };
 }
 /** Entrada da região: número ou matriz real (numericBytes), ou descritores de component(...) e tabelas já codificados (parfor-evlm.js). */
 export function inputBytes(value) {

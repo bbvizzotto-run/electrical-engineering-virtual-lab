@@ -161,7 +161,7 @@ const runtime = {
   evlmFailed: (p) => `The simulation of ${q(p.file)} failed: ${p.detail}`,
   parforEvlmFile: (p) => `${q(p.name)} was not sent to the parfor Workers: write the .evlm file name as text in the parfor body or in the functions it calls (for example simulate('model.evlm')).`,
   parforSimpleC: () => 'simple_c blocks need the C compiler, which does not run inside parfor: use for for this model.',
-  parforPrograms: () => 'blocks with a program file (C Code Block, BlackBox, DSP with C or Wasm) need the C compiler and WebAssembly, which do not run inside parfor: use for for this model.',
+  parforPrograms: () => 'the C of this block was not compiled before the region (its code or pins depend on the iteration parameter): use for for this model.',
   asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval or a handle (@${p.name}).`,
   asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd, fzero and particleswarm wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
 };

@@ -1,6 +1,7 @@
 // Runtime of the compiled controller blocks (C Code Block, BlackBox Controller, Simulated DSP): one WebAssembly.Instance per block
-// and per run, the ABI v2 of docs/C-CONTROLLER-ABI.md. Needs the global `WebAssembly`; call it from the simulation Worker.
+// and per run, the ABI v2 of docs/C-CONTROLLER-ABI.md. Needs WebAssembly (the engine's own reference, wasm-host.js); call it from a Worker.
 // The Simple C Function (ABI v1, simple-c.js) is a separate, smaller path and is not touched here.
+import {wasm} from './wasm-host.js';
 import {inspectBlackBoxModule} from './blackbox-wasm.js';
 import {limitMemory, DEFAULT_MAX_MEMORY} from './wasm-limits.js';
 
@@ -66,9 +67,9 @@ export function describeController(bytes, {id, maxMemory = DEFAULT_MAX_MEMORY} =
   if (!check.ok) throw new ControllerError('module', `incompatible module (${check.problems.map((p) => p.code + (p.name ? `: ${p.name}` : '')).join('; ')})`, {id});
   const names = new Set(check.exports.map((e) => e.name));
   for (const n of ['__eevl_abi', '__eevl_desc']) if (!names.has(n)) throw new ControllerError('abi', `missing export ${n} (ABI v1 modules are not controllers of this kind)`, {id});
-  const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
+  const e = new (wasm().Instance)(new (wasm().Module)(bytes), {}).exports;
   for (const n of ['__eevl_abi', '__eevl_desc']) if (typeof e[n] !== 'function') throw new ControllerError('abi', `${n} must be a function`, {id});
-  if (!(e.memory instanceof WebAssembly.Memory)) throw new ControllerError('abi', 'the module must export its memory', {id});
+  if (!(e.memory instanceof (wasm().Memory))) throw new ControllerError('abi', 'the module must export its memory', {id});
   let abi, ptr; try { abi = e.__eevl_abi(); ptr = e.__eevl_desc(); } catch (err) { throw new ControllerError('abi', `trap while reading the descriptor: ${err?.message ?? err}`, {id}); }
   if (abi !== ABI_VERSION) throw new ControllerError('abi', `unsupported ABI version ${abi}`, {id});
   const text = readCString(e.memory, ptr);
@@ -86,7 +87,7 @@ export function describeController(bytes, {id, maxMemory = DEFAULT_MAX_MEMORY} =
  */
 export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0, maxMemory = DEFAULT_MAX_MEMORY} = {}) {
   bytes = limited(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), maxMemory, id);   // the memory maximum is part of the module that runs
-  const desc = describeController(bytes, {id, maxMemory}), module = new WebAssembly.Module(bytes);
+  const desc = describeController(bytes, {id, maxMemory}), module = new (wasm().Module)(bytes);
   if (values.length !== desc.params.length) throw new ControllerError('params', `${desc.params.length} parameters (${desc.params.join(', ')}), ${values.length} values`, {id});
   for (const [i, v] of values.entries()) if (!Number.isFinite(Number(v))) throw new ControllerError('params', `parameter ${desc.params[i]} is not a finite number`, {id});
   const Arr = desc.prec === 8 ? Float64Array : Float32Array, size = desc.prec;
@@ -97,7 +98,7 @@ export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0, ma
   };
   const trap = (fn) => { try { return fn(); } catch (err) { if (err instanceof ControllerError) throw err; throw new ControllerError('trap', `${err?.name === 'RangeError' ? 'stack or memory limit' : 'trap'}: ${err?.message ?? err}`, {id}); } };
   function start() {
-    e = new WebAssembly.Instance(module, {}).exports;
+    e = new (wasm().Instance)(module, {}).exports;
     for (const n of ['__eevl_inputs', '__eevl_outputs', '__eevl_step']) if (typeof e[n] !== 'function') throw new ControllerError('abi', `${n} must be a function`, {id});
     const nin = desc.inputs.reduce((a, p) => a + p.width, 0), nout = desc.outputs.reduce((a, p) => a + p.width, 0);
     inBase = addr(e.__eevl_inputs(), nin, 'the inputs'); outBase = addr(e.__eevl_outputs(), nout, 'the outputs');
