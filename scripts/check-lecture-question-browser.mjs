@@ -261,7 +261,7 @@ try {
   await page.size(1280, 720);
   // In a frame without an origin, as some platforms do, there is no storage.
   await support();
-  await ev(`(async () => { const frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.srcdoc = ${JSON.stringify(readFileSync(new URL(address), 'utf8'))}; document.body.replaceChildren(frame); })()`);
+  await ev(`(async () => { const frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.srcdoc = ${JSON.stringify(readFileSync(new URL(address), 'utf8'))}; const ready = new Promise(done => frame.addEventListener('load', done, { once: true })); document.body.replaceChildren(frame); await ready; })()`);
   const inner = await page.frame();
   await wait(() => inner.ev("document.documentElement.hasAttribute('data-lecture-player')"), 'Aula em um quadro');
   await inner.ev(`(() => { location.hash = 'slide-3'; const q = ${Q('truefalse')}; q.querySelectorAll('input')[1].click(); q.querySelector('.question-check').click(); })()`);

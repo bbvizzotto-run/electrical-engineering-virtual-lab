@@ -208,7 +208,7 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 
 | Lugar | Ações |
 | --- | --- |
-| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, agrupar, desagrupar, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em [aplicativo](EEVL-LECTURE-L5.md), trocar o aplicativo. Em célula de tabela, inserir e excluir linha e coluna. |
+| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, agrupar, desagrupar, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em [aplicativo](EEVL-LECTURE-L5.md), trocar o aplicativo. Em [questão](EEVL-LECTURE-QUESTIONS.md#formulário-do-editor), editar a questão. Em célula de tabela, inserir e excluir linha e coluna. |
 | Vários objetos ou grupo | As mesmas ações que valem para todos: área de transferência, excluir, agrupar, desagrupar, ordem, centralizar e propriedades |
 | Slide | Colar, inserir cada tipo de objeto ou uma referência, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo, tema, réguas e guias |
 | Guia ou régua | Excluir a guia, adicionar guia vertical ou horizontal, excluir todas, réguas e guias |
@@ -269,7 +269,7 @@ O editor começa com uma aula nova, com uma capa vazia, já com o tema do profes
 | Grupo | Avisos |
 | --- | --- |
 | Corrigir | Slide mais alto que 540; título ou texto maior que a sua área; tabela mais larga que a sua área; texto fora do contorno da forma; título ou objeto fora do slide; texto em cima de outro; equação com erro; referência sem destino; aplicativo que não combina com o catálogo; slide que some no modo leitura |
-| Verificar | Slide só com o título; imagem sem descrição ou em arquivo separado; figura por inserir, escrita como `[Figura: …]` ou com o nome que a importação deixa, como `[Vídeo: …]` |
+| Verificar | Slide só com o título; imagem sem descrição ou em arquivo separado; figura por inserir, escrita como `[Figura: …]` ou com o nome que a importação deixa, como `[Vídeo: …]`; [questão](EEVL-LECTURE-QUESTIONS.md#validação) sem tolerância, sem solução nem comentário, ou com resposta que nunca é usada |
 
 O giro conta: o texto é medido na posição em que aparece. A altura de uma tabela é a das suas linhas, e não a do arquivo, como define o [formato](EEVL-LECTURE-FORMAT.md). Por isso, uma tabela alta só gera aviso quando sai do slide ou alcança outro texto. O aviso de leitura só aparece em uma aula que tem texto de leitura; sem nenhum, a janela diz que isso não foi conferido. O tamanho de uma imagem em arquivo separado também não é conferido, porque o editor não a abre. Ao abrir um arquivo com algo a corrigir, o rodapé avisa. A conferência não avalia o conteúdo, e o tamanho do texto depende das fontes do computador. Verificado em Chrome e Firefox, com os mesmos avisos; Safari ainda requer teste. Os conteúdos são conferidos em [check.js](../assets/js/lecture/check.js), sem página, e as medidas, em [lesson-check.js](../experiments/lecture-l2/lesson-check.js).
 
