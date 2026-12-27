@@ -450,7 +450,7 @@ Eixos com `dim3` (criados por `plot3`, `scatter3`, `surf`, `mesh`, `zlabel`, `zl
 
 ## Chamadas que esperam (`simulate`, `validate`)
 
-> Blocos com `file='x.c'` / `file='x.wasm'` (C Code Block, BlackBox, Simulated DSP): a pré-passagem também reúne esses programas da pasta aberta, com os cabeçalhos do C; o `.wasm` vai como base64 em texto (docs/C-CONTROLLER-ABI.md, "Fonte do código"). Dentro de `parfor` esses blocos não rodam (sem compilador C nem WebAssembly no Worker de cálculo): use `for`.
+> Blocos com `file='x.c'` / `file='x.wasm'` (C Code Block, BlackBox, Simulated DSP): a pré-passagem também reúne esses programas da pasta aberta, com os cabeçalhos do C; o `.wasm` vai como base64 em texto (docs/C-CONTROLLER-ABI.md, "Fonte do código"). Dentro de `parfor` eles rodam: a página compila o C uma vez antes da região e os Workers usam o WebAssembly guardado pelo motor (docs/SCRIPT-PARFOR.md, docs/C-CONTROLLER-ABI.md).
 
 `simulate` e `validate` (runtime/fn-evlm.js) devolvem o resultado depois: o Worker do script manda `{type: 'evlm', id, op, text, values,
 lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do FastSim,

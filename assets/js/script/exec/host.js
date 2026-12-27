@@ -134,7 +134,12 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       const terminate=child.terminate.bind(child); child.terminate=()=>{release();terminate();};
       return child;
     }});
-    parallel.run(message).then(values=>{
+    // os Workers de cálculo não têm o compilador C: a página compila de uma vez o C dos blocos com file= e leva os módulos prontos junto com os arquivos
+    const ready = message.evlm && Object.keys(message.evlm.files ?? {}).some((n) => /\.c$/i.test(n))
+      ? (evlmHost ??= createEvlmHost(createWorker ? { createSimWorker: (url) => createWorker(url.href ?? String(url)) } : {})).prepare({ files: message.evlm.files, lang: message.lang })
+        .then((compiled) => ({ ...message, evlm: { ...message.evlm, compiled } }))
+      : Promise.resolve(message);
+    ready.then((m) => parallel.run(m)).then(values=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
     },error=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:error.code?.startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});

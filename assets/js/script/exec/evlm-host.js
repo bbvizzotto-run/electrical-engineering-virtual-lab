@@ -44,6 +44,11 @@ export function createEvlmHost({ createSimWorker } = {}) {
       if (op !== 'simulate') throw new Error(`unknown request ${op}`);
       return runEvlm(String(text), { values: values ?? {}, lang, run, compileC, files: files ?? null, path: path ?? '' });
     },
+    /** Before a parfor region: compiles once the C of the blocks with a program file in `files` ({path: text}, the .evlm payload of the region); {stamp: base64 module}. */
+    async prepare({ files, lang }) {
+      const { compileProgramsOf } = await load();
+      return compileProgramsOf(files ?? {}, { compileC, lang: lang || 'en' });
+    },
     dispose() { disposed = true; dropSim(); compiler?.dispose?.(); compiler = null; },
   };
 }

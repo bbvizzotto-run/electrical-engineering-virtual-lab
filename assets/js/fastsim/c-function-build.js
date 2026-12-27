@@ -9,13 +9,14 @@ const cache = new Map();   // stamp -> base64 module
 /**
  * Fills `cWasm` and `cStamp` of each C Code Block that is out of date (in place). `compile({files, entryPoints, noMain})` answers
  * {exitCode, wasm, stderr, stdout}. Returns the number of modules compiled; throws with the block's id and the compiler's diagnostics.
+ * `out` (optional) receives {stamp: base64 module} of every block, to hand ready modules to a place that has no compiler (the Workers of a parfor).
  */
-export async function buildCFunction(model, compile) {
+export async function buildCFunction(model, compile, out = null) {
   let compiled = 0;
   for (const c of programmableBlocks(model, ['c_function', 'sim_dsp'])) {
     if (c.type === 'sim_dsp' && (c.params.prog ?? 'c') !== 'c') continue;   // a DSP with an imported module or no program has nothing to compile
     const p = c.params, stamp = cFunctionSignature(p);
-    if (p.cWasm && p.cStamp === stamp) continue;
+    if (p.cWasm && p.cStamp === stamp) { if (out) out[stamp] = p.cWasm; continue; }
     let wasm = cache.get(stamp);
     if (!wasm) {
       let job; try { job = cFunctionJob(p); } catch (e) { throw new Error(`${c.id}: ${e.message}`); }
@@ -24,6 +25,12 @@ export async function buildCFunction(model, compile) {
       wasm = bytesToBase64(r.wasm); cache.set(stamp, wasm); compiled++;
     }
     p.cWasm = wasm; p.cStamp = stamp;
+    if (out) out[stamp] = wasm;
   }
   return compiled;
+}
+
+/** Puts ready modules ({stamp: base64}) in the cache, so a block with that stamp is not compiled (a Worker without a compiler: the iterations of a parfor). */
+export function seedCFunctionCache(modules) {
+  for (const [stamp, wasm] of Object.entries(modules ?? {})) if (typeof wasm === 'string' && typeof stamp === 'string') cache.set(stamp, wasm);
 }

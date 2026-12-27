@@ -259,14 +259,3 @@ test('o pedido: arquivos conferidos e contados nos 16 MiB; a região que simula 
   for (const lang of ['pt-BR', 'en', 'es']) assert.match(parforMessage({ detail: 'Worker task timed out after 10 minutes' }, lang), /10.min/);
 });
 
-test('parfor com blocos que guardam o programa na pasta (file=): o Worker de iteração não tem compilador C nem WebAssembly, e o erro diz isso', async () => {
-  const PC = 'evlm 1\nmodel pc\n  netlist\n    K = constant(y=a, value=2)\n    C1 = c_function(inputs={x1: a}, outputs={y1: b}, Ts=1e-4, file=\'ctl/principal.c\')\n    B1 = blackbox(inputs={adc: b}, outputs={est: o}, Ts=1e-4, file=\'obs.wasm\')\n    P = probe(u=o, name=\'o\')\n  end\n  simulation = transient(tStop=0.0005, dt=1e-4)\nend\n';
-  const withPrograms = () => ({ files: { ...FILES, 'pc.evlm': PC, 'ctl/principal.c': '#include "eevl.h"\nvoid eevl_step_fast(void) { y1 = x1; }\n', 'obs.wasm': 'AGFzbQEAAAA=' }, folder: 'proj', problems: null });
-  for (const mode of ['debug', 'fast']) {
-    const r = await runScript("y = zeros(1, 1);\nparfor i = 1:1\n  r = simulate('pc.evlm');\n  y(i) = 1;\nend", { mode, files: withPrograms(), parfor, evlm: pageEvlm });
-    assert.equal(r.error.code, 'parforFailed');
-    assert.ok(r.error.message.includes(localizeError('parforPrograms', {}, 'pt-BR', 'x')), r.error.message);
-    assert.ok(!Object.keys(requests.at(-1).evlm?.files ?? {}).some((n) => /\.(c|h|wasm)$/.test(n)), 'os programas não vão aos Workers da iteração');
-  }
-  for (const lang of ['en', 'es']) assert.ok(!localizeError('parforPrograms', {}, lang, 'x').startsWith('x'), lang);
-});

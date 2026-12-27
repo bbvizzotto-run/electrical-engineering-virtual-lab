@@ -84,3 +84,21 @@ export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, f
     ...(folderModules.length ? { modules: folderModules } : {}),
   };
 }
+
+/**
+ * The C modules of the blocks with a program in `files` ({path: text}: the .evlm and the programs, as the pre-pass of Scripts collects them), compiled once with
+ * `compileC`: {stamp: base64 module}. A model the compiler cannot take or whose parameters have no default is left to the run, which says why; a C error stops here with the
+ * block and the compiler's message. The Workers of a parfor have no compiler: they take these modules (fastsim/c-function-build.js, seedCFunctionCache).
+ */
+export async function compileProgramsOf(files, { compileC, lang = 'en' }) {
+  const out = {};
+  for (const [path, text] of Object.entries(files ?? {})) {
+    if (!/\.evlm$/i.test(path) || typeof text !== 'string' || !/\bfile\s*=\s*'[^']*\.c'/i.test(text)) continue;
+    const c = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, files, path });
+    if (!c.canSimulate) continue;
+    const model = structuredClone(c.model);
+    try { await resolveFolderSources(model, folderReader(null, files)); } catch { continue; }
+    await buildCFunction(model, compileC, out);
+  }
+  return out;
+}
