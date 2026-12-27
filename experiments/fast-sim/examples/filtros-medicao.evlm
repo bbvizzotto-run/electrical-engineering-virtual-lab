@@ -20,7 +20,7 @@ model filtros_medicao
     S1 = sine(y=n1, f=Fsig)
     S2 = sine(y=n2, amp=Anoise, f=Fnoise)
     SUM = sum(u1=n1, u2=n2, y=n3)
-    NF = filter(u=n3, y=n4, kind=bsf, pole=notch, f0=60)
+    NF = filter(u=n3, y=n4, kind=bsf, pole=notch, f0=Fnoise)
     H1 = step(y=n5, t0=0.6)
     H2 = step(y=n6, t0=0.8)
     HS = sum(u1=n5, u2=n6, y=hold)

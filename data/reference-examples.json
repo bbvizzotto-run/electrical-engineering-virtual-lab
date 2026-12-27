@@ -186,8 +186,8 @@
    ]
   },
   "filtros-medicao": {
-   "version": 1,
-   "sha256": "9d9f31a34f58401de888be3dba5142066aee63edc096eaba2dba4348ca3aa153",
+   "version": 2,
+   "sha256": "7da6d92f5caca85f1c683b332707d1adc18c6608acd8a7ce025bc49f2b634381",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -201,6 +201,12 @@
      "date": "2026-12-27",
      "sha256": "9d9f31a34f58401de888be3dba5142066aee63edc096eaba2dba4348ca3aa153",
      "reason": "exemplo novo: filtros em cadeia (notch 60 Hz + LPF com pausa)"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-27",
+     "sha256": "7da6d92f5caca85f1c683b332707d1adc18c6608acd8a7ce025bc49f2b634381",
+     "reason": "notch sintonizado em Fnoise (parâmetro aberto), em vez de 60 Hz fixo"
     }
    ]
   },
