@@ -8,13 +8,12 @@ import {bytesToBase64} from './simple-c.js';
 import {BLACKBOX_MAX_BYTES} from './blackbox.js';
 
 import {joinPath as sharedJoinPath} from '../evlm/files.js';
-import {activeText} from './c-conditionals.js';
+import {includesOf} from '../evlm/c-conditionals.js';
 
 const dirOf = (p) => p.split('/').slice(0, -1).join('/');
 /** `a/b` + `../c.h` -> `a/c.h`; null when the path leaves the folder, is absolute, has a scheme or a backslash (the same rule as the .evlm files of the folder). */
 export const joinPath = (dir, rel) => sharedJoinPath(dir, rel);
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-export const includesOf = (text) => [...activeText(stripComments(String(text)), {}, {loose: true}).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
+export {includesOf};
 
 /**
  * The project of a C block kept in the folder: the main .c and, recursively, every `#include "x.h"` found beside the file that includes it or at the root of

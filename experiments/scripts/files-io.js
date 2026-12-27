@@ -9,6 +9,7 @@ import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script
 import { collectFilesAsync, fileRefs } from '../../assets/js/evlm/files.js';
 import { readHeader } from '../../assets/js/script-header.js';
 import { sha256Text } from '../../assets/js/evlm/sha256.js';
+import { bytesToBase64 } from '../../assets/js/fastsim/simple-c.js';
 
 export { mayUseFiles as needsFiles, isValidFileName };
 const LINK_FILES = 32;   // quantos arquivos vizinhos um link pode pedir
@@ -98,10 +99,11 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
       for (const part of parts.slice(0, -1)) d = await d.getDirectoryHandle(part);
       const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
       if (f.size > FILE_LIMITS.maxFileBytes) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; }
+      if (/\.wasm$/i.test(path)) { if (f.size > 4 * 1048576) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; } return bytesToBase64(new Uint8Array(await f.arrayBuffer())); }   // o módulo de um BlackBox vai como base64 em texto
       return stripBom(await f.text());
     } catch { return null; }
   };
-  const evlmRoots = Object.keys(out.files).filter((n) => /\.evlm$/i.test(n) && out.files[n] && !n.includes('/'));
+  const evlmRoots = Object.keys(out.files).filter((n) => /\.evlm$/i.test(n) && out.files[n]);
   const jobs = [...evlmRoots.map((n) => [out.files[n], n]), ...(fileRefs(source).length ? [[source, '']] : [])];
   for (const [text, from] of jobs) {
     const got = await collectFilesAsync(text, { path: from, read: readAt });

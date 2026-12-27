@@ -1,7 +1,7 @@
 // What the build can take of the C conditionals: includes followed for the project in the folder, and the tasks (init / fast / slow) a project really defines.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activeText} from '../assets/js/fastsim/c-conditionals.js';
+import {activeText} from '../assets/js/evlm/c-conditionals.js';
 import {includesOf} from '../assets/js/fastsim/folder-sources.js';
 import {cFunctionTasks} from '../assets/js/fastsim/c-function.js';
 
