@@ -60,7 +60,7 @@
       "bbHash": "El proyecto C, editado en las pestañas del bloque.",
       "npwm": "Número de canales de PWM, de 0 a nout. Son las **últimas** salidas del programa (las primeras van al DAC) y cada una tiene dos pines de gate, g y gn (complementarios, con tiempo muerto).",
       "pwmFreq": "Frecuencia de la portadora en Hz. Ts debe ser un número entero de períodos de la portadora.",
-      "pwmCounts": "Resolución: el número de cuentas N del temporizador en una rampa de la portadora (el período entero en el diente de sierra, la mitad en la triangular). El registro de comparación CMP va de 0 a N y el ciclo de trabajo es CMP/N.",
+      "pwmCounts": "Resolución: el número de cuentas N del temporizador en una rampa de la portadora (el período entero en el diente de sierra, la mitad en la triangular). El registro de comparación CMP va de 0 a N y el ciclo de trabajo es CMP/N. Los instantes de los flancos solo son exactos con simulation.switchingEvents = true; si no, caen en la grilla del paso dt, lo que oculta la resolución.",
       "pwmType": "`saw` (diente de sierra: la salida está alta desde el inicio del período) o `triangle` (cuenta sube/baja: el pulso queda centrado en el valle).",
       "pwmReload": "Cuándo el registro sombra (escrito por el programa) se copia al activo: `valley`, `peak`, `both` o `immediate`. En el diente de sierra, valle y pico son el mismo instante.",
       "pwmActive": "`high`: g está alto mientras la cuenta es menor que CMP. `low` invierte g y gn.",

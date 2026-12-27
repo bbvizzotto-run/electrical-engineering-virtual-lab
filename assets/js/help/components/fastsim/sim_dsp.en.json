@@ -60,7 +60,7 @@
       "bbHash": "The C project, edited in the tabs of the block.",
       "npwm": "Number of PWM channels, 0 to nout. They are the **last** outputs of the program (the first ones go to the DAC) and each has two gate pins, g and gn (complementary, with dead time).",
       "pwmFreq": "Carrier frequency in Hz. Ts must be a whole number of carrier periods.",
-      "pwmCounts": "Resolution: the number of counts N of the timer over a carrier ramp (the whole period for the sawtooth, half of it for the triangle). The compare register CMP goes from 0 to N and the duty is CMP/N.",
+      "pwmCounts": "Resolution: the number of counts N of the timer over a carrier ramp (the whole period for the sawtooth, half of it for the triangle). The compare register CMP goes from 0 to N and the duty is CMP/N. Edge instants are exact only with simulation.switchingEvents = true; otherwise they snap to the simulation step dt, which hides the resolution.",
       "pwmType": "`saw` (sawtooth: the output is high from the start of the period) or `triangle` (up/down count: the pulse is centred on the valley).",
       "pwmReload": "When the shadow register (written by the program) is copied to the active one: `valley`, `peak`, `both` or `immediate`. With a sawtooth, valley and peak are the same instant.",
       "pwmActive": "`high`: g is high while the count is below CMP. `low` inverts g and gn.",

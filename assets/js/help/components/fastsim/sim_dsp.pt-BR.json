@@ -60,7 +60,7 @@
       "bbHash": "O projeto C, editado nas abas do bloco.",
       "npwm": "Número de canais de PWM, de 0 a nout. São as **últimas** saídas do programa (as primeiras vão ao DAC) e cada uma tem dois pinos de gate, g e gn (complementares, com tempo morto).",
       "pwmFreq": "Frequência da portadora em Hz. Ts precisa ser um número inteiro de períodos da portadora.",
-      "pwmCounts": "Resolução: o número de contagens N do temporizador numa rampa da portadora (o período inteiro na dente de serra, metade na triangular). O registrador de comparação CMP vai de 0 a N e a razão cíclica é CMP/N.",
+      "pwmCounts": "Resolução: o número de contagens N do temporizador numa rampa da portadora (o período inteiro na dente de serra, metade na triangular). O registrador de comparação CMP vai de 0 a N e a razão cíclica é CMP/N. Os instantes das bordas só são exatos com simulation.switchingEvents = true; sem isso eles caem na grade do passo dt, o que esconde a resolução.",
       "pwmType": "`saw` (dente de serra: a saída fica alta desde o início do período) ou `triangle` (contagem sobe/desce: o pulso fica centrado no vale).",
       "pwmReload": "Quando o registrador sombra (escrito pelo programa) é copiado para o ativo: `valley`, `peak`, `both` ou `immediate`. Na dente de serra, vale e pico são o mesmo instante.",
       "pwmActive": "`high`: g fica alto enquanto a contagem é menor que CMP. `low` inverte g e gn.",

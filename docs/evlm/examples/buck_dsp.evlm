@@ -41,7 +41,7 @@ model buck_dsp
     )
     P1 = probe(u=vo, name='vo')
   end
-  simulation = transient(tStop=0.01, dt=0.000001, decimation=10)
+  simulation = transient(tStop=0.01, dt=0.000001, decimation=10, switchingEvents=true)
 
   ```c DSP1
   #include "eevl.h"
