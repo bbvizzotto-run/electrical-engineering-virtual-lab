@@ -7,7 +7,7 @@ import { nextLectureId } from '../assets/js/lecture/editor-state.js';
 import { addLectureCopies, addLectureSlides } from '../assets/js/lecture/objects.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import {
-  LECTURE_SIM_APPS, lectureSimPartContent, lectureSimParts, lectureSimulationOf, lectureSimulationsOf, lectureSimulationSource, lectureSimulationStart,
+  LECTURE_SIM_APPS, lectureSimAppParts, lectureSimPartContent, lectureSimParts, lectureSimulationOf, lectureSimulationsOf, lectureSimulationSource, lectureSimulationStart,
   lectureSimVars, pruneLectureSimulations,
 } from '../assets/js/lecture/sim.js';
 
@@ -71,7 +71,14 @@ test('Lecture simulações: aulas antigas, sem simulações, continuam iguais', 
 
 test('Lecture simulações: recusa partes e simulações fora do formato', () => {
   const part = (attrs, at = 0) => { const data = lesson(); Object.assign(data.slides[1].objects[at].content.attrs, attrs); return data; };
-  fails(part({ 'data-sim-part': 'graph' }), 'invalid-simulation', 'data-sim-part');
+  // Each application has parts of its own: a word that FastSim does not offer, and one that is not a word at all.
+  for (const word of ['graph', 'Figure 2']) {
+    const data = part({ 'data-sim-part': word });
+    delete data.slides[1].objects[0].content.attrs['data-sim-figure'];
+    fails(data, 'invalid-simulation', 'data-sim-part');
+  }
+  assert.deepEqual(lectureSimAppParts('fast-sim'), ['circuit', 'figure', 'workspace', 'params']);
+  assert.deepEqual(lectureSimAppParts('outro'), []);
   for (const figure of ['0', '100', '01', '1.5', 'x']) fails(part({ 'data-sim-figure': figure }), 'invalid-simulation', 'data-sim-figure');
   fails(part({ 'data-sim-figure': '1' }, 1), 'invalid-simulation', 'data-sim-figure');
   for (const vars of ['', 'R,vC', 'R  vC', 'R R', ' R']) fails(part({ 'data-sim-vars': vars }, 1), 'invalid-simulation', 'data-sim-vars');

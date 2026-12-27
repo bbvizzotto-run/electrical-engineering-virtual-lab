@@ -8,14 +8,23 @@
 // answer. All the parts of one simulation open from the same start and stay linked in the presentation. See docs/EEVL-LECTURE-FORMAT.md.
 import { EEVL_SITE } from './app.js';
 
+// Parts are one mechanism for any application of the site (assets/js/lesson-start.js): an application that hosts its parts in a lesson
+// goes in these tables, with its folder, its name and the parts that it offers (the ones that its 'eevl-lesson-ready' tells). The parts
+// named figure (with data-sim-figure) and workspace (with data-sim-vars) mean the same in every application that has them.
 /** The applications whose parts go in a slide, and their folders in the site. */
 export const LECTURE_SIM_APPS = Object.freeze({ 'fast-sim': 'experiments/fast-sim/' });
-export const LECTURE_SIM_PARTS = Object.freeze(['circuit', 'figure', 'workspace', 'params']);
+/** The parts that each application offers, the first one first. */
+export const LECTURE_SIM_APP_PARTS = Object.freeze({ 'fast-sim': Object.freeze(['circuit', 'figure', 'workspace', 'params']) });
+/** The name of each application, for the link that the file keeps. */
+export const LECTURE_SIM_APP_TITLES = Object.freeze({ 'fast-sim': 'EEVL FastSim' });
+/** The parts of an application ([] for one that has none here). */
+export const lectureSimAppParts = app => (Object.hasOwn(LECTURE_SIM_APP_PARTS, app) ? LECTURE_SIM_APP_PARTS[app] : []);
 export const LECTURE_SIM_ATTRIBUTES = Object.freeze(['data-sim', 'data-sim-part', 'data-sim-figure', 'data-sim-vars']);
 /** Version of the start (assets/js/lesson-start.js). */
 export const LECTURE_SIM_VERSION = 1;
 
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const PART = /^[a-z]{1,20}$/;
 const FIGURE = /^[1-9]\d?$/;
 // The address of a part separates the rows with commas.
 const VARS = /^[^\s,]{1,120}(?: [^\s,]{1,120})*$/;
@@ -31,7 +40,8 @@ const pathOf = href => typeof href === 'string' && href.startsWith(EEVL_SITE) ? 
 export function lectureSimPartProblem({ attrs, children }) {
   const { 'data-sim': id, 'data-sim-part': part, 'data-sim-figure': figure, 'data-sim-vars': vars, ...others } = attrs;
   if (typeof id !== 'string' || !ID.test(id)) return { name: 'data-sim', message: 'Use o identificador de uma simulação da aula.' };
-  if (!LECTURE_SIM_PARTS.includes(part)) return { name: 'data-sim-part', message: `A parte da simulação é ${LECTURE_SIM_PARTS.join(', ')}.` };
+  // Which parts the application has is up to the lesson, which knows the application of the simulation.
+  if (typeof part !== 'string' || !PART.test(part)) return { name: 'data-sim-part', message: 'A parte da simulação é um nome em minúsculas, como figure.' };
   if (figure !== undefined && (part !== 'figure' || !FIGURE.test(figure))) return { name: 'data-sim-figure', message: 'Só a parte figure tem data-sim-figure, um número de 1 a 99.' };
   if (vars !== undefined && (part !== 'workspace' || !VARS.test(vars) || new Set(vars.split(' ')).size !== vars.split(' ').length)) {
     return { name: 'data-sim-vars', message: 'Só a parte workspace tem data-sim-vars: nomes de variáveis diferentes, separados por um espaço.' };
@@ -69,7 +79,7 @@ export function lectureSimulationProblem({ app, state }) {
 export const lectureSimulationText = state => JSON.stringify(state).replace(/</g, '\\u003c');
 
 /** A new part of the simulation `id`. */
-export function lectureSimPartContent(id, part, { app = 'fast-sim', title = 'EEVL FastSim', figure, vars } = {}) {
+export function lectureSimPartContent(id, part, { app = 'fast-sim', title = LECTURE_SIM_APP_TITLES[app], figure, vars } = {}) {
   const attrs = { 'data-sim': id, 'data-sim-part': part };
   if (part === 'figure' && figure !== undefined) attrs['data-sim-figure'] = String(figure);
   if (part === 'workspace' && vars?.length) attrs['data-sim-vars'] = vars.join(' ');

@@ -16,7 +16,7 @@ import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
 import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureTableProblem } from './table.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
-import { isLectureSimPart, LECTURE_SIM_ATTRIBUTES, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
+import { isLectureSimPart, LECTURE_SIM_ATTRIBUTES, lectureSimAppParts, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
@@ -174,7 +174,7 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
     requireValue(!depth && !isLectureApp(node), 'invalid-simulation', path, 'Uma parte de simulação é um objeto do slide.');
     const problem = lectureSimPartProblem(node);
     if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
-    context.parts?.push({ id: attrs['data-sim'], path });
+    context.parts?.push({ id: attrs['data-sim'], part: attrs['data-sim-part'], path });
   }
   const checkTable = () => {
     const problem = lectureTableProblem(node);
@@ -313,15 +313,15 @@ function validateSources(document, ids) {
 
 /** Simulations whose parts are on the slides: each one is in the file once, and the parts refer to it by id. */
 function validateSimulations(document, ids) {
-  if (!Object.hasOwn(document, 'simulations')) return new Set();
+  if (!Object.hasOwn(document, 'simulations')) return new Map();
   requireValue(Array.isArray(document.simulations) && document.simulations.length > 0, 'invalid-model', 'aula.simulations', 'As simulações precisam ser uma lista.');
-  return new Set(document.simulations.map((simulation, index) => {
+  return new Map(document.simulations.map((simulation, index) => {
     const path = `aula.simulations[${index}]`;
     shape(simulation, ['id', 'app', 'state'], path);
     addId(ids, simulation.id, `${path}.id`);
     const problem = lectureSimulationProblem(simulation);
     if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
-    return simulation.id;
+    return [simulation.id, simulation.app];
   }));
 }
 
@@ -377,7 +377,12 @@ export function validateLecture(document) {
     }
   }
   for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
-  for (const { id, path } of parts) requireValue(simulations.has(id), 'broken-reference', `${path}.data-sim`, `Simulação não encontrada: ${id}.`);
+  for (const { id, part, path } of parts) {
+    requireValue(simulations.has(id), 'broken-reference', `${path}.data-sim`, `Simulação não encontrada: ${id}.`);
+    // Each application has parts of its own: the part has to be one of the application of its simulation.
+    const offered = lectureSimAppParts(simulations.get(id));
+    requireValue(offered.includes(part), 'invalid-simulation', `${path}.data-sim-part`, `As partes deste aplicativo são ${offered.join(', ')}.`);
+  }
   return document;
 }
 

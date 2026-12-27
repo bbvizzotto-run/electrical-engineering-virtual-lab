@@ -103,7 +103,10 @@ export function contentView(node, label, path = []) {
     // The part opens in the presentation. On the slide being edited, it says what it is.
     const { 'data-sim': id, 'data-sim-part': part, 'data-sim-figure': figure } = node.attrs;
     element.dataset.sim = id;
-    element.dataset.hint = `${label(`sim-part-${part}`)}${part === 'figure' ? ` ${figure ?? 1}` : ''} · ${id} · ${label('sim-hint')}`;
+    // A part of another application, without a text of the editor, goes by its own name.
+    let name = part;
+    try { name = label(`sim-part-${part}`) || part; } catch { /* its own name */ }
+    element.dataset.hint = `${name}${part === 'figure' ? ` ${figure ?? 1}` : ''} · ${id} · ${label('sim-hint')}`;
   }
   if (node.attrs['data-gap']) element.dataset.gap = node.attrs['data-gap'];
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];

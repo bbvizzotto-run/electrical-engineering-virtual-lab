@@ -1,4 +1,4 @@
-import { LECTURE_SIM_PARTS, lectureSimLink, lectureSimPartContent, lectureSimParts, lectureSimulationOf, lectureSimVars } from '../../assets/js/lecture/sim.js';
+import { lectureSimAppParts, lectureSimLink, lectureSimPartContent, lectureSimParts, lectureSimulationOf, lectureSimVars } from '../../assets/js/lecture/sim.js';
 import { openContextMenu } from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import { makeElement } from './canvas.js';
 
@@ -14,6 +14,8 @@ const figuresOf = state => Array.isArray(state?.figures?.figures) ? state.figure
  */
 export function createSimPanel({ label, lesson, edit, changeObject, add, setup, endGroup }) {
   const say = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), label(key));
+  // A part of another application, without a text of the editor, goes by its own name.
+  const partLabel = name => { try { return label(`sim-part-${name}`) || name; } catch { return name; } };
 
   function change(id, operation) {
     endGroup();
@@ -31,8 +33,9 @@ export function createSimPanel({ label, lesson, edit, changeObject, add, setup, 
     const choice = makeElement('label');
     const select = makeElement('select');
     select.dataset.simPart = '';
-    select.append(...LECTURE_SIM_PARTS.map(name => {
-      const option = makeElement('option', '', label(`sim-part-${name}`));
+    // The parts that the application of the simulation offers.
+    select.append(...lectureSimAppParts(simulation?.app).map(name => {
+      const option = makeElement('option', '', partLabel(name));
       option.value = name;
       option.selected = name === part;
       return option;
@@ -121,8 +124,8 @@ export function createSimPanel({ label, lesson, edit, changeObject, add, setup, 
       // The next figure that no part shows yet.
       let figure = 1;
       while (used.has(String(figure)) && figure < Math.max(figures, 1)) figure++;
-      openContextMenu({ x: box.x, y: box.bottom, label: label('sim-add'), items: LECTURE_SIM_PARTS.map(name => ({
-        id: `sim-add-${name}`, label: label(`sim-part-${name}`),
+      openContextMenu({ x: box.x, y: box.bottom, label: label('sim-add'), items: lectureSimAppParts(simulation?.app).map(name => ({
+        id: `sim-add-${name}`, label: partLabel(name),
         run: () => add(lectureSimPartContent(id, name, { app: simulation?.app, title: lectureSimLink(object.content).children.join(''), figure: name === 'figure' ? figure : undefined }), object.id),
       })) });
     });

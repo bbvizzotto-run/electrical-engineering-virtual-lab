@@ -94,7 +94,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 
 ## Partes de uma simulação
 
-Um modelo do EEVL FastSim pode entrar na aula em partes, cada uma como um objeto do slide: o circuito, uma figura, a workspace e os parâmetros. As partes podem ficar em slides diferentes e continuam ligadas na apresentação: uma execução numa parte aparece nas outras. O contrato com o aplicativo está em [Simulações num slide](LESSON-START.md).
+Uma simulação de um aplicativo do site pode entrar na aula em partes, cada uma como um objeto do slide. O mecanismo é o mesmo para qualquer aplicativo: cada um tem as suas partes. O EEVL FastSim é o primeiro, com o circuito, uma figura, a workspace e os parâmetros. As partes podem ficar em slides diferentes e continuam ligadas na apresentação: uma execução numa parte aparece nas outras. O contrato com o aplicativo está em [Simulações num slide](LESSON-START.md).
 
 A simulação fica na aula uma vez, depois dos slides, com o início que o professor preparou: o modelo `.evlm`, as figuras já simuladas, a workspace, o trecho do diagrama e o fluxo de potência.
 
@@ -115,7 +115,7 @@ Cada parte é um `div` no slide, com um único link para o aplicativo no site, q
 | Atributo | Regra |
 | --- | --- |
 | `data-sim` | O `id` de uma simulação da aula. |
-| `data-sim-part` | `circuit`, `figure`, `workspace` ou `params`. |
+| `data-sim-part` | Uma das partes do aplicativo da simulação, em minúsculas. No FastSim: `circuit`, `figure`, `workspace` ou `params`. `figure` e `workspace` querem dizer o mesmo em todo aplicativo que as tem. |
 | `data-sim-figure` | Só na parte `figure`: a figura, de 1 a 99, na ordem do painel de figuras. Sem ele, a primeira. |
 | `data-sim-vars` | Só na parte `workspace`: os nomes das variáveis que aparecem, separados por um espaço, sem vírgula. Sem ele, todas. |
 
