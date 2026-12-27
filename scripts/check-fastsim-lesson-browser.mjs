@@ -26,7 +26,7 @@ try {
   // The editor of the lesson keeps the whole application, with Save as the start of the slide.
   await ev(`__lesson.open('setup', ${JSON.stringify(`${app}&setup=1`)}, 1300, 650)`);
   await ready('setup');
-  for (const selector of ['.ce-top', '#act-new', '#sim-config', '#lesson-save', '#lesson-restore']) assert.ok(await box('setup', selector), `${selector} in the editor of the lesson`);
+  for (const selector of ['.ce-top', '#dock-left', '#run-sim', '#sim-config', '#lesson-save', '#lesson-restore']) assert.ok(await box('setup', selector), `${selector} in the editor of the lesson`);
   assert.equal(await inFrame('setup', "d.getElementById('lesson-save').textContent"), 'Salvar como início do slide');
   assert.equal(await inFrame('setup', "d.getElementById('lesson-restore').textContent"), '↺ Voltar ao início');
   assert.equal(await inFrame('setup', "d.getElementById('lesson-restore').disabled"), true, 'no start yet: nothing to go back to');
