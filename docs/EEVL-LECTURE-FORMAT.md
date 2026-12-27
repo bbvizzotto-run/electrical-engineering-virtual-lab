@@ -80,6 +80,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Linguagem do código.** `pre` aceita `data-language`: `python`, `matlab`, `c`, `javascript`, `shell`, `vhdl` ou `spice`. As cores aparecem no editor e na apresentação; o arquivo guarda só o texto.
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
 - **Parte de uma simulação.** `div` com `data-sim` e um único link para o aplicativo no site, como em `<div data-sim="simulacao-1" data-sim-part="figure" data-sim-figure="2"><a href="https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/fast-sim/">EEVL FastSim</a></div>`. Veja [Partes de uma simulação](#partes-de-uma-simulação).
+- **Desenho do circuito de uma simulação.** `img` com `data-sim-drawing`, o `id` de uma simulação da aula: o desenho vetorial (SVG) do circuito no lugar da parte, sem simulação. Veja [O desenho no lugar do circuito](#o-desenho-no-lugar-do-circuito).
 - **Questão para o aluno responder.** `div` com `data-role="question"`, `data-question` e as suas partes. Múltipla escolha, verdadeiro ou falso, numérica, resposta curta, associação, dissertativa e lacunas. As regras estão em [Questões](EEVL-LECTURE-QUESTIONS.md). Com uma questão, o editor grava `data-lesson-id` no `main`: 32 algarismos hexadecimais, sob os quais as respostas ficam no navegador do aluno.
 - **Arquivo vinculado.** Um objeto `img`, `pre` ou `table` pode ter `data-file`, `data-file-from` e `data-file-hash`, sempre os três. O conteúdo está inteiro na aula; os atributos só dizem ao editor onde procurar uma versão mais nova.
   - `data-file-from="folder"`: `data-file` é o caminho na pasta aberta, a começar pelo nome dela, como `Aula 1/figuras/onda.svg`.
@@ -122,6 +123,23 @@ Cada parte é um `div` no slide, com um único link para o aplicativo no site, q
 Uma parte não aceita outros atributos além dos de objeto (layout, grupo, modo leitura, clique). Ela não fica dentro de outro objeto. O editor retira da aula a simulação que nenhuma parte cita mais. Uma parte copiada leva a sua simulação, também para outra aula. Aulas sem simulações continuam iguais. Versões do editor anteriores às simulações recusam uma aula que as tenha.
 
 Na apresentação, cada parte abre o aplicativo do site no seu quadro, com o início da aula e o gráfico já na tela, sem simular. O que os alunos mudam no slide fica nos quadros: só o **Salvar como início do slide** do professor, no editor, muda a aula.
+
+### O desenho no lugar do circuito
+
+Às vezes basta o desenho do circuito, sem simulação. Ele é uma imagem vetorial (SVG), mais leve que um quadro do aplicativo, que funciona sem internet e sai na impressão. Há dois caminhos no editor:
+
+- Na aba **Arquivos**, o menu de um arquivo do FastSim (`.evlm`, `.json`) ou do Spice oferece **Desenho do circuito (sem simulação)**: uma imagem comum, sem simulação na aula. O menu de um `.evlm` também oferece, ao lado, **Simulação no slide, em partes**.
+- Nas propriedades de uma parte `circuit`, **Trocar por desenho estático** troca a parte pelo desenho do modelo da sua simulação, no mesmo objeto (mesmo `id` e posição), em um passo que se desfaz. O desenho guarda a simulação, e **Voltar para a simulação**, nas propriedades da imagem, devolve a parte do circuito.
+
+```html
+<img alt="rc" data-sim-drawing="simulacao-1" id="parte-1" src="data:image/svg+xml;base64,…">
+```
+
+| Atributo | Regra |
+| --- | --- |
+| `data-sim-drawing` | Só em `img` que é objeto do slide: o `id` de uma simulação da aula. |
+
+Fora isso, é uma imagem como as outras: `alt`, `src`, recorte e atributos de objeto. Na apresentação ela não abre nada. Enquanto um desenho a cita, a simulação fica na aula, depois dos slides, para a volta; o arquivo do aluno também a leva, como dado. Um desenho copiado leva a sua simulação, como uma parte. Colado sem ela, como de outra aula sem a simulação, fica só uma imagem, sem `data-sim-drawing`.
 
 ## Leitura, validação e salvamento
 

@@ -358,6 +358,8 @@ Um aplicativo do EEVL funciona dentro do slide, com internet, para o aluno exper
 
 Quando o professor manda um modelo `.evlm` do EEVL FastSim, ou pede uma simulação de circuito que o aluno possa rodar, a simulação pode entrar em partes, cada uma como um objeto do slide e até em slides diferentes: o circuito (`circuit`), uma figura (`figure`, com `data-sim-figure` de 1 a 99), a workspace (`workspace`, com `data-sim-vars` opcional, nomes separados por um espaço) e os parâmetros (`params`). Todas as partes da mesma simulação ficam ligadas na apresentação.
 
+Quando o professor quer só o desenho do circuito, sem simular, não escreva simulação: ele insere o desenho, uma imagem vetorial, a partir do arquivo, na aba Arquivos do editor. No lugar dele, deixe o marcador de imagem que você não tem, como `[Figura: circuito RC, do arquivo rc.evlm]`, e avise o professor.
+
 1. Escreva a simulação **uma vez**, num `script` depois do último slide, dentro de `main`. O conteúdo é JSON numa linha: `version` 1, `app` `"fast-sim"`, `model` com o texto do `.evlm` e `figures` `null`. No texto do modelo, cada quebra de linha vira `\n`, cada aspa vira `\"`, e cada `<` vira `\u003c`.
 2. Cada parte é um `div` com `data-sim` (o `id` do `script`), `data-sim-part` e um único link para o FastSim, copiado exatamente.
 3. Use o modelo que o professor mandou, sem mudar. Se precisar escrever um, siga o [guia do .evlm para IAs](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/main/docs/evlm/AI-GUIDE.md) e avise o professor para conferir o modelo.
