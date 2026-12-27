@@ -102,3 +102,24 @@ test('the 4 MiB limit counts decoded bytes including the final partial base64 gr
       error.code === 'module' && /larger than 4 MiB/.test(error.message) === (size > 4194304));
   }
 });
+
+test('the module that runs is the file of the folder now: its SHA is reported, and a replaced file (same contract, other gain) is flagged against the one chosen', async () => {
+  const {resolveFolderSources, sha256Hex} = await import('../assets/js/fastsim/folder-sources.js');
+  const gainSrc = (g) => `#include "eevl.h"\nvoid eevl_step_fast(void) { est = ${g} * adc; }\n`;
+  const mk = async (g) => { const r = await compileWithWcc(cFunctionJob({...cparams, parNames: 'tau', cFiles: stringifyCFiles({'main.c': gainSrc(g)})}), {wasmBytes, sysroot}); assert.equal(r.exitCode, 0, r.stderr); return r.wasm; };
+  const [two, three] = [await mk(2), await mk(3)];
+  const hash2 = await sha256Hex(two), hash3 = await sha256Hex(three);
+  assert.notEqual(hash2, hash3);
+  assert.deepEqual(blackBoxParamsOf(describeController(two)), blackBoxParamsOf(describeController(three)), 'same contract');
+  let current = two;
+  const reader = {readPath: async () => null, readBytes: async () => current};
+  const m = () => model([{id: 'K', type: 'constant', params: {value: 2}, ports: {y: 'a'}}, {id: 'B1', type: 'blackbox', params: {Ts: 1e-4, slowRatio: 0, ...blackBoxParamsOf(describeController(two)), args: '1e-3', file: 'ctl/obs.wasm', bbHash: hash2}, ports: {u1: 'a', y1: 'o'}}, probe('o', 'o')]);
+  const first = m(); const r1 = await resolveFolderSources(first, reader);
+  assert.deepEqual(r1.modules, [{id: 'B1', file: 'ctl/obs.wasm', sha: hash2, chosen: hash2, changed: false}]);
+  assert.equal((await runModel(first, {}, {loader})).signals.o.at(-1), 4);
+  current = three;   // the file is replaced in the folder: the link follows the path, the change is reported
+  const again = m(); const r2 = await resolveFolderSources(again, reader);
+  assert.deepEqual(r2.modules, [{id: 'B1', file: 'ctl/obs.wasm', sha: hash3, chosen: hash2, changed: true}]);
+  assert.equal(again.netlist.components[1].params.bbHash, hash3, 'the run carries the SHA of the bytes that run');
+  assert.equal((await runModel(again, {}, {loader})).signals.o.at(-1), 6);
+});

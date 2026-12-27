@@ -82,22 +82,30 @@ export function relocateProject({cMain, cFiles}, target) {
   return {main: to, files};
 }
 
-/** The bytes of a .wasm of the folder, as base64 (at most 4 MiB). */
-export async function readFolderWasm(path, reader) {
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** SHA-256 (hex) of the bytes, '' where WebCrypto is missing. */
+export async function sha256Hex(bytes) { return globalThis.crypto?.subtle ? hex(await globalThis.crypto.subtle.digest('SHA-256', bytes)) : ''; }
+
+/** The bytes of a .wasm of the folder, as base64 (at most 4 MiB). `info` (optional) receives {sha} of exactly those bytes. */
+export async function readFolderWasm(path, reader, info = null) {
   const p = joinPath('', path);
   if (!p || !/\.wasm$/i.test(p)) throw new Error(`the module "${path}" must be a .wasm file inside the folder`);
   const bytes = await reader.readBytes(p);
   if (!bytes) throw new Error(`"${p}" is not in the project folder`);
   if (!(bytes instanceof Uint8Array)) throw new Error(`"${p}": the file is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`);
   if (bytes.length > BLACKBOX_MAX_BYTES) throw new Error(`"${p}": the file is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`);
+  if (info) info.sha = await sha256Hex(bytes);
   return bytesToBase64(bytes);
 }
 
 /**
  * Before a run: every block with `file` set takes its code (C) or module (.wasm) from the folder, in place in `model` (the copy of the run).
  * Without a folder (`reader` null) a block that names a file stops the run with a message that says to open the folder.
+ * The link of a module is to the PATH, not to the bytes: it follows the file. Returns `modules`, one {id, file, sha, chosen, changed} per .wasm read, with the SHA-256 of
+ * the bytes that run and the one registered when the module was chosen (`bbHash`); `changed` when they differ, for the caller to say so. The run copy carries the SHA that runs.
  */
 export async function resolveFolderSources(model, reader) {
+  const modules = [];
   for (const c of programmableBlocks(model, ['c_function', 'blackbox', 'sim_dsp'])) {
     const file = String(c.params?.file ?? '').trim();
     if (!file) continue;
@@ -106,7 +114,8 @@ export async function resolveFolderSources(model, reader) {
     if (!reader) throw new Error(`${c.id}: the file "${file}" lives in the project folder: open the folder to simulate`);
     try {
       if (prog === 'c') { const {cMain, cFiles} = await collectCProject(file, reader); c.params.cMain = cMain; c.params.cFiles = stringifyCFiles(cFiles); }
-      else c.params.cWasm = await readFolderWasm(file, reader);
+      else { const info = {}, chosen = String(c.params.bbHash ?? ''); c.params.cWasm = await readFolderWasm(file, reader, info); c.params.bbHash = info.sha; modules.push({id: c.id, file, sha: info.sha, chosen, changed: !!chosen && !!info.sha && chosen !== info.sha}); }
     } catch (e) { throw new Error(`${c.id}: ${e.message}`); }
   }
+  return {modules};
 }

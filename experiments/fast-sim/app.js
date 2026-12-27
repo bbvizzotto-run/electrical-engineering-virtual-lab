@@ -2025,7 +2025,7 @@ function fieldActive(c, name) {
 /** Simple C blocks whose code changed since they were compiled (a document holds only their code) are compiled before the run. */
 async function compileSimpleCBlocks(m) {
   let compiler = null;
-  try { const compile = (job) => (compiler ??= createCCompiler()).compile(job); await resolveFolderSources(m, folder?.hasFolder?.() ? folder : null); await buildSimpleC(m, compile); await buildCFunction(m, compile); return true; }
+  try { const compile = (job) => (compiler ??= createCCompiler()).compile(job); const {modules} = await resolveFolderSources(m, folder?.hasFolder?.() ? folder : null); for (const x of modules) log(tr(x.changed ? 'bb.changedRun' : 'bb.ranWith', {id: x.id, file: x.file, sha: x.sha.slice(0, 16), old: x.chosen.slice(0, 16)}), x.changed ? 'warn' : 'info'); await buildSimpleC(m, compile); await buildCFunction(m, compile); return true; }
   catch (e) { const text = tr('run.invalid', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); return false; }
   finally { compiler?.dispose(); }
 }

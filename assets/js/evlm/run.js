@@ -66,7 +66,8 @@ export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, f
   const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
   const params = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
   const noC = () => { throw new Error('this model has C blocks and no C compiler is available here'); };
-  try { await resolveFolderSources(model, folderReader(folder, files)); } catch (e) { return { ok: false, canSimulate: false, problems: [...problems, { where: 'folder', severity: 'error', code: 'folder-source', message: String(e?.message ?? e) }] }; }
+  let folderModules = [];
+  try { folderModules = (await resolveFolderSources(model, folderReader(folder, files))).modules; } catch (e) { return { ok: false, canSimulate: false, problems: [...problems, { where: 'folder', severity: 'error', code: 'folder-source', message: String(e?.message ?? e) }] }; }
   await buildSimpleC(model, compileC ?? noC);
   await buildCFunction(model, compileC ?? noC);
   const r = await run(model, params);
@@ -75,5 +76,6 @@ export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, f
     ok: true, canSimulate: true, problems, checks, passed: checks.length ? checks.every((x) => x.passed) : null,
     t: r.t, signals: r.signals ?? {}, times: r.times ?? {}, parameters: effectiveParameters(c), output: r.output ?? [], stats: r.stats,
     ...(c.ir.dependencies ? { dependencies: c.ir.dependencies } : {}),
+    ...(folderModules.length ? { modules: folderModules } : {}),
   };
 }
