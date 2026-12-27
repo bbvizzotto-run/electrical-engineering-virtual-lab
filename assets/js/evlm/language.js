@@ -109,9 +109,9 @@ export const NETLIST_EXTENSIONS = Object.freeze({
   script: { nets: { inputs: 'in', outputs: 'out' }, replacesPins: true },
   simple_c: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
   c_function: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
+  blackbox: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },   // the compiled module is the fence ```wasm Name (base64)
 });
 export const NETLIST_LANGUAGE_COMPONENTS = Object.freeze({
-  blackbox: { nets: { inputs: 'in', outputs: 'out' }, file: true, params: ['parameters'] },
   bus: { reserved: true },
 });
 

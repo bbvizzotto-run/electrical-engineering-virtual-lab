@@ -626,10 +626,11 @@ const BLOCK = {
     for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short((input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),7),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
     text('C',W/2,H/2,13,{tex:'C'});
   },
-  c_function: ({text, W, H, spec, p}) => {
+  blackbox: (a) => BLOCK_FACES.c_function({...a, label: 'BB'}),
+  c_function: ({text, W, H, spec, p, label = 'C'}) => {
     const names=cFunctionPinLabels(p);
     for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short((input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),9),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
-    text('C',W/2,H/2,13,{tex:'C'});
+    text(label,W/2,H/2,13,{tex:label});
   },
   script: ({text, p, W, spec, component}) => {
     // names of the inputs / outputs from the function signature, beside the pins (bold = vector signal); without a readable signature: f(u)
@@ -1051,17 +1052,17 @@ function blockBody(ctx, spec, component) {
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'c_function', 'expression']);
+  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'c_function', 'blackbox', 'expression']);
   const custom = customTypes.has(component.type) ? String(component.display?.text ?? '').trim() : '';
   if (custom) {
-    if (['script', 'simple_c', 'c_function', 'expression'].includes(component.type)) {
+    if (['script', 'simple_c', 'c_function', 'blackbox', 'expression'].includes(component.type)) {
       const info = component.type === 'script' ? scriptPinInfo(component) : null;
       const labels = info ? scriptPinLabels(ctx.p, info.functions, info.widths) : {ins: [], outs: []};
       for (const q of spec.ports) {
         const input = q.id.startsWith('u');
         const named = [...labels.ins, ...labels.outs].find(l => l.id === q.id);
         const n = q.id.slice(1);
-        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : component.type === 'c_function' ? (cFunctionPinLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
+        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (component.type === 'c_function' || component.type === 'blackbox') ? (cFunctionPinLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
         const nm = short(named?.name || fallback, 7);
         text(nm, input ? 14 : W - 14, q.offset.y, 9, {
           anchor: input ? 'start' : 'end',
@@ -1070,7 +1071,7 @@ function blockBody(ctx, spec, component) {
         });
       }
     }
-    const hasPins = ['script', 'simple_c', 'c_function', 'expression'].includes(component.type);
+    const hasPins = ['script', 'simple_c', 'c_function', 'blackbox', 'expression'].includes(component.type);
     if (['tf', 'ss'].includes(component.type)) {
       displayLines(ctx.doc, ctx.g, component, custom, W / 2, H / 2, W - 32, H - 20, 368);
     } else text(custom, (bx[0] + bx[1]) / 2, H / 2, 10, {tex: displayTex(custom), maxWidth: hasPins ? W - 112 : W - 32, maxHeight: H - 20});

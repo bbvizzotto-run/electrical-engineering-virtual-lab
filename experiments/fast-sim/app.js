@@ -115,6 +115,7 @@ import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
 import {buildCFunction} from '../../assets/js/fastsim/c-function-build.js';
 import {createCFunctionPanel} from './c-function-panel.js';
+import {createBlackBoxPanel} from './blackbox-panel.js';
 import {programmableBlocks} from '../../assets/js/fastsim/programmable-blocks.js';
 import {superviseWorker} from '../../assets/js/workers/heartbeat.js';
 /** The last run of each document ({ir, model}): Simulate takes only the numbers that changed into it (fastsim-run.js). */
@@ -2595,6 +2596,8 @@ function showSimpleCError(message) {
 
 const cFunctionPanel = (comp, api) => (cFunctionPanelBuilder ??= createCFunctionPanel({doc, stack, view, tr, say, log, createCCompiler, folder, showError: showSimpleCError}))(comp, api);
 let cFunctionPanelBuilder = null;
+const blackBoxPanel = (comp, api) => (blackBoxPanelBuilder ??= createBlackBoxPanel({doc, stack, tr, say, log, showError: showSimpleCError}))(comp, api);
+let blackBoxPanelBuilder = null;
 // Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases (x1.. / y1.. or the custom names of the ports).
 // The body is edited in a CodeMirror editor (C highlighting, indentation) that can also be opened in a larger resizable window; the text always lives in the
 // inspector's `cSource` field, so Apply / OK / Compile treat it as before.
@@ -2836,7 +2839,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

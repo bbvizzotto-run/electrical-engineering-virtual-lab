@@ -172,6 +172,7 @@ class Compiler {
         params.cMain = mainName;
         params.cFiles = JSON.stringify(Object.fromEntries(Object.entries({ ...(c.codeFiles ?? {}), ...(c.code !== undefined ? { [mainName]: c.code } : {}) }).sort(([a], [b]) => (a < b ? -1 : 1))));
       }
+      if (c.type === 'blackbox' && c.wasm) params.cWasm = c.wasm;
       // inputs=[...] / outputs=[...] of programmable blocks -> numbered pins and counts (names in the code for Simple C)
       for (const [list, pre, count, names] of [['inputs', 'u', 'nin', 'inNames'], ['outputs', 'y', 'nout', 'outNames']]) {
         const items = c.lists?.[list];
@@ -182,12 +183,12 @@ class Compiler {
       }
       // parameters={Kp: Kp} of a Simple C block: the names the C code uses, with the expressions their values come from (in order)
       const named = c.params?.parameters;
-      if ((c.type === 'simple_c' || c.type === 'c_function') && named && typeof named === 'object' && !Array.isArray(named) && Object.keys(named).length) {
+      if ((c.type === 'simple_c' || c.type === 'c_function' || c.type === 'blackbox') && named && typeof named === 'object' && !Array.isArray(named) && Object.keys(named).length) {
         params.parNames = Object.keys(named).join(', ');
         params.args = Object.values(named).map((e) => (e?.expr !== undefined ? e.expr : String(e?.value ?? e))).join(', ');
       }
       const highest = (pre) => Math.max(0, ...Object.keys(ports).map((p) => new RegExp(`^${pre}(\\d+)$`).exec(p)).filter(Boolean).map((x) => Number(x[1])));
-      if (['script', 'expression', 'simple_c', 'c_function', 'nlss'].includes(c.type)) {
+      if (['script', 'expression', 'simple_c', 'c_function', 'blackbox', 'nlss'].includes(c.type)) {
         if (!('nin' in params) && highest('u')) params.nin = desc.params.nin?.type === 'integer' ? highest('u') : String(highest('u'));
         if (!('nout' in params) && highest('y')) params.nout = desc.params.nout?.type === 'integer' ? highest('y') : String(highest('y'));
       }

@@ -146,6 +146,7 @@ export function instanceLine(c, id, subs, fences) {
       for (const [name, text] of Object.entries(files).sort(([a], [b]) => (a === mainName ? -1 : b === mainName ? 1 : a < b ? -1 : 1))) if (String(text).trim()) fences.push(name === mainName ? { lang: 'c', target: id, text: String(text) } : { lang: 'c', target: `${id} file=${name}`, text: String(text) });
       continue;
     }
+    if (c.type === 'blackbox' && k === 'cWasm') { if (String(v).trim()) fences.push({ lang: 'wasm', target: id, text: String(v).replace(/(.{76})/g, '$1\n') }); continue; }   // the module travels as base64 in its own fence
     if (c.type === 'simple_c' && k === 'cSource') { if (String(v).trim()) fences.push({ lang: 'c', target: id, text: String(v) }); continue; }
     if (k in dflt && sameValue(dflt[k], v)) continue;
     const name = PARAM_ALIAS[c.type]?.[k] && (pins.includes(k) || c.type === 'points') ? PARAM_ALIAS[c.type][k] : k;

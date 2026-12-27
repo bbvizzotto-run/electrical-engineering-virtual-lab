@@ -116,3 +116,36 @@ export function createController(bytes, {id, values = [], Ts = 0, TsSlow = 0, ma
     },
   };
 }
+
+// Small deterministic PRNG (mulberry32), inputs in [-10, 10).
+function prng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 20 - 10;
+  };
+}
+/**
+ * Runs two modules of the same ports (typically the raw one and the hardened one) for `steps` steps with the same pseudo-random inputs and parameters
+ * and compares every output bit by bit (the slow task runs every `slowRatio` steps when the module has one). Needs `WebAssembly`: call it from a Worker.
+ * Returns {same, steps, firstDifference: {step, output, index, a, b} | null}.
+ */
+export function compareControllers(a, b, {steps = 500, seed = 12345, slowRatio = 4} = {}) {
+  const A = createController(a, {values: [], Ts: 1e-4, TsSlow: slowRatio * 1e-4, ...paramsFor(a)}), B = createController(b, {values: [], Ts: 1e-4, TsSlow: slowRatio * 1e-4, ...paramsFor(b)});
+  const da = A.descriptor, db = B.descriptor;
+  if (JSON.stringify([da.inputs, da.outputs, da.params, da.slow, da.prec]) !== JSON.stringify([db.inputs, db.outputs, db.params, db.slow, db.prec])) return {same: false, steps: 0, firstDifference: null, mismatch: 'ports'};
+  const rand = prng(seed), mk = (list) => list.map((p) => new Float64Array(p.width));
+  const ia = mk(da.inputs), ya = mk(da.outputs), yb = mk(da.outputs);
+  for (let step = 0; step < steps; step++) {
+    for (const u of ia) for (let k = 0; k < u.length; k++) u[k] = rand();
+    const opts = {fast: true, slow: da.slow && step % slowRatio === 0};
+    A.step(ia, ya, opts); B.step(ia, yb, opts);
+    for (let o = 0; o < ya.length; o++) for (let k = 0; k < ya[o].length; k++) {
+      if (!Object.is(ya[o][k], yb[o][k])) return {same: false, steps: step + 1, firstDifference: {step, output: o, index: k, a: ya[o][k], b: yb[o][k]}};
+    }
+  }
+  return {same: true, steps, firstDifference: null};
+}
+/** Default parameter values for a comparison: 1, 2, 3… (the descriptor says only the names). */
+function paramsFor(bytes) { const d = describeController(bytes); return {values: d.params.map((_, i) => i + 1)}; }

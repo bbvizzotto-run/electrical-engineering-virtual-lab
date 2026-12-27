@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {fastsimDomain, boxSize, getSpec} from '../assets/js/editor/domains/fastsim.js';
 
 const T = fastsimDomain.types;
-const RESIZABLE = ['tf', 'ss', 'expression', 'script', 'simple_c', 'c_function', 'gain'];   // dtf / dss are engine-only now (tf / ss with domain=discrete)
+const RESIZABLE = ['tf', 'ss', 'expression', 'script', 'simple_c', 'c_function', 'blackbox', 'gain'];   // dtf / dss are engine-only now (tf / ss with domain=discrete)
 
 test('default sizes give state-space equations room while keeping pins on the grid', () => {
   for (const [id, w, h, cols, rows] of [['tf', 80, 40, 4, 2], ['ss', 160, 60, 8, 3]]) {

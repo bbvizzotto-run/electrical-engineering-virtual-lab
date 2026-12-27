@@ -1,0 +1,91 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "blackbox",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "BlackBox Controller (Wasm)",
+  "summary": "Discrete block that runs a controller already compiled to WebAssembly (`.wasm`) that follows the ABI v2 contract, with no source code. It is imported from disk; the pins, their names, the parameter names and the existence of a slow task come from the module itself. Use it to simulate a controller delivered by a third party or compiled elsewhere.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, scalar or vector",
+      "unit": "—",
+      "text": "Inputs, one per pin (nin pins), in the order the module declares them. `name[3]` means a vector of width 3.",
+      "example": "u1=adc"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real, scalar or vector",
+      "unit": "—",
+      "text": "Outputs, one per pin (nout pins); the value is held between samples.",
+      "example": "y1=est"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Period of the fast task in seconds; the module's `__eevl_step()` runs at the instants $k\\,T_s$. Inherit works as in the other discrete blocks.",
+        "example": "1e-4"
+      },
+      "slowRatio": "Slow task: 0 means none; N ≥ 1 runs the slow task every N·Ts. Set at import according to the module; if it does not match the module, the simulation reports an error.",
+      "nin": "Number of input pins, copied from the module at import.",
+      "nout": "Number of output pins, copied from the module at import.",
+      "inNames": {
+        "text": "Names of the inputs declared by the module (`name` or `name[w]`); written at import.",
+        "example": "adc"
+      },
+      "outNames": {
+        "text": "Names of the outputs declared by the module; written at import.",
+        "example": "est"
+      },
+      "parNames": {
+        "text": "Names of the parameters declared by the module, in the order of the module.",
+        "example": "tau"
+      },
+      "args": {
+        "text": "Comma-separated expressions of the init workspace, one per parameter name; changing a value does not require importing again.",
+        "example": "1e-3"
+      },
+      "bbName": "Name of the imported file; only informative.",
+      "bbHash": "SHA-256 of the imported module, to tell which binary was simulated.",
+      "cWasm": "The module (WebAssembly in base64); it does not appear in the inspector. In `.evlm` it goes in its own fence."
+    },
+    "equations": [
+      {
+        "tex": "x[k] = u(k\\,T_s)",
+        "text": "At each fast instant the inputs are written to the module, in double or float according to its descriptor."
+      },
+      {
+        "tex": "y(t) = y[k], \\quad t_k \\le t < t_{k+1}",
+        "text": "The module's `__eevl_step()` runs once per instant and the outputs are held (ZOH), with direct feedthrough."
+      },
+      {
+        "tex": "m_0 = m_{\\mathrm{init}}",
+        "text": "Each instance has its own memory, created anew at the start of each simulation."
+      }
+    ],
+    "notes": [
+      "Black box: the module is not audited and its source is not available; the block shows its size and SHA-256 so that the binary can be identified. See docs/C-CONTROLLER-ABI.md for the contract.",
+      "Safety: the module runs in a sandbox without imports, with memory limited to 16 MiB; a loop that never ends is interrupted by the page after 5 s without progress.",
+      "To build a module, use the C Code Block (it compiles to this same contract) or the compiler page of the lab.",
+      "In `.evlm`, the module is written in a fence of language wasm named after the block, holding base64."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Observer delivered as a module",
+      "text": "The module observer.wasm (a first-order filter with parameter tau) imported into the block; the pins and the name tau come from the module.",
+      "code": "K1 = constant(y=adc, value=0.5)\nBB1 = blackbox(u1=adc, y1=est, nin=1, nout=1, Ts=1e-4, inNames='adc', outNames='est', parNames='tau', args='1e-3')\nP1 = probe(u=est, name='est')"
+    }
+  ],
+  "seeAlso": [
+    "c_function",
+    "simple_c",
+    "zoh"
+  ],
+  "todo": []
+}

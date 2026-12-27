@@ -28,6 +28,7 @@
  */
 import { createSimpleCInstance } from './simple-c.js';
 import { createCFunctionInstance, cFunctionPorts } from './c-function.js';
+import { createBlackBoxInstance } from './blackbox.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { zipConfig } from './zip.js';
@@ -99,7 +100,7 @@ export function sampleRate(type, p) {
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
@@ -2367,18 +2368,18 @@ BLOCKS.simple_c = {
 };
 // C Code Block (docs/C-CONTROLLER-ABI.md): the fast task runs at every tick of the block, the slow one every `slowRatio` ticks and first when both are due.
 // Vector pins keep the width declared in `inNames` / `outNames` (`iabc[3]`); the outputs are held between ticks.
-BLOCKS.c_function = {
+const controllerBlock = (create) => ({
   feedthrough: () => true,
   sampleTime: p => Number(p.Ts),
   widths: (p, inW, c) => {
     const r = cFunctionPorts(p);
-    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== x.width) throw new Error(`fastsim: ${c.id}: C Code Block: input ${x.name} has width ${x.width}, the signal has ${inW[i]}`); });
+    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== x.width) throw new Error(`fastsim: ${c.id}: input ${x.name} has width ${x.width}, the signal has ${inW[i]}`); });
     return r.outs.map((x) => x.width);
   },
   init: (p, c) => {
     posFinite(Number(p.Ts), 'Ts', c.id);
-    const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: C Code Block: parameter ${i + 1} must be a finite scalar`); return x; });
-    const {controller, slow} = createCFunctionInstance(p, {id: c.id, values, Ts: Number(p.Ts)});
+    const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: parameter ${i + 1} must be a finite scalar`); return x; });
+    const {controller, slow} = create(p, {id: c.id, values, Ts: Number(p.Ts)});
     return {controller, slow, n: 0, held: c.outW.map((w) => new Float64Array(w)), lastTick: -1, ...schedule(p, c.dt, c.id, c.clock)};
   },
   output: (s, ins, outs, c) => {
@@ -2388,7 +2389,10 @@ BLOCKS.c_function = {
     }
     for (let i = 0; i < outs.length; i++) outs[i].set(s.held[i]);
   },
-};
+});
+BLOCKS.c_function = controllerBlock(createCFunctionInstance);
+// BlackBox Controller: the same, with the module imported instead of compiled from source (blackbox.js).
+BLOCKS.blackbox = controllerBlock(createBlackBoxInstance);
 /* ------------------------------ nlss: espaço de estados não linear ------------------------------ */
 /**
  * nlss (Non-linear state space; no espírito da S-Function do Simulink e do NonlinearIOSystem do python-control), escrito em EEVL Scripts:

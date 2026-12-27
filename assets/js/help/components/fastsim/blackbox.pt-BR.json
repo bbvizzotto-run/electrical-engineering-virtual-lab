@@ -1,0 +1,91 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "blackbox",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "BlackBox Controller (Wasm)",
+  "summary": "Bloco discreto que executa um controlador já compilado para WebAssembly (`.wasm`) no contrato ABI v2, sem código-fonte. É importado do disco; os pinos, seus nomes, os nomes dos parâmetros e a existência de tarefa lenta vêm do próprio módulo. Use para simular um controlador entregue por terceiros ou compilado em outro lugar.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, scalar or vector",
+      "unit": "—",
+      "text": "Entradas, uma por pino (nin pinos), na ordem em que o módulo as declara. `name[3]` significa um vetor de largura 3.",
+      "example": "u1=adc"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real, scalar or vector",
+      "unit": "—",
+      "text": "Saídas, uma por pino (nout pinos); o valor é mantido entre amostras.",
+      "example": "y1=est"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período da tarefa rápida em segundos; o `__eevl_step()` do módulo roda nos instantes $k\\,T_s$. Herdar funciona como nos outros blocos discretos.",
+        "example": "1e-4"
+      },
+      "slowRatio": "Tarefa lenta: 0 significa nenhuma; N ≥ 1 executa a tarefa lenta a cada N·Ts. É ajustado na importação conforme o módulo; se não combinar com o módulo, a simulação acusa erro.",
+      "nin": "Número de pinos de entrada, copiado do módulo na importação.",
+      "nout": "Número de pinos de saída, copiado do módulo na importação.",
+      "inNames": {
+        "text": "Nomes das entradas declarados pelo módulo (`name` ou `name[w]`); escritos na importação.",
+        "example": "adc"
+      },
+      "outNames": {
+        "text": "Nomes das saídas declarados pelo módulo; escritos na importação.",
+        "example": "est"
+      },
+      "parNames": {
+        "text": "Nomes dos parâmetros declarados pelo módulo, na ordem do módulo.",
+        "example": "tau"
+      },
+      "args": {
+        "text": "Expressões do espaço de trabalho de init separadas por vírgula, uma por nome de parâmetro; mudar um valor não exige importar de novo.",
+        "example": "1e-3"
+      },
+      "bbName": "Nome do arquivo importado; apenas informativo.",
+      "bbHash": "SHA-256 do módulo importado, para identificar qual binário foi simulado.",
+      "cWasm": "O módulo (WebAssembly em base64); não aparece no inspetor. No `.evlm` fica em uma cerca própria."
+    },
+    "equations": [
+      {
+        "tex": "x[k] = u(k\\,T_s)",
+        "text": "A cada instante rápido as entradas são escritas no módulo, em double ou float conforme o descritor dele."
+      },
+      {
+        "tex": "y(t) = y[k], \\quad t_k \\le t < t_{k+1}",
+        "text": "O `__eevl_step()` do módulo roda uma vez por instante e as saídas são mantidas (ZOH), com ação direta."
+      },
+      {
+        "tex": "m_0 = m_{\\mathrm{init}}",
+        "text": "Cada instância tem sua própria memória, criada de novo no início de cada simulação."
+      }
+    ],
+    "notes": [
+      "Caixa-preta: o módulo não é auditado e o código-fonte não está disponível; o bloco mostra o tamanho e o SHA-256 para identificar o binário. Veja docs/C-CONTROLLER-ABI.md para o contrato.",
+      "Segurança: o módulo roda em sandbox sem importações, com memória limitada a 16 MiB; um laço que nunca termina é interrompido pela página após 5 s sem progresso.",
+      "Para gerar um módulo, use o C Code Block (ele compila para este mesmo contrato) ou a página do compilador do laboratório.",
+      "No `.evlm`, o módulo vai em uma cerca de linguagem wasm com o nome do bloco, contendo base64."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Observador entregue como módulo",
+      "text": "O módulo observer.wasm (um filtro de primeira ordem com parâmetro tau) importado no bloco; os pinos e o nome tau vêm do módulo.",
+      "code": "K1 = constant(y=adc, value=0.5)\nBB1 = blackbox(u1=adc, y1=est, nin=1, nout=1, Ts=1e-4, inNames='adc', outNames='est', parNames='tau', args='1e-3')\nP1 = probe(u=est, name='est')"
+    }
+  ],
+  "seeAlso": [
+    "c_function",
+    "simple_c",
+    "zoh"
+  ],
+  "todo": []
+}

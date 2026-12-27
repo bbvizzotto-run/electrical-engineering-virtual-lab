@@ -550,6 +550,146 @@
     }
    }
   },
+  "blackbox": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "BB",
+   "name": {
+    "pt-BR": "BlackBox Controller (Wasm)",
+    "en": "BlackBox Controller (Wasm)",
+    "es": "BlackBox Controller (Wasm)"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da tarefa rápida (Ts)",
+      "en": "Fast task period (Ts)",
+      "es": "Período de la tarea rápida (Ts)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de entradas",
+      "en": "Number of inputs",
+      "es": "N.º de entradas"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de saídas",
+      "en": "Number of outputs",
+      "es": "N.º de salidas"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das entradas",
+      "en": "Input names",
+      "es": "Nombres de las entradas"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "bbName": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo importado",
+      "en": "Imported file",
+      "es": "Archivo importado"
+     }
+    },
+    "bbHash": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "SHA-256 do módulo",
+      "en": "Module SHA-256",
+      "es": "SHA-256 del módulo"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
+    }
+   }
+  },
   "busbar": {
    "category": null,
    "palette": false,

@@ -165,7 +165,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
     const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === textName(id));
     for (const k of changed) {
-      if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && (c.type === 'simple_c' || c.type === 'c_function')) || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
+      if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && (c.type === 'simple_c' || c.type === 'c_function' || c.type === 'blackbox')) || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
       if (c.type === 'from_file' && k === 'fileData' && !c.params[k] && !sources[id]?.index) { steps.push(['setFlag', { id, model: key, name: k, on: false }]); continue; }   // its table went to the files of the model
       steps.push(['setParam', { id, model: key, name: k, value: c.type === 'from_file' && k === 'file' ? fileText(c.params[k]) : valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr, subKeyOf(c.type) !== null) }]);
     }
