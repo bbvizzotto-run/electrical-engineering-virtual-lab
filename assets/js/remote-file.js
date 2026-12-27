@@ -1,6 +1,6 @@
 /**
  * Ler um arquivo de texto de um link público (bibliotecas `.evlib`, docs/EVLIB.md, seção 2; modelos `.evlm`, docs/FAST-SIM.md, "Abrir por link").
- * Só três origens, as mesmas do `connect-src` das páginas que usam este módulo; só quando o usuário pede; sem credenciais nem referência. Quem
+ * Só três origens, as mesmas do `connect-src` das páginas que usam este módulo (o atalho `github:dono/repo@versão/caminho` é o GitHub Raw); só quando o usuário pede; sem credenciais nem referência. Quem
  * chama confere o conteúdo: aqui não se sabe o que o arquivo é.
  *
  *   parseLink(text)                        -> {url, sha256, name}; lança LinkError 'linkBad' ou 'linkOrigin'
@@ -25,7 +25,10 @@ const HOSTS = LINK_ORIGINS.map((o) => o.slice(8)).join(', ');
 /** Aceita também o endereço da página do arquivo no GitHub e a de um Gist, que viram o do conteúdo. `#sha256=<hash>` fixa o conteúdo. */
 export function parseLink(text) {
   let u;
-  try { u = new URL(String(text).trim()); } catch { throw new LinkError('linkBad'); }
+  // `github:dono/repositório@versão/caminho` (docs/evlm/README.md, «Bibliotecas e arquivos por link»): o atalho do arquivo público no GitHub Raw
+  const short = /^github:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)@([^/\s#]+)\/([^\s#]+)(#.*)?$/.exec(String(text).trim());
+  if (/^github:/i.test(String(text).trim()) && !short) throw new LinkError('linkBad');
+  try { u = new URL(short ? `https://raw.githubusercontent.com/${short[1]}/${short[2]}/${short[3]}/${short[4]}${short[5] ?? ''}` : String(text).trim()); } catch { throw new LinkError('linkBad'); }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) throw new LinkError('linkBad');
   // quem escreveu algo como um sha quis fixar o conteúdo: se não dá para ler, recusa em vez de baixar sem conferir
   const pin = /^#sha256=([0-9a-f]{64})$/i.exec(u.hash);
@@ -41,8 +44,8 @@ export function parseLink(text) {
   return { url: u.href, sha256: pin ? pin[1].toLowerCase() : '', name: name || u.hostname };
 }
 
-/** O corpo em pedaços, com corte no limite: um arquivo enorme não chega inteiro à memória. */
-async function readLimited(response, max, stop) {
+/** O corpo em pedaços, com corte no limite: um arquivo enorme não chega inteiro à memória. `bytes`: devolve os bytes, sem decodificar (um `.wasm`). */
+async function readLimited(response, max, stop, bytes = false) {
   const tooBig = () => { stop(); return new LinkError('tooBig', { mb: max / 1048576 }); };
   if (Number(response.headers.get('content-length')) > max) throw tooBig();
   const parts = [], reader = response.body.getReader();
@@ -53,11 +56,12 @@ async function readLimited(response, max, stop) {
     if (size > max) throw tooBig();
     parts.push(value);
   }
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await new Blob(parts).arrayBuffer());
+  const buffer = await new Blob(parts).arrayBuffer();
+  return bytes ? new Uint8Array(buffer) : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer);
 }
 
-/** Baixa o texto de um link aceito. `max`: o limite em bytes. */
-export async function fetchLinkedText(link, { fetch = globalThis.fetch, timeout = 10000, max = LINK_MAX_BYTES } = {}) {
+/** Baixa o texto de um link aceito. `max`: o limite em bytes. `bytes: true` devolve `{bytes}` no lugar do texto (um binário, docs/evlm/PLANO.md etapa 15); o `#sha256=` é o dos bytes. */
+export async function fetchLinkedText(link, { fetch = globalThis.fetch, timeout = 10000, max = LINK_MAX_BYTES, bytes = false } = {}) {
   const { url, sha256, name } = parseLink(link), abort = new AbortController();
   let late = false;
   const timer = setTimeout(() => { late = true; abort.abort(); }, timeout);
@@ -65,9 +69,9 @@ export async function fetchLinkedText(link, { fetch = globalThis.fetch, timeout 
     const r = await fetch(url, { signal: abort.signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow' });
     if (r.url && !LINK_ORIGINS.includes(new URL(r.url).origin)) { abort.abort(); throw new LinkError('linkOrigin', { hosts: HOSTS }); }
     if (!r.ok) throw new LinkError(r.status === 404 ? 'linkMissing' : 'linkHttp', { status: r.status });
-    const text = await readLimited(r, max, () => abort.abort());
-    if (sha256 && sha256Text(text) !== sha256) throw new LinkError('linkHash');
-    return { text, name, url, sha256 };
+    const body = await readLimited(r, max, () => abort.abort(), bytes);
+    if (sha256 && sha256Text(body) !== sha256) throw new LinkError('linkHash');
+    return { ...(bytes ? { bytes: body } : { text: body }), name, url, sha256 };
   } catch (e) {
     if (e instanceof LinkError) throw e;
     throw new LinkError(late ? 'linkTimeout' : 'linkNetwork');

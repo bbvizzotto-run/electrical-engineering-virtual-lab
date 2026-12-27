@@ -88,6 +88,16 @@ Decisão de 27/12/2026 (Lucas: «`.evlm` não é biblioteca»; revê a Decisão 
     biblioteca, sem cópia, de modo que uma mudança na biblioteca vale para todas as instâncias. Um `.evlm` não é usado como biblioteca por `library(...)`.
     A paleta continua copiando o componente (Decisão 12), e um `.evlib` continua sem apontar para outros arquivos (seção 5.1). O que falta decidir na forma
     nova está nas Questões 23 a 29 (seção 16).
+    *Revista pela Decisão 24:* o modelo copia os componentes que usa; a linha do `library(...)` fica como origem.
+
+Decisões de 27/12/2026 (Lucas, ao responder à pergunta da etapa 16: «Guardar o link»; «A biblioteca fica na paleta, mas o modelo só vai copiar os componentes
+que são efetivamente utilizados no modelo»; «Abrir biblioteca é basicamente mostrá-la na paleta»):
+
+24. **A biblioteca fica na paleta, o modelo copia só os componentes que usa, e o link é guardado.** `lib = library('x.evlib')` (arquivo da pasta ou link) diz de onde
+    vem a biblioteca. Ao abrir o modelo, a biblioteca é mostrada na paleta, e cada componente usado (`X = lib.buck(...)`) vira uma cópia no modelo, igual à que a
+    paleta faz (Decisão 12), com `provenance = source(...)` (biblioteca, versão e *hash* do componente). A linha do `library(...)` fica, com o arquivo ou o link,
+    para a pessoa atualizar depois (aviso de versão nova, etapa 16). O mesmo vale para `files` com `remote(...)`: o link fica, e a cerca no modelo é a cópia.
+    Implementação e leituras provisórias na seção 16 (Questões 23 a 27, marcadas «Respondida pela Decisão 24»).
 
 Todo o resto abaixo é *Proposta* ou *Questão aberta* (seção 16).
 
@@ -238,9 +248,10 @@ end
 - ***Hash* por componente:** `sha256` da forma normalizada do bloco `model`, com o que está dentro dele; mudar o `boost` não marca o `buck` como alterado.
   O *hash* do **arquivo** é outro valor, usado só para fixar um link (seção 6).
 - **Erros** dizem arquivo, linha e motivo, como no `.evlm`.
-- **Referência a partir do circuito (Decisão 23, que revê a 14):** colocar pela paleta continua copiando o componente. Além disso, um `.evlm` poderá usar
-  componentes de um `.evlib` por referência, com `lib = library('arquivo.evlib')` (etapa 14 de [evlm/PLANO.md](evlm/PLANO.md)) ou por link (etapa 15), e
-  uma mudança na biblioteca vale então para todas as instâncias. Um `.evlm` não é biblioteca. Ainda não implementado; as dúvidas estão nas Questões 23 a 29.
+- **Biblioteca citada pelo circuito (Decisões 23 e 24):** colocar pela paleta copia o componente. Um `.evlm` também pode citar um `.evlib`, com
+  `lib = library('arquivo.evlib')` (etapa 14 de [evlm/PLANO.md](evlm/PLANO.md)) ou por link (etapa 15): ao abrir, a biblioteca aparece na paleta e o modelo recebe
+  uma cópia de cada componente que usa (`X = lib.buck(...)`), como se tivesse sido colocado pela paleta; a linha do `library(...)` fica, com o arquivo ou o link
+  de origem. Um `.evlm` não é biblioteca. Leituras provisórias nas Questões 23 a 29.
 
 **Leitura deste documento:** `models.fastsim` é o bloco `model` do componente; `models.spice` é o código Spice que o acompanhará, cuja sintaxe no `.evlib` está
 em aberto (Questão 22).
@@ -658,7 +669,7 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
    opcionais, ponte H com pinos de comando separados por braço, inversor trifásico sem filtro.** O que migrar do padrão para bibliotecas opcionais
    continua em aberto e só depois da PR 0.
 5. **Instalar por `?lib=` ou ao abrir um modelo que cite uma biblioteca:** **Recomendado: nunca instalar sozinho**; o aplicativo apenas oferece
-   «Instalar <título> (de <origem>)» num aviso.
+   «Instalar <título> (de <origem>)» num aviso. *Revista pela Decisão 24 para a biblioteca que um modelo cita:* ela é instalada ao abrir o modelo.
 6. **Forma da procedência no `.evlm`** (a **preservação** já é decisão, seção 2): a sintaxe `provenance = library(…)` e `libraries = list(…)` da seção 12.5
    serve, ou outra? **Implementado: `provenance = source(…)`**, no estilo de `title = text(…)`, porque `library(…)` já significa referência a uma biblioteca `.evlib`.
 7. **(Feito, só por ação explícita.) Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
@@ -687,22 +698,41 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 21. **Rótulo «modificada»** (12.4): bastar o *hash* divergente (**recomendado**) ou também guardar o diff da cópia?
 22. **Código Spice no `.evlib`.** Resolvida na PR 3: uma cerca `spice` dentro do `model`, com um `.subckt`.
 
-Questões da referência a uma biblioteca pelo `.evlm` (Decisão 23, etapas 14 e 15 de [evlm/PLANO.md](evlm/PLANO.md)). Ficam em aberto, sem recomendação:
+Questões da referência a uma biblioteca pelo `.evlm` (Decisão 23, etapas 14 e 15 de [evlm/PLANO.md](evlm/PLANO.md)). A etapa 14 foi feita numa madrugada sem o
+autor, com a escolha mais simples e reversível em cada uma; cada **Provisório** abaixo vale até ele decidir:
 
 23. **Como escolher o componente.** O texto de hoje escreve `X1 = lib.buck(...)` na netlist e `component(lib.buck)` no descritor
     ([evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md](evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md)). Fica assim, ou outra forma? E a biblioteca é achada pelo caminho do
     arquivo, pelo `id` (`autor.nome`), ou pelos dois?
+    **Provisório:** `lib.buck` e `component(lib.buck)`, como já estava; a biblioteca é achada só pelo caminho do arquivo, relativo ao modelo.
 24. **Versão.** Como o `.evlm` fixa a biblioteca que testou: `version=` (semver da seção 6), `sha256=` do arquivo, o *hash* de cada componente usado, ou
     mais de um? Quando a biblioteca muda, o modelo aceita qualquer versão nova, só as compatíveis pelo semver, ou só a fixada até a pessoa atualizar (como o
     aviso de versão nova da etapa 16)?
+    **Respondida pela Decisão 24** (leitura provisória): o que roda é a cópia que está no modelo, com o *hash* do componente na `provenance`. Uma biblioteca que mudou
+    não muda o modelo sozinha: ao abrir, a diferença é mostrada, e a pessoa escolhe atualizar ou manter (etapa 16, feita sem Comparar versões). `sha256=` na linha do `library(...)` continua
+    fixando o arquivo: outro conteúdo não gera cópias, não vai para a paleta e não é oferecido como atualização; a página diz que o conteúdo não confere. A
+    cópia guarda de onde veio (`origin=` na `provenance`: o arquivo ou link do `library` e, se a linha o fixa, o `#sha256=`), e a atualização só vem dessa origem:
+    se ela faltar ou for recusada, nada é oferecido, mesmo que outra biblioteca de mesmo id tenha o componente. Duas origens nunca dividem uma cópia, mesmo com o
+    mesmo conteúdo hoje, e o mesmo arquivo numa linha fixada e noutra sem fixação são duas origens. Uma cópia sem `origin=` (feita pela paleta, ou num modelo empacotado
+    antes dela) só recebe aviso quando todas as linhas `library` foram lidas e aceitas e todas as bibliotecas de mesmo id têm o componente com o mesmo conteúdo novo.
 25. **Conflito de nomes.** Duas bibliotecas com componentes de mesmo nome (o apelido local, `a.buck` e `b.buck`, basta?); a mesma biblioteca em duas
     versões no mesmo modelo (a coexistência da Decisão 6 vale para a referência?); um componente da biblioteca com o nome de um submodelo local ou de uma
     cópia feita pela paleta.
+    **Provisório (revisto pela Decisão 24):** a cópia leva o nome do componente, como a paleta faz (`buck`, ou `buck_2` se o nome já existe), e as chamadas passam a
+    usar esse nome; uma cópia que o modelo já tem é reaproveitada só se é da mesma biblioteca, do mesmo componente e com o mesmo *hash*. Duas linhas `library` com o
+    mesmo id e versões diferentes do componente dão duas cópias (`buck` e `buck_2`), cada instância com a sua (Decisão 6), nunca uma só. Lida direto do arquivo, sem cópia (EEVL
+    Scripts e linha de comando com a pasta), o submodelo continua com o nome `<apelido>_<componente>`.
 26. **Relação com a instalação na paleta.** `library('x.evlib')` lê o arquivo sem instalar, instala na paleta, ou exige que a biblioteca já esteja
     instalada? Uma biblioteca instalada no navegador (IndexedDB) pode ser referenciada sem arquivo ao lado? E a Questão 5 (nunca instalar sozinho) vale aqui?
+    **Respondida pela Decisão 24** (leitura provisória): ao abrir o modelo no FastSim, uma biblioteca nova é instalada na paleta sem pergunta (o modelo pediu); uma já
+    instalada igual fica como está; outra versão já instalada também fica, e a página diz que a paleta continua com a instalada (Bibliotecas… troca). Abrir um
+    `.evlib` direto continua mostrando o resumo, com **Instalar**. Uma biblioteca só instalada no navegador ainda não é alcançada por `library(...)`.
 27. **Cópia e referência.** Um componente colocado pela paleta (cópia com `provenance`) pode passar a ser referência, e o contrário? «Salvar como pacote
-    único» embute o `.evlib` inteiro ou só os componentes usados, e com que *hash*?
-28. **EEVL Spice.** A referência vale também para o Spice, que hoje copia o `.subckt` para a netlist (12.2), ou fica só no `.evlm`?
+    único» embute o `.evlib` inteiro ou só os componentes usados, e com que *hash*? **Respondida pela Decisão 24** (leitura provisória): abrir e «Salvar como
+    pacote único» fazem o mesmo: só os componentes usados entram, como cópias com o *hash* do componente, e a linha do `library` fica. Uma linha de `library` que
+    nenhuma instância usa não é lida (sem erro se o arquivo faltar).
+28. **EEVL Spice.** A referência vale também para o Spice, que hoje copia o `.subckt` para a netlist (12.2), ou fica só no `.evlm`? **Provisório:** só no `.evlm`.
 29. **Links da etapa 15.** A referência por link segue as três origens da Decisão 18 (como a instalação por link) ou as formas da etapa 15 (`https://`
     qualquer, `github:` e Google Drive)? E os descritores já implementados `component('arquivo.evlm')` e `component('arquivo.evlm#sub')`, que usam outro
-    modelo como submodelo, continuam como estão?
+    modelo como submodelo, continuam como estão? **Provisório:** só as três origens da Decisão 18 (e o atalho `github:dono/repo@versão/caminho`, que é o GitHub Raw),
+    baixadas pela página ao abrir o modelo, sem pergunta de site novo, porque não há site novo; Google Drive fica de fora. `component('x.evlm')` continua como está.

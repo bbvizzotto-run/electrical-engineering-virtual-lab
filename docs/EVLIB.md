@@ -7,8 +7,9 @@ Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas
 subcircuitos no EEVL Spice) e os coloca na biblioteca que quiser. Ela serve
 **somente para a paleta**. O circuito recebe uma cópia do componente e não depende mais da biblioteca.
 
-Planejado, ainda não implementado: um `.evlm` poderá também usar componentes de uma biblioteca por referência, com `lib = library('x.evlib')` (etapas 14
-e 15 de [evlm/PLANO.md](evlm/PLANO.md)), e aí uma mudança na biblioteca valerá para todas as instâncias. Biblioteca é sempre o `.evlib`; o `.evlm` não é
+Um `.evlm` também pode citar uma biblioteca, com `lib = library('x.evlib')` e `X = lib.buck(...)` (etapa 14 de [evlm/PLANO.md](evlm/PLANO.md), por arquivo
+da pasta; por link é a 15). Ao abrir o modelo no FastSim, a biblioteca aparece na paleta e o modelo recebe uma cópia de cada componente que usa, como a paleta faz,
+com a linha do `library` guardada ([evlm/README.md](evlm/README.md), «Bibliotecas e arquivos por link»; Decisão 24). Biblioteca é sempre o `.evlib`; o `.evlm` não é
 biblioteca ([BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), Decisão 23 e Questões 23 a 29).
 
 ## 1. O arquivo
@@ -67,7 +68,7 @@ end
 - **Mesmo nome e mesmo conteúdo** de um submodelo que já está no circuito: é reaproveitado. **Mesmo nome e outro conteúdo** (outra versão, ou uma cópia modificada): entra ao lado, como `buck_2`, e as duas convivem.
 - Mudar, substituir ou excluir a biblioteca nunca altera um circuito.
 - **Atualizar a cópia:** quando a biblioteca instalada tem outro conteúdo para o componente (outro `sha256`), as propriedades dele dizem isso e oferecem **Atualizar a cópia**, com confirmação. Mudam todas as cópias de mesmo nome no circuito, e o que foi editado nelas se perde; ficam os fios, o lado dos pinos (Spice) e os valores dos parâmetros que ainda existem. Se uma porta que a cópia tinha mudou ou sumiu, nada muda e o aviso diz qual. No EEVL Spice, desfaz-se com um passo; no FastSim, os submodelos não entram no desfazer. No FastSim, só a partir do modelo principal.
-- **Procedência:** o submodelo copiado leva `provenance` (no `.evlm`, `provenance = source(library=..., title=..., version=..., component=..., sha256=..., authors=..., license=...)`), que não tem efeito na simulação e sobrevive a salvar e reabrir. Ao pôr esse submodelo em outra biblioteca, o crédito continua.
+- **Procedência:** o submodelo copiado leva `provenance` (no `.evlm`, `provenance = source(library=..., title=..., version=..., component=..., sha256=..., authors=..., license=..., origin=...)`; `origin` é a linha `library(...)` que fez a cópia, o arquivo ou link e, se a linha o fixa, `#sha256=...` (`origin='lib/a.evlib#sha256=...'`), e só a cópia feita ao abrir um modelo o tem), que não tem efeito na simulação e sobrevive a salvar e reabrir. Ao pôr esse submodelo em outra biblioteca, o crédito continua.
 - **`sha256`** é do componente sem comentários, linhas em branco, espaços de estilo nem `provenance`: mudar o `boost` não muda o do `buck`.
 
 **Componentes com escolhas** (`variants`, parâmetro estrutural ou parâmetro de modelo, `component(...)`) são copiados pelo texto. O editor desenha só a opção padrão, e um desenho

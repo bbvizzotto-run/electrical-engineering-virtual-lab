@@ -312,8 +312,9 @@ end
   cada um, uma peça `celula` diferente. No FastSim, que tem uma lista só, a que se repete aparece com o nome do modelo que a contém
   (`boost_celula`); o texto não muda. Dois submodelos de mesmo nome no mesmo modelo são erro.
 - **group='MRAC'**: grupo de componentes, que se habilitam e desabilitam juntos na tela e nos cenários; não muda a simulação. Se um submodelo tem um parâmetro `group`, vale o parâmetro.
-- **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
-  e uma saída. Os dois nomes são reservados em todos os componentes.
+- **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: a saída do bloco é a
+  entrada, como se um fio ligasse as duas; só blocos de sinal (e submodelos) com uma entrada e uma saída (**E125** nos outros). Com os dois, vale `disabled`.
+  Os dois nomes são reservados em todos os componentes.
 
 ### Arrays de componentes: `for` estrutural
 ```
@@ -411,9 +412,25 @@ files
 end
 ```
 - `library(...)` aponta para uma biblioteca `.evlib` ([EVLIB.md](../EVLIB.md)), nunca para outro `.evlm`: o `.evlm` é o modelo que se abre e simula, e não é
-  biblioteca. Instâncias `conv.<componente>` usam um componente da biblioteca por referência, sem cópia; mudanças na biblioteca valem para todas.
-  Ainda não implementado (etapas 14 e 15 do [PLANO.md](PLANO.md)); versão, conflito de nomes e relação com a paleta estão em aberto
-  ([BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29).
+  biblioteca. Instâncias `conv.<componente>` usam um componente da biblioteca. Ao abrir no FastSim (da pasta ou por link), a biblioteca aparece na paleta e
+  o modelo recebe uma cópia de cada componente usado, igual à da paleta (`buck`, com `provenance`), e as chamadas passam a usar a cópia; a linha do
+  `library(...)` fica, com o arquivo ou o link de origem ([BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Decisão 24). Uma linha de
+  `library` que nenhuma instância usa não é lida. Ao abrir de novo, uma cópia cujo componente mudou na biblioteca (por exemplo, um commit novo num `@main`)
+  aparece numa janela com Atualizar, Manter e Ver mudanças (etapa 16); nada muda antes de Atualizar. No EEVL Scripts, com a pasta, a biblioteca é lida direto e cada componente usado vira um submodelo com nome
+  próprio (`conv_buck`); `component(conv.buck)` também vale num parâmetro de modelo. Sem a pasta, as instâncias ficam como referência e o FastSim não as roda
+  (E116). Só os componentes do primeiro nível são alcançáveis; uma peça auxiliar de dentro de um componente, não. Erros (**E119**): `library` que
+  aponta para um `.evlm`, biblioteca que não está na pasta ou fica fora dela, arquivo que não começa como biblioteca, componente que a biblioteca não tem
+  (com o nome mais parecido). O resultado registra o *hash* da biblioteca usada. Por link é a etapa 15 do [PLANO.md](PLANO.md). As decisões provisórias
+  (versão, conflito de nomes, relação com a paleta) estão em [BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29.
+- **Biblioteca por link** (etapa 15, a parte já feita): `library('https://raw.githubusercontent.com/.../x.evlib', sha256='...')` ou `library('github:dono/repo@v1.0/x.evlib')`.
+  O FastSim baixa ao abrir o modelo, das mesmas três origens de Abrir de link (GitHub Raw, Gist e jsDelivr), mostra a biblioteca na paleta e copia no modelo
+  os componentes usados: a cópia fica no arquivo aberto, para usar sem internet, e o link fica na linha do `library`. `sha256=` fixa o conteúdo: outro arquivo no mesmo endereço é recusado (**E119**) e não entra no pacote. Sem o
+  download (sem rede, ou no EEVL Scripts, que só lê a pasta), as instâncias ficam como referência (E116). O resultado registra o link e o *hash*.
+- **Arquivos por link** (`files` com `remote(...)`, etapa 15): um mecanismo à parte dos blocos. Ao abrir o modelo, o FastSim baixa cada arquivo de texto (`.c`, `.h`,
+  `.csv`) de um link público das mesmas três origens e o põe como cerca (`` ```c file=limit.h ``) no modelo que o declara; a linha do `remote` fica com o link (Decisão 24), e um arquivo que já tem cerca não é baixado de novo.
+  Um `.wasm` nunca vai para o modelo: fica só na pasta do projeto (decisão de 27/12/2026); quem o usa o baixa e confere com `checkRemote` (`evlm/pack.js`). O
+  `sha256=` é opcional; escrito, um arquivo que não bate com ele, ou de repositório privado (`auth='github'`, etapa 18), fica como link. Os blocos que usam esses
+  arquivos (C Code Block e BlackBox Controller) são outra pilha de PRs. Ainda não feito: Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com

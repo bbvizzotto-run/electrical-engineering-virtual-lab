@@ -420,6 +420,11 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 
 .inline-edit { position: absolute; z-index: 1000; box-sizing: border-box; min-height: 0; margin: 0; padding: 3px 8px; resize: none; overflow: hidden; border: 2px solid #2380d5; border-radius: 4px; background: var(--lecture-background); color: var(--lecture-text); font-family: var(--lecture-font); line-height: 1.4; box-shadow: 0 6px 20px #0004; }
 .inline-edit.is-code { font-family: ui-monospace, monospace; }
+/* A block of code in a language: the field is transparent over a copy of its text painted as on the slide (inline-edit.js). */
+.inline-edit.is-painted { background: transparent; color: transparent; caret-color: var(--lecture-text); }
+.inline-edit.is-painted::selection { color: transparent; background: color-mix(in srgb, #2380d5 35%, transparent); }
+.inline-code-back { position: absolute; z-index: 999; box-sizing: border-box; margin: 0; padding: 3px 8px; overflow: hidden; border: 2px solid transparent; border-radius: 4px; background: var(--lecture-background); color: var(--lecture-text); font-family: ui-monospace, monospace; line-height: 1.4; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.inline-code-back > code { font: inherit; white-space: inherit; }
 .object-content [data-editing] { color: transparent !important; }
 .object-content [data-editing] * { visibility: hidden; }
 /* The selected object or cell already shows where the text is. */

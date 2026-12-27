@@ -1,3 +1,4 @@
+import { bindCodeKeys } from './code-keys.js';
 import { fontLectureSelection, isLectureTextBox, LECTURE_MARK_SIGNS, LECTURE_TEXT_BLOCKS, toggleLectureMark } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureTextFields, setBoxType, setLectureTextField, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { lectureAlignOf, lectureFontOf, richLinesOf, setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';
@@ -196,7 +197,11 @@ export function createTextPanel({ label, cells, math, edit, editSources, endGrou
         element.addEventListener('keydown', createListKeys(element));
       }
       if (isTable) element.dataset.cellInput = '';
-      if (item.kind === 'code') element.spellcheck = false;
+      if (item.kind === 'code') {
+        element.spellcheck = false;
+        // Tab indents here too, as on the slide.
+        bindCodeKeys(element, () => content.attrs['data-language'] ?? '');
+      }
       if (item.kind === 'inline' || item.kind === 'box') {
         last ??= element;
         element.addEventListener('focus', () => { last = element; });
