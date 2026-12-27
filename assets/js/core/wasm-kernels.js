@@ -58,7 +58,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'out_matvec', 'mm_real', 'gj_solve', 'expm_pade', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'out_matvec', 'mm_real', 'gj_solve', 'expm_pade', 'expm_taylor', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -298,6 +298,20 @@ function wrap(ex) {
       let h = mem();
       for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = X[i]; for (let j = 0; j < n; j++) h[o + j] = row[j]; }
       if (ex.expm_pade(n, s, p, p + nn * 8) !== 0) return null;
+      h = mem();
+      const E = new Array(n);
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = new Array(n); for (let j = 0; j < n; j++) row[j] = h[o + j]; E[i] = row; }
+      return E;
+    },
+    /**
+     * Laço de `expmTaylor` de core/matrix.js (Taylor de grau 16 e `s` quadraturas) sobre X = A·2^-s, n×n como array de linhas: resultado
+     * idêntico bit a bit. Devolve a exponencial (array de linhas).
+     */
+    expmTaylor(X, s) {
+      const n = X.length, nn = n * n, p = workArea(6 * nn);
+      let h = mem();
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = X[i]; for (let j = 0; j < n; j++) h[o + j] = row[j]; }
+      ex.expm_taylor(n, s, p, p + nn * 8);
       h = mem();
       const E = new Array(n);
       for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = new Array(n); for (let j = 0; j < n; j++) row[j] = h[o + j]; E[i] = row; }

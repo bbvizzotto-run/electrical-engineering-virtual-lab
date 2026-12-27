@@ -373,6 +373,45 @@ export function expm(A) {   // escalonamento e quadratura + Padé(6)
   return E;
 }
 
+/** Norma-∞ máxima de X = A·2^-s em `expmTaylor`: o primeiro termo desprezado da série de grau 16 fica em 0,78^17/17! ≈ 4e-17. */
+const EXPM_THETA = 0.78;
+
+/**
+ * Exponencial de matriz por escalonamento e quadratura, com Taylor de grau 16: usada na discretização do FastSim. `expm` (Padé(6)) continua
+ * igual bit a bit ao SISO original e atende os demais usos. Menos produtos e menos quadraturas que `expm`, sem sistema linear. Precisão perto da do double em matrizes de norma moderada; com
+ * norma muito grande (modos muito mais rápidos que o passo) o erro cresce com o número de quadraturas s.
+ */
+export function expmTaylor(A) {
+  const n = assertSquare(A, 'A');
+  if (n === 0) return [];
+  const nrm = Math.max(...A.map(r => r.reduce((s, v) => s + Math.abs(v), 0)));
+  // norma enorme: log2 sem transbordar, como em expm
+  const q2 = nrm / EXPM_THETA;
+  let lg;
+  if (Number.isFinite(q2)) lg = Math.log2(q2);
+  else lg = -Math.log2(EXPM_THETA) + Math.max(...A.map(r => { const big = Math.max(...r.map(Math.abs)); return big === 0 ? -Infinity : Math.log2(big) + Math.log2(r.reduce((s, v) => s + Math.abs(v / big), 0)); }));
+  const s = Math.max(0, Math.ceil(lg));
+  const X = kmscale(A, Math.pow(2, -s));
+  const kern = n >= EXPM_WASM_MIN ? activeKernels() : null;
+  if (kern) return kern.expmTaylor(X, s);
+  // Taylor de grau 16 por Paterson–Stockmeyer: X², X³, X⁴ e Horner em X⁴ (6 produtos, sem sistema linear)
+  const X2 = kmmul(X, X), X3 = kmmul(X, X2), X4 = kmmul(X, X3);
+  const f = [1];
+  for (let k = 1; k <= 16; k++) f.push(f[k - 1] / k);
+  let E = kmscale(X4, f[16]);
+  for (let b = 3; b >= 0; b--) {
+    if (b < 3) E = kmmul(X4, E);
+    const c1 = f[4 * b + 1], c2 = f[4 * b + 2], c3 = f[4 * b + 3];
+    for (let i = 0; i < n; i++) {
+      const e = E[i], a1 = X[i], a2 = X2[i], a3 = X3[i];
+      for (let j = 0; j < n; j++) e[j] = e[j] + c1 * a1[j] + c2 * a2[j] + c3 * a3[j];
+      e[i] += f[4 * b];
+    }
+  }
+  for (let k = 0; k < s; k++) E = kmmul(E, E);
+  return E;
+}
+
 /**
  * Coeficientes do polinômio característico det(λI - A), do termo de maior grau ao termo constante
  * (Faddeev–LeVerrier). Para n = 2: [1, -tr(A), det(A)].

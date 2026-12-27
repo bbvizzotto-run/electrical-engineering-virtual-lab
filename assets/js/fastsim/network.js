@@ -25,7 +25,7 @@
  */
 import { msolve, inv } from '../core/matrix.js';
 import { activeKernels } from '../core/wasm-kernels.js';
-import { c2d, c2dSlope } from '../core/control.js';
+import { c2dSlope, c2dWithSlope } from '../core/control.js';
 import { eigvals } from '../core/eigen.js';
 
 const GROUND = new Set(['0', 'gnd', 'GND', 0]);
@@ -562,14 +562,18 @@ export function createNetwork(spec) {
     let slopeIdx = [], nsl = 0;
     const du = new Float64Array(nu), dk = new Float64Array(nu), slA = new Float64Array(nu), slB = new Float64Array(nu), slC = new Float64Array(nu);
     /** Matrices Bs and Bq (nx × nsl) of a discretization, computed on first use and kept with it. */
-    const slopeMat = (obj, cont, h) => {
-      if (obj.Bs && obj.BsN === nsl) return obj;
-      const cols = cont.B.map((row) => slopeIdx.map((j) => row[j]));
-      const r = nx ? c2dSlope(cont.A, cols, h) : { Bs: [], Bq: [] };
+    const keepSlope = (obj, r) => {
       const fs = new Float64Array(nx * nsl), fq = new Float64Array(nx * nsl);
       for (let i = 0; i < nx; i++) for (let j = 0; j < nsl; j++) { fs[i * nsl + j] = r.Bs[i][j]; fq[i * nsl + j] = r.Bq[i][j]; }
       obj.Bs = fs; obj.Bq = fq; obj.BsN = nsl;
       return obj;
+    };
+    /** Discretization of a topology over h: with shaped inputs, Bs and Bq come from the same exponential (c2dWithSlope). */
+    const discretize = (cont, h) => (!nx ? { Ad: [], Bd: [], Bs: [], Bq: [] } : c2dWithSlope(cont.A, cont.B, slopeIdx, h));
+    const slopeMat = (obj, cont, h) => {
+      if (obj.Bs && obj.BsN === nsl) return obj;
+      const cols = cont.B.map((row) => slopeIdx.map((j) => row[j]));
+      return keepSlope(obj, nx ? c2dSlope(cont.A, cols, h) : { Bs: [], Bq: [] });
     };
     /** The parabola is close to the straight line (a sine is, to second order; an onset or a jump inside the interval is not). */
     const smoothInput = (u0, d, k, um) => Math.abs(k) <= 0.25 * Math.abs(d) + 2e-3 * Math.max(Math.abs(u0), Math.abs(um), Math.abs(u0 + d));
@@ -730,9 +734,9 @@ export function createNetwork(spec) {
       st.cacheMisses++;
       const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const c = buildContinuous(swNorm, eff, segState, xfRatio);
-      let Ad = [], Bd = [];
-      if (nx) ({ Ad, Bd } = c2d(c.A, c.B, dt));
-      t = { key, Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
+      const dz = discretize(c, dt);
+      t = { key, Ad: flat(dz.Ad, nx, nx), Bd: flat(dz.Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
+      if (nsl) keepSlope(t, dz);
       st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       cache.set(key, t);
       if (cache.size > cacheLimit) cache.delete(cache.keys().next().value);
@@ -842,9 +846,9 @@ export function createNetwork(spec) {
               if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
                 stE.tauMisses++;
                 const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-                let Ad = [], Bd = [];
-                if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
-                tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
+                const dz = discretize(t.cont, h);
+                tt = { Ad: flat(dz.Ad, nx, nx), Bd: flat(dz.Bd, nx, nb) };
+                if (nsl) keepSlope(tt, dz);
                 st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
                 tauCache.set(k, tt);
                 if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
@@ -1000,9 +1004,10 @@ export function createNetwork(spec) {
           const hit = trialCache.get(key);
           if (hit) ({ Ad, Bd } = hit);
           else {
-            if (nx) ({Ad, Bd} = c2d(topology.cont.A, topology.cont.B, dt * q / nq));
+            const dz = discretize(topology.cont, dt * q / nq);
+            ({ Ad, Bd } = dz);
             if (trialCache.size >= Math.min(64, tauLimit)) trialCache.delete(trialCache.keys().next().value);
-            trialCache.set(key, {Ad, Bd});
+            trialCache.set(key, nsl ? keepSlope({ Ad, Bd }, dz) : { Ad, Bd });
           }
           for (let i = 0; i < nx; i++) {
             let v = Bd[i][nu];

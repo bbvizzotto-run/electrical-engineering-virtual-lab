@@ -92,6 +92,31 @@ No Chrome headless da mesma máquina, com o Worker do FastSim (`?engine=js` cont
 Os demais exemplos medidos não mudam além da variação: circuitos com poucos estados e poucas topologias gastam o tempo em blocos,
 eventos e testes de diodos, que continuam no JavaScript.
 
+### `expm_taylor` — exponencial da discretização do FastSim
+
+O laço de `expmTaylor` de `core/matrix.js`: Taylor de grau 16 por Paterson–Stockmeyer (6 produtos, sem sistema linear) com ‖X‖∞ ≤ 0,78, e
+duas ou três quadraturas a menos que `expm`. `c2dWithSlope` (`core/control.js`) a usa para obter `Ad`, `Bd`, `Bs` e `Bq` de uma vez; antes eram
+duas exponenciais. `expm` (Padé(6), igual bit a bit ao SISO original) continua nos demais usos.
+
+As quadraturas dominam o custo: em redes com modos muito mais rápidos que o passo são 20 a 26 nos retificadores e 40 no IEEE 30 barras.
+Nesses casos o erro também cresce com elas.
+
+**Precisão.** Pior desvio relativo RMS entre os sinais de cada exemplo, contra a mesma simulação com a exponencial em aritmética dupla-dupla
+(27/12/2026):
+
+| Exemplo | Duas exponenciais, Padé(6) | `expmTaylor` |
+|---|---:|---:|
+| `motor-afundamento-rms` | 1,5e-4 | 3,6e-6 |
+| `motor-afundamento-emt` | 1,1e-5 | 7,9e-7 |
+| `synchronous-generators` | 7,3e-8 | 6,0e-9 |
+| `dab-battery` | 9,4e-5 | 5,9e-5 |
+| `rectifier-12-pulse-scr` | 1,9e-3 | 1,8e-3 |
+| `rectifier-12-pulse` | 2,1e-2 | 2,2e-2 |
+| `inverter-motor` | 8,4e-2 | 5,4e-2 |
+
+Nos três últimos a diferença vem da comutação: um arredondamento desloca o instante de um evento em um ponto. A simulação no tempo do IEEE 30
+barras não serve de comparação ([SEP-IEEE30.md](SEP-IEEE30.md): ressonâncias sem amortecimento, dependentes do passo).
+
 ### `mm_real` — produto de matrizes reais (Scripts)
 
 `A*B` real × real (nenhum escalar, nenhum complexo) com pelo menos 64 multiplicações (`MM_WASM_MIN` em `script/runtime/ops.js`)
