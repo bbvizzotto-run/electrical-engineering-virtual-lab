@@ -124,12 +124,22 @@ test('filtfilt: idêntica à referência, com padlen, transbordamento e recusas'
   assert.ok(errors > 0 && errors < 900);
 });
 
+// Diferença deliberada: antes, um coeficiente {re, im:0} dava TypeError de zi (ordem > 0) ou uma saída de objetos (ordem 0). O contrato é de filtro real.
+test('filtfilt: {re, im:0} conta como real e a saída é de números', () => {
+  const x = [1, 2, 3, 4, 5, 4, 3], want = filtfilt([0.5, 0.5], [1], x);
+  assert.deepStrictEqual(filtfilt([{ re: 0.5, im: 0 }, 0.5], [1], x), want);
+  assert.deepStrictEqual(filtfilt([0.5, 0.5], [{ re: 1, im: 0 }], x), want);
+  assert.deepStrictEqual(filtfilt([{ re: 2, im: 0 }], [1], [1, 2]), [4, 8]);
+  assert.throws(() => filtfilt([{ re: 0.5, im: 1 }, 0.5], [1], x), TypeError);
+  assert.throws(() => filtfilt([0.5, 0.5], [1], [{ re: 1, im: 1 }, ...x]), TypeError);
+});
+
 test('entradas inválidas: mesmos erros', () => {
   for (const x of [null, 'a', [NaN], [1, Infinity], [{ re: 1 }], [1, , 2], ['1'], new Float64Array(2)]) {
     assert.deepStrictEqual(run(() => fft(x)), run(() => refFft(x)));
     assert.deepStrictEqual(run(() => ifft(x)), run(() => refIfft(x)));
   }
-  for (const args of [[[], [1], [1]], [[1], [], [1]], [[1], [0, 1], [1]], [[1], [1], [1], [2]], [[1], [1, 2], [1], null], [[1], [1], [NaN]]]) assert.deepStrictEqual(run(() => lfilter(...args)), run(() => refLfilter(...args)));
+  for (const args of [[[], [1], [1]], [[1], [], [1]], [[1], [0, 1], [1]], [[1], [1], [1], [2]], [[1], [1, 2], [1], null], [[1], [1], [NaN]], [[1], [0, 1], [1], [NaN]], [[], [1], [1], [NaN]], [[1], [1, 2], [1], [NaN]]]) assert.deepStrictEqual(run(() => lfilter(...args)), run(() => refLfilter(...args)));
 });
 
 test('funções sobre Float64Array: mesmo resultado, sem alterar as entradas do filtro, e recusas', () => {
@@ -141,6 +151,15 @@ test('funções sobre Float64Array: mesmo resultado, sem alterar as entradas do 
   const got = lfilterPlanar(...P), want = lfilter(b, a, x, zi);
   assert.deepStrictEqual([box(got.y), box(got.zf)], [want.y, want.zf]);
   assert.deepStrictEqual(P, before);
+  // vistas do mesmo buffer: separadas valem, em qualquer ordem; sobrepostas são recusadas
+  for (const n of [8, 7]) for (const [r, i] of [[0, n], [n, 0]]) {
+    const data = vec(n, 3, true), buf = new Float64Array(2 * n), re = buf.subarray(r, r + n), im = buf.subarray(i, i + n), p = planar(data);
+    re.set(p.re); im.set(p.im); fftInPlace(re, im); assert.deepStrictEqual(box({ re, im }), fft(data));
+    ifftInPlace(re, im); assert.deepStrictEqual(box({ re, im }), ifft(fft(data)));
+  }
+  const shared = new Float64Array(12);
+  for (const f of [fftInPlace, ifftInPlace]) for (const [re, im] of [[shared, shared], [shared.subarray(0, 8), shared.subarray(4, 12)], [shared.subarray(4, 12), shared.subarray(0, 8)], [shared.subarray(0, 4), shared.subarray(3, 7)]]) assert.throws(() => f(re, im), /sobrepor/);
+  assert.doesNotThrow(() => fftInPlace(shared.subarray(0, 0), shared.subarray(0, 0)));
   assert.throws(() => fftInPlace([1], [0]), TypeError);
   assert.throws(() => fftInPlace(new Float64Array(2), new Float64Array(1)), TypeError);
   assert.throws(() => ifftInPlace(Float64Array.of(NaN), new Float64Array(1)), TypeError);

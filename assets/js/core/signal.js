@@ -26,6 +26,10 @@ function checkPlanar(re,im,name){
   if(!(re instanceof Float64Array)||!(im instanceof Float64Array)||re.length!==im.length)throw new TypeError(`${name} deve ter partes re e im em Float64Array de mesmo tamanho.`);
   for(let i=0;i<re.length;i++)if(!Number.isFinite(re[i])||!Number.isFinite(im[i]))throw new TypeError(`${name}[${i}] deve ser finito.`);
 }
+/** As transformadas escrevem nas duas partes: elas não podem ocupar a mesma memória. */
+function checkDisjoint(re,im){
+  if(re.length&&re.buffer===im.buffer&&re.byteOffset<im.byteOffset+im.byteLength&&im.byteOffset<re.byteOffset+re.byteLength)throw new TypeError('re e im não podem se sobrepor na memória.');
+}
 const boxed=(re,im)=>Array.from(re,(v,i)=>({re:v,im:im[i]}));
 
 /** Radix-2, no próprio vetor; o tamanho é potência de 2. */
@@ -74,10 +78,11 @@ function inverse(re,im){
 
 /**
  * `fft` e `ifft` sobre partes re e im em Float64Array, no próprio vetor (o conteúdo é perdido se houver erro). Mesmo resultado de `fft`/`ifft`.
+ * As partes podem ser vistas do mesmo ArrayBuffer, desde que não se sobreponham.
  * @param {Float64Array} re @param {Float64Array} im
  */
-export function fftInPlace(re,im){checkPlanar(re,im,'input');transform(re,im);}
-export function ifftInPlace(re,im){checkPlanar(re,im,'input');inverse(re,im);}
+export function fftInPlace(re,im){checkPlanar(re,im,'input');checkDisjoint(re,im);transform(re,im);}
+export function ifftInPlace(re,im){checkPlanar(re,im,'input');checkDisjoint(re,im);inverse(re,im);}
 
 /** Discrete Fourier transform; radix-2 FFT and Bluestein for other lengths. */
 export function fft(input){const {re,im}=planar(input,'input');transform(re,im);return boxed(re,im);}
@@ -93,10 +98,13 @@ export function lfilterPlanar(b,a,x,zi){
   for(const [v,name] of [[b,'b'],[a,'a'],[x,'x'],[zi,'zi']])if(v!==undefined)checkPlanar(v.re,v.im,name);
   return filterCore(b,a,x,zi);
 }
-function filterCore(b,a,x,zi){
-  const nb=b.re.length,na=a.re.length,n=x.re.length;
-  if(!nb||!na)throw new RangeError('b e a devem ter ao menos um coeficiente.');
+function checkCoefficients(b,a){
+  if(!b.re.length||!a.re.length)throw new RangeError('b e a devem ter ao menos um coeficiente.');
   if(a.re[0]===0&&a.im[0]===0)throw new RangeError('a[0] não pode ser zero.');
+}
+function filterCore(b,a,x,zi){
+  checkCoefficients(b,a);
+  const nb=b.re.length,na=a.re.length,n=x.re.length;
   const order=Math.max(na,nb)-1,a0={re:a.re[0],im:a.im[0]};
   const normalized=(v)=>{const re=new Float64Array(order+1),im=new Float64Array(order+1);for(let i=0;i<v.re.length;i++){const q=div({re:v.re[i],im:v.im[i]},a0);re[i]=q.re;im[i]=q.im;}return [re,im];};
   const [ar,ai]=normalized(a),[br,bi]=normalized(b);
@@ -121,7 +129,9 @@ function filterCore(b,a,x,zi){
  * Returns {y,zf}; coefficients are normalized by a[0].
  */
 export function lfilter(b,a,x,zi) {
-  const B=planar(b,'b'),A=planar(a,'a'),X=planar(x,'x'),Z=zi===undefined?undefined:planar(zi,'zi');
+  const B=planar(b,'b'),A=planar(a,'a'),X=planar(x,'x');
+  checkCoefficients(B,A);   // antes de `zi`: com os dois inválidos, a mensagem é a dos coeficientes
+  const Z=zi===undefined?undefined:planar(zi,'zi');
   const {y,zf}=filterCore(B,A,X,Z),out=B.complex||A.complex||X.complex||Z?.complex?(v)=>boxed(v.re,v.im):(v)=>Array.from(v.re);
   return {y:out(y),zf:out(zf)};
 }
@@ -345,7 +355,7 @@ export function lfilterZi(b,a){
  * (2·x[0] - x[padlen..1] antes, 2·x[N-1] - x[N-2..N-1-padlen] depois), filtra para frente com condições iniciais de
  * regime zi·x_ext[0] (lfilterZi, o método de Gustafsson simplificado do scipy), inverte, filtra de novo com
  * zi·y[último] e inverte. padlen padrão 3·(max(length(a), length(b)) - 1) (convenção do MATLAB; o scipy usa 3·max(...)).
- * Exige length(x) > padlen. A resposta efetiva é |H|² (ordem 2n, fase nula).
+ * Exige length(x) > padlen. `b`, `a` e `x` são reais; um elemento `{re, im:0}` conta como real e a saída é sempre de números. A resposta efetiva é |H|² (ordem 2n, fase nula).
  * @param {number[]} b @param {number[]} a @param {number[]} x @param {{padlen?:number}} [opts] @returns {number[]}
  */
 export function filtfilt(b,a,x,opts={}){
