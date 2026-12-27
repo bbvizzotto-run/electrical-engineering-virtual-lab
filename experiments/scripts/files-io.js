@@ -9,13 +9,14 @@ import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script
 import { collectFilesAsync, fileRefs } from '../../assets/js/evlm/files.js';
 import { readHeader } from '../../assets/js/script-header.js';
 import { sha256Text } from '../../assets/js/evlm/sha256.js';
+import { bytesToBase64 } from '../../assets/js/fastsim/simple-c.js';
 
 export { mayUseFiles as needsFiles, isValidFileName };
 const LINK_FILES = 32;   // quantos arquivos vizinhos um link pode pedir
 export const LIMIT_MB = FILE_LIMITS.maxFileBytes / 1048576;
 
 // Extensões que nunca são enviadas quando o nome não é literal (binários comuns; o texto delimitado pode ter qualquer outra).
-const BINARY = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svgz', 'zip', 'gz', 'tgz', '7z', 'rar', 'tar', 'xz', 'bz2',
+const BINARY = new Set(['wasm', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svgz', 'zip', 'gz', 'tgz', '7z', 'rar', 'tar', 'xz', 'bz2',
   'xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'docx', 'doc', 'pptx', 'ppt', 'odt', 'exe', 'dll', 'so', 'dylib', 'bin', 'mat', 'mp3', 'mp4', 'wav', 'avi',
   'mov', 'mkv', 'flac', 'ogg', 'woff', 'woff2', 'ttf', 'otf', 'class', 'jar', 'iso', 'dmg', 'sqlite', 'db']);
 const isBinaryName = (name) => { const i = name.lastIndexOf('.'); return i > 0 && BINARY.has(name.slice(i + 1).toLowerCase()); };
@@ -37,7 +38,10 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
   if (!dirHandle) return out;
   const scan = scanFileNames(source, { knownVariables });
   const problems = {};
-  const put = (name, text) => { out.files[name] = text; out.sentCount++; out.sentBytes += text.length; };
+  const put = (name, text) => {   // trocar a entrada de um nome já enviado não conta duas vezes: o orçamento vale para o mapa único
+    if (Object.hasOwn(out.files, name)) out.sentBytes -= out.files[name].length; else out.sentCount++;
+    out.files[name] = text; out.sentBytes += text.length;
+  };
   const readFile = async (name, handle) => {
     try {
       const f = await handle.getFile();
@@ -91,22 +95,35 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [], 
   // Só as dependências de verdade (fileRefs: nada de comentário nem de texto) são lidas, com os limites de quantidade, profundidade e
   // tamanho; o que um limite deixa de fora vai como problema do arquivo, e o validador o diz como limite, não como arquivo ausente.
   const sizes = new Map();
-  const readAt = async (path) => {
+  let depBytes = 0;   // o que as dependências desta passagem já gastaram do orçamento total (o que já foi para out.files está em sentBytes)
+  const memo = new Map();   // um arquivo compartilhado por vários modelos é lido e cobrado uma vez só
+  const readAt = (path) => { if (!memo.has(path)) memo.set(path, readOnce(path)); return memo.get(path); };
+  const readOnce = async (path) => {
     const parts = path.split('/');
     let d = dirHandle;
     try {
       for (const part of parts.slice(0, -1)) d = await d.getDirectoryHandle(part);
       const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
       if (f.size > FILE_LIMITS.maxFileBytes) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; }
+      const wasm = /\.wasm$/i.test(path);
+      if (wasm && f.size > 4 * 1048576) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; }
+      const cost = Object.hasOwn(out.files, path) ? 0 : wasm ? Math.ceil(f.size / 3) * 4 : f.size;   // base64 de um .wasm: 4 caracteres para cada 3 bytes
+      if (out.sentBytes + depBytes + cost > FILE_LIMITS.maxTotalBytes) return { error: 'budget' };   // o orçamento é um só para tudo o que vai à execução
+      depBytes += cost;
+      if (wasm) return bytesToBase64(new Uint8Array(await f.arrayBuffer()));   // o módulo de um BlackBox vai como base64 em texto, nunca como texto lido dos bytes
       return stripBom(await f.text());
     } catch { return null; }
   };
-  const evlmRoots = Object.keys(out.files).filter((n) => /\.evlm$/i.test(n) && out.files[n] && !n.includes('/'));
+  const evlmRoots = Object.keys(out.files).filter((n) => /\.evlm$/i.test(n) && out.files[n]);
   const jobs = [...evlmRoots.map((n) => [out.files[n], n]), ...(fileRefs(source).length ? [[source, '']] : [])];
   for (const [text, from] of jobs) {
     const got = await collectFilesAsync(text, { path: from, read: readAt });
-    for (const [p, t] of Object.entries(got.files)) if (!out.files[p]) put(p, t);
-    for (const [p, why] of Object.entries(got.skipped)) if (why === 'size') problems[p] = { code: 'fileTooLarge', params: { mb: MB(sizes.get(p) ?? 0), limit: LIMIT_MB } };
+    for (const [p, t] of Object.entries(got.files)) if (!out.files[p] || /\.wasm$/i.test(p)) put(p, t);   // um .wasm é sempre o base64 da passagem, nunca um texto lido antes
+    for (const [p, why] of Object.entries(got.skipped)) {
+      if (why === 'size') problems[p] = { code: 'fileTooLarge', params: { mb: MB(sizes.get(p) ?? 0), limit: LIMIT_MB } };
+      else if (why === 'budget') problems[p] = { code: 'fileNotSent', params: { limit: LIMIT_MB } };
+    }
+    depBytes = 0;
   }
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;
@@ -146,7 +163,7 @@ async function besideLinkFiles(out, source, beside, knownVariables) {
   await Promise.all(names.map(async (n) => put(n, await get(n))));
   // o que uma função em outro arquivo lê também conta, e os modelos trazem os deles
   for (const n of names.filter((x) => /\.(m|evls)$/i.test(x) && out.files[x])) for (const m of scanFileNames(out.files[n]).read) put(m, await get(m));
-  for (const [text, from] of [[source, ''], ...Object.entries(out.files).filter(([n]) => /\.evlm$/i.test(n)).map(([n, t]) => [t, n])]) for (const [p, t] of Object.entries((await collectFilesAsync(text, { path: from, read: get })).files)) put(p, t);
+  for (const [text, from] of [[source, ''], ...Object.entries(out.files).filter(([n]) => /\.evlm$/i.test(n)).map(([n, t]) => [t, n])]) for (const [p, t] of Object.entries((await collectFilesAsync(text, { path: from, read: get, programs: false })).files)) put(p, t);
   out.unchecked = [...seen.keys()].filter((p) => !declared.get(p));
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;

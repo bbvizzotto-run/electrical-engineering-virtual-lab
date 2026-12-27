@@ -709,8 +709,12 @@ autor, com a escolha mais simples e reversível em cada uma; cada **Provisório*
     mais de um? Quando a biblioteca muda, o modelo aceita qualquer versão nova, só as compatíveis pelo semver, ou só a fixada até a pessoa atualizar (como o
     aviso de versão nova da etapa 16)?
     **Respondida pela Decisão 24** (leitura provisória): o que roda é a cópia que está no modelo, com o *hash* do componente na `provenance`. Uma biblioteca que mudou
-    não muda o modelo sozinha: ao abrir, a diferença é mostrada, e a pessoa escolhe atualizar ou manter (etapa 16). `sha256=` na linha do `library(...)` continua
-    fixando o arquivo: outro conteúdo não gera cópias, não vai para a paleta e não é oferecido como atualização; a página diz que o conteúdo não confere.
+    não muda o modelo sozinha: ao abrir, a diferença é mostrada, e a pessoa escolhe atualizar ou manter (etapa 16, feita sem Comparar versões). `sha256=` na linha do `library(...)` continua
+    fixando o arquivo: outro conteúdo não gera cópias, não vai para a paleta e não é oferecido como atualização; a página diz que o conteúdo não confere. A
+    cópia guarda de onde veio (`origin=` na `provenance`: o arquivo ou link do `library` e, se a linha o fixa, o `#sha256=`), e a atualização só vem dessa origem:
+    se ela faltar ou for recusada, nada é oferecido, mesmo que outra biblioteca de mesmo id tenha o componente. Duas origens nunca dividem uma cópia, mesmo com o
+    mesmo conteúdo hoje, e o mesmo arquivo numa linha fixada e noutra sem fixação são duas origens. Uma cópia sem `origin=` (feita pela paleta, ou num modelo empacotado
+    antes dela) só recebe aviso quando todas as linhas `library` foram lidas e aceitas e todas as bibliotecas de mesmo id têm o componente com o mesmo conteúdo novo.
 25. **Conflito de nomes.** Duas bibliotecas com componentes de mesmo nome (o apelido local, `a.buck` e `b.buck`, basta?); a mesma biblioteca em duas
     versões no mesmo modelo (a coexistência da Decisão 6 vale para a referência?); um componente da biblioteca com o nome de um submodelo local ou de uma
     cópia feita pela paleta.

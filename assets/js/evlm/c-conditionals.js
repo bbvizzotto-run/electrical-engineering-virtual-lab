@@ -78,3 +78,7 @@ export function activeText(text, defs = {}, {loose = false} = {}) {
   }
   return out.join('\n');
 }
+
+export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+/** The `#include "x.h"` names of a C source (angle-bracket includes are the compiler's own headers; comments and the branch of a literal `#if 0` do not count, its `#else` does; any other condition keeps both branches: a file that turns out not needed is harmless, one that is needed must be there). */
+export const includesOf = (text) => [...activeText(stripComments(String(text)), {}, {loose: true}).matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gm)].map((m) => m[1]);
