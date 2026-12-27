@@ -176,6 +176,24 @@ try {
   assert.deepEqual([await isOpen(), await ev('window.asked.length')], [false, questions]);
   console.log('OK: editar pelo duplo clique, por Enter e pelo menu, imagem, desfazer e cancelar.');
 
+  // A blank with a name that every object has, typed, saved and opened again; and a code that keeps its last lines when only something else changes.
+  await openLesson(lesson(['<div data-role="question" data-question="essay" id="codigo"><div data-part="statement"><p>Código</p></div><div data-part="solution"><pre data-language="matlab"><code>x = 1;\n\n</code></pre></div></div>', examples.at(-1)]));
+  await wait(() => ev("document.querySelector('#sheet [data-question]')?.innerText.includes('Código')"), 'Aula com código');
+  const enter = async () => { const spot = await point(); for (const clickCount of [1, 2]) for (const kindOf of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type: kindOf, ...spot, button: 'left', clickCount, buttons: kindOf === 'mousePressed' ? 1 : 0 }); await wait(isOpen, 'Janela'); };
+  await enter();
+  await type('statement', 'Outro enunciado');
+  await use();
+  assert.deepEqual((await saved())[0].children[1].children[0].children[0].children, ['x = 1;\n\n']);
+  await ev("document.querySelectorAll('#slide-list [data-slide]')[1].click()");
+  await enter();
+  await type('statement', 'Um [[constructor]] aqui.');
+  await type('gaps.constructor.answers.0.value', 'nome');
+  await use();
+  await enter();
+  assert.deepEqual(await ev(`[${F('statement')}.value, ${F('gaps.constructor.answers.0.value')}.value]`), ['Um [[constructor]] aqui.', 'nome']);
+  assert.equal(await ev("(() => { const q = document.querySelector('#question-preview'); const x = q.querySelector('input'); x.value = 'nome'; x.dispatchEvent(new Event('input')); q.querySelector('.question-check').click(); return q.querySelector('.question-message').textContent; })()"), 'Certo.');
+  await click('#question-cancel');
+
   // What the check of the lesson says about the questions.
   await openLesson(lesson(['<div data-role="question" data-question="numeric" id="a"><div data-part="statement"><p>2 + 2?</p></div><ul data-part="answers"><li data-value="4"></li><li data-value="4" data-grade="50"></li></ul></div>']));
   await wait(() => ev("document.querySelector('#sheet [data-question]')?.innerText.includes('2 + 2')"), 'Aula com avisos');

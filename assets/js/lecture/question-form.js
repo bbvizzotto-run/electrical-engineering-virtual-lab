@@ -54,7 +54,7 @@ function writeText(blocks, kept, gaps = false) {
     if (LECTURE_TEXT_BLOCKS.includes(block.tag)) { texts.push(block); continue; }
     flush();
     const code = block.tag === 'pre' ? block.children[0].children.join('') : null;
-    lines.push(code === null || /^```/m.test(code) ? keepLectureBlock(kept, block) : `\`\`\`${block.attrs['data-language'] ?? ''}\n${code}${code.endsWith('\n') ? '' : '\n'}\`\`\``);
+    lines.push(code === null || /^```/m.test(code) ? keepLectureBlock(kept, block) : `\`\`\`${block.attrs['data-language'] ?? ''}\n${code}\n\`\`\``);
   }
   flush();
   return lines.join('\n');
@@ -122,10 +122,10 @@ export const LECTURE_FORM_ROWS = Object.freeze({ options: emptyOption, answers: 
 const emptyChoice = () => ({ multiple: false, graded: false, shuffle: true, options: [emptyOption(true), emptyOption(), emptyOption()] });
 export const emptyLectureGap = (type = 'short') => ({ type, weight: '1', ...emptyChoice(), matchCase: false, units: emptyUnits(), answers: [emptyAnswer()] });
 
-/** The fields of a new question. */
+/** The fields of a new question. `gaps` has no prototype: a blank can be called constructor. */
 export const emptyLectureForm = (type = 'choice') => ({
   type, title: '', statement: '', ...emptyChoice(), answer: '', matchCase: false, units: emptyUnits(), answers: [emptyAnswer()],
-  pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', gaps: {}, hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
+  pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', gaps: Object.create(null), hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
   attempts: '', reveal: 'done', kept: {}, attrs: {},
 });
 
@@ -307,7 +307,7 @@ export function lectureQuestionOf(form) {
     const twice = used.find((name, index) => used.indexOf(name) !== index);
     if (twice) wrong('statement', 'gap-twice', twice);
     for (const name of names) {
-      const gap = form.gaps[name] ?? emptyLectureGap();
+      const gap = Object.hasOwn(form.gaps, name) ? form.gaps[name] : emptyLectureGap();
       const at = `gaps.${name}.`;
       const weight = number(gap.weight, `${at}weight`, 'weight', amount => Number.isInteger(amount) && amount >= 1 && amount <= 100) ?? '1';
       parts.push(part('gap', [gap.type === 'choice' ? optionsOf({ ...gap, multiple: false }, at) : answersOf(gap, at, gap.type === 'numeric')],

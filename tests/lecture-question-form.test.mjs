@@ -74,6 +74,28 @@ test('L11d os textos levam listas, equações, código e imagens, e nada se perd
   assert.equal(keepLectureBlock(kept, { tag: 'img', attrs: { alt: '', src: 'a.png' }, children: [] }), '![](imagem-1)');
 });
 
+test('L11d um código guarda as suas linhas vazias, também as do fim', () => {
+  for (const code of ['', 'x = 1;', 'x = 1;\n', 'x = 1;\n\n', '\n', '\n\nx = 1;\n  \n']) {
+    const form = back(question('essay', [part('solution', [p('Antes'), node('pre', [node('code', [code])], { 'data-language': 'matlab' }), p('Depois')])]));
+    form.title = 'Outro título';
+    assert.deepEqual(lectureQuestionOf(form).content.children.at(-1).children[1].children[0].children, [code], JSON.stringify(code));
+  }
+});
+
+test('L11d uma lacuna pode ter o nome de algo que todo objeto tem', () => {
+  for (const name of ['constructor', 'valueof', 'tostring']) {
+    const form = { ...emptyLectureForm('cloze'), statement: `Teste [[${name}]]` };
+    const { field, code } = lectureQuestionOf(form);
+    assert.deepEqual([field, code], [`gaps.${name}.answers.0.value`, 'answers']);
+    form.gaps[name] = emptyLectureGap();
+    form.gaps[name].answers[0].value = 'x';
+    const { content } = lectureQuestionOf(form);
+    assert.equal(back(content).gaps[name].answers[0].value, 'x');
+  }
+  // Also in a plain object, that a caller could give.
+  assert.equal(lectureQuestionOf({ ...emptyLectureForm('cloze'), statement: '[[constructor]]', gaps: {} }).code, 'answers');
+});
+
 test('L11d uma questão nova diz o que falta, no campo certo', () => {
   const expected = { choice: ['statement', 'statement'], truefalse: ['statement', 'statement'], numeric: ['statement', 'statement'], short: ['statement', 'statement'], matching: ['statement', 'statement'], essay: ['statement', 'statement'], cloze: ['statement', 'statement'] };
   const next = { choice: ['options.1.text', 'options'], truefalse: ['answer', 'truth'], numeric: ['answers.0.value', 'answers'], short: ['answers.0.value', 'answers'], matching: ['pairs.0.left', 'pairs'], essay: ['solution', 'solution'], cloze: ['statement', 'gaps'] };
