@@ -92,10 +92,11 @@ export function libraryComponentText(library, name) {
  * `result.libraries`, que a página mostra na paleta; uma recusada pelo `sha256=` vai para `result.refused`, e uma que não foi lida, para `left`.
  */
 function libraryEdits(src, root, path, files, names, blocks, result, left) {
-  const edits = [], loaded = new Map(), chosen = new Map(), valid = new Map();
+  const edits = [], loaded = new Map(), chosen = new Map(), valid = new Map(), validRef = new Map();
+  let unaccepted = 0;   // linhas library que não foram lidas ou foram recusadas: a origem de uma cópia sem `origin` pode ser uma delas
   const unique = (base) => { let n = base, k = 2; while (names.has(n)) n = `${base}_${k++}`; names.add(n); return n; };
   // as cópias que o modelo já tem (e as que este passo faz): {name, library, component, sha256}
-  const copies = inner(root).map((m) => ({ m, o: provenanceOf(m) })).filter(({ o }) => o?.library && o.component).map(({ m, o }) => ({ name: m.name, library: o.library, component: o.component, sha256: o.sha256 ?? '' }));
+  const copies = inner(root).map((m) => ({ m, o: provenanceOf(m) })).filter(({ o }) => o?.library && o.component).map(({ m, o }) => ({ name: m.name, library: o.library, component: o.component, sha256: o.sha256 ?? '', origin: o.origin ?? '' }));
   const readLib = (p) => {
     if (!loaded.has(p)) {
       const t = typeof files[p] === 'string' ? files[p].replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') : null, r = t === null ? null : parseLibrary(t);
@@ -110,26 +111,30 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
       if (!LIBRARY_REF.test(ref)) { aliases.delete(st.name); continue; }
       const p = isLink(ref) ? ref : joinPath(dirOf(path), ref), lib = p && readLib(p);
       // não lida ou recusada, a declaração local esconde mesmo assim o apelido de mesmo nome do modelo de fora: `lib.x` fica como estava, nunca vira o componente da outra biblioteca
-      if (!lib) { left.add(ref); aliases.delete(st.name); continue; }
+      if (!lib) { left.add(ref); aliases.delete(st.name); unaccepted++; continue; }
       // sha256= escrito: só um arquivo com esse conteúdo dá cópias e vai para a paleta; outro é recusado, e o modelo diz por quê ao compilar
       const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
-      if (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256) { if (!result.refused.some((x) => x.ref === ref)) result.refused.push({ ref, path: p, reason: 'hash' }); aliases.delete(st.name); continue; }
-      valid.set(p, lib);
-      aliases.set(st.name, { path: p, lib });
+      if (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256) { if (!result.refused.some((x) => x.ref === ref)) result.refused.push({ ref, path: p, reason: 'hash' }); aliases.delete(st.name); unaccepted++; continue; }
+      // a identidade da origem é a linha: o arquivo ou link e, se houver, o sha256= que o fixa (`a.evlib#sha256=...`); duas linhas para o mesmo arquivo, uma
+      // fixada e outra não, são duas origens, e uma recusada nunca é validada pela outra
+      const key = pin?.type === 'string' ? `${ref}#sha256=${pin.value.trim().toLowerCase()}` : ref;
+      valid.set(p, lib); validRef.set(key, { path: p, lib });
+      aliases.set(st.name, { path: p, ref: key, lib });
     }
     const nameFor = (ref) => {
       const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
       const L = d?.lib.library, now = L && libraryComponentText(L, comp);
       if (!now) return null;
-      const id = `${d.path}#${comp}`;   // cada origem é uma: o mesmo id de biblioteca em dois arquivos não mistura as cópias
+      const id = `${d.ref}#${comp}`;   // cada origem (a linha, com o pin) é uma: o mesmo id de biblioteca em duas origens não mistura as cópias
       if (!chosen.has(id)) {
-        const same = copies.find((x) => x.library === L.id && x.component === comp && x.sha256 === now.sha256);
+        // reaproveitada só se é a mesma origem (ou uma cópia sem origem, feita pela paleta): duas origens com o mesmo conteúdo hoje podem divergir amanhã
+        const same = copies.find((x) => x.library === L.id && x.component === comp && x.sha256 === now.sha256 && (!x.origin || x.origin === d.ref));
         if (same) chosen.set(id, same.name);
         else {
           const name = unique(comp), title = L.title?.['pt-BR'] || L.title?.en || Object.values(L.title ?? {}).find(Boolean) || L.name;
-          const provenance = { library: L.id, title, version: L.version, component: comp, sha256: now.sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}) };
+          const provenance = { library: L.id, title, version: L.version, component: comp, sha256: now.sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}), origin: d.ref };
           chosen.set(id, name);
-          copies.push({ name, library: L.id, component: comp, sha256: now.sha256 });
+          copies.push({ name, library: L.id, component: comp, sha256: now.sha256, origin: d.ref });
           result.packed.push({ path: d.path, name, sha256: now.sha256, component: comp, library: L.id, file: d.lib.sha256 });
           blocks.push(copyBlock(now.text, name, provenance));
         }
@@ -149,6 +154,25 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
   };
   visit(root, new Map());
   result.libraries = [...valid.keys()];
+  // aviso de versão nova (etapa 16): cada cópia que o modelo tem é conferida com a origem dela. Com `origin` (o arquivo ou link do library que a fez), só essa origem
+  // conta, e só se foi lida e aceita: uma ausente ou recusada pelo sha256= nunca é trocada por outra de mesmo id. Sem `origin` (uma cópia feita pela paleta), conta a
+  // biblioteca aceita de mesmo id, e só quando todas as linhas library do modelo foram lidas e aceitas e elas concordam entre si; senão a origem não é inequívoca e nada
+  // é oferecido
+  for (const copy of copies) {
+    let pick = null;
+    if (copy.origin) {
+      const v = validRef.get(copy.origin), c = v && v.lib.library.id === copy.library ? libraryComponentText(v.lib.library, copy.component) : null;
+      if (c) pick = { p: v.path, lib: v.lib, c };
+    } else if (!unaccepted) {
+      // cópia sem origem (paleta, ou modelo empacotado antes do origin=): todas as bibliotecas aceitas de mesmo id têm de ter o componente e concordar; uma que o
+      // tirou ou trocou torna a origem ambígua, e nada é oferecido
+      const now = [...valid].filter(([, lib]) => lib.library.id === copy.library).map(([p, lib]) => ({ p, lib, c: libraryComponentText(lib.library, copy.component) }));
+      if (now.length && now.every((x) => x.c) && !now.some((x) => x.c.sha256 === copy.sha256) && new Set(now.map((x) => x.c.sha256)).size === 1) pick = now[0];
+    }
+    if (!pick || pick.c.sha256 === copy.sha256) continue;
+    const L = pick.lib.library;
+    result.changed.push({ path: pick.p, ref: copy.origin || pick.p, library: L.id, component: copy.component, name: copy.name, was: copy.sha256, now: pick.c.sha256, version: L.version, text: pick.c.text, info: L });
+  }
   return edits;
 }
 

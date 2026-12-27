@@ -8,6 +8,8 @@ import { typeInField } from './symbols.js';
 import { alignOfKey } from './font-choice.js';
 import { lectureNumberMark } from '../../assets/js/lecture/text.js';
 import { createRichEdit } from './rich-edit.js';
+import { paintLectureCode } from '../../assets/js/lecture/code.js';
+import { bindCodeKeys } from './code-keys.js';
 
 /**
  * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
@@ -17,6 +19,22 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
+  // A block of code in a language shows its colours while it is typed: the field is transparent over a copy of its text, painted as on
+  // the slide, with the same box, font and lines.
+  const codeBack = makeElement('pre', 'inline-code-back');
+  const codeText = makeElement('code');
+  codeBack.append(codeText);
+  codeBack.hidden = true;
+  codeBack.setAttribute('aria-hidden', 'true');
+  const paintBack = () => {
+    if (codeBack.hidden) return;
+    // A last empty line of the field has its height in the copy too.
+    codeText.textContent = `${field.value}\n`;
+    paintLectureCode(codeBack);
+    codeBack.scrollTop = field.scrollTop;
+  };
+  // Only a block of code: the field of a title or of LaTeX keeps its keys.
+  bindCodeKeys(field, () => (target?.kind === 'code' && !target.sign ? target.language : null));
   const rich = createRichEdit({ label, math, references, onChange: writeRich, onMove: () => { if (target) place(); }, onState, onMath: editMath, bindSymbols });
   const layer = makeElement('div', 'rich-layer object-content');
   layer.append(rich.host);
@@ -42,7 +60,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   });
   loneBox.append(loneNumber.element);
   loneBox.hidden = true;
-  sheet.append(field, layer, rich.bar, mathBox, loneBox);
+  sheet.append(codeBack, field, layer, rich.bar, mathBox, loneBox);
 
   function numberCheck(onChange) {
     const element = makeElement('label', 'math-number');
@@ -100,6 +118,10 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     const room = target.id === null ? box.height / scale - field.scrollHeight - 4 : 0;
     if (room > 0) field.style.setProperty('padding-top', `${3 + room * ({ center: .5, end: 1 }[style.alignContent] ?? 0)}px`);
     field.style.setProperty('height', `${Math.max(target.below ? 40 : box.height / scale, field.scrollHeight + 4)}px`);
+    if (!codeBack.hidden) {
+      for (const name of ['left', 'top', 'width', 'height', 'font-size', 'padding-top', 'text-align']) codeBack.style.setProperty(name, field.style.getPropertyValue(name));
+      paintBack();
+    }
     if (loneBox.hidden) return;
     const zoom = Math.max(1, 1 / scale);
     loneBox.style.setProperty('scale', String(zoom));
@@ -235,7 +257,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     observer.disconnect();
     observed = null;
     for (const element of sheet.querySelectorAll('[data-editing]')) element.removeAttribute('data-editing');
-    field.hidden = layer.hidden = rich.bar.hidden = loneBox.hidden = true;
+    field.hidden = layer.hidden = rich.bar.hidden = loneBox.hidden = codeBack.hidden = true;
+    field.classList.remove('is-painted');
     endGroup();
     onClose(id, refocus, next);
     onState();
@@ -243,6 +266,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   }
 
   field.addEventListener('input', writeField);
+  field.addEventListener('scroll', () => { codeBack.scrollTop = field.scrollTop; });
   function writeField() {
     const { id, item, sign, number } = target;
     const mark = number?.id && field.value.trim() ? lectureNumberMark({ attrs: { id: number.id, ...(number.shown ? { 'data-number': '' } : {}) } }) : '';
@@ -328,9 +352,13 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
         return true;
       }
       if (fields.length !== 1) return false;
-      target = { id: object.id, cell, item, sign, kind: item.kind, below: !!sign };
+      target = { id: object.id, cell, item, sign, kind: item.kind, below: !!sign, language: item.kind === 'code' ? node.attrs?.['data-language'] ?? '' : '' };
       field.setAttribute('aria-label', sign ? 'LaTeX' : label('code'));
       field.classList.add('is-code');
+      // The colours of the language while typing; plain text and LaTeX have none.
+      codeBack.hidden = !target.language;
+      codeBack.dataset.language = target.language;
+      field.classList.toggle('is-painted', !!target.language);
       if (sign === '$$') {
         target.number = { id: equation.attrs.id ?? null, shown: Object.hasOwn(equation.attrs, 'data-number') };
         loneBox.hidden = false;

@@ -79,6 +79,8 @@ import {circuitSign, createScenarioResults, fileName, resultsBudget, uniqueNames
 import {zipStore} from '../../assets/js/zip-store.js';
 import {EEVL_VERSION, localDay, otherVersion, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
+import {createLibraryVersionDialog} from '../../assets/js/ui/library-version-dialog.js';
+import {comparable, copyText as copyBlockText, diffText} from '../../assets/js/evlm/library-update.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
 import {collectFilesAsync, fileRefs, isLink} from '../../assets/js/evlm/files.js';
 import {isFolderOnly, packModel, packRemoteFiles, remoteFiles} from '../../assets/js/evlm/pack.js';
@@ -583,8 +585,8 @@ function syncLibraryButtons(region) {
   }
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
-const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
-  ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const provenanceOf = ({id, library: lib, origin = ''}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
+  ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {}), ...(origin ? {origin} : {})});
 const libraryError = (e) => libraryPanel.problemText(e?.kind ? {kind: e.kind, params: e.params} : {message: String(e?.message ?? e)});
 /**
  * A component with choices (`variants`, a structural parameter, `component(...)`) lives in the model's text, which holds all of them: the
@@ -1655,11 +1657,34 @@ async function showModelLibraries(all) {
   const t = [shown.length ? tr('lib.shownFromModel', {names: shown.join(', ')}) : '', ...notes].filter(Boolean).join(' ');
   if (t) { say(t); log(t); }
 }
+/**
+ * The new version notice (docs/evlm/PLANO.md, etapa 16): the copies in the model whose library changed since they were made (`all.changed`, from pack.js) are offered
+ * Update, Keep and See changes. Nothing changes before Update; each copy is updated as «Atualizar a cópia» does (wires and parameter values stay).
+ */
+const libraryVersionDialog = createLibraryVersionDialog({tr});
+function offerLibraryVersions(all) {
+  const changes = (all.changed ?? []).filter((c) => model.submodels?.[c.name]);
+  if (!changes.length) return;
+  const docAtOpen = evlmDoc;
+  libraryVersionDialog.show(changes.map((c) => ({name: c.name, library: localText(c.info.title, lang, c.info.name), version: c.version})), {
+    diffOf: (i) => { const c = changes[i], before = copyBlockText(docAtOpen?.text ?? '', c.name); return before === null ? '' : diffText(comparable(before, c.component), comparable(c.text, c.component)); },
+    update: () => {
+      if (evlmDoc !== docAtOpen) { say(tr('libv.moved')); return []; }
+      const done = [];
+      for (const c of changes) {
+        const component = {name: c.component, title: c.info.components.find((x) => x.name === c.component)?.title ?? {}, text: c.text};
+        if (updateCopy(c.name, {entry: {id: c.library, library: c.info, origin: c.ref}, component})) done.push(c.name);   // the copy keeps the origin it came from
+      }
+      if (done.length) { const t = tr('libv.updated', {names: done.join(', ')}); say(t); log(t); }
+      return done;
+    },
+  });
+}
 /** A model of the open folder. With files beside it, what opens is a copy with everything, under another name: the files of the folder stay as they are. */
 async function openFolderModel(text, name, path) {
   if (!/\.evlm$/i.test(name) || (!fileRefs(text, {links: true}).length && !remoteFiles(text).length)) return openModelText(text, name);
   const all = await joinFiles(text, path, (p) => folder.readPath(p)), r = openModelText(all.text, all.joined ? name.replace(/(\.evlm)$/i, `_${tr('files.suffix')}$1`) : name);
-  if (r?.ok) { say(joinedText(all)); log(joinedText(all)); await showModelLibraries(all); }
+  if (r?.ok) { say(joinedText(all)); log(joinedText(all)); await showModelLibraries(all); offerLibraryVersions(all); }
   return r?.ok && all.joined ? {...r, detached: true} : r;
 }
 /** Downloads an .evlm from a public link and opens it in a tab of its own. Nothing of it runs before Simulate, and saving never touches the origin. */
@@ -1673,7 +1698,7 @@ async function openModelLink(link) {
   const r = await openModelText(all.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
   if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
   if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say([tr(key, {name, from: linkSource(file.url)}), joinedText(all, file.url)].filter(Boolean).join(' ')); log([tr(key, {name, from: file.url}), joinedText(all, file.url)].filter(Boolean).join(' ')); }
-  await showModelLibraries(all);
+  await showModelLibraries(all); offerLibraryVersions(all);
   return {ok: true};
 }
 const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});
