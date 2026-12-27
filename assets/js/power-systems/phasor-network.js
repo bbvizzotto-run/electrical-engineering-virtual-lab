@@ -101,8 +101,11 @@ export function solvePhasorNetwork(network, { voltages, injections = new Map(), 
  * `extra` (Map bus → complex) is a shunt admittance that changes at every call (ZIP loads follow the voltage): it is taken as a diagonal correction D of the
  * factored matrix and solved by the chord iteration x ← Z(rhs − D x), which converges fast while D is small; when it does not, the entry is refactored with the
  * current `extra` as its reference. The result has the shape of solvePhasorNetwork. */
+// 1 enabled (true or absent), 0 open, -1 invalid: an invalid value must neither hit the cache nor look like a valid state (buildYbus rejects it)
+const enabledKey = (b) => (b.enabled === undefined || b.enabled === true ? 1 : b.enabled === false ? 0 : -1);
 const ZERO = Object.freeze({ re: 0, im: 0 }), ONE = Object.freeze({ re: 1, im: 0 });
 export function createNetworkSolver({ cacheLimit = 256 } = {}) {
+  if (!Number.isInteger(cacheLimit) || cacheLimit < 1) throw new RangeError('Invalid cacheLimit: expected a positive integer');
   // same scheme as the FastSim network (fastsim/network.js): one entry per network state, hit/miss counters in stats()
   let last = null;
   const maxEntries = Math.max(1, cacheLimit), cache = new Map(), st = { cacheHits: 0, cacheMisses: 0, buildMs: 0, refactors: 0 };
@@ -112,7 +115,7 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
     for (const b of network.buses) { const s = b.shunt ?? zero(); parts.push(b.id, num(s.re), num(s.im)); }
     for (const b of network.branches) {
       const y = b.yShunt ?? zero(), t = b.tap ?? one();
-      parts.push(b.id, b.from, b.to, b.enabled === false ? 0 : 1, num(b.z.re), num(b.z.im), num(y.re), num(y.im), num(t.re), num(t.im));
+      parts.push(b.id, b.from, b.to, enabledKey(b), num(b.z.re), num(b.z.im), num(y.re), num(y.im), num(t.re), num(t.im));
     }
     return JSON.stringify(parts);
   };
@@ -137,7 +140,7 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
   const snapshot = (network, known) => {
     const nums = [], names = [], knownSet = new Set(known);
     for (const b of network.buses) { const s = b.shunt ?? zero(); names.push(b.id); nums.push(knownSet.has(b.id) ? 1 : 0, s.re, s.im); }
-    for (const b of network.branches) { const y = b.yShunt ?? zero(), t = b.tap ?? one(); names.push(b.id, b.from, b.to); nums.push(b.enabled === false ? 0 : 1, b.z.re, b.z.im, y.re, y.im, t.re, t.im); }
+    for (const b of network.branches) { const y = b.yShunt ?? zero(), t = b.tap ?? one(); names.push(b.id, b.from, b.to); nums.push(enabledKey(b), b.z.re, b.z.im, y.re, y.im, t.re, t.im); }
     return { names, nums: Float64Array.from(nums), nb: network.buses.length, nbr: network.branches.length };
   };
   const matches = (e, network, voltages) => {
@@ -150,7 +153,7 @@ export function createNetworkSolver({ cacheLimit = 256 } = {}) {
     }
     for (const b of network.branches) {
       const y = b.yShunt ?? ZERO, t = b.tap ?? ONE;
-      if (names[a++] !== b.id || names[a++] !== b.from || names[a++] !== b.to || nums[k++] !== (b.enabled === false ? 0 : 1) || nums[k++] !== b.z.re || nums[k++] !== b.z.im
+      if (names[a++] !== b.id || names[a++] !== b.from || names[a++] !== b.to || nums[k++] !== enabledKey(b) || nums[k++] !== b.z.re || nums[k++] !== b.z.im
         || nums[k++] !== y.re || nums[k++] !== y.im || nums[k++] !== t.re || nums[k++] !== t.im) return false;
     }
     return true;

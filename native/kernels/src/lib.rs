@@ -43,6 +43,26 @@ pub unsafe extern "C" fn ss_matvec(nx: usize, nu: usize, ad: *const f64, bd: *co
     }
 }
 
+/// Saídas da rede (fastsim/network.js, `evalOut`): `y[i] = D[i, nu] + Σj D[i, j]·u[j] + Σj C[i, j]·x[j]`, com `C` ny×nx e `D`
+/// ny×(nu+1) por linhas. Mesma ordem das somas do JavaScript (primeiro as entradas, depois os estados).
+#[no_mangle]
+pub unsafe extern "C" fn out_matvec(ny: usize, nx: usize, nu: usize, c: *const f64, d: *const f64, x: *const f64, u: *const f64, y: *mut f64) {
+    let nb = nu + 1;
+    let c = from_raw_parts(c, ny * nx);
+    let d = from_raw_parts(d, ny * nb);
+    let x = from_raw_parts(x, nx);
+    let u = from_raw_parts(u, nu);
+    let y = from_raw_parts_mut(y, ny);
+    for i in 0..ny {
+        let mut s = d[i * nb + nu];
+        let b = &d[i * nb..i * nb + nu];
+        for j in 0..nu { s += b[j] * u[j]; }
+        let a = &c[i * nx..i * nx + nx];
+        for j in 0..nx { s += a[j] * x[j]; }
+        y[i] = s;
+    }
+}
+
 /// Gauss–Jordan com pivotamento parcial de `core/matrix.js` (`kmsolve`), na mesma ordem de operações: resultado idêntico
 /// bit a bit. `m` (n×(n+mb), por linhas: [A | B]) é destruída; `off` (n inteiros) é trabalho. Escreve X (n×mb, por
 /// linhas) em `x`. Retorna 0, ou 1 se algum pivô tem módulo ≤ `tol` (matriz singular).
@@ -80,6 +100,7 @@ pub unsafe extern "C" fn gj_solve(n: usize, mb: usize, m: *mut f64, off: *mut u3
     0
 }
 
+mod expm;
 mod sparse;
 mod newton;
 

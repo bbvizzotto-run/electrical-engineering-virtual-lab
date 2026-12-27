@@ -530,9 +530,10 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       let y1,f1,ok=false;
       // modified Newton: the inverse of the Jacobian I − h/2·∂f/∂y is kept while the step size and the network are the same and refreshed when the iteration slows down;
       // if the step still does not converge, it is repeated with the full Newton (Jacobian rebuilt at every iteration), which is what runs without reuseJacobian
-      for(let attempt=0;attempt<2&&!ok;attempt++){
+      for(let attempt=0;attempt<(reuseJacobian?2:1)&&!ok;attempt++){   // without reuseJacobian the first attempt already is the full Newton: no second one
         const full=!reuseJacobian||attempt===1;
-        if(attempt===1||!(jac&&jac.h===h&&jac.N===N))jac=null;
+        if(attempt===1){jac=null;stats.newtonFallbacks=(stats.newtonFallbacks??0)+1;}
+        else if(!(jac&&jac.h===h&&jac.N===N))jac=null;
         y1=y.map((v,i)=>v+h*f0[i]);
         for(let it=0;it<maxNewton;it++){
           f1=rhs(t1,y1);stats.nfevals++;
@@ -544,7 +545,12 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
               const fp=rhs(t1,yp);stats.nfevals++;
               for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
             }
-            jac=full?{h,N,inv:null,J}:{h,N,inv:minv(J)};stats.jacobians=(stats.jacobians??0)+1;
+            let inverse=null;
+            if(!full){   // a numerically singular or non-finite Jacobian is a recoverable failure of the chord iteration (the full Newton follows); anything else is not hidden
+              try{inverse=minv(J);}catch(e){if(e?.code!=='SINGULAR_MATRIX')throw e;}
+              if(!inverse||inverse.some(row=>row.some(v=>!Number.isFinite(v)))){jac=null;break;}
+            }
+            jac=full?{h,N,inv:null,J}:{h,N,inv:inverse};stats.jacobians=(stats.jacobians??0)+1;
           }
           const dy=jac.inv?jac.inv.map(row=>row.reduce((sum,a,i)=>sum+a*g[i],0)):msolve(jac.J,g.map(v=>[v])).map(r=>r[0]);
           y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;

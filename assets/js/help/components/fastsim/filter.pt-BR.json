@@ -1,0 +1,142 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "filter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Filtro",
+  "summary": "Filtro linear de 1ª ou 2ª ordem com ganho 1 na banda passante: passa-baixas (LPF), passa-altas (HPF), passa-faixa (BPF) e rejeita-faixa (BSF, com opção notch). Contínuo, contínuo discretizado ou discreto, com saída mínima e máxima e, no LPF, entrada de pausa.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (um filtro por elemento)",
+      "unit": "a do sinal filtrado",
+      "text": "Sinal a filtrar. Obrigatório.",
+      "example": "u=medida"
+    },
+    {
+      "id": "h",
+      "kind": "sinal (entrada)",
+      "var": "lógico por nível (real escalar; ≠ 0 pausa)",
+      "unit": "adimensional",
+      "text": "Pausa, só no passa-baixas. Enquanto ativa, o estado fica congelado e a saída segurada; ao soltar, retoma de onde parou. Age pelo estado, sem passagem direta (vale a partir do passo ou da amostra seguinte). Sem fio, vale 0.",
+      "example": "h=bloqueio"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real, mesma largura de u",
+      "unit": "a de u",
+      "text": "Saída filtrada, limitada a [`lower`, `upper`].",
+      "example": "y=filtrada"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "H_{\\mathrm{LPF}} = \\frac{\\omega_c}{s+\\omega_c}, \\qquad H_{\\mathrm{LPF}} = \\frac{\\omega_c^2}{s^2 + 2\\zeta\\omega_c s + \\omega_c^2}",
+      "text": "Passa-baixas de 1ª e de 2ª ordem, ganho 1 em DC. $\\omega_c = 2\\pi f_c$."
+    },
+    {
+      "tex": "H_{\\mathrm{HPF}} = \\frac{s}{s+\\omega_c}, \\qquad H_{\\mathrm{HPF}} = \\frac{s^2}{s^2 + 2\\zeta\\omega_c s + \\omega_c^2}",
+      "text": "Passa-altas, ganho 1 em alta frequência."
+    },
+    {
+      "tex": "H_{\\mathrm{BPF}} = \\frac{2\\zeta\\omega_0 s}{s^2 + 2\\zeta\\omega_0 s + \\omega_0^2}, \\qquad H_{\\mathrm{BPF}} = \\frac{(\\omega_1+\\omega_2)\\,s}{(s+\\omega_1)(s+\\omega_2)}, \\quad \\omega_0 = \\sqrt{\\omega_1\\omega_2}",
+      "text": "Passa-faixa: com polos complexos o ganho é 1 em $f_0$ e $\\zeta = 1/(2Q)$; com polos reais o ganho é 1 em $f_0=\\sqrt{f_1 f_2}$, o pico. $\\omega = 2\\pi f$."
+    },
+    {
+      "tex": "H_{\\mathrm{BSF}} = \\frac{s^2 + \\omega_1\\omega_2}{(s+\\omega_1)(s+\\omega_2)}, \\qquad H_{\\mathrm{notch}} = \\frac{s^2 + 2\\zeta_z\\omega_0 s + \\omega_0^2}{s^2 + 2\\zeta_p\\omega_0 s + \\omega_0^2}",
+      "text": "Rejeita-faixa: ganho 1 em DC e em alta frequência. Com polos reais os zeros ficam em $\\pm j\\sqrt{\\omega_1\\omega_2}$. No notch, $\\zeta_z = 0$ dá zero exato em $f_0$; a atenuação em $f_0$ é $\\zeta_z/\\zeta_p$."
+    },
+    {
+      "tex": "y_k = \\operatorname{sat}(v_k) \\ \\text{(LPF: } x \\leftarrow \\operatorname{sat}(x)\\text{)}, \\qquad \\operatorname{sat}(v) = \\min\\big(\\max(v,\\ \\ell),\\ h\\big)",
+      "text": "Limites $\\ell$ = `lower` e $h$ = `upper`. A saída é sempre limitada. No LPF o estado também fica preso (anti-windup: a saída saturada realimenta o filtro; no 2º grau, a derivada é zerada ao encostar no limite). Nos outros tipos só a saída é limitada."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Tipo, escolhido por ícones: passa-baixas (LPF), passa-altas (HPF), passa-faixa (BPF) e rejeita-faixa (BSF). Só o LPF tem a entrada de pausa `h`.",
+      "domain": "Escolhido na barra Contínuo | Discretizado | Discreto. «Contínuo»: o filtro em $s$, discretizado exatamente (ZOH) com o passo da simulação. «Discretizado»: o mesmo filtro contínuo roda em tempo discreto com período `Ts`, convertido pelo método `dmethod`. «Discreto»: filtro digital de período `Ts` projetado com prewarp em $f_c$ (ou $f_0$): a frequência característica sai exata. Trocar o domínio não converte campos.",
+      "order": {
+        "text": "1ª ou 2ª ordem (LPF e HPF).",
+        "example": "2"
+      },
+      "fc": {
+        "text": "Frequência de corte $f_c$ em Hz (LPF e HPF). Em 1ª ordem e em 2ª com $\\zeta = 1/\\sqrt{2}$ o ganho em $f_c$ é −3 dB.",
+        "example": "100"
+      },
+      "zeta": {
+        "text": "Amortecimento $\\zeta \\ge 0$ do 2º grau (LPF e HPF). 0,707 = Butterworth; menor que isso dá pico de ressonância $1/(2\\zeta)$.",
+        "example": "0.707"
+      },
+      "pole": "Polos do passa-faixa e do rejeita-faixa: reais (duas frequências $f_1 < f_2$), complexos (frequência central e amortecimento) ou, só no rejeita-faixa, notch (largura e profundidade independentes).",
+      "f0": {
+        "text": "Frequência central em Hz (polos complexos e notch).",
+        "example": "60"
+      },
+      "zetaB": {
+        "text": "Amortecimento dos polos $\\zeta > 0$ (polos complexos). Quanto menor, mais estreita a faixa: $Q = 1/(2\\zeta)$.",
+        "example": "0.1"
+      },
+      "f1": {
+        "text": "Frequência inferior em Hz (polos reais). Exige $f_1 < f_2$.",
+        "example": "20"
+      },
+      "f2": {
+        "text": "Frequência superior em Hz (polos reais).",
+        "example": "500"
+      },
+      "zetaP": {
+        "text": "Amortecimento dos polos do notch, $\\zeta_p > 0$: define a largura.",
+        "example": "0.5"
+      },
+      "zetaZ": {
+        "text": "Amortecimento dos zeros do notch, $\\zeta_z \\ge 0$: define a profundidade ($\\zeta_z/\\zeta_p$ em $f_0$). 0 = zero exato.",
+        "example": "0"
+      },
+      "lower": {
+        "text": "Saída mínima. `-inf` = sem limite. Precisa ser menor que `upper`.",
+        "example": "-1"
+      },
+      "upper": {
+        "text": "Saída máxima. `inf` = sem limite.",
+        "example": "1"
+      },
+      "Ts": {
+        "text": "Período de amostragem nos domínios Discretizado e Discreto, em segundos; múltiplo inteiro do passo da simulação. O inspetor mostra $f_s$ e $\\omega_s$. A caixa Herdar usa o período do bloco anterior. A frequência característica precisa ficar abaixo de Nyquist.",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra, em [0, `Ts`) (só no arquivo do modelo).",
+      "dmethod": "Só no domínio discretizado: Tustin (padrão), ZOH exato, Euler progressivo ou Tustin com prewarp em $f_c$ ($f_0$). No «Discreto» o método é sempre o prewarp."
+    },
+    "equations": [],
+    "notes": [
+      "Ganho 1 na banda passante e sem campo de ganho: ponha um bloco Ganho em série se precisar. Estado inicial nulo.",
+      "«Ver Bode» no inspetor mostra a resposta em frequência do filtro como está configurado (sem limites nem pausa, que não são lineares); no discretizado, compara o filtro contínuo com o discreto.",
+      "No domínio discreto o inspetor mostra os coeficientes $b$ e $a$ em $z$ (forma transposta II), para levar a um código C.",
+      "Entrada vetorial: um filtro por elemento, com os mesmos parâmetros, limites e pausa. Sem sinais complexos.",
+      "Um notch de zero exato ($\\zeta_z = 0$) discretizado por Euler ou ZOH deixa de ser exato: use Tustin ou o domínio Discreto (prewarp)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "LPF de 2ª ordem",
+      "text": "Filtra a medida `u` a 50 Hz com amortecimento de Butterworth e limita a saída a ±10.",
+      "code": "U1 = constant(y=u, value=1)\nF1 = filter(u=u, y=y, kind=lpf, order=2, fc=50, zeta=0.707, lower=-10, upper=10)"
+    },
+    {
+      "title": "Notch de 60 Hz",
+      "text": "Rejeita 60 Hz com zero exato e largura $\\zeta_p = 1/2$.",
+      "code": "U1 = constant(y=u, value=1)\nF1 = filter(u=u, y=y, kind=bsf, pole=notch, f0=60, zetaP=0.5, zetaZ=0)"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "integrator",
+    "saturation",
+    "gain"
+  ],
+  "todo": []
+}

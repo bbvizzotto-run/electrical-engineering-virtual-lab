@@ -802,6 +802,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     if (m) documentJSON.counters.component[d.prefix] = Math.max(documentJSON.counters.component[d.prefix] ?? 0, Number(m[1]));
   }
   // verification: the editor's own connectivity must equal the netlist
+  // 45° wires are valid only between members of a SEP region: when a kept wire has one, the region of the previous drawing stays in the result
+  const hasDiag = documentJSON.wires.some((w) => { const p = [endpointPosition(stateForPos, registry, w.from), ...w.vertices, endpointPosition(stateForPos, registry, w.to)].filter(Boolean); return p.some((q, i) => i > 0 && q.x !== p[i - 1].x && q.y !== p[i - 1].y); });
+  if (hasDiag) documentJSON.components.push(...(prev?.components ?? []).filter((c) => c.type === 'sep_region'));
   const {state} = fromJSON(documentJSON, registry);
   assertConnectivity(state, registry, nets, groundSet, refNames);
   const m = layoutMetrics(state, registry);

@@ -17,7 +17,7 @@ test('help.html: CSP igual à do EEVL Scripts, nada inline, módulo local', asyn
   const csp = (h) => h.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
   assert.ok(csp(html));
   assert.equal(csp(studio).split(LINKS).length, 2);   // a página principal alcança também as três origens de «Abrir de link», e só elas a mais; as páginas auxiliares não usam a rede
-  assert.equal(csp(html), csp(studio).replace(LINKS, ''));
+  assert.equal(csp(html), csp(studio).replace(LINKS, '').replace(" 'wasm-unsafe-eval'", ''));   // só a página que executa scripts compila WebAssembly
   assert.ok(!csp(html).includes('unsafe-eval') && !csp(html).includes('unsafe-inline'));
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) { assert.match(m[1], /\bsrc="help\.js"/); assert.equal(m[2].trim(), ''); }
   assert.ok(!/<style\b/i.test(html) && !/\sstyle\s*=/i.test(html) && !/\son[a-z]+\s*=/i.test(html));
