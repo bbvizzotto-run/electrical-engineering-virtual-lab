@@ -3599,6 +3599,7 @@
         "assets/js/help/tutorials/fastsim/winstats.pt-BR.json",
         "assets/js/i18n.js",
         "assets/js/lesson-limits.js",
+        "assets/js/lesson-start.js",
         "assets/js/lesson-view.js",
         "assets/js/offline.js",
         "assets/js/power-systems/load-flow.js",
