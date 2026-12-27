@@ -3945,6 +3945,7 @@
         "experiments/fast-sim/app.js",
         "experiments/fast-sim/base-labels.js",
         "experiments/fast-sim/blackbox-panel.js",
+        "experiments/fast-sim/c-folder-controls.js",
         "experiments/fast-sim/c-function-panel.js",
         "experiments/fast-sim/examples.js",
         "experiments/fast-sim/examples/anti-windup.evlm",

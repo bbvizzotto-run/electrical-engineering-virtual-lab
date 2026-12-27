@@ -5,6 +5,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {openCodeEditorWindow} from '../../assets/js/ui/code-editor-window.js';
 import {cFunctionJob, cFunctionSignature, cFunctionDiagnostics, parseCFiles, stringifyCFiles, validFileName, DEFAULT_MAIN, DEFAULT_SOURCE, C_FUNCTION_MAX_FILES} from '../../assets/js/fastsim/c-function.js';
 import {bytesToBase64} from '../../assets/js/fastsim/simple-c.js';
+import {createCFolderControls} from './c-folder-controls.js';
 
 /**
  * deps: {doc, stack, view, tr, say, log, createCCompiler, folder, showError(message)} (folder: the folder panel; optional).
@@ -58,7 +59,9 @@ export function createCFunctionPanel({doc, stack, view, tr, say, log, createCCom
     const folderBtn = folder?.hasFolder ? btn('cfunc.fromFolder', async () => {
       if (!folder.hasFolder()) { setStatus(t('cfunc.noFolder')); return; }
       const found = await folder.readFiles((n) => /\.(c|h)$/i.test(n)), byName = new Map(found.map((f) => [f.path.split('/').at(-1), f.text]));
-      let updated = 0; for (const n of Object.keys(files)) if (n !== main && byName.has(n) && byName.get(n) !== files[n]) { files[n] = byName.get(n); updated++; }
+      const from = String(get('cFrom') ?? '').trim(), mainText = from ? await folder.readPath(from) : null;   // the copy remembers its file: the main one is updated too
+      let updated = 0; if (typeof mainText === 'string' && mainText !== files[main]) { files[main] = mainText; updated++; }
+      for (const n of Object.keys(files)) if (n !== main && byName.has(n) && byName.get(n) !== files[n]) { files[n] = byName.get(n); updated++; }
       if (active in files) { editor?.setText(files[active]); big?.editor.setText(files[active]); }
       save(); setStatus(t('cfunc.updated', {count: updated}));
     }) : null;
@@ -88,6 +91,20 @@ export function createCFunctionPanel({doc, stack, view, tr, say, log, createCCom
     }
     renderTabs();
     const hint = h('p', {class: 'eev-field-hint', text: t('cfunc.hint')});
-    return h('div', {class: 'fs-simple-c-panel fs-cf-panel'}, tabs, mount, h('div', {class: 'fs-simple-c-actions'}, newBtn, renBtn, delBtn, setBtn, importBtn, ...(folderBtn ? [folderBtn] : []), expand, compileBtn), input, hint, status);
+    const notice = h('p', {class: 'eev-field-hint', role: 'status'});
+    const toFolderBtn = folder?.hasFolder ? btn('cfunc.saveToFolder', async () => { if (editor) files[active] = editor.getText(); save(); if (await fc.saveToFolder()) { applyMode(); fc.refresh(); } }) : null;
+    const embeddedBox = h('div', {class: 'fs-cf-embedded'}, tabs, mount, h('div', {class: 'fs-simple-c-actions'}, newBtn, renBtn, delBtn, setBtn, importBtn, ...(folderBtn ? [folderBtn] : []), ...(toFolderBtn ? [toFolderBtn] : []), expand, compileBtn), input, hint, notice, status);
+    // the source of the code: the project folder (`file`) or a copy inside the model; ONE of them is active and editing changes only that one
+    const fc = createCFolderControls({folder, t, h, get, set, apply, comp, say, createCCompiler, showError,
+      embeddedFiles: () => ({cMain: main, cFiles: files}),
+      setEmbedded: ({cMain, cFiles, cFrom}) => { files = {...cFiles}; main = cMain; active = main; editor?.setText(files[active]); big?.editor.setText(files[active]); set('file', ''); set('cFrom', cFrom); save(); renderTabs(); apply(); applyMode(); },
+      onMode: () => applyMode()});
+    const folderMode = () => String(get('file') ?? '').trim() !== '' || modePick.value === 'folder';
+    const modePick = h('select', {class: 'eev-input', 'aria-label': t('cfunc.source')}, h('option', {value: 'embedded', text: t('cfunc.srcEmbedded')}), ...(folder?.hasFolder ? [h('option', {value: 'folder', text: t('cfunc.srcFolder')})] : []));
+    modePick.value = String(get('file') ?? '').trim() ? 'folder' : 'embedded';
+    function applyMode() { const f = modePick.value === 'folder'; embeddedBox.hidden = f; fc.element.hidden = !f; if (!f) fc.diffNotice().then((m) => { notice.textContent = m; }); }
+    modePick.addEventListener('change', () => { if (modePick.value === 'embedded') { if (String(get('file') ?? '').trim()) { set('file', ''); apply(); } } else fc.refresh(); applyMode(); });
+    applyMode(); if (modePick.value === 'folder') fc.refresh();
+    return h('div', {class: 'fs-simple-c-panel fs-cf-panel'}, h('label', {class: 'eev-field-hint'}, t('cfunc.source'), ' ', modePick), embeddedBox, fc.element);
   };
 }

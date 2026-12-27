@@ -655,7 +655,12 @@
     },
     "file": {
      "kind": "text",
-     "default": ""
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
     },
     "bbName": {
      "kind": "text",
@@ -935,7 +940,21 @@
     },
     "file": {
      "kind": "text",
-     "default": ""
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "cFrom": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Origem da cópia incorporada",
+      "en": "Origin of the embedded copy",
+      "es": "Origen de la copia incorporada"
+     }
     },
     "cMain": {
      "kind": "text",
@@ -14183,7 +14202,21 @@
     },
     "file": {
      "kind": "text",
-     "default": ""
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "cFrom": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Origem da cópia incorporada",
+      "en": "Origin of the embedded copy",
+      "es": "Origen de la copia incorporada"
+     }
     },
     "cMain": {
      "kind": "text",
