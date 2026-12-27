@@ -11,7 +11,7 @@ import { validateModel, compileModel, MODEL_FORMAT } from './model.js';
 import { BLOCKS, sigLength } from './blocks.js';
 
 /** Blocos que nunca rodam aqui: não são só sinais do controle (PWM e tempo de comutação, arquivos, scripts e código C pedem o motor completo). */
-export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'gatedelay', 'carrier', 'acgen', 'to_file', 'from_file', 'script', 'nlss', 'simple_c', 'cpl_ac3_core', 'cpl_ac1_core', 'probe', 'scope', 'blackbox']));
+export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'gatedelay', 'carrier', 'acgen', 'to_file', 'from_file', 'script', 'nlss', 'simple_c', 'c_function', 'sim_dsp', 'cpl_ac3_core', 'cpl_ac1_core', 'probe', 'scope', 'blackbox']));
 /** Bloco de sinal do FastSim que o motor deste módulo executa. */
 /** `scripts`: há um host de funções (scripts.functions), então o bloco `script` também roda aqui. */
 export const isEngineBlock = (type, scripts = false) => !!BLOCKS[type] && (!ENGINE_DENY.has(type) || (scripts && type === 'script'));
@@ -58,10 +58,10 @@ export function createBlockRunner(blocks, sensors, actuators, dt, scriptHost = n
     };
     return run.reduce((n, b) => n + count(b.state), 0);
   };
-  /** Os números de estado dos blocos (conteúdo de vetores e valores fracionários): iguais em dois instantes = estados estacionários. Inteiros (contadores, índices) ficam de fora. */
+  /** Os números de estado dos blocos (conteúdo de vetores, valores fracionários e não finitos): iguais em dois instantes = estados estacionários. Inteiros (contadores, índices) ficam de fora. */
   const snapshot = () => {
     const seen = new WeakSet(), out = [], walk = (v, d) => {
-      if (typeof v === 'number') { if (Number.isFinite(v) && !Number.isInteger(v)) out.push(v); return; }
+      if (typeof v === 'number') { if (!Number.isFinite(v) || !Number.isInteger(v)) out.push(v); return; }
       if (v === null || typeof v !== 'object' || seen.has(v) || d > 6) return;
       seen.add(v);
       if (ArrayBuffer.isView(v)) { for (const q of v) out.push(q); return; }

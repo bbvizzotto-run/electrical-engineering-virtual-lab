@@ -1,0 +1,602 @@
+// The questions of a lesson, as the student answers them, on the slides and in the reading. See docs/EEVL-LECTURE-QUESTIONS.md.
+import { createLectureAnswers } from './question-answers.js';
+
+/**
+ * Its source is embedded in the saved lesson: it must not use anything outside its own body.
+ * `rules` is createLectureAnswers(). `id` is the identifier of the lesson, under which the answers are kept. `keep` is false where nothing is to be
+ * kept, as in the preview of the editor. `still`: only the look, for the editor.
+ * prepare(element) reads a question, before its equations are drawn, and mount(…) makes it answerable. `restart` starts all of them again.
+ */
+export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, prefix = 'eevl-lecture-answers/1/' } = {}) {
+  const TEXTS = {
+    pt: {
+      check: 'Conferir', solve: 'Ver solução', compare: 'Ver resposta comentada', restart: 'Recomeçar', all: 'Recomeçar todas as questões', sure: 'Apagar as respostas?',
+      true: 'Verdadeiro', false: 'Falso', correct: 'Certo.', partial: 'Parcialmente certo.', incorrect: 'Errado.', open: 'Compare a sua resposta com a comentada.', shown: 'Solução aberta. Recomece para tentar de novo.',
+      over: 'As tentativas acabaram.', left: 'Tentativas restantes: {n}.', answer: 'Resposta', essay: 'Sua resposta', unit: 'Unidade', gap: 'Lacuna {n}', pair: 'Par do item {n}', hint: 'Pista', solution: 'Solução', key: 'Resposta certa:',
+      marks: { correct: 'certa', partial: 'parcialmente certa', incorrect: 'errada' }, read: 'Lido como {n}',
+      empty: 'Responda antes de conferir.', separators: 'O número tem dois separadores. Use só a vírgula ou o ponto decimal, sem separador de milhar.',
+      format: 'Não foi possível ler o número. Escreva, por exemplo, 1,6 ou 1,6e3.', range: 'O número está fora do alcance do computador.',
+      lost: 'As respostas não ficam guardadas: elas duram só enquanto esta página estiver aberta.',
+    },
+    en: {
+      check: 'Check', solve: 'Show solution', compare: 'Show the sample answer', restart: 'Start again', all: 'Start all the questions again', sure: 'Erase the answers?',
+      true: 'True', false: 'False', correct: 'Right.', partial: 'Partly right.', incorrect: 'Wrong.', open: 'Compare your answer with the sample one.', shown: 'Solution shown. Start again to have another try.',
+      over: 'No attempts left.', left: 'Attempts left: {n}.', answer: 'Answer', essay: 'Your answer', unit: 'Unit', gap: 'Blank {n}', pair: 'Match for item {n}', hint: 'Hint', solution: 'Solution', key: 'Right answer:',
+      marks: { correct: 'right', partial: 'partly right', incorrect: 'wrong' }, read: 'Read as {n}',
+      empty: 'Answer before checking.', separators: 'The number has two separators. Use only the decimal point or comma, without a thousands separator.',
+      format: 'The number could not be read. Write, for example, 1.6 or 1.6e3.', range: 'The number is out of the reach of the computer.',
+      lost: 'The answers are not kept: they last only while this page is open.',
+    },
+    es: {
+      check: 'Comprobar', solve: 'Ver solución', compare: 'Ver respuesta comentada', restart: 'Empezar de nuevo', all: 'Empezar de nuevo todas las preguntas', sure: '¿Borrar las respuestas?',
+      true: 'Verdadero', false: 'Falso', correct: 'Correcto.', partial: 'Parcialmente correcto.', incorrect: 'Incorrecto.', open: 'Compara tu respuesta con la comentada.', shown: 'Solución abierta. Empieza de nuevo para volver a intentarlo.',
+      over: 'No quedan intentos.', left: 'Intentos restantes: {n}.', answer: 'Respuesta', essay: 'Tu respuesta', unit: 'Unidad', gap: 'Espacio {n}', pair: 'Pareja del elemento {n}', hint: 'Pista', solution: 'Solución', key: 'Respuesta correcta:',
+      marks: { correct: 'correcta', partial: 'parcialmente correcta', incorrect: 'incorrecta' }, read: 'Leído como {n}',
+      empty: 'Responde antes de comprobar.', separators: 'El número tiene dos separadores. Usa solo la coma o el punto decimal, sin separador de miles.',
+      format: 'No se pudo leer el número. Escribe, por ejemplo, 1,6 o 1,6e3.', range: 'El número está fuera del alcance de la computadora.',
+      lost: 'Las respuestas no se guardan: duran solo mientras esta página esté abierta.',
+    },
+  };
+  const language = String(lang ?? '').split('-')[0];
+  const texts = TEXTS[language] ?? TEXTS.en;
+  const say = (key, n) => texts[key].replace('{n}', () => n);
+  const window = document.defaultView;
+  const make = (tag, className, ...children) => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    element.append(...children);
+    return element;
+  };
+  const letter = index => String.fromCharCode(65 + index);
+  const name = `${lessonId ?? 'lesson'}-`;
+
+  /** As the student would write it in the language of the lesson. */
+  function number(value) {
+    const [digits, power] = String(value).split('e');
+    const local = TEXTS[language] && language !== 'en' ? digits.replace('.', ',') : digits;
+    return power === undefined ? local : `${local} × 10^${Number(power)}`;
+  }
+
+  // Answers kept in the browser. Two lessons can share the storage, and so can two tabs with the same one.
+  let warned = !keep;
+  /** Returns false when the answers will not be there the next time. */
+  function store(change) {
+    if (!keep) return true;
+    if (!lessonId) return false;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(prefix + lessonId) ?? '{}');
+      const all = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      change(all);
+      if (Object.keys(all).length) window.localStorage.setItem(prefix + lessonId, JSON.stringify(all));
+      else window.localStorage.removeItem(prefix + lessonId);
+      return true;
+    } catch { return false; }
+  }
+  function stored(id) {
+    if (!keep || !lessonId) return null;
+    try {
+      const all = JSON.parse(window.localStorage.getItem(prefix + lessonId) ?? '{}');
+      return Object.hasOwn(all, id) ? all[id] : null;
+    } catch { return null; }
+  }
+
+  /** A change in what is asked, or in its key, makes another question of it: the answer that was kept is of the old one. */
+  function versionOf(node, root = true) {
+    if (typeof node === 'string') return node;
+    const reference = Object.hasOwn(node.attrs, 'data-ref');
+    const attrs = Object.entries(node.attrs).filter(([key]) => key !== 'hidden' && key !== 'data-number' && !(reference && key !== 'data-ref')
+      && !(root && /^(?:id$|data-(?:layout-|area|column|group|show|appear|font|size|color|title))/.test(key))).sort(([a], [b]) => (a < b ? -1 : 1));
+    return [node.tag, attrs, reference ? [] : node.children.map(child => versionOf(child, false))];
+  }
+  function digest(text) {
+    let [a, b] = [0xdeadbeef, 0x41c6ce57];
+    for (let at = 0; at < text.length; at++) {
+      const code = text.charCodeAt(at);
+      a = Math.imul(a ^ code, 2654435761);
+      b = Math.imul(b ^ code, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+
+  const places = new WeakMap();
+  const BOXES = ['div', 'ol', 'ul', 'dl', 'dt', 'dd', 'li', 'figure'];
+  /** The element as { tag, attrs, children }, and where each one is on the page. */
+  function nodeOf(element) {
+    const tag = element.localName;
+    const children = [...element.childNodes].filter(child => child.nodeType === 1 || (child.nodeType === 3 && (child.data.trim() || !BOXES.includes(tag))))
+      .map(child => (child.nodeType === 1 ? nodeOf(child) : child.data));
+    const node = { tag, attrs: Object.fromEntries(element.getAttributeNames().map(key => [key, element.getAttribute(key)])), children };
+    places.set(node, element);
+    return node;
+  }
+  const elementsOf = nodes => nodes.map(node => (typeof node === 'string' ? node : places.get(node)));
+  /** The text of an option, when it has nothing but text. */
+  function textOf(nodes) {
+    const plain = node => typeof node === 'string' || (['p', 'em', 'strong', 'u', 's', 'span'].includes(node.tag) && !node.attrs['data-math'] && node.children.every(plain));
+    const read = node => (typeof node === 'string' ? node : node.children.map(read).join(''));
+    return nodes.length === 1 && nodes.every(plain) ? nodes.map(read).join(' ').replace(/\s+/g, ' ').trim() : null;
+  }
+  /** Places in another order. The same seed gives the same order. */
+  function shuffled(count, seed) {
+    let state = seed >>> 0;
+    const random = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const order = Array.from({ length: count }, (_, index) => index);
+    for (let at = count - 1; at > 0; at--) {
+      const other = Math.floor(random() * (at + 1));
+      [order[at], order[other]] = [order[other], order[at]];
+    }
+    return order;
+  }
+
+  /** ✓, a half circle or ✗ beside what was answered, or nothing without a state. Not only by color. */
+  function createMark() {
+    const mark = make('span', 'question-mark');
+    mark.hidden = true;
+    mark.setAttribute('role', 'img');
+    return { mark, show(state) {
+      mark.hidden = !texts.marks[state];
+      mark.textContent = { correct: '✓', incorrect: '✗' }[state] ?? '';
+      mark.dataset.state = state ?? '';
+      mark.setAttribute('aria-label', texts.marks[state] ?? '');
+    } };
+  }
+
+  /** The comments of the answers, in `owner`. The function that it returns shows the ones of a result. */
+  function createNotes(answers, owner, title = '') {
+    const notes = answers.map(({ feedback }) => {
+      if (!feedback) return null;
+      const note = make('div', 'question-comment', ...(title ? [make('strong', '', title)] : []), ...elementsOf(feedback));
+      note.hidden = true;
+      owner.append(note);
+      return note;
+    });
+    return result => { notes.forEach((note, index) => { if (note) note.hidden = !result?.chosen?.includes(index); }); };
+  }
+
+  // Each control: { elements, get(), set(answer), arrange(seed), lock(value), mark(result or null), reveal(value), key() }.
+  // `result` is the one of rules.check, and key() is the right answer, to be written with the solution.
+  function choiceControl({ options, multiple = false, shuffle = false }, group, change, inline = null) {
+    const list = make(inline ? 'span' : 'ol', inline ? 'question-inline' : 'question-options');
+    const items = options.map(({ content, feedback, grade }, index) => {
+      const input = make('input');
+      input.type = multiple ? 'checkbox' : 'radio';
+      input.name = group;
+      input.addEventListener('change', change);
+      const { mark, show } = createMark();
+      const label = make('label', 'question-option', input, make(inline ? 'span' : 'div', 'question-body', ...elementsOf(content)), mark);
+      const comment = feedback && !inline ? make('div', 'question-comment', ...elementsOf(feedback)) : null;
+      if (comment) comment.hidden = true;
+      const item = inline ? label : make('li', '', label, ...(comment ? [comment] : []));
+      const right = multiple ? grade > 0 : grade === 100;
+      // With several answers, each one is part of the right set or is not.
+      return { item, input, show, comment, right, state: right ? 'correct' : !multiple && grade > 0 ? 'partial' : 'incorrect', index };
+    });
+    let order = items;
+    const arrange = seed => {
+      order = shuffle && !still ? shuffled(items.length, seed).map(index => items[index]) : items;
+      list.append(...order.map(({ item }) => item));
+    };
+    arrange(0);
+    if (inline) { list.setAttribute('role', multiple ? 'group' : 'radiogroup'); list.setAttribute('aria-label', inline); }
+    return {
+      elements: [list], arrange,
+      get() {
+        const chosen = items.filter(({ input }) => input.checked).map(({ index }) => index);
+        return multiple ? chosen : chosen[0] ?? null;
+      },
+      set(answer) { for (const { input, index } of items) input.checked = [answer].flat().includes(index); },
+      lock(value) { for (const { input } of items) input.disabled = value; },
+      mark(result) {
+        for (const { show, comment, state, index } of items) {
+          const chosen = !!result?.chosen?.includes(index);
+          show(chosen ? state : null);
+          if (comment) comment.hidden = !chosen;
+        }
+      },
+      reveal(value) { for (const { item, right } of items) item.toggleAttribute('data-key', value && right); },
+      key: () => (inline ? items.filter(({ right }) => right).slice(0, 1).flatMap(({ index }) => elementsOf(options[index].content).map(part => (typeof part === 'string' ? part : part.cloneNode(true))))
+        : [order.flatMap(({ right }, at) => (right ? [letter(at)] : [])).join(', ')]),
+    };
+  }
+
+  /** The two answers of a statement that is true or false, as a choice. */
+  function truthControl({ answer }, group, change) {
+    const control = choiceControl({ options: [true, false].map(value => ({ content: [texts[value]], feedback: null, grade: value === answer ? 100 : 0 })) }, group, change);
+    control.elements[0].classList.add('question-truth');
+    return { ...control, get: () => [true, false][control.get()] ?? null, set: value => control.set([true, false].indexOf(value)),
+      mark(result) { control.mark(result && { chosen: [control.get()] }); }, key: () => [texts[answer]] };
+  }
+
+  /** Some of the texts of the teacher as a menu, when all of them are only text. */
+  function menuControl({ options, shuffle }, label, change) {
+    const select = make('select');
+    select.setAttribute('aria-label', label);
+    const items = options.map(({ content }, index) => new window.Option(textOf(content), String(index)));
+    const arrange = seed => {
+      const { value } = select;
+      select.replaceChildren(new window.Option('…', ''), ...(shuffle && !still ? shuffled(items.length, seed).map(index => items[index]) : items));
+      select.value = value;
+    };
+    arrange(0);
+    select.addEventListener('change', change);
+    const { mark, show } = createMark();
+    return {
+      elements: [select, mark], arrange,
+      get: () => (select.value === '' ? null : Number(select.value)),
+      set(answer) { select.value = Number.isInteger(answer) && options[answer] ? String(answer) : ''; },
+      lock(value) { select.disabled = value; },
+      mark(result) { show(result?.state); },
+      reveal() {}, key: () => [textOf(options.find(({ grade }) => grade === 100).content)],
+    };
+  }
+
+  function textControl({ type, units = [], answers }, label, change) {
+    const input = make('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('aria-label', label);
+    if (type === 'numeric') input.size = 10;
+    const { mark, show } = createMark();
+    const elements = [input];
+    let unit = null;
+    if (units.length > 1) {
+      unit = make('select', '', ...units.map((item, index) => new window.Option(item.name, String(index))));
+      unit.setAttribute('aria-label', `${texts.unit} · ${label}`);
+      unit.addEventListener('change', change);
+      elements.push(unit);
+    } else if (units.length) elements.push(make('span', 'question-unit', units[0].name));
+    elements.push(mark);
+    // The point of 1.600 is a decimal one: the student sees it before checking.
+    const seen = make('span', 'question-read');
+    const look = () => {
+      const { value } = rules.readNumber(input.value);
+      seen.textContent = type === 'numeric' && value !== undefined && /[.,e^]/i.test(input.value) ? say('read', number(value)) : '';
+    };
+    if (type === 'numeric') {
+      seen.setAttribute('aria-live', 'polite');
+      elements.push(seen);
+    }
+    input.addEventListener('input', () => { look(); change(); });
+    const right = answers.find(({ grade }) => grade === 100);
+    return {
+      elements, arrange() {}, enter: input,
+      get: () => (type === 'numeric' ? { text: input.value, unit: unit ? Number(unit.value) : 0 } : input.value),
+      set(answer) {
+        const value = type === 'numeric' ? answer?.text : answer;
+        input.value = typeof value === 'string' ? value : '';
+        if (unit) unit.value = String(units[answer?.unit] ? answer.unit : 0);
+        look();
+      },
+      lock(value) { input.disabled = value; if (unit) unit.disabled = value; },
+      mark(result) { show(result?.state); },
+      reveal() {},
+      key: () => [type === 'numeric' ? `${number(right.value)}${units.length ? ` ${units[0].name}` : ''}` : right.value.replace(/\\\*|\*/g, sign => (sign === '*' ? '…' : '*'))],
+    };
+  }
+
+  function matchControl({ pairs, items, shuffle }, change) {
+    const rows = make('ol', 'question-prompts');
+    const list = make('ol', 'question-items');
+    // Two equal items are the same choice, and appear once.
+    const keys = items.map(item => JSON.stringify(item));
+    const unique = items.map((_, index) => index).filter(index => keys.indexOf(keys[index]) === index);
+    const bodies = new Map(unique.map(index => [index, make('li', '', ...elementsOf(items[index]))]));
+    const names = unique.map(index => textOf(items[index]));
+    const lines = pairs.map(({ content, item }, at) => {
+      const select = make('select');
+      select.setAttribute('aria-label', say('pair', at + 1));
+      select.addEventListener('change', change);
+      const { mark, show } = createMark();
+      rows.append(make('li', '', make('div', 'question-prompt', make('div', 'question-body', ...elementsOf(content)), make('span', 'question-field', select, mark))));
+      return { select, show, item: keys.indexOf(keys[item]) };
+    });
+    let order = unique;
+    const arrange = seed => {
+      order = shuffle && !still ? shuffled(unique.length, seed).map(index => unique[index]) : unique;
+      list.append(...order.map(index => bodies.get(index)));
+      for (const { select } of lines) {
+        const { value } = select;
+        select.replaceChildren(new window.Option('…', ''), ...order.map((index, at) => {
+          const text = names[unique.indexOf(index)];
+          return new window.Option(text ? `${letter(at)} · ${text}` : letter(at), String(index));
+        }));
+        select.value = value;
+      }
+    };
+    arrange(0);
+    return {
+      elements: [make('div', 'question-pairs', rows, list)], arrange,
+      get: () => lines.map(({ select }) => (select.value === '' ? null : Number(select.value))),
+      set(answer) { lines.forEach(({ select }, index) => { const place = answer?.[index]; select.value = unique.includes(place) ? String(place) : ''; }); },
+      lock(value) { for (const { select } of lines) select.disabled = value; },
+      mark(result) { lines.forEach(({ show }, index) => show(result?.right && (result.right[index] ? 'correct' : 'incorrect'))); },
+      reveal() {}, key: () => [lines.map(({ item }, index) => `${index + 1} → ${letter(order.indexOf(item))}`).join(', ')],
+    };
+  }
+
+  function essayControl({ lines }, change) {
+    const area = make('textarea');
+    area.rows = lines;
+    area.setAttribute('aria-label', texts.essay);
+    // Paper shows all the text, and not only what fits in the field.
+    const copy = make('div', 'question-paper');
+    const mirror = () => { copy.textContent = area.value; };
+    area.addEventListener('input', () => { mirror(); change(); });
+    return { elements: [area, copy], arrange() {}, get: () => area.value, set(answer) { area.value = typeof answer === 'string' ? answer : ''; mirror(); }, lock() {}, mark() {}, reveal() {}, key: () => [] };
+  }
+
+  /** The gaps are in the statement, and their comments come below it. */
+  function gapsControl({ gaps }, element, group, change) {
+    const comments = make('div', 'question-comments');
+    const spots = [...element.querySelectorAll('[data-part="statement"] span[data-gap]')];
+    const parts = spots.map((spot, at) => {
+      const gap = gaps.find(({ name: own }) => own === spot.dataset.gap);
+      const label = say('gap', at + 1);
+      const control = gap.type !== 'choice' ? textControl(gap, label, change)
+        : gap.options.every(({ content }) => textOf(content)) ? menuControl(gap, label, change) : choiceControl(gap, `${group}-${gap.name}`, change, label);
+      spot.append(make('span', 'question-field', ...control.elements));
+      return { gap, label, control, notes: createNotes(gap.options ?? gap.answers, comments, `${label}: `) };
+    });
+    const each = action => (...given) => { for (const part of parts) part.control[action](...given); };
+    return {
+      elements: [comments], arrange: each('arrange'), lock: each('lock'), reveal: each('reveal'), fields: parts.map(({ control }) => control.enter).filter(Boolean),
+      get: () => Object.fromEntries(parts.map(({ gap, control }) => [gap.name, control.get()])),
+      set(answer) { for (const { gap, control } of parts) control.set(answer?.[gap.name]); },
+      mark(result) {
+        for (const { gap, control, notes } of parts) {
+          const own = result?.gaps?.[gap.name] ?? null;
+          control.mark(own);
+          notes(own);
+        }
+      },
+      key: () => [make('ul', '', ...parts.map(({ label, control }) => make('li', '', `${label}: `, ...control.key())))],
+    };
+  }
+
+  const mounted = [];
+  const bar = make('button', '', '↺');
+  bar.type = 'button';
+  bar.dataset.restart = '';
+  /** Asks again before it erases: the second click does it. A dialog of the browser may not be allowed where the lesson is. */
+  function sure(button, needed, action) {
+    const text = button.textContent;
+    let timer = null;
+    const back = () => { window.clearTimeout(timer); timer = null; button.textContent = text; delete button.dataset.sure; };
+    button.addEventListener('blur', () => { if (timer) back(); });
+    button.addEventListener('click', () => {
+      if (timer || !needed()) { if (timer) back(); action(); return; }
+      button.textContent = texts.sure;
+      button.dataset.sure = '';
+      timer = window.setTimeout(back, 5000);
+    });
+  }
+  const refresh = () => { bar.hidden = !mounted.some(question => question.started); };
+
+  function prepare(element) {
+    const node = nodeOf(element);
+    return { element, data: rules.read(node), version: digest(JSON.stringify(versionOf(node))) };
+  }
+
+  function mount({ element, data, version }) {
+    const { type } = data;
+    const id = element.id || `question-${mounted.length + 1}`;
+    const group = `${name}${id}`;
+    const statement = element.querySelector('[data-part="statement"]');
+    const hints = [...element.querySelectorAll(':scope > [data-part="hint"]')];
+    const feedback = [...element.querySelectorAll(':scope > [data-part="feedback"]')];
+    const solution = element.querySelector(':scope > [data-part="solution"]');
+    const fresh = () => ({ seed: Math.floor(Math.random() * 4294967296), tries: 0, answer: null, checked: false, done: false });
+    let state = fresh();
+    let problem = null;
+
+    const change = () => {
+      state.answer = control.get();
+      state.checked = false;
+      problem = null;
+      save();
+      render();
+    };
+    const control = type === 'choice' ? choiceControl(data, group, change) : type === 'truefalse' ? truthControl(data, group, change)
+      : type === 'matching' ? matchControl(data, change) : type === 'essay' ? essayControl(data, change)
+        : type === 'cloze' ? gapsControl(data, element, group, change) : textControl(data, texts.answer, change);
+    const button = (text, className) => {
+      const made = make('button', className, text);
+      made.type = 'button';
+      return made;
+    };
+    const check = button(type === 'essay' ? texts.compare : texts.check, 'question-check');
+    const solve = button(texts.solve);
+    const again = button(texts.restart);
+    const message = make('div', 'question-message');
+    message.setAttribute('role', 'status');
+    message.tabIndex = -1;
+    const lost = make('p', 'question-lost', texts.lost);
+    lost.hidden = true;
+    const key = make('div', 'question-right');
+    const answer = make('div', 'question-solution', make('strong', 'question-title', texts.solution), key, ...(solution ? [solution] : []));
+    if (solution) solution.hidden = false;
+    hints.forEach((hint, index) => { hint.prepend(make('strong', 'question-title', hints.length > 1 ? `${texts.hint} ${index + 1}` : texts.hint)); });
+    let own = control.elements;
+    let notes = () => {};
+    if (type === 'numeric' || type === 'short') {
+      const comments = make('div', 'question-comments');
+      notes = createNotes(data.answers, comments);
+      own = [make('div', 'question-field', ...control.elements), comments];
+    }
+    // What is left of the file are lists that the controls have emptied.
+    for (const part of element.querySelectorAll(':scope > :is([data-part="options"], [data-part="answers"], [data-part="pairs"], [data-part="gap"])')) part.remove();
+    element.append(...own, make('div', 'question-tools', check, solve, again, message), lost, ...feedback, ...hints, answer);
+    // No id of a lesson has a point.
+    statement.id ||= `${id}.statement`;
+    element.setAttribute('role', 'group');
+    element.setAttribute('aria-labelledby', statement.id);
+
+    function save() {
+      const kept = store(all => { all[id] = { hash: version, ...state }; });
+      if (!kept && !warned) { warned = true; lost.hidden = false; }
+      refresh();
+    }
+    /** Shows the question as `state` says. It does not touch what is being written. */
+    function render() {
+      const result = state.checked ? rules.check(data, state.answer) : null;
+      const right = result?.state === 'correct';
+      const wrong = state.tries - (right ? 1 : 0);
+      const shown = type === 'essay' ? state.done : data.reveal !== 'never' && (state.done || (data.reveal === 'check' && !!result));
+      control.lock(state.done);
+      control.mark(result);
+      notes(result);
+      control.reveal(shown);
+      const words = problem ? [texts[problem]] : type === 'essay' && state.done ? [texts.open] : result ? [texts[result.state]] : state.done ? [texts.shown] : [];
+      if (!problem && !right && Number.isFinite(data.attempts) && state.tries) {
+        if (state.tries >= data.attempts) words.push(texts.over);
+        else if (!state.done) words.push(say('left', data.attempts - state.tries));
+      }
+      const text = words.join(' ');
+      if (message.textContent !== text) message.textContent = text;
+      message.dataset.state = problem ? 'problem' : result?.state ?? '';
+      for (const part of feedback) part.hidden = !result || part.dataset.when !== result.state;
+      hints.forEach((hint, index) => { hint.hidden = index >= wrong; });
+      answer.hidden = !shown;
+      key.replaceChildren();
+      if (shown && !right && type !== 'essay') key.append(make('span', '', `${texts.key} `), ...control.key());
+      // Right, and nothing else to say about it.
+      if (shown && !solution && !key.childNodes.length) answer.hidden = true;
+      const focused = document.activeElement;
+      check.hidden = state.done;
+      solve.hidden = state.done || type === 'essay' || data.reveal !== 'done';
+      again.hidden = !(state.tries || state.done);
+      if (focused && [check, solve, again].includes(focused) && focused.hidden) message.focus({ preventScroll: true });
+    }
+    function verify() {
+      if (state.done) return;
+      state.answer = control.get();
+      const result = rules.check(data, state.answer);
+      problem = ['empty', 'unreadable'].includes(result.state) ? result.problem ?? Object.values(result.gaps).find(gap => gap.state === 'unreadable').problem : null;
+      if (!problem) {
+        if (type !== 'essay') state.tries++;
+        state.checked = type !== 'essay';
+        state.done = type === 'essay' || result.state === 'correct' || state.tries >= data.attempts;
+        save();
+      }
+      // The same words again are read again.
+      message.textContent = '';
+      render();
+    }
+    function restart(focus = false) {
+      state = fresh();
+      problem = null;
+      control.arrange(state.seed);
+      control.set(null);
+      store(all => { delete all[id]; });
+      render();
+      refresh();
+      if (focus) element.querySelector('input, select, textarea')?.focus({ preventScroll: true });
+    }
+
+    check.addEventListener('click', verify);
+    solve.addEventListener('click', () => { problem = null; state.done = true; save(); render(); });
+    sure(again, () => type === 'essay' && !!state.answer?.trim(), () => restart(true));
+    for (const field of control.fields ?? [control.enter].filter(Boolean)) field.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      verify();
+    });
+
+    const saved = stored(id);
+    if (saved && saved.hash === version && Number.isInteger(saved.seed) && Number.isInteger(saved.tries) && saved.tries >= 0) {
+      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, checked: saved.checked === true, done: saved.done === true };
+    }
+    control.arrange(state.seed);
+    control.set(state.answer);
+    // An answer that this version of the page cannot read is not a checked one.
+    if (state.checked && ['empty', 'unreadable'].includes(rules.check(data, state.answer).state)) state.checked = false;
+    if (still) element.inert = true;
+    element.dataset.ready = '';
+    render();
+    const question = { id, restart, get started() { return state.tries > 0 || state.done || (state.answer !== null && rules.check(data, state.answer).state !== 'empty'); } };
+    mounted.push(question);
+    refresh();
+    return question;
+  }
+
+  bar.title = texts.all;
+  bar.setAttribute('aria-label', texts.all);
+  sure(bar, () => true, () => { for (const question of mounted) question.restart(); });
+  refresh();
+  /** `button` starts all the questions again, and is hidden while none was answered. */
+  return { prepare, mount, button: bar };
+}
+
+/** Look of the questions, on the slides, in the reading and in the editor. */
+export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55em; align-content: start; }
+.object-content [data-role="question"] :is([data-part], .question-body, .question-solution, .question-comment, .question-items > li) > * + * { margin-top: .4em; }
+.object-content [data-role="question"] :is(button, input, select, textarea) { font: inherit; color: var(--lecture-text); }
+.object-content [data-role="question"] :is(input[type="text"], select, textarea) { box-sizing: border-box; min-width: 0; max-width: 100%; padding: .15em .4em; background: var(--lecture-background); border: 1px solid var(--lecture-muted); border-radius: 5px; }
+.object-content [data-role="question"] select option { background: var(--lecture-background); color: var(--lecture-text); }
+.object-content [data-role="question"] textarea { box-sizing: border-box; width: 100%; resize: vertical; }
+.object-content [data-role="question"] :disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+.object-content [data-role="question"] button { padding: .25em .8em; background: var(--lecture-background); border: 1px solid var(--lecture-accent); border-radius: 6px; color: var(--lecture-accent); cursor: pointer; }
+.object-content [data-role="question"] button.question-check { background: var(--lecture-accent); color: var(--lecture-background); font-weight: 600; }
+.object-content [data-role="question"] .question-options { display: grid; gap: .3em; padding: 0; list-style: none; counter-reset: option; }
+.object-content .question-options > li { counter-increment: option; border: 1px solid var(--lecture-line); border-radius: 6px; }
+.object-content .question-options > li[data-key] { border-color: #2e8b45; box-shadow: inset 4px 0 #2e8b45; }
+.object-content .question-option { display: flex; align-items: baseline; gap: .5em; cursor: pointer; }
+.object-content .question-options .question-option { padding: .25em .6em; }
+.object-content .question-options .question-option::before { content: counter(option, upper-alpha); order: 1; font-weight: 600; color: var(--lecture-muted); }
+.object-content .question-truth .question-option::before { content: none !important; }
+.object-content .question-options .question-option > .question-body { order: 2; }
+.object-content .question-options .question-option > .question-mark { order: 3; margin-inline-start: auto; }
+.object-content .question-option > input { flex: none; width: 1em; height: 1em; margin: 0; accent-color: var(--lecture-accent); align-self: center; }
+.object-content .question-body { min-width: 0; }
+.object-content .question-options img { max-height: 200px; }
+.object-content .question-comment { color: var(--lecture-muted); }
+.object-content .question-options .question-comment { padding: 0 .6em .3em 2.2em; }
+.object-content .question-comment > strong + p { display: inline; }
+.object-content .question-comments:not(:has(> :not([hidden]))) { display: none; }
+.object-content .question-mark { font-weight: 700; }
+.object-content .question-mark[data-state="correct"] { color: #2e8b45; }
+.object-content .question-mark[data-state="partial"] { flex: none; align-self: center; width: .8em; height: .8em; border: .12em solid #d9680b; border-radius: 50%; background: linear-gradient(90deg, #d9680b 50%, transparent 50%); }
+.object-content .question-mark[data-state="incorrect"] { color: #d32f2f; }
+.object-content .question-field { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .15em .4em; max-width: 100%; }
+.object-content [data-gap] { display: inline-block; max-width: 100%; }
+:is(main, .object-content) [data-gap]:empty { display: inline-block; width: 4em; border-bottom: 1px solid currentColor; }
+.object-content [data-gap] input[type="text"] { width: 7em; }
+.object-content .question-inline { display: inline-flex; flex-wrap: wrap; gap: .2em .8em; }
+.object-content .question-inline .question-option { display: inline-flex; }
+.object-content .question-read:empty { display: none; }
+.object-content .question-read { color: var(--lecture-muted); font-size: .8em; }
+.object-content [data-role="question"] .question-pairs { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .5em 1.5em; align-items: start; }
+.object-content .question-prompts > li + li, .object-content .question-items > li + li { margin-top: .3em; }
+.object-content .question-prompt { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2em .8em; }
+.object-content [data-role="question"] .question-items { list-style-type: upper-alpha; }
+.object-content .question-pairs select { max-width: 9em; }
+.object-content .question-pairs img { max-height: 160px; }
+.object-content .question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .7em; }
+.object-content .question-message { outline-offset: 3px; font-weight: 600; }
+.object-content .question-message:not(:empty) { border-inline-start: 4px solid var(--lecture-muted); padding-inline-start: .5em; }
+.object-content .question-message[data-state="correct"] { border-color: #2e8b45; }
+.object-content .question-message[data-state="partial"] { border-color: #d9680b; }
+.object-content .question-message[data-state="incorrect"] { border-color: #d32f2f; }
+.object-content .question-lost { color: var(--lecture-muted); font-size: .8em; }
+.object-content .question-title { display: block; color: var(--lecture-heading); }
+.object-content [data-role="question"] > :is([data-part="hint"], .question-solution) { background: var(--lecture-surface); border: 1px solid var(--lecture-line); border-radius: 6px; padding: .4em .7em; }
+.object-content .question-paper { display: none; }
+@media (max-width: 640px) { .object-content [data-role="question"] .question-pairs { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+.object-content .question-tools > button, .object-content .question-lost { display: none; }
+.object-content [data-role="question"] textarea { display: none; }
+.object-content .question-paper { display: block; min-height: 5em; white-space: pre-wrap; border: 1px solid var(--lecture-line); padding: .3em .5em; }
+.object-content .question-options > li { break-inside: avoid; }
+}`;
+
+/** Source of the functions above for the presentation engine: (document, lang, options) => questions. */
+export const lectureQuestionsSource = () => `(document, lang, options) => (${createLectureQuestions})(document, (${createLectureAnswers})(), lang, options)`;

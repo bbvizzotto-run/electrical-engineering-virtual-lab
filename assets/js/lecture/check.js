@@ -3,10 +3,12 @@ import { findLectureApp, isLectureApp, lectureAppLink } from './app.js';
 import { isLecturePlaceholder } from './layouts.js';
 import { isLectureOnSlide, isLectureReadingText } from './reading.js';
 import { lectureStandIn } from './stand-in.js';
+import { isLectureQuestion } from './question.js';
+import { lectureQuestionNotices } from './question-form.js';
 import { isPlainTextBox } from './text.js';
 
 /** Codes that ask for a look, and not for a correction. */
-export const LECTURE_CHECK_NOTICES = Object.freeze(['empty', 'alt', 'linked', 'figure']);
+export const LECTURE_CHECK_NOTICES = Object.freeze(['empty', 'alt', 'linked', 'figure', 'question-exact', 'question-unreached', 'question-bare']);
 
 const nodesOf = (content, wanted) => typeof content === 'string' ? [] : [...(wanted(content) ? [content] : []), ...content.children.flatMap(child => nodesOf(child, wanted))];
 const textOf = node => typeof node === 'string' ? node : node.children.map(textOf).join('');
@@ -39,6 +41,7 @@ export function checkLectureContents({ slides }, { apps = null, broken = [], mat
       if (images.some(({ attrs }) => !attrs.alt?.trim())) add('alt', id);
       for (const { attrs } of images) if (!attrs.src.startsWith('data:')) add('linked', id, attrs.src);
       if (isLectureApp(content) && apps && findLectureApp(lectureAppLink(content).attrs.href, apps)?.id !== content.attrs['data-app']) add('app', id);
+      if (isLectureQuestion(content)) for (const { code, detail } of lectureQuestionNotices(content)) add(`question-${code}`, id, detail);
       // As the instructions for an AI ask, and as the import leaves what it could not convert: [Figure: what it shows].
       const missing = isPlainTextBox(content) && lectureStandIn(textOf(content));
       if (missing) add('figure', id, missing);

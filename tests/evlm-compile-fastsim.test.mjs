@@ -140,7 +140,7 @@ test('kinds of change: graphic metadata is taken off by its place, never by the 
   const isr = read(DOCS, 'buck_isr.evlm'), url = isr.match(/https:\/\/raw\.githubusercontent\.com\/[^'"\s)]+/)?.[0];
   assert.ok(url, 'buck_isr has an external file');
   assert.equal(classifyChange(ir(isr), ir(isr.replace(url, url.replace('v1.0', 'v1.1')))).kind, 'structural');
-  assert.equal(classifyChange(ir(isr), ir(isr.replace('return clamp(x, DMIN, DMAX);', 'return clamp(x, DMIN, 0.9f);'))).kind, 'structural');
+  assert.equal(classifyChange(ir(isr), ir(isr.replace('y = clamp(x, DMIN, DMAX);', 'y = clamp(x, DMIN, 0.9);'))).kind, 'structural');
   // names a person chose that match metadata keys (source, line, layout, span, wires) are model, not drawing
   const named = [
     'evlm 1', 'model nomes', '  parameters', '    source = param(5, unit=\'V\')', '    line = param(2, unit=\'ohm\')', '    span = param(3, unit=\'ohm\')', '  end',

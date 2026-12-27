@@ -46,6 +46,7 @@
         <button type="button" class="tool" id="add-shape" data-icon="shapes" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-shape"></span></button>
         <button type="button" class="tool" id="add-arrow" data-icon="arrow" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-arrow"></span></button>
         <button type="button" class="tool" id="add-app" data-icon="app"><span class="tool-name" data-label="add-app"></span></button>
+        <button type="button" class="tool" id="add-question"><span class="tool-icon tool-glyph" aria-hidden="true">?</span><span class="tool-name" data-label="add-question"></span></button>
         <button type="button" class="tool" data-text-tool id="add-list" data-icon="list-ul" aria-pressed="false" aria-keyshortcuts="Control+Shift+8" data-keys="Ctrl+Shift+8"><span class="tool-name" data-label="add-list"></span></button>
         <button type="button" class="tool" data-text-tool id="add-numbered" data-icon="list-ol" aria-pressed="false" aria-keyshortcuts="Control+Shift+7" data-keys="Ctrl+Shift+7"><span class="tool-name" data-label="add-numbered"></span></button>
         <button type="button" class="tool" data-text-tool id="add-symbols"><span class="tool-icon tool-glyph" aria-hidden="true">π</span><span class="tool-name" data-label="symbols"></span></button>
@@ -75,7 +76,7 @@
     </div>
     <span class="tool-space"></span>
     <button type="button" class="tool" id="read" data-icon="book" data-compact><span class="tool-name" data-label="read"></span></button>
-    <button type="button" class="tool tool-primary" id="present" data-icon="play" aria-keyshortcuts="Shift+F5" data-keys="Shift+F5"><span class="tool-name" data-label="present"></span></button>
+    <button type="button" class="tool tool-primary" id="present" data-icon="present" aria-keyshortcuts="Shift+F5" data-keys="Shift+F5"><span class="tool-name" data-label="present"></span></button>
     <button type="button" class="tool" id="toggle-inspector" data-icon="panel-right" aria-pressed="true" aria-controls="inspector"><span class="tool-name" data-label="properties"></span></button>
   </div>
   <div class="editor">
@@ -190,6 +191,29 @@
         <button type="submit" class="primary" data-label="app-add-link"></button>
       </div>
     </form>
+  </dialog>
+  <input type="file" id="question-image" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="question-dialog" class="window" aria-labelledby="question-title">
+    <div class="question-head">
+      <h2 id="question-title"></h2>
+      <label class="window-field is-short"><span data-label="question-type"></span><select id="question-kind"></select></label>
+      <div class="question-tools" id="question-tools" role="group" data-aria="toolbar"></div>
+    </div>
+    <div class="question-columns">
+      <div id="question-fields"></div>
+      <section class="question-side" aria-labelledby="question-preview-title">
+        <h3 id="question-preview-title" data-label="question-preview"></h3>
+        <div class="object-content question-preview"><div id="question-preview"></div></div>
+        <p class="hint" id="question-note" role="status"></p>
+      </section>
+    </div>
+    <div class="question-end">
+      <p id="question-wrong" class="math-error" role="alert"></p>
+      <div class="crop-actions">
+        <button type="button" id="question-cancel" data-label="crop-cancel"></button>
+        <button type="button" class="primary" id="question-use" aria-keyshortcuts="Control+Enter"></button>
+      </div>
+    </div>
   </dialog>
   <dialog id="app-setup" class="window" aria-labelledby="app-setup-title">
     <h2 id="app-setup-title"></h2>

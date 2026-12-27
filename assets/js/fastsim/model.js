@@ -99,11 +99,13 @@ function portSpecsOf(type, params = {}) {
     case 'pwm': { const ch = pwmChannels(params); return [...ch.map((x) => I(x.m)), ...(params.carrier === 'triangle' || params.carrier === 'sawtooth' ? [] : [I('c')]), ...ch.flatMap((x) => [O(x.g), O(x.gn)])]; }
     case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'integrator': case 'dintegrator': return [I('u'), ...(['reset', 'reset-pause'].includes(params.layout) ? [I('r')] : []), ...(['reset-pause', 'wrap-pause'].includes(params.layout) ? [I('h')] : []), O('y')];   // r: reset, h: pausa (hold)
+    case 'filter': case 'dfilter': return [I('u'), ...(String(params.kind ?? 'lpf') === 'lpf' ? [I('h')] : []), O('y')];   // h: pausa (hold), só no passa-baixas
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'expression': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
-    case 'script': case 'nlss': case 'simple_c': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
+    case 'script': case 'nlss': case 'simple_c': case 'sim_dsp': { const k = Math.max(0, Number(params.npwm ?? 0) || 0), nd = Math.max(0, structural(params, 'nout', 1) - k); return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', nd).map(O), ...Array.from({ length: k }, (_, j) => [O('g' + (j + 1)), O('gn' + (j + 1))]).flat()]; }
+    case 'c_function': case 'blackbox': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
     case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
@@ -593,7 +595,7 @@ export function transformerBank(c) {
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
 /** Command inputs that may stay unconnected: an open one reads 0 (compileModel feeds a constant 0), so the block simply does not receive that command. */
-const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], latch: ['s', 'r'], deadtime: ['u'] };
+const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], filter: ['h'], dfilter: ['h'], latch: ['s', 'r'], deadtime: ['u'] };
 const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], bearing: ['p', 'n'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
@@ -1899,7 +1901,9 @@ function assignRates(sorted, signals, independent) {
   const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));   // sampler: taxa própria (saída discreta); zoh: D/A (saída contínua)
   for (const b of sorted) {
     const r = own(b);
-    if (r) for (const sg of b.outSig) signals[sg].rate = r;
+    // the gate pins of a Simulated DSP are driven by its timer, not by its interrupt: they change at any step (and, with events, at exact instants)
+    const dacOuts = b.type === 'sim_dsp' ? Math.max(0, Number(b.params.nout ?? 1) - (Number(b.params.npwm ?? 0) || 0)) : Infinity;
+    if (r) b.outSig.forEach((sg, i) => { signals[sg].rate = i < dacOuts ? r : null; });
   }
   const driver = new Map();
   for (const b of sorted) for (const sg of b.outSig) driver.set(sg, b);

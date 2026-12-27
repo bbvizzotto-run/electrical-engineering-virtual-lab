@@ -550,6 +550,155 @@
     }
    }
   },
+  "blackbox": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "BB",
+   "name": {
+    "pt-BR": "BlackBox Controller (Wasm)",
+    "en": "BlackBox Controller (Wasm)",
+    "es": "BlackBox Controller (Wasm)"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da tarefa rápida (Ts)",
+      "en": "Fast task period (Ts)",
+      "es": "Período de la tarea rápida (Ts)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de entradas",
+      "en": "Number of inputs",
+      "es": "N.º de entradas"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de saídas",
+      "en": "Number of outputs",
+      "es": "N.º de salidas"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das entradas",
+      "en": "Input names",
+      "es": "Nombres de las entradas"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "file": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "bbName": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo importado",
+      "en": "Imported file",
+      "es": "Archivo importado"
+     }
+    },
+    "bbHash": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "SHA-256 do módulo",
+      "en": "Module SHA-256",
+      "es": "SHA-256 del módulo"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
+    }
+   }
+  },
   "busbar": {
    "category": null,
    "palette": false,
@@ -683,6 +832,170 @@
       "en": "Length",
       "es": "Longitud"
      }
+    }
+   }
+  },
+  "c_function": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "CC",
+   "name": {
+    "pt-BR": "C Code Block",
+    "en": "C Code Block",
+    "es": "C Code Block"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da tarefa rápida (Ts)",
+      "en": "Fast task period (Ts)",
+      "es": "Período de la tarea rápida (Ts)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de entradas",
+      "en": "Number of inputs",
+      "es": "N.º de entradas"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de saídas",
+      "en": "Number of outputs",
+      "es": "N.º de salidas"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das entradas",
+      "en": "Input names",
+      "es": "Nombres de las entradas"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "file": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "cFrom": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Origem da cópia incorporada",
+      "en": "Origin of the embedded copy",
+      "es": "Origen de la copia incorporada"
+     }
+    },
+    "cMain": {
+     "kind": "text",
+     "default": "main.c",
+     "label": {
+      "pt-BR": "Arquivo principal",
+      "en": "Main file",
+      "es": "Archivo principal"
+     }
+    },
+    "cFiles": {
+     "kind": "text",
+     "default": "",
+     "multiline": true,
+     "label": {
+      "pt-BR": "Arquivos",
+      "en": "Files",
+      "es": "Archivos"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cStamp": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
     }
    }
   },
@@ -3513,6 +3826,257 @@
     }
    }
   },
+  "dfilter": {
+   "category": null,
+   "palette": false,
+   "prefix": "DFLT",
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "h",
+     "kind": "in",
+     "optional": true
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "kind"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "lpf",
+     "choices": [
+      "lpf",
+      "hpf",
+      "bpf",
+      "bsf"
+     ],
+     "label": {
+      "pt-BR": "Forma",
+      "en": "Shape",
+      "es": "Forma"
+     }
+    },
+    "order": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
+    },
+    "fc": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência de corte",
+      "en": "Cutoff frequency",
+      "es": "Frecuencia de corte"
+     }
+    },
+    "zeta": {
+     "kind": "number",
+     "default": "0.707",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ],
+      "order": [
+       "2"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento ζ",
+      "en": "Damping ζ",
+      "es": "Amortiguamiento ζ"
+     }
+    },
+    "pole": {
+     "kind": "choice",
+     "default": "complex",
+     "choices": [
+      "real",
+      "complex",
+      "notch"
+     ],
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Polos",
+      "en": "Poles",
+      "es": "Polos"
+     }
+    },
+    "f0": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex",
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência central",
+      "en": "Center frequency",
+      "es": "Frecuencia central"
+     }
+    },
+    "zetaB": {
+     "kind": "number",
+     "default": "0.1",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζ",
+      "en": "Pole damping ζ",
+      "es": "Amortiguamiento de los polos ζ"
+     }
+    },
+    "f1": {
+     "kind": "number",
+     "default": "20",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência inferior",
+      "en": "Lower frequency",
+      "es": "Frecuencia inferior"
+     }
+    },
+    "f2": {
+     "kind": "number",
+     "default": "500",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência superior",
+      "en": "Upper frequency",
+      "es": "Frecuencia superior"
+     }
+    },
+    "zetaP": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζp (largura)",
+      "en": "Pole damping ζp (width)",
+      "es": "Amortiguamiento de los polos ζp (ancho)"
+     }
+    },
+    "zetaZ": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
+      "en": "Zero damping ζz (0 = exact zero, deepest)",
+      "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf"
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf"
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s"
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "hidden": true
+    },
+    "dmethod": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Método de discretização",
+      "en": "Discretization method",
+      "es": "Método de discretización"
+     }
+    }
+   }
+  },
   "dintegrator": {
    "category": null,
    "palette": false,
@@ -5217,6 +5781,252 @@
       "uni"
      ],
      "hidden": true
+    }
+   }
+  },
+  "filter": {
+   "category": "linear",
+   "palette": true,
+   "prefix": "FLT",
+   "name": {
+    "pt-BR": "Filtro",
+    "en": "Filter",
+    "es": "Filtro"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "h",
+     "kind": "in",
+     "optional": true
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "kind"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "lpf",
+     "choices": [
+      "lpf",
+      "hpf",
+      "bpf",
+      "bsf"
+     ],
+     "label": {
+      "pt-BR": "Tipo",
+      "en": "Type",
+      "es": "Tipo"
+     }
+    },
+    "order": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
+    },
+    "fc": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência de corte",
+      "en": "Cutoff frequency",
+      "es": "Frecuencia de corte"
+     }
+    },
+    "zeta": {
+     "kind": "number",
+     "default": "0.707",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ],
+      "order": [
+       "2"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento ζ",
+      "en": "Damping ζ",
+      "es": "Amortiguamiento ζ"
+     }
+    },
+    "pole": {
+     "kind": "choice",
+     "default": "complex",
+     "choices": [
+      "real",
+      "complex",
+      "notch"
+     ],
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Polos",
+      "en": "Poles",
+      "es": "Polos"
+     }
+    },
+    "f0": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex",
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência central",
+      "en": "Center frequency",
+      "es": "Frecuencia central"
+     }
+    },
+    "zetaB": {
+     "kind": "number",
+     "default": "0.1",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζ",
+      "en": "Pole damping ζ",
+      "es": "Amortiguamiento de los polos ζ"
+     }
+    },
+    "f1": {
+     "kind": "number",
+     "default": "20",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência inferior",
+      "en": "Lower frequency",
+      "es": "Frecuencia inferior"
+     }
+    },
+    "f2": {
+     "kind": "number",
+     "default": "500",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência superior",
+      "en": "Upper frequency",
+      "es": "Frecuencia superior"
+     }
+    },
+    "zetaP": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζp (largura)",
+      "en": "Pole damping ζp (width)",
+      "es": "Amortiguamiento de los polos ζp (ancho)"
+     }
+    },
+    "zetaZ": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
+      "en": "Zero damping ζz (0 = exact zero, deepest)",
+      "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf",
+     "label": {
+      "pt-BR": "Saída mínima",
+      "en": "Minimum output",
+      "es": "Salida mínima"
+     }
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf",
+     "label": {
+      "pt-BR": "Saída máxima",
+      "en": "Maximum output",
+      "es": "Salida máxima"
+     }
     }
    }
   },
@@ -9606,7 +10416,12 @@
       "BCA",
       "CAB",
       "CBA"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
     }
    }
   },
@@ -13478,6 +14293,491 @@
       "en": "Icon",
       "es": "Dibujo"
      }
+    }
+   }
+  },
+  "sim_dsp": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "DSP",
+   "name": {
+    "pt-BR": "DSP simulado",
+    "en": "Simulated DSP",
+    "es": "DSP simulado"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout",
+    "npwm"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da interrupção (Ts)",
+      "en": "Interrupt period (Ts)",
+      "es": "Período de la interrupción (Ts)"
+     }
+    },
+    "prog": {
+     "kind": "choice",
+     "default": "c",
+     "choices": [
+      "c",
+      "blackbox",
+      "none"
+     ],
+     "label": {
+      "pt-BR": "Programa",
+      "en": "Program",
+      "es": "Programa"
+     }
+    },
+    "tConv": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Tempo de conversão do ADC (tConv)",
+      "en": "ADC conversion time (tConv)",
+      "es": "Tiempo de conversión del ADC (tConv)"
+     }
+    },
+    "tComp": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Tempo de cálculo (tComp)",
+      "en": "Computation time (tComp)",
+      "es": "Tiempo de cálculo (tComp)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de canais do ADC (entradas)",
+      "en": "Number of ADC channels (inputs)",
+      "es": "N.º de canales del ADC (entradas)"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de canais de saída (DAC)",
+      "en": "Number of output channels (DAC)",
+      "es": "N.º de canales de salida (DAC)"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos canais do ADC",
+      "en": "ADC channel names",
+      "es": "Nombres de los canales del ADC"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "adcBits": {
+     "kind": "number",
+     "default": "12",
+     "label": {
+      "pt-BR": "ADC: bits",
+      "en": "ADC: bits",
+      "es": "ADC: bits"
+     }
+    },
+    "adcMin": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "ADC: mínimo da faixa",
+      "en": "ADC: range minimum",
+      "es": "ADC: mínimo del rango"
+     }
+    },
+    "adcMax": {
+     "kind": "number",
+     "default": "3.3",
+     "unit": "V",
+     "label": {
+      "pt-BR": "ADC: máximo da faixa",
+      "en": "ADC: range maximum",
+      "es": "ADC: máximo del rango"
+     }
+    },
+    "adcRule": {
+     "kind": "choice",
+     "default": "round",
+     "choices": [
+      "round",
+      "floor"
+     ],
+     "label": {
+      "pt-BR": "ADC: arredondamento",
+      "en": "ADC: rounding",
+      "es": "ADC: redondeo"
+     }
+    },
+    "adcGain": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "ADC: erro de ganho",
+      "en": "ADC: gain error",
+      "es": "ADC: error de ganancia"
+     }
+    },
+    "adcOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "ADC: erro de offset",
+      "en": "ADC: offset error",
+      "es": "ADC: error de offset"
+     }
+    },
+    "adcPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "ADC: programa lê em volts (1) ou em códigos (0)",
+      "en": "ADC: program reads volts (1) or codes (0)",
+      "es": "ADC: el programa lee voltios (1) o códigos (0)"
+     }
+    },
+    "dacBits": {
+     "kind": "number",
+     "default": "12",
+     "label": {
+      "pt-BR": "DAC: bits",
+      "en": "DAC: bits",
+      "es": "DAC: bits"
+     }
+    },
+    "dacMin": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "DAC: mínimo da faixa",
+      "en": "DAC: range minimum",
+      "es": "DAC: mínimo del rango"
+     }
+    },
+    "dacMax": {
+     "kind": "number",
+     "default": "3.3",
+     "unit": "V",
+     "label": {
+      "pt-BR": "DAC: máximo da faixa",
+      "en": "DAC: range maximum",
+      "es": "DAC: máximo del rango"
+     }
+    },
+    "dacRule": {
+     "kind": "choice",
+     "default": "round",
+     "choices": [
+      "round",
+      "floor"
+     ],
+     "label": {
+      "pt-BR": "DAC: arredondamento",
+      "en": "DAC: rounding",
+      "es": "DAC: redondeo"
+     }
+    },
+    "dacGain": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "DAC: erro de ganho",
+      "en": "DAC: gain error",
+      "es": "DAC: error de ganancia"
+     }
+    },
+    "dacOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "DAC: erro de offset",
+      "en": "DAC: offset error",
+      "es": "DAC: error de offset"
+     }
+    },
+    "dacPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "DAC: programa escreve em volts (1) ou em códigos (0)",
+      "en": "DAC: program writes volts (1) or codes (0)",
+      "es": "DAC: el programa escribe voltios (1) o códigos (0)"
+     }
+    },
+    "adcTrigger": {
+     "kind": "choice",
+     "default": "valley",
+     "choices": [
+      "valley",
+      "peak",
+      "offset"
+     ],
+     "label": {
+      "pt-BR": "Disparo do ADC (na portadora)",
+      "en": "ADC trigger (on the carrier)",
+      "es": "Disparo del ADC (en la portadora)"
+     }
+    },
+    "trigOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Atraso do disparo (modo offset)",
+      "en": "Trigger delay (offset mode)",
+      "es": "Retardo del disparo (modo offset)"
+     }
+    },
+    "npwm": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 8,
+     "label": {
+      "pt-BR": "Nº de canais de PWM (últimas saídas do programa)",
+      "en": "Number of PWM channels (last outputs of the program)",
+      "es": "N.º de canales de PWM (últimas salidas del programa)"
+     }
+    },
+    "pwmFreq": {
+     "kind": "number",
+     "default": "10e3",
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "PWM: frequência da portadora",
+      "en": "PWM: carrier frequency",
+      "es": "PWM: frecuencia de la portadora"
+     }
+    },
+    "pwmCounts": {
+     "kind": "number",
+     "default": "1000",
+     "label": {
+      "pt-BR": "PWM: resolução (contagens)",
+      "en": "PWM: resolution (counts)",
+      "es": "PWM: resolución (cuentas)"
+     }
+    },
+    "pwmType": {
+     "kind": "choice",
+     "default": "saw",
+     "choices": [
+      "saw",
+      "triangle"
+     ],
+     "label": {
+      "pt-BR": "PWM: portadora",
+      "en": "PWM: carrier",
+      "es": "PWM: portadora"
+     }
+    },
+    "pwmReload": {
+     "kind": "choice",
+     "default": "valley",
+     "choices": [
+      "valley",
+      "peak",
+      "both",
+      "immediate"
+     ],
+     "label": {
+      "pt-BR": "PWM: recarga do registrador",
+      "en": "PWM: register reload",
+      "es": "PWM: recarga del registro"
+     }
+    },
+    "pwmQuant": {
+     "kind": "choice",
+     "default": "signal",
+     "choices": [
+      "signal",
+      "carrier",
+      "none"
+     ],
+     "label": {
+      "pt-BR": "PWM: quantização (sinal, portadora, nenhuma)",
+      "en": "PWM: quantization (signal, carrier, none)",
+      "es": "PWM: cuantización (señal, portadora, ninguna)"
+     }
+    },
+    "pwmActive": {
+     "kind": "choice",
+     "default": "high",
+     "choices": [
+      "high",
+      "low"
+     ],
+     "label": {
+      "pt-BR": "PWM: nível ativo",
+      "en": "PWM: active level",
+      "es": "PWM: nivel activo"
+     }
+    },
+    "pwmDead": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "PWM: tempo morto",
+      "en": "PWM: dead time",
+      "es": "PWM: tiempo muerto"
+     }
+    },
+    "pwmPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "PWM: programa escreve razão cíclica (1) ou contagens (0)",
+      "en": "PWM: program writes duty (1) or counts (0)",
+      "es": "PWM: el programa escribe ciclo de trabajo (1) o cuentas (0)"
+     }
+    },
+    "file": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "cFrom": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Origem da cópia incorporada",
+      "en": "Origin of the embedded copy",
+      "es": "Origen de la copia incorporada"
+     }
+    },
+    "cMain": {
+     "kind": "text",
+     "default": "main.c",
+     "label": {
+      "pt-BR": "Arquivo principal (C)",
+      "en": "Main file (C)",
+      "es": "Archivo principal (C)"
+     }
+    },
+    "cFiles": {
+     "kind": "text",
+     "default": "",
+     "multiline": true,
+     "label": {
+      "pt-BR": "Arquivos (C)",
+      "en": "Files (C)",
+      "es": "Archivos (C)"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cStamp": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "bbName": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo importado",
+      "en": "Imported file",
+      "es": "Archivo importado"
+     }
+    },
+    "bbHash": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "SHA-256 do módulo",
+      "en": "Module SHA-256",
+      "es": "SHA-256 del módulo"
+     }
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
     }
    }
   },

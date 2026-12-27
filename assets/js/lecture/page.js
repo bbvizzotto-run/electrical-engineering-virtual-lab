@@ -4,6 +4,8 @@ import { cropLectureImage } from './crop.js';
 import { serializeLecture } from './document.js';
 import { lectureAppElement } from './embedded-app.js';
 import { lecturePlayer } from './player.js';
+import { isLectureQuestion } from './question.js';
+import { lectureQuestionsSource } from './question-view.js';
 import { lectureReadingSource } from './reading.js';
 import { lectureCodeSource } from './code.js';
 import { lectureShapeSource } from './shape.js';
@@ -141,6 +143,7 @@ const cspHash = text => {
 export function buildLecturePage(document, { views = '', equations = [], packages = [], site = EEVL_SITE } = {}) {
   // Only a lesson with applications can reach the site, and only for the ones that are not in the file.
   const contents = document.slides.flatMap(({ objects }) => objects.map(({ content }) => content)).filter(isLectureApp);
+  const asks = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureQuestion(content)));
   const apps = contents.length > 0;
   const folder = address => address.replace(/index\.html$/, '');
   const packageOf = content => isLectureAppInside(content) && packages.find(({ id, page }) => id === content.attrs['data-app'] && folder(EEVL_SITE + page) === folder(lectureAppLink(content).attrs.href));
@@ -149,7 +152,7 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource()}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []),
     // A frame with its content in the lesson follows the policy of the lesson.

@@ -20,7 +20,7 @@ import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INST
 
 /* ----------------------------- messages ----------------------------- */
 /** Blocks that run code of their own: in the values they hand it (args, parameters), `Ts` alone is their effective period. */
-const PROGRAMMABLE = new Set(['script', 'simple_c', 'c_function', 'blackbox']);
+const PROGRAMMABLE = new Set(['script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp']);
 const EFFECTIVE_TS = new Set(['Ts']);
 const MESSAGES = {
   'pt-BR': {

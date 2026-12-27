@@ -213,6 +213,7 @@ class ModelExpander {
     for (const f of items.filter((i) => i.type === 'fence')) {
       if (f.lang === 'evls') { const k = ['init', 'functions', 'post'].includes(f.target) ? f.target : 'init'; ir.code[k] += (ir.code[k] ? '\n' : '') + f.text; }
       else if (f.lang === 'csv' && f.attrs?.file) { try { tables[String(f.attrs.file)] = parseSignalText(f.text).data; } catch { /* the validator says it */ } }
+      else if (f.lang === 'c' && f.target && f.attrs?.file) void 0;   // ```c C1 file=gain.h belongs to block C1's C project (cfilesOf), not to the model's files
       else if (f.attrs?.file) ir.code.files[String(f.attrs.file)] = f.text;
       else if (f.target) ir.code.c[f.target] = f.text;
     }
@@ -404,12 +405,16 @@ class ModelExpander {
       this.cCode ??= this.fenceTargets();
       const code = this.cCode[name] ?? (c.array ? this.cCode[c.array] : undefined);
       if (code !== undefined) c.code = code;
+      const more = this.cfilesOf(name);
+      if (more && Object.keys(more).length) c.codeFiles = more;
     }
     c.pins = pins;
     if (Object.keys(lists).length) c.lists = lists;
     c.params = params;
     return c;
   }
+  /** The extra files of a block's C project: ```c Name file=x.h (fences with a target and a file). */
+  cfilesOf(name) { return Object.fromEntries(this.model.items.filter((i) => i.type === 'fence' && i.lang === 'c' && i.target === name && i.attrs?.file).map((f) => [String(f.attrs.file), f.text])); }
   fenceTargets() { return Object.fromEntries(this.model.items.filter((i) => i.type === 'fence' && i.lang === 'c' && i.target && !i.attrs?.file).map((f) => [f.target, f.text])); }
   libraryNames() { return new Set(this.model.items.filter((i) => i.type === 'statement' && i.value?.callee === 'library').map((s) => s.name)); }
   isValueName(node) { return node.type === 'name' && (this.paramNodes.has(node.name) || this.constNodes.has(node.name) || ['true', 'false', 'inf', 'pi', 'inherit', 'continuous', 'auto', 'none'].includes(node.name)); }

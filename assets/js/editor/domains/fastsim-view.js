@@ -18,6 +18,7 @@ import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateRe
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {simpleCPortNames} from '../../fastsim/simple-c.js';
+import {cFunctionPinLabels} from '../../fastsim/c-function.js';
 // Pin names of a Simple C Function (custom list or x1.. / y1..); a block with unusable counts keeps the defaults.
 const simpleCPortLabels = (p) => { try { return simpleCPortNames(p ?? {nin: 1, nout: 1}); } catch { return {ins: [], outs: []}; } };
 import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js?v=1.1.183';
@@ -532,6 +533,13 @@ const DRAW = {
   heat_source: ({path, add, text}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); text('P', 30, 20, 13); },
   heatsink: ({path, add}) => { path('M30 0V10M12 20V46M21 20V46M30 20V46M39 20V46M48 20V46'); add('rect', {x: 6, y: 10, width: 48, height: 10, rx: BLOCK_RX}); path('M9 12L13 18M19 12L23 18M29 12L33 18M39 12L43 18M49 12L53 18'); },
 };
+/** Label of a PWM pin (g1, gn1…) of a Simulated DSP: the name of the program output that drives it ("gn" for the complement), or null for the other pins. */
+function dspPinName(p, id, names) {
+  const m = /^(gn|g)(\d+)$/.exec(id);
+  if (!m) return null;
+  const nout = names.outs.length, k = Math.max(0, Number(p?.npwm ?? 0) || 0), name = names.outs[nout - k + Number(m[2]) - 1] ?? 'pwm' + m[2];
+  return m[1] === 'gn' ? `${name}n` : name;
+}
 // ---- signal blocks: body rectangle x in [10, W-10], y in [5, H-5], leads from the pins ----
 const BLOCK = {
   constant: ({text, p}) => text(short(p.value, 9), 40, 'mid', 12, {tex: exprTex(short(p.value, 14))}),
@@ -572,6 +580,22 @@ const BLOCK = {
     if (rst) text('rst', hold ? 30 : 40, bottom - 7, 8, {tex: rm('rst')});
     if (hold) text('hold', rst ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
     if (p.layout === 'wrap-pause') text('mod', 56, 12, 8, {tex: rm('mod')});
+  },
+  // Filters: a sketch of the gain curve |H| (low-pass, high-pass, band-pass, band-stop; the band ones differ by their poles) and the characteristic frequency under it.
+  filter: ({path, text, p, W, H}) => {
+    const kind = p.kind ?? 'lpf', pole = p.pole ?? 'complex', hold = kind === 'lpf';
+    const curve = {
+      lpf: 'M16 11H26C38 11 40 23 52 23H64',
+      hpf: 'M16 23H28C40 23 42 11 54 11H64',
+      bpf: pole === 'real' ? 'M16 24H24C31 24 33 12 40 12C47 12 49 24 56 24H64' : 'M16 24H30C36 24 37 9 40 9C43 9 44 24 50 24H64',
+      bsf: pole === 'real' ? 'M16 11H24C31 11 33 23 40 23C47 23 49 11 56 11H64' : pole === 'notch' ? 'M16 11H35C38 11 38 25 40 25C42 25 42 11 45 11H64' : 'M16 11H30C36 11 37 25 40 25C43 25 44 11 50 11H64',
+    }[kind] ?? 'M16 11H64';
+    path(curve);
+    if ((kind === 'lpf' || kind === 'hpf') && String(p.order) === '2') text('2', kind === 'lpf' ? 60 : 20, 17, 8, {tex: '2'});
+    const f = kind === 'lpf' || kind === 'hpf' ? p.fc : pole === 'real' ? `${short(String(p.f1 ?? ''), 4)}–${short(String(p.f2 ?? ''), 4)}` : p.f0;
+    const label = `${short(String(f ?? '').trim(), 9)} Hz${p.domain === 'discretized' || p.domain === 'discrete' ? ' · z' : ''}`;
+    text(label, 'mid', 31, 8, {tex: rm(label)});
+    if (hold) text('hold', 40, H - 16, 8, {tex: rm('hold')});
   },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
@@ -624,6 +648,13 @@ const BLOCK = {
     const names=simpleCPortLabels(p);
     for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short((input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),7),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
     text('C',W/2,H/2,13,{tex:'C'});
+  },
+  blackbox: (a) => BLOCK.c_function({...a, label: 'BB'}),
+  sim_dsp: (a) => BLOCK.c_function({...a, label: 'DSP'}),
+  c_function: ({text, W, H, spec, p, label = 'C'}) => {
+    const names=cFunctionPinLabels(p);
+    for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short(dspPinName(p,q.id,names) ?? (input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),9),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
+    text(label,W/2,H/2,13,{tex:label});
   },
   script: ({text, p, W, spec, component}) => {
     // names of the inputs / outputs from the function signature, beside the pins (bold = vector signal); without a readable signature: f(u)
@@ -1040,23 +1071,23 @@ function blockBody(ctx, spec, component) {
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
-  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const cmd = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
   const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression']);
+  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression']);
   const custom = customTypes.has(component.type) ? String(component.display?.text ?? '').trim() : '';
   if (custom) {
-    if (['script', 'simple_c', 'expression'].includes(component.type)) {
+    if (['script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(component.type)) {
       const info = component.type === 'script' ? scriptPinInfo(component) : null;
       const labels = info ? scriptPinLabels(ctx.p, info.functions, info.widths) : {ins: [], outs: []};
       for (const q of spec.ports) {
         const input = q.id.startsWith('u');
         const named = [...labels.ins, ...labels.outs].find(l => l.id === q.id);
         const n = q.id.slice(1);
-        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
-        const nm = short(named?.name || fallback, 7);
+        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (component.type === 'c_function' || component.type === 'blackbox' || component.type === 'sim_dsp') ? (cFunctionPinLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
+        const nm = short(named?.name || (component.type === 'sim_dsp' ? dspPinName(ctx.p, q.id, cFunctionPinLabels(ctx.p)) : null) || fallback, 7);
         text(nm, input ? 14 : W - 14, q.offset.y, 9, {
           anchor: input ? 'start' : 'end',
           tex: named?.vector ? '\\mathbf{' + nm.replace(/[^A-Za-z0-9]/g, '') + '}' : nameTex(nm),
@@ -1064,7 +1095,7 @@ function blockBody(ctx, spec, component) {
         });
       }
     }
-    const hasPins = ['script', 'simple_c', 'expression'].includes(component.type);
+    const hasPins = ['script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(component.type);
     if (['tf', 'ss'].includes(component.type)) {
       displayLines(ctx.doc, ctx.g, component, custom, W / 2, H / 2, W - 32, H - 20, 368);
     } else text(custom, (bx[0] + bx[1]) / 2, H / 2, 10, {tex: displayTex(custom), maxWidth: hasPins ? W - 112 : W - 32, maxHeight: H - 20});

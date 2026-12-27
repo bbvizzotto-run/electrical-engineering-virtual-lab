@@ -1,0 +1,108 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sim_dsp",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "DSP simulado",
+  "summary": "Modelo genérico de un procesador digital de señales que ejecuta un controlador: los canales analógicos pasan por un ADC (bits, rango, redondeo, errores de ganancia y offset), el programa corre en cada interrupción (proyecto C del bloque, un módulo importado o ninguno) y los resultados salen por un DAC, opcionalmente tras un retardo computacional. No hay presets de chip: todo es parámetro.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, scalar",
+      "unit": "V",
+      "text": "Canales del ADC, uno por pin (nin pines), en voltios. El programa lee códigos enteros, o voltios en los canales marcados como físicos.",
+      "example": "u1=v"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real, scalar",
+      "unit": "V",
+      "text": "Canales del DAC, uno por pin (nout pines), en voltios, mantenidos entre interrupciones.",
+      "example": "y1=o"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": "Período de la interrupción en segundos: el ADC muestrea en los instantes $k\\,T_s$ y la tarea rápida corre una vez por interrupción.",
+      "prog": "Programa: `c` corre el proyecto C del bloque (como en el C Code Block), `blackbox` un módulo .wasm importado (como en el BlackBox Controller), `none` lleva cada código del ADC directo al canal del DAC del mismo número, para estudiar solo los conversores.",
+      "tConv": "Tiempo de conversión del ADC. Sumado a tComp es el retardo desde el disparo hasta la actualización de las salidas; un número entero de pasos de simulación y menor que Ts.",
+      "tComp": "Tiempo de cálculo del programa, sumado a tConv. Con retardo el bloque no tiene acción directa, así que un lazo por él no es un lazo algebraico.",
+      "slowRatio": "Tarea lenta: 0 significa ninguna; N ≥ 1 corre cada N interrupciones.",
+      "nin": "Número de canales del ADC.",
+      "nout": "Número de canales de salida.",
+      "inNames": "Nombres de los canales del ADC en el código (`name`, escalar).",
+      "outNames": "Nombres de las salidas en el código.",
+      "parNames": "Nombres de los parámetros del modelo que el programa ve.",
+      "args": "Expresiones de los parámetros, en el orden de los nombres.",
+      "adcBits": "Resolución en bits (1 a 24), un valor o uno por canal.",
+      "adcMin": "Extremo inferior del rango de entrada, en voltios: código 0.",
+      "adcMax": "Extremo superior del rango de entrada, en voltios: el código máximo, $2^N-1$.",
+      "adcRule": "`round` convierte al código más cercano; `floor` trunca.",
+      "adcGain": "Error de ganancia: la tensión convertida es ganancia·v + offset.",
+      "adcOffset": "Error de offset en voltios.",
+      "adcPhys": "1 entrega al programa la tensión que el código representa en lugar del código entero; un valor o uno por canal.",
+      "dacBits": "Resolución en bits (1 a 24).",
+      "dacMin": "Extremo inferior del rango de salida, en voltios.",
+      "dacMax": "Extremo superior del rango de salida, en voltios.",
+      "dacRule": "`round` o `floor` para lo que el programa escribe.",
+      "dacGain": "Error de ganancia de la salida.",
+      "dacOffset": "Error de offset de la salida, en voltios.",
+      "dacPhys": "1 significa que el programa escribe voltios, que el DAC redondea a sus códigos; 0 significa que escribe códigos.",
+      "cMain": "El proyecto C, editado en las pestañas del bloque.",
+      "cFiles": "El proyecto C, editado en las pestañas del bloque.",
+      "cWasm": "El proyecto C, editado en las pestañas del bloque.",
+      "cStamp": "El proyecto C, editado en las pestañas del bloque.",
+      "bbName": "El proyecto C, editado en las pestañas del bloque.",
+      "bbHash": "El proyecto C, editado en las pestañas del bloque.",
+      "npwm": "Número de canales de PWM, de 0 a nout. Son las **últimas** salidas del programa (las primeras van al DAC) y cada una tiene dos pines de gate, g y gn (complementarios, con tiempo muerto).",
+      "pwmFreq": "Frecuencia de la portadora en Hz. Ts debe ser un número entero de períodos de la portadora.",
+      "pwmCounts": "Resolución: el número de cuentas N del temporizador en una rampa de la portadora (el período entero en el diente de sierra, la mitad en la triangular). El registro de comparación CMP va de 0 a N y el ciclo de trabajo es CMP/N. Los instantes de los flancos solo son exactos con simulation.switchingEvents = true; si no, caen en la grilla del paso dt, lo que oculta la resolución.",
+      "pwmType": "`saw` (diente de sierra: la salida está alta desde el inicio del período) o `triangle` (cuenta sube/baja: el pulso queda centrado en el valle).",
+      "pwmReload": "Cuándo el registro sombra (escrito por el programa) se copia al activo: `valley`, `peak`, `both` o `immediate`. En el diente de sierra, valle y pico son el mismo instante.",
+      "pwmQuant": "Cómo encuentra el valor modulante a la portadora: `signal` (por defecto) redondea el ciclo de trabajo a un número entero de cuentas de pwmCounts; `carrier` mantiene el valor real y lo compara con una portadora escalonada de pwmCounts pasos (el flanco cae en el siguiente escalón); `none` es una comparación ideal, sin cuantización.",
+      "pwmActive": "`high`: g está alto mientras la cuenta es menor que CMP. `low` invierte g y gn.",
+      "pwmDead": "Tiempo muerto entre g y gn en segundos, como en el bloque PWM.",
+      "pwmPhys": "1: el programa escribe el ciclo de trabajo como fracción de 0 a 1; 0: escribe el valor de comparación en cuentas. Un valor o uno por canal.",
+      "adcTrigger": "En qué punto del período de la interrupción muestrea el ADC: `valley` (valle de la portadora, el inicio del período), `peak` (el pico de una portadora triangular, medio período de la portadora después; igual a valley en el diente de sierra) u `offset` (trigOffset). Muestrear en el pico con recarga en el valle reduce a la mitad la latencia del PWM.",
+      "trigOffset": "Retardo del disparo desde el inicio del período de la interrupción, en segundos, usado cuando el disparo es `offset`; un número entero de pasos de simulación."
+    },
+    "equations": [
+      {
+        "tex": "\\mathrm{code}=\\min\\!\\left(2^N-1,\\ \\mathrm{round}\\!\\left(\\frac{(g\\,v+o)-v_{\\min}}{v_{\\max}-v_{\\min}}\\,(2^N-1)\\right)\\right)",
+        "text": "Código de un conversor ideal: la tensión se mapea en L = 2^N niveles igualmente espaciados del mínimo al máximo; las entradas fuera del rango saturan."
+      },
+      {
+        "tex": "|e|\\le \\frac{v_{\\max}-v_{\\min}}{2\\,(2^N-1)}",
+        "text": "El error de cuantización es como máximo medio paso con `round` y un paso con `floor`."
+      },
+      {
+        "tex": "y(t)=y[k],\\quad t_k+T_d\\le t<t_{k+1}+T_d",
+        "text": "Las salidas se mantienen hasta la próxima actualización, que llega después del retardo computacional."
+      }
+    ],
+    "notes": [
+      "La cuantización es la del bloque cuantizador en modo rango, así que un DSP con los mismos bits y rango da los mismos valores.",
+      "El programa C ve códigos `double` por defecto: `x1` va de 0 al código máximo. No se permiten vectores: cada pin es un canal escalar.",
+      "El retardo computacional exige el paso fijo; no existe con el reloj por eventos.",
+      "El PWM es de forma cerrada: los flancos son instantes exactos, también cuando caen entre pasos de simulación (con eventos de conmutación activados). Sin eventos la gate cambia en la grilla de pasos, como el bloque PWM.",
+      "El programa escribe el registro sombra en cada interrupción; el nuevo valor rige en el próximo instante de recarga, así que un canal de PWM tiene la latencia usual de un período. El primer período tras el inicio queda en 0 %."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Controlador con ADC de 12 bits y retardo de un paso",
+      "text": "Un canal de ADC, un canal de DAC, un programa C y un retardo de un paso de simulación.",
+      "code": "K1 = constant(y=v, value=1.5)\nD1 = sim_dsp(u1=v, y1=o, nin=1, nout=1, Ts=1e-4, prog='none', adcBits=12, adcMax=3.3, dacBits=12, dacMax=3.3, tComp=1e-4)\nP1 = probe(u=o, name='o')"
+    }
+  ],
+  "seeAlso": [
+    "c_function",
+    "blackbox",
+    "quantizer"
+  ],
+  "todo": []
+}

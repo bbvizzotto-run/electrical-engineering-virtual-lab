@@ -53,10 +53,11 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   ].filter(Boolean);
 
   function objectItems(state) {
-    const { object, cell, end, text, app, reference, numbered, croppable, orders, automatic, full, empty, list } = state;
+    const { object, cell, end, text, app, question, reference, numbered, croppable, orders, automatic, full, empty, list } = state;
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
+      question && { id: 'edit-question', label: label('question-edit'), onSelect: actions.editText, hint: 'Enter' },
       app && { id: 'change-app', label: label('app-change'), onSelect: actions.changeApp, hint: 'Enter' },
       reference && item('reference', actions.reference),
       numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
@@ -105,7 +106,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   const slideItems = ({ full, single, generated, skip, slide }, at) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
-    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind, at))),
+    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app', 'question'].map(kind => item(kind, () => actions.insert(kind, at))),
     SEPARATOR,
     ...newItems(),
     slideCopy(generated),

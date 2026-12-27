@@ -98,6 +98,7 @@ self.onmessage = async (ev) => {
       continuous: !!msg.continuous, yieldMs: 30,
       onYield: async ({t}) => {   // lets pause / resume messages in; `realtime` paces the simulated time to the wall clock
         const p0 = Date.now();
+        if (paused) self.postMessage({ type: 'pausedWait' });   // the page may now stop watching for a stall: the Worker is really idle
         while (paused) await sleep(40);
         wall0 += Date.now() - p0;
         if (msg.realtime) { const ahead = t / (msg.speed || 1) * 1000 - (Date.now() - wall0); if (ahead > 2) await sleep(Math.min(ahead, 100)); else await sleep(0); } else await sleep(0);

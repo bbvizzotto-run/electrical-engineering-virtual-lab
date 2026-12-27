@@ -1,5 +1,8 @@
 import { paintLectureCode } from '../../assets/js/lecture/code.js';
 import { followLectureLine, LECTURE_LINE_LINKS, lectureAnchors, readLectureLink } from '../../assets/js/lecture/connect.js';
+import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
+import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
+import { isLectureQuestion, isLectureQuestionKey, isLectureQuestionPart } from '../../assets/js/lecture/question.js';
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
@@ -47,8 +50,29 @@ export function paintBackground(sheet, src) {
   else sheet.style.removeProperty('background-image');
 }
 
+let lessonLanguage = '';
+/** The questions have words of their own, in the language of the lesson and not of the editor. */
+export function setQuestionLanguage(lang) { lessonLanguage = lang; }
+
+/** A question as the student finds it. On the slide it is only looked at (`still`): a click selects the object. */
+export function questionView(node, label, { still = true } = {}) {
+  const build = (part, parent = null) => {
+    if (!isLectureQuestionPart(part, parent !== null, parent)) return contentView(part, label);
+    const element = makeElement(part.tag);
+    for (const [name, value] of Object.entries(part.attrs)) element.setAttribute(name, value);
+    element.hidden = isLectureQuestionKey(part.attrs);
+    element.append(...part.children.map(child => build(child, part.tag)));
+    return element;
+  };
+  const element = build(node);
+  const questions = createLectureQuestions(document, lectureAnswers, lessonLanguage, { keep: false, still });
+  questions.mount(questions.prepare(element));
+  return element;
+}
+
 export function contentView(node, label, path = []) {
   if (typeof node === 'string') return document.createTextNode(node);
+  if (isLectureQuestion(node)) return questionView(node, label);
   if (node.tag === 'img' && !node.attrs.src.startsWith('data:')) {
     const placeholder = makeElement('span', '', node.attrs.alt || label('linked-image'));
     placeholder.dataset.imagePlaceholder = '';
@@ -74,6 +98,7 @@ export function contentView(node, label, path = []) {
     element.dataset.app = node.attrs['data-app'];
     element.dataset.hint = label(isLectureAppInside(node) ? 'app-inside-hint' : 'app-hint');
   }
+  if (node.attrs['data-gap']) element.dataset.gap = node.attrs['data-gap'];
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;

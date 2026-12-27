@@ -47,7 +47,7 @@ try {
   const bar = await rect('.toolbar');
   assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
   const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-code', 'add-image',
-    'add-table', 'add-shape', 'add-arrow', 'add-app', 'theme', 'numbering', 'organize', 'more-menu', 'read', 'present', 'toggle-inspector'];
+    'add-table', 'add-shape', 'add-arrow', 'add-app', 'add-question', 'theme', 'numbering', 'organize', 'more-menu', 'read', 'present', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   // What goes inside a text comes with the cursor in a text, here the one of the notes, and leaves with it.
   const textTools = ['add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference'];

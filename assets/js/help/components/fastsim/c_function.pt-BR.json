@@ -1,0 +1,96 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "c_function",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "C Code Block",
+  "summary": "Bloco discreto programado em C, com um projeto de verdade: um arquivo .c principal e quantos cabeçalhos .h forem preciso. O compilador de C roda no navegador (WebAssembly); o bloco executa `eevl_step_fast()` a cada Ts, opcionalmente `eevl_step_slow()` a cada N períodos e `eevl_init()` uma vez, com entradas, saídas e parâmetros em `double`, pinos vetoriais e as funções matemáticas de math.h.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "sinal (entrada)",
+      "var": "real, scalar or vector (double)",
+      "unit": "—",
+      "text": "Entradas, uma por pino (nin pinos). No código, a entrada k é `xk` ou o nome dado em “Nomes das entradas”; `name[3]` declara um vetor de largura 3 (o ponteiro `name`, indexado como `name[0]`).",
+      "example": "u1=ref"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "sinal (saída)",
+      "var": "real, scalar or vector (double)",
+      "unit": "—",
+      "text": "Saídas, uma por pino (nout pinos), `yk` ou o nome em “Nomes das saídas”, com a mesma sintaxe `name[w]`. O valor é mantido entre amostras.",
+      "example": "y1=duty"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período da tarefa rápida em segundos: `eevl_step_fast()` roda nos instantes $k\\,T_s$. Também é visível no código como `Ts`. Herdar funciona como nos demais blocos discretos.",
+        "example": "1e-4"
+      },
+      "slowRatio": "Tarefa lenta: 0 é nenhuma; N ≥ 1 executa `eevl_step_slow()` a cada N·Ts. Ela deve estar definida no código se N ≥ 1 e não estar definida se N = 0. Nos instantes em que as duas tarefas vencem, a lenta roda primeiro.",
+      "nin": "Número de pinos de entrada (1 a 16). Mudar exige compilar de novo.",
+      "nout": "Número de pinos de saída (1 a 16). Mudar exige compilar de novo.",
+      "inNames": {
+        "text": "Nomes separados por vírgula na ordem dos pinos, `name` ou `name[w]` (vetor de largura w); item vazio mantém x1, x2…. Identificadores C válidos, que não sejam palavras-chave, não comecem por `__` ou `eevl` e não se repitam.",
+        "example": "vabc[3], ref"
+      },
+      "outNames": {
+        "text": "Como “Nomes das entradas”, para y1, y2…; não pode repetir nome de entrada.",
+        "example": "duty"
+      },
+      "parNames": {
+        "text": "Nomes dos parâmetros do modelo que o código vê como variáveis `double`, escritas uma vez antes de `eevl_init()`. Os valores são as expressões de “Valores dos parâmetros”, na mesma ordem.",
+        "example": "Kp, Ki"
+      },
+      "args": {
+        "text": "Expressões do workspace do init separadas por vírgula, uma por nome em “Nomes dos parâmetros”; mudar um valor não recompila.",
+        "example": "Kp, Ki"
+      },
+      "cMain": "O único arquivo .c que é compilado (marcado com ★ nas abas). Os .h do projeto entram todos; outros .c não são compilados (use `#include \"x.h\"`).",
+      "cFiles": "Os arquivos do projeto (texto), editados nas abas do bloco; não aparece no inspetor.",
+      "cWasm": "Código compilado (WebAssembly em base64), gravado por “Compilar”; não aparece no inspetor.",
+      "cStamp": "Impressão digital do arquivo principal, dos cabeçalhos, das portas, dos nomes dos parâmetros e da razão da tarefa lenta usados na última compilação; se algum mudar, a simulação pede nova compilação.",
+      "cols": "Largura da caixa no desenho, em células de 20 px; só desenho.",
+      "rows": "Altura da caixa no desenho, em células de 20 px; só desenho."
+    },
+    "equations": [
+      {
+        "tex": "x[k] = u(k\\,T_s)",
+        "text": "A cada instante rápido as entradas são escritas, em double, nas variáveis dos pinos (`in` da ABI)."
+      },
+      {
+        "tex": "y(t) = y[k], \\quad t_k \\le t < t_{k+1}",
+        "text": "`eevl_step_fast()` roda uma vez por instante e as saídas são mantidas (ZOH). A saída k já usa as entradas do mesmo instante (passagem direta). A tarefa lenta, quando existe, roda primeiro nos instantes em comum."
+      },
+      {
+        "tex": "m_0 = m_{\\mathrm{init}}",
+        "text": "Cada instância tem memória própria, criada de novo no início de cada simulação (variáveis `static` partem de zero ou do que `eevl_init()` escrever). Dois blocos com o mesmo código não compartilham estado."
+      }
+    ],
+    "notes": [
+      "No código: `#include \"eevl.h\"` traz as funções matemáticas (inclusive as formas float sinf, cosf, sqrtf… que a biblioteca C do compilador não tem), os nomes dos pinos e dos parâmetros e `Ts`. A cola (portas, exports, descritor) é gerada pelo bloco; ver docs/C-CONTROLLER-ABI.md.",
+      "As funções sin, cos, tan, asin, acos e pow da biblioteca do compilador não são precisas o bastante (erros de 1e-8 a 1e-4); o eevl.h as substitui por versões com erro de cerca de 1e-15. As demais funções de math.h (exp, log, sqrt, atan, atan2, fmod, floor…) vêm da biblioteca.",
+      "Erros de compilação aparecem numa janela e no console como `file:line`.",
+      "Segurança: o módulo roda isolado, sem acesso a nada fora da própria memória, que é limitada a 16 MiB. Um laço que não termina é interrompido pela página após 5 s sem progresso, com o nome dos blocos com código.",
+      "O bloco tem passagem direta: um laço fechado só de blocos sem atraso passando por ele dá erro de laço algébrico.",
+      "Herdar e eventos de comutação: como na Simple C Function."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Controlador PI com cabeçalho",
+      "text": "Um PI em `main.c` com a função de ganho em `gain.h`; o parâmetro Kp vem do modelo. Abra o bloco, edite os arquivos nas abas e use “Compilar” antes de simular.",
+      "code": "K1 = constant(y=r, value=1)\nK2 = constant(y=m, value=0.4)\nC1 = c_function(u1=r, u2=m, y1=u, nin=2, nout=1, Ts=1e-4, inNames='ref, meas', parNames='Kp', args='2')\nP1 = probe(u=u, name='u')"
+    }
+  ],
+  "seeAlso": [
+    "simple_c",
+    "script",
+    "zoh"
+  ],
+  "todo": []
+}

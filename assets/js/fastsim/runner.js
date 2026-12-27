@@ -9,7 +9,7 @@ import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
 import { injectSine, flattenModel, validateModel, compileModel, resolvedParams, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
 /** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
-const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c']);
+const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c', 'c_function', 'blackbox', 'sim_dsp']);
 import { simulate, simulateSteps } from './engine.js';
 import { evaluateChecks, checkSignalNames, CHECK_NUMBERS } from '../evlm/checks.js';
 

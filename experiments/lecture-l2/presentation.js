@@ -2,6 +2,8 @@ import { EEVL_SITE, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/j
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
+import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
+import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
 import { lectureReading } from '../../assets/js/lecture/reading.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { paintLectureTable } from '../../assets/js/lecture/table.js';
@@ -38,7 +40,9 @@ function nameApps(sources, elements) {
 // `kept`: applications that are not opened, because a running frame is about to be moved into them.
 function startPlayer(page, index, focus, kept = new Set()) {
   const open = element => { if (!kept.has(element)) mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS); };
-  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading);
+  const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading, null,
+    // What the teacher answers here is only a test: it is not kept.
+    (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false }));
   // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
   if (focus) player.show(player.placeOf(index + 1));
   else player.show(player.placeOf(index + 1), { focus: false, hash: false });

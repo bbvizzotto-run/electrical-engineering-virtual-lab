@@ -42,7 +42,7 @@ A mesma aula tem dois modos: **slides**, para projetar, e **leitura**, um texto 
 1. **O slide tem só o essencial.** Uma ideia por slide, até cinco itens curtos. Divida um slide cheio em dois, cada um com o seu título.
 2. **A leitura explica.** Cada slide de conteúdo tem um texto de leitura com frases completas, que faça sentido para quem não assistiu à aula.
 3. **Nada aparece duas vezes na leitura.** Se o texto já explica os tópicos, os tópicos ficam só nos slides, com `data-show="slides"`. Figuras, tabelas, equações, código, diagramas e aplicativos servem aos dois modos e aparecem uma vez, sem `data-show`.
-4. **A resposta fica na leitura.** A pergunta aparece no slide. Avise ao professor que quem recebe o arquivo pode ler as respostas.
+4. **O aluno responde na aula.** Uma pergunta com resposta é uma questão (seção 7), que ele resolve e confere sozinho nos dois modos.
 5. **Diagrama é desenho.** Caixas ligadas por setas viram formas, e não texto com "→".
 6. **O que é só para o professor** vai na nota do apresentador.
 
@@ -137,11 +137,14 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
 
   <section id="questao">
     <h2>Verifique</h2>
-    <div data-role="text" id="questao-1">
-      <h3>Com R = 1 kΩ e C = 100 nF, o que acontece com um tom de 16 kHz?</h3>
-    </div>
-    <div data-role="text" id="questao-resposta" data-show="reading">
-      <p><strong>Resposta:</strong> a frequência de corte é <code data-math="inline">f_c = \frac{1}{2\pi \cdot 10^3 \cdot 10^{-7}} \approx 1{,}6\ \text{kHz}</code>. O tom está dez vezes acima dela, e a amplitude cai para cerca de um décimo, ou −20 dB.</p>
+    <div data-role="question" data-question="choice" data-shuffle="true" id="questao-tom">
+      <div data-part="statement"><p>Com R = 1 kΩ e C = 100 nF, o que acontece com um tom de 16 kHz?</p></div>
+      <ol data-part="options">
+        <li data-grade="100"><p>A amplitude cai para cerca de um décimo</p></li>
+        <li><p>A amplitude cai para 71%</p><div data-part="feedback" hidden><p>Isso acontece na frequência de corte, em 1,6 kHz.</p></div></li>
+        <li><p>Quase nada muda</p><div data-part="feedback" hidden><p>Isso acontece bem abaixo da frequência de corte.</p></div></li>
+      </ol>
+      <div data-part="solution" hidden><p>A frequência de corte é <code data-math="inline">f_c = \frac{1}{2\pi \cdot 10^3 \cdot 10^{-7}} \approx 1{,}6\ \text{kHz}</code>. O tom está dez vezes acima dela, e a amplitude cai para cerca de um décimo, ou −20 dB.</p></div>
     </div>
   </section>
 
@@ -176,11 +179,12 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
 | Tabela | `<table id="…">` com `caption` opcional, `thead` e `tbody`. Em `th`, `scope="col"` ou `"row"`. Células unidas com `colspan` e `rowspan` |
 | Imagem | `<img id="…" alt="descrição" src="…">`, ou `figure` com `img` e `figcaption`. O `src` é Base64 ou um caminho relativo. **Endereço da internet é recusado** |
 | Forma, seta | Seção 6 |
+| Questão | Seção 7 |
 | Aplicativo | Seção 8 |
 
 - **Dentro dos textos:** `strong`, `em`, `u`, `s`, `sub`, `sup`, `br`, `code` e `a`. O `a` aceita `http://`, `https://` ou `#id` de um slide ou objeto da aula.
 - **Sublista:** dentro do `li` que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`.
-- **Não existem:** `span`, `h1` e `h2` dentro do slide, `h4`, `hr`, `button`, `details`, `iframe`, `video`, `svg`, `style`, `script` e comentários com instruções.
+- **Não existem:** `span` (a não ser em uma lacuna, seção 7), `h1` e `h2` dentro do slide, `h4`, `hr`, `button`, `details`, `iframe`, `video`, `svg`, `style`, `script` e comentários com instruções.
 - **Imagem que você não tem:** não gere nem adivinhe Base64. Deixe `<div data-role="text" id="…"><p>[Figura: o que ela mostra]</p></div>` e avise ao professor.
 
 ### Equações
@@ -225,6 +229,7 @@ São limites. Um bom slide fica bem abaixo deles.
 | Subtítulo da capa | Duas linhas de 45 letras |
 | Slide comum | 10 linhas de 80 letras ao todo, **ou** uma tabela com 6 linhas curtas, **ou** 11 linhas de código. Uma equação em destaque ocupa 3 linhas |
 | Coluna | 350 letras, ou 9 itens curtos |
+| Questão | Enunciado de 3 linhas e 4 alternativas de uma linha, só ela no slide |
 | Texto com posição | Altura de 30 por linha, mais 12. Na largura 874, 80 letras por linha; na largura 425, 36 |
 | Caixa de 220 × 96 | 35 letras, contando o nome em negrito |
 
@@ -254,13 +259,87 @@ Copie estas medidas, em vez de calcular outras:
 - Uma sequência com mais de quatro etapas vira dois desenhos ou duas filas.
 - Um rótulo de seta é uma caixa de texto com a posição e a largura da seta, altura 40 e `y` 40 menor. Cabem 14 letras na seta de 174 e 5 na de 87. Se for mais longo, ponha a informação dentro da caixa.
 
-## 7. Perguntas e respostas
+## 7. Questões para o aluno responder
 
-Cada pergunta fica no slide, em uma caixa de texto própria. Quando ela é a única do slide, use `h3` no lugar de `p`, para que apareça maior. Um slide aceita até três perguntas curtas.
+O aluno responde na própria aula, sem nota, e recebe um comentário na hora. Cada questão é um objeto, com `data-role="question"` e o tipo em `data-question`. Copie a estrutura do exemplo do tipo:
 
-As respostas ficam no texto de leitura do mesmo slide. Com mais de uma, cada uma começa com o nome da sua questão, como em **Questão 1 — resposta:**.
+```html
+<div data-role="question" data-question="choice" id="questao-escolha">
+  <div data-part="statement"><p>Com a saída no capacitor, o circuito RC série é um filtro:</p></div>
+  <ol data-part="options">
+    <li data-grade="100"><p>Passa-baixas</p></li>
+    <li><p>Passa-altas</p><div data-part="feedback" hidden><p>Isso acontece com a saída no resistor.</p></div></li>
+    <li><p>Rejeita-faixa</p></li>
+  </ol>
+  <div data-part="solution" hidden><p>Em frequências altas, o capacitor quase curto-circuita a saída.</p></div>
+</div>
 
-Resolva cada questão antes de escrever a resposta e confira contas e unidades.
+<div data-role="question" data-question="truefalse" data-answer="false" id="questao-vf">
+  <div data-part="statement"><p>Em corrente contínua e regime permanente, o capacitor ideal conduz.</p></div>
+  <div data-part="solution" hidden><p>Com tensão constante, a corrente do capacitor é zero.</p></div>
+</div>
+
+<div data-role="question" data-question="numeric" data-units="Hz=1 kHz=0.001" id="questao-numero">
+  <div data-part="statement"><p>Qual é a frequência de corte com R = 1 kΩ e C = 100 nF?</p></div>
+  <ul data-part="answers" hidden>
+    <li data-value="1591.55" data-relative-tolerance="0.02"></li>
+    <li data-value="10000" data-relative-tolerance="0.02" data-grade="0"><div data-part="feedback"><p>Esta é a frequência em rad/s.</p></div></li>
+  </ul>
+  <div data-part="hint" hidden><p>Comece pela constante de tempo.</p></div>
+  <div data-part="solution" hidden><p><code data-math="display">f_c = \frac{1}{2\pi RC} \approx 1{,}59\ \text{kHz}</code></p></div>
+</div>
+
+<div data-role="question" data-question="short" id="questao-curta">
+  <div data-part="statement"><p>Que componente armazena energia no campo elétrico?</p></div>
+  <ul data-part="answers" hidden><li data-value="capacitor"></li><li data-value="condensador"></li></ul>
+</div>
+
+<div data-role="question" data-question="matching" data-shuffle="true" id="questao-pares">
+  <div data-part="statement"><p>Ligue cada grandeza à sua unidade.</p></div>
+  <dl data-part="pairs" hidden>
+    <dt><p>Capacitância</p></dt><dd><p>farad</p></dd>
+    <dt><p>Indutância</p></dt><dd><p>henry</p></dd>
+    <dt></dt><dd><p>tesla</p></dd>
+  </dl>
+</div>
+
+<div data-role="question" data-question="essay" id="questao-texto">
+  <div data-part="statement"><p>Explique por que o filtro vem antes da amostragem.</p></div>
+  <div data-part="solution" hidden><p>Depois da amostragem, uma componente rápida pode aparecer como uma lenta, e as duas não se separam mais.</p></div>
+</div>
+
+<div data-role="question" data-question="cloze" id="questao-lacunas">
+  <div data-part="statement"><p>Um filtro <span data-gap="tipo"></span> de primeira ordem atenua <span data-gap="ganho"></span> por década.</p></div>
+  <div data-part="gap" data-name="tipo" data-gap-type="choice" hidden>
+    <ol data-part="options"><li data-grade="100"><p>passa-baixas</p></li><li><p>ideal</p></li></ol>
+  </div>
+  <div data-part="gap" data-name="ganho" data-gap-type="numeric" data-units="dB" hidden>
+    <ul data-part="answers"><li data-value="20" data-tolerance="0.5"></li></ul>
+  </div>
+</div>
+```
+
+| Regra | Como escrever |
+| --- | --- |
+| Textos | Enunciado, alternativas, pares, comentários, pistas e solução contêm blocos: `p`, `h3`, `ul`, `ol`, `pre`, `img` ou `figure`. **Nunca texto solto** |
+| Alternativas | De 2 a 20. A certa tem `data-grade="100"`. Para marcar várias, use `data-multiple="true"` e porcentagens que somem 100 |
+| Ordem | `data-shuffle="true"` embaralha. Não use se uma alternativa cita outra, como "todas as anteriores" |
+| Números | Ponto decimal e sem unidade em `data-value`. Dê sempre uma tolerância: `data-tolerance` (na unidade da resposta) ou `data-relative-tolerance` (`0.02` é 2%) |
+| Unidades | A primeira é a da resposta. Nas outras, o número é quantas delas equivalem a uma da resposta: 1 Hz são `0.001` kHz |
+| Resposta curta | Escreva cada variação aceita, também sem acento. Maiúsculas não importam |
+| Comentário | `feedback` no fim da alternativa ou da resposta errada, dizendo qual foi o erro provável |
+| Pistas e solução | `hint` aparece depois de cada erro, um por vez. `solution` explica a resposta, e é obrigatória na dissertativa |
+| Tentativas | Sem limite. `data-attempts="3"` só se o professor pedir |
+| Um passo de cada vez | `data-appear="object"` faz a questão esperar um clique. `items` não vale aqui |
+
+- **Uma questão por slide.** O comentário e a solução aparecem abaixo dela e precisam de espaço. Prefira enunciados de até 3 linhas.
+- A questão já aparece na leitura. **Não repita** a resposta em um texto de leitura.
+- Prefira os tipos que a aula corrige sozinha. Deixe a dissertativa para o que pede explicação.
+- Nas alternativas erradas, use erros que os alunos cometem de verdade.
+- Resolva cada questão antes de escrever o gabarito, e confira contas, unidades e tolerância.
+- Avise ao professor que não há nota, e que quem abre o código do arquivo consegue ler o gabarito.
+- Uma pergunta para a turma discutir, sem resposta escrita, continua em uma caixa de texto.
+- Se a aula recebida tem `data-lesson-id` no `main`, mantenha-o. Em uma aula nova, não o escreva.
 
 ## 8. Aplicativos do EEVL e links
 
@@ -285,6 +364,7 @@ O professor vai colar a mensagem do editor. Ela diz onde está o erro, com a con
 | Atributo não aceito | `class`, `style`, `title` ou outro fora deste texto |
 | Identificador repetido | O mesmo `id` em dois slides, objetos ou equações |
 | Referência não encontrada | Link `#id` para algo que não existe |
+| Atributo não aceito nesta parte, parte não aceita, falta a parte | Questão diferente do exemplo do seu tipo, na seção 7 |
 | O texto de leitura é uma caixa de texto sem posição no slide | Posição, tabela ou imagem em `data-show="reading"` |
 
 Um arquivo aceito ainda pode ter avisos, que o professor cola como uma lista. Neles, os slides são contados **a partir de um**, e os `id` do slide e do objeto vêm entre parênteses. As medidas são o necessário / o disponível.
@@ -294,6 +374,9 @@ Um arquivo aceito ainda pode ter avisos, que o professor cola como uma lista. Ne
 | Passa da altura do slide, ou não cabe no objeto ou na forma | Encurte o texto do slide e leve o que saiu para a leitura, ou divida em dois slides. Não diminua a letra |
 | Fica em cima de outro, ou fora do slide | Volte às medidas das seções 5 e 6 |
 | O modo leitura não mostra nada deste slide | Escreva o texto de leitura |
+| Questão numérica sem tolerância | Dê uma tolerância, a não ser que só o número exato sirva |
+| Resposta que nunca é usada | Outra antes dela já aceita o mesmo: troque a ordem ou retire uma |
+| Questão sem solução nem comentário | Escreva a solução |
 | Falta inserir, imagem em arquivo separado | É com o professor: mantenha como está |
 
 ## 10. Antes de entregar
@@ -303,6 +386,7 @@ Um arquivo aceito ainda pode ter avisos, que o professor cola como uma lista. Ne
 - [ ] Cada slide tem uma ideia e respeita os limites da seção 5.
 - [ ] Cada slide de conteúdo tem leitura que se entende sozinha, e nada se repete nela.
 - [ ] Formas com os cinco atributos de posição, e texto de leitura sem nenhum.
-- [ ] Contas, unidades e respostas conferidas. Nenhuma fonte, dado ou endereço inventado.
+- [ ] Cada questão tem a estrutura do exemplo do seu tipo, um gabarito e um comentário ou uma solução.
+- [ ] Contas, unidades, respostas e tolerâncias conferidas. Nenhuma fonte, dado ou endereço inventado.
 - [ ] Ao converter: todo o conteúdo do original está nos slides ou na leitura.
 - [ ] Resumos, trocas, dúvidas e figuras que faltam informados ao professor.

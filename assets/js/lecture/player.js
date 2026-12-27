@@ -8,9 +8,10 @@
  * `drawShape` is drawLectureShape with its parts: (element, width, height).
  * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element. `drawTable` is drawLectureTable: (table).
  * `reading` is lectureReading (reading.js), for the mode with the lesson as continuous text.
+ * `questions` is lectureQuestionsSource, for the lesson that asks something: (document, lang, { id }) => { prepare, mount, button }.
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null, questions = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -61,6 +62,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const at = slides.findIndex(section => numbers.get(section) >= number);
     return at === -1 ? slides.length - 1 : at;
   };
+  // The questions are read as they are in the file, before the drawings and the colors.
+  const quiz = questions?.(document, main.lang, { id: main.dataset.lessonId ?? null });
+  const asked = quiz ? Array.from(main.querySelectorAll('[data-role="question"]'), quiz.prepare) : [];
   for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
   const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
@@ -343,6 +347,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const stages = slides.map(prepare);
   for (const image of main.querySelectorAll('img[data-crop]')) cropImage?.(image);
   for (const table of main.querySelectorAll('table')) drawTable?.(table);
+  if (quiz) asked.forEach(question => quiz.mount(question));
   if (reading) {
     regroup(stages);
     outline();
@@ -383,7 +388,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   position.setAttribute('aria-hidden', 'true');
   const announcement = make('span', 'lecture-announcement');
   announcement.setAttribute('role', 'status');
-  bar.append(name, previous, choice, position, next, mode, full, announcement);
+  bar.append(name, previous, choice, position, next, ...(quiz ? [quiz.button] : []), mode, full, announcement);
   main.after(bar);
 
   let active = -1;
