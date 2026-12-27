@@ -262,7 +262,16 @@ try {
   const retitled = 'Aplicativo durante a aula';
   await ev(`(f => { f.value = ${JSON.stringify(retitled)}; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })(document.getElementById('slide-title'))`);
   await wait(async () => (await mirrored("document.querySelector('main section:not([hidden])')?.textContent ?? ''")).includes(retitled), 'edit of the slide of the application in the projection');
-  assert.equal(await kept(), 'sim', `the application keeps running after the slide is edited (${await ev(`JSON.stringify({ element: ${app}?.__element ?? '', state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length })`)})`);
+  if (await kept() !== 'sim') {
+    // Does this browser keep a frame running across moveBefore at all? A bare frame of the stage, moved once.
+    const bare = await ev(`new Promise(done => { const page = ${stage}.contentDocument, from = page.createElement('div'), to = page.createElement('div');
+      page.body.append(from, to); const frame = page.createElement('iframe'); frame.srcdoc = '<p>x</p>';
+      frame.addEventListener('load', () => { frame.contentWindow.__x = 'sim'; to.moveBefore(frame, null);
+        setTimeout(() => { const kept = frame.contentWindow?.__x ?? ''; from.remove(); to.remove(); done(kept); }, 500); }, { once: true });
+      from.append(frame); })`);
+    const facts = await ev(`JSON.stringify({ element: ${app}?.__element ?? '', state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length, browser: navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0] })`);
+    assert.fail(`the application keeps running after the slide is edited (${facts}; a bare frame moved with moveBefore keeps its window: ${JSON.stringify(bare)})`);
+  }
   assert.equal(await ev(`${stage}.contentDocument.querySelectorAll('.app-frame').length`), 1, 'no second frame of it, not even in the copy that keeps its space');
   assert.equal(await ev(`${app}.dataset.appState`), 'open');
   await wait(() => projected(`(${host}?.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application still copied into the projection', 20000);

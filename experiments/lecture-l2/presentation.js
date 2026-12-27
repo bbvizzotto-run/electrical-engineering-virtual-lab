@@ -69,8 +69,10 @@ export function renderLecturePresentation(frame, model, equations, index, { html
 
 /**
  * Writes the lesson again in a frame where `player` presents it, in the same page: an application whose slide and setup did not
- * change is moved into the new lesson as it is, with what was done in it (Element.moveBefore keeps a frame running). Without
- * that move, or with nothing presented yet, the page is written anew.
+ * change keeps its frame running, with what was done in it. The new lesson goes in before the old one and its player starts with
+ * such an application marked as open, so that it opens nothing and arranges the slide with the frame still out of it (a frame put
+ * in place the usual way loads again); then Element.moveBefore, which keeps a frame running, takes the frame into it, and the old
+ * lesson goes away. Without that move, or with nothing presented yet, the page is written anew.
  */
 export function updateLecturePresentation(frame, player, model, equations, index, { html = buildLecturePage(model, { equations }), focus = false } = {}) {
   const page = frame.contentDocument;
@@ -78,22 +80,25 @@ export function updateLecturePresentation(frame, player, model, equations, index
   const open = new Map();
   for (const element of page.querySelectorAll('[data-app]')) {
     const key = appKeys.get(element);
-    if (key && (element.dataset.appState === 'open' || element.dataset.appState === 'loading')) open.set(key, element);
+    if (key && element.dataset.appState === 'open' && element.querySelector(':scope > .app-frame')) open.set(key, element);
   }
   player.destroy();
   const before = [...page.body.childNodes];
   const sources = readLesson(frame, model, html), elements = sources.map(element => page.importNode(element, true));
-  // The new lesson goes in beside the old one: a move keeps a frame running only between places of the page.
-  page.body.append(...elements);
+  const moves = [];
   for (const element of nameApps(sources, elements)) {
     const key = appKeys.get(element), running = open.get(key);
     if (!running) continue;
     open.delete(key);
-    element.parentNode.moveBefore(running, element);
-    element.remove();
+    element.dataset.appState = 'open';
+    moves.push([element, running]);
   }
+  // First in the page, so that the player finds this lesson and not the old one.
+  page.body.prepend(...elements);
+  const started = startPlayer(page, index, focus);
+  for (const [element, running] of moves) for (const child of [...running.children]) if (child.matches('.app-frame')) element.moveBefore(child, null);
   for (const node of before) node.remove();
-  return startPlayer(page, index, focus);
+  return started;
 }
 
 // A key as the teacher would press it in the presentation: the player handles black and white screens and slide numbers itself.
