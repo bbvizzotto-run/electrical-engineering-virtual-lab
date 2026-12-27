@@ -4,7 +4,8 @@
 
 export const CODE_INDENT = '    ';
 
-const lineStart = (value, at) => value.lastIndexOf('\n', at - 1) + 1;
+// lastIndexOf takes -1 as 0, so the start of the text is said apart: a first empty line is a line too.
+const lineStart = (value, at) => (at <= 0 ? 0 : value.lastIndexOf('\n', at - 1) + 1);
 const lineEnd = (value, at) => { const end = value.indexOf('\n', at); return end < 0 ? value.length : end; };
 
 /**
@@ -15,7 +16,8 @@ export function codeKey({ value, start, end }, { key, shiftKey = false, ctrlKey 
   if (ctrlKey || metaKey || altKey) return null;
   if (key === 'Tab') {
     const several = value.slice(start, end).includes('\n');
-    if (!shiftKey && !several) return { from: start, to: end, text: CODE_INDENT, start: start + CODE_INDENT.length, end: start + CODE_INDENT.length };
+    // Only a caret takes the spaces in its place; a selection, even in one line, indents its lines and never loses its text.
+    if (!shiftKey && start === end) return { from: start, to: end, text: CODE_INDENT, start: start + CODE_INDENT.length, end: start + CODE_INDENT.length };
     // The whole lines of the selection: a selection that ends at the start of a line leaves that line alone.
     const from = lineStart(value, start), to = lineEnd(value, end > start && value[end - 1] === '\n' ? end - 1 : end);
     const lines = value.slice(from, to).split('\n');
@@ -29,7 +31,7 @@ export function codeKey({ value, start, end }, { key, shiftKey = false, ctrlKey 
     if (text === value.slice(from, to)) return { keep: true };
     // The caret follows its line; a selection of several lines stays on the same lines.
     const first = changed[0].length - lines[0].length;
-    if (!several) { const at = Math.max(from, start + first); return { from, to, text, start: at, end: at }; }
+    if (!several) return { from, to, text, start: Math.max(from, start + first), end: Math.max(from, end + first) };
     const delta = text.length - (to - from);
     return { from, to, text, start: start === from ? from : Math.max(from, start + first), end: Math.max(end, to) + delta };
   }

@@ -20,14 +20,21 @@ function press(marked, event, language = 'python') {
 test('Tab indents in a block of code, and Shift+Tab takes the indentation back', () => {
   assert.equal(CODE_INDENT, '    ');
   assert.equal(press('def f():\n|return 1', { key: 'Tab' }), 'def f():\n    |return 1');
-  assert.equal(press('x = [1]2', { key: 'Tab' }), 'x =     |2', 'a part of a line chosen: the indentation takes its place');
+  assert.equal(press('x = [1]2', { key: 'Tab' }), '    x = [1]2', 'a part of a line chosen: the line is indented and the text stays chosen');
   assert.equal(press('[a\nb\n]c', { key: 'Tab' }), '[    a\n    b\n]c', 'whole lines chosen: each one, and the line after them stays');
-  assert.equal(press('a\n\n[b]', { key: 'Tab' }, 'c'), 'a\n\n    |', 'in any language');
+  assert.equal(press('a\n\n[b]', { key: 'Tab' }, 'c'), 'a\n\n    [b]', 'in any language');
   assert.equal(press('    re|turn', { key: 'Tab', shiftKey: true }), 're|turn');
   assert.equal(press('  x|', { key: 'Tab', shiftKey: true }), 'x|');
   assert.equal(press('\tx|', { key: 'Tab', shiftKey: true }), 'x|');
   assert.equal(press('[    a\n        b]', { key: 'Tab', shiftKey: true }), '[a\n    b]');
   assert.deepEqual(press('x|', { key: 'Tab', shiftKey: true }), { keep: true }, 'nothing to take back: the key stays in the block');
+  // Lines chosen from the start of the text, with an empty first line: they stay chosen, key after key, and no text is lost.
+  let marked = '[\n    x]';
+  for (const [shiftKey, after] of [[false, '[\n        x]'], [false, '[\n            x]'], [true, '[\n        x]'], [true, '[\n    x]'], [true, '[\nx]']]) {
+    marked = press(marked, { key: 'Tab', shiftKey });
+    assert.equal(marked, after, `${shiftKey ? 'Shift+Tab' : 'Tab'} -> ${JSON.stringify(after)}`);
+  }
+  assert.equal(press('[x]\ny', { key: 'Tab' }), '    [x]\ny', 'a line chosen from position 0');
   for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) assert.equal(press('x|', { key: 'Tab', [modifier]: true }), null, modifier);
 });
 
