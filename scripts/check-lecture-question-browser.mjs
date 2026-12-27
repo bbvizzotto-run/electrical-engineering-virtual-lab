@@ -275,23 +275,34 @@ try {
   const math = latex => `<p><code data-math="inline">${latex}</code></p>`;
   const rich = [
     `<div data-role="question" data-question="choice" data-multiple="true" id="varias" data-area="content" data-layout-x="449" data-layout-y="86" data-layout-width="425" data-layout-height="376" data-layout-layer="0"><div data-part="statement"><p>Quais valem a potência no resistor?</p></div><ol data-part="options"><li data-grade="50">${math('RI^2')}</li><li data-grade="50">${math('V^2/R')}</li><li>${math('V/R')}</li></ol><div data-part="feedback" data-when="partial"><p>Falta uma, ou há uma a mais.</p></div></div>`,
+    `<div data-role="question" data-question="choice" id="meia"><div data-part="statement"><p>Escolha.</p></div><ol data-part="options"><li data-grade="100"><p>Inteira</p></li><li data-grade="50"><p>Meia</p></li><li><p>Nada</p></li></ol></div><div data-role="question" data-question="numeric" id="meio-numero"><div data-part="statement"><p>Quanto?</p></div><ul data-part="answers"><li data-value="2"></li><li data-value="3" data-grade="50"></li></ul></div><div data-role="question" data-question="cloze" id="meias-lacunas"><div data-part="statement"><p><span data-gap="a"></span> e <span data-gap="constructor"></span></p></div><div data-part="gap" data-name="a" data-gap-type="choice"><ol data-part="options"><li data-grade="100"><p>sim</p></li><li data-grade="50"><p>talvez</p></li></ol></div><div data-part="gap" data-name="constructor" data-gap-type="short"><ul data-part="answers"><li data-value="x"></li><li data-value="y" data-grade="50"></li></ul></div></div>`,
     `<div data-role="question" data-question="matching" id="pares"><div data-part="statement"><p>Ligue.</p></div><dl data-part="pairs"><dt>${image}</dt><dd>${math('\\sin x')}</dd><dt><p>Reta</p></dt><dd>${math('ax+b')}</dd><dt><p>Outra reta</p></dt><dd>${math('ax+b')}</dd></dl></div>`,
     `<div data-role="question" data-question="cloze" id="rica"><div data-part="statement"><p>A potência é <span data-gap="p"></span> e o nome é <span data-gap="n"></span>.</p></div><div data-part="gap" data-name="p" data-gap-type="choice"><ol data-part="options"><li data-grade="100">${math('VI')}</li><li>${math('V/I')}<div data-part="feedback"><p>Isso é a resistência.</p></div></li></ol></div><div data-part="gap" data-name="n" data-gap-type="short"><ul data-part="answers"><li data-value="joule"></li></ul></div></div>`,
   ];
   await open(await save('rica.html', lesson(rich).replace('<section id="slide-1">', '<section id="slide-1" data-layout="two-columns">')));
-  const act = (id, code) => ev(`(() => { const q = document.getElementById('${id}'); ${code}; q.querySelector('.question-check').click(); return [q.querySelector('.question-message').textContent, [...q.querySelectorAll('.question-mark:not([hidden])')].map(x => x.textContent).join('')]; })()`);
+  const act = (id, code) => ev(`(() => { const q = document.getElementById('${id}'); ${code}; q.querySelector('.question-check').click(); return [q.querySelector('.question-message').textContent, [...q.querySelectorAll('.question-mark:not([hidden])')].map(x => x.textContent || x.dataset.state).join('')]; })()`);
   const pick = '(select, index) => { select.selectedIndex = index; select.dispatchEvent(new Event("change", { bubbles: true })); }';
   assert.deepEqual(await act('varias', "q.querySelectorAll('input').forEach(x => x.click())"), ['Parcialmente certo.', '✓✓✗']);
   assert.match(await ev("document.getElementById('varias').innerText"), /Falta uma/);
   await page.shot('rica-1');
   assert.deepEqual(await act('varias', "q.querySelectorAll('input')[2].click()"), ['Certo.', '✓✓']);
+  // Half right is not wrong, and is not said only by the color.
   await ev("location.hash = 'slide-2'");
+  await sleep(200);
+  const spoken = id => ev(`[...document.querySelectorAll('#${id} .question-mark:not([hidden])')].map(x => x.getAttribute('aria-label'))`);
+  assert.deepEqual([await act('meia', "q.querySelectorAll('input')[1].click()"), await spoken('meia')], [['Parcialmente certo.', 'partial'], ['parcialmente certa']]);
+  assert.deepEqual(await act('meia', "q.querySelectorAll('input')[2].click()"), ['Errado.', '✗']);
+  assert.deepEqual([await act('meio-numero', "const x = q.querySelector('input'); x.value = '3'; x.dispatchEvent(new Event('input'))"), await spoken('meio-numero')], [['Parcialmente certo.', 'partial'], ['parcialmente certa']]);
+  assert.deepEqual(await act('meias-lacunas', `const s = q.querySelector('select'); s.value = '1'; s.dispatchEvent(new Event('change')); const x = q.querySelector('input'); x.value = 'y'; x.dispatchEvent(new Event('input'))`), ['Parcialmente certo.', 'partialpartial']);
+  await ev("document.querySelectorAll('#meia input')[1].click()"); await ev("document.querySelector('#meia .question-check').click()");
+  await page.shot('parcial');
+  await ev("location.hash = 'slide-3'");
   await sleep(200);
   // Two equal items appear once.
   assert.equal(await ev("document.querySelectorAll('#pares .question-items > li').length"), 2);
   assert.deepEqual(await act('pares', `const pick = ${pick}; const [a, b, c] = q.querySelectorAll('select'); pick(a, 1); pick(b, 2); pick(c, 2)`), ['Certo.', '✓✓✓']);
   await page.shot('rica-2');
-  await ev("location.hash = 'slide-3'");
+  await ev("location.hash = 'slide-4'");
   await sleep(200);
   assert.deepEqual(await act('rica', "q.querySelectorAll('input[type=radio]')[1].click(); const x = q.querySelector('input[type=text]'); x.value = 'Joule'; x.dispatchEvent(new Event('input'))"), ['Parcialmente certo.', '✗✓']);
   assert.match(await ev("document.getElementById('rica').innerText"), /Lacuna 1:\s*Isso é a resistência/);

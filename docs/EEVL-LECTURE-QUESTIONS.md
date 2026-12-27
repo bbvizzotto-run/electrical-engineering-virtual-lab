@@ -66,7 +66,7 @@ Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução
 
 `data-grade` é a porcentagem de uma alternativa ou resposta, de −100 a 100, como no Moodle. Em `options`, a falta vale 0. Em `answers`, vale 100.
 
-O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica guardado para a exportação. **[Pendente: confirmar com os autores.]** Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos.
+O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica guardado para a exportação. **[Pendente: confirmar com os autores.]** Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos. O mesmo vale para o sinal ao lado de cada resposta: ✓, um círculo pela metade ou ✗, com o nome para o leitor de tela.
 
 ### Múltipla escolha
 

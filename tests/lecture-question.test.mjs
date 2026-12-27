@@ -315,7 +315,8 @@ test('L11c a tela das questões tem os mesmos textos nos três idiomas', () => {
   assert.deepEqual(Object.keys(texts), ['pt', 'en', 'es']);
   for (const lang of ['en', 'es']) {
     assert.deepEqual(Object.keys(texts[lang]), Object.keys(texts.pt));
-    for (const [key, text] of Object.entries(texts[lang])) assert.equal(text.includes('{n}'), texts.pt[key].includes('{n}'), `${lang} ${key}`);
+    assert.deepEqual(Object.keys(texts[lang].marks), Object.keys(texts.pt.marks));
+    for (const [key, text] of Object.entries(texts[lang]).filter(([, value]) => typeof value === 'string')) assert.equal(text.includes('{n}'), texts.pt[key].includes('{n}'), `${lang} ${key}`);
   }
 });
 
