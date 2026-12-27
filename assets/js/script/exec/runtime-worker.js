@@ -383,6 +383,9 @@ self.onmessage = (ev) => {
 };
 
 // Kernels WebAssembly opcionais (A\B e inv por core/matrix.js; docs/WASM-KERNELS.md). Carregam em segundo plano: até lá,
-// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit. As iterações do parfor esperam (iterationTask); nunca rejeita.
-const kernelsReady = initKernels().catch(() => {});
+// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit. As iterações do parfor esperam (iterationTask), mas só até
+// KERNELS_WAIT_MS desde a partida do Worker, bem abaixo do prazo da região (PARFOR_LIMITS.timeoutMs): um download lento ou parado não segura a tarefa.
+// Nunca rejeita. Se os kernels chegam depois, valem para as contas seguintes; uma iteração síncrona em curso não os vê.
+const KERNELS_WAIT_MS = 3000;
+const kernelsReady = Promise.race([initKernels().catch(() => {}), new Promise((resolve) => { setTimeout(resolve, KERNELS_WAIT_MS); })]);
 send({ type: 'ready', neutralized });
