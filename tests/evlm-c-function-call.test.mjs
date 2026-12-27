@@ -1,4 +1,4 @@
-// c_function in the FastSim (docs/evlm/PLANO.md, etapa 19): `c_function(fn=limit, file='limit.c', inputs=[u], outputs=[y], parameters={K: K})` runs the C
+// c_function(fn=, file=), the form of a C function called with the inputs, in the FastSim (docs/evlm/PLANO.md, etapa 19): `c_function(fn=limit, file='limit.c', inputs=[u], outputs=[y], parameters={K: K})` runs the C
 // function of a file of the model (a ```c file=limit.c fence, its #include "x.h" taken from the files of the model) as a Simple C block whose body is
 // `y1 = limit(x1, K);`. One output, the value returned; what does not run says why (E116) instead of being dropped.
 import test from 'node:test';
