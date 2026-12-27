@@ -22,6 +22,8 @@ export const NETWORK_ABI = 1;
 /** Limite das cópias de matrizes de uma sessão do passo da rede, em f64 (256 MiB). Acima dele `pack*` devolve 0, como sem memória. */
 export const NETWORK_BUDGET = 2 ** 25;
 const MODULE_URL = new URL('../../wasm/eevl-kernels.wasm', import.meta.url);
+/** Espera pelo módulo do passo da rede depois que o principal está pronto (ms). Passado o prazo, ele fica de fora até o próximo `initKernels`: não entra no meio do uso. */
+export const NETWORK_WAIT_MS = 2000;
 const NETWORK_URL = new URL('../../wasm/eevl-network-simd.wasm', import.meta.url);
 
 // Guardados quando o módulo é avaliado: o Worker do EEVL Scripts desliga `WebAssembly` e `fetch` em globalThis (neutralize, em
@@ -55,10 +57,10 @@ export async function initKernels({ mode = 'auto', bytes = null, networkBytes = 
   if (mode === 'js') { status = Object.freeze({ engine: 'js', reason: 'forced' }); return status; }
   try {
     if (typeof wasm !== 'object' || typeof wasm.instantiate !== 'function') throw new Error('WebAssembly unavailable');
-    const networkReady = loadNetwork(networkBytes, wantNetwork && !bytes);   // em paralelo; nunca rejeita
+    const cancel = new AbortController(), networkReady = loadNetwork(networkBytes, wantNetwork && !bytes, cancel.signal);   // em paralelo; nunca rejeita
     const src = bytes ?? await (await fetchModule(MODULE_URL)).arrayBuffer();
     const { instance } = await wasm.instantiate(src, { env: { pow: Math.pow } });
-    const { network, reason } = await networkReady;
+    const { network, reason } = await within(networkReady, NETWORK_WAIT_MS, () => { cancel.abort(); return { network: null, reason: `not ready in ${NETWORK_WAIT_MS} ms` }; });
     active = wrap(instance.exports, network);
     status = Object.freeze(network ? { engine: 'wasm', simd: true } : { engine: 'wasm', simd: false, simdReason: reason });
   } catch (e) {
@@ -72,10 +74,16 @@ export async function initKernels({ mode = 'auto', bytes = null, networkBytes = 
 /** Volta ao JavaScript (testes e comparação). */
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
-async function loadNetwork(bytes, download) {
+/** `promise`, ou o resultado de `late()` se ela não termina em `ms`. */
+function within(promise, ms, late) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late()), ms); })]).finally(() => clearTimeout(timer));
+}
+
+async function loadNetwork(bytes, download, signal) {
   try {
     if (!bytes && !download) return { network: null, reason: 'not requested' };
-    const { instance } = await wasm.instantiate(bytes ?? await (await fetchModule(NETWORK_URL)).arrayBuffer(), {});
+    const { instance } = await wasm.instantiate(bytes ?? await (await fetchModule(NETWORK_URL, { signal })).arrayBuffer(), {});
     return { network: wrapNetwork(instance.exports) };
   } catch (e) { return { network: null, reason: String(e?.message ?? e) }; }
 }

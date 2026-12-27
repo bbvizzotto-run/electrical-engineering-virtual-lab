@@ -24,6 +24,7 @@ navegador, e Rust é só ferramenta de desenvolvimento.
   `mode:'js'` força o JavaScript; `mode:'wasm'` exige o módulo e lança se não puder usá-lo (diagnóstico).
 - **SIMD à parte.** Um motor sem SIMD recusa o arquivo inteiro que o usa. Por isso o passo da rede fica em `eevl-network-simd.wasm`, com interface própria
   (`network_abi()` e `NETWORK_ABI`): se ele falha, `activeKernels().network` é `null`, os demais kernels continuam e `kernelsStatus()` traz `simd: false` e o motivo.
+  O mesmo vale se o download dele não termina em 2 s depois de o módulo principal estar pronto (`NETWORK_WAIT_MS`): é cancelado, e a simulação não espera.
 - **Mesmo resultado.** Cada kernel repete a ordem das operações do JavaScript. WebAssembly não contrai `a*b+c` em FMA,
   então o resultado é idêntico bit a bit; os testes comparam os bytes, sem tolerância.
 - **Memória.** Interface `extern "C"` sobre a memória linear: `kernels_alloc(n)`/`kernels_free(p, n)` reservam blocos de

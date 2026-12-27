@@ -28,6 +28,30 @@ test('carregador: sem o módulo SIMD, os demais kernels continuam', async () => 
   } finally { useJavaScriptKernels(); }
 });
 
+test('download do módulo SIMD parado, lento, recusado ou interrompido: o módulo principal vale, e a espera tem prazo', async () => {
+  const saved = globalThis.fetch, never = new Promise(() => {}), wait = (ms) => new Promise((r) => setTimeout(r, ms)), copy = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ok = (b) => ({ arrayBuffer: async () => copy(b) });
+  const cases = {
+    parado: { load: () => never, simd: false, reason: /not ready/, most: 4000, aborted: true },
+    'corpo parado': { load: async () => ({ arrayBuffer: () => never }), simd: false, reason: /not ready/, most: 4000, aborted: true },
+    recusado: { load: () => Promise.reject(new TypeError('offline')), simd: false, reason: /offline/, most: 1500 },
+    lento: { load: async () => { await wait(300); return ok(networkBytes); }, simd: true, most: 1900 },
+    'principal lento': { load: async () => ok(networkBytes), main: 2500, simd: true, most: 4400 },
+  };
+  try {
+    for (const [name, c] of Object.entries(cases)) {
+      let signal = null;
+      globalThis.fetch = async (url, options) => { if (String(url).includes('network-simd')) { signal = options.signal; return c.load(); } if (c.main) await wait(c.main); return ok(bytes); };
+      const k = await import(`../assets/js/core/wasm-kernels.js?download=${encodeURIComponent(name)}`), t0 = performance.now();   // cópia nova: o carregador guarda fetch ao ser importado
+      const s = await k.initKernels(), ms = performance.now() - t0;
+      assert.equal(s.engine, 'wasm', name); assert.equal(s.simd, c.simd, name); if (c.reason) assert.match(s.simdReason, c.reason);
+      assert.ok(ms < c.most, `${name}: ${ms} ms`); assert.equal(signal.aborted, !!c.aborted, name);
+      const kernels = k.activeKernels(); assert.equal(typeof kernels.network, c.simd ? 'function' : 'object');
+      assert.deepEqual(kernels.gaussJordan([[2, 0], [0, 4]], [[2], [4]], 0), [[1], [1]]);
+      assert.equal(k.activeKernels(), kernels);
+    }
+  } finally { globalThis.fetch = saved; }
+});
+
 test('sessão: trecho igual à conta escalar em todas as dimensões, com a memória crescendo', async () => {
   try {
     await simd();
