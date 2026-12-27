@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {createDocument, EditorError, fromJSON} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
-import {chamferPath, hasDiagonal, isOrthogonalOr45, segmentKind} from '../assets/js/editor/sep-diagonal.js';
+import {chamferPath, hasDiagonal, isOrthogonalOr45, segmentKind, unchamferPath} from '../assets/js/editor/sep-diagonal.js';
 import {analyzeSepDrawing, sepViolations} from '../assets/js/editor/sep-drawing-rules.js';
 import {crossPoint, onSeg, overlapLen, segmentInRect} from '../assets/js/editor/wire-quality.js';
 import {simplifyPath} from '../assets/js/editor/wire-geometry.js';
@@ -94,4 +94,46 @@ test('texto EVLM: o via com 45° em fio de potência da região volta igual na i
   assert.equal(merged.model.diagram.components.filter((c) => c.type === 'sep_region').length, 1);
   assert.deepEqual(merged.model.diagram.wires.find((x) => x.id === 'W6').vertices, [pt(520, 340), pt(540, 360), pt(550, 360)]);
   assert.match(printEvlmModel(m).text, /W6 = wire\(LM1\.Q, BB1\.U2b, via=\[520 340; 540 360; 550 360\]\)/);
+});
+
+test('unchamferPath desfaz o chanfro (L, Z e vários cantos) e toggleWire45 liga e desliga o 45° do fio', () => {
+  for (const path of [[pt(0, 0), pt(100, 0), pt(100, 100)], [pt(0, 0), pt(100, 0), pt(100, 40), pt(200, 40)], [pt(0, 0), pt(100, 0), pt(100, 100), pt(200, 100), pt(200, 200)], [pt(0, 0), pt(0, 100), pt(100, 100)]]) {
+    const ch = chamferPath(path, 20);
+    assert.ok(hasDiagonal(ch));
+    assert.deepEqual(unchamferPath(ch), path);
+  }
+  const {doc, st, A, B} = scene();
+  const w = st.addWire({from: at(A, 'U1t'), to: at(B, 'U1b')});
+  const orig = doc.wirePoints(w);
+  assert.deepEqual(st.toggleWire45([w]), {chamfered: 1, straightened: 0});
+  assert.ok(hasDiagonal(doc.wirePoints(w)));
+  assert.deepEqual(st.toggleWire45([w]), {chamfered: 0, straightened: 1});
+  assert.deepEqual(doc.wirePoints(w), orig);
+  st.undo();
+  assert.ok(hasDiagonal(doc.wirePoints(w)));   // desfazer volta ao 45°
+  const out = scene(false), w2 = out.st.addWire({from: at(out.A, 'U1t'), to: at(out.B, 'U1b')});
+  assert.throws(() => out.st.toggleWire45([w2]), (e) => e instanceof EditorError && e.code === 'diagonal-not-allowed');
+});
+
+test('fio a 45° que perdeu a região volta ao ortogonal (editar membros, abrir documento editado), sem invalidar o documento', () => {
+  const {doc, st, A, B, region} = scene();
+  const w = st.addWire({from: at(A, 'U1t'), to: at(B, 'U1b')});
+  st.chamferWire(w, 20);
+  assert.ok(hasDiagonal(doc.wirePoints(w)));
+  const saved = doc.toJSON();
+  // 1) abrir um documento em que a região já não lista um dos extremos: o fio é refeito ortogonal em vez de recusado
+  const edited = structuredClone(saved);
+  edited.components.find((c) => c.id === region).params.members = JSON.stringify([A]);
+  const reopened = fromJSON(edited, reg);
+  assert.ok(isOrthogonalOr45(reopened.state.wires[0].vertices) && !hasDiagonal([pt(110, 120), ...reopened.state.wires[0].vertices, pt(410, 320)]));
+  // 2) editar os membros no editor: o fio perde o 45° na mesma operação (e desfazer o devolve)
+  st.setParam(region, 'members', JSON.stringify([A]));
+  assert.ok(!hasDiagonal(doc.wirePoints(w)));
+  assert.equal(fromJSON(doc.toJSON(), reg).state.wires.length, 1);
+  st.undo();
+  assert.ok(hasDiagonal(doc.wirePoints(w)));
+});
+
+test('cruzamento a 45° em meio passo de grade é achado (ponto fora da grade)', () => {
+  assert.deepEqual(crossPoint(pt(0, 0), pt(10, 10), pt(0, 10), pt(10, 0)), pt(5, 5));
 });

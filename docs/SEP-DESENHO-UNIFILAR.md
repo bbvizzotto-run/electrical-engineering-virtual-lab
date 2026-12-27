@@ -20,7 +20,7 @@ Valem para os fios de **potência** (pinos elétricos ou de grupo de fases). Os 
 
 O transformador fica no meio do ramo entre as duas barras, para evitar cruzamentos (gerador do IEEE 30).
 
-**Ângulos.** O roteador automático e os exemplos geram só traçado ortogonal. O 45° (R7) existe quando alguém o desenha ou o texto o traz (`via=[...]` do EVLM): o comando `chamferWire(wireId, size)` troca os cantos de 90° de um fio de potência da região por cortes de 45° (20 px por padrão, divididos ao meio quando a perna é curta, em múltiplos da grade). Mover um dos extremos do fio devolve o traçado ortogonal; mover os dois pelo mesmo deslocamento mantém o 45°. Arrastar um segmento ou um vértice a 45° ainda não é possível (o editor recusa com mensagem); salto/arco nos cruzamentos só é desenhado entre segmentos horizontais e verticais.
+**Ângulos.** O roteador automático e os exemplos geram só traçado ortogonal. O 45° (R7) existe quando alguém o desenha ou o texto o traz (`via=[...]` do EVLM). No editor, o mesmo botão **Girar 45°** (ícone e atalho Shift+R dos resistores) fica ativo com um fio de potência da região selecionado: troca os cantos de 90° por cortes de 45° e, no fio que já está a 45°, volta ao traçado ortogonal (`toggleWire45`; desfaz com Ctrl+Z). Por baixo, o comando `chamferWire(wireId, size)` troca os cantos de 90° de um fio de potência da região por cortes de 45° (20 px por padrão, divididos ao meio quando a perna é curta, em múltiplos da grade). Mover um dos extremos do fio devolve o traçado ortogonal; mover os dois pelo mesmo deslocamento mantém o 45°. Arrastar um segmento ou um vértice a 45° ainda não é possível (o editor recusa com mensagem; o botão refaz o traçado inteiro); salto/arco nos cruzamentos só é desenhado entre segmentos horizontais e verticais.
 
 ## De onde vem cada regra
 
@@ -47,3 +47,5 @@ Limitação atual: o editor desenha o salto (arco) nos cruzamentos de redes dife
 O mesmo SWER com `chamferWire` aplicado a três fios de potência da região (cantos de 90° trocados por cortes de 45°):
 
 ![SWER com cantos a 45°](images/sep-desenho/swer-45graus.png)
+
+![Fio da região chanfrado pelo botão Girar 45°](images/sep-desenho/botao-45graus.png)

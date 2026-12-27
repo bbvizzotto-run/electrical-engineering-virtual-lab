@@ -3,7 +3,7 @@
 import {indexNets} from '../schematic/connectivity.js?v=1.1.183';
 import {checkBundleDomains, isIdentifiedBundle} from './conductors.js?v=1.1.183';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint} from './wire-geometry.js?v=1.1.183';
-import {hasDiagonal, isOrthogonalOr45, mayBeDiagonal} from './sep-diagonal.js?v=1.1.183';
+import {hasDiagonal, isOrthogonalOr45, mayBeDiagonal, normalizeDiagonals} from './sep-diagonal.js?v=1.1.183';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 6;
@@ -1112,6 +1112,16 @@ function expandStateSpaceBoxes(data, registry) {
   return migrated;
 }
 
+/** A stored 45° wire whose ends are no longer both in one SEP region (text edited, member removed) is made orthogonal again, not refused. */
+function normalizeStoredDiagonals(d, registry) {
+  if (!Array.isArray(d.wires) || !Array.isArray(d.components)) return d;
+  try {
+    const pos = (e) => endpointPosition(d, registry, e);
+    const kindOf = (cid, pid) => { const c = d.components.find((x) => x.id === cid); return c && registry.hasType(c.type) ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+    return normalizeDiagonals(d, (w) => { const a = pos(w.from), b = pos(w.to); return a && b && Array.isArray(w.vertices) ? [a, ...w.vertices, b] : null; }, kindOf);
+  } catch { return d; }   // what cannot be read is left to the validation
+}
+
 export function migrateToCurrent(data, registry) {
   if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
   let d = data;
@@ -1185,7 +1195,7 @@ export function fromJSON(input, registry) {
   if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
   if (MIGRATABLE_VERSIONS.includes(data.version)) data = migrateToCurrent(data, registry);
-  data = fillMissingParams(migrateAliases(data, registry), registry);
+  data = normalizeStoredDiagonals(fillMissingParams(migrateAliases(data, registry), registry), registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
     wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};

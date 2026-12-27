@@ -4,13 +4,14 @@
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
   normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, isGroupName} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
-import {chamferPath, isOrthogonalOr45, mayBeDiagonal} from './sep-diagonal.js?v=1.1.183';
+import {chamferPath, hasDiagonal, isOrthogonalOr45, mayBeDiagonal, normalizeDiagonals, unchamferPath} from './sep-diagonal.js?v=1.1.183';
 import {seriesPlacement} from './series-insert.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
 const isInt = Number.isSafeInteger;
+const segmentCorner = (a, v, b) => (a.x === v.x && v.y === b.y && a.y !== v.y && v.x !== b.x) || (a.y === v.y && v.x === b.x && a.x !== v.x && v.y !== b.y);   // 90° corner between an axis-aligned pair
 
 function idList(state, ids, what = 'componente') {
   const list = Array.isArray(ids) ? ids : [ids];
@@ -299,7 +300,10 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
   /** Apply reducer; record history unless inside a transaction; no-op results leave no entry. */
   function run(label, reducer, key0 = null) {
     const before = doc.state;
-    const {state, result, key: rkey} = reducer(before);
+    const out = reducer(before), {result, key: rkey} = out;
+    // a wire that lost the right to its 45° (an end left the region, a paste outside it) goes back to orthogonal instead of invalidating the document
+    const state = out.state === before ? before : normalizeDiagonals(out.state, (w) => { const a = endpointPosition(out.state, registry, w.from), b = endpointPosition(out.state, registry, w.to); return a && b ? [a, ...w.vertices, b] : null; },
+      (cid, pid) => { const c = out.state.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; });
     const key = rkey !== undefined ? rkey : key0;
     if (state === before) return result;
     const refused = guard?.(state);   // the guard sees what the document would become
@@ -986,6 +990,26 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (!isInt(size) || size < 10) fail('invalid-size', 'size deve ser um inteiro de pelo menos 10.', {size});
         const out = chamferPath(pts, size);
         return {state: withWire(s, {...w, vertices: mapVerts(out)}), result: out.length - pts.length};
+      });
+    },
+    /**
+     * toggleWire45(wireIds, size = 20) -> {chamfered, straightened}. Botão "girar 45°" para fios: cada fio de potência da região SEP com algum
+     * canto de 90° é chanfrado; um que só tem 45° volta ao traçado ortogonal. Se algum fio da lista não pode ter 45°, nada muda.
+     */
+    toggleWire45(wireIds, size = 20) {
+      return run('girar fio 45°', (s) => {
+        const kindOf = (cid, pid) => { const c = s.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+        let next = s, chamfered = 0, straightened = 0;
+        for (const id of [...new Set(Array.isArray(wireIds) ? wireIds : [wireIds])]) {
+          const w = findWire(next, id), pts = fullPts(next, w);
+          if (!mayBeDiagonal(next, w, kindOf)) fail('diagonal-not-allowed', `${id}: 45° só em fio de potência entre dois componentes da mesma região SEP.`, {wireId: id});
+          const hasCorner = pts.some((q, i) => i > 0 && i < pts.length - 1 && segmentCorner(pts[i - 1], q, pts[i + 1]));
+          const out = hasCorner ? chamferPath(pts, size) : hasDiagonal(pts) ? unchamferPath(pts) : pts;
+          if (out === pts) continue;
+          if (hasCorner) chamfered++; else straightened++;
+          next = withWire(next, {...w, vertices: mapVerts(out)});
+        }
+        return {state: next, result: {chamfered, straightened}};
       });
     },
     /** moveWireVertex(wireId, vertexIndex, dx, dy) -> new vertex index (or -1 if it merged). Interior vertices only. */

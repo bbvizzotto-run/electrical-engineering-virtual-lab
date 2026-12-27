@@ -51,3 +51,43 @@ export function chamferPath(pts, size = 20, grid = 10) {
   out.push({...pts[n - 1]});
   return out.filter((p, i) => i === 0 || p.x !== out[i - 1].x || p.y !== out[i - 1].y);   // dois cortes que se encontram na mesma perna dividem o ponto
 }
+
+/**
+ * Desfaz os chanfros de `pts` (caminho completo): cada trecho de segmentos a 45° entre dois segmentos horizontais/verticais volta a ser
+ * um canto de 90° (ou dois, quando o trecho liga duas pernas paralelas). Trecho sem perna de um dos lados (colado ao extremo) vira um cotovelo.
+ */
+export function unchamferPath(pts, grid = 10) {
+  const out = [], n = pts.length;
+  const diag = (i) => segmentKind(pts[i], pts[i + 1]) === 'd';
+  let i = 0, skip = -1;
+  while (i < n) {
+    if (i >= n - 1 || !diag(i)) { if (i !== skip) out.push({...pts[i]}); i++; continue; }
+    let e = i; while (e < n - 1 && diag(e)) e++;               // a execução diagonal vai de pts[i] a pts[e]
+    const a = pts[i], b = pts[e], before = i > 0 ? segmentKind(pts[i - 1], a) : null, after = e < n - 1 ? segmentKind(b, pts[e + 1]) : null;
+    if (before === null) out.push({...a});   // the start of the run lies on the line of the leg before it (the corner replaces it)
+    if (after !== null) skip = e;               // and so does its end on the leg after it
+    if (before === 'h' && after === 'v') out.push({x: b.x, y: a.y});
+    else if (before === 'v' && after === 'h') out.push({x: a.x, y: b.y});
+    else if (before === 'h' && after === 'h') { const mx = Math.round((a.x + b.x) / 2 / grid) * grid; out.push({x: mx, y: a.y}, {x: mx, y: b.y}); }
+    else if (before === 'v' && after === 'v') { const my = Math.round((a.y + b.y) / 2 / grid) * grid; out.push({x: a.x, y: my}, {x: b.x, y: my}); }
+    else { if (before !== null) out.push({...a}); out.push({x: b.x, y: a.y}); if (after !== null) out.push({...b}), skip = -1; }   // sem perna de um dos lados: um cotovelo, horizontal primeiro
+    i = e;
+  }
+  return out.filter((p, k) => k === 0 || p.x !== out[k - 1].x || p.y !== out[k - 1].y);
+}
+
+/**
+ * Fio com 45° que deixou de poder tê-lo (um extremo saiu da região, a região foi apagada, o componente foi colado fora dela) volta ao traçado
+ * ortogonal em vez de deixar o documento inválido. `pathOf(wire)` dá o caminho completo ou null; `portKind` como em mayBeDiagonal.
+ * Devolve o mesmo `state` (mesma referência) quando nada muda.
+ */
+export function normalizeDiagonals(state, pathOf, portKind) {
+  let changed = false;
+  const wires = state.wires.map((w) => {
+    const pts = pathOf(w);
+    if (!pts || !hasDiagonal(pts) || !isOrthogonalOr45(pts) || mayBeDiagonal(state, w, portKind)) return w;
+    changed = true;
+    return {...w, vertices: unchamferPath(pts).slice(1, -1)};
+  });
+  return changed ? {...state, wires} : state;
+}
