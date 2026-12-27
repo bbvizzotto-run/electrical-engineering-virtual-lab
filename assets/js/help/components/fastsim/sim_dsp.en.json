@@ -57,7 +57,15 @@
       "cWasm": "The C project, edited in the tabs of the block.",
       "cStamp": "The C project, edited in the tabs of the block.",
       "bbName": "The C project, edited in the tabs of the block.",
-      "bbHash": "The C project, edited in the tabs of the block."
+      "bbHash": "The C project, edited in the tabs of the block.",
+      "npwm": "Number of PWM channels, 0 to nout. They are the **last** outputs of the program (the first ones go to the DAC) and each has two gate pins, g and gn (complementary, with dead time).",
+      "pwmFreq": "Carrier frequency in Hz. Ts must be a whole number of carrier periods.",
+      "pwmCounts": "Resolution: the number of counts N of the timer over a carrier ramp (the whole period for the sawtooth, half of it for the triangle). The compare register CMP goes from 0 to N and the duty is CMP/N.",
+      "pwmType": "`saw` (sawtooth: the output is high from the start of the period) or `triangle` (up/down count: the pulse is centred on the valley).",
+      "pwmReload": "When the shadow register (written by the program) is copied to the active one: `valley`, `peak`, `both` or `immediate`. With a sawtooth, valley and peak are the same instant.",
+      "pwmActive": "`high`: g is high while the count is below CMP. `low` inverts g and gn.",
+      "pwmDead": "Dead time between g and gn in seconds, as in the PWM block.",
+      "pwmPhys": "1: the program writes the duty as a fraction from 0 to 1; 0: it writes the compare value in counts. One value or one per channel."
     },
     "equations": [
       {
@@ -77,7 +85,8 @@
       "The quantization is the one of the quantizer block in range mode, so a DSP with the same bits and range gives the same values.",
       "The C program sees `double` codes by default: `x1` goes from 0 to the top code. Vectors are not allowed: every pin is a scalar channel.",
       "A computational delay needs the fixed step; it is not available with the event clock.",
-      "The PWM peripheral comes in a later release."
+      "The PWM is closed form: the edges are exact instants, also when they fall between simulation steps (with switching events on). With the events off the gate changes on the step grid, like the PWM block.",
+      "The program writes the shadow register at each interrupt; the new value takes effect at the next reload instant, so a PWM channel has the usual one-period latency. The first period after the start stays at 0 %."
     ]
   },
   "examples": [

@@ -110,7 +110,7 @@ export const NETLIST_EXTENSIONS = Object.freeze({
   simple_c: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
   c_function: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
   blackbox: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
-  sim_dsp: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },   // Simulated DSP: its program is the fence ```c Name or ```wasm Name   // the compiled module is the fence ```wasm Name (base64)
+  sim_dsp: { nets: { inputs: 'in', outputs: 'out', pwm: 'out', pwmn: 'out' }, params: ['parameters'], replacesPins: true },   // Simulated DSP: its program is the fence ```c Name or ```wasm Name   // the compiled module is the fence ```wasm Name (base64)
 });
 export const NETLIST_LANGUAGE_COMPONENTS = Object.freeze({
   bus: { reserved: true },

@@ -181,6 +181,15 @@ class Compiler {
         params[count] = desc.params?.[count]?.type === 'integer' ? items.length : String(items.length);
         if (desc.params?.[names] && items.every((x) => x.name)) params[names] = items.map((x) => x.name).join(', ');
       }
+      // Simulated DSP: pwm=[ga, gb] are the gate nets of its PWM channels (pins g1, g2…) and pwmn=[gan, gbn] their complements (gn1…); the PWM channels are the last outputs of the program
+      if (c.type === 'sim_dsp' && c.lists?.pwm) {
+        const g = c.lists.pwm, dac = c.lists.outputs ?? [];
+        g.forEach((x, i) => { ports[`g${i + 1}`] = x.net; });
+        (c.lists.pwmn ?? []).forEach((x, i) => { ports[`gn${i + 1}`] = x.net; });
+        params.npwm = desc.params?.npwm?.type === 'integer' ? g.length : String(g.length);
+        params.nout = desc.params?.nout?.type === 'integer' ? dac.length + g.length : String(dac.length + g.length);
+        if ([...dac, ...g].every((x) => x.name)) params.outNames = [...dac, ...g].map((x) => x.name).join(', ');
+      }
       // parameters={Kp: Kp} of a Simple C block: the names the C code uses, with the expressions their values come from (in order)
       const named = c.params?.parameters;
       if ((c.type === 'simple_c' || c.type === 'c_function' || c.type === 'blackbox' || c.type === 'sim_dsp') && named && typeof named === 'object' && !Array.isArray(named) && Object.keys(named).length) {

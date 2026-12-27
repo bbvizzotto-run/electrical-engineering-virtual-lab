@@ -13788,7 +13788,8 @@
    ],
    "portsFrom": [
     "nin",
-    "nout"
+    "nout",
+    "npwm"
    ],
    "params": {
     "Ts": {
@@ -14042,6 +14043,96 @@
       "pt-BR": "DAC: programa escreve em volts (1) ou em códigos (0)",
       "en": "DAC: program writes volts (1) or codes (0)",
       "es": "DAC: el programa escribe voltios (1) o códigos (0)"
+     }
+    },
+    "npwm": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 8,
+     "label": {
+      "pt-BR": "Nº de canais de PWM (últimas saídas do programa)",
+      "en": "Number of PWM channels (last outputs of the program)",
+      "es": "N.º de canales de PWM (últimas salidas del programa)"
+     }
+    },
+    "pwmFreq": {
+     "kind": "number",
+     "default": "10e3",
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "PWM: frequência da portadora",
+      "en": "PWM: carrier frequency",
+      "es": "PWM: frecuencia de la portadora"
+     }
+    },
+    "pwmCounts": {
+     "kind": "number",
+     "default": "1000",
+     "label": {
+      "pt-BR": "PWM: resolução (contagens)",
+      "en": "PWM: resolution (counts)",
+      "es": "PWM: resolución (cuentas)"
+     }
+    },
+    "pwmType": {
+     "kind": "choice",
+     "default": "saw",
+     "choices": [
+      "saw",
+      "triangle"
+     ],
+     "label": {
+      "pt-BR": "PWM: portadora",
+      "en": "PWM: carrier",
+      "es": "PWM: portadora"
+     }
+    },
+    "pwmReload": {
+     "kind": "choice",
+     "default": "valley",
+     "choices": [
+      "valley",
+      "peak",
+      "both",
+      "immediate"
+     ],
+     "label": {
+      "pt-BR": "PWM: recarga do registrador",
+      "en": "PWM: register reload",
+      "es": "PWM: recarga del registro"
+     }
+    },
+    "pwmActive": {
+     "kind": "choice",
+     "default": "high",
+     "choices": [
+      "high",
+      "low"
+     ],
+     "label": {
+      "pt-BR": "PWM: nível ativo",
+      "en": "PWM: active level",
+      "es": "PWM: nivel activo"
+     }
+    },
+    "pwmDead": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "PWM: tempo morto",
+      "en": "PWM: dead time",
+      "es": "PWM: tiempo muerto"
+     }
+    },
+    "pwmPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "PWM: programa escreve razão cíclica (1) ou contagens (0)",
+      "en": "PWM: program writes duty (1) or counts (0)",
+      "es": "PWM: el programa escribe ciclo de trabajo (1) o cuentas (0)"
      }
     },
     "cMain": {

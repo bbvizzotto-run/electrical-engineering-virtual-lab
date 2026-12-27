@@ -74,5 +74,15 @@ O bloco **DSP simulado** (categoria Scripts) modela, de forma genérica e sem pr
 - **O que o programa vê:** o **código inteiro** (como `double`) por padrão; nos canais com `adcPhys = 1`, os volts que o código representa. Na saída, `dacPhys = 1` faz o programa escrever volts (o DAC arredonda para seus códigos); com 0, escreve códigos (arredondados e limitados ao DAC).
 - **DAC** (`dacBits`, `dacMin`, `dacMax`, `dacRule`, `dacGain`, `dacOffset`, `dacPhys`): mesma conversão no sentido inverso; a saída é mantida até a próxima atualização. Valor inicial: o código mais próximo de 0 V.
 - **Atraso computacional** (`tConv` + `tComp`): tempo do disparo à atualização das saídas. Número inteiro de passos `dt` e menor que `Ts` (senão erro com a conta). Com atraso o bloco **não tem ação direta**: uma malha fechada por ele não é laço algébrico. Exige o passo fixo (erro com o relógio por eventos).
-- **Ainda não incluído:** o periférico de PWM (contador, registrador sombra, tempo morto, saída direta de gates) e o disparo do ADC sincronizado à portadora, nos próximos PRs.
+- **PWM:** ver a seção seguinte. Ainda não incluído: o disparo do ADC sincronizado à portadora (PR seguinte).
 - **`.evlm`:** `D1 = sim_dsp(inputs={v: a}, outputs={q: o}, prog=c, Ts=1e-4, adcBits=12, adcMax=3.3, ...)` com o programa na cerca ```` ```c D1 ```` (e `file=x.h`) ou ```` ```wasm D1 ````.
+
+### PWM do DSP simulado
+
+Com `npwm` ≥ 1, as **últimas** `npwm` saídas do programa são canais de PWM por contador (`assets/js/fastsim/dsp-pwm.js`); as primeiras vão ao DAC. Cada canal tem os pinos `g` e `gn` (complementares, com tempo morto `pwmDead`, como o bloco PWM) e `pwmActive = low` os inverte.
+
+- **Temporizador:** `pwmFreq` (portadora) e `pwmCounts` N (resolução em contagens por rampa). `pwmType`: `saw` (dente de serra, período = uma rampa, a saída fica alta desde o início do período enquanto contagem < CMP) ou `triangle` (sobe/desce, pulso centrado no vale). CMP ≥ N dá 100 %, CMP ≤ 0 dá 0 %.
+- **Registrador sombra:** o programa escreve a cada interrupção (contagens, ou fração de 0 a 1 com `pwmPhys = 1`); o valor passa ao registrador ativo na recarga `pwmReload` (`valley`, `peak`, `both`, `immediate`). Na dente de serra vale e pico coincidem. A latência usual é de um período; o primeiro período fica em 0 %.
+- **Bordas exatas:** o temporizador é de forma fechada, então os instantes das bordas independem do passo; com `switchingEvents` ligado elas chegam às chaves no instante exato (`events` do bloco, mesma via do bloco PWM, `pairEdge`); desligado, o gate muda na grade de passos. `Ts` (a interrupção) deve ser múltiplo inteiro do período da portadora.
+- **`.evlm`:** `D1 = sim_dsp(inputs={i: a}, outputs={}, pwm={ph: ga}, pwmn={ph: gan}, ...)`: `pwm` lista as redes dos `g` e `pwmn` as dos `gn` (nomes = nomes das saídas do programa).
+- Sem programa (`prog = none`), o canal de PWM j usa a fração de fundo de escala do canal de ADC de mesmo índice como razão cíclica (para ver a cadeia ADC → PWM sozinha).

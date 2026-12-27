@@ -57,7 +57,15 @@
       "cWasm": "O projeto C, editado nas abas do bloco.",
       "cStamp": "O projeto C, editado nas abas do bloco.",
       "bbName": "O projeto C, editado nas abas do bloco.",
-      "bbHash": "O projeto C, editado nas abas do bloco."
+      "bbHash": "O projeto C, editado nas abas do bloco.",
+      "npwm": "Número de canais de PWM, de 0 a nout. São as **últimas** saídas do programa (as primeiras vão ao DAC) e cada uma tem dois pinos de gate, g e gn (complementares, com tempo morto).",
+      "pwmFreq": "Frequência da portadora em Hz. Ts precisa ser um número inteiro de períodos da portadora.",
+      "pwmCounts": "Resolução: o número de contagens N do temporizador numa rampa da portadora (o período inteiro na dente de serra, metade na triangular). O registrador de comparação CMP vai de 0 a N e a razão cíclica é CMP/N.",
+      "pwmType": "`saw` (dente de serra: a saída fica alta desde o início do período) ou `triangle` (contagem sobe/desce: o pulso fica centrado no vale).",
+      "pwmReload": "Quando o registrador sombra (escrito pelo programa) é copiado para o ativo: `valley`, `peak`, `both` ou `immediate`. Na dente de serra, vale e pico são o mesmo instante.",
+      "pwmActive": "`high`: g fica alto enquanto a contagem é menor que CMP. `low` inverte g e gn.",
+      "pwmDead": "Tempo morto entre g e gn em segundos, como no bloco PWM.",
+      "pwmPhys": "1: o programa escreve a razão cíclica como fração de 0 a 1; 0: escreve o valor de comparação em contagens. Um valor ou um por canal."
     },
     "equations": [
       {
@@ -77,7 +85,8 @@
       "A quantização é a do bloco quantizador no modo faixa, então um DSP com os mesmos bits e faixa dá os mesmos valores.",
       "O programa C enxerga códigos `double` por padrão: `x1` vai de 0 ao código máximo. Vetores não são permitidos: cada pino é um canal escalar.",
       "O atraso computacional exige o passo fixo; não existe com o relógio por eventos.",
-      "O periférico de PWM vem em uma versão posterior."
+      "O PWM é em forma fechada: as bordas são instantes exatos, também quando caem entre passos de simulação (com eventos de comutação ligados). Sem eventos o gate muda na grade de passos, como o bloco PWM.",
+      "O programa escreve o registrador sombra a cada interrupção; o novo valor vale no próximo instante de recarga, então um canal de PWM tem a latência usual de um período. O primeiro período depois do início fica em 0 %."
     ]
   },
   "examples": [

@@ -95,3 +95,64 @@ end
   const again = compileEvlm(printed, {engine: FASTSIM_ENGINE});
   assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)));
 });
+
+import {C} from './helpers/harness.mjs';
+const mean = (a, i0) => { let s = 0; for (let i = i0; i < a.length; i++) s += a[i]; return s / (a.length - i0); };
+/** A buck driven by the PWM of a Simulated DSP: ADC (12 bits over 0..1) -> duty -> 10 kHz sawtooth PWM, dt = 25 µs (the edges at 40 µs fall off the grid). */
+const dspBuck = (dt, switchingEvents, extra = {}) => model([
+  C('Vin', 'vdc', {p: 'n1', n: '0'}, {V: 100}), constant('REF', 0.4, 'm'),
+  {id: 'DSP1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-4, nin: 1, nout: 1, npwm: 1, adcBits: 12, adcMin: 0, adcMax: 1, pwmFreq: 10000, pwmCounts: 1000, pwmType: 'saw', pwmReload: 'valley', ...extra}, ports: {u1: 'm', g1: 'g', gn1: 'gn'}},
+  C('S', 'switch', {p: 'n1', n: 'sw', g: 'g'}, {Ron: 0.01, Roff: 1e7}), C('Dd', 'diode', {a: '0', k: 'sw'}, {Ron: 0.01, Roff: 1e7, Vf: 0}),
+  C('L', 'inductor', {p: 'sw', n: 'o'}, {L: 1e-3}), C('Cc', 'capacitor', {p: 'o', n: '0'}, {C: 100e-6}), C('R', 'resistor', {p: 'o', n: '0'}, {R: 5}),
+  C('VM', 'voltmeter', {p: 'o', n: '0', v: 'vo'}), C('P', 'probe', {u: 'vo'}, {name: 'vo'}), C('G0', 'ground', {p: '0'})],
+{tStop: 0.06, dt, switchingEvents});
+test('the PWM of the DSP drives a buck with exact edges: D = 0.4 gives D·Vin even when the edges fall off the grid', async () => {
+  const D = 0.4, ideal = D * 100 * 5 / (5 + D * 0.01 + (1 - D) * 0.01);
+  const on = await runModel(dspBuck(25e-6, true), {}, {loader}), off = await runModel(dspBuck(25e-6, false), {}, {loader});
+  const vOn = mean(on.signals.vo, on.t.length >> 1), vOff = mean(off.signals.vo, off.t.length >> 1);
+  assert.ok(Math.abs(vOn - ideal) / ideal < 6e-3, `with events: ${vOn} vs ${ideal}`);   // edge instants are quantized to dt/64 (about 0.4 µs here)
+  assert.ok(Math.abs(vOff - ideal) > 5 * Math.abs(vOn - ideal), `without events ${vOff} should be much further (with events ${vOn})`);
+  assert.ok(on.stats.events > 100);
+});
+test('the gate pins follow the compare register: duty from the ADC code, complement and dead time', async () => {
+  const gates = (extra) => model([constant('REF', 0.25, 'm'), {id: 'DSP1', type: 'sim_dsp', params: {...base, prog: 'none', Ts: 1e-3, nin: 1, nout: 1, npwm: 1, adcBits: 10, adcMin: 0, adcMax: 1, pwmFreq: 1000, pwmCounts: 100, ...extra}, ports: {u1: 'm', g1: 'g', gn1: 'gn'}},
+    probe('g', 'g'), probe('gn', 'gn')], {tStop: 0.01, dt: 1e-5});
+  const r = await runModel(gates({}), {}, {loader});
+  const frac = (a, i0, i1) => { let s = 0; for (let i = i0; i < i1; i++) s += a[i]; return s / (i1 - i0); };
+  assert.ok(Math.abs(frac(r.signals.g, 200, 1000) - 0.25) < 0.01, 'duty 25 % (code 256 of 1023 over 100 counts: 25 counts)');
+  for (let i = 200; i < 1000; i++) assert.equal(r.signals.g[i] + r.signals.gn[i], 1, 'complementary without dead time');
+  const d = await runModel(gates({pwmDead: 5e-5}), {}, {loader});
+  let both = 0; for (let i = 200; i < 1000; i++) if (d.signals.g[i] + d.signals.gn[i] === 0) both++;
+  assert.ok(both >= 8 * 2 * 5 * 0.8, `dead time leaves both low for about 50 µs per edge (${both} samples)`);
+  const low = await runModel(gates({pwmActive: 'low'}), {}, {loader});
+  assert.ok(Math.abs(frac(low.signals.g, 200, 1000) - 0.75) < 0.01, 'active low inverts g');
+});
+test('PWM errors: Ts not a whole number of carrier periods, npwm above nout', async () => {
+  const run = (extra) => runModel(model([constant('REF', 0.25, 'm'), {id: 'DSP1', type: 'sim_dsp', params: {...base, prog: 'none', nin: 1, nout: 1, npwm: 1, adcMax: 1, pwmFreq: 1000, pwmCounts: 100, Ts: 1e-3, ...extra}, ports: {u1: 'm', g1: 'g', gn1: 'gn'}}, probe('g', 'g')], {tStop: 0.003, dt: 1e-5}), {}, {loader});
+  await assert.rejects(run({Ts: 1.5e-3}), /whole number of PWM periods/);
+  await assert.rejects(run({npwm: 2}), /npwm/);
+  await assert.rejects(run({pwmType: 'bad'}), /pwmType/);
+});
+
+test('in .evlm the PWM channels are lists of gate nets (pwm, pwmn); it prints back and compiles to the same pins', async () => {
+  const TEXT = `evlm 1
+model dp
+  netlist
+    REF = constant(y=a, value=0.25)
+    D1 = sim_dsp(inputs={d: a}, outputs={}, pwm={ph: ga}, pwmn={ph: gan}, prog=none, Ts=1e-3, adcBits=10, adcMax=1, pwmFreq=1000, pwmCounts=100, pwmType=triangle)
+    P1 = probe(u=ga, name='g')
+  end
+  simulation = transient(tStop=0.005, dt=1e-5, decimation=1)
+end
+`;
+  const c = compileEvlm(TEXT, {engine: FASTSIM_ENGINE});
+  assert.ok(c.canSimulate, JSON.stringify([...c.problems.syntax, ...c.problems.validation, ...c.problems.engine].slice(0, 3)));
+  const comp = c.model.netlist.components.find((x) => x.id === 'D1');
+  assert.equal(comp.params.npwm, 1); assert.equal(comp.params.nout, 1); assert.equal(comp.ports.g1, 'ga'); assert.equal(comp.ports.gn1, 'gan');
+  const r = await runModel(c.model, {}, {loader});
+  assert.ok(r.signals.g.some((v) => v === 1));
+  const printed = printEvlmModel(c.model).text;
+  const again = compileEvlm(printed, {engine: FASTSIM_ENGINE});
+  assert.ok(again.canSimulate, JSON.stringify([...again.problems.syntax, ...again.problems.validation, ...again.problems.engine].slice(0, 3)) + '\n' + printed);
+  assert.equal(again.model.netlist.components.find((x) => x.id === 'D1').ports.gn1, 'gan');
+});

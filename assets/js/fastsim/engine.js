@@ -485,7 +485,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       const { b, port } = d, pb = b.pb;
       switch (b.type) {
         case 'deadtime': case 'step': return { b, port, e, inv };
-        case 'pwm': case 'compare': return b.B.events ? { b, port, e, inv } : null;
+        case 'pwm': case 'compare': case 'sim_dsp': return b.B.events ? { b, port, e, inv } : null;
         case 'not': return trace(pb.inSig[0], e, !inv, depth + 1);
         case 'datatype': return pb.params.to === 'complex' ? null : trace(pb.inSig[0], e, inv, depth + 1);
         case 'logic': {
