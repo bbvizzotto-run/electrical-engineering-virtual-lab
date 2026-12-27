@@ -16,11 +16,13 @@ import * as runtime from '../runtime/runtime.js';
 import * as translator from '../translate/translate.js';
 import * as support from '../translate/support.js';
 import { Conductor, makeSender, wsEntry } from './conductor.js';
+import { neutralize } from './neutralize.js';
 import { prepareRun, resolveBreakpoints } from './debug.js';
 import { localizeError } from '../messages/index.js';
 
 import { virtualSourceFiles } from './virtual-file-adapter.js';
 import { initKernels } from '../../core/wasm-kernels.js';
+import { holdWebAssembly } from '../../fastsim/wasm-host.js';
 function externalSources(m){return m.virtual===true?virtualSourceFiles(m.virtualFiles):m.files;}
 
 const rt = Object.freeze({ ...runtime, ...support });
@@ -71,50 +73,6 @@ async function iterationTask(message) {
   }
 }
 
-/** Substitui capacidades de rede/armazenamento/threads por versões que lançam erro. */
-function neutralize() {
-  const status = {};
-  const off = (name) => function () { throw new Error(`capacidade desativada pelo runtime: ${name}`); };
-  const offObject = (name) => new Proxy({}, { get() { throw new Error(`capacidade desativada pelo runtime: ${name}`); } });
-  const plan = {
-    fetch: off('fetch'),
-    XMLHttpRequest: off('XMLHttpRequest'),
-    WebSocket: off('WebSocket'),
-    EventSource: off('EventSource'),
-    importScripts: off('importScripts'),
-    indexedDB: offObject('indexedDB'),
-    caches: offObject('caches'),
-    BroadcastChannel: off('BroadcastChannel'),
-    Worker: off('Worker'),
-    SharedWorker: off('SharedWorker'),
-    postMessage: off('postMessage'),
-    // Revisão de segurança da fase 3: outras capacidades alcançáveis num Worker.
-    WebTransport: off('WebTransport'),
-    WebSocketStream: off('WebSocketStream'),
-    FileReaderSync: off('FileReaderSync'),
-    WebAssembly: offObject('WebAssembly'),
-    MessageChannel: off('MessageChannel'), // o condutor guardou a sua cópia antes (makeChannel)
-  };
-  for (const [name, value] of Object.entries(plan)) {
-    try {
-      Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
-      status[name] = 'neutralizado';
-    } catch {
-      try { globalThis[name] = value; status[name] = 'neutralizado (atribuição)'; } catch (e2) { status[name] = `FALHOU: ${e2.name}`; }
-    }
-  }
-  // navigator.storage (OPFS), navigator.locks e navigator.gpu
-  for (const prop of ['storage', 'locks', 'gpu']) {
-    try {
-      if (typeof navigator !== 'undefined' && prop in navigator) {
-        Object.defineProperty(navigator, prop, { value: offObject(`navigator.${prop}`), writable: false, configurable: false });
-        status[`navigator.${prop}`] = 'neutralizado';
-      }
-    } catch (e) { status[`navigator.${prop}`] = `FALHOU: ${e.name}`; }
-  }
-  return status;
-}
-
 /**
  * Sessão de arquivos de uma execução (mensagem `run`): `files` {nome: texto} lidos da pasta pela página, `folder` (nome da pasta ou
  * null, sem pasta aberta) e `fileProblems` {nome: {code, params}} (arquivos que a página não entregou). Cópia com protótipo nulo
@@ -135,6 +93,8 @@ function fileConfig(m) {
   return { files, folder: typeof m.folder === 'string' ? m.folder : null, problems };
 }
 
+// o motor de simulação (blocos C e BlackBox da iteração de um parfor) guarda a sua própria referência do WebAssembly antes de o global ser desligado para o código do script
+holdWebAssembly();
 const neutralized = neutralize();
 const counter = { n: 0 };
 const send = makeSender(rawPost, counter);

@@ -534,7 +534,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11b | Modelo e validação das questões locais (escolha, V/F, numérica, curta, associação, dissertativa, Cloze), sem UI; ida e volta; campos alinhados ao Moodle. **[Verificado]** Também confere as respostas. [Detalhes](EEVL-LECTURE-QUESTIONS.md#no-código) | L11a |
 | L11c | Aluno responde às questões locais na apresentação e no HTML baixado; respostas guardadas, recomeçar e imprimir; pt-BR, en e es. **[Verificado]** no Chrome. O guia para IA ensina a escrevê-las | L11b, L3 |
 | L11d | Editor das questões locais (formulário, imagens e LaTeX). **[Verificado]** no Chrome: [formulário](EEVL-LECTURE-QUESTIONS.md#formulário-do-editor), prévia e avisos em Conferir aula | L11b, L4 |
-| L11e | Conferência por script num Worker do HTML da aula; medir tamanho; verificar em `file://` e no Moodle | L11b, L10 |
+| L11e | Conferência por script num Worker do HTML da aula. **[Verificado]** no Chrome e no Firefox, como arquivo e em quadro isolado; [tamanho, tempo e limites](EEVL-LECTURE-QUESTIONS.md#execução). Falta o Moodle | L11b, L10 |
 | L11f | Questão calculada e múltipla escolha calculada | L11e |
 | L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro | L11f |
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor | L11g, L7 |
@@ -733,8 +733,49 @@ um contrato de captura por componente, também necessário ao PDF (seção 8).
    proporção preservável, **recorte** (9.1.3) e indicação das dependências offline do aplicativo.
 
 Depende do contrato de montagem (etapa L5) e, para a sessão compartilhada, de L8.
-**[Pendente]** O contrato mínimo entre a galeria e cada aplicativo (o que ele declara: partes,
+**[Em andamento, ver 9.1.2a]** O contrato mínimo entre a galeria e cada aplicativo (o que ele declara: partes,
 níveis, exemplos, dependências).
+
+**9.1.2a Partes de uma simulação nos slides, e o início que a aula guarda.** **[Decidido em 27/12/2026; em implementação]**
+Detalha a escolha "integral ou parte" e a sessão compartilhada de 9.1.2 para o FastSim e o EEVL Scripts. O contrato com os
+aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [Partes de uma simulação](EEVL-LECTURE-FORMAT.md).
+
+- **Partes genéricas.** O mecanismo vale para qualquer aplicativo do site: cada um diz ao Lecture quais partes tem. As partes
+  usuais são o circuito (ou o código, no Scripts), uma figura (figura 1, figura 2, como uma FFT), a workspace e os parâmetros.
+  O FastSim é o primeiro (PR #921, mesclada; anúncio das partes na #926), e o Scripts vem em seguida.
+- **Uma base, várias partes.** A aula guarda cada simulação uma vez: o `.evlm` (ou o script) que o professor montou e já
+  simulou, com os gráficos, a workspace e o enquadramento do diagrama. Cada parte é um objeto do slide, posicionável onde o
+  professor quiser, **inclusive em slides diferentes**, e todas continuam ligadas pela base durante a apresentação: uma
+  execução, uma edição ou **Voltar ao início** numa parte vale para as outras, e uma parte que só abre num slide adiante mostra
+  o que já foi feito na aula. Lecture: PR #926.
+- **O slide abre com o gráfico já simulado**, sem rodar. **▶ Executar** e **↺ Voltar ao início** ficam sobre cada parte e
+  aparecem só com o ponteiro sobre ela, como num vídeo; no toque, aparecem por alguns segundos. O ▶ roda a simulação; não é
+  o botão de apresentar.
+- **Salvar como início do slide.** Só no editor da aula: o professor abre o aplicativo inteiro, ajusta e simula, e salva o
+  que está na tela (modelo, parâmetros, gráficos, workspace e enquadramento) como o início de todas as partes da base.
+- **O que se muda durante a aula não vai para o arquivo.** Alunos e professor podem simular e mudar parâmetros no slide;
+  só o salvar do professor no editor altera a aula.
+- **Trecho do circuito.** A parte do circuito mostra o trecho do diagrama que estava enquadrado na tela do editor ao salvar.
+- **Workspace com caixinhas.** No painel de propriedades da parte, uma caixinha por variável da última execução; todas
+  marcadas mostram a tabela inteira.
+- **Figura por número.** A parte de figura mostra a figura N do aplicativo, e o número continua valendo depois de uma nova
+  execução.
+- **Ao apresentar**, os quadros de uma base abrem um depois do outro, porque vários aplicativos carregando ao mesmo tempo
+  esgotam as requisições do navegador.
+- **[Pendente]** Scripts em partes; FastSim vivo no slide em edição (hoje mostra um rótulo); `.evlm` vinculado ao arquivo
+  da pasta; conferir o número da figura com as figuras do início; ensaios de navegador com varredura, RMS e fluxo de potência
+  em quadros separados.
+
+**9.1.2b Outras decisões de 27/12/2026.**
+
+- **Apresentar** usa o ícone de uma tela de projeção, com o rótulo "Apresentar", e não um play, que se confundia com rodar
+  uma simulação (PR #912, mesclada).
+- **A tela espelhada mostra só a aula**, sem o editor, e acompanha as edições; os aplicativos não reiniciam ao editar
+  (PR #903, mesclada). Quando houver exercícios, eles também aparecem no espelho.
+- **Bloco de código:** Tab e Shift+Tab indentam (não saem da caixa), Enter mantém a indentação, e as cores da linguagem
+  aparecem enquanto se digita (PR #922, mesclada).
+- **[Proposta, aguardando o autor]** Instruções para IA: cada recurso novo do Lecture traz a sua seção no
+  [texto para a IA](EEVL-LECTURE-AI.md), com um exemplo de HTML que o teste confere no editor.
 
 **9.1.3 Recorte e máscaras.** Recortar imagens, SVG, figuras exportadas e quadros de simulador:
 

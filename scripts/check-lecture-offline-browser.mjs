@@ -2,6 +2,7 @@
 // editor opens from its folder address, loads the example lesson, draws an equation with the math fonts and presents the lesson.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-lecture-offline-browser.mjs
 import assert from 'node:assert/strict';
+import { raceDeadline } from './lib/browser-deadline.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -126,7 +127,7 @@ try {
   offline = false;
   ws?.close();
   chrome.kill();
-  await Promise.race([chromeClosed, sleep(3000)]);
+  await raceDeadline(chromeClosed, 3000);
   server.close();
   await rm(profile, {recursive: true, force: true}).catch(() => {});
 }

@@ -3,6 +3,7 @@
 // moves of the annotation screen and of the keyboard, one transparency per slide, and an application of the site in a slide.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-lecture-presenter-browser.mjs
 import assert from 'node:assert/strict';
+import { raceDeadline } from './lib/browser-deadline.mjs';
 import { launchPage } from './lib/browser-page.mjs';
 
 let page;
@@ -15,7 +16,7 @@ try {
   // follows each page, and the capture keeps nothing of the old ones.
   await page.navigate('/tests/browser/mirror-frames.html');
   await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'frame page');
-  const within = (promise, label) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error(`${label}: no answer in 60 s`)), 60000))]);
+  const within = (promise, label) => raceDeadline(promise, 60000, Error(`${label}: no answer in 60 s`));
   const steps = await within(ev('window.__mirrorFrames.run()'), 'frame changed, reloaded and removed');
   const at = name => steps.find(step => step.step === name);
   assert.deepEqual(at('open'), { step: 'open', heading: 'Page 1', value: '1', roots: 2, frames: 1 });

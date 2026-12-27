@@ -1,7 +1,7 @@
 name: Verify portal
 # Pull requests run what their diff can affect (scripts/run-ci-tests.mjs, map in scripts/ci/test-map.mjs); shared or CI
 # files, unmapped or removed paths and unavailable diffs run everything. Large Node selections do not widen browser selection.
-# Chromium runs in independent jobs within each selected group. Main, the weekly run and manual runs are complete,
+# Chromium jobs are selected individually; extensive FastSim checks use smoke or full mode. Main/weekly/manual are complete,
 # split into groups balanced by recorded times, and audit that the map ties every file a test reads to that test.
 # The computational-modules workflow keeps running on every push: AI Connection finds its artifacts by workflow name.
 on:
@@ -29,6 +29,8 @@ jobs:
       audit: ${{ steps.plan.outputs.audit }}
       shards: ${{ steps.plan.outputs.shards }}
       browser: ${{ steps.plan.outputs.browser }}
+      browserFull: ${{ steps.plan.outputs.browserFull }}
+      verifySmoke: ${{ steps.plan.outputs.verifySmoke }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,7 +74,7 @@ jobs:
           browser: 'true'
       - name: Run test files of this group
         env:
-          EEVL_CI_FILES: ${{ matrix.files }}
+          EEVL_CI_LANES: ${{ matrix.lanes }}
           EEVL_CI_TRACE_DIR: ${{ needs.plan.outputs.audit == 'true' && 'artifacts/ci/trace' || '' }}
         run: node scripts/run-ci-tests.mjs run
       - if: needs.plan.outputs.audit == 'true' && !cancelled()
@@ -97,10 +99,16 @@ jobs:
           pattern: test-trace-*
           path: artifacts/ci/trace
           merge-multiple: true
+      - name: Restore previous Node timings for smoothing
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/ci/test-timings.json
+          key: ci-test-timings-${{ github.run_id }}
+          restore-keys: ci-test-timings-
       - name: Every file a test used must select that test
         run: node scripts/ci/audit-test-deps.mjs artifacts/ci/trace artifacts/ci/test-timings.json
       - name: Keep the measured times for the next plans
-        if: always() && hashFiles('artifacts/ci/test-timings.json') != ''
+        if: success() && needs.node-tests.result == 'success' && hashFiles('artifacts/ci/test-timings.json') != ''
         uses: actions/cache/save@v4
         with:
           path: artifacts/ci/test-timings.json
@@ -133,7 +141,7 @@ jobs:
   browser-canvas-fastsim-editor:
     name: FastSim editor and component libraries in Chromium
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-editor')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -172,7 +180,7 @@ jobs:
   browser-canvas-fastsim-offline:
     name: FastSim tutorials and offline in Chromium
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-offline')
     runs-on: ubuntu-latest
     timeout-minutes: 23
     steps:
@@ -183,20 +191,40 @@ jobs:
       - name: Verify FastSim help page
         timeout-minutes: 4
         run: node scripts/check-help-browser.mjs
+      - name: Verify FastSim offline package (network off, every example simulates)
+        timeout-minutes: 8
+        run: node scripts/check-fastsim-offline-browser.mjs ${{ contains(fromJSON(needs.plan.outputs.browserFull), 'canvas-fastsim-offline') && '--full' || '--smoke' }}
+      - name: Verify smoke mode after changing its implementation
+        if: contains(fromJSON(needs.plan.outputs.verifySmoke), 'canvas-fastsim-offline')
+        timeout-minutes: 8
+        run: node scripts/check-fastsim-offline-browser.mjs --smoke
+
+  browser-canvas-fastsim-tour:
+    name: FastSim guided tutorial in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-tour')
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
       - name: Verify guided-tour engine
         timeout-minutes: 4
         run: node scripts/check-guided-tour-browser.mjs
       - name: Verify FastSim tutorial
         timeout-minutes: 6
-        run: node scripts/check-fastsim-tour-browser.mjs
-      - name: Verify FastSim offline package (network off, every example simulates)
-        timeout-minutes: 8
-        run: node scripts/check-fastsim-offline-browser.mjs
+        run: node scripts/check-fastsim-tour-browser.mjs ${{ contains(fromJSON(needs.plan.outputs.browserFull), 'canvas-fastsim-tour') && '--full' || '--smoke' }}
+      - name: Verify smoke mode after changing its implementation
+        if: contains(fromJSON(needs.plan.outputs.verifySmoke), 'canvas-fastsim-tour')
+        timeout-minutes: 6
+        run: node scripts/check-fastsim-tour-browser.mjs --smoke
 
   browser-canvas-sep-sharing:
     name: SEP, sharing and embedded FastSim in Chromium
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-sep-sharing')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -213,12 +241,6 @@ jobs:
       - name: Verify the page of papers to simulate
         timeout-minutes: 3
         run: node scripts/check-papers-browser.mjs
-      - name: Verify scripts opened from a link in EEVL Scripts
-        timeout-minutes: 4
-        run: node scripts/check-script-links-browser.mjs
-      - name: Verify the protected script and the analysis of who reads it in EEVL Scripts
-        timeout-minutes: 4
-        run: node scripts/check-script-research-browser.mjs
       - name: Verify the analysis of who reads a FastSim model
         timeout-minutes: 4
         run: node scripts/check-fastsim-reader-browser.mjs
@@ -252,6 +274,24 @@ jobs:
       - name: Verify SEP bases panel
         timeout-minutes: 4
         run: node scripts/check-sep-bases-browser.mjs
+
+  browser-scripts-sharing:
+    name: EEVL Scripts link and research access in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'scripts-sharing')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify scripts opened from a link in EEVL Scripts
+        timeout-minutes: 4
+        run: node scripts/check-script-links-browser.mjs
+      - name: Verify the protected script and the analysis of who reads it in EEVL Scripts
+        timeout-minutes: 4
+        run: node scripts/check-script-research-browser.mjs
 
   browser-scripts:
     name: EEVL Scripts in Chromium
@@ -369,11 +409,15 @@ jobs:
         run: node scripts/check-lecture-embedded-browser.mjs
 
   browser-lecture-setup:
-    name: Lesson application setup in Chromium
+    name: Lesson application setup (${{ matrix.phase }}) in Chromium
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture')
+    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture-setup')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [controls, teacher, shared]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -381,12 +425,16 @@ jobs:
           browser: 'true'
       - name: Verify the values and controls that the teacher prepares in an application
         timeout-minutes: 8
-        run: node scripts/check-lecture-app-setup-browser.mjs
+        run: node scripts/check-lecture-app-setup-browser.mjs --phase=${{ matrix.phase }}
+      - name: Verify the scripts of a lesson in its file (same results as EEVL Scripts, limits, no network)
+        if: matrix.phase == 'shared'
+        timeout-minutes: 4
+        run: node scripts/check-lecture-script-browser.mjs
 
   browser-lecture-editor:
     name: Lecture editor and presenter in Chromium
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture')
+    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture-editor')
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
@@ -409,7 +457,7 @@ jobs:
 
   result:
     name: Verify portal result
-    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-canvas-fastsim-editor, browser-canvas-fastsim-offline, browser-canvas-sep-sharing, browser-scripts, browser-solver, browser-lecture, browser-lecture-setup, browser-lecture-editor]
+    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-canvas-fastsim-editor, browser-canvas-fastsim-offline, browser-canvas-fastsim-tour, browser-canvas-sep-sharing, browser-scripts-sharing, browser-scripts, browser-solver, browser-lecture, browser-lecture-setup, browser-lecture-editor]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -425,7 +473,7 @@ jobs:
           const groups = JSON.parse(process.env.PLANNED_BROWSER || '[]');
           const required = name => ['plan', 'integrity', 'node-tests'].includes(name) ||
             (name === 'audit' && process.env.PLANNED_AUDIT === 'true') ||
-            groups.some(group => name === 'browser-' + group || name.startsWith('browser-' + group + '-'));
+            groups.some(group => name === 'browser-' + group);
           const bad = Object.entries(needs).filter(([name, job]) => !['success', 'skipped'].includes(job.result) || (required(name) && job.result !== 'success'));
           for (const [name, job] of Object.entries(needs)) console.log(name.padEnd(16), job.result);
           if (bad.length) { console.error('Failed or cancelled: ' + bad.map(([name]) => name).join(', ')); process.exit(1); }"

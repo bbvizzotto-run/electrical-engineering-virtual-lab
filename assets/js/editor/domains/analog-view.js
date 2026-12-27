@@ -213,6 +213,29 @@ function sourceGlyph(component, doc) {
   return g;
 }
 const mkSvg = (doc, tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+/** A colour no drawing uses, so the fill by role can be found after the drawing is made (as fastsim-view.js). */
+const FILL_MARK = '#010203';
+/**
+ * One drawing of the symbol a library component carries (analog-subckt-block.js, D11), as the FastSim draws it (fastsim-view.js symbolDrawing): a line,
+ * box or circle of the Canvas from the body's corner, with its colour by role (`fs-sym-muted`, `fs-sym-accent`) and light fill; a plain text upright.
+ */
+function symbolDrawing(component, dr, origin, doc) {
+  const x = origin.x + dr.position.x, y = origin.y + dr.position.y, g = mkSvg(doc, 'g', {'data-symbol-drawing': dr.id, ...(dr.tone ? {class: `fs-sym-${dr.tone}`} : {})});
+  if (dr.type === 'note') {
+    const out = renderCanvasNote(mkSvg(doc, 'g', {}), {...dr, mirror: false}, doc), cx = out.bbox.x + out.bbox.w / 2, cy = out.bbox.y + out.bbox.h / 2;
+    out.node.setAttribute('transform', `translate(${-cx} ${-cy})`);
+    g.setAttribute('transform', uprightTransform(component, x + cx, y + cy));
+    g.appendChild(out.node);
+    return g;
+  }
+  const item = dr.fillTone ? {...dr, params: {...dr.params, fill: FILL_MARK}} : dr;
+  g.setAttribute('transform', `translate(${x} ${y}) rotate(${dr.rotation ?? 0}) scale(${dr.mirror ? -1 : 1} 1)`);
+  const node = renderCanvasDrawing(mkSvg(doc, 'g', {}), item, doc, {ink: 'currentColor', line: 1.5}).node;
+  const lineColour = /^#[0-9a-f]{6}$/i.test(dr.params.color ?? '') ? dr.params.color : 'currentColor';
+  if (dr.fillTone) for (const el of [node, ...node.querySelectorAll('*')]) if (el.getAttribute?.('fill') === FILL_MARK) { el.setAttribute('fill', lineColour); el.setAttribute('fill-opacity', '0.15'); }
+  g.appendChild(node);
+  return g;
+}
 /** Readings shown next to the meters (id -> text), set by the app after a run and cleared on any edit. */
 let METER_READINGS = new Map();
 export function setMeterReadings(map) { METER_READINGS = new Map(map ?? []); }
@@ -226,8 +249,8 @@ export function meterReadings() { return METER_READINGS; }
  * Divide labels its inputs N and D; the comparator shows + and -; a Sum shows the sign of each input.
  */
 function blockSymbolNode(g, component, d, doc) {
-  let n = 1, elements, bbox;
-  if (isSubcktBlockType(component.type)) ({elements, bbox} = subcktBlockSymbol(component.params));   // SPICE subcircuit black box
+  let n = 1, elements, bbox, drawings = [], origin = null;
+  if (isSubcktBlockType(component.type)) ({elements, bbox, drawings = [], origin = null} = subcktBlockSymbol(component.params));   // SPICE subcircuit black box (with the drawings of its symbol, D11)
   else if (isPowerControllerType(component.type)) ({elements, bbox} = powerControllerSymbol(component.params));   // controller chip
   else if (isSequentialType(component.type)) ({elements, bbox} = sequentialBlockSymbol(component.type, component.params));   // Latch / Flip-flop (IEEE rectangle)
   else {
@@ -242,6 +265,7 @@ function blockSymbolNode(g, component, d, doc) {
     node.textContent = e.text;
     g.appendChild(node);
   }
+  for (const dr of drawings) g.appendChild(symbolDrawing(component, dr, origin, doc));
   g.setAttribute('data-block', d.symbol.shape);
   if (component.params.symbolStyle) g.setAttribute('data-symbol-style', component.params.symbolStyle);
   // circular Sum with 3 inputs: wires arrive on the left, top and bottom and leave on the right, so with the automatic position the

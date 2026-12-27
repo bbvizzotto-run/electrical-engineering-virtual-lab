@@ -585,6 +585,8 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
   `X = conv(..., view=uni)` (o `conv` não se escreve; outro valor é E106). Com `view=uni` a instância desenha a moldura `single`, com o título dela e os mesmos pinos, nos
   mesmos lados e ordem, nas bordas da moldura; o circuito não muda. Sem `single`, toda instância desenha o símbolo e não tem `view`. Um desenho de `view='single'` sem a
   moldura, ou uma moldura `single` fora de 20 a 1000 px: W211. O modo Símbolo edita só o símbolo e guarda a moldura `single` e os desenhos dela como foram escritos.
+- **No EEVL Spice:** o componente de biblioteca com a cerca ```spice usa a mesma seção `external`, com menos recursos (tamanho, título, linhas, setas,
+  círculos, traços e textos simples): ver [EVLIB.md](../EVLIB.md), seção 4.
 - **Tamanho da moldura com glyphs:** a largura e a altura do símbolo, arrastadas no modo Símbolo ou digitadas no painel, nunca deixam o canto de um glyph de fora; apagar o
   valor com um glyph além do tamanho automático deixa o que ele pede.
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.

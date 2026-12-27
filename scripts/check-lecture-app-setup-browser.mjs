@@ -1,3 +1,4 @@
+// Without arguments runs every phase; CI runs --phase=controls, --phase=teacher and --phase=shared independently.
 // What the teacher prepares in an application of the lesson: the values, the part that opens first and the controls that the student changes.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -5,10 +6,16 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchPage } from './lib/browser-page.mjs';
 
+const phases = ['controls', 'teacher', 'shared'];
+const args = process.argv.slice(2);
+const phase = args.length === 0 ? 'all' : args.length === 1 && args[0].startsWith('--phase=') ? args[0].slice(8) : null;
+assert.ok(args.length === 0 || phases.includes(phase), 'Usage: node scripts/check-lecture-app-setup-browser.mjs [--phase=controls|teacher|shared]');
+const runs = name => phase === 'all' || phase === name;
+console.log(`Lecture app setup: ${phase}`);
+
 const repository = new URL('../', import.meta.url);
 const artifacts = fileURLToPath(new URL('artifacts/', repository));
 await mkdir(artifacts, { recursive: true });
-const folder = await mkdtemp(join(artifacts, 'lecture-app-setup-'));
 const apps = JSON.parse(await readFile(new URL('data/simulators.json', repository), 'utf8')).filter(app => app.lessonView);
 const set = (selector, value) => `(() => { const x = document.querySelector(${JSON.stringify(selector)}); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event('input', { bubbles: true })); })()`;
 const press = selector => `document.querySelector(${JSON.stringify(selector)}).click()`;
@@ -22,6 +29,10 @@ const CASES = {
   'digital-modulation': { teacher: [press('[data-preset="qam16"]'), set('#ebn0-input', '13.5'), set('#seed-input', '12')], part: 'ber', free: ['ebn0'], limits: 'ebn0=4:16', own: ['#ebn0-input', '13.5', '9'], fixed: ['#seed-input', '12'], results: '#m-ber' },
   'image-compression-dct': { teacher: [press('[data-preset="ringing"]'), set('#quality-number', '37'), press('input[name="table"][value="uniform"]')], part: 'block', free: ['quality'], limits: 'quality=20:90', own: ['#quality-number', '37', '80'], fixed: ['input[name="table"]:checked', 'uniform'], results: '#metrics' },
 };
+
+for (const app of apps) assert.ok(CASES[app.id], `${app.id}: sem caso neste roteiro`);
+assert.ok(apps.length > 0, 'Nenhum aplicativo de aula');
+const folder = await mkdtemp(join(artifacts, 'lecture-app-setup-'));
 
 let page;
 try {
@@ -41,8 +52,7 @@ try {
   const visible = selector => ev(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(x => x.getClientRects().length).length`);
   const fits = "document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight";
 
-  for (const app of apps) {
-    assert.ok(CASES[app.id], `${app.id}: sem caso neste roteiro`);
+  if (runs('controls')) for (const app of apps) {
     await compact(app, '');
     const controls = await ev(names);
     assert.deepEqual((await ev(usable)).sort(), [...controls].sort(), 'sem escolha, tudo livre, e todo campo é de um controle');
@@ -132,9 +142,11 @@ try {
     console.log(`OK: ${app.id} deixa livres só os controles escolhidos, entre ${controls.length}, mostra os valores dos outros e respeita a faixa.`);
   }
 
-  await page.size(1366, 768);
-  await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-  await page.cdp('Network.enable');
+  if (runs('teacher') || runs('shared')) {
+    await page.size(1366, 768);
+    await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+    await page.cdp('Network.enable');
+  }
   const offline = on => page.cdp('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: on ? 0 : -1, uploadThroughput: on ? 0 : -1 });
   const element = () => ev("(x => x && Object.fromEntries([...x.attributes].filter(({ name }) => name.startsWith('data-app')).map(({ name, value }) => [name, value])))(new DOMParser().parseFromString(window.saved ?? '', 'text/html').querySelector('[data-app]'))");
   /** The lesson as it goes to the file. */
@@ -198,7 +210,7 @@ try {
     assert.deepEqual(await run(usable), free);
   }
 
-  for (const app of apps) {
+  if (runs('teacher')) for (const app of apps) {
     const use = CASES[app.id];
     await editor('pt-BR');
     await add(app.id);
@@ -304,6 +316,7 @@ try {
     console.log(`OK: ${app.id} abre com os valores do professor na prévia e na aula sem internet, o aluno muda só o que foi liberado, e restaurar volta a eles.`);
   }
 
+  if (runs('shared')) {
   // The whole page has no such choices: they leave with the compact view, and come back together with undo.
   await editor('es');
   await add(apps[0].id);
@@ -366,6 +379,7 @@ try {
   await click('#app-setup-place .app-status button');
   await page.wait(() => ev("!document.querySelector('#app-setup-use').disabled"), 'De volta');
   console.log('OK: sem o site, a janela avisa e abre quando ele volta.');
+  }
 } catch (error) {
   // In GitHub the reason goes with the result, for who cannot open the log.
   if (process.env.GITHUB_ACTIONS) console.log(`::error::${String(error.stack).slice(0, 1500).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);

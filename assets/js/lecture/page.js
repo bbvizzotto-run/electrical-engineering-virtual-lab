@@ -138,9 +138,10 @@ const cspHash = text => {
  * `equations` are the drawings of createLectureMath. An equation without one is shown as LaTeX.
  * `site` is where the applications open: the EEVL site, or a local copy in the checks.
  * `packages` are the applications that go inside the file, from buildLectureApp. One that asks for it and has no package opens from the site.
+ * `engine` is the one of data/lecture-script-engine.json, for a lesson with scripts: it goes as text, and only then the policy accepts a Worker.
  * `views` is the source of a project function (document) => views for the engine. Never pass user text.
  */
-export function buildLecturePage(document, { views = '', equations = [], packages = [], site = EEVL_SITE } = {}) {
+export function buildLecturePage(document, { views = '', equations = [], packages = [], engine = '', site = EEVL_SITE } = {}) {
   // Only a lesson with applications can reach the site, and only for the ones that are not in the file.
   const contents = document.slides.flatMap(({ objects }) => objects.map(({ content }) => content)).filter(isLectureApp);
   const asks = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureQuestion(content)));
@@ -154,13 +155,15 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
   const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource()}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
-  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []),
+  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []),
     // A frame with its content in the lesson follows the policy of the lesson.
     `script-src ${[script, ...inside.map(app => app.script)].map(cspHash).join(' ')}`, `style-src ${[theme, rules, ...inside.map(app => app.style)].map(cspHash).join(' ')}`].join('; ');
   const styles = `<style data-eevl-lecture-theme>${theme}</style>\n<style data-eevl-lecture-player>${rules}</style>\n`;
   const [, start, end] = /^([\s\S]*?<title>[^<]*<\/title>\n)(?:<style[\s\S]*?<\/style>\n)?([\s\S]*)<\/body>\n<\/html>\n$/.exec(lesson);
   const drawings = equations.filter(({ svg }) => svg).map(({ svg }) => svg).join('\n');
   const math = drawings && `<template data-eevl-lecture-math>\n${drawings}\n</template>\n`;
+  if (/[^A-Za-z0-9+/=]/.test(engine)) throw new Error('O motor de scripts não está em Base64.');
+  const scripts = engine && `<template data-eevl-lecture-engine>${engine}</template>\n`;
   return `${start.replace('<meta charset="utf-8">\n', () => `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${policy}">\n`)
-  }${styles}${end}${math}${inside.map(lectureAppElement).join('')}<script data-eevl-lecture-player>${script}</script>\n</body>\n</html>\n`;
+  }${styles}${end}${math}${inside.map(lectureAppElement).join('')}${scripts}<script data-eevl-lecture-player>${script}</script>\n</body>\n</html>\n`;
 }

@@ -120,13 +120,29 @@ Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; n
 No GitHub Actions, o workflow Verify portal sempre executa as verificações de integridade (`scripts/check.mjs`) e, em pull
 requests, escolhe os testes a partir do diff (`scripts/run-ci-tests.mjs`): os testes que importam ou leem os arquivos
 alterados, os testes do módulo afetado (.evlm, FastSim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
-navegador rodam por grupo (canvas, Scripts, solver e Lecture) quando o diff alcança as páginas ou scripts deles. Canvas e
-Lecture são subdivididos em jobs Chromium paralelos; o resultado agregado aguarda todos os jobs selecionados. O mapa fica
-em `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
+navegador são escolhidas por job Chromium (Spice/canvas, editor FastSim, offline FastSim, tutorial, SEP/compartilhamento,
+Scripts e compartilhamento de Scripts, solver e três grupos Lecture). O grupo de configuração de aplicativos do Lecture
+executa três fases independentes em paralelo (controles da visão compacta, configuração pelo professor e casos
+compartilhados); a checagem de scripts da aula roda uma vez na fase compartilhada. O comando local
+`node scripts/check-lecture-app-setup-browser.mjs` continua executando todas as fases. Os navegadores mantêm perfis isolados;
+os timeouts de encerramento e do apresentador são cancelados assim que a operação termina. Cada job tem seu próprio mapa de páginas e scripts; alterações em arquivos de
+funcionalidades isoladas de tutorial e Help selecionam apenas seus jobs. O resultado agregado aguarda todos os jobs
+selecionados. O mapa fica em `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
 caminhos sem módulo mapeado, arquivos removidos ou diff indisponível executam tudo. Uma seleção acima de 60% do tempo da
-suíte Node executa todos os testes Node, sem ampliar por esse motivo a seleção independente dos grupos Chromium.
-Na main, na execução semanal e na manual a suíte é sempre completa, em quatro grupos Node balanceados pelo tempo medido
-de cada arquivo, e uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
+suíte Node executa todos os testes Node, sem ampliar por esse motivo a seleção independente dos jobs Chromium.
+Em PRs selecionadas, FastSim offline e tutorial usam `--smoke` por padrão; alterações diretas no motor/exemplos,
+manifesto/infraestrutura offline ou tutorial/layout relevante acionam `--full` no teste correspondente (mapa `BROWSER_FULL`).
+O smoke offline mantém download, rede realmente desligada, exemplos de transiente, SEP fluxo/RMS, Help nos três idiomas
+e compilação C; o tutorial mantém percurso desktop, simulação RC analítica, pausa/resume e verificação de celular.
+O modo padrão dos scripts locais é completo; `--smoke` é opcional. Em main, execução semanal/manual e fallback completo
+os dois rodam em modo completo. Se a PR modifica o próprio script de checagem, ambos os modos são exercitados nessa PR.
+Na main, na execução semanal e na manual a suíte é sempre completa, em quatro jobs Node. O planejador distribui os arquivos
+por até três filas seriais por job, balanceadas globalmente pelos tempos medidos (o Node ordena os arquivos alfabeticamente;
+filas explícitas evitam que um teste longo no fim deixe os demais processos ociosos). As filas executam em paralelo, limitadas
+pela CPU disponível, e todo arquivo selecionado roda uma vez. PRs seletivas usam de um a quatro jobs conforme a soma dos tempos.
+O cache de tempos é atualizado apenas por execuções completas bem-sucedidas, com média suavizada da previsão anterior e da
+nova medição. A semente versionada é a mediana das três execuções completas da main de 27/12/2026 (runs 52174489222,
+52175561530 e 52175908408). Uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
 deles não selecionaria o teste, o job falha e indica o arquivo, para corrigir o mapa. Um push novo cancela a execução
 anterior da mesma PR; execuções da main não são canceladas. O CI não instala o ngspice: as comparações externas são
 ignoradas lá e só rodam localmente, com `NGSPICE` definida. `npm test` permanece disponível para validação completa local.
