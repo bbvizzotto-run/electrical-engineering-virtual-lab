@@ -120,10 +120,12 @@ Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; n
 No GitHub Actions, o workflow Verify portal sempre executa as verificações de integridade (`scripts/check.mjs`) e, em pull
 requests, escolhe os testes a partir do diff (`scripts/run-ci-tests.mjs`): os testes que importam ou leem os arquivos
 alterados, os testes do módulo afetado (.evlm, FastSim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
-navegador rodam por grupo (canvas, Scripts, solver) quando o diff alcança as páginas delas. O mapa fica em
-`scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
-caminhos sem módulo mapeado, arquivos removidos, diff indisponível ou uma seleção acima de 60% do tempo da suíte executam
-tudo. Na main, na execução semanal e na manual a suíte é sempre completa, em quatro grupos balanceados pelo tempo medido
+navegador rodam por grupo (canvas, Scripts, solver e Lecture) quando o diff alcança as páginas ou scripts deles. Canvas e
+Lecture são subdivididos em jobs Chromium paralelos; o resultado agregado aguarda todos os jobs selecionados. O mapa fica
+em `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
+caminhos sem módulo mapeado, arquivos removidos ou diff indisponível executam tudo. Uma seleção acima de 60% do tempo da
+suíte Node executa todos os testes Node, sem ampliar por esse motivo a seleção independente dos grupos Chromium.
+Na main, na execução semanal e na manual a suíte é sempre completa, em quatro grupos Node balanceados pelo tempo medido
 de cada arquivo, e uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
 deles não selecionaria o teste, o job falha e indica o arquivo, para corrigir o mapa. Um push novo cancela a execução
 anterior da mesma PR; execuções da main não são canceladas. O CI não instala o ngspice: as comparações externas são

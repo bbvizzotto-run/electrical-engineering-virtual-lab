@@ -110,8 +110,8 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   const opened = [];
   let screen = { app: 'fast-sim', model: 'evlm 1\nmodel a', figures: null };
   const connection = connectLesson({ host, apply: state => opened.push(state), capture: () => screen });
-  connection.ready();
-  assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready }, origin: '*' });
+  connection.ready({ parts: ['circuit', 'figure', 'Bad part'] });
+  assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready, parts: ['circuit', 'figure'] }, origin: '*' }, 'the parts that the application offers, as words');
   assert.equal(connection.restore(), false, 'no start yet');
   // Only the window that holds the frame (or one around it) gives a start, with the version of this protocol.
   deliver({}, { type: LESSON_MESSAGES.start, state: { version: 1, model: 'x' } });
@@ -162,6 +162,7 @@ test('FastSim in a slide: one part per frame, the language and theme of the less
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-language', lang\);/);
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-theme', theme\);/);
   assert.match(app, /const LESSON_PARTS = \['circuit', 'figure', 'workspace', 'params'\];/);
+  assert.match(app, /lesson\.ready\(\{parts: LESSON_PARTS\}\);/);
   assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
   assert.match(app, /workspace: wsPanel\.rows\(\), flow: lessonFlow\(regionFlow\?\.capture\(\)\)/);
   assert.match(app, /regionFlow\?\.restore\(flowFromLesson\(state\.flow\)\)/);

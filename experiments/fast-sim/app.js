@@ -2998,7 +2998,7 @@ function setupLessonStart() {
     addEventListener('resize', fitLessonView);
   }
   syncLessonBar();
-  lesson.ready();
+  lesson.ready({parts: LESSON_PARTS});
 }
 /** A part opened later asks what the others show: one that shows something else than the start answers (soon, so that the parts
  *  that took the same state do not all answer at once; the first answer goes). */
