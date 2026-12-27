@@ -78,9 +78,9 @@ export const cFunctionPinLabels = (p) => { const r = cFunctionPorts(p ?? {nin: 1
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
 const defines = (text, fn) => new RegExp(`\\bvoid\\s+${fn}\\s*\\(\\s*(?:void)?\\s*\\)\\s*\\{`).test(stripComments(text));
-/** Which optional functions the project defines: {fast, slow, init}. */
-export function cFunctionTasks(files) {
-  const all = Object.entries(files).filter(([n]) => n.endsWith('.c') || n.endsWith('.h')).map(([, t]) => t).join('\n');
+/** Which optional functions the project defines: {fast, slow, init}. Only the main .c and the headers count: other .c files are not compiled. */
+export function cFunctionTasks(files, main = DEFAULT_MAIN) {
+  const all = Object.entries(files).filter(([n]) => n === main || n.endsWith('.h')).map(([, t]) => t).join('\n');
   return {fast: defines(all, 'eevl_step_fast'), slow: defines(all, 'eevl_step_slow'), init: defines(all, 'eevl_init')};
 }
 
@@ -96,7 +96,7 @@ function portsHeader({ins, outs, params}) {
 function glueSource({ins, outs, params}, tasks, slowRatio) {
   const nin = ins.reduce((a, p) => a + p.width, 0), nout = outs.reduce((a, p) => a + p.width, 0);
   const desc = JSON.stringify({abi: 2, prec: 8, inputs: ins, outputs: outs, params, slow: tasks.slow});
-  const ptrs = params.length ? `double *p[${params.length}] = {${params.map((n) => `&${n}`).join(', ')}}; return i >= 0 && i < ${params.length} ? p[i] : 0;` : 'return 0;';
+  const ptrs = params.length ? `double *__eevl_p[${params.length}] = {${params.map((n) => `&${n}`).join(', ')}}; return __eevl_i >= 0 && __eevl_i < ${params.length} ? __eevl_p[__eevl_i] : 0;` : 'return 0;';
   return `#include "eevl.h"
 double eevl_in[${nin}], eevl_out[${nout}], Ts, eevl_ts_slow${params.map((n) => `, ${n}`).join('')};
 void eevl_step_fast(void);${tasks.slow ? '\nvoid eevl_step_slow(void);' : ''}${tasks.init ? '\nvoid eevl_init(void);' : ''}
@@ -107,7 +107,7 @@ double *__eevl_inputs(void) { return eevl_in; }
 double *__eevl_outputs(void) { return eevl_out; }
 double *__eevl_period(void) { return &Ts; }
 double *__eevl_period_slow(void) { return &eevl_ts_slow; }
-double *__eevl_param(int i) { ${ptrs} }
+double *__eevl_param(int __eevl_i) { ${ptrs} }
 void __eevl_step(void) { eevl_step_fast(); }${tasks.slow ? '\nvoid __eevl_step_slow(void) { eevl_step_slow(); }' : ''}${tasks.init ? '\nvoid __eevl_init(void) { eevl_init(); }' : ''}
 `;
 }
@@ -119,7 +119,7 @@ export function cFunctionJob(p) {
   if (Object.keys(files).length > C_FUNCTION_MAX_FILES) throw new Error(`C Code Block: at most ${C_FUNCTION_MAX_FILES} files`);
   for (const n of Object.keys(files)) if (!validFileName(n)) throw new Error(`C Code Block: invalid file name "${n}"`);
   if (!main.endsWith('.c')) throw new Error(`C Code Block: the main file must be a .c`);
-  const ports = cFunctionPorts(p), tasks = cFunctionTasks(files);
+  const ports = cFunctionPorts(p), tasks = cFunctionTasks(files, main);
   if (!tasks.fast) throw new Error('C Code Block: define "void eevl_step_fast(void)"');
   const slow = Number(p.slowRatio ?? 0);
   if (!Number.isInteger(slow) || slow < 0) throw new Error('C Code Block: the slow-task ratio must be a whole number ≥ 0');
