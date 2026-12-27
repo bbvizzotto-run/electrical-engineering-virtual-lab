@@ -577,19 +577,17 @@ const BLOCK = {
   filter: ({path, text, p, W, H}) => {
     const kind = p.kind ?? 'lpf', pole = p.pole ?? 'complex', hold = kind === 'lpf';
     const curve = {
-      lpf: 'M16 12H26C38 12 40 26 52 26H64',
-      hpf: 'M16 26H28C40 26 42 12 54 12H64',
-      bpf: pole === 'real' ? 'M16 27H24C31 27 33 13 40 13C47 13 49 27 56 27H64' : 'M16 27H30C36 27 37 9 40 9C43 9 44 27 50 27H64',
-      bsf: pole === 'real' ? 'M16 12H24C31 12 33 26 40 26C47 26 49 12 56 12H64' : pole === 'notch' ? 'M16 12H35C38 12 38 30 40 30C42 30 42 12 45 12H64' : 'M16 12H30C36 12 37 30 40 30C43 30 44 12 50 12H64',
-    }[kind] ?? 'M16 12H64';
+      lpf: 'M16 11H26C38 11 40 23 52 23H64',
+      hpf: 'M16 23H28C40 23 42 11 54 11H64',
+      bpf: pole === 'real' ? 'M16 24H24C31 24 33 12 40 12C47 12 49 24 56 24H64' : 'M16 24H30C36 24 37 9 40 9C43 9 44 24 50 24H64',
+      bsf: pole === 'real' ? 'M16 11H24C31 11 33 23 40 23C47 23 49 11 56 11H64' : pole === 'notch' ? 'M16 11H35C38 11 38 25 40 25C42 25 42 11 45 11H64' : 'M16 11H30C36 11 37 25 40 25C43 25 44 11 50 11H64',
+    }[kind] ?? 'M16 11H64';
     path(curve);
-    if (kind === 'lpf' || kind === 'hpf') { if (String(p.order) === '2') text('2', W - 16, 10, 8, {tex: '2'}); }
-    const f = kind === 'lpf' || kind === 'hpf' ? p.fc : pole === 'real' ? `${short(String(p.f1 ?? ''), 5)}–${short(String(p.f2 ?? ''), 5)}` : p.f0;
-    const label = `${short(String(f ?? '').trim(), 12)} Hz`;
-    text(label, 'mid', 38, 8.5, {tex: rm(label)});
-    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 6, 9, 7, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
-    else if (p.domain === 'discrete') text('z', W - 6, 9, 9, {tex: 'z', anchor: 'end'});
-    if (hold) text('hold', 40, H - 17, 8, {tex: rm('hold')});
+    if ((kind === 'lpf' || kind === 'hpf') && String(p.order) === '2') text('2', kind === 'lpf' ? 60 : 20, 17, 8, {tex: '2'});
+    const f = kind === 'lpf' || kind === 'hpf' ? p.fc : pole === 'real' ? `${short(String(p.f1 ?? ''), 4)}–${short(String(p.f2 ?? ''), 4)}` : p.f0;
+    const label = `${short(String(f ?? '').trim(), 9)} Hz${p.domain === 'discretized' || p.domain === 'discrete' ? ' · z' : ''}`;
+    text(label, 'mid', 31, 8, {tex: rm(label)});
+    if (hold) text('hold', 40, H - 16, 8, {tex: rm('hold')});
   },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),

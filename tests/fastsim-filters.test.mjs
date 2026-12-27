@@ -40,6 +40,10 @@ test('palette: o item Filtros está em Sistemas Lineares; pinos conforme o tipo 
   assert.deepEqual(P.kind.options, ['lpf', 'hpf', 'bpf', 'bsf']);
   assert.deepEqual(P.domain.options, ['continuous', 'discretized', 'discrete']);
   assert.deepEqual(P.dmethod.options, ['tustin', 'zoh', 'euler', 'prewarp']);
+  assert.deepEqual(P.pole.options, ['real', 'complex', 'notch']);
+  assert.deepEqual(P.pole.optionsFor, { param: 'kind', map: { bpf: ['real', 'complex'] } });   // o passa-faixa não oferece notch
+  assert.deepEqual(fastsimDomain.types.filter.derive({ kind: 'bpf', pole: 'notch' }, 'kind'), { set: { pole: 'complex' } });
+  assert.deepEqual(fastsimDomain.types.filter.derive({ kind: 'bsf', pole: 'notch' }, 'kind'), {});
 });
 
 test('normalizeComponent: contínuo = filter; discretizado = dfilter com dmethod; discreto = dfilter sem dmethod', () => {
