@@ -271,10 +271,9 @@ try {
         setTimeout(() => { const kept = frame.contentWindow?.__x ?? ''; from.remove(); to.remove(); done(kept); }, 500); }, { once: true });
       from.append(frame); })`);
     const facts = await ev(`JSON.stringify({ frame: ${app}?.querySelector('iframe')?.__frame ?? '', loadedAgain: ${app}?.querySelector('iframe')?.contentWindow?.performance.timeOrigin - ${started}, state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length, browser: navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0] })`);
-    // And this frame of the application, moved once in its own place?
-    const own = await ev(`new Promise(done => { const frame = ${app}.querySelector('iframe'); frame.contentWindow.__y = 'sim'; frame.parentNode.moveBefore(frame, null);
-      setTimeout(() => done(frame.contentWindow?.__y ?? ''), 500); })`);
-    assert.fail(`the application keeps running after the slide is edited (${facts}; a bare frame moved with moveBefore keeps its window: ${JSON.stringify(bare)}; the frame of the application moved in place: ${JSON.stringify(own)})`);
+    const where = await ev(`JSON.stringify({ mains: ${stage}.contentDocument.querySelectorAll('main').length,
+      frameIn: (f => f ? [...(function* up(n) { while (n && n.localName !== 'body') { yield n.localName + (n.className ? '.' + String(n.className).split(' ')[0] : '') + (n.dataset?.appState ? '[' + n.dataset.appState + ']' : ''); n = n.parentElement; } })(f)].join(' < ') : 'none')(${stage}.contentDocument.querySelector('.app-frame')) })`);
+    assert.fail(`the application keeps running after the slide is edited (${facts}; ${where}; a bare frame moved with moveBefore keeps its window: ${JSON.stringify(bare)}; errors: ${JSON.stringify(page.runtimeErrors)})`);
   }
   assert.equal(await ev(`${stage}.contentDocument.querySelectorAll('.app-frame').length`), 1, 'no second frame of it, not even in the copy that keeps its space');
   assert.equal(await ev(`${app}.dataset.appState`), 'open');
