@@ -1,5 +1,6 @@
 // CI test plan. Pull requests run the tests and browser checks that their diff can affect (scripts/ci/test-map.mjs and the
-// import graph); shared or CI files, unmapped or removed paths, an unavailable diff and very wide selections run everything.
+// import graph); shared or CI files, unmapped or removed paths and an unavailable diff run everything.
+// Very wide Node selections run all Node files, without widening the independently selected browser groups.
 // Main, the weekly run and manual runs are always complete, split into groups balanced by the recorded run time of each file.
 //   node scripts/run-ci-tests.mjs plan   writes the plan (GitHub outputs and step summary)
 //   node scripts/run-ci-tests.mjs run    runs the files in EEVL_CI_FILES (one group of the plan)
@@ -66,6 +67,7 @@ export function shard(files, timings, count) {
 
 /**
  * Plan for a list of changes ([{status, path}] or null). Returns {mode: 'full'|'selective', reasons, files, browser}.
+ * The mode describes Node coverage; browser groups are selected independently unless the diff itself requires a full run.
  * `graph` is a DependencyGraph, `tests` the test files, `timings` seconds per file.
  */
 export function selectTests(changes, {graph, tests, timings = {}, forceFull = false}) {
@@ -98,7 +100,10 @@ export function selectTests(changes, {graph, tests, timings = {}, forceFull = fa
     if (!claimed) return full(`no module or test is mapped to ${path}`);
   }
   const selected = [...files].sort(), share = estimate(selected, timings) / Math.max(1e-9, estimate(tests, timings));
-  if (share > FULL_SHARE) return full(`selection needs ${Math.round(share * 100)}% of the full suite time`);
+  if (share > FULL_SHARE) return {
+    mode: 'full', reasons: [`Node selection needs ${Math.round(share * 100)}% of the full suite time; browser selection unchanged`],
+    files: [...tests], browser: [...browser].sort(),
+  };
   reasons.push(`${changes.length} changed file(s)`);
   return {mode: 'selective', reasons, files: selected, browser: [...browser].sort()};
 }

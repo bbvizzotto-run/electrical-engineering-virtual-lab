@@ -146,7 +146,7 @@ export function parforFiles(plan, inputs, read) {
   };
   for (const root of [...roots].sort()) {
     const text = get(root);
-    if (typeof text === 'string') collectFiles(text, { path: root, read: get });
+    if (typeof text === 'string') collectFiles(text, { path: root, read: get, programs: false });
   }
   return { files, problems };
 }

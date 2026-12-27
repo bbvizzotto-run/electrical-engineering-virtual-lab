@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
+import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {BASELINE, changedPaths, ciPlan, estimate, listTests, loadTimings, root, selectTests, shard} from '../scripts/run-ci-tests.mjs';
 import {BROWSER, FULL, MODULES} from '../scripts/ci/test-map.mjs';
@@ -59,11 +60,29 @@ test('shared, CI, removed, unmapped and unexpected paths run everything', () => 
   assert.equal(selectTests([{status: 'M', path: 'docs/API.md'}], {graph, tests, forceFull: true}).mode, 'full');
 });
 
-test('a selection that costs most of the suite runs the full suite instead', () => {
+test('a selection that costs most of the Node suite runs every Node file instead', () => {
   const heavy = Object.fromEntries(tests.map(file => [file, file.startsWith('tests/evlm-') ? 1000 : 1]));
   const result = selectTests([{status: 'M', path: 'assets/js/evlm/parser.js'}], {graph, tests, timings: heavy});
   assert.equal(result.mode, 'full');
   assert.match(result.reasons[0], /% of the full suite time/);
+});
+
+test('the wide Node fallback does not add unrelated browser groups', () => {
+  const isolatedGraph = {reaches: () => false, readsFromNode: () => false};
+  const smallTests = ['tests/evlm-parser.test.mjs', 'tests/script-heavy.test.mjs', 'tests/unrelated.test.mjs'];
+  for (const [path, heavy, browser] of [
+    ['assets/js/evlm/parser.js', smallTests[0], []],
+    ['assets/js/script/runtime.js', smallTests[1], ['scripts']],
+  ]) {
+    const times = Object.fromEntries(smallTests.map(file => [file, file === heavy ? 1000 : 1]));
+    const result = selectTests([{status: 'M', path}], {graph: isolatedGraph, tests: smallTests, timings: times});
+    assert.equal(result.mode, 'full');
+    assert.deepEqual(result.files, smallTests);
+    assert.deepEqual(result.browser, browser);
+  }
+  // Unknown/shared changes still fail closed, even when the Node timing threshold is bypassed.
+  const unsafe = selectTests([{status: 'M', path: 'assets/js/core/matrix.js'}], {graph: isolatedGraph, tests: smallTests});
+  assert.deepEqual(unsafe.browser, Object.keys(BROWSER));
 });
 
 test('git diff is parsed with its status; an incomplete diff gives no list', () => {
@@ -123,6 +142,43 @@ test('the map names files that exist, and checks.yml has a job for every browser
     assert.ok(workflow.includes(`contains(fromJSON(needs.plan.outputs.browser), '${name}')`), `checks.yml job for ${name}`);
     assert.match(workflow, new RegExp(`needs: \\[plan, .*\\bbrowser-${name}\\b`), `the result of checks.yml waits for ${name}`);
   }
+});
+
+test('every Chromium shard is planned, covered by the browser dependency map and awaited by the final check', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/checks.yml'), 'utf8');
+  const jobs = [...workflow.matchAll(/^  (browser-[\w-]+):\n([\s\S]*?)(?=^  [\w-]+:\n)/gm)];
+  const required = new Set(workflow.match(/^    needs: \[plan, integrity, ([^\n]+)\]/m)[1].split(', '));
+  for (const [, id, body] of jobs) {
+    const group = body.match(/contains\(fromJSON\(needs\.plan\.outputs\.browser\), '([^']+)'\)/)?.[1];
+    assert.ok(Object.hasOwn(BROWSER, group), id);
+    assert.ok(id === `browser-${group}` || id.startsWith(`browser-${group}-`), id);
+    assert.ok(required.has(id), id);
+    for (const [, script] of body.matchAll(/^\s*(?:run: )?node (scripts\/[\w/-]+\.mjs)\b/gm)) {
+      assert.ok(BROWSER[group].scripts.includes(script), `${id}: ${script}`);
+    }
+  }
+  assert.ok(jobs.filter(([, id]) => id.startsWith('browser-canvas')).length >= 4);
+  assert.ok(jobs.filter(([, id]) => id.startsWith('browser-lecture')).length >= 3);
+  for (const id of required) if (id.startsWith('browser-')) assert.ok(jobs.some(([, job]) => job === id), id);
+});
+
+test('final CI check fails if a selected Chromium shard or audit is skipped', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/checks.yml'), 'utf8');
+  const code = workflow.slice(workflow.indexOf('  result:')).match(/node --input-type=module -e "([\s\S]*?)"/)[1];
+  const jobs = {
+    plan: {result: 'success'}, integrity: {result: 'success'}, 'node-tests': {result: 'success'},
+    'browser-canvas': {result: 'success'}, 'browser-canvas-fastsim-editor': {result: 'success'},
+    'browser-lecture': {result: 'skipped'}, audit: {result: 'skipped'},
+  };
+  const run = (results, audit = 'false') => spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    env: {...process.env, RESULTS: JSON.stringify(results), PLANNED_BROWSER: '["canvas"]', PLANNED_AUDIT: audit},
+    encoding: 'utf8',
+  }).status;
+  assert.equal(run(jobs), 0);
+  assert.equal(run({...jobs, 'browser-canvas-fastsim-editor': {result: 'skipped'}}), 1);
+  assert.equal(run({...jobs, 'browser-canvas-fastsim-editor': {result: 'failure'}}), 1);
+  assert.equal(run(jobs, 'true'), 1);
+  assert.equal(run({...jobs, audit: {result: 'success'}}, 'true'), 0);
 });
 
 test('the audit reports files whose change would not select the test that used them', () => {

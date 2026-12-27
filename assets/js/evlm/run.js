@@ -49,12 +49,17 @@ export function effectiveParameters(c) {
 
 /**
  * The reader of the project folder for the blocks that keep their C code or .wasm in a file (`file='ctl/main.c'`): `folder` ({readPath, readBytes}, the
- * folder panel of the page) or, without it, the text files the caller handed in `files` (C sources and headers only; a .wasm needs `folder`).
+ * folder panel of the page) or, without it, the files the caller handed in `files` ({path: text}: the C sources and headers as text, a .wasm as base64; what the
+ * pre-pass of Scripts and parfor collects from the open folder, evlm/files.js). An entry a limit left out ({skipped}) reads as a file too large.
  */
 function folderReader(folder, files) {
   if (folder) return folder;
   if (!files) return null;
-  return { readPath: async (p) => (typeof files[p] === 'string' ? files[p] : null), readBytes: async () => null };
+  const bytesOf = (b64) => { try { return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return null; } };
+  return {
+    readPath: async (p) => (typeof files[p] === 'string' ? files[p] : files[p]?.skipped ? { error: files[p].skipped === 'budget' ? 'budget' : 'fileTooLarge' } : null),
+    readBytes: async (p) => (typeof files[p] === 'string' ? bytesOf(files[p]) : files[p]?.skipped ? { error: files[p].skipped === 'budget' ? 'budget' : 'fileTooLarge' } : null),
+  };
 }
 
 export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, files = null, path = '', folder = null } = {}) {

@@ -58,16 +58,34 @@ export const MODULES = Object.freeze({
 });
 
 // Browser checks, grouped by the pages they open. A group runs when a change reaches its pages or scripts (graph) or one of
-// its paths; the jobs of checks.yml carry the same names.
+// its paths; a group may fan out into multiple jobs in checks.yml. Every directly invoked check belongs in this map.
 export const BROWSER = Object.freeze({
   canvas: {
     pages: ['experiments/circuit-editor/index.html', 'experiments/fast-sim/index.html'],
-    scripts: ['scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs', 'scripts/check-conductor-marks-browser.mjs', 'scripts/check-guided-tour-browser.mjs', 'scripts/check-fastsim-tour-browser.mjs', 'scripts/check-fastsim-libraries-browser.mjs', 'scripts/check-spice-libraries-browser.mjs'],
-    paths: ['assets/css/'],
+    scripts: [
+      'scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs',
+      'scripts/check-conductor-marks-browser.mjs', 'scripts/check-help-browser.mjs',
+      'scripts/check-guided-tour-browser.mjs', 'scripts/check-fastsim-tour-browser.mjs',
+      'scripts/check-fastsim-libraries-browser.mjs', 'scripts/check-fastsim-lesson-browser.mjs',
+      'scripts/check-fastsim-symbol-browser.mjs', 'scripts/check-fastsim-symbol-edit-browser.mjs',
+      'scripts/check-disabled-components-browser.mjs', 'scripts/check-fastsim-parameters-browser.mjs',
+      'scripts/check-fastsim-scenarios-browser.mjs', 'scripts/check-component-groups-browser.mjs',
+      'scripts/check-fastsim-link-browser.mjs', 'scripts/check-cite-reminder-browser.mjs',
+      'scripts/check-papers-browser.mjs', 'scripts/check-fastsim-protected-browser.mjs',
+      'scripts/check-script-links-browser.mjs', 'scripts/check-script-research-browser.mjs',
+      'scripts/check-fastsim-reader-browser.mjs', 'scripts/check-fastsim-work-browser.mjs',
+      'scripts/check-spice-libraries-browser.mjs', 'scripts/check-sep-region-browser.mjs',
+      'scripts/check-sep-context-browser.mjs', 'scripts/check-sep-custom-block-browser.mjs',
+      'scripts/check-sep-custom-profile-browser.mjs', 'scripts/check-sep-converters-browser.mjs',
+      'scripts/check-sep-library-browser.mjs', 'scripts/check-sep-insert-context-browser.mjs',
+      'scripts/check-sep-transformer-browser.mjs', 'scripts/check-sep-bases-browser.mjs',
+      'scripts/check-fastsim-offline-browser.mjs',
+    ],
+    paths: ['assets/css/', 'tests/browser/lesson-host.html', 'tests/browser/lesson-host.js'],
   },
   scripts: {
     pages: ['experiments/scripts/index.html'],
-    scripts: ['scripts/check-script-studio-browser.mjs', 'scripts/check-worker-browser.mjs', 'scripts/bench-script-studio.mjs'],
+    scripts: ['scripts/check-script-studio-browser.mjs', 'scripts/check-worker-browser.mjs', 'scripts/bench-script-studio.mjs', 'scripts/check-ai-connection-browser.mjs'],
     paths: ['scripts/lib/', 'tests/browser/', 'assets/css/'],
   },
   solver: {
@@ -80,7 +98,7 @@ export const BROWSER = Object.freeze({
   lecture: {
     pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html', 'simulators/digital-communications/digital-modulation/index.html',
       'simulators/digital-communications/adaptive-streaming/index.html', 'simulators/signal-processing/image-compression-dct/index.html'],
-    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs', 'scripts/check-lecture-script-browser.mjs', 'scripts/check-lecture-calculated-browser.mjs', 'scripts/build-lecture-engine.mjs', 'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs'],
+    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs', 'scripts/check-lecture-script-browser.mjs', 'scripts/check-lecture-calculated-browser.mjs', 'scripts/build-lecture-engine.mjs', 'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs', 'scripts/check-lecture-code-browser.mjs'],
     // Read when a lesson is saved, and not imported by any page.
     paths: ['assets/js/lecture/embedded/', 'data/lecture-script-engine.json', 'tests/browser/mirror-webgl.html', 'tests/browser/mirror-webgl.js', 'tests/browser/mirror-frames.html', 'tests/browser/mirror-frames.js', 'service-worker.js', 'assets/js/offline.js', 'data/offline-manifest.json', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
       'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/adaptive-streaming/',
@@ -88,7 +106,8 @@ export const BROWSER = Object.freeze({
   },
 });
 
-// Above this share of the full suite's time a pull request runs everything, split into the full set of groups.
+// Above this share of the full Node suite's time a pull request runs every Node file, split into the full set of groups.
+// Browser coverage is independent of this threshold.
 export const FULL_SHARE = 0.6;
 export const FULL_SHARDS = 4;
 // A selection estimated above this many seconds of summed file time (about a third of that in wall time) uses two groups.

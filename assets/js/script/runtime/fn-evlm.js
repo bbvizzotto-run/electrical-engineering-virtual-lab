@@ -126,7 +126,7 @@ export function evlmRequest(op, args) {
   // a pré-passagem: os arquivos .evlm que component('x.evlm') pede (no texto, num arquivo pedido ou num valor dado), lidos da pasta aberta
   // aqui, onde a leitura é síncrona; o compilador recebe o mapa pronto. Um que falta fica de fora, e o validador diz qual.
   // subpastas incluídas (component('Semicondutores/SiC/x.evlm')); um arquivo grande demais conta como limite, não como ausente
-  const read = (path) => { try { return readProjectTextFile(path); } catch (e) { return e?.code === 'fileTooLarge' ? { error: 'fileTooLarge' } : null; } };
+  const read = (path) => { try { return readProjectTextFile(path); } catch (e) { return e?.code === 'fileTooLarge' ? { error: 'fileTooLarge' } : e?.code === 'fileNotSent' ? { error: 'budget' } : null; } };
   const files = withSkipped(collectFiles(text, { path: file, values, read }));
   return { op, file, text, values: { ...values }, files, path: file };
 }

@@ -311,6 +311,19 @@ vale na cópia e vai no arquivo.
   o motor usa, ele fica de fora. Uma instância de submodelo sai com tudo o que tem dentro. Uma instância de `for` só pelo texto, porque a linha vale para todas.
 - **Testes:** `tests/disabled-components.test.mjs` e `scripts/check-disabled-components-browser.mjs`.
 
+### Passar direto (bypass)
+
+No FastSim, o botão direito sobre um bloco de **uma entrada e uma saída de sinal** mostra **Passar direto (saída = entrada)**; sobre um bloco que já passa direto, **Deixar de passar
+direto**. O bloco continua no desenho, com fios e parâmetros, com 40 % de opacidade e uma linha da entrada até a saída por cima; na simulação a saída é a entrada, como se um fio ligasse
+as duas (um filtro ou um controlador tirado do caminho sem apagar nada). É um passo de desfazer, vale na cópia e vai no arquivo.
+
+- **Modelo:** campo opcional `bypass: true` do componente (`document.js`, `bypassPins` e `canBypass`; comando `setBypass`). Só vale para um bloco com exatamente uma porta de entrada e uma
+  de saída de sinal: um somador de duas entradas é recusado, porque nada diz qual entrada passaria. Mudar um parâmetro que dá outras portas ao bloco tira a marca.
+- **FastSim:** `bypass=true` na linha do bloco no `.evlm` (erro **E125** num bloco de outras portas). `toNetlist` devolve o bloco marcado, para escrever e comparar; com `live: true`, ele
+  vira um ganho 1 da entrada para a saída. Com uma das duas portas solta, sai da simulação como um desabilitado; desabilitado e passando direto, vale desabilitado. Uma instância de
+  submodelo de uma entrada e uma saída passa direto com tudo o que tem dentro. Uma instância de `for` só pelo texto.
+- **Testes:** `tests/bypass-components.test.mjs`.
+
 ### Latches e flip-flops por portas suavizadas
 
 Os exemplos **SR latch (NOR)** (`logic-sr-latch`) e **Master-slave D flip-flop** (`logic-d-flipflop`) montam memória com portas suavizadas (`vs = 0.1` V, níveis 0/5 V, limiar 2,5 V) e um Delay `lag1` com T = 1 µs na saída de cada porta (tpd = 1 µs por porta). O estado inicial vem de `.nodeset` (SR: `V(q)=0 V(qb)=5`; flip-flop: nós `qm`, `qmb`, `q`, `qb` e as saídas das portas antes dos atrasos). O latch SR tem leiaute desenhado à mão e rótulos `q`, `qb`, `r`, `s` com sondas; o flip-flop usa o leiaute automático e sondas de tensão `RVP1`/`RVP2` (1 TΩ) em `qm` e `q`. Medido em `tests/logic-latches.test.mjs` (transitório do EEVL, `reltol` padrão):

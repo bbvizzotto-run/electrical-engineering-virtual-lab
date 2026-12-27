@@ -67,12 +67,12 @@ export const SECTION_CALLS = Object.freeze({
   },
 });
 
-/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlm')`. */
+/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlib')`. */
 export const MODEL_LINES = Object.freeze({
   title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   references: { works: { pos: [1, 10], kw: [] } },   // os trabalhos a citar por quem usa o modelo (docs/EVLIB.md): citações completas, só informação
-  provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md)
+  provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license', 'origin'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md); origin: o arquivo ou link do library(...) de onde veio a cópia
   tested: { eevl: { pos: [0, 0], kw: ['version', 'date'] } },   // a versão do EEVL e o dia em que o autor simulou o modelo: só informação
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
     'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart', 'open'] } },   // `open=true`: the reader of a protected model may change it
@@ -91,7 +91,7 @@ export const MODEL_LINES = Object.freeze({
 export const PHASOR_REPRESENTATIONS = Object.freeze(['positive', 'negative', 'zero', 'abc', '012']);
 /** Frames of the phasor domain (`system = power_system(frame=...)`); 1.0 has the synchronous frame at the nominal frequency. */
 export const PHASOR_FRAMES = Object.freeze(['synchronous']);
-export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
+export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: ['sha256'] } });   // sha256=: o conteúdo testado de uma biblioteca por link (etapa 15)
 
 /** Arguments of a submodel instance besides its ports and parameters: the size of its symbol box. */
 export const SUBMODEL_INSTANCE_ARGS = Object.freeze(['symbolCols', 'symbolRows']);
