@@ -97,6 +97,8 @@ function singularError(message, cause) {
  * a conta (medido em Node 22: empate perto de nx = 6; nx = 20 é 2× mais rápido). Ver docs/WASM-KERNELS.md.
  */
 export const WASM_MIN_WORK = 100;
+/** O mesmo para as saídas (`evalOut`), em ny·(nx + nu + 1) produtos. */
+export const WASM_MIN_WORK_OUT = 200;
 
 /**
  * Cria a rede.
@@ -525,6 +527,7 @@ export function createNetwork(spec) {
     // Produto Ad·x + Bd·[u;1] em WebAssembly quando initKernels() ativou o módulo (core/wasm-kernels.js); resultado idêntico
     // bit a bit. Em redes muito pequenas a cópia de x e u custa mais que a conta: fica o JavaScript.
     const kern = activeKernels(), wasmMv = kern && nx > 0 && nx * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK) ? kern.stateSpace(nx, nu) : null;
+    const wasmOut = kern && ny * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK_OUT) ? kern.outputs(ny, nx, nu) : null;
     /** @type {Map<string, Topology>} */
     const cache = new Map();
     const diodeStates = Uint8Array.from(dioList, (d) => d.initialOn ? 1 : 0);
@@ -738,6 +741,7 @@ export function createNetwork(spec) {
 
     function evalOut(t, x, u, y) {
       const { C, D } = t;
+      if (wasmOut) { wasmOut(C, D, x, u, y); return; }
       for (let i = 0; i < ny; i++) {
         let s = D[i * nb + nu];
         for (let j = 0; j < nu; j++) s += D[i * nb + j] * u[j];

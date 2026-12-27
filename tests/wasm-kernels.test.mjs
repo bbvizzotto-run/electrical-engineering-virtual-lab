@@ -11,6 +11,7 @@ import { solveNonlinearTransient } from '../assets/js/circuits/nonlinear-transie
 import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNELS_ABI } from '../assets/js/core/wasm-kernels.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { c2d, c2dSlope } from '../assets/js/core/control.js';
 import { msolve, inv, expm, MSOLVE_WASM_MIN } from '../assets/js/core/matrix.js';
 import { makeLoader } from './helpers/harness.mjs';
 
@@ -31,6 +32,8 @@ function fakeModule(abi) {
     ['kernels_free', [i32, i32], null, []],
     ['ss_matvec', Array(7).fill(i32), null, []],
     ['mm_real', Array(6).fill(i32), null, []],
+    ['out_matvec', Array(8).fill(i32), null, []],
+    ['expm_pade', Array(4).fill(i32), i32, [0x41, 0]],
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
@@ -178,6 +181,29 @@ test('paridade: msolve, inv e expm idênticos bit a bit entre JavaScript e WebAs
   const huge = mat(9, 9).map((r, i) => r.map((v) => v * 10 ** (i * 37 - 150)));
   const Bh = mat(9, 1);
   assertSameOutcome(await bothEngines(() => msolve(huge, Bh)), 'msolve escalas extremas');
+});
+
+test('paridade: expm (Padé e quadraturas em Rust), c2d e c2dSlope idênticos bit a bit, com zeros, -0, escalas e transbordo', async () => {
+  let s = 12345;
+  const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 2 ** 32; };
+  const bits = (M) => Buffer.from(Float64Array.from(M.flat()).buffer).toString('hex');
+  const cases = [];
+  for (const n of [1, 2, 3, 5, 8, 13, 21, 34]) for (const scale of [1e-9, 0.3, 40, 1e4]) for (const zeros of [0, 0.7]) {
+    cases.push(Array.from({ length: n }, () => Array.from({ length: n }, () => (rnd() < zeros ? (rnd() < 0.5 ? 0 : -0) : (rnd() - 0.5) * scale))));
+  }
+  cases.push([[0, 0], [0, 0]], [[0, 1], [0, 0]], [[-0, 0], [0, -0]], [[1e200, 1], [-1, 1e200]], [[1e308, 1e308], [1e308, 1e308]]);
+  const run = () => cases.map((A) => {
+    const n = A.length, B = A.map((r) => [r[0], 1]);
+    const out = [bits(expm(A))];
+    try { const d = c2d(A, B, 1e-3), e = c2dSlope(A, B, 1e-3); out.push(bits(d.Ad), bits(d.Bd), bits(e.Bs), bits(e.Bq)); } catch (err) { out.push(`${n}: ${err.message}`); }
+    return out;
+  });
+  useJavaScriptKernels();
+  const js = run();
+  await initKernels({ mode: 'wasm', bytes });
+  const wasm = run();
+  useJavaScriptKernels();
+  assert.deepEqual(wasm, js);
 });
 
 test('paridade: msolve singular lança o mesmo erro nos dois motores (com e sem tolerância)', async () => {

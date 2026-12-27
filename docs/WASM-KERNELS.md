@@ -53,6 +53,45 @@ Medição (`st.step`, escada RLC com chave, 200 mil passos, Node 22, mesma máqu
 Os exemplos atuais do FastSim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
 não há ganho. O ganho aparece em redes maiores (conversores multinível, várias fases, linhas discretizadas).
 
+### `out_matvec` — saídas da rede (FastSim)
+
+`y[i] = D[i, nu] + Σj D[i, j]·u[j] + Σj C[i, j]·x[j]`, a conta de `evalOut` em `fastsim/network.js`, usada quando
+`ny·(nx + nu + 1) ≥ WASM_MIN_WORK_OUT` (200). Por chamada, Node 22: 80 produtos 0,22 → 0,18 µs; 300, 0,71 → 0,36 µs;
+3280, 6,5 → 2,5 µs. Com 36 produtos o JavaScript ganha (0,09 contra 0,13 µs).
+
+### `expm_pade` — exponencial de matriz (discretização do FastSim, núcleo, Scripts)
+
+O laço de `expm` de `core/matrix.js`: Padé(6), solução `D·E = N` por `gj_solve` e as quadraturas. O JavaScript valida a entrada,
+escolhe o número de quadraturas e copia a matriz uma vez para dentro e uma vez para fora. Atende `c2d` e `c2dSlope`, chamadas a cada
+topologia nova de chaves e diodos e a cada fração de passo nova, e tudo o que usa `expm`. A partir de `EXPM_WASM_MIN` (2).
+
+Medição de `expm` (Node 22, mesma máquina, resultado idêntico):
+
+| n | JavaScript | WebAssembly |
+|---:|---:|---:|
+| 2 | 6,9 µs | 0,8 µs |
+| 4 | 20 µs | 1,8 µs |
+| 8 | 44 µs | 7,6 µs |
+| 20 | 519 µs | 82 µs |
+| 40 | 3,3 ms | 0,50 ms |
+| 80 | 22,9 ms | 4,2 ms |
+
+Simulações completas, com `out_matvec` e `expm_pade` (tempo de simulação, mediana de 3, Node 22, máquina de 2 núcleos com variação
+de cerca de 10%; sinais idênticos byte a byte nos doze exemplos medidos):
+
+| Exemplo | JavaScript | Kernels anteriores | Com os novos |
+|---|---:|---:|---:|
+| `ieee30-gd-faltas` | 3,25 s | 3,26 s | 1,00 s |
+| `rectifier-12-pulse-scr` | 2,65 s | 2,45 s | 1,49 s |
+| `rectifier-12-pulse` | 1,77 s | 1,68 s | 1,12 s |
+| `dab-battery` | 1,06 s | 0,99 s | 0,69 s |
+
+No Chrome headless da mesma máquina, com o Worker do FastSim (`?engine=js` contra `auto`): `ieee30-gd-faltas` 3,57 → 0,88 s;
+`rectifier-12-pulse-scr` 2,66 → 1,59 s, com os mesmos sinais.
+
+Os demais exemplos medidos não mudam além da variação: circuitos com poucos estados e poucas topologias gastam o tempo em blocos,
+eventos e testes de diodos, que continuam no JavaScript.
+
 ### `mm_real` — produto de matrizes reais (Scripts)
 
 `A*B` real × real (nenhum escalar, nenhum complexo) com pelo menos 64 multiplicações (`MM_WASM_MIN` em `script/runtime/ops.js`)
@@ -158,8 +197,10 @@ sincronizações e bailouts do Rust (para testes e diagnóstico).
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,
   `'wasm'`) e escreve o motor em uso no log. Num Worker de módulo carregado de arquivo, a compilação é permitida mesmo
   com `script-src 'self'`.
-- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar; enquanto carrega,
-  ou se falhar, roda o JavaScript.
+- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` ao iniciar, mas **hoje o módulo não é ativado nesse Worker** e
+  tudo roda em JavaScript (conferido no Chrome em 27/12/2026). São dois bloqueios: o Worker desliga `WebAssembly` e `fetch` antes da
+  chamada (`neutralize`), e, por nascer de um Blob URL, herda a CSP da página, sem `'wasm-unsafe-eval'`. Vale também para as iterações
+  do `parfor`. Um `simulate` fora do `parfor` roda no Worker do FastSim e usa os kernels. Os tempos do Scripts neste documento são do Node.
 - `circuits/analysis-worker.js` (Spice) chama `initKernels()` em segundo plano ao iniciar.
 - Fora de Workers (thread principal) nada chama `initKernels`: `msolve` continua em JavaScript.
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.
