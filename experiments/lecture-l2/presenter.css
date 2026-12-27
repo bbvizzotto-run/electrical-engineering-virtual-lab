@@ -10,18 +10,14 @@
 .lecture-next-frame { position: absolute; left: 0; top: 0; width: 480px; height: 270px; border: 0; transform-origin: top left; pointer-events: none; }
 .lecture-next-name { margin: .35rem 0 0; min-height: 1.3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .lecture-side-moves { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.lecture-side-moves button, .lecture-present { min-height: 2.75rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-.lecture-side-moves button:hover, .lecture-present:hover { border-color: var(--blue); }
+.lecture-side-moves button { min-height: 2.75rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.lecture-side-moves button:hover { border-color: var(--blue); }
 .lecture-side-moves button:disabled { opacity: .5; cursor: default; }
 .lecture-side :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .lecture-position { font-variant-numeric: tabular-nums; text-align: center; }
 .lecture-side-notes { flex: 1; min-height: 6rem; display: flex; flex-direction: column; }
 .lecture-notes { flex: 1; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .lecture-notes[data-empty] { color: var(--muted); font-style: italic; }
-.lecture-editing { display: flex; flex-direction: column; gap: .6rem; }
-.lecture-editing p { margin: 0; color: var(--muted); }
-.lecture-present { background: #1569a8; border-color: #1569a8; color: #fff; }
-.lecture-present:hover { background: #0d5388; }
 /* Lesson time and clock, black or white screen, a slide by its number: on the annotation screen only. */
 .lecture-side-time { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .75rem; }
 .lecture-time { display: flex; flex-direction: column; color: var(--muted); font-size: .8rem; }

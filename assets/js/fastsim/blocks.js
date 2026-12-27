@@ -44,6 +44,7 @@ import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } 
 import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, rmsMeanOutputs, pllOutputs, pllPhases, pllMethod, pllTuning, pllQuadrature, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
+import { filterSS, filterCoefficients } from '../core/filters.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -102,7 +103,7 @@ export function sampleRate(type, p) {
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
@@ -197,18 +198,19 @@ BLOCKS.carrier = {
   widths: () => [1],
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
   breaks: (s, t, dt) => {
-    const x0 = s.f * t + s.ph, out = periodicBreaks([0, s.d], x0, s.f, dt);
+    const x0 = s.f * t + s.ph, out = periodicBreaks(s.marks, x0, s.f, dt);
     if (s.d !== 0 && s.d !== 1) return out;
     // dente de serra: o salto precisa dos dois lados (instante repetido = limite à esquerda e valor), senão o comparador interpola através dele
+    const x1 = x0 + s.f * dt, atEnd = Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt);
+    if (!out.length && !atEnd) return out;
     const jumps = out.concat(out);
-    const x1 = x0 + s.f * dt;
-    if (Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt)) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
+    if (atEnd) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
     return jumps;
   },
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
-    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d };
+    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
   },
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
@@ -219,11 +221,14 @@ BLOCKS.carrier = {
     outs[0][0] = s.lo + (s.hi - s.lo) * y;
   },
 };
-/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `phases` (fractions of a period). */
-function periodicBreaks(phases, x0, f, dt) {
-  const out = [], marks = [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+/** The `phases` (fractions of a period) in [0, 1), in order and without repetition: once per block, for `periodicBreaks`. */
+const phaseMarks = (phases) => [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+const NO_BREAKS = Object.freeze([]);
+/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `marks` (`phaseMarks`). The caller must not change the answer. */
+function periodicBreaks(marks, x0, f, dt) {
+  let out = NO_BREAKS;
   for (let n = Math.floor(x0), guard = 0; guard < 1e6 && (n - x0) / f < dt; n++, guard++) {
-    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) out.push(tau); }
+    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) { if (out === NO_BREAKS) out = []; out.push(tau); } }
   }
   return out;
 }
@@ -232,7 +237,7 @@ BLOCKS.pulse = {
   start: (s) => s.td,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [Math.max(toVec(p.v1).length, toVec(p.v2).length)],
-  breaks: (s, t, dt) => (t + dt <= s.td ? [] : periodicBreaks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per), (t - s.td) / s.per, 1 / s.per, dt)),
+  breaks: (s, t, dt) => (t + dt <= s.td ? NO_BREAKS : periodicBreaks(s.marks ??= phaseMarks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per)), (t - s.td) / s.per, 1 / s.per, dt)),
   init: (p, c) => {
     const n = (name) => { const v = scalar(p[name], name, c.id); if (!(v >= 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${c.id}.${name} deve ser finito e >= 0`); return v; };
     const base = { v1: toVec(p.v1), v2: toVec(p.v2), td: n('td'), eps: 1e-6 * c.dt };
@@ -1040,6 +1045,111 @@ function sectionBlock(kind) {
 }
 BLOCKS.zpk = sectionBlock('zpk');
 BLOCKS.rpk = sectionBlock('rpk');
+/**
+ * filter e dfilter (componente Filtros: LPF, HPF, BPF, BSF; docs/FAST-SIM.md, "Filtros"). A matemática está em core/filters.js; o motor só a executa.
+ *  - `filter` (contínuo): espaço de estados da seção de 1ª/2ª ordem, discretizado exatamente (ZOH) com o dt da simulação, como o `ss`.
+ *  - `dfilter` (amostrado, Ts > 0): os coeficientes b, a (core/filters.js, `dmethod`, padrão prewarp em fc) numa forma transposta II, como o `dtf`.
+ * Limites `lower`/`upper` (escalares, padrão ∓inf): a saída é sempre limitada. No LPF o limite também age no estado (a saída é um estado no contínuo e a saída
+ * saturada realimenta a recursão no discreto), que é o anti-windup por saturação do integrador; nos demais tipos só a saída é limitada.
+ * Pausa (`h`, só no LPF; nível, ≠ 0 pausa): o estado fica congelado e a saída segurada; age pelo estado, sem passagem direta (um passo depois).
+ * Real e SISO por elemento: entrada vetorial = um filtro por elemento (mesma pausa e mesmos limites). Sem sinal complexo.
+ */
+const filterSpec = (p, id) => {
+  const spec = { kind: String(p.kind ?? 'lpf').toLowerCase(), order: Number(p.order ?? 1), poles: p.pole === undefined || p.pole === '' ? undefined : String(p.pole).toLowerCase() };
+  for (const k of ['fc', 'zeta', 'f0', 'f1', 'f2', 'zetaP', 'zetaZ']) if (p[k] !== undefined && p[k] !== '') spec[k] = scalar(p[k], k, id);
+  // the editor keeps two damping fields (lpf / hpf: `zeta`; band filters: `zetaB`), the core one: `zeta`
+  if ((spec.kind === 'bpf' || spec.kind === 'bsf') && p.zetaB !== undefined && p.zetaB !== '') spec.zeta = scalar(p.zetaB, 'zetaB', id);
+  return spec;
+};
+const filterLimits = (p, id) => {
+  const lo = scalar(p.lower ?? -Infinity, 'lower', id), hi = scalar(p.upper ?? Infinity, 'upper', id);
+  if (!(lo < hi)) throw new Error(`fastsim: ${id}: o filtro exige lower < upper (${lo} >= ${hi})`);
+  return { lo, hi };
+};
+const filterPaused = (ins) => !!ins[1] && ins[1][0] !== 0 && !Number.isNaN(ins[1][0]);
+const filterErr = (id, fn) => { try { return fn(); } catch (e) { throw e instanceof RangeError ? new Error(`fastsim: ${id}: ${e.message}`) : e; } };
+const filterCommon = {
+  defaultWidth: 1,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: () => ['real'],
+  feedIns: () => [0],
+};
+BLOCKS.filter = {
+  ...filterCommon,
+  feedthrough: (p) => filterErr('filter', () => filterSS(filterSpec(p, 'filter')).D[0][0] !== 0), sampleTime: () => 0, extrap: true,
+  init: (p, c) => filterErr(c.id, () => {
+    const spec = filterSpec(p, c.id), sys = filterSS(spec), { lo, hi } = filterLimits(p, c.id), n = sys.A.length, w = sigLength(c.inW[0], c.inT?.[0]);
+    const d = c2d(sys.A, sys.B, c.dt), Ad = new Float64Array(n * n), Bd = new Float64Array(n);
+    for (let i = 0; i < n; i++) { Bd[i] = d.Bd[i][0]; for (let j = 0; j < n; j++) Ad[i * n + j] = d.Ad[i][j]; }
+    const s = { n, w, Ad, Bd, C: Float64Array.from(sys.C[0]), D: sys.D[0][0], x: new Float64Array(n * w), xn: new Float64Array(n * w), lo, hi, stateLimit: spec.kind === 'lpf' };
+    if (c.variable) s.zoh = variableZoh(sys.A, sys.B, n, 1, c.dt, Ad, Bd);
+    return s;
+  }),
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      let a = s.D * u[u.length === 1 ? 0 : e];
+      for (let i = 0; i < n; i++) a += s.C[i] * s.x[e * n + i];
+      y[e] = a < s.lo ? s.lo : a > s.hi ? s.hi : a;
+    }
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || filterPaused(ins)) return;
+    if (s.zoh) Object.assign(s, s.zoh(c.dt));
+    const u = ins[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      const ue = u[u.length === 1 ? 0 : e];
+      for (let i = 0; i < n; i++) {
+        let a = s.Bd[i] * ue;
+        for (let j = 0; j < n; j++) a += s.Ad[i * n + j] * s.x[e * n + j];
+        s.xn[e * n + i] = a;
+      }
+    }
+    s.x.set(s.xn);
+    if (s.stateLimit) {   // LPF: y = x1; saturated state, and the derivative (x2) is cancelled when it pushes further out
+      for (let e = 0; e < s.w; e++) {
+        const k = e * n;
+        if (s.x[k] > s.hi) { s.x[k] = s.hi; if (n > 1 && s.x[k + 1] > 0) s.x[k + 1] = 0; }
+        else if (s.x[k] < s.lo) { s.x[k] = s.lo; if (n > 1 && s.x[k + 1] < 0) s.x[k + 1] = 0; }
+      }
+    }
+  },
+};
+BLOCKS.dfilter = {
+  ...filterCommon,
+  feedthrough: (p) => filterErr('dfilter', () => filterCoefficients(filterSpec(p, 'dfilter'), posFinite(Number(p.Ts), 'Ts', 'dfilter'), String(p.dmethod || 'prewarp').toLowerCase()).b[0] !== 0),
+  sampleTime: (p) => Number(p.Ts),
+  init: (p, c) => filterErr(c.id, () => {
+    const spec = filterSpec(p, c.id), { lo, hi } = filterLimits(p, c.id), Ts = posFinite(Number(p.Ts), 'Ts', c.id);
+    const { b, a } = filterCoefficients(spec, Ts, String(p.dmethod || 'prewarp').toLowerCase()), n = a.length - 1, w = sigLength(c.inW[0], c.inT?.[0]);
+    return { n, w, b: Float64Array.from(b), a: Float64Array.from(a), z: new Float64Array(n * w), hold: new Float64Array(w), yv: new Float64Array(w), lo, hi, feed: spec.kind === 'lpf', gate: false, run: true, ...schedule(p, c.dt, c.id, c.clock) };
+  }),
+  // forma transposta II: y = b0 u + z0; z_i = b_{i+1} u + z_{i+1} − a_{i+1} y. No LPF, y é o valor saturado (a saída saturada realimenta a recursão).
+  output: (s, ins, outs, c) => {
+    if (hit(s, c.k)) {
+      s.run = !s.gate;   // a pausa lida na amostra anterior vale a partir desta
+      if (s.run) {
+        const u = ins[0];
+        for (let e = 0; e < s.w; e++) {
+          const y = s.b[0] * u[u.length === 1 ? 0 : e] + (s.n ? s.z[e * s.n] : 0);
+          s.yv[e] = y; s.hold[e] = y < s.lo ? s.lo : y > s.hi ? s.hi : y;
+        }
+      }
+    }
+    outs[0].set(s.hold);
+  },
+  update: (s, ins, c) => {
+    if (!hit(s, c.k) || c?.dry) return;
+    const paused = filterPaused(ins), run = s.run;
+    s.gate = paused;
+    if (!run || !s.n) return;
+    const u = ins[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      const y = s.feed ? s.hold[e] : s.yv[e], z = e * n, ue = u[u.length === 1 ? 0 : e];
+      for (let i = 0; i < n; i++) s.z[z + i] = s.b[i + 1] * ue + (i + 1 < n ? s.z[z + i + 1] : 0) - s.a[i + 1] * y;
+    }
+  },
+};
 BLOCKS.zoh = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),

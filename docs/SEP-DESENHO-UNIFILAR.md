@@ -16,10 +16,11 @@ Valem para os fios de **potência** (pinos elétricos ou de grupo de fases). Os 
 | R4 | **Ligação só em barra.** Não há junção em T entre fios de potência, e dois fios de grupo de fases não dividem um pino: onde um ramo se divide, há uma barra. Fio que cruza fio nunca liga: cruza a 90°, sem ponto de ligação (o editor hoje desenha o salto/arco nos cruzamentos de redes diferentes; esta regra não o exige nem o proíbe). Um pino de condutor único (neutro, terra, medição) pode receber mais de um fio. | sim |
 | R5 | Nenhum cruzamento a menos de 20 px de um pino, derivação ou junção. Nenhum vértice ou ponta de um fio sobre outro fio. Nenhum fio de uma ligação sobre outro. Nenhum pino sobre fio alheio. Fios de derivações diferentes de uma mesma barra contam como fios diferentes, embora sejam a mesma rede. | sim |
 | R6 | Roteamento ortogonal, com poucas dobras, poucos cruzamentos e sem "U". | só contados, com teto por exemplo que só diminui |
+| R7 | **45°.** Um segmento é horizontal, vertical ou a 45° exatos (`|dx| = |dy|`). O 45° só vale em fio de **potência** entre dois componentes da **mesma região SEP**; fio de sinal e fio fora da região continuam ortogonais (`wire-not-orthogonal`). R1 a R5 valem para o segmento a 45° como para os outros. | sim (o documento recusa o resto) |
 
 O transformador fica no meio do ramo entre as duas barras, para evitar cruzamentos (gerador do IEEE 30).
 
-**Ângulos.** As regras acima supõem fios ortogonais, que é o que o editor aceita hoje (o documento recusa fio que não seja horizontal ou vertical, erro `wire-not-orthogonal`). Fios a 45°, só na região SEP, são uma extensão prevista, a fazer em outra mudança.
+**Ângulos.** O roteador automático e os exemplos geram só traçado ortogonal. O 45° (R7) existe quando alguém o desenha ou o texto o traz (`via=[...]` do EVLM). No editor, o mesmo botão **Girar 45°** (ícone e atalho Shift+R dos resistores) fica ativo com um fio de potência da região selecionado: troca os cantos de 90° por cortes de 45° e, no fio que já está a 45°, volta ao traçado ortogonal (`toggleWire45`; desfaz com Ctrl+Z). Por baixo, o comando `chamferWire(wireId, size)` troca os cantos de 90° de um fio de potência da região por cortes de 45° (20 px por padrão, divididos ao meio quando a perna é curta, em múltiplos da grade). Mover um dos extremos do fio devolve o traçado ortogonal; mover os dois pelo mesmo deslocamento mantém o 45°. Arrastar um segmento ou um vértice a 45° ainda não é possível (o editor recusa com mensagem; o botão refaz o traçado inteiro); salto/arco nos cruzamentos só é desenhado entre segmentos horizontais e verticais.
 
 ## De onde vem cada regra
 
@@ -40,3 +41,11 @@ Não foi possível confirmar:
 ![Depois: fios contornam o símbolo](images/sep-desenho/tr6_10-depois.png)
 
 Limitação atual: o editor desenha o salto (arco) nos cruzamentos de redes diferentes; não há ponto de conexão. Fios com extremo comum (por exemplo, dois fios no mesmo pino de condutor único) são comparados por inteiro: só o contato no próprio extremo é permitido; trecho comum conta como sobreposição.
+
+## Fios a 45° (R7)
+
+O mesmo SWER com `chamferWire` aplicado a três fios de potência da região (cantos de 90° trocados por cortes de 45°):
+
+![SWER com cantos a 45°](images/sep-desenho/swer-45graus.png)
+
+![Fio da região chanfrado pelo botão Girar 45°](images/sep-desenho/botao-45graus.png)

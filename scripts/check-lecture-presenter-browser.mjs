@@ -75,22 +75,54 @@ try {
   catch (error) { throw Error(`${error.message}\n${await diagnose().catch(e => e.message)}`); }
   await wait(() => projected("window.__presenter?.snapshot().status === 'connected'"), 'projection connected');
 
-  // While editing: the projection mirrors the editor, the side tells how to present, and only the annotation screen shows it.
-  assert.equal(await inPreview("w.__presenter.snapshot().state.slides.presenting"), false);
-  assert.equal(await inPreview("w.__presenter.snapshot().state.annotationContext"), 'editor');
-  assert.equal(await inPreview("document.getElementById('lecture-editing').hidden"), false);
-  assert.equal(await projected("getComputedStyle(document.getElementById('lecture-side')).display"), 'none');
-  const editorMirror = () => projected("document.getElementById('mirror-frame').contentDocument.body.textContent");
-  await wait(async () => (await editorMirror()).includes('Mapa do experimento'), 'editor in the projection');
-  console.log('PASS  presenter mode while editing: editor projected, annotation screen with the hint to present');
+  // The projection shows the lesson at once, as the students see it, on the slide being edited: never the editor, and no button
+  // to present on the annotation screen.
+  const stage = "document.querySelector('iframe.lecture-stage')";
+  const mirrored = expression => projected(`((document) => (${expression}))(document.getElementById('mirror-frame').contentDocument)`);
+  const slideMirror = () => mirrored("document.querySelector('main section:not([hidden])')?.id ?? ''");
+  await wait(() => inPreview("w.__presenter.snapshot().state.slides.presenting"), 'lesson on the projection');
+  assert.equal(await ev("document.getElementById('presentation').open"), false, 'without presenting in the editor');
+  assert.equal(await inPreview("!!document.getElementById('lecture-present')"), false, 'no button to present');
+  const editing = ids.indexOf(await ev("document.querySelector('#slide-list [aria-current]').dataset.slide"));
+  assert.equal(await inPreview("w.__presenter.snapshot().state.annotationContext"), `slide:${ids[editing]}`);
+  await wait(async () => (await slideMirror()) === ids[editing], 'slide being edited in the projection');
+  assert.equal(await mirrored("!!document.querySelector('#slide-list, .header-actions, #slide-title, .lecture-bar')"), false, 'nothing of the editor');
+  assert.equal(await ev(`document.activeElement !== ${stage} && location.hash === ''`), true, 'the lesson behind takes neither the focus nor the address');
+  console.log('PASS  presenter mode: the lesson projected at once, on the slide being edited, nothing of the editor');
 
-  // Present from the annotation screen: the presentation opens below it and the annotation screen stays on top.
-  await inPreview("document.getElementById('lecture-present').click(), true");
-  await wait(() => ev("document.getElementById('presentation').open"), 'presentation opened');
-  await wait(() => inPreview("w.__presenter.snapshot().state.slides.presenting"), 'presenting');
-  assert.equal(await ev("document.getElementById('presenter-preview').open"), true, 'annotation screen still open');
-  const top = await ev("(() => { const r = document.getElementById('presenter-preview').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('dialog')?.id; })()");
-  assert.equal(top, 'presenter-preview', 'the annotation screen is above the presentation');
+  // Editing a slide in the editor during the presentation: the projection follows, as in a slide program.
+  if (editing !== 0) await ev(`document.querySelector('#slide-list [data-slide="${ids[0]}"]').click(); true`);
+  await wait(() => ev(`document.querySelector('#slide-list [aria-current]').dataset.slide === ${JSON.stringify(ids[0])}`), 'first slide in the editor');
+  await inPreview("(document.getElementById('lecture-go-number').value = '1', document.getElementById('lecture-go').requestSubmit(), true)");
+  await wait(async () => (await slideMirror()) === ids[0], 'first slide in the projection');
+  const edited = 'Título mudado durante a aula';
+  await ev(`(f => { f.value = ${JSON.stringify(edited)}; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })(document.getElementById('slide-title'))`);
+  await wait(async () => (await mirrored("document.querySelector('main section:not([hidden])')?.textContent ?? ''")).includes(edited), 'edit in the projection');
+  assert.equal(await slideMirror(), ids[0], 'on the same slide');
+  await wait(async () => (await inPreview("w.__presenter.snapshot().state.slides.title")) === edited, 'new title on the annotation screen');
+  await ev("document.getElementById('undo').click(); true");
+  await wait(async () => !(await mirrored("document.body.textContent")).includes(edited), 'undo in the projection');
+  console.log('PASS  a change in the editor reaches the projection on the same slide, and so does undo');
+
+  // A slide added before the projected one: the projection, its position and its transparency stay on the same slide, also in
+  // the moment before the stage is written again; undo takes it away.
+  const state = () => inPreview("(s => ({ context: s.annotationContext, position: s.slides.position, total: s.slides.total }))(w.__presenter.snapshot().state)");
+  await inPreview("(document.getElementById('lecture-go-number').value = '2', document.getElementById('lecture-go').requestSubmit(), true)");
+  await wait(async () => (await slideMirror()) === ids[1], 'second slide in the projection');
+  await wait(async () => (await state()).context === `slide:${ids[1]}`, 'transparency of the second slide');
+  await ev("document.getElementById('add-slide').click(); true");
+  assert.deepEqual(await state(), { context: `slide:${ids[1]}`, position: 2, total: 3 }, 'before the stage is written again');
+  await wait(async () => (await state()).total === 4, 'new slide on the stage');
+  assert.deepEqual(await state(), { context: `slide:${ids[1]}`, position: 3, total: 4 });
+  assert.equal(await slideMirror(), ids[1], 'the same slide projected');
+  await ev("document.getElementById('undo').click(); true");
+  await wait(async () => (await state()).total === 3, 'undo on the stage');
+  assert.deepEqual(await state(), { context: `slide:${ids[1]}`, position: 2, total: 3 });
+  assert.equal(await slideMirror(), ids[1]);
+  await inPreview("(document.getElementById('lecture-go-number').value = '1', document.getElementById('lecture-go').requestSubmit(), true)");
+  await wait(async () => (await slideMirror()) === ids[0], 'first slide again');
+  console.log('PASS  a slide added before the projected one and undone: same slide, position and transparency throughout');
+
   const slides = () => inPreview("w.__presenter.snapshot().state.slides");
   const first = await slides();
   assert.equal(first.total, 3);
@@ -102,10 +134,9 @@ try {
   await wait(async () => (await inPreview(nextText)).includes(first.nextTitle), 'next slide drawn beside');
   assert.equal(await inPreview("document.getElementById('lecture-next-name').textContent"), first.nextTitle);
   // The projection shows the slide, without the bar that the teacher uses to move.
-  const slideMirror = () => projected("document.getElementById('mirror-frame').contentDocument.querySelector('main section:not([hidden])')?.id ?? ''");
   await wait(async () => (await slideMirror()) === ids[first.position - 1], 'slide in the projection');
   assert.equal(await projected("!!document.getElementById('mirror-frame').contentDocument.querySelector('.lecture-bar')"), false);
-  console.log('PASS  presenting: slide projected without the bar, position, next slide and its title beside');
+  console.log('PASS  slide projected without the bar, position, next slide and its title beside');
 
   // A drawing on this slide, then forward: the next slide starts clean; back, the drawing is there again.
   const box = { type: 'box', color: '#ef4444', points: [{ x: 0.1, y: 0.1 }, { x: 0.4, y: 0.3 }] };
@@ -122,6 +153,7 @@ try {
   await wait(async () => (await slideMirror()) === ids[second.position - 1], 'next slide in the projection');
   assert.equal(await projected("window.__presenter.snapshot().state.annotationContext"), `slide:${ids[second.position - 1]}`);
   assert.equal(await projected("Object.values(window.__presenter.snapshot().state.annotations).flat().length"), 0, 'a clean transparency on the next slide');
+  assert.equal(await ev(`document.activeElement !== ${stage} && location.hash === ''`), true, 'moving the lesson takes neither the focus nor the address of the editor');
   // Page Up, as a presentation clicker sends it, in the projection window too.
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 }, sessionId);
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 }, sessionId);
@@ -138,7 +170,7 @@ try {
   const cover = "(c => c.hidden ? '' : c.dataset.color)(document.getElementById('lecture-cover'))";
   await inPreview("document.getElementById('lecture-black').click(), true");
   await wait(async () => (await projected(cover)) === 'black', 'black screen in the projection');
-  assert.equal(await ev("!!document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-blank')"), true, 'the player covers the slide');
+  assert.equal(await ev(`!!${stage}.contentDocument.querySelector('.lecture-blank')`), true, 'the player covers the slide');
   assert.equal(await inPreview("document.getElementById('lecture-covered').hidden"), false, 'the annotation screen says so');
   assert.equal(await inPreview("document.getElementById('lecture-black').getAttribute('aria-pressed')"), 'true');
   assert.equal(await inPreview("getComputedStyle(document.getElementById('lecture-cover')).display"), 'none', 'the annotation screen keeps the slide');
@@ -148,7 +180,7 @@ try {
   await inPreview("document.getElementById('lecture-forward').click(), true");
   await wait(async () => (await projected(cover)) === '', 'slide shown again');
   assert.equal((await slides()).position, first.position, 'a move only uncovers the slide');
-  assert.equal(await ev("!!document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-blank')"), false);
+  assert.equal(await ev(`!!${stage}.contentDocument.querySelector('.lecture-blank')`), false);
   console.log('PASS  black and white screen from the annotation screen and the keyboard; the annotation screen keeps the slide');
 
   // A slide by its number: from the field of the annotation screen, and typed then Enter in the projection window.
@@ -174,27 +206,36 @@ try {
   assert.notEqual((await times())[0], paused, 'the time goes on after Resume');
   console.log(`PASS  lesson time (${lessonTime}) and clock (${clock}) on the annotation screen, with pause`);
 
-  // The control in the bar of the presentation brings the annotation screen back.
+  // Presenting in the editor too: the projection follows that presentation, and the control in its bar brings the annotation
+  // screen back. Leaving it, the projection keeps the lesson, from the slide where the presentation stopped.
   await ev("document.getElementById('presenter-preview').close(); true");
   await wait(() => ev("!document.getElementById('presenter-preview').open"), 'annotation screen closed');
+  await ev("document.getElementById('present').click(); true");
+  await wait(() => ev("document.getElementById('presentation').open"), 'presentation in the editor');
+  const presented = await wait(async () => { const id = await ev("document.querySelector('#presentation iframe').contentDocument.querySelector('main section:not([hidden])')?.id ?? ''"); return id || false; }, 'slide presented in the editor');
+  await wait(async () => (await slideMirror()) === presented, 'presentation of the editor in the projection');
   await ev("document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-bar [data-presenter]').click(); true");
   await wait(() => ev("document.getElementById('presenter-preview').open"), 'annotation screen from the bar of the presentation');
-  // Leaving the presentation, the projection goes back to the editor.
   await ev("document.getElementById('presenter-preview').close(); document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-bar [data-back]').click(); true");
-  await wait(() => projected("window.__presenter.snapshot().state.slides.presenting === false && window.__presenter.snapshot().state.annotationContext === 'editor'"), 'back to the editor');
-  await wait(async () => (await editorMirror()).includes('Mapa do experimento'), 'editor projected again');
-  console.log('PASS  control in the presentation bar, and the editor projected again after the presentation');
+  await wait(() => ev("!document.getElementById('presentation').open"), 'presentation closed');
+  await wait(async () => (await slideMirror()) === presented, 'the lesson stays on the projection');
+  assert.equal(await mirrored("!!document.querySelector('#slide-list, .header-actions, #slide-title')"), false, 'not the editor');
+  assert.equal(await projected("window.__presenter.snapshot().state.slides.presenting"), true);
+  console.log('PASS  presentation in the editor projected, control in its bar, and the lesson still projected after it');
 
   // An application of the site in a slide: the projection copies its frame, with the page that the teacher sees.
   await ev("document.getElementById('add-app').click(); true");
   await wait(() => ev("document.getElementById('app-dialog').open"), 'gallery of applications');
   await ev("document.querySelector('[data-id=\"entropy-coding\"]').click(); true");
   await wait(() => ev("!!document.querySelector('#blocks [data-app=\"entropy-coding\"]')"), 'application on the slide');
+  // The slide with the application reaches the projection by itself; the annotation screen takes the projection to it.
   await ev("document.getElementById('presenter-btn').click(); true");
   await wait(() => ev("document.getElementById('presenter-preview').open"), 'annotation screen again');
-  await wait(() => inPreview("!!w.__presenter?.snapshot().state && !w.__presenter.snapshot().state.slides.presenting"), 'annotation screen connected again');
-  await inPreview("document.getElementById('lecture-present').click(), true");
-  const app = "document.querySelector('#presentation iframe').contentDocument.querySelector('[data-app=\"entropy-coding\"]')";
+  await wait(() => inPreview("!!w.__presenter?.snapshot().state?.slides.presenting"), 'annotation screen connected again');
+  const appSlide = ids.indexOf(await ev("document.querySelector('#slide-list [aria-current]').dataset.slide"));
+  await inPreview(`(document.getElementById('lecture-go-number').value = '${appSlide + 1}', document.getElementById('lecture-go').requestSubmit(), true)`);
+  // The application itself, not the invisible copy that keeps its space in the flow of the slide.
+  const app = `${stage}.contentDocument.querySelector(':not(.object-ghost) > .object-content > [data-app="entropy-coding"]')`;
   await wait(() => ev(`${app}?.dataset.appState === 'open' && !!${app}.querySelector('iframe').contentDocument?.querySelector('main')`), 'application open in the presentation', 30000);
   const host = "document.getElementById('mirror-frame').contentDocument.querySelector('[data-app=\"entropy-coding\"] [data-mirror-frame]')";
   await wait(() => projected(`${host}?.getAttribute('data-mirror-frame') === '' && (${host}.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application copied into the projection', 20000);
@@ -212,6 +253,36 @@ try {
   }
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log(`PASS  application of the site in a slide, copied into the projection (${sizes.join(' × ')} px${heading ? `, "${heading}"` : ''})`);
+
+  // Editing the lesson during the projection, here the title of the slide of the application: the application keeps running, with
+  // what was done in it (a mark in its window would be gone if it opened again), and so it does after undo.
+  assert.equal(await ev(`typeof ${stage}.contentDocument.body.moveBefore`), 'function', 'Element.moveBefore in this browser');
+  await ev(`(f => (f.contentWindow.__kept = 'sim', f.__frame = 'sim', true))(${app}.querySelector('iframe'))`);
+  const started = await ev(`${app}.querySelector('iframe').contentWindow.performance.timeOrigin`);
+  const kept = () => ev(`${app}?.querySelector('iframe')?.contentWindow?.__kept ?? ''`);
+  const retitled = 'Aplicativo durante a aula';
+  await ev(`(f => { f.value = ${JSON.stringify(retitled)}; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })(document.getElementById('slide-title'))`);
+  await wait(async () => (await mirrored("document.querySelector('main section:not([hidden])')?.textContent ?? ''")).includes(retitled), 'edit of the slide of the application in the projection');
+  if (await kept() !== 'sim') {
+    // Does this browser keep a frame running across moveBefore at all? A bare frame of the stage, moved once.
+    const bare = await ev(`new Promise(done => { const page = ${stage}.contentDocument, from = page.createElement('div'), to = page.createElement('div');
+      page.body.append(from, to); const frame = page.createElement('iframe'); frame.srcdoc = '<p>x</p>';
+      frame.addEventListener('load', () => { frame.contentWindow.__x = 'sim'; to.moveBefore(frame, null);
+        setTimeout(() => { const kept = frame.contentWindow?.__x ?? ''; from.remove(); to.remove(); done(kept); }, 500); }, { once: true });
+      from.append(frame); })`);
+    const facts = await ev(`JSON.stringify({ frame: ${app}?.querySelector('iframe')?.__frame ?? '', loadedAgain: ${app}?.querySelector('iframe')?.contentWindow?.performance.timeOrigin - ${started}, state: ${app}?.dataset.appState, frames: ${stage}.contentDocument.querySelectorAll('.app-frame').length, browser: navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0] })`);
+    const where = await ev(`JSON.stringify({ mains: ${stage}.contentDocument.querySelectorAll('main').length,
+      frameIn: (f => f ? [...(function* up(n) { while (n && n.localName !== 'body') { yield n.localName + (n.className ? '.' + String(n.className).split(' ')[0] : '') + (n.dataset?.appState ? '[' + n.dataset.appState + ']' : ''); n = n.parentElement; } })(f)].join(' < ') : 'none')(${stage}.contentDocument.querySelector('.app-frame')) })`);
+    assert.fail(`the application keeps running after the slide is edited (${facts}; ${where}; a bare frame moved with moveBefore keeps its window: ${JSON.stringify(bare)}; errors: ${JSON.stringify(page.runtimeErrors)})`);
+  }
+  assert.equal(await ev(`${stage}.contentDocument.querySelectorAll('.app-frame').length`), 1, 'no second frame of it, not even in the copy that keeps its space');
+  assert.equal(await ev(`${app}.dataset.appState`), 'open');
+  await wait(() => projected(`(${host}?.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application still copied into the projection', 20000);
+  await ev("document.getElementById('undo').click(); true");
+  await wait(async () => !(await mirrored("document.body.textContent")).includes(retitled), 'undo in the projection');
+  assert.equal(await kept(), 'sim', 'and after undo');
+  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
+  console.log('PASS  editing the lesson during the projection keeps the application of the slide running, with its state');
 } finally {
   await page?.close();
 }

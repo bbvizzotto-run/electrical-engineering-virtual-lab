@@ -228,7 +228,7 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Uso em aula e depois dela:** modos de visualização, de alteração de parâmetros e de edição
   completa; preservar as modificações feitas na aula ou restaurar as condições originais do
   professor; apresentação em tela cheia, navegação por teclado, zoom e anotações.
-- **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados.
+- **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados, para estudo formativo: dez tipos de questão (escolha, V/F, numérica, curta, associação, dissertativa, Cloze, calculadas e exercício com algoritmo no EEVL Scripts), a maioria compatível com o Moodle, imagens e LaTeX, e script do professor oculto por senha opcional ([plano, seção 7.6](docs/EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta); issue #866).
 - **Distribuição:** aulas editáveis e interativas com os recursos necessários para execução
   offline, na mesma arquitetura estática e modular do EEVL.
 - **Editor de aulas em HTML (requisito):** uma aula em HTML feita antes (à mão ou por IA) poderá ser **trazida para o editor e editada** (níveis: gerada pelo Lecture, segue a convenção, HTML livre como bloco opaco); código importado não roda na origem do editor (plano, seção 7.4).
