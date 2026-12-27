@@ -16,7 +16,7 @@ const ensureKernels = (mode = 'auto') => {
   if (mode !== kernelsMode) { kernelsMode = mode; kernelsReady = initKernels({ mode }); }
   return kernelsReady;
 };
-const engineLog = (s) => `kernels: ${s.engine}${s.reason && s.reason !== 'forced' ? ` (${s.reason})` : ''}`;
+const engineLog = (s) => `kernels: ${s.engine}${s.simd ? ' + simd' : ''}${s.reason && s.reason !== 'forced' ? ` (${s.reason})` : ''}`;
 self.onmessage = async (ev) => {
   const msg = ev.data ?? {};
   if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }

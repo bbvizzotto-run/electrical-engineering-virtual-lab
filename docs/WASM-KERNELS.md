@@ -9,11 +9,12 @@ navegador, e Rust é só ferramenta de desenvolvimento.
 | Caminho | Papel |
 |---|---|
 | `native/kernels/` | Crate Rust (`cdylib`, sem dependências e sem wasm-bindgen). Versão do compilador fixa em `rust-toolchain.toml`. |
-| `assets/wasm/eevl-kernels.wasm` | Binário versionado, usado pelos aplicativos. |
+| `native/network-simd/` | Crate do passo da rede do FastSim com SIMD de 128 bits, num arquivo à parte. Mesma versão do compilador. |
+| `assets/wasm/eevl-kernels.wasm`, `assets/wasm/eevl-network-simd.wasm` | Binários versionados, usados pelos aplicativos. |
 | `assets/js/core/wasm-kernels.js` | Carregador: `initKernels`, `activeKernels`, `kernelsStatus`, `useJavaScriptKernels`. |
-| `scripts/build-wasm-kernels.mjs` | `npm run wasm:kernels` recompila e copia; `--check` recompila e falha se o binário versionado for diferente. |
+| `scripts/build-wasm-kernels.mjs` | `npm run wasm:kernels` recompila e copia os dois; `--check` recompila e falha se um binário versionado for diferente. |
 | `.github/workflows/wasm-kernels.yml` | CI: build reproduzível (`--check`) e testes de paridade quando `native/`, o binário ou o script mudam. |
-| `tests/wasm-kernels.test.mjs` | Carregador (fallback, bytes inválidos, interface errada) e paridade bit a bit JS × WASM. |
+| `tests/wasm-kernels.test.mjs`, `tests/fastsim-network-simd.test.mjs` | Carregador (fallback, bytes inválidos, interface errada) e paridade bit a bit JS × WASM. |
 
 ## Contrato
 
@@ -21,6 +22,8 @@ navegador, e Rust é só ferramenta de desenvolvimento.
   (`script-src` sem `'wasm-unsafe-eval'`, na thread principal ou num Worker de Blob), arquivo ausente, exportação faltando ou interface
   (`kernels_abi()`) diferente de `KERNELS_ABI`, `activeKernels()` fica `null` e os consumidores usam o próprio JavaScript.
   `mode:'js'` força o JavaScript; `mode:'wasm'` exige o módulo e lança se não puder usá-lo (diagnóstico).
+- **SIMD à parte.** Um motor sem SIMD recusa o arquivo inteiro que o usa. Por isso o passo da rede fica em `eevl-network-simd.wasm`, com interface própria
+  (`network_abi()` e `NETWORK_ABI`): se ele falha, `activeKernels().network` é `null`, os demais kernels continuam e `kernelsStatus()` traz `simd: false` e o motivo.
 - **Mesmo resultado.** Cada kernel repete a ordem das operações do JavaScript. WebAssembly não contrai `a*b+c` em FMA,
   então o resultado é idêntico bit a bit; os testes comparam os bytes, sem tolerância.
 - **Memória.** Interface `extern "C"` sobre a memória linear: `kernels_alloc(n)`/`kernels_free(p, n)` reservam blocos de
@@ -32,6 +35,33 @@ navegador, e Rust é só ferramenta de desenvolvimento.
   Acrescentar uma exportação não exige, mas o carregador deve passar a validá-la.
 
 ## Kernels
+
+### `network_interval` e `network_affine` — trecho da rede com SIMD (FastSim)
+
+Com a topologia fixa, um trecho do passo é só álgebra: as saídas do início (`y0`, que os diodos verificam), a propagação do estado, com os termos de inclinação das
+entradas, e as saídas do fim. `network_interval` faz os três numa chamada; `network_affine` só as saídas (`evalOut`). Usado por `fastsim/network.js` em qualquer tamanho
+de rede, no lugar de `ss_matvec` e `out_matvec`, que ficam para motores sem SIMD.
+
+- **As decisões continuam no JavaScript:** diodos, tiristores, segmentos, eventos, cortes, cache de topologias e erros. `intervalAhead` calcula o trecho antes de saber se
+  os diodos aceitam o início; se não aceitam, o resultado é descartado e nada do integrador mudou. O caminho por partes atende discretizações ainda não calculadas, o modo
+  cuidadoso e o caso escalar da localização precisa.
+- **Painéis.** As matrizes são copiadas uma vez por topologia, em painéis de 16, 8, 4 e 2 linhas guardados por colunas. Cada linha soma as mesmas parcelas, na mesma ordem
+  do JavaScript, e as linhas de um painel avançam juntas: daí o ganho, sem mudar um bit. A soma por linhas de `ss_matvec` não pode ser vetorizada sem mudar a ordem.
+
+Tempo de simulação (Node 22, máquina de 2 núcleos, menor e maior de duas medianas de 5; sinais idênticos nos nove exemplos):
+
+| Exemplo | JavaScript | Kernels sem SIMD | Com SIMD |
+|---|---:|---:|---:|
+| `inverter-motor` | 2,71 a 2,80 s | 2,87 a 2,96 s | 2,25 a 2,28 s |
+| `rectifier-12-pulse` | 1,53 a 1,54 s | 0,97 a 1,00 s | 0,73 a 0,78 s |
+| `rectifier-12-pulse-scr` | 1,84 a 1,85 s | 1,35 s | 0,94 a 0,96 s |
+| `dab-battery` | 0,77 a 0,80 s | 0,63 a 0,65 s | 0,48 a 0,50 s |
+| `synchronous-generators` | 2,87 a 2,92 s | 2,76 a 2,82 s | 2,47 a 2,50 s |
+| `motor-afundamento-emt` | 0,28 a 0,30 s | 0,20 a 0,22 s | 0,16 a 0,17 s |
+| `ieee30-gd-faltas` | 2,31 a 2,40 s | 0,58 a 0,59 s | 0,47 a 0,53 s |
+| `buck_interleaved` | 0,16 a 0,17 s | 0,17 a 0,18 s | 0,14 a 0,16 s |
+
+`buck_perdas` (2 estados) não muda além da variação da máquina.
 
 ### `ss_matvec` — passo do espaço de estados (FastSim)
 

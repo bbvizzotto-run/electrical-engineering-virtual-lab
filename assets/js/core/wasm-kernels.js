@@ -17,7 +17,10 @@ export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 
 
 /** Versão da interface esperada (`kernels_abi()` do módulo). */
 export const KERNELS_ABI = 1;
+/** Versão da interface do módulo do passo da rede (`network_abi()`). */
+export const NETWORK_ABI = 1;
 const MODULE_URL = new URL('../../wasm/eevl-kernels.wasm', import.meta.url);
+const NETWORK_URL = new URL('../../wasm/eevl-network-simd.wasm', import.meta.url);
 
 // Guardados quando o módulo é avaliado: o Worker do EEVL Scripts desliga `WebAssembly` e `fetch` em globalThis (neutralize, em
 // script/exec/runtime-worker.js) antes de chamar initKernels. O código do usuário não alcança estas referências.
@@ -31,26 +34,31 @@ const usage = { newtonSessions: 0, newtonSteps: 0, newtonBailouts: 0, newtonSync
 /** Contadores de uso dos kernels do laço de Newton desde o carregamento do módulo (diagnóstico e testes). */
 export const kernelsUsage = () => ({ ...usage });
 
-/** Motor em uso: `{engine: 'wasm'|'js', reason?}`. */
+/** Motor em uso: `{engine: 'wasm'|'js', reason?, simd?, simdReason?}`. `simd`: o módulo do passo da rede (SIMD) está ativo; `simdReason`, por que não. */
 export const kernelsStatus = () => status;
 /** Kernels WebAssembly ativos, ou null (use o JavaScript). */
 export const activeKernels = () => active;
 
 /**
  * Carrega o módulo. `mode`: 'auto' (padrão: WebAssembly se possível, senão JavaScript), 'js' (força o JavaScript)
- * ou 'wasm' (exige o WebAssembly: lança se não puder usar). `bytes` dispensa o `fetch` (Node, testes).
+ * ou 'wasm' (exige o WebAssembly: lança se não puder usar). `bytes` e `networkBytes` dispensam o `fetch` (Node, testes);
+ * com `bytes` e sem `networkBytes`, o módulo do passo da rede não é carregado. Sem ele (motor sem SIMD, por exemplo) os demais kernels
+ * continuam, em qualquer modo, e `activeKernels().network` é null.
+ * `network: false` nem o procura (páginas sem FastSim).
  * Nunca lança em 'auto'. @returns {Promise<{engine:string, reason?:string}>}
  */
-export async function initKernels({ mode = 'auto', bytes = null } = {}) {
+export async function initKernels({ mode = 'auto', bytes = null, networkBytes = null, network: wantNetwork = true } = {}) {
   if (mode !== 'auto' && mode !== 'js' && mode !== 'wasm') throw new RangeError(`initKernels: modo inválido '${mode}'`);
   active = null;
   if (mode === 'js') { status = Object.freeze({ engine: 'js', reason: 'forced' }); return status; }
   try {
     if (typeof wasm !== 'object' || typeof wasm.instantiate !== 'function') throw new Error('WebAssembly unavailable');
+    const networkReady = loadNetwork(networkBytes, wantNetwork && !bytes);   // em paralelo; nunca rejeita
     const src = bytes ?? await (await fetchModule(MODULE_URL)).arrayBuffer();
     const { instance } = await wasm.instantiate(src, { env: { pow: Math.pow } });
-    active = wrap(instance.exports);
-    status = Object.freeze({ engine: 'wasm' });
+    const { network, reason } = await networkReady;
+    active = wrap(instance.exports, network);
+    status = Object.freeze(network ? { engine: 'wasm', simd: true } : { engine: 'wasm', simd: false, simdReason: reason });
   } catch (e) {
     active = null;
     status = Object.freeze({ engine: 'js', reason: String(e?.message ?? e) });
@@ -62,7 +70,80 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 /** Volta ao JavaScript (testes e comparação). */
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
-function wrap(ex) {
+async function loadNetwork(bytes, download) {
+  try {
+    if (!bytes && !download) return { network: null, reason: 'not requested' };
+    const { instance } = await wasm.instantiate(bytes ?? await (await fetchModule(NETWORK_URL)).arrayBuffer(), {});
+    return { network: wrapNetwork(instance.exports) };
+  } catch (e) { return { network: null, reason: String(e?.message ?? e) }; }
+}
+
+/**
+ * Passo da rede com SIMD (native/network-simd). Devolve `(nx, nu, ny) => sessão`: os vetores de um integrador na memória linear, e
+ * matrizes copiadas uma vez, em painéis (`pack*`, liberadas quando `owner` é coletado; o original não pode mudar depois).
+ */
+function wrapNetwork(ex) {
+  for (const name of ['memory', 'network_abi', 'network_alloc', 'network_free', 'network_affine', 'network_interval']) if (!(name in ex)) throw new Error(`WebAssembly network: export '${name}' ausente`);
+  const abi = ex.network_abi();
+  if (abi !== NETWORK_ABI) throw new Error(`WebAssembly network: interface ${abi}, esperada ${NETWORK_ABI}`);
+  // Só `alloc` faz a memória crescer (e desanexa a vista anterior); os kernels não alocam.
+  let heap = new Float64Array(ex.memory.buffer);
+  const registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(({ p, n }) => ex.network_free(p, n)) : null;
+  const alloc = (n, owner) => {
+    const p = ex.network_alloc(n);
+    if (heap.buffer !== ex.memory.buffer) heap = new Float64Array(ex.memory.buffer);
+    if (registry) registry.register(owner, { p, n });
+    return p;
+  };
+  /** Painéis de 16, 8, 4 e 2 linhas, cada um por colunas; `at(i, j)` dá o elemento. */
+  const pack = (owner, rows, cols, at) => {
+    const even = (rows + 1) & ~1, p = alloc(even * cols, owner);
+    let o = p / 8;
+    for (let r = 0; r < even;) {
+      const left = even - r, w = left >= 16 ? 16 : left >= 8 ? 8 : left >= 4 ? 4 : 2;
+      for (let j = 0; j < cols; j++) for (let k = 0; k < w; k++) heap[o++] = r + k < rows ? at(r + k, j) : 0;
+      r += w;
+    }
+    return p;
+  };
+  return (nx, nu, ny) => {
+    const n = nx + nu, nb = nu + 1, ex2 = (nx + 1) & ~1, ey = (ny + 1) & ~1;
+    const session = {}, base = alloc(3 * n + 2 * nu + ex2 + 2 * ey, session) / 8;
+    const v0 = base, v1 = v0 + n, v2 = v1 + n, sl = v2 + n, oxn = sl + 2 * nu, oy0 = oxn + ex2, oy1 = oy0 + ey;
+    return Object.assign(session, {
+      /** `[D | C]` com a coluna constante de D na frente: a ordem das somas de `evalOut`. */
+      packOutputs: (owner, C, D) => pack(owner, ny, n + 1, (i, j) => (j === 0 ? D[i * nb + nu] : j <= nu ? D[i * nb + j - 1] : C[i * nx + j - nb])),
+      /** `[Ad | Bd]` com a coluna constante de Bd na frente. */
+      packState: (owner, Ad, Bd) => pack(owner, nx, n + 1, (i, j) => (j === 0 ? Bd[i * nb + nu] : j <= nx ? Ad[i * nx + j - 1] : Bd[i * nb + j - 1 - nx])),
+      /** Colunas de Bs e Bq alternadas (`nsl` de cada). */
+      packSlope: (owner, Bs, Bq, nsl) => pack(owner, nx, 2 * nsl, (i, j) => (j & 1 ? Bq : Bs)[i * nsl + (j >> 1)]),
+      /** Estado e entradas do início do trecho. */
+      start(x, u) { const h = heap; for (let j = 0; j < nu; j++) h[v0 + j] = u[j]; for (let i = 0; i < nx; i++) h[v0 + nu + i] = x[i]; },
+      /** Entradas da propagação (meio) e das saídas do fim, quando diferem das do início. */
+      middle(u) { const h = heap; for (let j = 0; j < nu; j++) h[v1 + nx + j] = u[j]; },
+      end(u) { const h = heap; for (let j = 0; j < nu; j++) h[v2 + j] = u[j]; },
+      /** Variação `d` e curvatura `k` das entradas com inclinação. */
+      slope(d, k, nsl) { const h = heap; for (let j = 0; j < nsl; j++) { h[sl + j] = d[j]; h[sl + nsl + j] = k[j]; } },
+      /** Calcula o trecho: `y0` (se `initial`), estado e saídas do fim. `same`: entradas constantes no trecho (só `start` foi chamado). */
+      interval(outputs, state, slope, nsl, initial, same) { ex.network_interval(nx, nu, ny, nsl, outputs, state, slope, sl * 8, v0 * 8, v1 * 8, v2 * 8, oxn * 8, initial ? oy0 * 8 : 0, oy1 * 8, same ? 1 : 0); },
+      startInputs(u) { const h = heap; for (let j = 0; j < nu; j++) u[j] = h[v0 + j]; },
+      endInputs(u) { const h = heap; for (let j = 0; j < nu; j++) u[j] = h[v2 + j]; },
+      initialOutputs(y) { const h = heap; for (let i = 0; i < ny; i++) y[i] = h[oy0 + i]; },
+      initialRows(rows, y) { const h = heap; for (let r = 0; r < rows.length; r++) { const i = rows[r]; y[i] = h[oy0 + i]; } },
+      result(x, y) { const h = heap; for (let i = 0; i < nx; i++) x[i] = h[oxn + i]; for (let i = 0; i < ny; i++) y[i] = h[oy1 + i]; },
+      /** `y = C·x + D·[u; 1]`. */
+      outputs(m, x, u, y) {
+        const h = heap;
+        for (let j = 0; j < nu; j++) h[v0 + j] = u[j];
+        for (let i = 0; i < nx; i++) h[v0 + nu + i] = x[i];
+        ex.network_affine(ny, n, m, v0 * 8, oy0 * 8);
+        for (let i = 0; i < ny; i++) y[i] = h[oy0 + i];
+      },
+    });
+  };
+}
+
+function wrap(ex, network) {
   for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'out_matvec', 'mm_real', 'gj_solve', 'expm_pade', 'expm_taylor', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
@@ -100,6 +181,8 @@ function wrap(ex) {
   // Área própria do produto de matrizes (cresce quando preciso).
   let mmPtr = 0, mmLen = 0;
   return Object.freeze({
+    /** Passo da rede com SIMD: `(nx, nu, ny) => sessão` (`wrapNetwork`), ou null se o módulo não carregou. */
+    network,
     /**
      * Produto real out = A·B (A m×p, B p×n, column-major, Float64Array de pelo menos m·p, p·n e m·n elementos) em
      * WebAssembly, na mesma ordem de laços e de somas de `mtimes` (script/runtime/ops.js): idêntico bit a bit.
