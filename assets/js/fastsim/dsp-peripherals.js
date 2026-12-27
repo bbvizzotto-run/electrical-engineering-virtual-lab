@@ -17,7 +17,7 @@ export function makeConverter({bits = 12, lo = 0, hi = 3.3, rule = 'round', gain
   // gain and offset are the converter's own errors: the voltage that is converted is gain * v + offset
   const code = (v) => {
     const x = (gain * v + offset - lo) * k;
-    if (!(x > 0)) return 0;                       // also NaN -> 0
+    if (!(x > 0)) return 0;                       // policy for an invalid input: NaN reads as the lowest code, like any value below the range
     const i = floor ? Math.floor(x) : Math.round(x);
     return i > top ? top : i;
   };
@@ -48,6 +48,7 @@ export function dacChannels(p, n, id) {
   const bits = perChannel(p.dacBits, n, 'dacBits', id, 12), lo = perChannel(p.dacMin, n, 'dacMin', id, 0), hi = perChannel(p.dacMax, n, 'dacMax', id, 3.3);
   const gain = perChannel(p.dacGain, n, 'dacGain', id, 1), offset = perChannel(p.dacOffset, n, 'dacOffset', id, 0), phys = perChannel(p.dacPhys, n, 'dacPhys', id, 0);
   const rule = String(p.dacRule ?? 'round').trim().toLowerCase();
+  for (let i = 0; i < n; i++) if (!Number.isFinite(gain[i]) || !Number.isFinite(offset[i])) throw new Error(`fastsim: ${id}: DAC ${i + 1}: gain and offset must be finite`);
   return Array.from({length: n}, (_, i) => ({conv: makeConverter({bits: bits[i], lo: lo[i], hi: hi[i], rule, gain: 1, offset: 0}, `${id} DAC ${i + 1}`), gain: gain[i], offset: offset[i], phys: !!phys[i]}));
 }
 /** What the program reads from the ADC: the code (an integer, as a double) or, for a physical channel, the voltage that code stands for. */
