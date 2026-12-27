@@ -86,3 +86,27 @@ test('the download keeps the three origins and the size limit of «Abrir de link
   assert.equal((await fetchLinkedText('github:joana/eevl-lib@v1.0/ganhos.evlib', { fetch })).text, LIB);
   await assert.rejects(fetchLinkedText('https://example.org/ganhos.evlib', { fetch }), (e) => e.kind === 'linkOrigin');
 });
+
+test('two scopes, one alias: a submodel line refused by sha256= hides the outer library, in the reading and in the single package', () => {
+  const URL2 = 'https://raw.githubusercontent.com/joana/eevl-lib/v2.0/ganhos.evlib';
+  const base = MAIN(URL1), t = base.slice(0, base.lastIndexOf('end\n')) + `  model sub
+    lib = library('${URL2}', sha256='${'0'.repeat(64)}')
+    ports
+      u = input()
+      y = output()
+    end
+    netlist
+      Q = lib.dobro(u=u, y=y)
+    end
+  end
+end
+`;
+  const files = { [URL1]: LIB, [URL2]: LIB.replace('K=2', 'K=7') }, line = (s) => t.split('\n').findIndex((l) => l.includes(s)) + 1;
+  const r = compile(t, files), all = [...r.problems.validation, ...r.problems.engine];
+  assert.ok(all.some((i) => i.code === 'E119' && i.line === line("sha256='000")), 'the refused pin says why');
+  assert.ok(all.some((i) => /lib\.dobro/.test(i.message) && i.line === line('Q = lib.dobro')), 'and lib.dobro inside is not the one of the outer library');
+  const p = packModel(t, { files });
+  assert.match(p.text, /Q = lib\.dobro\(u=u, y=y\)/);
+  assert.match(p.text, /X1 = dobro\(u=u, y=y\)/);
+  assert.deepEqual(p.left, [URL2]);
+});

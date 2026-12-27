@@ -96,3 +96,40 @@ test('blackbox: the module of a base64 fence runs as a compiled block, with noth
   const bad = compile(t.replace(/```base64 file=obs.wasm\n[\s\S]*?```/, '```base64 file=obs.wasm\n  not base64!\n  ```'));
   assert.match(bad.problems.engine[0]?.message ?? '', /não está em base64/);
 });
+
+// Review of the PR (27/12/2026): #include as the C preprocessor does it, a path beside the file, a header under #ifdef, and limits said instead of cut.
+const HEADERS = (fences) => `evlm 1
+model t
+  netlist
+    K1 = constant(y=u, value=3)
+    L1 = c_function(fn=f, file='src/f.c', inputs=[u], outputs=[y], Ts=1e-5)
+    PB = probe(u=y, name='y')
+  end
+  simulation = transient(tStop=1e-4, dt=1e-6)
+${fences.map(([name, body]) => `  \`\`\`c file=${name}\n${body.split('\n').map((l) => `  ${l}`).join('\n')}\n  \`\`\``).join('\n')}
+end
+`;
+const why = (t) => compile(t).problems.engine.map((e) => [e.kind, e.message]);
+
+test('a header included twice keeps both places (its include guard decides), a path beside the file is found first, and one under #ifdef is put there', async () => {
+  const t = HEADERS([
+    ['src/guard.h', '#ifndef GUARD_H\n#define GUARD_H\n#define G 2.0f\n#endif'],
+    ['src/a.h', '#include "guard.h"\n#define A G'],
+    ['src/b.h', '#include "./guard.h"\n#define B G'],
+    ['guard.h', '#define G 100.0f'],
+    ['src/extra.h', '#define EXTRA 1.0f'],
+    ['src/f.c', '#include "a.h"\n#include "b.h"\n#define USE_EXTRA\n#ifdef USE_EXTRA\n#include "extra.h"\n#endif\nfloat f(float x) { return A * x + B + EXTRA; }'],
+  ]);
+  const p = compile(t).model.netlist.components.find((x) => x.id === 'L1').params.cPrelude;
+  assert.equal(p.match(/#ifndef GUARD_H/g).length, 2, 'included twice, as cpp does; the guard keeps one');
+  assert.doesNotMatch(p, /100\.0f/, 'src/guard.h, beside the file, not guard.h');
+  assert.match(p, /#ifdef USE_EXTRA\n#define EXTRA 1\.0f\n#endif/);
+  assert.equal(await last(t), 2 * 3 + 2 + 1);
+});
+
+test('a file that includes itself, and a chain deeper than 16, are said (E116), never cut', () => {
+  assert.match(why(HEADERS([['src/a.h', '#include "b.h"'], ['src/b.h', '#include "a.h"'], ['src/f.c', '#include "a.h"\nfloat f(float x) { return x; }']]))[0]?.[1] ?? '', /inclui a si mesmo/);
+  const chain = Array.from({ length: 18 }, (_, i) => [`src/h${i}.h`, i < 17 ? `#include "h${i + 1}.h"` : '#define DEEP 1']);
+  assert.match(why(HEADERS([...chain, ['src/f.c', '#include "h0.h"\nfloat f(float x) { return x; }']]))[0]?.[1] ?? '', /16 níveis/);
+  assert.deepEqual(why(HEADERS([...chain.slice(2), ['src/f.c', '#include "h2.h"\nfloat f(float x) { return x; }']])), [], '16 levels still go');
+});

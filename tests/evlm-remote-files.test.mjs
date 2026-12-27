@@ -54,7 +54,7 @@ test('downloaded, they become fences of the model: the c_function and the blackb
   assert.equal(box.exitCode, 0, box.stderr);
   const before = compileEvlm(MODEL(), { engine: FASTSIM_ENGINE });
   assert.deepEqual(before.problems.engine.map((e) => [e.kind, e.line]), [['cfunction', 10], ['cfunction', 11]], 'not downloaded: they say why');
-  const p = packRemoteFiles(MODEL(), { 'limit.h': { text: H }, 'box.wasm': { bytes: box.wasm } });
+  const p = packRemoteFiles(MODEL(), { [URLH]: { text: H }, [URLW]: { bytes: box.wasm } });
   assert.deepEqual(p.packed.map((x) => [x.name, x.sha256]), [['limit.h', sha256Text(H)], ['box.wasm', sha256Text(box.wasm)]]);
   assert.deepEqual(p.left, ['obs.wasm'], 'a private repository is not read (etapa 18)');
   assert.match(p.text, /^ {4}limit_h = remote\('https:\/\/raw[^\n]*\)$/m, 'the link stays: it says where the copy comes from');
@@ -68,8 +68,8 @@ test('downloaded, they become fences of the model: the c_function and the blackb
 });
 
 test('sha256= fixes the content: another file at the address stays a link', () => {
-  assert.deepEqual(packRemoteFiles(MODEL(`, sha256='${sha256Text(H)}'`), { 'limit.h': { text: H } }).packed.map((x) => x.name), ['limit.h']);
-  assert.deepEqual(packRemoteFiles(MODEL(`, sha256='${'0'.repeat(64)}'`), { 'limit.h': { text: H } }).left, ['limit.h', 'box.wasm', 'obs.wasm']);
+  assert.deepEqual(packRemoteFiles(MODEL(`, sha256='${sha256Text(H)}'`), { [URLH]: { text: H } }).packed.map((x) => x.name), ['limit.h']);
+  assert.deepEqual(packRemoteFiles(MODEL(`, sha256='${'0'.repeat(64)}'`), { [URLH]: { text: H } }).left, ['limit.h', 'box.wasm', 'obs.wasm']);
 });
 
 test('a binary comes as bytes, and its #sha256= is the one of the bytes', async () => {
@@ -78,4 +78,84 @@ test('a binary comes as bytes, and its #sha256= is the one of the bytes', async 
   const r = await fetchLinkedText(`${URLW}#sha256=${sha256Text(bytes)}`, { fetch, bytes: true });
   assert.deepEqual([...r.bytes], [...bytes]); assert.equal(r.text, undefined);
   await assert.rejects(fetchLinkedText(`${URLW}#sha256=${'0'.repeat(64)}`, { fetch, bytes: true }), (e) => e.kind === 'linkHash');
+});
+
+// Review of the PR (27/12/2026): each declaration is of its own model, and a text file with CRLF.
+const TWO = (urlB, nameB = 'limit.h') => `evlm 1
+model t
+  netlist
+    K1 = constant(y=u, value=3)
+    A = sa(u=u, y=ya)
+    B = sb(u=u, y=yb)
+    PA = probe(u=ya, name='a')
+    PB = probe(u=yb, name='b')
+  end
+  simulation = transient(tStop=1e-4, dt=1e-6)
+  model sa
+    ports
+      u = input()
+      y = output()
+    end
+    files
+      h = remote('${URLH}', name='limit.h')
+    end
+    netlist
+      L = c_function(fn=lim, file='f.c', inputs=[u], outputs=[y], Ts=1e-5)
+    end
+    \`\`\`c file=f.c
+    #include "limit.h"
+    float lim(float x) { return x > LIM ? LIM : x; }
+    \`\`\`
+  end
+  model sb
+    ports
+      u = input()
+      y = output()
+    end
+    files
+      h = remote('${urlB}', name='${nameB}')
+    end
+    netlist
+      L = c_function(fn=lim, file='f.c', inputs=[u], outputs=[y], Ts=1e-5)
+    end
+    \`\`\`c file=f.c
+    #include "limit.h"
+    float lim(float x) { return x > LIM ? LIM : x; }
+    \`\`\`
+  end
+end
+`;
+
+test('two submodels with the same name= and different addresses: each one gets its own file, in its own model, and runs with it', async () => {
+  const URLB = URLH.replace('v1.0', 'v2.0'), t = TWO(URLB);
+  assert.deepEqual(remoteFiles(t).map((f) => [f.model, f.name, f.url, f.fenced]), [['sa', 'limit.h', URLH, false], ['sb', 'limit.h', URLB, false]]);
+  const p = packRemoteFiles(t, { [URLH]: { text: '#define LIM 1.0f\n' }, [URLB]: { text: '#define LIM 2.0f\n' } });
+  assert.deepEqual(p.packed.map((x) => [x.model, x.name, x.sha256]), [['sa', 'limit.h', sha256Text('#define LIM 1.0f\n')], ['sb', 'limit.h', sha256Text('#define LIM 2.0f\n')]]);
+  assert.equal(p.text.match(/```c file=limit\.h/g).length, 2);
+  assert.deepEqual(remoteFiles(p.text).map((f) => f.fenced), [true, true], 'opened again, nothing is downloaded');
+  assert.match(p.text, /\n {4}```c file=limit\.h\n#define LIM 1\.0f\n```\n {2}end\n {2}model sb/, 'inside sa, before its end');
+  const r = compileEvlm(p.text, { engine: FASTSIM_ENGINE });
+  assert.deepEqual([...r.problems.engine, ...r.problems.validation.filter((i) => i.severity === 'error')], []);
+  await buildSimpleC(r.model, (job) => compileWithWcc(job, wcc()));
+  const s = (await runModel(r.model, {}, { loader })).signals;
+  assert.deepEqual([s.a.at(-1), s.b.at(-1)], [1, 2]);
+});
+
+test('the same name with two addresses in one model is refused and stays as it was', () => {
+  const t = MODEL().replace("    box = remote(", `    other = remote('${URLH.replace('v1.0', 'v9')}', name='limit.h')\n    box = remote(`);
+  const p = packRemoteFiles(t, { [URLH]: { text: H }, [URLH.replace('v1.0', 'v9')]: { text: '#define LIM 9.0f\n' } });
+  assert.deepEqual(p.collisions.map((c) => [c.model, c.name, c.urls.length]), [['t', 'limit.h', 2]]);
+  assert.doesNotMatch(p.text, /```c file=limit\.h/);
+});
+
+test('a text file with CRLF: sha256= is the one of what was downloaded, the fence has LF lines, and it runs', async () => {
+  const crlf = '#define LIM 5.0f\r\n// fim\r\n';
+  const p = packRemoteFiles(MODEL(`, sha256='${sha256Text(crlf)}'`), { [URLH]: { text: crlf } });
+  assert.deepEqual(p.packed.map((x) => [x.name, x.sha256]), [['limit.h', sha256Text(crlf)]]);
+  assert.match(p.text, /```c file=limit\.h\n#define LIM 5\.0f\n\/\/ fim\n```/);
+  assert.doesNotMatch(p.text, /\r/);
+  const r = compileEvlm(p.text.replace(/\n {4}B1 = blackbox[^\n]*/, '').replace(/\n {4}PZ = [^\n]*/, ''), { engine: FASTSIM_ENGINE });
+  assert.deepEqual([...r.problems.engine, ...r.problems.validation.filter((i) => i.severity === 'error')], []);
+  await buildSimpleC(r.model, (job) => compileWithWcc(job, wcc()));
+  assert.equal((await runModel(r.model, {}, { loader })).signals.y.at(-1), 5);
 });

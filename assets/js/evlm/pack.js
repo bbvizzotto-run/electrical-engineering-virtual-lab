@@ -58,6 +58,21 @@ function copyBlock(text, name, provenance) {
   return [kept[0], `  ${provenanceText(provenance)}`, ...kept.slice(1)].join('\n');
 }
 /**
+ * Os outros componentes da biblioteca que um componente usa, direto ou por outro (`quadruplo` chama `dobro`): vão dentro da cópia, com o nome que têm, para que ela
+ * simule igual fora da biblioteca, e entram no *hash* da cópia. Uma palavra igual ao nome do componente conta como uso (o mesmo critério do `x.evlm#sub`); a mais, nunca a menos.
+ */
+function partsOf(L, c) {
+  const others = L.components.filter((x) => x !== c), used = [], words = (x) => new Set(x.text.match(/[A-Za-z_]\w*/g));
+  for (let q = [c]; q.length;) { const w = words(q.shift()); for (const o of others) if (!used.includes(o) && w.has(o.name)) { used.push(o); q.push(o); } }
+  return used.map((o) => dedent(o.text));
+}
+/** O bloco de uma cópia com as peças dentro dele, antes do `end` final. */
+function withParts(block, parts) {
+  if (!parts.length) return block;
+  const at = block.lastIndexOf('\nend');
+  return `${block.slice(0, at)}\n${parts.map(indent).join('\n')}${block.slice(at)}`;
+}
+/**
  * As bibliotecas `.evlib` de um modelo e dos submodelos dele (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md): a linha do `library(...)` fica como está (o arquivo ou o
  * link de onde a biblioteca veio, que a página mostra na paleta), cada componente usado vira uma cópia no modelo, como a paleta faz (o nome do componente, `buck_2` se
  * o nome já existe, e `provenance = source(...)` com a biblioteca, a versão e o *hash* do componente), e as chamadas passam a usar a cópia. Uma cópia que o modelo já
@@ -80,18 +95,19 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
     const aliases = new Map(parent);
     for (const st of m.items.filter((i) => i.type === 'statement' && i.value?.type === 'call' && i.value.callee === 'library')) {
       const a = st.value.args[0], ref = a?.type === 'string' ? a.value.trim() : '';
-      if (!LIBRARY_REF.test(ref)) continue;
+      if (!LIBRARY_REF.test(ref)) { aliases.delete(st.name); continue; }
       const p = isLink(ref) ? ref : joinPath(dirOf(path), ref), lib = p && readLib(p);
       // sha256= escrito: só um arquivo com esse conteúdo dá cópias; outro fica de fora, e o modelo diz por quê ao compilar
       const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
-      if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); continue; }
+      // não lida ou recusada, a declaração local esconde mesmo assim o apelido de mesmo nome do modelo de fora: `lib.x` fica como estava, nunca vira o componente da outra biblioteca
+      if (!lib || (pin?.type === 'string' && pin.value.trim().toLowerCase() !== lib.sha256)) { left.add(ref); aliases.delete(st.name); continue; }
       aliases.set(st.name, { path: p, lib });
     }
     const nameFor = (ref) => {
       const dot = ref.indexOf('.'), alias = ref.slice(0, dot), comp = ref.slice(dot + 1), d = aliases.get(alias);
       const c = d?.lib.library.components.find((x) => x.name === comp);
       if (!c) return null;
-      const L = d.lib.library, id = `${L.id}#${comp}`, sha256 = componentHash(c.text);
+      const L = d.lib.library, id = `${L.id}#${comp}`, parts = partsOf(L, c), sha256 = componentHash([c.text, ...parts].join('\n'));
       if (!chosen.has(id)) {
         const had = copies.get(id);
         if (had) {
@@ -102,7 +118,7 @@ function libraryEdits(src, root, path, files, names, blocks, result, left) {
           const provenance = { library: L.id, title, version: L.version, component: comp, sha256, ...(L.authors?.length ? { authors: L.authors.map(personName).join('; ') } : {}), ...(L.license ? { license: L.license } : {}) };
           chosen.set(id, name);
           result.packed.push({ path: d.path, name, sha256, component: comp, library: L.id, file: d.lib.sha256 });
-          blocks.push(copyBlock(c.text, name, provenance));
+          blocks.push(withParts(copyBlock(c.text, name, provenance), parts));
         }
       }
       return chosen.get(id);
@@ -172,20 +188,26 @@ export function packModel(text, { path = '', files = {} } = {}) {
 
 /**
  * Os arquivos que um modelo traz de fora na seção `files` (`limit_h = remote('https://.../limit.h', name='limit.h', sha256='...')`, docs/evlm/PLANO.md etapa 15),
- * de todos os modelos do texto: [{url, name, sha256, auth, line}]. `name` é o do `name=`, ou o fim do endereço.
+ * de todos os modelos do texto: [{url, name, sha256, auth, line, span, model, fenced}]. `name` é o do `name=`, ou o fim do endereço; `model` é o nome do modelo que
+ * declara; `fenced`, se esse modelo já tem a cópia numa cerca (não precisa baixar de novo).
  */
 export function remoteFiles(text) {
   const tree = parseEvlm(String(text).replace(/\r\n?/g, '\n'));
   if (!tree.model || tree.errors.length) return [];
+  return remoteIn(tree.model).map(({ node, ...f }) => ({ ...f, model: node.name }));
+}
+function remoteIn(root) {
   const out = [];
-  for (const m of all(tree.model)) {
+  for (const m of all(root)) {
     for (const sec of m.items.filter((i) => i.type === 'section' && i.name === 'files')) {
       for (const st of sec.statements ?? []) {
         const v = st.value;
         if (v?.type !== 'call' || v.callee !== 'remote' || v.args[0]?.type !== 'string') continue;
         const kw = (k) => { const x = v.kwargs.find((a) => a.name === k)?.value; return x?.type === 'string' ? x.value.trim() : ''; };
         const url = v.args[0].value.trim();
-        out.push({ url, name: kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '', sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span });
+        const name = kw('name') || url.split(/[/#?]/).filter(Boolean).pop() || '';
+        const fenced = m.items.some((i) => i.type === 'fence' && String(i.attrs?.file ?? '') === name);   // a cópia já está no modelo que declara (Decisão 24)
+        out.push({ url, name, sha256: kw('sha256').toLowerCase(), auth: kw('auth'), line: st.line, span: st.span, node: m, fenced });
       }
     }
   }
@@ -196,28 +218,41 @@ export function remoteFiles(text) {
 const base64Lines = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).match(/.{1,76}/g) ?? ['']; };
 
 /**
- * Os arquivos de `files` que foram baixados (`got[nome] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo principal (`` ```c file=limit.h ``, e `` ```base64 file=x.wasm ``
- * para um binário); a linha `remote(...)` fica como está, com o link de onde o arquivo vem (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md: guardar o link). Um arquivo
- * que já tem cerca no modelo não é trocado; um que não veio, ou cujo conteúdo não é o do `sha256=`, fica como estava (`left`). -> {text, packed: [{name, url, sha256}], left: [nome]}.
+ * Os arquivos de `files` que foram baixados (`got[endereço] = {text}` ou `{bytes}`) dentro do modelo, como cercas do modelo que os declara (`` ```c file=limit.h ``, e
+ * `` ```base64 file=x.wasm `` para um binário); a linha `remote(...)` fica como está, com o link de onde o arquivo vem (Decisão 24 de docs/BIBLIOTECAS-COMPONENTES.md),
+ * e um arquivo que já tem cerca no modelo que o declara não é trocado. Cada declaração é do seu modelo: dois submodelos com o
+ * mesmo `name=` e endereços diferentes recebem cada um o seu arquivo; no mesmo modelo, o mesmo nome com dois endereços é recusado (`collisions`) e fica como estava.
+ * Um arquivo que não veio, ou cujo conteúdo não é o do `sha256=`, também fica (`left`). Um texto com CRLF é posto na cerca com LF, como todo o modelo; o `sha256=`
+ * é conferido no que foi baixado. -> {text, packed: [{name, url, sha256, model}], left: [nome], collisions: [{model, name, urls}]}.
  */
 export function packRemoteFiles(text, got = {}) {
-  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [] };
+  const src = String(text).replace(/\r\n?/g, '\n'), tree = parseEvlm(src), result = { text: String(text), packed: [], left: [], collisions: [] };
   if (!tree.model || tree.errors.length) return result;
-  const fences = [], have = new Set(tree.model.items.filter((i) => i.type === 'fence' && i.attrs?.file).map((i) => String(i.attrs.file)));
-  for (const f of remoteFiles(src)) {
-    if (have.has(f.name)) continue;   // a cópia já está no modelo: o link fica para quem quiser atualizar
-    const g = got[f.name], body = g?.bytes ?? g?.text;
+  const edits = [], byModel = new Map();
+  const declared = remoteIn(tree.model);
+  for (const f of declared) {
+    if (f.fenced) continue;   // a cópia já está no modelo: o link fica para quem quiser atualizar
+    const urls = [...new Set(declared.filter((o) => o.node === f.node && o.name === f.name).map((o) => o.url))];
+    if (urls.length > 1) { if (!result.collisions.some((c) => c.model === f.node.name && c.name === f.name)) result.collisions.push({ model: f.node.name, name: f.name, urls }); result.left.push(f.name); continue; }
+    const g = got[f.url], body = g?.bytes ?? g?.text;
     const sha256 = body === undefined ? '' : sha256Text(body);
     if (body === undefined || (f.sha256 && f.sha256 !== sha256)) { result.left.push(f.name); continue; }
-    have.add(f.name);
+    const fences = byModel.get(f.node) ?? new Map();
+    byModel.set(f.node, fences);
+    if (fences.has(f.name)) continue;   // o mesmo arquivo declarado duas vezes no mesmo modelo: uma cerca
     const lines = g.bytes ? base64Lines(g.bytes) : String(g.text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
     const ticks = '`'.repeat(Math.max(3, ...lines.map((l) => (/^\s*(`+)\s*$/.exec(l)?.[1].length ?? 0) + 1)));
-    fences.push([`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
-    result.packed.push({ name: f.name, url: f.url, sha256 });
+    fences.set(f.name, [`${ticks}${g.bytes ? 'base64' : 'c'} file=${f.name}`, ...lines, ticks].join('\n'));
+    result.packed.push({ name: f.name, url: f.url, sha256, model: f.node.name });
   }
-  if (!fences.length) return result;
-  const end = src.lastIndexOf('\n', tree.model.span[1] - 2) + 1;
-  result.text = change(src, [{ from: end, to: end, text: fences.map((x) => `\n${indent(x)}\n`).join('') }]);
+  if (!byModel.size) return result;
+  const depth = new Map([[tree.model, 1]]);
+  for (const m of all(tree.model)) for (const c of inner(m)) depth.set(c, depth.get(m) + 1);
+  for (const [m, fences] of byModel) {
+    const end = src.lastIndexOf('\n', m.span[1] - 2) + 1;
+    edits.push({ from: end, to: end, text: [...fences.values()].map((x) => { let t = x; for (let i = 0; i < depth.get(m); i++) t = indent(t); return `\n${t}\n`; }).join('') });
+  }
+  result.text = change(src, edits);
   if (/\r\n/.test(text)) result.text = result.text.replace(/\n/g, '\r\n');
   return result;
 }
