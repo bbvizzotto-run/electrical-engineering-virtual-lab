@@ -136,3 +136,63 @@ test('single package: only the components used, each one as a submodel, the libr
   assert.deepEqual(await ends(r.model), [6, 15]);
   assert.deepEqual(packModel(MAIN, { files: {} }).left, ['lib/ganhos.evlib']);
 });
+
+// Review of the PR (27/12/2026): a component that uses another one of the library, and a local declaration that is refused.
+const LIB2 = `evlib 1
+library ganhos2
+  id = 'teste.ganhos2'
+  version = '1.0.0'
+
+  model quadruplo
+    ports
+      u = input()
+      y = output()
+    end
+    netlist
+      A = dobro(u=u, y=m)
+      B = dobro(u=m, y=y)
+    end
+  end
+
+  model dobro
+    ports
+      u = input()
+      y = output()
+    end
+    netlist
+      G = gain(u=u, y=y, K=2)
+    end
+  end
+end
+`;
+const MAIN2 = MAIN.replace("library('lib/ganhos.evlib')", "library('lib/g2.evlib')").replace('X1 = lib.dobro(u=u, y=y)', 'X1 = lib.quadruplo(u=u, y=y)').replace('X2 = lib.dobro(u=u, y=z, k=5)', 'X2 = lib.dobro(u=u, y=z)');
+
+test('a component that uses another one of the library takes it inside its copy: the single package simulates as before', async () => {
+  const files = { 'lib/g2.evlib': LIB2 }, before = compile(MAIN2, files);
+  assert.deepEqual(issues(before), []);
+  const p = packModel(MAIN2, { files });
+  assert.match(p.text, /\n {2}model quadruplo_lib\n[\s\S]*\n {4}model dobro\n[\s\S]*\n {2}end\n/, 'dobro goes inside the copy of quadruplo');
+  const after = compile(p.text);
+  assert.deepEqual(issues(after), []);
+  assert.deepEqual(await ends(after.model), await ends(before.model));
+  assert.deepEqual(await ends(after.model), [12, 6]);
+});
+
+test('a local library line that is refused hides the one of the same name outside: lib.x inside never takes the outer library', () => {
+  const t = MAIN.replace('  simulation =', `  model sub
+    lib = library('lib/outra.evlm')
+    ports
+      u = input()
+      y = output()
+    end
+    netlist
+      Q = lib.dobro(u=u, y=y)
+    end
+  end
+  simulation =`);
+  const r = compile(t, { 'lib/ganhos.evlib': LIB });
+  assert.ok(r.problems.validation.some((i) => i.code === 'E119' && i.line === t.split('\n').findIndex((l) => l.includes("lib/outra.evlm")) + 1), 'the refused line says why');
+  assert.ok([...r.problems.validation, ...r.problems.engine].some((i) => /lib\.dobro/.test(i.message) && i.line === t.split('\n').findIndex((l) => l.includes('Q = lib.dobro')) + 1), 'and lib.dobro inside is not the outer one');
+  const p = packModel(t, { files: { 'lib/ganhos.evlib': LIB } });
+  assert.match(p.text, /Q = lib\.dobro\(u=u, y=y\)/, 'the single package leaves it as it was');
+});
