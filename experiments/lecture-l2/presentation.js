@@ -2,6 +2,8 @@ import { EEVL_SITE, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/j
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
+import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
+import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
 import { lectureReading } from '../../assets/js/lecture/reading.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { paintLectureTable } from '../../assets/js/lecture/table.js';
@@ -84,7 +86,9 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
       page.documentElement.lang = model.lang;
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
+      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading, null,
+        // What the teacher answers here is only a test.
+        (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false }));
       player.show(player.placeOf(index + 1));
       player.setReading(reading);
 

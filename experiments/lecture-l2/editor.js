@@ -31,10 +31,12 @@ import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../a
 import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
+import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
+import { identifyLecture, isLectureQuestion } from '../../assets/js/lecture/question.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, linesToMarkdown, markdownToLines, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { appendLectureReference, appendLectureText, richLinesOf, richReference, setLectureAlign, setRichLines, setLectureFont } from '../../assets/js/lecture/rich-text.js';
-import { createLectureCanvas, makeElement, paintTheme, TITLE } from './canvas.js';
+import { createLectureCanvas, makeElement, paintTheme, TITLE, setQuestionLanguage } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
 import { createShapePanel } from './shape-panel.js';
@@ -468,6 +470,7 @@ function editText(id, cell) {
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
   if (object && isLectureApp(object.content)) { changeApp(object); return; }
+  if (object && isLectureQuestion(object.content)) { showProperties(); return; }
   // Several texts, or an image: continue in the properties.
   if (object?.content.tag === 'table' && !cell) {
     [cell] = lectureCellPaths(object.content);
@@ -574,6 +577,15 @@ function setupApp(object) {
     });
     get('object-properties').querySelector('[data-setup]')?.focus();
   });
+}
+
+/** What the question has, also what the student only sees later. Its texts and its key are not changed here yet. */
+function questionPanel(panel, object) {
+  const { type, hints, solution, attempts } = lectureAnswers.read(object.content);
+  const list = makeElement('ul', 'hint');
+  list.append(...[label(`question-${type}`), Number.isFinite(attempts) && label('question-attempts').replace('{n}', attempts), hints.length && label('question-hints').replace('{n}', hints.length),
+    label(solution ? 'question-solution' : 'question-no-solution')].filter(Boolean).map(text => makeElement('li', '', text)));
+  panel.append(list, makeElement('p', 'hint', label('question-hint')));
 }
 
 function appPanel(panel, object) {
@@ -885,6 +897,7 @@ function inspector() {
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
     panel.append(field);
   } else if (isLectureApp(object.content)) appPanel(panel, object);
+  else if (isLectureQuestion(object.content)) questionPanel(panel, object);
   else {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
@@ -964,7 +977,7 @@ function showContextBar() {
   const content = object?.content;
   const shape = !!content && isLectureShape(content);
   const node = content && (object.id === TITLE ? content : lectureNodeAt(content, cellPath ?? []));
-  const takesFont = !!content && !['img', 'pre'].includes(content.tag) && !isLectureApp(content) && (!shape || content.children.length > 0);
+  const takesFont = !!content && !['img', 'pre'].includes(content.tag) && !isLectureApp(content) && !isLectureQuestion(content) && (!shape || content.children.length > 0);
   const orderable = objectIds.length > 1 || (!!object && object.id !== TITLE);
   contextBar().show({
     attrs: shape ? content.attrs : null,
@@ -1103,6 +1116,7 @@ function selectAll() {
 
 function render({ preserveFields = false } = {}) {
   lesson = editor.model;
+  setQuestionLanguage(lesson.lang);
   numbers = lectureNumbers(lesson);
   if (!currentSlide()) slideId = lesson.slides[0].id;
   setSelection(objectIds);
@@ -1127,7 +1141,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); identifyLecture(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -1140,6 +1154,7 @@ function edit(operation, options = {}) {
 
 function install(model, name, handle = null, options = {}) {
   joinLectureNotes(model);
+  identifyLecture(model);
   tidyLectureGroups(model);
   // The list of references of a file written by hand can be missing or out of date.
   repairLectureEquations(model);
@@ -1941,7 +1956,7 @@ const menus = createMenus({
         ...state,
         element: get('sheet').querySelector(`[data-object="${id}"]`),
         app: isLectureApp(object.content),
-        text: object.content.tag !== 'img' && !isLectureApp(object.content) && (object.content.tag !== 'table' || (!!path && !end)),
+        text: object.content.tag !== 'img' && !isLectureApp(object.content) && !isLectureQuestion(object.content) && (object.content.tag !== 'table' || (!!path && !end)),
         reference: !end && takesReference(object, path),
         numbered: loneDisplay(object) ? Object.hasOwn(loneDisplay(object).attrs, 'data-number') : undefined,
         croppable: picture?.attrs.src.startsWith('data:'),

@@ -5,7 +5,10 @@ import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture 
 import { lectureEquations } from '../assets/js/lecture/math.js';
 import { duplicateLectureSlide } from '../assets/js/lecture/objects.js';
 import { createLectureAnswers, lectureAnswers, lectureAnswersSource } from '../assets/js/lecture/question-answers.js';
-import { isLectureQuestion, LECTURE_QUESTION_TYPES, readLectureUnits } from '../assets/js/lecture/question.js';
+import { paintLectureFormat, pickLectureFormat } from '../assets/js/lecture/format-paint.js';
+import { buildLecturePage } from '../assets/js/lecture/page.js';
+import { identifyLecture, isLectureQuestion, LECTURE_QUESTION_TYPES, readLectureUnits } from '../assets/js/lecture/question.js';
+import { createLectureQuestions, lectureQuestionsSource } from '../assets/js/lecture/question-view.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
 const p = (...children) => node('p', children);
@@ -255,6 +258,49 @@ test('L11b a conferência funciona só com o próprio texto, como irá na aula s
   assert.equal(alone.check(alone.read(cloze()), { tipo: 0, ganho: { text: '20' } }).state, 'correct');
 });
 
-test('L11b mantém o guia para IA sem questões, enquanto o editor as recusa', () => {
-  assert.doesNotMatch(readFileSync(new URL('../docs/EEVL-LECTURE-AI.md', import.meta.url), 'utf8'), /data-question/);
+test('L11c grava o identificador da aula, e só o cria quando há uma questão', () => {
+  const data = lesson(samples.short());
+  assert.doesNotMatch(serializeLecture(data), /data-lesson-id/);
+  identifyLecture(data);
+  assert.match(data.lessonId, /^[0-9a-f]{32}$/);
+  const { lessonId } = data;
+  identifyLecture(data);
+  assert.equal(data.lessonId, lessonId);
+  assert.match(serializeLecture(data), new RegExp(`<main data-eevl-lecture-version="1" data-lesson-id="${lessonId}" lang="pt-BR">`));
+  const plain = lesson(node('div', [p('Texto')], { 'data-role': 'text' }));
+  identifyLecture(plain);
+  assert.equal(plain.lessonId, undefined);
+  assert.match(serializeLecture(plain), /<main data-eevl-lecture-version="1" lang="pt-BR">/);
+  for (const wrong of ['', 'AB'.repeat(16), 7]) assert.throws(() => validateLecture({ ...lesson(samples.short()), lessonId: wrong }), { code: 'invalid-id' });
+});
+
+test('L11c a tela das questões só vai na aula que tem questões, e cabe em um script', () => {
+  const quiet = buildLecturePage(lesson(node('div', [p('Texto')], { 'data-role': 'text' })));
+  const asking = buildLecturePage(lesson(samples.short()));
+  assert.doesNotMatch(quiet, /Ver resposta comentada/);
+  assert.match(asking, /Ver resposta comentada/);
+  assert.doesNotMatch(lectureQuestionsSource(), /<\/script|<!--/i);
+  assert.equal(typeof new Function(`return ${lectureQuestionsSource()}`)(), 'function');
+});
+
+test('L11c a tela das questões tem os mesmos textos nos três idiomas', () => {
+  const [, block] = /const TEXTS = (\{[^]*?\n  \});/.exec(String(createLectureQuestions));
+  const texts = new Function(`return ${block}`)();
+  assert.deepEqual(Object.keys(texts), ['pt', 'en', 'es']);
+  for (const lang of ['en', 'es']) {
+    assert.deepEqual(Object.keys(texts[lang]), Object.keys(texts.pt));
+    for (const [key, text] of Object.entries(texts[lang])) assert.equal(text.includes('{n}'), texts.pt[key].includes('{n}'), `${lang} ${key}`);
+  }
+});
+
+test('L11c o pincel de formatação não passa por uma questão', () => {
+  assert.equal(pickLectureFormat(samples.short()), null);
+  const content = samples.short();
+  paintLectureFormat(content, { shape: null, text: { font: 'georgia', size: '24', color: null, align: 'center', box: { spacing: '2', valign: 'middle' } } });
+  assert.deepEqual(content, samples.short());
+});
+
+test('L11c o guia para IA tem um exemplo de cada tipo sem script', () => {
+  const guide = readFileSync(new URL('../docs/EEVL-LECTURE-AI.md', import.meta.url), 'utf8');
+  assert.deepEqual([...new Set([...guide.matchAll(/data-question="([a-z-]+)"/g)].map(([, type]) => type))].sort(), [...LECTURE_QUESTION_TYPES].sort());
 });

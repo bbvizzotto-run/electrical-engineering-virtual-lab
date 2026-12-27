@@ -3,7 +3,7 @@ import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayout
 import { LECTURE_STYLE_ATTRIBUTES } from './font.js';
 import { LECTURE_GUIDE_AXES, LECTURE_SLIDE_SIZE, readLectureGuides } from './guides.js';
 import { LECTURE_NUMBERING } from './numbering.js';
-import { isLectureQuestion, isLectureQuestionKey, isLectureQuestionPart } from './question.js';
+import { isLectureQuestionKey, isLectureQuestionPart } from './question.js';
 import { LECTURE_SOURCE_FIELDS } from './sources.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
@@ -242,8 +242,7 @@ export function declaresLecture(source, ownerDocument = globalThis.document) {
     || Object.values(readOuterTags(source, ownerDocument)).some(element => element.hasAttribute('data-eevl-lecture-version'));
 }
 
-/** `questions`: accepts the questions for the student. The editor does not, until it can show them. */
-export function parseLectureHtml(source, ownerDocument = globalThis.document, { questions = false } = {}) {
+export function parseLectureHtml(source, ownerDocument = globalThis.document) {
   if (typeof source !== 'string' || source.includes('\0')) {
     throw new LectureFormatError('invalid-source', 'aula', 'Forneça o conteúdo HTML como texto UTF-8.');
   }
@@ -261,7 +260,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document, { 
     throw new LectureFormatError('unsupported-version', 'aula', `Versão ${version} sem migração disponível.`);
   }
 
-  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...GUIDE_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
+  attributes(main, ['data-eevl-lecture-version', 'data-lesson-id', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...GUIDE_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
   for (const element of roots) {
     if (element === main) continue;
     if (element.localName === 'title') {
@@ -287,17 +286,11 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document, { 
     .map(key => [key, main.getAttribute(`data-number-${key}`)]));
   const metadata = Object.fromEntries(['author', 'license'].filter(key => main.hasAttribute(`data-${key}`))
     .map(key => [key, main.getAttribute(`data-${key}`)]));
-  const lesson = validateLecture({
+  return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
-    slides: slides.map(readSlide), ...metadata, ...readGuides(main), ...readTheme(main),
+    slides: slides.map(readSlide), ...metadata, ...(main.hasAttribute('data-lesson-id') ? { lessonId: main.getAttribute('data-lesson-id') } : {}), ...readGuides(main), ...readTheme(main),
     ...(images.length ? { images: images.map(readImage) } : {}),
     ...(Object.keys(numbering).length ? { numbering } : {}),
     ...(sources.length ? { sources: sources.map(readSource) } : {}),
   });
-  if (!questions) {
-    for (const [slide, { objects }] of lesson.slides.entries()) for (const [at, { content }] of objects.entries()) {
-      if (isLectureQuestion(content)) throw new LectureFormatError('unsupported-question', `aula.slides[${slide}].objects[${at}]`, 'O editor ainda não abre aulas com questões.');
-    }
-  }
-  return lesson;
 }

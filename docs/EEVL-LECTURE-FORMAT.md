@@ -78,6 +78,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Linguagem do código.** `pre` aceita `data-language`: `python`, `matlab`, `c`, `javascript`, `shell`, `vhdl` ou `spice`. As cores aparecem no editor e na apresentação; o arquivo guarda só o texto.
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
+- **Questão para o aluno responder.** `div` com `data-role="question"`, `data-question` e as suas partes. Múltipla escolha, verdadeiro ou falso, numérica, resposta curta, associação, dissertativa e lacunas. As regras estão em [Questões](EEVL-LECTURE-QUESTIONS.md). Com uma questão, o editor grava `data-lesson-id` no `main`: 32 algarismos hexadecimais, sob os quais as respostas ficam no navegador do aluno.
 - **Arquivo vinculado.** Um objeto `img`, `pre` ou `table` pode ter `data-file`, `data-file-from` e `data-file-hash`, sempre os três. O conteúdo está inteiro na aula; os atributos só dizem ao editor onde procurar uma versão mais nova.
   - `data-file-from="folder"`: `data-file` é o caminho na pasta aberta, a começar pelo nome dela, como `Aula 1/figuras/onda.svg`.
   - `data-file-from="fast-sim"`: `data-file` é o nome de um modelo salvo pelo FastSim no navegador.
@@ -88,8 +89,6 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Slide oculto**: `<section data-skip="true">` existe só para o editor. Quem abre a aula não o vê na apresentação, na leitura, na impressão, na lista de slides nem por links; os números dos demais slides e seções não mudam. Com todos ocultos, aparece um slide vazio que avisa isso. O conteúdo continua no arquivo, e quem recebe o HTML pode inspecioná-lo.
 - **Setas presas**: numa linha ou seta, `data-from="forma-1 right"` e `data-to="forma-2 left"` dizem a que objeto do mesmo slide e a que lado (`top`, `right`, `bottom`, `left`) o começo e o fim estão presos. A posição da linha continua gravada: a página a desenha como qualquer outra.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
-
-As questões para o aluno responder são uma [proposta](EEVL-LECTURE-QUESTIONS.md). O editor atual recusa um objeto `question`.
 
 ## Leitura, validação e salvamento
 

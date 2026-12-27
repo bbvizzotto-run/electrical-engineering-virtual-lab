@@ -305,12 +305,14 @@ function validateSources(document, ids) {
 }
 
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides', 'lessonId']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
   text(title, 'aula.title', true);
   for (const key of ['author', 'license']) if (Object.hasOwn(document, key)) text(document[key], `aula.${key}`, true);
+  requireValue(!Object.hasOwn(document, 'lessonId') || (typeof document.lessonId === 'string' && /^[0-9a-f]{32}$/.test(document.lessonId)), 'invalid-id', 'aula.lessonId',
+    'O identificador da aula tem 32 algarismos hexadecimais, e é criado pelo editor.');
   requireValue(Array.isArray(slides) && slides.length > 0, 'empty-lesson', 'aula.slides', 'A aula precisa de ao menos um slide.');
   const ids = new Set();
   const images = validateImages(document, ids);
@@ -402,7 +404,7 @@ const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && O
 
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {} } = document;
+  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {}, lessonId } = document;
   const numbers = lectureNumbers(document);
   const stylesheet = lectureThemeStylesheet(document);
   const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
@@ -426,7 +428,7 @@ export function serializeLecture(document) {
 <title>${normalizedText(title)}</title>
 ${style}</head>
 <body>
-<main data-eevl-lecture-version="${version}" lang="${lang}"${metadata}${themeAttributes(theme)}>
+<main data-eevl-lecture-version="${version}"${lessonId ? ` data-lesson-id="${lessonId}"` : ''} lang="${lang}"${metadata}${themeAttributes(theme)}>
   <h1>${normalizedText(title)}</h1>
 ${body}
 </main>

@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: proposta.** A L11b lê, valida e grava os sete tipos sem script e confere as respostas, [no código](#no-código-l11b). O editor ainda **recusa** uma aula com questões: a apresentação entra na L11c e o formulário na L11d. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script funcionam** no arquivo salvo e ao apresentar no editor ([no código](#no-código)). O formulário para criar e mudar questões no editor entra na L11d; até lá, elas são escritas no HTML, à mão ou por uma IA. As questões com script e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -151,7 +151,7 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 - Dois `dd` iguais são a mesma opção, e qualquer um deles serve. A segunda coluna tem ao menos dois itens diferentes.
 - Um par sem resposta conta como errado. Com todos vazios, não gasta tentativa.
 - Cada par vale o mesmo. Acertar 3 de 4 é parcialmente certo.
-- A lista inteira fica oculta no arquivo, porque a ordem dela é a resposta. A apresentação mostra os itens com letras, e assim imagens e equações cabem nas duas colunas.
+- A lista inteira fica oculta no arquivo, porque a ordem dela é a resposta. A apresentação mostra os itens com letras, e assim imagens e equações cabem nas duas colunas. Itens iguais aparecem uma vez.
 
 ### Dissertativa
 
@@ -312,13 +312,14 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 
 ## Respostas do aluno
 
-- **Identificador da aula.** Um atributo novo no `main`, `data-lesson-id`, com 32 algarismos hexadecimais. O editor o cria ao salvar a primeira questão e não o muda mais. Sem ele, as respostas duram só enquanto a página está aberta. É necessário porque aulas diferentes podem dividir o mesmo armazenamento, no Moodle ou no computador.
-- **Versão da questão.** Não é escrita no arquivo: é o SHA-256 da questão serializada sem posição, fonte, tamanho, `data-title`, `data-show` e `data-appear`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número.
-- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed`, `tries`, `answer` e `done`. O resultado é recalculado, e não guardado.
+- **Identificador da aula.** Um atributo no `main`, `data-lesson-id`, com 32 algarismos hexadecimais. O editor o cria quando a aula ganha uma questão e não o muda mais. Uma cópia do arquivo tem o mesmo identificador. Sem ele, as respostas duram só enquanto a página está aberta. É necessário porque aulas diferentes podem dividir o mesmo armazenamento, no Moodle ou no computador.
+- **Versão da questão.** Não é escrita no arquivo: é um resumo curto do conteúdo, sem posição, fonte, tamanho, `data-title`, `data-show` e `data-appear`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número. O resumo não é criptográfico: só diz se a questão é a mesma, e funciona também onde o navegador não oferece a cifra.
+- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed` (a ordem sorteada), `tries`, `answer`, `checked` (a resposta já foi conferida) e `done`. O resultado é recalculado, e não guardado.
 - **`answer`:** posições das alternativas no arquivo (`choice`), `true` ou `false`, `{text, unit}` (`numeric`), texto (`short`, `essay`, `algorithm`), a posição escolhida em cada par ou `null` (`matching`), e um objeto por lacuna ou saída (`cloze`, `calculated`).
 - Slides e leitura mostram a mesma questão, com o mesmo estado.
-- **Recomeçar** existe na questão e na aula inteira. Com o armazenamento negado ou cheio, a aula funciona e avisa que as respostas não serão guardadas.
-- **Impressão:** enunciado, resposta do aluno e resultado. A solução só sai se já apareceu na tela.
+- **Recomeçar** existe na questão e, com ↺ na barra, na aula inteira. O segundo clique confirma quando há texto do aluno a perder.
+- **Sem armazenamento**, como num quadro isolado ou com o disco cheio, a aula funciona e avisa uma vez que as respostas não ficam guardadas. Ao apresentar no editor nada é guardado.
+- **Impressão:** enunciado, resposta do aluno e resultado, sem os botões. A solução só sai se já apareceu na tela.
 
 ## Validação
 
@@ -343,21 +344,22 @@ A questão inválida gera `LectureFormatError` com o código `invalid-question`,
 | Script que falhou em alguma das 200 variantes |
 | O que não tem equivalente no Moodle |
 
-## No código (L11b)
+## No código
 
 | Arquivo | O que faz |
 | --- | --- |
 | [`question.js`](../assets/js/lecture/question.js) | Partes, atributos e limites de cada tipo. Chamado por `validateLecture` |
-| [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable`. Não usa nada de fora, para ir inteiro na aula salva |
+| [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable` |
+| [`question-view.js`](../assets/js/lecture/question-view.js) | A tela do aluno: campos, tentativas, pistas, solução, respostas guardadas e textos em português, inglês e espanhol |
 
-`parseLectureHtml(html, document, { questions: true })` aceita as questões. Sem a opção, como no editor, a aula é recusada com `unsupported-question`. Os avisos de **Conferir aula** ficam para a L11d.
+Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. Os avisos de **Conferir aula** ficam para a L11d.
 
 ```bash
 node --test tests/lecture-question.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
 ```
 
-O segundo comando lê os exemplos deste documento no navegador, grava, lê de novo e confere que a aula salva não mostra o gabarito.
+O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor.
 
 ## Equivalência com o Moodle
 
@@ -376,13 +378,9 @@ A importação e a exportação ficam para depois da primeira versão. Os campos
 | `algorithm` | — | Sem equivalente |
 | `hint`, `solution`, `data-when` | Pistas, `generalfeedback` e comentários combinados | — |
 
-## O que muda em cada documento, e quando
+## O que muda no guia para IA
 
-O [guia para IA](EEVL-LECTURE-AI.md) é copiado pelo editor para a conversa com a IA. Se ele falasse das questões agora, a IA escreveria aulas que o editor recusa. Por isso o guia só muda quando o aluno puder responder (L11c), junto do código:
-
-1. Na L11c, a seção [Objetos e marcação](EEVL-LECTURE-FORMAT.md#objetos-e-marcação) do formato ganha a questão, com link para cá.
-2. Na L11c, a seção 7 do guia, "Perguntas e respostas", passa a pedir os sete tipos locais, com um exemplo de cada. A IA não escreve `data-lesson-id` nem scripts cifrados.
-3. Na L11f, o guia ganha os parâmetros e o contrato do script.
+O [guia para IA](EEVL-LECTURE-AI.md) é copiado pelo editor para a conversa com a IA, e só pode pedir o que o editor aceita. Hoje ele tem os sete tipos sem script. Na L11f, ganha os parâmetros e o contrato do script. A IA não escreve `data-lesson-id` nem scripts cifrados.
 
 ## A decidir
 

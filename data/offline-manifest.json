@@ -4643,6 +4643,8 @@
         "assets/js/lecture/page.js",
         "assets/js/lecture/placement.js",
         "assets/js/lecture/player.js",
+        "assets/js/lecture/question-answers.js",
+        "assets/js/lecture/question-view.js",
         "assets/js/lecture/question.js",
         "assets/js/lecture/reading.js",
         "assets/js/lecture/rich-text.js",

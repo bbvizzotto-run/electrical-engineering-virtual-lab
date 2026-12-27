@@ -2,6 +2,7 @@ import { LECTURE_STYLE_RULES } from './font.js';
 
 // Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
 import { LECTURE_CODE_STYLE } from './code.js';
+import { LECTURE_QUESTION_STYLE } from './question-view.js';
 
 export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .sheet { position: relative; width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
@@ -85,4 +86,5 @@ ${LECTURE_CODE_STYLE}
 .object-content [data-ref][data-missing] { padding: 0 .25em; border-radius: 3px; background: #ffd23f; color: #7a1020; font-weight: 700; }
 .object-content [data-generated] > p { padding-inline-start: 2.2em; text-indent: -2.2em; margin-bottom: .45em; }
 .sheet[data-slide-number]::after { content: attr(data-slide-number); position: absolute; right: 22px; bottom: 12px; z-index: 1; color: var(--lecture-muted); font-size: 14px; line-height: 1; pointer-events: none; }
+${LECTURE_QUESTION_STYLE}
 ${LECTURE_STYLE_RULES}`;

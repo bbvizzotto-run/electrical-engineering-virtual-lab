@@ -36,6 +36,12 @@ export const isLectureQuestionPart = ({ tag, attrs }, inside, parent) => inside
   : isLectureQuestion({ tag, attrs });
 export const isLectureQuestionKey = attrs => KEYS.has(attrs['data-part']);
 
+/** Gives a lesson with questions the identifier under which the answers of the student are kept. It never changes. */
+export function identifyLecture(lesson) {
+  if (lesson.lessonId || !lesson.slides.some(({ objects }) => objects.some(({ content }) => isLectureQuestion(content)))) return;
+  lesson.lessonId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** The units of a numeric answer, as [{ name, factor }], or null. `factor`: how many of them are one of the first. */
 export function readLectureUnits(text) {
   const units = String(text).split(' ').map((part, index) => {
