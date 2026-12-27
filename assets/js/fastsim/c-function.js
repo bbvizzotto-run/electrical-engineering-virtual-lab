@@ -22,7 +22,8 @@ void eevl_step_fast(void) {
 `;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const C_WORDS = new Set('auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Complex _Imaginary Ts'.split(' '));
-const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(c|h)$/;
+const FILE_SEG = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
+const FILE_NAME = /^(?:[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\/){0,4}[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(c|h)$/;
 const count = (v, what) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > C_FUNCTION_MAX_PORTS) throw new Error(`C Code Block: ${what}: expected 1–${C_FUNCTION_MAX_PORTS}`); return n; };
 
 /** `files` text (JSON object name -> text) -> object. Tolerant: anything else is an empty project. */
@@ -31,7 +32,7 @@ export function parseCFiles(text) {
   try { const o = JSON.parse(String(text ?? '')); return o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === 'string')) : {}; } catch { return {}; }
 }
 export const stringifyCFiles = (files) => JSON.stringify(Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))));
-export const validFileName = (name) => FILE_NAME.test(String(name)) && name !== 'eevl.h' && name !== 'eevl_ports.h' && name !== 'eevl_glue.c';
+export const validFileName = (name) => FILE_NAME.test(String(name)) && String(name).split('/').every((seg) => FILE_SEG.test(seg) && !seg.includes('..')) && name !== 'eevl.h' && name !== 'eevl_ports.h' && name !== 'eevl_glue.c';
 
 /**
  * Ports of one side: comma-separated names, `name` or `name[w]` (a vector of width w); an empty entry (or a missing one) keeps `x1…` / `y1…`.

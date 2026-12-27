@@ -82,3 +82,9 @@ test('editor type: pins follow nin/nout, the files are a multiline field, the te
   const parsed = parseModelText(printModelText(mod)); assert.deepEqual(parsed.errors, []);
   const got = parsed.model.netlist.components[0].params; assert.equal(got.cFiles, p.cFiles); assert.equal(got.cStamp, p.cStamp);
 });
+
+test('file names may use sub-folders but never escape them', async () => {
+  const {validFileName} = await import('../assets/js/fastsim/c-function.js');
+  for (const ok of ['main.c', 'inc/ctrl.h', 'a/b/c.h']) assert.equal(validFileName(ok), true, ok);
+  for (const bad of ['../x.h', 'a/../x.h', '/abs.h', 'a\\b.h', 'inc/', 'eevl.h', 'x.txt', 'a//b.h']) assert.equal(validFileName(bad), false, bad);
+});
