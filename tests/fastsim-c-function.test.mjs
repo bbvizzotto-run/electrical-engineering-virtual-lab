@@ -87,4 +87,8 @@ test('file names may use sub-folders but never escape them', async () => {
   const {validFileName} = await import('../assets/js/fastsim/c-function.js');
   for (const ok of ['main.c', 'inc/ctrl.h', 'a/b/c.h']) assert.equal(validFileName(ok), true, ok);
   for (const bad of ['../x.h', 'a/../x.h', '/abs.h', 'a\\b.h', 'inc/', 'eevl.h', 'x.txt', 'a//b.h']) assert.equal(validFileName(bad), false, bad);
+test('the template of a new block compiles with the default ports', async () => {
+  const {DEFAULT_SOURCE, DEFAULT_MAIN} = await import('../assets/js/fastsim/c-function.js');
+  const r = await compile(cFunctionJob({Ts: 1e-4, slowRatio: 0, nin: 1, nout: 1, inNames: '', outNames: '', parNames: '', args: '', cMain: DEFAULT_MAIN, cFiles: stringifyCFiles({[DEFAULT_MAIN]: DEFAULT_SOURCE})}));
+  assert.equal(r.exitCode, 0, r.stderr);
 });
