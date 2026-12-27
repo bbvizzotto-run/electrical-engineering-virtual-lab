@@ -58,7 +58,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'mm_real', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'out_matvec', 'mm_real', 'gj_solve', 'expm_pade', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -300,6 +300,38 @@ function wrap(ex) {
       h = mem();
       for (let i = 0; i < n; i++) x[i] = h[oX + i];
       return true;
+    },
+    /**
+     * Laço de `expm` de core/matrix.js (Padé(6), solução e `s` quadraturas) sobre X = A·2^-s, n×n como array de linhas: resultado
+     * idêntico bit a bit. Devolve a exponencial (array de linhas) ou null se o denominador é singular.
+     */
+    expmPade(X, s) {
+      const n = X.length, nn = n * n, p = workArea(7 * nn + ((n + 1) >> 1));
+      let h = mem();
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = X[i]; for (let j = 0; j < n; j++) h[o + j] = row[j]; }
+      if (ex.expm_pade(n, s, p, p + nn * 8) !== 0) return null;
+      h = mem();
+      const E = new Array(n);
+      for (let i = 0, o = p / 8; i < n; i++, o += n) { const row = new Array(n); for (let j = 0; j < n; j++) row[j] = h[o + j]; E[i] = row; }
+      return E;
+    },
+    /**
+     * Saídas da rede (mesma conta de `evalOut` em fastsim/network.js). Devolve `(C, D, x, u, y) => void`, com C ny×nx e D
+     * ny×(nu+1) por linhas, constantes (Float64Array).
+     */
+    outputs(ny, nx, nu) {
+      const len = nx + nu + ny, p = ex.kernels_alloc(len), o = p / 8, ou = o + nx, oy = ou + nu;
+      const fn = (C, D, x, u, y) => {
+        const pc = ptrOf(C), pd = ptrOf(D);
+        let h = mem();
+        for (let i = 0; i < nx; i++) h[o + i] = x[i];
+        for (let j = 0; j < nu; j++) h[ou + j] = u[j];
+        ex.out_matvec(ny, nx, nu, pc, pd, p, ou * 8, oy * 8);
+        h = mem();
+        for (let i = 0; i < ny; i++) y[i] = h[oy + i];
+      };
+      if (scratch) scratch.register(fn, [[p, len]]);
+      return fn;
     },
     /**
      * Passo do espaço de estados para um sistema nx×nu (mesma conta de fastsim/network.js). Devolve

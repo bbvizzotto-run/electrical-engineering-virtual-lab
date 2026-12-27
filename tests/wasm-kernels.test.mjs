@@ -11,6 +11,7 @@ import { solveNonlinearTransient } from '../assets/js/circuits/nonlinear-transie
 import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNELS_ABI } from '../assets/js/core/wasm-kernels.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { c2d, c2dSlope } from '../assets/js/core/control.js';
 import { msolve, inv, expm, MSOLVE_WASM_MIN } from '../assets/js/core/matrix.js';
 import { makeLoader } from './helpers/harness.mjs';
 
@@ -18,7 +19,7 @@ const root = new URL('../', import.meta.url);
 const bytes = readFileSync(new URL('assets/wasm/eevl-kernels.wasm', root));
 
 /** Módulo mínimo com as exportações esperadas e `kernels_abi()` = abi (para testar a recusa de outra interface). */
-function fakeModule(abi) {
+function fakeModule(abi, without = []) {
   const str = (s) => [s.length, ...Buffer.from(s)];
   const leb = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return o; };
   const sec = (id, body) => [id, ...leb(body.length), ...body];
@@ -31,6 +32,8 @@ function fakeModule(abi) {
     ['kernels_free', [i32, i32], null, []],
     ['ss_matvec', Array(7).fill(i32), null, []],
     ['mm_real', Array(6).fill(i32), null, []],
+    ['out_matvec', Array(8).fill(i32), null, []],
+    ['expm_pade', Array(4).fill(i32), i32, [0x41, 0]],
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
@@ -41,7 +44,7 @@ function fakeModule(abi) {
     ['nt_tanh', [f64], f64, [0x20, 0]],
     ['nt_expm1', [f64], f64, [0x20, 0]],
     ['nt_pow', [f64, f64], f64, [0x20, 0]],
-  ];
+  ].filter(([name]) => !without.includes(name));
   const types = vec(fns.map(([, ps, r]) => [0x60, ps.length, ...ps, ...(r === null ? [0] : [1, r])]));
   const exps = vec([[...str('memory'), 2, 0], ...fns.map(([name], i) => [...str(name), 0, i])]);
   const body = (code) => [code.length + 2, 0, ...code, 0x0b];
@@ -178,6 +181,57 @@ test('paridade: msolve, inv e expm idênticos bit a bit entre JavaScript e WebAs
   const huge = mat(9, 9).map((r, i) => r.map((v) => v * 10 ** (i * 37 - 150)));
   const Bh = mat(9, 1);
   assertSameOutcome(await bothEngines(() => msolve(huge, Bh)), 'msolve escalas extremas');
+});
+
+test('paridade: expm (Padé e quadraturas em Rust), c2d e c2dSlope idênticos bit a bit, com zeros, -0, escalas e transbordo', async () => {
+  let s = 12345;
+  const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 2 ** 32; };
+  const bits = (M) => Buffer.from(Float64Array.from(M.flat()).buffer).toString('hex');
+  const cases = [];
+  for (const n of [1, 2, 3, 5, 8, 13, 21, 34]) for (const scale of [1e-9, 0.3, 40, 1e4]) for (const zeros of [0, 0.7]) {
+    cases.push(Array.from({ length: n }, () => Array.from({ length: n }, () => (rnd() < zeros ? (rnd() < 0.5 ? 0 : -0) : (rnd() - 0.5) * scale))));
+  }
+  cases.push([[0, 0], [0, 0]], [[0, 1], [0, 0]], [[-0, 0], [0, -0]], [[1e200, 1], [-1, 1e200]], [[1e308, 1e308], [1e308, 1e308]]);
+  const run = () => cases.map((A) => {
+    const n = A.length, B = A.map((r) => [r[0], 1]);
+    const out = [bits(expm(A))];
+    try { const d = c2d(A, B, 1e-3), e = c2dSlope(A, B, 1e-3); out.push(bits(d.Ad), bits(d.Bd), bits(e.Bs), bits(e.Bq)); } catch (err) { out.push(`${n}: ${err.message}`); }
+    return out;
+  });
+  useJavaScriptKernels();
+  const js = run();
+  await initKernels({ mode: 'wasm', bytes });
+  const wasm = run();
+  useJavaScriptKernels();
+  assert.deepEqual(wasm, js);
+});
+
+test('cache offline com o binário anterior, sem expm_pade ou out_matvec: tudo cai no JavaScript, com o resultado da referência', async () => {
+  const A = [[0.1, 2, -1], [0.3, -4, 0], [1, 0, 0.5]];
+  useJavaScriptKernels();
+  const ref = expm(A);
+  for (const missing of [['expm_pade'], ['out_matvec'], ['expm_pade', 'out_matvec']]) {
+    const s = await initKernels({ mode: 'auto', bytes: fakeModule(KERNELS_ABI, missing) });
+    assert.equal(s.engine, 'js');
+    assert.match(s.reason, new RegExp(missing.join('|')));
+    assert.equal(activeKernels(), null);
+    assert.deepEqual(expm(A), ref);
+  }
+});
+
+test('paridade em dimensão grande: expm de ordem 100 e 200, densa e esparsa, idêntica bit a bit', async () => {
+  let s = 777;
+  const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 2 ** 32; };
+  const bits = (M) => Buffer.from(Float64Array.from(M.flat()).buffer).toString('hex');
+  for (const [n, zeros] of [[100, 0], [100, 0.9], [200, 0.95]]) {
+    const A = Array.from({ length: n }, () => Array.from({ length: n }, () => (rnd() < zeros ? 0 : rnd() - 0.5)));
+    useJavaScriptKernels();
+    const js = bits(expm(A));
+    await initKernels({ mode: 'wasm', bytes });
+    const wasm = bits(expm(A));
+    useJavaScriptKernels();
+    assert.ok(wasm === js, `n = ${n}, zeros = ${zeros}`);
+  }
 });
 
 test('paridade: msolve singular lança o mesmo erro nos dois motores (com e sem tolerância)', async () => {

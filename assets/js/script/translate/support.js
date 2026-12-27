@@ -28,6 +28,7 @@ import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { summaryText } from '../runtime/fn-table-ops.js';
+import { failedPoint } from '../runtime/fn-handles.js';
 import { writeOutput } from '../runtime/io.js';
 import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
@@ -509,9 +510,9 @@ export function callAsync(name, args, nargout, io) {
       : validateResult(raw, Number(nargout) || 0, writeOutput))));
 }
 
-// ---- fminsearch, fminbnd e fzero esperando a função objetivo ----------------------------------------------------------
+// ---- fminsearch, fminbnd, fzero e particleswarm esperando a função objetivo ----------------------------------------------------------
 // A entrada do registro tem `steps(args)`: um gerador que rende cada avaliação como {fn, args} e recebe a primeira saída
-// (runtime/fn-handles.js). Aqui ele é conduzido esperando a função quando ela espera (simulate na função objetivo).
+// (runtime/fn-handles.js); particleswarm rende o enxame inteiro, {fn, batch}. Aqui ele é conduzido esperando a função quando ela espera (simulate na função objetivo).
 
 /** Entrada com `steps` e a quantidade de saídas a devolver, com as mesmas verificações de callFunction. */
 function steppedEntry(name, args, nargout) {
@@ -533,18 +534,29 @@ export function* callSteps(name, args, nargout, io) {
   const it = e.steps(args);
   let r = it.next();
   while (!r.done) {
-    const g = r.value.fn.call(r.value.args, 1, io || activeIo || undefined); // o io de quem chama: a execução corrente
-    let s = g.next();
-    while (!s.done) {
-      if (s.value && typeof s.value.then === 'function') {
-        let value, error, failed = false;
-        try { value = yield s.value; } catch (err) { error = err; failed = true; }
-        s = failed ? g.throw(error) : g.next(value);
-      } else s = g.next();
-    }
-    r = it.next(s.value[0]);
+    const { fn, args: a, batch } = r.value;
+    if (batch) {
+      const results = [];
+      for (const point of batch) {
+        try { results.push({ value: (yield* evaluatePoint(fn, point, io))[0] }); } catch (err) { results.push(failedPoint(err)); }
+      }
+      r = it.next(results);
+    } else r = it.next((yield* evaluatePoint(fn, a, io))[0]);
   }
   return r.value.slice(0, want);
+}
+/** Uma avaliação da função do usuário na depuração: devolve as saídas. */
+function* evaluatePoint(fn, args, io) {
+  const g = fn.call(args, 1, io || activeIo || undefined); // o io de quem chama: a execução corrente
+  let s = g.next();
+  while (!s.done) {
+    if (s.value && typeof s.value.then === 'function') {
+      let value, error, failed = false;
+      try { value = yield s.value; } catch (err) { error = err; failed = true; }
+      s = failed ? g.throw(error) : g.next(value);
+    } else s = g.next();
+  }
+  return s.value;
 }
 
 /** Modo rápido: o mesmo, esperando com await a função que espera (callAsync); as demais são chamadas direto. */
@@ -553,9 +565,15 @@ export async function callStepsAsync(name, args, nargout, io) {
   const it = e.steps(args);
   let r = it.next();
   while (!r.done) {
-    const { fn, args: a } = r.value;
-    const out = typeof fn.callAsync === 'function' ? await fn.callAsync(a, 1, io) : fn.callSync(a, 1);
-    r = it.next(out[0]);
+    const { fn, args: a, batch } = r.value;
+    const point = async (p) => (typeof fn.callAsync === 'function' ? await fn.callAsync(p, 1, io) : fn.callSync(p, 1))[0];
+    if (batch) {
+      const results = [];
+      for (const p of batch) {
+        try { results.push({ value: await point(p) }); } catch (err) { results.push(failedPoint(err)); }
+      }
+      r = it.next(results);
+    } else r = it.next(await point(a));
   }
   return r.value.slice(0, want);
 }
