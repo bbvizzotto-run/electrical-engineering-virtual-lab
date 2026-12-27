@@ -20,7 +20,11 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.name === b[i
 /** One running instance. Throws ControllerError when the module's pins are not the ones the block shows (import it again). */
 export function createBlackBoxInstance(params, {id = 'BlackBox', values = [], Ts = Number(params.Ts)} = {}) {
   if (!params.cWasm) throw new ControllerError('module', 'import a .wasm module into the block before simulation', {id});
-  if (typeof params.cWasm === 'string' && Math.floor(params.cWasm.length * 3 / 4) > BLACKBOX_MAX_BYTES) throw new ControllerError('module', `the module is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`, {id});
+  // Base64 fills the last group with padding. Count only the bytes it represents.
+  const data = params.cWasm;
+  if (typeof data !== 'string') throw new ControllerError('module', 'invalid module data', {id});
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  if (Math.floor(data.length * 3 / 4) - padding > BLACKBOX_MAX_BYTES) throw new ControllerError('module', `the module is larger than ${BLACKBOX_MAX_BYTES / 1048576} MiB`, {id});
   let bytes; try { bytes = Uint8Array.from(atob(params.cWasm), (c) => c.charCodeAt(0)); } catch { throw new ControllerError('module', 'invalid module data', {id}); }
   const slow = Number(params.slowRatio ?? 0) || 0;
   const controller = createController(bytes, {id, values, Ts, TsSlow: slow * Ts});
