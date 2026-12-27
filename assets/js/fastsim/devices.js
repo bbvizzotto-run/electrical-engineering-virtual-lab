@@ -22,6 +22,15 @@ export function igbtConductionLoss(i, p = {}, gateOn = false) {
   return { igbt: 0, diode: a * (Vf + rf * a) };
 }
 
+/** Soma `igbt + diode` de `igbtConductionLoss`, sem criar um objeto: usada a cada sub-intervalo. */
+export function conductionLoss(i, p, gateOn) {
+  const { Vce0 = 0, rce = 0, Vf = 0, rf = 0 } = p;
+  if (i >= 0) return i * (Vce0 + rce * i);
+  if (gateOn && p.mos) return i * i * rce;
+  const a = -i;
+  return a * (Vf + rf * a);
+}
+
 /**
  * Energia de comutação (J) escalada linearmente: E = E_kind (|v|/Vref)(|i|/Iref).
  * @param {'on'|'off'|'rr'} kind  Eon, Eoff ou Err (recuperação reversa do diodo)
@@ -253,6 +262,7 @@ export function createPmsm(params) {
   const Maf = field ? field.Maf : 0;
   const L0 = 0.5 * (Ld + Lq), dL = 0.5 * (Ld - Lq), salient = dL !== 0;
   const PH = [0, 2 * Math.PI / 3, -2 * Math.PI / 3];
+  const PA = PH.map(Math.cos), PB = PH.map(Math.sin), CA = PA.map((v) => (2 / 3) * v), CB = PB.map((v) => (2 / 3) * v);   // eixos das fases, para `linkage`
   const clarke = (i) => [(2 / 3) * (i[0] - 0.5 * i[1] - 0.5 * i[2]), (i[1] - i[2]) / S3];
   return {
     params: { ...params }, nph: 3, Ld, Lq, L0, dL, Rc, hasField: !!field,
@@ -299,8 +309,8 @@ export function createPmsm(params) {
       const n = field ? 4 : 3;
       const c2 = dL * Math.cos(2 * th), s2 = dL * Math.sin(2 * th);
       for (let k = 0; k < 3; k++) {
-        const pa = Math.cos(PH[k]), pb = Math.sin(PH[k]), m = Math.cos(th - PH[k]);
-        for (let j = 0; j < 3; j++) { const ca = (2 / 3) * Math.cos(PH[j]), cb = (2 / 3) * Math.sin(PH[j]); N[n * k + j] = pa * (c2 * ca + s2 * cb) + pb * (s2 * ca - c2 * cb); }
+        const pa = PA[k], pb = PB[k], m = Math.cos(th - PH[k]);
+        for (let j = 0; j < 3; j++) { const ca = CA[j], cb = CB[j]; N[n * k + j] = pa * (c2 * ca + s2 * cb) + pb * (s2 * ca - c2 * cb); }
         L[k] = lambda * m;
         if (field) { N[4 * k + 3] = Maf * m; N[12 + k] = Maf * m; }
       }
