@@ -88,7 +88,7 @@ const intTxt = (def, min, max) => ({type: 'string', default: def, integer: true,
 /** Signal block whose pins depend on its parameters: layout(params) -> {ins:[ids], outs:[ids]}; the symbol box follows (grows with the pin count). */
 function dynBlock(type, layout, o = {}) {
   const lay = (p) => { const {ins, outs} = layout(p); return blockPorts(ins, outs, o.W ?? 80, o.centre); };
-  const named = ['expression', 'script', 'simple_c'].includes(type);
+  const named = ['expression', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp'].includes(type);
   const sizedLayout = named ? (p) => dynamicLabelLayout(p, lay) : lay;
   const params = named ? {...o.params, cols: count(5, 5, 20), rows: count(2, 2, 24)} : o.params;
   const first = sizedLayout(Object.fromEntries(Object.entries(params ?? {}).map(([k, s]) => [k, s.default])));
@@ -1255,6 +1255,26 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
+// C Code Block (docs/C-CONTROLLER-ABI.md): a C project (cFiles: JSON name -> text, cMain: the .c that is compiled; the .h go along). Ts: the fast task; slowRatio: the slow
+// task runs every slowRatio fast ticks (0 = none). inNames / outNames take `name` or `name[width]` for vector pins; parNames and args as in the Simple C Function.
+dynBlock('c_function', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
+  {prefix:'CC', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), slowRatio:{...count(0,0,1000000),since:true}, nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, parNames:{...txt(''),since:true}, args:{...txt(''),since:true}, file:{...txt(''),since:true}, cFrom:{...txt(''),since:true}, cMain:{...txt('main.c'),since:true}, cFiles:{...txt(''),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
+// BlackBox Controller: a compiled module (.wasm, ABI v2) imported into the block, with no source. The module's pins and parameter names are copied into nin / nout / inNames /
+// outNames / parNames at import; cWasm holds the module (base64), bbName and bbHash (SHA-256) say which file it was. docs/C-CONTROLLER-ABI.md.
+dynBlock('blackbox', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
+  {prefix:'BB', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), slowRatio:{...count(0,0,1000000),since:true}, nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, parNames:{...txt(''),since:true}, args:{...txt(''),since:true}, file:{...txt(''),since:true}, bbName:{...txt(''),since:true}, bbHash:{...txt(''),since:true}, cWasm:{...txt(''),hidden:true}}});
+// Simulated DSP: ADC channels (inputs u1..) -> program -> DAC channels (outputs y1..), triggered every Ts. The program is the C project of the block (prog = c), an imported
+// module (blackbox) or none. adc* / dac* take one value (all channels) or one per channel; adcPhys / dacPhys = 1 gives the program volts instead of integer codes. Generic on
+// purpose: no chip presets. tConv + tComp is the delay from the trigger to the update of the outputs. docs/C-CONTROLLER-ABI.md, plano-blocos-c-blackbox-dsp.md.
+dynBlock('sim_dsp', (p) => { const nout = countOf(p, 'nout'), k = Number(p.npwm ?? 0); if (!Number.isInteger(k) || k < 0 || k > nout) throw new Error(`npwm: 0–${nout}`); return {ins: seqIds('u', countOf(p, 'nin')), outs: [...seqIds('y', nout - k), ...Array.from({length: k}, (_, j) => [`g${j + 1}`, `gn${j + 1}`]).flat()]}; },
+  {prefix:'DSP', cat:'scripts', W:110, params:{Ts:num('1e-4','s'), prog:{type:'enum', options:['c','blackbox','none'], default:'c', since:true}, tConv:{...num('0','s'),since:true}, tComp:{...num('0','s'),since:true},
+    slowRatio:{...count(0,0,1000000),since:true}, nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, parNames:{...txt(''),since:true}, args:{...txt(''),since:true},
+    adcBits:{...num('12'),since:true}, adcMin:{...num('0','V'),since:true}, adcMax:{...num('3.3','V'),since:true}, adcRule:{type:'enum', options:['round','floor'], default:'round', since:true}, adcGain:{...num('1'),since:true}, adcOffset:{...num('0','V'),since:true}, adcPhys:{...num('0'),since:true},
+    dacBits:{...num('12'),since:true}, dacMin:{...num('0','V'),since:true}, dacMax:{...num('3.3','V'),since:true}, dacRule:{type:'enum', options:['round','floor'], default:'round', since:true}, dacGain:{...num('1'),since:true}, dacOffset:{...num('0','V'),since:true}, dacPhys:{...num('0'),since:true},
+    adcTrigger:{type:'enum', options:['valley','peak','offset'], default:'valley', since:true}, trigOffset:{...num('0','s'),since:true},
+    npwm:{...count(0,0,8),since:true}, pwmFreq:{...num('10e3','Hz'),since:true}, pwmCounts:{...num('1000'),since:true}, pwmType:{type:'enum', options:['saw','triangle'], default:'saw', since:true}, pwmReload:{type:'enum', options:['valley','peak','both','immediate'], default:'valley', since:true}, pwmQuant:{type:'enum', options:['signal','carrier','none'], default:'signal', since:true},
+    pwmActive:{type:'enum', options:['high','low'], default:'high', since:true}, pwmDead:{...num('0','s'),since:true}, pwmPhys:{...num('0'),since:true},
+    file:{...txt(''),since:true}, cFrom:{...txt(''),since:true}, cMain:{...txt('main.c'),since:true}, cFiles:{...txt(''),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}, bbName:{...txt(''),since:true}, bbHash:{...txt(''),since:true}}});
 dynBlock('simple_c', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix:'C', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, parNames:{...txt(''),since:true}, args:{...txt(''),since:true}, cSource:{...txt('y1 = x1;'),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
 // Non-linear state space (S-Function style): dx/dt = f(x,u,t), y = g(x,u,t) (continuous, integrated by the solver) or x[k+1] = f(x,u,k), y = g(x,u,k) (discrete, every Ts).
@@ -1512,14 +1532,14 @@ const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'tra
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);

@@ -27,6 +27,10 @@
  * @module fastsim/blocks
  */
 import { createSimpleCInstance } from './simple-c.js';
+import { createCFunctionInstance, cFunctionPorts } from './c-function.js';
+import { createBlackBoxInstance } from './blackbox.js';
+import { adcChannels, dacChannels, adcRead, dacWrite, delaySteps, perChannel } from './dsp-peripherals.js';
+import { createPwmChannel } from './dsp-pwm.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { zipConfig } from './zip.js';
@@ -92,14 +96,20 @@ export function sampleRate(type, p) {
   const B = BLOCKS[type];
   const Ts = B?.sampleTime ? Number(B.sampleTime(p ?? {})) : 0;
   if (!(Ts > 0) || !Number.isFinite(Ts)) return null;
-  return { Ts, offset: Number(p?.offset ?? 0) || 0 };
+  return { Ts, offset: type === 'sim_dsp' ? dspOffset(p ?? {}) : Number(p?.offset ?? 0) || 0 };
+}
+/** Instant of the ADC trigger inside the interrupt period of a Simulated DSP: the carrier valley (0), its peak (half a carrier period for the triangle) or `trigOffset`. */
+export function dspOffset(p) {
+  const t = String(p.adcTrigger ?? 'valley').trim().toLowerCase();
+  if (t === 'peak') return String(p.pwmType ?? 'saw').trim().toLowerCase() === 'triangle' ? 0.5 / (Number(p.pwmFreq ?? 10000) || 10000) : 0;
+  return t === 'offset' ? Number(p.trigOffset ?? 0) || 0 : 0;
 }
 /**
  * Tipos do motor que aceitam Ts = -1 (período herdado do bloco anterior; fastsim/inherit-ts.js, resolvido em model.js antes da ordenação):
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'zpk', 'rpk', 'script', 'simple_c', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
@@ -2474,6 +2484,116 @@ BLOCKS.simple_c = {
     for(let i=0;i<outs.length;i++) outs[i].set(s.held[i]);
   },
 };
+// C Code Block (docs/C-CONTROLLER-ABI.md): the fast task runs at every tick of the block, the slow one every `slowRatio` ticks and first when both are due.
+// Vector pins keep the width declared in `inNames` / `outNames` (`iabc[3]`); the outputs are held between ticks.
+const controllerBlock = (create) => ({
+  feedthrough: () => true,
+  sampleTime: p => Number(p.Ts),
+  widths: (p, inW, c) => {
+    const r = cFunctionPorts(p);
+    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== x.width) throw new Error(`fastsim: ${c.id}: input ${x.name} has width ${x.width}, the signal has ${inW[i]}`); });
+    return r.outs.map((x) => x.width);
+  },
+  init: (p, c) => {
+    posFinite(Number(p.Ts), 'Ts', c.id);
+    const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: parameter ${i + 1} must be a finite scalar`); return x; });
+    const {controller, slow} = create(p, {id: c.id, values, Ts: Number(p.Ts)});
+    return {controller, slow, n: 0, held: c.outW.map((w) => new Float64Array(w)), lastTick: -1, ...schedule(p, c.dt, c.id, c.clock)};
+  },
+  output: (s, ins, outs, c) => {
+    if (!c.dry && hit(s, c.k) && s.lastTick !== c.k) {
+      s.controller.step(ins, s.held, {fast: true, slow: s.slow > 0 && s.n % s.slow === 0});
+      s.n++; s.lastTick = c.k;
+    }
+    for (let i = 0; i < outs.length; i++) outs[i].set(s.held[i]);
+  },
+});
+BLOCKS.c_function = controllerBlock(createCFunctionInstance);
+// BlackBox Controller: the same, with the module imported instead of compiled from source (blackbox.js).
+BLOCKS.blackbox = controllerBlock(createBlackBoxInstance);
+/**
+ * dsp: the Simulated DSP (docs/C-CONTROLLER-ABI.md, dsp-peripherals.js). ADC channels (inputs) -> program -> DAC channels (outputs), triggered every Ts (the ISR period).
+ * The program is the C project of the block (`prog` = c), an imported module (blackbox) or none (each ADC channel goes to the DAC channel of the same number).
+ * The program sees integer codes (or volts on the channels of `adcPhys`); the DAC turns what it writes into volts. The computational delay tConv + tComp
+ * (a whole number of steps, shorter than Ts) is the time from the trigger to the update of the outputs: with a delay the block has no direct feedthrough.
+ */
+const dspProg = (p) => { const v = String(p.prog ?? 'c').trim().toLowerCase(); return v === 'blackbox' || v === 'none' ? v : 'c'; };
+/** Number of PWM channels of a DSP (the last `npwm` outputs of the program) and of its DAC channels (the first ones). */
+const dspSplit = (p) => { const nout = cFunctionPorts(p).outs.length, k = Number(p.npwm ?? 0) || 0; if (!Number.isInteger(k) || k < 0 || k > nout) throw new Error(`fastsim: npwm (${p.npwm}) must be an integer from 0 to nout (${nout})`); return { ndac: nout - k, npwm: k }; };
+BLOCKS.sim_dsp = {
+  feedthrough: (p) => !(Number(p.tConv ?? 0) + Number(p.tComp ?? 0) > 0),
+  sampleTime: (p) => Number(p.Ts),
+  types: (p) => { const { ndac, npwm } = dspSplit(p); return [...Array(ndac).fill('real'), ...Array(2 * npwm).fill('bool')]; },
+  widths: (p, inW, c) => {
+    const r = cFunctionPorts(p), { ndac, npwm } = dspSplit(p);
+    for (const x of [...r.ins, ...r.outs]) if (x.width !== 1) throw new Error(`fastsim: ${c.id}: the pins of a DSP are scalar channels (${x.name} has width ${x.width})`);
+    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== 1) throw new Error(`fastsim: ${c.id}: ADC channel ${x.name} needs a scalar signal (width ${inW[i]})`); });
+    return [...Array(ndac).fill(1), ...Array(2 * npwm).fill(1)];
+  },
+  init: (p, c) => {
+    const Ts = posFinite(Number(p.Ts), 'Ts', c.id), prog = dspProg(p), nin = c.inW.length, { ndac, npwm } = dspSplit(p), nout = ndac + npwm;
+    const trig = String(p.adcTrigger ?? 'valley').trim().toLowerCase(), off = dspOffset(p);
+    if (!['valley', 'peak', 'offset'].includes(trig)) throw new Error(`fastsim: ${c.id}: adcTrigger must be valley, peak or offset (got ${p.adcTrigger})`);
+    if (!(off >= 0 && off < Ts)) throw new Error(`fastsim: ${c.id}: the ADC trigger instant (${off} s) must be in [0, Ts) with Ts = ${Ts}`);
+    const d = delaySteps(p.tConv ?? 0, p.tComp ?? 0, c.dt, Ts, c.id);
+    if (d > 0 && c.clock) throw new Error(`fastsim: ${c.id}: a computational delay (tConv, tComp) needs the fixed step; it is not available with the event clock`);
+    const adc = adcChannels(p, nin, c.id), dac = dacChannels(p, ndac, c.id);
+    let controller = null, slow = 0;
+    if (prog !== 'none') {
+      const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: parameter ${i + 1} must be a finite scalar`); return x; });
+      ({ controller, slow } = (prog === 'c' ? createCFunctionInstance : createBlackBoxInstance)(p, { id: c.id, values, Ts }));
+    }
+    const zero = dac.map((ch) => ch.gain * ch.conv.volts(ch.conv.code(0)) + ch.offset);
+    // PWM channels: a timer each (dsp-pwm.js) and the state of the dead-time pair, as in the pwm block
+    const pw = [];
+    if (npwm) {
+      const td = scalar(p.pwmDead ?? 0, 'pwmDead', c.id);
+      if (!(td >= 0 && Number.isFinite(td))) throw new Error(`fastsim: ${c.id}: pwmDead must be >= 0`);
+      const phys = perChannel(p.pwmPhys, npwm, 'pwmPhys', c.id, 0), low = String(p.pwmActive ?? 'high').trim().toLowerCase() === 'low';
+      const cfg = { fpwm: scalar(p.pwmFreq ?? 10000, 'pwmFreq', c.id), counts: Number(scalar(p.pwmCounts ?? 1000, 'pwmCounts', c.id)), type: String(p.pwmType ?? 'saw').trim().toLowerCase(), reload: String(p.pwmReload ?? 'valley').trim().toLowerCase(), quant: String(p.pwmQuant ?? 'signal').trim().toLowerCase() };
+      for (let j = 0; j < npwm; j++) pw.push({ ch: createPwmChannel(cfg, c.id), phys: !!phys[j], inv: low ? 1 : 0, ps: { td, overlap: false, eps: Math.min(1e-6 * c.dt, td / 4), raw: new Int8Array(1).fill(-1), tch: new Float64Array(1).fill(-Infinity) } });
+      const Tc = pw[0].ch.Tc, m = Ts / Tc;
+      if (Math.abs(m - Math.round(m)) > 1e-6 * m || Math.round(m) < 1) throw new Error(`fastsim: ${c.id}: the interrupt period Ts = ${Ts} must be a whole number of PWM periods (1/pwmFreq = ${Tc})`);
+    }
+    return { adc, dac, ndac, d, controller, slow, n: 0, lastTick: -1, pending: null, pw, codes: adc.map(() => new Float64Array(1)), prog: Array.from({ length: nout }, () => new Float64Array(1)),
+      next: Float64Array.from(zero), hold: Float64Array.from(zero), nextPwm: new Float64Array(npwm), ...schedule({ ...p, offset: dspOffset(p) }, c.dt, c.id, c.clock) };
+  },
+  output: (s, ins, outs, c) => {
+    if (!c.dry) for (const q of s.pw) q.ch.advance(c.t, null);   // the timer reaches the step (in event mode `events` already took it there)
+    if (s.d === 0) { if (!c.dry && hit(s, c.k) && s.lastTick !== c.k) { dspRun(s, ins); s.hold.set(s.next); dspWritePwm(s); s.lastTick = c.k; } }
+    else if (s.pending !== null && c.k >= s.pending) { s.hold.set(s.next); dspWritePwm(s); s.pending = null; }
+    for (let i = 0; i < s.ndac; i++) outs[i][0] = s.hold[i];
+    for (let j = 0; j < s.pw.length; j++) { const q = s.pw[j]; outputPair(q.ps, 0, q.ch.level ^ q.inv, [outs[s.ndac + 2 * j], outs[s.ndac + 2 * j + 1]], c); }
+  },
+  update: (s, ins, c) => {
+    if (s.d > 0 && !c.dry && hit(s, c.k) && s.lastTick !== c.k) { dspRun(s, ins); s.pending = c.k + s.d; s.lastTick = c.k; }
+  },
+  // exact edges of the PWM channels inside the step (switching events): the timer is closed form, so the instants do not depend on the step
+  events: (s, samples, c, emit) => {
+    s.pw.forEach((q, j) => {
+      if (q.ps.raw[0] < 0) return;
+      const edges = [], port = (p, e, tau, v) => emit(s.ndac + 2 * j + p, 0, tau, v);
+      q.ch.advance(c.t + c.dt, (t, lv) => edges.push([Math.min(c.dt, Math.max(0, t - c.t)), lv ^ q.inv]));
+      for (const [tau, lv] of edges) pairEdge(q.ps, 0, c, port, tau, lv);
+      pairEdge(q.ps, 0, c, port, c.dt);
+    });
+  },
+};
+/** One trigger of the DSP: the ADC reads the inputs, the program runs (fast task, and the slow one every `slow` triggers), the DAC converts into s.next, the PWM duties into s.nextPwm. */
+function dspRun(s, ins) {
+  for (let i = 0; i < s.adc.length; i++) s.codes[i][0] = adcRead(s.adc[i], ins[i][0]);
+  if (s.controller) s.controller.step(s.codes, s.prog, { fast: true, slow: s.slow > 0 && s.n % s.slow === 0 });
+  else for (let j = 0; j < s.prog.length; j++) {   // no program: ADC channel j goes to DAC channel j (code to code, volts to volts; a physical channel on one side only is converted through volts); a PWM channel takes the fraction of full scale of the ADC channel with its number (as a fraction with pwmPhys, in counts without)
+    const a = s.adc[j], x = j < s.codes.length ? s.codes[j][0] : 0;
+    if (j < s.ndac) { const d = s.dac[j]; s.prog[j][0] = !a || !d || a.phys === d.phys ? x : a.phys ? d.conv.code(x) : a.conv.volts(x); }
+    else s.prog[j][0] = j >= s.codes.length ? 0 : (a.phys ? (x - a.conv.lo) / (a.conv.hi - a.conv.lo) : x / a.conv.top) * (s.pw[j - s.ndac].phys ? 1 : s.pw[j - s.ndac].ch.N);
+  }
+  for (let j = 0; j < s.dac.length; j++) s.next[j] = dacWrite(s.dac[j], s.prog[j][0]);
+  for (let j = 0; j < s.pw.length; j++) { const v = s.prog[s.ndac + j][0]; s.nextPwm[j] = s.pw[j].phys ? v * s.pw[j].ch.N : v; }
+  s.n++;
+}
+/** The program's PWM values reach the shadow registers when the outputs are updated (after the computational delay). */
+function dspWritePwm(s) { for (let j = 0; j < s.pw.length; j++) s.pw[j].ch.write(s.nextPwm[j]); }
 /* ------------------------------ nlss: espaço de estados não linear ------------------------------ */
 /**
  * nlss (Non-linear state space; no espírito da S-Function do Simulink e do NonlinearIOSystem do python-control), escrito em EEVL Scripts:

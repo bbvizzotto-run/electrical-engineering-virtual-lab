@@ -1,0 +1,96 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "c_function",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "C Code Block",
+  "summary": "Bloque discreto programado en C, con un proyecto real: un archivo .c principal y los encabezados .h que hagan falta. El compilador de C corre en el navegador (WebAssembly); el bloque ejecuta `eevl_step_fast()` cada Ts, opcionalmente `eevl_step_slow()` cada N períodos y `eevl_init()` una vez, con entradas, salidas y parámetros en `double`, pines vectoriales y las funciones matemáticas de math.h.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, scalar or vector (double)",
+      "unit": "—",
+      "text": "Entradas, una por pin (nin pines). En el código, la entrada k es `xk` o el nombre dado en “Nombres de las entradas”; `name[3]` declara un vector de ancho 3 (el puntero `name`, indexado como `name[0]`).",
+      "example": "u1=ref"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "señal (salida)",
+      "var": "real, scalar or vector (double)",
+      "unit": "—",
+      "text": "Salidas, una por pin (nout pines), `yk` o el nombre en “Nombres de las salidas”, con la misma sintaxis `name[w]`. El valor se mantiene entre muestras.",
+      "example": "y1=duty"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de la tarea rápida en segundos: `eevl_step_fast()` corre en los instantes $k\\,T_s$. También es visible en el código como `Ts`. Heredar funciona como en los demás bloques discretos.",
+        "example": "1e-4"
+      },
+      "slowRatio": "Tarea lenta: 0 es ninguna; N ≥ 1 ejecuta `eevl_step_slow()` cada N·Ts. Debe estar definida en el código si N ≥ 1 y no estarlo si N = 0. En los instantes en que ambas tareas vencen, la lenta corre primero.",
+      "nin": "Número de pines de entrada (1 a 16). Cambiarlo exige compilar de nuevo.",
+      "nout": "Número de pines de salida (1 a 16). Cambiarlo exige compilar de nuevo.",
+      "inNames": {
+        "text": "Nombres separados por coma en el orden de los pines, `name` o `name[w]` (vector de ancho w); un ítem vacío mantiene x1, x2…. Identificadores C válidos, que no sean palabras clave, no empiecen por `__` o `eevl` y no se repitan.",
+        "example": "vabc[3], ref"
+      },
+      "outNames": {
+        "text": "Como “Nombres de las entradas”, para y1, y2…; no puede repetir un nombre de entrada.",
+        "example": "duty"
+      },
+      "parNames": {
+        "text": "Nombres de los parámetros del modelo que el código ve como variables `double`, escritas una vez antes de `eevl_init()`. Los valores son las expresiones de “Valores de los parámetros”, en el mismo orden.",
+        "example": "Kp, Ki"
+      },
+      "args": {
+        "text": "Expresiones del workspace del init separadas por coma, una por nombre en “Nombres de los parámetros”; cambiar un valor no recompila.",
+        "example": "Kp, Ki"
+      },
+      "cMain": "El único archivo .c que se compila (marcado con ★ en las pestañas). Todos los .h del proyecto entran; los demás .c no se compilan (use `#include \"x.h\"`).",
+      "cFiles": "Los archivos del proyecto (texto), editados en las pestañas del bloque; no aparece en el inspector.",
+      "cWasm": "Código compilado (WebAssembly en base64), escrito por “Compilar”; no aparece en el inspector.",
+      "cStamp": "Huella del archivo principal, los encabezados, los puertos, los nombres de parámetros y la razón de la tarea lenta usados en la última compilación; si alguno cambia, la simulación pide compilar de nuevo.",
+      "cols": "Ancho de la caja en el dibujo, en celdas de 20 px; solo dibujo.",
+      "rows": "Alto de la caja en el dibujo, en celdas de 20 px; solo dibujo."
+    },
+    "equations": [
+      {
+        "tex": "x[k] = u(k\\,T_s)",
+        "text": "En cada instante rápido las entradas se escriben, en double, en las variables de los pines (`in` de la ABI)."
+      },
+      {
+        "tex": "y(t) = y[k], \\quad t_k \\le t < t_{k+1}",
+        "text": "`eevl_step_fast()` corre una vez por instante y las salidas se mantienen (ZOH). La salida k ya usa las entradas del mismo instante (paso directo). La tarea lenta, si existe, corre primero en los instantes comunes."
+      },
+      {
+        "tex": "m_0 = m_{\\mathrm{init}}",
+        "text": "Cada instancia tiene memoria propia, creada de nuevo al inicio de cada simulación (las variables `static` parten de cero o de lo que escriba `eevl_init()`). Dos bloques con el mismo código no comparten estado."
+      }
+    ],
+    "notes": [
+      "En el código: `#include \"eevl.h\"` trae las funciones matemáticas (incluidas las formas float sinf, cosf, sqrtf… que la biblioteca C del compilador no tiene), los nombres de pines y parámetros y `Ts`. El pegamento (puertos, exports, descriptor) lo genera el bloque; ver docs/C-CONTROLLER-ABI.md.",
+      "Las funciones sin, cos, tan, asin, acos y pow de la biblioteca del compilador no son lo bastante precisas (errores de 1e-8 a 1e-4); eevl.h las reemplaza por versiones con error de cerca de 1e-15. Las demás funciones de math.h (exp, log, sqrt, atan, atan2, fmod, floor…) vienen de la biblioteca.",
+      "Los errores de compilación aparecen en una ventana y en la consola como `file:line`.",
+      "Seguridad: el módulo corre aislado, sin acceso a nada fuera de su memoria, limitada a 16 MiB. Un bucle que no termina es interrumpido por la página tras 5 s sin progreso, con el nombre de los bloques con código.",
+      "El bloque tiene paso directo: un lazo cerrado solo de bloques sin retardo que pase por él da error de lazo algebraico.",
+      "Heredar y eventos de conmutación: como en la Simple C Function."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Controlador PI con encabezado",
+      "text": "Un PI en `main.c` con la función de ganancia en `gain.h`; el parámetro Kp viene del modelo. Abra el bloque, edite los archivos en las pestañas y use “Compilar” antes de simular.",
+      "code": "K1 = constant(y=r, value=1)\nK2 = constant(y=m, value=0.4)\nC1 = c_function(u1=r, u2=m, y1=u, nin=2, nout=1, Ts=1e-4, inNames='ref, meas', parNames='Kp', args='2')\nP1 = probe(u=u, name='u')"
+    }
+  ],
+  "seeAlso": [
+    "simple_c",
+    "script",
+    "zoh"
+  ],
+  "todo": []
+}

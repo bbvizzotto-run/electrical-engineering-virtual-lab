@@ -114,6 +114,12 @@ import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fa
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
+import {buildCFunction} from '../../assets/js/fastsim/c-function-build.js';
+import {resolveFolderSources} from '../../assets/js/fastsim/folder-sources.js';
+import {createCFunctionPanel} from './c-function-panel.js';
+import {createBlackBoxPanel} from './blackbox-panel.js';
+import {programmableBlocks} from '../../assets/js/fastsim/programmable-blocks.js';
+import {superviseWorker} from '../../assets/js/workers/heartbeat.js';
 /** The last run of each document ({ir, model}): Simulate takes only the numbers that changed into it (fastsim-run.js). */
 const lastRuns = new WeakMap();
 import {printEvlmModel} from '../../assets/js/evlm/fastsim-print.js';
@@ -1847,8 +1853,10 @@ function syncPause() {
   b.setAttribute('aria-pressed', String(paused)); b.setAttribute('aria-label', name); b.title = name;
   b.replaceChildren(); b.append(strokeIcon(paused ? 'play' : 'pause', {className: 'ce-icon'}));
 }
-function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
-function endRun() { liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
+function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.requestPause(); else stallWatch?.resume(); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
+let stallWatch = null;   // heartbeat supervisor of the run's Worker (workers/heartbeat.js), only for models with code blocks
+const CODE_BLOCKS = ['simple_c', 'c_function', 'blackbox', 'sim_dsp'], STALL_MS = 5000;
+function endRun() { stallWatch?.stop(); stallWatch = null; liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
 /** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
 function showResults(result) {
   const ops = [], close = shownFigs.map((id) => ({op: 'close', id}));
@@ -1951,6 +1959,12 @@ async function runSimulation() {
   const fail = (text) => { if (worker !== w) return; endRun(); say(text); log(text, 'error'); };
   w.onerror = (e) => { e.preventDefault?.(); fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
   w.onmessageerror = () => fail(tr('run.error', {message: 'message error'}));
+  const codeBlocks = [...programmableBlocks(m, CODE_BLOCKS)].map((c) => c.id);
+  if (codeBlocks.length) {   // a loop that never ends in the user's code cannot be interrupted from inside the Worker: the page watches its messages
+    let pct = 0;
+    stallWatch = superviseWorker(w, {stallMs: STALL_MS, onStall: () => fail(tr('run.stalled', {seconds: STALL_MS / 1000, pct, blocks: codeBlocks.join(', ')}))});
+    w.addEventListener('message', (ev) => { if (ev.data?.type === 'progress') pct = Math.round((ev.data.fraction ?? 0) * 100); });
+  }
   w.onmessage = (ev) => {
     if (worker !== w) return;
     const msg = ev.data ?? {};
@@ -1961,6 +1975,7 @@ async function runSimulation() {
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
       if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing, a steady-state start that was not applied and a machine that may diverge are said in Warnings
     }
+    else if (msg.type === 'pausedWait') { if (paused) stallWatch?.confirmPause(); }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
     else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
@@ -2011,7 +2026,7 @@ function fieldActive(c, name) {
 /** Simple C blocks whose code changed since they were compiled (a document holds only their code) are compiled before the run. */
 async function compileSimpleCBlocks(m) {
   let compiler = null;
-  try { await buildSimpleC(m, (job) => (compiler ??= createCCompiler()).compile(job)); return true; }
+  try { const compile = (job) => (compiler ??= createCCompiler()).compile(job); const {modules} = await resolveFolderSources(m, folder?.hasFolder?.() ? folder : null); for (const x of modules) log(tr(x.changed ? 'bb.changedRun' : 'bb.ranWith', {id: x.id, file: x.file, sha: x.sha.slice(0, 16), old: x.chosen.slice(0, 16)}), x.changed ? 'warn' : 'info'); await buildSimpleC(m, compile); await buildCFunction(m, compile); return true; }
   catch (e) { const text = tr('run.invalid', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); return false; }
   finally { compiler?.dispose(); }
 }
@@ -2590,6 +2605,10 @@ function showSimpleCError(message) {
   document.body.append(dialog);dialog.showModal();close.focus();
 }
 
+const cFunctionPanel = (comp, api) => (cFunctionPanelBuilder ??= createCFunctionPanel({doc, stack, view, tr, say, log, createCCompiler, folder, showError: showSimpleCError}))(comp, api);
+let cFunctionPanelBuilder = null;
+const blackBoxPanel = (comp, api) => (blackBoxPanelBuilder ??= createBlackBoxPanel({doc, stack, tr, say, log, folder, showError: showSimpleCError}))(comp, api);
+let blackBoxPanelBuilder = null;
 // Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases (x1.. / y1.. or the custom names of the ports).
 // The body is edited in a CodeMirror editor (C highlighting, indentation) that can also be opened in a larger resizable window; the text always lives in the
 // inspector's `cSource` field, so Apply / OK / Compile treat it as before.
@@ -2831,7 +2850,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

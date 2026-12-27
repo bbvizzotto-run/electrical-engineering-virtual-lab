@@ -104,7 +104,8 @@ function portSpecsOf(type, params = {}) {
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'expression': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
-    case 'script': case 'nlss': case 'simple_c': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
+    case 'script': case 'nlss': case 'simple_c': case 'sim_dsp': { const k = Math.max(0, Number(params.npwm ?? 0) || 0), nd = Math.max(0, structural(params, 'nout', 1) - k); return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', nd).map(O), ...Array.from({ length: k }, (_, j) => [O('g' + (j + 1)), O('gn' + (j + 1))]).flat()]; }
+    case 'c_function': case 'blackbox': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
     case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
@@ -1900,7 +1901,9 @@ function assignRates(sorted, signals, independent) {
   const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));   // sampler: taxa própria (saída discreta); zoh: D/A (saída contínua)
   for (const b of sorted) {
     const r = own(b);
-    if (r) for (const sg of b.outSig) signals[sg].rate = r;
+    // the gate pins of a Simulated DSP are driven by its timer, not by its interrupt: they change at any step (and, with events, at exact instants)
+    const dacOuts = b.type === 'sim_dsp' ? Math.max(0, Number(b.params.nout ?? 1) - (Number(b.params.npwm ?? 0) || 0)) : Infinity;
+    if (r) b.outSig.forEach((sg, i) => { signals[sg].rate = i < dacOuts ? r : null; });
   }
   const driver = new Map();
   for (const b of sorted) for (const sg of b.outSig) driver.set(sg, b);

@@ -248,6 +248,30 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
       const parts = String(path).split('/'); let d = dirHandle; if (!d) return null;
       try { for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p); const f = await (await d.getFileHandle(parts.at(-1))).getFile(); return f.size > max ? {error: 'fileTooLarge'} : await f.text(); } catch { return null; }
     },
+    /** Paths of the files of the open folder (all subfolders, depth <= 6, at most 2000 entries) whose name passes `match(name)`; [] without a folder. Nothing is read. */
+    async listPaths(match = () => true) {
+      const root = dirHandle, out = [];
+      if (!root) return out;
+      async function go(dir, prefix, depth) {
+        for (const e of await listDirectory(dir, prefix, getLang())) {
+          if (out.length >= 2000) return;
+          if (e.kind === 'directory') { if (depth < 6) { try { await go(e.handle, e.path, depth + 1); } catch { /* unreadable subfolder */ } } continue; }
+          if (match(e.name)) out.push(e.path);
+        }
+      }
+      await go(root, '', 0);
+      return out;
+    },
+    /** The bytes of one file of the open folder by its path (Uint8Array), or null; larger than `max` bytes: {error: 'fileTooLarge'}. */
+    async readBytes(path, max = 4 * 1024 * 1024) {
+      const parts = String(path).split('/'); let d = dirHandle; if (!d) return null;
+      try { for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p); const f = await (await d.getFileHandle(parts.at(-1))).getFile(); return f.size > max ? {error: 'fileTooLarge'} : new Uint8Array(await f.arrayBuffer()); } catch { return null; }
+    },
+    /** Writes (creates or replaces) one file of the open folder; the path may name subfolders. Rejects without a folder or without permission. */
+    async writePath(path, data) {
+      if (!dirHandle) throw new Error('no folder');
+      await writeDirectoryFile(dirHandle, path, data); await refreshList();
+    },
     preview: (source) => preview({name: source.name, path: source.path, handle: {getFile: source.read}}), hasFolder: () => !!dirHandle, folderName: () => dirHandle?.name ?? savedDir?.name ?? null, find,
     /** Same as the Pasta button: reopens the remembered folder (one click grants permission) or opens the picker; used by the dock's collapsed rail. */
     pick: () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()),

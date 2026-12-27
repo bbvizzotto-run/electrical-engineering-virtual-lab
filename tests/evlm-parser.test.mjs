@@ -49,9 +49,9 @@ test('the buck example: map arguments of a C block, a submodel, fences with attr
   const pi = isr.items.find((i) => i.name === 'netlist').statements.find((s) => s.name === 'PI1').value;
   assert.deepEqual(pi.kwargs.find((k) => k.name === 'inputs').value.entries.map((e) => [e.key, e.value.name]), [['vo', 'adc'], ['vref', 'ref']]);
   assert.equal(pi.kwargs.find((k) => k.name === 'Ts').value.name, 'inherit');
-  const fence = r.model.items.find((i) => i.type === 'fence');
-  assert.deepEqual([fence.lang, fence.attrs.file], ['c', 'limit.c']);
-  assert.match(fence.text, /^#include "limit\.h"/);
+  const fence = isr.items.find((i) => i.type === 'fence' && i.attrs?.file);
+  assert.deepEqual([fence.lang, fence.target, fence.attrs.file], ['c', 'LIM', 'limit.h']);
+  assert.match(fence.text, /^static inline double clamp/);
   const files = r.model.items.find((i) => i.name === 'files').statements;
   assert.deepEqual(files.map((s) => s.value.kwargs.find((k) => k.name === 'name').value.value), ['limit.h', 'observer.wasm']);
 });
