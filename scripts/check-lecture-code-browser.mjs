@@ -69,6 +69,45 @@ try {
   assert.equal(await ev('document.activeElement.dataset.field'), 'language');
   console.log('OK: a linguagem também é escolhida pelo teclado, sem perder o foco.');
 
+  // On the slide, as in a code editor: the colours while typing, Enter keeps the indentation (one step more after ":"), Tab indents
+  // and Shift+Tab takes it back, without leaving the block.
+  await set('language', 'python');
+  await page.wait(() => ev("document.querySelector('.stage-object[data-selected] pre').dataset.language === 'python'"), 'Python de novo');
+  await ev("document.querySelector('.stage-object[data-selected]').focus()");
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.wait(() => ev("!document.querySelector('.inline-edit').hidden && document.activeElement === document.querySelector('.inline-edit')"), 'Código aberto no slide');
+  assert.equal(await ev("document.querySelector('.inline-code-back').hidden"), false, 'cópia colorida por trás do campo');
+  const key = async (key, code, keyCode, { text, shift = false } = {}) => {
+    await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode, modifiers: shift ? 8 : 0, ...(text ? { text } : {}) });
+    await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, modifiers: shift ? 8 : 0 });
+  };
+  const field = "document.querySelector('.inline-edit')";
+  await ev(`${field}.select()`);
+  await page.cdp('Input.insertText', { text: 'if x:' });
+  await key('Enter', 'Enter', 13, { text: '\r' });
+  await page.cdp('Input.insertText', { text: 'y = 1' });
+  assert.equal(await ev(`${field}.value`), 'if x:\n    y = 1', 'Enter keeps the indentation, one step more after ":"');
+  await page.wait(() => ev("[...document.querySelectorAll('.inline-code-back .tok-keyword')].map(x => x.textContent).join() === 'if'"), 'cores enquanto digita');
+  assert.equal(await ev("document.querySelector('.inline-code-back code').textContent"), 'if x:\n    y = 1\n');
+  const [fieldBox, backBox] = await ev(`[${field}, document.querySelector('.inline-code-back')].map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })`);
+  assert.deepEqual(backBox, fieldBox, 'a cópia colorida ocupa o mesmo lugar do campo');
+  await key('Tab', 'Tab', 9);
+  assert.equal(await ev(`${field}.value`), 'if x:\n    y = 1    ', 'Tab writes an indentation');
+  assert.equal(await ev(`document.activeElement === ${field}`), true, 'Tab does not leave the block');
+  await ev(`(${field}.setSelectionRange(0, ${field}.value.length), true)`);
+  await key('Tab', 'Tab', 9);
+  assert.equal(await ev(`${field}.value`), '    if x:\n        y = 1    ', 'Tab with lines chosen indents them all');
+  await key('Tab', 'Tab', 9, { shift: true });
+  await key('Tab', 'Tab', 9, { shift: true });
+  assert.equal(await ev(`${field}.value`), 'if x:\ny = 1    ', 'Shift+Tab takes the indentation back');
+  assert.equal(await ev(`document.activeElement === ${field}`), true);
+  await key('Escape', 'Escape', 27);
+  await page.wait(() => ev(`${field}.hidden`), 'Código fechado');
+  assert.equal(await ev("document.querySelector('.stage-object[data-selected] pre').textContent"), 'if x:\ny = 1    ');
+  assert.equal(await ev("document.querySelector('.inline-code-back').hidden"), true);
+  console.log('OK: no slide, o código tem cores enquanto se digita, e Tab, Shift+Tab e Enter indentam sem sair do bloco.');
+
 } finally {
   await page?.close();
   await rm(folder, { recursive: true, force: true });
