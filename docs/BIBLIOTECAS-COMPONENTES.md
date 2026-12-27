@@ -240,7 +240,8 @@ end
 - **Erros** dizem arquivo, linha e motivo, como no `.evlm`.
 - **Referência a partir do circuito (Decisão 23, que revê a 14):** colocar pela paleta continua copiando o componente. Além disso, um `.evlm` poderá usar
   componentes de um `.evlib` por referência, com `lib = library('arquivo.evlib')` (etapa 14 de [evlm/PLANO.md](evlm/PLANO.md)) ou por link (etapa 15), e
-  uma mudança na biblioteca vale então para todas as instâncias. Um `.evlm` não é biblioteca. Ainda não implementado; as dúvidas estão nas Questões 23 a 29.
+  uma mudança na biblioteca vale então para todas as instâncias. Um `.evlm` não é biblioteca. **Feito por arquivo da pasta** (etapa 14); por link é a etapa 15. As
+  decisões provisórias estão nas Questões 23 a 29.
 
 **Leitura deste documento:** `models.fastsim` é o bloco `model` do componente; `models.spice` é o código Spice que o acompanhará, cuja sintaxe no `.evlib` está
 em aberto (Questão 22).
@@ -687,22 +688,30 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 21. **Rótulo «modificada»** (12.4): bastar o *hash* divergente (**recomendado**) ou também guardar o diff da cópia?
 22. **Código Spice no `.evlib`.** Resolvida na PR 3: uma cerca `spice` dentro do `model`, com um `.subckt`.
 
-Questões da referência a uma biblioteca pelo `.evlm` (Decisão 23, etapas 14 e 15 de [evlm/PLANO.md](evlm/PLANO.md)). Ficam em aberto, sem recomendação:
+Questões da referência a uma biblioteca pelo `.evlm` (Decisão 23, etapas 14 e 15 de [evlm/PLANO.md](evlm/PLANO.md)). A etapa 14 foi feita numa madrugada sem o
+autor, com a escolha mais simples e reversível em cada uma; cada **Provisório** abaixo vale até ele decidir:
 
 23. **Como escolher o componente.** O texto de hoje escreve `X1 = lib.buck(...)` na netlist e `component(lib.buck)` no descritor
     ([evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md](evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md)). Fica assim, ou outra forma? E a biblioteca é achada pelo caminho do
     arquivo, pelo `id` (`autor.nome`), ou pelos dois?
+    **Provisório:** `lib.buck` e `component(lib.buck)`, como já estava; a biblioteca é achada só pelo caminho do arquivo, relativo ao modelo.
 24. **Versão.** Como o `.evlm` fixa a biblioteca que testou: `version=` (semver da seção 6), `sha256=` do arquivo, o *hash* de cada componente usado, ou
     mais de um? Quando a biblioteca muda, o modelo aceita qualquer versão nova, só as compatíveis pelo semver, ou só a fixada até a pessoa atualizar (como o
     aviso de versão nova da etapa 16)?
+    **Provisório:** nada é fixado ainda; vale o arquivo que está na pasta, e o resultado registra o *hash* dele (`ir.dependencies`). O pacote único grava o *hash* ao
+    lado de cada componente.
 25. **Conflito de nomes.** Duas bibliotecas com componentes de mesmo nome (o apelido local, `a.buck` e `b.buck`, basta?); a mesma biblioteca em duas
     versões no mesmo modelo (a coexistência da Decisão 6 vale para a referência?); um componente da biblioteca com o nome de um submodelo local ou de uma
     cópia feita pela paleta.
+    **Provisório:** cada componente usado vira um submodelo com o nome `<apelido>_<componente>` (`conv_buck`), com um número no fim se o nome já existe; o apelido
+    separa duas bibliotecas; duas versões da mesma biblioteca precisam de dois arquivos e dois apelidos.
 26. **Relação com a instalação na paleta.** `library('x.evlib')` lê o arquivo sem instalar, instala na paleta, ou exige que a biblioteca já esteja
     instalada? Uma biblioteca instalada no navegador (IndexedDB) pode ser referenciada sem arquivo ao lado? E a Questão 5 (nunca instalar sozinho) vale aqui?
+    **Provisório:** lê o arquivo da pasta sem instalar nada na paleta; uma biblioteca só instalada no navegador não é alcançada.
 27. **Cópia e referência.** Um componente colocado pela paleta (cópia com `provenance`) pode passar a ser referência, e o contrário? «Salvar como pacote
-    único» embute o `.evlib` inteiro ou só os componentes usados, e com que *hash*?
-28. **EEVL Spice.** A referência vale também para o Spice, que hoje copia o `.subckt` para a netlist (12.2), ou fica só no `.evlm`?
+    único» embute o `.evlib` inteiro ou só os componentes usados, e com que *hash*? **Provisório:** sem conversão entre cópia e referência; o pacote único embute
+    só os componentes usados, cada um com o *hash* do arquivo da biblioteca, e comenta a linha do `library`.
+28. **EEVL Spice.** A referência vale também para o Spice, que hoje copia o `.subckt` para a netlist (12.2), ou fica só no `.evlm`? **Provisório:** só no `.evlm`.
 29. **Links da etapa 15.** A referência por link segue as três origens da Decisão 18 (como a instalação por link) ou as formas da etapa 15 (`https://`
     qualquer, `github:` e Google Drive)? E os descritores já implementados `component('arquivo.evlm')` e `component('arquivo.evlm#sub')`, que usam outro
     modelo como submodelo, continuam como estão?

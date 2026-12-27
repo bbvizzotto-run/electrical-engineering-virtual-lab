@@ -67,7 +67,7 @@ export const SECTION_CALLS = Object.freeze({
   },
 });
 
-/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlm')`. */
+/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlib')`. */
 export const MODEL_LINES = Object.freeze({
   title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },

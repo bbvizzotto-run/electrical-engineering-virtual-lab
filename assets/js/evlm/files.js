@@ -5,7 +5,7 @@
  *
  *   joinPath(pasta, relativo)           -> caminho normalizado na pasta aberta, ou null (fora dela, absoluto, com esquema)
  *   dirOf(caminho), splitFileRef(ref)   -> a pasta de um caminho; {path, sub} de 'x.evlm#sub'
- *   fileRefs(texto)                     -> as referências component('x.evlm') de verdade (fora de comentários e textos)
+ *   fileRefs(texto)                     -> as referências component('x.evlm') e library('x.evlib') de verdade (fora de comentários e textos)
  *   collectFiles(texto, {path, values, read}), collectFilesAsync(...) -> {files, missing, skipped}
  *   withSkipped(resultado)              -> o mapa para o compilador, com {skipped: motivo} no lugar do que um limite deixou de fora
  * @module evlm/files
@@ -13,6 +13,8 @@
 
 /** Um texto que aponta um arquivo: termina em `.evlm`, com `#submodelo` opcional. */
 export const FILE_REF = /\.evlm(#[^#]*)?$/i;
+/** Um texto que aponta uma biblioteca de componentes: termina em `.evlib` (`library('lib/conversores.evlib')`). */
+export const LIBRARY_REF = /\.evlib$/i;
 const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 /** Limites da leitura de arquivos: quantos arquivos um modelo pode puxar e quão fundo vai a cadeia de arquivos. */
 export const FILE_LIMITS = Object.freeze({ files: 32, depth: 8, chars: 2_000_000 });
@@ -82,6 +84,8 @@ export function fileRefs(src) {
   }
   for (let k = 0; k + 2 < toks.length; k++) {
     if (toks[k].t === 'word' && toks[k].v === 'component' && toks[k + 1].t === '(' && toks[k + 2].t === 'str' && FILE_REF.test(toks[k + 2].v.trim())) out.push(toks[k + 2].v.trim());
+    // `library('x.evlib')`: a biblioteca de componentes que o modelo usa por referência (docs/evlm/PLANO.md, etapa 14); um link fica para a etapa 15
+    else if (toks[k].t === 'word' && toks[k].v === 'library' && toks[k + 1].t === '(' && toks[k + 2].t === 'str' && LIBRARY_REF.test(toks[k + 2].v.trim()) && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(toks[k + 2].v.trim())) out.push(toks[k + 2].v.trim());
   }
   return out;
 }
