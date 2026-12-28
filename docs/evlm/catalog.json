@@ -5787,6 +5787,98 @@
     }
    }
   },
+  "fault_dc": {
+   "category": null,
+   "palette": false,
+   "prefix": "FDC",
+   "name": {
+    "pt-BR": "Falta CC",
+    "en": "DC fault",
+    "es": "Falla CC"
+   },
+   "primary": "faultType",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "F",
+      "kind": "e",
+      "conductors": "PN"
+     },
+     {
+      "id": "G",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "faultType": {
+     "kind": "choice",
+     "default": "pg",
+     "choices": [
+      "pg",
+      "ng",
+      "mg",
+      "pn",
+      "pm",
+      "nm",
+      "pr",
+      "png"
+     ]
+    },
+    "Rf": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω"
+    },
+    "Rg": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω"
+    },
+    "t_on": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "filter": {
    "category": "linear",
    "palette": true,

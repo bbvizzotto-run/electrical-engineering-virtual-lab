@@ -31,6 +31,7 @@
     "equivalent_grid",
     "expression",
     "fault",
+    "fault_dc",
     "filter",
     "from_file",
     "gain",

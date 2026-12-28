@@ -63,6 +63,11 @@ PROFILES.line_dc = {uni: (params = {}) => {
   const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
   return [{group: 'P', set, system: 'd', pins: dcPins(set, 1), neutral: params.lineModel === 'series' ? null : neutralOf('G', 'g')}, {group: 'Q', set, system: 'd', pins: dcPins(set, 2), neutral: null}];
 }};
+// falta CC (HVDC, fatia 4): um pino por condutor do conjunto (`p`, `m`, `n`, `r`) e o `g` (terra); no perfil `uni`, a porta `F` (`b.d#<conjunto>`) e o pino `G`.
+PROFILES.fault_dc = {uni: (params = {}) => {
+  const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return [{group: 'F', set, system: 'd', pins: dcPins(set, 1), neutral: neutralOf('G', 'g')}];
+}};
 /** Pinos físicos de uma linha CC no perfil convencional: ponta de envio, ponta de recebimento (e `g` no modelo π). */
 export const dcLinePins = (params = {}) => {
   const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';

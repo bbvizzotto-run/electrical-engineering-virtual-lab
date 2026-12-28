@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fault_dc",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Falla CC",
+  "summary": "Cortocircuito en un sistema CC (HVDC): polo–tierra (pg, ng, mg), polo–polo (pn, pm, nm), polo–retorno (pr) o los dos polos a tierra (png). Cada conductor en falla va por una resistencia Rf al nodo de falla, cerrado desde t_on; en los tipos con tierra, Rg une ese nodo al pin g. La falla no se extingue sola: la corriente CC no tiene cero natural, y la retira un interruptor CC o el convertidor. Solo en la Región SEP en EMT.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Conductor P del conjunto.",
+      "example": "p=p"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Conductor M del conjunto.",
+      "example": "m=m"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Conductor N del conjunto.",
+      "example": "n=n"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Conductor R del conjunto.",
+      "example": "r=r"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "g",
+      "text": "Tierra (retorno de los tipos con tierra).",
+      "example": "g=gnd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conjunto de conductores: PN, PR o PMN.",
+        "example": "PN"
+      },
+      "faultType": {
+        "text": "Conductores en falla y tierra: pg, ng, mg, pn, pm, nm, pr o png; solo los conductores que el conjunto tiene.",
+        "example": "pg"
+      },
+      "Rf": {
+        "text": "Resistencia de cada camino de falla (Ω), > 0.",
+        "example": "0.01"
+      },
+      "Rg": {
+        "text": "Resistencia del nodo de falla a tierra (Ω), ≥ 0; 0 pone el nodo en tierra.",
+        "example": "0.01"
+      },
+      "t_on": {
+        "text": "Instante en que entra la falla (s).",
+        "example": "0.1"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line_dc",
+    "fault"
+  ],
+  "todo": []
+}
