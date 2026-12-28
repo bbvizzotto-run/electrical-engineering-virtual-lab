@@ -744,7 +744,8 @@ aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [P
   usuais são o circuito (ou o código, no Scripts), uma figura (figura 1, figura 2, como uma FFT), a workspace e os parâmetros.
   O FastSim é o primeiro (PR #921, mesclada; anúncio das partes na #926), e o Scripts é o segundo: o próprio script é a base,
   e as partes são o código (editável e executável no slide), cada figura e a workspace, com as variáveis que o professor
-  escolher (PR do Scripts em partes).
+  escolher (PR #936, mesclada). O Scripts não tem parte de parâmetros: não há tabela de parâmetros como a do FastSim, e
+  a edição fica na parte do código. **[Decidido em 28/12/2026]**
 - **Uma base, várias partes.** A aula guarda cada simulação uma vez: o `.evlm` (ou o script) que o professor montou e já
   simulou, com os gráficos, a workspace e o enquadramento do diagrama. Cada parte é um objeto do slide, posicionável onde o
   professor quiser, **inclusive em slides diferentes**, e todas continuam ligadas pela base durante a apresentação: uma
