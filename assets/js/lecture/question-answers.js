@@ -133,7 +133,10 @@ export function createLectureAnswers() {
   function readScript({ attrs, children }) {
     const own = name => children.find(child => child.attrs['data-part'] === name);
     const parameters = own('parameters').children.map(({ attrs: { 'data-name': name, 'data-min': min, 'data-max': max, 'data-step': step } }) => ({ name, ...range(min, max, step) }));
-    return { parameters, script: own('script').children[0].children.join(''), ...(attrs['data-question'] === 'calculated'
+    const { tag, attrs: sealed, children: [code] } = own('script');
+    // With a password, the script is a ciphered copy, that who runs it opens.
+    const script = tag === 'p' ? { text: sealed['data-run'], iv: sealed['data-run-iv'], key: sealed['data-run-key'] } : code.children.join('');
+    return { parameters, script, ...(attrs['data-question'] === 'calculated'
       ? { gaps: own('answers').children.map(item => ({ name: item.attrs['data-name'], type: 'numeric', weight: 1, content: item.children, units: readUnits(item.attrs), answers: [],
         absolute: Number(item.attrs['data-tolerance'] ?? 0), relative: Number(item.attrs['data-relative-tolerance'] ?? 0) })) }
       : { unit: attrs['data-units']?.split('=')[0] ?? '', digits: Number(attrs['data-digits'] ?? 3), multiple: false, shuffle: true, options: [] }) };

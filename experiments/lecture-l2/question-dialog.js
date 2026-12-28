@@ -244,9 +244,12 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
       line.append(field(label('question-tolerance'), `${path}.tolerance`, { short: true }), field(label('question-percent'), `${path}.percent`, { short: true }));
       return [field(label(form.fields.length > 1 ? 'question-field' : 'question-field-one'), `${path}.label`, { text: true, hint: label('question-field-hint') }), line, unitRows(`${path}.`)];
     };
+    const known = section(label('question-parameters'), ...list('parameters', values, { add: 'question-add-parameter', item: 'question-parameter' }), makeElement('p', 'hint', label('question-parameters-hint')));
+    // The function depends on the parameters, and only the password opens it.
+    if (form.sealed) for (const control of known.querySelectorAll('input, button:not([data-action="put"])')) control.disabled = true;
+    const sealed = makeElement('p', 'hint question-sealed', label('question-sealed'));
     return [
-      section(label('question-parameters'), ...list('parameters', values, { add: 'question-add-parameter', item: 'question-parameter' }), makeElement('p', 'hint', label('question-parameters-hint'))),
-      section(label('question-script'), code, hint),
+      known, form.sealed ? section(label('question-script'), sealed) : section(label('question-script'), code, hint),
       form.type === 'calculated' ? section(label('question-fields'), ...list('fields', answer, { add: 'question-add-field', item: 'question-field' }))
         : section(label('question-options'), row(field(label('question-unit'), 'unit', { short: true, hint: 'Hz' }), field(label('question-digits'), 'digits', { short: true }))),
     ];
@@ -497,7 +500,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
         told = JSON.stringify(form);
         use.textContent = label('question-anyway');
         const code = fields.querySelector('.question-script');
-        if (problem.code !== 'script-engine') {
+        if (code && problem.code !== 'script-engine') {
           code.setAttribute('aria-invalid', 'true');
           code.focus();
           if (problem.line) selectLine(code, problem.line);

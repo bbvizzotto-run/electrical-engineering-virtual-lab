@@ -1,3 +1,4 @@
+import { openLectureScript } from '../../assets/js/lecture/script-lock.js';
 import { createLectureScripts } from '../../assets/js/lecture/script-run.js';
 
 const FILE = 'data/lecture-script-engine.json';
@@ -17,4 +18,4 @@ export function loadLectureEngine() {
 }
 
 /** Runs the scripts of a lesson in the editor, with the engine that the student will have. */
-export const lectureScripts = createLectureScripts(loadLectureEngine);
+export const lectureScripts = createLectureScripts(loadLectureEngine, {}, openLectureScript);

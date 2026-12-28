@@ -3,6 +3,7 @@ import { LECTURE_LINE_LINKS, readLectureLink } from './connect.js';
 import { nextLectureId } from './editor-state.js';
 import { freeLectureGroup } from './group.js';
 import { isLectureReference, lectureEquationsIn, lectureIds } from './numbering.js';
+import { adoptLectureLock } from './question.js';
 import { adoptLectureSimulation, isLectureSimPart, LECTURE_SIM_DRAWING, lectureSimulationIdOf, lectureSimulationOf } from './sim.js';
 
 const COPY_STEP = 16;
@@ -79,12 +80,13 @@ function adoptSimulations(lesson, contents, simulationOf, { foreign = false, tak
 }
 
 /**
- * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show?, simulation? }, to a slide, after the object `after` or at the end, and
+ * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show?, simulation?, scriptLock? }, to a slide, after the object `after` or at the end, and
  * returns their ids. They keep the places among them and, when a whole group is copied, a group of their own. A copy never covers
  * exactly another object. The sources may come from another lesson (`foreign`). A part of a simulation, or a drawing of one, brings
- * its simulation in `simulation`, for when the lesson does not have it.
+ * its simulation in `simulation`, for when the lesson does not have it. A question with a hidden script brings the lock of its lesson in `scriptLock`.
  */
 export function addLectureCopies(lesson, slideId, sources, after = null, options = {}) {
+  adoptLectureLock(lesson, sources.map(({ content }) => content), sources.map(({ scriptLock }) => scriptLock));
   const { objects } = lesson.slides.find(slide => slide.id === slideId);
   const ids = new Map();
   for (const source of sources) ids.set(source.id, nextLectureId(lesson, prefixOf(source.id), ids.values()));
@@ -123,9 +125,11 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
  * Adds copies of the slides `sources` before the slide at `index` and returns their ids. The links among them point to the copies.
  * What was cut keeps its ids, and so the links to it; so does its section. From another lesson (`foreign`), the same ids are of other
  * things, and `images`, the background images of that lesson, come with the slides that use them; so do `simulations`, the simulations
- * whose parts or drawings they have.
+ * whose parts or drawings they have. `scriptLock` is the lock of the hidden scripts in them.
  */
-export function addLectureSlides(lesson, sources, index, { foreign = false, images = [], simulations = [] } = {}) {
+export function addLectureSlides(lesson, sources, index, { foreign = false, images = [], simulations = [], scriptLock } = {}) {
+  const arriving = sources.flatMap(({ objects }) => objects.map(({ content }) => content));
+  adoptLectureLock(lesson, arriving, arriving.map(() => scriptLock));
   const used = new Set(lectureIds(lesson));
   const ids = new Map();
   const free = id => !foreign && typeof id === 'string' && !used.has(id) && ![...ids.values()].includes(id);
@@ -171,7 +175,7 @@ export const duplicateLectureSlide = (lesson, id) => duplicateLectureSlides(less
 /** Copies several slides, together, after the last of them. */
 export function duplicateLectureSlides(lesson, ids) {
   const sources = lesson.slides.filter(slide => ids.includes(slide.id));
-  return addLectureSlides(lesson, sources, lesson.slides.indexOf(sources.at(-1)) + 1);
+  return addLectureSlides(lesson, sources, lesson.slides.indexOf(sources.at(-1)) + 1, { scriptLock: lesson.scriptLock });
 }
 
 /** Moves several slides, together and in their order, to before the slide now at `index`. */

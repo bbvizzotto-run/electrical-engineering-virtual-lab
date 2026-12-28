@@ -192,6 +192,17 @@ function readSource(element, index) {
     ...Object.fromEntries(LECTURE_SOURCE_FIELDS.filter(field => element.hasAttribute(`data-${field}`)).map(field => [field, element.getAttribute(`data-${field}`)])) };
 }
 
+/** What goes with the password of the scripts, after the slides. Any other way to make the key would be of another version of the format. */
+function readLock(elements) {
+  const [element] = elements;
+  const path = 'aula.scriptLock';
+  attributes(element, ['data-iterations', 'data-kdf', 'data-role', 'data-salt', 'hidden'], path);
+  if (elements.length > 1 || element.childNodes.length) throw new LectureFormatError('invalid-lock', path, 'Uma aula tem uma única trava dos scripts, sem conteúdo.');
+  if (element.getAttribute('data-kdf') !== 'PBKDF2-SHA-256') throw new LectureFormatError('invalid-lock', path, 'A trava dos scripts tem data-kdf="PBKDF2-SHA-256".');
+  const iterations = element.getAttribute('data-iterations') ?? '';
+  return { salt: element.getAttribute('data-salt') ?? '', iterations: /^[1-9]\d{0,8}$/.test(iterations) ? Number(iterations) : NaN };
+}
+
 /** The simulations whose parts are on the slides come after the slides too, as JSON in a script that the page never runs. */
 function readSimulation(element, index) {
   const path = `aula.simulations[${index}]`;
@@ -294,7 +305,9 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
   }
   const [title, ...parts] = structure(main, 'aula');
   const images = parts.filter(({ localName }) => localName === 'img');
-  const sources = parts.filter(({ localName }) => localName === 'p');
+  const isLock = element => element.localName === 'p' && element.getAttribute('data-role') === 'script-lock';
+  const locks = parts.filter(isLock);
+  const sources = parts.filter(element => element.localName === 'p' && !isLock(element));
   const simulations = parts.filter(({ localName }) => localName === 'script');
   const slides = parts.filter(({ localName }) => !['img', 'p', 'script'].includes(localName));
   const numbering = Object.fromEntries(Object.keys(LECTURE_NUMBERING).filter(key => main.hasAttribute(`data-number-${key}`))
@@ -308,5 +321,6 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     ...(Object.keys(numbering).length ? { numbering } : {}),
     ...(sources.length ? { sources: sources.map(readSource) } : {}),
     ...(simulations.length ? { simulations: simulations.map(readSimulation) } : {}),
+    ...(locks.length ? { scriptLock: readLock(locks) } : {}),
   });
 }

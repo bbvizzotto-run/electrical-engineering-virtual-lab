@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: os sete tipos sem script e as duas [calculadas](#questões-com-script) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O exercício com algoritmo e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script e as duas [calculadas](#questões-com-script) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O [script oculto](#script-oculto) já roda para o aluno, e o editor mantém as cópias; criar e abrir com a senha pela interface ainda não existe. O exercício com algoritmo é proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -338,7 +338,18 @@ end
 | Na própria página | Sim | Sim | Sim | Sim |
 | Num quadro com `sandbox` sem a origem da página | Sim | **Não** | Não testado | **Não** |
 
-A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle. Por isso a conferência roda na página da aula, e não num quadro. **[A fazer na L11g]** Se a aula inteira estiver num quadro assim, decifrar na página e passar o texto ao Worker. A cópia de execução já não é segredo, e a perda é pequena. Um Moodle em `http://`, sem HTTPS, não oferece a cifra.
+A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle. Por isso a conferência roda na página da aula, e não num quadro. Se a aula inteira estiver num quadro assim, a página decifra e passa o texto ao Worker. A cópia de execução já não é segredo, e a perda é pequena. Um Moodle em `http://`, sem HTTPS, não oferece a cifra.
+
+### O que já funciona
+
+- **Aluno.** O Worker abre a cópia de execução e a passa ao tradutor. Onde ele não tem a cifra, a página a abre. Um script que falha mostra a mensagem de sempre, sem linha nem trecho.
+- **Editor, sem a senha.** Abre, apresenta e salva a aula, e muda os textos, as tolerâncias e as unidades da questão. Os parâmetros ficam travados. A trava sai com a última questão que a usa. **Conferir aula** testa o script oculto e, num erro do código, diz só que ele parou.
+- **Copiar, recortar e colar.** Uma questão ou um slide com script oculto leva a trava. A aula sem scripts a adota, e a que tem a mesma trava aceita a questão. Com outra trava, ou com scripts à vista, nada é colado, e o editor diz por quê: a senha da aula não abriria aquele script.
+- **Cifra.** [`script-lock.js`](../assets/js/lecture/script-lock.js) cria a trava, cifra e abre as cópias, e reproduz o caso de teste acima.
+
+**Falta** no editor: criar, trocar e tirar a senha, a espera entre tentativas, o aviso para não reutilizar uma senha e a exportação do script em claro. Trocar a senha muda as cópias, e por isso as respostas guardadas dos alunos nessas questões recomeçam.
+
+**Verificado** no Chrome de computador, em 28/12/2026, com a aula aberta como arquivo e num quadro com `sandbox="allow-scripts"`. Não testado: Firefox, Safari, Moodle e celular.
 
 ## Respostas do aluno
 
@@ -396,14 +407,15 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
 
 ```bash
-node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs
+node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs tests/lecture-script-lock.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-form-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-form-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-lock-browser.mjs
 ```
 
-O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois últimos fazem o mesmo com as calculadas.
+O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois seguintes fazem o mesmo com as calculadas, e o último, com o script oculto.
 
 ## Equivalência com o Moodle
 

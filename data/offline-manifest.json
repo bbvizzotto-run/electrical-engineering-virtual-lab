@@ -4786,6 +4786,7 @@
         "assets/js/lecture/question.js",
         "assets/js/lecture/reading.js",
         "assets/js/lecture/rich-text.js",
+        "assets/js/lecture/script-lock.js",
         "assets/js/lecture/script-run.js",
         "assets/js/lecture/selector.js",
         "assets/js/lecture/shape-catalog.js",

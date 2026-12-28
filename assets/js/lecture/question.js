@@ -2,6 +2,7 @@
 // See docs/EEVL-LECTURE-QUESTIONS.md. Here, the form of a question. Who checks an answer is question-answers.js.
 import { LECTURE_FONT_ATTRIBUTES } from './font.js';
 import { lectureAnswers } from './question-answers.js';
+import { LECTURE_LOCK_ITERATIONS, LECTURE_LOCK_MOST_ITERATIONS, lectureBase64Size } from './script-lock.js';
 
 /** What the teacher writes in a statement, an option, a hint, a comment or a solution. */
 export const LECTURE_QUESTION_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol', 'pre', 'img', 'figure']);
@@ -36,6 +37,47 @@ const KEYS = new Set(['answers', 'pairs', 'gap', 'parameters', 'script', 'hint',
 export const isLectureQuestion = node => node?.tag === 'div' && node.attrs?.['data-role'] === 'question';
 /** A question whose key comes from a script of the teacher. */
 export const isLectureScripted = node => isLectureQuestion(node) && Object.hasOwn(TYPES, node.attrs['data-question'] ?? '') && !!TYPES[node.attrs['data-question']].scripted;
+/** The script of a question, as an element of the file. One with a password is a `p` without text, with its two ciphered copies. */
+const scriptOf = content => content.children?.find(child => child?.attrs?.['data-part'] === 'script');
+export const isLectureSealed = content => isLectureScripted(content) && scriptOf(content)?.tag === 'p';
+const SEALED = ['data-edit', 'data-edit-iv', 'data-run', 'data-run-iv', 'data-run-key'];
+const scriptedOf = ({ slides }) => slides.flatMap(({ objects }) => objects.filter(({ content }) => isLectureScripted(content)));
+/** The lock of the scripts leaves the lesson with the last of them. */
+export function pruneLectureLock(lesson) {
+  if (lesson.scriptLock && !scriptedOf(lesson).some(({ content }) => isLectureSealed(content))) delete lesson.scriptLock;
+}
+/**
+ * Before copies of questions enter a lesson. `locks` has the lock that came with each of these contents. The password of the lesson has to open every
+ * script in it: a hidden one brings its lock when the lesson has no script, and enters beside others only when they have the same lock. Refuses
+ * with an Error that has kind 'lock', and as `code` 'lock-other', another password, or 'lock-mixed', hidden scripts beside ones that are not.
+ */
+export function adoptLectureLock(lesson, contents, locks) {
+  const refuse = code => { throw Object.assign(new Error(code), { kind: 'lock', code }); };
+  const scripts = contents.flatMap((content, index) => (isLectureScripted(content) ? [{ sealed: isLectureSealed(content), lock: locks[index] }] : []));
+  if (!scripts.length) return;
+  const [{ sealed, lock }] = scripts;
+  if (scripts.some(script => script.sealed !== sealed) || scriptedOf(lesson).some(({ content }) => isLectureSealed(content) !== sealed)) refuse('lock-mixed');
+  if (!sealed) return;
+  const same = other => !!other && typeof lock?.salt === 'string' && other.salt === lock.salt && other.iterations === lock.iterations;
+  if (!scripts.every(script => same(script.lock)) || (lesson.scriptLock && !same(lesson.scriptLock))) refuse('lock-other');
+  lesson.scriptLock ??= { salt: lock.salt, iterations: lock.iterations };
+}
+/** What is wrong with the lock of a lesson, or with a script that does not follow it: { name, message }, or null. The questions are already valid. */
+export function lectureLockProblem(lesson) {
+  const { scriptLock: lock } = lesson;
+  const scripts = scriptedOf(lesson);
+  if (lock !== undefined) {
+    const { salt, iterations } = lock ?? {};
+    if (lectureBase64Size(salt) !== 16 || !Number.isInteger(iterations) || iterations < LECTURE_LOCK_ITERATIONS || iterations > LECTURE_LOCK_MOST_ITERATIONS || Object.keys(lock).length !== 2) {
+      return { name: 'scriptLock', message: `A trava dos scripts tem data-salt com 16 bytes em Base64 e data-iterations de ${LECTURE_LOCK_ITERATIONS} a ${LECTURE_LOCK_MOST_ITERATIONS}.` };
+    }
+    if (!scripts.some(({ content }) => isLectureSealed(content))) return { name: 'scriptLock', message: 'A trava dos scripts não tem uso: nenhuma questão tem script oculto.' };
+  }
+  const other = scripts.find(({ content }) => isLectureSealed(content) !== (lock !== undefined));
+  if (!other) return null;
+  return { name: other.id, message: lock ? 'Os scripts desta aula estão ocultos por senha, e o desta questão está à vista. A aula tem todos à vista ou todos ocultos.'
+    : 'O script desta questão está oculto, e a aula não tem a trava da senha, um p com data-role="script-lock".' };
+}
 /** A lesson that needs the engine of the scripts in its file. */
 export const lectureNeedsEngine = ({ slides }) => slides.some(({ objects }) => objects.some(({ content }) => isLectureScripted(content)));
 /**
@@ -175,7 +217,18 @@ export function checkLectureQuestion(question, path, tools) {
     return names;
   };
 
+  /** The two copies are of the same text, and so they have the same size: the one of the text and 16 bytes that say that no one changed it. */
+  const sealed = (block, at) => {
+    const attrs = element(block, ['p'], at, ['data-part', ...SEALED], 'O script oculto é um p com data-part="script".');
+    need(!block.children.length, at, 'O script oculto não tem conteúdo à vista.');
+    const size = name => lectureBase64Size(attrs[name]);
+    for (const name of SEALED) need(size(name) > 0, `${at}.${name}`, `Falta ${name}, em Base64.`);
+    for (const [name, bytes] of [['data-edit-iv', 12], ['data-run-iv', 12], ['data-run-key', 32]]) need(size(name) === bytes, `${at}.${name}`, `${name} tem ${bytes} bytes.`);
+    need(size('data-edit') > 16 && size('data-edit') <= MOST.script + 16, `${at}.data-edit`, 'O script tem até 64 KB.');
+    need(size('data-run') === size('data-edit'), `${at}.data-run`, 'As duas cópias do script têm o mesmo tamanho.');
+  };
   const script = (block, at) => {
+    if (block.tag === 'p') { sealed(block, at); return; }
     element(block, ['pre'], at, ['data-part'], 'O script é um pre com data-part="script" e um único code.');
     const [code] = block.children;
     need(block.children.length === 1 && typeof code === 'object', at, 'O script é um pre com data-part="script" e um único code.');

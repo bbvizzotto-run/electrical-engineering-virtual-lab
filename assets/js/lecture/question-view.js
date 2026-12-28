@@ -1,5 +1,6 @@
 // The questions of a lesson, as the student answers them, on the slides and in the reading. See docs/EEVL-LECTURE-QUESTIONS.md.
 import { createLectureAnswers } from './question-answers.js';
+import { openLectureScript } from './script-lock.js';
 import { createLectureScripts } from './script-run.js';
 
 /**
@@ -742,4 +743,4 @@ export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { 
 
 /** Source of the functions above for the presentation engine: (document, lang, options) => questions. `engine`: the lesson has the one of the scripts. */
 export const lectureQuestionsSource = (engine = false) => `(document, lang, options) => (${createLectureQuestions})(document, (${createLectureAnswers})(), lang, ${engine
-  ? `{ ...options, scripts: (${createLectureScripts})(async () => document.querySelector('template[data-eevl-lecture-engine]').content.textContent) }` : 'options'})`;
+  ? `{ ...options, scripts: (${createLectureScripts})(async () => document.querySelector('template[data-eevl-lecture-engine]').content.textContent, {}, ${openLectureScript}) }` : 'options'})`;

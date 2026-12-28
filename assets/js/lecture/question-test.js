@@ -19,11 +19,13 @@ function variants(data, count) {
  *   'script-run' and 'script-time'   it stops, or does not end, with the values of `detail`;
  *   'script-value'     what it gives cannot be an answer, as NaN or a list, with those values;
  *   'script-repeated'  more than half of the sets give two equal options;
- *   'script-engine'    it cannot run here.
+ *   'script-engine'    it cannot run here;
+ *   'script-sealed'    it has a password, and is refused or stops: what is wrong would show a part of it.
  * A `signal` that stops it is an error with kind 'stopped'.
  */
 export async function testLectureScript(content, scripts, { lang = 'pt-BR', count = 200, signal } = {}) {
   const data = lectureAnswers.read(content);
+  const sealed = typeof data.script === 'object';
   const outputs = data.gaps?.length ?? 2;
   const number = value => (lang === 'en' ? String(value) : String(value).replace('.', ','));
   const shown = values => data.parameters.map(({ name }, index) => `${name} = ${number(values[index])}`).join(lang === 'en' ? ', ' : '; ');
@@ -40,6 +42,7 @@ export async function testLectureScript(content, scripts, { lang = 'pt-BR', coun
     if (states.filter(state => state === 'repeated').length > cases.length / 2) return { code: 'script-repeated', detail: '', line: null };
     return null;
   } catch (error) {
+    if (sealed && ['syntax', 'run'].includes(error.kind)) return { code: 'script-sealed', detail: '', line: null };
     if (error.kind === 'syntax') return { code: 'script-syntax', detail: error.errors[0].message, line: error.errors[0].line };
     if (error.kind === 'time') return { code: 'script-time', detail: cases[error.at] ? shown(cases[error.at]) : '', line: null };
     if (error.kind === 'run') return { code: 'script-run', detail: [error.message, cases[error.at] && shown(cases[error.at])].filter(Boolean).join(' '), line: error.line };
