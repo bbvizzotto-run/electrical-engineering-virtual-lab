@@ -88,7 +88,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     const n1 = await waitFor("document.querySelectorAll('#panel-figures .annotation[data-index]').length >= 1 && document.querySelectorAll('#panel-figures .annotation-text').length", 4000);
     const snap = await ev("window.__figs.snapshot().figures[0].pins.length");
     if (snap !== 1 || !n1) return `pins=${snap}`;
-    const a = await ev("(() => { const t = Array.from(document.querySelectorAll('#panel-figures .annotation')).find((n) => /x = |mathrel/.test(n.textContent)); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+    const a = await ev("(() => { const div = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); const k = (div.layout.annotations || []).findIndex((a) => /^pin:/.test(a.name || '')); const t = k < 0 ? null : div.querySelector(`g.annotation[data-index=\"${k}\"]`); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
     if (!a) return 'anotação do datatip não encontrada';
     await mouse('mousePressed', a.x, a.y); await mouse('mouseReleased', a.x, a.y);
     return (await waitFor("window.__figs.snapshot().figures[0].pins.length === 0", 4000)) ? true : 'o datatip não saiu ao clicar';
