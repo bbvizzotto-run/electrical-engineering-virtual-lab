@@ -1,6 +1,7 @@
 // Questions that the student answers: <div data-role="question" data-question="choice" id="…"> with its parts. No DOM here.
 // See docs/EEVL-LECTURE-QUESTIONS.md. Here, the form of a question. Who checks an answer is question-answers.js.
 import { LECTURE_FONT_ATTRIBUTES } from './font.js';
+import { lectureAnswers } from './question-answers.js';
 
 /** What the teacher writes in a statement, an option, a hint, a comment or a solution. */
 export const LECTURE_QUESTION_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol', 'pre', 'img', 'figure']);
@@ -11,7 +12,7 @@ const isNumber = text => NUMBER.test(text) && Number.isFinite(Number(text)) && (
 const GRADE = /^-?\d{1,3}(?:\.\d{1,5})?$/;
 /** The name of a parameter is one of a variable of the script. */
 const VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,62}$/;
-const MOST = Object.freeze({ options: 20, answers: 50, pairs: 20, gaps: 30, units: 12, parameters: 12, fields: 10, values: 1e9, script: 65536 });
+const MOST = Object.freeze({ options: 20, answers: 50, pairs: 20, gaps: 30, units: 12, parameters: 12, fields: 10, script: 65536 });
 /** What the parts of each type are, beyond the common ones, and its own attributes. */
 const TYPES = {
   choice: { part: 'options', attrs: ['data-multiple', 'data-shuffle'] },
@@ -168,10 +169,10 @@ export function checkLectureQuestion(question, path, tools) {
       need(!item.children.length, place, 'Um parâmetro não tem conteúdo.');
       variable(attrs, place, names);
       for (const name of ['data-min', 'data-max', 'data-step']) need(isNumber(attrs[name] ?? ''), `${place}.${name}`, 'Use um número com ponto decimal, como 0.5 ou 1e-7.');
-      const [low, high, step] = ['data-min', 'data-max', 'data-step'].map(name => Number(attrs[name]));
-      need(step > 0, `${place}.data-step`, 'O passo é maior que zero.');
-      need(high >= low, `${place}.data-max`, 'O máximo é igual ao mínimo ou maior.');
-      need((high - low) / step <= MOST.values, `${place}.data-step`, 'O passo é pequeno demais para esta faixa.');
+      need(Number(attrs['data-step']) > 0, `${place}.data-step`, 'O passo é maior que zero.');
+      const { ordered, fine } = lectureAnswers.range(attrs['data-min'], attrs['data-max'], attrs['data-step']);
+      need(ordered, `${place}.data-max`, 'O máximo é igual ao mínimo ou maior.');
+      need(fine, `${place}.data-step`, 'O passo é pequeno demais para esta faixa.');
     });
     return names;
   };
