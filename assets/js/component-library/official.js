@@ -15,7 +15,7 @@
  *                                              com o índice (o site mudou entre um e outro) faz o índice ser lido de novo na próxima vez
  * @module component-library/official
  */
-import { parseLibrary, localText, LIBRARY_LIMITS } from './format.js';
+import { parseLibrary, localText, LIBRARY_LIMITS, LIBRARY_ID_RE, VERSION_RE, COMPONENT_NAME_RE } from './format.js';
 import { LibraryError } from './catalog.js';
 import { sha256Text } from '../evlm/sha256.js';
 import { personLine } from '../evlm/work.js';
@@ -23,7 +23,7 @@ import { fetchLinkedText } from '../remote-file.js';
 
 export const OFFICIAL_INDEX = 'index.json';
 const FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.evlib$/;
-const SHA = /^[0-9a-f]{64}$/, VERSION = /^\d+\.\d+\.\d+$/;
+const SHA = /^[0-9a-f]{64}$/, SIMULATORS = ['fastsim', 'spice'];
 const PINNED = [/^https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[0-9a-f]{40}\/[\w./-]+\.evlib$/, /^https:\/\/cdn\.jsdelivr\.net\/gh\/[\w.-]+\/[\w.-]+@[0-9a-f]{40}\/[\w./-]+\.evlib$/];
 export const pinnedLink = (url) => typeof url === 'string' && !url.includes('..') && PINNED.some((re) => re.test(url));
 
@@ -52,7 +52,7 @@ export function libraryIndex(files, external = []) {
     const entry = { ...e, source: 'external' };
     if (!pinnedLink(entry.url)) throw new Error(`external.json, ${i + 1}: o link precisa estar fixado num commit (raw.githubusercontent.com ou cdn.jsdelivr.net/gh)`);
     if (typeof entry.id !== 'string' || entry.id.startsWith('eevl.')) throw new Error(`external.json, ${i + 1}: id eevl.* é só das bibliotecas do repositório`);
-    if (!validEntry(entry)) throw new Error(`external.json, ${i + 1}: faltam campos ou valores inválidos (id, versão, sha256, componentes, simuladores, título)`);
+    if (!validEntry(entry)) throw new Error(`external.json, ${i + 1}: faltam campos ou há valores inválidos (id autor.nome, versão 1.2.3, sha256, componentes e seus títulos, simuladores, título, descrição, extras, autores, licença)`);
     return entry;
   });
   const ids = [...own, ...others].map((l) => l.id);
@@ -60,16 +60,29 @@ export function libraryIndex(files, external = []) {
   return { version: 1, libraries: [...own, ...others] };
 }
 
-const texts = (t) => t === undefined || (t !== null && typeof t === 'object' && !Array.isArray(t) && Object.values(t).every((v) => typeof v === 'string'));
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const texts = (t) => isObj(t) && Object.values(t).every((v) => typeof v === 'string');
 const words = (a) => Array.isArray(a) && a.every((x) => typeof x === 'string');
-const optWords = (a) => a === undefined || words(a);
-const extrasOk = (x) => x === undefined || (x !== null && typeof x === 'object' && !Array.isArray(x) && (x.category === undefined || typeof x.category === 'string') && optWords(x.institutions) && optWords(x.keywords));
-/** Uma entrada que a janela pode mostrar e instalar: a origem com o seu endereço (arquivo do repositório, id eevl.*; ou link fixado, outro id), sha256, versão 1.2.3, componentes e simuladores, e os campos opcionais com o tipo certo. */
+const extrasOk = (x) => isObj(x) && (x.category === undefined || typeof x.category === 'string') && (x.institutions === undefined || words(x.institutions)) && (x.keywords === undefined || words(x.keywords));
+/**
+ * Uma entrada que a janela pode mostrar e instalar, com as regras do formato `.evlib` para id, versão e nomes de componente:
+ *   - do EEVL (`source: 'eevl'`, ou ausente nos índices anteriores): arquivo do repositório, id `eevl.*`; os campos descritivos, se vierem, com o tipo certo;
+ *   - externa (`source: 'external'`): link fixado num commit, id fora de `eevl.*`, e TODOS os campos que a janela mostra, presentes e coerentes
+ *     (título não vazio, componentes com títulos na mesma ordem, simuladores conhecidos, extras, autores e licença).
+ */
 export function validEntry(e) {
-  if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !SHA.test(e.sha256 ?? '') || typeof e.version !== 'string' || !VERSION.test(e.version)) return false;
-  const where = e.source === 'external' ? pinnedLink(e.url) && !e.id.startsWith('eevl.') : (e.source === 'eevl' || e.source === undefined) && typeof e.file === 'string' && FILE.test(e.file) && e.id.startsWith('eevl.');
-  return where && words(e.components) && words(e.simulators) && texts(e.title) && texts(e.description) && extrasOk(e.extras) && optWords(e.authors)
-    && (e.license === undefined || typeof e.license === 'string') && (e.componentTitles === undefined || (Array.isArray(e.componentTitles) && e.componentTitles.every(texts)));
+  if (!isObj(e) || typeof e.id !== 'string' || !LIBRARY_ID_RE.test(e.id) || typeof e.version !== 'string' || !VERSION_RE.test(e.version) || typeof e.sha256 !== 'string' || !SHA.test(e.sha256)) return false;
+  if (!words(e.components) || !e.components.length || !e.components.every((n) => COMPONENT_NAME_RE.test(n))) return false;
+  if (!words(e.simulators) || !e.simulators.length || !e.simulators.every((x) => SIMULATORS.includes(x))) return false;
+  if (e.source === 'external') {
+    return pinnedLink(e.url) && !e.id.startsWith('eevl.') && texts(e.title) && Object.values(e.title).some((t) => t.trim()) && texts(e.description)
+      && Array.isArray(e.componentTitles) && e.componentTitles.length === e.components.length && e.componentTitles.every(texts)
+      && extrasOk(e.extras) && words(e.authors) && typeof e.license === 'string';
+  }
+  if (e.source !== 'eevl' && e.source !== undefined) return false;
+  const opt = (v, ok) => v === undefined || ok(v);
+  return typeof e.file === 'string' && FILE.test(e.file) && e.id.startsWith('eevl.') && opt(e.title, texts) && opt(e.description, texts) && opt(e.extras, extrasOk) && opt(e.authors, words)
+    && opt(e.license, (x) => typeof x === 'string') && opt(e.componentTitles, (t) => Array.isArray(t) && t.length === e.components.length && t.every(texts));
 }
 export const isExternal = (e) => e?.source === 'external';
 

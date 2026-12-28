@@ -33,7 +33,7 @@ export const EXTRAS_LIMITS = Object.freeze({ category: 40, institutions: 10, ins
 const CATEGORY_RE = /^[a-z0-9][a-z0-9-]*$/;
 export const COMPONENT_NAME_RE = /^(?!.*__)[A-Za-z][A-Za-z0-9_]{0,47}$/;
 export const LIBRARY_ID_RE = /^(?=.{1,64}$)[a-z0-9]+(\.[a-z0-9_-]+)+$/;
-const VERSION_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+export const VERSION_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
 const LANGS = ['pt-BR', 'en', 'es'];
 const isModel = (i) => i.type === 'model';
@@ -144,7 +144,7 @@ function readExtras(node, src, fail, warn) {
       const list = stringList(v), [n, each] = e.key === 'keywords' ? [EXTRAS_LIMITS.keywords, EXTRAS_LIMITS.keyword] : [EXTRAS_LIMITS.institutions, EXTRAS_LIMITS.institution];
       if (!list || list.length > n || list.some((t) => !t.trim() || t.length > each)) { fail('extrasList', line, { name: e.key, n, max: each }); continue; }
       out[e.key] = list;
-    } else { warn('extrasUnknown', line, { name: e.key }); other.push(src.slice(e.span[0], e.span[1]).replace(/\s+/g, ' ')); }
+    } else { warn('extrasUnknown', line, { name: e.key }); other.push(src.slice(e.span[0], e.span[1])); }   // como escrita, sem tocar em espaços, comentários nem quebras: o valor é de uma versão futura
   }
   if (other.length) out.other = other;   // como escritas, para voltarem iguais
   return out;

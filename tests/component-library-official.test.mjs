@@ -182,3 +182,41 @@ test('uma do EEVL guardada com outros bytes (mesmo conteúdo) não é a mesma: o
   await c2.install(HVDC, {official: ENTRY, mode: 'replace'});
   assert.equal(sha256Text(c2.entries[0].text), ENTRY.sha256, 'restaurada');
 });
+
+test('extras: o valor de uma chave futura volta byte a byte (espaços seguidos, quebras, comentários e aninhamento), também ao instalar e ao editar', async () => {
+  const future = "futuro: {nome: 'A  B', nivel: {x: 1,   % comentário\n      y: [1, 2]}}";
+  const text = EXT_TEXT.replace("institutions: ['UFSM']}", `institutions: ['UFSM'], ${future}}`);
+  const r = parseLibrary(text);
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual(r.library.extras.other, [future]);
+  assert.ok(printLibrary(r.library).includes(future), 'impresso igual');
+  assert.deepEqual(parseLibrary(printLibrary(r.library)).library.extras.other, [future], 'ida e volta');
+  const other = parseLibrary(text.replace("'A  B'", "'A B'"));
+  assert.notEqual(printLibrary(other.library), printLibrary(r.library), 'valores diferentes não são a mesma biblioteca');
+  const c = catalog(); await c.load();
+  await c.install(text);
+  assert.ok(c.entries[0].text.includes(future), 'a instalação (que regrava o texto) preserva');
+  await c.edit('joana.mini', (lib) => ({...lib, title: {'pt-BR': 'Outra'}}));
+  assert.ok(c.entries[0].text.includes(future), 'a edição preserva');
+  assert.equal(c.check(text.replace("'A  B'", "'A B'")).status, 'changed');
+});
+
+test('externas: id e versão pelas regras do .evlib e todos os campos presentes e coerentes', () => {
+  const bad = {id: 'mini', version: '1.2', version2: '01.2.0', components: [], componentTitles: [{}, {}], simulators: ['matlab'], title: {}, description: undefined, extras: undefined, authors: undefined, license: undefined};
+  assert.throws(() => libraryIndex(files, [extEntry({id: 'mini'})]), /campos/, 'id sem ponto');
+  assert.throws(() => libraryIndex(files, [extEntry({id: ''})]), /campos|eevl/);
+  assert.throws(() => libraryIndex(files, [extEntry({version: bad.version})]), /campos/, 'versão fora do formato');
+  assert.throws(() => libraryIndex(files, [extEntry({version: bad.version2})]), /campos/, 'zero à esquerda');
+  assert.throws(() => libraryIndex(files, [extEntry({components: bad.components, componentTitles: []})]), /campos/, 'sem componentes');
+  assert.throws(() => libraryIndex(files, [extEntry({components: ['a b'], componentTitles: [{}]})]), /campos/, 'nome de componente');
+  assert.throws(() => libraryIndex(files, [extEntry({componentTitles: bad.componentTitles})]), /campos/, 'títulos fora da ordem dos componentes');
+  assert.throws(() => libraryIndex(files, [extEntry({simulators: bad.simulators})]), /campos/, 'simulador desconhecido');
+  assert.throws(() => libraryIndex(files, [extEntry({title: bad.title})]), /campos/, 'título vazio');
+  for (const k of ['description', 'componentTitles', 'extras', 'authors', 'license']) {
+    const e = extEntry(); delete e[k];
+    assert.throws(() => libraryIndex(files, [e]), /campos/, `${k} faltando`);
+  }
+  assert.equal(validEntry({...ENTRY, id: 'eevl'}), false, 'uma do EEVL também segue a regra do id');
+  const old = {...ENTRY}; delete old.source; delete old.extras; delete old.componentTitles; delete old.authors; delete old.license;
+  assert.equal(validEntry(old), true, 'uma entrada do EEVL de um índice anterior continua aceita');
+});
