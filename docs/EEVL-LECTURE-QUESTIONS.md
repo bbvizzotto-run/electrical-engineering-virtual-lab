@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: os sete tipos sem script e as duas [calculadas](#questões-com-script) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O [script oculto](#script-oculto) já roda para o aluno, e o editor mantém as cópias; criar e abrir com a senha pela interface ainda não existe. O exercício com algoritmo é proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script e as duas [calculadas](#questões-com-script) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O [script oculto](#script-oculto) já roda para o aluno, e o editor cria, abre, troca e tira a senha. O exercício com algoritmo é proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -347,7 +347,13 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 - **Copiar, recortar e colar.** Uma questão ou um slide com script oculto leva a trava. A aula sem scripts a adota, e a que tem a mesma trava aceita a questão. Com outra trava, ou com scripts à vista, nada é colado, e o editor diz por quê: a senha da aula não abriria aquele script.
 - **Cifra.** [`script-lock.js`](../assets/js/lecture/script-lock.js) cria a trava, cifra e abre as cópias, e reproduz o caso de teste acima.
 
-**Falta** no editor: criar, trocar e tirar a senha, a espera entre tentativas, o aviso para não reutilizar uma senha e a exportação do script em claro. Trocar a senha muda as cópias, e por isso as respostas guardadas dos alunos nessas questões recomeçam.
+- **Editor, com a senha.** **Mais → Senha dos scripts** cria a senha, abre os scripts, troca e tira a senha. A janela avisa: isto não é um cofre, não reutilize uma senha, e sem ela o editor não recupera os scripts. A mesma janela exporta cada script em claro (`.evls`).
+    - A aula em edição guarda sempre as cópias cifradas. Só as chaves das senhas informadas ficam na memória, até abrir outra aula ou fechar a página. Assim, desfazer uma troca volta à senha de antes.
+    - Com a senha, a janela da questão mostra o script. Se o texto dele não muda, as cópias ficam as mesmas. Uma questão nova entra cifrada, e pede a senha se ela ainda não foi informada.
+    - O script também entra e sai pela janela da questão, em `.evls`. Uma `.evls` importada gera as duas cópias juntas.
+    - Trocar a senha muda as cópias, e por isso as respostas guardadas dos alunos nessas questões recomeçam.
+
+[`lesson-lock.js`](../assets/js/lecture/lesson-lock.js) regrava os scripts da aula, sem tela. A janela é [`script-vault.js`](../experiments/lecture-l2/script-vault.js).
 
 **Verificado** no Chrome de computador, em 28/12/2026, com a aula aberta como arquivo e num quadro com `sandbox="allow-scripts"`. Não testado: Firefox, Safari, Moodle e celular.
 
@@ -413,9 +419,10 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-question-form-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-form-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-lock-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-password-browser.mjs
 ```
 
-O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois seguintes fazem o mesmo com as calculadas, e o último, com o script oculto.
+O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois seguintes fazem o mesmo com as calculadas, e os dois últimos, com o script oculto e com a senha no editor.
 
 ## Equivalência com o Moodle
 

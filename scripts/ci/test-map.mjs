@@ -224,7 +224,7 @@ export const BROWSER = Object.freeze({
     ],
     scripts: [
       'scripts/check-lecture-calculated-browser.mjs', 'scripts/check-lecture-calculated-form-browser.mjs',
-      'scripts/check-lecture-lock-browser.mjs',
+      'scripts/check-lecture-lock-browser.mjs', 'scripts/check-lecture-password-browser.mjs',
       'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs',
       'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs',
       'scripts/check-lecture-sim-parts-browser.mjs',

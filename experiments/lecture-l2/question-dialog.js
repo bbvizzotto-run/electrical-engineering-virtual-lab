@@ -1,12 +1,13 @@
 import { emptyLectureForm, emptyLectureGap, keepLectureBlock, LECTURE_FORM_ROWS, lectureFormOf, lectureGapNames, lectureQuestionOf, lectureScriptStart, renameLectureInputs } from '../../assets/js/lecture/question-form.js';
 import { testLectureScript } from '../../assets/js/lecture/question-test.js';
-import { isLectureScripted, LECTURE_QUESTION_TYPES } from '../../assets/js/lecture/question.js';
+import { isLectureScripted, isLectureSealed, LECTURE_QUESTION_TYPES } from '../../assets/js/lecture/question.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { lectureLineBounds } from '../../assets/js/lecture/text-box.js';
 import { toggleLectureMark } from '../../assets/js/lecture/text.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement, questionView } from './canvas.js';
 import { applyListAction, createListKeys } from './list-keys.js';
+import { saveLectureScript } from './script-vault.js';
 
 const get = id => document.getElementById(id);
 const GAP_TYPES = ['short', 'numeric', 'choice'];
@@ -15,8 +16,9 @@ const TOOLS = [['bold', 'strong'], ['italic', 'em'], ['sigma', 'equation'], ['li
 /**
  * The window where the teacher writes a question, new or of the lesson, with the student's view beside it. `check(content)` returns the mistake that
  * the lesson would have with it, or nothing. `scripts` runs the script of a calculated question. `paint(host)` gives the theme of the slide. `readImage(file)` returns the source of an image.
+ * `vault` (script-vault.js) opens the hidden script of a question, and hides it again.
  */
-export function createQuestionDialog({ label, math, scripts, language, lessonLanguage, paint, check, readImage }) {
+export function createQuestionDialog({ label, math, scripts, language, lessonLanguage, paint, check, readImage, vault }) {
   const dialog = get('question-dialog');
   const [fields, preview, note, wrong, use, file] = ['question-fields', 'question-preview', 'question-note', 'question-wrong', 'question-use', 'question-image'].map(get);
   let form = null;
@@ -36,6 +38,8 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
   const at = path => path.split('.').slice(0, -1).reduce((owner, key) => owner[key], form);
   const keyOf = path => path.split('.').at(-1);
   const say = ({ code, detail, line }) => (line ? label('question-line').replace('{n}', line) : '') + label(`question-wrong-${code}`).replace('{detail}', () => detail ?? '');
+  /** The hidden script that the password opened: `part` is the one of the file, that stays when its text does not change. */
+  let held = null;
   const isScripted = () => form.type === 'calculated' || form.type === 'calculated-choice';
   /** A text shows all of its lines, up to a limit. */
   const grow = input => {
@@ -247,12 +251,51 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     const known = section(label('question-parameters'), ...list('parameters', values, { add: 'question-add-parameter', item: 'question-parameter' }), makeElement('p', 'hint', label('question-parameters-hint')));
     // The function depends on the parameters, and only the password opens it.
     if (form.sealed) for (const control of known.querySelectorAll('input, button:not([data-action="put"])')) control.disabled = true;
-    const sealed = makeElement('p', 'hint question-sealed', label('question-sealed'));
+    const sealed = [makeElement('p', 'hint question-sealed', label('question-sealed')), button(label('question-unlock'), unlock, { name: 'unlock' })];
+    const tools = makeElement('div', 'question-script-tools');
+    tools.append(button(label('question-import-script'), () => scriptFile.click(), { name: 'import-script' }), button(label('question-export-script'), () => saveLectureScript(form.script, form.title.trim().replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'resposta'), { name: 'export-script' }));
+    const kept = vault.locked ? [makeElement('p', 'hint question-locked', label('question-locked'))] : [];
     return [
-      known, form.sealed ? section(label('question-script'), sealed) : section(label('question-script'), code, hint),
+      known, form.sealed ? section(label('question-script'), ...sealed) : section(label('question-script'), code, hint, ...kept, tools),
       form.type === 'calculated' ? section(label('question-fields'), ...list('fields', answer, { add: 'question-add-field', item: 'question-field' }))
         : section(label('question-options'), row(field(label('question-unit'), 'unit', { short: true, hint: 'Hz' }), field(label('question-digits'), 'digits', { short: true }))),
     ];
+  }
+  const scriptFile = makeElement('input');
+  scriptFile.type = 'file';
+  scriptFile.accept = '.evls,.m,.txt';
+  scriptFile.id = 'question-script-file';
+  scriptFile.hidden = true;
+  dialog.append(scriptFile);
+  scriptFile.addEventListener('change', async () => {
+    const [chosen] = scriptFile.files;
+    const session = form;
+    scriptFile.value = '';
+    if (!chosen) return;
+    const text = chosen.size <= 65536 ? await chosen.text().catch(() => null) : null;
+    const code = fields.querySelector('.question-script');
+    if (form !== session || !code) return;
+    if (!text?.trim() || /[\0\uFFFD]/.test(text)) { wrong.textContent = label('question-import-wrong'); return; }
+    typed(code, text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 0);
+  });
+  /** Puts the script that the password opens in the fields. The form starts from it, as if the file had it. */
+  function reveal(target, { source, same }) {
+    // With two copies that differ, the one that is seen goes to the student too.
+    held = { source, part: same ? target.sealed : null };
+    target.sealed = null;
+    target.script = source;
+  }
+  async function unlock() {
+    const session = form;
+    if (!await vault.ask() || form !== session) return;
+    const read = await vault.read({ tag: 'div', attrs: { 'data-role': 'question', 'data-question': form.type }, children: [form.sealed] });
+    if (!read || form !== session || !form.sealed) return;
+    const first = JSON.parse(original);
+    reveal(form, read);
+    original = read.same ? JSON.stringify({ ...first, sealed: null, script: read.source }) : '';
+    inputs = inputsOf();
+    draw('script');
+    changed();
   }
   const inputsOf = () => form.parameters.map(({ name }) => name.trim()).filter(Boolean);
   /** The first line of the script follows the list of the parameters, while it is the one that the list had. */
@@ -463,7 +506,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     done = null;
     preview.replaceChildren();
     fields.replaceChildren();
-    form = used = null;
+    form = used = held = null;
     dialog.close();
   }
   const cancel = () => { if (JSON.stringify(form) === original || window.confirm(label('question-discard'))) close(); };
@@ -509,8 +552,15 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
       }
     }
     const callback = done;
+    let { content } = result;
+    if (isLectureScripted(content) && !form.sealed) {
+      if (held?.part && held.source === form.script) content = { ...content, children: content.children.map(child => (child.attrs['data-part'] === 'script' ? held.part : child)) };
+      else content = await vault.protect(content);
+      // The password was not given, or the window closed.
+      if (!content || done !== callback) return;
+    }
     close();
-    callback(result.content);
+    callback(content);
   }
   function selectLine(code, line) {
     const lines = code.value.split('\n');
@@ -538,9 +588,13 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
 
   return {
     /** `content` is the question to change, or null for a new one. `use(content)` receives the result. */
-    open(content, callback) {
+    async open(content, callback) {
+      const read = content && isLectureSealed(content) ? await vault.read(content) : null;
+      if (dialog.open) return;
       form = content ? lectureFormOf(content, { comma: comma() }) : emptyLectureForm();
-      original = JSON.stringify(form);
+      held = null;
+      if (read) reveal(form, read);
+      original = read && !read.same ? '' : JSON.stringify(form);
       done = callback;
       editing = !!content;
       inputs = inputsOf();

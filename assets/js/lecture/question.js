@@ -38,8 +38,8 @@ export const isLectureQuestion = node => node?.tag === 'div' && node.attrs?.['da
 /** A question whose key comes from a script of the teacher. */
 export const isLectureScripted = node => isLectureQuestion(node) && Object.hasOwn(TYPES, node.attrs['data-question'] ?? '') && !!TYPES[node.attrs['data-question']].scripted;
 /** The script of a question, as an element of the file. One with a password is a `p` without text, with its two ciphered copies. */
-const scriptOf = content => content.children?.find(child => child?.attrs?.['data-part'] === 'script');
-export const isLectureSealed = content => isLectureScripted(content) && scriptOf(content)?.tag === 'p';
+export const lectureScriptPart = content => content.children?.find(child => child?.attrs?.['data-part'] === 'script');
+export const isLectureSealed = content => isLectureScripted(content) && lectureScriptPart(content)?.tag === 'p';
 const SEALED = ['data-edit', 'data-edit-iv', 'data-run', 'data-run-iv', 'data-run-key'];
 const scriptedOf = ({ slides }) => slides.flatMap(({ objects }) => objects.filter(({ content }) => isLectureScripted(content)));
 /** The lock of the scripts leaves the lesson with the last of them. */

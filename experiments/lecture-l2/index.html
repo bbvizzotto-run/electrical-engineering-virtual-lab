@@ -71,6 +71,7 @@
         <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
+        <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
         <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
       </div>
     </div>
@@ -213,6 +214,16 @@
         <button type="button" id="question-cancel" data-label="crop-cancel"></button>
         <button type="button" class="primary" id="question-use" aria-keyshortcuts="Control+Enter"></button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="lock-dialog" class="window" aria-labelledby="lock-title">
+    <h2 id="lock-title" data-label="script-password"></h2>
+    <div id="lock-body"></div>
+    <p id="lock-wrong" class="math-error" role="alert"></p>
+    <div class="crop-actions">
+      <button type="button" id="lock-remove"></button>
+      <button type="button" id="lock-cancel"></button>
+      <button type="button" class="primary" id="lock-use"></button>
     </div>
   </dialog>
   <dialog id="app-setup" class="window" aria-labelledby="app-setup-title">

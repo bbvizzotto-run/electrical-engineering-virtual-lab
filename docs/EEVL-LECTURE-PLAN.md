@@ -536,7 +536,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11d | Editor das questões locais (formulário, imagens e LaTeX). **[Verificado]** no Chrome: [formulário](EEVL-LECTURE-QUESTIONS.md#formulário-do-editor), prévia e avisos em Conferir aula | L11b, L4 |
 | L11e | Conferência por script num Worker do HTML da aula. **[Verificado]** no Chrome e no Firefox, como arquivo e em quadro isolado; [tamanho, tempo e limites](EEVL-LECTURE-QUESTIONS.md#execução). Falta o Moodle | L11b, L10 |
 | L11f | Questão calculada e múltipla escolha calculada. **[Verificado]** no Chrome: aluno, formulário no editor e teste de 200 variantes | L11e |
-| L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro. **[Verificado]** no Chrome: cifra, aluno e erros genéricos. Falta a senha na interface do editor | L11f |
+| L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro. **[Verificado]** no Chrome, com a senha no editor. Falta o Moodle | L11f |
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor | L11g, L7 |
 
 ## 8. Distribuição e portabilidade
