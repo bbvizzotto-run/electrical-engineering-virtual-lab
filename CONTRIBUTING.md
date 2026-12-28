@@ -136,6 +136,11 @@ O smoke offline mantém download, rede realmente desligada, exemplos de transien
 e compilação C; o tutorial mantém percurso desktop, simulação RC analítica, pausa/resume e verificação de celular.
 O modo padrão dos scripts locais é completo; `--smoke` é opcional. Em main, execução semanal/manual e fallback completo
 os dois rodam em modo completo. Se a PR modifica o próprio script de checagem, ambos os modos são exercitados nessa PR.
+Os benchmarks comparativos de solvers no Chromium usam `--benchmark-profile=smoke` em PRs e pushes
+(1 aquecimento + 3 amostras por candidato; todos os 11 cenários, mesmas tolerâncias, 88 tentativas).
+A execução semanal/manual e o comando local sem essa opção mantêm `full` (5 + 30, 770 tentativas).
+O perfil reduz repetições, não as verificações de CSP, subdiretório, Worker, offline ou a suíte numérica Node;
+o artefato inclui o perfil e seu nome o distingue da evidência completa. Não use o smoke para comparar medianas/p95 de desempenho.
 Na main, na execução semanal e na manual a suíte é sempre completa, em quatro jobs Node. O planejador distribui os arquivos
 por até três filas seriais por job, balanceadas globalmente pelos tempos medidos (o Node ordena os arquivos alfabeticamente;
 filas explícitas evitam que um teste longo no fim deixe os demais processos ociosos). As filas executam em paralelo, limitadas
