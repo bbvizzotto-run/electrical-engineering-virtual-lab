@@ -44,7 +44,10 @@ Com $m_k = M\cos(\omega t - \varphi_k)$, a tensão de fase fundamental tem pico 
 
 ## Testes
 
-Carga RL série em estrela, índices senoidais $M = 0{,}8$, $V_{cc} = 600$ V, 50 Hz:
+Carga RL série em estrela de neutro flutuante, $V_{cc} = 600$ V, 50 Hz, em regime (últimos dois ciclos):
 
-- a corrente RMS da fundamental é $M\,V_{cc}/(2\sqrt{2}\,|Z|)$: o médio fica a 0,2 %, e o chaveado, a 1 %, nos dois inversores;
-- a tensão do braço tem dois valores (0 e $V_{cc}$) no de dois níveis e três (−$V_{cc}/2$, 0 e +$V_{cc}/2$) no NPC.
+- **Fundamental:** com índices senoidais $M = 0{,}8$, a corrente RMS da fundamental (por projeção em seno e cosseno) é $M\,V_{cc}/(2\sqrt{2}\,|Z|)$: o médio fica a 0,2 %, e o chaveado, a 1 %, nos dois inversores.
+- **Níveis:** a tensão do braço tem dois valores (0 e $V_{cc}$) no de dois níveis e três ($-V_{cc}/2$, 0 e $+V_{cc}/2$) no NPC.
+- **`Ron`:** passar de 1 mΩ a 1 Ω muda a corrente do chaveado nos dois inversores.
+- **Balanço de potência**, com modulações assimétricas e deslocadas: no de dois níveis, $P_{cc} = V_{cc}\,i_p = \sum_k v_k i_k$ (médio a 0,1 %, chaveado a 1 %). No NPC, com $V_{po} \neq V_{on}$, a KCL fecha em `p`, `n` e `o` (correntes positivas entrando no conversor) e
+  $P_{cc} = V_{po}\,i_p - V_{on}\,i_n = \sum_k v_k i_k$ (médio a 0,1 %, chaveado a 1,5 %).
