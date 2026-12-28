@@ -5,7 +5,7 @@ Arquivo: [assets/libraries/inversores.evlib](../assets/libraries/inversores.evli
 em **Catálogo de bibliotecas…** ([EVLIB.md](EVLIB.md), seção 6).
 
 O inversor monofásico em ponte completa já está na CC-CC (`h_bridge`). Esta biblioteca traz os trifásicos. As demais famílias (DAB, controle com rede, LCC e MMC)
-ficam como etapas futuras.
+ficam fora do escopo (decisão do autor: só a família de inversores).
 
 Dois componentes, cada um com o parâmetro `level` (`variants`): `switched` (chaveado, o padrão) e `average` (médio).
 
