@@ -552,6 +552,8 @@ external
   N2 = note(text='$f_s$ = {fsw}', x=30, y=60)             % o valor de fsw de cada instância
   icon = box(width=40, height=40)                          % moldura do ícone da paleta (opcional)
   I1 = glyph('igbt', x=5, y=5, view='icon')                % desenho só do ícone
+  single = box(width=40, height=40, label='PLL')           % moldura unifilar (opcional)
+  T1 = line(points=[0 40; 40 0], view='single')            % desenho só da moldura unifilar
 end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
@@ -575,9 +577,14 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
   fórmula e não mudam; um nome que não é parâmetro fica como está. O parâmetro citado assim conta como usado (sem W201).
 - **Ícone da paleta:** sem nada escrito, o ícone é o próprio símbolo reduzido. Quando ele fica ilegível, `icon = box(width=, height=)` dá uma moldura própria ao ícone, e
   os desenhos com `view='icon'` são dele: a paleta mostra a moldura e esses desenhos, sem pinos nem título (um desenho com `when=` fica de fora, porque o ícone é um só), e o
-  Canvas não os desenha. O modo Símbolo os guarda como foram escritos e os conta no limite de 200. Outra palavra em `view=` (como `'single'`, reservada para a moldura
-  unifilar, ou vazia), também num glyph, ou uma moldura `icon` fora de 20 a 1000 px: W211. O canto de um glyph do ícone é conferido na moldura `icon`, e o dos outros
-  na do símbolo.
+  Canvas não os desenha. O modo Símbolo os guarda como foram escritos e os conta no limite de 200. Outra palavra em `view=` (que não seja `'icon'` nem `'single'`, ou
+  vazia), também num glyph, ou uma moldura `icon` fora de 20 a 1000 px: W211. O canto de um glyph do ícone é conferido na moldura `icon`, o de um glyph de `view='single'`
+  na moldura `single`, e o dos outros na do símbolo.
+- **Moldura unifilar (D13):** `single = box(width=, height=, label=)` é o símbolo da instância no perfil unifilar, e os desenhos com `view='single'` são dela. A instância
+  ganha então o perfil oculto `view` (`conv` ou `uni`), como um componente nativo: inserida numa região unifilar, ou levada para ela, fica `uni`, e o texto escreve
+  `X = conv(..., view=uni)` (o `conv` não se escreve; outro valor é E106). Com `view=uni` a instância desenha a moldura `single`, com o título dela e os mesmos pinos, nos
+  mesmos lados e ordem, nas bordas da moldura; o circuito não muda. Sem `single`, toda instância desenha o símbolo e não tem `view`. Um desenho de `view='single'` sem a
+  moldura, ou uma moldura `single` fora de 20 a 1000 px: W211. O modo Símbolo edita só o símbolo e guarda a moldura `single` e os desenhos dela como foram escritos.
 - **No EEVL Spice:** o componente de biblioteca com a cerca ```spice usa a mesma seção `external`, com menos recursos (tamanho, título, linhas, setas,
   círculos, traços e textos simples): ver [EVLIB.md](../EVLIB.md), seção 4.
 - **Tamanho da moldura com glyphs:** a largura e a altura do símbolo, arrastadas no modo Símbolo ou digitadas no painel, nunca deixam o canto de um glyph de fora; apagar o

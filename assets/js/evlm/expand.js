@@ -302,7 +302,9 @@ class ModelExpander {
     if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])), source: this.source(s) }));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...(s.value.callee === 'glyph' && s.value.args[0] ? { glyph: plainValue(s.value.args[0]) } : {}), ...args(s.value), ...(kwOf(s.value, 'when') ? { when: formatExpr(kwOf(s.value, 'when')) } : {}) }));   // `when=`: decided by each instance
-    const lost = this.engine?.symbolOf?.(ir.external).lost;
+    const lost = [...(this.engine?.symbolOf?.(ir.external).lost ?? [])];
+    // the one-line frame chooses itself by the instance's `view` (D13): a parameter or a port of the model with that name keeps its meaning, and the frame is not used
+    if (Object.hasOwn(ir.parameters ?? {}, 'view') || (ir.ports ?? []).some((p) => p.name === 'view')) for (const e of ir.external ?? []) if (e.type === 'box' && e.name === 'single') lost.push('single');
     if (lost?.length) this.warn('symbolIgnored', ext.find((s) => lost.includes(s.name))?.line ?? ext[0].line, { names: lost.join(', ') });
     return ir;
   }
@@ -366,7 +368,8 @@ class ModelExpander {
             if (cset) pins[k.name].conductors = cset;
             if (role === 'ph') { const r = kwOf(p.value, 'representation'); pins[k.name].representation = r ? (r.type === 'string' ? r.value : r.name ?? formatExpr(r)) : 'positive'; }
           }
-        } else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
+        } else if (k.name === 'view' && !names.has('view')) params.view = { value: k.value?.type === 'string' ? k.value.value : k.value?.name, expr: k.value?.type === 'string' ? k.value.value : k.value?.name };   // the representation (D13)
+        else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
       }
     } else {
       const cat = component(call.callee), ext = cat ? NETLIST_EXTENSIONS[call.callee] ?? {} : NETLIST_LANGUAGE_COMPONENTS[call.callee] ?? {};

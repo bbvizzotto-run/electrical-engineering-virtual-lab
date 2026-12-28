@@ -73,6 +73,8 @@ export function listSubPorts(sub) {
  * Uma porta com lugar escrito (`at`: `pin(side='right', y=50)`, na grade de 10 px) fica nele, e o bloco cresce até ele; as outras do lado ocupam, pela
  * ordem, os lugares de 20 em 20 px que não esbarram nela. `drawn(values)`: os desenhos do símbolo cujo `when=` vale com os valores de uma instância.
  * `icon` ({W, H, drawings}): a moldura do ícone da paleta e os desenhos com `view='icon'`, quando o texto a escreve; esses desenhos não estão em `drawings`.
+ * `single` (D13): a moldura unifilar (`single = box(...)`) com os desenhos de `view='single'`, nos mesmos campos da principal (W, H, ports, drawings, title...);
+ * uma instância com `view='uni'` usa essa moldura (fastsim-display-areas.js sizedSubSpec).
  */
 export function deriveSubSpec(key, sub) {
   const { ports, issues } = listSubPorts(sub);
@@ -103,18 +105,6 @@ export function deriveSubSpec(key, sub) {
     }
   }
   const reach = (a, b) => Math.max(0, ...[...a, ...b].map((p) => along.get(p) + 20));   // the size the pins of two opposite sides need
-  const W = size(symbol?.width, 80, Math.max(40, 20 * Math.ceil(reach(bySide.t, bySide.b) / 20)));
-  const H = size(symbol?.height, 40, Math.max(40, 20 * Math.ceil(reach(bySide.l, bySide.r) / 20)));
-  const out = [];
-  for (const [side, list] of Object.entries(bySide)) {
-    list.forEach((p) => {
-      const a = along.get(p), offset = side === 'l' ? { x: 0, y: a } : side === 'r' ? { x: W, y: a } : side === 't' ? { x: a, y: 0 } : { x: a, y: H };
-      const [kind, domain] = p.conductors ? ['bundle', bundleDomain(p.conductors).domain] : INSTANCE_KIND[p.dir];
-      out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir, ...(p.conductors ? { conductors: p.conductors } : {}) });
-    });
-  }
-  const order = new Map(ports.map((p, i) => [p.name, i]));
-  out.sort((a, b) => order.get(a.id) - order.get(b.id));
   // the instance's window (param-window.js): the control from the value (checkbox, list of choices, text with unit and range), the label,
   // the group and the condition of each `param`; the parameters without a group first, then each group together
   const specs = {};
@@ -123,15 +113,37 @@ export function deriveSubSpec(key, sub) {
     specs[k] = { ...paramControl(p), since: true };
   }
   const params = Object.fromEntries(orderByGroup(Object.keys(specs), specs).map((k) => [k, specs[k]]));
-  const label = typeof symbol?.label === 'string' ? symbol.label : '';
   // a port whose condition is false for the values of an instance is not there; the others keep their places, so no wire moves
   const conditions = isObj(sub?.portWhen) ? sub.portWhen : {}, defaults = Object.fromEntries(Object.entries(params).map(([k, s]) => [k, s.default]));
   // a default that follows another parameter (`on = param(a)`): its field has the value it had, and counts as given only when it was changed
   const derived = Object.fromEntries(Object.entries(isObj(sub?.portNames) ? sub.portNames : {}).map(([k, e]) => [k, { expr: e.expr, field: params[k]?.default }]));
-  const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v, derived)); } : null;
-  const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
-  const drawn = drawings.some((d) => d.when) ? (values = {}) => { const v = { ...defaults, ...values }; return drawings.filter((d) => portActive(d.when, v, derived)); } : null;
-  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), ...(icon ? { icon } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
+  // one frame of the block: its size, the pins on its edges (same sides and order), its drawings and title. The symbol is one; the one-line frame
+  // (`single = box(...)`, P2 and D13) is another, with the drawings of `view='single'`, for an instance in the one-line representation (`view='uni'`)
+  const frameOf = (box, drawings) => {
+    const W = size(box?.width, 80, Math.max(40, 20 * Math.ceil(reach(bySide.t, bySide.b) / 20)));
+    const H = size(box?.height, 40, Math.max(40, 20 * Math.ceil(reach(bySide.l, bySide.r) / 20)));
+    const out = [];
+    for (const [side, list] of Object.entries(bySide)) {
+      list.forEach((p) => {
+        const a = along.get(p), offset = side === 'l' ? { x: 0, y: a } : side === 'r' ? { x: W, y: a } : side === 't' ? { x: a, y: 0 } : { x: a, y: H };
+        const [kind, domain] = p.conductors ? ['bundle', bundleDomain(p.conductors).domain] : INSTANCE_KIND[p.dir];
+        out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir, ...(p.conductors ? { conductors: p.conductors } : {}) });
+      });
+    }
+    const order = new Map(ports.map((p, i) => [p.name, i]));
+    out.sort((a, b) => order.get(a.id) - order.get(b.id));
+    const label = typeof box?.label === 'string' ? box.label : '';
+    const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v, derived)); } : null;
+    const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
+    const drawn = drawings.some((d) => d.when) ? (values = {}) => { const v = { ...defaults, ...values }; return drawings.filter((d) => portActive(d.when, v, derived)); } : null;
+    return { title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
+  };
+  const main = frameOf(symbol, drawings);
+  // a parameter or a port of the model named `view` keeps its meaning: the frame is not used, since the instance's `view` would be that name (W211 in the text)
+  const taken = Object.hasOwn(specs, 'view') || ports.some((p) => p.name === 'view');
+  if (symbol?.single && taken) issues.push("moldura 'single' ignorada: o modelo tem um parâmetro ou uma porta 'view'");
+  const single = symbol?.single && !taken ? frameOf(symbol.single, all.filter((d) => d.view === 'single')) : null;
+  return { type: subTypeName(key), key, ...main, ...(single ? { single } : {}), ...(icon ? { icon } : {}), params, issues };
 }
 
 const SPECS = new Map();
@@ -147,11 +159,14 @@ export function buildSubPackage(submodels = {}) {
     SPECS.set(s.type, s);
     types[s.type] = {
       prefix: 'X', label: key, interface: true,
-      groups: s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })),   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
+      groups: s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })),
+      ...(s.single ? { singleFrame: true } : {}),   // the instances have the hidden `view` of their frame (D13): the marker the editor reads, never a parameter of the model   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
       displayMaxWidth: () => subDisplayMaxWidth(s),
       fitDisplay: (params, text, metrics) => fitSubDisplay(s, params, text, metrics),
       ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })),
       params: {...s.params,
+        // the representation of the instance (D13), only for a submodel with a one-line frame: 'uni' draws `single = box(...)`, as `view` does for a native component
+        ...(s.single ? { view: {type:'enum', options:['conv','uni'], default:'conv', hidden:true, since:true} } : {}),
         [s.sizeKeys.cols]: {type:'integer', default:0, min:0, max:Math.max(20, Math.ceil(s.W / 20)), hidden:true, since:true},
         [s.sizeKeys.rows]: {type:'integer', default:0, min:0, max:Math.max(12, Math.ceil(s.H / 20)), hidden:true, since:true}},
     };

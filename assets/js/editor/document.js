@@ -340,6 +340,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     ...(typeof d.fitDisplay === 'function' ? {fitDisplay: d.fitDisplay} : {}),
     ...(typeof d.displayMaxWidth === 'function' ? {displayMaxWidth: d.displayMaxWidth} : {}),
     // grouped pins of a submodel instance (D12): [{name, set}] (editor/port-profile.js groupsOf reads them from the registry the component belongs to)
+    ...(d.singleFrame === true ? {singleFrame: true} : {}),   // a submodel with a one-line frame (D13): its hidden `view` chooses the frame
     ...(Array.isArray(d.groups) && d.groups.length ? {groups: Object.freeze(d.groups.filter((g) => g && typeof g.name === 'string' && typeof g.set === 'string').map((g) => Object.freeze({name: g.name, set: g.set})))} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
     ...(typeof d.check === 'function' ? {check: d.check} : {}),
