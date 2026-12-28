@@ -43,6 +43,10 @@ export function flowSignals(out, tag = '') {
   const signals = {}, put = (name, labels, v) => { if (!labels.length) return; signals[`${tag}${name}`] = { ...numbers(v), values: Object.fromEntries(labels.map((l, i) => [l, Number(Number(v[i]).toPrecision(10))])) }; };
   const live = out.buses.filter((b) => b.live), loss = out.elements.filter((e) => e.live && e.loss);
   put('flow.Vpu', live.map((b) => b.id), live.map((b) => b.V / b.Vnom)); put('flow.angle', live.map((b) => b.id), live.map((b) => b.angle)); put('flow.loss.P', loss.map((e) => e.id), loss.map((e) => e.loss.P));
+  // HVDC (stations and DC lines), by id: the central quantities of a link, so that a swap between terminals is noticed
+  const st = out.elements.filter((e) => e.station);
+  for (const k of ['Pac', 'Qac', 'Pdc', 'Vdc', 'Idc', 'Ploss']) put(`hvdc.station.${k}`, st.map((e) => e.id), st.map((e) => e.station[k]));
+  put('hvdc.line.I', (out.dc?.branches ?? []).map((b) => b.id), (out.dc?.branches ?? []).map((b) => b.I)); put('hvdc.line.loss', (out.dc?.branches ?? []).map((b) => b.id), (out.dc?.branches ?? []).map((b) => b.loss));
   for (const f of out.faults ?? []) f.phases.forEach((p, i) => { if (!p) return; put(`fault.${f.id}.I.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.I]); put(`fault.${f.id}.angle.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.angle]); });
   return signals;
 }
@@ -69,7 +73,7 @@ export async function measureExample(ex) {
   // a drawing that is only SEP regions of power flow or short circuit (as the app runs it, `onlyFlowRegions`) with a fault study (short circuit): its result is the algebraic solution of the region. The run in time
   // would be a cold start of the whole network (machines at rest, no operating point) that depends on the step and does not represent what the example shows
   const drawn = model.diagram ?? model.netlist, flow = regionsOfState(drawn).regions.filter(isFlowRegion);
-  if (onlyFlowRegionsOf(drawn?.components ?? [], flow) && flow.some(isFaultStudy)) {
+  if (onlyFlowRegionsOf(drawn?.components ?? [], flow) && (flow.some(isFaultStudy) || drawn.components.some((c) => c.type === 'converter_station'))) {   // or the HVDC station, which only the region flow solves
     const comps = await resolveComponents(model, {}, { loader }), signals = {};
     for (const r of flow) {
       const out = solveRegionFlow(comps, r); if (!out.ok) throw new Error(`${ex.id}: ${JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error'))}`);

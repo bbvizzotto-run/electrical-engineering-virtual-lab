@@ -37,6 +37,8 @@ const FAST_CEILING = {
   'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
+  'hvdc-elo-emt.evlm': { uTurns: 1 }, 'hvdc-elo-fluxo.evlm': { throughBody: 4, uTurns: 3 },   // the native station has symbol pins off the grid; stored drawing checked by tests/sep-drawing-rules.test.mjs
+    // point-to-point HVDC link (two VSC stations from the library and a DC line); automatic rebuild only, the stored single-line drawing has no U-turn
   'pv-generator.evlm': { uTurns: 1 },   // automatic rebuild only; the stored layout of the example is hand arranged
   'pv-boost-mrac.evlm': { throughBody: 6, uTurns: 1, crossings: 5, crossingsNearPin: 4 },   // automatic rebuild only, measured again when the averaged converters and the energy measurement came in (twice the blocks); the stored drawing, hand arranged, has none of these (test below)
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
@@ -157,6 +159,7 @@ test('FastSim auto-layout bends: regression ceilings (was 101; the clearance pas
     else if (c.name === 'pv-boost-mrac.evlm') assert.ok(count <= 38, 'PV boost bends ' + count);   // two converters, switched and averaged, with their sources and energy measurement (24 with the switched ones only); auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name === 'inverter-pll-pq.evlm') assert.ok(count <= 36, 'inverter PLL example bends ' + count);   // PLL and P/Q control as submodels plus the region; auto-layout of the bare netlist (a hand arranged drawing is a later cleanup)
     else if (c.name === 'ieee30-gd-faltas.evlm') assert.ok(count <= 70, 'IEEE 30 bus bends ' + count);   // 92 parts, 30 buses; auto-layout of the bare netlist (the stored drawing is arranged by the generator)
+    else if (c.name.startsWith('hvdc-elo-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 6 : 16), c.name + ' bends ' + count);   // sibling HVDC link examples (five parts and two grounds); auto-layout of the bare netlist
     else if (c.name === 'distribution-feeder.evlm') assert.ok(count <= 25, 'distribution feeder bends ' + count);   // single-line feeder of 20 parts; auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name.startsWith('maquina-rede-falta-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 12 : 6), c.name + ' bends ' + count);   // two sibling EMT/RMS examples (the EMT one with its measurement chain of 8 blocks); auto-layout of the bare netlist measured 10 and 4 (the stored drawing is hand arranged)
     else if (c.name.startsWith('motor-afundamento-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 14 : 8), c.name + ' bends ' + count);   // two sibling EMT/RMS motor examples (the EMT one with its measurement chain); auto-layout of the bare netlist (the stored drawing is hand arranged)
