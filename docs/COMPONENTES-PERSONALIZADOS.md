@@ -416,7 +416,7 @@ Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda
 | **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 | **feito** (#694, #715) |
 | **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | **feito**: porta agrupada pela #930 (D12: pino de feixe na instância e porta com `conductors` dentro do submodelo) e moldura `single` pela #934 (D13: perfil oculto `view` na instância, `view=uni` no texto) |
 | **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` | em espera (D8) |
-| **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` | em espera (D8) |
+| **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` | VSC-HVDC feita (#943: `hvdc.evlib`, id `eevl.hvdc`, estação VSC média em EMT, e porta agrupada CC de submodelo); as demais em espera (D8) |
 
 F1 pode ser dividida: primeiro `constants`, depois `variants` e estrutural, por fim `component(...)`.
 
