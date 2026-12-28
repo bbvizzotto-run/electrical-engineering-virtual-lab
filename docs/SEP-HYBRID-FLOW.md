@@ -43,11 +43,11 @@ Retorno `{converged, reason, iterations, history, diagnostics, ac, dc: {buses, b
 
 Entrada malformada lança `RangeError` ou `TypeError` com o motivo: barra inexistente, `R ≤ 0`, controle desconhecido, falta de base, opções inválidas, ou dados da estação (tecnologia recusada, capacidade ou perdas inválidas, conferidos com o balanço em vazio antes de resolver).
 Sem solução, `converged` é falso e `reason` diz onde: `dc-reference`, `dc-flow`, `ac-flow: …`, o limite de iterações, ou `station-balance`.
-`station-balance` aparece quando, num ponto de operação, o balanço de uma estação não fecha: as perdas mínimas já passam do que entra. É física, e não entrada errada. O diagnóstico `station-balance-unsolvable` diz a estação, a tensão CA (`Vac`) e a potência pedida (`Pac` ou `Pdc`).
+`station-balance` aparece quando, num iterado, o balanço de uma estação não fecha: as perdas mínimas já passam do que entra, naquela tensão CA. É **não convergência**, e não prova de que o ponto não exista (ele depende das tensões da iteração). O diagnóstico `station-balance-unsolvable` diz a estação, a iteração, a tensão CA (`Vac`) e a potência pedida (`Pac` ou `Pdc`).
 
 ## Método
 
-Solução sequencial. |V_ca| de cada estação começa na tensão conhecida da sua barra: a do fasor numa slack, `vm` numa PV, o `initial` numa PQ, senão 1 pu.
+Solução sequencial. |V_ca| de cada estação começa num fluxo CA preliminar com as estimativas das estações: as `p` com `Pref` e `Qref`, as outras só com `Qref`. Ele parte da referência de cada ilha CA, como `solveLoadFlow`, e respeita um `initial` explícito. Se ele não converge, a partida é a tensão conhecida da barra (o fasor numa slack, `vm` numa PV, o `initial` numa PQ), senão 1 pu.
 
 1. As estações `p` e `droop` dão as injeções CC por `stationFromAc`, com |V_ca| da iteração.
 2. Fluxo CC por ilha, por Newton (`core/solvers.js:fsolve`, Jacobiano analítico, busca linear). As incógnitas são as tensões das barras sem `vdc`, e em

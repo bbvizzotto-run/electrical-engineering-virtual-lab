@@ -191,3 +191,19 @@ test('duas ilhas CC energizadas com tensões bem diferentes: cada uma com a sua 
   assert.ok(r.dc.islands.every((i) => i.residual <= 1e-9), 'resíduo em pu de cada ilha');
   for (const bad of [0, 1.5, -1]) assert.throws(() => solveHybridFlow({ac: acOf(4), Sbase, acBases: bases(4), dc, stations}, {dcMaxIter: bad}), /Opções/);
 });
+
+test('estação numa barra PQ sem initial, atrás de uma fonte de 1,05 pu: a partida vem de um fluxo CA preliminar, e o ponto válido é achado (caso da revisão de cfcaba82)', () => {
+  const ac = (initial) => ({buses: [{id: 'A', type: 'slack', voltage: {re: 1, im: 0}}, {id: 'G', type: 'slack', voltage: {re: 1.05, im: 0}}, {id: 'B', type: 'pq', p: 0, q: 0, ...(initial ? {initial} : {})}],
+    branches: [{id: 'Z', from: 'G', to: 'B', z: {re: 0.001, im: 0.001}}]});
+  const dc = {buses: [{id: 'D1'}, {id: 'D2'}], branches: [{id: 'C1', from: 'D1', to: 'D2', R: 5}]};
+  const stations = [{id: 'U', acBus: 'A', dcBus: 'D1', control: 'p', Pref: -100e6, technology: 'mmc', Smax: 600e6, loss: {a: 0, b: 0, c: 0}},
+    {id: 'V', acBus: 'B', dcBus: 'D2', control: 'vdc', Vdcref: 640e3, technology: 'mmc', Smax: 600e6, loss: {a: 0, b: 0, c: 400}}];
+  const run = (initial) => solveHybridFlow({ac: ac(initial), Sbase: 100e6, acBases: {A: 230e3, B: 230e3}, dc, stations});
+  const plain = run(null), hinted = run({re: 1.05, im: 0});
+  for (const r of [plain, hinted]) {
+    assert.equal(r.converged, true, `${r.reason} ${JSON.stringify(r.diagnostics)}`);
+    const v = r.stations[1];
+    near(v.Vac, 241158.206, 1e-2, 'V_ca de V'); near(v.Pac, 155705297.967, 1e-1, 'P_ca de V'); near(v.Ploss, 55582928.718, 1e-1, 'perdas de V');
+    near(v.Pac + v.Pdc, v.Ploss, 1e-3, 'balanço');
+  }
+});
