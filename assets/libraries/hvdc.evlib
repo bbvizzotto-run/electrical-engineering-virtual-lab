@@ -1,9 +1,9 @@
 evlib 1
 library hvdc
   title = text(pt_BR='HVDC', en='HVDC', es='HVDC')
-  description = text(pt_BR='Estações conversoras para elos de corrente contínua, para usar com a barra e a linha CC da Região SEP. Modelos para EMT (análise transitória, representação abc).', en='Converter stations for direct-current links, to use with the DC busbar and line of the SEP Region. Models for EMT (transient analysis, abc representation).', es='Estaciones convertidoras para enlaces de corriente continua, para usar con la barra y la línea CC de la Región SEP. Modelos para EMT (análisis transitorio, representación abc).')
+  description = text(pt_BR='Estações conversoras para elos de corrente contínua, para usar com a barra e a linha CC da Região SEP. Modelos para EMT (análise transitória, representação unifilar ou abc).', en='Converter stations for direct-current links, to use with the DC busbar and line of the SEP Region. Models for EMT (transient analysis, single-line or abc representation).', es='Estaciones convertidoras para enlaces de corriente continua, para usar con la barra y la línea CC de la Región SEP. Modelos para EMT (análisis transitorio, representación unifilar o abc).')
   id = 'eevl.hvdc'
-  version = '0.1.0'
+  version = '0.2.0'
   authors = ['EEVL']
   license = 'MIT'
 
@@ -19,11 +19,11 @@ library hvdc
       control = param('p', choices=['p', 'vdc'], label='Controle')
       Pref = param(10e3, unit='W', label='Potência CA de referência (entrando na estação)')
       Qref = param(0, unit='var', label='Reativo de referência (entrando na estação)')
-      Vdcref = param(800, unit='V', label='Tensão CC de referência (entre p e n)')
-      f = param(60, unit='Hz', label='Frequência nominal')
-      L = param(5e-3, unit='H', label='Reator de fase')
-      R = param(0.05, unit='Ω', label='Resistência do reator')
-      Cdc = param(2e-3, unit='F', label='Capacitância CC (entre p e n)')
+      Vdcref = param(800, unit='V', min=1, label='Tensão CC de referência (entre p e n), positiva')
+      f = param(60, unit='Hz', min=1, label='Frequência nominal')
+      L = param(5e-3, unit='H', min=1e-9, label='Reator de fase')
+      R = param(0.05, unit='Ω', min=0, label='Resistência do reator')
+      Cdc = param(2e-3, unit='F', min=1e-12, label='Capacitância CC (entre p e n)')
       Kpi = param(10, label='Kp do controle de corrente')
       Kii = param(500, label='Ki do controle de corrente')
       Kpv = param(0.5, label='Kp do controle da tensão CC')

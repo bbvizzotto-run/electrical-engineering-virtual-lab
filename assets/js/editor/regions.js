@@ -420,6 +420,18 @@ export function classifyType(type, catalog = SEP_CATALOG) {
 }
 
 /**
+ * Um perfil SEP conferido (`{analyses, representations, pairs}`, sep-profile.js) diante de uma região: `{ok, reason?}`. Sem perfil, `no-sep-profile` (D5).
+ * Serve ao tipo de um submodelo do modelo (pelo provedor) e a um componente de biblioteca ainda não colocado, cujo perfil o aplicativo confere à parte.
+ */
+export function profileCompatibility(profile, region) {
+  if (!profile) return {ok: false, reason: 'no-sep-profile'};
+  if (!profile.analyses.includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
+  if (!profile.representations.includes(region.representation)) return {ok: false, reason: 'representation-incompatible'};
+  // o par declarado e conferido (as listas se cruzam, mas nem todo cruzamento é uma região válida, como curto-circuito em sequência positiva)
+  return !profile.pairs || profile.pairs.includes(`${region.analysis}/${region.representation}`) ? {ok: true} : {ok: false, reason: 'representation-incompatible'};
+}
+
+/**
  * Compatibilidade de uma INSTÂNCIA (seu tipo, variante incluída) com uma região: `{ok, reason?}`. Tipos neutros (auxiliares permitidos) são compatíveis; tipo sem declaração SEP (`unclassified`) é recusado dentro da região (`no-sep-profile`, D5);
  * item exclusivo da região exige região; uma região nunca entra em outra (sem aninhamento); item futuro (`ref:null`) não é inserível.
  */
@@ -430,12 +442,7 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   // D5 (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
   if (!it) {
     if (!region || classifyType(type, catalog) !== 'unclassified') return {ok: true};
-    const profile = sepProfileProvider(type);   // componente personalizado com perfil SEP declarado e conferido: vale para as análises e representações declaradas
-    if (!profile) return {ok: false, reason: 'no-sep-profile'};
-    if (!profile.analyses.includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
-    if (!profile.representations.includes(region.representation)) return {ok: false, reason: 'representation-incompatible'};
-    // o par declarado e conferido (as listas se cruzam, mas nem todo cruzamento é uma região válida, como curto-circuito em sequência positiva)
-    return !profile.pairs || profile.pairs.includes(`${region.analysis}/${region.representation}`) ? {ok: true} : {ok: false, reason: 'representation-incompatible'};
+    return profileCompatibility(sepProfileProvider(type), region);   // componente personalizado com perfil SEP declarado e conferido: vale para as análises e representações declaradas
   }
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};

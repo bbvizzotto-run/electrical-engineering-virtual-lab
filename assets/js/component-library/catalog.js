@@ -6,13 +6,15 @@
  *   await catalog.load(); catalog.entries       [{id, enabled, library, errors, text}] na ordem do usuário
  *   await catalog.create(title, {lang})         -> id
  *   await catalog.edit(id, (library) => library)   grava a biblioteca que a função devolve
- *   catalog.check(text, {lang})                 -> {ok, library, errors, status: 'new'|'same'|'changed', installed}
+ *   catalog.check(text, {lang, official})       -> {ok, library, errors, status: 'new'|'same'|'changed', installed}
+ *     `official` ({id, sha256}, uma entrada do índice de official.js): só com ela, e com o texto exatamente daquele sha256, um id `eevl.*` é aceito
  *   await catalog.install(text, {mode, lang})   mode 'replace' (a de mesmo id) ou 'copy' (com id novo) quando status é 'changed'
  *   catalog.newerThan(origin, hashOf)           -> {entry, component} quando a biblioteca tem outra versão do que foi copiado
  *   await catalog.setEnabled(id, on), catalog.remove(id); catalog.subscribe(fn)
  * @module component-library/catalog
  */
 import { parseLibrary, printLibrary, newLibrary, freeId } from './format.js';
+import { sha256Text } from '../evlm/sha256.js';
 
 export const RESERVED_PREFIX = 'eevl.';
 export class LibraryError extends Error { constructor(kind, params = {}) { super(kind); this.kind = kind; this.params = params; } }
@@ -37,10 +39,12 @@ export function createLibraryCatalog({ store }) {
   const change = async (id, fn) => { await store.change(id, fn); await load(); };
   /** O que gravar tem de poder ser lido de volta: um texto que o leitor recusa nunca entra no lugar de um bom. */
   const textFor = (library) => { const text = printLibrary(library), r = parseLibrary(text); if (!r.ok) throw new LibraryError('invalid', { errors: r.errors }); return text; };
-  const check = (text, { lang } = {}) => {
+  /** Uma biblioteca do EEVL: o id e o conteúdo exato que o índice do repositório registra (official.js). */
+  const isOfficial = (library, text, official) => !!official && official.id === library.id && official.sha256 === sha256Text(text);
+  const check = (text, { lang, official = null } = {}) => {
     const r = parseLibrary(text, { lang });
     if (!r.ok) return { ...r, status: 'invalid', installed: null };
-    if (r.library.id.startsWith(RESERVED_PREFIX)) return { ok: false, library: null, status: 'invalid', installed: null, errors: [{ code: 'L', key: 'reserved', line: 1, params: { id: r.library.id } }] };
+    if (r.library.id.startsWith(RESERVED_PREFIX) && !isOfficial(r.library, text, official)) return { ok: false, library: null, status: 'invalid', installed: null, errors: [{ code: 'L', key: 'reserved', line: 1, params: { id: r.library.id } }] };
     const installed = entries.find((e) => e.id === r.library.id) ?? null;
     return { ...r, installed, status: !installed ? 'new' : installed.library && printLibrary(installed.library) === printLibrary(r.library) ? 'same' : 'changed' };
   };
@@ -62,10 +66,11 @@ export function createLibraryCatalog({ store }) {
         return { ...r, text: textFor(fn(library)) };
       });
     },
-    async install(text, { mode = null, lang } = {}) {
-      const c = check(text, { lang });
+    async install(text, { mode = null, lang, official = null } = {}) {
+      const c = check(text, { lang, official });
       if (!c.ok) throw new LibraryError('invalid', { errors: c.errors });
       if (c.status === 'same') return c.library.id;
+      if (c.library.id.startsWith(RESERVED_PREFIX) && mode === 'copy') throw new LibraryError('reservedCopy', { id: c.library.id });   // uma cópia de id novo continuaria eevl.*
       if (c.status === 'changed' && mode !== 'replace' && mode !== 'copy') throw new LibraryError('conflict', { id: c.library.id });
       const library = c.status === 'changed' && mode === 'copy' ? { ...c.library, id: freeId(c.library.id, entries.map((e) => e.id)) } : c.library;
       const order = nextOrder(), kept = textFor(library);

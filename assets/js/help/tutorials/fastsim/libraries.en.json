@@ -64,7 +64,8 @@
       "title": "Keep and share",
       "steps": [
         "Click **Export** to download the `.evlib` file. It is your copy: the library is kept in this browser, and clearing the site data deletes it.",
-        "To install, use **Install .evlib file…** or **Install from link…** (GitHub, Gist or jsDelivr). Check the summary and confirm."
+        "To install, use **Install .evlib file…** or **Install from link…** (GitHub, Gist or jsDelivr). Check the summary and confirm.",
+        "**EEVL libraries…** lists the libraries kept in the EEVL repository (for example, HVDC, with the VSC converter station). **View and install** brings the same summary; a new version replaces the installed one."
       ],
       "notes": [
         "EEVL does not review or validate third-party libraries.",

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "libraries": [
+    {
+      "file": "hvdc.evlib",
+      "id": "eevl.hvdc",
+      "version": "0.2.0",
+      "title": {
+        "pt-BR": "HVDC",
+        "en": "HVDC",
+        "es": "HVDC"
+      },
+      "description": {
+        "pt-BR": "Estações conversoras para elos de corrente contínua, para usar com a barra e a linha CC da Região SEP. Modelos para EMT (análise transitória, representação unifilar ou abc).",
+        "en": "Converter stations for direct-current links, to use with the DC busbar and line of the SEP Region. Models for EMT (transient analysis, single-line or abc representation).",
+        "es": "Estaciones convertidoras para enlaces de corriente continua, para usar con la barra y la línea CC de la Región SEP. Modelos para EMT (análisis transitorio, representación unifilar o abc)."
+      },
+      "components": [
+        "vsc_station"
+      ],
+      "simulators": [
+        "fastsim"
+      ],
+      "sha256": "c223541d27592d9e6cd8759ef67ad58479e9b1d03b4ab1eea105849bf8ddd0d5"
+    }
+  ]
+}
