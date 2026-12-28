@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { launchPage } from './lib/browser-page.mjs';
 
-const examples = [...readFileSync(new URL('../docs/EEVL-LECTURE-QUESTIONS.md', import.meta.url), 'utf8').matchAll(/```html\n(<div data-role="question"[^]*?)```/g)].map(([, html]) => html).filter(html => !html.includes('data-question="calculated"'));
+const examples = [...readFileSync(new URL('../docs/EEVL-LECTURE-QUESTIONS.md', import.meta.url), 'utf8').matchAll(/```html\n(<div data-role="question"[^]*?)```/g)].map(([, html]) => html).filter(html => !/data-question="(?:calculated|algorithm)"/.test(html));
 const lesson = objects => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>T</title></head><body><main data-eevl-lecture-version="1" data-lesson-id="${'ab'.repeat(16)}" lang="pt-BR"><h1>T</h1>${objects.map((html, index) => `<section id="slide-${index + 1}"><h2>Exercício ${index + 1}</h2>${html}</section>`).join('')}</main></body></html>`;
 const page = await launchPage({ shots: process.env.SHOTS });
 const { ev, wait, cdp, sleep } = page;

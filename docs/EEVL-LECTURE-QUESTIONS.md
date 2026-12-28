@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: os sete tipos sem script e as duas [calculadas](#questões-com-script) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O [script oculto](#script-oculto) já roda para o aluno, e o editor cria, abre, troca e tira a senha. O exercício com algoritmo é proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script, as duas [calculadas](#questões-com-script) e o [exercício com algoritmo](#exercício-com-algoritmo) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O [script oculto](#script-oculto) já roda para o aluno, e o editor cria, abre, troca e tira a senha. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -237,11 +237,39 @@ A semente é sorteada na primeira abertura e guardada com as respostas. **Novos 
 
 `data-cases`, de 1 a 1000 (padrão 10), é o número de casos. `data-report` diz o que o aluno vê quando erra: `case` (a entrada que falhou, a saída dele e a esperada; padrão) ou `result` (só "errado"). A parte `starter`, um `pre` opcional, é o código inicial do aluno.
 
-1. Os primeiros casos são os limites: todos os parâmetros no mínimo, todos no máximo e, para cada parâmetro que pode valer zero, ele em zero e os outros no mínimo. Os demais são sorteados. Casos repetidos saem. Com `data-cases` menor que o número de limites, valem os primeiros.
-2. As duas funções rodam com a mesma entrada, em Workers separados.
-3. A saída do aluno precisa ter o mesmo número de linhas e colunas. Um vetor linha não serve no lugar de um vetor coluna, e a mensagem diz isso. **[A fazer na L11h]** Hoje `bindFunction` devolve os elementos sem o número de linhas e colunas: `1:3` e `(1:3)'` chegam iguais.
-4. Cada elemento segue a regra de tolerância da numérica. Em complexos, `|x − r|` e `|r|` são módulos. `NaN` só é igual a `NaN`, e `Inf` só a `Inf` de mesmo sinal.
-5. O resultado é certo ou errado, sem parcial. A conferência para no primeiro caso que falha.
+```html
+<div data-role="question" data-question="algorithm" data-cases="20" id="questao-algoritmo">
+  <div data-part="statement"><p>Escreva a função <code>resposta(a, n)</code>, com <code>n</code> passos do método de Newton para a raiz de <code>a</code>.</p></div>
+  <ul data-part="parameters" hidden>
+    <li data-name="a" data-min="1" data-max="100" data-step="0.5"></li>
+    <li data-name="n" data-min="0" data-max="8" data-step="1"></li>
+  </ul>
+  <pre data-part="script" hidden><code>function x = resposta(a, n)
+  x = a;
+  for k = 1:n
+    x = (x + a/x)/2;
+  end
+end</code></pre>
+  <ul data-part="answers" hidden><li data-name="x" data-relative-tolerance="0.000001"></li></ul>
+</div>
+```
+
+Os parâmetros são as entradas dos testes: nenhum texto os mostra com `data-parameter`. Sem `starter`, o aluno começa com a primeira linha, feita com os nomes de `parameters` e `answers`, e o `end`.
+
+1. Os primeiros casos são os limites: todos os parâmetros no mínimo, todos no último valor da faixa e, para cada parâmetro que pode valer zero, ele em zero e os outros no mínimo. Os demais são sorteados pela semente do aluno. Casos repetidos saem. Com `data-cases` menor que o número de limites, valem os primeiros. Se a faixa tem menos valores que `data-cases`, entram todos, uma vez cada.
+2. As duas funções rodam com a mesma entrada, em Workers separados. O nome das variáveis do aluno é livre; o número de entradas é o de parâmetros, e o de saídas, o de `answers` ou mais.
+3. A saída do aluno precisa ter o mesmo número de linhas e colunas. Um vetor linha não serve no lugar de um vetor coluna, e a mensagem diz isso.
+4. Cada elemento segue a regra de tolerância da numérica. Em complexos, `|x − r|` e `|r|` são módulos. `NaN` só é igual a `NaN`, e `Inf` só a `Inf` de mesmo sinal. Quando o elemento do professor é zero, uma diferença de até 64 ε vezes o maior elemento da saída dele (cerca de 1,4·10⁻¹⁴) é arredondamento: sem isso, um zero de uma matriz que sai como 10⁻¹⁷ estaria errado. Os outros elementos têm só a tolerância do professor. Use a tolerância absoluta quando a saída é só zero, ou quando o script do professor dá um resíduo como 10⁻¹⁷ no lugar do zero.
+5. O resultado é certo ou errado, sem parcial. A conferência para no primeiro caso que falha, seja por valor, dimensão, erro ou demora.
+6. Um erro de sintaxe, uma função que a aula não tem ou um número errado de entradas ou saídas não gasta tentativa. Um problema no script do professor também não, e o aluno só vê que ele falhou.
+
+**O campo do aluno** tem cores, números de linha e recuo, sem depender do site: o exercício funciona sem internet. Tab recua, e Esc seguido de Tab sai do campo. Mudar o texto durante a conferência a cancela, sem gastar tentativa. O EEVL Scripts completo, com área de trabalho e gráficos, continua disponível como [parte de simulação](EEVL-LECTURE-FORMAT.md), com internet.
+
+**O que o aluno vê ao errar.** Com `case`: a saída e o elemento que diferem, o valor dele e o esperado, ou as dimensões, e as entradas do caso. Com `result`: só "Errado". Nos dois, um erro ou uma demora da função dele aparece com a mensagem e a linha. O script do professor nunca aparece, nem com a solução.
+
+[`question-algorithm.js`](../assets/js/lecture/question-algorithm.js) monta os casos, roda as duas funções e compara. O campo está em `question-view.js`, com as teclas de [`code-keys.js`](../assets/js/lecture/code-keys.js). Só a aula com um exercício destes leva esses dois.
+
+**Verificado** no Chrome de computador, em 28/12/2026: 1000 casos em cerca de 0,4 s, laço sem fim, matrizes, complexos, reabertura e formulário. Não testado: Firefox, Safari, Moodle e celular físico.
 
 ### Execução
 
@@ -400,6 +428,7 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 - **Alternativas.** Basta marcar a certa. **Dar um valor a cada uma** mostra as porcentagens.
 - **Lacunas.** Selecione a palavra no enunciado e use **+ Lacuna**: ela vira `[[lacuna-1]]`, e a palavra passa a ser a resposta. O nome pode ser trocado no enunciado.
 - **Calculadas.** Cada parâmetro é uma linha com nome, faixa e passo. No texto, `{R}` é o valor de R, como no Moodle, e **Pôr no texto** escreve isso onde está o cursor. Para as chaves serem só texto, use `\{R\}`. A primeira linha do script acompanha a lista de parâmetros enquanto for igual a ela. A questão nova começa com um script de exemplo que funciona. A prévia só muda quando o script roda.
+- **Exercício com algoritmo.** Os mesmos parâmetros e script das calculadas, uma tolerância por saída, o número de casos, o que o aluno vê ao errar e o código inicial, opcional. Os nomes das saídas são os do script. Ao salvar, o script é testado em até 200 casos, com os limites.
 - **Trocar o tipo** mantém o enunciado, a solução e as pistas. O que era do outro tipo volta se ele for escolhido de novo, até a janela fechar.
 - Linhas vazias não entram na questão. O que falta é dito ao lado da prévia e, ao salvar, no campo. Salvar sem mudar nada não altera a aula, e assim as respostas guardadas dos alunos continuam valendo.
 
@@ -414,16 +443,17 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
 
 ```bash
-node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs tests/lecture-script-lock.test.mjs
+node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs tests/lecture-script-lock.test.mjs tests/lecture-question-algorithm.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-form-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-form-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-lock-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-password-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-algorithm-browser.mjs
 ```
 
-O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois seguintes fazem o mesmo com as calculadas, e os dois últimos, com o script oculto e com a senha no editor.
+O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois seguintes fazem o mesmo com as calculadas, os dois depois deles, com o script oculto e com a senha no editor, e o último, com o exercício com algoritmo.
 
 ## Equivalência com o Moodle
 

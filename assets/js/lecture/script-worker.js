@@ -2,7 +2,7 @@
 // of EEVL Scripts, in data/lecture-script-engine.json, that goes inside the file of the lesson. The page that talks to it is script-run.js.
 //
 //   { task: 'compile', source, name, lang } -> { compiled: { code, name, inputs, outputs } } | { errors: [{ code, message, line }] } | { closed }
-//   { task: 'run', name, outputs, elements, lang, cases } -> { values } for each case, and { done } | { failed: { code, message, line, at } }
+//   { task: 'run', name, outputs, elements, lang, cases, shaped } -> { values } for each case, and { done } | { failed: { code, message, line, at } }
 //
 // The source of a script with a password is { text, iv, key }, that is opened here, and what is wrong with it is not told. `closed`: this Worker has no
 // WebCrypto, as in a frame that is isolated from its page. `elements` is for all the cases together: the page keeps every value, and a script could fill its memory before any limit of time.
@@ -55,15 +55,15 @@ function compile({ source, name, lang }) {
   return { compiled: { code, name, inputs: functionArity[name].nin, outputs: functionArity[name].nout } };
 }
 
-function run({ name, outputs, elements, lang, cases }) {
+function run({ name, outputs, elements, lang, cases, shaped = false }) {
   let at = 0, sent = 0;
   try {
     for (; at < cases.length; at += 1) {
       // particleswarm draws from the generator: it starts from the same place in every case.
       resetRandom();
       // Another module and another context each time: a persistent variable does not go from one case to the next.
-      const values = bindFunction(globalThis.eevlLessonModule(), createScriptContext({ lang }), name, { nargout: outputs })(cases[at]);
-      for (const value of values) sent += value.re === undefined ? value.length ?? 1 : 2 * (value.re.length ?? 1);
+      const values = bindFunction(globalThis.eevlLessonModule(), createScriptContext({ lang }), name, { nargout: outputs, shaped })(cases[at]);
+      for (const value of values) sent += shaped ? (value?.re.length ?? 0) * (value?.im ? 2 : 1) : value.re === undefined ? value.length ?? 1 : 2 * (value.re.length ?? 1);
       if (sent > elements) { send({ failed: { code: 'output-size', message: '', line: null, at } }); return; }
       send({ values });
     }

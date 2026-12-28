@@ -150,16 +150,20 @@ export const emptyLectureForm = (type = 'choice') => ({
   attempts: '', reveal: 'done', kept: {}, attrs: {},
   // `sealed` is the script with a password, as it is in the file: it stays the same, and the parameters with it.
   parameters: [{ name: 'x', min: '1', max: '10', step: '1' }], script: '', sealed: null, fields: [emptyField()], unit: '', digits: '3',
+  // Of an exercise where the student writes the function: how many cases, what a wrong answer shows, and the code to start from.
+  cases: '10', report: 'case', starter: '',
 });
 
-const SCRIPTED = ['calculated', 'calculated-choice'];
+/** The types with a script, and the ones among them whose texts show the values of the student. */
+const SCRIPTED = ['calculated', 'calculated-choice', 'algorithm'];
+const VALUED = ['calculated', 'calculated-choice'];
 const WORDS = { 'pt-BR': ['certa', 'erradas'], en: ['right', 'wrong'], es: ['correcta', 'incorrectas'] };
 /** A script to start from, that works with the parameters of a new question. */
 export function lectureScriptStart(type, names, lang) {
   const [first = '1', ...others] = names;
   const [right, wrong] = WORDS[lang] ?? WORDS.en;
   const product = [first, ...others].join('*');
-  return type === 'calculated' ? `function y = resposta(${names.join(', ')})\n  y = 2*${product};\nend\n`
+  return type !== 'calculated-choice' ? `function y = resposta(${names.join(', ')})\n  y = 2*${product};\nend\n`
     : `function [${right}, ${wrong}] = resposta(${names.join(', ')})\n  ${right} = 2*${product};\n  ${wrong} = [3*${product}, 4*${product}, 5*${product}];\nend\n`;
 }
 const SIGNATURE = /^([ \t]*function\b[^\n(]*\bresposta[ \t]*\()([^)\n]*)\)/m;
@@ -180,7 +184,7 @@ export function lectureFormOf(content, { comma = false } = {}) {
   const { attrs } = content;
   const { kept } = form;
   const scripted = SCRIPTED.includes(form.type);
-  const text = (blocks, marks = scripted ? PARAMETERS : null) => writeText(blocks, kept, marks);
+  const text = (blocks, marks = VALUED.includes(form.type) ? PARAMETERS : null) => writeText(blocks, kept, marks);
   const split = ({ children }) => {
     const last = children.at(-1);
     return last?.attrs['data-part'] === 'feedback' ? [children.slice(0, -1), text(last.children)] : [children, ''];
@@ -217,6 +221,7 @@ export function lectureFormOf(content, { comma = false } = {}) {
   form.answer = attrs['data-answer'] ?? '';
   form.lines = attrs['data-lines'] ?? '5';
   if (form.type === 'calculated-choice') { form.unit = attrs['data-units'] ?? ''; form.digits = attrs['data-digits'] ?? '3'; }
+  if (form.type === 'algorithm') { form.cases = attrs['data-cases'] ?? '10'; form.report = attrs['data-report'] ?? 'case'; }
   form.attrs = Object.fromEntries(Object.entries(attrs).filter(([name]) => LECTURE_FONT_ATTRIBUTES.includes(name)));
   for (const part of content.children) {
     const name = part.attrs['data-part'];
@@ -229,6 +234,7 @@ export function lectureFormOf(content, { comma = false } = {}) {
       form.parameters = part.children.map(({ attrs }) => ({ name: attrs['data-name'], min: shown(attrs['data-min'], comma), max: shown(attrs['data-max'], comma), step: shown(attrs['data-step'], comma) }));
     } else if (name === 'script' && part.tag === 'p') form.sealed = part;
     else if (name === 'script') form.script = part.children[0].children.join('');
+    else if (name === 'starter') form.starter = part.children[0].children.join('');
     else if (name === 'answers' && scripted) {
       form.fields = part.children.map(item => ({ name: item.attrs['data-name'], label: text(item.children), tolerance: shown(item.attrs['data-tolerance'], comma), percent: percentOf(item), units: unitsIn(item) }));
     } else if (name === 'answers') readAnswers(content, form, form.type === 'numeric');
@@ -257,11 +263,12 @@ export function lectureQuestionOf(form) {
   const wrong = (field, code, detail) => { problem ??= { field, code, ...(detail === undefined ? {} : { detail }) }; };
   const { type, kept } = form;
   const scripted = SCRIPTED.includes(type);
-  /** Every text of a question with a script can show a parameter. */
+  const valued = VALUED.includes(type);
+  /** Every text of a question with values can show a parameter. */
   const cited = [];
-  const read = (text, marks = scripted ? PARAMETERS : null) => {
+  const read = (text, marks = valued ? PARAMETERS : null) => {
     const blocks = readText(text, kept, marks);
-    if (scripted) cited.push(...namesIn(blocks, PARAMETERS));
+    if (valued) cited.push(...namesIn(blocks, PARAMETERS));
     return blocks;
   };
   const part = (name, children, attrs = {}, tag = 'div') => node(tag, children, { 'data-part': name, ...attrs });
@@ -360,9 +367,11 @@ export function lectureQuestionOf(form) {
     const outputs = outputsOf(form.script);
     const names = [];
     return part('answers', rows.map(({ name, label, units, field, ...row }, index) => {
-      if (rows.length > 1 && blank(label)) wrong(`${field}.label`, 'field-label');
-      const free = [name, outputs[index], `y${index + 1}`, `saida_${index + 1}`].find(option => option && !names.includes(option));
+      if (valued && rows.length > 1 && blank(label)) wrong(`${field}.label`, 'field-label');
+      // The student sees the names of the outputs of the function, and they follow the script.
+      const free = [...(valued ? [name, outputs[index]] : [outputs[index], name]), `y${index + 1}`, `saida_${index + 1}`].find(option => option && !names.includes(option));
       names.push(free);
+      if (!valued) return node('li', [], { 'data-name': free, ...tolerancesOf(row, field) });
       return node('li', blank(label) ? [] : read(label), { 'data-name': free, ...tolerancesOf(row, field), ...unitsOf({ units }, `${field}.`) });
     }), {}, 'ul');
   };
@@ -410,12 +419,20 @@ export function lectureQuestionOf(form) {
   } else if (scripted) {
     const [names, list] = parametersOf();
     const unseen = names.find(name => !inStatement.includes(name));
-    if (statement.length && unseen !== undefined) wrong('statement', 'parameter-unseen', unseen);
+    if (valued && statement.length && unseen !== undefined) wrong('statement', 'parameter-unseen', unseen);
     const source = form.script.replace(/\r\n?/g, '\n');
     if (!form.sealed && blank(source)) wrong('script', 'script-empty');
     if (new TextEncoder().encode(source).length > 65536) wrong('script', 'script-long');
     parts.push(list, form.sealed ?? part('script', [node('code', [source])], {}, 'pre'));
-    if (type === 'calculated') parts.push(fieldsOf());
+    if (type === 'algorithm') {
+      parts.push(fieldsOf());
+      const cases = number(form.cases, 'cases', 'cases', amount => Number.isInteger(amount) && amount >= 1 && amount <= 1000) ?? '10';
+      if (cases !== '10') attrs['data-cases'] = cases;
+      if (form.report !== 'case') attrs['data-report'] = form.report;
+      const starter = form.starter.replace(/\r\n?/g, '\n');
+      if (new TextEncoder().encode(starter).length > 65536) wrong('starter', 'script-long');
+      if (!blank(starter)) parts.push(part('starter', [node('code', [starter])], {}, 'pre'));
+    } else if (type === 'calculated') parts.push(fieldsOf());
     else {
       if (!blank(form.unit)) {
         if (/[\s=]/.test(form.unit.trim())) wrong('unit', 'unit-name');
@@ -434,11 +451,11 @@ export function lectureQuestionOf(form) {
     const attempts = number(form.attempts, 'attempts', 'attempts', amount => Number.isInteger(amount) && amount >= 1 && amount <= 20);
     if (attempts !== undefined) attrs['data-attempts'] = attempts;
     if (form.reveal !== 'done') attrs['data-reveal'] = form.reveal;
-    for (const [when, text] of Object.entries(form.feedback)) if (!blank(text) && !(type === 'truefalse' && when === 'partial')) parts.push(part('feedback', read(text), { 'data-when': when }));
+    for (const [when, text] of Object.entries(form.feedback)) if (!blank(text) && !(['truefalse', 'algorithm'].includes(type) && when === 'partial')) parts.push(part('feedback', read(text), { 'data-when': when }));
     for (const hint of form.hints) if (!blank(hint)) parts.push(part('hint', read(hint)));
   }
   if (!blank(form.solution)) parts.push(part('solution', read(form.solution)));
-  if (scripted) {
+  if (valued) {
     const names = form.parameters.map(({ name }) => name.trim());
     const unknown = cited.find(name => !names.includes(name));
     const texts = [['statement', form.statement], ['solution', form.solution], ...form.hints.map((text, index) => [`hints.${index}`, text]), ...Object.entries(form.feedback).map(([when, text]) => [`feedback.${when}`, text]),
@@ -456,7 +473,7 @@ export function lectureQuestionNotices(content) {
   const data = lectureAnswers.read(content);
   const found = [];
   const add = (code, detail = '') => { if (!found.some(item => item.code === code && item.detail === detail)) found.push({ code, detail }); };
-  if (data.type === 'calculated') for (const { name, absolute, relative } of data.gaps) if (!absolute && !relative) add('exact', name);
+  for (const { name, absolute, relative } of data.type === 'calculated' ? data.gaps : data.outputs ?? []) if (!absolute && !relative) add('exact', name);
   for (const owner of data.type === 'cloze' ? data.gaps : [data]) {
     const { type, answers } = owner;
     if (type !== 'numeric' && type !== 'short') continue;

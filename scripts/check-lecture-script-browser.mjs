@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
+import { createLectureAlgorithm } from '../assets/js/lecture/question-algorithm.js';
+import { createLectureAnswers } from '../assets/js/lecture/question-answers.js';
 import { createLectureScripts } from '../assets/js/lecture/script-run.js';
 import { launchPage } from './lib/browser-page.mjs';
 
@@ -65,6 +67,25 @@ const probe = async (create, functions, address) => {
   return { values, endless, time, many: performance.now() - many, network, syntax: await failed(scripts.compile('y = 1')), origin: self.origin };
 };
 
+/** The function of the student against the one of the teacher, also in the lesson. */
+const exercise = async (create, answers, algorithm) => {
+  const rules = answers();
+  const scripts = create(async () => document.querySelector('template[data-eevl-lecture-engine]').content.textContent, { case: 700 });
+  const parameters = [{ name: 'n', ...rules.range('0', '40', '1') }, { name: 'x', ...rules.range('-2', '2', '0.001') }];
+  const teacher = 'function [y, V] = resposta(n, x)\n  y = sum(x.^(0:n));\n  V = exp(1i*x)*[1 n; 0 1];\nend';
+  const check = (source, count) => algorithm(rules).check({ parameters, outputs: [{ name: 'y', absolute: 1e-9, relative: 1e-6 }, { name: 'V', absolute: 0, relative: 1e-9 }], script: teacher, count }, source, scripts, { seed: 11 });
+  const own = body => `function [s, M] = resposta(n, x)\n${body}\nend`;
+  const horner = '  s = 1;\n  for k = 1:n\n    s = s*x + 1;\n  end\n  M = [1 n; 0 1]*(cos(x) + 1i*sin(x));';
+  const started = performance.now();
+  const right = await check(own(horner), 1000);
+  const time = performance.now() - started;
+  const loop = await check(own(`${horner}\n  while n > 0\n  end`), 20);
+  // The first case that is wrong comes before the one that never ends.
+  const both = await check(own(`${horner}\n  s = s + (n == 0);\n  while n > 0\n  end`), 20);
+  const brief = ({ state, at, inputs, reason, cases, output }) => ({ state, at, inputs, reason, cases, output });
+  return { right: brief(right), time, loop: brief(loop), both: brief(both) };
+};
+
 let page;
 try {
   page = await launchPage({ shots: process.env.SHOTS });
@@ -93,6 +114,12 @@ try {
   const local = await ev(call);
   same(local);
   console.log(`OK: aula aberta do computador, com ${FUNCTIONS.length} funções iguais às do EEVL Scripts, o laço parado e sem rede. 200 casos em ${Math.round(local.many)} ms.`);
+
+  const student = await ev(`(${exercise})(${createLectureScripts}, ${createLectureAnswers}, ${createLectureAlgorithm})`);
+  assert.deepEqual(student.right, { state: 'correct', cases: 1000 });
+  assert.deepEqual(student.loop, { state: 'incorrect', at: 1, inputs: [40, 2], reason: 'time' });
+  assert.deepEqual(student.both, { state: 'incorrect', at: 0, inputs: [0, -2], reason: 'value', output: 0 });
+  console.log(`OK: a função do aluno é comparada com a do professor em 1000 casos em ${Math.round(student.time)} ms, e um laço sem fim é apontado no caso certo.`);
 
   await open(await save('sem-motor.html', buildLecturePage(lesson)));
   assert.equal(await ev(`(${createLectureScripts})(async () => ${JSON.stringify(engine)}).compile('function y = resposta(x)\\n  y = x;\\nend').then(() => 'traduziu', error => error.kind)`), 'unavailable');

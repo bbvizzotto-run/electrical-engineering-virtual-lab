@@ -146,8 +146,9 @@ export async function runMain(module, ctx, { inputs = {} } = {}) {
  * Liga uma função do usuário exportada (`exportFunctions`). `call(args)` com args = array de number |
  * Float64Array (vira vetor coluna) | number[][]; devolve array de `nargout` itens: number, Float64Array
  * (coluna, ordem de coluna) ou `{re, im}` (complexo: números ou Float64Array). Síncrono, sem mensagens: erros viram exceção com `line`/`code`.
+ * Com `shaped`, cada item é sempre `{rows, cols, re, im}` (partes em Float64Array, `im` null se real), ou null se não é numérico: assim uma linha não se confunde com uma coluna.
  */
-export function bindFunction(module, ctx, name, { nargin, nargout = 1 } = {}) {
+export function bindFunction(module, ctx, name, { nargin, nargout = 1, shaped = false } = {}) {
   const table = module.__userFunctions;
   const fn = table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null;
   if (typeof fn !== 'function') throw new Error(`função não exportada: ${name}`);
@@ -160,7 +161,9 @@ export function bindFunction(module, ctx, name, { nargin, nargout = 1 } = {}) {
     const res = new Array(nargout);
     for (let i = 0; i < nargout; i++) {
       const v = canon(out[i]);
-      if (typeof v === 'number') res[i] = v;
+      if (shaped) res[i] = typeof v === 'number' || typeof v === 'boolean' ? { rows: 1, cols: 1, re: Float64Array.of(Number(v)), im: null }
+        : isMatrix(v) ? { rows: v.rows, cols: v.cols, re: v.re.slice(), im: v.im ? v.im.slice() : null } : null;
+      else if (typeof v === 'number') res[i] = v;
       else if (typeof v === 'boolean') res[i] = v ? 1 : 0;
       else if (isMatrix(v) && !v.im) res[i] = v.re.slice();
       else if (isMatrix(v) && v.im) res[i] = v.re.length === 1 ? { re: v.re[0], im: v.im[0] } : { re: v.re.slice(), im: v.im.slice() };   // complexo: {re, im}
