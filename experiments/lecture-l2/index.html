@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; img-src 'self' data: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/logoEEVL.svg; frame-src 'self' https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; img-src 'self' data: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/logoEEVL.svg; media-src blob:; frame-src 'self' https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/; base-uri 'none'; form-action 'none'">
   <title>EEVL Lecture</title>
   <link rel="icon" href="../../assets/branding/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/css/project-directory.css?v=1.1.183">
@@ -69,6 +69,7 @@
         <button type="button" class="tool" id="find" data-icon="search" aria-keyshortcuts="Control+H" data-keys="Ctrl+H"><span class="tool-name" data-label="find-title"></span></button>
         <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
         <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
+        <button type="button" class="tool" id="show-narration" data-icon="present"><span class="tool-name" data-label="narration"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
         <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
@@ -127,11 +128,22 @@
           <div class="tabs" role="tablist" data-aria="side-texts">
             <button type="button" role="tab" id="tab-notes" aria-controls="notes-field" data-label="notes"></button>
             <button type="button" role="tab" id="tab-reading" aria-controls="notes-field" data-label="reading-text"></button>
+            <button type="button" role="tab" id="tab-narration" aria-controls="narration-box" data-label="narration"></button>
           </div>
           <label class="notes-first" hidden><input type="checkbox" id="reading-first"><span data-label="reading-first"></span></label>
         </div>
         <p class="hint" hidden><span data-label="notes-structure"></span> <button type="button" id="notes-convert" data-label="notes-convert"></button></p>
         <textarea id="notes-field" data-kind="box"></textarea>
+        <div class="narration-box" id="narration-box" hidden>
+          <div class="narration-tools">
+            <button type="button" id="narration-choose"></button>
+            <button type="button" id="narration-listen" hidden></button>
+            <button type="button" id="narration-remove" data-label="narration-remove" hidden></button>
+            <span id="narration-info"></span>
+          </div>
+          <textarea id="narration-field"></textarea>
+          <input type="file" id="narration-file" accept=".mp3,audio/mpeg" multiple hidden>
+        </div>
       </section>
     </div>
     <aside class="inspector" id="inspector" data-aria="properties">

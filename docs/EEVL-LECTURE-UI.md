@@ -198,7 +198,7 @@ O que se escreve até sair do campo é um passo do histórico. Duplicar o slide 
 
 **As anotações vão no arquivo da aula**, ocultas. Quem recebe o HTML pode lê-las no código da página. O Lecture ainda não tem modo apresentador; quando tiver, as anotações serão mostradas nele.
 
-A outra aba do campo guarda o texto do [modo leitura](EEVL-LECTURE-READING.md).
+As outras abas do campo guardam o texto do [modo leitura](EEVL-LECTURE-READING.md) e a [narração](EEVL-LECTURE-NARRATION.md) do slide.
 
 Uma nota escrita fora do editor pode ter uma estrutura sem marca correspondente. Ela aparece só para leitura, com um botão que a converte em texto simples.
 

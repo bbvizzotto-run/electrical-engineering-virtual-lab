@@ -161,6 +161,78 @@ try {
 
   await open(save('english.html', english.html));
   assert.equal(await ev("document.querySelector('[data-narration]').title"), 'Play the narration');
+
+  // The teacher: the text and the MP3 of each slide, below it.
+  await page.navigate('/experiments/lecture-l2/index.html');
+  await wait(() => ev("location.protocol === 'http:' && !!document.querySelector('#sheet [data-object]')"), 'the editor');
+  await ev(`(() => { window.savedFiles = []; const create = URL.createObjectURL; URL.createObjectURL = blob => { if (blob.type.startsWith('text/html')) window.savedFiles.push(blob); return create.call(URL, blob); };
+    const language = document.querySelector('#language'); language.value = 'pt-BR'; language.dispatchEvent(new Event('change')); })()`);
+  const choose = async (selector, files) => {
+    const { root } = await cdp('DOM.getDocument', {});
+    const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector });
+    await cdp('DOM.setFileInputFiles', { nodeId, files });
+  };
+  const write = (name, bytes) => { const file = join(folder, name); writeFileSync(file, bytes); return file; };
+  const plain = `<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8"><title>Aula</title></head><body><main data-eevl-lecture-version="1" lang="pt-BR"><h1>Aula</h1>${
+    [1, 2, 3, 4].map(number => `<section id="slide-${number}"${number === 2 ? ' data-skip="true"' : ''}><h2>Slide ${number}</h2>${box(`caixa-${number}`)}</section>`).join('')}</main></body></html>`;
+  await choose('#lesson-file', [write('plain.html', plain)]);
+  await wait(() => ev("document.querySelectorAll('.slide-choice').length === 4"), 'the lesson in the editor');
+  const visible = selector => ev(`document.querySelector(${JSON.stringify(selector)}).getClientRects().length > 0`);
+  await ev("document.querySelector('#show-narration').click()");
+  assert.deepEqual([await visible('#narration-field'), await visible('#notes-field'), await visible('#narration-listen'), await ev('document.activeElement.id')], [true, false, false, 'narration-field']);
+  await cdp('Input.insertText', { text: 'O filtro limita a banda.' });
+  // The caption is plain text: the shortcuts of the marks write nothing in it.
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66, modifiers: 2 });
+  await cdp('Input.insertText', { text: '\n\nDepois  vem ' });
+  assert.equal(await ev("document.querySelector('#narration-field').value"), 'O filtro limita a banda.\n\nDepois  vem ', 'the field keeps what is typed');
+  await cdp('Input.insertText', { text: 'a amostragem.' });
+  assert.equal(await ev("document.querySelector('#tab-narration').hasAttribute('data-written')"), true);
+
+  // Several files go to this slide and to the next ones that are shown, in the order of their names.
+  const status = () => ev("document.querySelector('#status').textContent");
+  const sounds = [['Fala 10.mp3', 2], ['Fala 2.mp3', 1]].map(([name, seconds]) => write(name, Buffer.from(silence(seconds), 'base64')));
+  await choose('#narration-file', sounds);
+  await wait(async () => /2 áudios colocados, do slide 1 ao 3/.test(await status()), 'the audios');
+  await wait(() => ev("/^0:01 · 0,0 MB · todos os áudios/.test(document.querySelector('#narration-info').textContent)"), 'the length of the audio');
+  await page.shot('narration-editor');
+  const undo = "document.querySelector('#undo')";
+  await ev(`${undo}.click()`);
+  assert.equal(await visible('#narration-listen'), false, 'the two audios are one step of the history');
+  assert.match(await ev("document.querySelector('#narration-field').value"), /amostragem/);
+  await ev("document.querySelector('#redo').click()");
+  assert.equal(await visible('#narration-listen'), true);
+
+  await ev("document.querySelector('#narration-listen').click()");
+  await wait(() => ev("document.querySelector('#narration-listen').textContent === 'Parar'"), 'the audio in the editor');
+  await ev("document.querySelector('#tab-notes').click()");
+  assert.deepEqual([await visible('#narration-field'), await visible('#notes-field')], [false, true]);
+  await ev("document.querySelector('#tab-narration').click()");
+  await wait(() => ev("document.querySelector('#narration-listen').textContent === 'Ouvir'"), 'silence behind another text');
+
+  // What is not an MP3, and more files than slides, change nothing.
+  await choose('#narration-file', [write('engano.mp3', 'RIFF e mais nada')]);
+  await wait(async () => /não é um MP3.*engano\.mp3/.test(await status()), 'the wrong file');
+  await choose('#narration-file', [write('cortado.mp3', Buffer.from('ID3 sem som nenhum'))]);
+  await wait(async () => /não é um MP3.*cortado\.mp3/.test(await status()), 'a file that does not open', 20000);
+  await choose('#narration-file', [...sounds, write('a.mp3', 'x'), write('b.mp3', 'x')]);
+  await wait(async () => /4 arquivos, e há 3 slides/.test(await status()), 'too many files');
+  await ev("document.querySelector('[data-slide=\"slide-4\"]').click()");
+  assert.deepEqual([await visible('#narration-listen'), await ev("document.querySelector('#narration-field').value"), await ev("document.querySelector('#tab-narration').hasAttribute('data-written')")], [false, '', false]);
+  await ev("document.querySelector('[data-slide=\"slide-3\"]').click()");
+  await wait(() => ev("/^0:02/.test(document.querySelector('#narration-info').textContent)"), 'the audio of the other slide');
+  await ev("document.querySelector('#save-lesson').click()");
+  await wait(() => ev('window.savedFiles.length > 0'), 'the saved lesson');
+  const narrations = await ev(`(async () => { const { parseLectureHtml } = await import('/assets/js/lecture/html.js');
+    return parseLectureHtml(await window.savedFiles.at(-1).text()).slides.map(({ narration }) => narration ? [narration.text ?? null, narration.audio?.length ?? 0] : null); })()`);
+  const long = seconds => 'data:audio/mpeg;base64,'.length + silence(seconds).length;
+  assert.deepEqual(narrations, [['O filtro limita a banda.\nDepois vem a amostragem.', long(1)], null, [null, long(2)], null]);
+  await ev("document.querySelector('#narration-remove').click()");
+  assert.equal(await visible('#narration-listen'), false);
+
+  // On a phone the field and its buttons fit.
+  await page.size(390, 780);
+  assert.equal(await ev("[...document.querySelectorAll('.narration-tools > *, .notes-bar button')].every(item => { const { left, right } = item.getBoundingClientRect(); return left >= -1 && right <= innerWidth + 1; })"), true);
+  await page.shot('narration-editor-phone');
   assert.deepEqual(page.runtimeErrors.filter(text => !/focus-without-user-activation|favicon/.test(text)), []);
   console.log('Lecture narration: OK');
 } finally {

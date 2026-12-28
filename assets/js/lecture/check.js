@@ -8,7 +8,7 @@ import { lectureQuestionNotices } from './question-form.js';
 import { isPlainTextBox } from './text.js';
 
 /** Codes that ask for a look, and not for a correction. */
-export const LECTURE_CHECK_NOTICES = Object.freeze(['empty', 'alt', 'linked', 'figure', 'question-exact', 'question-unreached', 'question-bare']);
+export const LECTURE_CHECK_NOTICES = Object.freeze(['empty', 'uncaptioned', 'unspoken', 'alt', 'linked', 'figure', 'question-exact', 'question-unreached', 'question-bare']);
 
 const nodesOf = (content, wanted) => typeof content === 'string' ? [] : [...(wanted(content) ? [content] : []), ...content.children.flatMap(child => nodesOf(child, wanted))];
 const textOf = node => typeof node === 'string' ? node : node.children.map(textOf).join('');
@@ -30,12 +30,15 @@ export function lectureExcerpt(content, size = 40) {
 export function checkLectureContents({ slides }, { apps = null, broken = [], mathError = () => null } = {}) {
   const issues = [];
   const reads = slides.some(({ objects }) => objects.some(isLectureReadingText));
-  for (const [slide, { id: slideId, layout, skip, objects }] of slides.entries()) {
+  const speaks = slides.some(({ narration, skip }) => narration?.audio && !skip);
+  for (const [slide, { id: slideId, layout, skip, objects, narration }] of slides.entries()) {
     const add = (code, id = null, detail = '') => issues.push({ slide, id, code, detail });
     const shown = objects.filter(object => isLectureOnSlide(object) && !isLecturePlaceholder(object));
     if (!shown.length && layout !== 'cover') add('empty');
     // The bullets are only for the talk, and nothing took their place in the reading. A hidden slide is out of it on purpose.
     if (reads && !skip && layout !== 'cover' && shown.length && shown.every(({ show }) => show === 'slides') && !objects.some(isLectureReadingText)) add('unread');
+    if (narration?.audio && !narration.text) add('uncaptioned');
+    if (speaks && !skip && !narration) add('unspoken');
     for (const { id, content } of objects) {
       const images = nodesOf(content, ({ tag }) => tag === 'img');
       if (images.some(({ attrs }) => !attrs.alt?.trim())) add('alt', id);

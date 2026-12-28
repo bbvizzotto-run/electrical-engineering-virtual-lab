@@ -2,19 +2,21 @@ import { isLectureReadingFirst, lectureNote, placeLectureReading, readLectureNot
 import { storage } from '../../assets/js/i18n.js';
 import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { createListKeys } from './list-keys.js';
+import { createNarrationPanel } from './narration-panel.js';
 
 const get = id => document.getElementById(id);
 const HEIGHT = { min: 76, def: 84 };
-const KINDS = ['notes', 'reading'];
+const KINDS = ['notes', 'reading', 'narration'];
 /** Height that is always left for the slide. */
 const SLIDE = 150;
 
 /**
- * Notes of the presenter and reading text, below the slide. They are written as any text of the lesson, with the same marks.
+ * Notes of the presenter, reading text and narration (narration-panel.js), below the slide. The first two are written as any text of the lesson, with the same marks.
  * `keys(field)` are the shortcuts of the marks. What is typed until the field loses the focus is one step of the history.
  */
-export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, label, onShow }) {
+export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, lesson, label, language, say, onShow }) {
   const [panel, field, splitter, convert, first] = ['notes-panel', 'notes-field', 'split-notes', 'notes-convert', 'reading-first'].map(get);
+  const narration = createNarrationPanel({ edit, endGroup, slide, lesson, label, language, say });
   // Kept as text: "" is the choice of the program, which hides the notes when the window is too low for them.
   let choice = storage.get('eevl-lecture-notes') ?? '';
   let height = Number(storage.get('eevl-lecture-notes-height')) || null;
@@ -40,12 +42,14 @@ export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, labe
   const wanted = () => choice ? choice === 'on' : tall.matches;
   function arrange() {
     // The keyboard of a phone makes the window low while the notes are being written.
-    const visible = wanted() || (!choice && document.activeElement === field);
+    const visible = wanted() || (!choice && [field, narration.field].includes(document.activeElement));
     panel.hidden = splitter.hidden = !visible;
+    if (!visible) narration.stop();
     divider.paint();
   }
   tall.addEventListener('change', arrange);
   field.addEventListener('blur', () => { endGroup(); arrange(); });
+  narration.field.addEventListener('blur', arrange);
 
   field.addEventListener('input', () => {
     const { id } = slide();
@@ -70,6 +74,7 @@ export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, labe
   function choose(name) {
     if (kind !== name) endGroup();
     kind = name;
+    if (kind !== 'narration') narration.stop();
     render();
     onShow();
   }
@@ -78,14 +83,29 @@ export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, labe
     tab.addEventListener('keydown', event => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      choose(KINDS[1 - index]);
-      tabs[1 - index].focus();
+      const other = (index + (event.key === 'ArrowRight' ? 1 : KINDS.length - 1)) % KINDS.length;
+      choose(KINDS[other]);
+      tabs[other].focus();
     });
   });
 
   function render(typing = false) {
     const current = slide();
     panel.dataset.kind = kind;
+    const speaks = kind === 'narration';
+    field.hidden = speaks;
+    get('narration-box').hidden = !speaks;
+    narration.render(typing);
+    tabs.forEach((tab, index) => {
+      tab.setAttribute('aria-selected', String(KINDS[index] === kind));
+      tab.tabIndex = KINDS[index] === kind ? 0 : -1;
+      // A mark says that the other text exists.
+      tab.toggleAttribute('data-written', KINDS[index] === 'narration' ? !!current.narration : !!lectureNote(current, KINDS[index]));
+    });
+    first.parentElement.hidden = kind !== 'reading' || !lectureNote(current, kind);
+    first.checked = isLectureReadingFirst(current);
+    convert.parentElement.hidden = true;
+    if (speaks) return;
     const { text, faithful } = readLectureNote(current, kind);
     // While it is being written, the field is what the person typed, and not how the program would write it.
     if (!(typing && document.activeElement === field && shown === keyOf()) && field.value !== text) field.value = text;
@@ -95,14 +115,6 @@ export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, labe
     convert.parentElement.hidden = faithful;
     field.setAttribute('aria-label', label(kind === 'notes' ? 'notes' : 'reading-text'));
     field.placeholder = label(`${kind}-placeholder`);
-    tabs.forEach((tab, index) => {
-      tab.setAttribute('aria-selected', String(KINDS[index] === kind));
-      tab.tabIndex = KINDS[index] === kind ? 0 : -1;
-      // A mark says that the other text exists.
-      tab.toggleAttribute('data-written', !!lectureNote(current, KINDS[index]));
-    });
-    first.parentElement.hidden = kind !== 'reading' || !lectureNote(current, kind);
-    first.checked = isLectureReadingFirst(current);
   }
 
   panel.dataset.kind = kind;
@@ -119,7 +131,7 @@ export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, labe
     focus(name = kind) {
       if (panel.hidden) this.show(true);
       if (name !== kind) choose(name);
-      field.focus();
+      (kind === 'narration' ? narration.field : field).focus();
     },
   };
 }

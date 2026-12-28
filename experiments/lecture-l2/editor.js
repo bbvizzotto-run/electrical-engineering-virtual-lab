@@ -26,7 +26,7 @@ import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
 import { joinLectureNotes, readLectureNote, settleLectureReading } from '../../assets/js/lecture/notes.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
-import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
+import { copyLecture, createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { validateLecture } from '../../assets/js/lecture/document.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
 import {
@@ -162,7 +162,7 @@ const questionDialog = createQuestionDialog({
   paint: host => paintTheme(host, themes.resolve(currentSlide())),
   // The question alone, in the place of all the objects of this slide: the links to the rest of the lesson are still found.
   check(content) {
-    const draft = structuredClone(lesson);
+    const draft = copyLecture(lesson);
     const { objects } = changeSlide(draft);
     const changing = objects.find(({ id }) => id === objectId && isLectureQuestion(objects.find(object => object.id === id).content));
     if (changing) changing.content = content;
@@ -255,9 +255,9 @@ var finder = createFindPanel({
     else if (field === 'title') selectObject([]);
   },
 });
-const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, label, onShow: () => showView() });
+const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, lesson: () => lesson, label, language: () => language, say, onShow: () => showView() });
 
-const SIDE_TEXTS = ['notes', 'reading'];
+const SIDE_TEXTS = ['notes', 'reading', 'narration'];
 /** Shows or hides the rulers, the guides or a text below the slide. */
 function toggleView(name, visible = SIDE_TEXTS.includes(name) ? notes.visible !== name : !view[name]) {
   if (SIDE_TEXTS.includes(name)) { notes.show(visible); if (visible) notes.focus(name); }
