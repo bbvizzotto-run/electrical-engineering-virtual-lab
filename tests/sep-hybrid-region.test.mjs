@@ -92,3 +92,28 @@ test('na região: só no fluxo em sequência positiva; portas unifilares S (b.e#
   assert.equal(compatibility('converter_station', {id: 'r', mode: 'emt', analysis: 'transient', representation: 'single'}).ok, false);
   assert.deepEqual(groupsOf('converter_station', {view: 'uni', conductors: 'PMN'}).map((s) => [s.group, groupDomain(s)]), [['S', 'b.e#ABC'], ['D', 'b.d#PMN']]);
 });
+
+test('topologia dos condutores CC: curto P–N no terminal, cruzamento entre barras, PMN sem M ou com M no P, fase CA na rede CC; nada ligado à rede CC é ignorado', async () => {
+  const base = [grid('G1', 'x'), grid('G2', 'y'), station('S1', 'x', 'd1', {control: 'p', Pref: 1e8}), station('S2', 'y', 'd2', {control: 'vdc', Vdcref: 640e3}), lineDc('L1', 'd1', 'd2')];
+  const set = (id, ports) => base.map((p) => (p.id === id ? {...p, ports: {...p.ports, ...ports}} : p));
+  const has = async (parts, code) => { const r = await flow(parts); assert.equal(r.ok, false, code); assert.ok(codes(r).includes(code), `${code}: ${JSON.stringify(codes(r))}`); };
+  // S2.n e L1.n2 na mesma rede de S2.p e L1.p2: os polos em curto, sem tensão entre eles
+  await has(set('S2', {n: 'd2p'}).map((p) => (p.id === 'L1' ? {...p, ports: {...p.ports, n2: 'd2p'}} : p)), 'flow-dc-short');
+  // a ponta 2 da linha com P e N trocados: o P de uma barra é o retorno da outra
+  await has(set('L1', {p2: 'd2n', n2: 'd2p'}), 'flow-dc-crossed');
+  // um polo numa fase CA
+  await has(set('S2', {n: 'ya'}).map((p) => (p.id === 'L1' ? {...p, ports: {...p.ports, n2: 'ya'}} : p)), 'flow-dc-ac');
+  // PMN: o M é conferido (solto, ou no P)
+  const pmn = [grid('G1', 'x'), grid('G2', 'y'), station('S1', 'x', 'd1', {control: 'p', Pref: 1e8, conductors: 'PMN'}), station('S2', 'y', 'd2', {control: 'vdc', Vdcref: 640e3, conductors: 'PMN'}),
+    lineDc('L1', 'd1', 'd2', {conductors: 'PMN', Rr: 0.02, Lr: 1e-3})].map((p) => (p.type === 'converter_station' ? {...p, ports: {...p.ports, m: `d${p.id.at(-1)}m`}} : p.id === 'L1' ? {...p, ports: {...p.ports, m: 'd1m', m2: 'd2m'}} : p));
+  const ok = await flow(pmn);
+  assert.equal(ok.ok, true, JSON.stringify(ok.diagnostics));
+  await has(pmn.map((p) => (p.id === 'S2' ? {...p, ports: {...p.ports, m: 'd2p'}} : p)), 'flow-dc-short');
+  await assert.rejects(flow(pmn.map((p) => (p.id === 'S2' ? {...p, ports: Object.fromEntries(Object.entries(p.ports).filter(([k]) => k !== 'm'))} : p))), /S2\.m: porta não conectada/, 'M solto: o modelo já o recusa');
+  // um resistor entre os polos, DENTRO da região: recusado com o tipo, em vez de ignorado
+  await has([...base, C('RX', 'resistor', {p: 'd2p', n: 'd2n'}, {R: 1e3})], 'flow-unsupported');
+  // retorno aterrado nas duas pontas: a referência comum não é fronteira nem componente ignorado
+  const grounded = [...base, C('GR', 'ground', {p: 'd2n'}, {})];
+  const g = await flow(grounded);
+  assert.equal(g.ok, true, JSON.stringify(g.diagnostics));
+});

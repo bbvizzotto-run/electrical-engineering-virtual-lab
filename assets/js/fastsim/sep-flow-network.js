@@ -191,6 +191,7 @@ export function regionFlowNetwork(comps, region) {
     if (!touches) continue;
     if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
     else if (byPhase && singlePole(x) && !state.get(x.id)) say('flow-switch-command', 'error', { component: x.id });
+    else if (hybrid && x.type === 'line_dc') continue;   // a linha CC é conferida com a rede CC (flow-dc-ac, adiante)
     else if (!sides.has(x.id) && !idealLine(x) && x.type !== 'phase_tap' && !(byPhase && (SINGLE_PHASE.has(x.type) || singlePole(x)))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
   }
   if (!buses.size) say('flow-empty', 'error');
@@ -415,15 +416,18 @@ export function regionFlowNetwork(comps, region) {
   const stationEls = elements.filter((e) => e.kind === 'station'), dcLines = hybrid ? mine.filter((x) => x.type === 'line_dc') : [];
   if (stationEls.length || dcLines.length) {
     const nodes = new Map(), setOf = (x) => (DC_LINE_SETS.includes(x.params.conductors) ? x.params.conductors : 'PN');
+    // um terminal CC: o condutor P, o retorno (N ou R) e, no PMN, o retorno metálico M, todos ligados e em redes distintas, nenhuma delas uma fase CA; o P nunca na terra
     const node = (x, end) => {
-      const set = setOf(x), suffix = end === 2 ? '2' : '', ret = (set === 'PR' ? 'r' : 'n') + suffix, p = net(x, `p${suffix}`), q = net(x, ret);
-      const missing = [`p${suffix}`, ret].filter((k) => net(x, k) === undefined);
+      const set = setOf(x), suffix = end === 2 ? '2' : '', ret = (set === 'PR' ? 'r' : 'n') + suffix, mid = set === 'PMN' ? `m${suffix}` : null, p = net(x, `p${suffix}`), q = net(x, ret), m = mid ? net(x, mid) : null;
+      const missing = [`p${suffix}`, ret, ...(mid ? [mid] : [])].filter((k) => net(x, k) === undefined);
       if (missing.length) { say('flow-open-phase', 'error', { component: topId(x.id), pins: missing.map((k) => `${topId(x.id)}.${k}`) }); return null; }
       if (refRoots.has(p)) { say('flow-phase-grounded', 'error', { component: topId(x.id) }); return null; }
+      if (p === q || (m !== null && (m === p || m === q))) { say('flow-dc-short', 'error', { component: topId(x.id) }); return null; }   // condutores em curto no terminal: não há tensão entre eles
+      if ([p, q, m].some((k) => k !== null && circuit.has(k))) { say('flow-dc-ac', 'error', { component: topId(x.id) }); return null; }
       const known = nodes.get(p);
       if (known && known.set !== set) { say('flow-dc-conductors', 'error', { component: topId(x.id), other: known.pins[0] }); return null; }
-      if (known && known.ret !== q) { say('flow-dc-return', 'error', { component: topId(x.id), other: known.pins[0] }); return null; }
-      const n = known ?? { id: `${topId(x.id)}.p${suffix}`, set, ret: q, pins: [] };
+      if (known && (known.ret !== q || known.mid !== m)) { say('flow-dc-return', 'error', { component: topId(x.id), other: known.pins[0] }); return null; }
+      const n = known ?? { id: `${topId(x.id)}.p${suffix}`, set, ret: q, mid: m, pins: [] };
       n.pins.push(`${topId(x.id)}.p${suffix}`); nodes.set(p, n);
       return n.id;
     };
@@ -434,9 +438,18 @@ export function regionFlowNetwork(comps, region) {
       if (!(len > 0) || !(R > 0) || !(Rr > 0)) { say('flow-parameter', 'error', { component: topId(x.id), param: !(len > 0) ? 'len' : 'R', value: !(len > 0) ? x.params.len : x.params.R }); continue; }
       if (a && b) branchesDc.push({ id: topId(x.id), from: a, to: b, R: len * (R + Rr) });
     }
-    // o lado CC não sai da região: um componente de fora ligado a uma barra CC é fronteira
-    const dcNets = new Set([...nodes.keys(), ...[...nodes.values()].map((n) => n.ret)]);
-    for (const x of comps) if (x.type !== 'ground' && !METERS.has(x.type) && !members.has(topId(x.id)) && Object.values(x.ports).some((n) => dcNets.has(find(n)))) say('flow-boundary', 'error', { component: topId(x.id) });
+    // condutores cruzados entre barras: a rede que é o P de uma barra não pode ser o retorno (ou o M) de outra
+    const poles = new Set(nodes.keys());
+    for (const n of new Set(nodes.values())) if (poles.has(n.ret) || (n.mid !== null && poles.has(n.mid))) say('flow-dc-crossed', 'error', { component: n.pins[0].split('.')[0], other: nodes.get(poles.has(n.ret) ? n.ret : n.mid).pins[0] });
+    // nada ligado à rede CC é ignorado: de fora da região é fronteira; da região, só as estações, as linhas CC, a barra (que só dá nome) e os medidores têm lugar nela.
+    // Um retorno aterrado (a referência comum) não liga nada à rede CC.
+    const dcNets = new Set([...nodes.keys(), ...[...nodes.values()].flatMap((n) => [n.ret, n.mid])].filter((k) => k !== null && !refRoots.has(k)));
+    const DC_OK = new Set(['converter_station', 'line_dc', 'busbar', 'ground']);
+    for (const x of comps) {
+      if (METERS.has(x.type) || !Object.values(x.ports).some((n) => dcNets.has(find(n)))) continue;
+      if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
+      else if (!DC_OK.has(x.type)) say('flow-unsupported', 'error', { component: topId(x.id), type: x.type });
+    }
     for (const st of stations) if (dead.has(st.acBus)) say('flow-hvdc-dead-ac', 'error', { component: st.id });
     dc = { buses: [...new Set(nodes.values())].map((n) => ({ id: n.id, pins: n.pins, set: n.set })), branches: branchesDc, stations };
   }

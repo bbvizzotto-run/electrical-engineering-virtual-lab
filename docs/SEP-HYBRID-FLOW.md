@@ -86,8 +86,14 @@ No **Ponto de operação** de uma região estacionária com a análise de fluxo 
 - **Estação:** o terminal CA (`a`, `b`, `c`, ou a porta `S` no unifilar) é uma barra do fluxo, onde a estação entra como a carga `station:<id>`.
   O terminal CC (um pino por condutor do conjunto `PN`, `PR` ou `PMN`, ou a porta `D`) é uma barra CC. Parâmetros: `technology`, `control`, `Pref`,
   `Qref`, `Vdcref`, `k`, `Smax` e as perdas `la` (a, W), `lb` (b, V) e `lc` (c, Ω).
-- **Barra CC:** a rede do condutor P. Cada barra tem o seu condutor de retorno (N em `PN` e `PMN`, R em `PR`), que tem de ser o mesmo em todos os
+- **Barra CC:** a rede do condutor P. Cada barra tem o seu condutor de retorno (N em `PN` e `PMN`, R em `PR`) e, em `PMN`, o M; eles têm de ser os mesmos em todos os
   terminais dela (`flow-dc-return`), com o mesmo conjunto de condutores (`flow-dc-conductors`). A barra (`busbar`) CC só dá nome.
+- **Topologia conferida antes da redução ao equivalente monopolar:**
+  - P, retorno e M de um terminal em redes distintas (`flow-dc-short`);
+  - nenhum deles numa fase CA (`flow-dc-ac`);
+  - o P de uma barra nunca é o retorno ou o M de outra (`flow-dc-crossed`);
+  - o P nunca na terra. O retorno pode ser aterrado.
+- **Nada na rede CC é ignorado:** da região, só a estação, a linha CC, a barra e os medidores têm lugar nela, e outro componente ligado a ela é `flow-unsupported`. De fora da região, é fronteira. A referência comum (um retorno aterrado) não conta como ligação.
 - **Linha CC:** a resistência de laço `len·(R + R)` em `PN` e `PMN` (bipolo equilibrado: o retorno metálico não conduz) e `len·(R + Rr)` em `PR`.
   Em regime a indutância é curto e a capacitância, aberta; `sections`, `L`, `Lm` e `C` não entram.
 - **Recusas:**
