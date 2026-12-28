@@ -6,6 +6,12 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ // nd.js (arranjos 3-D)
+ ["a ordem das dimensões deve ser real.", "the dimension order must be real.", "el orden de las dimensiones debe ser real."],
+ ["a ordem deve ser uma permutação de 1:n com n entre 2 e {1}.", "the order must be a permutation of 1:n with n between 2 and {1}.", "el orden debe ser una permutación de 1:n con n entre 2 y {1}."],
+ ["a ordem deve ser uma permutação de 1:n, sem repetições.", "the order must be a permutation of 1:n, without repeats.", "el orden debe ser una permutación de 1:n, sin repeticiones."],
+ ["a ordem deve citar todas as dimensões do arranjo.", "the order must name every dimension of the array.", "el orden debe citar todas las dimensiones del arreglo."],
+ ["tamanho inconsistente.", "inconsistent size.", "tamaño inconsistente."],
  // fn-dsp.js (sinais e espectro)
  ["{1} deve ser um escalar.", "{1} must be a scalar.", "{1} debe ser un escalar."],
  ["{1} deve ser um inteiro maior ou igual a {2}.", "{1} must be an integer greater than or equal to {2}.", "{1} debe ser un entero mayor o igual que {2}."],
