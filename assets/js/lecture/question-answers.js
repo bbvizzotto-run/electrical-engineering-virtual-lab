@@ -115,9 +115,18 @@ export function createLectureAnswers() {
     const unit = Math.min(...parts.map(({ power }) => power));
     const [min, max, step] = parts.map(({ value, power }) => value * 10n ** BigInt(power - unit));
     const steps = (max - min) / step;
-    const most = Math.max(...limits.slice(0, 2).map(text => Math.abs(Number(text))));
-    const fine = steps <= 1000000000n && (steps < 1n || Number(limits[2]) >= 2 ** (Math.floor(Math.log2(most)) - 52));
-    return { ordered: max >= min, fine, count: Number(steps) + 1, at: place => Number(`${min + BigInt(place) * step}e${unit}`) };
+    const at = place => Number(`${min + BigInt(place) * step}e${unit}`);
+    /** Two values that are further apart than the numbers of the computer are there never become the same one. At that same distance they can, when both are halfway. */
+    const distinct = () => {
+      const most = Math.max(Math.abs(at(0)), Math.abs(at(steps)));
+      let power = Math.floor(Math.log2(most));
+      if (2 ** power > most) power -= 1;
+      const gap = Math.max(power - 52, -1074);
+      const times = (base, exponent) => base ** BigInt(Math.max(exponent, 0));
+      return step * times(10n, unit) * times(2n, -gap) >= times(2n, gap) * times(10n, -unit)
+        && [0n, 1n, steps - 2n, steps - 1n].every(place => place < 0n || place >= steps || at(place) !== at(place + 1n));
+    };
+    return { ordered: max >= min, fine: steps <= 1000000000n && (steps < 1n || distinct()), count: Number(steps) + 1, at };
   }
 
   /** What a question with a script has. The student sees the fields, and `solve` gives their answers. */

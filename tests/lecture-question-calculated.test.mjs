@@ -56,9 +56,13 @@ test('Lecture L11f: recusa parâmetros, scripts e respostas incoerentes', () => 
   refuses(limits('10000000000000000', '10000000000000001', '1e-310'), '.children[1].children[0].data-step', /pequeno demais/);
   refuses(limits('10000000000000001', '10000000000000000', '1'), '.children[1].children[0].data-max', /máximo/);
   refuses(limits('10000000000000000', '10000000000000004', '1'), '.children[1].children[0].data-step', /pequeno demais/);
+  // The step is the distance between two numbers of the computer there, and both values are halfway: they round to the same one.
+  for (const [min, max, step] of [['10000000000000003', '10000000000000005', '2'], ['-10000000000000005', '-10000000000000003', '2'], ['10000000000000000', '10000000000000020', '1.9999999999999999999'], ['0', '9e-324', '3e-324']]) {
+    refuses(limits(min, max, step), '.children[1].children[0].data-step', /pequeno demais/);
+  }
   refuses(limits('1', '1.000000001', '1e-16'), '.children[1].children[0].data-step', /pequeno demais/);
   refuses(limits('0', '1000000001', '1'), '.children[1].children[0].data-step', /pequeno demais/);
-  for (const good of [['0', '1000000000', '1'], ['10000000000000000', '10000000000000004', '2'], ['-1e308', '1e308', '1e308'], ['5e-324', '1e-323', '5e-324'], ['0', '0', '1'], ['0.1', '0.3', '0.1']]) {
+  for (const good of [['0', '1000000000', '1'], ['10000000000000000', '10000000000000004', '2'], ['9007199254740989', '9007199254740991', '1'], ['-1e308', '1e308', '1e308'], ['5e-324', '1e-323', '5e-324'], ['0', '0', '1'], ['0.1', '0.3', '0.1']]) {
     const content = calculated();
     limits(...good)(content);
     validateLecture(lesson(content));
