@@ -50,11 +50,12 @@ test('um id eevl.* só é aceito com a entrada do índice e o conteúdo exato de
 });
 
 test('createOfficialLibraries: lê o índice e a biblioteca do próprio site e confere o sha256; erros de rede, de índice e de conteúdo', async () => {
-  const site = new Map([['index.json', JSON.stringify(INDEX)], ['hvdc.evlib', HVDC]]), asked = [];
+  const site = new Map([['index.json', JSON.stringify(INDEX)], ...files.map((f) => [f.file, f.text])]), asked = [];
   const fetch = async (url) => { const name = String(url).split('/').pop(); asked.push(String(url)); return site.has(name) ? {ok: true, text: async () => site.get(name)} : {ok: false, text: async () => ''}; };
   const o = createOfficialLibraries({base: 'https://eevl.example/assets/libraries/', fetch});
-  const list = await o.index();
-  assert.deepEqual(list.map((e) => e.id), ['eevl.hvdc']);
+  const all = await o.index(), list = all.filter((e) => e.id === 'eevl.hvdc');
+  assert.deepEqual(all.map((e) => e.id), INDEX.libraries.map((e) => e.id), 'todas as do índice, na ordem dele');
+  assert.ok(all.some((e) => e.id === 'eevl.cc_cc'));
   assert.deepEqual(await o.get(list[0]), {text: HVDC, name: 'hvdc.evlib'});
   assert.deepEqual(asked, ['https://eevl.example/assets/libraries/index.json', 'https://eevl.example/assets/libraries/hvdc.evlib'], 'só o índice e o arquivo pedido, na pasta das bibliotecas');
   site.set('hvdc.evlib', HVDC + '\n');
@@ -94,7 +95,7 @@ test('o índice: entradas que a janela não pode mostrar são ignoradas, e um ar
   const [old] = await site.index();
   await assert.rejects(site.get(old), (e) => e.kind === 'officialChanged');
   index = INDEX;   // o site já tem o índice novo
-  const [fresh] = await site.index();
+  const fresh = (await site.index()).find((e) => e.id === 'eevl.hvdc');
   assert.equal(reads, 2, 'o índice foi pedido de novo');
   assert.deepEqual(await site.get(fresh), {text: HVDC, name: 'hvdc.evlib'});
   site.forget(); await site.index(); assert.equal(reads, 3);
@@ -126,8 +127,8 @@ test('externas no índice: link fixado num commit, id fora de eevl.*, campos com
   for (const u of ['https://raw.githubusercontent.com/joana/bibs/main/mini.evlib', `https://raw.githubusercontent.com/joana/bibs/${'a'.repeat(40)}/../x.evlib`, `https://example.com/joana/bibs/${'a'.repeat(40)}/mini.evlib`, `https://cdn.jsdelivr.net/gh/joana/bibs@1.0/mini.evlib`])
     assert.equal(pinnedLink(u), false, u);
   const idx = libraryIndex(files, [extEntry()]);
-  assert.deepEqual(idx.libraries.map((e) => [e.source, e.id]), [['eevl', 'eevl.hvdc'], ['external', 'joana.mini']]);
-  assert.equal(validEntry(idx.libraries[1]), true);
+  assert.deepEqual(idx.libraries.map((e) => [e.source, e.id]), [['eevl', 'eevl.cc_cc'], ['eevl', 'eevl.hvdc'], ['external', 'joana.mini']]);
+  assert.equal(validEntry(idx.libraries.at(-1)), true);
   assert.throws(() => libraryIndex(files, [extEntry({url: 'https://raw.githubusercontent.com/joana/bibs/main/mini.evlib'})]), /fixado/);
   assert.throws(() => libraryIndex(files, [extEntry({id: 'eevl.mini'})]), /eevl/);
   assert.throws(() => libraryIndex(files, [extEntry({sha256: 'x'})]), /campos/);

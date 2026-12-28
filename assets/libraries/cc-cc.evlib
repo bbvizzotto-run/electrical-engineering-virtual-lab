@@ -1,0 +1,229 @@
+evlib 1
+library cc_cc
+  title = text(pt_BR='Conversores CC-CC', en='DC-DC converters', es='Convertidores CC-CC')
+  description = text(pt_BR='Buck, boost, buck-boost, bidirecional (buck/boost, para bateria) e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.', en='Buck, boost, buck-boost, bidirectional (buck/boost, for a battery) and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.', es='Buck, boost, buck-boost, bidireccional (buck/boost, para batería) y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua.')
+  id = 'eevl.cc_cc'
+  version = '0.1.0'
+  authors = ['EEVL']
+  license = 'MIT'
+  extras = {category: 'power-electronics', keywords: ['CC-CC', 'DC-DC', 'buck', 'boost', 'buck-boost', 'bidirecional', 'bateria', 'battery', 'ponte H', 'H-bridge', 'puente H', 'PWM', 'modelo médio', 'average model']}
+
+  model buck
+    title = text(pt_BR='Conversor buck', en='Buck converter', es='Convertidor buck')
+    description = text(pt_BR='Abaixador com indutor e capacitor de saída. Chaveado: chave, diodo e PWM dente de serra na frequência fsw. Médio: a tensão no nó da chave é d·Vin e a entrada drena d·iL; vale no modo de condução contínua e não tem a queda da chave (Ron). Em regime, Vo = d·Vin, menos a queda em rL.', en='Step-down converter with inductor and output capacitor. Switched: switch, diode and sawtooth PWM at frequency fsw. Average: the switch node voltage is d·Vin and the input draws d·iL; it holds in continuous conduction mode and has no switch drop (Ron). In steady state, Vo = d·Vin, minus the drop on rL.', es='Reductor con inductor y condensador de salida. Conmutado: llave, diodo y PWM diente de sierra en la frecuencia fsw. Promedio: la tensión en el nodo de la llave es d·Vin y la entrada consume d·iL; vale en el modo de conducción continua y no tiene la caída de la llave (Ron). En régimen, Vo = d·Vin, menos la caída en rL.')
+    ports
+      inp = electrical(label='Entrada (+)')
+      out = electrical(label='Saída (+)')
+      com = electrical(label='Comum (−)')
+      d = input(label='Razão cíclica, de 0 a 1')
+      il = output(unit='A', label='Corrente no indutor')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      L = param(500e-6, unit='H', min=1e-12, label='Indutância')
+      rL = param(0.01, unit='Ω', min=0, label='Resistência do indutor')
+      C = param(100e-6, unit='F', min=1e-15, label='Capacitância de saída')
+      fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          PWM1 = pwm(m=dd, g=g, gn=gn, carrier='sawtooth', f=fsw, min=0, max=1)
+          S = switch(p=inp, n=sw, g=g, Ron=Ron)
+          D = diode(a=com, k=sw, Vf=0)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=out, i=il)
+          CO = capacitor(p=out, n=com, C=C)
+        end
+      case 'average'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          VI = voltmeter(p=inp, n=com, v=vin)
+          F = expression(u1=dd, u2=vin, u3=il, y1=vsw, y2=iin, nin=3, nout=2, expr='x1*x2', expr2='x1*x3')
+          EV = vcontrolled(p=sw, n=com, u=vsw)
+          II = icontrolled(p=inp, n=com, u=iin)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=out, i=il)
+          CO = capacitor(p=out, n=com, C=C)
+        end
+    end
+  end
+
+  model boost
+    title = text(pt_BR='Conversor boost', en='Boost converter', es='Convertidor boost')
+    description = text(pt_BR='Elevador com indutor de entrada e capacitor de saída. Chaveado: chave, diodo e PWM dente de serra na frequência fsw. Médio: a tensão no nó da chave é (1−d)·Vo e a saída recebe (1−d)·iL; vale no modo de condução contínua e não tem a queda da chave (Ron). Em regime, Vo = Vin/(1−d), menos o efeito de rL.', en='Step-up converter with input inductor and output capacitor. Switched: switch, diode and sawtooth PWM at frequency fsw. Average: the switch node voltage is (1−d)·Vo and the output receives (1−d)·iL; it holds in continuous conduction mode and has no switch drop (Ron). In steady state, Vo = Vin/(1−d), minus the effect of rL.', es='Elevador con inductor de entrada y condensador de salida. Conmutado: llave, diodo y PWM diente de sierra en la frecuencia fsw. Promedio: la tensión en el nodo de la llave es (1−d)·Vo y la salida recibe (1−d)·iL; vale en el modo de conducción continua y no tiene la caída de la llave (Ron). En régimen, Vo = Vin/(1−d), menos el efecto de rL.')
+    ports
+      inp = electrical(label='Entrada (+)')
+      out = electrical(label='Saída (+)')
+      com = electrical(label='Comum (−)')
+      d = input(label='Razão cíclica, de 0 a 1')
+      il = output(unit='A', label='Corrente no indutor')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      L = param(500e-6, unit='H', min=1e-12, label='Indutância')
+      rL = param(0.01, unit='Ω', min=0, label='Resistência do indutor')
+      C = param(100e-6, unit='F', min=1e-15, label='Capacitância de saída')
+      fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          PWM1 = pwm(m=dd, g=g, gn=gn, carrier='sawtooth', f=fsw, min=0, max=1)
+          LI = inductor(p=inp, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=sw, i=il)
+          S = switch(p=sw, n=com, g=g, Ron=Ron)
+          D = diode(a=sw, k=out, Vf=0)
+          CO = capacitor(p=out, n=com, C=C)
+        end
+      case 'average'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          VO = voltmeter(p=out, n=com, v=vo)
+          F = expression(u1=dd, u2=vo, u3=il, y1=vsw, y2=io, nin=3, nout=2, expr='(1 - x1)*x2', expr2='(1 - x1)*x3')
+          LI = inductor(p=inp, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=sw, i=il)
+          EV = vcontrolled(p=sw, n=com, u=vsw)
+          IO = icontrolled(p=com, n=out, u=io)
+          CO = capacitor(p=out, n=com, C=C)
+        end
+    end
+  end
+
+  model buck_boost
+    title = text(pt_BR='Conversor buck-boost', en='Buck-boost converter', es='Convertidor buck-boost')
+    description = text(pt_BR='Inversor de polaridade: a saída é negativa em relação ao comum. Chaveado: chave, diodo e PWM dente de serra na frequência fsw. Médio: a tensão no nó da chave é d·Vin + (1−d)·Vo, a entrada drena d·iL e a saída fornece (1−d)·iL; vale no modo de condução contínua e não tem a queda da chave (Ron). Em regime, Vo = −Vin·d/(1−d), menos o efeito de rL.', en='Polarity inverter: the output is negative with respect to the common. Switched: switch, diode and sawtooth PWM at frequency fsw. Average: the switch node voltage is d·Vin + (1−d)·Vo, the input draws d·iL and the output supplies (1−d)·iL; it holds in continuous conduction mode and has no switch drop (Ron). In steady state, Vo = −Vin·d/(1−d), minus the effect of rL.', es='Inversor de polaridad: la salida es negativa respecto al común. Conmutado: llave, diodo y PWM diente de sierra en la frecuencia fsw. Promedio: la tensión en el nodo de la llave es d·Vin + (1−d)·Vo, la entrada consume d·iL y la salida entrega (1−d)·iL; vale en el modo de conducción continua y no tiene la caída de la llave (Ron). En régimen, Vo = −Vin·d/(1−d), menos el efecto de rL.')
+    ports
+      inp = electrical(label='Entrada (+)')
+      out = electrical(label='Saída (negativa)')
+      com = electrical(label='Comum')
+      d = input(label='Razão cíclica, de 0 a 1')
+      il = output(unit='A', label='Corrente no indutor')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      L = param(500e-6, unit='H', min=1e-12, label='Indutância')
+      rL = param(0.01, unit='Ω', min=0, label='Resistência do indutor')
+      C = param(100e-6, unit='F', min=1e-15, label='Capacitância de saída')
+      fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          PWM1 = pwm(m=dd, g=g, gn=gn, carrier='sawtooth', f=fsw, min=0, max=1)
+          S = switch(p=inp, n=sw, g=g, Ron=Ron)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=com, i=il)
+          D = diode(a=out, k=sw, Vf=0)
+          CO = capacitor(p=com, n=out, C=C)
+        end
+      case 'average'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          VI = voltmeter(p=inp, n=com, v=vin)
+          VO = voltmeter(p=out, n=com, v=vo)
+          F = expression(u1=dd, u2=vin, u3=vo, u4=il, y1=vsw, y2=iin, y3=io, nin=4, nout=3, expr='x1*x2 + (1 - x1)*x3', expr2='x1*x4', expr3='(1 - x1)*x4')
+          EV = vcontrolled(p=sw, n=com, u=vsw)
+          II = icontrolled(p=inp, n=com, u=iin)
+          IO = icontrolled(p=out, n=com, u=io)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=com, i=il)
+          CO = capacitor(p=com, n=out, C=C)
+        end
+    end
+  end
+
+  model bidirectional
+    title = text(pt_BR='Conversor bidirecional (buck/boost)', en='Bidirectional converter (buck/boost)', es='Convertidor bidireccional (buck/boost)')
+    description = text(pt_BR='Meia ponte síncrona com indutor no lado de baixa tensão, para ligar uma bateria a um barramento CC: a mesma razão cíclica d da chave superior serve aos dois sentidos, e o sentido da potência sai das tensões ligadas (buck do barramento para a bateria, boost da bateria para o barramento). Chaveado: duas chaves complementares com diodos em antiparalelo, PWM dente de serra na frequência fsw, sem tempo morto. Médio: a tensão no nó da chave é d·Vhv e o lado de alta drena d·iL; como as chaves conduzem nos dois sentidos, não há condução descontínua. Em regime, Vlv = d·Vhv, menos a queda em rL. Sem capacitores: os do barramento e da bateria ficam fora.', en='Synchronous half bridge with the inductor on the low-voltage side, to connect a battery to a DC bus: the same duty cycle d of the upper switch serves both directions, and the power direction comes from the connected voltages (buck from the bus to the battery, boost from the battery to the bus). Switched: two complementary switches with antiparallel diodes, sawtooth PWM at frequency fsw, without dead time. Average: the switch node voltage is d·Vhv and the high side draws d·iL; since the switches conduct both ways, there is no discontinuous conduction. In steady state, Vlv = d·Vhv, minus the drop on rL. No capacitors: the bus and battery ones stay outside.', es='Medio puente síncrono con el inductor en el lado de baja tensión, para conectar una batería a un barramento CC: la misma razón cíclica d de la llave superior sirve a los dos sentidos, y el sentido de la potencia sale de las tensiones conectadas (buck del barramento a la batería, boost de la batería al barramento). Conmutado: dos llaves complementarias con diodos en antiparalelo, PWM diente de sierra en la frecuencia fsw, sin tiempo muerto. Promedio: la tensión en el nodo de la llave es d·Vhv y el lado de alta consume d·iL; como las llaves conducen en los dos sentidos, no hay conducción discontinua. En régimen, Vlv = d·Vhv, menos la caída en rL. Sin condensadores: los del barramento y de la batería quedan afuera.')
+    ports
+      hv = electrical(label='Lado de alta tensão, barramento (+)')
+      lv = electrical(label='Lado de baixa tensão, bateria (+)')
+      com = electrical(label='Comum (−)')
+      d = input(label='Razão cíclica da chave superior, de 0 a 1')
+      il = output(unit='A', label='Corrente no indutor, positiva do barramento para a bateria')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      L = param(500e-6, unit='H', min=1e-12, label='Indutância')
+      rL = param(0.01, unit='Ω', min=0, label='Resistência do indutor')
+      fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          PWM1 = pwm(m=dd, g=g, gn=gn, carrier='sawtooth', f=fsw, min=0, max=1)
+          S1 = switch(p=hv, n=sw, g=g, Ron=Ron)
+          S2 = switch(p=sw, n=com, g=gn, Ron=Ron)
+          % diodos em antiparalelo: a corrente do indutor tem caminho mesmo no instante em que as duas chaves estão abertas
+          D1 = diode(a=sw, k=hv, Vf=0)
+          D2 = diode(a=com, k=sw, Vf=0)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=lv, i=il)
+        end
+      case 'average'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          VH = voltmeter(p=hv, n=com, v=vhv)
+          F = expression(u1=dd, u2=vhv, u3=il, y1=vsw, y2=ihv, nin=3, nout=2, expr='x1*x2', expr2='x1*x3')
+          EV = vcontrolled(p=sw, n=com, u=vsw)
+          IH = icontrolled(p=hv, n=com, u=ihv)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=lv, i=il)
+        end
+    end
+  end
+
+  model h_bridge
+    title = text(pt_BR='Ponte H', en='H-bridge', es='Puente H')
+    description = text(pt_BR='Ponte completa de quatro chaves com modulação bipolar: m de −1 a 1 dá vab médio = m·Vcc. Chaveado: quatro chaves (Ron) com diodos em antiparalelo, comandadas em pares complementares por um PWM triangular na frequência fsw, sem tempo morto. Médio: va = (1+m)/2·Vcc e vb = (1−m)/2·Vcc em relação a n, e a entrada drena m·ia. A carga fica fora, entre a e b.', en='Four-switch full bridge with bipolar modulation: m from −1 to 1 gives average vab = m·Vdc. Switched: four switches (Ron) with antiparallel diodes, driven in complementary pairs by a triangular PWM at frequency fsw, without dead time. Average: va = (1+m)/2·Vdc and vb = (1−m)/2·Vdc with respect to n, and the input draws m·ia. The load is outside, between a and b.', es='Puente completo de cuatro llaves con modulación bipolar: m de −1 a 1 da vab promedio = m·Vcc. Conmutado: cuatro llaves (Ron) con diodos en antiparalelo, comandadas en pares complementarios por un PWM triangular en la frecuencia fsw, sin tiempo muerto. Promedio: va = (1+m)/2·Vcc y vb = (1−m)/2·Vcc respecto a n, y la entrada consume m·ia. La carga queda afuera, entre a y b.')
+    ports
+      p = electrical(label='Barramento CC (+)')
+      n = electrical(label='Barramento CC (−)')
+      a = electrical(label='Saída a')
+      b = electrical(label='Saída b')
+      m = input(label='Índice de modulação, de −1 a 1')
+      ia = output(unit='A', label='Corrente que sai por a')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          MS = saturation(u=m, y=mm, lower=-1, upper=1)
+          PWM1 = pwm(m=mm, g=g, gn=gn, carrier='triangle', f=fsw, min=-1, max=1)
+          SA1 = switch(p=p, n=xa, g=g, Ron=Ron)
+          SA2 = switch(p=xa, n=n, g=gn, Ron=Ron)
+          SB1 = switch(p=p, n=b, g=gn, Ron=Ron)
+          SB2 = switch(p=b, n=n, g=g, Ron=Ron)
+          % diodos em antiparalelo: a corrente da carga tem caminho mesmo no instante em que as duas chaves de um braço estão abertas
+          DA1 = diode(a=xa, k=p, Vf=0)
+          DA2 = diode(a=n, k=xa, Vf=0)
+          DB1 = diode(a=b, k=p, Vf=0)
+          DB2 = diode(a=n, k=b, Vf=0)
+          AA = ammeter(p=xa, n=a, i=ia)
+        end
+      case 'average'
+        netlist
+          MS = saturation(u=m, y=mm, lower=-1, upper=1)
+          VD = voltmeter(p=p, n=n, v=vdc)
+          F = expression(u1=mm, u2=vdc, u3=ia, y1=va, y2=vb, y3=idc, nin=3, nout=3, expr='(1 + x1)/2*x2', expr2='(1 - x1)/2*x2', expr3='x1*x3')
+          EA = vcontrolled(p=xa, n=n, u=va)
+          EB = vcontrolled(p=b, n=n, u=vb)
+          ID = icontrolled(p=p, n=n, u=idc)
+          AA = ammeter(p=xa, n=a, i=ia)
+        end
+    end
+  end
+end
