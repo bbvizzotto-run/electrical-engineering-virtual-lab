@@ -33,7 +33,7 @@ import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
-import { identifyLecture, isLectureQuestion, isLectureScripted, lectureNeedsEngine } from '../../assets/js/lecture/question.js';
+import { identifyLecture, isLectureQuestion, lectureNeedsEngine } from '../../assets/js/lecture/question.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, linesToMarkdown, markdownToLines, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { appendLectureReference, appendLectureText, richLinesOf, richReference, setLectureAlign, setRichLines, setLectureFont } from '../../assets/js/lecture/rich-text.js';
@@ -56,7 +56,7 @@ import { createSimSetup } from './sim-setup.js';
 import { isLectureSimDrawing, isLectureSimPart, lectureSimulationIdOf, lectureSimulationOf, pruneLectureSimulations } from '../../assets/js/lecture/sim.js';
 import { createQuestionDialog } from './question-dialog.js';
 import { createEmbeddedApps } from './embedded-apps.js';
-import { loadLectureEngine } from './script-engine.js';
+import { lectureScripts, loadLectureEngine } from './script-engine.js';
 import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { lectureAppSize } from '../../assets/js/lecture/embedded-app.js';
 import { createFilesPanel } from './files-panel.js';
@@ -151,7 +151,7 @@ const appDialog = createAppDialog({ label, say, language: () => language, lesson
 const appSetup = createAppSetup({ label, lessonLanguage: () => lesson.lang });
 const simSetup = createSimSetup({ label, lessonLanguage: () => lesson.lang });
 const questionDialog = createQuestionDialog({
-  label, math, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
+  label, math, scripts: lectureScripts, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
   paint: host => paintTheme(host, themes.resolve(currentSlide())),
   // The question alone, in the place of all the objects of this slide: the links to the rest of the lesson are still found.
   check(content) {
@@ -490,7 +490,6 @@ function editText(id, cell) {
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
   if (object && isLectureApp(object.content)) { changeApp(object); return; }
-  if (object && isLectureScripted(object.content)) { showProperties(); return; }
   if (object && isLectureQuestion(object.content)) { changeQuestion(object); return; }
   // A part of a simulation has its choices in the properties.
   if (object && isLectureSimPart(object.content)) { showProperties(); return; }
@@ -621,8 +620,6 @@ function questionPanel(panel, object) {
   button.type = 'button';
   button.dataset.question = '';
   button.addEventListener('click', () => changeQuestion(object));
-  // The form does not have these two types yet.
-  if (isLectureScripted(object.content)) { panel.append(list, makeElement('p', 'hint', label('question-script'))); return; }
   const actions = makeElement('div', 'theme-actions');
   actions.append(button);
   panel.append(list, actions);
@@ -1252,7 +1249,7 @@ async function findIssues() {
   const found = numbers;
   const hasApps = model.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content)));
   const apps = hasApps ? await loadApps().catch(() => null) : null;
-  return checkLesson(model, { label, math, apps, broken: found.broken, view(index) {
+  return checkLesson(model, { label, math, apps, scripts: lectureScripts, language, broken: found.broken, view(index) {
     const theme = themes.resolveFor(model, model.slides[index]);
     return { slide: resolveLectureSlide(model, index, found), theme, image: lectureBackgroundImage(model, theme), paint: host => paintTheme(host, theme) };
   } });

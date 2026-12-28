@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LECTURE_VERSION, validateLecture } from '../assets/js/lecture/document.js';
 import { emptyLectureForm, emptyLectureGap, keepLectureBlock, lectureFormOf, lectureGapNames, lectureQuestionNotices, lectureQuestionOf } from '../assets/js/lecture/question-form.js';
-import { LECTURE_FORM_TYPES } from '../assets/js/lecture/question.js';
+import { LECTURE_QUESTION_TYPES } from '../assets/js/lecture/question.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
 const p = (...children) => node('p', children);
@@ -97,9 +97,9 @@ test('L11d uma lacuna pode ter o nome de algo que todo objeto tem', () => {
 });
 
 test('L11d uma questão nova diz o que falta, no campo certo', () => {
-  const expected = { choice: ['statement', 'statement'], truefalse: ['statement', 'statement'], numeric: ['statement', 'statement'], short: ['statement', 'statement'], matching: ['statement', 'statement'], essay: ['statement', 'statement'], cloze: ['statement', 'statement'] };
-  const next = { choice: ['options.1.text', 'options'], truefalse: ['answer', 'truth'], numeric: ['answers.0.value', 'answers'], short: ['answers.0.value', 'answers'], matching: ['pairs.0.left', 'pairs'], essay: ['solution', 'solution'], cloze: ['statement', 'gaps'] };
-  for (const type of LECTURE_FORM_TYPES) {
+  const expected = { calculated: ['statement', 'statement'], 'calculated-choice': ['statement', 'statement'], choice: ['statement', 'statement'], truefalse: ['statement', 'statement'], numeric: ['statement', 'statement'], short: ['statement', 'statement'], matching: ['statement', 'statement'], essay: ['statement', 'statement'], cloze: ['statement', 'statement'] };
+  const next = { calculated: ['statement', 'parameter-unseen'], 'calculated-choice': ['statement', 'parameter-unseen'], choice: ['options.1.text', 'options'], truefalse: ['answer', 'truth'], numeric: ['answers.0.value', 'answers'], short: ['answers.0.value', 'answers'], matching: ['pairs.0.left', 'pairs'], essay: ['solution', 'solution'], cloze: ['statement', 'gaps'] };
+  for (const type of LECTURE_QUESTION_TYPES) {
     const form = emptyLectureForm(type);
     const first = lectureQuestionOf(form);
     assert.deepEqual([first.field, first.code], expected[type]);

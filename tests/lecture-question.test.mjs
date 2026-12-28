@@ -7,7 +7,7 @@ import { duplicateLectureSlide } from '../assets/js/lecture/objects.js';
 import { createLectureAnswers, lectureAnswers, lectureAnswersSource } from '../assets/js/lecture/question-answers.js';
 import { paintLectureFormat, pickLectureFormat } from '../assets/js/lecture/format-paint.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
-import { identifyLecture, isLectureQuestion, LECTURE_FORM_TYPES, LECTURE_QUESTION_TYPES, readLectureUnits } from '../assets/js/lecture/question.js';
+import { identifyLecture, isLectureQuestion, LECTURE_QUESTION_TYPES, readLectureUnits } from '../assets/js/lecture/question.js';
 import { createLectureQuestions, lectureQuestionsSource } from '../assets/js/lecture/question-view.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
@@ -50,7 +50,7 @@ const read = content => { validateLecture(lesson(content)); return lectureAnswer
 const state = (content, given) => lectureAnswers.check(read(content), given).state;
 
 test('L11b aceita os sete tipos e os grava sem mudar o modelo', () => {
-  assert.deepEqual(Object.keys(samples), [...LECTURE_FORM_TYPES]);
+  assert.deepEqual(Object.keys(samples), LECTURE_QUESTION_TYPES.filter(type => !type.startsWith('calculated')));
   const data = lesson(...Object.values(samples).map(sample => sample()));
   const before = structuredClone(data);
   const html = serializeLecture(data);

@@ -355,6 +355,9 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .question-line.is-fields > .window-field:first-child:not(.is-short) { flex: 1 1 12rem; }
 #question-dialog .window-field.is-short { font-size: .82rem; }
 #question-dialog .window-field.is-short input { width: 6.6rem; }
+#question-fields textarea.question-script { font: .88rem/1.5 var(--mono, ui-monospace, monospace); white-space: pre; tab-size: 4; }
+#question-dialog .question-line.is-values .window-field.is-short input { width: 5.1rem; }
+.question-line.is-fields > [data-action="put"] { min-height: 2.35rem; font-size: .82rem; }
 .question-right-choice { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.2rem; font-size: .85rem; cursor: pointer; }
 #question-dialog input[type="radio"] { width: 1.15rem; height: 1.15rem; margin: 0; }
 :is(#question-fields, .question-head) select { min-height: 2.35rem; font-weight: 400; }

@@ -238,7 +238,7 @@ try {
   await ev("(() => { const b = document.querySelector('#sheet [data-question]').getBoundingClientRect(); window.at = { x: b.x + 20, y: b.y + 10 }; })()");
   const at = await ev('window.at');
   for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
-  await wait(() => ev("/script/.test(document.querySelector('#object-properties').textContent)"), 'Painel');
+  await wait(() => ev("/Editar questão|Edit question/.test(document.querySelector('#object-properties').textContent)"), 'Painel');
   await page.shot('editor');
   await ev("document.querySelector('#present').click()");
   const D = "document.querySelector('#presentation iframe').contentDocument";

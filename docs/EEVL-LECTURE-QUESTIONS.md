@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: os sete tipos sem script funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). As duas [calculadas](#questões-com-script) funcionam no arquivo salvo e ao apresentar, e ainda não têm formulário. O exercício com algoritmo e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script e as duas [calculadas](#questões-com-script) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O exercício com algoritmo e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -230,7 +230,7 @@ A semente é sorteada na primeira abertura e guardada com as respostas. **Novos 
 - `calculated-choice`: `function [certa, erradas] = resposta(…)`, com um número e um vetor de 1 a 9 números. `data-units` tem só a unidade mostrada, e `data-digits`, de 1 a 10, os algarismos significativos (padrão 3). Valores de 10⁻⁴ a 10⁶ aparecem sem potência de dez. A ordem é sempre sorteada. Se duas alternativas ficarem com o mesmo texto, a variante é descartada, e a próxima semente é a atual mais um, até 20 vezes.
 - `algorithm`: as saídas podem ser vetores, matrizes e números complexos. Cada item de `answers` tem nome e tolerância, sem unidade.
 - O script tem até 64 KB de texto e só usa cálculo. O motor da aula não tem figuras, arquivos, simulação de `.evlm`, números aleatórios (`rand`, `rng`) nem relógio (`tic`, `toc`). Quem traduz recusa essas funções e as que não existem, com a linha, venha a questão do editor, do HTML ou da IA. Por isso a mesma variante tem sempre a mesma resposta, também ao reabrir a aula.
-- **[A fazer no formulário da L11f]** O editor roda 200 variantes ao salvar e avisa se alguma falhar, demorar ou não for finita. Até lá, erros do script só aparecem ao apresentar.
+- **Teste do editor.** Ao salvar a questão, o script roda com até 200 variantes diferentes. A janela diz o erro com a linha, ou os valores que falharam, demoraram ou não deram um número real e finito. Também avisa quando mais da metade das variantes tem alternativas iguais. O professor pode salvar assim mesmo. **Conferir aula** faz o mesmo teste, também nas questões escritas em HTML ou por uma IA.
 - **Resposta certa.** Junto da solução, o número aparece com ao menos 4 algarismos, e o corte é menor que um décimo da tolerância.
 
 ### Exercício com algoritmo
@@ -381,6 +381,7 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 - **Números.** Vírgula ou ponto. As unidades são escritas como `1 kHz = 1000 Hz`; o arquivo guarda o multiplicador do Moodle.
 - **Alternativas.** Basta marcar a certa. **Dar um valor a cada uma** mostra as porcentagens.
 - **Lacunas.** Selecione a palavra no enunciado e use **+ Lacuna**: ela vira `[[lacuna-1]]`, e a palavra passa a ser a resposta. O nome pode ser trocado no enunciado.
+- **Calculadas.** Cada parâmetro é uma linha com nome, faixa e passo. No texto, `{R}` é o valor de R, como no Moodle, e **Pôr no texto** escreve isso onde está o cursor. Para as chaves serem só texto, use `\{R\}`. A primeira linha do script acompanha a lista de parâmetros enquanto for igual a ela. A questão nova começa com um script de exemplo que funciona. A prévia só muda quando o script roda.
 - **Trocar o tipo** mantém o enunciado, a solução e as pistas. O que era do outro tipo volta se ele for escolhido de novo, até a janela fechar.
 - Linhas vazias não entram na questão. O que falta é dito ao lado da prévia e, ao salvar, no campo. Salvar sem mudar nada não altera a aula, e assim as respostas guardadas dos alunos continuam valendo.
 
@@ -395,12 +396,14 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
 
 ```bash
-node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs
+node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-form-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-form-browser.mjs
 ```
 
-O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos.
+O segundo comando responde aos exemplos deste documento numa aula salva, aberta por duplo clique: tentativas, pistas, solução, reabertura, impressão, celular, três idiomas, quadro sem armazenamento e editor. O terceiro cria os sete tipos no formulário e reabre os exemplos. Os dois últimos fazem o mesmo com as calculadas.
 
 ## Equivalência com o Moodle
 

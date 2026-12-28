@@ -2,6 +2,8 @@ import { LECTURE_CHECK_NOTICES, checkLectureContents, lectureExcerpt } from '../
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureSimPart } from '../../assets/js/lecture/sim.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
+import { isLectureScripted } from '../../assets/js/lecture/question.js';
+import { testLectureScript } from '../../assets/js/lecture/question-test.js';
 import { isLectureLine } from '../../assets/js/lecture/shape.js';
 import { copyOrSave } from './ai-guide.js';
 import { makeElement, TITLE } from './canvas.js';
@@ -134,11 +136,16 @@ function measureSlide(slide, host, add) {
  * What does not fit or needs attention in the lesson, in the order of the slides: { slide, id, code, detail, other }.
  * `other` is the object under this one. `view(index)` returns { slide, theme, image, paint(host) }: the slide with its numbers, and how to put its theme in the miniature.
  */
-export async function checkLesson(lesson, { view, label, math, apps, broken }) {
+export async function checkLesson(lesson, { view, label, math, apps, broken, scripts, language }) {
   // The equations have their real size only when they are here.
   const equations = await math.all(lesson);
   const mistakes = new Map(equations.filter(({ error }) => error).map(({ latex, mode, error }) => [`${mode} ${latex}`, error]));
   const issues = checkLectureContents(lesson, { apps, broken, mathError: (latex, mode) => mistakes.get(`${mode} ${latex}`) });
+  // One at a time: each script starts a Worker.
+  for (const [slide, { objects }] of lesson.slides.entries()) for (const { id, content } of objects) if (isLectureScripted(content)) {
+    const problem = await testLectureScript(content, scripts, { lang: language });
+    if (problem) issues.push({ slide, id, code: 'question-script', detail: `${problem.line ? label('question-line').replace('{n}', problem.line) : ''}${label(`question-wrong-${problem.code}`).replace('{detail}', () => problem.detail)}`, other: null });
+  }
   const thumbnail = createThumbnails({ label, math });
   const room = makeElement('div', 'measure-room');
   room.setAttribute('aria-hidden', 'true');

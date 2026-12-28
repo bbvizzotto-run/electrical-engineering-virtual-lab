@@ -4764,6 +4764,7 @@
         "assets/js/lecture/player.js",
         "assets/js/lecture/question-answers.js",
         "assets/js/lecture/question-form.js",
+        "assets/js/lecture/question-test.js",
         "assets/js/lecture/question-view.js",
         "assets/js/lecture/question.js",
         "assets/js/lecture/reading.js",

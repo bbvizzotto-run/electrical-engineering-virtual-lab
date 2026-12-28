@@ -4,8 +4,10 @@ import { mulberry32 } from '../assets/js/core/random.js';
 import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import { createLectureAnswers, lectureAnswers } from '../assets/js/lecture/question-answers.js';
-import { lectureQuestionNotices } from '../assets/js/lecture/question-form.js';
-import { isLectureScripted, LECTURE_FORM_TYPES, LECTURE_QUESTION_TYPES, lectureNeedsEngine } from '../assets/js/lecture/question.js';
+import { emptyLectureForm, LECTURE_FORM_ROWS, lectureFormOf, lectureQuestionNotices, lectureQuestionOf, lectureScriptStart, renameLectureInputs } from '../assets/js/lecture/question-form.js';
+import { testLectureScript } from '../assets/js/lecture/question-test.js';
+import { bindFunction, compileScript, createScriptContext } from '../assets/js/script/exec/function-module.js';
+import { isLectureScripted, lectureNeedsEngine } from '../assets/js/lecture/question.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
 const p = (...children) => node('p', children);
@@ -41,7 +43,6 @@ test('Lecture L11f: as questões calculadas são válidas, e o arquivo esconde o
   assert.match(html, /<ul data-part="parameters" hidden>\n +<li data-max="1000" data-min="100" data-name="R" data-step="100"><\/li>/);
   assert.ok(html.includes('<pre data-part="script" hidden><code>function fc = resposta(R, C)\n  fc = 1/(2*pi*R*C*1e-9); % &lt;corte&gt; &amp; &quot;Hz&quot;\nend\n</code></pre>'), html);
   assert.match(html, /<ul data-part="answers" hidden>\n +<li data-name="fc" data-relative-tolerance="0.02" data-units="Hz=1 kHz=0.001">\n? *<p>Frequência de corte<\/p>/);
-  assert.deepEqual(LECTURE_QUESTION_TYPES.filter(type => !LECTURE_FORM_TYPES.includes(type)), ['calculated', 'calculated-choice']);
   assert.ok(isLectureScripted(calculated()) && lectureNeedsEngine(data) && !lectureNeedsEngine(lesson(p('x'))));
 });
 
@@ -152,4 +153,136 @@ test('Lecture L11f: a página do aluno leva o motor só quando ele é dado, e o 
   assert.doesNotMatch(scriptOf(buildLecturePage(data)), /createLectureScripts\(/);
   const alone = new Function(`return (${createLectureAnswers})()`)();
   assert.deepEqual(alone.variant(read(calculated()), 5), lectureAnswers.variant(read(calculated()), 5));
+});
+
+const filled = (type, change = {}) => ({ ...emptyLectureForm(type), statement: 'Com {R} Ω e {C} nF?', script: RC, parameters: [{ name: 'R', min: '100', max: '1000', step: '100' }, { name: 'C', min: '0,5', max: '2', step: '0,5' }], ...change });
+const wrongOf = (type, change) => { const { field, code, detail } = lectureQuestionOf(filled(type, change)); return detail === undefined ? [field, code] : [field, code, detail]; };
+
+test('Lecture L11f: as calculadas vão para o formulário e voltam iguais', () => {
+  const extra = [node('div', [p('Certo, com {R} e ', shown('R'))], { 'data-part': 'feedback', 'data-when': 'correct' }), node('div', [p('Use ', shown('C'), ' em farad')], { 'data-part': 'hint' }),
+    node('div', [p(node('code', ['\\frac{R}{C} \\{R\\}'], { 'data-math': 'inline' }))], { 'data-part': 'solution' })];
+  const once = (...parts) => { const content = calculated(...parts); content.children[3].children[0].attrs['data-units'] = 'Hz kHz=0.001'; return content; };
+  const two = question('calculated', [RANGES(), script(RC), answers(field('fc', { 'data-tolerance': '1', 'data-units': 'Hz kHz=0.001' }, p('Corte com ', shown('R'))), field('tau', {}, p('Constante')))], { 'data-attempts': '2' });
+  for (const content of [once(...extra), two, choice({ 'data-digits': '4' }), choice()]) {
+    validateLecture(lesson(content));
+    for (const comma of [true, false]) {
+      const result = lectureQuestionOf(lectureFormOf(structuredClone(content), { comma }));
+      assert.equal(result.code, undefined, JSON.stringify(result));
+      assert.equal(serializeLecture(lesson(result.content)), serializeLecture(lesson(content)));
+    }
+  }
+  const form = lectureFormOf(calculated(...extra), { comma: true });
+  assert.equal(form.statement, 'Com R = {R} Ω e C = {C} nF?');
+  assert.deepEqual([form.hints[0], form.feedback.correct, form.solution], ['Use {C} em farad', 'Certo, com \\{R\\} e {R}', '$\\frac{R}{C} \\{R\\}$']);
+  assert.deepEqual(form.fields, [{ name: 'fc', label: 'Frequência de corte', tolerance: '', percent: '2', units: { main: 'Hz', others: [{ name: 'kHz', value: '1000' }] } }]);
+  // The signs of the text do not get in the name.
+  const signs = lectureQuestionOf(filled('calculated', { statement: '*{v_1}* e **{v_2}**_x_', parameters: [1, 2].map(k => ({ name: `v_${k}`, min: '1', max: '2', step: '1' })) }));
+  assert.deepEqual(signs.content.children[0].children[0].children, [node('em', [shown('v_1')]), ' e ', node('strong', [shown('v_2')]), '_x_']);
+});
+
+test('Lecture L11f: o formulário diz o que falta em uma questão calculada', () => {
+  const row = (change, at = 0) => ({ parameters: filled('calculated').parameters.map((item, index) => index === at ? { ...item, ...change } : item) });
+  assert.deepEqual(wrongOf('calculated', row({ name: '2R' })), ['parameters.0.name', 'parameter-name']);
+  assert.deepEqual(wrongOf('calculated', row({ name: 'R' }, 1)), ['parameters.1.name', 'parameter-twice', 'R']);
+  assert.deepEqual(wrongOf('calculated', row({ min: '' })), ['parameters.0.min', 'number']);
+  assert.deepEqual(wrongOf('calculated', row({ max: 'dez' })), ['parameters.0.max', 'number']);
+  assert.deepEqual(wrongOf('calculated', row({ max: '1' })), ['parameters.0.max', 'parameter-max']);
+  assert.deepEqual(wrongOf('calculated', row({ step: '0' })), ['parameters.0.step', 'parameter-step']);
+  assert.deepEqual(wrongOf('calculated', row({ step: '1e-9' })), ['parameters.0.step', 'parameter-small']);
+  assert.deepEqual(wrongOf('calculated', row({ min: '1e16', max: '1.0000000000000004e16', step: '1' })), ['parameters.0.step', 'parameter-small']);
+  assert.deepEqual(wrongOf('calculated', { parameters: [{ name: '', min: '', max: '', step: '' }] }), ['parameters.0.name', 'parameters']);
+  assert.deepEqual(wrongOf('calculated', { statement: 'Só {R}' }), ['statement', 'parameter-unseen', 'C']);
+  assert.deepEqual(wrongOf('calculated', { hints: ['', 'Veja {L}'] }), ['hints.1', 'parameter-unknown', 'L']);
+  assert.deepEqual(wrongOf('calculated', { script: ' \n' }), ['script', 'script-empty']);
+  assert.deepEqual(wrongOf('calculated', { fields: [LECTURE_FORM_ROWS.fields(), LECTURE_FORM_ROWS.fields()] }), ['fields.0.label', 'field-label']);
+  assert.deepEqual(wrongOf('calculated-choice', { unit: 'k Hz' }), ['unit', 'unit-name']);
+  assert.deepEqual(wrongOf('calculated-choice', { digits: '11' }), ['digits', 'digits']);
+  // The names of the answers are the ones of the script.
+  const named = lectureQuestionOf(filled('calculated', { script: 'function [fc, tau] = resposta(R, C)\nend', fields: ['a', 'b', 'c'].map(label => ({ ...LECTURE_FORM_ROWS.fields(), label })) })).content;
+  assert.deepEqual(named.children[3].children.map(({ attrs }) => attrs['data-name']), ['fc', 'tau', 'y3']);
+  validateLecture(lesson(named));
+});
+
+test('Lecture L11f: a primeira linha do script acompanha os parâmetros, e só ela', () => {
+  const code = 'function fc = resposta(R, C)\n  fc = R*C;\nend\nfunction y = outra(R, C)\nend';
+  assert.equal(renameLectureInputs(code, ['R', 'C'], ['R', 'C', 'L']), code.replace('resposta(R, C)', 'resposta(R, C, L)'));
+  assert.equal(renameLectureInputs(code, ['R'], ['R', 'L']), code);
+  assert.equal(renameLectureInputs('function y = resposta()\nend', [], ['x']), 'function y = resposta(x)\nend');
+});
+
+/** script-run.js without a Worker: what it runs is checked in lecture-script-engine.test.mjs. */
+const direct = {
+  async compile(source, { lang } = {}) {
+    const { ok, code, errors, functionArity } = compileScript(source, { exportFunctions: ['resposta'], lang });
+    if (!ok) throw Object.assign(new Error('syntax'), { kind: 'syntax', errors: errors.map(({ code, message, loc }) => ({ code, message, line: loc?.line ?? null })) });
+    return { module: await import(`data:text/javascript,${encodeURIComponent(code)}`), inputs: functionArity.resposta.nin, outputs: functionArity.resposta.nout };
+  },
+  async run({ module, outputs }, cases) {
+    return cases.map((values, at) => {
+      try { return bindFunction(module, createScriptContext(), 'resposta', { nargout: outputs })(values); } catch (error) { throw Object.assign(new Error(error.message), { kind: 'run', line: error.line, at }); }
+    });
+  },
+};
+
+test('Lecture L11f: o teste do script diz qual é o problema, com a linha e os valores', async () => {
+  const tried = (type, source, scripts = direct, options) => testLectureScript(lectureQuestionOf(filled(type, { script: source })).content, scripts, options);
+  const problem = async (...given) => { const { code, detail, line } = await tried(...given); return [code, detail, line]; };
+  for (const lang of ['pt-BR', 'en', 'es']) for (const type of ['calculated', 'calculated-choice']) assert.equal(await tried(type, lectureScriptStart(type, ['R', 'C'], lang)), null, `${type} ${lang}`);
+  const fc = body => `function y = resposta(R, C)\n  ${body}\nend`;
+  const [code, , line] = await problem('calculated', fc('y = (R +;'));
+  assert.deepEqual([code, line], ['script-syntax', 2]);
+  assert.deepEqual(await problem('calculated', 'function y = resposta(R)\n  y = R;\nend'), ['script-inputs', '1', null]);
+  assert.deepEqual(await problem('calculated-choice', fc('y = R;')), ['script-outputs', '1', null]);
+  // Only one of the values fails, and it is found among all of them.
+  const [found, detail] = await problem('calculated', fc('y = 1/(R - 300)/(C ~= 0.5) + 0*(C == 1.5);'));
+  assert.equal(found, 'script-value');
+  assert.match(detail, /^R = \d+; C = \d(,5)?$/);
+  assert.match((await problem('calculated', fc('y = 1/(C ~= 0.5);'), direct, { lang: 'en' }))[1], /^R = \d+, C = 0\.5$/);
+  const [stopped, message, at] = await problem('calculated', fc("v = [1 2]; y = v(R);"));
+  assert.deepEqual([stopped, at], ['script-run', 2]);
+  assert.match(message, /300|100|\d+.*R = /);
+  assert.deepEqual(await problem('calculated-choice', 'function [a, b] = resposta(R, C)\n  a = R; b = R;\nend'), ['script-repeated', '', null]);
+  // Two equal options in few of the sets are not a problem: the student gets another one.
+  assert.equal(await tried('calculated-choice', 'function [a, b] = resposta(R, C)\n  a = R; b = 300;\nend'), null);
+  const failing = kind => ({ ...direct, run: async () => { throw Object.assign(new Error(kind), { kind, at: 0 }); } });
+  assert.equal((await problem('calculated', fc('y = R;'), failing('time')))[0], 'script-time');
+  assert.equal((await problem('calculated', fc('y = R;'), failing('unavailable')))[0], 'script-engine');
+  await assert.rejects(tried('calculated', fc('y = R;'), failing('stopped')), ({ kind }) => kind === 'stopped');
+  // All the sets when they are few, and 200 different ones when they are many.
+  let count = 0;
+  const counting = { ...direct, run: (compiled, cases) => { count = new Set(cases.map(String)).size; assert.equal(count, cases.length); return direct.run(compiled, cases); } };
+  await tried('calculated', fc('y = R;'), counting);
+  assert.equal(count, 40);
+  await testLectureScript(calculated(), counting);
+  assert.equal(count, 200);
+});
+
+test('Lecture L11f: os limites e o passo guardam os algarismos do arquivo e do professor', () => {
+  const limits = question => {
+    const { 'data-min': min, 'data-max': max, 'data-step': step } = question.children.find(({ attrs }) => attrs['data-part'] === 'parameters').children[0].attrs;
+    return [min, max, step];
+  };
+  const count = question => lectureAnswers.range(...limits(question)).count;
+  const under = '0.99999999999999999';
+  const content = calculated();
+  Object.assign(content.children.find(({ attrs }) => attrs['data-part'] === 'parameters').children[0].attrs, { 'data-min': '0', 'data-max': under, 'data-step': '1' });
+  assert.equal(count(content), 1);
+  for (const comma of [false, true]) {
+    // Another field changes, and these ones do not.
+    const form = lectureFormOf(structuredClone(content), { comma });
+    form.attempts = '2';
+    const { content: saved } = lectureQuestionOf(form);
+    assert.equal(saved.attrs['data-attempts'], '2');
+    assert.deepEqual([limits(saved), count(saved)], [['0', under, '1'], 1]);
+  }
+  const typed = (min, max, step) => {
+    const { parameters } = filled('calculated');
+    const { content: made } = lectureQuestionOf(filled('calculated', { parameters: [{ ...parameters[0], min, max, step }, ...parameters.slice(1)] }));
+    validateLecture(lesson(made));
+    return limits(made);
+  };
+  assert.deepEqual(typed('0', ' 0,99999999999999999 ', '1'), ['0', under, '1']);
+  assert.deepEqual(typed('-0,50', '+1.', ',25'), ['-0.50', '1', '0.25']);
+  assert.deepEqual(typed('−1,5 × 10^-3', '007e+2', '1E-3'), ['-1.5e-3', '7e2', '1e-3']);
+  assert.deepEqual(typed('0,000e9', '1x10^2', '1*10 ^ 0'), ['0', '1e2', '1']);
 });
