@@ -30,7 +30,7 @@
 import { component as catalogComponent, componentTypes, closest, portsOf as catalogPorts } from './catalog.js';
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
-import { canonicalSet, defaultConductors } from './conductors.js';
+import { anySet, defaultConductors } from './conductors.js';
 import { FILE_LIMITS, dirOf, joinPath, splitFileRef } from './files.js';
 export { collectFiles, joinPath, dirOf } from './files.js';
 
@@ -332,7 +332,7 @@ function modelSignatures(model, env, evaluate) {
     const sz = kw('size'), v = sz ? evaluate(sz, env) : 1, size = finite(v) ? v : null;
     const type = wordOf(kw('type')), representation = kind === 'ph' ? wordOf(kw('representation')) ?? 'positive' : undefined;
     const conditional = !!kw('when');
-    const cw = kw('conductors'), cs = cw?.type === 'string' ? canonicalSet(cw.value) : null, conductors = kind === 'e' ? (cs?.ok ? cs.set : cw ? undefined : size !== null ? defaultConductors(size) ?? undefined : undefined) : undefined;
+    const cw = kw('conductors'), cs = cw?.type === 'string' ? anySet(cw.value) : null, conductors = kind === 'e' ? (cs?.ok ? cs.set : cw ? undefined : size !== null ? defaultConductors(size) ?? undefined : undefined) : undefined;
     return { name: st.name, kind, size, ...(conductors ? { conductors } : {}), ...(type ? { type } : {}), ...(representation ? { representation } : {}), optional: kind === 'out' || kind === 'enable' || conditional, conditional };
   });
 }

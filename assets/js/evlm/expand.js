@@ -18,7 +18,7 @@ import { readWork } from './work.js';
 import { parseSignalText } from './csv-table.js';
 import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf, conditionHolds, instanceHasPort } from './validate.js';
 import { formatExpr } from './format.js';
-import { canonicalSet, defaultConductors } from './conductors.js';
+import { anySet, defaultConductors } from './conductors.js';
 import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
@@ -41,10 +41,10 @@ const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
 /** Domain of a net from the kinds of its pins: e, m, th, ph (phasor) or signal. */
 const DOMAIN = { e: 'e', m: 'm', th: 'th', ph: 'ph', in: 'signal', out: 'signal' };
 const plain = (n) => (n?.type === 'name' ? n.name : null);
-/** Canonical conductor set of an `electrical(...)` port: the written `conductors` (any order), else 3 -> ABC and 4 -> ABCN; null when there is none or it is invalid (the validator reports it). */
+/** Canonical conductor set of an `electrical(...)` port: the written `conductors` (any order; AC, or DC PR/PN/PMN), else 3 -> ABC and 4 -> ABCN; null when there is none or it is invalid (the validator reports it). */
 function conductorsOf(call, size) {
   const k = call.kwargs.find((x) => x.name === 'conductors')?.value;
-  if (k) { const c = k.type === 'string' ? canonicalSet(k.value) : { ok: false }; return c.ok ? c.set : null; }
+  if (k) { const c = k.type === 'string' ? anySet(k.value) : { ok: false }; return c.ok ? c.set : null; }
   return typeof size === 'number' ? defaultConductors(size) : null;
 }
 const calls = (list) => list.filter((s) => s.type === 'statement' && s.value?.type === 'call');
