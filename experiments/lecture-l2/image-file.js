@@ -19,6 +19,19 @@ export async function readLectureImage(file) {
 }
 
 /**
+ * The drawing of a circuit as an image of the lesson, { src, removed }: a FastSim model or a Spice circuit (its text; `kind` is 'fastsim'
+ * or 'spice') becomes a vector SVG, the same as "Export SVG" of its application. Nothing is simulated. `files` are the files that a Spice
+ * circuit reads by name. A circuit without components fails with the code 'file-empty'.
+ */
+export async function readCircuitDrawing(text, { name, kind, lang, files = {} }) {
+  const { circuitImage } = await import('../../assets/js/editor/view/circuit-image.js');
+  let svg;
+  try { svg = await circuitImage(text, { name, kind, lang, files }); }
+  catch (error) { throw error.code === 'empty' ? Object.assign(new Error(), { code: 'file-empty' }) : error; }
+  return readLectureImage(new File([svg], `${name.replace(/\.[^.]*$/, '')}.svg`, { type: 'image/svg+xml' }));
+}
+
+/**
  * The same, for a background. Above 1 MB, a photo is reduced to what a 1920 x 1080 screen shows. The file of the lesson
  * goes to the students, so the result has a limit of 3 MB.
  */

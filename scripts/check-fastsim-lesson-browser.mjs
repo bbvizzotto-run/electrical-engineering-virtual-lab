@@ -66,6 +66,7 @@ try {
     await ev(`__lesson.open('${id}', ${JSON.stringify(`${app}&${query}&group=slide1`)}, ${width}, ${height})`);
     await ready(id);
   }
+  assert.deepEqual((await ev("__lesson.said('circuit', 'eevl-lesson-ready')[0]")).parts, ['circuit', 'figure', 'workspace', 'params'], 'FastSim tells the lesson its parts');
   const shows = {circuit: '#canvas', figure: '#fig-host', workspace: '#panel-workspace', params: '#pane-model-text'};
   for (const [id, selector] of Object.entries(shows)) {
     const [, width, height] = parts[id], b = await box(id, selector);

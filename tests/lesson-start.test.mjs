@@ -96,22 +96,26 @@ test('the figures that go in a lesson: curves reduced, fewer digits, plain array
 /** A frame inside a lesson: what it posts and the messages that reach it. */
 function frame() {
   const listeners = [], posted = [];
-  const lesson = { postMessage: (message, origin) => posted.push({ message, origin }) };
+  // The lesson is presented in a frame of its editor, the window at the top.
+  const editor = {};
+  editor.parent = editor;
+  const lesson = { parent: editor, postMessage: (message, origin) => posted.push({ message, origin }) };
   const host = { parent: lesson, addEventListener: (type, fn) => type === 'message' && listeners.push(fn) };
   const deliver = (source, data) => listeners.forEach(fn => fn({ source, data }));
-  return { host, lesson, posted, deliver };
+  return { host, lesson, editor, posted, deliver };
 }
 
 test('the lesson gives the start, the teacher saves one, and Back to the start goes to the last of them', () => {
-  const { host, lesson, posted, deliver } = frame();
+  const { host, lesson, editor, posted, deliver } = frame();
   const opened = [];
   let screen = { app: 'fast-sim', model: 'evlm 1\nmodel a', figures: null };
   const connection = connectLesson({ host, apply: state => opened.push(state), capture: () => screen });
-  connection.ready();
-  assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready }, origin: '*' });
+  connection.ready({ parts: ['circuit', 'figure', 'Bad part'] });
+  assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready, parts: ['circuit', 'figure'] }, origin: '*' }, 'the parts that the application offers, as words');
   assert.equal(connection.restore(), false, 'no start yet');
-  // Only the window that holds the frame gives a start, with the version of this protocol.
+  // Only the window that holds the frame (or one around it) gives a start, with the version of this protocol.
   deliver({}, { type: LESSON_MESSAGES.start, state: { version: 1, model: 'x' } });
+  deliver(host, { type: LESSON_MESSAGES.start, state: { version: 1, model: 'x' } });
   deliver(lesson, { type: LESSON_MESSAGES.start, state: { version: 9, model: 'x' } });
   deliver(lesson, { type: 'other', state: { version: 1 } });
   assert.equal(opened.length, 0);
@@ -120,6 +124,11 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   assert.deepEqual(opened, [start]);
   assert.equal(connection.restore(), true);
   assert.deepEqual(opened.at(-1), start);
+  // The editor around the lesson gives the start from its own window.
+  const fromEditor = { version: 1, model: 'evlm 1\nmodel c', figures: null };
+  deliver(editor, { type: LESSON_MESSAGES.start, state: fromEditor });
+  assert.deepEqual(opened.at(-1), fromEditor);
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start });
   const saved = connection.save();
   assert.deepEqual(posted.at(-1).message, { type: LESSON_MESSAGES.save, state: { ...screen, version: 1 } });
   assert.deepEqual(saved, { ...screen, version: 1 });
@@ -153,6 +162,7 @@ test('FastSim in a slide: one part per frame, the language and theme of the less
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-language', lang\);/);
   assert.match(app, /if \(!lessonStart\) store\.set\('eevl-theme', theme\);/);
   assert.match(app, /const LESSON_PARTS = \['circuit', 'figure', 'workspace', 'params'\];/);
+  assert.match(app, /lesson\.ready\(\{parts: LESSON_PARTS\}\);/);
   assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
   assert.match(app, /workspace: wsPanel\.rows\(\), flow: lessonFlow\(regionFlow\?\.capture\(\)\)/);
   assert.match(app, /regionFlow\?\.restore\(flowFromLesson\(state\.flow\)\)/);

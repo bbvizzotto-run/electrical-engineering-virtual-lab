@@ -10,6 +10,7 @@ import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp, isLectureAppInside } from '../../assets/js/lecture/app.js';
+import { isLectureSimPart } from '../../assets/js/lecture/sim.js';
 import { isLectureLine, lectureShapeGrips, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_BOX_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureArea, lectureCellBeside, paintLectureTable } from '../../assets/js/lecture/table.js';
@@ -97,6 +98,15 @@ export function contentView(node, label, path = []) {
   if (isLectureApp(node)) {
     element.dataset.app = node.attrs['data-app'];
     element.dataset.hint = label(isLectureAppInside(node) ? 'app-inside-hint' : 'app-hint');
+  }
+  if (isLectureSimPart(node)) {
+    // The part opens in the presentation. On the slide being edited, it says what it is.
+    const { 'data-sim': id, 'data-sim-part': part, 'data-sim-figure': figure } = node.attrs;
+    element.dataset.sim = id;
+    // A part of another application, without a text of the editor, goes by its own name.
+    let name = part;
+    try { name = label(`sim-part-${part}`) || part; } catch { /* its own name */ }
+    element.dataset.hint = `${name}${part === 'figure' ? ` ${figure ?? 1}` : ''} · ${id} · ${label('sim-hint')}`;
   }
   if (node.attrs['data-gap']) element.dataset.gap = node.attrs['data-gap'];
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
