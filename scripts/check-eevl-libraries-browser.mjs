@@ -45,6 +45,7 @@ try {
   // the catalog: only with the button; search; the summary; install
   await click('#tab-components'); await click('#palette-libraries');
   await wait(() => ev(`document.querySelector('#library-dialog').open`), 'manager open');
+  await wait(() => ev(`!!document.querySelector('[data-act=official]')`), 'manager rendered');   // the dialog opens before its content is drawn: reading the button right away raced on a slow runner
   assert.equal(await ev(`document.querySelector('[data-act=official]').textContent`), 'Catálogo de bibliotecas…');
   await click('[data-act=official]');
   await wait(() => ev(`!!document.querySelector('[data-official="eevl.hvdc"]')`), 'catalog list');
