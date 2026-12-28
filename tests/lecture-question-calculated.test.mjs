@@ -51,6 +51,18 @@ test('Lecture L11f: recusa parâmetros, scripts e respostas incoerentes', () => 
   refuses(q => { part(q, 1).children[0].attrs['data-step'] = '0'; }, '.children[1].children[0].data-step', /maior que zero/);
   refuses(q => { part(q, 1).children[0].attrs['data-max'] = '50'; }, '.children[1].children[0].data-max', /máximo/);
   refuses(q => { part(q, 1).children[0].attrs['data-step'] = '1e-12'; }, '.children[1].children[0].data-step', /pequeno demais/);
+  // Counted as the values are drawn: these limits are the same Number, or a step is lost in them.
+  const limits = (min, max, step) => q => { Object.assign(part(q, 1).children[0].attrs, { 'data-min': min, 'data-max': max, 'data-step': step }); };
+  refuses(limits('10000000000000000', '10000000000000001', '1e-310'), '.children[1].children[0].data-step', /pequeno demais/);
+  refuses(limits('10000000000000001', '10000000000000000', '1'), '.children[1].children[0].data-max', /máximo/);
+  refuses(limits('10000000000000000', '10000000000000004', '1'), '.children[1].children[0].data-step', /pequeno demais/);
+  refuses(limits('1', '1.000000001', '1e-16'), '.children[1].children[0].data-step', /pequeno demais/);
+  refuses(limits('0', '1000000001', '1'), '.children[1].children[0].data-step', /pequeno demais/);
+  for (const good of [['0', '1000000000', '1'], ['10000000000000000', '10000000000000004', '2'], ['-1e308', '1e308', '1e308'], ['5e-324', '1e-323', '5e-324'], ['0', '0', '1'], ['0.1', '0.3', '0.1']]) {
+    const content = calculated();
+    limits(...good)(content);
+    validateLecture(lesson(content));
+  }
   refuses(q => { delete part(q, 1).children[1].attrs['data-min']; }, '.children[1].children[1].data-min', /ponto decimal/);
   refuses(q => { part(q, 1).children[1].attrs['data-name'] = 'R'; }, '.children[1].children[1].data-name', /repetido: R/);
   refuses(q => { part(q, 1).children[1].attrs['data-name'] = '2C'; }, '.children[1].children[1].data-name', /variável/);

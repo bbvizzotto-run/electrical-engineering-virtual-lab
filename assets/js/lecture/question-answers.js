@@ -101,7 +101,9 @@ export function createLectureAnswers() {
 
   /**
    * The values from `min` to `max`, in steps: how many, and the one in each place. The numbers of the file are decimal, and the count is made
-   * with whole ones: nothing goes over the maximum, and 1e-120 is not zero.
+   * with whole ones: nothing goes over the maximum, and 1e-120 is not zero. The step is not zero.
+   * `ordered` and `fine` are for the validation, that has to count as this does: two limits can be the same Number and not the same value. A fine
+   * range has up to 1e9 steps, and each one gives another Number.
    */
   function range(...limits) {
     const parts = limits.map(text => {
@@ -112,7 +114,10 @@ export function createLectureAnswers() {
     });
     const unit = Math.min(...parts.map(({ power }) => power));
     const [min, max, step] = parts.map(({ value, power }) => value * 10n ** BigInt(power - unit));
-    return { count: Number((max - min) / step) + 1, at: place => Number(`${min + BigInt(place) * step}e${unit}`) };
+    const steps = (max - min) / step;
+    const most = Math.max(...limits.slice(0, 2).map(text => Math.abs(Number(text))));
+    const fine = steps <= 1000000000n && (steps < 1n || Number(limits[2]) >= 2 ** (Math.floor(Math.log2(most)) - 52));
+    return { ordered: max >= min, fine, count: Number(steps) + 1, at: place => Number(`${min + BigInt(place) * step}e${unit}`) };
   }
 
   /** What a question with a script has. The student sees the fields, and `solve` gives their answers. */
@@ -240,7 +245,7 @@ export function createLectureAnswers() {
     return result(question.gaps.reduce((sum, { name, weight }) => sum + weight * gaps[name].grade, 0) / total, { gaps });
   }
 
-  return { read, check, random, variant, solve, shorter, readNumber, acceptsNumber, acceptsText };
+  return { read, check, random, range, variant, solve, shorter, readNumber, acceptsNumber, acceptsText };
 }
 
 export const lectureAnswers = createLectureAnswers();
