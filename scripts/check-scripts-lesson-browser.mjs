@@ -173,6 +173,25 @@ try {
   assert.equal(await stale('empty'), true, 'and says that its results are older than the code');
   assert.equal(await inFrame('empty', 't.runs()'), 0, 'the part opened later did not run');
   console.log('PASS  an empty script reaches the other parts, also a part opened later');
+
+  // A part opens later while the only other part of its group runs: the answer comes when the run is stopped, seconds later.
+  await ev(`__lesson.open('busy', ${JSON.stringify(`${app}&part=code&group=slide2`)}, 420, 300)`);
+  await ready('busy');
+  await ev(`__lesson.start('busy', ${JSON.stringify(saved)})`);
+  await wait(() => inFrame('busy', `t.code() === ${JSON.stringify(SCRIPT)}`), 'the busy part opens with the start');
+  const LOOP = 'm = 9\nwhile true\n  q = 1;\nend\n';
+  await inFrame('busy', `(t.edit(${JSON.stringify(LOOP)}), d.getElementById('lesson-run').click(), true)`);
+  await wait(() => inFrame('busy', 't.running()'), 'the busy part runs');
+  await ev(`__lesson.open('tardy', ${JSON.stringify(`${app}&part=workspace&group=slide2`)}, 420, 300)`);
+  await ready('tardy');
+  await ev(`__lesson.start('tardy', ${JSON.stringify(saved)})`);
+  await ev('new Promise(r => setTimeout(r, 4000))');
+  assert.equal(await inFrame('tardy', 't.code()'), SCRIPT, 'no answer while the other part runs');
+  await inFrame('busy', "(d.getElementById('lesson-stop').click(), true)");
+  await idle('busy', 'the run is stopped');
+  await wait(() => inFrame('tardy', `t.code() === ${JSON.stringify(LOOP)}`), 'the part opened later takes the answer, after the stop');
+  assert.equal(await inFrame('tardy', 't.runs()'), 0, 'the part opened later did not run');
+  console.log('PASS  a part opened during a run of the other part takes its answer once the run is stopped, after more than 3 s');
 } finally {
   await page?.close();
 }

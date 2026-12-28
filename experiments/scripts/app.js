@@ -57,6 +57,8 @@ let lesson = null, lessonGroup = null, lessonCode = null, lessonQuiet = false, l
 let lessonRev = 0, lessonRunRev = -1, lessonRunCode = null, lessonEditPending = false, lessonRuns = 0;
 // lessonChanged: the part shows something else than the start. lessonAsk: the question of a part opened after the others.
 let lessonChanged = false, lessonAsk = '', lessonAsked = false;
+// How long a part opened later takes an answer: the others may answer only once a run or an edit ends (up to 60 tries, 0.5 s apart).
+const LESSON_ASK_TRIES = 60, LESSON_ASK_WAIT = LESSON_ASK_TRIES * 500 + 2000;
 // The code whose results the part shows (null before a start): the figures and the workspace are older than an edit of the code.
 const LESSON_STALE = Object.freeze({});
 let lessonShownCode = null;
@@ -2836,8 +2838,15 @@ function setupLessonStart() {
     apply(state) {
       applyLessonState(state);
       lessonChanged = false;
+      // Back to the start: a late answer to the question asked at the first start no longer counts.
+      if (lessonAsked) lessonAsk = '';
       // The first start: a part that opens after the others (on a later slide) asks them what they show now.
-      if (lessonGroup && !lessonAsk && !lessonAsked) { lessonAsked = true; lessonAsk = Math.random().toString(36).slice(2); lessonGroup.send({ type: 'ask', id: lessonAsk }); setTimeout(() => { lessonAsk = ''; }, 3000); }
+      if (lessonGroup && !lessonAsk && !lessonAsked) {
+        lessonAsked = true;
+        const id = lessonAsk = Math.random().toString(36).slice(2);
+        lessonGroup.send({ type: 'ask', id });
+        setTimeout(() => { if (lessonAsk === id) lessonAsk = ''; }, LESSON_ASK_WAIT);
+      }
     },
     capture: lessonCapture,
   });
@@ -2919,7 +2928,7 @@ function answerLessonAsk(id) {
   let tries = 0;
   const answer = () => {
     // A run or an edit being typed: the answer waits for its end, even a run that fails or is stopped without sharing anything.
-    if (running || lessonEditPending) { if (++tries < 60) setTimeout(answer, 500); return; }
+    if (running || lessonEditPending) { if (++tries < LESSON_ASK_TRIES) setTimeout(answer, 500); return; }
     if (lessonChanged) lessonGroup.send({ type: 'state', state: lessonSnapshot(), to: id });
   };
   setTimeout(answer, Math.random() * 200);
