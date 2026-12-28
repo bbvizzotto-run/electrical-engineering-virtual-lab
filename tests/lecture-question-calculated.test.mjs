@@ -189,6 +189,7 @@ test('Lecture L11f: o formulário diz o que falta em uma questão calculada', ()
   assert.deepEqual(wrongOf('calculated', row({ max: '1' })), ['parameters.0.max', 'parameter-max']);
   assert.deepEqual(wrongOf('calculated', row({ step: '0' })), ['parameters.0.step', 'parameter-step']);
   assert.deepEqual(wrongOf('calculated', row({ step: '1e-9' })), ['parameters.0.step', 'parameter-small']);
+  assert.deepEqual(wrongOf('calculated', row({ min: '1e16', max: '1.0000000000000004e16', step: '1' })), ['parameters.0.step', 'parameter-small']);
   assert.deepEqual(wrongOf('calculated', { parameters: [{ name: '', min: '', max: '', step: '' }] }), ['parameters.0.name', 'parameters']);
   assert.deepEqual(wrongOf('calculated', { statement: 'Só {R}' }), ['statement', 'parameter-unseen', 'C']);
   assert.deepEqual(wrongOf('calculated', { hints: ['', 'Veja {L}'] }), ['hints.1', 'parameter-unknown', 'L']);

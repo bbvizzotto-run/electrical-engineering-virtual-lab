@@ -338,9 +338,10 @@ export function lectureQuestionOf(form) {
         if (blank(text)) wrong(`${field}.${key}`, 'number');
         return number(text, `${field}.${key}`, 'number') ?? '1';
       });
-      if (Number(high) < Number(low)) wrong(`${field}.max`, 'parameter-max');
+      const { ordered, fine } = Number(size) > 0 ? lectureAnswers.range(low, high, size) : { ordered: true, fine: true };
+      if (!ordered) wrong(`${field}.max`, 'parameter-max');
       if (Number(size) <= 0) wrong(`${field}.step`, 'parameter-step');
-      else if ((Number(high) - Number(low)) / Number(size) > 1e9) wrong(`${field}.step`, 'parameter-small');
+      else if (!fine) wrong(`${field}.step`, 'parameter-small');
       return node('li', [], { 'data-name': names[index], 'data-min': low, 'data-max': high, 'data-step': size });
     });
     return [names, part('parameters', items, {}, 'ul')];
