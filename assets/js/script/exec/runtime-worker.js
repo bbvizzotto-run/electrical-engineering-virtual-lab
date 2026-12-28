@@ -325,7 +325,7 @@ self.onmessage = (ev) => {
       else send({ type: 'breakpoints', breakpoints: resolveBreakpoints(lastExecLines, breakpoints) });
       break;
     case 'setFormat':
-      if (['short', 'long', 'shortEng', 'longEng'].includes(m.format)) {
+      if (['short', 'long', 'shortEng', 'longEng', 'shortE', 'longE'].includes(m.format)) {
         session.format = m.format;
         if (conductor) conductor.format = m.format;
       }

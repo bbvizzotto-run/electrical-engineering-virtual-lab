@@ -77,7 +77,7 @@ const WHO_TEXT = {
   es: { title: 'Variables en el espacio de trabajo:', none: 'No hay variables en el espacio de trabajo.' },
 };
 
-const FORMATS = { short: 'short', long: 'long', shorteng: 'shortEng', longeng: 'longEng' };
+const FORMATS = { short: 'short', long: 'long', shorteng: 'shortEng', longeng: 'longEng', shorte: 'shortE', longe: 'longE' };
 
 // ---- implementações ----------------------------------------------------------------------------
 
@@ -98,8 +98,15 @@ function clearFn(args) {
 function formatFn(args) {
   const s = needSession('format');
   const arg = args.length === 0 ? 'short' : textArg(args[0], 'format', 'o formato');
-  const key = arg.toLowerCase();
+  let key = arg.toLowerCase();
   if (key === 'compact' || key === 'loose') return [];
+  // format long e / format short e: notação científica (MATLAB); 'g' é aceito como o formato base.
+  if (args.length === 2) {
+    const mod = textArg(args[1], 'format', 'o modificador').toLowerCase();
+    if ((key === 'long' || key === 'short') && mod === 'e') key += 'e';
+    else if ((key === 'long' || key === 'short') && mod === 'g') key = key;
+    else return fail('badFormat', { name: `${arg} ${mod}` });
+  }
   const f = FORMATS[key];
   if (!f) return fail('badFormat', { name: arg });
   s.setFormat(f);
@@ -154,8 +161,8 @@ add({
   doc: 'Apaga variáveis do workspace: clear() apaga todas; clear("x", "y") só as nomeadas.', example: 'clear("x")',
 });
 add({
-  name: 'format', fn: formatFn, minIn: 0, maxIn: 1, ...noOut,
-  doc: 'Formato de exibição: format("short"), "long", "shortEng", "longEng"; format() volta ao short.', example: 'format("long")',
+  name: 'format', fn: formatFn, minIn: 0, maxIn: 2, ...noOut,
+  doc: 'Formato de exibição: format("short"), "long", "shortEng", "longEng"; format("long", "e") usa notação científica; format() volta ao short.', example: 'format("long")',
 });
 add({
   name: 'who', fn: whoFn, minIn: 0, maxIn: 0, ...noOut,

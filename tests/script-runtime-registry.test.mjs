@@ -116,8 +116,8 @@ test('zeros / ones / eye', () => {
   assert.deepEqual(sizeOf(call('zeros', fromRows([[]]))), [0, 0]);
   assert.deepEqual(sizeOf(call('zeros', 2, 3, 1)), [2, 3]);
   assert.deepEqual(sizeOf(call('zeros', fromRows([[2, 3, 1]]))), [2, 3]);
-  assert.equal(err(() => call('zeros', 2, 3, 4)).code, 'tooManyDims');
-  assert.equal(err(() => call('ones', fromRows([[2, 3, 4]]))).code, 'tooManyDims');
+  assert.equal(err(() => call('zeros', 2, 3, 4, 5)).code, 'tooManyDims');
+  assert.equal(err(() => call('ones', fromRows([[2, 3, 4, 5]]))).code, 'tooManyDims');
   assert.equal(err(() => call('eye', 2, 2, 0)).code, 'tooManyDims');
   assert.equal(err(() => call('zeros', 2.5)).code, 'badArgument');
   assert.equal(err(() => call('zeros', NaN)).code, 'badArgument');
@@ -557,7 +557,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
 
   const sample = {
     zeros: [2], ones: [2], eye: [2], size: [Z], numel: [Z], length: [Z], isempty: [Z], linspace: [0, 1, 3],
-    repmat: [Z, 1, 2], abs: [-1], sqrt: [4], complexsqrt: [4], exp: [0], log: [1], complexlog: [1], sin: [0], cos: [0],
+    repmat: [Z, 1, 2], permute: [Z, fromRows([[2, 1]])], abs: [-1], sqrt: [4], complexsqrt: [4], exp: [0], log: [1], complexlog: [1], sin: [0], cos: [0],
     real: [1], imag: [1], conj: [1], angle: [1], mod: [5, 3], round: [1.4], sum: [Z], prod: [Z], max: [Z], min: [Z], mean: [Z],
     power: [2, 3], complexpower: [-8, 1 / 3],
     // pacotes fn-*.js: só as que não aceitam o argumento padrão [2]

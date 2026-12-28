@@ -7,6 +7,8 @@ import { runScript } from './helpers/run-script.mjs';
 
 const R = fromRows;
 const values = v => typeof v === 'number' ? [v] : Array.from(v.re);
+// c2dm devolve o numerador com tantas colunas quanto o denominador (zeros à esquerda, como o MATLAB); tfdata não completa.
+const unpad = v => { const a = values(v); let i = 0; while (i < a.length - 1 && a[i] === 0) i++; return a.slice(i); };
 const near = (v, expected) => {
   const actual = values(v);
   assert.equal(actual.length, expected.length);
@@ -35,11 +37,12 @@ num_only = c2dm(num_s, den_s, T, 'tustin');
     for (const n of ['num_z', 'num_only', 'num_col']) near(e[n], [1 / 23, 1 / 23]);
     for (const n of ['den_z', 'den_col']) near(e[n], [1, -17 / 23]);
     assert.deepEqual([e.num_z.rows, e.num_z.cols, e.den_z.rows, e.den_z.cols], [1, 2, 1, 2]);
-    near(e.nz, [(1 - Math.exp(-0.3)) / 3]);
+    near(e.nz, [0, (1 - Math.exp(-0.3)) / 3]);
     near(e.dz, [1, -Math.exp(-0.3)]);
     for (const [a, b] of [['nz', 'nr'], ['dz', 'dr'], ['nz', 'nz_exp'], ['dz', 'dz_exp']]) {
-      assert.deepEqual(values(e[a]), values(e[b]));
+      assert.deepEqual(unpad(e[a]), unpad(e[b]));
     }
+    assert.equal(e.nz.cols, e.dz.cols);
   });
 
   test(`c2dm (${mode}, ${lang}): integrador, ganho estático, zero, escala e termo direto`, async () => {
@@ -55,11 +58,11 @@ num_only = c2dm(num_s, den_s, T, 'tustin');
     assert.equal(r.error, null, JSON.stringify(r.error));
     const e = r.env;
     near(e.ni, [0.1, 0.1]); near(e.di, [1, -1]);
-    near(e.niz, [0.2]); near(e.diz, [1, -1]);
-    near(e.ng, [3]); near(e.dg, [1]); near(e.n0, [0]);
+    near(e.niz, [0, 0.2]); near(e.diz, [1, -1]);
+    near(e.ng, [3]); near(e.dg, [1]); near(e.n0, [0, 0]);
     near(e.ns, [1 / 23, 1 / 23]); near(e.ds, [1, -17 / 23]);
     near(e.nf, [22 / 23, -18 / 23]); near(e.df, [1, -17 / 23]);
-    assert.deepEqual(values(e.nf), values(e.nref));
+    assert.deepEqual(unpad(e.nf), unpad(e.nref));
     assert.deepEqual(values(e.df), values(e.dref));
   });
 }
@@ -125,7 +128,7 @@ one_output = c2dm(A,B,C,D,T,${opt});
 `, { mode, lang });
       assert.equal(r.error, null, JSON.stringify(r.error));
       const e = r.env;
-      assert.deepEqual(values(e.n), values(e.nr)); assert.deepEqual(values(e.d), values(e.dr));
+      assert.deepEqual(unpad(e.n), unpad(e.nr)); assert.deepEqual(values(e.d), values(e.dr));
       assert.deepEqual(values(e.one_output), values(e.Ad));
       for (const key of ['err_back', 'err_resample', 'err_matrices']) assert.ok(e[key] < 1e-9, `${key}: ${e[key]}`);
       assert.equal(e.Gd2.Ts, 0.08);

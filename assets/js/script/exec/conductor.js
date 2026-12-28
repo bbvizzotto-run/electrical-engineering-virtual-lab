@@ -21,7 +21,7 @@ import { resolveBreakpoints } from './debug.js';
 import { createFileSession } from './files-session.js';
 import { localizeError, localizeWarning } from '../messages/index.js';
 
-export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng']);
+export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng', 'shortE', 'longE']);
 export const MAX_FULL_ELEMENTS = 1e6; // acima disso o workspace recebe só um resumo (seção 4)
 export const MAX_OUT_ITEMS = 200;
 /** Texto máximo de console por execução (seção 4): acima disso a saída é descartada com um aviso, para que
@@ -108,7 +108,7 @@ export function snapshotValue(v, copy = true, depth = 0) {
 
 /** Resumo de um valor grande: {size, class, complex, min, max, first}. */
 export function summarizeValue(v) {
-  const size = isMatrix(v) || isStruct(v) || isTable(v) || v?.type === 'cell' ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
+  const size = isMatrix(v) && v.dims ? [...v.dims] : isMatrix(v) || isStruct(v) || isTable(v) || v?.type === 'cell' ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
   const out = { size, class: classOfValue(v), complex: isMatrix(v) && v.im !== null, min: null, max: null, first: [] };
   if (isMatrix(v)) {
     const { re, im } = v;

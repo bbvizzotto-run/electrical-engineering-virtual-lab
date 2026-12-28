@@ -67,7 +67,7 @@
   "out": "",
   "error": {
    "code": "tooManyDims",
-   "message": "Arranjos com mais de 2 dimensões ainda não são suportados.",
+   "message": "Arranjos com mais de 3 dimensões não são suportados.",
    "line": 1
   }
  },

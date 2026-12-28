@@ -51,7 +51,7 @@
   "out": "",
   "error": {
    "code": "tooManyDims",
-   "message": "Arrays with more than 2 dimensions are not supported yet.",
+   "message": "Arrays with more than 3 dimensions are not supported.",
    "line": 1
   }
  },

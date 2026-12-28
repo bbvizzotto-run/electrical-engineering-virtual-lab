@@ -12,6 +12,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "eye",
     "size",
     "numel",
+    "ndims",
     "length",
     "isempty",
     "linspace",
@@ -82,6 +83,8 @@ export const REGISTRY_INDEX = Object.freeze({
     "cumprod",
     "dot",
     "cross",
+    "squeeze",
+    "permute",
     "isscalar",
     "isvector",
     "isrow",
@@ -434,7 +437,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "zeros": {
       "name": "zeros",
       "aliases": [],
-      "doc": "Matriz de zeros: zeros(n), zeros(m,n) ou zeros([m n]).",
+      "doc": "Matriz de zeros: zeros(n), zeros(m,n), zeros(m,n,p) ou zeros([m n p]).",
       "example": "zeros(2,3)",
       "minIn": 0,
       "maxIn": Infinity,
@@ -443,7 +446,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "ones": {
       "name": "ones",
       "aliases": [],
-      "doc": "Matriz de uns: ones(n), ones(m,n) ou ones([m n]).",
+      "doc": "Matriz de uns: ones(n), ones(m,n), ones(m,n,p) ou ones([m n p]).",
       "example": "ones(2,3)",
       "minIn": 0,
       "maxIn": Infinity,
@@ -461,7 +464,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "size": {
       "name": "size",
       "aliases": [],
-      "doc": "Tamanho: size(A) dá [linhas colunas]; size(A,k) dá uma dimensão; [r,c] = size(A).",
+      "doc": "Tamanho: size(A) dá [linhas colunas] (ou [linhas colunas páginas] num arranjo 3-D); size(A,k) dá uma dimensão; [r,c] = size(A).",
       "example": "[r, c] = size(A)",
       "minIn": 1,
       "maxIn": 2,
@@ -472,6 +475,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "aliases": [],
       "doc": "Número de elementos.",
       "example": "numel(zeros(3,4))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "ndims": {
+      "name": "ndims",
+      "aliases": [],
+      "doc": "Número de dimensões (2 ou 3).",
+      "example": "ndims(zeros(2,2,3))",
       "minIn": 1,
       "maxIn": 1,
       "maxOut": 1
@@ -973,7 +985,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "cat": {
       "name": "cat",
       "aliases": [],
-      "doc": "cat(dim, A, B, ...): dim = 1 é vertical, dim = 2 é horizontal. dim > 2 não é suportado (só 2-D).",
+      "doc": "cat(dim, A, B, ...): dim = 1 é vertical, dim = 2 é horizontal, dim = 3 empilha páginas (arranjo 3-D). dim > 3 não é suportado.",
       "example": "cat(1, [1 2], [3 4])",
       "minIn": 1,
       "maxIn": Infinity,
@@ -1112,6 +1124,24 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "cross([1 0 0], [0 1 0])",
       "minIn": 2,
       "maxIn": 3,
+      "maxOut": 1
+    },
+    "squeeze": {
+      "name": "squeeze",
+      "aliases": [],
+      "doc": "Remove as dimensões de tamanho 1 de um arranjo 3-D: squeeze(P(1,1,:)) dá um vetor coluna.",
+      "example": "squeeze(ones(1,1,4))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "permute": {
+      "name": "permute",
+      "aliases": [],
+      "doc": "Reordena as dimensões: permute(A, [2 1 3]) troca linhas e colunas de cada página.",
+      "example": "permute(ones(2,3,4), [3 1 2])",
+      "minIn": 2,
+      "maxIn": 2,
       "maxOut": 1
     },
     "isscalar": {
@@ -2804,10 +2834,10 @@ export const REGISTRY_INDEX = Object.freeze({
     "format": {
       "name": "format",
       "aliases": [],
-      "doc": "Formato de exibição: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format() volta ao short.",
+      "doc": "Formato de exibição: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format(\"long\", \"e\") usa notação científica; format() volta ao short.",
       "example": "format(\"long\")",
       "minIn": 0,
-      "maxIn": 1,
+      "maxIn": 2,
       "maxOut": 0
     },
     "who": {

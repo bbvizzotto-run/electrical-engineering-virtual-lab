@@ -13,7 +13,7 @@
 import { fail } from './errors.js';
 import {
   makeMatrix, canon, isMatrix, toMatrix, isComplex, describe, classOf,
-  newReal,
+  newReal, setDims, makeND, dimsOf,
 } from './value.js';
 import { msolve, lstsq } from '../../core/matrix.js';
 import { activeKernels } from '../../core/wasm-kernels.js';
@@ -52,6 +52,7 @@ function broadcastShape(A, B, op) {
 function elementwise(a, b, op, kernel, opts) {
   const A = toMatrix(a);
   const B = toMatrix(b);
+  if (A.dims || B.dims) return elementwiseND(A, B, op, kernel, opts);
   const [rows, cols] = broadcastShape(A, B, op);
   const n = rows * cols;
   const out = makeMatrix(rows, cols, null, opts.complexOut ? true : null, opts.logical);
@@ -81,6 +82,37 @@ function elementwise(a, b, op, kernel, opts) {
     }
   }
   return canon(out);
+}
+
+/** Arranjos 3-D: broadcasting por dimensão (iguais ou 1). Os escalares e os 2-D entram como [r, c, 1]. */
+function elementwiseND(A, B, op, kernel, opts) {
+  const pad = (M) => { const d = dimsOf(M); while (d.length < 3) d.push(1); return d; };
+  const da = pad(A), db = pad(B);
+  const dout = da.map((x, j) => (x === db[j] ? x : x === 1 ? db[j] : db[j] === 1 ? x : -1));
+  if (dout.some((x) => x < 0)) {
+    fail('dimMismatch', { op: SYMBOL[op] || op, r1: `${da[0]}×${da[1]}`, c1: da[2], r2: `${db[0]}×${db[1]}`, c2: db[2] });
+  }
+  const out = makeND(dout, null, opts.complexOut ? true : null, opts.logical);
+  if (out.re.length === 0) return canon(out);   // sem elementos (outra dimensão zero): nada a percorrer
+  const sa = [1, da[0], da[0] * da[1]].map((s, j) => (da[j] === 1 ? 0 : s));
+  const sb = [1, db[0], db[0] * db[1]].map((s, j) => (db[j] === 1 ? 0 : s));
+  const are = A.re, aim = A.im, bre = B.re, bim = B.im;
+  let k = 0;
+  for (let c = 0; c < dout[2]; c++) {
+    for (let j = 0; j < dout[1]; j++) {
+      const ja = j * sa[1] + c * sa[2], jb = j * sb[1] + c * sb[2];
+      for (let i = 0; i < dout[0]; i++, k++) {
+        const ka = ja + i * sa[0], kb = jb + i * sb[0];
+        kernel(are[ka], aim ? aim[ka] : 0, bre[kb], bim ? bim[kb] : 0, out.re, out.im, k);
+      }
+    }
+  }
+  return canon(out);
+}
+
+/** Operadores que não aceitam arranjos 3-D (produto matricial, divisões à esquerda/direita, potência matricial, transposta). */
+function noND(v, name) {
+  if (isMatrix(v) && v.dims) fail('ndUnsupported', { name });
 }
 
 const anyComplex = (a, b) => isComplex(a) || isComplex(b);
@@ -297,6 +329,7 @@ export function not(a) {
     if (Number.isNaN(A.re[k])) fail('logicalNaN');
     out.re[k] = A.re[k] === 0 ? 1 : 0;
   }
+  if (A.dims) setDims(out, A.dims);
   return canon(out);
 }
 
@@ -309,6 +342,7 @@ export function uminus(a) {
   const A = toMatrix(a);
   const out = makeMatrix(A.rows, A.cols, null, A.im ? true : null);
   for (let k = 0; k < A.re.length; k++) { out.re[k] = -A.re[k]; if (A.im) out.im[k] = -A.im[k]; }
+  if (A.dims) setDims(out, A.dims);
   return canon(out);
 }
 
@@ -320,7 +354,9 @@ export function uplus(a) {
   const A = toMatrix(a);
   if (!A.logical && A !== a) return canon(A);
   if (!A.logical) return a;
-  return canon(makeMatrix(A.rows, A.cols, A.re.slice(), null));
+  const out = makeMatrix(A.rows, A.cols, A.re.slice(), null);
+  if (A.dims) setDims(out, A.dims);
+  return canon(out);
 }
 
 function transposeImpl(a, conjugate) {
@@ -331,6 +367,7 @@ function transposeImpl(a, conjugate) {
     return fail('charRows');
   }
   assertOperand(a, conjugate ? "'" : ".'");
+  noND(a, conjugate ? 'ctranspose' : 'transpose');
   const A = a;
   if (A.im === null && A.dims === null && (A.rows === 1 || A.cols === 1)) {
     // Vetor real: a transposta tem os mesmos elementos na mesma ordem (só troca linhas por colunas).
@@ -366,6 +403,7 @@ export function mtimes(a, b) {
   if (isSys(a) || isSys(b)) return sysOp('mtimes', a, b);
   assertOperand(a, 'mtimes'); assertOperand(b, 'mtimes');
   if (isScalarLike(a) || isScalarLike(b)) return times(a, b);
+  noND(a, 'mtimes'); noND(b, 'mtimes');
   const A = toMatrix(a), B = toMatrix(b);
   if (A.cols !== B.rows) fail('innerDimMismatch', { op: '*', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
   const m = A.rows, n = B.cols, p = A.cols;
@@ -459,6 +497,7 @@ export function mldivide(a, b) {
   if (isSys(a) || isSys(b)) return sysOp('mldivide', a, b);
   assertOperand(a, 'mldivide'); assertOperand(b, 'mldivide');
   if (isScalarLike(a)) return ldivide(a, b);
+  noND(a, 'mldivide'); noND(b, 'mldivide');
   const A = toMatrix(a), B = toMatrix(b);
   if (A.rows !== B.rows) fail('dimMismatch', { op: '\\', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
   // Sistema vazio: X é A.cols × B.cols de zeros, como no MATLAB.
@@ -497,6 +536,7 @@ export function mrdivide(a, b) {
   if (isSys(a) || isSys(b)) return sysOp('mrdivide', a, b);
   assertOperand(a, 'mrdivide'); assertOperand(b, 'mrdivide');
   if (isScalarLike(b)) return rdivide(a, b);
+  noND(a, 'mrdivide'); noND(b, 'mrdivide');
   const A = toMatrix(a), B = toMatrix(b);
   if (A.cols !== B.cols) fail('dimMismatch', { op: '/', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
   return transpose(mldivide(transpose(B), transpose(A)));
@@ -514,6 +554,7 @@ export function mpower(a, b) {
   if (isSys(a) || isSys(b)) return sysOp('mpower', a, b);
   assertOperand(a, 'mpower'); assertOperand(b, 'mpower');
   if (isScalarLike(a) && isScalarLike(b)) return power(a, b);
+  noND(a, 'mpower');
   if (!isScalarLike(b) || isComplex(b)) return fail('matrixPowerExponent');
   const A = toMatrix(a);
   const p = toMatrix(b).re[0];

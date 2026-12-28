@@ -27,6 +27,7 @@ import { isTable, withTableColumn, nameList } from '../runtime/table.js';
 import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
+import { hasND, dispatchND } from '../runtime/nd.js';
 import { summaryText } from '../runtime/fn-table-ops.js';
 import { failedPoint } from '../runtime/fn-handles.js';
 import { writeOutput } from '../runtime/io.js';
@@ -633,6 +634,7 @@ export function callStmt(name, args, io, decls, argNames) {
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
+    if (hasND(args)) dispatchND(e, args, 1);   // arranjo 3-D: só disp/fprintf/print...; as demais dão ndUnsupported
     e.fn(args, 0, io, decls, argNames);
     return [];
   }
@@ -731,6 +733,9 @@ const CLASS_OF = { function_handle: 'function' };
 export function argCheck(func, name, value, dims, cls, validators) {
   if (dims) {
     const [r, c] = sizeOf(value);
+    if (isMatrix(value) && value.dims) {   // arranjo 3-D: a especificação do bloco arguments só tem duas dimensões
+      fail('argSize', { func, name, expected: `${dims[0] === null ? ':' : dims[0]}×${dims[1] === null ? ':' : dims[1]}`, r: value.dims.slice(0, -1).join('×'), c: value.dims[value.dims.length - 1] });
+    }
     if ((dims[0] !== null && dims[0] !== r) || (dims[1] !== null && dims[1] !== c)) {
       fail('argSize', { func, name, expected: `${dims[0] === null ? ':' : dims[0]}×${dims[1] === null ? ':' : dims[1]}`, r, c });
     }
@@ -786,6 +791,43 @@ function ownedSliceWrite(A, s0, s1, V) {
   return true;
 }
 
+/**
+ * A(i,j,k) = V, A(:,:,k) = V, A(i,:,:) = V... num arranjo 3-D possuído pela variável (real, não lógico): escreve a fatia no
+ * próprio array, sem copiar as outras páginas (P(:,:,k) = ... num laço deixa de ser quadrático). Cada subscrito é ':' ou um
+ * inteiro dentro dos limites; V é um número ou uma matriz real 2-D não lógica com os mesmos tamanhos não unitários da fatia.
+ * Qualquer outro caso devolve false sem escrever, e o caminho genérico dá o mesmo resultado ou o mesmo erro.
+ */
+function ownedSliceWrite3(A, subs, V) {
+  const d = A.dims;
+  if (!d || d.length !== 3) return false;
+  const start = [0, 0, 0];
+  const count = [d[0], d[1], d[2]];
+  for (let j = 0; j < 3; j++) {
+    const s = subs[j];
+    if (s === COLON) continue;
+    if (typeof s !== 'number' || !Number.isInteger(s) || s < 1 || s > d[j]) return false;
+    start[j] = s - 1; count[j] = 1;
+  }
+  const total = count[0] * count[1] * count[2];
+  if (total === 0 || A.re.length === 0) return false;   // dimensão vazia: o caminho genérico infere a extensão de ':' e cresce
+  const scalar = typeof V === 'number';
+  if (!scalar) {
+    if (V === null || typeof V !== 'object' || V.type !== 'matrix' || V.im !== null || V.logical || V.dims
+      || V.re === A.re || V.rows * V.cols !== total) return false;
+    const lhs = count.filter((x) => x !== 1);
+    const rhs = [V.rows, V.cols].filter((x) => x !== 1);
+    if (lhs.length !== rhs.length || lhs.some((x, i) => x !== rhs[i])) return false;
+  }
+  let t = 0;
+  for (let k = 0; k < count[2]; k++) {
+    for (let j = 0; j < count[1]; j++) {
+      const base = (start[0]) + d[0] * ((start[1] + j) + d[1] * (start[2] + k));
+      for (let i = 0; i < count[0]; i++, t++) A.re[base + i] = scalar ? V : V.re[t];
+    }
+  }
+  return true;
+}
+
 /** A(subs...) = V para a variável `token`: no próprio array quando possível, senão subsasgn (cópia nova, possuída). */
 export function subsasgnOwned(A, subs, V, token) {
   if (typeof V === 'number' && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
@@ -799,6 +841,8 @@ export function subsasgnOwned(A, subs, V, token) {
         && i >= 1 && j >= 1 && i <= A.rows && j <= A.cols) { A.re[(j - 1) * A.rows + (i - 1)] = V; return A; }
     }
   }
+  if (subs.length === 3 && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
+    && A.type === 'matrix' && A.im === null && !A.logical && ownedSliceWrite3(A, subs, V)) return A;
   if (subs.length === 2 && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
     && A.type === 'matrix' && A.im === null && !A.logical && A.dims === null && ownedSliceWrite(A, subs[0], subs[1], V)) return A;
   const r = rtSubsasgn(A, subs, V);
@@ -823,6 +867,7 @@ export function hoistReal(A, own, token) {
   if (A === null || typeof A !== 'object' || A.type !== 'matrix' || A.im !== null || A.logical) return null;
   if (own && A.owner !== token) {
     const c = makeMatrix(A.rows, A.cols, A.re.slice(), null, false);
+    c.dims = A.dims ? A.dims.slice() : null;   // arranjo 3-D: A(i)/A(i,j) usam a visão desdobrada, as dimensões continuam
     c.owner = token;
     return c;
   }

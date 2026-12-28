@@ -46,7 +46,14 @@ function stringText(s) {
  * @returns {{ok:true, text:string}|{ok:false, reason:'large'|'none'}}
  *   `large`: mais de `maxElements` elementos (ou só o resumo foi publicado); `none`: tipo sem literal (função, sistema).
  */
-export function valueLiteral(value, { maxElements = MAX_LITERAL_ELEMENTS } = {}) {
+export function valueLiteral(value, opts = {}) {
+  const r = valueLiteralFlat(value, opts);
+  // arranjo 3-D: os elementos em ordem de coluna (a visão desdobrada) dentro de reshape(..., [d1 d2 d3]), que a linguagem lê de volta
+  if (r.ok && value && value.type === 'matrix' && Array.isArray(value.dims) && value.dims.length > 2) return { ok: true, text: `reshape(${r.text}, [${value.dims.join(' ')}])` };
+  return r;
+}
+
+function valueLiteralFlat(value, { maxElements = MAX_LITERAL_ELEMENTS } = {}) {
   if (value === null || value === undefined) return { ok: false, reason: 'large' };
   if (typeof value === 'number') return { ok: true, text: numText(value) };
   if (typeof value === 'boolean') return { ok: true, text: value ? 'true' : 'false' };
@@ -113,14 +120,15 @@ export const cmdRename = (from, to, decl, existsMsg = '') => {
 export function varInfo({ value, summary }) {
   if (value === null || value === undefined) {
     const s = summary || {};
-    const [rows, cols] = Array.isArray(s.size) ? s.size : [1, 1];
+    const [rows, cols] = Array.isArray(s.size) ? (s.size.length > 2 ? [s.size[0], s.size.slice(1).reduce((a, b) => a * b, 1)] : s.size) : [1, 1];
+    const nd = Array.isArray(s.size) && s.size.length > 2;
     const cls = s.class === 'logical' ? 'logical' : s.class === 'function' ? 'function' : s.class === 'char' ? 'char' : ['struct', 'table', 'cell'].includes(s.class) ? s.class : 'double';
-    return { cls, rows, cols, n: rows * cols, complex: !!s.complex, hasValue: false };
+    return { cls, rows, cols, n: rows * cols, complex: !!s.complex, hasValue: false, ...(nd ? { nd: true, dims: [...s.size] } : {}) };
   }
   if (typeof value === 'number') return { cls: 'double', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
   if (typeof value === 'boolean') return { cls: 'logical', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
   if (typeof value === 'string') return { cls: 'char', rows: value ? 1 : 0, cols: value ? value.length : 0, n: value.length, complex: false, hasValue: true };
-  if (value.type === 'matrix') return { cls: value.logical ? 'logical' : 'double', rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: !!value.im, hasValue: true };
+  if (value.type === 'matrix') return { cls: value.logical ? 'logical' : 'double', rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: !!value.im, hasValue: true, ...(Array.isArray(value.dims) && value.dims.length > 2 ? { nd: true, dims: [...value.dims] } : {}) };
   if (value.type === 'sys') return { cls: 'sys', kind: value.kind, rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
   if (['table', 'cell', 'struct'].includes(value.type)) return { cls: value.type, rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: false, hasValue: true };
   return { cls: 'function', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
@@ -129,7 +137,7 @@ export function varInfo({ value, summary }) {
 /** Plotar: vetores/matrizes numéricos reais (2 ou mais elementos) e sistemas tf/zpk/ss (gráfico automático). */
 export function plotKind(info) {
   if (info.cls === 'sys') return 'sys';
-  if (info.cls === 'double' && !info.complex && info.n >= 2) return 'numeric';
+  if (info.cls === 'double' && !info.complex && !info.nd && info.n >= 2) return 'numeric';   // um arranjo 3-D não é um gráfico: use A(:,:,k)
   return null;
 }
 

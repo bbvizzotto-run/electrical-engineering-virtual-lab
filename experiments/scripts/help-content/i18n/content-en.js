@@ -54,7 +54,7 @@ export const LANGUAGE_EN = {
             ['Octave-only syntax (`#`, `!=`, `!`, `+=`, `x++`, `endif`, `printf`)', 'Error with the correct form; the rest of the script is still analyzed', 'Accepted in Octave'],
             ['`"texto"` and `\'texto\'`', 'Both are `char` (there is no `string` type)', 'In MATLAB, `"..."` is `string`'],
             ['Variable names', 'Accept Greek letters (`ω`, `Δt`, `θ_1`); `π` is a predefined constant and cannot be reassigned', 'ASCII only'],
-            ['Dimensions', '2-D only', 'N-D'],
+            ['Dimensions', '2-D matrices and arrays up to 3-D', 'N-D'],
             ['Cells, structs, `try`/`catch`, `global`', 'Outside v1 (`try`/`catch` is planned for v2)', 'Supported'],
             ['`persistent x = 0, y` (synonym: `static`)', 'Functions only; the initializer runs on the first call; without it the variable is `[]`; state lives in the execution (reset by a new run or `clear`); not combinable with a type keyword', 'Supported'],
             ['Types `int8`...`uint64`, `single`', 'Do not exist; `int` is a `double` with an integer value (declaration)', 'Supported'],

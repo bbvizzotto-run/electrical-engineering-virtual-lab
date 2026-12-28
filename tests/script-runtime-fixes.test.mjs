@@ -38,7 +38,7 @@ test('cat com dim >= 3 aplica a mesma promocao de classe e complexidade de dim 1
     assert.equal(rt.classOf(b), 'char', `cat(${d}, true, '')`);
     assert.equal(rt.classOf(call('cat', d, true, rt.makeMatrix(0, 0))), 'double', `cat(${d}, true, [])`); // como [true, []] no MATLAB
   }
-  assert.equal(errCode(() => call('cat', 3, 1, 2)), 'tooManyDims');
+  assert.equal(errCode(() => call('cat', 4, 1, 2)), 'tooManyDims');
 });
 
 test('vazio complexo continua complexo em concatenacao e nas funcoes de metadado sameAsInput', () => {

@@ -37,7 +37,7 @@
 //     cond(A,p) com p ≠ 2 exige matriz quadrada e dá Inf para singular exata.
 
 import { fail } from './errors.js';
-import { makeMatrix, canon, isMatrix, toRealScalar, complexScalar } from './value.js';
+import { makeMatrix, canon, isMatrix, toRealScalar, complexScalar, normDims, makeND, MAX_DIMS } from './value.js';
 import { emitWarning } from './io.js';
 import * as MX from '../../core/matrix.js';
 import { eig as coreEig } from '../../core/eigen.js';
@@ -702,10 +702,12 @@ function reshape(args) {
     if (known === 0 || total % known !== 0) bad('reshape', `o produto das dimensões conhecidas (${known}) não divide o número de elementos (${total}).`);
     dims[hole] = total / known;
   }
-  for (let t = 2; t < dims.length; t++) if (dims[t] !== 1) fail('tooManyDims');
-  const prod = dims[0] * dims[1];
+  const nd = normDims(dims);
+  if (nd.length > MAX_DIMS) fail('tooManyDims');
+  const prod = dims.reduce((x, y) => x * y, 1);
   if (prod !== total) bad('reshape', `o número de elementos não pode mudar (de ${total} para ${prod}).`);
-  const out = makeMatrix(dims[0], dims[1], A.re.slice(), A.im ? A.im.slice() : null, A.logical);
+  if (isChar && nd.length > 2) fail('charRows');
+  const out = makeND(nd, A.re.slice(), A.im ? A.im.slice() : null, A.logical);
   return [isChar ? charOut(out) : canon(out)];
 }
 
