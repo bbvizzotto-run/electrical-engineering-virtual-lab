@@ -1,7 +1,7 @@
 # Elo HVDC ponto a ponto: EMT e fluxo de potência CA/CC
 
 Dois exemplos irmãos do menu **Exemplos** do FastSim desenham o mesmo elo em escala e o resolvem por caminhos independentes, para comparar o modelo no tempo com o regime permanente.
-Como em [SEP-EMT-VS-RMS.md](SEP-EMT-VS-RMS.md), cada arquivo abre na sua aba e a aba **Comparar** lê as execuções salvas das duas.
+Cada arquivo abre na sua aba. O ponto de operação do fluxo aparece só nas tabelas da região e não gera sinais para a aba **Comparar** (que compara execuções no tempo): a comparação é manual, as tabelas do fluxo contra o regime permanente da EMT, como na tabela abaixo.
 
 | Exemplo | Região SEP | Estação | Resultado |
 | --- | --- | --- | --- |

@@ -43,6 +43,10 @@ export function flowSignals(out, tag = '') {
   const signals = {}, put = (name, labels, v) => { if (!labels.length) return; signals[`${tag}${name}`] = { ...numbers(v), values: Object.fromEntries(labels.map((l, i) => [l, Number(Number(v[i]).toPrecision(10))])) }; };
   const live = out.buses.filter((b) => b.live), loss = out.elements.filter((e) => e.live && e.loss);
   put('flow.Vpu', live.map((b) => b.id), live.map((b) => b.V / b.Vnom)); put('flow.angle', live.map((b) => b.id), live.map((b) => b.angle)); put('flow.loss.P', loss.map((e) => e.id), loss.map((e) => e.loss.P));
+  // HVDC (stations and DC lines), by id: the central quantities of a link, so that a swap between terminals is noticed
+  const st = out.elements.filter((e) => e.station);
+  for (const k of ['Pac', 'Qac', 'Pdc', 'Vdc', 'Idc', 'Ploss']) put(`hvdc.station.${k}`, st.map((e) => e.id), st.map((e) => e.station[k]));
+  put('hvdc.line.I', (out.dc?.branches ?? []).map((b) => b.id), (out.dc?.branches ?? []).map((b) => b.I)); put('hvdc.line.loss', (out.dc?.branches ?? []).map((b) => b.id), (out.dc?.branches ?? []).map((b) => b.loss));
   for (const f of out.faults ?? []) f.phases.forEach((p, i) => { if (!p) return; put(`fault.${f.id}.I.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.I]); put(`fault.${f.id}.angle.${'abc'[i]}`, [`${f.id}.${f.bus}.${'abc'[i]}`], [p.angle]); });
   return signals;
 }
