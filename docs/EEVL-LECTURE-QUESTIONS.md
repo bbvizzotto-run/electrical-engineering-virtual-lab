@@ -269,7 +269,7 @@ Os parâmetros são as entradas dos testes: nenhum texto os mostra com `data-par
 
 [`question-algorithm.js`](../assets/js/lecture/question-algorithm.js) monta os casos, roda as duas funções e compara. O campo está em `question-view.js`, com as teclas de [`code-keys.js`](../assets/js/lecture/code-keys.js). Só a aula com um exercício destes leva esses dois.
 
-**Verificado** no Chrome de computador, em 28/12/2026: 1000 casos em cerca de 0,4 s, laço sem fim, matrizes, complexos, reabertura e formulário. Não testado: Firefox, Safari, Moodle e celular físico.
+**Verificado** no Chrome de computador, em 28/12/2026: 1000 casos em cerca de 0,4 s, laço sem fim, matrizes, complexos, reabertura e formulário. Ver também a [aula com todos os tipos](#verificação-com-todos-os-tipos).
 
 ### Execução
 
@@ -307,7 +307,7 @@ A CSP ganha só `worker-src blob:`, e só na aula com script. `script-src` conti
 - Traduzir e conferir levam de 50 a 100 ms cada, com 200 casos de uma fórmula.
 - A aula passa de 96 KB para 506 KB. O motor tem 915 KB, e vai em gzip e Base64. Descomprimir exige `DecompressionStream`: sem ele, a aula abre e a conferência fica indisponível.
 
-Não testado: Safari, Moodle e celular.
+Não testado: Safari e Moodle.
 
 **Quando roda.** A calculada só chama o script ao conferir ou ao abrir a solução. A múltipla escolha calculada chama ao abrir a aula, porque as alternativas vêm dele. As questões esperam a vez: roda um script por aula de cada vez.
 
@@ -384,7 +384,7 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 
 [`lesson-lock.js`](../assets/js/lecture/lesson-lock.js) regrava os scripts da aula, sem tela. A janela é [`script-vault.js`](../experiments/lecture-l2/script-vault.js).
 
-**Verificado** no Chrome de computador, em 28/12/2026, com a aula aberta como arquivo e num quadro com `sandbox="allow-scripts"`. Não testado: Firefox, Safari, Moodle e celular.
+**Verificado** no Chrome de computador, em 28/12/2026, com a aula aberta como arquivo e num quadro com `sandbox="allow-scripts"`. Ver também a [aula com todos os tipos](#verificação-com-todos-os-tipos).
 
 ## Respostas do aluno
 
@@ -482,3 +482,12 @@ O [guia para IA](EEVL-LECTURE-AI.md) é copiado pelo editor para a conversa com 
 2. O nome fixo `resposta` em aulas de qualquer idioma.
 3. Numerar as questões ("Questão 1") e citá-las com `data-ref`, como as equações.
 4. A conferência por **hash** para avaliações é uma hipótese do plano. O formato deixa lugar para ela numa parte nova, `variants`, sem mudar as outras.
+
+## Verificação com todos os tipos
+
+**Verificado em 28/12/2026** com uma aula salva de 11 questões, que cobre os dez tipos, com os scripts ocultos por senha:
+
+- **Chrome e Firefox 162 de computador:** todas conferidas, com a aula aberta como arquivo e num quadro com `sandbox="allow-scripts"`. Nesse quadro as respostas não ficam guardadas, e a aula avisa.
+- **Chrome de um celular físico:** teste manual do professor, sem falhas.
+
+Não testado: Safari e Moodle.
