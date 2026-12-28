@@ -80,7 +80,13 @@ export function createLibraryCatalog({ store }) {
       if (c.status === 'same') {
         // o mesmo conteúdo, vindo do catálogo: adota a origem verificada (versão e sha256 da entrada) sem tocar no texto, e o aviso de versão nova some
         const id = c.library.id, known = c.installed?.catalog;
-        if (from && (known?.version !== String(from.version) || known?.sha256 !== String(from.sha256))) await change(id, (r) => (r ? { ...r, catalog: { version: String(from.version), sha256: String(from.sha256) } } : undefined));
+        // o store é de todas as abas: dentro da transação, o registro tem de ser ainda o texto conferido acima; se outra aba o removeu ou mudou, nada é etiquetado
+        const seen = c.installed.text;
+        if (from && (known?.version !== String(from.version) || known?.sha256 !== String(from.sha256))) await change(id, (r) => {
+          if (!r) throw new LibraryError('gone', { id });
+          if (r.text !== seen) throw new LibraryError('changedMeanwhile', { id });
+          return { ...r, catalog: { version: String(from.version), sha256: String(from.sha256) } };
+        });
         return id;
       }
       if (c.library.id.startsWith(RESERVED_PREFIX) && mode === 'copy') throw new LibraryError('reservedCopy', { id: c.library.id });   // uma cópia de id novo continuaria eevl.*
