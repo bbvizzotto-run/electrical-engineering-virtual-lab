@@ -809,6 +809,7 @@ function ownedSliceWrite3(A, subs, V) {
     start[j] = s - 1; count[j] = 1;
   }
   const total = count[0] * count[1] * count[2];
+  if (total === 0 || A.re.length === 0) return false;   // dimensão vazia: o caminho genérico infere a extensão de ':' e cresce
   const scalar = typeof V === 'number';
   if (!scalar) {
     if (V === null || typeof V !== 'object' || V.type !== 'matrix' || V.im !== null || V.logical || V.dims

@@ -243,15 +243,19 @@ function ndSubsref(A, a, subs) {
   const d = dimsOf(A);
   const k = subs.length;
   const e = effDims(d, k);
-  const I = subs.map((s, j) => resolveIndex(s, e[j], j + 1, false));
-  const outDims = I.map((x) => x.k);
+  // Os índices dados pelo usuário (limitados por ele) são resolvidos primeiro; ':' só é materializado depois de conferir o
+  // tamanho do resultado, e nunca quando o resultado é vazio (zeros(0,1e9,2): A(:,:,1) não aloca 1e9 posições).
+  const I = subs.map((s, j) => (s === COLON ? null : resolveIndex(s, e[j], j + 1, false)));
+  const outDims = I.map((x, j) => (x ? x.k : e[j]));
   if (normDims(outDims).length > MAX_DIMS) fail('tooManyDims');
   const n = prod(outDims);
   checkCount(n);
+  if (n === 0) return buildND(outDims, new Float64Array(0), a.im ? new Float64Array(0) : null, a.cls);
+  const lists = I.map((x, j) => (x ? x.list : Float64Array.from({ length: e[j] }, (_, i) => i)));
   const re = newReal(n);
   const im = a.im ? newReal(n) : null;
   let t = 0;
-  walk(I.map((x) => x.list), strides(e), (off) => {
+  walk(lists, strides(e), (off) => {
     re[t] = a.re[off];
     if (im) im[t] = a.im[off];
     t++;
@@ -308,9 +312,9 @@ function ndSubsasgn(A, subs, V) {
       fail('assignCountMismatch', { left: L.join('×'), right: vd.join('×') });
     }
   }
-  const lists = L.map((len, j) => (I[j] ? I[j].list : Float64Array.from({ length: len }, (_, i) => i)));
   const total = prod(L);
   checkCount(total);
+  const lists = total > 0 ? L.map((len, j) => (I[j] ? I[j].list : Float64Array.from({ length: len }, (_, i) => i))) : null;
   // dimensões do resultado
   let outE = e.slice();
   if (total > 0) outE = e.map((x, j) => Math.max(x, (I[j] ? I[j].max : L[j] - 1) + 1));
@@ -321,7 +325,9 @@ function ndSubsasgn(A, subs, V) {
   if (outDims.length > MAX_DIMS) fail('tooManyDims');
   const out = makeND(outDims);
   if (complex) out.im = newReal(out.re.length);
-  if (!grew) {
+  if (src.re.length === 0) {
+    // nada a copiar (arranjo sem elementos): não percorre extensões possivelmente enormes
+  } else if (!grew) {
     out.re.set(src.re);
     if (src.im) out.im.set(src.im);
   } else {
@@ -336,12 +342,14 @@ function ndSubsasgn(A, subs, V) {
     });
   }
   let t = 0;
-  walk(lists, strides(outE), (off) => {
-    const s = vScalar ? 0 : t;
-    out.re[off] = vre[s];
-    if (complex) out.im[off] = v.im ? v.im[s] : 0;
-    t++;
-  });
+  if (lists) {
+    walk(lists, strides(outE), (off) => {
+      const s = vScalar ? 0 : t;
+      out.re[off] = vre[s];
+      if (complex) out.im[off] = v.im ? v.im[s] : 0;
+      t++;
+    });
+  }
   return buildND(outDims, out.re, out.im, cls);
 }
 
@@ -362,15 +370,15 @@ function ndDelete(A, a, d, subs) {
   }
   if (real.length > 1) fail('ndDelete');
   const j0 = real[0];
-  const gone = new Uint8Array(e[j0]);
-  for (const x of R[j0].list) gone[x] = 1;
-  const kept = [];
-  for (let i = 0; i < e[j0]; i++) if (!gone[i]) kept.push(i);
+  const removed = new Set(R[j0].list);
   const nd = e.slice();
-  nd[j0] = kept.length;
-  const lists = e.map((x, j) => (j === j0 ? Float64Array.from(kept) : Float64Array.from({ length: x }, (_, i) => i)));
+  nd[j0] = e[j0] - removed.size;
   const n = prod(nd);
   checkCount(n);
+  if (n === 0) return buildND(nd, new Float64Array(0), a.im ? new Float64Array(0) : null, a.cls);
+  const kept = [];
+  for (let i = 0; i < e[j0]; i++) if (!removed.has(i)) kept.push(i);
+  const lists = e.map((x, j) => (j === j0 ? Float64Array.from(kept) : Float64Array.from({ length: x }, (_, i) => i)));
   const re = newReal(n);
   const im = a.im ? newReal(n) : null;
   let t = 0;

@@ -400,6 +400,40 @@ m = max(A, [], 9);
     }
   });
 
+  test(`3-D (${mode}): dimensões vazias: a escrita de página dá o mesmo resultado com e sem cópia`, async () => {
+    const base = `A = zeros(2, 2, 3);\nA(:, 1:2, :) = [];\n`;
+    const [a, b] = [await run(`${base}A(:,:,1) = 5;\ns = size(A);`, mode), await run(`${base}B = A;\nA(:,:,1) = 5;\ns = size(A);`, mode)];
+    assert.equal(a.error, null, JSON.stringify(a.error));
+    assert.equal(b.error, null, JSON.stringify(b.error));
+    assert.deepEqual(vals(a.env.s), [2, 1, 3]);
+    assert.deepEqual(vals(a.env.s), vals(b.env.s));
+    assert.deepEqual(vals(a.env.A), vals(b.env.A));
+    for (const dims of ['2,0,3', '0,2,3', '2,3,0']) {
+      const x = await run(`A = zeros(${dims});\nA(:,:,1) = 7;\ns = size(A);`, mode);
+      const y = await run(`A = zeros(${dims});\nB = A;\nA(:,:,1) = 7;\ns = size(A);`, mode);
+      assert.equal(x.error, null, JSON.stringify(x.error));
+      assert.deepEqual(vals(x.env.s), vals(y.env.s), dims);
+      assert.deepEqual(vals(x.env.A), vals(y.env.A), dims);
+    }
+  });
+
+  test(`3-D (${mode}): extensões enormes com outra dimensão vazia não alocam listas de índices`, async () => {
+    const r = await run(`
+A = zeros(0, 1e9, 2);
+p = A(:,:,1);
+sp = size(p);
+q = A;
+q(:,:,1) = [];
+sq = size(q);
+`, mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.deepEqual(vals(r.env.sp), [0, 1e9]);
+    assert.deepEqual(vals(r.env.sq), [0, 1e9]);
+    // escrever em A(:,:,1) criaria 1×1e9 elementos: recusado antes de alocar
+    const w = await run('A = zeros(0, 1e9, 2);\nA(:,:,1) = 5;', mode);
+    assert.equal(w.error?.code, 'matrixTooLarge', JSON.stringify(w.error));
+  });
+
   test(`3-D (${mode}): cat(3, ...) promove a classe com os vazios, como dim 1 e 2`, async () => {
     const r = await run(`
 a = class(cat(3, true, false, []));
