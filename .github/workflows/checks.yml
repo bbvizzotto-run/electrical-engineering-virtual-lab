@@ -342,6 +342,8 @@ jobs:
     if: contains(fromJSON(needs.plan.outputs.browser), 'solver')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      SOLVER_BENCHMARK_PROFILE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'smoke' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -354,19 +356,19 @@ jobs:
           node scripts/vendor-spice-foundation.mjs --check
       - name: Verify linear netlist foundation in Chromium and offline
         timeout-minutes: 5
-        run: node scripts/check-worker-browser.mjs --linear-spice
+        run: node scripts/check-worker-browser.mjs --linear-spice --benchmark-profile="$SOLVER_BENCHMARK_PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: linear-dc-foundation-browser
+          name: linear-dc-foundation-browser-${{ env.SOLVER_BENCHMARK_PROFILE }}
           path: artifacts/linear-dc/
           if-no-files-found: error
           retention-days: 14
       - name: Verify sparse API in Chromium and offline
         timeout-minutes: 5
-        run: node scripts/check-worker-browser.mjs --sparse
+        run: node scripts/check-worker-browser.mjs --sparse --benchmark-profile="$SOLVER_BENCHMARK_PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: sparse-integration-browser
+          name: sparse-integration-browser-${{ env.SOLVER_BENCHMARK_PROFILE }}
           path: artifacts/sparse-integration/
           if-no-files-found: error
           retention-days: 14
