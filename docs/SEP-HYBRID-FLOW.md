@@ -1,9 +1,8 @@
 # Fluxo de potência híbrido CA/CC (HVDC)
 
-Estado: motor experimental puro (`assets/js/power-systems/hybrid-flow.js`), entrega 3 do plano 12.1 de
-[PLANO-REPRESENTACAO-UNIFILAR-SEP.md](evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md). Ainda **não** está ligado à Região SEP: a estação conversora
-nativa para o fluxo e a leitura da rede CC desenhada (barra e linha CC) vêm na fatia seguinte. O lado CA é o de [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md);
-o balanço de cada estação, o de `converter-station.js` ([API.md](API.md)).
+Estado: motor experimental (`assets/js/power-systems/hybrid-flow.js`), entrega 3 do plano 12.1 de
+[PLANO-REPRESENTACAO-UNIFILAR-SEP.md](evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md). O lado CA é o de [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md);
+o balanço de cada estação, o de `converter-station.js` ([API.md](API.md)). Na Região SEP desenhada, ver «Na Região SEP», no fim.
 
 ## Contrato
 
@@ -77,3 +76,31 @@ A tensão CA entra nas perdas (`I = |S|/(√3·V_ca)`), e por isso as duas redes
 - **Droop:** a lei de cada estação, refeita.
 - **Acoplamento pela tensão CA:** barra mais fraca, |V_ca| menor e perdas maiores; sem solução de regime, `ac-flow`.
 - **Diagnósticos de referência**, ilha desenergizada, limite `Smax` informado e entradas inválidas.
+
+## Na Região SEP
+
+No **Ponto de operação** de uma região estacionária com a análise de fluxo de potência em **sequência positiva**, a estação conversora nativa
+(`converter_station`, item «Estação conversora» da paleta da região) e a linha CC (`line_dc`) formam a rede CC, e `solveRegionFlow`
+(`assets/js/fastsim/sep-flow.js`) usa este motor no lugar do fluxo CA comum. Montagem em `regionFlowNetwork` (`assets/js/fastsim/sep-flow-network.js`):
+
+- **Estação:** o terminal CA (`a`, `b`, `c`, ou a porta `S` no unifilar) é uma barra do fluxo, onde a estação entra como a carga `station:<id>`.
+  O terminal CC (um pino por condutor do conjunto `PN`, `PR` ou `PMN`, ou a porta `D`) é uma barra CC. Parâmetros: `technology`, `control`, `Pref`,
+  `Qref`, `Vdcref`, `k`, `Smax` e as perdas `la` (a, W), `lb` (b, V) e `lc` (c, Ω).
+- **Barra CC:** a rede do condutor P. Cada barra tem o seu condutor de retorno (N em `PN` e `PMN`, R em `PR`), que tem de ser o mesmo em todos os
+  terminais dela (`flow-dc-return`), com o mesmo conjunto de condutores (`flow-dc-conductors`). A barra (`busbar`) CC só dá nome.
+- **Linha CC:** a resistência de laço `len·(R + R)` em `PN` e `PMN` (bipolo equilibrado: o retorno metálico não conduz) e `len·(R + Rr)` em `PR`.
+  Em regime a indutância é curto e a capacitância, aberta; `sections`, `L`, `Lm` e `C` não entram.
+- **Recusas:**
+  - fora da sequência positiva ou fora do fluxo de potência, a estação dá `flow-hvdc-positive`, e a linha CC, `flow-unsupported`;
+  - falta e disjuntor CC não têm modelo em regime;
+  - um componente de fora da região ligado à rede CC é fronteira (`flow-boundary`);
+  - a barra CA da estação precisa de fonte (`flow-hvdc-dead-ac`).
+- **Diagnósticos do motor:** viram `flow-<código>`, por exemplo `flow-dc-island-no-reference`. São avisos a ilha CC desenergizada e o limite `Smax`; os demais são erros.
+- **Resultado:** o mesmo do fluxo comum, mais `dc` (`buses` com a tensão, `branches`, `stations`, `balance`). Cada estação traz `station` e o terminal CA
+  com P_ca e Q_ca. O total `station` é o que as estações tiram da rede CA.
+- **Painel:** «Estações conversoras», «Barras CC» e «Linhas CC», com as potências na unidade da região e as tensões CC em kV.
+- **No tempo:** a estação não tem modelo (erro na simulação). Em EMT, use a `vsc_station` da biblioteca `eevl.hvdc`.
+
+Verificação: `tests/sep-hybrid-region.test.mjs`. Cobre o elo desenhado, com a raiz do ramo e as perdas refeitas na tensão da barra; a linha `PR`; três terminais
+com droop; os diagnósticos; a compatibilidade e as portas unifilares. Também `scripts/check-sep-hvdc-flow-browser.mjs`: elo desenhado no unifilar,
+tabelas do painel e estação recusada na região EMT.

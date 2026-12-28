@@ -333,6 +333,22 @@ const dcBreakerLayout = (p) => {
 def('breaker_dc', {prefix: 'DJ', cat: 'variant', ...dcBreakerLayout({}), layout: dcBreakerLayout, portCarry: (b, a) => neutralCarry('breaker_dc', b, a), val: ['Vc', 'V'],
   params: {conductors: {type: 'enum', options: [...DC_LINE_SETS], default: 'PN', since: true}, control: {type: 'enum', options: ['time', 'signal'], default: 'time', since: true},
     t_open: {...num('0.1', 's'), since: true, when: {control: ['time']}}, Ron: {...num('1e-3', 'Ω'), since: true}, Vc: {...num('1.5e5', 'V'), since: true}, Rc: {...num('1', 'Ω'), since: true}, Ileak: {...num('1e-3', 'A'), since: true}, ...VIEW}});
+// Converter station for the power flow (HVDC, delivery 3 of docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 12.1): the steady-state balance of converter-station.js
+// (P_ac + P_dc = a + b·I + c·I², powers positive INTO the station) coupling the AC bus (pins a, b, c; port `S` single-line) to the DC bus (one pin per conductor of the DC set; port `D`).
+// `control`: p (P_ac = Pref), vdc (holds Vdcref at its DC bus) or droop (DC injection P0 + k·(Vdcref − V)); Q_ac = Qref. Only in the power flow (positive sequence) of the SEP region; the EMT model is
+// the `vsc_station` of the EEVL library `eevl.hvdc`. Solved by power-systems/hybrid-flow.js through sep-flow.js.
+const STATION_CONTROLS = ['p', 'vdc', 'droop'];
+const stationLayout = (p) => {
+  const set = DC_LINE_SETS.includes(p.conductors) ? p.conductors : 'PN', n = [...set].length, H = Math.max(80, 20 + 30 * Math.max(3, n));
+  if (p.view === 'uni') return {W: 80, H, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: H / 2}}, {id: 'D', kind: 'bundle', domain: bundleDomain(set, 'd').domain, offset: {x: 80, y: H / 2}}]};
+  return {W: 80, H, ports: [...['a', 'b', 'c'].map((k, i) => port('e', k, 0, 20 + 30 * i)), ...[...set].map((k, i) => port('e', k.toLowerCase(), 80, 20 + 30 * i))]};
+};
+def('converter_station', {prefix: 'EC', cat: 'variant', ...stationLayout({}), layout: stationLayout, val: ['control', ''],
+  params: {technology: {type: 'enum', options: ['vsc-2l', 'mmc'], default: 'mmc', since: true}, control: {type: 'enum', options: STATION_CONTROLS, default: 'p', since: true},
+    Pref: {...num('100e6', 'W'), since: true, when: {control: ['p', 'droop']}}, Qref: {...num('0', 'var'), since: true}, Vdcref: {...num('640e3', 'V'), since: true, when: {control: ['vdc', 'droop']}},
+    k: {...num('1e3', 'W/V'), since: true, when: {control: ['droop']}}, Smax: {...num('600e6', 'VA'), since: true},
+    la: {...num('1e5', 'W'), since: true}, lb: {...num('20', 'V'), since: true}, lc: {...num('0.5', 'Ω'), since: true},
+    conductors: {type: 'enum', options: [...DC_LINE_SETS], default: 'PN', since: true}, ...VIEW}});
 // ---- Fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): só na região SEP em análise de dinâmica RMS. Pinos elétricos a, b, c (ou a porta `S` no perfil unifilar), comandos
 // em cima e medidas à direita, todos sinais reais ligados por fio aos blocos do FastSim fora da região. `frame` escolhe o referencial do comando (rede: ire/iim ou ere/eim; eixo da tensão: ip/iq ou ed/eq).
 const SEP_MEASURE_OUT = ['itre', 'itim', 'ipt', 'iqt', 'P', 'Q'];

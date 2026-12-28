@@ -1653,6 +1653,151 @@
     }
    }
   },
+  "converter_station": {
+   "category": null,
+   "palette": false,
+   "prefix": "EC",
+   "name": {
+    "pt-BR": "Estação conversora (fluxo)",
+    "en": "Converter station (flow)",
+    "es": "Estación convertidora (flujo)"
+   },
+   "primary": "control",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "D",
+      "kind": "e",
+      "conductors": "PN"
+     }
+    ]
+   },
+   "params": {
+    "technology": {
+     "kind": "choice",
+     "default": "mmc",
+     "choices": [
+      "vsc-2l",
+      "mmc"
+     ]
+    },
+    "control": {
+     "kind": "choice",
+     "default": "p",
+     "choices": [
+      "p",
+      "vdc",
+      "droop"
+     ]
+    },
+    "Pref": {
+     "kind": "number",
+     "default": "100e6",
+     "unit": "W",
+     "when": {
+      "control": [
+       "p",
+       "droop"
+      ]
+     }
+    },
+    "Qref": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var"
+    },
+    "Vdcref": {
+     "kind": "number",
+     "default": "640e3",
+     "unit": "V",
+     "when": {
+      "control": [
+       "vdc",
+       "droop"
+      ]
+     }
+    },
+    "k": {
+     "kind": "number",
+     "default": "1e3",
+     "unit": "W/V",
+     "when": {
+      "control": [
+       "droop"
+      ]
+     }
+    },
+    "Smax": {
+     "kind": "number",
+     "default": "600e6",
+     "unit": "VA"
+    },
+    "la": {
+     "kind": "number",
+     "default": "1e5",
+     "unit": "W"
+    },
+    "lb": {
+     "kind": "number",
+     "default": "20",
+     "unit": "V"
+    },
+    "lc": {
+     "kind": "number",
+     "default": "0.5",
+     "unit": "Ω"
+    },
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "cpl_ac1": {
    "category": null,
    "palette": false,

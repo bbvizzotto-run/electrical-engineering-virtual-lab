@@ -71,21 +71,25 @@ test('catálogo: a linha CC é item exclusivo da região, classificado, e a pale
   assert.equal(lib.find((i) => i.id === 'dc_line').enabled, true);
 });
 
-test('a linha CC vale só na região EMT: o fluxo, o curto-circuito e o RMS não a oferecem, e o fluxo a recusa mesmo numa ilha CC', () => {
+test('a linha CC vale na região EMT e no fluxo híbrido em sequência positiva; o curto-circuito e o RMS não a oferecem, e o fluxo em ABC a recusa mesmo numa ilha CC', () => {
   const known = new Set(reg.typeNames({includeHidden: true}));
   const emt = {id: 'SEP1', analysis: 'transient', mode: 'emt', representation: 'abc'};
   assert.deepEqual(compatibility('line_dc', emt), {ok: true});
-  for (const [mode, analysis, representation] of [['steady', 'power-flow', 'positive'], ['steady', 'power-flow', 'abc'], ['steady', 'short-circuit', 'abc'], ['rms', 'rms-dynamics', 'positive']]) {
+  // fluxo de potência: oferecida (entrega 3 do plano 12.1, docs/SEP-HYBRID-FLOW.md); em ABC o próprio fluxo a recusa, abaixo
+  assert.deepEqual(compatibility('line_dc', {id: 'SEP1', mode: 'steady', analysis: 'power-flow', representation: 'positive'}), {ok: true});
+  for (const [mode, analysis, representation] of [['steady', 'short-circuit', 'abc'], ['rms', 'rms-dynamics', 'positive']]) {
     const region = {id: 'SEP1', mode, analysis, representation};
     assert.deepEqual(compatibility('line_dc', region), {ok: false, reason: 'analysis-incompatible'}, analysis);
     assert.equal(sepLibrary(region, {known}).flatMap((g) => g.items).find((i) => i.id === 'dc_line').enabled, false, analysis);
   }
   // fora da região: só dentro de uma (item exclusivo)
   assert.deepEqual(compatibility('line_dc', null), {ok: false, reason: 'needs-region'});
-  // uma ilha CC (linha CC entre dois nós sem barra CA) numa região de fluxo: recusada com o tipo, em vez de ignorada
+  // uma ilha CC (linha CC entre dois nós sem barra CA): no fluxo em ABC, recusada com o tipo, em vez de ignorada; em sequência positiva é rede CC do fluxo híbrido, e sem barra CA a região fica vazia
   const comps = [{id: 'LD1', type: 'line_dc', params: {conductors: 'PN', lineModel: 'series'}, ports: {p: 'x1', n: 'x2', p2: 'y1', n2: 'y2'}}];
-  const d = regionFlowNetwork(comps, {id: 'SEP1', mode: 'steady', analysis: 'power-flow', representation: 'positive', fNom: 60, members: ['LD1']}).diagnostics;
-  assert.ok(d.some((x) => x.code === 'flow-unsupported' && x.component === 'LD1' && x.type === 'line_dc'), JSON.stringify(d));
+  const abc = regionFlowNetwork(comps, {id: 'SEP1', mode: 'steady', analysis: 'power-flow', representation: 'abc', fNom: 60, members: ['LD1']}).diagnostics;
+  assert.ok(abc.some((x) => x.code === 'flow-unsupported' && x.component === 'LD1' && x.type === 'line_dc'), JSON.stringify(abc));
+  const pos = regionFlowNetwork(comps, {id: 'SEP1', mode: 'steady', analysis: 'power-flow', representation: 'positive', fNom: 60, members: ['LD1']}).diagnostics;
+  assert.deepEqual(pos.map((x) => x.code), ['flow-empty'], JSON.stringify(pos));
 });
 
 // ---- regime permanente contra a solução nodal resistiva independente ----

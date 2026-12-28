@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "converter_station",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Converter station (flow)",
+  "summary": "VSC converter station (two-level or MMC) for the hybrid AC/DC power flow of the SEP Region, in positive sequence: the balance P_ac + P_dc = a + b·I + c·I² (powers positive into the station; I from the AC bus voltage) couples the AC bus (a, b, c; port S in single-line) to the DC network (one pin per conductor; port D). The control holds P_ac (p), the DC voltage of its bus (vdc) or follows the droop P_inj = P_inj0 + k·(Vdcref − V); Q_ac = Qref. Each DC island needs one vdc station or at least one droop station. Power flow only; in EMT, use the vsc_station of the eevl.hvdc library.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "a",
+      "text": "Phase a of the AC bus.",
+      "example": "a=a1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "b",
+      "text": "Phase b of the AC bus.",
+      "example": "b=b1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "c",
+      "text": "Phase c of the AC bus.",
+      "example": "c=c1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Pole P of the DC bus.",
+      "example": "p=p1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Metallic return conductor M (PMN).",
+      "example": "m=m1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Pole N of the DC bus.",
+      "example": "n=n1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Return R (PR).",
+      "example": "r=r1"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "technology": {
+        "text": "vsc-2l (two-level) or mmc. LCC is not modeled.",
+        "example": "mmc"
+      },
+      "control": {
+        "text": "p (AC power), vdc (DC voltage of its bus) or droop.",
+        "example": "p"
+      },
+      "Pref": {
+        "text": "AC active power reference, into the station (W); in droop, the point at Vdcref.",
+        "example": "100e6"
+      },
+      "Qref": {
+        "text": "AC reactive power, into the station (var).",
+        "example": "0"
+      },
+      "Vdcref": {
+        "text": "DC voltage reference between the terminals of the DC zone (V), > 0.",
+        "example": "640e3"
+      },
+      "k": {
+        "text": "Droop gain (W/V), > 0.",
+        "example": "1e3"
+      },
+      "Smax": {
+        "text": "Maximum apparent power (VA): checked and reported, not enforced.",
+        "example": "600e6"
+      },
+      "la": {
+        "text": "Constant loss a (W).",
+        "example": "1e5"
+      },
+      "lb": {
+        "text": "Linear loss b (V), times the line current.",
+        "example": "20"
+      },
+      "lc": {
+        "text": "Quadratic loss c (Ω), times the square of the line current.",
+        "example": "0.5"
+      },
+      "conductors": {
+        "text": "DC conductor set: PN, PR or PMN.",
+        "example": "PN"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line_dc",
+    "busbar",
+    "equivalent_grid"
+  ],
+  "todo": []
+}

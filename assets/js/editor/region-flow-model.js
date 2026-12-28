@@ -89,7 +89,14 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
   // a tensão de um neutro é pequena e interessa em volts, em qualquer unidade da região
   const neutrals = (result.neutrals ?? []).map((q) => ({name: q.pins.join(', '), bus: name(q.bus), Vn: q.V < 1e-6 ? '0' : digits(q.V, 4), angle: q.V < 1e-6 ? '—' : formatFlowAngle(q.angle), I: q.I < 1e-9 ? '0' : digits(q.I, 4)}));
   const regulators = result.elements.filter((e) => e.live && e.regulator).map(({id, regulator: {taps, u}}) => ({name: id, rows: taps.flatMap((tap, k) => (tap === null ? [] : [{phase: 'abc'[k], tap: tap > 0 ? `+${tap}` : minus(String(tap)), u: u[k].toFixed(4)}]))}));
-  return {buses, terminals, totals, neutrals, regulators, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
+  // HVDC (fluxo híbrido, docs/SEP-HYBRID-FLOW.md): estações, barras e linhas CC, com as potências na unidade da região e as tensões CC em kV
+  const kv = (v) => (v === null || v === undefined ? '—' : digits(v / 1e3, 5)), pw = (P) => powerValues({P, Q: 0}, u.power, S).P;
+  const hvdc = result.dc ? {
+    stations: result.dc.stations.map((x) => ({name: name(x.id), control: x.control, Pac: pw(x.Pac), Qac: powerValues({P: 0, Q: x.Qac}, u.power, S).Q, Pdc: pw(x.Pdc), Vdc: kv(x.Vdc), Idc: x.Idc === null ? '—' : digits(x.Idc, 4), Ploss: pw(x.Ploss), limit: x.limit})),
+    dcBuses: result.dc.buses.map((x) => ({name: x.id, V: kv(x.V)})),
+    dcLines: result.dc.branches.map((x) => ({name: name(x.id), from: x.from, to: x.to, I: digits(x.I, 4), P: pw(x.Pfrom), loss: pw(x.loss)})),
+  } : null;
+  return {buses, terminals, totals, neutrals, regulators, ...(hvdc ? {hvdc} : {}), byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {}), ...(hvdc ? {Pac: powerUnits(u.power).P, Qac: powerUnits(u.power).Q, Pdc: powerUnits(u.power).P, Ploss: powerUnits(u.power).P, loss: powerUnits(u.power).P, Vdc: 'kV', Idc: 'A'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
 }
 /** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
 function faultTables(region, {faults, levels}, name) {
