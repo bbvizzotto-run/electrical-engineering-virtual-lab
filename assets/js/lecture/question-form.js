@@ -148,7 +148,8 @@ export const emptyLectureForm = (type = 'choice') => ({
   type, title: '', statement: '', ...emptyChoice(), answer: '', matchCase: false, units: emptyUnits(), answers: [emptyAnswer()],
   pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', gaps: Object.create(null), hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
   attempts: '', reveal: 'done', kept: {}, attrs: {},
-  parameters: [{ name: 'x', min: '1', max: '10', step: '1' }], script: '', fields: [emptyField()], unit: '', digits: '3',
+  // `sealed` is the script with a password, as it is in the file: it stays the same, and the parameters with it.
+  parameters: [{ name: 'x', min: '1', max: '10', step: '1' }], script: '', sealed: null, fields: [emptyField()], unit: '', digits: '3',
 });
 
 const SCRIPTED = ['calculated', 'calculated-choice'];
@@ -226,7 +227,8 @@ export function lectureFormOf(content, { comma = false } = {}) {
     else if (name === 'options') readChoice(content, form);
     else if (name === 'parameters') {
       form.parameters = part.children.map(({ attrs }) => ({ name: attrs['data-name'], min: shown(attrs['data-min'], comma), max: shown(attrs['data-max'], comma), step: shown(attrs['data-step'], comma) }));
-    } else if (name === 'script') form.script = part.children[0].children.join('');
+    } else if (name === 'script' && part.tag === 'p') form.sealed = part;
+    else if (name === 'script') form.script = part.children[0].children.join('');
     else if (name === 'answers' && scripted) {
       form.fields = part.children.map(item => ({ name: item.attrs['data-name'], label: text(item.children), tolerance: shown(item.attrs['data-tolerance'], comma), percent: percentOf(item), units: unitsIn(item) }));
     } else if (name === 'answers') readAnswers(content, form, form.type === 'numeric');
@@ -410,9 +412,9 @@ export function lectureQuestionOf(form) {
     const unseen = names.find(name => !inStatement.includes(name));
     if (statement.length && unseen !== undefined) wrong('statement', 'parameter-unseen', unseen);
     const source = form.script.replace(/\r\n?/g, '\n');
-    if (blank(source)) wrong('script', 'script-empty');
+    if (!form.sealed && blank(source)) wrong('script', 'script-empty');
     if (new TextEncoder().encode(source).length > 65536) wrong('script', 'script-long');
-    parts.push(list, part('script', [node('code', [source])], {}, 'pre'));
+    parts.push(list, form.sealed ?? part('script', [node('code', [source])], {}, 'pre'));
     if (type === 'calculated') parts.push(fieldsOf());
     else {
       if (!blank(form.unit)) {

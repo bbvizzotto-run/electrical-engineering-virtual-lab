@@ -2,7 +2,7 @@
 
 /**
  * Everything is inside one function because its source is embedded in the saved lesson: it must not use anything outside its own body.
- * `packed` gives the engine as it is in the file: gzip, in Base64. The times are in ms.
+ * `open` is openLectureScript, for the scripts with a password. `packed` gives the engine as it is in the file: gzip, in Base64. The times are in ms.
  * `load` is for the engine to arrive and `start` for the Worker to answer. `elements` is the sum of what the cases of a check give.
  *
  * What fails is an Error with a `kind`:
@@ -12,7 +12,7 @@
  *   'run'          the script stopped with an error: `code`, `message`, `line` and `at`;
  *   'stopped'      by the `signal`.
  */
-export function createLectureScripts(packed, limits = {}) {
+export function createLectureScripts(packed, limits = {}, open = null) {
   const LIMITS = { load: 30000, start: 10000, compile: 5000, case: 2000, total: 30000, cases: 1000, elements: 1e6, ...limits };
   const failure = (kind, details = {}) => Object.assign(new Error(details.message || kind), { kind }, details);
 
@@ -81,12 +81,21 @@ export function createLectureScripts(packed, limits = {}) {
     }
   }
 
-  /** Translates a script that defines the function `name`. The result is for `run`: it is never kept in a file. */
-  const compile = (source, { name = 'resposta', lang = 'pt-BR', signal } = {}) =>
-    work('', { task: 'compile', source, name, lang }, { first: LIMITS.compile, signal }, ({ compiled, errors }) => {
+  /**
+   * Translates a script that defines the function `name`. The result is for `run`: it is never kept in a file. A script with a password comes as
+   * { text, iv, key }, and the Worker opens it. In a frame that is isolated from its page only the page can do it.
+   */
+  async function compile(source, { name = 'resposta', lang = 'pt-BR', signal } = {}) {
+    const translate = given => work('', { task: 'compile', source: given, name, lang }, { first: LIMITS.compile, signal }, ({ compiled, errors, closed }) => {
       if (errors) throw failure('syntax', { errors });
-      return { result: compiled };
+      return { result: closed ? null : compiled };
     });
+    const compiled = await translate(source);
+    if (compiled) return compiled;
+    if (!open || !globalThis.crypto?.subtle) throw failure('unavailable');
+    const text = await open(source).catch(() => { throw failure('syntax', { errors: [{ code: 'sealed', message: '', line: null }] }); });
+    return translate(text);
+  }
 
   /** The outputs of the function for each case, a list with its inputs. Each output is a number, a Float64Array by columns or { re, im }. */
   function run({ code, name, outputs }, cases, { lang = 'pt-BR', signal } = {}) {

@@ -8,7 +8,7 @@ import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUT
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
-import { checkLectureQuestion, isLectureQuestion, isLectureQuestionKey, isLectureQuestionPart, LECTURE_QUESTION_BLOCKS } from './question.js';
+import { checkLectureQuestion, isLectureQuestion, isLectureQuestionKey, isLectureQuestionPart, LECTURE_QUESTION_BLOCKS, lectureLockProblem } from './question.js';
 import { isLectureReadingText, LECTURE_APPEARS, LECTURE_SHOW } from './reading.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
@@ -339,7 +339,7 @@ function validateSimulations(document, ids) {
 }
 
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides', 'lessonId', 'simulations']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides', 'lessonId', 'simulations', 'scriptLock']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
@@ -399,6 +399,8 @@ export function validateLecture(document) {
     requireValue(app === simulations.get(id), 'invalid-simulation', `${path}.href`, 'O link da parte é o do aplicativo da simulação.');
   }
   for (const { id, path } of drawings) requireValue(simulations.has(id), 'broken-reference', `${path}.${LECTURE_SIM_DRAWING}`, `Simulação não encontrada: ${id}.`);
+  const lock = lectureLockProblem(document);
+  if (lock) throw new LectureFormatError('invalid-lock', `aula.${lock.name}`, lock.message);
   return document;
 }
 
@@ -448,7 +450,7 @@ const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && O
 
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {}, lessonId, simulations = [] } = document;
+  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {}, lessonId, simulations = [], scriptLock: lock } = document;
   const numbers = lectureNumbers(document);
   const stylesheet = lectureThemeStylesheet(document);
   const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
@@ -464,7 +466,8 @@ export function serializeLecture(document) {
     `  <p${LECTURE_SOURCE_FIELDS.filter(field => source[field]).map(field => ` data-${field}="${normalizedText(source[field])}"`).join('')} data-role="source" hidden id="${source.id}"></p>`,
   ), images.map(({ id, src }) =>
     `  <img alt="" data-role="background" hidden id="${id}" src="${normalizedText(src)}">`), simulations.map(({ id, app, state }) =>
-    `  <script data-role="simulation" data-sim-app="${app}" id="${id}" type="application/json">${lectureSimulationText(state)}</script>`)).join('\n');
+    `  <script data-role="simulation" data-sim-app="${app}" id="${id}" type="application/json">${lectureSimulationText(state)}</script>`), lock ? [
+    `  <p data-iterations="${lock.iterations}" data-kdf="PBKDF2-SHA-256" data-role="script-lock" data-salt="${lock.salt}" hidden></p>`] : []).join('\n');
   return `<!doctype html>
 <html lang="${lang}">
 <head>

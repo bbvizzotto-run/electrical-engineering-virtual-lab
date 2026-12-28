@@ -33,7 +33,7 @@ import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
-import { identifyLecture, isLectureQuestion, lectureNeedsEngine } from '../../assets/js/lecture/question.js';
+import { identifyLecture, isLectureQuestion, lectureNeedsEngine, pruneLectureLock } from '../../assets/js/lecture/question.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, linesToMarkdown, markdownToLines, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { appendLectureReference, appendLectureText, richLinesOf, richReference, setLectureAlign, setRichLines, setLectureFont } from '../../assets/js/lecture/rich-text.js';
@@ -160,6 +160,7 @@ const questionDialog = createQuestionDialog({
     const changing = objects.find(({ id }) => id === objectId && isLectureQuestion(objects.find(object => object.id === id).content));
     if (changing) changing.content = content;
     else objects.push({ id: nextLectureId(draft, 'questao'), content });
+    pruneLectureLock(draft);
     try { validateLecture(draft); return null; } catch (error) { return error; }
   },
 });
@@ -1180,7 +1181,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); identifyLecture(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); pruneLectureSimulations(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); identifyLecture(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); pruneLectureSimulations(draft); pruneLectureLock(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
