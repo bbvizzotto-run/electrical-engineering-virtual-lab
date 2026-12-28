@@ -1,17 +1,19 @@
 import {initialize, siteRoot} from './common.js';
 import {t, localized, formatNumber} from './i18n.js';
 import {escapeHtml as escape} from './util.js?v=1.1.183';
-import {doiUrl, filterPapers, modelPath, venueLine} from './papers-core.js';
+import {doiUrl, filterPapers, modelPath, phraseQuery, venueDetails} from './papers-core.js';
 
 const $ = (s) => document.querySelector(s);
 let papers = [], categories = [];
 const topicName = (id) => localized(categories.find((c) => c.id === id)?.name) || id;
 
+/** A name that is a button: it puts the name in the search box. */
+const searchButton = (text, label) => `<button type="button" class="link-button" data-search="${escape(phraseQuery(text))}" title="${escape(t(label, {name: text}))}">${escape(text)}</button>`;
 function card(p) {
   const m = p.model;
   return `<article class="paper-card" data-paper="${escape(p.id)}"><div class="card-category">${p.topics.map((id) => escape(topicName(id))).join(' · ')}</div>
-<h2>${escape(m.title)}</h2><p class="paper-authors">${m.authors.map(escape).join(' · ')}</p>
-<p class="paper-venue">${escape(venueLine(m))} · <a href="${escape(doiUrl(m.doi))}" target="_blank" rel="noopener noreferrer">DOI ${escape(m.doi)}</a></p>
+<h2>${escape(m.title)}</h2><p class="paper-authors">${m.authors.map((a) => searchButton(a, 'papersByAuthor')).join(' · ')}</p>
+<p class="paper-venue">${searchButton(m.venue, 'papersByVenue')}${venueDetails(m) ? `, ${escape(venueDetails(m))}` : ''} · <a href="${escape(doiUrl(m.doi))}" target="_blank" rel="noopener noreferrer">DOI ${escape(m.doi)}</a></p>
 <ul class="paper-badges"><li class="${p.access === 'open' ? 'is-open' : ''}">${t(p.access === 'open' ? 'papersOpen' : 'papersClosed')}${p.license ? ` · ${escape(p.license)}` : ''}</li><li>${t(p.reproduces === 'full' ? 'papersFull' : 'papersPartial')}</li></ul>
 <p>${escape(localized(p.summary))}</p>
 <p><strong>${t('papersShows')}</strong> ${m.shows.map(escape).join(', ')}</p>
@@ -45,6 +47,10 @@ async function start() {
   $('#search').addEventListener('input', render);
   for (const id of ['topic', 'open-only', 'sort']) $(`#${id}`).addEventListener('change', render);
   $('#clear').addEventListener('click', () => { $('#filters').reset(); $('#search').value = ''; render(); $('#search').focus(); });
-  $('#papers').addEventListener('click', (e) => { const b = e.target.closest('[data-cite]'); if (b) copyCitation(b); });
+  $('#papers').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cite]'), s = e.target.closest('[data-search]');
+    if (b) copyCitation(b);
+    if (s) { $('#search').value = s.dataset.search; render(); history.replaceState(null, '', `?q=${encodeURIComponent(s.dataset.search)}`); $('#search').focus(); window.scrollTo({top: 0}); }
+  });
 }
 start().catch((error) => { console.error(error); const el = $('#load-error'); el.hidden = false; el.textContent = t('loadError') === 'loadError' ? 'Unable to load. Serve this folder over HTTP / Não foi possível carregar. Sirva esta pasta por HTTP.' : t('loadError'); });
