@@ -134,16 +134,19 @@ function measureSlide(slide, host, add) {
 
 /**
  * What does not fit or needs attention in the lesson, in the order of the slides: { slide, id, code, detail, other }.
+ * `reveal(content)` gives { content, same }: the question as it can be tested here, and whether the password opens the script that the student runs.
  * `other` is the object under this one. `view(index)` returns { slide, theme, image, paint(host) }: the slide with its numbers, and how to put its theme in the miniature.
  */
-export async function checkLesson(lesson, { view, label, math, apps, broken, scripts, language, reveal = content => content }) {
+export async function checkLesson(lesson, { view, label, math, apps, broken, scripts, language, reveal = content => ({ content, same: true }) }) {
   // The equations have their real size only when they are here.
   const equations = await math.all(lesson);
   const mistakes = new Map(equations.filter(({ error }) => error).map(({ latex, mode, error }) => [`${mode} ${latex}`, error]));
   const issues = checkLectureContents(lesson, { apps, broken, mathError: (latex, mode) => mistakes.get(`${mode} ${latex}`) });
   // One at a time: each script starts a Worker.
   for (const [slide, { objects }] of lesson.slides.entries()) for (const { id, content } of objects) if (isLectureScripted(content)) {
-    const problem = await testLectureScript(await reveal(content), scripts, { lang: language });
+    const { content: tested, same } = await reveal(content);
+    if (!same) issues.push({ slide, id, code: 'question-copies', detail: label('question-copies'), other: null });
+    const problem = await testLectureScript(tested, scripts, { lang: language });
     if (problem) issues.push({ slide, id, code: 'question-script', detail: `${problem.line ? label('question-line').replace('{n}', problem.line) : ''}${label(`question-wrong-${problem.code}`).replace('{detail}', () => problem.detail)}`, other: null });
   }
   const thumbnail = createThumbnails({ label, math });

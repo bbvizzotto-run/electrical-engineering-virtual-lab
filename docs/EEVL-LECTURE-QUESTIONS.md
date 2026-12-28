@@ -351,6 +351,7 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
     - A aula em edição guarda sempre as cópias cifradas. Só as chaves das senhas informadas ficam na memória, até abrir outra aula ou fechar a página. Assim, desfazer uma troca volta à senha de antes.
     - Com a senha, a janela da questão mostra o script. Se o texto dele não muda, as cópias ficam as mesmas. Uma questão nova entra cifrada, e pede a senha se ela ainda não foi informada.
     - O script também entra e sai pela janela da questão, em `.evls`. Uma `.evls` importada gera as duas cópias juntas.
+    - Se as duas cópias forem scripts diferentes, o editor avisa ao abrir a questão, na janela da senha e em **Conferir aula**, sempre que a senha foi informada. Salvar a questão, ou trocar a senha, faz o aluno rodar o script que o professor vê. Cancelar não muda nada.
     - Trocar a senha muda as cópias, e por isso as respostas guardadas dos alunos nessas questões recomeçam.
 
 [`lesson-lock.js`](../assets/js/lecture/lesson-lock.js) regrava os scripts da aula, sem tela. A janela é [`script-vault.js`](../experiments/lecture-l2/script-vault.js).

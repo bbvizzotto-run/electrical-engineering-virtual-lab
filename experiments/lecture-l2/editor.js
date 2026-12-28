@@ -155,6 +155,7 @@ const simSetup = createSimSetup({ label, lessonLanguage: () => lesson.lang });
 const vault = createScriptVault({
   label, lesson: () => lesson, name: () => filename.replace(/\.[^.]*$/, ''),
   change(operation, done) { editor.endGroup(); if (edit(operation)) say(done); },
+  warn(names) { say('lock-copies', true, { names }); },
 });
 const questionDialog = createQuestionDialog({
   vault, label, math, scripts: lectureScripts, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
@@ -1262,7 +1263,7 @@ async function findIssues() {
   const apps = hasApps ? await loadApps().catch(() => null) : null;
   return checkLesson(model, { label, math, apps, scripts: lectureScripts, language, broken: found.broken,
     // With the password, the check says where a hidden script fails.
-    async reveal(content) { const read = isLectureSealed(content) ? await vault.read(content) : null; return read?.same ? withLectureScript(content, read.source) : content; }, view(index) {
+    async reveal(content) { const read = isLectureSealed(content) ? await vault.read(content) : null; return { content: read?.same ? await withLectureScript(content, read.source) : content, same: read?.same ?? true }; }, view(index) {
     const theme = themes.resolveFor(model, model.slides[index]);
     return { slide: resolveLectureSlide(model, index, found), theme, image: lectureBackgroundImage(model, theme), paint: host => paintTheme(host, theme) };
   } });

@@ -11,9 +11,9 @@ export const saveLectureScript = (source, name) => downloadBlob(new Blob([source
  * The password of the scripts, in the editor: the window that creates, asks, changes and removes it, and who opens a script for the other windows. The
  * lesson always has the ciphered scripts, and here stay only the keys of the passwords that were given, until another lesson opens. A key is of one
  * lock, so that undoing a change of password finds the one of before.
- * `change(operation, done)` changes the lesson and says `done`. `name()` is the one of the file, for the exported scripts.
+ * `change(operation, done)` changes the lesson and says `done`. `warn(names)` says that the student runs another script in these questions. `name()` is the one of the file, for the exported scripts.
  */
-export function createScriptVault({ label, lesson, change, name }) {
+export function createScriptVault({ label, lesson, change, warn, name }) {
   const dialog = get('lock-dialog');
   const [body, wrong, cancel, remove, use] = ['lock-body', 'lock-wrong', 'lock-cancel', 'lock-remove', 'lock-use'].map(get);
   const keys = new Map();
@@ -98,6 +98,7 @@ export function createScriptVault({ label, lesson, change, name }) {
       opened: () => [exports(), makeElement('h3', '', label('lock-change')), notes('lock-reuse', 'lock-restart'), ...pair()],
     }[state]?.() ?? []));
     if (state === 'closed') wait();
+    if (state === 'opened') void tellCopies();
     (body.querySelector('[data-field]') ?? cancel).focus();
   }
 
@@ -130,11 +131,18 @@ export function createScriptVault({ label, lesson, change, name }) {
     }
     keys.set(lockId(lock), key);
     tries.delete(lockId(lock));
+    // The student would be checked by a script that the teacher does not see. The windows that ask for the password say it too.
+    const names = differing(scripts);
+    if (names) warn(names);
     if (answer) { close(true); return; }
     draw();
-    // The student would be checked by a script that the teacher does not see.
-    const other = scripts.filter(({ same }) => !same);
-    if (other.length) wrong.textContent = label('lock-copies').replace('{names}', () => other.map(nameOf).join(', '));
+  }
+  const differing = scripts => scripts.filter(({ same }) => !same).map(nameOf).join(', ');
+  /** Each time that the window opens, while the two copies of a script are not the same. */
+  async function tellCopies() {
+    const model = lesson();
+    const names = differing(await readLectureScripts(model, keyNow()).catch(() => []));
+    if (names && dialog.open && lesson() === model && stateNow() === 'opened' && !working) wrong.textContent = label('lock-copies').replace('{names}', () => names);
   }
   async function renew() {
     const password = value('new');
