@@ -10,7 +10,8 @@
  *   catalog.check(text, {lang, official})       -> {ok, library, errors, status: 'new'|'same'|'changed', installed}
  *     `official` ({id, sha256}, uma entrada do índice de official.js): só com ela, e com o texto exatamente daquele sha256, um id `eevl.*` é aceito
  *   await catalog.install(text, {mode, lang, official, from})   mode 'replace' (a de mesmo id) ou 'copy' (com id novo) quando status é 'changed';
- *     `from` ({version, sha256}) guarda de que entrada do catálogo ela veio (entries[i].catalog), para avisar de versão nova mesmo depois de editada
+ *     `from` ({version, sha256}) guarda de que entrada do catálogo ela veio (entries[i].catalog), para avisar de versão nova mesmo depois de editada; com o mesmo
+ *     conteúdo já instalado (status 'same'), só adota essa origem, sem mudar o texto
  *   catalog.newerThan(origin, hashOf)           -> {entry, component} quando a biblioteca tem outra versão do que foi copiado
  *   await catalog.setEnabled(id, on), catalog.remove(id); catalog.subscribe(fn)
  * @module component-library/catalog
@@ -76,7 +77,12 @@ export function createLibraryCatalog({ store }) {
     async install(text, { mode = null, lang, official = null, from = null } = {}) {
       const c = check(text, { lang, official });
       if (!c.ok) throw new LibraryError('invalid', { errors: c.errors });
-      if (c.status === 'same') return c.library.id;
+      if (c.status === 'same') {
+        // o mesmo conteúdo, vindo do catálogo: adota a origem verificada (versão e sha256 da entrada) sem tocar no texto, e o aviso de versão nova some
+        const id = c.library.id, known = c.installed?.catalog;
+        if (from && (known?.version !== String(from.version) || known?.sha256 !== String(from.sha256))) await change(id, (r) => (r ? { ...r, catalog: { version: String(from.version), sha256: String(from.sha256) } } : undefined));
+        return id;
+      }
       if (c.library.id.startsWith(RESERVED_PREFIX) && mode === 'copy') throw new LibraryError('reservedCopy', { id: c.library.id });   // uma cópia de id novo continuaria eevl.*
       if (c.status === 'changed' && mode !== 'replace' && mode !== 'copy') throw new LibraryError('conflict', { id: c.library.id });
       const library = c.status === 'changed' && mode === 'copy' ? { ...c.library, id: freeId(c.library.id, entries.map((e) => e.id)) } : c.library;

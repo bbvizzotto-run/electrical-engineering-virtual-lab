@@ -26,7 +26,7 @@ test('documentation and stylesheet changes run the baseline; stylesheets also ru
 });
 
 test('a module change runs its tests and the tests that reach the changed files, not the rest', () => {
-  // The files of PR 516 (.evlm source spans): about 25 test files instead of the whole suite.
+  // The files of PR 516 (.evlm source spans): the tests that reach the EVLM, not the whole suite.
   const evlm = plan('assets/js/evlm/expand.js', 'assets/js/evlm/parser.js', {status: 'A', path: 'assets/js/evlm/source.js'},
     'docs/evlm/IR.md', 'tests/evlm-expand.test.mjs', {status: 'A', path: 'tests/evlm-source.test.mjs'});
   assert.equal(evlm.mode, 'selective');
@@ -34,7 +34,7 @@ test('a module change runs its tests and the tests that reach the changed files,
     assert.ok(evlm.files.includes(file), file);
   }
   assert.ok(!evlm.files.includes('tests/fastsim-engine.test.mjs') && !evlm.files.includes('tests/script-runtime-types.test.mjs'));
-  // The boundary is inclusive: splitting an existing case into files can land on exactly 25%.
+  // The boundary is inclusive: splitting an existing case into files can land exactly on the limit.
   // a third of the suite at most: the tests that reach the EVLM grew with the language (198 of 789 files on 27/12/2026, at the old limit of a quarter);
   // the inclusions and exclusions above and below still say that the selection is the EVLM's and not the whole suite
   assert.ok(evlm.files.length <= tests.length / 3, `${evlm.files.length} files`);

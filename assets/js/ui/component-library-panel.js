@@ -272,7 +272,10 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     if (bad.length) box.append(mk('p', {class: 'fs-err'}, tr('lib.someUnusable', {names: bad.map(compTitle).join(', ')})));
     const own = from && !isExternal(from) ? from : null;   // só uma do EEVL leva a entrada do índice ao catálogo (id reservado); uma externa instala como qualquer arquivo, já conferida pelo sha256
     const go = (mode) => run(async () => { const id = await catalog.install(text, {mode, lang: getLang(), official: own, from: from ? {version: from.version, sha256: from.sha256} : null}); open.add(id); pendingFile = null; }, tr('lib.installed', {name: title}));
-    if (result.status === 'same') box.append(mk('p', {}, tr('lib.same')), mk('div', {class: 'lib-actions'}, button(tr('lib.close'), 'file-cancel', drop)));
+    // o mesmo conteúdo, vindo do catálogo com outra origem guardada (por exemplo, editado aqui até ficar igual à versão publicada): adotar a origem, sem mudar o texto
+    const adopt = result.status === 'same' && from && (result.installed?.catalog?.version !== from.version || result.installed?.catalog?.sha256 !== from.sha256);
+    if (adopt) box.append(mk('p', {}, tr('lib.catalogAdoptText', {version: from.version})), mk('div', {class: 'lib-actions'}, button(tr('lib.catalogAdopt'), 'file-adopt', () => go(null)), button(tr('lib.close'), 'file-cancel', drop)));
+    else if (result.status === 'same') box.append(mk('p', {}, tr('lib.same')), mk('div', {class: 'lib-actions'}, button(tr('lib.close'), 'file-cancel', drop)));
     else if (result.status === 'changed') box.append(mk('p', {}, tr('lib.conflict', {installed: result.installed.library?.version ?? '?', version: lib.version})),
       mk('div', {class: 'lib-actions'}, button(tr('lib.replace'), 'file-replace', () => go('replace')), ...(own ? [] : [button(tr('lib.keepBoth'), 'file-copy', () => go('copy'))]), button(tr('lib.cancel'), 'file-cancel', drop)));   // uma do EEVL não tem cópia: o id continuaria eevl.*
     else box.append(mk('div', {class: 'lib-actions'}, button(tr('lib.install'), 'file-install', () => go(null)), button(tr('lib.cancel'), 'file-cancel', drop)));

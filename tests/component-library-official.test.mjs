@@ -248,3 +248,21 @@ test('o índice relido: index({fresh}) pede de novo e vê uma versão publicada 
   assert.equal((await o.index())[0].version, '0.4.0', 'depois da falha, a próxima leitura tenta de novo');
   assert.equal(reads, 4, 'a leitura sem fresh usou o que tinha');
 });
+
+test('conteúdo local igual a uma versão publicada depois: instalar pelo catálogo só adota a origem verificada, sem mudar o texto, e o aviso de versão nova some', async () => {
+  const c = catalog(); await c.load();
+  await c.install(EXT_TEXT, {from: {version: '1.2.0', sha256: sha256Text(EXT_TEXT)}});
+  // editada aqui até ficar igual à 1.3.0 publicada
+  await c.edit('joana.mini', (lib) => ({...lib, version: '1.3.0'}));
+  const local = c.entries[0].text, published = local, entry13 = {version: '1.3.0', sha256: sha256Text(published)};
+  assert.equal(c.entries[0].catalog.version, '1.2.0', 'antes: a origem ainda é a 1.2.0, e o catálogo avisaria da 1.3.0');
+  assert.equal(c.check(published).status, 'same');
+  assert.equal(await c.install(published, {from: entry13}), 'joana.mini');
+  assert.deepEqual(c.entries[0].catalog, entry13, 'a origem passa a ser a 1.3.0');
+  assert.equal(c.entries[0].text, local, 'o texto não mudou');
+  const again = c.entries[0];
+  await c.install(published, {from: entry13});
+  assert.strictEqual(c.entries[0].text, again.text, 'adotar de novo não muda nada');
+  await c.install(published);
+  assert.deepEqual(c.entries[0].catalog, entry13, 'sem `from`, o mesmo conteúdo não mexe na origem');
+});
