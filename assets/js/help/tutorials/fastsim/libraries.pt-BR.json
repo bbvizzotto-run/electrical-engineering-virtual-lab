@@ -65,7 +65,7 @@
       "steps": [
         "Clique em **Exportar** para baixar o arquivo `.evlib`. É a sua cópia: a biblioteca fica neste navegador, e limpar os dados do site a apaga.",
         "Para instalar, use **Instalar arquivo .evlib…** ou **Instalar por link…** (GitHub, Gist ou jsDelivr). Confira o resumo e confirme.",
-        "**Bibliotecas do EEVL…** lista as bibliotecas mantidas no repositório do EEVL (por exemplo, HVDC, com a estação conversora VSC). **Ver e instalar** traz o mesmo resumo; uma versão nova substitui a instalada. Uma biblioteca do EEVL é só leitura: para mudar um componente, copie-o para uma biblioteca sua."
+        "**Catálogo de bibliotecas…** lista as bibliotecas do EEVL (por exemplo, HVDC, com a estação conversora VSC) e as externas listadas pelo EEVL, com busca. Ao abrir a janela, uma biblioteca com versão nova no catálogo mostra **Atualizar…**. **Ver e instalar** traz o mesmo resumo; uma versão nova substitui a instalada. Uma biblioteca do EEVL é só leitura: para mudar um componente, copie-o para uma biblioteca sua."
       ],
       "notes": [
         "O EEVL não revisa nem valida bibliotecas de terceiros.",

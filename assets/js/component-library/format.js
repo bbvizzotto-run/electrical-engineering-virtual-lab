@@ -2,7 +2,7 @@
  * O arquivo de biblioteca `.evlib` (docs/EVLIB.md): texto, com vários modelos EVLM dentro. Só os modelos do primeiro nível são componentes;
  * um modelo dentro de outro é peça auxiliar. Este módulo não conhece simulador nem interface: lê, confere, altera e escreve o texto.
  *
- *   parseLibrary(text, {lang})         -> {ok, library, errors: [{code, key?, params?, line, message?}]}
+ *   parseLibrary(text, {lang})         -> {ok, library, errors: [{code, key?, params?, line, message?}], warnings: [...]} (uma chave desconhecida em `extras` é aviso)
  *   printLibrary(library)              -> o texto; parseLibrary(printLibrary(x)) devolve o mesmo conteúdo
  *   newLibrary(name, {id, lang, taken})
  *   putComponent, removeComponent, renameComponent, moveComponent, withDetails -> uma biblioteca nova (a recebida não muda), com a versão ajustada
@@ -11,7 +11,7 @@
  *   mergeModels(before, text)          -> `text` com o modelo do outro simulador que só `before` tem
  *   normalizedText(text), componentHash(text) -> a forma sem comentários, espaços nem procedência, e o SHA-256 dela
  *
- * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, description, references, simulators, text}]}`; `text` é o
+ * Uma biblioteca é `{name, id, version, title, description, authors, license, extras, components: [{name, title, description, references, simulators, text}]}`; `text` é o
  * bloco `model ... end` como escrito (sem recuo), com os comentários. `simulators` diz para quais simuladores ele tem modelo: 'spice' quando traz
  * uma cerca ```spice; 'fastsim' quando traz qualquer outra coisa além dos dados (ou nada: um modelo vazio é um EVLM por escrever).
  * @module component-library/format
@@ -25,9 +25,15 @@ import { peopleText, personFromLine, personLine, readPeople } from '../evlm/work
 export const LIBRARY_VERSION = 1;
 export const LIBRARY_EXTENSION = '.evlib';
 export const LIBRARY_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, components: 200, title: 80, description: 2000, references: 10, reference: 1000 });
+/**
+ * `extras` (docs/EVLIB.md): o que o catálogo usa para achar e agrupar, `{category: 'power-electronics', institutions: ['...'], keywords: ['buck']}`.
+ * Uma chave que este EEVL não conhece é aviso e volta igual ao gravar: campos futuros não quebram versões antigas.
+ */
+export const EXTRAS_LIMITS = Object.freeze({ category: 40, institutions: 10, institution: 120, keywords: 20, keyword: 40 });
+const CATEGORY_RE = /^[a-z0-9][a-z0-9-]*$/;
 export const COMPONENT_NAME_RE = /^(?!.*__)[A-Za-z][A-Za-z0-9_]{0,47}$/;
 export const LIBRARY_ID_RE = /^(?=.{1,64}$)[a-z0-9]+(\.[a-z0-9_-]+)+$/;
-const VERSION_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+export const VERSION_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
 const LANGS = ['pt-BR', 'en', 'es'];
 const isModel = (i) => i.type === 'model';
@@ -69,7 +75,8 @@ function dedent(text) {
 export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
   const src = String(text ?? '').replace(/^\uFEFF/, ''), errors = [];
   const fail = (key, line = 1, params = {}) => { errors.push({ code: 'L', key, line, params }); };
-  const done = (library = null) => ({ ok: errors.length === 0, library: errors.length ? null : library, errors });
+  const warnings = [], warn = (key, line = 1, params = {}) => { warnings.push({ code: 'L', key, line, params }); };
+  const done = (library = null) => ({ ok: errors.length === 0, library: errors.length ? null : library, errors, warnings });
   if (new TextEncoder().encode(src).length > LIBRARY_LIMITS.bytes) { fail('tooBig', 1, { mb: LIBRARY_LIMITS.bytes / 1048576 }); return done(); }
   const blank = '(?:[ \\t]*(?:%[^\\r\\n]*)?(?:\\r\\n|\\n|\\r))*[ \\t]*';
   const head = new RegExp(`^(${blank})evlib([ \\t]+)(\\d+)([ \\t]*(?:%[^\\r\\n]*)?(?:\\r\\n|\\n|\\r)${blank})library(?=[ \\t]+[A-Za-z_])`).exec(src);
@@ -83,7 +90,7 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
     return done();
   }
   const root = tree.model;
-  const lib = { name: root.name, id: '', version: '', title: {}, description: {}, authors: [], license: '', components: [] };
+  const lib = { name: root.name, id: '', version: '', title: {}, description: {}, authors: [], license: '', components: [] };   // `extras` só quando o arquivo o traz
   const seen = new Set();
   for (const it of root.items) {
     if (isModel(it)) {
@@ -107,6 +114,9 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
       const all = readPeople(v);
       if (!all) { fail('metaList', it.line, { name: it.name }); continue; }
       lib.authors = all;
+    } else if (it.name === 'extras') {
+      if (v?.type !== 'map') { fail('metaExtras', it.line); continue; }
+      lib.extras = readExtras(v, src, fail, warn);
     } else fail('unknownLine', it.line, { name: it.name });
   }
   if (!LIBRARY_ID_RE.test(lib.id)) fail('id', root.line, { id: lib.id });
@@ -116,6 +126,34 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
   return done(lib);
 }
 
+/** Os textos de uma lista EVLM (`['a', 'b']`), ou null se algum item não é texto. */
+const stringList = (v) => {
+  if (v?.type === 'string') return [v.value];
+  if (v?.type !== 'list') return null;
+  const items = v.rows.flat();
+  return items.every((x) => x?.type === 'string') ? items.map((x) => x.value) : null;
+};
+function readExtras(node, src, fail, warn) {
+  const out = {}, other = [];
+  for (const e of node.entries) {
+    const v = e.value, line = e.line;
+    if (e.key === 'category') {
+      if (v?.type !== 'string' || !CATEGORY_RE.test(v.value) || v.value.length > EXTRAS_LIMITS.category) { fail('extrasCategory', line, { max: EXTRAS_LIMITS.category }); continue; }
+      out.category = v.value;
+    } else if (e.key === 'institutions' || e.key === 'keywords') {
+      const list = stringList(v), [n, each] = e.key === 'keywords' ? [EXTRAS_LIMITS.keywords, EXTRAS_LIMITS.keyword] : [EXTRAS_LIMITS.institutions, EXTRAS_LIMITS.institution];
+      if (!list || list.length > n || list.some((t) => !t.trim() || t.length > each)) { fail('extrasList', line, { name: e.key, n, max: each }); continue; }
+      out[e.key] = list;
+    } else { warn('extrasUnknown', line, { name: e.key }); other.push(src.slice(e.span[0], e.span[1])); }   // como escrita, sem tocar em espaços, comentários nem quebras: o valor é de uma versão futura
+  }
+  if (other.length) out.other = other;   // como escritas, para voltarem iguais
+  return out;
+}
+const extrasText = (x) => {
+  const parts = [...(x.category ? [`category: ${quote(x.category)}`] : []), ...['institutions', 'keywords'].filter((k) => x[k]?.length).map((k) => `${k}: [${x[k].map(quote).join(', ')}]`), ...(x.other ?? [])];
+  return parts.length ? `{${parts.join(', ')}}` : '';
+};
+
 /* ----------------------------- escrita ----------------------------- */
 const indent = (text) => text.split('\n').map((l) => (l ? `  ${l}` : l)).join('\n');
 export function printLibrary(lib) {
@@ -124,6 +162,8 @@ export function printLibrary(lib) {
   L.push(`  id = ${quote(lib.id)}`, `  version = ${quote(lib.version)}`);
   if (lib.authors?.length) L.push(`  authors = ${peopleText(lib.authors)}`);
   if (lib.license) L.push(`  license = ${quote(lib.license)}`);
+  const extras = extrasText(lib.extras ?? {});
+  if (extras) L.push(`  extras = ${extras}`);
   for (const c of lib.components) L.push('', indent(c.text));
   L.push('end', '');
   return L.join('\n');

@@ -9,7 +9,8 @@
  *   isOfficialId(id)                            -> true para as bibliotecas do EEVL: mostrar, exportar, desinstalar e substituir pela origem oficial
  *   catalog.check(text, {lang, official})       -> {ok, library, errors, status: 'new'|'same'|'changed', installed}
  *     `official` ({id, sha256}, uma entrada do índice de official.js): só com ela, e com o texto exatamente daquele sha256, um id `eevl.*` é aceito
- *   await catalog.install(text, {mode, lang})   mode 'replace' (a de mesmo id) ou 'copy' (com id novo) quando status é 'changed'
+ *   await catalog.install(text, {mode, lang, official, from})   mode 'replace' (a de mesmo id) ou 'copy' (com id novo) quando status é 'changed';
+ *     `from` ({version, sha256}) guarda de que entrada do catálogo ela veio (entries[i].catalog), para avisar de versão nova mesmo depois de editada
  *   catalog.newerThan(origin, hashOf)           -> {entry, component} quando a biblioteca tem outra versão do que foi copiado
  *   await catalog.setEnabled(id, on), catalog.remove(id); catalog.subscribe(fn)
  * @module component-library/catalog
@@ -28,7 +29,7 @@ export function createLibraryCatalog({ store }) {
   const read = (r) => {
     let p = parsed.get(r.id);
     if (p?.text !== r.text) { const { library, errors } = parseLibrary(r.text); p = { text: r.text, library, errors }; parsed.set(r.id, p); }
-    return { id: r.id, enabled: r.enabled !== false, order: r.order ?? 0, ...p };
+    return { id: r.id, enabled: r.enabled !== false, order: r.order ?? 0, ...(r.catalog ? { catalog: r.catalog } : {}), ...p };   // catalog: {version, sha256} da entrada do catálogo de onde veio
   };
   async function load() {
     if (loading) { again = true; return loading; }
@@ -49,7 +50,9 @@ export function createLibraryCatalog({ store }) {
     if (!r.ok) return { ...r, status: 'invalid', installed: null };
     if (r.library.id.startsWith(RESERVED_PREFIX) && !isOfficial(r.library, text, official)) return { ok: false, library: null, status: 'invalid', installed: null, errors: [{ code: 'L', key: 'reserved', line: 1, params: { id: r.library.id } }] };
     const installed = entries.find((e) => e.id === r.library.id) ?? null;
-    return { ...r, installed, status: !installed ? 'new' : installed.library && printLibrary(installed.library) === printLibrary(r.library) ? 'same' : 'changed' };
+    // uma do EEVL é a mesma só com os bytes do índice: uma cópia guardada que difere até na formatação é restaurada
+    const same = installed && (isOfficialId(r.library.id) && official ? sha256Text(installed.text) === official.sha256 : installed.library && printLibrary(installed.library) === printLibrary(r.library));
+    return { ...r, installed, status: !installed ? 'new' : same ? 'same' : 'changed' };
   };
   return {
     get entries() { return entries; },
@@ -70,7 +73,7 @@ export function createLibraryCatalog({ store }) {
         return { ...r, text: textFor(fn(library)) };
       });
     },
-    async install(text, { mode = null, lang, official = null } = {}) {
+    async install(text, { mode = null, lang, official = null, from = null } = {}) {
       const c = check(text, { lang, official });
       if (!c.ok) throw new LibraryError('invalid', { errors: c.errors });
       if (c.status === 'same') return c.library.id;
@@ -79,7 +82,10 @@ export function createLibraryCatalog({ store }) {
       const library = c.status === 'changed' && mode === 'copy' ? { ...c.library, id: freeId(c.library.id, entries.map((e) => e.id)) } : c.library;
       // uma do EEVL guarda o texto exato que veio (o do sha256 do índice), para a lista conferir que está íntegra
       const order = nextOrder(), kept = isOfficialId(library.id) ? String(text) : textFor(library);
-      await change(library.id, (r) => ({ ...(r ?? { enabled: true, order }), text: kept }));
+      // `from` ({version, sha256}): a entrada do catálogo de onde a biblioteca veio, guardada à parte da versão do arquivo, que muda quando ela é editada aqui;
+      // instalar de outra origem esquece a do catálogo. Uma cópia com id novo não é a do catálogo.
+      const origin = from && library.id === c.library.id ? { catalog: { version: String(from.version), sha256: String(from.sha256) } } : {};
+      await change(library.id, (r) => { const { catalog: _old, ...rest } = r ?? { enabled: true, order }; return { ...rest, ...origin, text: kept }; });
       return library.id;
     },
     /** O componente de que uma cópia veio (`origin`: {library, component, sha256}), quando a biblioteca instalada o tem com outro conteúdo; senão null. */

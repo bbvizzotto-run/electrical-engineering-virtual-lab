@@ -2,9 +2,10 @@
   "version": 1,
   "libraries": [
     {
+      "source": "eevl",
       "file": "hvdc.evlib",
       "id": "eevl.hvdc",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "title": {
         "pt-BR": "HVDC",
         "en": "HVDC",
@@ -18,10 +19,32 @@
       "components": [
         "vsc_station"
       ],
+      "componentTitles": [
+        {
+          "pt-BR": "Estação conversora VSC (modelo médio)",
+          "en": "VSC converter station (average model)",
+          "es": "Estación convertidora VSC (modelo promedio)"
+        }
+      ],
       "simulators": [
         "fastsim"
       ],
-      "sha256": "c223541d27592d9e6cd8759ef67ad58479e9b1d03b4ab1eea105849bf8ddd0d5"
+      "extras": {
+        "category": "power-systems",
+        "keywords": [
+          "HVDC",
+          "VSC",
+          "estação conversora",
+          "converter station",
+          "estación convertidora",
+          "EMT"
+        ]
+      },
+      "authors": [
+        "EEVL"
+      ],
+      "license": "MIT",
+      "sha256": "f8cdb3f930b03e7fbd4c4ea013e395fe1f1459e966a37aeadfe62389a3bd17b7"
     }
   ]
 }
