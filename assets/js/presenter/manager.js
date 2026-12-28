@@ -13,7 +13,9 @@ export function createPresenterManager({ presentationUrl, getState, validateStat
   let destroyed = false;
   function report(next) { status = next; onStatus?.(next); }
   function refresh(force = false) {
-    if (!host || destroyed) return false;
+    // Nobody connected: nothing to send, and the content (a copy with canvas streams, for example) is not taken for nobody. A
+    // window that connects asks for the state itself (hello, request).
+    if (!host || destroyed || status !== 'connected') return false;
     const state = getState(), next = getSignature(state);
     if (!force && next === signature) return false;
     signature = next;
@@ -54,7 +56,9 @@ export function createPresenterManager({ presentationUrl, getState, validateStat
     else { onWarning?.(''); refresh(true); }
     return popup;
   }
-  function close() { if (popup && !popup.closed) popup.close(); popup = null; report('waiting'); }
+  // Closing the projection says nothing about the other windows (the annotation screen): who is still connected is what the channel
+  // reports when the projection leaves (bye, or its timeout).
+  function close() { if (popup && !popup.closed) popup.close(); popup = null; }
   function stop() {
     if (timer !== null) source.clearInterval(timer);
     timer = null; host?.dispose(); host = null; signature = undefined;

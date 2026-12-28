@@ -54,7 +54,7 @@ test('nets, submodels, libraries, code and periods', () => {
   const r = expandEvlm(read('buck_isr.evlm'), { engine });
   const top = rootOf(r), isr = r.ir.models.isr;
   assert.equal(top.components.find((c) => c.name === 'X1').origin, 'library');
-  assert.equal(top.libraries.conv, 'lib/conversores.evlm');
+  assert.equal(top.libraries.conv, 'lib/conversores.evlib');
   const ISR = top.components.find((c) => c.name === 'ISR');
   assert.equal(ISR.origin, 'submodel');
   assert.deepEqual(ISR.pins.duty, { net: 'duty', kind: 'out' });
@@ -65,7 +65,9 @@ test('nets, submodels, libraries, code and periods', () => {
   assert.deepEqual(pi.period, { kind: 'triggered' });
   assert.match(pi.code, /d = Kp \* e \+ xi;/);
   assert.deepEqual(pi.lists.inputs, [{ name: 'vo', net: 'adc', kind: 'in' }, { name: 'vref', net: 'ref', kind: 'in' }]);
-  assert.match(top.code.files['limit.c'], /float limit\(float x\)/);
+  const lim = isr.components.find((c) => c.name === 'LIM');
+  assert.match(lim.code, /y = clamp\(x, DMIN, DMAX\);/);
+  assert.match(lim.codeFiles['limit.h'], /static inline double clamp/);
   assert.equal(top.simulation.type, 'transient');
   assert.equal(top.analysis.input, 'REF.y');
   assert.deepEqual({ ...top.checks[3], source: undefined }, { source: undefined, name: 'c4', type: 'mean', signal: 'duty', target: { expr: 'Vref/Vdc', value: 0.25 }, tol: 0.1, after: 5e-3, label: 'Razão cíclica perto de Vref/Vdc' });

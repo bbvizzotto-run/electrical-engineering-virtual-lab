@@ -44,7 +44,7 @@
       "kind": "signal (input)",
       "var": "signal",
       "unit": "",
-      "text": "External command, only with control = signal (scalar) or vector (4-element vector: A, B, C and ground). Above 0.5 it applies the fault; below, clearing starts.",
+      "text": "External command, only with control = signal (scalar) or vector (one element per phase present, in the order A, B, C, and the ground one last: 4 elements with ABC, 2 on a single-phase lateral). Above 0.5 it applies the fault; below, clearing starts.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path; faultType is not read.",
+        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path, only with the phases present (on a phase-B lateral, [B, ground]); faultType is not read.",
         "example": "time"
       },
       "faultType": {
@@ -82,6 +82,14 @@
       "t_off": {
         "text": "Instant clearing starts (s): each phase stops conducting at the next zero of its own current. A negative value, or one not above t_on, = the fault is never cleared.",
         "example": "-1"
+      },
+      "grounding": {
+        "text": "pin: the return of ground faults comes out at pin n (Fn in the one-line view), to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin (a fault inserted in a SEP Region starts this way). The calculation is the same as with the pin connected to ground.",
+        "example": "solid"
+      },
+      "phases": {
+        "text": "Phases present: ABC (default) or, on a lateral, AB, BC, AC, A, B or C. Only the pins and the grouped port of those phases exist, with the same names (a phase-B lateral has only b). On a lateral, abc and abcg mean all the phases it has; the other types need the phases they name, and with a single phase the fault needs ground. The vector command has one element per phase present plus the ground one. Changing the phases of a wired part releases the wires of the pins that change; a new part without wires takes the phases of the grouped port it is connected to.",
+        "example": "A"
       }
     },
     "notes": [
@@ -91,6 +99,7 @@
       "External command: each fall of the command starts clearing at the current zero, per phase, and each rise applies the fault again. If the command returns before the zero, the arc is still conducting and the fault goes on with the same resistance; at the next zero the voltage may reappear for one to three samples. The command can come from a step, a protection logic or a script.",
       "Vector command: A, B and C connect each phase to the fault node through Rf, and ground connects the fault node to pin n through Rg (> 0). It is meant for evolving faults, such as [1 0 0 1] (phase A to ground) turning into [1 1 0 1]. A single command, one phase only or ground only, closes no circuit and makes no fault.",
       "Rf, Rg, Lf and Lg accept values in pu or %, such as 0.05pu or 8%, when the fault is a member of a SEP region with a base. The base is that of the zone of the fault (Zb = Vb²/Sb); Lf and Lg in pu are the reactance at the nominal frequency of the region (L = x·Zb/(2πf)). The value must be greater than zero; for a purely resistive fault, leave Lf and Lg at 0.",
+      "In the short circuit of a SEP region (Operating point), the fault is applied in steady state with its type, Rf, Rg, Lf and Lg; t_on, t_off and the command signal are not read, and all the faults of the region are applied together. The vector command has no type and is refused.",
       "Reference currents: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7."
     ]
   },
@@ -98,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

@@ -114,6 +114,7 @@ try {
     if (app === 'fastsim') {   // Simulate runs the .evlm document in memory; the Text tab and its download are that document (6c.3)
       await ev(`${H}.openExample('rl-pi').then(()=>true)`);
       await wait(() => ev(`!!${H}.evlmDoc && /model rl_pi/.test(${H}.evlmDoc.text)`), 'rl-pi open as a document');
+      await ev(`${H}.copyLocked();true`);   // examples open protected: the edits below are made in a copy
       await ev("document.querySelector('#tab-model').click();true");   // the Text tab stays open during the diagram change
       await wait(() => ev(`${H}.textEditor.getText() === ${H}.evlmDoc.text`), 'Text tab shows the document');
       // only the .evlm the tab saves (text/plain): the page makes other blobs too (a worker's script, say)
@@ -167,7 +168,7 @@ try {
       await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready after the document run`);
     }
     {   // the left column of both simulators: icon-only tabs, one panel at a time, collapsible component categories, the Workspace context menu
-      const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model'];
+      const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model', 'tab-scenarios'];
       const info = await ev(`[...document.querySelectorAll('.ce-ltabs-ico [role=tab]')].map((b)=>({id:b.id,text:b.textContent.trim(),svg:!!b.querySelector('svg'),label:b.getAttribute('aria-label')||''}))`);
       assert.deepEqual(info.map((x) => x.id), tabIds, `${app}: left tabs in order`);
       assert.ok(info.every((x) => x.text === '' && x.svg && x.label), `${app}: icon-only tabs with an accessible name`);

@@ -156,6 +156,34 @@ try {
     console.log('PASS  description: manager, tooltip and properties');
   }
 
+  // a component with its symbol (`external` next to the spice fence, D11): the block draws the box, title, line, circle, arrow, stroke and text, with the pins on its edges
+  {
+    const lib = `evlib 1\nlibrary sym\nid = 'x.sym'\nversion = '1.0.0'\nmodel amp\nexternal\nsymbol = box(width=80, height=60, label='Amp')\ninp = pin(side='left', order=1)\nout = pin(side='right', order=1)\nL1 = line(points=[10 30; 70 30], color='muted')\nC1 = circle(points=[30 15; 50 35], color='accent', fill='fill')\nN1 = note(text='x10', size=10, x=30, y=40)\nA1 = arrow(points=[10 50; 30 50])\nP1 = pen(points=[50 45; 60 50; 70 45])\nG1 = glyph('igbt', x=5, y=5)\nend\n\`\`\`spice\n.subckt amp inp out\nE1 out 0 inp 0 10\n.ends\n\`\`\`\nend\nend\n`;
+    await ev(`${T}.openNetlistText(${J(lib)},'sym.evlib');true`); await wait(() => ev(`!!document.querySelector('[data-act=file-install]')`), 'summary'); await click('[data-act=file-install]');
+    await wait(() => ev(`!document.querySelector('.lib-file')`), 'installed'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.ok((await cats()).some(([, items]) => items.includes('amp')), 'in the Spice palette (a Spice component with a symbol is still a Spice one)');
+    await click('.fs-lib [data-component=amp]'); await tapCanvas(0, 120); await ev(`${T}.view.setTool('select');true`);
+    const id = await ev(`${T}.doc.state.components.find(c=>c.params.subckt==='amp').id`);
+    const node = `document.querySelector('#canvas [data-id=${J(id)}],#canvas [data-component=${J(id)}]')`;
+    assert.equal(await ev(`[...${node}.querySelectorAll('[data-symbol-drawing]')].map(n=>n.dataset.symbolDrawing).join()`), 'L1,C1,N1,A1,P1', 'the glyph is the FastSim\'s: left out');
+    // the SVG elements the Canvas draws for each kind (editor/view/canvas-drawing.js): a line, an ellipse, an arrow head, a stroke path, a text
+    const tags = await ev(`Object.fromEntries([...${node}.querySelectorAll('[data-symbol-drawing]')].map(n=>[n.dataset.symbolDrawing,[...n.querySelectorAll('line,polyline,path,ellipse,circle,polygon,text,rect')].map(e=>e.tagName).sort().join('+')]))`);
+    for (const [id, tag] of [['L1', /line/], ['C1', /ellipse|circle/], ['A1', /polygon|path/], ['P1', /path|polyline/], ['N1', /text/]]) assert.match(tags[id], tag, `${id}: ${tags[id]}`);
+    assert.match(await ev(`${node}.textContent`), /Amp/); assert.match(await ev(`${node}.textContent`), /x10/);
+    const css = (v) => ev(`(()=>{const d=document.createElement('div');d.style.color='var(${v})';document.body.append(d);const c=getComputedStyle(d).color;d.remove();return c})()`);
+    assert.equal(await ev(`getComputedStyle(${node}.querySelector('[data-symbol-drawing=L1] polyline,[data-symbol-drawing=L1] line,[data-symbol-drawing=L1] path')).stroke`), await css('--muted'));
+    assert.equal(await ev(`${node}.querySelector('[data-symbol-drawing=C1] [fill-opacity]')?.getAttribute('fill')`), 'currentColor');
+    await shot('symbol-block');
+    const text = await ev(`${T}.netlist.getFullText()`);
+    assert.match(text, /^\* @block X\S* spice_subckt subckt=amp .*symbol=/m);
+    await ev(`${T}.openNetlistText(${J(text)},'again.cir');true`); await sleep(200);
+    assert.equal(await ev(`${T}.doc.state.components.filter(c=>c.params.subckt==='amp').length`), 1);
+    assert.equal(await ev(`document.querySelectorAll('#canvas [data-symbol-drawing]').length`), 5, 'the saved file draws the symbol again, without the library');
+    await click('#palette-libraries'); await click('.lib-item[data-library="x.sym"] [data-act=delete]'); await click('[data-act=delete-yes]');
+    await wait(() => ev(`!document.querySelector('.lib-item[data-library="x.sym"]')`), 'removed'); await ev(`document.querySelector('#library-dialog').close();true`);
+    console.log('PASS  a component with its symbol: box, title, drawings of each kind and colours by role; the file keeps it');
+  }
+
   // the library changes: the copies are offered the new one, change only when confirmed, as one undoable step, with the wires kept
   {
     const lib = (k, pins = 'a b') => `evlib 1\nlibrary u\nid = 'x.u'\nversion = '${k}.0.0'\nmodel rr\n\`\`\`spice\n.subckt rr ${pins} params: r=1k\nR1 ${pins} {r*${k}}\n.ends\n\`\`\`\nend\nend\n`;

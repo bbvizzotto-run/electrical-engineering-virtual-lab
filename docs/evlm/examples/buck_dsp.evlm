@@ -1,0 +1,58 @@
+evlm 1
+model buck_dsp
+  parameters
+    Vin = param(48, unit='V')
+    Vref = param(12, unit='V', label='Tensão de referência')
+    Nbits = param(12, label='Bits do ADC')
+    Tdelay = param(0, unit='s', label='Atraso de cálculo')
+    Kp = param(0.004, label='Ganho proporcional')
+    Ki = param(50, label='Ganho integral')
+  end
+  netlist
+    VS = vdc(p=n1, n=gnd, V=Vin)
+    S = switch(p=n1, n=sw, g=ga, Ron=0.01)
+    D = diode(a=gnd, k=sw, Vf=0)
+    L = inductor(p=sw, n=o, L=220e-6)
+    C1 = capacitor(p=o, n=gnd, C=100e-6)
+    R = resistor(p=o, n=gnd, R=2.4)
+    VM = voltmeter(p=o, n=gnd, v=vo)
+    REF = constant(y=vr, value=Vref)
+    DSP1 = sim_dsp(
+      u1=vo,
+      u2=vr,
+      g1=ga,
+      gn1=gan,
+      Ts=20e-6,
+      tComp=Tdelay,
+      nin=2,
+      inNames='vo, vref',
+      outNames='d',
+      parNames='Kp, Ki',
+      args='Kp, Ki',
+      adcBits=Nbits,
+      adcMax=60,
+      adcPhys=1,
+      npwm=1,
+      pwmFreq=50e3,
+      pwmCounts=500,
+      pwmType=triangle,
+      pwmReload=both,
+      pwmPhys=1,
+    )
+    P1 = probe(u=vo, name='vo')
+  end
+  simulation = transient(tStop=0.01, dt=0.000001, decimation=10, switchingEvents=true)
+
+  ```c DSP1
+  #include "eevl.h"
+  /* PI digital de tensão: lê vo e vref em volts (adcPhys), escreve a razão cíclica d em fração (pwmPhys) */
+  static double xi;
+  void eevl_init(void) { xi = 0.0; }
+  void eevl_step_fast(void) {
+    double e = vref - vo;
+    xi += Ki * Ts * e;
+    double u = Kp * e + xi;
+    d = u < 0.0 ? 0.0 : u > 0.95 ? 0.95 : u;
+  }
+  ```
+end

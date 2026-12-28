@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+
+const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+
+test('a simulation knows from its address that it is in a slide, and whether the teacher prepares it', () => {
+  assert.equal(readLessonStart(''), null);
+  assert.equal(readLessonStart('?lesson=0'), null);
+  assert.deepEqual(readLessonStart('?lesson=1&lang=pt-BR&theme=dark'), { lang: 'pt-BR', theme: 'dark', setup: false, part: '', figure: 1, vars: null, group: '' });
+  assert.deepEqual(readLessonStart('?lesson=1&setup=1&theme=blue&part=figure'), { lang: '', theme: '', setup: true, part: '', figure: 1, vars: null, group: '' });
+});
+
+test('in a slide each frame shows one part: which figure, which rows of the workspace, and the group of its simulation', () => {
+  assert.deepEqual(readLessonStart('?lesson=1&part=figure&figure=2&group=s3-a1'), { lang: '', theme: '', setup: false, part: 'figure', figure: 2, vars: null, group: 's3-a1' });
+  const ws = readLessonStart('?lesson=1&part=workspace&vars=' + encodeURIComponent('Vo, iL ,Vo,,'));
+  assert.deepEqual(ws.vars, ['Vo', 'iL']);
+  assert.deepEqual(readLessonStart('?lesson=1&part=workspace&vars=').vars, []);
+  const odd = readLessonStart('?lesson=1&part=Fig<1>&figure=0&group=a%20b');
+  assert.equal(odd.part, '', 'an unknown word: the first part of the application');
+  assert.equal(odd.figure, 1);
+  assert.equal(odd.group, '', 'a group of letters, digits, _ and - only');
+});
+
+test('the parts of one simulation talk in their group: run, edit and Back to the start, never to themselves', () => {
+  const channels = [];
+  class Channel {
+    constructor(name) { this.name = name; channels.push(this); }
+    postMessage(data) { for (const c of channels) if (c !== this && c.name === this.name && !c.closed) c.onmessage?.({ data }); }
+    close() { this.closed = true; }
+  }
+  const got = { a: [], b: [], c: [] };
+  let clock = 0;
+  const now = () => ++clock;
+  const a = joinLessonGroup('s1', m => got.a.push(m), { Channel, now });
+  const b = joinLessonGroup('s1', m => got.b.push(m), { Channel, now });
+  joinLessonGroup('s2', m => got.c.push(m), { Channel, now });
+  assert.equal(joinLessonGroup('', () => {}, { Channel }), null, 'a frame alone');
+  assert.equal(joinLessonGroup('s1', () => {}, { Channel: null }), null, 'no channel in the browser');
+  assert.equal(channels[0].name, 'eevl-lesson-s1');
+  a.send({ type: 'model', model: 'evlm m' });
+  a.send({ type: 'other' });
+  b.send({ type: 'restore' });
+  assert.deepEqual(got.b, [{ type: 'model', model: 'evlm m', at: 1 }]);
+  assert.deepEqual(got.a, [{ type: 'restore', at: 3 }]);
+  assert.deepEqual(got.c, [], 'another simulation of the lesson hears nothing');
+  // A message that comes after a newer one, sent or heard, is left out: a late result never covers Back to the start.
+  channels[1].onmessage({ data: { type: 'state', state: {}, at: 2 } });
+  assert.equal(got.b.length, 1, 'older than the Back to the start that b sent');
+  channels[0].onmessage({ data: { type: 'state', state: {}, at: 2 } });
+  assert.equal(got.a.length, 1, 'older than the Back to the start that a heard');
+  channels[0].onmessage({ data: { type: 'state', state: {} } });
+  assert.equal(got.a.length, 1, 'a message without its moment');
+  // An edit being typed counts from its moment, before it is sent.
+  const sentBefore = clock + 1;
+  clock += 5; b.touch();
+  channels[1].onmessage({ data: { type: 'state', state: {}, at: sentBefore } });
+  assert.equal(got.b.length, 1, 'a result sent before the edit is left out');
+  // A part opened later asks; the answer goes to the group like any state, with the part it is for.
+  a.send({ type: 'ask', id: 'x1' });
+  assert.deepEqual(got.b.at(-1), { type: 'ask', id: 'x1', at: clock });
+  b.close(); a.send({ type: 'restore' });
+  assert.equal(got.b.length, 2);
+});
+
+test('the power flow of the regions goes in a lesson as JSON and comes back as the map of region-flow.js', () => {
+  const results = new Map([['R1', { result: { region: 'R1', ok: true, v: Float64Array.of(1, 0.98) }, signature: 'abc' }]]);
+  const kept = lessonFlow(results);
+  assert.deepEqual(kept, [['R1', { result: { region: 'R1', ok: true, v: [1, 0.98] }, signature: 'abc' }]]);
+  assert.deepEqual(flowFromLesson(JSON.parse(JSON.stringify(kept))), new Map(kept));
+  assert.equal(lessonFlow(new Map()), null);
+  assert.equal(lessonFlow(null), null);
+  for (const odd of [null, [], [['R1']], [[1, {}]], 'x']) assert.equal(flowFromLesson(odd), null, JSON.stringify(odd));
+});
+
+test('the figures that go in a lesson: curves reduced, fewer digits, plain arrays, the figures on the screen untouched', () => {
+  const n = 20000;
+  const x = Float64Array.from({ length: n }, (_, i) => i / 3);
+  const y = Float64Array.from({ length: n }, (_, i) => Math.sin(i / 100) + (i === 12345 ? 50 : 0));
+  const state = { active: 2, figures: [{ id: 2, pins: [{ x: 1 / 3 }], spec: { id: 2, sgtitle: 'Saída', axes: [{ title: 'y', traces: [{ name: 'y', x, y, colorIndex: 1 }, { name: 'small', x: [0, 1 / 3], y: [NaN, 2] }] }] } }] };
+  const kept = lessonFigures(state);
+  const [big, small] = kept.figures[0].spec.axes[0].traces;
+  assert.ok(Array.isArray(big.x) && big.x.length <= LESSON_START.maxPoints && big.x.length === big.y.length);
+  assert.ok(big.y.some(v => v > 49), 'decimate keeps the envelope, with the peak');
+  assert.equal(small.x[1], 0.333333, 'six significant digits');
+  assert.equal(small.y[0], null, 'a gap of the curve stays a gap');
+  assert.equal(kept.figures[0].pins[0].x, 1 / 3, 'single numbers stay as they are');
+  assert.equal(kept.figures[0].spec.sgtitle, 'Saída');
+  assert.equal(kept.active, 2);
+  assert.equal(state.figures[0].spec.axes[0].traces[0].x.length, n, 'the figures on the screen keep all their points');
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(kept)));
+  assert.equal(lessonFigures(null), null);
+});
+
+/** A frame inside a lesson: what it posts and the messages that reach it. */
+function frame() {
+  const listeners = [], posted = [];
+  // The lesson is presented in a frame of its editor, the window at the top.
+  const editor = {};
+  editor.parent = editor;
+  const lesson = { parent: editor, postMessage: (message, origin) => posted.push({ message, origin }) };
+  const host = { parent: lesson, addEventListener: (type, fn) => type === 'message' && listeners.push(fn) };
+  const deliver = (source, data) => listeners.forEach(fn => fn({ source, data }));
+  return { host, lesson, editor, posted, deliver };
+}
+
+test('the lesson gives the start, the teacher saves one, and Back to the start goes to the last of them', () => {
+  const { host, lesson, editor, posted, deliver } = frame();
+  const opened = [];
+  let screen = { app: 'fast-sim', model: 'evlm 1\nmodel a', figures: null };
+  const connection = connectLesson({ host, apply: state => opened.push(state), capture: () => screen });
+  connection.ready({ parts: ['circuit', 'figure', 'Bad part'] });
+  assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready, parts: ['circuit', 'figure'] }, origin: '*' }, 'the parts that the application offers, as words');
+  assert.equal(connection.restore(), false, 'no start yet');
+  // Only the window that holds the frame (or one around it) gives a start, with the version of this protocol.
+  deliver({}, { type: LESSON_MESSAGES.start, state: { version: 1, model: 'x' } });
+  deliver(host, { type: LESSON_MESSAGES.start, state: { version: 1, model: 'x' } });
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: { version: 9, model: 'x' } });
+  deliver(lesson, { type: 'other', state: { version: 1 } });
+  assert.equal(opened.length, 0);
+  const start = { version: 1, model: 'evlm 1\nmodel b', figures: null };
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start });
+  assert.deepEqual(opened, [start]);
+  assert.equal(connection.restore(), true);
+  assert.deepEqual(opened.at(-1), start);
+  // The editor around the lesson gives the start from its own window.
+  const fromEditor = { version: 1, model: 'evlm 1\nmodel c', figures: null };
+  deliver(editor, { type: LESSON_MESSAGES.start, state: fromEditor });
+  assert.deepEqual(opened.at(-1), fromEditor);
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start });
+  const saved = connection.save();
+  assert.deepEqual(posted.at(-1).message, { type: LESSON_MESSAGES.save, state: { ...screen, version: 1 } });
+  assert.deepEqual(saved, { ...screen, version: 1 });
+  connection.restore();
+  assert.deepEqual(opened.at(-1), saved, 'Back to the start goes to what was saved');
+  screen = null;
+  assert.equal(connection.save(), null, 'nothing to save: nothing goes to the lesson');
+  assert.equal(posted.filter(p => p.message.type === LESSON_MESSAGES.save).length, 1);
+});
+
+test('a page that is not in a frame talks to no one', () => {
+  const listeners = [];
+  const host = { addEventListener: (type, fn) => listeners.push(fn) };
+  host.parent = host;
+  const connection = connectLesson({ host, apply: () => assert.fail('no start'), capture: () => ({}) });
+  connection.ready();
+  listeners.forEach(fn => fn({ source: host, data: { type: LESSON_MESSAGES.start, state: { version: 1 } } }));
+  assert.equal(connection.start, null);
+  assert.equal(validLessonStart([]), null);
+});
+
+test('FastSim in a slide: one part per frame, the language and theme of the lesson, no service worker, the bar of the lesson', async () => {
+  const app = await read('experiments/fast-sim/app.js'), css = await read('experiments/fast-sim/fast-sim.css');
+  const locales = JSON.parse(await read('experiments/fast-sim/locales.json'));
+  assert.match(app, /const lessonStart = readLessonStart\(location\.search\);/);
+  assert.match(app, /if \(!lessonStart\) registerPWA\(\);/);
+  assert.match(app, /if \(lessonStart\) setupLessonStart\(\);\n\s*else if \(linkedExample\)/);
+  assert.match(app, /\$\('#run-progress'\)\.after\(bar\);/);
+  assert.match(app, /figures: lessonFigures\(figures\.exportState\(\)\)/);
+  // The choices of the reader on the site are not changed by the lesson.
+  assert.match(app, /if \(!lessonStart\) store\.set\('eevl-language', lang\);/);
+  assert.match(app, /if \(!lessonStart\) store\.set\('eevl-theme', theme\);/);
+  assert.match(app, /const LESSON_PARTS = \['circuit', 'figure', 'workspace', 'params'\];/);
+  assert.match(app, /lesson\.ready\(\{parts: LESSON_PARTS\}\);/);
+  assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
+  assert.match(app, /workspace: wsPanel\.rows\(\), flow: lessonFlow\(regionFlow\?\.capture\(\)\)/);
+  assert.match(app, /regionFlow\?\.restore\(flowFromLesson\(state\.flow\)\)/);
+  // Every analysis shares its result with the other parts: the transient run, its analysis, the sweeps, the RMS dynamics and the flow.
+  assert.equal(app.match(/\n\s*lessonRunEnded\(\);/g).length, 5);
+  for (const done of ["'run.sweepDone', {ms}));\n      lessonRunEnded();", "tourEvent('sim:finished');\n      lessonRunEnded();\n    }", "syncRegionFlow(); tourEvent('sim:finished');\n      lessonRunEnded();"]) assert.ok(app.includes(done), done);
+  for (const part of ['circuit', 'figure', 'workspace', 'params']) assert.match(css, new RegExp(`:root\\[data-lesson-part\\]\\[data-lesson-part=${part}\\]`), part);
+  assert.match(css, /:root:hover \.fs-part-bar,\.fs-part-bar:focus-within,:root\.fs-part-shown \.fs-part-bar/);
+  for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun'])
+    assert.ok(locales[lang][key], `${lang} ${key}`);
+});

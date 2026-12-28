@@ -17,7 +17,7 @@ function editItem(id, enabled, extra) {
 }
 
 /**
- * target: {kind:'component'|'wire'|'canvas', components:number, wires:number, hasParams:boolean, hasSegment?:boolean (wire menu: the pointer is over a segment)}
+ * target: {kind:'component'|'wire'|'canvas', components:number, wires:number, hasParams:boolean, enabled?/disabled?:number (selected components in / out of the simulation that can be switched), bypassable?/bypassed?:number (selected blocks that can pass straight through / that do), hasSegment?:boolean (wire menu: the pointer is over a segment)}
  * state: {canUndo, canRedo}
  * Returns [{id, labelKey, shortcut?, enabled, separatorBefore?}].
  */
@@ -36,6 +36,10 @@ export function buildContextMenu(target, state = {}) {
     items.push(editItem('flip-vertical', comps > 0));
     items.push({id: 'copy', labelKey: 'menu.copy', shortcut: 'Ctrl+C', enabled: comps > 0});
     items.push({id: 'duplicate', labelKey: 'menu.duplicate', shortcut: 'Ctrl+D', enabled: comps > 0});
+    if (target.enabled) items.push({id: 'disable', labelKey: 'menu.disable', enabled: true});
+    if (target.disabled) items.push({id: 'enable', labelKey: 'menu.enable', enabled: true});
+    if (target.bypassable) items.push({id: 'bypass', labelKey: 'menu.bypass', enabled: true});
+    if (target.bypassed) items.push({id: 'unbypass', labelKey: 'menu.unbypass', enabled: true});
     items.push(editItem('delete', true));
     if (target.kind === 'component' && comps === 1 && (target.wires ?? 0) === 0) {
       items.push({id: 'params', labelKey: 'menu.params', enabled: !!target.hasParams, separatorBefore: true});

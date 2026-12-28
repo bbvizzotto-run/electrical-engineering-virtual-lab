@@ -19,7 +19,7 @@ const colTimes = (v) => Array.from(v.re);
 
 test('metadados: funções com handle, impuras, nomes únicos', () => {
   assert.equal(new Set(names()).size, names().length);
-  for (const n of ['ode45', 'ode23', 'fzero', 'fsolve', 'integral', 'fminsearch', 'fminbnd']) {
+  for (const n of ['ode45', 'ode23', 'fzero', 'fsolve', 'integral', 'fminsearch', 'fminbnd', 'particleswarm']) {
     const e = lookup(n);
     assert.ok(e, n);
     assert.equal(e.pure, false, n);

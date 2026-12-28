@@ -8,7 +8,7 @@
 
 const PLACE = ['x', 'y', 'rot', 'mirror'];
 const DRAW = null;   // drawings: free style arguments (color, size, strokeStyle, ...)
-const CHECK_TIME = ['after', 'before', 'label'];
+const CHECK_TIME = ['after', 'before', 'label', 'scenario'];   // `scenario`: the check only counts in that scenario, or in those
 
 /** Calls accepted in each section. */
 export const SECTION_CALLS = Object.freeze({
@@ -23,48 +23,59 @@ export const SECTION_CALLS = Object.freeze({
     trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
   },
   constants: { const: { pos: [1, 1], kw: ['unit', 'label'] } },
-  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface'] } },
+  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'labels', 'role', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
+  scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'dt', 'decimation', 'disabled', 'save', 'shows'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
   probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },
   files: { remote: { pos: [1, 1], kw: ['name', 'auth', 'sha256', 'commit'] } },
   checks: {
     steady: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
-    settle: { pos: [1, 1], kw: ['within', 'target', 'before', 'label'] },
+    settle: { pos: [1, 1], kw: ['within', 'target', 'before', 'label', 'scenario'] },
     peak: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
     rms: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
     mean: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
-    overshoot: { pos: [1, 1], kw: ['max', 'after', 'label'] },
+    overshoot: { pos: [1, 1], kw: ['max', 'after', 'label', 'scenario'] },
+    match: { pos: [1, 1], kw: ['reference', 'column', 'abs', 'rel', ...CHECK_TIME] },   // against a table of the model (```csv file=name)
     expect: { pos: [1, 1], kw: CHECK_TIME, expression: true },
   },
   external: {
     box: { pos: [0, 0], kw: ['width', 'height', 'label'] },
-    pin: { pos: [0, 0], kw: ['side', 'order'] },
+    pin: { pos: [0, 0], kw: ['side', 'order', 'x', 'y'] },
+    sep_profile: { pos: [0, 0], kw: ['analyses', 'representations'] },
     pen: { pos: [0, 0], kw: DRAW }, highlight: { pos: [0, 0], kw: DRAW }, line: { pos: [0, 0], kw: DRAW }, arrow: { pos: [0, 0], kw: DRAW },
     circle: { pos: [0, 0], kw: DRAW }, image: { pos: [0, 0], kw: DRAW }, note: { pos: [0, 0], kw: DRAW },
+    glyph: { pos: [1, 1], kw: ['x', 'y', 'rot', 'mirror', 'color', 'when', 'view'] },   // the symbol of a component of the catalog, drawn inside the block's
   },
   layout: { place: { pos: [0, 0], kw: PLACE } },
   wires: {
     wire: { pos: [2, 2], kw: ['via'] },
     junction: { pos: [0, 0], kw: ['x', 'y'] },
     net_label: { pos: [1, 1], kw: PLACE },
+    // drawing-only blocks of the unifilar profile: Agrupar, Separar and the busbar (the netlist names the conductors: `S=bus`, `p=bus.A`)
+    mux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
+    demux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
+    busbar: { pos: [0, 0], kw: ['conductors', 'length', ...PLACE] },
+    phase_order: { pos: [0, 0], kw: ['order', ...PLACE] },
+    phase_select: { pos: [0, 0], kw: ['phase', ...PLACE] },
   },
   drawings: {
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
     // Região SEP (docs/SEP-REGION-CANVAS.md): retângulo, configurações da região e membros por nome; só gráfico, sem efeito nos motores
-    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'representation', 'analysis', 'f_nom', 'S_base', 'V_base', 'unit_power',
-      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
+    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'drawing', 'representation', 'analysis', 'flow_method', 'flow_tolerance', 'flow_iterations', 'rms_method', 'rms_sync_model', 'rms_step', 'rms_t_stop', 'rms_relays', 'rms_oltcs', 'rms_inverters', 'rms_control_dt', 'rms_reference', 'rms_angle_ref', 'rms_svcs', 'rms_load_kpf', 'rms_load_kqf', 'rms_load_freq_loads', 'f_nom', 'S_base', 'V_base', 'unit_power',
+      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'show_voltage_colors', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
   },
 });
 
-/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlm')`. */
+/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlib')`. */
 export const MODEL_LINES = Object.freeze({
   title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   references: { works: { pos: [1, 10], kw: [] } },   // os trabalhos a citar por quem usa o modelo (docs/EVLIB.md): citações completas, só informação
-  provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md)
+  provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license', 'origin'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md); origin: o arquivo ou link do library(...) de onde veio a cópia
+  tested: { eevl: { pos: [0, 0], kw: ['version', 'date'] } },   // a versão do EEVL e o dia em que o autor simulou o modelo: só informação
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
-    'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'] } },
+    'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart', 'open'] } },   // `open=true`: the reader of a protected model may change it
   system: { power_system: { pos: [0, 0], kw: ['f_nom', 'S_base', 'frame', 'angle_ref'] } },   // settings of the phasor domain (docs/evlm/FASORIAL.md)
   analysis: {
     op: { pos: [0, 0], kw: [] },
@@ -80,12 +91,12 @@ export const MODEL_LINES = Object.freeze({
 export const PHASOR_REPRESENTATIONS = Object.freeze(['positive', 'negative', 'zero', 'abc', '012']);
 /** Frames of the phasor domain (`system = power_system(frame=...)`); 1.0 has the synchronous frame at the nominal frequency. */
 export const PHASOR_FRAMES = Object.freeze(['synchronous']);
-export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
+export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: ['sha256'] } });   // sha256=: o conteúdo testado de uma biblioteca por link (etapa 15)
 
 /** Arguments of a submodel instance besides its ports and parameters: the size of its symbol box. */
 export const SUBMODEL_INSTANCE_ARGS = Object.freeze(['symbolCols', 'symbolRows']);
 /** Arguments every netlist component accepts. */
-export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool' });
+export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool', group: 'text' });   // `group='MRAC'`: parts that go in and out of the simulation together
 
 /**
  * Netlist arguments and components of the language 1.0 that the catalog does not list yet (docs/evlm/PLANO.md, PRs 7 and 13).
@@ -97,10 +108,11 @@ export const NETLIST_EXTENSIONS = Object.freeze({
   harmonic_meter: { aliases: { f1nom: 'f1' } },        // the nominal frequency, when f1 is the frequency input pin
   script: { nets: { inputs: 'in', outputs: 'out' }, replacesPins: true },
   simple_c: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
+  c_function: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
+  blackbox: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
+  sim_dsp: { nets: { inputs: 'in', outputs: 'out', pwm: 'out', pwmn: 'out' }, params: ['parameters'], replacesPins: true },   // Simulated DSP: its program is the fence ```c Name or ```wasm Name   // the compiled module is the fence ```wasm Name (base64)
 });
 export const NETLIST_LANGUAGE_COMPONENTS = Object.freeze({
-  c_function: { nets: { inputs: 'in', outputs: 'out' }, fn: true, file: true, params: ['parameters'] },
-  blackbox: { nets: { inputs: 'in', outputs: 'out' }, file: true, params: ['parameters'] },
   bus: { reserved: true },
 });
 

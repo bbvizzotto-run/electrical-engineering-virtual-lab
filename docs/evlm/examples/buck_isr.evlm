@@ -5,7 +5,7 @@ evlm 1  % EEVL 1.1.183
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo FastSim.
 model buck_isr
   title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
-  conv = library('lib/conversores.evlm')  % caminho relativo a este arquivo; o pacote único guarda uma cópia
+  conv = library('lib/conversores.evlib')  % caminho relativo a este arquivo; o pacote único guarda uma cópia
 
   files  % arquivos de fora; a página acrescenta sha256= ao salvar
     limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
@@ -90,8 +90,14 @@ model buck_isr
         parameters={Kp: Kp, Ki: Ki},
         Ts=inherit,                   % num subsistema disparado: o período da origem do disparo (1/fsw)
       )
-      LIM = c_function(fn=limit, inputs=[d0], outputs=[duty], file='limit.c')
-      OBS = blackbox(inputs=[adc], outputs=[est], file='observer.wasm')
+      LIM = c_function(inputs={x: d0}, outputs={y: duty}, Ts=inherit)
+      OBS = blackbox(  % módulo compilado (ABI v2), sem fonte: só existe na pasta do projeto
+        inputs={adc: adc},
+        outputs={est: est},
+        parameters={tau: 1e-3},
+        Ts=inherit,
+        file='controladores/observador.wasm',
+      )
     end
 
     ```c PI1
@@ -101,12 +107,17 @@ model buck_isr
     xi += Ki * Ts * e;
     d = Kp * e + xi;
     ```
-  end
 
-  ```c file=limit.c
-  #include "limit.h"            /* vem de files: limit_h */
-  float limit(float x) {
-    return clamp(x, DMIN, DMAX);
-  }
-  ```
+    ```c LIM
+    #include "eevl.h"
+    #include "limit.h"            /* arquivo do projeto do bloco: ```c LIM file=limit.h */
+    #define DMIN 0.02
+    #define DMAX 0.95
+    void eevl_step_fast(void) { y = clamp(x, DMIN, DMAX); }
+    ```
+
+    ```c LIM file=limit.h
+    static inline double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+    ```
+  end
 end

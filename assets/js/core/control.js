@@ -9,7 +9,7 @@
 //
 // Erros: TypeError para tipo inválido; RangeError para valor inválido (não finito, dimensão, nulo indevido).
 import {ptrim, pmul, padd, pscale} from './polynomial.js';
-import {zeros as zerosMat, eye as eyeMat, mmul, madd, mscale, expm, charpoly, logm, msolve} from './matrix.js';
+import {zeros as zerosMat, eye as eyeMat, mmul, madd, mscale, expm, expmTaylor, charpoly, logm, msolve} from './matrix.js';
 import {logspace} from './numeric.js';
 import {eigvals, balanceia} from './eigen.js';
 
@@ -114,6 +114,69 @@ export function c2d(A, B, dt) {
   for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = Ab[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] / d[i] * dt; }
   const E = expm(M);
   return { Ad: E.slice(0, n).map((r, i) => r.slice(0, n).map((v, j) => v * d[i] / d[j])), Bd: E.slice(0, n).map((r, i) => r.slice(n).map(v => v * d[i])) };
+}
+
+/**
+ * Termos de inclinação e de curvatura da entrada, em torno do valor no meio do passo.
+ * Com s' = s/h − 1/2 ∈ [−1/2, 1/2] e u = um + b·s' + k·s'² (b = u(h) − u(0), k = 2(u(0) + u(h)) − 4um: parábola pelos três valores), a resposta
+ * de ẋ = Ax + Bu é x(h) = Ad·x0 + Bd·um + Bs·b + Bq·k, com
+ *   Bs = (1/h)∫₀ʰ e^{A(h−s)}B·s ds − Bd/2,
+ *   Bq = (1/h²)∫₀ʰ e^{A(h−s)}B·(s − h/2)² ds.
+ * As integrais vêm dos blocos de expm([[A,B,0,0],[0,0,I,0],[0,0,0,I],[0,0,0,0]]·h). Sem estes termos a entrada é uma escada (ZOH): quando h ≫ L/R
+ * (ou RC), uma entrada que cresce linearmente dá erro de R·Δu/2 em R·(u − estado), e uma senoide, de R·(u − um) na outra extremidade do passo.
+ * @param {number[][]} A n×n @param {number[][]} B n×m @param {number} dt @returns {{Bs:number[][], Bq:number[][]}} n×m cada
+ */
+export function c2dSlope(A, B, dt) {
+  finitePos(dt, 'dt');
+  const [n, c] = mat(A, 'A');
+  if (n !== c) throw new RangeError('A deve ser quadrada');
+  const [nb, m] = mat(B, 'B');
+  if (n === 0 || m === 0) return { Bs: zerosMat(n, m), Bq: zerosMat(n, m) };
+  if (nb !== n) throw new RangeError('B deve ter n linhas');
+  const { B: Ab, d } = balanceia(A, n);   // mesma similaridade diagonal de c2d: T = diag(d), A' = T⁻¹AT, B' = T⁻¹B, e as linhas de estado voltam por T
+  const N = n + 3 * m, M = zerosMat(N, N);
+  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = Ab[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] / d[i] * dt; }
+  for (let j = 0; j < m; j++) { M[n + j][n + m + j] = dt; M[n + m + j][n + 2 * m + j] = dt; }
+  const E = expm(M), h = dt;
+  const blk = (q) => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => E[i][n + q * m + j] * d[i]));
+  const G1 = blk(0), G2 = blk(1), G3 = blk(2).map((r) => r.map((v) => 2 * v));   // ∫ e^{A(h−s)}B · {1, s, s²} ds
+  return {
+    Bs: G1.map((r, i) => r.map((g1, j) => G2[i][j] / h - 0.5 * g1)),
+    Bq: G1.map((r, i) => r.map((g1, j) => (G3[i][j] - h * G2[i][j] + 0.25 * h * h * g1) / (h * h))),
+  };
+}
+
+/**
+ * c2d e c2dSlope de uma vez, por uma só exponencial (`idx` vazio: só {Ad, Bd}): {Ad, Bd} de todas as entradas e {Bs, Bq} só das colunas `idx` de B (a coluna q de Bs e
+ * de Bq é a da entrada idx[q]). Cada entrada de `idx` ganha dois estados a mais, a inclinação e a curvatura:
+ *   expm([[A, B, 0, 0], [0, 0, S, 0], [0, 0, 0, I], [0, 0, 0, 0]]·h),  S(idx[q], q) = 1,
+ * (expmTaylor), de ordem n + m + 2·idx.length, no lugar de uma de ordem n + m e outra de ordem n + 3·idx.length.
+ */
+export function c2dWithSlope(A, B, idx, dt) {
+  finitePos(dt, 'dt');
+  const [n, c] = mat(A, 'A');
+  if (n !== c) throw new RangeError('A deve ser quadrada');
+  const [nb, m] = mat(B, 'B');
+  const k = idx.length;
+  if (idx.some((j) => !Number.isInteger(j) || j < 0 || j >= m) || new Set(idx).size !== k) throw new RangeError('idx deve listar colunas distintas de B');
+  if (n === 0) return { Ad: [], Bd: [], Bs: [], Bq: [] };
+  if (nb !== n) throw new RangeError('B deve ter n linhas');
+  const { B: Ab, d } = balanceia(A, n), h = dt;
+  const N = n + m + 2 * k, M = zerosMat(N, N);
+  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = Ab[i][j] * h; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] / d[i] * h; }
+  for (let q = 0; q < k; q++) { M[n + idx[q]][n + m + q] = h; M[n + m + q][n + m + k + q] = h; }
+  const E = expmTaylor(M), Ad = zerosMat(n, n), Bd = zerosMat(n, m), Bs = zerosMat(n, k), Bq = zerosMat(n, k);
+  for (let i = 0; i < n; i++) {
+    const e = E[i];
+    for (let j = 0; j < n; j++) Ad[i][j] = e[j] * d[i] / d[j];
+    for (let j = 0; j < m; j++) Bd[i][j] = e[n + j] * d[i];
+    for (let q = 0; q < k; q++) {   // ∫ e^{A(h−s)}B · {1, s, s²} ds, como em c2dSlope
+      const g1 = Bd[i][idx[q]], g2 = e[n + m + q] * d[i], g3 = 2 * (e[n + m + k + q] * d[i]);
+      Bs[i][q] = g2 / h - 0.5 * g1;
+      Bq[i][q] = (g3 - h * g2 + 0.25 * h * h * g1) / (h * h);
+    }
+  }
+  return { Ad, Bd, Bs, Bq };
 }
 
 /* ------------------------- discreto → contínuo ------------------------- */

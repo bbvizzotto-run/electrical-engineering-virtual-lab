@@ -102,23 +102,25 @@ analysis                                          analysis = ac(input=REF.y, amp
   type = ac
   ac input=REF.y amp=0.1 out='vo' ...
 end
-library                                           conv = library('lib/conversores.evlm')
-  conv = 'lib/conversores.evlm'
+library                                           conv = library('lib/conversores.evlib')
+  conv = 'lib/conversores.evlib'
 end
 ```
 Tipos de `analysis`: `op()`, `dc(...)`, `ac(...)`, `transient()` (o padrão, que pode ser omitido).
 
 ### Arquivos e bibliotecas por link (novo)
-Tudo que um modelo usa de fora, outro `.evlm`, um `.h` ou `.c`, uma caixa-preta `.wasm`, pode vir de um link. A regra é a mesma para
+Tudo que um modelo usa de fora, uma biblioteca `.evlib`, um `.h` ou `.c`, uma caixa-preta `.wasm`, pode vir de um link. A regra é a mesma para
 todos: o nome do arquivo se resolve primeiro numa cerca do próprio modelo (`` ```c file=limit.h ``) e depois numa linha de `files`.
 ```
-conv = library('lib/conversores.evlm')                                            % arquivo ao lado deste
-ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlm', sha256='9f2c...')
+conv = library('lib/conversores.evlib')                                           % arquivo ao lado deste
+ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlib', sha256='9f2c...')
 files
   limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
   obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')
 end
 ```
+- `library(...)` aponta para uma biblioteca `.evlib`, nunca para outro `.evlm` (revisto em 27/12/2026: o `.evlm` não é biblioteca;
+  [BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Decisão 23 e Questões 23 a 29).
 - `#include "limit.h"` numa cerca C e `blackbox(file='observer.wasm')` na netlist usam esses arquivos pelo `name=`.
 - **Formas de link:** `https://...` (qualquer site); `github:dono/repositório@versão/caminho`, atalho para `raw.githubusercontent.com`
   (público) ou para a API do GitHub (privado, com `auth='github'`); link público do Google Drive.
@@ -344,6 +346,14 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E121 | Região SEP (`sep_region`): configuração inválida ou incompatível, membro em duas regiões, região dentro de outra | erro |
 | E122 | Bases da região SEP (`anchor`, `bases`, `base_decisions`): pino inexistente ou na referência, âncora sem `V_base`, bases incompatíveis na zona, laço de razões inconsistente, zona sem base; valor em pu ou % (`R='0.05pu'`) em parâmetro que não aceita, fora de região ou em zona sem base | erro |
 | W208 | Bases da região SEP: relação residual entre a base manual e a razão nominal, razão do transformador indeterminada, ou registro de conversão para pu divergente, não numérico ou com base alterada. O W207 (portas fasoriais legadas) continua valendo | aviso |
+| W209 | Valor de uma instância que escolhe um `case` de `variants` ou é estrutural, mas depende do `init`: a instância é montada com o padrão | aviso |
+| W210 | `variants` dentro de um `case`: o conteúdo fica fora da simulação | aviso |
+| W211 | Tamanho ou desenho em `external` com valor inválido ou acima do limite: fica fora do símbolo | aviso |
+| W213 | Ligação de uma porta que a instância não tem com os valores que recebe (`when=`): fica fora | aviso |
+| E124 | `role=` de um parâmetro: palavra que não é `topology`, `level` ou `symbol`; sem `choices`; ou `role='symbol'` num parâmetro que muda o circuito (netlist, portas, `variants`, `structural`) | erro |
+| W214 | Laço de fontes de tensão ideais (`vdc`, `vsine`, `vsinec`, `vcontrolled`), paralelas ou em anel: a rede fica singular | aviso |
+| W215 | Rede que só liga fontes de corrente ideais (`idc`, `isine`, `isinec`, `icontrolled`), em série ou uma só: a corrente não fecha | aviso |
+| E125 | `bypass=true` num bloco que não tem exatamente uma entrada e uma saída de sinal (dois sinais de entrada, porta física) | erro |
 | E120 | Submodelos em ciclo, direto ou por um parâmetro de modelo, com a cadeia inteira (`a1 > b1 > M: a1`) | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |

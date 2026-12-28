@@ -49,7 +49,7 @@ try {
   // Edit in the editor, save, and compare the slide with the file opened on its own.
   await page.size(1440, 940);
   await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-  await page.navigate('/experiments/lecture-l2/');
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Editor');
   await ev(`(() => {
     document.querySelector('[data-object] :is(p)').click();
@@ -138,7 +138,7 @@ try {
   console.log('OK: toque, celular deitado em escala e celular em pé com texto refluído.');
 
   // Simulated session, with two views in different slides and one of them on a canvas.
-  const paragraph = text => ({ tag: 'p', attrs: {}, children: [text] });
+  const paragraph = text => ({ tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag: 'p', attrs: {}, children: [text] }] });
   const lesson = { version: 1, lang: 'pt-BR', title: 'Sessão simulada', theme: { base: 'eevl-dark' }, slides: [
     { id: 'parametros', title: 'Parâmetro', objects: [{ id: 'controle', content: paragraph('Controle da simulação.') }] },
     { id: 'resultado', title: 'Resposta', objects: [{ id: 'curva', content: paragraph('Curva da simulação.'), layout: { x: 120, y: 60, width: 430, height: 260, layer: 1 } }] },

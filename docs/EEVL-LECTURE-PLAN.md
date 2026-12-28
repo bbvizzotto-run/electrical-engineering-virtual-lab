@@ -12,7 +12,7 @@ a comparação de ferramentas, os experimentos e suas limitações.
 
 A diretriz arquitetural geral está em
 [ARCHITECTURE.md](../ARCHITECTURE.md#composição-e-incorporação-de-aplicativos); o resumo do
-produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-planejado-sem-implementação).
+produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-experimental-editor-em-desenvolvimento).
 
 ## 0. Como ler este documento
 
@@ -74,8 +74,25 @@ pessoais e do professor no navegador.
 O [motor de apresentação do L3](EEVL-LECTURE-L3.md) vai incorporado ao HTML salvo e atende aos
 critérios da seção 6.4 com sessões simuladas, em Chrome.
 
-A [primeira parte do L4](EEVL-LECTURE-L4.md) traz texto formatado, equações e links. Formas, setas
-e SVG ficam para a segunda parte.
+O [L4](EEVL-LECTURE-L4.md) traz texto formatado, equações, links, formas, setas e imagens SVG. O
+[L4c](EEVL-LECTURE-L4C.md) acrescenta o recorte não destrutivo de imagens.
+
+A [interface do editor](EEVL-LECTURE-UI.md) segue a barra de ícones dos demais aplicativos e permite
+apresentar e editar no próprio slide.
+
+Toda aula também abre em [modo leitura](EEVL-LECTURE-READING.md), em texto corrido, com um texto
+próprio por slide e a escolha do que é só para a fala.
+
+O [guia para IA](EEVL-LECTURE-AI.md) ensina um assistente externo a escrever ou converter uma aula neste formato. O
+editor o copia, com o catálogo de aplicativos, e [confere](EEVL-LECTURE-UI.md#conferir-aula) o que a aula pronta tem a corrigir. A integração prevista no L12 continua pendente.
+
+A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
+blocos opacos dependem da decisão 17 da seção 12.1.
+
+O [L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo. Três deles oferecem o
+[modo compacto](LESSON-VIEW.md), por partes e no idioma da aula; os demais aparecem com a página inteira.
+Conteúdo externo entra como link. Na impressão, o próprio navegador mostra o estado do aplicativo aberto. O instantâneo nas miniaturas e a
+sessão compartilhada continuam pendentes.
 
 ## 4. Inventário da infraestrutura existente do EEVL
 
@@ -153,6 +170,7 @@ servem de referência para os testes.
   instantâneo à parte, nunca sobrescrevendo a linha de base sem ação explícita.
 - Três níveis de interatividade por quadro: **somente visualização**, **parâmetros e
   execução**, **edição completa**; o nível é propriedade do quadro, não do aplicativo.
+- **Versão simplificada [Primeira parte feita em 25/12/2026, pedido do autor]:** nos quatro aplicativos com modo compacto, o professor [define os valores, a parte inicial, os controles e a faixa do que o aluno muda](EEVL-LECTURE-L5.md#valores-e-controles). Os controles numéricos aceitam também mínimo, máximo e passo. Faltam os demais aplicativos. No nível "parâmetros e execução", o professor escolhe **quais parâmetros** o aluno pode mudar (lista de ids declarada pelo aplicativo, com limites e passo definidos pelo professor); os demais ficam fixos. Os parâmetros expostos fazem parte do documento do quadro, junto da linha de base. O aplicativo declara quais parâmetros são expostáveis (esquema do inspetor, seção 4), e o professor só escolhe entre eles; o aluno nunca edita o circuito. Ver 8.1.
 
 ### 6.4 Critérios de aceitação do motor próprio
 
@@ -375,26 +393,151 @@ Avisar antes de salvar se alguma dependência impedir o uso integral offline.
 
 ### 7.6 Atividades de fixação e laboratório [Proposta]
 
+**Decisões do autor em 27/12/2026** sobre tipos, imagens, Moodle, script oculto e respostas do aluno, registradas abaixo.
+
 Inserir uma atividade no ponto da explicação em que o aluno deve fazer uma previsão,
 executar um experimento ou interpretar um resultado. Permitir configurar enunciado,
-alternativas, pistas, tentativas, explicação e momento de exibição da solução.
+alternativas, pistas, tentativas, explicação e momento de exibição da solução. A discussão
+e as decisões estão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866).
 
-- **Escolha, verdadeiro ou falso e resposta discursiva.** Oferecer feedback por alternativa.
-  Para texto livre, apresentar uma resposta comentada para comparação pelo aluno.
+**Uso pretendido:** estudo formativo, sem nota. Tudo funciona offline, no próprio HTML da aula.
+
+#### 7.6.1 Tipos de questão
+
+| Tipo | Como o aluno responde | Como a resposta é conferida |
+| --- | --- | --- |
+| Múltipla escolha (uma ou várias) | Marca alternativas | Gabarito, com feedback por alternativa |
+| Verdadeiro ou falso | Marca V ou F | Gabarito |
+| Numérica | Número com unidade | Tolerância absoluta e relativa (abaixo) |
+| Resposta curta | Palavra ou expressão | Lista de respostas aceitas, com ou sem diferença de maiúsculas |
+| Associação | Liga itens de duas colunas | Pares corretos |
+| Dissertativa | Texto livre | Sem correção automática; o aluno compara com a resposta comentada |
+| Cloze (lacunas) | Preenche lacunas num texto, cada uma de um tipo (numérica, curta, escolha) | Cada lacuna pela sua regra, como no Moodle |
+| Calculada | Número com unidade, para parâmetros sorteados | Script do professor calcula a referência; tolerância |
+| Múltipla escolha calculada | Escolhe entre alternativas geradas pelo script | Script do professor gera a correta e os distratores |
+| Exercício com algoritmo | Escreve uma função no EEVL Scripts | Função do aluno e do professor rodam com os mesmos parâmetros sorteados; saídas comparadas na tolerância |
+
 - **Resposta numérica.** Definir unidade e tolerâncias. Aceitar quando a diferença absoluta
   for menor ou igual ao maior valor entre a tolerância absoluta e a relativa multiplicada
   pelo módulo da referência. Testar os limites e a referência zero.
-- **Questão parametrizada.** Sortear valores em intervalos válidos e manter a mesma
-  instância durante as tentativas. Recalcular a solução ao gerar uma nova variante.
+- **Questão parametrizada.** Sortear valores em intervalos **e passos** definidos pelo
+  professor e manter a mesma instância durante as tentativas. O aluno pode pedir uma nova
+  variante, e a solução é recalculada. Sem identidade do aluno no HTML offline, a semente fica
+  no armazenamento local do navegador. Aula, questão e variante têm identificadores estáveis
+  (com a versão da questão), para que respostas guardadas de uma versão anterior não sejam
+  aplicadas a outra.
+- **Imagens e equações.** Enunciado, alternativas, lacunas do Cloze, feedback e resposta
+  comentada aceitam imagem e LaTeX, com o que a [convenção HTML](EEVL-LECTURE-FORMAT.md) já
+  define para texto: `img` ou `figure` com `alt` (arquivo ao lado ou Base64) e `data-math`.
+- **Compatibilidade com o Moodle.** A maior parte das questões deve ter equivalente no Moodle
+  e seguir os campos dele onde houver (enunciado, alternativas, notas parciais, feedback,
+  tolerâncias, unidades, curingas da calculada). Ficam de fora as que dependem de scripts
+  complexos do EEVL Scripts para calcular a resposta. Importar e exportar (XML ou GIFT) fica
+  para depois da primeira versão.
 - **Laboratório.** Vincular a questão à sessão e à grandeza medida. Por exemplo, prever
   a ondulação pico a pico da corrente de um Buck em condução contínua, simular e comparar
   com um período em regime permanente. Invalidar a medição se o circuito mudar. Distinguir
   simulação indisponível de resposta incorreta.
 
+#### 7.6.2 Script do professor
+
+O script do professor é uma função com nome e assinatura fixos, por exemplo
+`function [y1, y2] = resposta(R, C, Vin)`, com as entradas na ordem dos parâmetros declarados
+na questão. Ele roda pelo caminho já existente em `assets/js/script/exec/function-module.js`
+(`compileScript`, `loadModule`, `bindFunction`): tradutor, Worker por Blob URL e CSP sem
+`unsafe-eval`. Nenhum motor novo é necessário.
+
+- **Sem WebAssembly.** O EEVL Scripts já compila o script para JavaScript. Compilar para WASM
+  exigiria outro compilador e esconderia o algoritmo no mesmo nível que a cifra abaixo.
+- **Sem JavaScript gravado.** O [AGENTS.md](../AGENTS.md) exige que todo JavaScript executado
+  venha do tradutor a partir de AST validada. O arquivo guarda o código-fonte, e o tradutor o
+  compila na hora de rodar.
+- **Tamanho.** Tradutor, runtime e core somam cerca de 1,4 MB sem minificar. A aula completa
+  deve embutir só o necessário para executar, sem editor nem figuras; a leve carrega do site.
+  Medir antes de prometer (seção 8.2).
+
+#### 7.6.3 Script oculto
+
+O arquivo da aula guarda duas cópias do script, geradas pelo Lecture ao salvar:
+
+1. **Cópia de edição**, cifrada com a senha do professor (AES-GCM pela WebCrypto, chave
+   derivada por PBKDF2-SHA-256 com sal aleatório e muitas iterações, gravados junto). A senha
+   nunca vai no arquivo. Só quem tem a senha abre e edita o script no Lecture.
+2. **Cópia de execução**, cifrada com uma chave aleatória gravada no próprio arquivo. Serve só
+   para o Lecture do aluno rodar a conferência. É ofuscação contra o aluno comum: o Lecture
+   nunca a mostra nem deixa editar, mas quem souber depurar JavaScript chega nela.
+
+Decisões do autor:
+
+- A senha é **opcional** e **uma por aula**. Sem senha, o script fica visível no editor, para
+  listas abertas.
+- O editor impõe um **tempo de espera crescente** entre tentativas erradas. Isso só vale pela
+  interface: quem copia o arquivo testa senhas fora do Lecture, e aí a defesa é o custo do
+  PBKDF2 e a força da senha.
+- Ao criar a senha, o editor **avisa para não reutilizar** uma senha de outro lugar, porque a
+  proteção do arquivo não é forte o bastante para isso.
+
+Para a cópia de execução não vazar pela interface: decifrar dentro do Worker e passar o texto
+direto ao tradutor; rodar no modo rápido, sem depuração, sem workspace publicado e sem
+figuras; mostrar erros genéricos, sem linha nem trecho do código. A chave da cópia de execução
+está no próprio HTML: isso é ocultação na interface, não confidencialidade nem controle
+antifraude, e por isso o uso continua restrito ao estudo formativo.
+
+**Execução.** Definir tempo máximo, limite de memória (o navegador não limita a memória de um
+Worker; ver [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 4) e cancelamento por `terminate()`. A
+função do professor e a do aluno rodam em Workers separados, sem estado compartilhado.
+
+Sem a senha, a cópia de edição não abre (a de execução continua rodando). O editor avisa na
+primeira vez e oferece exportar o script em claro (`.evls`), que também serve para o
+professor trabalhar com uma IA, que não lê a cópia cifrada. Ao importar um `.evls`, o
+Lecture regenera as duas cópias juntas, para que nunca fiquem com versões diferentes do script.
+
+#### 7.6.4 Exercício com algoritmo
+
+O aluno escreve, no EEVL Scripts embutido (L7), uma função com a mesma assinatura da do
+professor. O Lecture sorteia casos, roda as duas e compara as saídas na tolerância. O
+professor escolhe, em cada exercício, **quantos casos** conferir (sem limite fixo pequeno) e
+se o aluno vê **a entrada que falhou e o valor esperado** ou só "errado".
+
+Antes de comparar, validar formato e dimensão das saídas, tratar `NaN` e `Inf` explicitamente
+e incluir casos-limite (por exemplo extremos dos intervalos e zero). A comparação numérica usa
+a mesma regra de tolerância da resposta numérica.
+
+#### 7.6.5 Respostas do aluno
+
+As respostas ficam guardadas no navegador entre aberturas do arquivo, com um botão para
+recomeçar, e o aluno pode imprimi-las. Testar armazenamento negado ou indisponível e a
+reabertura em `file://` e no Moodle; quando não for possível guardar, avisar o aluno.
+
+**A estudar:** um jeito de o aluno levar as respostas ao Moodle para correção automática por
+IA, por exemplo um arquivo ou texto gerado pelo Lecture e enviado numa tarefa. Falta definir
+o formato, como o Moodle recebe e qual IA corrige.
+
+**Opção futura para avaliações:** não guardar o script no HTML do aluno. O professor gera no
+Lecture N conjuntos de parâmetros, e o HTML leva só os parâmetros e o hash de cada resposta
+arredondada na tolerância. O formato deve deixar espaço para isso. É **hipótese a validar**,
+não garantia: igualdade de hash não reproduz a tolerância absoluta e relativa (há fronteiras
+de quantização), e respostas simples podem ser descobertas por enumeração.
+
+#### 7.6.6 Regras gerais
+
 Preferir regras declarativas e JavaScript de execução conhecido. Isolar código importado
 conforme 7.4, inclusive na prévia de questões. Não ativar scripts desconhecidos ao salvar.
 Gabaritos locais são inspecionáveis. Usar a correção local para estudo formativo e retirar
 notas privadas antes de compartilhar o arquivo.
+
+#### 7.6.7 Etapas (detalham L11)
+
+| # | Etapa | Depende de |
+| --- | --- | --- |
+| L11a | Especificação do objeto de questão na convenção HTML v1, tipos, conferência, cópias cifradas e diagnósticos: [proposta das questões](EEVL-LECTURE-QUESTIONS.md). | este plano |
+| L11b | Modelo e validação das questões locais (escolha, V/F, numérica, curta, associação, dissertativa, Cloze), sem UI; ida e volta; campos alinhados ao Moodle. **[Verificado]** Também confere as respostas. [Detalhes](EEVL-LECTURE-QUESTIONS.md#no-código) | L11a |
+| L11c | Aluno responde às questões locais na apresentação e no HTML baixado; respostas guardadas, recomeçar e imprimir; pt-BR, en e es. **[Verificado]** no Chrome. O guia para IA ensina a escrevê-las | L11b, L3 |
+| L11d | Editor das questões locais (formulário, imagens e LaTeX). **[Verificado]** no Chrome: [formulário](EEVL-LECTURE-QUESTIONS.md#formulário-do-editor), prévia e avisos em Conferir aula | L11b, L4 |
+| L11e | Conferência por script num Worker do HTML da aula. **[Verificado]** no Chrome e no Firefox, como arquivo e em quadro isolado; [tamanho, tempo e limites](EEVL-LECTURE-QUESTIONS.md#execução). Falta o Moodle | L11b, L10 |
+| L11f | Questão calculada e múltipla escolha calculada | L11e |
+| L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro | L11f |
+| L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor | L11g, L7 |
 
 ## 8. Distribuição e portabilidade
 
@@ -408,6 +551,8 @@ notas privadas antes de compartilhar o arquivo.
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
 | PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
+| **Abrir no simulador completo** (aula baixada → site) | **[Feito nos quatro aplicativos com modo compacto](LESSON-VIEW.md#valores-no-endereço); proposta nos demais.** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
+| **Simulação embutida × do site** (escolha do professor, por quadro) | **[Feito nos quatro aplicativos com modo compacto](EEVL-LECTURE-L5.md#dentro-da-aula); proposta nos demais.** Pedido do autor em 25/12/2026. O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
 **Caso de uso: aula em HTML dentro do Moodle [Hipótese, decisão do autor de mirar nesse uso]:** o professor
@@ -438,6 +583,103 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 - Modo leve aberto por `file://`: carregar módulos do site depende de CORS e de `import()` entre origens;
   **[Pendente]** testar. Como alternativa, o modo leve pode ser servido/aberto pelo próprio site.
 
+### 8.1 Abrir no simulador completo, com o estado da aula **[Primeira parte feita em 25/12/2026]**
+
+**Feito:** Codificação de entropia, Streaming adaptativo, Modulação digital e Compressão com DCT levam os valores do slide para a página completa, no [formato proposto abaixo](LESSON-VIEW.md#valores-no-endereço). O link é do próprio aplicativo, e não da aula: em um arquivo local ou no Moodle, a aula está em outra origem e não lê o estado do quadro. A linha de base do professor usa o mesmo estado. **Falta:** os demais aplicativos (o SISO já lê a configuração do endereço, em outro formato), o download do estado que não couber no endereço e o instantâneo sem rede.
+
+Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
+
+- **Versão simplificada na aula, completa no site.** A aula mostra a versão simplificada (só os parâmetros expostos pelo professor, seção 6.3). O botão leva à página completa com o estado atual, onde o aluno pode mexer em tudo. O estado no endereço inclui, portanto, a linha de base mais os valores atuais dos parâmetros expostos. O esquema de parâmetros expostáveis é o mesmo do contrato `exportarEstado`, e deve ser definido junto com ele (piloto no SISO).
+- **Botão por quadro de aplicativo.** Em aulas baixadas, cada quadro de aplicativo ganha um botão discreto "Abrir no simulador completo". Hoje o quadro mostra o aplicativo em iframe (`assets/js/lecture/app.js`) e, sem rede, só avisa que precisa de internet; não há caminho do aluno para a página completa com o que ele fez.
+- **Estado no endereço.** O estado serializado por `exportarEstado` vai no fragmento (`#`), nunca na query, para não ir ao servidor. Proposta: JSON → `CompressionStream('deflate-raw')` (já existe no navegador) → base64url, com prefixo de versão (por exemplo `#lecture-state=1.…`). Não adicionar LZ-String. O formato é um contrato **por aplicativo**, versionado, e o site recusa com mensagem clara estado de versão desconhecida ou inválido. O SISO já lê configuração de `location.hash` (`decodeConfigHash`) e serve de ponto de partida.
+- **Limite de tamanho.** Definir um teto (a medir; endereços muito longos falham em alguns navegadores e no Moodle). Acima do teto, oferecer baixar o estado como arquivo (`.evlm` ou o formato do aplicativo) em vez de pôr no endereço. Isso preserva a decisão da seção 8 de não propor estado grande no endereço.
+- **Sem rede.** Testar a conexão como o quadro já faz (imagem do próprio site), não só `navigator.onLine`. Sem resposta, mostrar mensagem amigável e oferecer baixar o estado.
+- **Quadros que não funcionam sem o site** (aplicativo pesado, ou fora do modo completo): mostrar o instantâneo estático e destacar o botão. Coerente com o instantâneo já usado nas miniaturas (seção 9.1).
+- **Ordem sugerida.** (1) definir o contrato de estado em um aplicativo piloto (o SISO, por já ter hash); (2) botão e teto de tamanho; (3) estender aos demais conforme exportem estado. Só depois discutir o aluno voltar da página completa para a aula.
+- **Segurança.** O estado vindo do endereço é dado, não código: validar por esquema, sem `eval`, como na política das seções 4 e 7.4.
+
+**Não adotado, e por quê:**
+
+- **JSON oculto no HTML para reabrir no editor.** A aula já é HTML no formato Lecture e o editor a lê de volta (seção 7.3; `html.js` e `import.js`). Um JSON paralelo duplicaria a fonte de verdade.
+- **Extração de funções por AST no navegador (tree-shaking).** Não no navegador, no momento do export: o analisador não enxerga acesso dinâmico, efeitos colaterais nem ordem de inicialização. A extração é mantida, mas feita **no build**, por grafo de dependências (seção 8.2).
+- **Abrir o HTML baixado por duplo clique.** Continua não prometido (`file://`, seção 8).
+
+### 8.2 Simulação embutida × do site, e extração do que a aula usa **[Primeira parte feita em 25/12/2026]**
+
+**Feito na Codificação de entropia, no Streaming adaptativo, na Modulação digital e na Compressão com DCT:** o professor escolhe por quadro, o editor mostra o tamanho, e o aplicativo inteiro, em modo compacto, vai [dentro da aula, com 155 a 215 KB](EEVL-LECTURE-L5.md#dentro-da-aula). Do empacotamento, foi escolhida a opção (a) abaixo: um script clássico por aplicativo, gerado no build com esbuild e guardado em `data/lecture-apps/`. O estilo, os textos e as equações entram ao salvar. Abriu por duplo clique, sem rede, no Chrome 159 e no Firefox 162.
+
+O piloto não foi o SISO porque o modo compacto, que é a versão simplificada, só existe em quatro aplicativos que não usam Plotly. O professor também [escolhe os valores e os controles](EEVL-LECTURE-L5.md#valores-e-controles). **Falta:** os aplicativos sem modo compacto, a divisão por vistas, o tamanho total antes de baixar, e os testes no Safari, no celular e no Moodle.
+
+**Meta do autor:** a aula em HTML deve ser **pequena e ter tudo embutido** quando o professor quiser, e continuar podendo usar o simulador completo. O tamanho do arquivo é a questão central. Por isso o professor escolhe, **por quadro**:
+
+| Opção | O que vai no HTML | Tamanho | Precisa do site? |
+|---|---|---|---|
+| **Embutida** | Versão simplificada do aplicativo (seção 6.3: só os parâmetros expostos), com apenas o código e as vistas que a aula usa | Maior; ver estimativa abaixo | Não (exceto no botão) |
+| **Do site** | Só o link e o instantâneo; o quadro abre o aplicativo em iframe (como hoje, `app.js`) | Pequeno | Sim |
+
+Nos dois casos vale o botão da seção 8.1: a simulação **como foi deixada na aula** (linha de base + parâmetros alterados pelo aluno) abre no simulador completo para mais modificações. Uma mesma aula pode misturar as opções. O editor mostra o tamanho estimado de cada quadro embutido e o total antes de baixar.
+
+**Estimativa de tamanho para o piloto (SISO).** Medido em 25/12/2026 com esbuild, só como ordem de grandeza (não é implementação):
+
+| Parte | Bruto | gzip |
+|---|---|---|
+| Código do SISO (`app.js`, `model.js`, núcleo numérico, textos), minificado, sem KaTeX nem Plotly | 143 KB | 50 KB |
+| Plotly 2.35.2 completo (hoje em `assets/vendor`) | 4,56 MB | 1,33 MB |
+| KaTeX (`katex.mjs` 610 KB) mais as fontes (60 arquivos, 1,07 MB em três formatos) | cerca de 0,6 MB mais fontes | a medir |
+
+Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o **Plotly** e, em segundo lugar, o KaTeX. (2) O HTML embutido não é comprimido ao ser enviado ao Moodle, então vale o tamanho bruto, e não o gzip. (3) Para a aula ficar pequena, a versão simplificada **não deve embutir o Plotly completo**: usar uma biblioteca de gráficos leve (uPlot candidata, mais um traçador SVG próprio; ver 8.3) ou, como alternativa, um pacote parcial do Plotly (só `scatter`, a medir), e **pré-renderizar as equações** no export (HTML+MathML com só o CSS e as fontes usadas), sem embutir o KaTeX. Meta de partida a validar: um quadro SISO simplificado abaixo de cerca de 0,5 MB.
+
+**Extração do que a aula usa (requisito do autor).** Feita **no build**, não no navegador:
+
+1. **Ponto de entrada simplificado por aplicativo** (por exemplo `lecture-entry.js`), que exporta `montar`, `exportarEstado` e `restaurarEstado` (seção 7) e chama as vistas por nome (`bode`, `degrau`, `lugar-das-raizes`…), sem importar o aplicativo inteiro.
+2. **Grafo de dependências gerado pelo empacotador** (esbuild com `metafile`): cada vista vira uma parte; o metafile dá, de forma exata, quais módulos e funções cada parte alcança. Um **manifesto por aplicativo** (gerado, versionado) lista: vistas, partes, tamanho, parâmetros expostáveis e dependências externas (Plotly parcial, fontes).
+   **Atenção (revisão da PR):** a divisão de código do esbuild (`splitting`) exige formato ESM e não equivale a concatenar partes em IIFE. A estratégia concreta de empacotamento é **[Pendente]** e será decidida no protótipo, entre: (a) um IIFE autocontido por par aplicativo e conjunto de vistas, gerado no build (código comum duplicado entre combinações); (b) uma parte comum em IIFE que registra funções num objeto de escopo fechado, mais uma IIFE por vista; (c) montar no export um único ponto de entrada sintético que importa só as vistas usadas e empacotá-lo ali. Medir tamanho e testar em `file://` cada uma antes de prometer a granularidade por vista.
+3. **Montagem no export:** o editor sabe, pelo documento, quais aplicativos, vistas e parâmetros a aula usa; o export une as **partes necessárias** (mais a parte comum, uma vez só), como um único script clássico em IIFE por aplicativo, com a configuração da aula (JSON de dados, não código). Nada de análise de código no navegador.
+4. **Granularidade:** o mínimo é por vista. Funções soltas dentro de uma vista são eliminadas pelo próprio empacotador (as dos módulos ES são analisáveis); onde houver efeito colateral ou acesso dinâmico, o módulo é marcado no manifesto e entra inteiro. Se um aplicativo não puder ser dividido em vistas, ele só tem a opção "do site" até ser refatorado.
+
+**Como testar:**
+- Por vista: montar a parte sozinha em navegador sem rede e comparar os números com o aplicativo completo (valores de referência: resposta ao degrau, margens, polos).
+- Uma aula-exemplo por combinação de vistas; conferir que o HTML contém as partes esperadas e **não** contém as demais (por exemplo, texto único de uma vista ausente).
+- Orçamento de tamanho por quadro e por aula, verificado em integração contínua.
+- Aula com dois aplicativos juntos: sem colisão de nomes, de `id` e de CSS (IIFE, estilos com escopo).
+- Conferência de que todo parâmetro exposto existe no manifesto, e de que um estado inválido é recusado.
+- Ida e volta: salvar o export e reabri-lo no editor (seção 7.4) preserva escolha embutida/do site e os parâmetros.
+
+**Riscos:**
+- **`file://`:** `import()` de módulo ES falha (E5). Por isso o export usa **script clássico em IIFE**, sem módulos, o que remove essa causa; ainda é preciso testar o duplo clique em Chrome, Firefox e Safari.
+- **Workers:** Workers por Blob e `file://`/Moodle são **[Pendente]**. Plano: a versão simplificada roda no fio principal quando a simulação for leve, com Worker por Blob só se o teste passar; sem Worker, avisar o tamanho do passo/tempo máximo.
+- **CSP:** scripts embutidos exigem hash na CSP gerada no export (seção 8) e o Moodle pode impor a sua; `worker-src blob:` pode ser bloqueado. Testar no Moodle do autor (teste W1) antes de prometer.
+- **Tamanho:** Plotly e fontes dominam; depende da medição do pacote parcial e do traçador próprio. Limite de arquivo do Moodle varia por instalação.
+- **Divergência** entre a versão simplificada e o aplicativo completo (duas implementações de um mesmo gráfico): mitigar usando o mesmo núcleo numérico e testes de referência por vista.
+- **Manutenção:** cada aplicativo exige um ponto de entrada e um manifesto; começar só pelo piloto (SISO) e ampliar conforme o contrato de estado (seção 7) existir.
+- **Estado no botão:** o estado vem do contrato por aplicativo (8.1), com versão e teto de tamanho.
+
+### 8.3 Biblioteca de gráficos leve para as simulações embutidas **[Proposta, sugerida em 25/12/2026]**
+
+**Escopo:** vale para as simulações embutidas das aulas em geral, não só para o SISO. Em 25/12/2026, 23 arquivos de `simulators`, `assets/js` e `experiments` mencionam Plotly, e todos hoje dependem do pacote completo (4,56 MB). Contando os `type:` declarados no código, predomina o `scatter` (26 ocorrências), seguido por `scatter3d` (5), `table` (4), `contour` (2) e uma de cada de `surface`, `scatterpolar` e `bar`.
+
+**Candidata: uPlot** (MIT, canvas 2D). Medido em 25/12/2026: `uPlot.iife.min.js` com 51 KB (22 KB com gzip) e CSS com 1,9 KB, contra 4,56 MB do Plotly completo, ou seja, cerca de 90 vezes menor. É uma biblioteca de séries com x ordenado, muito rápida, com escala logarítmica, vários eixos y, sincronização de cursores entre gráficos, legenda, zoom por arraste e ganchos de desenho para marcas e anotações. Roda como script clássico, o que combina com a seção 8.2 (`file://`).
+
+| Gráfico das aulas | uPlot | Observação |
+|---|---|---|
+| Resposta no tempo, formas de onda, espectro, curvas I×V com x crescente | Cobre | Caso principal |
+| Bode (módulo e fase, eixo de frequência logarítmico) | Cobre | Dois gráficos sincronizados, em vez dos dois eixos empilhados do Plotly; margens de ganho e fase por gancho de desenho |
+| Lugar das raízes, Nyquist, Nichols, plano s e z, fasores | **Não cobre bem** | Curvas paramétricas, sem x ordenado; o modo XY do uPlot é experimental. Usar um traçador SVG próprio pequeno |
+| Barras de harmônicas | Parcial | Há desenho em barras, mas é mais simples um SVG próprio |
+| Polar, mapa de calor, contorno, superfície e 3D | **Não cobre** | Ficam só na opção "do site", ou como instantâneo estático |
+| Tabela | Não é gráfico | HTML comum |
+| Rótulos com LaTeX nos eixos | Não cobre | Texto simples ou equação pré-renderizada |
+
+**Desenho proposto:** uma camada fina "gráfico da aula" (`lecture-plot`) com uma especificação comum de séries, eixos e anotações, e **dois traçadores**: uPlot para séries com x ordenado e SVG próprio (poucos KB) para curvas paramétricas, harmônicas e polar simples. O aplicativo completo continua com Plotly; só a versão simplificada usa a camada. A lista de gráficos que cada aplicativo precisa vem do manifesto (seção 8.2), para que o editor avise quando uma vista não tiver traçador leve e só puder ser usada na opção "do site".
+
+**Teste previsto, antes de adotar:**
+1. No SISO, trocar apenas na vista simplificada: resposta ao degrau e Bode em uPlot. Comparar os dados numéricos com o aplicativo completo (devem ser idênticos, pois o núcleo é o mesmo) e conferir a aparência em claro e escuro, no celular e na impressão.
+2. Lugar das raízes e Nyquist no traçador SVG, comparados com o Plotly, com atenção ao desempenho ao arrastar um parâmetro.
+3. Medir o tamanho do quadro SISO simplificado com a camada nova (meta: abaixo de cerca de 0,5 MB, seção 8.2) e repetir com um aplicativo de outra área, por exemplo um de eletrônica de potência (formas de onda), para confirmar que a camada serve às aulas em geral.
+4. Registrar o que faltou e decidir entre ampliar o traçador próprio e manter a vista só na opção "do site".
+
+**Alternativas a medir no mesmo teste:** um pacote parcial do Plotly (só `scatter`, que mantém a aparência atual, mas pesa mais que o uPlot) e outras bibliotecas leves. A escolha final depende da medição, e não está decidida.
+
 ## 9. Experiência de autoria visual **[Proposta]**
 
 Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
@@ -447,7 +689,8 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 |---|---|
 | Miniaturas, reordenar, criar/duplicar/excluir slides | **Nova** (lista de slides sobre o documento) |
 | Temas (padrão do usuário e do professor) | **Novo**, na primeira versão; ver 9.1.4. Aproveitam tokens de tema e a identidade azul do EEVL |
-| Slides mestres e modelos (layouts) | **Nova**; **pós-MVP** |
+| Layouts de slides | **Implementados** seis layouts básicos ([Layouts](EEVL-LECTURE-LAYOUTS.md)) |
+| Slides mestres e layouts do usuário | **Nova**; **pós-MVP** |
 | Posicionar livremente, redimensionar, girar | **Extração** de geometria e gestos do editor existente |
 | Alinhar, distribuir, agrupar, camadas, guias e encaixe | **Nova** (encaixe/grade parcialmente existente em `geometry.js`) |
 | Texto formatado, Markdown, LaTeX | **Novo** (rich text); LaTeX **reutilizável** (KaTeX/latex-svg) para exibir |
@@ -456,7 +699,7 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 | **Recorte** de imagens, figuras e quadros, retangular e por forma geométrica | **Novo**; ver 9.1.3 |
 | **Inserir simulador** (integral ou parte, nível de interação, sessão) | **Novo**; ver 9.1.2 |
 | Formas, setas, desenhos | **Reutilizável** (`drawing.js`) |
-| Tabelas | **Nova**; **pós-MVP** |
+| Tabelas | **Implementado** no editor; ver [Tabelas](EEVL-LECTURE-UI.md#tabelas) |
 | Notas do professor | **Nova** no documento; exibição no Presenter |
 | Animações e revelação progressiva | **Nova**; mapeia em *fragments* do motor |
 | Anotações durante a apresentação | **Reutilizável** (`assets/js/annotations/`) |
@@ -490,8 +733,61 @@ um contrato de captura por componente, também necessário ao PDF (seção 8).
    proporção preservável, **recorte** (9.1.3) e indicação das dependências offline do aplicativo.
 
 Depende do contrato de montagem (etapa L5) e, para a sessão compartilhada, de L8.
-**[Pendente]** O contrato mínimo entre a galeria e cada aplicativo (o que ele declara: partes,
+**[Em andamento, ver 9.1.2a]** O contrato mínimo entre a galeria e cada aplicativo (o que ele declara: partes,
 níveis, exemplos, dependências).
+
+**9.1.2a Partes de uma simulação nos slides, e o início que a aula guarda.** **[Decidido em 27/12/2026; em implementação]**
+Detalha a escolha "integral ou parte" e a sessão compartilhada de 9.1.2 para o FastSim e o EEVL Scripts. O contrato com os
+aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [Partes de uma simulação](EEVL-LECTURE-FORMAT.md).
+
+- **Partes genéricas.** O mecanismo vale para qualquer aplicativo do site: cada um diz ao Lecture quais partes tem. As partes
+  usuais são o circuito (ou o código, no Scripts), uma figura (figura 1, figura 2, como uma FFT), a workspace e os parâmetros.
+  O FastSim é o primeiro (PR #921, mesclada; anúncio das partes na #926), e o Scripts é o segundo: o próprio script é a base,
+  e as partes são o código (editável e executável no slide), cada figura e a workspace, com as variáveis que o professor
+  escolher (PR #936, mesclada). O Scripts não tem parte de parâmetros: não há tabela de parâmetros como a do FastSim, e
+  a edição fica na parte do código. **[Decidido em 28/12/2026]**
+- **Uma base, várias partes.** A aula guarda cada simulação uma vez: o `.evlm` (ou o script) que o professor montou e já
+  simulou, com os gráficos, a workspace e o enquadramento do diagrama. Cada parte é um objeto do slide, posicionável onde o
+  professor quiser, **inclusive em slides diferentes**, e todas continuam ligadas pela base durante a apresentação: uma
+  execução, uma edição ou **Voltar ao início** numa parte vale para as outras, e uma parte que só abre num slide adiante mostra
+  o que já foi feito na aula. Lecture: PR #926.
+- **O slide abre com o gráfico já simulado**, sem rodar. **▶ Executar** e **↺ Voltar ao início** ficam sobre cada parte e
+  aparecem só com o ponteiro sobre ela, como num vídeo; no toque, aparecem por alguns segundos. O ▶ roda a simulação; não é
+  o botão de apresentar.
+- **Salvar como início do slide.** Só no editor da aula: o professor abre o aplicativo inteiro, ajusta e simula, e salva o
+  que está na tela (modelo, parâmetros, gráficos, workspace e enquadramento) como o início de todas as partes da base.
+- **O que se muda durante a aula não vai para o arquivo.** Alunos e professor podem simular e mudar parâmetros no slide;
+  só o salvar do professor no editor altera a aula.
+- **Trecho do circuito.** A parte do circuito mostra o trecho do diagrama que estava enquadrado na tela do editor ao salvar.
+- **Desenho sem simulação.** Quando basta o desenho do circuito do FastSim ou do Spice, ele entra como **imagem vetorial (SVG)**,
+  sem quadro de aplicativo: é leve, abre sem internet e sai no papel. O menu do arquivo oferece as duas opções lado a lado
+  ("Desenho do circuito (sem simulação)" e "Simulação no slide, em partes"), e a parte do circuito pode ser trocada pelo desenho
+  e voltar. **[Decidido em 27/12/2026]**
+- **Workspace com caixinhas.** No painel de propriedades da parte, uma caixinha por variável da última execução; todas
+  marcadas mostram a tabela inteira.
+- **Figura por número.** A parte de figura mostra a figura N do aplicativo, e o número continua valendo depois de uma nova
+  execução.
+- **Ao apresentar**, os quadros de uma base abrem um depois do outro, porque vários aplicativos carregando ao mesmo tempo
+  esgotam as requisições do navegador.
+- **[Feito]** Scripts em partes: na aba Arquivos, um `.evls` ou `.m` oferece **Simulação no slide, em partes**, com a parte do
+  código; **Preparar início do slide** abre o Scripts inteiro, e **Salvar como início do slide** guarda o script, as figuras e a
+  workspace da execução. No slide, cada parte tem a interface reduzida, ▶ roda o script numa sessão nova, e um aviso diz quando
+  o resultado é anterior a uma edição do código ([contrato](LESSON-START.md#no-eevl-scripts)).
+- **[Pendente]** FastSim e Scripts vivos no slide em edição (hoje mostram um rótulo); `.evlm` e script vinculados ao arquivo
+  da pasta; conferir o número da figura com as figuras do início; ensaios de navegador com varredura, RMS e fluxo de potência
+  em quadros separados; a Command Window do Scripts como parte, se o professor quiser mostrar a saída do script.
+
+**9.1.2b Outras decisões de 27/12/2026.**
+
+- **Apresentar** usa o ícone de uma tela de projeção, com o rótulo "Apresentar", e não um play, que se confundia com rodar
+  uma simulação (PR #912, mesclada).
+- **A tela espelhada mostra só a aula**, sem o editor, e acompanha as edições; os aplicativos não reiniciam ao editar
+  (PR #903, mesclada), desde que a configuração do quadro não mude e o navegador tenha `Element.moveBefore`; sem ele, o
+  aplicativo recarrega. Quando houver exercícios, eles também aparecem no espelho.
+- **Bloco de código:** Tab e Shift+Tab indentam (não saem da caixa), Enter mantém a indentação, e as cores da linguagem
+  aparecem enquanto se digita (PR #922, mesclada).
+- **[Aprovado em 27/12/2026]** Instruções para IA: cada recurso novo do Lecture traz a sua seção no
+  [texto para a IA](EEVL-LECTURE-AI.md), com um exemplo de HTML que o teste confere no editor.
 
 **9.1.3 Recorte e máscaras.** Recortar imagens, SVG, figuras exportadas e quadros de simulador:
 
@@ -591,7 +887,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L9 | **Reutilizar Modo Apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores. Confirmar ausência de ferramentas docentes no HTML do aluno |
 | L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição) | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
 | L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
-| L11 | **Atividades de fixação** (7.6) | L2, L4 para questões locais, L8 para medições | Professor configura visualmente e aluno responde no navegador | Gabarito visível e medição desatualizada | Testar variantes, tolerâncias, tentativas e mudança de parâmetros |
+| L11 | **Atividades de fixação** (7.6; subetapas L11a a L11h em 7.6.7) | L2, L4 para questões locais; L10 para scripts no HTML da aula; L7 para o exercício com algoritmo; L8 para medições | Professor configura visualmente e aluno responde no navegador, offline | Gabarito visível, script do professor exposto, tamanho do runtime embutido e medição desatualizada | Testar variantes, tolerâncias, tentativas, mudança de parâmetros, senha errada e ida e volta das cópias cifradas |
 | L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação. Alternar edição manual da marcação e edição visual no mesmo HTML |
 | Futuro | Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
 
@@ -651,7 +947,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 1. **Decidido em 21/12/2026** — motor próprio (B). L0 avalia os limites de reuso do Canvas e L3 valida o motor conforme 6.4.
 2. O **idioma do conteúdo** de uma aula (um idioma por aula? traduções por slide?) e o das ferramentas.
 3. **Formato decidido em 21/12/2026:** arquivo `.html` único (7.5). Definir em L1 a sintaxe dos objetos e as regras de migração.
-4. **Slides mestres e modelos (layouts):** manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
+4. **Slides mestres e layouts do usuário** (os seis layouts básicos [já existem](EEVL-LECTURE-LAYOUTS.md)): manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
 5. Prioridade do **Canvas infinito** (posterior ao modelo de slides?).
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
 7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.

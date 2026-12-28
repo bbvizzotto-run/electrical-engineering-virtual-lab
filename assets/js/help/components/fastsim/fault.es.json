@@ -44,7 +44,7 @@
       "kind": "señal (entrada)",
       "var": "signal",
       "unit": "",
-      "text": "Comando externo, solo con control = signal (escalar) o vector (vector de 4 elementos: A, B, C y tierra). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
+      "text": "Comando externo, solo con control = signal (escalar) o vector (vector con un elemento por fase presente, en el orden A, B, C, y el de tierra al final: 4 elementos con ABC, 2 en un ramal de una fase). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino; faultType no se lee.",
+        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino, solo con las fases presentes (en un ramal de la fase B, [B, tierra]); faultType no se lee.",
         "example": "time"
       },
       "faultType": {
@@ -82,6 +82,14 @@
       "t_off": {
         "text": "Instante en que empieza la eliminación (s): cada fase deja de conducir en el siguiente cero de su corriente. Un valor negativo, o no mayor que t_on, = la falta nunca se elimina.",
         "example": "-1"
+      },
+      "grounding": {
+        "text": "pin: el retorno de las fallas con tierra sale en el pin n (Fn en el unifilar), que se conecta a tierra (predeterminado, dibujos antiguos); solid: conectado a tierra por dentro, sin pin (la falla insertada en una Región SEP nace así). El cálculo es el mismo que con el pin conectado a tierra.",
+        "example": "solid"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). En un ramal, abc y abcg valen para todas las fases que tiene; los otros tipos necesitan las fases que nombran, y con una sola fase la falla necesita tierra. En el comando vectorial hay un elemento por fase presente más el de tierra. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "A"
       }
     },
     "notes": [
@@ -91,6 +99,7 @@
       "Comando externo: cada bajada del comando inicia la eliminación en el cero de corriente, por fase, y cada subida aplica la falla de nuevo. Si el comando vuelve antes del cero, el arco todavía conduce y la falla continúa con la misma resistencia; en el cero siguiente la tensión puede reaparecer durante una a tres muestras. El comando puede venir de un escalón, de una lógica de protección o de un script.",
       "Comando vectorial: A, B y C conectan cada fase al nodo de falla por Rf, y la tierra conecta el nodo de falla al pin n por Rg (> 0). Sirve para fallas evolutivas, como [1 0 0 1] (fase A a tierra) que pasa a [1 1 0 1]. Un comando solo, una única fase o solo la tierra, no cierra circuito y no produce falla.",
       "Rf, Rg, Lf y Lg aceptan valores en pu o %, como 0.05pu u 8%, cuando la falla es miembro de una Región SEP con base. La base es la de la zona de la falla (Zb = Vb²/Sb); Lf y Lg en pu son la reactancia a la frecuencia nominal de la región (L = x·Zb/(2πf)). El valor debe ser mayor que cero; para una falla solo resistiva, deje Lf y Lg en 0.",
+      "En el cortocircuito de una Región SEP (Punto de operación), la falla se aplica en régimen permanente con su tipo, Rf, Rg, Lf y Lg; t_on, t_off y la señal de comando no se leen, y todas las fallas de la región se aplican juntas. El comando vectorial no tiene tipo y se rechaza.",
       "Corrientes de referencia: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 7."
     ]
   },
@@ -98,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

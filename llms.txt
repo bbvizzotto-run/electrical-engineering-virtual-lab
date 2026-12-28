@@ -1,0 +1,29 @@
+# EEVL: Electrical Engineering Virtual Lab
+
+> Browser-based simulators and teaching tools for electrical engineering (circuits, power electronics, control, power systems). Models are
+> plain-text `.evlm` files, simulated by FastSim. The repository is public and the site is static.
+
+Models are written in the `.evlm` language. Start with the English guide, then the reference and the examples. Validate every file with
+`node scripts/evlm.mjs validate model.evlm` before simulating it.
+
+## Learn to write `.evlm` models
+
+- [Guide for AIs (English)](https://raw.githubusercontent.com/lucasbellinaso/electrical-engineering-virtual-lab/main/docs/evlm/AI-GUIDE.md): workflow, key rules, validator warnings, and how to write the SEP (power systems) region, with power connections only at buses.
+- [Language reference (Portuguese)](https://raw.githubusercontent.com/lucasbellinaso/electrical-engineering-virtual-lab/main/docs/evlm/README.md): complete syntax, sections, checks, errors and the minimal example. It is also written as a guide for AIs.
+- [Grammar](https://raw.githubusercontent.com/lucasbellinaso/electrical-engineering-virtual-lab/main/docs/evlm/GRAMATICA.md): formal grammar.
+- [Component catalog (JSON)](https://raw.githubusercontent.com/lucasbellinaso/electrical-engineering-virtual-lab/main/docs/evlm/catalog.json): every component with pins, parameters and units.
+
+## Examples to imitate
+
+- [Examples folder](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/tree/main/docs/evlm/examples): working `.evlm` files, for example `buck_interleaved.evlm`.
+
+## Tools
+
+- [AI Connection](https://raw.githubusercontent.com/lucasbellinaso/electrical-engineering-virtual-lab/main/docs/AI-CONNECTION.md): tools `evlm.catalog`, `evlm.validate` and `evlm.simulate`.
+- [FastSim and `.evlm` files in the editor](https://raw.githubusercontent.com/lucasbellinaso/electrical-engineering-virtual-lab/main/docs/FAST-SIM-TEXT.md): how the editor reads and writes the text.
+
+## Optional
+
+- [Repository](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab)
+- [Site](https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/)
+- [Citation](https://doi.org/10.5281/zenodo.25506639)

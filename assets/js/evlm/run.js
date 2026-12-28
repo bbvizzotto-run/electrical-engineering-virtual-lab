@@ -23,6 +23,8 @@ import { compileEvlm } from './compile-fastsim.js';
 import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { formatCheck } from './checks.js';
 import { buildSimpleC } from '../fastsim/simple-c-build.js';
+import { buildCFunction } from '../fastsim/c-function-build.js';
+import { resolveFolderSources } from '../fastsim/folder-sources.js';
 
 const problemOf = (p, where) => ({ where, severity: p.severity ?? 'error', code: p.code, ...(p.kind ? { kind: p.kind } : {}), line: p.line, col: p.col, ...(p.file ? { file: p.file, fileLine: p.fileLine } : {}), message: p.message });
 /** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the FastSim does not run yet. */
@@ -45,7 +47,22 @@ export function effectiveParameters(c) {
   return Object.fromEntries(Object.entries(m?.parameters ?? {}).map(([name, p]) => [name, p.kind === 'model' ? (p.descriptor ? { evlm: 'model/1', ...p.descriptor } : null) : p.value ?? p.expr]));
 }
 
-export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, files = null, path = '' } = {}) {
+/**
+ * The reader of the project folder for the blocks that keep their C code or .wasm in a file (`file='ctl/main.c'`): `folder` ({readPath, readBytes}, the
+ * folder panel of the page) or, without it, the files the caller handed in `files` ({path: text}: the C sources and headers as text, a .wasm as base64; what the
+ * pre-pass of Scripts and parfor collects from the open folder, evlm/files.js). An entry a limit left out ({skipped}) reads as a file too large.
+ */
+function folderReader(folder, files) {
+  if (folder) return folder;
+  if (!files) return null;
+  const bytesOf = (b64) => { try { return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return null; } };
+  return {
+    readPath: async (p) => (typeof files[p] === 'string' ? files[p] : files[p]?.skipped ? { error: files[p].skipped === 'budget' ? 'budget' : 'fileTooLarge' } : null),
+    readBytes: async (p) => (typeof files[p] === 'string' ? bytesOf(files[p]) : files[p]?.skipped ? { error: files[p].skipped === 'budget' ? 'budget' : 'fileTooLarge' } : null),
+  };
+}
+
+export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, files = null, path = '', folder = null } = {}) {
   const { compiled: c, problems } = validateEvlm(text, { values, lang, files, path });
   if (!c.canSimulate) return { ok: false, canSimulate: false, problems };
   if (typeof run !== 'function') throw new Error('evlm: no runner');
@@ -53,12 +70,36 @@ export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, f
   // a text parameter runs as an expression in quotes, which the init evaluates to text
   const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
   const params = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
-  await buildSimpleC(model, compileC ?? (() => { throw new Error('this model has simple_c blocks and no C compiler is available here'); }));
+  const noC = () => { throw new Error('this model has C blocks and no C compiler is available here'); };
+  let folderModules = [];
+  try { folderModules = (await resolveFolderSources(model, folderReader(folder, files))).modules; } catch (e) { return { ok: false, canSimulate: false, problems: [...problems, { where: 'folder', severity: 'error', code: 'folder-source', message: String(e?.message ?? e) }] }; }
+  await buildSimpleC(model, compileC ?? noC);
+  await buildCFunction(model, compileC ?? noC);
   const r = await run(model, params);
   const checks = (r.checks ?? []).map((x) => ({ ...x, text: formatCheck(x, lang) }));
   return {
     ok: true, canSimulate: true, problems, checks, passed: checks.length ? checks.every((x) => x.passed) : null,
     t: r.t, signals: r.signals ?? {}, times: r.times ?? {}, parameters: effectiveParameters(c), output: r.output ?? [], stats: r.stats,
     ...(c.ir.dependencies ? { dependencies: c.ir.dependencies } : {}),
+    ...(folderModules.length ? { modules: folderModules } : {}),
   };
+}
+
+/**
+ * The C modules of the blocks with a program in `files` ({path: text}: the .evlm and the programs, as the pre-pass of Scripts collects them), compiled once with
+ * `compileC`: {modules: {stamp: base64 module}, errors: {stamp: compiler message}}. The blocks are the ones of each compiled model (no text filter: any quoting and any
+ * submodel counts). A model the compiler cannot take or whose parameters have no default is left to the run, which says why; a C error does not stop here: it travels by
+ * stamp and is thrown only by the simulation that uses the block. The Workers of a parfor have no compiler: they take these (fastsim/c-function-build.js, seedCFunctionCache).
+ */
+export async function compileProgramsOf(files, { compileC, lang = 'en' }) {
+  const modules = {}, errors = {};
+  for (const [path, text] of Object.entries(files ?? {})) {
+    if (!/\.evlm$/i.test(path) || typeof text !== 'string') continue;
+    const c = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, files, path });
+    if (!c.canSimulate) continue;
+    const model = structuredClone(c.model);
+    try { await resolveFolderSources(model, folderReader(null, files)); } catch { continue; }
+    await buildCFunction(model, compileC, modules, errors);
+  }
+  return { modules, errors };
 }

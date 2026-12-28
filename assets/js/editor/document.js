@@ -2,7 +2,8 @@
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
 import {indexNets} from '../schematic/connectivity.js?v=1.1.183';
 import {checkBundleDomains, isIdentifiedBundle} from './conductors.js?v=1.1.183';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.183';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint} from './wire-geometry.js?v=1.1.183';
+import {hasDiagonal, isOrthogonalOr45, mayBeDiagonal, normalizeDiagonals} from './sep-diagonal.js?v=1.1.183';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 6;
@@ -123,7 +124,7 @@ function normalizeParamSchema(name, s, where) {
   if (typeof s.label === 'string' && s.label) out.label = s.label;
   if (typeof s.group === 'string' && s.group) out.group = s.group;
   if (typeof s.whenExpr === 'string' && s.whenExpr) out.whenExpr = s.whenExpr;
-  if (s.type === 'enum' && isObj(s.optionLabels)) out.optionLabels = Object.freeze(Object.fromEntries(Object.entries(s.optionLabels).filter(([, v]) => typeof v === 'string')));
+  if (s.type === 'enum' && isObj(s.optionLabels)) out.optionLabels = Object.freeze(Object.fromEntries(Object.entries(s.optionLabels).filter(([, v]) => typeof v === 'string' || isObj(v)).map(([k, v]) => [k, isObj(v) ? Object.freeze({...v}) : v])));   // a text, or one per language
   if (s.type === 'string' && isObj(s.range)) {
     const r = {};
     for (const k of ['min', 'max']) if (s.range[k] !== undefined) { if (typeof s.range[k] !== 'number' || !Number.isFinite(s.range[k])) fail('invalid-descriptor', `${where}.${name}: range.${k} deve ser finito.`); r[k] = s.range[k]; }
@@ -150,7 +151,13 @@ function normalizeParamSchema(name, s, where) {
   checkParamValue(out, name, s.default, 'invalid-descriptor');
   if (s.multiline === true && s.type === 'string') out.multiline = true;
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
-  if (s.segmented === true && s.type === 'enum') out.segmented = true;   // the inspector draws the options as one bar of buttons (segmented control) instead of a list
+  if (s.segmented === true && s.type === 'enum') out.segmented = true;
+  if (s.pictures === true && s.type === 'enum') out.pictures = true;   // the inspector draws each option as the miniature of the symbol it gives (a submodel's role='topology' or 'symbol')   // the inspector draws the options as one bar of buttons (segmented control) instead of a list
+  if (s.optionsFor !== undefined && s.type === 'enum') {   // options that depend on another parameter: {param, map: {value: [allowed options]}}; the inspector lists only those for the current value
+    const o = s.optionsFor;
+    if (!isObj(o) || typeof o.param !== 'string' || !isObj(o.map) || Object.values(o.map).some((v) => !Array.isArray(v))) fail('invalid-descriptor', `${where}.${name}: optionsFor deve ser {param, map: {valor: [opções]}}.`);
+    out.optionsFor = Object.freeze({param: o.param, map: Object.freeze(Object.fromEntries(Object.entries(o.map).map(([k, v]) => [k, Object.freeze(v.filter((x) => out.options.includes(x)))])))});
+  }
   if (Array.isArray(s.sameSymbol) && s.type === 'enum') out.sameSymbol = s.sameSymbol.map((g) => [...g].filter((o) => out.options.includes(o)));   // enum options drawn alike: the inspector shows one icon per group
   if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)
   if (s.step !== undefined) {
@@ -237,6 +244,8 @@ function normalizePorts(list, where) {
     const out = {id: p.id, kind: p.kind, domain: p.domain, offset: checkPoint(p.offset ?? {x: 0, y: 0}, `${where}.${p.id}.offset`)};
     if (p.side !== undefined) out.side = p.side;
     if (p.label !== undefined) out.label = p.label;
+    if (p.manual === true) out.manual = true;   // a pin only for wiring by hand (a busbar has one at every grid point): the automatic layout and the text writers use the others
+    if (p.hidden === true) out.hidden = true;   // a pin that is never drawn (a busbar has one at every grid point of the bar): it only shows while it is the target of a wire
     if (p.relay === true) out.relay = true;   // port of a net-label component that only relays a net (goto/from): not counted as a signal driver
     return Object.freeze(out);
   }));
@@ -327,8 +336,12 @@ export function validateTypeDescriptor(type, domainId, d) {
     // finalize(paramsBefore, changes) -> {name: value}: hidden parameters that must change together with the edited ones (applied in the same history entry)
     ...(typeof d.finalize === 'function' ? {finalize: d.finalize} : {}),
     ...(typeof d.portCarry === 'function' ? {portCarry: d.portCarry} : {}),
+    ...(typeof d.nameHidden === 'function' ? {nameHidden: d.nameHidden} : {}),   // nameHidden(params): the id is never written beside the symbol
     ...(typeof d.fitDisplay === 'function' ? {fitDisplay: d.fitDisplay} : {}),
     ...(typeof d.displayMaxWidth === 'function' ? {displayMaxWidth: d.displayMaxWidth} : {}),
+    // grouped pins of a submodel instance (D12): [{name, set}] (editor/port-profile.js groupsOf reads them from the registry the component belongs to)
+    ...(d.singleFrame === true ? {singleFrame: true} : {}),   // a submodel with a one-line frame (D13): its hidden `view` chooses the frame
+    ...(Array.isArray(d.groups) && d.groups.length ? {groups: Object.freeze(d.groups.filter((g) => g && typeof g.name === 'string' && typeof g.set === 'string').map((g) => Object.freeze({name: g.name, set: g.set})))} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
     ...(typeof d.check === 'function' ? {check: d.check} : {}),
     // palette group of the type (e.g. 'math', 'logic'); types without one keep the domain's plain list
@@ -477,6 +490,36 @@ function bundleMismatchReason(a, b) {
   return `Feixes diferentes (${a} ≠ ${b}): o tipo de porta e o número de condutores devem ser iguais.`;
 }
 
+/**
+ * A component can be disabled (component field `disabled: true`): it stays in the drawing, with its wires and parameters, and is out of the circuit that
+ * is simulated, as if it had been removed. What is not a part of the circuit itself has nothing to disable: drawings, texts, net labels, ground symbols,
+ * bars that only join pins, bundles and the ports of a submodel.
+ */
+const NOT_DISABLED = new Set(['ground', 'mech_ground', 'thermal_ground', 'port']);
+export const canDisable = (d, c = null) => !!d && !d.drawing && !d.annotation && !d.region && !d.netLabel && !d.tie && d.status !== 'visual-only' && !NOT_DISABLED.has(d.type) && !(c && (d.type === 'mux' || d.type === 'demux') && c.params?.as === 'bundle');
+/**
+ * A block can be bypassed (component field `bypass: true`): it stays in the drawing and in the file, and in the circuit that is simulated its output is its
+ * input, as if a wire joined them. Only a block with exactly one signal input and one signal output can be (`bypassPins`); a block of two inputs and one
+ * output cannot, since nothing says which input would pass (docs/evlm/PLANO.md, etapa 10).
+ */
+export function bypassPins(d, c = null) {
+  if (!d || !canDisable(d, c)) return null;
+  let ports;
+  try { ports = descriptorPorts(d, resolveParams(d, c?.params ?? {})); } catch { return null; }
+  if (!Array.isArray(ports) || ports.length !== 2) return null;
+  const input = ports.find((p) => p.kind === 'signal-in'), output = ports.find((p) => p.kind === 'signal-out');
+  return input && output ? {input: input.id, output: output.id} : null;
+}
+export const canBypass = (d, c = null) => bypassPins(d, c) !== null;
+/**
+ * A component can be in one group (component field `group: 'MRAC'`): parts that go in and out of the simulation together (docs/FAST-SIM.md, "Grupos de
+ * componentes"). Only what can be disabled can be in one. The group itself has no state: it is on or off as its components are.
+ */
+export const MAX_GROUP_NAME = 60;
+export const isGroupName = (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= MAX_GROUP_NAME && !/[\n\r]/.test(v);
+/** Ports of a net that count for its rule: a disabled component drives nothing, so another source can take its place while it is out. */
+const disabledIds = (state) => new Set(state.components.filter((c) => c.disabled === true).map((c) => c.id));
+const livePorts = (nets, n, off) => (off.size ? n.ports.filter((p) => !off.has(p.componentId)) : n.ports).map((p) => nets._portDescriptors.get(p.componentId).get(p.portId));
 /** Net-level rule applied to all ports of a (merged) net. */
 export function checkNetPorts(all) {
   const ports = all.filter((p) => p.kind !== 'any');
@@ -507,7 +550,7 @@ export function emptyState(domain = null, meta = {}) {
 
 /** Next free id with deterministic counter. Returns {id, n}. */
 export function nextId(state, kind, prefix) {
-  const taken = kind === 'component' ? new Set(state.components.map((c) => c.id))
+  const taken = kind === 'component' ? new Set([...state.components.map((c) => c.id), ...state.components.map((c) => c.group).filter(Boolean)])
     : kind === 'wire' ? new Set(state.wires.map((w) => w.id)) : new Set(state.junctions.map((j) => j.id));
   let n = kind === 'component' ? (state.counters.component[prefix] ?? 0) : state.counters[kind];
   do n++; while (taken.has(prefix + n));
@@ -712,7 +755,11 @@ export function computeNets(state, registry) {
   const portIndex = indexNets(comps.map(({c, ports}) => ({id: c.id, ports: ports.map((p) => ({id: p.id, net: find(`p:${c.id}.${p.id}`)}))})));
   const byRoot = new Map();
   const get = (root) => { if (!byRoot.has(root)) byRoot.set(root, {ports: [], wires: [], junctions: []}); return byRoot.get(root); };
-  for (const [root, refs] of portIndex) get(root).ports.push(...refs);
+  // a pin only for wiring by hand (`manual`, a busbar's grid) is listed in its net only when a wire ends on it: the others are not part of any net of the drawing
+  const wiredPins = new Set(state.wires.flatMap((w) => [w.from, w.to].map((e) => epKey(e))));
+  const manualPin = (c, p) => !!p.manual && !wiredPins.has(`p:${c.id}.${p.id}`);
+  const hiddenPins = new Set(comps.flatMap(({c, ports}) => ports.filter((p) => manualPin(c, p)).map((p) => `${c.id}.${p.id}`)));
+  for (const [root, refs] of portIndex) get(root).ports.push(...(hiddenPins.size ? refs.filter((r) => !hiddenPins.has(`${r.componentId}.${r.portId}`)) : refs));
   for (const w of state.wires) get(find(`w:${w.id}`)).wires.push(w.id);
   for (const j of state.junctions) get(find(`j:${j.id}`)).junctions.push(j.id);
   const desc = new Map(comps.map(({c, ports}) => [c.id, new Map(ports.map((p) => [p.id, p]))]));
@@ -755,6 +802,9 @@ export function validateState(state, registry) {
     if (!ROTATIONS.includes(c.rotation)) fail('invalid-rotation', `${c.id}: rotação inválida.`);
     if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
     if (own(c, 'tilt') && (typeof c.tilt !== 'boolean' || (c.tilt && !TILTABLE.has(d.type)))) fail('invalid-component', `${c.id}: tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
+    if (own(c, 'disabled') && (typeof c.disabled !== 'boolean' || (c.disabled && !canDisable(d, c)))) fail('invalid-component', `${c.id}: disabled só vale para componentes do circuito.`);
+    if (own(c, 'group') && (!isGroupName(c.group) || !canDisable(d, c))) fail('invalid-component', `${c.id}: grupo inválido.`);
+    if (own(c, 'bypass') && (typeof c.bypass !== 'boolean' || (c.bypass && !canBypass(d, c)))) fail('invalid-component', `${c.id}: bypass só vale para um bloco de uma entrada e uma saída de sinal.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);
@@ -777,8 +827,13 @@ export function validateState(state, registry) {
     w.vertices.forEach((v, i) => checkPoint(v, `${w.id}.vertices[${i}]`));
     const ka = epKey(from), kb = epKey(to);
     if (ka && ka === kb) fail('invalid-wire', `${w.id}: extremidades idênticas.`);
-    if (!isOrthogonalPath([endpointPosition(state, registry, from), ...w.vertices, endpointPosition(state, registry, to)])) {
-      fail('wire-not-orthogonal', `${w.id}: o traçado do fio deve ser ortogonal (segmentos horizontais/verticais).`, {id: w.id});
+    const path = [endpointPosition(state, registry, from), ...w.vertices, endpointPosition(state, registry, to)];
+    if (!isOrthogonalPath(path)) {
+      // a 45° só em fio de potência entre dois membros de uma região SEP (docs/SEP-DESENHO-UNIFILAR.md, R7)
+      const kindOf = (cid, pid) => { const c = state.components.find((x) => x.id === cid); return c && registry.hasType(c.type) ? componentPorts(registry, c).find((p) => p.id === pid)?.kind : undefined; };
+      if (!(isOrthogonalOr45(path) && mayBeDiagonal(state, {...w, from, to}, kindOf))) {
+        fail('wire-not-orthogonal', `${w.id}: o traçado do fio deve ser ortogonal (segmentos horizontais/verticais); a 45° só em fio de potência dentro de uma região SEP.`, {id: w.id});
+      }
     }
     if (ka && kb) {
       const pk = [ka, kb].sort().join('|');
@@ -786,9 +841,9 @@ export function validateState(state, registry) {
       pairs.add(pk);
     }
   }
-  const nets = computeNets(state, registry);
+  const nets = computeNets(state, registry), off = disabledIds(state);
   for (const n of nets) {
-    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    const r = checkNetPorts(livePorts(nets, n, off));
     if (!r.ok) fail(r.code, `Rede ${n.id}${n.labels.length ? ` (rótulo ${[...new Set(n.labels.map((l) => `"${l.name}"`))].join(', ')})` : ''}: ${r.reason}`, {net: n.id});
   }
   return state;
@@ -845,7 +900,7 @@ export function checkConnection(state0, registry, a, b) {
     const cand = {...state, wires: [...state.wires, {id: '__candidate', from, to, vertices: []}]};
     const nets = computeNets(cand, registry);
     const n = nets.find((x) => x.wires.includes('__candidate'));
-    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    const r = checkNetPorts(livePorts(nets, n, disabledIds(state)));
     return r.ok ? {ok: true} : r;
   } catch (e) {
     if (e instanceof EditorError) return {ok: false, code: e.code, reason: e.message};
@@ -1064,6 +1119,7 @@ function expandStateSpaceBoxes(data, registry) {
     const oldPoints = [endpointPosition(before, registry, w.from), ...w.vertices, endpointPosition(before, registry, w.to)];
     const a = endpointPosition(after, registry, w.from), b = endpointPosition(after, registry, w.to);
     if (!wireStillAnchored([...oldPoints, a, b])) return w;
+    if (samePoint(oldPoints[0], a) && samePoint(oldPoints.at(-1), b) && hasDiagonal(oldPoints) && isOrthogonalOr45(oldPoints)) return w;   // ends did not move: a stored path with 45° segments (SEP region) stays as it is
     return {...w, vertices: orthogonalizePath(followEnds(oldPoints, a, b)).slice(1, -1)};
   });
   const migrated = {...data, components, wires, version: 6};
@@ -1077,6 +1133,16 @@ function expandStateSpaceBoxes(data, registry) {
       fail('migration-connectivity', 'A migração alteraria conexões existentes. Reabra a versão anterior e ajuste a posição dos blocos antes de tentar novamente.');
   }
   return migrated;
+}
+
+/** A stored 45° wire whose ends are no longer both in one SEP region (text edited, member removed) is made orthogonal again, not refused. */
+function normalizeStoredDiagonals(d, registry) {
+  if (!Array.isArray(d.wires) || !Array.isArray(d.components)) return d;
+  try {
+    const pos = (e) => endpointPosition(d, registry, e);
+    const kindOf = (cid, pid) => { const c = d.components.find((x) => x.id === cid); return c && registry.hasType(c.type) ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+    return normalizeDiagonals(d, (w) => { const a = pos(w.from), b = pos(w.to); return a && b && Array.isArray(w.vertices) ? [a, ...w.vertices, b] : null; }, kindOf);
+  } catch { return d; }   // what cannot be read is left to the validation
 }
 
 export function migrateToCurrent(data, registry) {
@@ -1152,7 +1218,7 @@ export function fromJSON(input, registry) {
   if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
   if (MIGRATABLE_VERSIONS.includes(data.version)) data = migrateToCurrent(data, registry);
-  data = fillMissingParams(migrateAliases(data, registry), registry);
+  data = normalizeStoredDiagonals(fillMissingParams(migrateAliases(data, registry), registry), registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
     wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};

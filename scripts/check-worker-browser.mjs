@@ -5,12 +5,18 @@ import { mkdtemp, readFile, realpath, rm, writeFile, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { resolve, join, relative, isAbsolute, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {solverBenchmarkProfile,validateSolverBenchmark} from './benchmarks/solver-profile.mjs';
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
 let offline = false;
 const sparseFixture=process.argv.includes('--sparse');
 const foundationFixture=process.argv.includes('--linear-spice');
 const mathFixture=process.argv.includes('--math-export');
+const profileArguments=process.argv.slice(2).filter(arg=>arg==='--benchmark-profile'||arg.startsWith('--benchmark-profile='));
+if(profileArguments.length>1 || (profileArguments.length && !(sparseFixture||foundationFixture)))throw Error('Specify one benchmark profile for a solver fixture only');
+const benchmarkProfile=profileArguments.length?profileArguments[0].slice('--benchmark-profile='.length):'full';
+solverBenchmarkProfile(benchmarkProfile);
+const benchmarkQuery=sparseFixture||foundationFixture?'?benchmark='+benchmarkProfile:'';
 const server = http.createServer(async (request, response) => {
   if (offline) { request.socket.destroy(); return; }
   try {
@@ -85,7 +91,7 @@ try {
   const base = `http://127.0.0.1:${port}/subdir`;
   const parforFixture=process.argv.includes('--parfor');
   await cdp('Page.bringToFront');
-  await cdp('Page.navigate', { url: `${base}/tests/browser/${foundationFixture?'linear-netlist':sparseFixture?'sparse':parforFixture?'script-parfor':mathFixture?'math-export':'worker-tasks'}.html` });
+  await cdp('Page.navigate', { url: `${base}/tests/browser/${foundationFixture?'linear-netlist':sparseFixture?'sparse':parforFixture?'script-parfor':mathFixture?'math-export':'worker-tasks'}.html${benchmarkQuery}` });
   const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture',sparseFixture||foundationFixture||parforFixture||mathFixture?120000:30000);
   for (const check of checks) console.log(`${check.passed ? 'PASS' : 'FAIL'}  ${check.name}${check.error ? ': ' + check.error : ''}`);
   if (checks.some(check => !check.passed)) throw Error('Worker fixture failed');
@@ -154,6 +160,7 @@ try {
   }
   if(sparseFixture||foundationFixture){
     const report=await ev(foundationFixture?'window.__linearDCReport':'window.__sparseBenchmark');
+    if(!validateSolverBenchmark(report,benchmarkProfile,foundationFixture?3:8))throw Error('Unexpected solver benchmark profile or incomplete report');
     await ev(`navigator.serviceWorker.register(${JSON.stringify(base+'/service-worker.js')},{scope:${JSON.stringify(base+'/')}}).then(()=>navigator.serviceWorker.ready).then(()=>true)`);
     await wait(()=>ev('!!navigator.serviceWorker.controller'),'PWA before sparse offline');
     await ev(`window.__sparsePrepared=false;const channel=new MessageChannel();channel.port1.onmessage=e=>{if(e.data.type==='complete')window.__sparsePrepared=true;else if(e.data.type==='error')window.__sparsePrepared=e.data;};navigator.serviceWorker.controller.postMessage({type:'OFFLINE_PREPARE',id:'script-studio'},[channel.port2]);true`);
@@ -181,7 +188,7 @@ try {
       await ev(`(async()=>{const {sparseSolve}=await import(${JSON.stringify(base+'/assets/js/core/sparse.js')});return [...sparseSolve({format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,1],values:[2,4]},[6,8])];})()`);
     if(JSON.stringify(result)!==(foundationFixture?'[5,5]':'[3,2]'))throw Error('offline solver result');
     if(!await ev('window.__csp.length===0'))throw Error('sparse CSP violation');
-    const evidence={checks:[...checks,{name:foundationFixture?'fresh document loads numeric netlist, MNA and Worker offline in subdirectory, no CSP violations':'fresh document loads published sparse closure offline in subdirectory, no CSP violations',passed:true}],browser:(await json('/json/version')).Browser,report};
+    const evidence={benchmarkProfile,checks:[...checks,{name:foundationFixture?'fresh document loads numeric netlist, MNA and Worker offline in subdirectory, no CSP violations':'fresh document loads published sparse closure offline in subdirectory, no CSP violations',passed:true}],browser:(await json('/json/version')).Browser,report};
     const output=foundationFixture?'artifacts/linear-dc':'artifacts/sparse-integration';
     await mkdir(resolve(root,output),{recursive:true});
     await writeFile(resolve(root,output,'browser.json'),JSON.stringify(evidence,null,2)+'\n');

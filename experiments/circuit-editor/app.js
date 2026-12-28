@@ -1,3 +1,4 @@
+import {guardReload} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {setupCiteButton} from '../../assets/js/cite-button.js';
 // EEVL Spice (experimental page; folder experiments/circuit-editor/): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
@@ -37,6 +38,8 @@ import {initSimulation} from './simulation.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
 import {spiceOrigin} from '../../assets/js/circuits/signal-origin.js?v=1.1.183';
+
+guardReload();
 import {mountScriptsPanel} from './scripts-panel.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
@@ -47,6 +50,7 @@ import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
+import {personName} from '../../assets/js/evlm/work.js';
 import {localText, withTexts} from '../../assets/js/component-library/format.js';
 import {readSpiceComponent, placeSpiceComponent, updateSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
@@ -209,7 +213,7 @@ function subcircuitNames() {
   const files = Object.entries(libraryFiles() ?? {}).filter(([path]) => included.has(path.split('/').pop().toLowerCase())).map(([, t]) => t);
   return [text, ...files].flatMap((t) => scanSubcircuits(t).filter((s) => !s.nested).map((s) => s.name));
 }
-const originFor = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const originFor = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
 /** Changes the copies with this name for the one the library has now, as ONE undoable change; wires, sides and parameter values stay. */
 function updateCopy(comp, {entry, component: c}) {
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
@@ -791,11 +795,9 @@ async function boot() {
   $('#act-example').addEventListener('click', openDividerExample);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   // Ctrl+S saves the netlist, Ctrl+O opens a file, Ctrl+Shift+E exports the SVG (the browser's own save/open dialogs are not wanted here)
-  // F5 always simulates (as in EEVL Scripts) and Ctrl+R never reloads: nobody loses the drawing by pressing the usual "run" key.
-  // The page reloads only with the browser's own button or Shift+F5.
+  // F5 always simulates (as in EEVL Scripts) and Ctrl+R asks before reloading: nobody loses the drawing by accident.
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); const b = $('#run-op'); if (b && !b.disabled) b.click(); return; }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's') { e.preventDefault(); saveNetlistFile(e.shiftKey); }
