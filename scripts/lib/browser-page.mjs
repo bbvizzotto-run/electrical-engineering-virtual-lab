@@ -1,10 +1,9 @@
 // Development only: a headless Chrome page driven over the DevTools protocol, served from this repository, for the real-browser checks.
 // Usage: const b = await launchPage({shots}); await b.goto('/path'); await b.ev('expression'); ...; await b.close();
 // CHROME=<path> picks the browser; EEVL_CHROME_NO_SANDBOX=1 adds --no-sandbox (containers).
-import {spawn} from 'node:child_process';
+import {startChrome} from './browser-startup.mjs';
 import { raceDeadline } from './browser-deadline.mjs';
-import {mkdtemp, readFile, realpath, rm, mkdir, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {readFile, realpath, mkdir, writeFile} from 'node:fs/promises';
 import {join, resolve, relative, isAbsolute, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import http from 'node:http';
@@ -27,30 +26,27 @@ export async function launchPage({shots = null, args: extra = []} = {}) {
   });
   const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
   const port = await listen(server);
-  const probe = http.createServer();
-  const debugPort = await listen(probe);
-  await new Promise((r) => probe.close(r));
-  const profile = await mkdtemp(join(tmpdir(), 'eevl-page-'));
-  const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', ...extra, `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'];
+  const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', ...extra];
   if (process.env.EEVL_CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
-  const chrome = spawn(process.env.CHROME || (process.platform === 'win32' ? 'msedge' : '/usr/bin/google-chrome'), args, {stdio: 'ignore'});
-  let chromeError;
-  chrome.once('error', (e) => { chromeError = e; });
-  const chromeClosed = new Promise((r) => chrome.once('close', r));
+  let browser;
+  try {
+    browser = await startChrome({executable: process.env.CHROME || (process.platform === 'win32' ? 'msedge' : '/usr/bin/google-chrome'), args});
+  } catch (error) {
+    server.close();
+    throw error;
+  }
+  const {ws} = browser;
   const runtimeErrors = [], warnings = [];
-  const get = async (p) => (await fetch(`http://127.0.0.1:${debugPort}${p}`)).json();
   const wait = async (fn, label, ms = 15000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      if (chromeError) throw Error(`Could not start browser: ${chromeError.message}`);
+      const error = browser.failure();
+      if (error) throw error;
       try { const v = await fn(); if (v) return v; } catch { /* retry */ }
       await sleep(50);
     }
     throw Error(`${label}: timed out${runtimeErrors.length ? `\n${runtimeErrors.join('\n')}` : ''}${warnings.length ? `\nwarnings:\n${warnings.slice(-5).join('\n')}` : ''}`);
   };
-  const page = await wait(() => get('/json/list').then((p) => p.find((x) => x.type === 'page')), 'Chrome page');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let id = 0;
   let held = null;
   const pending = new Map();
@@ -71,7 +67,14 @@ export async function launchPage({shots = null, args: extra = []} = {}) {
     if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
+  // From here on a failure is not a startup retry: report it without rerunning any test.
+  try {
+    await raceDeadline((async () => { await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable'); })(), 15000, Error('DevTools setup: timed out'));
+  } catch (error) {
+    await browser.close();
+    server.close();
+    throw error;
+  }
   /**
    * The frame of the page that has a sandbox and no origin: `ev` for its document, and `cdp`. Its errors, also the ones from before, go to
    * runtimeErrors. Some browsers keep it in a process of its own, as another target, and others in the one of the page.
@@ -96,11 +99,7 @@ export async function launchPage({shots = null, args: extra = []} = {}) {
     navigate: (url) => cdp('Page.navigate', {url: `http://127.0.0.1:${port}${url}`}),
     shot: async (name) => { if (!shots) return; await mkdir(shots, {recursive: true}); await writeFile(join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).data, 'base64')); },
     async close() {
-      try { ws.close(); } catch { /* ignore */ }
-      chrome.kill();
-      await raceDeadline(chromeClosed, 3000);
-      server.close();
-      await rm(profile, {recursive: true, force: true}).catch(() => {});
+      try { await browser.close(); } finally { server.close(); }
     },
   };
 }
