@@ -333,7 +333,7 @@ export const SEP_COMPAT = Object.freeze([
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', 'line', {scope: 'region'}),
-  item('dc_line', 'lines', 'line_dc', {scope: 'region'}),   // linha CC (HVDC, plano 12.1): sem restrição de análise declarada além da região; os condutores CC não ligam em CA
+  item('dc_line', 'lines', 'line_dc', {scope: 'region', analyses: ['transient']}),   // linha CC (HVDC, plano 12.1): só na região EMT; o fluxo, o curto-circuito e o RMS não têm modelo CC (o híbrido CA/CC é outra fatia)
   item('phase_tap', 'lines', 'phase_tap', {scope: 'region'}),   // start of a single-phase or two-phase lateral (docs/SEP-LATERALS.md); refused in positive sequence by the flow (flow-lateral)
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região

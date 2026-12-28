@@ -10,7 +10,8 @@ import {componentPorts} from '../assets/js/editor/document.js';
 import {dcLineMatrices} from '../assets/js/editor/dc-line-parameters.js';
 import {groupsOf, compileMap, expandGroupPins, groupDomain, dcLinePins} from '../assets/js/editor/port-profile.js';
 import {checkBundleDomains, parseBundleDomain} from '../assets/js/editor/conductors.js';
-import {SEP_COMPAT, classifyType, sepLibrary} from '../assets/js/editor/regions.js';
+import {SEP_COMPAT, classifyType, compatibility, sepLibrary} from '../assets/js/editor/regions.js';
+import {regionFlowNetwork} from '../assets/js/fastsim/sep-flow-network.js';
 import {C, makeLoader} from './helpers/harness.mjs';
 import {diagramOf} from './helpers/diagram-builder.mjs';
 
@@ -68,6 +69,23 @@ test('catálogo: a linha CC é item exclusivo da região, classificado, e a pale
   assert.ok(SEP_COMPAT.some((i) => i.id === 'dc_line' && i.scope === 'region' && i.ref === 'line_dc'));
   const lib = sepLibrary({id: 'SEP1', analysis: 'transient', mode: 'emt', representation: 'abc'}, {known: new Set(reg.typeNames({includeHidden: true}))}).flatMap((g) => g.items);
   assert.equal(lib.find((i) => i.id === 'dc_line').enabled, true);
+});
+
+test('a linha CC vale só na região EMT: o fluxo, o curto-circuito e o RMS não a oferecem, e o fluxo a recusa mesmo numa ilha CC', () => {
+  const known = new Set(reg.typeNames({includeHidden: true}));
+  const emt = {id: 'SEP1', analysis: 'transient', mode: 'emt', representation: 'abc'};
+  assert.deepEqual(compatibility('line_dc', emt), {ok: true});
+  for (const [mode, analysis, representation] of [['steady', 'power-flow', 'positive'], ['steady', 'power-flow', 'abc'], ['steady', 'short-circuit', 'abc'], ['rms', 'rms-dynamics', 'positive']]) {
+    const region = {id: 'SEP1', mode, analysis, representation};
+    assert.deepEqual(compatibility('line_dc', region), {ok: false, reason: 'analysis-incompatible'}, analysis);
+    assert.equal(sepLibrary(region, {known}).flatMap((g) => g.items).find((i) => i.id === 'dc_line').enabled, false, analysis);
+  }
+  // fora da região: só dentro de uma (item exclusivo)
+  assert.deepEqual(compatibility('line_dc', null), {ok: false, reason: 'needs-region'});
+  // uma ilha CC (linha CC entre dois nós sem barra CA) numa região de fluxo: recusada com o tipo, em vez de ignorada
+  const comps = [{id: 'LD1', type: 'line_dc', params: {conductors: 'PN', lineModel: 'series'}, ports: {p: 'x1', n: 'x2', p2: 'y1', n2: 'y2'}}];
+  const d = regionFlowNetwork(comps, {id: 'SEP1', mode: 'steady', analysis: 'power-flow', representation: 'positive', fNom: 60, members: ['LD1']}).diagnostics;
+  assert.ok(d.some((x) => x.code === 'flow-unsupported' && x.component === 'LD1' && x.type === 'line_dc'), JSON.stringify(d));
 });
 
 // ---- regime permanente contra a solução nodal resistiva independente ----
