@@ -52,21 +52,38 @@ export function stationFromAc({technology, Pac, Qac = 0, Vac, Smax, loss, Vdc} =
 }
 
 /**
- * Balanço a partir do lado CC: dado P_cc (entrando) e Q_ca, resolve P_ca tal que P_ca + P_cc = P_perdas(P_ca, Q_ca). As perdas dependem de |S| e portanto de P_ca: resolve-se por bissecção
- * (f(P_ca) = P_ca + P_cc − P_perdas é crescente quando dP_perdas/dP_ca < 1, o que vale para coeficientes realistas; do contrário devolve `station-balance-unsolvable`).
+ * Balanço a partir do lado CC: dado P_cc (entrando) e Q_ca, resolve P_ca tal que P_ca + P_cc = P_perdas(P_ca, Q_ca).
+ * f(P_ca) = P_ca + P_cc − P_perdas é CÔNCAVA (as perdas são convexas em P_ca): cresce enquanto dP_perdas/dP_ca < 1, tem um máximo em P*, e decresce depois. Há então zero, uma ou duas raízes.
+ * A raiz devolvida é a do ramo crescente (P_ca ≤ P*, dP_perdas/dP_ca ≤ 1: o ponto físico de operação, de menor corrente para o mesmo P_cc); a outra, se existe, fica além do máximo,
+ * onde um aumento de P_ca aumenta as perdas mais do que a potência transferida. `station-balance-unsolvable` só quando f(P*) < 0, isto é, quando não existe P_ca que equilibre P_cc
+ * (as perdas mínimas já excedem o que entra), e nunca por falha de intervalo.
  * @returns {{ok:true, ...} (como `stationFromAc`) | {ok:false, code:string}}
  */
 export function stationFromDc({technology, Pdc, Qac = 0, Vac, Smax, loss, Vdc} = {}) {
   const v = check({technology, Vac, Smax, loss});
   if (!v.ok) return v;
   if (!finite(Pdc) || !finite(Qac)) return {ok: false, code: 'station-power-invalid'};
+  if (Vdc !== undefined && !positive(Vdc)) return {ok: false, code: 'station-dc-voltage-invalid'};
+  const k = 1 / (SQRT3 * Vac);
   const f = (P) => P + Pdc - losses({Pac: P, Qac, Vac, loss}).Ploss;
-  let lo = -Math.abs(Pdc) - Smax - 1, hi = Math.abs(Pdc) + Smax + 1;
-  hi += loss.a + loss.b * 1e3 + 1; lo -= loss.a + 1;
-  // aumenta o intervalo até f mudar de sinal (as perdas podem exceder |P| em operação com Q grande)
-  for (let k = 0; k < 60 && !(f(lo) < 0 && f(hi) > 0); k++) { lo *= 2; hi *= 2; }
-  if (!(f(lo) < 0 && f(hi) > 0)) return {ok: false, code: 'station-balance-unsolvable'};
-  for (let k = 0; k < 200; k++) { const mid = (lo + hi) / 2; (f(mid) < 0 ? (lo = mid) : (hi = mid)); if (hi - lo <= 1e-12 * Math.max(1, Math.abs(hi))) break; }
-  const r = stationFromAc({technology, Pac: (lo + hi) / 2, Qac, Vac, Smax, loss, Vdc});
+  // derivada de f, decrescente em P (f côncava): 1 − b·k·P/|S| − 2c·k²·P   (com |S| = 0 e P = 0, o termo de b vale 0)
+  const df = (P) => { const S = Math.hypot(P, Qac); return 1 - (S > 0 ? loss.b * k * P / S : 0) - 2 * loss.c * k * k * P; };
+  // o máximo P*: df(P*) = 0; sem ele (c = 0 e b·k ≤ 1, f sempre crescente), P* = +∞
+  const scale = Math.abs(Pdc) + Math.abs(Qac) + Smax + loss.a + 1;
+  let top = Infinity;   // df(0) = 1 > 0: o máximo, se existe, está em P > 0 (com Q = 0 e b·k ≥ 1, no bico em P = 0, aonde a bissecção converge)
+  {
+    let hi = scale;
+    for (let i = 0; i < 200 && df(hi) > 0; i++) hi *= 2;
+    if (df(hi) <= 0) { let lo = 0; for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; (df(mid) > 0 ? (lo = mid) : (hi = mid)); if (hi - lo <= 1e-12 * Math.max(1, hi)) break; } top = (lo + hi) / 2; }
+  }
+  // sem raiz: o máximo de f é negativo (o caso de f sempre crescente sempre tem raiz: f → +∞)
+  if (Number.isFinite(top) && f(top) < 0) return {ok: false, code: 'station-balance-unsolvable'};
+  // intervalo no ramo crescente: [lo, hi] com f(lo) < 0 ≤ f(hi), hi ≤ P*
+  let hi = Number.isFinite(top) ? top : scale;
+  if (!Number.isFinite(top)) for (let i = 0; i < 200 && f(hi) < 0; i++) hi *= 2;
+  let lo = Math.min(hi, 0) - scale;
+  for (let i = 0; i < 200 && f(lo) >= 0; i++) lo = 2 * lo - 1;   // f → −∞ quando P → −∞
+  for (let i = 0; i < 300; i++) { const mid = (lo + hi) / 2; (f(mid) < 0 ? (lo = mid) : (hi = mid)); if (hi - lo <= 1e-13 * Math.max(1, Math.abs(hi))) break; }
+  const r = stationFromAc({technology, Pac: hi, Qac, Vac, Smax, loss, Vdc});
   return r.ok && Math.abs(r.Pdc - Pdc) > 1e-6 * Math.max(1, Math.abs(Pdc), r.Ploss) ? {ok: false, code: 'station-balance-unsolvable'} : r;
 }

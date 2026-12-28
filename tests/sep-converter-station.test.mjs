@@ -74,3 +74,30 @@ test('rendimento só existe com transferência entre lados de sinais opostos; os
   assert.ok(Math.abs(z.Pdc) < 1e-3 && z.Pac > 0);
   assert.ok(z.efficiency === null || (z.efficiency >= 0 && z.efficiency < 1e-9), `ef=${z.efficiency}`);
 });
+
+test('inverso no ramo crescente: com V_ca baixa, o P_cc do cálculo direto volta ao mesmo P_ca (CA→CC→CA), e sem raiz real o erro é o de balanço', () => {
+  // o caso da revisão: os coeficientes dos outros testes com V_ca = 4 kV; dP_perdas/dP_ca = 0,136 no ponto, abaixo de 1
+  const base = {technology: 'vsc-2l', Vac: 4e3, Smax: 1.2e9, loss: {a: 2e6, b: 800, c: 0.05}};
+  const ac = stationFromAc({...base, Pac: 10e6, Qac: 0});
+  assert.equal(ac.ok, true);
+  assert.ok(Math.abs(ac.Ploss - 3.258867e6) < 1, `${ac.Ploss}`);
+  const dc = stationFromDc({...base, Pdc: ac.Pdc, Qac: 0});
+  assert.equal(dc.ok, true, JSON.stringify(dc));
+  assert.ok(Math.abs(dc.Pac - 10e6) < 1e-3 * 10e6 * 1e-3, `${dc.Pac}`);
+  // a outra raiz (além do máximo de f) dá o mesmo P_cc, com perdas muito maiores; o inverso fica com a de menor corrente
+  const k = 1 / (Math.sqrt(3) * base.Vac), c = base.loss.c * k * k, b = base.loss.b * k;
+  const other = (1 - b + Math.sqrt((1 - b) ** 2 - 4 * c * (base.loss.a - ac.Pdc))) / (2 * c);   // c·k²·P² − (1 − b·k)·P + (a − P_cc) = 0, para P > 0 e Q = 0
+  const far = stationFromAc({...base, Pac: other, Qac: 0});
+  assert.ok(Math.abs(far.Pdc - ac.Pdc) < 1e-6 * Math.abs(far.Ploss), 'two roots with the same Pdc');
+  assert.ok(far.Iac > dc.Iac * 10);
+  // ausência real de solução: o que entra não cobre as perdas mínimas
+  const none = stationFromDc({...base, Pdc: -2e9, Qac: 0});
+  assert.deepEqual(none, {ok: false, code: 'station-balance-unsolvable'});
+  // com Q grande e V_ca baixa também: ida e volta em vários pontos do ramo crescente
+  for (const Pac of [-50e6, -5e6, 0, 5e6, 50e6]) {
+    const d = stationFromAc({...base, Pac, Qac: 20e6});
+    const back = stationFromDc({...base, Pdc: d.Pdc, Qac: 20e6});
+    assert.equal(back.ok, true, `${Pac}`);
+    assert.ok(Math.abs(back.Pac - Pac) <= 1e-6 * Math.max(1, Math.abs(Pac)), `${Pac} → ${back.Pac}`);
+  }
+});
