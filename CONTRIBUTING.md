@@ -152,6 +152,11 @@ separados em arquivos `*.test.mjs` mantendo as asserções, os dados, os limites
 PSO do Scripts têm um arquivo por idioma; IEEE-30 separa fluxo de potência e faltas, e as regressões de roteamento e LTspice
 separam seus casos longos. A semente versionada usa as medianas dos runs 52186767708, 52187574390 e 52187675743 de 27/12/2026;
 os tempos dos arquivos divididos foram redistribuídos a partir das durações dos subtestes do último desses runs.
+Nos testes de roteamento, os mesmos exemplos reconstruídos do FastSim compartilham a geração de um documento congelado
+por arquivo/processo de teste (não há cache em disco ou entre runs); saltos, folgas, junções, curvas e legibilidade ainda
+executam suas asserções separadamente. As variantes Spice com e sem `keepNodeNames` não se misturam; testes de edição,
+pureza, desenho armazenado e layout do zero continuam independentes. As três previsões de tempo afetadas foram ajustadas
+conservadoramente pelas razões medidas antes/depois em Node local serial (36,3 s para 14,5 s nos três arquivos, medição informativa).
 São estimativas iniciais e os arquivos sem medição recente mantêm os valores anteriores. Uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
 deles não selecionaria o teste, o job falha e indica o arquivo, para corrigir o mapa. Um push novo cancela a execução
 anterior da mesma PR; execuções da main não são canceladas. O CI não instala o ngspice: as comparações externas são

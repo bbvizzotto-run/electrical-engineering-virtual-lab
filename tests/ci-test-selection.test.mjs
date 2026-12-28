@@ -263,6 +263,7 @@ test('split slow files are discoverable and retain the dependency selection', ()
       'tests/script-studio-examples-pso-pt.test.mjs', 'tests/script-studio-examples-pso-en.test.mjs', 'tests/script-studio-examples-pso-es.test.mjs'],
     ['tests/helpers/ieee30-verification.mjs', 'tests/fastsim-ieee30.test.mjs', 'tests/fastsim-ieee30-faults.test.mjs'],
     ['tests/helpers/editor-wire-quality-metrics.mjs', 'tests/editor-wire-quality.test.mjs', 'tests/editor-wire-quality-scratch.test.mjs'],
+    ['tests/helpers/editor-wire-hops.mjs', 'tests/editor-wire-hops.test.mjs', 'tests/editor-wire-quality.test.mjs'],
     ['tests/helpers/ltspice-asc.mjs', 'tests/ltspice-asc-buck.test.mjs', 'tests/ltspice-asc-buck-pfc.test.mjs'],
   ];
   for (const [helper, ...files] of groups) {
@@ -272,6 +273,12 @@ test('split slow files are discoverable and retain the dependency selection', ()
       assert.ok(graph.reaches(file, helper), `${file} reads ${helper}`);
       assert.ok(result.files.includes(file), `${helper} selects ${file}`);
     }
+  }
+  // The grouped rebuild regression must still be selected by any input or metric implementation.
+  for (const path of ['experiments/fast-sim/examples/ieee30-gd-faltas.evlm',
+    'experiments/fast-sim/examples/dab-battery.json', 'assets/js/fastsim/netlist-diagram.js',
+    'assets/js/editor/wire-geometry.js', 'assets/js/editor/wire-junctions.js', 'assets/js/editor/wire-quality.js']) {
+    assert.ok(plan(path).files.includes('tests/editor-wire-quality.test.mjs'), path);
   }
   const workflow = readFileSync(join(root, '.github/workflows/checks.yml'), 'utf8');
   const prefix = "ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-";
