@@ -237,11 +237,14 @@ A semente é sorteada na primeira abertura e guardada com as respostas. **Novos 
 
 `data-cases`, de 1 a 1000 (padrão 10), é o número de casos. `data-report` diz o que o aluno vê quando erra: `case` (a entrada que falhou, a saída dele e a esperada; padrão) ou `result` (só "errado"). A parte `starter`, um `pre` opcional, é o código inicial do aluno.
 
-1. Os primeiros casos são os limites: todos os parâmetros no mínimo, todos no máximo e, para cada parâmetro que pode valer zero, ele em zero e os outros no mínimo. Os demais são sorteados. Casos repetidos saem. Com `data-cases` menor que o número de limites, valem os primeiros.
-2. As duas funções rodam com a mesma entrada, em Workers separados.
-3. A saída do aluno precisa ter o mesmo número de linhas e colunas. Um vetor linha não serve no lugar de um vetor coluna, e a mensagem diz isso. **[A fazer na L11h]** Hoje `bindFunction` devolve os elementos sem o número de linhas e colunas: `1:3` e `(1:3)'` chegam iguais.
-4. Cada elemento segue a regra de tolerância da numérica. Em complexos, `|x − r|` e `|r|` são módulos. `NaN` só é igual a `NaN`, e `Inf` só a `Inf` de mesmo sinal.
-5. O resultado é certo ou errado, sem parcial. A conferência para no primeiro caso que falha.
+1. Os primeiros casos são os limites: todos os parâmetros no mínimo, todos no último valor da faixa e, para cada parâmetro que pode valer zero, ele em zero e os outros no mínimo. Os demais são sorteados pela semente do aluno. Casos repetidos saem. Com `data-cases` menor que o número de limites, valem os primeiros. Se a faixa tem menos valores que `data-cases`, entram todos, uma vez cada.
+2. As duas funções rodam com a mesma entrada, em Workers separados. O nome das variáveis do aluno é livre; o número de entradas é o de parâmetros, e o de saídas, o de `answers` ou mais.
+3. A saída do aluno precisa ter o mesmo número de linhas e colunas. Um vetor linha não serve no lugar de um vetor coluna, e a mensagem diz isso.
+4. Cada elemento segue a regra de tolerância da numérica. Em complexos, `|x − r|` e `|r|` são módulos. `NaN` só é igual a `NaN`, e `Inf` só a `Inf` de mesmo sinal. Uma diferença de até 64 ε vezes o maior elemento da saída do professor (cerca de 1,4·10⁻¹⁴) é arredondamento: sem isso, um zero de uma matriz que sai como 10⁻¹⁷ estaria errado. Uma saída que é só zero precisa da tolerância absoluta.
+5. O resultado é certo ou errado, sem parcial. A conferência para no primeiro caso que falha, seja por valor, dimensão, erro ou demora.
+6. Um erro de sintaxe, uma função que a aula não tem ou um número errado de entradas ou saídas não gasta tentativa. Um problema no script do professor também não, e o aluno só vê que ele falhou.
+
+**Já existe** a conferência, sem as telas: [`question-algorithm.js`](../assets/js/lecture/question-algorithm.js) monta os casos, roda as duas funções e compara. No Chrome, 1000 casos levaram cerca de 0,4 s, e um laço sem fim do aluno é apontado no caso certo. **Falta** o editor de código do aluno, o formulário e aceitar o tipo no arquivo.
 
 ### Execução
 
@@ -413,7 +416,7 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
 
 ```bash
-node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs tests/lecture-script-lock.test.mjs
+node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs tests/lecture-script-lock.test.mjs tests/lecture-question-algorithm.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-question-form-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-calculated-browser.mjs

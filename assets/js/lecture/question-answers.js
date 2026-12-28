@@ -103,7 +103,7 @@ export function createLectureAnswers() {
    * The values from `min` to `max`, in steps: how many, and the one in each place. The numbers of the file are decimal, and the count is made
    * with whole ones: nothing goes over the maximum, and 1e-120 is not zero. The step is not zero.
    * `ordered` and `fine` are for the validation, that has to count as this does: two limits can be the same Number and not the same value. A fine
-   * range has up to 1e9 steps, and each one gives another Number.
+   * range has up to 1e9 steps, and each one gives another Number. `zero` is the place of the zero, or null when the range does not have it.
    */
   function range(...limits) {
     const parts = limits.map(text => {
@@ -126,7 +126,8 @@ export function createLectureAnswers() {
       return step * times(10n, unit) * times(2n, -gap) >= times(2n, gap) * times(10n, -unit)
         && [0n, 1n, steps - 2n, steps - 1n].every(place => place < 0n || place >= steps || at(place) !== at(place + 1n));
     };
-    return { ordered: max >= min, fine: steps <= 1000000000n && (steps < 1n || distinct()), count: Number(steps) + 1, at };
+    return { ordered: max >= min, fine: steps <= 1000000000n && (steps < 1n || distinct()), count: Number(steps) + 1, at,
+      zero: min <= 0n && max >= 0n && min % step === 0n ? Number(-min / step) : null };
   }
 
   /** What a question with a script has. The student sees the fields, and `solve` gives their answers. */

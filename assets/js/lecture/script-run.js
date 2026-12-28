@@ -97,19 +97,22 @@ export function createLectureScripts(packed, limits = {}, open = null) {
     return translate(text);
   }
 
-  /** The outputs of the function for each case, a list with its inputs. Each output is a number, a Float64Array by columns or { re, im }. */
-  function run({ code, name, outputs }, cases, { lang = 'pt-BR', signal } = {}) {
+  /**
+   * The outputs of the function for each case, a list with its inputs. Each output is a number, a Float64Array by columns or { re, im }.
+   * With `shaped`, it is always { rows, cols, re, im }, or null when it is not of numbers. What stops it has in `results` the cases of before.
+   */
+  function run({ code, name, outputs }, cases, { lang = 'pt-BR', signal, shaped = false } = {}) {
     const results = [];
     if (!cases.length) return Promise.resolve(results);
     if (cases.length > LIMITS.cases) return Promise.reject(failure('run', { code: 'cases', line: null, at: null }));
     // The text of the translator is a module, and here it goes into the script of the Worker, that needs no other permission of the page.
     const module = `\nglobalThis.eevlLessonModule=()=>{"use strict";\n${code.replace(/^\/\/.*\n/, '').replace(/^export /gm, '')}\nreturn{__userFunctions};};`;
-    return work(module, { task: 'run', name, outputs, elements: LIMITS.elements, lang, cases }, { first: LIMITS.case, signal }, ({ values, failed, done }) => {
+    return work(module, { task: 'run', name, outputs, elements: LIMITS.elements, lang, cases, shaped }, { first: LIMITS.case, signal }, ({ values, failed, done }) => {
       if (failed) throw failure('run', failed);
       if (done) return { result: results };
       results.push(values);
       return LIMITS.case;
-    });
+    }).catch(error => { throw Object.assign(error, { results }); });
   }
 
   return { compile, run };
