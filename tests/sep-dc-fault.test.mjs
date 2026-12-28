@@ -7,7 +7,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
-import {faultDcBank} from '../assets/js/fastsim/model.js';
+import {faultDcBank, optionalPorts} from '../assets/js/fastsim/model.js';
+import {regionFlowNetwork} from '../assets/js/fastsim/sep-flow-network.js';
 import {componentPorts} from '../assets/js/editor/document.js';
 import {expandGroupPins, groupsOf} from '../assets/js/editor/port-profile.js';
 import {parseBundleDomain} from '../assets/js/editor/conductors.js';
@@ -102,4 +103,33 @@ test('erros: conjunto ou tipo inválido, condutor que o conjunto não tem, Rf �
   // a expansão: um degrau em t_on e uma chave por condutor em falta; Rg = 0 põe o nó de falta na terra
   const parts = mk({faultType: 'png', Rg: 0})();
   assert.deepEqual(parts.map((x) => [x.type, x.ports.n ?? null]), [['step', null], ['switch', '0'], ['switch', '0']]);
+});
+
+test('pinos que a falta não usa podem ficar sem ligação, pelo caminho real da simulação; os que ela usa são obrigatórios', async () => {
+  assert.deepEqual([...optionalPorts('fault_dc', {conductors: 'PN', faultType: 'pn'})].sort(), ['g']);
+  assert.deepEqual([...optionalPorts('fault_dc', {conductors: 'PN', faultType: 'pg'})].sort(), ['n']);
+  assert.deepEqual([...optionalPorts('fault_dc', {conductors: 'PMN', faultType: 'pm'})].sort(), ['g', 'n']);
+  assert.deepEqual([...optionalPorts('fault_dc', {conductors: 'PMN', faultType: 'png'})].sort(), ['m']);
+  const Rf = 0.5, p1 = (V / Rs) / (1 / Rs + 1 / Rl + 2 / (2 * Rf));
+  // PN / pn sem g
+  const A = await run(bipole({faultType: 'pn', Rf}, 'PN', {p: 'p1', n: 'n1'}));
+  near(at(A, 'vp', 0.15), p1, 1e-6, 'pn sem g');
+  // PN / pg sem n
+  const B = await run(bipole({faultType: 'pg', Rf, Rg: 0}, 'PN', {p: 'p1', g: '0'}));
+  near(at(B, 'vp', 0.15), V * par(Rl, Rf) / (par(Rl, Rf) + Rs), 1e-6, 'pg sem n');
+  // PMN / pm sem n e sem g (o retorno metálico m aterrado por 1 mΩ)
+  const Cc = await run([...bipole({faultType: 'pm', Rf}, 'PMN', {p: 'p1', m: 'm1'}), C('RM', 'resistor', {p: 'm1', n: '0'}, {R: '1e-3'})]);
+  near(at(Cc, 'vp', 0.15), V * par(Rl, 2 * Rf + 1e-3) / (par(Rl, 2 * Rf + 1e-3) + Rs), 1e-5, 'pm sem n e g');
+  // obrigatórios: o condutor em falta, e g nos tipos com terra
+  await assert.rejects(() => run(bipole({faultType: 'pg', Rf}, 'PN', {n: 'n1', g: '0'})), /F\.p/);
+  await assert.rejects(() => run(bipole({faultType: 'pg', Rf}, 'PN', {p: 'p1', n: 'n1'})), /F\.g/);
+  await assert.rejects(() => run(bipole({faultType: 'pn', Rf}, 'PN', {p: 'p1', g: '0'})), /F\.n/);
+});
+
+test('numa região fasorial, a falta CC é recusada mesmo numa ilha CC que não toca barra CA (a guarda vale para todo membro, antes de olhar a rede CA)', () => {
+  const comps = [{id: 'FD', type: 'fault_dc', params: {conductors: 'PN', faultType: 'pn'}, ports: {p: 'x1', n: 'x2'}}];
+  for (const [mode, analysis, representation] of [['steady', 'power-flow', 'positive'], ['steady', 'short-circuit', 'abc']]) {
+    const d = regionFlowNetwork(comps, {id: 'SEP1', mode, analysis, representation, fNom: 60, members: ['FD']}).diagnostics;
+    assert.ok(d.some((x) => x.code === 'flow-unsupported' && x.component === 'FD' && x.type === 'fault_dc'), JSON.stringify(d));
+  }
 });

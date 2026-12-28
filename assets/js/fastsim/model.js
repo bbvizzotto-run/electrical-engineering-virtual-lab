@@ -502,6 +502,11 @@ function timedContacts(c, dt) {
  * There is no clearing: a DC current has no natural zero, so the path never opens by itself (a DC breaker or the converters remove the fault). Rf is the on-resistance of the path, so no hidden resistance is added.
  */
 const DC_FAULT = { pg: ['p', true], ng: ['n', true], mg: ['m', true], pn: ['pn', false], pm: ['pm', false], nm: ['nm', false], pr: ['pr', false], png: ['pn', true] };
+/** Pins of a DC fault that it does not use: the conductors outside `faultType` and `g` in the types without ground (optionalPorts; faultDcBank reports the ones it needs). */
+export function dcFaultUnused(params = {}) {
+  const [who, grounded] = DC_FAULT[String(params.faultType ?? 'pg')] ?? [[], true], set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return [...[...set.toLowerCase()].filter((k) => !who.includes(k)), ...(grounded ? [] : ['g'])];
+}
 export function faultDcBank(c) {
   if (c.type !== 'fault_dc') return [c];
   const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
@@ -949,6 +954,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
   if (type === 'fault') return new Set(params.control === 'vector' || /g$/.test(String(params.faultType ?? 'abcg')) ? [] : ['n']);   // the grounded types need the return (faultBank reports it: expandFaults runs before this check)
+  if (type === 'fault_dc') return new Set(dcFaultUnused(params));   // only the faulted conductors (and g in the grounded types) must be wired
   if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);
