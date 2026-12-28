@@ -119,6 +119,15 @@ try {
   for (const name of ['buck', 'boost', 'buck_boost', 'bidirectional', 'h_bridge']) await wait(() => ev(`!!document.querySelector('.ce-pal[data-library="eevl.cc_cc"][data-component="${name}"]')`), `${name} in the palette`);
   await ev(`document.querySelector('#library-dialog')?.close();true`);
 
+  // the inverter library: installed from the catalog, its two inverters enter the palette
+  await click('#palette-libraries'); await click('[data-act=official]');
+  await wait(() => ev(`!!document.querySelector('[data-official="eevl.inversores"]')`), 'inverter library in the catalog');
+  await click('[data-official="eevl.inversores"] [data-act=official-view]');
+  await wait(() => ev(`!!document.querySelector('.lib-file')`), 'inverter summary');
+  await click('[data-act=file-install]');
+  for (const name of ['inverter_2l', 'inverter_npc']) await wait(() => ev(`!!document.querySelector('.ce-pal[data-library="eevl.inversores"][data-component="${name}"]')`), `${name} in the palette`);
+  await ev(`document.querySelector('#library-dialog')?.close();true`);
+
   // an EMT region (single-line), active: the station is enabled, the profile-less component is grey
   await ev(`${T}.stack.addComponent({id:'SEP1',type:'sep_region',position:{x:40,y:40},params:{width:700,height:400,mode:'emt',representation:'single',analysis:'transient'}});${T}.view.setViewBox({x:0,y:0,w:1000,h:520});true`);
   await sleep(150); await tap(900, 480);

@@ -1,0 +1,157 @@
+evlib 1
+library inversores
+  title = text(pt_BR='Inversores trifásicos', en='Three-phase inverters', es='Inversores trifásicos')
+  description = text(pt_BR='Inversor trifásico de dois níveis e inversor NPC de três níveis, cada um em dois níveis de modelo: chaveado (chaves, diodos e PWM interno) e médio (fontes comandadas pelos índices de modulação, para estudos de controle). O médio vale sem tempo morto e sem a ondulação de chaveamento.', en='Three-phase two-level inverter and three-level NPC inverter, each at two model levels: switched (switches, diodes and internal PWM) and average (sources controlled by the modulation indices, for control studies). The average model has no dead time and no switching ripple.', es='Inversor trifásico de dos niveles e inversor NPC de tres niveles, cada uno en dos niveles de modelo: conmutado (llaves, diodos y PWM interno) y promedio (fuentes controladas por los índices de modulación, para estudios de control). El promedio no tiene tiempo muerto ni ondulación de conmutación.')
+  id = 'eevl.inversores'
+  version = '0.1.0'
+  authors = ['EEVL']
+  license = 'MIT'
+  extras = {category: 'power-electronics', keywords: ['inversor', 'inverter', 'inversor trifásico', 'three-phase inverter', 'NPC', 'dois níveis', 'two-level', 'três níveis', 'three-level', 'PWM senoidal', 'SPWM', 'modelo médio', 'average model']}
+
+  model inverter_2l
+    title = text(pt_BR='Inversor trifásico de dois níveis', en='Three-phase two-level inverter', es='Inversor trifásico de dos niveles')
+    description = text(pt_BR='Seis chaves em três braços, com modulação por portadora triangular. Os índices ma, mb e mc (de −1 a 1) dão a tensão de fase média, em relação ao ponto médio do barramento, m·Vcc/2. Chaveado: seis chaves (Ron) com diodos em antiparalelo e um PWM triangular na frequência fsw, com tempo morto opcional. Médio: va = (1+ma)/2·Vcc em relação a n, e a entrada drena a soma de (1+mk)/2·ik; sem perdas, sem tempo morto e sem ondulação. As cargas ficam fora, nas fases a, b e c.', en='Six switches in three legs, with triangular-carrier modulation. The indices ma, mb and mc (from −1 to 1) give the average phase voltage, relative to the midpoint of the DC bus, m·Vdc/2. Switched: six switches (Ron) with antiparallel diodes and a triangular PWM at frequency fsw, with optional dead time. Average: va = (1+ma)/2·Vdc with respect to n, and the input draws the sum of (1+mk)/2·ik; lossless, without dead time and without ripple. The loads are outside, on phases a, b and c.', es='Seis llaves en tres brazos, con modulación por portadora triangular. Los índices ma, mb y mc (de −1 a 1) dan la tensión de fase promedio, respecto al punto medio del barramento, m·Vcc/2. Conmutado: seis llaves (Ron) con diodos en antiparalelo y un PWM triangular en la frecuencia fsw, con tiempo muerto opcional. Promedio: va = (1+ma)/2·Vcc respecto a n, y la entrada consume la suma de (1+mk)/2·ik; sin pérdidas, sin tiempo muerto y sin ondulación. Las cargas quedan afuera, en las fases a, b y c.')
+    ports
+      p = electrical(label='Barramento CC (+)')
+      n = electrical(label='Barramento CC (−)')
+      a = electrical(label='Fase a')
+      b = electrical(label='Fase b')
+      c = electrical(label='Fase c')
+      ma = input(label='Índice de modulação da fase a, de −1 a 1')
+      mb = input(label='Índice de modulação da fase b, de −1 a 1')
+      mc = input(label='Índice de modulação da fase c, de −1 a 1')
+      ia = output(unit='A', label='Corrente que sai pela fase a')
+      ib = output(unit='A', label='Corrente que sai pela fase b')
+      ic = output(unit='A', label='Corrente que sai pela fase c')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      fsw = param(10e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+      deadTime = param(0, unit='s', min=0, label='Tempo morto (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          MSA = saturation(u=ma, y=mma, lower=-1, upper=1)
+          MSB = saturation(u=mb, y=mmb, lower=-1, upper=1)
+          MSC = saturation(u=mc, y=mmc, lower=-1, upper=1)
+          PWM1 = pwm(m=mma, m2=mmb, m3=mmc, g=g, gn=gn, g2=g2, g2n=g2n, g3=g3, g3n=g3n, n=3, carrier='triangle', f=fsw, min=-1, max=1, deadTime=deadTime)
+          SA1 = switch(p=p, n=ax, g=g, Ron=Ron)
+          SA2 = switch(p=ax, n=n, g=gn, Ron=Ron)
+          DA1 = diode(a=ax, k=p, Vf=0)
+          DA2 = diode(a=n, k=ax, Vf=0)
+          AA = ammeter(p=ax, n=a, i=ia)
+          SB1 = switch(p=p, n=bx, g=g2, Ron=Ron)
+          SB2 = switch(p=bx, n=n, g=g2n, Ron=Ron)
+          DB1 = diode(a=bx, k=p, Vf=0)
+          DB2 = diode(a=n, k=bx, Vf=0)
+          AB = ammeter(p=bx, n=b, i=ib)
+          SC1 = switch(p=p, n=cx, g=g3, Ron=Ron)
+          SC2 = switch(p=cx, n=n, g=g3n, Ron=Ron)
+          DC1 = diode(a=cx, k=p, Vf=0)
+          DC2 = diode(a=n, k=cx, Vf=0)
+          AC = ammeter(p=cx, n=c, i=ic)
+        end
+      case 'average'
+        netlist
+          MSA = saturation(u=ma, y=mma, lower=-1, upper=1)
+          MSB = saturation(u=mb, y=mmb, lower=-1, upper=1)
+          MSC = saturation(u=mc, y=mmc, lower=-1, upper=1)
+          VD = voltmeter(p=p, n=n, v=vdc)
+          F = expression(u1=mma, u2=mmb, u3=mmc, u4=vdc, u5=ia, u6=ib, u7=ic, y1=va, y2=vb, y3=vc, y4=idc, nin=7, nout=4, expr='(1 + x1)/2*x4', expr2='(1 + x2)/2*x4', expr3='(1 + x3)/2*x4', expr4='(1 + x1)/2*x5 + (1 + x2)/2*x6 + (1 + x3)/2*x7')
+          EA = vcontrolled(p=ax, n=n, u=va)
+          EB = vcontrolled(p=bx, n=n, u=vb)
+          EC = vcontrolled(p=cx, n=n, u=vc)
+          ID = icontrolled(p=p, n=n, u=idc)
+          AA = ammeter(p=ax, n=a, i=ia)
+          AB = ammeter(p=bx, n=b, i=ib)
+          AC = ammeter(p=cx, n=c, i=ic)
+        end
+    end
+  end
+
+  model inverter_npc
+    title = text(pt_BR='Inversor trifásico NPC de três níveis', en='Three-phase three-level NPC inverter', es='Inversor trifásico NPC de tres niveles')
+    description = text(pt_BR='Inversor com ponto neutro grampeado por diodos: quatro chaves por braço e dois diodos de grampeamento ligados ao ponto médio o do barramento, com as duas metades do barramento (p–o e o–n) fornecidas por fora. Índices ma, mb e mc de −1 a 1: com m > 0 o braço alterna entre p e o, e com m < 0, entre o e n. Chaveado: duas portadoras triangulares em fase (de 0 a 1 e de −1 a 0) na frequência fsw, sem tempo morto. Médio: a tensão da fase em relação a o é m·Vpo (m > 0) ou m·Von (m < 0), e as correntes drenadas de p, de n e de o seguem das probabilidades de cada estado. A corrente no ponto o carrega ou descarrega as duas metades do barramento: o equilíbrio delas é papel do circuito externo.', en='Diode-clamped neutral-point inverter: four switches per leg and two clamping diodes connected to the midpoint o of the bus, with the two halves of the bus (p–o and o–n) supplied from outside. Indices ma, mb and mc from −1 to 1: with m > 0 the leg alternates between p and o, and with m < 0, between o and n. Switched: two in-phase triangular carriers (from 0 to 1 and from −1 to 0) at frequency fsw, without dead time. Average: the phase voltage relative to o is m·Vpo (m > 0) or m·Von (m < 0), and the currents drawn from p, n and o follow from the probability of each state. The current at point o charges or discharges the two halves of the bus: balancing them is up to the external circuit.', es='Inversor con punto neutro enclavado por diodos: cuatro llaves por brazo y dos diodos de enclavamiento conectados al punto medio o del barramento, con las dos mitades del barramento (p–o y o–n) suministradas por fuera. Índices ma, mb y mc de −1 a 1: con m > 0 el brazo alterna entre p y o, y con m < 0, entre o y n. Conmutado: dos portadoras triangulares en fase (de 0 a 1 y de −1 a 0) en la frecuencia fsw, sin tiempo muerto. Promedio: la tensión de la fase respecto a o es m·Vpo (m > 0) o m·Von (m < 0), y las corrientes consumidas de p, de n y de o salen de la probabilidad de cada estado. La corriente en el punto o carga o descarga las dos mitades del barramento: equilibrarlas es tarea del circuito externo.')
+    ports
+      p = electrical(label='Barramento CC (+)')
+      o = electrical(label='Ponto médio do barramento (o)')
+      n = electrical(label='Barramento CC (−)')
+      a = electrical(label='Fase a')
+      b = electrical(label='Fase b')
+      c = electrical(label='Fase c')
+      ma = input(label='Índice de modulação da fase a, de −1 a 1')
+      mb = input(label='Índice de modulação da fase b, de −1 a 1')
+      mc = input(label='Índice de modulação da fase c, de −1 a 1')
+      ia = output(unit='A', label='Corrente que sai pela fase a')
+      ib = output(unit='A', label='Corrente que sai pela fase b')
+      ic = output(unit='A', label='Corrente que sai pela fase c')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      fsw = param(10e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          MSA = saturation(u=ma, y=mma, lower=-1, upper=1)
+          MSB = saturation(u=mb, y=mmb, lower=-1, upper=1)
+          MSC = saturation(u=mc, y=mmc, lower=-1, upper=1)
+          PWMP = pwm(m=mma, m2=mmb, m3=mmc, g=g, gn=gn, g2=g2, g2n=g2n, g3=g3, g3n=g3n, n=3, carrier='triangle', f=fsw, min=0, max=1)
+          PWMN = pwm(m=mma, m2=mmb, m3=mmc, g=ah, gn=al, g2=bh, g2n=bl, g3=ch, g3n=cl, n=3, carrier='triangle', f=fsw, min=-1, max=0)
+          SA1 = switch(p=p, n=a1, g=g)
+          SA2 = switch(p=a1, n=ax, g=ah)
+          SA3 = switch(p=ax, n=a2, g=gn)
+          SA4 = switch(p=a2, n=n, g=al)
+          DA1 = diode(a=a1, k=p, Vf=0)
+          DA2 = diode(a=ax, k=a1, Vf=0)
+          DA3 = diode(a=a2, k=ax, Vf=0)
+          DA4 = diode(a=n, k=a2, Vf=0)
+          DCA1 = diode(a=o, k=a1, Vf=0)
+          DCA2 = diode(a=a2, k=o, Vf=0)
+          AA = ammeter(p=ax, n=a, i=ia)
+          SB1 = switch(p=p, n=b1, g=g2)
+          SB2 = switch(p=b1, n=bx, g=bh)
+          SB3 = switch(p=bx, n=b2, g=g2n)
+          SB4 = switch(p=b2, n=n, g=bl)
+          DB1 = diode(a=b1, k=p, Vf=0)
+          DB2 = diode(a=bx, k=b1, Vf=0)
+          DB3 = diode(a=b2, k=bx, Vf=0)
+          DB4 = diode(a=n, k=b2, Vf=0)
+          DCB1 = diode(a=o, k=b1, Vf=0)
+          DCB2 = diode(a=b2, k=o, Vf=0)
+          AB = ammeter(p=bx, n=b, i=ib)
+          SC1 = switch(p=p, n=c1, g=g3)
+          SC2 = switch(p=c1, n=cx, g=ch)
+          SC3 = switch(p=cx, n=c2, g=g3n)
+          SC4 = switch(p=c2, n=n, g=cl)
+          DC1 = diode(a=c1, k=p, Vf=0)
+          DC2 = diode(a=cx, k=c1, Vf=0)
+          DC3 = diode(a=c2, k=cx, Vf=0)
+          DC4 = diode(a=n, k=c2, Vf=0)
+          DCC1 = diode(a=o, k=c1, Vf=0)
+          DCC2 = diode(a=c2, k=o, Vf=0)
+          AC = ammeter(p=cx, n=c, i=ic)
+        end
+      case 'average'
+        netlist
+          MSA = saturation(u=ma, y=mma, lower=-1, upper=1)
+          MSB = saturation(u=mb, y=mmb, lower=-1, upper=1)
+          MSC = saturation(u=mc, y=mmc, lower=-1, upper=1)
+          VPO = voltmeter(p=p, n=o, v=vpo)
+          VON = voltmeter(p=o, n=n, v=von)
+          F = expression(u1=mma, u2=mmb, u3=mmc, u4=vpo, u5=von, u6=ia, u7=ib, u8=ic, y1=va, y2=vb, y3=vc, y4=ipp, y5=inn, nin=8, nout=5, expr='max(x1, 0)*x4 + min(x1, 0)*x5', expr2='max(x2, 0)*x4 + min(x2, 0)*x5', expr3='max(x3, 0)*x4 + min(x3, 0)*x5', expr4='max(x1, 0)*x6 + max(x2, 0)*x7 + max(x3, 0)*x8', expr5='max(-x1, 0)*x6 + max(-x2, 0)*x7 + max(-x3, 0)*x8')
+          EA = vcontrolled(p=ax, n=o, u=va)
+          EB = vcontrolled(p=bx, n=o, u=vb)
+          EC = vcontrolled(p=cx, n=o, u=vc)
+          IP = icontrolled(p=p, n=o, u=ipp)
+          INN = icontrolled(p=n, n=o, u=inn)
+          AA = ammeter(p=ax, n=a, i=ia)
+          AB = ammeter(p=bx, n=b, i=ib)
+          AC = ammeter(p=cx, n=c, i=ic)
+        end
+    end
+  end
+end

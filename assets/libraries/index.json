@@ -122,6 +122,64 @@
       ],
       "license": "MIT",
       "sha256": "f8cdb3f930b03e7fbd4c4ea013e395fe1f1459e966a37aeadfe62389a3bd17b7"
+    },
+    {
+      "source": "eevl",
+      "file": "inversores.evlib",
+      "id": "eevl.inversores",
+      "version": "0.1.0",
+      "title": {
+        "pt-BR": "Inversores trifásicos",
+        "en": "Three-phase inverters",
+        "es": "Inversores trifásicos"
+      },
+      "description": {
+        "pt-BR": "Inversor trifásico de dois níveis e inversor NPC de três níveis, cada um em dois níveis de modelo: chaveado (chaves, diodos e PWM interno) e médio (fontes comandadas pelos índices de modulação, para estudos de controle). O médio vale sem tempo morto e sem a ondulação de chaveamento.",
+        "en": "Three-phase two-level inverter and three-level NPC inverter, each at two model levels: switched (switches, diodes and internal PWM) and average (sources controlled by the modulation indices, for control studies). The average model has no dead time and no switching ripple.",
+        "es": "Inversor trifásico de dos niveles e inversor NPC de tres niveles, cada uno en dos niveles de modelo: conmutado (llaves, diodos y PWM interno) y promedio (fuentes controladas por los índices de modulación, para estudios de control). El promedio no tiene tiempo muerto ni ondulación de conmutación."
+      },
+      "components": [
+        "inverter_2l",
+        "inverter_npc"
+      ],
+      "componentTitles": [
+        {
+          "pt-BR": "Inversor trifásico de dois níveis",
+          "en": "Three-phase two-level inverter",
+          "es": "Inversor trifásico de dos niveles"
+        },
+        {
+          "pt-BR": "Inversor trifásico NPC de três níveis",
+          "en": "Three-phase three-level NPC inverter",
+          "es": "Inversor trifásico NPC de tres niveles"
+        }
+      ],
+      "simulators": [
+        "fastsim"
+      ],
+      "extras": {
+        "category": "power-electronics",
+        "keywords": [
+          "inversor",
+          "inverter",
+          "inversor trifásico",
+          "three-phase inverter",
+          "NPC",
+          "dois níveis",
+          "two-level",
+          "três níveis",
+          "three-level",
+          "PWM senoidal",
+          "SPWM",
+          "modelo médio",
+          "average model"
+        ]
+      },
+      "authors": [
+        "EEVL"
+      ],
+      "license": "MIT",
+      "sha256": "0eb8676f2836f5efd1a9eb1d7e25009bceca2a8f20dd4e50826fe3d2a55a2702"
     }
   ]
 }
