@@ -583,6 +583,8 @@ export const messages = {
   'error-open': ['Não foi possível abrir a aula.', 'Could not open the lesson.', 'No se pudo abrir la lección.'],
   'error-save': ['Não foi possível salvar a aula.', 'Could not save the lesson.', 'No se pudo guardar la lección.'],
   'error-change': ['A alteração foi recusada.', 'The change was rejected.', 'Se rechazó el cambio.'],
+  'lock-other': ['Nada foi colado: o script da questão está oculto por uma senha que não é a desta aula.', 'Nothing was pasted: the script of the question is hidden by a password that is not the one of this lesson.', 'No se pegó nada: el script de la pregunta está oculto por una contraseña que no es la de esta lección.'],
+  'lock-mixed': ['Nada foi colado: os scripts de uma aula ficam todos à vista ou todos ocultos por senha.', 'Nothing was pasted: the scripts of a lesson are all in view or all hidden by a password.', 'No se pegó nada: los scripts de una lección están todos a la vista o todos ocultos por contraseña.'],
   'error-image': ['Escolha PNG, JPEG, GIF, WebP ou SVG de até 10 MB.', 'Choose a PNG, JPEG, GIF, WebP or SVG up to 10 MB.', 'Elija PNG, JPEG, GIF, WebP o SVG de hasta 10 MB.'],
   'error-empty': ['O título precisa ter texto.', 'The title must contain text.', 'El título debe tener texto.'],
   'error-layout': ['Informe um número válido.', 'Enter a valid number.', 'Introduzca un número válido.'],

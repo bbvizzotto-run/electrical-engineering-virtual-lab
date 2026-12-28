@@ -33,7 +33,7 @@ import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
-import { identifyLecture, isLectureQuestion, lectureNeedsEngine, pruneLectureLock } from '../../assets/js/lecture/question.js';
+import { identifyLecture, isLectureQuestion, isLectureSealed, lectureNeedsEngine, pruneLectureLock } from '../../assets/js/lecture/question.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, linesToMarkdown, markdownToLines, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { appendLectureReference, appendLectureText, richLinesOf, richReference, setLectureAlign, setRichLines, setLectureFont } from '../../assets/js/lecture/rich-text.js';
@@ -1183,7 +1183,9 @@ function edit(operation, options = {}) {
   try {
     if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); identifyLecture(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); pruneLectureSimulations(draft); pruneLectureLock(draft); }, options.group)) return false;
   } catch (error) {
-    say('error-change', error);
+    // A question that would have a script that the password of the lesson does not open.
+    if (error.kind === 'lock') say(error.code, true);
+    else say('error-change', error);
     return false;
   }
   get('status').textContent = '';
@@ -1838,7 +1840,9 @@ function copyOf() {
   const slide = currentSlide();
   // A part of a simulation, or its drawing, takes its simulation along: it may be pasted after it was cut, or in another lesson.
   const objects = slide.objects.filter(({ id }) => objectIds.includes(id)).map(object => lectureSimulationIdOf(object.content) !== null
-    ? { ...object, simulation: structuredClone(lectureSimulationOf(lesson, lectureSimulationIdOf(object.content))) } : object);
+    ? { ...object, simulation: structuredClone(lectureSimulationOf(lesson, lectureSimulationIdOf(object.content))) }
+    // And a question with a hidden script, the lock of the password that opens it.
+    : isLectureSealed(object.content) ? { ...object, scriptLock: { ...lesson.scriptLock } } : object);
   if (!objectIds.includes(TITLE) || !slide.title) return objects;
   const { x, y, ...rest } = canvas.layoutOf(TITLE);
   // Beside the title, and not exactly over it. With others, all of them are put beside.

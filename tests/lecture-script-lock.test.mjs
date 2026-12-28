@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
+import { addLectureCopies, addLectureSlides, duplicateLectureSlides } from '../assets/js/lecture/objects.js';
 import { lectureAnswers } from '../assets/js/lecture/question-answers.js';
 import { lectureFormOf, lectureQuestionOf } from '../assets/js/lecture/question-form.js';
 import { testLectureScript } from '../assets/js/lecture/question-test.js';
@@ -114,6 +115,46 @@ test('Lecture L11g: recusa cópias incompletas, trava ausente ou sem uso e scrip
   for (const lock of [{ ...LOCK, salt: 'AAAA' }, { ...LOCK, iterations: 599999 }, { ...LOCK, iterations: 10000001 }, { ...LOCK, iterations: NaN }, { ...LOCK, iterations: '600000' }, { ...LOCK, x: 1 }, {}]) {
     refuses(lesson([calculated(sealed)], lock), 'invalid-lock', 'aula.scriptLock', /trava dos scripts/);
   }
+});
+
+test('Lecture L11g: uma questão copiada leva a trava, e só entra onde a mesma senha abre todos os scripts', async () => {
+  const sealed = calculated(await seal());
+  const other = { ...LOCK, salt: Buffer.from(bytes(9, 16)).toString('base64') };
+  const refuses = (draft, change, code) => assert.throws(() => change(draft), { kind: 'lock', code });
+  const ways = {
+    object: (draft, content, scriptLock) => addLectureCopies(draft, 'slide-1', [{ id: 'questao-1', content, scriptLock }], null, { foreign: true }),
+    slide: (draft, content, scriptLock) => addLectureSlides(draft, [{ id: 'slide-1', title: 'x', objects: [{ id: 'questao-1', content }] }], 1, { foreign: true, scriptLock }),
+  };
+  for (const [name, add] of Object.entries(ways)) {
+    // A lesson without scripts takes the lock, and one with the same lock keeps it: the same file can be open twice.
+    const empty = lesson([p('x')].map(block => node('div', [block], { 'data-role': 'text' })));
+    add(empty, sealed, LOCK);
+    assert.deepEqual(validateLecture(empty).scriptLock, LOCK, name);
+    add(empty, sealed, { ...LOCK });
+    assert.deepEqual(validateLecture(empty).scriptLock, LOCK, name);
+    refuses(empty, draft => add(draft, sealed, other), 'lock-other');
+    refuses(empty, draft => add(draft, sealed, { ...LOCK, iterations: 700000 }), 'lock-other');
+    refuses(empty, draft => add(draft, calculated(plain()), undefined), 'lock-mixed');
+    for (const missing of [undefined, null, {}, 'x']) {
+      refuses(empty, draft => add(draft, sealed, missing), 'lock-other');
+      refuses(lesson([node('div', [p('x')], { 'data-role': 'text' })]), draft => add(draft, sealed, missing), 'lock-other');
+    }
+    const open = lesson([calculated(plain())]);
+    refuses(open, draft => add(draft, sealed, LOCK), 'lock-mixed');
+    add(open, calculated(plain()), undefined);
+    validateLecture(open);
+  }
+  // What was cut comes back, and a slide can be duplicated.
+  const cut = lesson([sealed], LOCK);
+  cut.slides.push({ id: 'slide-2', title: 'Fica', objects: [] });
+  const [taken] = cut.slides.splice(0, 1);
+  pruneLectureLock(cut);
+  assert.equal(cut.scriptLock, undefined);
+  addLectureSlides(cut, [taken], 0, { scriptLock: LOCK });
+  duplicateLectureSlides(cut, ['slide-1']);
+  assert.deepEqual([validateLecture(cut).scriptLock, cut.slides.length], [LOCK, 3]);
+  // Two questions that come together have to have the same lock.
+  refuses(lesson([node('div', [p('x')], { 'data-role': 'text' })]), draft => addLectureCopies(draft, 'slide-1', [{ id: 'a', content: sealed, scriptLock: LOCK }, { id: 'b', content: sealed, scriptLock: other }]), 'lock-other');
 });
 
 test('Lecture L11g: o formulário muda os textos sem tocar no script oculto', async () => {

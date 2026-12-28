@@ -140,6 +140,49 @@ try {
   assert.doesNotMatch(report, /naoExiste/);
   await page.shot('conferir-aula');
   console.log('OK: Conferir aula aponta o script oculto que falha, sem mostrar o código.');
+
+  // Copied and cut questions take their lock along.
+  await ev("document.querySelector('#check-close').click()");
+  await ev('window.confirm = () => true');
+  const free = '<div data-role="text" id="texto"><p>Sem questão</p></div>';
+  const plain = question('aberta', '<pre data-part="script" hidden><code>function fc = resposta(R, C)\n  fc = R*C;\nend</code></pre>');
+  const otherLock = newLectureLock();
+  const [ours, theirs, visible] = [lesson([question('oculta', await seal(RC)), free]), lesson([question('oculta', await seal(RC)), free]).replace(lock.salt, otherLock.salt), lesson([plain, free]).replace(/<p data-iterations[^]*?<\/p>\n/, '')];
+  const openLesson = async (html, name) => {
+    await ev(`(() => { const data = new DataTransfer(); data.items.add(new File([${JSON.stringify(html)}], '${name}.html', { type: 'text/html' })); const x = document.querySelector('input[type=file][accept*="html"]'); x.files = data.files; x.dispatchEvent(new Event('change')); })()`);
+    await wait(() => ev(`document.querySelector('#file-name').textContent === '${name}.html'`), name);
+    await sleep(150);
+  };
+  const clip = type => ev(`(() => { if ('${type}' !== 'paste') window.data = new DataTransfer(); (document.activeElement ?? document).dispatchEvent(new ClipboardEvent('${type}', { clipboardData: window.data, bubbles: true, cancelable: true })); })()`);
+  const sealedCount = async () => { const text = await save(await ev('window.savedFiles.length') + 1); return [text.match(/ data-edit="/g)?.length ?? 0, /data-salt="([^"]+)"/.exec(text)?.[1] ?? null]; };
+  const status = () => ev("document.querySelector('#status').textContent");
+  const slide = index => ev(`document.querySelectorAll('#slide-list [data-slide]')[${index}].focus(), document.querySelectorAll('#slide-list [data-slide]')[${index}].click()`);
+  const object = async () => { await ev("document.querySelector('#sheet [data-object=\"oculta\"]').focus()"); await sleep(80); };
+  const stage = () => ev("document.querySelector('#workspace').focus()");
+  for (const kind of ['object', 'slide']) {
+    const put = async () => { if (kind === 'slide') await slide(1); else await stage(); await clip('paste'); await sleep(200); };
+    await openLesson(ours, `propria-${kind}`);
+    if (kind === 'object') await object(); else await slide(0);
+    await clip('cut');
+    await sleep(200);
+    assert.deepEqual(await sealedCount(), [0, null], `${kind}: recortar a última questão tira a trava`);
+    if (kind === 'slide') await slide(0);
+    await clip('paste');
+    await sleep(200);
+    assert.deepEqual(await sealedCount(), [1, lock.salt], `${kind}: colar de volta traz a trava`);
+    await openLesson(theirs, `outra-${kind}`);
+    await put();
+    assert.match(await status(), /outra|não é a desta|not the one of this lesson/);
+    assert.deepEqual(await sealedCount(), [1, otherLock.salt], `${kind}: outra senha`);
+    await openLesson(visible, `aberta-${kind}`);
+    await put();
+    assert.match(await status(), /todos ocultos|all hidden/);
+    assert.deepEqual(await sealedCount(), [0, null], `${kind}: script à vista`);
+    await openLesson(ours, `mesma-${kind}`);
+    await put();
+    assert.deepEqual(await sealedCount(), [2, lock.salt], `${kind}: mesma trava`);
+  }
+  console.log('OK: a questão copiada ou recortada leva a trava, e não entra numa aula com outra senha ou com scripts à vista.');
   assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
 } finally {
   rmSync(folder, { recursive: true, force: true });

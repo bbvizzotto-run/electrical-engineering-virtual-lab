@@ -88,11 +88,11 @@ export function createSlideSelection({ list, lesson, current, origin, label, bus
     const taken = structuredClone(slides().filter(({ id }) => ids().includes(id)));
     const used = new Set(taken.map(slide => slide.theme?.image));
     return { slides: taken, images: structuredClone((lesson().images ?? []).filter(({ id }) => used.has(id))),
-      simulations: lectureSimulationsOf(lesson(), taken.flatMap(({ objects }) => objects)), origin: origin() };
+      simulations: lectureSimulationsOf(lesson(), taken.flatMap(({ objects }) => objects)), scriptLock: lesson().scriptLock, origin: origin() };
   };
   const inList = () => list.contains(document.activeElement);
   // In another lesson the same ids are of other things.
-  const put = data => paste(data.slides, { images: data.images, simulations: Array.isArray(data.simulations) ? data.simulations : [], foreign: data.origin !== origin() });
+  const put = data => paste(data.slides, { images: data.images, simulations: Array.isArray(data.simulations) ? data.simulations : [], scriptLock: data.scriptLock, foreign: data.origin !== origin() });
   function write(event) {
     // Whatever is copied now takes the place of slides that stayed only here.
     unsent = false;

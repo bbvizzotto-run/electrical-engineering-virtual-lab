@@ -38,13 +38,29 @@ export const isLectureQuestion = node => node?.tag === 'div' && node.attrs?.['da
 /** A question whose key comes from a script of the teacher. */
 export const isLectureScripted = node => isLectureQuestion(node) && Object.hasOwn(TYPES, node.attrs['data-question'] ?? '') && !!TYPES[node.attrs['data-question']].scripted;
 /** The script of a question, as an element of the file. One with a password is a `p` without text, with its two ciphered copies. */
-const scriptOf = content => content.children.find(({ attrs }) => attrs['data-part'] === 'script');
+const scriptOf = content => content.children?.find(child => child?.attrs?.['data-part'] === 'script');
 export const isLectureSealed = content => isLectureScripted(content) && scriptOf(content)?.tag === 'p';
 const SEALED = ['data-edit', 'data-edit-iv', 'data-run', 'data-run-iv', 'data-run-key'];
 const scriptedOf = ({ slides }) => slides.flatMap(({ objects }) => objects.filter(({ content }) => isLectureScripted(content)));
 /** The lock of the scripts leaves the lesson with the last of them. */
 export function pruneLectureLock(lesson) {
   if (lesson.scriptLock && !scriptedOf(lesson).some(({ content }) => isLectureSealed(content))) delete lesson.scriptLock;
+}
+/**
+ * Before copies of questions enter a lesson. `locks` has the lock that came with each of these contents. The password of the lesson has to open every
+ * script in it: a hidden one brings its lock when the lesson has no script, and enters beside others only when they have the same lock. Refuses
+ * with an Error that has kind 'lock', and as `code` 'lock-other', another password, or 'lock-mixed', hidden scripts beside ones that are not.
+ */
+export function adoptLectureLock(lesson, contents, locks) {
+  const refuse = code => { throw Object.assign(new Error(code), { kind: 'lock', code }); };
+  const scripts = contents.flatMap((content, index) => (isLectureScripted(content) ? [{ sealed: isLectureSealed(content), lock: locks[index] }] : []));
+  if (!scripts.length) return;
+  const [{ sealed, lock }] = scripts;
+  if (scripts.some(script => script.sealed !== sealed) || scriptedOf(lesson).some(({ content }) => isLectureSealed(content) !== sealed)) refuse('lock-mixed');
+  if (!sealed) return;
+  const same = other => !!other && typeof lock?.salt === 'string' && other.salt === lock.salt && other.iterations === lock.iterations;
+  if (!scripts.every(script => same(script.lock)) || (lesson.scriptLock && !same(lesson.scriptLock))) refuse('lock-other');
+  lesson.scriptLock ??= { salt: lock.salt, iterations: lock.iterations };
 }
 /** What is wrong with the lock of a lesson, or with a script that does not follow it: { name, message }, or null. The questions are already valid. */
 export function lectureLockProblem(lesson) {

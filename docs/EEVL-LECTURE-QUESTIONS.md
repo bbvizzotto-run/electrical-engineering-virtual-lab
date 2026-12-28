@@ -344,6 +344,7 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 
 - **Aluno.** O Worker abre a cópia de execução e a passa ao tradutor. Onde ele não tem a cifra, a página a abre. Um script que falha mostra a mensagem de sempre, sem linha nem trecho.
 - **Editor, sem a senha.** Abre, apresenta e salva a aula, e muda os textos, as tolerâncias e as unidades da questão. Os parâmetros ficam travados. A trava sai com a última questão que a usa. **Conferir aula** testa o script oculto e, num erro do código, diz só que ele parou.
+- **Copiar, recortar e colar.** Uma questão ou um slide com script oculto leva a trava. A aula sem scripts a adota, e a que tem a mesma trava aceita a questão. Com outra trava, ou com scripts à vista, nada é colado, e o editor diz por quê: a senha da aula não abriria aquele script.
 - **Cifra.** [`script-lock.js`](../assets/js/lecture/script-lock.js) cria a trava, cifra e abre as cópias, e reproduz o caso de teste acima.
 
 **Falta** no editor: criar, trocar e tirar a senha, a espera entre tentativas, o aviso para não reutilizar uma senha e a exportação do script em claro. Trocar a senha muda as cópias, e por isso as respostas guardadas dos alunos nessas questões recomeçam.
