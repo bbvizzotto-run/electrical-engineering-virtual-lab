@@ -699,6 +699,112 @@
     }
    }
   },
+  "breaker_dc": {
+   "category": null,
+   "palette": false,
+   "prefix": "DJ",
+   "name": {
+    "pt-BR": "Disjuntor CC",
+    "en": "DC breaker",
+    "es": "Interruptor CC"
+   },
+   "primary": "Vc",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "p2",
+     "kind": "e"
+    },
+    {
+     "id": "n2",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "control",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "PN"
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "PN"
+     }
+    ]
+   },
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "control": {
+     "kind": "choice",
+     "default": "time",
+     "choices": [
+      "time",
+      "signal"
+     ]
+    },
+    "t_open": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s",
+     "when": {
+      "control": [
+       "time"
+      ]
+     }
+    },
+    "Ron": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "Ω"
+    },
+    "Vc": {
+     "kind": "number",
+     "default": "1.5e5",
+     "unit": "V"
+    },
+    "Rc": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω"
+    },
+    "Ileak": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "A"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "busbar": {
    "category": null,
    "palette": false,

@@ -95,8 +95,8 @@ export function regionFlowNetwork(comps, region) {
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
   const members = new Set(region.members), mine = comps.filter((x) => members.has(topId(x.id))), W = TAU * region.fNom, byPhase = region.representation !== 'positive', shortCircuit = region.analysis === 'short-circuit';
-  // a linha CC e a falta CC (HVDC) não têm modelo fasorial: recusada mesmo numa ilha CC que não toca as barras CA (o fluxo híbrido CA/CC é outra fatia do plano 12.1)
-  for (const x of mine) if (x.type === 'line_dc' || x.type === 'fault_dc') say('flow-unsupported', 'error', { component: topId(x.id), type: x.type });
+  // a linha, a falta e o disjuntor CC (HVDC) não têm modelo fasorial: recusada mesmo numa ilha CC que não toca as barras CA (o fluxo híbrido CA/CC é outra fatia do plano 12.1)
+  for (const x of mine) if (x.type === 'line_dc' || x.type === 'fault_dc' || x.type === 'breaker_dc') say('flow-unsupported', 'error', { component: topId(x.id), type: x.type });
 
   /* redes: referência e medidores em série */
   const parent = new Map(), find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };

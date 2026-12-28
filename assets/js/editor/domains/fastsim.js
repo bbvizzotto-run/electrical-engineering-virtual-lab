@@ -322,6 +322,17 @@ const dcFaultLayout = (p) => {
 def('fault_dc', {prefix: 'FDC', cat: 'variant', ...dcFaultLayout({}), layout: dcFaultLayout, portCarry: (b, a) => neutralCarry('fault_dc', b, a), val: ['faultType', ''],
   params: {conductors: {type: 'enum', options: [...DC_LINE_SETS], default: 'PN', since: true}, faultType: {type: 'enum', options: DC_FAULT_TYPES, default: 'pg', since: true},
     Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, t_on: {...num('0.1', 's'), since: true}, ...VIEW}});
+// DC breaker (HVDC, slice 5 of docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 12.1): one pole per conductor of the DC set, each a main switch (on-resistance `Ron`) in parallel with a surge arrester (a clamp at `Vc` with slope resistance `Rc`, and the leakage `Ileak` at Vc),
+// the energy absorber of a hybrid or mechanical DC breaker. A DC current has no zero to open at: when the switch opens, the current goes into the arrester, whose voltage `Vc` (above the system voltage) drives it down to
+// zero; after that only the leakage `Ileak` of the arrester flows. `control`: time (`t_open`) or signal (pin `cmd`: closed while > 0.5). Compiled by breakerDcBank (model.js).
+const dcBreakerLayout = (p) => {
+  const set = DC_LINE_SETS.includes(p.conductors) ? p.conductors : 'PN', n = [...set].length, H = Math.max(60, 20 + 30 * n), cmd = p.control === 'signal' ? [{...port('in', 'cmd', 40, 0), side: 't'}] : [];
+  if (p.view === 'uni') { const g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain(set, 'd').domain, offset: {x, y: H / 2}}); return {W: 80, H, ports: [g('P', 0), g('Q', 80), ...cmd]}; }
+  return {W: 80, H, ports: [...[...set].map((k, i) => port('e', k.toLowerCase(), 0, 20 + 30 * i)), ...[...set].map((k, i) => port('e', `${k.toLowerCase()}2`, 80, 20 + 30 * i)), ...cmd]};
+};
+def('breaker_dc', {prefix: 'DJ', cat: 'variant', ...dcBreakerLayout({}), layout: dcBreakerLayout, portCarry: (b, a) => neutralCarry('breaker_dc', b, a), val: ['Vc', 'V'],
+  params: {conductors: {type: 'enum', options: [...DC_LINE_SETS], default: 'PN', since: true}, control: {type: 'enum', options: ['time', 'signal'], default: 'time', since: true},
+    t_open: {...num('0.1', 's'), since: true, when: {control: ['time']}}, Ron: {...num('1e-3', 'Ω'), since: true}, Vc: {...num('1.5e5', 'V'), since: true}, Rc: {...num('1', 'Ω'), since: true}, Ileak: {...num('1e-3', 'A'), since: true}, ...VIEW}});
 // ---- Fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): só na região SEP em análise de dinâmica RMS. Pinos elétricos a, b, c (ou a porta `S` no perfil unifilar), comandos
 // em cima e medidas à direita, todos sinais reais ligados por fio aos blocos do FastSim fora da região. `frame` escolhe o referencial do comando (rede: ire/iim ou ere/eim; eixo da tensão: ip/iq ou ed/eq).
 const SEP_MEASURE_OUT = ['itre', 'itim', 'ipt', 'iqt', 'P', 'Q'];

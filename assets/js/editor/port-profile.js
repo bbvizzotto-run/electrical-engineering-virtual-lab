@@ -68,6 +68,11 @@ PROFILES.fault_dc = {uni: (params = {}) => {
   const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
   return [{group: 'F', set, system: 'd', pins: dcPins(set, 1), neutral: neutralOf('G', 'g')}];
 }};
+// disjuntor CC (HVDC, fatia 5): um polo por condutor, `p`, `m`, `n`, `r` de um lado e `p2`, `m2`, `n2`, `r2` do outro; no perfil `uni`, as portas `P` e `Q` (`b.d#<conjunto>`).
+PROFILES.breaker_dc = {uni: (params = {}) => {
+  const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return [{group: 'P', set, system: 'd', pins: dcPins(set, 1), neutral: null}, {group: 'Q', set, system: 'd', pins: dcPins(set, 2), neutral: null}];
+}};
 /** Pinos físicos de uma linha CC no perfil convencional: ponta de envio, ponta de recebimento (e `g` no modelo π). */
 export const dcLinePins = (params = {}) => {
   const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
