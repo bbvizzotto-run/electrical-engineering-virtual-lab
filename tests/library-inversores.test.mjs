@@ -27,7 +27,7 @@ const DEF_MODS = [{amp: M, phase: 0, offset: 0}, {amp: M, phase: -120, offset: 0
  * Fontes CC (npc: duas, p–o e o–n, com o ponto o ligado ao terra por um amperímetro), moduladores senoidais, carga RL série em estrela de neutro flutuante.
  * Devolve os sinais: ia, ib, ic; vao, vbo, vco (tensões das fases em relação a n, ou a o no NPC); ip, in, io (correntes que entram no conversor pelos terminais CC).
  */
-async function run(kind, level, {dt = 2e-6, tStop = 0.06, fsw = 10e3, vpo = VDC / 2, von = VDC / 2, mods = DEF_MODS, Ron} = {}) {
+async function run(kind, level, {dt = 2e-6, tStop = 0.06, fsw = 10e3, deadTime, vpo = VDC / 2, von = VDC / 2, mods = DEF_MODS, Ron} = {}) {
   const npc = kind === 'inverter_npc';
   const src = npc
     ? `VP = vdc(p=p0, n=gnd, V=${vpo})\n    VN = vdc(p=gnd, n=n0, V=${von})\n    AP = ammeter(p=p0, n=p, i=ip)\n    AN = ammeter(p=n0, n=n, i=in_)\n    AO = ammeter(p=gnd, n=o, i=io)`
@@ -40,7 +40,7 @@ model t
   netlist
     ${src}
 ${['a', 'b', 'c'].map((x, i) => `    S${x} = sine(y=m${x}, amp=${mods[i].amp}, f=${F}, phase=${mods[i].phase}, offset=${mods[i].offset})`).join('\n')}
-    X = inv.${kind}(p=p, ${npc ? 'o=o, ' : ''}n=${npc ? 'n' : 'gnd'}, a=a, b=b, c=c, ma=ma, mb=mb, mc=mc, ia=ia, ib=ib, ic=ic, level='${level}', fsw=${fsw}${Ron === undefined ? '' : `, Ron=${Ron}`})
+    X = inv.${kind}(p=p, ${npc ? 'o=o, ' : ''}n=${npc ? 'n' : 'gnd'}, a=a, b=b, c=c, ma=ma, mb=mb, mc=mc, ia=ia, ib=ib, ic=ic, level='${level}', fsw=${fsw}${Ron === undefined ? '' : `, Ron=${Ron}`}${deadTime === undefined ? '' : `, deadTime=${deadTime}`})
 ${['a', 'b', 'c'].map((x) => `    L${x.toUpperCase()} = inductor(p=${x}, n=y, L=${L}, rser=${R}, rpar=1e6)\n    V${x} = voltmeter(p=${x}, n=${ref}, v=v${x}o)\n    P${x} = probe(u=v${x}o, name='v${x}o')\n    Q${x} = probe(u=i${x}, name='i${x}')`).join('\n')}
     PIP = probe(u=ip, name='ip')
 ${npc ? "    PIN = probe(u=in_, name='in')\n    PIO = probe(u=io, name='io')" : ''}
@@ -94,6 +94,16 @@ test('Ron conta nos dois inversores (nível chaveado): com 1 Ω no lugar de 1 m�
     const a = await run(kind, 'switched', {dt: 4e-6, tStop: 0.025}), b = await run(kind, 'switched', {dt: 4e-6, tStop: 0.025, Ron: 1});
     assert.ok(maxDiff(a.ia, b.ia) > 0.5, `${kind}: Ron = 1 Ω muda a corrente em ${maxDiff(a.ia, b.ia)} A`);
   }
+});
+
+test('todo parâmetro exposto age: fsw nos dois inversores e deadTime no de dois níveis mudam a resposta do chaveado', async () => {
+  const o = {dt: 2e-6, tStop: 0.025};
+  for (const kind of ['inverter_2l', 'inverter_npc']) {
+    const a = await run(kind, 'switched', o), b = await run(kind, 'switched', {...o, fsw: 5e3});
+    assert.ok(maxDiff(a.ia, b.ia) > 0.5, `${kind}: fsw`);
+  }
+  const a = await run('inverter_2l', 'switched', o), b = await run('inverter_2l', 'switched', {...o, deadTime: 20e-6});
+  assert.ok(maxDiff(a.ia, b.ia) > 0.2, `deadTime: ${maxDiff(a.ia, b.ia)}`);
 });
 
 // Balanço de potência do médio: a potência que as fontes CC entregam é a das fases (v em relação ao ponto de referência, correntes de fase somando zero), sem perdas.
