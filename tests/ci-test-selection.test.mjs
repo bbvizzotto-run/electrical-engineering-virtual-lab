@@ -34,7 +34,8 @@ test('a module change runs its tests and the tests that reach the changed files,
     assert.ok(evlm.files.includes(file), file);
   }
   assert.ok(!evlm.files.includes('tests/fastsim-engine.test.mjs') && !evlm.files.includes('tests/script-runtime-types.test.mjs'));
-  assert.ok(evlm.files.length < tests.length / 4, `${evlm.files.length} files`);
+  // The boundary is inclusive: splitting an existing case into files can land on exactly 25%.
+  assert.ok(evlm.files.length <= tests.length / 4, `${evlm.files.length} files`);
   const fastsim = plan('assets/js/fastsim/engine.js');
   assert.ok(fastsim.files.includes('tests/fastsim-engine.test.mjs'));
   assert.ok(fastsim.browser.includes('canvas'));
@@ -254,6 +255,27 @@ test('Lecture setup runs all three independent phases and the script check exact
   assert.match(body, /phase: \[controls, teacher, shared\]/);
   assert.ok(body.includes('node scripts/check-lecture-app-setup-browser.mjs --phase=${{ matrix.phase }}'));
   assert.match(body, /if: matrix\.phase == 'shared'\s+timeout-minutes: 4\s+run: node scripts\/check-lecture-script-browser\.mjs/);
+});
+
+test('split slow files are discoverable and retain the dependency selection', () => {
+  const groups = [
+    ['tests/helpers/script-studio-example-run.mjs', 'tests/script-studio-examples.test.mjs',
+      'tests/script-studio-examples-pso-pt.test.mjs', 'tests/script-studio-examples-pso-en.test.mjs', 'tests/script-studio-examples-pso-es.test.mjs'],
+    ['tests/helpers/ieee30-verification.mjs', 'tests/fastsim-ieee30.test.mjs', 'tests/fastsim-ieee30-faults.test.mjs'],
+    ['tests/helpers/editor-wire-quality-metrics.mjs', 'tests/editor-wire-quality.test.mjs', 'tests/editor-wire-quality-scratch.test.mjs'],
+    ['tests/helpers/ltspice-asc.mjs', 'tests/ltspice-asc-buck.test.mjs', 'tests/ltspice-asc-buck-pfc.test.mjs'],
+  ];
+  for (const [helper, ...files] of groups) {
+    const result = plan(helper);
+    for (const file of files) {
+      assert.ok(tests.includes(file), file);
+      assert.ok(graph.reaches(file, helper), `${file} reads ${helper}`);
+      assert.ok(result.files.includes(file), `${helper} selects ${file}`);
+    }
+  }
+  const workflow = readFileSync(join(root, '.github/workflows/checks.yml'), 'utf8');
+  const prefix = "ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-";
+  assert.equal(workflow.split(prefix).length - 1, 5, 'all cache keys and restore prefixes follow the timing seed');
 });
 
 test('final CI check fails if a selected Chromium shard or audit is skipped', () => {
