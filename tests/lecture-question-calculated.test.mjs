@@ -256,3 +256,33 @@ test('Lecture L11f: o teste do script diz qual é o problema, com a linha e os v
   await testLectureScript(calculated(), counting);
   assert.equal(count, 200);
 });
+
+test('Lecture L11f: os limites e o passo guardam os algarismos do arquivo e do professor', () => {
+  const limits = question => {
+    const { 'data-min': min, 'data-max': max, 'data-step': step } = question.children.find(({ attrs }) => attrs['data-part'] === 'parameters').children[0].attrs;
+    return [min, max, step];
+  };
+  const count = question => lectureAnswers.range(...limits(question)).count;
+  const under = '0.99999999999999999';
+  const content = calculated();
+  Object.assign(content.children.find(({ attrs }) => attrs['data-part'] === 'parameters').children[0].attrs, { 'data-min': '0', 'data-max': under, 'data-step': '1' });
+  assert.equal(count(content), 1);
+  for (const comma of [false, true]) {
+    // Another field changes, and these ones do not.
+    const form = lectureFormOf(structuredClone(content), { comma });
+    form.attempts = '2';
+    const { content: saved } = lectureQuestionOf(form);
+    assert.equal(saved.attrs['data-attempts'], '2');
+    assert.deepEqual([limits(saved), count(saved)], [['0', under, '1'], 1]);
+  }
+  const typed = (min, max, step) => {
+    const { parameters } = filled('calculated');
+    const { content: made } = lectureQuestionOf(filled('calculated', { parameters: [{ ...parameters[0], min, max, step }, ...parameters.slice(1)] }));
+    validateLecture(lesson(made));
+    return limits(made);
+  };
+  assert.deepEqual(typed('0', ' 0,99999999999999999 ', '1'), ['0', under, '1']);
+  assert.deepEqual(typed('-0,50', '+1.', ',25'), ['-0.50', '1', '0.25']);
+  assert.deepEqual(typed('−1,5 × 10^-3', '007e+2', '1E-3'), ['-1.5e-3', '7e2', '1e-3']);
+  assert.deepEqual(typed('0,000e9', '1x10^2', '1*10 ^ 0'), ['0', '1e2', '1']);
+});

@@ -125,6 +125,12 @@ function written(text) {
   const { value } = lectureAnswers.readNumber(text);
   return value === undefined ? null : String(value);
 }
+/** The same number with the digits that the teacher wrote, for the values of a parameter: 0.99999999999999999 is under 1, and as a Number it is 1. */
+function exactly(text) {
+  if (lectureAnswers.readNumber(text).value === 0) return '0';
+  const [, sign, whole, decimals = '', power] = /^([+-]?)(\d*)[.,]?(\d*)(?:\D+?(?:10\s*\^\s*)?([+-]?\d+))?$/.exec(text.trim().replace(/[−–]/g, '-'));
+  return `${sign === '-' ? '-' : ''}${whole.replace(/^0+(?=\d)/, '') || '0'}${decimals && `.${decimals}`}${Number(power ?? 0) ? `e${Number(power)}` : ''}`;
+}
 
 const emptyOption = (right = false) => ({ text: '', right, grade: '', feedback: '' });
 const emptyAnswer = () => ({ value: '', tolerance: '', percent: '', grade: '100', feedback: '' });
@@ -336,7 +342,7 @@ export function lectureQuestionOf(form) {
       if (names.indexOf(names[index]) !== index) wrong(`${field}.name`, 'parameter-twice', names[index]);
       const [low, high, size] = [[min, 'min'], [max, 'max'], [step, 'step']].map(([text, key]) => {
         if (blank(text)) wrong(`${field}.${key}`, 'number');
-        return number(text, `${field}.${key}`, 'number') ?? '1';
+        return number(text, `${field}.${key}`, 'number') === undefined ? '1' : exactly(text);
       });
       const { ordered, fine } = Number(size) > 0 ? lectureAnswers.range(low, high, size) : { ordered: true, fine: true };
       if (!ordered) wrong(`${field}.max`, 'parameter-max');
