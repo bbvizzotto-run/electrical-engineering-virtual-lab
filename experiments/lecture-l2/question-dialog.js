@@ -269,9 +269,12 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     const sealed = [makeElement('p', 'hint question-sealed', label('question-sealed')), button(label('question-unlock'), unlock, { name: 'unlock' })];
     const tools = makeElement('div', 'question-script-tools');
     tools.append(button(label('question-import-script'), () => scriptFile.click(), { name: 'import-script' }), button(label('question-export-script'), () => saveLectureScript(form.script, form.title.trim().replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'resposta'), { name: 'export-script' }));
+    // Until the question is saved, the student runs the other copy.
+    const other = held && !held.part ? [makeElement('p', 'math-error question-copies', label('question-copies'))] : [];
+    for (const note of other) note.setAttribute('role', 'alert');
     const kept = vault.locked ? [makeElement('p', 'hint question-locked', label('question-locked'))] : [];
     return [
-      known, form.sealed ? section(label('question-script'), ...sealed) : section(label('question-script'), code, hint, ...kept, tools),
+      known, form.sealed ? section(label('question-script'), ...sealed) : section(label('question-script'), ...other, code, hint, ...kept, tools),
       ...(algorithmic ? [
         section(label('question-outputs'), ...list('fields', answer, { add: 'question-add-output', item: 'question-output' }), makeElement('p', 'hint', label('question-outputs-hint'))),
         section('', row(field(label('question-cases'), 'cases', { short: true }), choice(label('question-report'), 'report', ['case', 'result'].map(value => [value, label(`question-report-${value}`)])))),

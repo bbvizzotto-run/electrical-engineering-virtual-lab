@@ -1,7 +1,7 @@
 // The password of the scripts in the editor: create, ask (with the wait after wrong ones), change and remove it, and the questions that are written
 // while the scripts are hidden or open. What is saved is opened here with the password, outside of the page.
 import assert from 'node:assert/strict';
-import { lectureLockKey, unsealLectureScript } from '../assets/js/lecture/script-lock.js';
+import { lectureLockKey, sealLectureScript, unsealLectureScript } from '../assets/js/lecture/script-lock.js';
 import { launchPage } from './lib/browser-page.mjs';
 
 const RC = 'function fc = resposta(R, C)\n  segredo = 2*pi*R*C*1e-9;\n  fc = 1/segredo;\nend';
@@ -211,6 +211,47 @@ try {
   assert.equal(await state(), 'opened');
   await press('#lock-cancel');
   console.log('OK: trocar e tirar a senha regravam todos os scripts, e desfazer volta à senha de antes.');
+
+  // Two copies that are not the same script, both of them valid: whoever opens it is told, on every way, until it is saved again.
+  const [, salt] = /data-salt="([^"]+)"/.exec(hidden);
+  const made = await lectureLockKey(PASSWORD, { salt, iterations: 600000 });
+  const [own, other] = await Promise.all(['R + C', 'R - C'].map(text => sealLectureScript(`function fc = resposta(R, C)\n  fc = ${text};\nend`, made)));
+  const mixed = { ...own, ...Object.fromEntries(Object.entries(other).filter(([name]) => name.startsWith('data-run'))) };
+  const differing = hidden.replace(/<p data-edit=[^>]+>/, `<p data-part="script" ${Object.entries(mixed).map(([name, value]) => `${name}="${value}"`).join(' ')} hidden>`);
+  const warned = /O aluno roda outro script/;
+  const copy = () => ev(`${D}.querySelector('.question-copies')?.textContent ?? ''`);
+  const unlock = async () => { await write(L, 'password', PASSWORD); await press('#lock-use'); };
+  await openFile(differing, 'divergente');
+  assert.doesNotMatch(await check(), warned);
+  await editQuestion('oculta');
+  await press('#question-dialog [data-action="unlock"]');
+  await unlock();
+  await wait(() => ev(`/R \\+ C/.test(${D}.querySelector('.question-script')?.value)`), 'Abrir a questão divergente', 15000);
+  assert.match(await copy(), warned);
+  assert.match(await status(), /Slide 1 · oculta/);
+  await page.shot('divergente');
+  // A cancel changes nothing, and nothing is silent after it.
+  await press('#question-cancel');
+  assert.deepEqual(copies(await save()), copies(differing));
+  await editQuestion('oculta');
+  assert.match(await copy(), warned);
+  await press('#question-cancel');
+  const report = await check();
+  assert.match(report, warned);
+  assert.match(report, /roda um script diferente/);
+  await press('#script-password');
+  await wait(async () => /é diferente do que a senha abre: Slide 1 · oculta/.test(await wrong()), 'Aviso na janela da senha');
+  await press('#lock-cancel');
+  await editQuestion('oculta');
+  await use();
+  const [repaired] = await scriptsOf(await save(), PASSWORD);
+  assert.match(repaired, /R \+ C/);
+  assert.doesNotMatch(await check(), warned);
+  await editQuestion('oculta');
+  assert.equal(await copy(), '');
+  await press('#question-cancel');
+  console.log('OK: duas cópias diferentes são avisadas na questão, na janela da senha e em Conferir aula, até a questão ser salva.');
+
   await page.size(390, 844, true);
   await press('#script-password');
   await sleep(200);
