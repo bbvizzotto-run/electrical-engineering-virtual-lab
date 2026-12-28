@@ -266,3 +266,27 @@ test('conteúdo local igual a uma versão publicada depois: instalar pelo catál
   await c.install(published);
   assert.deepEqual(c.entries[0].catalog, entry13, 'sem `from`, o mesmo conteúdo não mexe na origem');
 });
+
+test('adotar a origem com outra aba mexendo no mesmo registro: se ele mudou ou sumiu entre a conferência e a transação, nada é etiquetado e a adoção é recusada', async () => {
+  for (const [what, race, kind] of [
+    ['editada', (r) => ({...r, text: r.text.replace("version = '1.3.0'", "version = '1.4.0'")}), 'changedMeanwhile'],
+    ['removida', () => null, 'gone'],
+  ]) {
+    const store = createLibraryStore({indexedDB: null, BroadcastChannel: null}), c = createLibraryCatalog({store});
+    await c.load();
+    await c.install(EXT_TEXT, {from: {version: '1.2.0', sha256: sha256Text(EXT_TEXT)}});
+    await c.edit('joana.mini', (lib) => ({...lib, version: '1.3.0'}));
+    const published = c.entries[0].text, entry13 = {version: '1.3.0', sha256: sha256Text(published)};
+    assert.equal(c.check(published).status, 'same');
+    // a outra aba grava logo antes da transação da adoção (a lista em memória ainda é a antiga)
+    const real = store.change.bind(store);
+    store.change = async (id, fn) => { store.change = real; await real(id, race); return real(id, fn); };
+    await assert.rejects(c.install(published, {from: entry13}), (e) => e.kind === kind, what);
+    await c.load();
+    if (kind === 'gone') assert.equal(c.entries.length, 0, 'removida continua removida');
+    else {
+      assert.match(c.entries[0].text, /1\.4\.0/, 'o texto da outra aba fica');
+      assert.equal(c.entries[0].catalog.version, '1.2.0', 'e a origem não vira a 1.3.0 de um conteúdo diferente');
+    }
+  }
+});
