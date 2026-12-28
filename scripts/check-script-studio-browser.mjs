@@ -76,7 +76,7 @@ const userDir = await mkdtemp(join(tmpdir(), 'eevl-chrome-'));
 const debugPort = await freePort();
 const chrome = spawn(process.env.CHROME || '/usr/bin/google-chrome', [
   ...(/msedge/i.test(process.env.CHROME || '') ? ['--inprivate'] : []), // prevent Windows account sync dialogs in test profiles
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions', '--no-first-run', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+  '--headless=new', '--no-sandbox', '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--disable-gpu', '--disable-extensions', '--no-first-run', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
   `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDir}`, 'about:blank',
 ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
 let chromeErr = '';

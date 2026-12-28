@@ -197,6 +197,7 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
     if (!(await waitFor("window.__files().includes('b - cópia 2.m')"))) return JSON.stringify(await ev('window.__files()'));
     const data = await ev("window.__dir.map.get('b - cópia.m').data + '|' + window.__dir.map.get('b - cópia 2.m').data + '|' + window.__dir.map.get('b.m').data");
     const listed = await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('b - cópia 2.m'))");
+    await waitFor("[...document.querySelectorAll('#filetabs .s-ftab-name')].some((n) => n.textContent === 'b - cópia 2.m')");
     const t = await tabs();
     return data === 'b = 2;\n|b = 2;\n|b = 2;\n' && listed && t.some((x) => x.name === 'b - cópia 2.m' && x.sel && !x.mod) ? true : JSON.stringify({ data, listed, t });
   });
@@ -207,6 +208,7 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
   });
 
   await test('lixeira (botão) usa a mesma confirmação do menu; cancelar não apaga, confirmar apaga', async () => {
+    await waitFor(`!!document.querySelector('#folder-disk [aria-label="Excluir b - cópia 3.m do disco"]')`);   // a lista é atualizada depois da gravação
     await ev("window.__confirm = false, window.__asked = [], true");
     await ev(`document.querySelector('#folder-disk [aria-label="Excluir b - cópia 3.m do disco"]').click(), true`);
     await sleep(250);
@@ -248,12 +250,14 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
     const con = await consoleText();
     return ok && /^2,4,6\r?\n8,10,12\r?\n?$/.test(data) && /saida\.csv gravado na pasta/.test(msg) && listed && /21/.test(con) ? true : JSON.stringify({ ok, data, msg, listed, con: con.slice(-200) });
   });
-  await dataTest('Arquivo inexistente: erro "não encontrado na pasta aberta"; nome com "/" ou ".." é recusado', async () => {
+  await dataTest('Arquivo inexistente: erro "não encontrado na pasta aberta"; subpasta inexistente falha na leitura; nome com ".." é recusado', async () => {
     await cmdRun("B = readmatrix('nao_existe.csv');");
     const c1 = await consoleText();
-    await cmdRun("B = readmatrix('sub/dados.csv');");
+    await cmdRun("B = readmatrix('sub/dados.csv');");   // '/' entre subpastas é válido (projeto recursivo): a subpasta não existe
     const c2 = await consoleText();
-    return /Arquivo 'nao_existe\.csv' não encontrado na pasta aberta/.test(c1) && /Nome de arquivo inválido/.test(c2) ? true : JSON.stringify({ c1: c1.slice(-300), c2: c2.slice(-300) });
+    await cmdRun("B = readmatrix('../dados.csv');");
+    const c3 = await consoleText();
+    return /Arquivo 'nao_existe\.csv' não encontrado na pasta aberta/.test(c1) && /Não foi possível ler o arquivo 'sub\/dados\.csv'/.test(c2) && /Nome de arquivo inválido/.test(c3) ? true : JSON.stringify({ c1: c1.slice(-300), c2: c2.slice(-300), c3: c3.slice(-300) });
   });
   await dataTest('Nome não literal: envia os arquivos da pasta e avisa; o script lê normalmente', async () => {
     await cmdRun("n = 'dados'; B = readmatrix([n '.csv']); disp(size(B))");
@@ -276,7 +280,9 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
   });
 
 
-  }else{
+  }
+  // Depois do teste "Sem pasta aberta" a página foi recarregada (e em --only-project a pasta nunca foi aberta): abre a pasta antes do projeto recursivo.
+  if(projectOnly||(await ev("document.querySelectorAll('#folder-disk li').length"))!==3){
     await ev("document.getElementById('folder-pick').click(),true");
     if(!await waitFor("document.querySelectorAll('#folder-disk li').length===3")){record('Abrir pasta',false,'pasta não abriu');return results;}
   }
@@ -286,7 +292,7 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
     const button=path=>ev('document.querySelector('+JSON.stringify(sel(path))+').click(),true');
     const selected=name=>waitFor('[...document.querySelectorAll("#filetabs .s-ftab[aria-selected=true] .s-ftab-name")].some(n=>n.textContent==='+JSON.stringify(name)+')');
     await ev(String.raw`(()=>{const root=window.__dir;const sub=new root.constructor('lib');root.map.set('lib',sub);sub.put('calc.m','function y=calc(x)\ny=x+1;\ny=y*2;\nend');sub.put('duplicate.m','x=1;');root.put('duplicate.evls','x=2;');root.put('sin.m','x=1;');root.put('entry.m','x=3;\ny=calc(x);\ndisp(y);');document.getElementById('folder-refresh').click();return true;})()`);
-    if(!await waitFor("!!document.querySelector('#folder-disk [data-path=lib]')"))return 'subpasta não listada';
+    if(!await waitFor("!!document.querySelector('#folder-disk [data-path=lib]')"))return 'subpasta não listada: '+JSON.stringify(await ev("document.getElementById('folder-disk').outerHTML.slice(0,600)+' || '+document.getElementById('status')?.textContent"));
     const rootConflict=path=>ev('(()=>{const b=document.querySelector('+JSON.stringify('#folder-disk [data-name="'+path+'"]')+');return !!b&&b.classList.contains("s-fitem-conflict")&&b.getAttribute("aria-disabled")==="true"&&!!b.dataset.tip;})()');
     if(!await rootConflict('sin.m')||!await rootConflict('duplicate.evls'))return 'conflito de raiz não indicado antes de expandir';
     await button('lib');
