@@ -12,14 +12,15 @@
         "es": "Convertidores CC-CC"
       },
       "description": {
-        "pt-BR": "Buck, boost, buck-boost e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.",
-        "en": "Buck, boost, buck-boost and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.",
-        "es": "Buck, boost, buck-boost y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua."
+        "pt-BR": "Buck, boost, buck-boost, bidirecional (buck/boost, para bateria) e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.",
+        "en": "Buck, boost, buck-boost, bidirectional (buck/boost, for a battery) and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.",
+        "es": "Buck, boost, buck-boost, bidireccional (buck/boost, para batería) y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua."
       },
       "components": [
         "buck",
         "boost",
         "buck_boost",
+        "bidirectional",
         "h_bridge"
       ],
       "componentTitles": [
@@ -39,6 +40,11 @@
           "es": "Convertidor buck-boost"
         },
         {
+          "pt-BR": "Conversor bidirecional (buck/boost)",
+          "en": "Bidirectional converter (buck/boost)",
+          "es": "Convertidor bidireccional (buck/boost)"
+        },
+        {
           "pt-BR": "Ponte H",
           "en": "H-bridge",
           "es": "Puente H"
@@ -55,6 +61,9 @@
           "buck",
           "boost",
           "buck-boost",
+          "bidirecional",
+          "bateria",
+          "battery",
           "ponte H",
           "H-bridge",
           "puente H",
@@ -67,7 +76,7 @@
         "EEVL"
       ],
       "license": "MIT",
-      "sha256": "12a7937c7e4684de09537c1e799496a411cdcb33acfb6d95203135f4a94f4a2e"
+      "sha256": "d78c791889707b0995939d0ace997f945d0a365984c6a63f8aab6afb77a937b2"
     },
     {
       "source": "eevl",

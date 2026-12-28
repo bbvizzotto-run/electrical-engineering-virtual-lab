@@ -3,6 +3,7 @@
 // - o médio tem de dar a tensão de regime analítica com a perda em rL (tolerância 1e-3) e fechar o balanço de potência;
 // - o chaveado tem erro de primeira ordem no passo (a comutação cai na grade do passo): com 100 e 200 passos por período (fsw = 20 kHz) o erro cai
 //   e fica abaixo de 0,6 % na tensão e de 1 % na potência;
+// - o bidirecional como buck, como boost e entre barramento e bateria, nos dois sentidos da corrente;
 // - em condução descontínua (carga leve), o chaveado sobe acima de d·Vin e o médio não: a limitação documentada do médio.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,11 +49,11 @@ end
 }
 const near = (got, want, rel, what) => assert.ok(Math.abs(got - want) <= rel * Math.abs(want), `${what}: ${got} (esperado ${want} ± ${rel * 100} %)`);
 
-test('a biblioteca: quatro componentes, cada um com os dois níveis à escolha', () => {
+test('a biblioteca: cinco componentes, cada um com os dois níveis à escolha', () => {
   const {library, errors} = parseLibrary(LIB);
   assert.deepEqual(errors, []);
   assert.equal(library.id, 'eevl.cc_cc');
-  assert.deepEqual(library.components.map((c) => c.name), ['buck', 'boost', 'buck_boost', 'h_bridge']);
+  assert.deepEqual(library.components.map((c) => c.name), ['buck', 'boost', 'buck_boost', 'bidirectional', 'h_bridge']);
   for (const c of library.components) assert.deepEqual(readComponent(c.text).choices, {kind: 'variants', params: {name: 'level'}}, c.name);
 });
 
@@ -80,6 +81,42 @@ test('buck com carga leve (condução descontínua): o chaveado sobe acima de d�
   assert.ok(s.vo > 1.05 * a.vo, `chaveado em descontínua: ${s.vo} > ${a.vo}`);
   assert.ok(s.min(s.S.il) >= -1e-3, `o diodo não deixa a corrente inverter: ${s.min(s.S.il)}`);
   assert.ok(s.min(s.S.il) < 0.05 * s.avg((k) => s.S.il[k]), 'e ela chega a zero em cada período (descontínua)');
+});
+
+// Bidirecional (meia ponte síncrona, indutor no lado de baixa): Vlv = d·Vhv em regime; o sentido da potência sai das tensões ligadas.
+const bidi = (level, hv = 'vi', lv = 'vo') => `cc.bidirectional(hv=${hv}, lv=${lv}, com=gnd, d=dd, il=il, level='${level}')`;
+const switchedErr = async (call, opts, value) => Promise.all([5e-7, 2.5e-7].map(async (dt) => value(await run(call, {...opts, dt, tStop: 0.03}))));
+
+test('bidirecional como buck: do barramento (24 V) para uma carga resistiva no lado de baixa, Vlv = d·Vhv menos a queda em rL', async () => {
+  const want = d * VIN / (1 + RL / R);
+  near((await run(bidi('average'))).vo, want, 1e-3, 'médio');
+  const [e1, e2] = await switchedErr(bidi('switched'), {}, (r) => Math.abs(r.vo / want - 1));
+  assert.ok(e2 < 0.006 && e2 < e1, `chaveado: erro ${e1} com 0,5 µs e ${e2} com 0,25 µs`);
+});
+
+test('bidirecional como boost: da fonte de 24 V no lado de baixa para o barramento (capacitor e carga), Vhv = Vlv/d menos o efeito de rL', async () => {
+  const dd = 0.5, Rh = 50, want = VIN / dd / (1 + RL / (dd * dd * Rh)), load = `CH = capacitor(p=vo, n=gnd, C=100e-6)\n    RH = resistor(p=vo, n=gnd, R=${Rh})`;
+  // com 50 Ω e 100 µF no barramento, a oscilação do LC decai em ~2RC = 10 ms: 0,1 s
+  const a = await run(bidi('average', 'vo', 'vi'), {load, d: dd, tStop: 0.1});
+  near(a.vo, want, 1e-3, 'médio');
+  near(-a.pin, want * want / Rh + RL * (want / Rh / dd) ** 2, 1e-3, 'médio: potência da fonte = carga + rL·iL²');
+  assert.ok(a.avg((k) => a.S.il[k]) < 0, 'a corrente no indutor vai da bateria para o barramento (negativa)');
+  const s = await run(bidi('switched', 'vo', 'vi'), {load, d: dd, tStop: 0.1, dt: 2.5e-7});
+  near(s.vo, want, 0.006, 'chaveado com 0,25 µs');
+});
+
+test('bidirecional entre barramento e bateria: a razão cíclica escolhe o sentido da corrente (carga com d·Vhv > Vbat, descarga com d·Vhv < Vbat)', async () => {
+  // barramento: a fonte de 24 V; bateria: 12 V com 1 Ω de resistência interna. iL = (d·24 − 12)/(1 Ω + rL)
+  const load = 'RB = resistor(p=vo, n=bt, R=1)\n    VB = vdc(p=bt, n=gnd, V=12)';
+  for (const dd of [0.75, 0.25]) {
+    const want = (dd * VIN - 12) / (1 + RL);
+    const a = await run(bidi('average'), {load, d: dd});
+    near(a.avg((k) => a.S.il[k]), want, 1e-3, `médio, d = ${dd}`);
+    near(-a.pin, dd * VIN * want, 1e-3, `médio, d = ${dd}: potência do barramento = d·Vhv·iL (negativa na descarga)`);
+    // a corrente é a diferença de duas tensões de 12 a 18 V sobre 1 Ω: um erro de 0,4 % na tensão do chaveado vira ~1 % nela
+    const s = await run(bidi('switched'), {load, d: dd, dt: 2.5e-7, tStop: 0.03});
+    near(s.avg((k) => s.S.il[k]), want, 0.02, `chaveado com 0,25 µs, d = ${dd}`);
+  }
 });
 
 test('razão cíclica fora de 0 a 1 é limitada', async () => {

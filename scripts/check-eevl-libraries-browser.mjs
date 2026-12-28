@@ -109,13 +109,13 @@ try {
   assert.deepEqual(await ev(`[...document.querySelectorAll('#lib-add-to option')].map((o)=>o.value)`), ['teste.mini', ''], 'the add dialog leaves the EEVL library out');
   await ev(`document.querySelector('#library-add').close();true`);
 
-  // the DC-DC library (B1): installed from the catalog, its four converters enter the palette
+  // the DC-DC library (B1): installed from the catalog, its five converters enter the palette
   await click('#palette-libraries'); await click('[data-act=official]');
   await wait(() => ev(`!!document.querySelector('[data-official="eevl.cc_cc"]')`), 'DC-DC library in the catalog');
   await click('[data-official="eevl.cc_cc"] [data-act=official-view]');
   await wait(() => ev(`!!document.querySelector('.lib-file')`), 'DC-DC summary');
   await click('[data-act=file-install]');
-  for (const name of ['buck', 'boost', 'buck_boost', 'h_bridge']) await wait(() => ev(`!!document.querySelector('.ce-pal[data-library="eevl.cc_cc"][data-component="${name}"]')`), `${name} in the palette`);
+  for (const name of ['buck', 'boost', 'buck_boost', 'bidirectional', 'h_bridge']) await wait(() => ev(`!!document.querySelector('.ce-pal[data-library="eevl.cc_cc"][data-component="${name}"]')`), `${name} in the palette`);
   await ev(`document.querySelector('#library-dialog')?.close();true`);
 
   // an EMT region (single-line), active: the station is enabled, the profile-less component is grey

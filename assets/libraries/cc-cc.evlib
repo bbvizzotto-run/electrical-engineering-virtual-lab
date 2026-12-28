@@ -1,12 +1,12 @@
 evlib 1
 library cc_cc
   title = text(pt_BR='Conversores CC-CC', en='DC-DC converters', es='Convertidores CC-CC')
-  description = text(pt_BR='Buck, boost, buck-boost e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.', en='Buck, boost, buck-boost and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.', es='Buck, boost, buck-boost y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua.')
+  description = text(pt_BR='Buck, boost, buck-boost, bidirecional (buck/boost, para bateria) e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.', en='Buck, boost, buck-boost, bidirectional (buck/boost, for a battery) and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.', es='Buck, boost, buck-boost, bidireccional (buck/boost, para batería) y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua.')
   id = 'eevl.cc_cc'
   version = '0.1.0'
   authors = ['EEVL']
   license = 'MIT'
-  extras = {category: 'power-electronics', keywords: ['CC-CC', 'DC-DC', 'buck', 'boost', 'buck-boost', 'ponte H', 'H-bridge', 'puente H', 'PWM', 'modelo médio', 'average model']}
+  extras = {category: 'power-electronics', keywords: ['CC-CC', 'DC-DC', 'buck', 'boost', 'buck-boost', 'bidirecional', 'bateria', 'battery', 'ponte H', 'H-bridge', 'puente H', 'PWM', 'modelo médio', 'average model']}
 
   model buck
     title = text(pt_BR='Conversor buck', en='Buck converter', es='Convertidor buck')
@@ -135,6 +135,49 @@ library cc_cc
           LO = inductor(p=sw, n=x, L=L, rser=rL)
           AL = ammeter(p=x, n=com, i=il)
           CO = capacitor(p=com, n=out, C=C)
+        end
+    end
+  end
+
+  model bidirectional
+    title = text(pt_BR='Conversor bidirecional (buck/boost)', en='Bidirectional converter (buck/boost)', es='Convertidor bidireccional (buck/boost)')
+    description = text(pt_BR='Meia ponte síncrona com indutor no lado de baixa tensão, para ligar uma bateria a um barramento CC: a mesma razão cíclica d da chave superior serve aos dois sentidos, e o sentido da potência sai das tensões ligadas (buck do barramento para a bateria, boost da bateria para o barramento). Chaveado: duas chaves complementares com diodos em antiparalelo, PWM dente de serra na frequência fsw, sem tempo morto. Médio: a tensão no nó da chave é d·Vhv e o lado de alta drena d·iL; como as chaves conduzem nos dois sentidos, não há condução descontínua. Em regime, Vlv = d·Vhv, menos a queda em rL. Sem capacitores: os do barramento e da bateria ficam fora.', en='Synchronous half bridge with the inductor on the low-voltage side, to connect a battery to a DC bus: the same duty cycle d of the upper switch serves both directions, and the power direction comes from the connected voltages (buck from the bus to the battery, boost from the battery to the bus). Switched: two complementary switches with antiparallel diodes, sawtooth PWM at frequency fsw, without dead time. Average: the switch node voltage is d·Vhv and the high side draws d·iL; since the switches conduct both ways, there is no discontinuous conduction. In steady state, Vlv = d·Vhv, minus the drop on rL. No capacitors: the bus and battery ones stay outside.', es='Medio puente síncrono con el inductor en el lado de baja tensión, para conectar una batería a un barramento CC: la misma razón cíclica d de la llave superior sirve a los dos sentidos, y el sentido de la potencia sale de las tensiones conectadas (buck del barramento a la batería, boost de la batería al barramento). Conmutado: dos llaves complementarias con diodos en antiparalelo, PWM diente de sierra en la frecuencia fsw, sin tiempo muerto. Promedio: la tensión en el nodo de la llave es d·Vhv y el lado de alta consume d·iL; como las llaves conducen en los dos sentidos, no hay conducción discontinua. En régimen, Vlv = d·Vhv, menos la caída en rL. Sin condensadores: los del barramento y de la batería quedan afuera.')
+    ports
+      hv = electrical(label='Lado de alta tensão, barramento (+)')
+      lv = electrical(label='Lado de baixa tensão, bateria (+)')
+      com = electrical(label='Comum (−)')
+      d = input(label='Razão cíclica da chave superior, de 0 a 1')
+      il = output(unit='A', label='Corrente no indutor, positiva do barramento para a bateria')
+    end
+    parameters
+      level = param('switched', choices=['switched', 'average'], label='Nível do modelo')
+      L = param(500e-6, unit='H', min=1e-12, label='Indutância')
+      rL = param(0.01, unit='Ω', min=0, label='Resistência do indutor')
+      fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento (chaveado)')
+      Ron = param(1e-3, unit='Ω', min=1e-9, label='Resistência da chave fechada (chaveado)')
+    end
+    variants level
+      case 'switched'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          PWM1 = pwm(m=dd, g=g, gn=gn, carrier='sawtooth', f=fsw, min=0, max=1)
+          S1 = switch(p=hv, n=sw, g=g, Ron=Ron)
+          S2 = switch(p=sw, n=com, g=gn, Ron=Ron)
+          % diodos em antiparalelo: a corrente do indutor tem caminho mesmo no instante em que as duas chaves estão abertas
+          D1 = diode(a=sw, k=hv, Vf=0)
+          D2 = diode(a=com, k=sw, Vf=0)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=lv, i=il)
+        end
+      case 'average'
+        netlist
+          DS = saturation(u=d, y=dd, lower=0, upper=1)
+          VH = voltmeter(p=hv, n=com, v=vhv)
+          F = expression(u1=dd, u2=vhv, u3=il, y1=vsw, y2=ihv, nin=3, nout=2, expr='x1*x2', expr2='x1*x3')
+          EV = vcontrolled(p=sw, n=com, u=vsw)
+          IH = icontrolled(p=hv, n=com, u=ihv)
+          LO = inductor(p=sw, n=x, L=L, rser=rL)
+          AL = ammeter(p=x, n=lv, i=il)
         end
     end
   end
