@@ -68,16 +68,23 @@ export function stationFromDc({technology, Pdc, Qac = 0, Vac, Smax, loss, Vdc} =
   const f = (P) => P + Pdc - losses({Pac: P, Qac, Vac, loss}).Ploss;
   // derivada de f, decrescente em P (f côncava): 1 − b·k·P/|S| − 2c·k²·P   (com |S| = 0 e P = 0, o termo de b vale 0)
   const df = (P) => { const S = Math.hypot(P, Qac); return 1 - (S > 0 ? loss.b * k * P / S : 0) - 2 * loss.c * k * k * P; };
-  // o máximo P*: df(P*) = 0; sem ele (c = 0 e b·k ≤ 1, f sempre crescente), P* = +∞
   const scale = Math.abs(Pdc) + Math.abs(Qac) + Smax + loss.a + 1;
-  let top = Infinity;   // df(0) = 1 > 0: o máximo, se existe, está em P > 0 (com Q = 0 e b·k ≥ 1, no bico em P = 0, aonde a bissecção converge)
-  {
+  // O máximo P*: df(P*) = 0, com df decrescente. Com Q = 0 ele tem forma fechada: no bico de |P| em P = 0 quando b·k ≥ 1 (também no platô c = 0, b·k = 1, onde fica o ponto de menor
+  // corrente), ou em (1 − b·k)/(2c·k²) quando b·k < 1 e c > 0; com Q ≠ 0, por bissecção de df. Sem máximo (c = 0 e, com Q = 0, b·k < 1; f sempre crescente), P* = +∞.
+  let top = Infinity;
+  if (Qac === 0 && loss.b * k >= 1) top = 0;
+  else if (Qac === 0) { if (loss.c > 0) top = (1 - loss.b * k) / (2 * loss.c * k * k); }
+  else {
     let hi = scale;
     for (let i = 0; i < 200 && df(hi) > 0; i++) hi *= 2;
-    if (df(hi) <= 0) { let lo = 0; for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; (df(mid) > 0 ? (lo = mid) : (hi = mid)); if (hi - lo <= 1e-12 * Math.max(1, hi)) break; } top = (lo + hi) / 2; }
+    if (df(hi) <= 0) { let lo = 0; for (let i = 0; i < 300; i++) { const mid = (lo + hi) / 2; (df(mid) > 0 ? (lo = mid) : (hi = mid)); if (hi - lo <= 1e-15 * Math.max(1, hi)) break; } top = (lo + hi) / 2; }
   }
-  // sem raiz: o máximo de f é negativo (o caso de f sempre crescente sempre tem raiz: f → +∞)
-  if (Number.isFinite(top) && f(top) < 0) return {ok: false, code: 'station-balance-unsolvable'};
+  if (Number.isFinite(top)) {
+    // no máximo, a raiz é única (tangência) quando f(P*) = 0 dentro do arredondamento das potências envolvidas; abaixo disso com margem, não existe P_ca que equilibre P_cc
+    const at = losses({Pac: top, Qac, Vac, loss}).Ploss, tol = 1e-9 * Math.max(1, Math.abs(Pdc), Math.abs(top), at), ftop = f(top);
+    if (Math.abs(ftop) <= tol) return stationFromAc({technology, Pac: top, Qac, Vac, Smax, loss, Vdc});
+    if (ftop < 0) return {ok: false, code: 'station-balance-unsolvable'};
+  }
   // intervalo no ramo crescente: [lo, hi] com f(lo) < 0 ≤ f(hi), hi ≤ P*
   let hi = Number.isFinite(top) ? top : scale;
   if (!Number.isFinite(top)) for (let i = 0; i < 200 && f(hi) < 0; i++) hi *= 2;

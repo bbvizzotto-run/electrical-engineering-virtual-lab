@@ -101,3 +101,37 @@ test('inverso no ramo crescente: com V_ca baixa, o P_cc do cálculo direto volta
     assert.ok(Math.abs(back.Pac - Pac) <= 1e-6 * Math.max(1, Math.abs(Pac)), `${Pac} → ${back.Pac}`);
   }
 });
+
+test('raiz única no máximo de f: bico de |P| (Q = 0, b·k ≥ 1), platô (c = 0, b·k = 1) e tangência suave; ausência com margem continua recusada', () => {
+  // bico: a raiz exata é P_ca = 0, I = 0, perdas = a
+  const kink = stationFromDc({technology: 'vsc-2l', Vac: 400, Smax: 1e6, loss: {a: 100, b: 800, c: 0}, Pdc: 100, Qac: 0});
+  assert.equal(kink.ok, true, JSON.stringify(kink));
+  assert.equal(kink.Pac, 0); assert.equal(kink.Iac, 0); assert.equal(kink.Ploss, 100);
+  // platô: c = 0 e b·k = 1 (b = √3·V_ca); para P_ca ≥ 0, f = P_cc − a: com P_cc = a, todo P_ca ≥ 0 equilibra, e o de menor corrente é 0
+  const Vp = 1000, plateau = stationFromDc({technology: 'vsc-2l', Vac: Vp, Smax: 1e6, loss: {a: 50, b: Math.sqrt(3) * Vp, c: 0}, Pdc: 50, Qac: 0});
+  assert.equal(plateau.ok, true, JSON.stringify(plateau));
+  assert.equal(plateau.Pac, 0);
+  // tangência suave: com os coeficientes dos testes e V_ca = 1 kV, P* = (1 − b·k)/(2c·k²); o P_cc do cálculo direto em P* volta a P*
+  const loss = {a: 2e6, b: 800, c: 0.05}, base = {technology: 'vsc-2l', Smax: 1.2e9, loss};
+  const tangent = (Vac) => { const k = 1 / (Math.sqrt(3) * Vac); return (1 - loss.b * k) / (2 * loss.c * k * k); };
+  const P1 = tangent(1000), d1 = stationFromAc({...base, Vac: 1000, Pac: P1, Qac: 0});
+  assert.ok(Math.abs(P1 - 16.143593539448977e6) < 1e-3);
+  const r1 = stationFromDc({...base, Vac: 1000, Pdc: d1.Pdc, Qac: 0});
+  assert.equal(r1.ok, true, JSON.stringify(r1));
+  assert.ok(Math.abs(r1.Pac - P1) <= 1e-9 * P1, `${r1.Pac}`);
+  // a varredura da revisão: 91 tensões de 1 a 10 kV, cada tangência gerada pelo cálculo direto volta
+  for (let i = 0; i <= 90; i++) {
+    const Vac = 1000 + 100 * i, P = tangent(Vac), d = stationFromAc({...base, Vac, Pac: P, Qac: 0});
+    const r = stationFromDc({...base, Vac, Pdc: d.Pdc, Qac: 0});
+    assert.equal(r.ok, true, `${Vac} V`);
+    assert.ok(Math.abs(r.Pac - P) <= 1e-6 * P, `${Vac} V: ${r.Pac} vs ${P}`);
+  }
+  // ausência real: um pouco abaixo da tangência (1e-6 relativo), recusa; e no bico com P_cc menor que a
+  assert.deepEqual(stationFromDc({...base, Vac: 1000, Pdc: d1.Pdc - 1e-6 * Math.abs(d1.Ploss), Qac: 0}), {ok: false, code: 'station-balance-unsolvable'});
+  assert.deepEqual(stationFromDc({technology: 'vsc-2l', Vac: 400, Smax: 1e6, loss: {a: 100, b: 800, c: 0}, Pdc: 99, Qac: 0}), {ok: false, code: 'station-balance-unsolvable'});
+  // com Q ≠ 0 o máximo é achado por bissecção: a tangência também volta
+  const Q = 5e6, Ps = (() => { let lo = 0, hi = 1e9; const k = 1 / (Math.sqrt(3) * 1000), df = (P) => 1 - loss.b * k * P / Math.hypot(P, Q) - 2 * loss.c * k * k * P; for (let i = 0; i < 300; i++) { const m = (lo + hi) / 2; (df(m) > 0 ? (lo = m) : (hi = m)); } return (lo + hi) / 2; })();
+  const dq = stationFromAc({...base, Vac: 1000, Pac: Ps, Qac: Q}), rq = stationFromDc({...base, Vac: 1000, Pdc: dq.Pdc, Qac: Q});
+  assert.equal(rq.ok, true, JSON.stringify(rq));
+  assert.ok(Math.abs(rq.Pac - Ps) <= 1e-4 * Ps, `${rq.Pac} vs ${Ps}`);
+});
