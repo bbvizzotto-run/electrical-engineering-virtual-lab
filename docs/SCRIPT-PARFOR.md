@@ -67,8 +67,8 @@ end
 - **Onde roda:** cada iteração simula no seu próprio Worker de cálculo, com o mesmo núcleo do `.evlm` e o mesmo simulador do
   `for` (`assets/js/evlm/run.js` e `fastsim/runner.js`, carregados uma vez por Worker). Não há Worker aninhado: o Worker da
   iteração não cria outro. O resultado passa pelo mesmo `simulateResult` do `for`, então `r.t`, `r.signals`, `r.checks`,
-  `r.passed` e `r.params` são os mesmos. O Worker da iteração usa os kernels em JavaScript, idênticos bit a bit aos de
-  WebAssembly (docs/WASM-KERNELS.md).
+  `r.passed` e `r.params` são os mesmos. O Worker da iteração carrega os kernels em WebAssembly quando a página
+  permite, com o mesmo resultado bit a bit do JavaScript (docs/WASM-KERNELS.md).
 - **Igual ao for:** os testes comparam cada saída com o `for`, bit a bit, nos dois modos e com dois blocos
   (`tests/script-parfor-simulate.test.mjs`; no navegador, `node scripts/check-worker-browser.mjs --parfor`).
 - **Isolamento:** cada `simulate` começa do estado inicial do modelo (o `persistent` dos blocos `script`), também quando várias
@@ -86,8 +86,7 @@ end
   `isfield`. Um campo só pode ser escrito numa temporária que a iteração já atribuiu inteira (`p = struct('R', R(i)); p.V = 5;`),
   porque no `for` ela começaria com o valor da iteração anterior; nas funções locais, em qualquer variável local. As saídas
   continuam números: `y(i) = r.passed` ou `ok(i) = validate(...)` gravam 1 ou 0, como no `for`.
-- **Limites próprios:** um bloco `simple_c` precisa do compilador C, que é um Worker, e por isso não roda na iteração
-  (`parforSimpleC`: use `for` para esse modelo). O prazo por bloco de uma região que simula é de 10 minutos (30 s nas demais). O
+- **Limites próprios:** um bloco `simple_c` precisa do compilador C, que é um Worker, e por isso não roda na iteração Blocos com programa em arquivo (`file='x.c'` de C Code Block ou DSP, `file='x.wasm'` de BlackBox) rodam: a página compila o C uma vez antes da região, os Workers recebem os módulos prontos e instanciam com o WebAssembly guardado pelo motor (o script continua sem acesso a ele). Se o C depende do parâmetro da iteração, não há módulo pronto e a iteração para com `parforPrograms`; um laço infinito no C só termina por Parar ou pelo prazo do bloco. Para o `simple_c` vale (`parforSimpleC`: use `for` para esse modelo). O prazo por bloco de uma região que simula é de 10 minutos (30 s nas demais). O
   limite de elementos por nova matriz vale para o código da iteração, não para a simulação. Um aviso emitido pelo código da iteração
   encerra a região, como antes.
 
@@ -106,6 +105,32 @@ function j=simular(k)
     j=(x-1)^2;
 end
 ```
+
+## particleswarm em paralelo
+
+`particleswarm(f, n, lb, ub, 'UseParallel', true)` avalia cada enxame como uma região:
+
+```matlab
+parfor k = 1:S
+    x = X(k, :);
+    J(k) = <corpo de f>;
+end
+```
+
+- **Tradução:** `translate/parallel-objective.js` monta esse texto para cada função do script (`@custo` ou `@(x) ...`) e o confere com
+  `analyzeParfors`. O valor de função leva o plano e as variáveis que capturou. O Worker do script move as partículas e sorteia; os
+  Workers do `parfor` só avaliam. Mesmo resultado da série, bit a bit, com qualquer número de Workers.
+- **O que pode ir:** o que um `parfor` aceita, com as mesmas restrições nas funções locais e nas variáveis capturadas.
+- **Senão, em série:** uma função recusada, ou uma região que para com erro, passa a ser avaliada em série até o fim, com um aviso que dá a
+  linha ou o motivo. Um erro da própria função aparece como na série.
+- **Simulação que falha** marca só a sua partícula (`tolerant` no plano): custo infinito, sem encerrar a região. O erro
+  não volta do Worker: no fim, o primeiro ponto que falhou é simulado mais uma vez no Worker do script, só para o aviso dizer a causa.
+- **Workers:** ficam vivos entre os enxames e são encerrados quando o script termina (num `parfor` comum, ao fim de cada região).
+- **Quando compensa:** com funções lentas e mais de um núcleo livre. Chrome headless, máquina de 2 núcleos, 60 simulações: `buck_perdas`
+  (cerca de 100 ms cada) 6,6 s em série, 5,0 s com 2 Workers e 6,0 s com 4; `controladores_substituiveis` (cerca de 20 ms cada) 1,2 s em série
+  e 1,5 s com 2 Workers. Mais Workers que núcleos atrapalha. Os motores
+  que cada Worker usa na simulação estão em [WASM-KERNELS.md](WASM-KERNELS.md).
+- A opção precisa estar escrita como texto na chamada (`'UseParallel'`); vinda de uma variável, avalia em série e o aviso diz isso.
 
 ## Tabelas de casos
 

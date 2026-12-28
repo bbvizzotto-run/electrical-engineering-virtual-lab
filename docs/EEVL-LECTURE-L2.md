@@ -5,8 +5,9 @@ O [editor experimental](../experiments/lecture-l2/index.html) abre e salva a [co
 ## Autoria
 
 - Criar, selecionar, ordenar e remover slides pela lista de miniaturas. O organizador em grade permite percorrer e reordenar as miniaturas.
+- Selecionar vários slides na coluna (Ctrl+clique, Shift+clique, Shift+setas, Ctrl+A; no toque, pelo menu da miniatura) para movê-los juntos, copiar, recortar, colar, duplicar e excluir. Esc termina a seleção.
 - Adicionar texto e incorporar imagens PNG, JPEG, GIF ou WebP. Editar textos, títulos, texto alternativo e conteúdo textual de uma célula existente no inspetor.
-- Selecionar, mover e redimensionar objetos por alças ou pelos campos do inspetor. No palco, as setas movem o objeto em uma unidade. Shift amplia o passo e, com foco na alça de tamanho, as setas redimensionam.
+- Selecionar, mover, redimensionar e girar objetos no slide ou pelos campos do inspetor, com os [gestos da interface](EEVL-LECTURE-UI.md#mover-redimensionar-e-girar). As setas movem o objeto em uma unidade, e Shift amplia o passo.
 - Salvar e reabrir o HTML. Quando o navegador oferece acesso de escrita ao arquivo selecionado pelo editor, Salvar grava nesse arquivo. No modo portátil ou em navegadores sem esse acesso, Salvar gera um download.
 - A geometria é mantida na marcação do documento. O [motor do L3](EEVL-LECTURE-L3.md) aplica essa geometria ao abrir o HTML salvo.
 
@@ -21,7 +22,7 @@ node --test tests/lecture-editor.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-l2-browser.mjs
 ```
 
-Para gerar também um editor que abre diretamente como arquivo local, a ferramenta de desenvolvimento esbuild reúne os módulos existentes. O empacotador inclui a aula de referência, CSS, JavaScript e os hashes da política de conteúdo. O navegador não precisa de esbuild.
+Para gerar também um editor que abre diretamente como arquivo local, a ferramenta de desenvolvimento esbuild reúne os módulos existentes. O empacotador inclui a aula de referência, CSS, JavaScript, os [aplicativos que vão dentro da aula](EEVL-LECTURE-L5.md#dentro-da-aula) e os hashes da política de conteúdo. O navegador não precisa de esbuild.
 
 ```sh
 npm exec --package=esbuild@0.25.12 -- esbuild experiments/lecture-l2/editor.js --bundle --format=esm --target=es2022 --outfile=lecture-editor.bundle.js
@@ -30,4 +31,4 @@ node scripts/build-lecture-l2-offline.mjs lecture-editor.bundle.js eevl-lecture-
 
 ## Limites da etapa
 
-Imagens vinculadas permanecem no arquivo e aparecem como marcadores no inspetor visual. A edição de tabelas cobre o texto das células existentes, com a estrutura preservada. O [L4](EEVL-LECTURE-L4.md) acrescenta texto formatado e equações desenhadas. Importação de HTML livre, edição estrutural de tabelas e apresentação do palco seguem as demais etapas.
+Imagens vinculadas permanecem no arquivo e aparecem como marcadores no inspetor visual. A criação e a formatação de tabelas estão na [interface do editor](EEVL-LECTURE-UI.md#tabelas). O [L4](EEVL-LECTURE-L4.md) acrescenta texto formatado e equações desenhadas. Importação de HTML livre, edição estrutural de tabelas e apresentação do palco seguem as demais etapas.

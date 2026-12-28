@@ -1,5 +1,5 @@
 name: WebAssembly kernels
-# Recompila native/kernels (Rust -> WebAssembly) e confere se assets/wasm/eevl-kernels.wasm corresponde ao código
+# Recompila native/kernels e native/network-simd (Rust -> WebAssembly) e confere se os binários de assets/wasm/ correspondem ao código
 # (build reproduzível; docs/WASM-KERNELS.md). Os testes de paridade JS × WASM rodam no npm test, nos outros workflows.
 on:
   pull_request:
@@ -24,7 +24,19 @@ jobs:
       - name: Install pinned Rust toolchain (native/kernels/rust-toolchain.toml)
         working-directory: native/kernels
         run: rustup show active-toolchain || rustup toolchain install
+      - name: The same toolchain in both crates
+        run: cmp native/kernels/rust-toolchain.toml native/network-simd/rust-toolchain.toml
       - name: Rebuild and compare
         run: node scripts/build-wasm-kernels.mjs --check
+      # Quem altera native/ sem a toolchain fixa pega aqui o binário a versionar.
+      - name: Upload the rebuilt binary when it differs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eevl-kernels-wasm
+          path: |
+            native/kernels/target/wasm32-unknown-unknown/release/eevl_kernels.wasm
+            native/network-simd/target/wasm32-unknown-unknown/release/eevl_network_simd.wasm
+          if-no-files-found: ignore
       - name: Loader and parity tests
-        run: node --test tests/wasm-kernels.test.mjs
+        run: node --test tests/wasm-kernels.test.mjs tests/fastsim-network-simd.test.mjs

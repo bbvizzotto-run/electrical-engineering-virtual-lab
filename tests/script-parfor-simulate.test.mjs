@@ -92,7 +92,9 @@ end
 `;
 // as cargas sem a lista de opções (choices), para aceitar também a carga do arquivo da subpasta
 const LIVRE = example('cargas_substituiveis.evlm').replace(/\n\s*choices=\[[^\n]*\],/, '');
-const FILES = { 'livre.evlm': LIVRE, 'rc.evlm': RC, 'acc.evlm': ACC, 'cargas.evlm': example('cargas_substituiveis.evlm'), 'cargas/rl.evlm': RL_FILE, 'buck_isr.evlm': example('buck_isr.evlm') };
+// a model with a Simple C block: it needs the C compiler, which does not run inside parfor
+const SIMPLE_C = 'evlm 1\nmodel sc\n  netlist\n    REF = constant(y=r, value=2)\n    S1 = simple_c(inputs={e: r}, outputs={u: o}, Ts=1e-4)\n    P1 = probe(u=o, name=\'o\')\n  end\n  simulation = transient(tStop=0.001, dt=1e-4)\n\n  ```c S1\n  u = e;\n  ```\nend\n';
+const FILES = { 'livre.evlm': LIVRE, 'rc.evlm': RC, 'acc.evlm': ACC, 'cargas.evlm': example('cargas_substituiveis.evlm'), 'cargas/rl.evlm': RL_FILE, 'buck_isr.evlm': example('buck_isr.evlm'), 'sc.evlm': SIMPLE_C };
 const files = () => ({ files: { ...FILES }, folder: 'proj', problems: null });
 
 // a página: o pedido sai do Worker do script e é atendido fora dele; no Node o simulador roda no mesmo runtime e troca os ganchos,
@@ -223,8 +225,8 @@ test('erros: arquivo ausente igual ao for, nome montado na hora, simple_c, estru
     assert.ok(par.error.message.includes(ser.error.message), `${par.error.message} | ${ser.error.message}`);
     const built = await runScript("y = zeros(1, 2);\nparfor i = 1:2\n  r = simulate(['r' 'c.evlm'], 'R', i);\n  y(i) = 1;\nend", { mode, files: files(), parfor, evlm: pageEvlm });
     assert.ok(built.error.message.includes(localizeError('parforEvlmFile', { name: 'rc.evlm' }, 'pt-BR', 'x')), built.error.message);
-    const c = await runScript("y = zeros(1, 1);\nparfor i = 1:1\n  r = simulate('buck_isr.evlm');\n  y(i) = 1;\nend", { mode, files: files(), parfor, evlm: pageEvlm });
-    assert.ok(c.error.message.includes(localizeError('parforSimpleC', {}, 'pt-BR', 'x')), c.error.message);
+    const c = await runScript("y = zeros(1, 1);\nparfor i = 1:1\n  r = simulate('sc.evlm');\n  y(i) = 1;\nend", { mode, files: files(), parfor, evlm: pageEvlm });
+    assert.ok(c.error.message.includes(localizeError('parforSimpleC', {}, 'pt-BR', 'simple_c blocks do not run inside parfor')), c.error.message);
     const s = await runScript("s = struct('a', 2); y = zeros(1, 2);\nparfor i = 1:2\n  y(i) = s.a*i;\nend", { mode, files: files(), parfor, evlm: pageEvlm });
     assert.equal(s.error.code, 'parforFailed');
     assert.match(s.error.message, /component\(\.\.\.\)/);
@@ -256,3 +258,4 @@ test('o pedido: arquivos conferidos e contados nos 16 MiB; a região que simula 
   assert.equal(PARFOR_LIMITS.waitsTimeoutMs, 600000);
   for (const lang of ['pt-BR', 'en', 'es']) assert.match(parforMessage({ detail: 'Worker task timed out after 10 minutes' }, lang), /10.min/);
 });
+

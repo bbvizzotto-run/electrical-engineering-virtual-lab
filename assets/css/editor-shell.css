@@ -268,7 +268,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-snap{fill:none;stroke:var(--blue);stroke-width:1.6}.eev-wire-start{fill:var(--blue)}
 .eev-svg *{pointer-events:none}
 .eev-grid-dot{fill:var(--muted);opacity:.45}
-.eev-comp,.eev-wire{color:var(--ink)}
+.eev-comp,.eev-wire,.eev-bypass{color:var(--ink)}
 .eev-comp g,.eev-comp>g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .eev-comp .eev-polarity{opacity:0;fill:currentColor;stroke:none}.eev-comp .eev-polarity[data-on="1"],.eev-comp.eev-hovered .eev-polarity{opacity:1}
 .eev-comp image{opacity:1}
@@ -393,7 +393,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 /* ---- text notes ---- */
 .eev-svg[data-tool=text]{cursor:text}
 .eev-note-text{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;white-space:pre}
-.eev-note-link{cursor:pointer}
+.eev-svg .eev-note-link *{cursor:pointer;pointer-events:all}   /* after .eev-svg *: the press must land on the link */
+.eev-svg[data-drawing-tool] .eev-note-link *{pointer-events:none}
+.eev-note-link .eev-note-text{fill:var(--blue)}
 .eev-note-link:focus-visible .eev-note-text{outline:2px solid currentColor}
 .eev-note-editor{position:absolute;z-index:6;margin:0;padding:3px 4px;box-sizing:content-box;border:1.5px dashed var(--blue);border-radius:3px;background:color-mix(in srgb,var(--paper) 92%,transparent);color:var(--ink);font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;line-height:1.25;resize:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-width:3ch}
 
@@ -425,6 +427,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-kind-opt:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 .eev-kind-opt .eev-kind-art{width:100%;height:30px}.eev-kind-opt .eev-kind-art>svg{width:100%;height:100%;overflow:visible}
 .eev-kind-txt{font-size:12px;padding:0 4px;white-space:nowrap}
+.eev-kind-pic{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}.eev-kind-opt .eev-kind-pic .eev-kind-art{width:56px}.eev-kind-pic .eev-kind-txt{font-size:11px;line-height:1.2;white-space:normal;text-align:center;max-width:84px}
+.fs-sym-muted{color:var(--muted)}.fs-sym-accent{color:var(--blue)}   /* colours by role of a block's symbol (evlm/symbol-drawings.js) */
 .eev-placement{margin:8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px}.eev-placement legend{font-size:12px;padding:0 4px}
 .eev-place-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:3px 0;font-size:13px}.eev-place-row[data-current=true] .eev-place-name{font-weight:600}
 .eev-place-row select{margin-left:4px;min-height:30px}
@@ -467,7 +471,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-wire[data-dom=mechanical]{stroke:#9aa0a6;stroke-width:6;stroke-linecap:butt}.eev-shaft-core{stroke:var(--ink);stroke-width:1.4;pointer-events:none}
 .eev-wire[data-dom=mechanical][data-bent]{stroke:#c0392b;stroke-dasharray:7 4}
 .eev-refused-bg{fill:#fff;stroke:#ba3535;stroke-width:1.5}.eev-refused-x{stroke:#ba3535;stroke-width:2.4;stroke-linecap:round;fill:none}.eev-refused{pointer-events:all}
-.eev-wire[data-bundle]{stroke-width:5}.eev-conductor-tick{stroke:#6b5b95;stroke-width:1.6;stroke-linecap:round;pointer-events:none}[data-theme=dark] .eev-conductor-tick{stroke:#b9a9f0}.eev-conductor-label{fill:#6b5b95;font:600 11px system-ui,sans-serif;pointer-events:none;user-select:none}[data-theme=dark] .eev-conductor-label{fill:#b9a9f0}.eev-wire[data-dom=bundle]{color:#6b5b95}[data-theme=dark] .eev-wire[data-dom=bundle]{color:#b9a9f0}
+.eev-wire[data-bundle]{stroke-width:5}.eev-conductor-tick{stroke:#6b5b95;stroke-width:1.6;stroke-linecap:round;pointer-events:none}[data-theme=dark] .eev-conductor-tick{stroke:#b9a9f0}.eev-conductor-label{fill:#6b5b95;font:600 11px system-ui,sans-serif;pointer-events:none;user-select:none}[data-theme=dark] .eev-conductor-label{fill:#b9a9f0}.eev-wire[data-dom=bundle],.eev-comp:not(.eev-selected) .fs-line-run{color:#6b5b95}[data-theme=dark] .eev-wire[data-dom=bundle],[data-theme=dark] .eev-comp:not(.eev-selected) .fs-line-run{color:#b9a9f0}
 
 /* integer parameters: − [value] + (as the font size of the drawings) */
 .eev-stepper{display:flex;align-items:stretch;gap:4px;flex:1;min-width:0}
@@ -539,6 +543,26 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-uni-text{fill:var(--ink);stroke:none}
 .fs-cat .fs-sub{grid-column:1/-1;margin:6px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#667)}
 .fs-base-label{font-size:10px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--panel,#fff);stroke-width:3px;stroke-linejoin:round}
+.fs-flow-labels{--flow:var(--ink)}
+/* cores por nível de tensão (Regiões SEP): 0 = maior tensão; cinza = barra sem base definida; nunca o único sinal, pois a legenda dá os kV */
+:root{--kv-0:#c62828;--kv-1:#1565c0;--kv-2:#2e7d32;--kv-3:#e65100;--kv-4:#6a1b9a;--kv-5:#00838f;--kv-6:#ad1457;--kv-7:#5d4037;--kv-none:#7a8190}
+[data-theme=dark]{--kv-0:#ff8a80;--kv-1:#82b1ff;--kv-2:#69f0ae;--kv-3:#ffb74d;--kv-4:#ce93d8;--kv-5:#4dd0e1;--kv-6:#f48fb1;--kv-7:#bcaaa4;--kv-none:#a5adb9}
+:where(.eev-wire,.eev-comp,.fs-kv-row,.fs-uni-lead,.fs-uni-body,.fs-line-run)[data-kv]{--kv:var(--kv-none)}
+[data-kv="0"]{--kv:var(--kv-0)}[data-kv="1"]{--kv:var(--kv-1)}[data-kv="2"]{--kv:var(--kv-2)}[data-kv="3"]{--kv:var(--kv-3)}[data-kv="4"]{--kv:var(--kv-4)}[data-kv="5"]{--kv:var(--kv-5)}[data-kv="6"]{--kv:var(--kv-6)}[data-kv="7"]{--kv:var(--kv-7)}
+.eev-wire[data-kv][data-dom]:not(.eev-selected),.eev-comp[data-kv]:not(.eev-selected){color:var(--kv)}
+.fs-uni-lead[data-kv],.fs-uni-body[data-kv]{stroke:var(--kv)}
+.eev-comp:not(.eev-selected) .fs-line-run.fs-line-run[data-kv]{color:var(--kv)}
+.fs-kv-swatch{stroke:var(--kv,var(--kv-none));stroke-width:3;stroke-linecap:round;fill:none}
+.fs-kv-text{font-size:10px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--paper,#fff);stroke-width:3px;stroke-linejoin:round}
+.fs-flow-arrow{fill:var(--ink);stroke:var(--paper,#fff);stroke-width:1.2px;paint-order:stroke;stroke-linejoin:round}
+.fs-flow-label text,.fs-flow-stale{font-size:10px;font-weight:600;fill:var(--flow);paint-order:stroke;stroke:var(--paper,#fff);stroke-width:3px;stroke-linejoin:round}
+.fs-flow-stale{font-size:11px;fill:var(--ink)}
+#sim-fields[data-analysis=op]>:not(:first-child),#sim-fields[data-analysis=op]~.ce-hint{display:none}
+#sep-flow td{white-space:nowrap}#sep-flow .fs-bases-zones th,#sep-flow .fs-bases-zones td{padding:2px 3px}
+.fs-flow-shows{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0}
+.fs-flow-show{display:inline-flex;gap:4px;align-items:center}
+.fs-flow-state{margin:6px 0;font-weight:600}
+.fs-bases-zones caption{text-align:left;font-weight:600;padding-top:4px}
 .fs-bases{margin-top:8px;border:1px solid var(--line,#ccd);border-radius:6px;padding:4px 8px;font-size:12px}
 .fs-bases>summary{cursor:pointer;font-weight:600}
 .fs-bases-title{margin:6px 0;font-size:13px}

@@ -65,15 +65,21 @@ evlm 1   % EEVL 1.1.183                       ← versão do formato; o comentá
 model nome                                    ← o modelo principal; as portas do bloco são as de `ports`
   title = text(pt_BR='...', en='...')         ← título e descrição por idioma
   description = text(pt_BR='...')
+  authors = [person('Nome', institution='...', orcid='...'), 'Outra Pessoa']   ← quem fez o modelo ou o trabalho; opcional, só informação
+  version = '1.0.0'                            ← versão do modelo, texto livre; opcional
+  license = 'CC-BY-4.0'                        ← licença do modelo, não a do EEVL; opcional
+  publication = paper(authors='Nome; Nome', title='...', year=2027, venue='...', volume='...', number='...', pages='...', doi='...', url='...', repository='...')   ← o trabalho que o modelo acompanha; opcional
   references = works('AUTOR. Título. Ano. DOI: ...')   ← os trabalhos a citar por quem usa o modelo; opcional, só informação
   provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
-  lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
+  tested = eevl(version='1.0.0', date='2026-12-23')   ← com que versão do EEVL o autor simulou o modelo, e quando; opcional, só informação
+  lib = library('caminho.evlib')              ← biblioteca de componentes .evlib usada por referência (arquivo ou link)
   files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta
   requirements ... end                        ← condições dos parâmetros, conferidas antes de simular
   constants ... end                           ← valores fixos, fora da janela do bloco
   parameters ... end                          ← valores e campos da janela do bloco
   states ... end                              ← estados iniciais dos blocos script
+  scenarios ... end                           ← conjuntos de valores dos parâmetros, só no modelo principal
   probes ... end                              ← pontas de prova
   ```evls init ... ```                        ← script de inicialização
   ```evls functions ... ```                   ← funções usadas pelos blocos script/nlss
@@ -117,6 +123,11 @@ ports
   sync = trigger(edge=rising, runAtStart=true)   % roda em t = 0 e a cada borda
 end
 ```
+
+**Porta com `when=`:** a instância só mostra a porta quando a condição vale com os valores dela, e as outras não saem do lugar. Ao trocar o tipo no editor, o fio da porta que some
+sai com ela, num só passo de desfazer, e o argumento sai da linha. Uma ligação escrita para uma porta que a instância não tem dá o aviso **W213** e não conecta nada,
+nem na simulação nem na conferência da rede. A condição lê os parâmetros e as constantes do submodelo, com os valores da instância (`on = param(a)` segue o `a` que ela dá); 0 e `false` são falso, e qualquer outro valor conhecido é verdadeiro. Se depende de um valor que só o
+`init` conhece, a porta existe.
 - Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
 - `unit=` e `label=` são opcionais e só documentam: não mudam a simulação.
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
@@ -155,11 +166,32 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `labels`, `role`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+
+**Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
+libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
+
+**Cenários** (`scenarios`, só no modelo principal): conjuntos de valores dos parâmetros para o mesmo circuito. O modelo simula com os valores de `parameters`; abrir um cenário no
+FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda o circuito nem a simulação de quem lê o arquivo sem abrir um cenário.
+
+```
+  scenarios
+    sol    = scenario(label='Sol pleno', values={G: 1000, controle: 'pi'})
+    sombra = scenario(label='Sombra', values={G: 50, controle: 'mrac'}, tStop=0.2, save=true)
+    semR3  = scenario(label='Sem R3', values={G: 1000, controle: 'pi'}, disabled=['R3', 'Filtro'])   % componentes e grupos fora da simulação
+  end
+```
+
+- `values`: número, texto, `true`, `false` ou matriz, sem depender de outros parâmetros (**E123**). Um nome que não é parâmetro é ignorado, com aviso (**W212**).
+- `disabled`: componentes e grupos de componentes fora da simulação nesse cenário; nos que não os citam, estão na simulação. Um nome que não existe é ignorado, com aviso (**W212**).
+- Um valor que um cenário não diz e outro diz é o que está em `parameters` (ou em `simulation`, para `tStop`, `dt` e `decimation`). O FastSim completa os cenários com esses valores ao abrir o arquivo.
+- `tStop`, `dt` e `decimation`: tempo total, passo e decimação desse cenário, para um ensaio longo ter outro passo. `save=true`: grava os resultados num CSV ao simular. `label`: o nome mostrado.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
 
+- `labels` dá nome às opções de `choices` na janela: `labels={two: 'Dois níveis', npc: text(pt_BR='Três níveis', en='Three levels')}`. O valor gravado continua o de `choices`; uma opção sem nome aparece como está.
+- `role` diz como a janela mostra as opções de `choices` de um submodelo: `role='topology'` e `role='symbol'` desenham cada opção como o símbolo que a instância teria com ela (as portas seguem a escolha), com o nome embaixo; `role='level'` põe as opções numa barra de botões. Sem `role`, uma lista. Até oito opções, nas miniaturas e na barra; mais que isso, a lista. Um parâmetro com `role='symbol'` só pode mudar o desenho: lido pela netlist ou pelas portas (`when=`, `size=`; direto ou por uma constante), escolhendo um `variants` ou com `structural=true`, é erro E124, e o certo é `role='topology'`. `role` sem `choices`, ou com outra palavra, também é E124.
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
 - **Valor de uma instância:** o validador avalia o valor que cada instância dá a um parâmetro do submodelo onde ele está escrito (com os
@@ -171,6 +203,9 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
   grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
   expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
   `continuous` chegam como a própria palavra.
+- **Cada instância monta o submodelo com os valores dela:** `X1 = inversor(..., topologia='npc')` e `X2 = banco(..., N=3)` escolhem o `case` de `variants` e a
+  contagem do `for` só daquela instância, e uma constante calculada de um parâmetro (`Rd = const(V^2/P)`) é refeita. O valor que muda a montagem precisa ser conhecido antes de
+  simular: um número, um texto ou uma conta com parâmetros. Se depender de uma variável do `init`, a instância usa o padrão e o validador avisa (W209).
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
@@ -221,9 +256,11 @@ end
   nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
   `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
   `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts (subpastas incluídas) e a linha de
-  comando passam `files` ao compilador; a página do FastSim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
+  comando passam `files` ao compilador; a página do FastSim os junta ao abrir o modelo (abaixo), e uma referência escrita depois, no texto, dá E119. Passar de 32
   arquivos, de 8 níveis de arquivos que pedem arquivos ou de 2 milhões de caracteres num arquivo é um erro próprio, diferente de
   arquivo ausente.
+- **Um arquivo só:** ao abrir um modelo que usa arquivos, por link ou da pasta, o FastSim os junta a ele (`assets/js/evlm/pack.js`). Cada arquivo vira um submodelo com nome próprio, com um comentário que diz
+  de onde veio e o `sha256`, e a referência passa a `component('#nome')`. O resto do texto não muda. Do arquivo juntado, `simulation`, `analysis`, `system` e `checks` ficam comentados, porque só valem num modelo principal.
 - **Exemplos:** [cargas_substituiveis.evlm](examples/cargas_substituiveis.evlm) (resistor, RL ou RC na mesma fonte) e
   [controladores_substituiveis.evlm](examples/controladores_substituiveis.evlm) (P ou PI na mesma malha, com o check que só o PI
   cumpre), cada um com a comparação pelo EEVL Scripts no comentário do começo. [buck_perdas.evlm](examples/buck_perdas.evlm) escolhe MOSFET ou IGBT e a frequência de um buck e grava perdas e temperatura de junção (validação em `tests/script-table-buck.test.mjs`).
@@ -274,8 +311,10 @@ end
 - **Escopo dos submodelos:** um `model` vale no modelo que o contém e nos que estão dentro dele; o mais interno ganha. Dois modelos podem ter,
   cada um, uma peça `celula` diferente. No FastSim, que tem uma lista só, a que se repete aparece com o nome do modelo que a contém
   (`boost_celula`); o texto não muda. Dois submodelos de mesmo nome no mesmo modelo são erro.
-- **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
-  e uma saída. Os dois nomes são reservados em todos os componentes.
+- **group='MRAC'**: grupo de componentes, que se habilitam e desabilitam juntos na tela e nos cenários; não muda a simulação. Se um submodelo tem um parâmetro `group`, vale o parâmetro.
+- **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: a saída do bloco é a
+  entrada, como se um fio ligasse as duas; só blocos de sinal (e submodelos) com uma entrada e uma saída (**E125** nos outros). Com os dois, vale `disabled`.
+  Os dois nomes são reservados em todos os componentes.
 
 ### Arrays de componentes: `for` estrutural
 ```
@@ -365,16 +404,38 @@ netlist, os seus scripts e, se quiser, os seus `checks`.
 
 ### Bibliotecas e arquivos por link
 ```
-conv = library('lib/conversores.evlm')                                   % caminho relativo a este arquivo
-ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlm')
+conv = library('lib/conversores.evlib')                                  % caminho relativo a este arquivo
+ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlib')
 files
   limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
   obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')
 end
 ```
-- Instâncias `conv.<modelo>` usam o modelo do outro arquivo; mudanças lá valem para todas.
+- `library(...)` aponta para uma biblioteca `.evlib` ([EVLIB.md](../EVLIB.md)), nunca para outro `.evlm`: o `.evlm` é o modelo que se abre e simula, e não é
+  biblioteca. Instâncias `conv.<componente>` usam um componente da biblioteca. Ao abrir no FastSim (da pasta ou por link), a biblioteca aparece na paleta e
+  o modelo recebe uma cópia de cada componente usado, igual à da paleta (`buck`, com `provenance`), e as chamadas passam a usar a cópia; a linha do
+  `library(...)` fica, com o arquivo ou o link de origem ([BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Decisão 24). Uma linha de
+  `library` que nenhuma instância usa não é lida. Ao abrir de novo, uma cópia cujo componente mudou na biblioteca (por exemplo, um commit novo num `@main`)
+  aparece numa janela com Atualizar, Manter e Ver mudanças (etapa 16); nada muda antes de Atualizar. No EEVL Scripts, com a pasta, a biblioteca é lida direto e cada componente usado vira um submodelo com nome
+  próprio (`conv_buck`); `component(conv.buck)` também vale num parâmetro de modelo. Sem a pasta, as instâncias ficam como referência e o FastSim não as roda
+  (E116). Só os componentes do primeiro nível são alcançáveis; uma peça auxiliar de dentro de um componente, não. Erros (**E119**): `library` que
+  aponta para um `.evlm`, biblioteca que não está na pasta ou fica fora dela, arquivo que não começa como biblioteca, componente que a biblioteca não tem
+  (com o nome mais parecido). O resultado registra o *hash* da biblioteca usada. Por link é a etapa 15 do [PLANO.md](PLANO.md). As decisões provisórias
+  (versão, conflito de nomes, relação com a paleta) estão em [BIBLIOTECAS-COMPONENTES.md](../BIBLIOTECAS-COMPONENTES.md), Questões 23 a 29.
+- **Biblioteca por link** (etapa 15, a parte já feita): `library('https://raw.githubusercontent.com/.../x.evlib', sha256='...')` ou `library('github:dono/repo@v1.0/x.evlib')`.
+  O FastSim baixa ao abrir o modelo, das mesmas três origens de Abrir de link (GitHub Raw, Gist e jsDelivr), mostra a biblioteca na paleta e copia no modelo
+  os componentes usados: a cópia fica no arquivo aberto, para usar sem internet, e o link fica na linha do `library`. `sha256=` fixa o conteúdo: outro arquivo no mesmo endereço é recusado (**E119**) e não entra no pacote. Sem o
+  download (sem rede, ou no EEVL Scripts, que só lê a pasta), as instâncias ficam como referência (E116). O resultado registra o link e o *hash*.
+- **Arquivos por link** (`files` com `remote(...)`, etapa 15): um mecanismo à parte dos blocos. Ao abrir o modelo, o FastSim baixa cada arquivo de texto (`.c`, `.h`,
+  `.csv`) de um link público das mesmas três origens e o põe como cerca (`` ```c file=limit.h ``) no modelo que o declara; a linha do `remote` fica com o link (Decisão 24), e um arquivo que já tem cerca não é baixado de novo.
+  Um `.wasm` nunca vai para o modelo: fica só na pasta do projeto (decisão de 27/12/2026); quem o usa o baixa e confere com `checkRemote` (`evlm/pack.js`). O
+  `sha256=` é opcional; escrito, um arquivo que não bate com ele, ou de repositório privado (`auth='github'`, etapa 18), fica como link. Os blocos que usam esses
+  arquivos (C Code Block e BlackBox Controller) são outra pilha de PRs. Ainda não feito: Google Drive, o registro do commit e o aviso de versão nova (etapa 16).
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
+- **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com
+  `file=entrada`, lê o que o parâmetro de texto `entrada` diz (`entrada = param('sol.csv', choices=['sol.csv', 'sombra.csv'])`), que um cenário pode trocar. Arquivo que
+  não existe é **E106**; tabela que não é numérica, **E123**.
 - Links: `https://...`, `github:dono/repo@versão/caminho` (público, ou privado com `auth='github'`) e link público do Google Drive.
   `raw.githubusercontent.com` funciona direto no navegador, sem GitHub Pages.
 - `@main` acompanha a última versão; `@v1.2` ou um commit congela, e aí `sha256=` trava o arquivo testado. A página escreve
@@ -442,9 +503,10 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
 | `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
 | `overshoot(sinal, ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
+| `match(sinal, reference='dados.csv', ...)` | a maior diferença entre o sinal e a referência é ≤ `abs` + `rel`·(maior módulo da referência) | `reference`, `column`, `abs`, `rel`, `after`, `before` |
 | `expect(expressão, ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
 
-- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=`. `after` e `before` em segundos.
+- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=` e `scenario='nome'` (ou uma lista): o check só vale quando a simulação é desse cenário. `after` e `before` em segundos.
 - **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
   gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
   - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
@@ -456,6 +518,10 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
   - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
     `tol` é relativa e vale 0,01 quando falta; com `target=0` ela não deixa margem, então use `min` e `max` para um valor perto de zero.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
+  - `match`: compara com uma tabela do modelo (cerca `csv file=nome`, o tempo na primeira coluna). `column` conta depois da coluna do tempo e vale 1 quando falta. A comparação é nos instantes da
+    referência, com o sinal interpolado entre as amostras (ou segurado, se discreto). Sem `abs` nem `rel`, vale `rel=0.01`. A tolerância relativa usa o maior módulo da referência na janela, e não
+    o de cada ponto, para não ficar sem margem perto de zero. Por isso, um erro num trecho pequeno ao lado de um valor muito maior pode passar: confira esse trecho
+    com outro `match`, com `after` e `before`, ou use `abs`. Numa referência só de zeros, `rel` não dá margem nenhuma. Num degrau, ponha um ponto de cada lado, e não dois no mesmo instante. Uma simulação que não cobre a referência na janela falha. No FastSim, cada `match` desenha uma figura **R1**, **R2**… com o sinal e os pontos da referência.
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
     entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
     expressão ser avaliada, então um transitório fora dela não é lido. Uma janela sem instantes faz o check falhar.
@@ -478,10 +544,53 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 external
   symbol = box(width=120, height=80, label='PLL')
   abc = pin(side=left, order=1)                            % lado e ordem de cada porta
+  f = pin(side=right, y=50)                                % ou o lugar, na grade de 10 px
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
+  L2 = line(points=[10 70; 110 70], color='muted')         % cor por papel, que segue o tema
+  N1 = note(text='MRAC', x=40, y=60, when=ctrl == 'mrac')  % só nas instâncias com ctrl='mrac'
+  S = glyph('igbt', x=30, y=10)                            % símbolo de um componente do catálogo
+  N2 = note(text='$f_s$ = {fsw}', x=30, y=60)             % o valor de fsw de cada instância
+  icon = box(width=40, height=40)                          % moldura do ícone da paleta (opcional)
+  I1 = glyph('igbt', x=5, y=5, view='icon')                % desenho só do ícone
+  single = box(width=40, height=40, label='PLL')           % moldura unifilar (opcional)
+  T1 = line(points=[0 40; 40 0], view='single')            % desenho só da moldura unifilar
 end
 ```
-Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita.
+Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
+([FAST-SIM.md](../FAST-SIM.md), «Símbolo no Canvas»).
+
+- **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
+- **Lugar de uma porta:** `y=` numa porta à esquerda ou à direita, `x=` no alto ou embaixo, em px do canto, múltiplo de 10 e a partir de 10. O bloco cresce até ela, e as outras portas do lado
+  ocupam pela ordem os lugares de 20 em 20 px que não esbarram nela. Fora da grade, ou a menos de 20 px de uma porta escrita antes no mesmo lado, a porta volta à ordem, com o aviso W211. Arrastada no modo Símbolo, a porta passa a ir pela ordem.
+- **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto
+  superior esquerdo do bloco. Sem `color` ou `strokeWidth`, o desenho usa a tinta e o traço do símbolo, no tema claro e no escuro; uma cor `#rrggbb` vale nos dois.
+- **Cores por papel:** `color='ink'` (a tinta, o mesmo que não escrever), `'muted'` (secundária) e `'accent'` (destaque) seguem o tema, e a exportação em SVG usa as do tema claro.
+  `fill='fill'` preenche de leve com a cor da linha (a do papel ou a `#rrggbb` dela). No modo Símbolo o papel fica com o desenho enquanto nenhuma outra cor for escolhida para ele.
+- **Desenho de um tipo só:** `when=` com uma expressão dos parâmetros (`when=topologia == 'npc'`) mostra o desenho só nas instâncias em que ela vale, como as portas com `when=`;
+  as miniaturas do Inspetor mostram cada opção com os seus desenhos. Um nome que não é parâmetro é erro E106. O modo Símbolo mostra todos os desenhos, e a condição fica com cada um.
+- **Componente do catálogo no símbolo:** `glyph('igbt', x=, y=, rot=, mirror=, color=, when=)` desenha o símbolo de um componente do catálogo como o Canvas o desenha, com os valores padrão
+  e sem os pinos dele (os pinos são os do bloco). `rot` é 0, 90, 180 ou 270; `color` aceita os papéis e `#rrggbb`. Tipo que não existe, que não é símbolo (`note`, `sep_region`, `label`)
+  ou com o canto (`x`, `y`) fora do bloco (o tamanho escrito em `box`): W211. O desenho tem o tamanho do componente e pode passar da borda. O modo Símbolo mostra
+  todos os glyphs (também os condicionais) embaixo dos desenhos, sem editá-los, e eles ficam como foram escritos; a moldura não diminui a ponto de deixar o canto
+  de um glyph de fora, e os glyphs contam no limite de 200 desenhos.
+- **Valor de um parâmetro no texto:** numa `note`, `{nome}` mostra o valor que a instância dá ao parâmetro `nome` (um texto, sem as aspas). Dentro de `$...$` as chaves são da
+  fórmula e não mudam; um nome que não é parâmetro fica como está. O parâmetro citado assim conta como usado (sem W201).
+- **Ícone da paleta:** sem nada escrito, o ícone é o próprio símbolo reduzido. Quando ele fica ilegível, `icon = box(width=, height=)` dá uma moldura própria ao ícone, e
+  os desenhos com `view='icon'` são dele: a paleta mostra a moldura e esses desenhos, sem pinos nem título (um desenho com `when=` fica de fora, porque o ícone é um só), e o
+  Canvas não os desenha. O modo Símbolo os guarda como foram escritos e os conta no limite de 200. Outra palavra em `view=` (que não seja `'icon'` nem `'single'`, ou
+  vazia), também num glyph, ou uma moldura `icon` fora de 20 a 1000 px: W211. O canto de um glyph do ícone é conferido na moldura `icon`, o de um glyph de `view='single'`
+  na moldura `single`, e o dos outros na do símbolo.
+- **Moldura unifilar (D13):** `single = box(width=, height=, label=)` é o símbolo da instância no perfil unifilar, e os desenhos com `view='single'` são dela. A instância
+  ganha então o perfil oculto `view` (`conv` ou `uni`), como um componente nativo: inserida numa região unifilar, ou levada para ela, fica `uni`, e o texto escreve
+  `X = conv(..., view=uni)` (o `conv` não se escreve; outro valor é E106). Com `view=uni` a instância desenha a moldura `single`, com o título dela e os mesmos pinos, nos
+  mesmos lados e ordem, nas bordas da moldura; o circuito não muda. Sem `single`, toda instância desenha o símbolo e não tem `view`. Um desenho de `view='single'` sem a
+  moldura, ou uma moldura `single` fora de 20 a 1000 px: W211. O modo Símbolo edita só o símbolo e guarda a moldura `single` e os desenhos dela como foram escritos.
+- **No EEVL Spice:** o componente de biblioteca com a cerca ```spice usa a mesma seção `external`, com menos recursos (tamanho, título, linhas, setas,
+  círculos, traços e textos simples): ver [EVLIB.md](../EVLIB.md), seção 4.
+- **Tamanho da moldura com glyphs:** a largura e a altura do símbolo, arrastadas no modo Símbolo ou digitadas no painel, nunca deixam o canto de um glyph de fora; apagar o
+  valor com um glyph além do tamanho automático deixa o que ele pede.
+- **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
+- O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 
 ### Código C e binários
 ````
@@ -512,12 +621,19 @@ wires
   S(2) = place(x=300, y=80)                         % (em layout) posição de uma instância de array
   J1 = junction(x=480, y=110)
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
+  SX = demux(n=3, as=bundle, conductors='ABC', x=700, y=300)   % Separar (Agrupar: mux), só no desenho
+  BB = busbar(length=100, x=300, y=60)        % barramento, só no desenho
+  SA = demux(n=1, as=bundle, conductors='A', x=800, y=220)     % Separar de um ramal monofásico
 end
 drawings
   TXT1 = note(text=['linha 1', 'linha 2'], size=14, x=200, y=380)
   DRW1 = box(width=300, height=140, strokeStyle=dashed, x=180, y=260)
 end
 ```
+No perfil unifilar, a netlist já diz a ligação (`S=bus`, `p=bus.A`), e os blocos que só existem no desenho (Agrupar e Separar com feixe, e o
+barramento) são linhas de `wires`, com os fios até os pinos deles (`wire(SX.y1, VMa.p)`). Num texto sem essas linhas, o FastSim desenha um
+Separar em cada barramento que tem pinos ligados a um condutor.
+
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
 `circle`, `image`, `note` e `sep_region`.
 

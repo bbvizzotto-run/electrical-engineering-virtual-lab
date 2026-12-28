@@ -1,6 +1,7 @@
 name: Verify portal
 # Pull requests run what their diff can affect (scripts/run-ci-tests.mjs, map in scripts/ci/test-map.mjs); shared or CI
-# files, unmapped or removed paths and unavailable diffs run everything. Main, the weekly run and manual runs are complete,
+# files, unmapped or removed paths and unavailable diffs run everything. Large Node selections do not widen browser selection.
+# Chromium jobs are selected individually; extensive FastSim checks use smoke or full mode. Main/weekly/manual are complete,
 # split into groups balanced by recorded times, and audit that the map ties every file a test reads to that test.
 # The computational-modules workflow keeps running on every push: AI Connection finds its artifacts by workflow name.
 on:
@@ -28,6 +29,8 @@ jobs:
       audit: ${{ steps.plan.outputs.audit }}
       shards: ${{ steps.plan.outputs.shards }}
       browser: ${{ steps.plan.outputs.browser }}
+      browserFull: ${{ steps.plan.outputs.browserFull }}
+      verifySmoke: ${{ steps.plan.outputs.verifySmoke }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,8 +40,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
-          restore-keys: ci-test-timings-
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
+          restore-keys: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-
       - name: Choose tests from the diff
         id: plan
         env:
@@ -71,7 +74,7 @@ jobs:
           browser: 'true'
       - name: Run test files of this group
         env:
-          EEVL_CI_FILES: ${{ matrix.files }}
+          EEVL_CI_LANES: ${{ matrix.lanes }}
           EEVL_CI_TRACE_DIR: ${{ needs.plan.outputs.audit == 'true' && 'artifacts/ci/trace' || '' }}
         run: node scripts/run-ci-tests.mjs run
       - if: needs.plan.outputs.audit == 'true' && !cancelled()
@@ -96,21 +99,27 @@ jobs:
           pattern: test-trace-*
           path: artifacts/ci/trace
           merge-multiple: true
+      - name: Restore previous Node timings for smoothing
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/ci/test-timings.json
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
+          restore-keys: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-
       - name: Every file a test used must select that test
         run: node scripts/ci/audit-test-deps.mjs artifacts/ci/trace artifacts/ci/test-timings.json
       - name: Keep the measured times for the next plans
-        if: always() && hashFiles('artifacts/ci/test-timings.json') != ''
+        if: success() && needs.node-tests.result == 'success' && hashFiles('artifacts/ci/test-timings.json') != ''
         uses: actions/cache/save@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
 
   browser-canvas:
     name: Spice and shared canvas in Chromium
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -122,45 +131,170 @@ jobs:
       - name: Verify shared canvas in Spice and FastSim
         timeout-minutes: 8
         run: node scripts/check-canvas-parity-browser.mjs
+      - name: Verify disabling components in FastSim and EEVL Spice
+        timeout-minutes: 4
+        run: node scripts/check-disabled-components-browser.mjs
+      - name: Verify EEVL Spice component libraries
+        timeout-minutes: 5
+        run: node scripts/check-spice-libraries-browser.mjs
+
+  browser-canvas-fastsim-editor:
+    name: FastSim editor and component libraries in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-editor')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
       - name: Verify identified-bundle wire marks in FastSim
         timeout-minutes: 4
         run: node scripts/check-conductor-marks-browser.mjs
+      - name: Verify FastSim component libraries
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-libraries-browser.mjs
+      - name: Verify the symbol a FastSim block draws for itself
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-symbol-browser.mjs
+      - name: Verify drawing the symbol of a FastSim block in the Canvas
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-symbol-edit-browser.mjs
+      - name: Verify text and true/false parameters in the Model tab
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-parameters-browser.mjs
+      - name: Verify the scenarios of a FastSim model
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-scenarios-browser.mjs
+      - name: Component groups in Chromium
+        timeout-minutes: 4
+        run: node scripts/check-component-groups-browser.mjs
+      - name: Verify opening a FastSim model from a link
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-link-browser.mjs
+      - name: Verify the FastSim protected mode
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-protected-browser.mjs
+
+  browser-canvas-fastsim-offline:
+    name: FastSim tutorials and offline in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-offline')
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
       - name: Verify FastSim help page
         timeout-minutes: 4
         run: node scripts/check-help-browser.mjs
+      - name: Verify FastSim offline package (network off, every example simulates)
+        timeout-minutes: 8
+        run: node scripts/check-fastsim-offline-browser.mjs ${{ contains(fromJSON(needs.plan.outputs.browserFull), 'canvas-fastsim-offline') && '--full' || '--smoke' }}
+      - name: Verify smoke mode after changing its implementation
+        if: contains(fromJSON(needs.plan.outputs.verifySmoke), 'canvas-fastsim-offline')
+        timeout-minutes: 8
+        run: node scripts/check-fastsim-offline-browser.mjs --smoke
+
+  browser-canvas-fastsim-tour:
+    name: FastSim guided tutorial in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-tour')
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
       - name: Verify guided-tour engine
         timeout-minutes: 4
         run: node scripts/check-guided-tour-browser.mjs
       - name: Verify FastSim tutorial
         timeout-minutes: 6
-        run: node scripts/check-fastsim-tour-browser.mjs
-      - name: Verify FastSim component libraries
+        run: node scripts/check-fastsim-tour-browser.mjs ${{ contains(fromJSON(needs.plan.outputs.browserFull), 'canvas-fastsim-tour') && '--full' || '--smoke' }}
+      - name: Verify smoke mode after changing its implementation
+        if: contains(fromJSON(needs.plan.outputs.verifySmoke), 'canvas-fastsim-tour')
+        timeout-minutes: 6
+        run: node scripts/check-fastsim-tour-browser.mjs --smoke
+
+  browser-canvas-sep-sharing:
+    name: SEP, sharing and embedded FastSim in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-sep-sharing')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify FastSim in a slide of a lesson (lean view, start saved by the teacher, back to the start)
         timeout-minutes: 5
-        run: node scripts/check-fastsim-libraries-browser.mjs
-      - name: Verify opening a FastSim model from a link
+        run: node scripts/check-fastsim-lesson-browser.mjs
+      - name: Verify the citation request after an export
         timeout-minutes: 4
-        run: node scripts/check-fastsim-link-browser.mjs
-      - name: Verify EEVL Spice component libraries
-        timeout-minutes: 5
-        run: node scripts/check-spice-libraries-browser.mjs
+        run: node scripts/check-cite-reminder-browser.mjs
+      - name: Verify the page of papers to simulate
+        timeout-minutes: 3
+        run: node scripts/check-papers-browser.mjs
+      - name: Verify the analysis of who reads a FastSim model
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-reader-browser.mjs
+      - name: Verify the data of the work and Cite in three parts
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-work-browser.mjs
       - name: Verify SEP region on the FastSim canvas
         timeout-minutes: 4
         run: node scripts/check-sep-region-browser.mjs
       - name: Verify SEP context, library and drop preview
         timeout-minutes: 4
         run: node scripts/check-sep-context-browser.mjs
+      - name: Verify custom components stay out of the SEP region
+        timeout-minutes: 4
+        run: node scripts/check-sep-custom-block-browser.mjs
+      - name: Verify the SEP profile a custom component declares
+        timeout-minutes: 4
+        run: node scripts/check-sep-custom-profile-browser.mjs
+      - name: Verify the SEP Conversores item (Agrupar / Separar)
+        timeout-minutes: 4
+        run: node scripts/check-sep-converters-browser.mjs
       - name: Verify SEP region-only items (busbar, grid, line, fault)
         timeout-minutes: 4
         run: node scripts/check-sep-library-browser.mjs
       - name: Verify SEP contextual insertion at the region edge
         timeout-minutes: 4
         run: node scripts/check-sep-insert-context-browser.mjs
+      - name: Verify SEP transformer palette item
+        timeout-minutes: 4
+        run: node scripts/check-sep-transformer-browser.mjs
       - name: Verify SEP bases panel
         timeout-minutes: 4
         run: node scripts/check-sep-bases-browser.mjs
-      - name: Verify FastSim offline package (network off, every example simulates)
-        timeout-minutes: 8
-        run: node scripts/check-fastsim-offline-browser.mjs
+
+  browser-scripts-sharing:
+    name: EEVL Scripts link and research access in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'scripts-sharing')
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify scripts opened from a link in EEVL Scripts
+        timeout-minutes: 4
+        run: node scripts/check-script-links-browser.mjs
+      - name: Verify the protected script and the analysis of who reads it in EEVL Scripts
+        timeout-minutes: 4
+        run: node scripts/check-script-research-browser.mjs
+      - name: Verify EEVL Scripts in the slides of a lesson, in parts
+        timeout-minutes: 5
+        run: node scripts/check-scripts-lesson-browser.mjs
 
   browser-scripts:
     name: EEVL Scripts in Chromium
@@ -211,6 +345,8 @@ jobs:
     if: contains(fromJSON(needs.plan.outputs.browser), 'solver')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      SOLVER_BENCHMARK_PROFILE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'smoke' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -223,19 +359,19 @@ jobs:
           node scripts/vendor-spice-foundation.mjs --check
       - name: Verify linear netlist foundation in Chromium and offline
         timeout-minutes: 5
-        run: node scripts/check-worker-browser.mjs --linear-spice
+        run: node scripts/check-worker-browser.mjs --linear-spice --benchmark-profile="$SOLVER_BENCHMARK_PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: linear-dc-foundation-browser
+          name: linear-dc-foundation-browser-${{ env.SOLVER_BENCHMARK_PROFILE }}
           path: artifacts/linear-dc/
           if-no-files-found: error
           retention-days: 14
       - name: Verify sparse API in Chromium and offline
         timeout-minutes: 5
-        run: node scripts/check-worker-browser.mjs --sparse
+        run: node scripts/check-worker-browser.mjs --sparse --benchmark-profile="$SOLVER_BENCHMARK_PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: sparse-integration-browser
+          name: sparse-integration-browser-${{ env.SOLVER_BENCHMARK_PROFILE }}
           path: artifacts/sparse-integration/
           if-no-files-found: error
           retention-days: 14
@@ -262,9 +398,74 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  browser-lecture:
+    name: Lesson applications in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify applications inside the file of a lesson (network off, same results as the site)
+        timeout-minutes: 8
+        run: node scripts/check-lecture-embedded-browser.mjs
+
+  browser-lecture-setup:
+    name: Lesson application setup (${{ matrix.phase }}) in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture-setup')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [controls, teacher, shared]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify the values and controls that the teacher prepares in an application
+        timeout-minutes: 8
+        run: node scripts/check-lecture-app-setup-browser.mjs --phase=${{ matrix.phase }}
+      - name: Verify the scripts of a lesson in its file (same results as EEVL Scripts, limits, no network)
+        if: matrix.phase == 'shared'
+        timeout-minutes: 4
+        run: node scripts/check-lecture-script-browser.mjs
+
+  browser-lecture-editor:
+    name: Lecture editor and presenter in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'lecture-editor')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Verify the Lecture editor offline (network off, example, equation and presentation)
+        timeout-minutes: 6
+        run: node scripts/check-lecture-offline-browser.mjs
+      - name: Verify blocks of code in the Lecture (colours while typing, Tab and Enter indent, the same text when saved)
+        timeout-minutes: 5
+        run: node scripts/check-lecture-code-browser.mjs
+      - name: Verify the presenter mode of the Lecture (projection, next slide, moves, a transparency per slide)
+        timeout-minutes: 5
+        run: node scripts/check-lecture-presenter-browser.mjs
+      - name: Verify applications in a slide in the projection (FastSim, canvas, application of the file)
+        timeout-minutes: 6
+        run: node scripts/check-lecture-presenter-apps-browser.mjs
+      - name: Verify parts of one FastSim simulation on different slides (start prepared in the editor, one group, no run)
+        timeout-minutes: 8
+        run: node scripts/check-lecture-sim-parts-browser.mjs
+
   result:
     name: Verify portal result
-    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-scripts, browser-solver]
+    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-canvas-fastsim-editor, browser-canvas-fastsim-offline, browser-canvas-fastsim-tour, browser-canvas-sep-sharing, browser-scripts-sharing, browser-scripts, browser-solver, browser-lecture, browser-lecture-setup, browser-lecture-editor]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -272,9 +473,15 @@ jobs:
       - name: Every planned job passed (skipped means not needed for this diff)
         env:
           RESULTS: ${{ toJSON(needs) }}
+          PLANNED_BROWSER: ${{ needs.plan.outputs.browser }}
+          PLANNED_AUDIT: ${{ needs.plan.outputs.audit }}
         run: |
           node --input-type=module -e "
           const needs = JSON.parse(process.env.RESULTS);
-          const bad = Object.entries(needs).filter(([name, job]) => !['success', 'skipped'].includes(job.result) || (name === 'plan' && job.result !== 'success'));
+          const groups = JSON.parse(process.env.PLANNED_BROWSER || '[]');
+          const required = name => ['plan', 'integrity', 'node-tests'].includes(name) ||
+            (name === 'audit' && process.env.PLANNED_AUDIT === 'true') ||
+            groups.some(group => name === 'browser-' + group);
+          const bad = Object.entries(needs).filter(([name, job]) => !['success', 'skipped'].includes(job.result) || (required(name) && job.result !== 'success'));
           for (const [name, job] of Object.entries(needs)) console.log(name.padEnd(16), job.result);
           if (bad.length) { console.error('Failed or cancelled: ' + bad.map(([name]) => name).join(', ')); process.exit(1); }"

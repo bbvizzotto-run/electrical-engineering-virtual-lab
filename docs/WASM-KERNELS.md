@@ -9,18 +9,22 @@ navegador, e Rust é só ferramenta de desenvolvimento.
 | Caminho | Papel |
 |---|---|
 | `native/kernels/` | Crate Rust (`cdylib`, sem dependências e sem wasm-bindgen). Versão do compilador fixa em `rust-toolchain.toml`. |
-| `assets/wasm/eevl-kernels.wasm` | Binário versionado, usado pelos aplicativos. |
+| `native/network-simd/` | Crate do passo da rede do FastSim com SIMD de 128 bits, num arquivo à parte. Mesma versão do compilador. |
+| `assets/wasm/eevl-kernels.wasm`, `assets/wasm/eevl-network-simd.wasm` | Binários versionados, usados pelos aplicativos. |
 | `assets/js/core/wasm-kernels.js` | Carregador: `initKernels`, `activeKernels`, `kernelsStatus`, `useJavaScriptKernels`. |
-| `scripts/build-wasm-kernels.mjs` | `npm run wasm:kernels` recompila e copia; `--check` recompila e falha se o binário versionado for diferente. |
+| `scripts/build-wasm-kernels.mjs` | `npm run wasm:kernels` recompila e copia os dois; `--check` recompila e falha se um binário versionado for diferente. |
 | `.github/workflows/wasm-kernels.yml` | CI: build reproduzível (`--check`) e testes de paridade quando `native/`, o binário ou o script mudam. |
-| `tests/wasm-kernels.test.mjs` | Carregador (fallback, bytes inválidos, interface errada) e paridade bit a bit JS × WASM. |
+| `tests/wasm-kernels.test.mjs`, `tests/fastsim-network-simd.test.mjs` | Carregador (fallback, bytes inválidos, interface errada) e paridade bit a bit JS × WASM. |
 
 ## Contrato
 
 - **Fallback obrigatório.** `initKernels({mode:'auto'})` nunca lança: sem WebAssembly, com CSP que bloqueia a compilação
-  (`script-src` sem `'wasm-unsafe-eval'` na thread principal), arquivo ausente, exportação faltando ou interface
+  (`script-src` sem `'wasm-unsafe-eval'`, na thread principal ou num Worker de Blob), arquivo ausente, exportação faltando ou interface
   (`kernels_abi()`) diferente de `KERNELS_ABI`, `activeKernels()` fica `null` e os consumidores usam o próprio JavaScript.
   `mode:'js'` força o JavaScript; `mode:'wasm'` exige o módulo e lança se não puder usá-lo (diagnóstico).
+- **SIMD à parte.** Um motor sem SIMD recusa o arquivo inteiro que o usa. Por isso o passo da rede fica em `eevl-network-simd.wasm`, com interface própria
+  (`network_abi()` e `NETWORK_ABI`): se ele falha, `activeKernels().network` é `null`, os demais kernels continuam e `kernelsStatus()` traz `simd: false` e o motivo.
+  O mesmo vale se o download dele não termina em 2 s depois de o módulo principal estar pronto (`NETWORK_WAIT_MS`): é cancelado, e a simulação não espera.
 - **Mesmo resultado.** Cada kernel repete a ordem das operações do JavaScript. WebAssembly não contrai `a*b+c` em FMA,
   então o resultado é idêntico bit a bit; os testes comparam os bytes, sem tolerância.
 - **Memória.** Interface `extern "C"` sobre a memória linear: `kernels_alloc(n)`/`kernels_free(p, n)` reservam blocos de
@@ -32,6 +36,38 @@ navegador, e Rust é só ferramenta de desenvolvimento.
   Acrescentar uma exportação não exige, mas o carregador deve passar a validá-la.
 
 ## Kernels
+
+### `network_interval` e `network_affine` — trecho da rede com SIMD (FastSim)
+
+Com a topologia fixa, um trecho do passo é só álgebra: as saídas do início (`y0`, que os diodos verificam), a propagação do estado, com os termos de inclinação das
+entradas, e as saídas do fim. `network_interval` faz os três numa chamada; `network_affine` só as saídas (`evalOut`). Usado por `fastsim/network.js` em qualquer tamanho
+de rede, no lugar de `ss_matvec` e `out_matvec`, que ficam para motores sem SIMD.
+
+- **As decisões continuam no JavaScript:** diodos, tiristores, segmentos, eventos, cortes, cache de topologias e erros. `intervalAhead` calcula o trecho antes de saber se
+  os diodos aceitam o início; se não aceitam, o resultado é descartado e nada do integrador mudou. O caminho por partes atende discretizações ainda não calculadas, o modo
+  cuidadoso e o caso escalar da localização precisa.
+- **Memória.** Cada integrador tem uma sessão, dona das suas cópias: a topologia ou discretização que sai do cache é liberada na hora, e o motor encerra a sessão no fim da
+  simulação, também em erro ou interrupção (`stepper.dispose`). A coleta de lixo é só uma reserva para integradores abandonados. A memória linear não encolhe, mas é
+  reaproveitada pelas simulações seguintes do mesmo Worker. Acima de 256 MiB por sessão (`NETWORK_BUDGET`), ou se a memória não puder crescer, a sessão é encerrada e a
+  simulação segue com os outros kernels, com o mesmo resultado.
+- **Fontes.** A função `sample(tau, left)` de `stepEvents` deve depender só dos seus argumentos: com SIMD, os três instantes são amostrados antes da conta, que pode ser descartada.
+- **Painéis.** As matrizes são copiadas uma vez por topologia, em painéis de 16, 8, 4 e 2 linhas guardados por colunas. Cada linha soma as mesmas parcelas, na mesma ordem
+  do JavaScript, e as linhas de um painel avançam juntas: daí o ganho, sem mudar um bit. A soma por linhas de `ss_matvec` não pode ser vetorizada sem mudar a ordem.
+
+Tempo de simulação (Node 22, máquina de 2 núcleos, menor e maior de duas medianas de 5; sinais idênticos nos nove exemplos):
+
+| Exemplo | JavaScript | Kernels sem SIMD | Com SIMD |
+|---|---:|---:|---:|
+| `inverter-motor` | 2,71 a 2,80 s | 2,87 a 2,96 s | 2,25 a 2,28 s |
+| `rectifier-12-pulse` | 1,53 a 1,54 s | 0,97 a 1,00 s | 0,73 a 0,78 s |
+| `rectifier-12-pulse-scr` | 1,84 a 1,85 s | 1,35 s | 0,94 a 0,96 s |
+| `dab-battery` | 0,77 a 0,80 s | 0,63 a 0,65 s | 0,48 a 0,50 s |
+| `synchronous-generators` | 2,87 a 2,92 s | 2,76 a 2,82 s | 2,47 a 2,50 s |
+| `motor-afundamento-emt` | 0,28 a 0,30 s | 0,20 a 0,22 s | 0,16 a 0,17 s |
+| `ieee30-gd-faltas` | 2,31 a 2,40 s | 0,58 a 0,59 s | 0,47 a 0,53 s |
+| `buck_interleaved` | 0,16 a 0,17 s | 0,17 a 0,18 s | 0,14 a 0,16 s |
+
+`buck_perdas` (2 estados) não muda além da variação da máquina.
 
 ### `ss_matvec` — passo do espaço de estados (FastSim)
 
@@ -52,6 +88,71 @@ Medição (`st.step`, escada RLC com chave, 200 mil passos, Node 22, mesma máqu
 
 Os exemplos atuais do FastSim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
 não há ganho. O ganho aparece em redes maiores (conversores multinível, várias fases, linhas discretizadas).
+
+### `out_matvec` — saídas da rede (FastSim)
+
+`y[i] = D[i, nu] + Σj D[i, j]·u[j] + Σj C[i, j]·x[j]`, a conta de `evalOut` em `fastsim/network.js`, usada quando
+`ny·(nx + nu + 1) ≥ WASM_MIN_WORK_OUT` (200). Por chamada, Node 22: 80 produtos 0,22 → 0,18 µs; 300, 0,71 → 0,36 µs;
+3280, 6,5 → 2,5 µs. Com 36 produtos o JavaScript ganha (0,09 contra 0,13 µs).
+
+### `expm_pade` — exponencial de matriz (discretização do FastSim, núcleo, Scripts)
+
+O laço de `expm` de `core/matrix.js`: Padé(6), solução `D·E = N` por `gj_solve` e as quadraturas. O JavaScript valida a entrada,
+escolhe o número de quadraturas e copia a matriz uma vez para dentro e uma vez para fora. Atende `c2d` e `c2dSlope`, chamadas a cada
+topologia nova de chaves e diodos e a cada fração de passo nova, e tudo o que usa `expm`. A partir de `EXPM_WASM_MIN` (2).
+
+Medição de `expm` (Node 22, mesma máquina, resultado idêntico):
+
+| n | JavaScript | WebAssembly |
+|---:|---:|---:|
+| 2 | 6,9 µs | 0,8 µs |
+| 4 | 20 µs | 1,8 µs |
+| 8 | 44 µs | 7,6 µs |
+| 20 | 519 µs | 82 µs |
+| 40 | 3,3 ms | 0,50 ms |
+| 80 | 22,9 ms | 4,2 ms |
+
+Simulações completas, com `out_matvec` e `expm_pade` (tempo de simulação, mediana de 3, Node 22, máquina de 2 núcleos com variação
+de cerca de 10%; sinais idênticos byte a byte nos doze exemplos medidos):
+
+| Exemplo | JavaScript | Kernels anteriores | Com os novos |
+|---|---:|---:|---:|
+| `ieee30-gd-faltas` | 3,25 s | 3,26 s | 1,00 s |
+| `rectifier-12-pulse-scr` | 2,65 s | 2,45 s | 1,49 s |
+| `rectifier-12-pulse` | 1,77 s | 1,68 s | 1,12 s |
+| `dab-battery` | 1,06 s | 0,99 s | 0,69 s |
+
+No Chrome headless da mesma máquina, com o Worker do FastSim (`?engine=js` contra `auto`): `ieee30-gd-faltas` 3,57 → 0,88 s;
+`rectifier-12-pulse-scr` 2,66 → 1,59 s, com os mesmos sinais.
+
+Os demais exemplos medidos não mudam além da variação: circuitos com poucos estados e poucas topologias gastam o tempo em blocos,
+eventos e testes de diodos, que continuam no JavaScript.
+
+### `expm_taylor` — exponencial da discretização do FastSim
+
+O laço de `expmTaylor` de `core/matrix.js`: Taylor de grau 16 por Paterson–Stockmeyer (6 produtos, sem sistema linear) com ‖X‖∞ ≤ 0,78, e
+duas ou três quadraturas a menos que `expm`. `c2dWithSlope` (`core/control.js`) a usa para obter `Ad`, `Bd`, `Bs` e `Bq` de uma vez; antes eram
+duas exponenciais. `expm` (Padé(6), igual bit a bit ao SISO original) continua nos demais usos.
+
+As quadraturas dominam o custo: em redes com modos muito mais rápidos que o passo são 20 a 26 nos retificadores e 40 no IEEE 30 barras.
+Nesses casos o erro também cresce com elas.
+
+**Precisão.** Pior desvio relativo RMS entre os sinais de cada exemplo, contra a mesma simulação com a exponencial em aritmética dupla-dupla
+(27/12/2026):
+
+| Exemplo | Duas exponenciais, Padé(6) | `expmTaylor` |
+|---|---:|---:|
+| `motor-afundamento-rms` | 1,5e-4 | 3,6e-6 |
+| `motor-afundamento-emt` | 1,1e-5 | 7,9e-7 |
+| `synchronous-generators` | 7,3e-8 | 6,0e-9 |
+| `dab-battery` | 9,4e-5 | 5,9e-5 |
+| `rectifier-12-pulse-scr` | 1,9e-3 | 1,8e-3 |
+| `rectifier-12-pulse` | 2,1e-2 | 2,2e-2 |
+| `inverter-motor` | 8,4e-2 | 5,4e-2 |
+
+Nos três últimos o erro das matrizes, amplificado pelas quadraturas em redes rígidas, muda a sequência de trocas dos diodos em alguns passos, e as duas exponenciais têm
+desvio parecido. Método, convergência com o passo e limites em [fastsim-expm.md](validation/fastsim-expm.md). A simulação no tempo do IEEE 30
+barras não serve de comparação ([SEP-IEEE30.md](SEP-IEEE30.md): ressonâncias sem amortecimento, dependentes do passo).
 
 ### `mm_real` — produto de matrizes reais (Scripts)
 
@@ -158,8 +259,11 @@ sincronizações e bailouts do Rust (para testes e diagnóstico).
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,
   `'wasm'`) e escreve o motor em uso no log. Num Worker de módulo carregado de arquivo, a compilação é permitida mesmo
   com `script-src 'self'`.
-- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar; enquanto carrega,
-  ou se falhar, roda o JavaScript.
+- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar, inclusive nos Workers das iterações do
+  `parfor`. O Worker nasce de um Blob URL e herda a CSP da página: `experiments/scripts/index.html` tem `'wasm-unsafe-eval'` (decisão do
+  autor, 27/12/2026), que só permite compilar WebAssembly; `eval` e `Function` continuam bloqueados. O Worker desliga `WebAssembly` e
+  `fetch` para o código gerado; o carregador usa as referências que guardou ao ser importado. Uma página que hospede o Scripts sem essa
+  permissão (AI Connection, por exemplo) roda em JavaScript.
 - `circuits/analysis-worker.js` (Spice) chama `initKernels()` em segundo plano ao iniciar.
 - Fora de Workers (thread principal) nada chama `initKernels`: `msolve` continua em JavaScript.
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.

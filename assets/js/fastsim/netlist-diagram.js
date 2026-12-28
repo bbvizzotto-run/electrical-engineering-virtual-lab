@@ -6,7 +6,10 @@
 import { autoLayout, completeParams } from '../editor/auto-layout.js';
 import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastSimRegistry, getSubSpec } from './submodel.js';
+import { sizedSubSpec } from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
 import { toNetlist } from './model.js';
+import { bundleNetlist, groupNetsOf, isVisualBlock, VISUAL_BLOCK_TYPES } from './visual-blocks.js?v=1.1.183';
+import { componentPorts } from '../editor/document.js?v=1.1.183';
 
 const DESC = fastsimDomain.types;
 const GROUND_TYPES = Object.freeze({ electrical: 'ground', mechanical: 'mech_ground', thermal: 'thermal_ground' });
@@ -25,7 +28,7 @@ const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g', switch_nc
  * (labels with its name); the Hall sensor always has its pin. A controlled source with its signal written inside (`symbolStyle=name`) has no pin either.
  */
 const toEditorComponent = (c) => {
-  if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports };
+  if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e', ...(c.params?.conductors ? { conductors: String(c.params.conductors) } : {}) }, ports: c.ports };
   const meter = canonicalMeterParams(c.type, c.params ?? {});
   if (meter && c.type === 'ammeter') {
     const ports = { ...(c.ports ?? {}) };
@@ -54,7 +57,7 @@ const toEditorComponent = (c) => {
     if (ports[pin] === undefined || ports[pin] === params.signal) delete ports[pin]; else params.symbolStyle = 'pin';
     return { id: c.id, type: c.type, params, ports };
   }
-  if (c.type === 'dtf' || c.type === 'dss' || c.type === 'dintegrator') return { id: c.id, type: { dtf: 'tf', dss: 'ss', dintegrator: 'integrator' }[c.type], params: { ...c.params, domain: c.params?.dmethod ? 'discretized' : 'discrete' }, ports: c.ports ?? {} };   // the engine's discrete forms are tf / ss with domain=discrete in the editor
+  if (c.type === 'dtf' || c.type === 'dss' || c.type === 'dintegrator' || c.type === 'dfilter') return { id: c.id, type: { dtf: 'tf', dss: 'ss', dintegrator: 'integrator', dfilter: 'filter' }[c.type], params: { ...c.params, domain: c.params?.dmethod ? 'discretized' : 'discrete' }, ports: c.ports ?? {} };   // the engine's discrete forms are tf / ss with domain=discrete in the editor
   if (c.type === 'zpk' || c.type === 'rpk') {   // series / parallel layouts of the editor's tf; Ts > 0 with dmethod = discretized, Ts > 0 alone = discrete
     const { Ts, offset, dmethod, wc, ...rest } = c.params ?? {};
     const sampled = Ts !== undefined && String(Ts).trim() !== '' && String(Ts).trim() !== '0';
@@ -72,14 +75,17 @@ const toEditorComponent = (c) => {
  * Editor document that restores the wiring of a text model (`wiring` section) on top of its netlist and `layout`; null when the layout does
  * not cover every instance. The result is a candidate `previous` for autoLayout, which keeps what is consistent with the netlist.
  */
-export function documentFromWiring(netlistComps, layout, wiring, registry) {
+export function documentFromWiring(netlistComps, layout, wiring, registry, regions = []) {
   if (!wiring) return null;
-  const comps = [];
+  const comps = [], blocks = (wiring.blocks ?? []).filter((b) => VISUAL_BLOCK_TYPES.includes(b.type));
   for (const c of netlistComps) {
     const L = layout?.[c.id];
-    if (!L) { if (isGroundType(c.type)) continue; return null; }
+    if (!L) { if (isGroundType(c.type) || blocks.length) continue; return null; }   // with drawing-only blocks, which only the drawing has, what is stored is kept and the rest is placed
     const d = registry.getType(c.type);
-    comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, params: completeParams(registry, c.type, c.params) });
+    comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, ...(c.disabled ? { disabled: true } : {}), ...(c.bypass ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}), params: completeParams(registry, c.type, c.params) });
+  }
+  for (const b of blocks) {
+    comps.push({ id: b.id, type: b.type, domainId: registry.getType(b.type).domainId, position: { x: b.x, y: b.y }, rotation: [0, 90, 180, 270].includes(b.rotation) ? b.rotation : 0, mirror: !!b.mirror, params: completeParams(registry, b.type, b.params) });
   }
   const portMaps = new Map();   // former label types (goto/from...) -> `label`, with their port renamed
   for (const l0 of wiring.labels ?? []) {
@@ -91,10 +97,17 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
     comps.push({ id: l.id, type: l.type, domainId: d.domainId, position: { x: l.x, y: l.y }, rotation: [0, 90, 180, 270].includes(l.rotation) ? l.rotation : 0, mirror: !!l.mirror, params: { [d.netLabel.param]: l.name } });
   }
   const fixEnd = (e) => (e && portMaps.get(e.componentId)?.[e.portId] ? { ...e, portId: portMaps.get(e.componentId)[e.portId] } : e);
+  let wires = (wiring.wires ?? []).map((w) => ({ id: w.id, from: fixEnd(w.from), to: fixEnd(w.to), vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) }));
+  if (blocks.length) {   // a wire of a component that is not placed, or of a pin it no longer has, is routed again
+    const pins = new Map(comps.map((c) => [c.id, new Set(componentPorts(registry, c).map((p) => p.id))]));
+    wires = wires.filter((w) => [w.from, w.to].every((e) => e?.componentId === undefined || pins.get(e.componentId)?.has(e.portId)));
+  }
+  // the SEP regions of the text come along so that the wires can be checked against them (a 45° wire is valid only between members of one region)
+  for (const r of regions) if (r?.type === 'sep_region') comps.push(r);
   return {
     format: 'eevl-editor-document', version: 5, domain: 'fastsim', components: comps,
     junctions: (wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })),
-    wires: (wiring.wires ?? []).map((w) => ({ id: w.id, from: fixEnd(w.from), to: fixEnd(w.to), vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) })),
+    wires,
     meta: {}, counters: { component: {}, wire: 0, junction: 0 },
   };
 }
@@ -104,18 +117,47 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
  * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
  * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
  */
-export function buildDiagram({ model, previous = null, subs = {}, router = 'grid', orient = true, priority = true }) {
-  const registry = createFastSimRegistry(subs);
-  const nl = toNetlist({ netlist: model.netlist }, registry);
-  const comps = nl.components.map(toEditorComponent);
-  const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
-  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
+export function buildDiagram(args) {
+  const { model, previous = null, subs = {} } = args, registry = createFastSimRegistry(subs);
+  const nl = toNetlist({ netlist: model.netlist }, registry, { keepGroups: true });
+  const visual = (model.wiring?.blocks?.length ?? 0) > 0 || (previous?.components ?? []).some(isVisualBlock);
+  if (!visual && !groupNetsOf(nl.components, registry).size) return layoutNetlist(args, registry, toNetlist({ netlist: model.netlist }, registry), false);
+  // unifilar profile, or a drawing with Agrupar / Separar / busbar: the drawing must give the connections of the text once its bundles are taken apart
+  const flat = toNetlist({ netlist: model.netlist }, registry);
+  try {
+    const r = layoutNetlist(args, registry, nl, true);
+    if (!connectionsEqual(flat, toNetlist({ diagram: r.diagram }, registry))) throw new Error('the bundles do not give the connections of the text');
+    return r;
+  } catch (e) {
+    const r = layoutNetlist(args, registry, flat, false);   // the conventional profile draws the same circuit
+    return { ...r, warnings: [`unifilar layout failed (${e.message}); conventional pins drawn`, ...r.warnings] };
+  }
+}
+/** Same partition of the pins into nets, seen from the pins both netlists have (ground symbols, drawn one per pin, only mark the reference). */
+function connectionsEqual(a, b) {
+  const partition = (nl) => {
+    const nets = new Map(), ref = new Set(REFERENCE_NAMES);
+    for (const c of nl.components) if (isGroundType(c.type)) for (const n of Object.values(c.ports ?? {})) ref.add(String(n));
+    for (const c of nl.components) if (!isGroundType(c.type)) for (const [p, n] of Object.entries(c.ports ?? {})) { const k = ref.has(String(n)) ? '0' : String(n); nets.set(k, [...(nets.get(k) ?? []), `${c.id}.${p}`]); }
+    return [...nets].filter(([k, pins]) => k === '0' || pins.length > 1).map(([k, pins]) => `${k === '0' ? '0 ' : ''}${pins.sort().join(' ')}`).sort().join('\n');
+  };
+  return partition(a) === partition(b);
+}
+function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true }, registry, nl, bundles) {
+  let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}), ...(c.bypass ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }));
+  const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry, model.drawings);
+  // an instance is the size of the frame its values choose (stretched, one-line: D13)
+  const sizeOf = (c) => { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; };
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
   // nets published by named meters without a pin (voltmeter name / signs, ammeter arrow): their consumers get a label with the meter's name
   const namedNets = new Set(comps.filter((c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined)
     || (c.type === 'ammeter' && c.params.symbolStyle === 'arrow' && c.ports.i === undefined)).map((c) => c.params.name));
   // ... and so do the nets of the signals written inside controlled sources (no pin): the producer and the other consumers get a label with that name
   for (const c of comps) if (CONTROL_PIN[c.type] && c.params.symbolStyle === 'name' && c.ports[CONTROL_PIN[c.type]] === undefined) namedNets.add(c.params.signal);
+  if (bundles) {
+    const shared = new Set([...REFERENCE_NAMES, ...namedNets, ...comps.filter((c) => isGroundType(c.type)).flatMap((c) => Object.values(c.ports))]);
+    comps = bundleNetlist(comps, fromWiring ?? previous, registry, { isShared: (n) => shared.has(n) }) ?? comps;
+  }
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
     options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, priority, router: kind, domain: 'fastsim', namedNets },

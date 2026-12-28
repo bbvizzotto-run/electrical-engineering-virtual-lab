@@ -20,8 +20,28 @@
         "example": "400"
       },
       "mode": "Solution mode of the region: EMT time-domain, steady-state phasor or dynamic RMS phasor. Switching preserves the data of the other modes.",
-      "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; power flow requires single-phase or positive sequence.",
-      "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Only power flow has a solver today; the other analyses are accepted in the configuration and marked as unavailable.",
+      "drawing": {
+        "text": "Drawing of the components created in the region: single-line (grouped ports, default) or multi-line (one pin per conductor). Independent of the representation and the analysis; does not convert components already inserted.",
+        "example": "uni"
+      },
+      "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; the drawn power flow solves positive sequence, ABC and 012 (results per phase or per sequence).",
+      "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Power flow and short circuit have a solver, in the Operating point simulation type. The short circuit uses ABC or 012, applies the faults drawn in the region and gives the short-circuit levels of each bus. The other analyses are accepted in the configuration and marked as unavailable.",
+      "flow_method": "Power flow method: Newton-Raphson (any network) or radial sweep (backward/forward sweep), only for radial networks without a PV source. Both solve the same equations.",
+      "flow_tolerance": "Tolerance of the radial sweep: largest residual per bus, in pu of the base power.",
+      "flow_iterations": "Iteration limit of the radial sweep. Without convergence no value is shown.",
+      "rms_method": "Integration method of the RMS dynamics: implicit Tustin (fixed step, also stable with fast control) or ode45 (adaptive step).",
+      "rms_step": "Step of the implicit Tustin method, in seconds.",
+      "rms_t_stop": "Duration of the RMS simulation, in seconds.",
+      "rms_reference": "Id of the machine that fixes voltage and angle in the starting flow when the region has no infinite bus (grid equivalent). In the dynamics it is free, like the others. Leave empty when there is a grid equivalent.",
+      "rms_angle_ref": "Empty: absolute angles; 'coi': relative to the centre of inertia; or the id of a machine. Applies to <machine>.delta and <bus>.angle.",
+      "rms_oltcs": "RMS on-load tap changers, one per line: \"OLTC1: transformer=T1 vref=1.0 deadband=0.01 step=0.0125 steps=8 delay=30 tapDelay=5\". It regulates the voltage of the bus on side 2 of the transformer (component id). vref, dead band and step in pu; empty = flow voltage, band 0.01, step 0.0125, ±8 steps. The first tap moves after delay s outside the band, the next ones every tapDelay s. The band must be at least half a step. Signals <id>.tap (position) and <id>.ratio. The transformer symbol gets the variable-tap arrow.",
+      "rms_inverters": "RMS controlled shunt sources (WECC-style inverters), one per line: \"INV1: bus=<bus> kind=current P=1.5e6 Q=3e5 g=0 b=0\" (current source with parallel admittance g + jb, in S) or \"INV2: bus=<bus> kind=voltage P=1e6 Q=0 r=1.5 x=6\" (emf behind series impedance r + jx, in ohm). P and Q (W, var) are the starting generation used by the power flow. The control is drawn outside the region with FastSim blocks and scripts, linked by nets named <id>_<signal>: measurements vre, vim, vmag, vang, itre, itim, ipt, iqt, P, Q; commands ire and iim (network frame) or ip and iq (voltage axis) for the current, ere and eim or ed and eq for the emf. All in system pu and rad.",
+      "rms_control_dt": "Sampling period of the controller outside the region, in s. 0 = the RMS step. Shorter than the step: the network is integrated in steps up to that period and the command is held between samples.",
+      "rms_relays": "RMS protection relays, one per line. Generator trip: \"U27: trip G voltage below=6900 delay=0.1\" or \"F81: trip G frequency above=62 delay=0.5\" (voltage in line V, frequency in Hz). Load shedding: \"ERAC1: shed CP,CQ fraction=0.3 below=59.1 delay=0.1 machines=G\". A relay fires once, after the condition has held for delay seconds.",
+      "rms_svcs": "RMS static var compensators, one per line: \"CER1: bus=bus qcap=3e6 qind=1e6 droop=0.04 T=0.05\". bus is the bus id (the one of the <bus>.V signals), qcap and qind are the capacitive and inductive var at nominal voltage, droop the slope in voltage pu and T the lag in s. Starts at rest, with the load-flow voltage as reference.",
+      "rms_load_kpf": "Frequency coefficient of the loads' active power in the RMS: P × (1 + kpf·(f/fnom − 1)), f being the system frequency (inertia-weighted mean of the rotors).",
+      "rms_load_kqf": "Frequency coefficient of the loads' reactive power in the RMS: Q × (1 + kqf·(f/fnom − 1)).",
+      "rms_load_freq_loads": "Per-load coefficients in the RMS, one per line, taking precedence over the region ones: \"CP: kpf=2 kqf=-1\".",
       "f_nom": {
         "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
         "example": "60"
@@ -38,14 +58,19 @@
       "unit_voltage": "Standard voltage unit: V, kV or pu.",
       "unit_impedance": "Standard impedance unit: ohm or pu.",
       "init": "Initialization: from the existing conditions or from steady state.",
-      "show_flow": "Show the results of the last converged power flow over the single-line diagram. Still without effect at this stage.",
+      "show_flow": "Show over the single-line diagram the results of the last converged Operating point (power flow or short circuit). A change in the circuit, the bases or the parameters hides them until the next solution.",
       "show_flow_buses": "Show the results at the buses (voltage magnitude and angle).",
       "show_flow_branches": "Show the results on the branches (complex power at the terminals).",
+      "show_voltage_colors": "Color wires, buses and symbols by base-voltage level (one color per distinct Vb, with a kV legend). Gray marks a bus without a defined base.",
       "collapsed": "Collapse the region into a block with external terminals. Still without effect at this stage.",
       "phases": "Region phases for the bases: three (three-phase: total power and RMS line voltage, Ib = Sb/(√3·Vb)) or single (single-phase: circuit power and voltage, without √3). Zb = Vb²/Sb in both cases.",
       "anchor": "Anchor bus pin, in the format Component.pin. The voltage of this bus is V_base. From it, the base voltages propagate through the transformers' nominal ratios. Without anchor or bases there is no base verification.",
       "bases": "Manual bases per bus, as a list of texts 'Component.pin=line voltage in V'. A manual base on another winding may differ from the nominal ratio: the difference is kept as a residual ratio in the per-unit model.",
-      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order."
+      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order.",
+      "rms_sync_model": {
+        "text": "Model of the field-controlled synchronous machine (wfsm) in RMS. transient (default): third order, with the flux decay Tdo·dE′q/dt = Efd − E′q − (Xd − X′d)·Id and Xq on the q axis (transient saliency); it uses the machine's Ld, Lq, Lf, Maf and Rf. classic: constant flux behind X′d (one reactance), to compare with the classical model.",
+        "example": "transient"
+      }
     },
     "notes": [
       "The region is ignored when the simulation model is assembled: changing it never changes the results.",

@@ -102,7 +102,8 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
                 decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096,
                 switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
-                physicalCoupling: 'explicit', autoEventQuant: false,
+                physicalCoupling: 'explicit', autoEventQuant: false, steadyStart: false,   // steadyStart: ver SEP-EMT-START.md
+               
                 autoDecimation: false },                                            // multitaxa automática: ver seção 9
   diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (mesmos tipos da seção 4; contagens de portas são parâmetros)
   netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
@@ -110,6 +111,8 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
   submodels: { <tipo>: <modelo eevl-fastsim-model> }          // netlist generalizada hierárquica
 }
 ```
+
+**Valores que não são número na tabela de parâmetros.** Um parâmetro do modelo principal também pode ser um texto entre aspas simples (`'srf'`), `true` ou `false`, ou as palavras de período `inherit` e `continuous`. Com `choices` no `.evlm`, a aba Modelo mostra uma lista; `true` e `false` são uma caixa de marcar. Quando o parâmetro escolhe o `case` de `variants`, simular ou salvar redesenha o diagrama do caso escolhido. A varredura CC oferece só os parâmetros de um número. Teste: `tests/fastsim-text-parameter.test.mjs`.
 
 **Origem do valor de um parâmetro escrito por nome.** No inspetor, um campo que contém nomes (`Vdc`, `Rl/2`) mostra abaixo de si, para cada nome definido, `Vdc → 48 V (parâmetro do modelo)` e o botão ↗ que leva à definição: a linha da tabela de parâmetros ou constantes (aba Modelo) ou a atribuição no script `init` (aba Scripts). O valor de uma variável do `init` só aparece depois de simular e some quando o modelo é editado (antes, o inspetor mostra só o lugar da definição). O mesmo mecanismo vale para o EEVL Spice (variáveis do script inicial). Infraestrutura compartilhada em `assets/js/editor/param-origin.js`; cada aplicativo fornece a função `paramOrigin(componente, parâmetro, texto)` ao editor.
 
@@ -149,6 +152,14 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
     conectividade achatada antes/depois é comparada e a operação é cancelada se mudar — `extractSubmodel` + `sameConnectivity`), abrir (duplo clique na instância),
     renomear, excluir (só se sem uso). Dentro de um submodelo há trilha (Modelo › Sub), tabelas, scripts e o editor de layout externo (lado/ordem das portas e
     título); voltar salva e reconcilia as instâncias (`reconcileModel`). A trilha fica oculta no modelo raiz. Simular só no modelo raiz.
+  - **Símbolo no Canvas:** ao lado da trilha, **Circuito | Símbolo** troca o que o mesmo Canvas mostra. Em Símbolo aparecem a moldura, os pinos e o título do bloco, e
+    valem as ferramentas de desenho e texto de sempre (linha, seta, caixa, círculo, caneta, imagem, LaTeX no texto). Os quadrados mudam o tamanho (passo de 20 px, nunca
+    menor que os pinos pedem) e arrastar um pino muda o lado e a ordem; os mesmos valores estão em «Layout externo», para quem usa o teclado. Tudo é desfeito e refeito
+    como um desenho. Um traço novo tem a cor do tema e a espessura dos símbolos, e nada disso é escrito no texto; a amostra «do tema» volta a ela. Só entram desenhos e
+    textos, até 200: o que passa disso, ou um componente colado, é recusado inteiro, com o motivo. O que fica atrás é desenhado primeiro. No modelo protegido, o símbolo aparece e não muda.
+    O símbolo não muda a netlist. Um bloco que cresce pode cobrir os vizinhos no modelo: os fios acompanham os pinos, mas os componentes ficam onde estavam.
+    Os dados são os de `external` ([evlm/README.md](evlm/README.md)); o documento do Canvas guarda moldura e pinos em `meta.symbol` enquanto a vista está aberta
+    (`assets/js/evlm/symbol-edit.js`, `experiments/fast-sim/symbol-mode.js`). Testes: `tests/evlm-symbol-edit.test.mjs` e `scripts/check-fastsim-symbol-edit-browser.mjs`.
 - **Sinais:** valores `Float64Array` com largura (`width`) ≥ 1; tipo `dtype` ∈
   `real | bool | int | complex`. bool/int são números (0/1; inteiros) guardados em `Float64Array`; **complexo é intercalado `[re, im]`**
   e `width` conta elementos complexos (o vetor tem comprimento `2·width`). O `dtype` é inferido na compilação junto com a largura
@@ -195,7 +206,7 @@ Com eventos ativos, a rede avança com o valor no ponto médio de cada trecho. S
 | `idc` | e: `p`,`n` | `I` |
 | `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito acima do losango, depois do ganho quando não é 1 (desenho compartilhado com o EEVL Spice) |
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
-| `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
+| `switch` | e: `p`,`n`; in: `g` (não existe com `symbolStyle = timed`) | `Ron`, `Roff`; comando próprio (`symbolStyle = timed`, também na `switch_nc`): `contact0` (`closed`, `open`), `tFlip`, `tBack` (s; negativo = nunca) |
 | `switch_nc` | e: `p`,`n`; in: `g` (fechada com o comando em 0) | `Ron`, `Roff` |
 | `switch_spdt` | e: `p` (comum), `n` (NA), `q` (NF); in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `level` (`basic` = nível 2, padrão; `ideal` = nível 1: sem queda, sem resistência de condução e sem perdas; esconde os demais), `Ron`, `Roff`, `Vf`, `symbolStyle` (só o desenho, ícones como no diodo do EEVL Spice: `standard-diode` padrão, `schottky`, `zener`, `tvs`; não muda o modelo) |
@@ -231,7 +242,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `pv_generator` / `pv_generatorc` | e: `p`,`n`; in (só `pv_generatorc`): `G`, `T` | `pvModel` (`desoto`, padrão, ou `iec`), `Voc`, `Isc`, `Vmp`, `Imp`, `alpha`, `beta` (%/°C), `cells`, `Ns`, `Np`, `Rd` (só `iec`); `pv_generator` também `G` (W/m²) e `T` (°C); família «G e T nos parâmetros / Entradas G e T», categoria Geradores e máquinas |
 | `cpl_dc` | e: `p`,`n`; in (só com `extP`): `P` | `pdir` (`load`, padrão, ou `gen`), `extP`, `P` (W, ≥ 0), `Imax`, `Vmax`, `Vmin`, `vneg` (`block` ou `cc`), `startup` (`cc` ou `soft`); categoria «Cargas e Geradores» |
 | `cpl_ac1` | e: `a`,`an`; in: `theta` (sempre), `amp` (`ampsrc = ext`), `f` (`extF`, só com `ampsrc = internal`) e `P`, `Q`, `FP` conforme as caixas «Controle externo» e `pqmode` | `pqmode`, `pdir`, `qdir`, `extP`, `extQ`, `extFP`, `P`, `Q`, `FP`, `Imax` (pico), `Slim` (vazio = sem limite), `Vmin`, `priority`, `ampsrc` (`internal`, `ext`, `nominal`), `Vnom`, `extF`, `f`; categoria «Cargas e Geradores» |
-| `cpl_ac3` | e: `a`,`b`,`c`; in: `theta` (sempre) e `P`, `Q`, `FP` conforme as caixas «Controle externo» e `pqmode` | `pqmode` (`pq`, `pf`, `ponly`, `qonly`), `pdir`, `qdir`, `extP`, `extQ`, `extFP`, `P`, `Q`, `FP`, `Imax` (pico por fase), `Slim` (vazio = sem limite), `Vmin`, `priority` (`auto`, `P`, `Q`, `FP`), `pqform` (`aligned`, `exact`), `f`; categoria «Cargas e Geradores» |
+| `cpl_ac3` | e: `a`,`b`,`c` (e `n` com `conn = Y`); in: `theta` (com `angle = ext`) e, sem carga por fase, `P`, `Q`, `FP` conforme as caixas «Controle externo» e `pqmode` | `angle` (`ext`, `int` = mede o próprio ângulo, sem `theta`), `Vn` (linha, eficaz; com `int`), `pqmode` (`pq`, `pf`, `ponly`, `qonly`), `pdir`, `qdir`, `extP`, `extQ`, `extFP`, `P`, `Q`, `FP`, `Imax` (pico por fase), `Slim` (vazio = sem limite), `Vmin`, `priority` (`auto`, `P`, `Q`, `FP`), `pqform` (`aligned`, `exact`), `f`, `conn` (`delta`, `Y`), `perphase` com `Pa`..`Qc` (em `delta`, cargas ab, bc e ca), ZIP (`loadModel`, `V0`, `zp`, `ip`, `zq`, `iq`); categoria «Cargas e Geradores» |
 | `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0`; opcionais (padrão 0): `Ld`, `Lq` (H; 0 = `Ls`, saliência quando diferem), `Rc` (Ω, perdas no ferro; sinal `<id>.Pfe`) |
 | `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B`; opcional `Rc` (Ω, perdas no ferro, 0 = nenhuma; sinal `<id>.Pfe`; aceito pelo simulador e pelo netlist/texto, ainda fora do inspetor do editor) |
 | `mech_ground` | m: `p` | — |
@@ -269,6 +280,8 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts` (e `dmethod`/`wc` opcionais, como em `dtf`): `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos instantes `offset + n·Ts` (`offset` opcional, padrão 0); sinal discreto (seção 9, "Tempo discreto e múltiplas taxas"). |
 | `integrator` | in: `u` (+ `r` reset, `h` pausa conforme `layout`); out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), regra de integração definida pela simulação (`simulation.integration`: `tustin` padrão, `predictive`, `euler`, `heun`, `rk4`, `rosenbrock`; não é parâmetro do bloco, ver seção 14); `layout`: `normal` (padrão) \| `reset` (entradas `u`, `r`) \| `reset-pause` (entradas `u`, `r`, `h`) \| `wrap-pause` (entradas `u`, `h`: só a pausa; o estado **volta** dentro de `[lower, upper)` em vez de saturar, como um módulo; sem limites finitos vale `[0, 2π)`; só real): integra uma velocidade angular em um ângulo de uma volta (PLL); ver "Integrador: reset e pausa" |
 | `dintegrator` | in: `u` (+ `r`, `h`); out: `y` | integrador de tempo discreto (só real): `Ts`, `offset`, `x0`, `lower`, `upper`, `layout` e a regra: `dmethod` (método de discretização de `1/s`, domínio *discretizado*) ou `imethod` = `forward` \| `backward` \| `trapezoidal` (domínio *discreto*); ver "Domínio contínuo, discretizado e discreto" |
+| `filter` | in: `u` (+ `h` pausa, só no `lpf`); out: `y` | Filtros (LPF, HPF, BPF, BSF), contínuo: `kind` (`lpf` padrão, `hpf`, `bpf`, `bsf`), `order` (1 ou 2; lpf e hpf), `fc` (Hz), `zeta`; `pole` (`real`, `complex` padrão, `notch` só no bsf; bpf e bsf), `f0` (Hz), `zetaB`, `f1` < `f2` (Hz), `zetaP`, `zetaZ`; `lower`, `upper` (escalares; exige `lower < upper`). Seção "Filtros" abaixo |
+| `dfilter` | in: `u` (+ `h`); out: `y` | o `filter` amostrado (só real): os mesmos parâmetros mais `Ts`, `offset` e `dmethod` (vazio = domínio *discreto*, projetado com prewarp na frequência característica) |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
 | `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
@@ -559,6 +572,10 @@ Na indução, o dispositivo prevê ψ₁ = ψ₀ + h·dψ₀/dt e fornece a méd
 
 Nos dois modos, as fontes senoidais nativas usam o ponto médio na integração e o instante registrado para observar tensão e corrente. A observação conserva a topologia do trecho. Com eventos ativos, as fontes controladas por caminhos temporais reconhecidos também são avaliadas em cada trecho nos dois modos (seção 9).
 
+**Entradas conhecidas no tempo dentro do passo.** As fontes senoidais nativas, de tensão e de corrente, e os caminhos temporais puros que alimentam fontes controladas (`sine`, `ramp`, `step`, `gain`, `sum` e semelhantes, os mesmos reconhecidos na seção 9) não são uma escada: a rede usa a parábola pelos valores no início, no meio e no fim do passo, `u = um + b·s' + k·s'²` com `s' ∈ [−1/2, 1/2]`, `b = u(h) − u(0)` e `k = 2(u(0) + u(h)) − 4um`. A resposta é `x(h) = Ad·x0 + Bd·um + Bs·b + Bq·k`, com `Bs` e `Bq` de `c2dSlope` (`assets/js/core/control.js`, calculadas uma vez por topologia, sob demanda). Sem isso, quando `dt ≫ L/R` (ou `RC`) o nó de uma fonte de corrente sobre um indutor dava `R·Δi/2` (955 V em vez de 377 V com `L` = 10 mH, `R` = 1 kΩ, `dt` = 50 µs, 100 A, 60 Hz) ou tensão nula com a fonte controlada; com fontes de tensão o erro, `O(ω·dt/2)`, aparece em barras só com indutâncias e em capacitores com resistência pequena. A forma vale também em cada subpasso (eventos, localização de diodos, `refineCrossing`). Fica de fora, como antes (escada no valor do meio ou do início): sinais amostrados, com estado ou descontínuos (PWM, `zoh`, scripts), uma fonte cuja forma se afasta da reta (`|k| > 0,25·|b| + 2·10⁻³·|u|`, por exemplo um degrau dentro do passo sem eventos) e, sem eventos, o acoplamento `predictive`. A inclinação não vale em `predict`/`coupledModes` (seguem em escada).
+
+**Fonte comandada por controle (PLL, malha fechada, bloco com estado ou amostrado) não é função conhecida do tempo**: continua em escada, e num nó sem capacitância nem tensão imposta (só indutâncias, resistências e chaves) a tensão registrada no fim do passo sai perto de zero em vez de `L·di/dt` quando `τmin < dt`. Não há correção segura (extrapolar a inclinação anterior erra nos saltos, e interpolar com o valor anterior acrescenta um passo de atraso à malha de controle); o simulador avisa (`aviso: fonte de corrente comandada por sinal …`, com a saída: capacitor no nó ou passo menor). Medido no inversor do exemplo `inverter-pll-pq` (PR 809): com 20 µF na barra a tensão sobe +0,0040 pu no degrau de Q, como na RMS; sem o capacitor, 0. Em `predict`/`coupledModes` a entrada segue em escada.
+
 A rede mantém a discretização ZOH por topologia. O método aproxima as entradas contínuas uma vez por trecho, sem iteração implícita entre redes ou transformação bilinear da matriz inteira. A extrapolação não conhece mudanças futuras nem garante precisão perto de descontinuidades; pode prolongar a inclinação anterior até a próxima atualização da rede lenta. Não prevê comandos discretos, degraus ou scripts. Pulsos ausentes na grade elétrica podem escapar da média se a transição não for rastreável. Verificar convergência ao reduzir o passo e as decimações em sistemas fortemente acoplados.
 
 Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor intervalo positivo de tempo morto ou vivo dos blocos `pwm` e `deadtime`. Sem intervalo positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
@@ -706,7 +723,7 @@ indução. Excitação constante (ímã permanente ou campo independente), sem e
 - **Carga** (`pdir = load`): característica ímpar `i = clip(P v / max(v², Vz²), ±Imax)`, `Vz = min(Vmin, P/Imax)`. **Gerador** (`gen`): unilateral — corrente constante `Imax` até `Vtrans = P/Imax`, potência constante até `Vmax`, depois modo CV (parede de inclinação `1/Rcv`, `Rcv = 10⁻³·Vmax/Imax`; a tensão fica até 0,1 % acima de `Vmax`); com `v < 0` bloqueia (`vneg = block`) ou conduz `−Imax` (`cc`); `startup = soft` usa a característica ímpar da carga.
 - **`extP`:** o pino `P` (W, qualquer sinal; o sinal inverte o sentido configurado) escolhe uma tabela de um banco (`cplDcBank`, `NR` com `bank`): a potência é quantizada em intervalos relativos de 0,1 % (erro ≤ 0,05 %) e cada intervalo usa exatamente a tabela `cplDcCurve` da potência quantizada (vértices ±Vz, Vtrans, rampa de bloqueio em ±eps e parede do CV), de modo que o controle externo reproduz a característica do modelo constante, simétrica na carga; a rede troca a tabela inteira (`setNrCurve(id, bin, {x, y})`) e relocaliza o segmento ativo pela tensão atual. Cada intervalo visitado cria uma topologia (≈ 0,7 ms); o cache de curvas é limitado a 256. **Zona morta:** referências com |P| < P_min = 1e-6·Imax·Vmax (2,4 mW para 50 A e 48 V) são zeradas, exceção ao erro de quantização de 0,05 %.
 - Limites desta fase: só CC, sem modo `sink`, sem o modo de bloqueio de carga por subtensão; o CA monofásico e o trifásico virão em PRs seguintes. Testes: `tests/fastsim-cpl-dc.test.mjs` (partida analítica, modo CV, autovalores da Jacobiana contra a simulação, inversão por `P` externo).
-**Carga/gerador de potência constante em CA trifásico (`cpl_ac3`).** Fase CA trifásica do Item 3 (equações, saturação e decisões em [FASTSIM-PLANO-MELHORIAS.md](FASTSIM-PLANO-MELHORIAS.md) §3.7 e §3.9). O componente é **expandido antes de compilar** (`expandCplAc`, `assets/js/fastsim/cpl-ac.js`, como os medidores de potência): dois voltímetros de linha, o bloco interno `cpl_ac3_core` e três fontes de corrente controladas (`icontrolled`) em triângulo, que produzem correntes de linha equilibradas de soma zero (três fios). O núcleo usa `clarke`, `parkAxes` e a rotação de Park de `transforms.js`.
+**Carga/gerador de potência constante em CA trifásico (`cpl_ac3`).** Fase CA trifásica do Item 3 (equações, saturação e decisões em [FASTSIM-PLANO-MELHORIAS.md](FASTSIM-PLANO-MELHORIAS.md) §3.7 e §3.9). O componente é **expandido antes de compilar** (`expandCplAc`, `assets/js/fastsim/cpl-ac.js`, como os medidores de potência): dois voltímetros de linha, o bloco interno `cpl_ac3_core` e três fontes de corrente controladas (`icontrolled`) em triângulo, que produzem correntes de linha equilibradas de soma zero (três fios). O núcleo usa `clarke`, `parkAxes` e a rotação de Park de `transforms.js`. Com `angle = int` não há pino `theta`: o núcleo mede o fasor fundamental em um ciclo e um resistor por ramo (`dampingConductance`) amortece a carga fora da fundamental; a corrente desse resistor na fundamental é descontada das fontes. As tensões medidas saem nos resultados como `<id>.vab` e `<id>.vbc` (`<id>.va`, `.vb`, `.vc` em Y; `<id>.v` no monofásico).
 - A corrente **responde um passo depois** da tensão, como toda fonte controlada: erro de fase ω·dt (Q com erro ≈ P·ω·dt). O ângulo `theta` é externo e obrigatório; não há PLL interna.
 - Saturação **no domínio das potências** (prioridade P, Q ou FP, `Slim` e `Imax` independentes); formulação alinhada (`aligned`, padrão) ou exata (`exact`). **Limites físicos sempre valem** (qualquer erro angular, qualquer formulação): `|I| ≤ Ilim = min(Imax, 2·Slim/(3·V̂))` com V̂ = √(vd²+vq²) a magnitude real da tensão (`limitCurrent`, direção preservada); na alinhada vd ≤ 0 dá corrente nula e abaixo de `Vmin` a corrente cresce linearmente com vd. Limites desta fase: sem modo de tensão constante no CA, sem saída `mode`; Testes: `tests/fastsim-cpl-ac3.test.mjs` e a varredura angular de −180° a +180° em `tests/fastsim-cpl-ac-sweep.test.mjs`.
 
@@ -727,22 +744,21 @@ indução. Excitação constante (ímã permanente ou campo independente), sem e
 - **Saliência (`Ld ≠ Lq`, parâmetros `Ld`, `Lq`; 0/omitido = `Ls`).** Equações dq: `ψd = Ld id + λ`, `ψq = Lq iq`, `vd = Rs id + dψd/dt − ωe ψq`, `vq = Rs iq + dψq/dt + ωe ψd`,
   `Te = 1,5 p [λ iq + (Ld − Lq) id iq]` (torque de relutância). Em αβ (`ψ = ψα + jψβ`): `ψ = L0 i + ΔL e^{j2θe} i* + λ e^{jθe}`, `L0 = (Ld + Lq)/2`, `ΔL = (Ld − Lq)/2`. **Método
   ("tensão atrás da indutância média"):** a rede usa `L0` por fase (matriz de indutâncias constante, cache de topologias inalterado) e o termo de saliência entra como **fonte de tensão**
-  `e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe i* + di*/dt ]`, calculada no passo anterior (atraso de um passo, como a fem do motor de indução) com `i` = corrente do ramo no fim do passo e
-  `di/dt ≈ (i_k − i_{k−1})/h`; a fem do ímã e `e_sal` usam o ângulo do **ponto médio** do passo, `θe + ωe h/2` (erro de fase O(h²) em vez de O(h)), e o torque usa o `θe` do fim do passo (consistente
-  com as correntes do fim do passo). Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
-  **Estabilidade do acoplamento explícito.** O termo em `di/dt` dá a recorrência `i_{k+1} − i_k = (…) − r (i_k − i_{k−1})`, `r = ΔL/L0`, de raízes `1` e `−r`, com `|r| < 1` sempre
-  (`Ld, Lq > 0`): **incondicionalmente estável**. O termo rotacional `j 2ωe ΔL i*` é um acoplamento de Euler direto num giro, que amplifica por passo `|1 + jx|`, `x = 2 ωe r h`, e é
-  amortecido por `Rs` (decaimento `Rs h/L0` por passo): estável se **`h < Rs/(2 L0 ωe² r²)`** (aproximadamente; sem limite para `r = 0`). Verificado numericamente (`tests/fastsim-phase2.test.mjs`): com
-  `Rs = 0,5 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 200 Hz o limite é 4,4·10⁻⁵ s; estável em `h` = limite/3 e divergente em 5× o limite; com `Rs = 0,05 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 400 Hz o limite é 1,1 µs (estável em 1 µs, divergente em 5 µs). Para máquinas típicas (`r ≈ 0,3`, `Rs ≥ 0,1 Ω`, até 200–400 Hz) o limite fica em 30–300 µs, acima dos `dt` de inversores (≤ 2 µs). Precisão em regime (fonte trifásica,
+  `e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe i* + di*/dt ]`. O motor acha a fem média do passo pela lei de Faraday, `h ē = ψ_res(θ₁, i₁) − ψ_res(θ₀, i₀)`, com `ψ_res` = a parte do fluxo que a rede
+  não representa, `i₁` = corrente do **fim** do passo (afim em `ē`, resolvida junto) e `θ₁ = θe + ωe h`; o torque usa o `θe` do fim do passo. É o mesmo método da máquina de campo externo, abaixo. Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
+  **Estabilidade.** Não há limite de passo ligado a `Rs` e `ωe`. Até 2026-12 a fem vinha das derivadas do passo anterior, com o limite `h < Rs/(2 L0 ωe² r²)`, `r = ΔL/L0`, e divergência com capacitância nos
+  terminais (linha π, cabo); `tests/fastsim-phase2.test.mjs` confere a solução em 5× aquele limite. Resta uma faixa: a fem é constante no passo, e uma ressonância da rede com cerca de meio ciclo por passo
+  (`ω h ≈ π`, largura proporcional a `r`) troca de sinal junto com ela e cresce. No início o motor calcula os modos de um passo com o rotor parado em 12 ângulos e as
+  chaves na posição inicial (redes com até 150 estados). Avisa, pedindo outro `dt`, se um modo que alterna de sinal tem módulo acima de 1, ou se fica a menos de `2 ωe h` do meio ciclo por passo, pois o giro do
+  rotor alarga a faixa em cerca de `ωe h`. Numa margem estreita em volta da faixa há aviso sem divergência. Vale também para a máquina de campo externo. Precisão em regime (fonte trifásica,
   velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
   saturação cruzada), sem harmônicas de espaço, sem amortecimento.
 - **Máquina síncrona de campo externo (`wfsm`; a "Máquina síncrona" tem duas excitações no seletor por ícone: ímãs permanentes `pmsm` e campo externo `wfsm`).** Mesmo estator e as
   mesmas convenções (motor, eixo d no fluxo do campo, `θe` de estado), mais um enrolamento de campo no eixo d, com pinos `f`/`fn` (acessíveis por cima), resistência `Rf`, indutância `Lf` e
   indutância mútua `Maf` (pico por fase). Os cinco primeiros pinos são os do `pmsm` (a conversão mantém os fios). Fluxos: `λ_ef = λ + Maf if` (`λ` = ímãs, opcional, 0 = nenhum),
   `ψf = Lf if + 1,5 Maf id`; fem do estator `e_k = −λ_ef ωe sen(θe − φ_k) + Maf (dif/dt) cos(θe − φ_k)`; tensão induzida no campo `ef = 1,5 Maf did/dt` (somada a `Rf if + Lf dif/dt`);
-  torque `Te = 1,5 p [(λ + Maf if) iq + (Ld − Lq) id iq]`. As derivadas entram com o atraso de um passo (diferença para trás), como a saliência. A fem rotacional no campo `1,5 Maf ωe iq`
-  é nula em regime e a transformação de `Σ di_k/dt cos(θe − φ_k)` com `ωe` a cancela exatamente; usar apenas `did/dt` evita o erro de fase `ωe h` do atraso de um passo. **Estabilidade
-  do acoplamento explícito:** `κ² = 1,5 Maf²/(Ld Lf) < 1` (validado na criação; `Lf` precisa exceder o campo refletido no estator). Padrões: `Ls = 5 mH`, `Lf = 3 H`, `Rf = 20 Ω`, `Maf = 80 mH` (κ² = 0,64; com `if = 1,25 A`, ou seja `Vf = 25 V`, `Maf·if = 0,1 Wb`, o `λ` padrão do `pmsm`). O padrão anterior, `Maf = 0,2 H`, dava κ² = 4 e a máquina com os valores padrão não simulava. Hipóteses: sem enrolamentos amortecedores, sem
+  torque `Te = 1,5 p [(λ + Maf if) iq + (Ld − Lq) id iq]`. **Condição
+  das indutâncias:** `κ² = 1,5 Maf²/(Ld Lf) < 1` (validado na criação; `Lf` precisa exceder o campo refletido no estator). Padrões: `Ls = 5 mH`, `Lf = 3 H`, `Rf = 20 Ω`, `Maf = 80 mH` (κ² = 0,64; com `if = 1,25 A`, ou seja `Vf = 25 V`, `Maf·if = 0,1 Wb`, o `λ` padrão do `pmsm`). As fem da máquina com campo externo saem da lei de Faraday com as correntes do fim do passo (`linkage`, `coupledEmf`), sem derivada atrasada: não há limite de passo em polos salientes (`Lq < 1,5 Maf²/Lf`) nem com cabo ou linha π nos terminais. O padrão anterior, `Maf = 0,2 H`, dava κ² = 4 e a máquina com os valores padrão não simulava. Hipóteses: sem enrolamentos amortecedores, sem
   saturação nem saturação cruzada, `Ld`, `Lq` constantes. Validação (`tests/fastsim-wfsm.test.mjs`): fem em vazio `Maf if ωe` e 60 Hz,
   balanço `Te ωm` = potência no estator, equivalência com o `pmsm` de `λ = Maf if`, degrau de campo com o estator em carga contra uma integração RK4 independente das equações dq (erro de `if`
   < 3 %, de `id` < 5 %), e recusa de `κ² ≥ 1`.
@@ -870,7 +886,7 @@ sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de r
 
 ### Domínio contínuo, discretizado e discreto (`tf`, `ss`, `integrator`)
 
-No editor, `tf`, `ss` e `integrator` são **um bloco cada**, na categoria **Sistemas Lineares** (junto com `gain` e `sum`), e o parâmetro `domain` tem três valores: `continuous` (padrão), `discretized` (contínuo discretizado) e `discrete`. Arquivos antigos, que só conhecem `continuous` e `discrete`, abrem sem mudança.
+No editor, `tf`, `ss` e `integrator` são **um bloco cada**, na categoria **Sistemas Lineares** (junto com `gain`, `sum` e `filter`), e o parâmetro `domain` tem três valores: `continuous` (padrão), `discretized` (contínuo discretizado) e `discrete`. Arquivos antigos, que só conhecem `continuous` e `discrete`, abrem sem mudança.
 
 | `domain` | o que se digita | tipo no motor |
 |---|---|---|
@@ -909,6 +925,32 @@ O bloco `tf` tem o parâmetro `form`: `polynomial` (padrão; `num`, `den`), `zpk
 - **Comando sem ligação vale 0**: os pinos `r` e `h` (e `s`/`r` do `latch`) podem ficar sem fio; a simulação roda e o bloco simplesmente não recebe esse comando (o motor liga uma constante 0 ao pino). A entrada de sinal `u` continua obrigatória. Teste: `tests/fastsim-comando-aberto.test.mjs`.
 - **`wrap-pause` (ângulo a partir da velocidade)**: só a pausa `h` (embaixo); sem `r`. O limite deixa de saturar e passa a **dar a volta**: ao cruzar `upper` o estado volta a `lower` mantendo o excesso (e o contrário abaixo de `lower`), logo `y ∈ [lower, upper)`. Ao escolher o tipo, `lower`/`upper` passam a `-pi` e `pi` (se ainda estavam em `-inf`/`inf`), ou seja `[−π, π)`; troque por `0` e `2*pi` para `[0, 2π)`. Sem `lower`/`upper` finitos o motor também usa `[−π, π)`. Vale em todos os métodos contínuos e no domínio discreto; não vale para sinal complexo (erro). Para o ângulo contínuo de volta, ligue a saída ao bloco `unwrap` (Matemática). Testes: `tests/fastsim-unwrap-wrap.test.mjs`.
 - Exemplo: `experiments/fast-sim/examples/anti-windup.evlm` (integração condicional: a pausa liga enquanto o atuador satura). Testes: `tests/fastsim-linear-systems.test.mjs`.
+
+### Filtros (`filter`, `dfilter`)
+
+Um bloco só, na categoria **Sistemas Lineares**, com o tipo escolhido por **ícones** no alto do inspetor (passa-baixas LPF, passa-altas HPF, passa-faixa BPF, rejeita-faixa BSF) e o mesmo parâmetro `domain` de `tf`, `ss` e `integrator`: `continuous` (padrão), `discretized` e `discrete`. A matemática está em `assets/js/core/filters.js` (módulo puro, com testes próprios); o motor (`BLOCKS.filter`, `BLOCKS.dfilter`) só a executa. Frequências em **Hz** (`ω = 2πf` aparece como dica no inspetor). Ganho **1** na banda passante e sem campo de ganho (ponha um `gain` em série); estado inicial nulo; sinal real, vetor = um filtro por elemento.
+
+| Tipo | Opções | H(s) |
+|---|---|---|
+| LPF | `order` 1: `fc` | `ωc/(s + ωc)` |
+| | `order` 2: `fc`, `zeta` (0,707 = Butterworth) | `ωc²/(s² + 2ζωc s + ωc²)` |
+| HPF | `order` 1: `fc` | `s/(s + ωc)` |
+| | `order` 2: `fc`, `zeta` | `s²/(s² + 2ζωc s + ωc²)` |
+| BPF | `pole` = `complex`: `f0`, `zetaB` (`Q = 1/2ζ`) | `2ζω0 s/(s² + 2ζω0 s + ω0²)`, ganho 1 em `f0` |
+| | `pole` = `real`: `f1` < `f2` | `(ω1+ω2)s/((s+ω1)(s+ω2))`, ganho 1 no pico, `f0 = √(f1 f2)` |
+| BSF | `pole` = `complex`: `f0`, `zetaB` | `(s² + ω0²)/(s² + 2ζω0 s + ω0²)` |
+| | `pole` = `real`: `f1` < `f2` | `(s² + ω1ω2)/((s+ω1)(s+ω2))` |
+| | `pole` = `notch`: `f0`, `zetaP` (largura), `zetaZ` (profundidade) | `(s² + 2ζz ω0 s + ω0²)/(s² + 2ζp ω0 s + ω0²)`; atenuação em `f0` = `ζz/ζp`; `ζz = 0` é zero exato |
+
+O BPF não oferece `notch` (o inspetor filtra a opção, `optionsFor` do descritor; trocar um BSF notch para outro tipo leva `pole` a `complex`). Realização: seções de 1ª e 2ª ordem na forma controlável de `core/tf-sections.js`, com a **saída igual a um estado no LPF** (`y = x1`).
+
+- **Domínios.** `continuous`: discretizado exatamente (ZOH) com o `dt` da simulação, como o `ss`. `discretized`: o mesmo filtro contínuo roda com período `Ts` convertido por `dmethod` (`tustin` padrão, `zoh`, `euler`, `prewarp`; `matched` não é oferecido), pelas rotinas de `core/discretization.js`. `discrete`: filtro digital de período `Ts` **projetado com prewarp na frequência característica** (`fc` ou `f0`; `√(f1 f2)` nos polos reais), então essa frequência sai exata; no motor é o `dfilter` sem `dmethod`. A frequência característica precisa ficar abaixo de Nyquist (erro de modelo). O `dfilter` roda na forma transposta II com os coeficientes `b`, `a` de `filterCoefficients`, saída segurada entre amostras; aceita `Ts = -1` (herdado). Trocar o domínio não converte campos.
+- **Mínimo e máximo** (`lower`, `upper`; padrão `-inf`, `inf`). A saída é sempre limitada. No **LPF** o estado também fica preso (anti-windup por saturação, como no integrador): no contínuo o estado `x1` é limitado e, no 2º grau, `x2` é zerado ao encostar no limite se empurrar para fora; no discreto a saída saturada realimenta a recursão. Nos outros tipos só a saída é limitada e o estado segue livre.
+- **Pausa do LPF** (entrada `h`, embaixo da caixa; nível, ≠ 0 pausa; sem fio vale 0). Congela o estado e segura a saída; ao soltar, retoma de onde parou. Age pelo estado, sem passagem direta (vale a partir do passo ou da amostra seguinte), então `h` pode vir da própria saída.
+- **Ver Bode.** Botão no inspetor: figura de ganho (dB) e fase (graus) por `freqresp`/`acBodeSpec`, de `fc/100` a `100·fc` (amostrado: até Nyquist). Resposta **linear** do filtro como digitado, sem limites nem pausa. No `discretized` sobrepõe o protótipo contínuo e o filtro discreto. Os campos precisam ser números ou expressões constantes (`assets/js/fastsim/filter-bode.js`). Nos domínios amostrados o inspetor também mostra os coeficientes `b` e `a` em `z`, para levar a um código C.
+- **Texto.** `F1 = filter(u=u, y=y, kind=lpf, order=2, fc=50, zeta=0.707, lower=-10, upper=10)`, `G1 = dfilter(u=y, y=z, kind=bsf, pole=notch, f0=60, zetaP=0.5, Ts=1e-3)`.
+- Limitações: SISO por elemento e real; sem `x0`; um notch de zero exato discretizado por `euler`/`zoh` deixa de ser exato (use `tustin` ou `discrete`); no BPF de polos reais a banda fica larga e suave (os polos são reais), então a seletividade é limitada: para faixas estreitas use polos complexos.
+- Exemplo: `experiments/fast-sim/examples/filtros-medicao.evlm` (notch de 60 Hz, LPF de Butterworth e pausa). Testes: `tests/core-filters.test.mjs`, `tests/fastsim-filters.test.mjs`, `tests/fastsim-filter-bode.test.mjs`.
 
 ### Tempo discreto e múltiplas taxas
 
@@ -1041,6 +1083,70 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 `experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
 
 
+**Exemplo `pv-boost-mrac.evlm` (modelo que acompanha um artigo).** Dois conversores boost fotovoltaicos iguais, com 2 µF na entrada, um com o controle adaptativo (MRAC) do artigo e outro com um PI de
+ganhos fixos: A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara e L. Michels, *IEEE Open Journal of Industry Applications*, vol. 7, pp. 547-562, 2026, [10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471)
+(CC BY 4.0). O título, os autores, a citação e o resumo estão no Canvas, e a citação vai no botão **Citar** (`references`). O circuito é desenhado; o controlador é um bloco Simple C dentro do submodelo `dsp`, com a malha de
+corrente a 40 kHz e a de tensão a 10 kHz no mesmo código. O parâmetro `test` escolhe o ensaio.
+
+**Um [cenário](#cenários) para cada simulação que aparece numa figura do artigo**, 7 ao todo:
+
+| Cenário | Figura do artigo | Conversor |
+|---|---|---|
+| `fig6` | referência 67 → 90 V: Fig. 6 (PI) e Fig. 9(a) (MRAC) | chaveado |
+| `fig7a`, `fig7b` | degraus de irradiância: Fig. 7 e as mesmas condições das Figs. 9(c) e 9(d) | chaveado |
+| `fig9b` | referência 67 → 85 V a 50 W/m² | chaveado |
+| `fig10`, `fig12` | irradiância triangular de 100 a 1000 W/m², a 100 W/m²/s, com referência fixa e com MPPT | médio |
+| `fig11` | varredura da referência, de condução contínua (CCM) para descontínua (DCM) | médio |
+
+Os ensaios que só estão nas tabelas (Tabela 5, casos 3 a 8, e Tabela 8) e a energia em 100 ms no ponto de máxima potência continuam no parâmetro `test`, sem cenário. Para as rampas da Tabela 8, abra o cenário `fig12`
+e troque `test` e o tempo total: elas usam o conversor médio.
+
+Os ensaios de segundos usam um **conversor médio** (`simple_c` mais fonte controlada), com CCM e DCM, no lugar do MOSFET e do diodo. São dois [grupos de componentes](#grupos-de-componentes): cada cenário desliga
+o que não usa e tem o próprio passo (`dt`). As taxas são as do artigo, sem acelerar o tempo; a irradiância muda a cada 50 ms, como no emulador do artigo. `fig10` e `fig12` levam cerca de 40 s cada um.
+O MPPT é o do artigo (perturba e observa, 500 Hz, 0,25 V).
+
+Do artigo: Tabelas 2, 4 e 6 e equações (11) a (17). **Não estão no artigo e foram escolhidos aqui:** ganhos do PI de tensão (critério do artigo: cruzamento em 400 Hz a 1000 W/m²), amplitude, frequência e tempo da perturbação,
+ganhos adaptativos iniciais, tempo da variação de irradiância nos degraus, irradiância da Fig. 11 (250 W/m², que dá a corrente da figura), o instante em que o MPPT mede a potência (fim de cada período) e a pausa da adaptação com a referência de corrente saturada. As equações (14) e (15) usam aqui o sinal negativo do ganho da planta dentro de γ, como o apêndice do artigo prevê.
+
+| MRAC | Artigo, simulação (Tabela 5) | Esta simulação |
+|---|---|---|
+| 50 → 1000 W/m² | 6,55 ms; 24 % | 6,9 ms; 26 % |
+| 1000 → 50 W/m² | 7 ms; −29,8 % | 10,3 ms; −60 % |
+| 500 → 1000 W/m² | 5,4 ms; 5,97 % | 5,3 ms; 9 % |
+| 1000 → 500 W/m² | 6,7 ms; −22,33 % | 5,3 ms; −28 % |
+| 67 → 87 V | 6,9 ms; 0 % | 6,9 ms; 0 % |
+| 87 → 67 V | 7 ms; 0 % | 6,1 ms; 1,3 % |
+| 67 → 73,5 V | 7 ms; 0 % | 3,4 ms; 0 % |
+| 73,5 → 67 V | 6,5 ms; 0 % | 2,6 ms; 1,3 % |
+
+| MRAC, tempo de acomodação | Artigo, experimento (Fig. 9) | Esta simulação |
+|---|---|---|
+| (a) 67 → 90 V, 1000 W/m² | 7 ms | 7,5 ms |
+| (b) 67 → 85 V, 50 W/m² | 2,3 ms | 2,4 ms |
+| (c) 50 → 1000 W/m² | 6,94 ms | 6,9 ms |
+| (d) 1000 → 50 W/m² | 5,71 ms | 10,3 ms |
+
+| Rampa (Tabela 8) | Energia, artigo | Energia, aqui | MRAC, artigo | MRAC, aqui | PI, artigo | PI, aqui |
+|---|---|---|---|---|---|---|
+| 875–1000 W/m², 15 W/m²/s | 0,1428 Wh | 1,106 Wh | 99,7 % | 99,1 % | 98,4 % | 100,0 % |
+| 625–875 W/m², 100 W/m²/s | 0,4597 Wh | 0,275 Wh | 99,3 % | 100,0 % | 99,15 % | 100,0 % |
+| 400–625 W/m², 65 W/m²/s | 0,34 Wh | 0,273 Wh | 99,1 % | 100,1 % | 89,4 % | 100,1 % |
+| 100–250 W/m², 25 W/m²/s | 0,339 Wh | 0,167 Wh | 98,3 % | 100,1 % | 67,46 % | 100,1 % |
+
+As porcentagens têm incerteza de cerca de 0,1. O conversor médio não tem a ondulação do chaveamento, que tira cerca de 0,3 ponto: a rampa de 625 a 875 W/m² inteira, com o conversor chaveado, dá 99,7 % (MRAC) e 99,8 % (PI). A **energia disponível não é a do artigo**: aqui é a de uma rampa só de subida, na taxa informada, e o artigo não diz a duração nem se há descida. O PI daqui não perde energia nas
+rampas porque os ganhos não são os do artigo.
+
+Tempo de acomodação em 5 % (o artigo não informa a faixa) e maior desvio, sobre a média de quatro períodos de chaveamento. A 50 W/m² o PI oscila sem parar e o MRAC não, como na Fig. 7 do artigo. A maior diferença é o afundamento
+em 1000 → 50 W/m², que depende da variação de irradiância e de valores não informados. O PI deste modelo é mais rápido que o do artigo nos outros ensaios, porque os ganhos não são os mesmos: a comparação entre os dois controladores **não reproduz
+os números do PI da Tabela 5**. Testes: `tests/fastsim-example-pv-boost.test.mjs`, com limites largos; eles conferem esta simulação e não validam o artigo.
+
+**Exemplo `distribution-feeder.evlm` (Região SEP).** Rede de 13,8 kV, tronco trifásico, ramal da fase A com transformador de poste e ramal B–C, todos com a mesma matriz de impedâncias por km. Simular resolve o fluxo por fase; em Transitório, o mesmo desenho roda no tempo. Teste: `tests/fastsim-distribution-feeder.test.mjs`.
+
+**Exemplo `ieee30-gd-faltas.evlm` (Região SEP).** IEEE 30 barras (dados MATPOWER, BSD-3) adaptado do artigo ETASR 17081 (CC BY 4.0), com GD nas barras 12 e 18 e faltas por cenário. Validação e decisões em `docs/SEP-IEEE30.md`.
+**Exemplo `swer-line.evlm` (Região SEP).** Rede monofilar com retorno por terra (MRT) de 19,9 kV: transformador de isolamento entre as fases A e B, 22 km de linha calculada pelo condutor e pelo solo (`input` = geometry), dois consumidores e as resistências de aterramento. Ver [SEP-MRT.md](SEP-MRT.md). Teste: `tests/sep-mrt.test.mjs`.
+
+**Exemplo `voltage-regulator.evlm` (Região SEP).** Alimentador desequilibrado de 13,8 kV com um regulador de tensão por degraus no meio: um relé por fase, com banda morta e compensação de queda. As posições saem no fluxo de potência e, no Transitório, operação por operação. Ver [SEP-VOLTAGE-REGULATOR.md](SEP-VOLTAGE-REGULATOR.md).
+
 **Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Cargas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
 (`Ld = Lq = 8,56 mH` = 1 pu, `Rs = 0,1 Ω`, `Maf = 95,3 mH`, `Rf = 4 Ω`, `Lf = 3 H`, `J = 2,5 kg·m²`, H = 3 s) no barramento, cada uma no submodelo `gen_unit`. **Máquina primária: fonte de torque**
 (`shaft_torque`) alimentada pela saída de uma turbina de primeira ordem (`Tt = 0,4 s`, limite 0–1,1 pu) somada a um **distúrbio de torque** em degrau (unidade 2: −20 N·m em 14 s; unidade 3: +15 N·m em 18 s).
@@ -1124,7 +1230,8 @@ Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestr
 - **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
 - **Tutorial «Comece por aqui»:** faixa de convite na primeira visita, item no menu ⋯, `?tour=1`, `#tour` e `#tour=<passo>`. 20 passos numa aba própria «Tutorial», com o circuito RC e botões «Fazer por mim»; desktop e celular, pt-BR, en e es. Código em `experiments/fast-sim/tour/`, motor em `assets/js/ui/guided-tour*.js`; detalhes em [GUIDED-TOUR.md](GUIDED-TOUR.md).
 - **Sondas de fio** (menu de contexto do fio *Sondar esta rede*, ou o item **Sonda** da paleta, categoria "Entradas e saídas de sinais": ele arma a ferramenta de seleção `pick` do editor, que cria ou remove a mesma entrada de `model.probes` ao clicar num fio, junção ou pino, e fica armada até Esc): a ação marca a rede com uma bandeira colorida com o nome; clicar na bandeira remove. Ficam em `model.probes: [{net, name}]` (JSON; seção `probes` do texto, `nome = Componente.porta`; `net` também pode ser o nome de uma rede da netlist) e **não** adicionam componentes ao diagrama: `withProbes(flat)` (`model.js`, chamada por `compileModel`) acrescenta sensores sintéticos ao modelo achatado conforme o domínio da rede: elétrica `voltmeter` com `grounded=1` (tensão em relação à rede 0; grava `nome` e `nome.v`), mecânica `speed_sensor` (velocidade), térmica `temp_sensor` (temperatura), sinal bloco `probe`. Sonda inválida, de nome repetido ou de rede inexistente vira aviso. Aparecem no Workspace como os demais sinais. A referência `Componente.porta` não depende dos ids de rede (`N1...`) e sobrevive a edições que mantêm a conectividade. Só no modelo raiz (desligado dentro de submodelo).
-  - **Todas as variáveis da porta (`vars`, opcional).** A Sonda colocada num **pino** (ou escrita `nome = Componente.porta:v,i` no texto) registra as variáveis daquela porta, cada uma como `<nome>_<var>`: elétrica `v` (tensão do pino em relação à rede 0) e `i` (corrente que entra no componente pelo pino); mecânica `w` (velocidade), `T` (torque que entra pelo pino) e `theta` (posição relativa: integral de `w` a partir de 0); térmica `T` (temperatura) e `q` (fluxo de calor que entra no componente pelo pino, negativo se sai). Tensão, velocidade e temperatura são lidas na rede do pino; corrente, torque e fluxo de calor por um sensor em série (`ammeter`, `torque_meter`, `heat_meter`) inserido entre a rede e o pino, sem alterar o diagrama. Sem `vars` a sonda é a de antes (só o potencial, sob `nome`); arquivos antigos seguem válidos e `FORMAT_VERSION` não muda. Variável inexistente no domínio, ou de fluxo numa referência que não seja `Componente.porta`, vira aviso. Os gráficos usam os sinais `<nome>_<var>`. O tipo `heat_meter` (série, saída `q` em W, p→n) é interno: não aparece na paleta. Código: `assets/js/fastsim/probe-vars.js` e `withProbes` (`model.js`).
+  - **Pino de submodelo e rede do texto.** O pino de uma instância (`X.p`) vale como o de um componente, também para a corrente, que soma os ramos de dentro ligados a ele. Se o pino se liga por dentro à terra ou a outro pino da mesma rede, a corrente não é um ramo só: a sonda não a grava e o motivo aparece em Avisos. Uma rede citada pelo nome no `.evlm` (`probe(net=vo)`) é gravada também no diagrama, por um pino dela que a compilação guarda em `at`. Teste: `tests/fastsim-probe-pins.test.mjs`.
+  - **Todas as variáveis da porta (`vars`, opcional).** A Sonda colocada num **pino** (ou escrita `nome = Componente.porta:v,i` no texto) registra as variáveis daquela porta, cada uma como `<nome>_<var>`: elétrica `v` (tensão do pino em relação à rede 0) e `i` (corrente que entra no componente pelo pino); mecânica `w` (velocidade), `T` (torque que entra pelo pino) e `theta` (posição relativa: integral de `w` a partir de 0); térmica `T` (temperatura) e `q` (fluxo de calor que entra no componente pelo pino, negativo se sai). Tensão, velocidade e temperatura são lidas na rede do pino; corrente, torque e fluxo de calor por um sensor em série (`ammeter`, `torque_meter`, `heat_meter`) inserido entre a rede e o pino, sem alterar o diagrama. **Exceção:** a corrente num pino de `inductor` ou `sat_inductor` é a corrente nos terminais que o motor já calcula (`<id>.iTerminal`, com DCR e `rpar`), sem sensor: o circuito resolvido é o mesmo com e sem a sonda (`tests/fastsim-probe-inductor.test.mjs`). Sem `vars` a sonda é a de antes (só o potencial, sob `nome`); arquivos antigos seguem válidos e `FORMAT_VERSION` não muda. Variável inexistente no domínio, ou de fluxo numa referência que não seja `Componente.porta`, vira aviso. Os gráficos usam os sinais `<nome>_<var>`. O tipo `heat_meter` (série, saída `q` em W, p→n) é interno: não aparece na paleta. Código: `assets/js/fastsim/probe-vars.js` e `withProbes` (`model.js`).
   - **Seta do sentido da corrente.** Quando `vars` contém `i`, a Sonda desenha, no fio junto ao pino, uma seta na cor da Sonda apontando **para dentro do componente**: é o sentido positivo de `<nome>_i`. Se a corrente real sair do componente, o valor gravado é negativo. A seta só aparece quando o pino tem um fio com trecho de pelo menos 10 px (`probe-layer.js`, `currentArrowGeometry`); pinos ligados sem fio não a mostram.
 - **Modo ao vivo** (botão *Ao vivo* ao lado de Executar; lembrado em `eevl-fast-sim-live`): `simulate(plano, {onChunk, chunkSignals, chunkMs = 100})` chama `onChunk({t, signals, final})` com as amostras gravadas novas dos sinais pedidos a cada ~`chunkMs` ms de relógio (a verificação do relógio é um teste de bits a cada 256 passos, sem custo no modo normal; a concatenação das fatias é igual ao resultado final). O Worker (`{type:'run', live:{names, chunkMs}}`) responde `{type:'live', names}` e `{type:'chunk', t, signals, final}`; sem nomes válidos usa as sondas e, na falta delas, os 4 primeiros sinais gravados. A página escolhe os sinais (selecionados no Workspace, senão as sondas), acumula as fatias em `live-buffer.js` (redução min/máx para ≤ 2000 pontos por série na exibição) e redesenha a figura no máximo uma vez por `requestAnimationFrame`; o Workspace e a figura final (resolução total, ou as figuras do `post`) vêm ao fim.
 
@@ -1153,9 +1260,12 @@ neutro solto = nó flutuante) ou `D` (enrolamento da fase k à fase k+1). `n1:n2
 **Transformadores de 2 a 6 enrolamentos** (`transformer`, `transformer3` … `transformer6`): mesmo símbolo e mesma posição dos pinos do EEVL Spice (módulo compartilhado `assets/js/editor/transformer-symbol.js`: primários à esquerda, 60 px por linha de enrolamento, pinos a 40 px). Documentos no formato 4 são migrados ao abrir (formato 5): os pinos mudam de lugar e os fios seguem.
 **Linha trifásica (`line`) e acoplamentos `MR` e `MC`.** `lineElements` (`model.js`) monta `sections` células π iguais com as matrizes 3×3 de `assets/js/editor/line-parameters.js`. Na rede (`network.js`), `M` acopla indutâncias, `MR {l1, l2, value}` acrescenta a queda `R·i(l2)` no ramo do indutor `l1` (e vice-versa; `l1 = l2` é a resistência própria) e `MC {c1, c2, value}` é um termo fora da diagonal da matriz de capacitâncias: `dI/dt = L⁻¹(v − R·I)` e `dV/dt = C⁻¹·i`, com as matrizes completas e sem nós nem estados extras. O parâmetro `tau` (padrão 10 ns) põe `rpar = L/tau` nos indutores e `rser = tau/C` nos capacitores, com erro relativo de cerca de `2πf·tau` em regime; sem ele, uma barra só com indutâncias ou com capacitâncias em paralelo é singular. O modelo é concentrado: não há tempo de propagação. A tensão numa barra só com indutâncias é algébrica e tem erro de primeira ordem no passo (medido em `tests/sep-line.test.mjs`: cai à metade com metade do `dt`).
 
-**Barra (`busbar`; `bus(...)` é reservado na EVLM).** Só existe no desenho: as derivações `T1..Tn` são um nó por condutor. O descritor tem `tie: true`, `computeNets` (`document.js`) une os pinos em uma rede e `toNetlist` retira o componente; não há elemento, nó nem estado a mais.
+**Barra (`busbar`; `bus(...)` é reservado na EVLM).** Só existe no desenho: todos os pinos são um nó por condutor. O descritor tem `tie: true`, `computeNets` (`document.js`) une os pinos em uma rede e `toNetlist` retira o componente; não há elemento, nó nem estado a mais. Como nos programas de sistemas de potência, o fio chega **direto à barra**, em qualquer ponto da grade de 10 px ao longo dela: não há pinos nem hastes desenhados e não se configura número de conexões. Para isso cada ponto da grade tem dois pinos ocultos no eixo da barra (`U<n>t`, que sai para cima, e `U<n>b`, para baixo; descritor `hidden` e `manual`), e quem clica na metade de cima ou de baixo da barra escolhe o lado. Um pino oculto só aparece como um anel enquanto é o alvo de um fio, não é escolhido sozinho no modo de seleção (arrastar a barra a move) e só entra na rede da barra quando há fio nele; o layout automático e o texto usam, de cada ponto da grade, só um dos dois (o `t` nos pontos pares, o `b` nos ímpares). O comprimento é o parâmetro `length` (px, múltiplo de 10, de 40 a 3000); a barra inserida pela paleta nasce com 120 px. Só existe esta forma: não há `taps`, `pitch` nem pinos `T1..Tn`, e os arquivos `.evlm` antigos não são mais lidos (os exemplos do repositório foram convertidos sem mudar a simulação, pois todos os pinos são o mesmo nó).
+**Ramais (`phases` e `phase_tap`).** O parâmetro `phases` (`ABC` por padrão) diz quais fases existem em linha, chave de 3 ou 4 polos, bancos, `cpl_ac3`, falta e transformador; `phase_tap` começa um ramal numa rede trifásica. O núcleo comum ao editor, ao EMT e ao fluxo é `assets/js/editor/phase-sets.js`. Modelo e limites: [SEP-LATERALS.md](SEP-LATERALS.md).
+
 **Arquivos de sinais** (categoria "Entradas e saídas de sinais"; `assets/js/fastsim/signal-file.js`).
 - `from_file` (leitura): o botão nas propriedades lê um CSV, TSV ou texto em colunas (cabeçalho é ignorado; com `;` ou tabulação, a vírgula é decimal) e guarda a tabela no modelo (`fileData`, até cerca de 2 MB). `timeColumn` `yes`: a primeira coluna é o tempo, crescente; `no`: todas as colunas são sinais amostrados a cada `Ts`. `interp` `pwl` (linear) ou `steps` (degraus). Antes do primeiro instante vale a primeira amostra; depois do último, a última. A saída `y` é vetorial quando há mais de um sinal.
+- **Vários arquivos para um bloco:** **Usar vários arquivos**, nas propriedades, passa a tabela para os arquivos do modelo (`model.files`) e cria um parâmetro com o nome do arquivo lido. **Adicionar arquivos…** põe mais opções. Como é um parâmetro, cada [cenário](#cenários) pode usar o seu arquivo. No `.evlm`, cada arquivo é uma cerca ` ```csv file=nome.csv ` e o bloco diz `file=<parâmetro>`, ou `file='nome.csv'` para ler sempre o mesmo. Um arquivo que um cenário usa não pode ser removido. Copiar o bloco para outro projeto não leva os arquivos. Dentro de um submodelo, `file` só aceita o nome de um arquivo do modelo principal. Teste: `tests/fastsim-csv-files.test.mjs`.
 - `to_file` (gravação): a entrada `u` (vetorial com mais de um sinal) é registrada como um sinal; o CSV (`t` e uma coluna por sinal) é baixado ao terminar cada simulação (`save` = `on-run`) ou pelo botão (`button`). Só os blocos do diagrama principal baixam sozinhos.
 **Desenhos RL e RC.** Indutor e capacitor têm o estilo de símbolo `series-rl` / `series-rc`: o elemento com um pequeno zigue-zague, que
 representa a resistência série (parâmetro `rser`; o desenho não muda o circuito).
@@ -1260,17 +1370,121 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 - **Fixar o conteúdo:** o link com o *commit* no lugar do ramo e, no fim, `#sha256=<resumo>` (`%23sha256%3D…` depois de codificar). Outro conteúdo é
   recusado. Um resumo que ficou fora do link, por falta de codificação, também: o arquivo abriria sem ser conferido.
 - **O que abre:** uma aba própria; o projeto aberto continua na dele. Nada do arquivo roda antes de Simular. Salvar grava uma cópia, e o arquivo de origem não muda.
+- **⋯ → Compartilhar modelo…** monta esse link. Cole o endereço público do arquivo; a janela o lê e diz se ele abre e simula, se é o mesmo modelo que está aberto e se o endereço
+  é fixo (tem o *commit*) ou acompanha um ramo ou uma tag. Só o endereço fixo oferece o `sha256`: num ramo, a próxima mudança quebraria o link. No GitHub, a tecla `Y` na
+  página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
+- **Arquivos ao lado do modelo:** um modelo que usa outros (`component('cargas/rl.evlm')`) abre inteiro, igual por link e pela pasta aberta. Por link, eles vêm do mesmo repositório e da mesma revisão; num Gist, do próprio Gist.
+  Ao abrir, entram no modelo como submodelos, num arquivo só ([evlm/README.md](evlm/README.md), «Um arquivo só»). Pela pasta, o que abre é uma cópia, `nome_completo.evlm`: Salvar não escreve sobre os arquivos da pasta.
+  O que não foi encontrado é dito e continua como estava. Limites: 32 arquivos, 8 níveis, 2 MB cada. O `sha256` do link confere o arquivo principal; os outros são fixados pelo *commit*. Num Gist, ou com um ramo no link, os outros podem mudar: a página diz isso ao abrir, e **Compartilhar** não apresenta a versão como fixa.
+- **Dados do trabalho…** (menu ⋯) grava no modelo aberto, ou no submodelo aberto, os autores (nome, instituição e ORCID), a versão, a licença e a publicação: linhas `authors`,
+  `version`, `license` e `publication` do `.evlm` ([evlm/README.md](evlm/README.md), seção 2). Tudo é opcional, nada muda na simulação, e um campo vazio não é escrito. A janela confere só a
+  forma do ORCID, do DOI, do ano e dos endereços; o EEVL não confere nem completa a autoria. Num modelo protegido, a janela não abre: a barra mostra os autores, e o botão Citar mostra tudo.
+- **Citar** tem três partes quando o modelo traz esses dados: **o artigo** (`publication`), **o modelo** (`authors`, com a versão, a licença e o endereço de quem o abriu por link ou pelos
+  exemplos) e **o simulador** (EEVL, com o DOI dele). Depois vêm os componentes com trabalho próprio. Uma citação completa em `references` com o mesmo DOI de `publication` é usada como a do artigo, como o
+  autor a escreveu, e não se repete. O BibTeX, e a citação quando
+  não há essa referência, são montados com os campos de `publication`, com os autores dela (`authors='Nome; Nome'`): quem fez o modelo pode não ser quem escreveu o artigo, e sem esse campo a citação sai sem autores. Sem esses dados, a janela é a de sempre.
+- **Versões antigas:** um EEVL anterior a estas linhas recusa o arquivo que as tem (E102).
+- **Registrar versão testada** (menu ⋯) grava no modelo `tested = eevl(version=…, date=…)` e todos os ajustes da simulação, também os iguais ao padrão. Só funciona depois de simular o
+  modelo como ele está. A versão é a publicada no GitHub, com DOI no Zenodo (`assets/js/eevl-version.js`); como a página muda entre duas versões, a data completa a informação. Compartilhar
+  avisa quando falta esse registro ou algum ajuste e leva a versão para o texto do artigo; a barra do modelo protegido a mostra, e diz quando a página é de outra versão. O registro não muda
+  sozinho se o modelo for editado depois: simule e registre de novo.
+- **Valores padrão dos componentes** não vão para o arquivo. Para que um modelo publicado não mude sem aviso, `tests/fastsim-defaults.test.mjs` falha quando um padrão existente muda ou some.
 - **Ainda não há:** a forma curta `github:dono/repo@versão/caminho`, arquivos ao lado do modelo e outras origens
   ([plano](evlm/PLANO.md), etapas 14, 15 e 17).
 
-Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`) e `assets/js/ui/open-link-dialog.js`. Testes:
+Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`), `assets/js/ui/open-link-dialog.js` e `assets/js/ui/share-link-dialog.js`. Testes:
 `tests/remote-file.test.mjs` e `scripts/check-fastsim-link-browser.mjs`, com respostas simuladas.
+
+## Modo protegido
+
+Um modelo aberto por link, um exemplo do FastSim ou um projeto que o dono travou não muda por engano. O arquivo `.evlm` continua sendo um arquivo comum, que qualquer
+pessoa pode editar fora daqui: a proteção não é segredo nem controle de licença.
+
+| No modelo protegido | |
+|---|---|
+| Simular, navegar, abrir submodelos, ler scripts e texto, copiar, exportar | sim |
+| Pôr e tirar as próprias sondas | sim; as do autor ficam. Tensão, velocidade, temperatura, sinais e a **corrente de indutor**, também em cada pino do indutor trifásico, lida dentro do motor. As outras correntes, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
+| Mudar um parâmetro com `open=true`, dentro de `min` e `max` | sim |
+| Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
+| Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
+
+- **Estado**, na barra do cadeado: **Original publicado**; **+ medições** e **+ análise**, que não mudam o resultado do autor; **Parâmetros modificados**, em que o resultado pode não ser o publicado. Uma aba guardada por uma versão anterior da página mostra **Estado desconhecido** até **Restaurar**. Um cenário do autor é o original.
+- **Outra versão do EEVL:** se o autor testou o modelo com outra versão, a barra diz qual é a desta página e dá o endereço da versão pedida (`EEVL_RELEASES`, em `assets/js/eevl-version.js`): onde ela ainda abre, quando está
+  publicada, ou o arquivo dela no Zenodo. Se for mais nova que a página, pede para recarregar. O modelo nunca é simulado em outra versão sem aviso.
+- **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
+- **Restaurar** volta ao modelo como foi aberto.
+- **Minha análise** (aba Scripts) é o script de quem lê. Roda depois dos scripts do autor, a cada simulação e no ▶, a partir das variáveis que eles deixam e dos mesmos sinais. Tem figuras próprias (**A1**, **A2**…):
+  `close all`, `clf` e `clear` só alcançam o que é dela. No Workspace, o que ela cria tem o tipo **Minha análise**, e uma variável do autor com outro valor aparece à parte, com o valor original na linha dela.
+  Um erro nela não tira nada do resultado. Os arquivos que ela escreve só são baixados pelo ▶. Fica na aba do projeto e vai com **Criar cópia**; não entra no `.evlm`. Para isso, os scripts do autor rodam outra vez, sem mostrar nem salvar nada; se sorteiam números ou leem o relógio, valem os valores do resultado que está na tela.
+- **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
+- Os exemplos liberam todos os parâmetros do modelo principal; o circuito, os scripts e os ajustes da simulação ficam travados. Teste: `tests/fastsim-examples-open.test.mjs`.
+- **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.
+- Salvar grava em arquivo do computador de quem lê, e nunca na origem.
+
+Implementação: `experiments/fast-sim/protection.js`; `setGuard` em `assets/js/editor/commands.js` recusa todo comando do diagrama, de qualquer origem; o que não passa por comandos (tabelas,
+scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. A análise do leitor é `runReaderScript`, em `assets/js/fastsim/runner.js`. Testes: `tests/fastsim-reader-script.test.mjs`, `scripts/check-fastsim-reader-browser.mjs`, `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
+compara o modelo antes e depois de cada tentativa.
+
+## Cenários
+
+Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo principal, e do tempo total, do passo e da decimação, para o mesmo circuito. Ficam no `.evlm` (`scenarios`, [linguagem](evlm/README.md)).
+
+- **Salvar como novo cenário** guarda os valores atuais da aba Modelo. **Abrir** um cenário põe os valores dele no modelo. **Atualizar** grava os valores atuais no cenário aberto.
+- **Um cenário guarda só o que varia.** Quando um parâmetro muda entre dois cenários, os anteriores passam a dizer o valor que tinham. Os outros parâmetros valem para todos; a aba avisa
+  quando um deles mudou. **×** em «Valores que mudam» devolve um parâmetro ao modelo.
+- **Componentes dentro e fora da simulação** também variam: desabilite um grupo de componentes ou um componente e salve o cenário. No `.evlm`, `disabled=['MRAC', 'R3']` diz os nomes; o
+  que algum cenário lista está na simulação nos cenários que não o listam. Um grupo inteiro é escrito pelo nome dele. Abrir um cenário é um passo de desfazer para os componentes.
+- Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
+- **Simular:** no alto da aba, **Simular selecionados** roda os cenários marcados ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca
+  memória). O ▶ de um cenário simula só ele. Cada um tem o seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Um que falha não para os outros; o motivo aparece em Saída. Pausar e
+  Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra em **Simular selecionados**.
+- **Cada cenário guarda o resultado dele.** Abrir um cenário simulado traz o circuito, os sinais no Workspace, as figuras, as estatísticas e as verificações dele, sem simular de novo. A marca verde diz **simulado**;
+  **resultado desatualizado**, que o modelo ou os valores mudaram depois (mover um componente não conta, e voltar ao valor anterior recupera a marca). Um cenário sem resultado limpa a tela do resultado do outro.
+  Os resultados ficam na memória da aba do projeto, até 500 MB (menos com pouca memória); além disso, os mais antigos saem, com aviso. Um resultado que sozinho passa do limite não é guardado: fica só na tela, com aviso. Não vão para o `.evlm`, e fechar a página os perde.
+- **Comparar** só acontece quando a pessoa pede: o botão (ou o menu) sobrepõe na aba Comparar os marcados já simulados.
+- **Botão direito num cenário** (no celular, toque longo; ou **⋯**): simular, ver o resultado, comparar, salvar os sinais (CSV), as figuras (PNG) ou tudo numa pasta. **Salvar resultados** faz o mesmo com os marcados. Numa pasta,
+  cada cenário ganha uma subpasta nova com `sinais.csv`, `figura-N.png`, `figura-N.svg` e os arquivos do script de saída; nada que já estava lá é alterado. Sem acesso a pastas no navegador, e no celular, sai um `.zip`.
+  Na pasta e no `.zip` vai também `origem.txt`: modelo, autores, licença, trabalho, link e `sha256`, estado em relação ao original, versão do EEVL, cenário e valores, como estavam quando a simulação começou; se algo mudou depois, o arquivo diz. Um arquivo salvo sozinho sai sem ele.
+- **Ligação com o artigo:** `shows=['Fig. 6', 'Tabela 5']` no cenário diz o que ele reproduz, e o cartão mostra. Um check com `scenario='nome'` só vale nele; com `match`, compara a curva simulada com os dados da
+  figura guardados no modelo ([linguagem](evlm/README.md), `checks`). O cartão mostra quantas verificações passaram. `shows` e `checks` são escritos no texto do modelo.
+- **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
+- **No script de saída**, `scenario` é o nome do cenário (texto vazio quando os valores não são de nenhum): `writematrix([t v], [scenario '.csv'])`. Os arquivos que o script escreve
+  (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
+- **Modelo protegido:** o leitor abre e simula os cenários do autor, também quando os parâmetros não têm `open=true`, e não os altera.
+- **Arquivo de entrada por cenário:** o parâmetro que escolhe o arquivo de um `from_file` varia como os outros («Arquivos de sinais», «Vários arquivos para um bloco»).
+- **Ainda não há:** cenários na linha de comando e no EEVL Scripts.
+
+Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
+
+## Grupos de componentes
+
+Componentes que entram e saem juntos da simulação, como o controlador PI e o MRAC de um mesmo conversor. Um componente está em no máximo um grupo.
+
+- **Criar:** selecione os componentes, botão direito, **Grupo de componentes › Novo grupo…**, e digite o nome. O mesmo menu põe a seleção num grupo que já existe, tira do grupo ou seleciona
+  o grupo todo.
+- **Ligar e desligar:** a lista fica no fim da aba Cenários, com uma caixa para cada grupo. Desligar o grupo desabilita os componentes dele
+  ([Desabilitar um componente](VISUAL-EDITOR.md)); a caixa fica no meio-termo quando só parte está na simulação.
+- O grupo é só um nome no componente (`group='MRAC'` no `.evlm`); não muda o circuito nem as ligações. Terra, desenho, texto e porta de submodelo não entram em grupo.
+- Os cenários acompanham o novo nome de um grupo ou de um componente. Desfeito o grupo, passam a citar os componentes um a um. Um nome que não existe mais é avisado e ignorado.
+- Num `for`, o grupo vale para todas as instâncias, na linha do `for`. Um submodelo tem os seus próprios grupos, que os cenários do modelo principal não controlam.
+- Só no FastSim. Testes: `tests/component-groups.test.mjs` e `scripts/check-component-groups-browser.mjs`.
+
+## Exemplos de referência
+
+Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e de cada sinal, mínimo, máximo, média,
+valor eficaz, último valor e a média em oito trechos iguais do tempo, que mostra quando as coisas acontecem. Cada um é simulado como ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
+
+- **Um exemplo de referência não é alterado para esconder uma regressão.** Se o teste reprova depois de uma mudança no motor, a primeira hipótese é o motor.
+- **Mudança de propósito:** `node scripts/reference-examples.mjs --update <id> --reason "por que mudou"`. Cria uma versão nova e registra a data, o motivo e o `sha256`; a anterior fica no `history`, e o arquivo dela, no histórico do Git.
+- **Tolerância**, relativa ao maior valor do sinal: 1e-6, e 1e-3 nos exemplos com chaveamento, máquinas ou controle que comuta, em que uma diferença mínima muda o instante de uma comutação. Não vale como erro do modelo em relação à realidade.
 
 ## Execuções salvas e aba Compare
 
 O botão **Salvar execução** guarda, só na memória da aba do projeto, uma cópia decimada (≤ 20 000 pontos por curva, envelope mín/máx preservado) dos sinais, do workspace e dos parâmetros escalares da execução (`assets/js/ui/saved-runs.js`). As salvas marcadas na lista aparecem tracejadas nas figuras. A estrela ★ marca a **referência**.
 
-A lista **Execuções salvas** (renomear, ★, remover, limpar, contagem e tamanho) fica só na aba Comparar; o Workspace tem apenas o botão **Salvar execução**, na mesma linha das abas. A aba **Comparar** (ao lado de Workspace) mostra, por padrão, as **figuras** do painel Figuras (subplots, eixos e rótulos LaTeX) com as execuções marcadas sobrepostas: a atual em traço cheio e as salvas tracejadas, com a legenda `curva [execução]` (`Atual`, `Run 1`, `Run 2`…). Só se repetem curvas cujo nome é o de um sinal gravado (`compareFigureSpecs` em `compare-core.js`); as demais, como um gráfico x–y do script, aparecem só da execução atual. Abaixo vêm a referência (★ ou escolhida na lista), os parâmetros que diferem e as variáveis escalares do workspace (diferença e %, maiores mudanças primeiro). As **métricas de erro** não aparecem por padrão: o botão **Adicionar métrica** mostra um sinal à escolha, com a referência tracejada, a atual cheia e o erro `atual − referência` embaixo; **Remover métrica** as oculta de novo. A **métrica** vem de uma lista suspensa: erro máximo (com sinal), erro RMS ponderado no tempo e diferença do valor final. A referência é interpolada linearmente nos instantes da atual (retenção para sinais discretos), só para o cálculo, e a comparação vale na janela de tempo comum. O cálculo é puro e testável (`assets/js/ui/compare-core.js`, `tests/compare-core.test.mjs`); a tela está em `compare-panel.js`. Como as curvas salvas são decimadas, as métricas usam as curvas reduzidas. Overshoot e tempo de acomodação virão como novos itens da mesma lista; o Spice fica para depois.
+A lista **Execuções salvas** (renomear, ★, remover, limpar, contagem e tamanho) fica só na aba Comparar; o Workspace tem apenas o botão **Salvar execução**, na mesma linha das abas. A aba **Comparar** (ao lado de Workspace) mostra, por padrão, as **figuras** do painel Figuras (subplots, eixos e rótulos LaTeX) com as execuções marcadas sobrepostas: a atual em traço cheio e as salvas tracejadas, com a legenda `curva [execução]` (`Atual`, `Run 1`, `Run 2`…). Só se repetem curvas cujo nome é o de um sinal gravado (`compareFigureSpecs` em `compare-core.js`), menos nas execuções de cenários, que guardam as próprias figuras e repetem todas; as demais, como um gráfico x–y do script, aparecem só da execução atual. Abaixo vêm a referência (★ ou escolhida na lista), os parâmetros que diferem e as variáveis escalares do workspace (diferença e %, maiores mudanças primeiro). As **métricas de erro** não aparecem por padrão: o botão **Adicionar métrica** mostra um sinal à escolha, com a referência tracejada, a atual cheia e o erro `atual − referência` embaixo; **Remover métrica** as oculta de novo. A **métrica** vem de uma lista suspensa: erro máximo (com sinal), erro RMS ponderado no tempo e diferença do valor final. A referência é interpolada linearmente nos instantes da atual (retenção para sinais discretos), só para o cálculo, e a comparação vale na janela de tempo comum. O cálculo é puro e testável (`assets/js/ui/compare-core.js`, `tests/compare-core.test.mjs`); a tela está em `compare-panel.js`. Como as curvas salvas são decimadas, as métricas usam as curvas reduzidas. Overshoot e tempo de acomodação virão como novos itens da mesma lista; o Spice fica para depois.
+
+**Execuções de outras abas.** As execuções continuam por aba, mas a aba **Comparar** também lista, só para leitura, as execuções salvas das outras abas abertas (rótulo `Execução (nome da aba)`; nomes de aba longos são cortados e nomes repetidos ganham um contador). A execução de outra aba aparece nas figuras como as demais, tracejada, nas curvas de mesmo nome; fechar a aba de origem a tira da lista. As execuções de uma região em modo RMS também podem ser salvas (`assets/js/fastsim/sep-rms-result.js`), com a variação do ângulo do rotor `X.d_delta`. Exemplo: `maquina-rede-falta-emt` e `maquina-rede-falta-rms` (docs/SEP-EMT-VS-RMS.md).
 
 ## Lista "Análises" do script de saída
 

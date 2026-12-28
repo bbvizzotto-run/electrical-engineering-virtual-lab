@@ -8,7 +8,7 @@ const artifacts = fileURLToPath(new URL('../artifacts/', import.meta.url));
 await mkdir(artifacts, { recursive: true });
 const folder = await mkdtemp(join(artifacts, 'lecture-l4-'));
 // EDITOR_FILE checks the single-file editor of build-lecture-l2-offline.mjs instead of the served one.
-const single = process.env.EDITOR_FILE ? pathToFileURL(process.env.EDITOR_FILE).href : null;
+const single = process.env.EDITOR_FILE ? pathToFileURL(process.env.EDITOR_FILE).href + '?example=sistemas-arquivos' : null;
 let page;
 try {
   page = await launchPage({ shots: process.env.SHOTS });
@@ -17,7 +17,7 @@ try {
   await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
   const editor = async () => {
     if (single) await page.cdp('Page.navigate', { url: single });
-    else await page.navigate('/experiments/lecture-l2/');
+    else await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
     await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Editor');
     await ev("(() => { const x = document.querySelector('#language'); x.value = 'pt-BR'; x.dispatchEvent(new Event('change', { bubbles: true })); })()");
   };
@@ -57,7 +57,7 @@ try {
 
   await click('#add-text');
   await set(field('kind'), 'ul', 'change');
-  await set(field('text-1'), 'primeiro\n*segundo*\n$x^2$');
+  await set(field('text-1'), '- primeiro\n- *segundo*\n- $x^2$');
   await drawn('[data-object="texto-2"]', 1);
   assert.equal(await ev("document.querySelectorAll('[data-object=\"texto-2\"] ul > li').length"), 3);
   console.log('OK: formatação por botões, atalho e Markdown, listas e HTML mostrado como texto.');

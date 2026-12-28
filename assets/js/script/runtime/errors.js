@@ -89,9 +89,11 @@ export const RUNTIME_MESSAGES_PT = {
   fileNotFound: (p) => (p.noFolder
     ? `Nenhuma pasta aberta: não é possível ler o arquivo ${q(p.name)}. Abra a pasta que contém o arquivo (coluna Pasta).`
     : `Arquivo ${q(p.name)} não encontrado na pasta aberta. Abra a pasta que contém o arquivo (coluna Pasta).`),
-  badFileName: (p) => `Nome de arquivo inválido ${q(p.name)}: use apenas o nome de um arquivo da raiz da pasta (sem '/', '\\', '..' nem ':').`,
+  badFileName: (p) => `Nome de arquivo inválido ${q(p.name)}: use um arquivo da pasta aberta, com '/' entre subpastas (sem '\\', '..' nem ':').`,
   fileTooLarge: (p) => `O arquivo ${q(p.name)} é grande demais (${p.mb} MB); o limite é ${p.limit} MB.`,
   fileReadError: (p) => `Não foi possível ler o arquivo ${q(p.name)} da pasta aberta.`,
+  fileHash: (p) => `O arquivo ${q(p.name)} não é o que o script declara: o sha256 da linha % @file é outro.`,
+  fileLinkLimit: (p) => `O arquivo ${q(p.name)} não foi lido: um script aberto por link lê até ${p.limit} arquivos ao lado dele.`,
   fileNotSent: (p) => `O arquivo ${q(p.name)} não foi enviado ao script: o nome não é um texto literal e os arquivos da pasta passam de ${p.limit} MB no total. Escreva o nome entre aspas na chamada.`,
   tooManyFiles: (p) => `Arquivos demais gravados por um script (limite ${p.limit}).`,
   // ---- fim arquivos ----
@@ -143,8 +145,9 @@ export const RUNTIME_MESSAGES_PT = {
   evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
   parforEvlmFile: (p) => `${q(p.name)} não foi enviado aos Workers do parfor: escreva o nome do arquivo .evlm como texto no corpo do parfor ou nas funções que ele chama (por exemplo simulate('modelo.evlm')).`,
   parforSimpleC: () => 'blocos simple_c precisam do compilador C, que não roda dentro de parfor: use for para este modelo.',
+  parforPrograms: () => 'o C deste bloco não foi compilado antes da região (o código ou os pinos dependem do parâmetro da iteração): use for para este modelo.',
   asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval nem por handle (@${p.name}).`,
-  asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada aqui: ode45, integral, arrayfun e afins a chamam sem esperar. fminsearch, fminbnd e fzero esperam; no Fast Run, passe a função direto a elas (@f, @(x) ... ou uma variável do mesmo script ou função) ou use o Run.',
+  asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada aqui: ode45, integral, arrayfun e afins a chamam sem esperar. fminsearch, fminbnd, fzero e particleswarm esperam; no Fast Run, passe a função direto a elas (@f, @(x) ... ou uma variável do mesmo script ou função) ou use o Run.',
   // ---- fim modelos .evlm ----
 };
 

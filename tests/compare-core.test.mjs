@@ -145,3 +145,44 @@ test('compareFigureSpecs: no matching signal leaves the figure as is; overlays t
   const out = compareFigureSpecs([drawn], [r], {currentName: 'Atual', allRuns: [r]});
   assert.deepEqual(out.specs[0].axes[0].traces.map((t) => t.name), ['a [Atual]', 'a [Run 1]']);
 });
+
+test('compareFigureSpecs: a run saved with the figures its script drew gives every curve of them, whatever the name, in the same place', () => {
+  const tr = (name, y, kind = 'line') => ({kind, name, x: [0, 1], y, lineStyle: '-', colorIndex: 0, marker: 'none'});
+  const fig = (...ts) => ({axes: [{traces: ts, legend: {show: false}}]}), cur = fig(tr('', [1, 1]), tr('eff', [2, 2]), tr('only now', [3, 3]));
+  const run = {name: 'Sombra', series: [{label: 'eff', x: [0, 1], y: [9, 9]}], figures: [fig(tr('', [5, 5]), tr('eff', [6, 6]))]};
+  const {specs, added} = compareFigureSpecs([cur], [run], {currentName: 'Atual'});
+  assert.equal(added, 2);
+  assert.deepEqual(specs[0].axes[0].traces.map((t) => [t.name, t.y[0]]), [['Atual', 1], ['eff [Atual]', 2], ['only now', 3], ['Sombra', 5], ['eff [Sombra]', 6]]);
+  assert.deepEqual(compareFigureSpecs([cur], [run]).specs[0].axes[0].traces.map((t) => t.name), ['only now', 'Sombra', 'eff [Sombra]']);
+  assert.equal(compareFigureSpecs([fig(tr('eff', [2, 2]))], [{...run, figures: [fig(tr('eff', [6, 6], 'bar'))]}]).specs[0].axes[0].traces[0].y[0], 9, 'another kind of curve: the signal of that name');
+});
+
+test('métrica RMS com lacuna interna: o intervalo sem dados não é ligado por trapézio nem entra na duração', () => {
+  const x = Array.from({length: 11}, (_, i) => i);   // 0..10
+  const ref = {series: [{label: 'v', x, y: x.map(() => 0)}]};
+  // o erro é 1 nas amostras de 0 a 2 e de 8 a 10, e a corrente não tem dados (NaN) de 3 a 7
+  const cur = {series: [{label: 'v', x, y: x.map((t) => (t >= 3 && t <= 7 ? NaN : 1))}]};
+  const c = compareSignal(ref, cur, 'v');
+  assert.ok(c.partial && c.x.length === 6);
+  assert.deepEqual([...c.brk], [0, 0, 0, 1, 0, 0]);
+  assert.ok(Math.abs(metricValue('rmsError', c) - 1) < 1e-12, `RMS ${metricValue('rmsError', c)} (ligando a lacuna daria 1 com dado inventado, mas a duração incluiria 5 s sem dados)`);
+  // sem a quebra, o erro de um trecho curto e outro com valor 3 daria a média errada: aqui os dois trechos pesam só pelo tempo coberto (2 s com erro 1 e 2 s com erro 3)
+  const cur2 = {series: [{label: 'v', x, y: x.map((t) => (t >= 3 && t <= 7 ? NaN : t <= 2 ? 1 : 3))}]};
+  const c2 = compareSignal(ref, cur2, 'v');
+  assert.ok(Math.abs(metricValue('rmsError', c2) - Math.sqrt((2 * 1 + 2 * 9) / 4)) < 1e-12, `RMS com lacuna ${metricValue('rmsError', c2)}`);
+});
+
+test('métrica RMS: lacuna só na referência entre duas amostras adjacentes da corrente corta o intervalo; sem intervalo coberto o RMS é amostral e partial é verdadeiro', () => {
+  const ref = {series: [{label: 'v', x: [0, 1, 2, 3, 4], y: [0, 0, NaN, 0, 0]}]}, cur = {series: [{label: 'v', x: [0, 4], y: [1, 3]}]};
+  const c = compareSignal(ref, cur, 'v');
+  assert.deepEqual([...c.brk], [0, 1]);
+  assert.equal(c.covered, 0);
+  assert.ok(c.partial, 'a lacuna da referência marca a comparação como parcial');
+  assert.ok(Math.abs(metricValue('rmsError', c) - Math.sqrt((1 + 9) / 2)) < 1e-12, 'só amostral: raiz da média dos quadrados dos dois pares');
+  // com grades iguais e a mesma lacuna da referência, o intervalo coberto antes e depois pesa pelo tempo coberto
+  const x = [0, 1, 2, 3, 4, 5, 6];
+  const ref2 = {series: [{label: 'v', x, y: [0, 0, 0, NaN, 0, 0, 0]}]}, cur2 = {series: [{label: 'v', x, y: x.map((t) => (t <= 2 ? 1 : 3))}]};
+  const c2 = compareSignal(ref2, cur2, 'v');
+  assert.equal(c2.covered, 4);
+  assert.ok(Math.abs(metricValue('rmsError', c2) - Math.sqrt((2 * 1 + 2 * 9) / 4)) < 1e-12, `RMS ${metricValue('rmsError', c2)}`);
+});

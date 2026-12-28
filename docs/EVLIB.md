@@ -7,6 +7,11 @@ Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas
 subcircuitos no EEVL Spice) e os coloca na biblioteca que quiser. Ela serve
 **somente para a paleta**. O circuito recebe uma cópia do componente e não depende mais da biblioteca.
 
+Um `.evlm` também pode citar uma biblioteca, com `lib = library('x.evlib')` e `X = lib.buck(...)` (etapa 14 de [evlm/PLANO.md](evlm/PLANO.md), por arquivo
+da pasta; por link é a 15). Ao abrir o modelo no FastSim, a biblioteca aparece na paleta e o modelo recebe uma cópia de cada componente que usa, como a paleta faz,
+com a linha do `library` guardada ([evlm/README.md](evlm/README.md), «Bibliotecas e arquivos por link»; Decisão 24). Biblioteca é sempre o `.evlib`; o `.evlm` não é
+biblioteca ([BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), Decisão 23 e Questões 23 a 29).
+
 ## 1. O arquivo
 
 ```
@@ -41,6 +46,7 @@ end
 - **Nome de componente:** letras, dígitos e `_`, começando por letra, até 48, sem `__`. A ordem no arquivo é a da paleta. Dois modelos de mesmo nome no mesmo nível são erro.
 - Um componente não usa outro do primeiro nível; a peça comum aos dois se repete dentro de cada um.
 - **Limites:** 2 MiB, 200 componentes, títulos de 80 caracteres e descrições de 2 000.
+- **Autores:** cada item de `authors` é um nome ou `person('Nome', institution='...', orcid='...')`, como no `.evlm`. Na janela, um por linha: `Nome; instituição; ORCID`.
 - Autoria e licença são **declaradas** por quem fez a biblioteca; o EEVL não as confirma, nem revisa ou valida bibliotecas de terceiros, e a janela diz isso.
 
 ## 2. No FastSim
@@ -62,11 +68,19 @@ end
 - **Mesmo nome e mesmo conteúdo** de um submodelo que já está no circuito: é reaproveitado. **Mesmo nome e outro conteúdo** (outra versão, ou uma cópia modificada): entra ao lado, como `buck_2`, e as duas convivem.
 - Mudar, substituir ou excluir a biblioteca nunca altera um circuito.
 - **Atualizar a cópia:** quando a biblioteca instalada tem outro conteúdo para o componente (outro `sha256`), as propriedades dele dizem isso e oferecem **Atualizar a cópia**, com confirmação. Mudam todas as cópias de mesmo nome no circuito, e o que foi editado nelas se perde; ficam os fios, o lado dos pinos (Spice) e os valores dos parâmetros que ainda existem. Se uma porta que a cópia tinha mudou ou sumiu, nada muda e o aviso diz qual. No EEVL Spice, desfaz-se com um passo; no FastSim, os submodelos não entram no desfazer. No FastSim, só a partir do modelo principal.
-- **Procedência:** o submodelo copiado leva `provenance` (no `.evlm`, `provenance = source(library=..., title=..., version=..., component=..., sha256=..., authors=..., license=...)`), que não tem efeito na simulação e sobrevive a salvar e reabrir. Ao pôr esse submodelo em outra biblioteca, o crédito continua.
+- **Procedência:** o submodelo copiado leva `provenance` (no `.evlm`, `provenance = source(library=..., title=..., version=..., component=..., sha256=..., authors=..., license=..., origin=...)`; `origin` é a linha `library(...)` que fez a cópia, o arquivo ou link e, se a linha o fixa, `#sha256=...` (`origin='lib/a.evlib#sha256=...'`), e só a cópia feita ao abrir um modelo o tem), que não tem efeito na simulação e sobrevive a salvar e reabrir. Ao pôr esse submodelo em outra biblioteca, o crédito continua.
 - **`sha256`** é do componente sem comentários, linhas em branco, espaços de estilo nem `provenance`: mudar o `boost` não muda o do `buck`.
 
-**Ainda não copiados**, com aviso: componentes com `variants`, com parâmetro estrutural (`structural=true`) ou com parâmetro de modelo (`component(...)`). O editor já os
-desenrola ao abrir, e a cópia perderia o sentido do parâmetro. O script `post`, os ajustes da simulação, as pontas de prova e os `checks` são do circuito e não vão para a biblioteca.
+**Componentes com escolhas** (`variants`, parâmetro estrutural ou parâmetro de modelo, `component(...)`) são copiados pelo texto. O editor desenha só a opção padrão, e um desenho
+não guarda as outras; por isso o bloco `model ... end`, com todas as opções e os comentários, entra no `.evlm` do circuito. Cada instância escolhe a sua nas propriedades, e duas
+instâncias podem usar opções diferentes. A partir daí o documento é um texto cujas linhas são mantidas, como o de um `.evlm` aberto. O que muda em relação aos outros:
+
+- no caminho para a biblioteca, as peças que qualquer opção usa entram no bloco, mesmo as que o desenho não mostra;
+- um componente que usa um arquivo do projeto (`component('cargas/rl.evlm')`) é recusado: a biblioteca é um arquivo só;
+- ao atualizar uma cópia, uma versão nova que não serve a uma instância (um tipo ou um valor que ela usa e a versão não aceita) é recusada, com o motivo, e nada muda;
+- o texto do circuito precisa poder ser escrito: se as mudanças do diagrama não cabem nele, nada é copiado e o motivo aparece.
+
+O script `post`, os ajustes da simulação, as pontas de prova e os `checks` são do circuito e não vão para a biblioteca.
 
 ## 4. No EEVL Spice
 
@@ -92,6 +106,13 @@ end
 - **Colocar** cria um bloco «Subcircuito SPICE» que leva a própria definição. O netlist fica completo: o `.subckt` é escrito uma vez, sem `.include`, e abre em qualquer navegador, sem a biblioteca. Editar esse `.subckt` na aba Netlist muda os blocos que o usam.
 - **Mesmo nome e mesma definição:** reaproveitada. **Mesmo nome e outra definição** (de outro bloco, ou de um arquivo da pasta incluído): entra como `divisor_2`.
 - **Procedência:** vai em `origin` na linha `* @block`, com os mesmos campos do FastSim, e aparece nas propriedades do bloco.
+- **Símbolo:** a mesma seção `external` do FastSim pode ficar ao lado da cerca (`circuits/subckt-symbol.js`). O componente continua só de Spice, e o bloco desenha dela o
+  tamanho, o título, as linhas, setas, círculos e traços (`pen`) e os textos simples, com as cores por papel (`color='muted'`, `'accent'`, `fill='fill'`); os pinos ficam nas bordas da
+  caixa, sem os nomes quando há desenho. Os lados de `pin(side='left'|'right'|'bottom')` valem para os pinos de mesmo nome do `.subckt`, se não houver `* @pins`. Ficam de
+  fora, com o nome no aviso: `glyph` (é do FastSim), texto com LaTeX, desenho com `when=` ou com `view=`, imagem, pino no alto, título com mais de 80
+  caracteres e os últimos desenhos que passariam de 24 000 caracteres no campo do bloco (cerca de cem linhas). Uma caixa dentro do símbolo não existe em `external`:
+  `box` é só a moldura (`symbol`) ou o ícone. O símbolo vai no campo `symbol` da linha `* @block`, então o
+  arquivo desenha o bloco sem a biblioteca, e atualizar a cópia a partir da biblioteca traz o símbolo novo.
 - **Adicionar à biblioteca:** nas propriedades de um bloco «Subcircuito SPICE» (o de um arquivo da pasta leva junto o que usa); ou, em **Bibliotecas…**, o circuito inteiro. Nesse caso cada rótulo de rede vira um pino, à esquerda ou à direita conforme a posição no desenho, e as análises ficam de fora. O nó `0` continua sendo o terra do circuito.
 
 ## 5. Módulos
@@ -104,6 +125,7 @@ end
 | `assets/js/component-library/link.js` | o download de um `.evlib` por link, sobre `assets/js/remote-file.js` (links aceitos e limites, comum aos modelos `.evlm`) |
 | `assets/js/ui/component-library-panel.js` | as janelas; recebe do aplicativo os textos e quem confere um componente |
 | `assets/js/fastsim/component-library.js` | submodelo → bloco da biblioteca, e bloco → submodelos do circuito |
+| `assets/js/fastsim/component-text.js` | o mesmo, pelo texto, para os componentes com escolhas |
 | `assets/js/circuits/component-library.js` | subcircuito ou circuito Spice → bloco da biblioteca, e bloco → parâmetros do `spice_subckt` |
 
 Os quatro primeiros não conhecem simulador. **Versões automáticas:** componente novo sobe o segundo número; removido ou renomeado, o primeiro; o resto, o terceiro.

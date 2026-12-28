@@ -1,31 +1,27 @@
 // Branch points of the wires (assets/js/editor/wire-junctions.js): a wire that leaves a pin together with another and parts from it later
-// gets its dot where they part; no wire end or dot sits on the middle of a wire it is not joined to. Runs over every Spice and FastSim example.
+// gets its dot where they part; no wire end or dot sits on the middle of a wire it is not joined to. Runs over every Spice example and stored FastSim diagram; rebuilt FastSim examples are checked in editor-wire-quality.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseExample, parseEvlmModel } from './helpers/fastsim-examples.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createRegistry, fromJSON, computeNets, endpointPosition } from '../assets/js/editor/document.js';
+import { createRegistry, fromJSON, computeNets, endpointPosition, deepFreeze } from '../assets/js/editor/document.js';
 import { analogDomain } from '../assets/js/editor/domains/analog.js';
 import { parseNetlistText } from '../assets/js/editor/domains/analog-sync.js';
 import { EXAMPLES } from '../experiments/circuit-editor/examples.js';
 import { branchReport, splitSharedRuns } from '../assets/js/editor/wire-junctions.js';
-import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
-import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const spiceReg = createRegistry([analogDomain]);
 const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
 const bends = (state, reg) => state.wires.reduce((n, w) => n + Math.max(0, [endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].length - 2), 0);
-const fastCases = () => readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name).map((f) => {
-  const model = parseExample(f).model, subs = model.submodels ?? {}, reg = createFastSimRegistry(subs);
-  delete model.layout; delete model.wiring;
-  return { name: f, reg, state: fromJSON(buildDiagram({ model, subs }).diagram, reg).state };
-});
+const states = new Map();
+function stateOf(ex) {
+  if (!states.has(ex.id)) states.set(ex.id, deepFreeze(parseNetlistText(ex.text).state));
+  return states.get(ex.id);
+}
 
 // Wire ends that still land on the middle of another net's wire (a pin or corner on a line that is not joined to it), per example: a ceiling
 // that only goes down. They come from components placed on a line of another net, which the router can only go around when there is room.
-const TOUCH_CEILING = { 'lab-bjt-pnp': 1, 'lab-fet-mosfet': 1, 'logic-d-flipflop': 4, 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'pendulum-observer.evlm': 1 };
-// synchronous-generators.evlm: 0 (with the electrical pins of the unit symbol on the right, the straight shafts no longer leave a stub on a label pin)
+const TOUCH_CEILING = { 'lab-bjt-pnp': 1, 'lab-fet-mosfet': 1, 'logic-d-flipflop': 4 };
 // Wires of one pin that still run together (collinear) because the point where they part is on a third wire: lab-bjt-emitter (collector wire
 // crossing the base wire at the pin's lead).
 const OVERLAP_CEILING = { 'lab-bjt-emitter': 1 };
@@ -55,19 +51,11 @@ test('two wires that leave a pin together get a junction where they part, and ke
 
 test('Spice examples: no wires running together from one pin, no dot off its branch, touches under the ceiling', () => {
   for (const ex of EXAMPLES) {
-    const { state } = parseNetlistText(ex.text);
+    const state = stateOf(ex);
     const b = branchReport(state, spiceReg);
     assert.ok(b.overlaps.length <= (OVERLAP_CEILING[ex.id] ?? 0), `${ex.id}: wires running together ${JSON.stringify(b.overlaps)}`);
     assert.ok(b.strayDots.length <= (OVERLAP_CEILING[ex.id] ?? 0), `${ex.id}: dots at ${JSON.stringify(b.strayDots)}`);
     assert.ok(b.touches.length <= (TOUCH_CEILING[ex.id] ?? 0), `${ex.id}: wire ends on the middle of a wire ${JSON.stringify(b.touches)}`);
-  }
-});
-
-test('FastSim examples (rebuilt from their netlists): the same checks', () => {
-  for (const c of fastCases()) {
-    const b = branchReport(c.state, c.reg);
-    assert.deepEqual(b.overlaps, [], c.name); assert.deepEqual(b.strayDots, [], c.name);
-    assert.ok(b.touches.length <= (TOUCH_CEILING[c.name] ?? 0), `${c.name}: ${JSON.stringify(b.touches)}`);
   }
 });
 
@@ -80,18 +68,9 @@ test('stored FastSim diagrams keep dots on real branch points', () => {
   }
 });
 
-test('auto-layout bends: regression ceiling over the Spice and FastSim examples (was 249 and 101; the clearance pass of wire-clearance.js adds a few bends to take wires off pins)', () => {
-  let spice = 0, fast = 0;
-  for (const ex of EXAMPLES) spice += bends(parseNetlistText(ex.text).state, spiceReg);
-  for (const c of fastCases()) {
-    const count = bends(c.state, c.reg);
-    if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
-    else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
-    else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 65, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right; 65 with the straight shafts, 59 before them)
-    else if (c.name === 'pv-generator.evlm') assert.ok(count <= 9, 'PV generator bends ' + count);   // 14 elements with probes and a power product; auto-layout of the bare netlist
-    else fast += count; // Keep the original examples' combined ceiling unchanged.
-  }
-  console.log('  [bends]', JSON.stringify({ spice, fast }));
+test('Spice auto-layout bends: regression ceiling (was 249; the clearance pass adds a few bends to take wires off pins)', () => {
+  let spice = 0;
+  for (const ex of EXAMPLES) spice += bends(stateOf(ex), spiceReg);
+  console.log('  [bends]', JSON.stringify({ spice }));
   assert.ok(spice <= 125, `spice ${spice}`);
-  assert.ok(fast <= 116, `fast ${fast}`);   // 106 + 10 of the three nlss-* examples (auto-layout, no stored layout)
 });

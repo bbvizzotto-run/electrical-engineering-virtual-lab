@@ -109,9 +109,11 @@ const runtime = {
   fileNotFound: (p) => (p.noFolder
     ? `No folder is open: the file ${q(p.name)} cannot be read. Open the folder that contains the file (Folder column).`
     : `File ${q(p.name)} not found in the open folder. Open the folder that contains the file (Folder column).`),
-  badFileName: (p) => `Invalid file name ${q(p.name)}: use only the name of a file in the root of the folder (no '/', '\\', '..' or ':').`,
+  badFileName: (p) => `Invalid file name ${q(p.name)}: use a file of the open folder, with '/' between subfolders (no '\\', '..' or ':').`,
   fileTooLarge: (p) => `The file ${q(p.name)} is too large (${p.mb} MB); the limit is ${p.limit} MB.`,
   fileReadError: (p) => `Could not read the file ${q(p.name)} from the open folder.`,
+  fileHash: (p) => `The file ${q(p.name)} is not the one the script declares: the sha256 of its % @file line is another.`,
+  fileLinkLimit: (p) => `The file ${q(p.name)} was not read: a script opened from a link reads up to ${p.limit} files beside it.`,
   fileNotSent: (p) => `The file ${q(p.name)} was not sent to the script: the name is not a literal string and the folder files exceed ${p.limit} MB in total. Write the name in quotes in the call.`,
   tooManyFiles: (p) => `Too many files written by one script (limit ${p.limit}).`,
   noSuchField: (p) => `The structure has no field ${q(p.name)}${p.fields ? ` (fields: ${p.fields})` : ' (it has no fields)'}.`,
@@ -159,8 +161,9 @@ const runtime = {
   evlmFailed: (p) => `The simulation of ${q(p.file)} failed: ${p.detail}`,
   parforEvlmFile: (p) => `${q(p.name)} was not sent to the parfor Workers: write the .evlm file name as text in the parfor body or in the functions it calls (for example simulate('model.evlm')).`,
   parforSimpleC: () => 'simple_c blocks need the C compiler, which does not run inside parfor: use for for this model.',
+  parforPrograms: () => 'the C of this block was not compiled before the region (its code or pins depend on the iteration parameter): use for for this model.',
   asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval or a handle (@${p.name}).`,
-  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd and fzero wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
+  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd, fzero and particleswarm wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
 };
 
 const support = {
@@ -229,6 +232,8 @@ const warnings = {
   'Graphics:decimated3': (p) => `surface of ${p.rows}×${p.cols} points reduced to ${p.nr}×${p.nc} for the plot (the workspace values do not change).`,
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
   'EEVL:integral:tolerance': () => 'integral: the tolerance was not met; the result may be inaccurate.',
+  'EEVL:particleswarm:serial': (p) => p.option ? "particleswarm: to evaluate in parallel, write the 'UseParallel' option as text in the call itself; the particles are evaluated in series." : `particleswarm: the objective function cannot be evaluated in parallel${p.line ? ` (line ${p.line})` : ''}${p.detail ? `: ${p.detail}` : ''}; the particles are evaluated in series.`,
+  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} of ${p.total} simulations failed and got an infinite cost (infeasible points).${p.detail ? ` First failure: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matrix is singular to working precision.',
   'MATLAB:nearlySingularMatrix': (p) => `Matrix is singular or badly conditioned; results may be inaccurate. RCOND = ${p.rcond}.`,
 };

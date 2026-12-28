@@ -3,13 +3,14 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
+import {EditorError, canDisable, canBypass, bypassPins, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, relocatePinDots, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, pickSlim, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
+import {mayBeDiagonal} from '../sep-diagonal.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.183';
 import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked, detourPath} from './wire-route.js?v=1.1.183';
@@ -22,9 +23,13 @@ import {regionFrameHit} from '../regions.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.183';
 import {strokeIcon} from '../../ui/icons.js?v=1.1.183';
+/** A disabled component is still in the drawing, much lighter than the ones in the circuit (also in an exported figure). */
+const DISABLED_OPACITY = 0.25;
+/** A bypassed block is drawn lighter too, with a line from its input to its output on top: the signal passes straight through. */
+const BYPASS_OPACITY = 0.4;
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
+const MENU_ICONS = {disable: 'stop', enable: 'check', bypass: 'redo', unbypass: 'check', copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -56,10 +61,12 @@ function isStraight(points) {
 
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
- * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol}
+ * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
+ * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hidePorts?: unwired pins that the context leaves out (not drawn, no wire starts there), hideParams?: parameter names never written beside the symbol,
+ *   labelSides?: sides tried for the label of a horizontal component, labelHit?: the label box also picks the component, before the pins around it}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, onWireOpen, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -152,16 +159,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
   // ---------- state ----------
-  let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
+  let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertPreset = null, insertKeep = false;
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
   let scene = {ports: [], components: [], wires: [], junctions: []};
-  let modelComponents = [], drawings = [];
+  let modelComponents = [], slimBodies = [], drawings = [];
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let noteEdit = null, lastNoteSize = 16;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
   let pickHandler = null, ghostRot = 0, ghostMirror = false, ghostTilt = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
-  const artworkDefaults = new Map();
+  const ownArtworkDefaults = new Map();
+  let artworkDefaults = ownArtworkDefaults, artworkBase = null;   // artworkBase: the look of new drawings in a special view (setArtworkBase)
   const pointers = new Map();
   const editingListeners = new Set();
   const contextProviders = new Set();
@@ -201,9 +209,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const regionList = regionTools.regions();
     for (const r of regionList) for (const m of r.members) owners.set(m, r);
     if (dropPreview?.status === 'transfer') for (const id of dropPreview.ids) { const to = regionList.find((r) => r.id === dropPreview.to); if (to) owners.set(id, to); else owners.delete(id); }
+    const wired = new Set(state.wires.flatMap((w) => [w.from, w.to]).filter((e) => e?.portId).map((e) => `${e.componentId}.${e.portId}`));
     for (const c of state.components) {
       if (isScript(c)) continue;   // initial / final script blocks live in the Scripts tab, not on the canvas
-      const out = symbolRenderer(c, owners.has(c.id) ? {region: owners.get(c.id)} : undefined);
+      const out = symbolRenderer(c, owners.has(c.id) ? {region: owners.get(c.id), connected: (portId) => wired.has(`${c.id}.${portId}`)} : undefined);
       const d = registry.getType(c.type);
       let bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position), tilt = null;
       if (c.tilt === true && TILTABLE.has(d.type)) {   // 45°: the body is drawn tilted about the pivot; the pins are on the grid, leads are stretched to them
@@ -213,12 +222,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         for (const p of doc.ports(c.id)) { const x0 = Math.min(bbox.x, p.position.x), y0 = Math.min(bbox.y, p.position.y), x1 = Math.max(bbox.x + bbox.w, p.position.x), y1 = Math.max(bbox.y + bbox.h, p.position.y); bbox = {x: x0, y: y0, w: x1 - x0, h: y1 - y0}; }
       }
       comps.push({c, d, out, bbox, tilt});
-      for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
+      for (const p of doc.ports(c.id)) { if (!out.hidePorts?.includes(p.id)) ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir, ...(p.hidden ? {hidden: true} : {})}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
     const junctions = state.junctions.map((j) => ({id: j.id, x: j.position.x, y: j.position.y}));
     scene = {ports, components: comps.map(({c, bbox}) => ({id: c.id, bbox})), wires, junctions, portPos};
+    slimBodies = comps.filter(({out}) => out.labelHit).map(({c, bbox: b}) => { const across = b.h > b.w; return {hit: c.id, x: b.x + (across ? 0 : b.w / 4), y: b.y + (across ? b.h / 4 : 0), w: across ? b.w : b.w / 2, h: across ? b.h / 2 : b.h}; });   // the middle half: the ends stay for the pins
     modelComponents = comps.filter(({d}) => !isArtwork(d)).map(({c, bbox}) => ({id: c.id, bbox}));
     drawings = [];
 
@@ -228,12 +238,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       segments: wires.flatMap((w) => w.points.slice(1).map((p, i) => [w.points[i], p])),
       points: ports.map((p) => ({x: p.x, y: p.y, r: 5})), rects: []
     };
+    const bypassLines = [];
     for (const {c, d, out, bbox, tilt} of comps) {
       const sel = selection.has(keyC(c.id));
-      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
-        'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
+      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : '') + (c.disabled === true ? ' eev-disabled' : '') + (c.bypass === true ? ' eev-bypassed' : ''), ...(c.disabled === true ? {opacity: DISABLED_OPACITY} : c.bypass === true ? {opacity: BYPASS_OPACITY} : {}), 'data-id': c.id, 'data-type': c.type, role: 'img',
+        'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}) + (c.disabled === true ? `, ${t('aria.disabled')}` : '') + (c.bypass === true ? `, ${t('aria.bypassed')}` : ''),
         transform: `matrix(${(tilt ? tilt.m : placementMatrix(c.rotation, c.mirror, c.position)).join(' ')})`});
       if (tilt) g.append(...tiltedParts(d, c, out.node, tilt, c.id)); else g.append(out.node);
+      if (c.bypass === true && c.disabled !== true) {   // bypass: a line from the input to the output over the lighter symbol, the path the signal takes
+        const pins = bypassPins(d, c), a = pins && portPos.get(`${c.id}.${pins.input}`), b = pins && portPos.get(`${c.id}.${pins.output}`);
+        if (a && b) bypassLines.push(S('path', {class: 'eev-bypass', d: `M${a.x} ${a.y}L${b.x} ${b.y}`, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'pointer-events': 'none', 'data-owner': c.id}));
+      }
       const artwork = isArtwork(d), behind = artwork && (c.params.behind || d.region === true);   // a Região SEP fica sempre atrás dos componentes
       const outline = sel ? S('rect', {class: 'eev-sel-box', rx: 3}) : null;
       if (artwork) drawings.push({c, d, out, bbox, behind, outline});
@@ -243,6 +258,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         (artwork ? gDrawFront : gComps).append(outline);
       }
     }
+    gComps.append(...bypassLines);
     // partner links (coupled inductors): a dashed line between the core bars of two components, with the coupling on it. Drawn once per pair, under the symbols' labels.
     {
       const byId = new Map(comps.map((x) => [x.c.id.toLowerCase(), x])), done = new Set();
@@ -296,15 +312,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params && !out.hideParams?.includes(k)).map((k) => `${k}=${paramText(c.params[k])}`);
       const displayText = out.internalDisplayText ? '' : disp.text;
-      const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
+      const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name && !d.nameHidden?.(c.params) ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
       const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);
       // a 45° component: its text goes on the two diagonal sides of the body (upper-right / lower-left for a "\" body, upper-left / lower-right for a "/" body)
       const slanted = c.tilt === true && TILTABLE.has(d.type), pp = slanted ? doc.ports(c.id).map((q) => q.position) : [], backslash = pp.length >= 2 && (pp[1].x - pp[0].x) * (pp[1].y - pp[0].y) > 0;   // the pins tell the slope
-      const sides = disp.pos !== 'auto' ? [disp.pos] : slanted ? (backslash ? ['ur', 'll', 'lr', 'ul'] : ['ul', 'lr', 'ur', 'll']) : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : ['bottom', 'top', 'right', 'left'];
+      const sides = disp.pos !== 'auto' ? [disp.pos] : slanted ? (backslash ? ['ur', 'll', 'lr', 'ul'] : ['ul', 'lr', 'ur', 'll']) : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : out.labelSides ?? ['bottom', 'top', 'right', 'left'];
       const pick = chooseLabelPlacement(bbox, size, {...obstacles, rects: [...others, ...obstacles.rects]}, {sides, ...(slanted ? {center: transformPoint(pivotOf(d), c.rotation, c.mirror, c.position)} : {})});
-      obstacles.rects.push({...pick.box, label: true});
+      obstacles.rects.push({...pick.box, label: true, ...(out.labelHit ? {hit: c.id} : {})});
       // right: left-aligned block, left: right-aligned block, top/bottom: centred lines
       const anchor = pick.side === 'right' || pick.side === 'ur' || pick.side === 'lr' ? 'start' : pick.side === 'left' || pick.side === 'ul' || pick.side === 'll' ? 'end' : 'middle';
       const x = anchor === 'start' ? pick.box.x : anchor === 'end' ? pick.box.x + pick.box.w : pick.box.x + pick.box.w / 2;
@@ -323,6 +339,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         gLabels.append(lab);
       });
     }
+    const off = new Set(comps.filter(({c}) => c.disabled === true).map(({c}) => c.id));
+    if (off.size) for (const l of gLabels.children) if (off.has(l.dataset.owner)) l.setAttribute('opacity', DISABLED_OPACITY);
     scene.labels = obstacles.rects.filter((r) => r.label);
     const netOfWire = new Map();
     for (const n of doc.nets()) for (const id of n.wires) netOfWire.set(id, n.id);
@@ -349,6 +367,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const p of ports) {
       const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
+      if (p.hidden && !isHover) continue;   // a hidden pin (the bar's) shows only while it is the target of a wire
       if (isConn && !isHover) continue;   // a connected pin shows no ball (black dots mark >= 3 connections, see connectionDots); only the pin under the pointer is highlighted
       gPorts.append(S('circle', {class: 'eev-port' + (isConn ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (showAll ? ' eev-armed' : ''),
         cx: p.x, cy: p.y, r: isHover ? 5 : showAll ? 4 : 3, 'data-port': key}));
@@ -410,22 +429,26 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const w of wires) detourWire(w.id);
   }
   // Every symbol already has a minimum-length pin stub, so wires are free to leave and enter a pin in any direction (no lead-axis constraint).
-  const portDir = () => null;
+  // ...except at the hidden pins of a busbar (no stub of their own): the wire leaves them along their side and runs straight for BAR_LEAD before turning, so no stretch of it lies beside the bar
+  const BAR_LEAD = 20;
+  const hiddenPin = (s) => (s?.kind === 'port' ? scene.ports.find((q) => q.componentId === s.componentId && q.portId === s.portId && q.hidden) ?? null : null);
+  const portDir = (s) => hiddenPin(s)?.dir ?? null;
+  const leadOf = (w) => (hiddenPin(w.start) || hiddenPin(w.target) ? BAR_LEAD : grid);
   function routePath(w, end) {
     const base = [w.startPos, ...w.fixed], from = base[base.length - 1];
     let preferFirst = 'h';
     if (base.length > 1) preferFirst = dirOf(base[base.length - 2], from) === 'h' ? 'v' : 'h';
     else if (w.start.kind === 'wire') { const pts = scene.wires.find((x) => x.id === w.start.wireId)?.points; if (pts) preferFirst = dirOf(pts[w.start.segment], pts[w.start.segment + 1]) === 'h' ? 'v' : 'h'; }
     // Leave the first pin along its lead axis (only for the first leg) and enter the target pin along its own.
-    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid,
+    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid, lead: leadOf(w),
       startDir: base.length === 1 ? portDir(w.start) : null, endDir: portDir(w.target)});
     return simplifyPath([...base, ...r.points.slice(1)]);
   }
   function tracePath(w, end) {
-    const tr = orthogonalizeTraceWithLeads(w.trace, {grid, start: w.startPos, end, startDir: portDir(w.start), endDir: portDir(w.target)}) ?? orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
+    const tr = orthogonalizeTraceWithLeads(w.trace, {grid, start: w.startPos, end, lead: leadOf(w), startDir: portDir(w.start), endDir: portDir(w.target)}) ?? orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
     const obs = routeObstacles(w.start, w.target);
     if (!pathBlocked(tr, obs)) return tr;
-    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid, startDir: portDir(w.start), endDir: portDir(w.target)}).points.slice(1)]);
+    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid, lead: leadOf(w), startDir: portDir(w.start), endDir: portDir(w.target)}).points.slice(1)]);
   }
   const wiringPath = (w, end) => (w.tracing ? tracePath(w, end) : routePath(w, end));
   function startWiring(spec, {fromSelect = false, tracing = false, time = 0, client = null} = {}) {
@@ -584,10 +607,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
+  // a preset that changes a form (plate data) also needs the values the type derives from it (`derive`, as when the field is edited), since nothing edits the field at insertion
+  function presetDerived(d, params) {
+    if (!insertPreset || !d.derive) return params;
+    const full = {...Object.fromEntries(Object.entries(d.params).map(([n, s]) => [n, s.default])), ...params};
+    const out = d.derive(full, Object.keys(insertPreset)[0]);
+    return out?.set ? {...params, ...out.set} : params;
+  }
   function ghostComponent({at, type, pos}) {
     const d = registry.getType(type), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at));
+    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at, insertPreset));
     return {id: '__ghost', type, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
@@ -609,7 +639,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           if (spec.validate && !spec.validate(value)) continue;
           clean[key] = value;
         }
-        artworkDefaults.set(kind, clean);
+        ownArtworkDefaults.set(kind, clean);
       }
     } catch { /* storage is optional */ }
   }
@@ -625,6 +655,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const base = Object.fromEntries(STYLE_KEYS.filter(k => schema[k]).map(k => [k, schema[k].default]));
     if (kind !== 'text' && kind !== 'highlight') base.strokeWidth = 2;
     if (kind === 'highlight') Object.assign(base, {color: '#eab308', strokeWidth: 6, opacity: .35});
+    Object.assign(base, artworkBase?.[kind] ?? {});
     return {...base, ...(artworkDefaults.get(kind) ?? {}), ...(selected ? Object.fromEntries(STYLE_KEYS.filter(k => k in selected.params).map(k => [k, selected.params[k]])) : {}), kind, selected: !!selected, selectedIds: items.map(c => c.id)};
   }
   function setDrawingProperties(patch) {
@@ -634,6 +665,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of items) for (const [k,v] of Object.entries(values)) if (registry.getType(c.type).params[k]) stack.setParam(c.id,k,v);
     }));
     artworkDefaults.set(current.kind, {...artworkDefaults.get(current.kind), ...values});
+    if (artworkBase) { notifyEditing(); renderOverlay(); return; }   // the choices of a special view are not the person's defaults
     try { localStorage.setItem(ARTWORK_STYLE_STORAGE, JSON.stringify(Object.fromEntries(artworkDefaults))); } catch { /* storage is optional */ }
     notifyEditing(); renderOverlay();
   }
@@ -657,7 +689,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (g.kind !== 'highlight') params.strokeWidth = 2;
     if (g.kind === 'box') params.behind = true;
     if (g.kind === 'highlight') Object.assign(params, {color: '#eab308', strokeWidth: 6, opacity: 0.35});
-    Object.assign(params, artworkDefaults.get(g.kind) ?? {});
+    Object.assign(params, artworkBase?.[g.kind] ?? {}, artworkDefaults.get(g.kind) ?? {});
     return {id: '__drawing', type: DRAWING_TYPE, domainId: d.domainId, params, position: g.start, rotation: 0, mirror: false};
   }
   function collectDrawingPoint(g, world, finish = false, shift = false, ctrl = false) {
@@ -728,7 +760,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'redo': return stack.canRedo;
       case 'rotate': case 'mirror': case 'flip-vertical':
         return tool === 'insert' || selectedComponents().length > 0;
-      case 'rotate-45': return tool === 'insert' ? !!insertType && TILTABLE.has(insertType) : tiltableIds().length > 0;
+      case 'rotate-45': return tool === 'insert' ? !!insertType && TILTABLE.has(insertType) : tiltableIds().length > 0 || diagonalWireIds().length > 0;
       case 'delete': return selection.size > 0;
       case 'duplicate': return tool !== 'insert' && selectedComponents().length > 0;
       case 'fit': case 'zoom-in': case 'zoom-out': return true;
@@ -759,14 +791,30 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       throw e;
     }
   }
+  /** Says that an edit was done, or why the document could not change (a protected model). */
+  function done(key) { const why = stack.refusal; if (why) say(refusal('protected', why), 'error'); else say(t(key)); }
   function refusal(code, reason) {
     const k = 'reason.' + code, s = t(k);
     return t('status.refused', {reason: s === k ? reason : s});
   }
   function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
   function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
+  /** The selected components that are out of the simulation (`off`), or the ones in it that can be taken out. */
+  const togglable = (off) => selectedComponents().filter((id) => { const c = doc.getComponent(id); return c && (c.disabled === true) === off && canDisable(registry.getType(c.type), c); });
+  const bypassTogglable = (on) => selectedComponents().filter((id) => { const c = doc.getComponent(id); return c && (c.bypass === true) !== on && (!on || canBypass(registry.getType(c.type), c)); });
+  function doBypass(on) { const ids = bypassTogglable(on); if (ids.length && attempt(() => stack.setBypass(ids, on))) say(t(on ? 'status.bypassed' : 'status.unbypassed', {count: ids.length})); }
+  function doDisable(off) { const ids = togglable(!off); if (ids.length && attempt(() => stack.setDisabled(ids, off))) say(t(off ? 'status.disabled' : 'status.enabled', {count: ids.length})); }
   const tiltableIds = () => selectedComponents().filter((id) => TILTABLE.has(doc.getComponent(id)?.type));
-  function doRotate45() { const ids = tiltableIds(); if (ids.length) attempt(() => stack.rotate45(ids)); }
+  // wires of a SEP region (power, both ends in members of one region) take 45°: the same button turns their 90° corners into 45° cuts and back (docs/SEP-DESENHO-UNIFILAR.md, R7)
+  const diagonalWireIds = () => selectedWires().filter((id) => {
+    const w = doc.state.wires.find((x) => x.id === id);
+    return w && mayBeDiagonal(doc.state, w, (cid, pid) => { const c = doc.getComponent(cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; });
+  });
+  function doRotate45() {
+    const ids = tiltableIds(), wires = diagonalWireIds();
+    if (ids.length) attempt(() => stack.rotate45(ids));
+    if (wires.length) attempt(() => stack.toggleWire45(wires));
+  }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
   // ---------- copy / cut / paste / duplicate ----------
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
@@ -799,7 +847,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     const cw = []; for (const w of wires) { const from = ep(w.from), to = ep(w.to); if (from && to) cw.push({from, to, vertices: (w.vertices ?? []).map((v) => ({...v}))}); }
     clip = {
-      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params: structuredClone(c.params)})),
+      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, bypass: c.bypass === true, group: c.group ?? '', params: structuredClone(c.params)})),
       junctions: st.junctions.filter((j) => juncIds.has(j.id)).map((j) => ({id: j.id, position: {...j.position}})),
       wires: cw,
     };
@@ -818,7 +866,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of clip.comps) {
         const params = structuredClone(c.params);
         if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
-        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params}));
+        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, bypass: c.bypass === true, group: c.group ?? '', params}));
       }
       for (const j of clip.junctions ?? []) jmap.set(j.id, s.addJunction({position: {x: j.position.x + d, y: j.position.y + d}}));
       const ep = (e) => e.componentId !== undefined ? {componentId: map.get(e.componentId), portId: e.portId} : e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : {point: {x: e.point.x + d, y: e.point.y + d}};
@@ -848,7 +896,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (cs.length) s.removeComponent(cs);
     }));
     clearSelection();
-    say(t('status.deleted'));
+    done('status.deleted');
   }
   function doUndo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
   function doRedo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
@@ -887,7 +935,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const {wireId, segment} = menuSeg; menuSeg = null;
     attempt(() => stack.deleteWireSegment(wireId, segment));
     clearSelection();
-    say(t('status.segmentDeleted'));
+    done('status.segmentDeleted');
   }
   /** Name for the next placed net label: the last one used (so one label can be dropped at several places), else the first free "N<k>". */
   function nextLabelName(d) {
@@ -903,13 +951,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!insertType) return;
     regionAssign = null;
     const {at, type, pos} = ghostPlan(world), d = registry.getType(type), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : {...insertParams?.(type), ...regionTools.insertParams(type, at)};
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : presetDerived(d, {...insertParams?.(type), ...regionTools.insertParams(type, at, insertPreset)});
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
       const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
-      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); }   // dentro de uma região: associação explícita, se o destino é único e compatível
+      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); regionTools.assertPreset(type, insertPreset, params); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
     }));
     if (cid === undefined) return;
@@ -950,6 +998,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'rotate-45': if (tool === 'insert') rotateGhost45(); else doRotate45(); break;
       case 'mirror': doMirror(); break;
       case 'flip-vertical': doFlipVertical(); break;
+      case 'disable': doDisable(true); break;
+      case 'bypass': doBypass(true); break;
+      case 'unbypass': doBypass(false); break;
+      case 'enable': doDisable(false); break;
       case 'delete': case 'delete-wire': doDelete(); break;
       case 'copy': doCopy(); break;
       case 'duplicate': doDuplicate(); break;
@@ -985,7 +1037,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, enabled: togglable(false).length, disabled: togglable(true).length, bypassable: bypassTogglable(true).length, bypassed: bypassTogglable(false).length, tiltable: tiltableIds().length > 0 || diagonalWireIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});
@@ -1073,7 +1125,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     closeNoteEditor();
     const comp = id ? doc.getComponent(id) : null, type = noteType();
     if (!comp && !type) return;
-    const defaults = artworkDefaults.get('text') ?? {};
+    const defaults = {...artworkBase?.text, ...artworkDefaults.get('text')};
     const size = Number(comp?.params.size) || defaults.size || lastNoteSize, pos = comp ? comp.position : snapPoint(world, snapToGrid ? grid : 1);
     const el = document.createElement('textarea');
     el.className = 'eev-note-editor'; el.value = comp?.params.text ?? ''; el.rows = 1; el.spellcheck = false; el.setAttribute('aria-label', t('note.editor'));
@@ -1107,7 +1159,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         else if (text !== comp.params.text) { attempt(() => stack.setParam(comp.id, 'text', text)); say(t('status.noteEdited')); }
       } else if (text) {
         const nid = attempt(() => stack.addComponent({type, position: pos, params: {text, size, ...defaults}}));
-        if (nid) { lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
+        if (nid) { if (!artworkBase) lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
       }
       if (tool === 'text') setTool('select');
       svg.focus({preventScroll: true});
@@ -1148,14 +1200,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- pointer handling ----------
   // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
   // tool or another palette item. keep:false gives a one-shot insertion.
-  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = ''} = {}) {
+  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = '', preset = null} = {}) {
     if (!['select', 'wire', 'insert', 'erase', 'text', 'pick'].includes(next) && !DRAWING_TOOLS.has(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
     if (DRAWING_TOOLS.has(next) && !registry.hasType(DRAWING_TYPE)) return;
     cancelGesture(); wiring = null; hoverTarget = null;
     hoverPort = null; hoverComp = null; svg.dataset.hover = ''; svg.classList.remove('eev-over-port');
     if (next === 'pick' && typeof onPick !== 'function') throw new RangeError('pick needs onPick');
-    tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
+    tool = next; insertType = next === 'insert' ? type : null; insertPreset = next === 'insert' ? preset : null; insertKeep = keep;
     pickHandler = next === 'pick' ? onPick : null;
     insertConfirm = next === 'insert' && confirm;
     ghostRot = 0; ghostMirror = false; ghostTilt = false;
@@ -1222,6 +1274,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     return null;
   }
   function pickAt(world, touch, opts) {
+    const slim = tool === 'select' ? pickSlim({...scene, components: modelComponents}, slimBodies, world, {labelTol: pxToWorld(touch ? 8 : 2), bodyTol: pxToWorld(touch ? 4 : 0), portRadius: tolPort(touch)}) : null;
+    if (slim) return slim;
     const options = opts ?? {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)};
     return pickTarget({...scene, components: modelComponents}, world, options) ?? artworkAt(world, pxToWorld(touch ? 8 : 5));
   }
@@ -1267,7 +1321,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     svg.focus({preventScroll: true});
     pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
     // a link in a note: opened on pointerup when the pointer did not move (the capture below sends the click to the canvas)
-    linkDown = e.button === 0 ? {href: e.target?.closest?.('[data-eevl-link]')?.getAttribute('data-eevl-link') ?? null, x: e.clientX, y: e.clientY, pointerId: e.pointerId} : null;
+    linkDown = e.button === 0 && !wiring ? {href: e.target?.closest?.('[data-eevl-link]')?.getAttribute('data-eevl-link') ?? null, x: e.clientX, y: e.clientY, pointerId: e.pointerId} : null;
     try { svg.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     if (pointers.size === 2) { startPinch(); e.preventDefault(); return; }
     if (pointers.size > 2) return;
@@ -1516,13 +1570,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           try {
             regionTools.assertNoNesting();
             if (plan.status === 'unchanged' && plan.to) setActiveRegion(plan.to);   // soltar dentro da região é interagir com ela
-            say(plan.status === 'ambiguous' ? regionMessage({code: 'drop-ambiguous'}, langNow()) : t('status.moved'));
+            if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow())); else done('status.moved');
           } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
         }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
-        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); done('status.moved'); }
         break;
       case 'marquee': {
         if (g.started) {
@@ -1595,6 +1649,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function onDblClick(e) {
     if (tool !== 'select') return;
     const hit = pickAt(toWorld(e), false, {portRadius: 0, wireTol: 0});
+    if (onWireOpen && hit?.kind !== 'component') {
+      const on = pickAt(toWorld(e), false, {portRadius: 0, wireTol: pxToWorld(6)});
+      if ((on?.kind === 'segment' || on?.kind === 'vertex') && onWireOpen(on.wireId)) return;
+    }
     if (!hit) { openNoteEditor({world: toWorld(e), snapToGrid: e.ctrlKey}); return; }
     if (hit.kind !== 'component') return;
     if (isNote(hit.id)) editNote(hit.id); else editParams(hit.id);
@@ -1675,6 +1733,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const on = (el, ev, fn, opts) => { el.addEventListener(ev, fn, opts); disposers.push(() => el.removeEventListener(ev, fn, opts)); };
   const disposers = [];
   on(svg, 'pointerdown', onPointerDown); on(svg, 'pointermove', onPointerMove); on(svg, 'pointerup', onPointerUp);
+  on(svg, 'click', (e) => { if (e.detail > 0 && e.target?.closest?.('[data-eevl-link]')) e.preventDefault(); });   // onPointerUp has opened it; Enter on the link (detail 0) is the browser's
   on(svg, 'pointercancel', onPointerCancel); on(svg, 'wheel', onWheel, {passive: false}); on(svg, 'contextmenu', onContextMenu);
   on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp); on(svg, 'paste', onPaste);
   // The copy / cut / paste / duplicate / undo / select-all shortcuts also work when the focus is on the page itself or on a button (after an inspector or a note editor
@@ -1730,6 +1789,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     setTool, getTool: () => tool,
     getActiveRegion: () => activeRegion, setActiveRegion,
     getDrawingProperties, setDrawingProperties, getArtworkStyle: getDrawingProperties, setArtworkStyle: setDrawingProperties,
+    /** `base`: {kind: params} of what is drawn in a special view (the symbol of a block), with choices of its own; null: back to the person's defaults. */
+    setArtworkBase(base) { artworkBase = base; artworkDefaults = base ? new Map() : ownArtworkDefaults; notifyEditing(); }, hasArtworkBase: () => artworkBase !== null,
     getSelectedArtwork: selectedArtwork, addImage,
     setClipboardImageHandler(handler) { clipboardImageHandler = handler; },
     getSelection: () => [...selection],

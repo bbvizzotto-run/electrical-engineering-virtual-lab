@@ -81,28 +81,24 @@ try {
   await step('new .c file starts with the template in the CodeMirror editor and is marked as main', async () => {
     await click('new-file');
     assert.equal(await ev("document.getElementById('file-name').value"), 'controller.c');
-    assert.match(await ev("document.getElementById('editor').shadowRoot.textContent"), /__eevl_step/);
+    assert.match(await ev("document.getElementById('editor').shadowRoot.textContent"), /eevl_step_fast/);
     assert.equal(await ev("document.querySelector('#file-list input[type=radio]').checked"), true);
   });
   await step('compile with strip: contract ok, 64-hex hash, no imports, hardened module not larger', async () => {
     await compileAndWait('strip');
     assert.equal(await ev("document.getElementById('errors').hidden"), true, await text('errors'));
-    assert.match(await text('problems'), /follows the black-box contract/);
-    const facts = await text('facts'); assert.match(facts, /[0-9a-f]{64}/); assert.match(facts, /ImportsnoneExports|Importsnone/i);
+    assert.match(await text('problems'), /follows the controller contract/);
+    const facts = await text('facts'); assert.match(facts, /[0-9a-f]{64}/); assert.match(facts, /Inputs.*Outputs/i);
     const [out, raw] = [...facts.matchAll(/(\d+) B/g)].map((m) => Number(m[1])); assert.ok(out <= raw, `${out} > ${raw}`);
   });
   await step('equivalence check: raw and hardened modules give identical outputs', async () => {
     await click('verify'); await wait(async () => /Identical outputs in 500 steps/.test(await text('verify-status')), 'verify');
   });
-  await step('invalid port counts are refused without running', async () => {
-    await ev("document.getElementById('nin').value='0';true"); await click('verify');
-    assert.match(await text('verify-status'), /integers from 1 to 16/); await ev("document.getElementById('nin').value='2';true");
-  });
   await step('a project folder: main.c includes ctrl.h; only the marked .c is compiled; level none keeps the raw module', async () => {
     await mkdir(join(data, 'proj', 'inc'), {recursive: true});
-    await writeFile(join(data, 'proj', 'inc', 'ctrl.h'), '#define KP 2.5f\n');
-    await writeFile(join(data, 'proj', 'main.c'), '#include "inc/ctrl.h"\nstatic float in_[1], out_[1];\nfloat *__eevl_inputs(void){return in_;}\nfloat *__eevl_outputs(void){return out_;}\nvoid __eevl_step(void){out_[0]=KP*in_[0];}\n');
-    await writeFile(join(data, 'proj', 'broken.c'), 'int broken( {\n');
+    await writeFile(join(data, 'proj', 'inc', 'ctrl.h'), '#define KP 2.5\n');
+    await writeFile(join(data, 'proj', 'main.c'), '#include "eevl.h"\n#include "inc/ctrl.h"\nvoid eevl_step_fast(void){y1=KP*x1;}\n');
+    await writeFile(join(data, 'proj', 'broken.c'), 'void eevl_step_fast(void) { int x = ; }\n');
     await writeFile(join(data, 'proj', 'notes.txt'), 'ignored');
     const {root: doc} = await cdp('DOM.getDocument');
     const {nodeId} = await cdp('DOM.querySelector', {nodeId: doc.nodeId, selector: '#files-input'});
@@ -114,7 +110,7 @@ try {
     await ev("(()=>{const i=document.getElementById('file-name');i.value='inc/ctrl.h';i.dispatchEvent(new Event('change'));return true})()");
     assert.match(await text('file-list'), /inc\/ctrl\.h/);
     await ev("document.getElementById('editor').shadowRoot.querySelector('.cm-content').focus();true");
-    await ev("(()=>{document.execCommand('selectAll');document.execCommand('insertText',false,'#define KP 2.5f\\n');return true})()");
+    await ev("(()=>{document.execCommand('selectAll');document.execCommand('insertText',false,'#define KP 2.5\\n');return true})()");
     await ev("[...document.querySelectorAll('#file-list li')].find(l=>l.textContent.includes('main.c')).querySelector('input[type=radio]').click();true");
     await compileAndWait('none');
     assert.equal(await ev("document.getElementById('errors').hidden"), true, await text('errors'));

@@ -7,7 +7,7 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'n
 import {dirname, resolve} from 'node:path';
 import {DependencyGraph} from './dependency-graph.mjs';
 import {BASELINE} from './test-map.mjs';
-import {listTests, loadTimings, root, selectTests} from '../run-ci-tests.mjs';
+import {blendTimings, listTests, loadTimings, root, selectTests} from '../run-ci-tests.mjs';
 
 const IGNORED = /^(?:artifacts|node_modules|\.git)\//;
 const PROBE = '__eevl_ci_probe__';
@@ -61,7 +61,8 @@ if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pat
   const missing = tests.filter(test => !byTest.has(test));
   if (timingsOut) {
     mkdirSync(dirname(resolve(timingsOut)), {recursive: true});
-    writeFileSync(timingsOut, `${JSON.stringify(Object.fromEntries(Object.entries(seconds).sort()), null, 1)}\n`);
+    const smoothed = blendTimings(tests, loadTimings(), seconds);
+    writeFileSync(timingsOut, `${JSON.stringify(Object.fromEntries(Object.entries(smoothed).sort()), null, 1)}\n`);
   }
   const found = gaps(byTest, {tests});
   console.log(`Traced ${byTest.size} of ${tests.length} test files; ${Object.keys(seconds).length} timed.`);

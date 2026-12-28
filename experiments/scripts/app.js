@@ -1,3 +1,4 @@
+import {guardReload, reloadConfirmed} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import { handoffIdFrom, peekScriptsHandoff, dropScriptsHandoff } from '../../assets/js/scripts-handoff.js';
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
@@ -7,6 +8,9 @@ import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 import { setupCiteButton } from '../../assets/js/cite-button.js';
+import { createScriptLinks } from './script-links.js';
+import { readHeader } from '../../assets/js/script-header.js';
+import { READER_FIG, ownership, readerFigures, splitFigures, toReaderSpec } from './research-core.js';
 // EEVL Scripts · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
@@ -37,10 +41,27 @@ import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, image
 import { saveProject, createProjectSaveGuard } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.107';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
+import { connectLesson, joinLessonGroup, lessonFigures, readLessonStart } from '../../assets/js/lesson-start.js?v=1.1.183';
+import { SCRIPTS_LESSON_PARTS, lessonFigureAt, lessonNotation, lessonPartOf, lessonWorkspaceRows, workspaceFromLesson } from './lesson-core.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
 
 const LANGS = ['pt-BR', 'en', 'es'];
+// In a slide of EEVL Lecture (?lesson=1, assets/js/lesson-start.js): each frame shows one part of the script (the code, a figure, the
+// workspace), from the start that the lesson keeps; the editor of the lesson (setup=1) keeps the whole application. See "In a slide" below.
+const lessonStart = readLessonStart(location.search);
+const lessonPartName = lessonPartOf(lessonStart);
+let lesson = null, lessonGroup = null, lessonCode = null, lessonQuiet = false, lessonShareTimer = 0, lessonEditTimer = 0, lessonNoteTimer = 0;
+// lessonRev counts what replaced the code or the results of the part from outside (a start, Back to the start, what another part
+// sent); a run shares its result only when none came between its start and its end, and only with the code that it ran.
+let lessonRev = 0, lessonRunRev = -1, lessonRunCode = null, lessonEditPending = false, lessonRuns = 0;
+// lessonChanged: the part shows something else than the start. lessonAsk: the question of a part opened after the others.
+let lessonChanged = false, lessonAsk = '', lessonAsked = false;
+// How long a part opened later takes an answer: the others may answer only once a run or an edit ends (up to 60 tries, 0.5 s apart).
+const LESSON_ASK_TRIES = 60, LESSON_ASK_WAIT = LESSON_ASK_TRIES * 500 + 2000;
+// The code whose results the part shows (null before a start): the figures and the workspace are older than an edit of the code.
+const LESSON_STALE = Object.freeze({});
+let lessonShownCode = null;
 const MAX_CONSOLE_LINES = 10000;
 const MAX_CONSOLE_CHARS = 2 * 1024 * 1024;
 const $ = (id) => document.getElementById(id);
@@ -51,12 +72,28 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* sem persistência */ } },
 };
 function pickLanguage() {
+  // In a slide, the language of the lesson, without changing the one that the reader chose on the site.
+  const asked = lessonStart?.lang.toLowerCase() ?? '';
+  const fromLesson = asked && (LANGS.find((l) => l.toLowerCase() === asked) ?? LANGS.find((l) => l.split('-')[0].toLowerCase() === asked.split('-')[0]));
+  if (fromLesson) return fromLesson;
   const saved = store.get('eevl-language');
   if (LANGS.includes(saved)) return saved;
   const nav = (navigator.language || 'en').toLowerCase();
   return nav.startsWith('pt') ? 'pt-BR' : nav.startsWith('es') ? 'es' : 'en';
 }
-setupTheme();
+if (lessonStart) lessonTheme(); else setupTheme();
+/** The theme of the lesson (or the one chosen on the site), without storing a change: the slide does not change the site. */
+function lessonTheme() {
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  let theme = lessonStart.theme || store.get('eevl-theme');
+  if (!['auto', 'light', 'dark'].includes(theme)) theme = 'auto';
+  const apply = () => { document.documentElement.dataset.theme = theme === 'auto' ? (system.matches ? 'dark' : 'light') : theme; };
+  apply();
+  system.addEventListener('change', apply);
+  const picker = $('theme');
+  picker.value = theme;
+  picker.addEventListener('change', (e) => { theme = e.target.value; apply(); });
+}
 // Tamanho da fonte (lista "Fonte"): uma variável CSS no <html> vale para o editor, a Command Window e o Workspace.
 const SPLIT_LABEL = { folder: 'splitFolder', right: 'splitRight', console: 'splitConsole', ws: 'splitWs' };
 let fontKey = parseFont(store.get(FONT_KEY));
@@ -120,6 +157,7 @@ function applyLanguage() {
   renderDebug();
   renderFiles();
   panelControls?.refresh();
+  if (lessonStart) syncLessonBar();
   document.dispatchEvent(new CustomEvent('languagechange'));
 }
 
@@ -128,7 +166,8 @@ function applyLanguage() {
 const narrowMq = window.matchMedia('(max-width: 820px)');
 // Interface de celular = reduzida: sem depuração (breakpoints, passos, painel) nem Run Selection. É o mesmo critério do layout
 // compacto (narrowMq); no celular nenhum breakpoint vai ao host, então a execução nunca pausa sem controles para continuar.
-const liteUi = () => narrowMq.matches;
+// A part of a slide of EEVL Lecture has the reduced interface too, at any width: only ▶, ■ and ↺ over it.
+const liteUi = () => !!lessonPartName || narrowMq.matches;
 const menus = [...document.querySelectorAll('.s-menu')].map((box) => ({ box, btn: box.querySelector('.s-menu-btn'), pop: box.querySelector('.s-menu-pop') }));
 const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter((x) => !x.closest('[hidden]') && x.getClientRects().length > 0);
 function menuIsOpen(m) { return m.box.classList.contains('is-open'); }
@@ -681,6 +720,11 @@ function describeBase({ value, summary }, nf) {
     const s = summary || {};
     const size = Array.isArray(s.size) ? s.size.join(times) : String(s.size ?? '?');
     if (s.class === 'table' || s.class === 'cell') return { size, cls: s.class, text: '…' };
+    // Summaries of other classes: a long text, a large or opaque value, or a row that a lesson keeps (lesson-core.js).
+    if (s.class === 'char') return { size, cls: tr('classChar'), text: typeof s.first?.[0] === 'string' ? `'${s.first[0].slice(0, 40)}…'` : '…' };
+    if (s.class === 'struct') return { size, cls: tr('classStruct'), text: `${size} struct` };
+    if (s.class === 'function') return { size, cls: tr('classFunction'), text: typeof s.text === 'string' ? s.text : '…' };
+    if (typeof s.class === 'string' && !['double', 'logical'].includes(s.class)) return { size, cls: s.class, text: `[${s.class}]` };
     const cls = s.complex ? tr('classComplex') : tr(s.class === 'logical' ? 'classLogical' : s.class === 'struct' ? 'classStruct' : 'classDouble');
     const txt = Number.isFinite(s.min) && Number.isFinite(s.max) ? `${nf(s.min)} … ${nf(s.max)}` : '…';
     return { text: txt, size, cls };
@@ -794,12 +838,14 @@ function fillVarRows(body, vars) {
     tr_.tabIndex = name === sel ? 0 : -1;
     tr_.setAttribute('aria-haspopup', 'menu');
     const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
+    const owner = body.id === 'ws-body' && research?.base ? research.owners.get(name) ?? 'author' : null;
     const latex=workspaceLatex(name,vars.get(name));
     if(latex){th.title=name;renderLatexSvg(latex,{fontSize:13,color:getComputedStyle(body).color}).then(result=>{if(!th.isConnected)return;const svg=new DOMParser().parseFromString(result.svg,'image/svg+xml').documentElement;th.replaceChildren(document.importNode(svg,true));}).catch(()=>{});}
     const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
     const s = document.createElement('td'); s.textContent = d.size;
     const c = document.createElement('td'); c.textContent = d.cls;
     tr_.append(th, v, s, c);
+    if (owner) { tr_.dataset.owner = owner; const mark = document.createElement('span'); mark.className = 's-ws-owner'; mark.textContent = tr(`research.owner.${owner}`); c.append(mark); }
     body.appendChild(tr_);
     const value = vars.get(name).value;
     if (value && value.type === 'struct') { v.prepend(structToggle(body, name, vars)); addStructRows(body, value, name, 1, vars); }
@@ -809,9 +855,11 @@ function fillVarRows(body, vars) {
   body.dataset.sel = sel || '';
   return names.length;
 }
+// The workspace part of a slide shows the rows that the teacher picked (vars=a,b); the Workspace keeps every row.
+const lessonVars = lessonPartName === 'workspace' && lessonStart.vars ? new Set(lessonStart.vars) : null;
 function renderWorkspace() {
   if ([...wsVars.keys()].sort().join(',') !== wsSig) { scheduleProblems(300); cm?.relint(); } // o workspace entra nos diagnósticos
-  const n = fillVarRows($('ws-body'), wsVars);
+  const n = fillVarRows($('ws-body'), lessonVars ? new Map([...wsVars].filter(([name]) => lessonVars.has(name))) : wsVars);
   $('ws-empty').hidden = n > 0;
   $('ws-table').hidden = n === 0;
   tableViewer.update(wsVars);
@@ -866,6 +914,7 @@ function setRunningUi() {
   cmd.title = running ? tr('cmdBusy') : '';
   layout.setAttribute('aria-busy', String(running));
   figures.refreshBusy();
+  if (lessonStart) syncLessonBar();
 }
 function ensureSession() {
   if (session) return session;
@@ -879,14 +928,73 @@ function ensureSession() {
 // Abas de figura: fechar = close(n) no runtime (host.js); desativado durante a execução. Desfazer: ver figures.js.
 figures.setRuntime({
   isRunning: () => running,
-  closeFigures: (ids) => (session ? session.closeFigures(ids) : true),
-  restoreFigure: (spec) => (session ? session.restoreFigure(spec) : false),
+  closeFigures: (ids) => {
+    if (!research?.base) return session ? session.closeFigures(ids) : true;
+    const { reader } = splitFigures(ids === 'all' ? figures.snapshot().figures.map((f) => f.id) : ids);   // as do autor são só do painel
+    return !running && (!reader.length || !session || session.closeFigures(reader));
+  },
+  restoreFigure: (spec) => {
+    if (!research?.base) return session ? session.restoreFigure(spec) : false;
+    return spec.id <= READER_FIG ? !running : !!session?.restoreFigure(toReaderSpec(spec));
+  },
 });
+// ---- Script de um link: protegido, com a análise de quem lê à parte (research-core.js) ----
+// `research`: {tabId, base: {env, decls} do autor quando ele terminou, owners: de quem é cada variável, then: a análise a rodar depois do original}.
+let research = null;
+const linkedTab = () => { const t = model?.active; return t?.link ? t : t?.analysisOf ? model.tabs.find((x) => x.id === t.analysisOf && x.link) ?? null : null; };
+function newSession() { try { session?.dispose(); } catch { /* já encerrada */ } session = null; return ensureSession(); }
+/** O original roda numa sessão nova: sem variáveis, figuras nem semente de quem lê. */
+function startOriginal(tab) {
+  research = { tabId: tab.id, base: null, owners: new Map(), then: research?.then ?? null };
+  newSession(); wsVars.clear(); renderWorkspace(); figures.apply({ type: 'fig', ops: [{ op: 'reset' }], current: 0 });
+}
+/** O original terminou (também com erro): o Workspace dele fica guardado, e o leitor continua em outra sessão, que começa dele. */
+function originalDone() {
+  const base = session.getSnapshot() ?? { env: {}, decls: {} }, next = research.then; research.then = null; research.base = base;
+  newSession().load(base); syncBreakpointsToHost(); renderResearch();
+  if (next && !errorLine) setTimeout(() => { const tab = model.get(next); if (tab && !running) { activateTab(tab.id); startRun('script'); } }, 0);
+}
+/** Antes de uma execução do leitor: a análise começa sempre do Workspace do original; o script de outro assunto sai da pesquisa. */
+function readerRun(tab, kind) {
+  if (!research) return;
+  if (tab?.analysisOf === research.tabId || tab?.id === research.tabId) { if (kind === 'script') restoreResearch(true); return; }
+  if (!research.base) { research = null; return; }
+  const now = session?.getSnapshot(); research = null; newSession(); if (now) session.load(now); renderResearch();
+}
+function restoreResearch(quiet = false) {
+  if (!research?.base || running) return;
+  closeReaderFigures(); wsVars.clear(); newSession().load(research.base); syncBreakpointsToHost(); research.owners = new Map(); if (!quiet) say('research.restored');
+}
+function closeReaderFigures() { const ids = figures.snapshot().figures.map((f) => f.id).filter((id) => id > READER_FIG); if (ids.length) figures.apply({ type: 'fig', ops: ids.map((id) => ({ op: 'close', id })), current: 0 }); }
+function openAnalysis(of) {
+  const mine = model.tabs.find((t) => t.analysisOf === of.id); if (mine) { activateTab(mine.id, true); return mine; }
+  syncActive();
+  try { const tab = model.add({ name: tr('research.fileName', { name: baseName(of.name) }) + '.m', text: tr('research.start', { name: of.name }) + '\n' }); tab.analysisOf = of.id; loadActive(); persistSoon(); edFocus(); return tab; } catch (e) { say(errorKey(e), e.params || {}, true); return null; }
+}
+function copyResearch(of) {
+  syncActive();
+  const origin = `% ${tr('research.copyOf', { url: of.link.url })}${of.link.sha256 ? ` sha256=${of.link.sha256}` : ''}\n`;
+  try { model.add({ name: of.name, text: origin + of.text, saved: false }); loadActive(); persistSoon(); edFocus(); say('research.copied', { name: model.active.name }); } catch (e) { say(errorKey(e), e.params || {}, true); }
+}
+function runBoth() { const of = linkedTab(), tab = model.active; if (!of || running) return; syncActive(); activateTab(of.id); research = { tabId: of.id, base: null, owners: new Map(), then: tab.id }; startRun('script'); }
+/** A barra acima do editor: o que está protegido, ou de que original esta análise parte, e o que dá para fazer. */
+function renderResearch() {
+  const bar = $('research-bar'), of = linkedTab(), tab = model.active; bar.hidden = !of; if (!of) return;
+  const button = (key, run, show = true) => { const b = document.createElement('button'); b.type = 'button'; b.className = 's-btn'; b.dataset.act = key; b.textContent = tr(`research.${key}`); b.hidden = !show; b.addEventListener('click', run); return b; };
+  const ready = !!research?.base && research.tabId === of.id, text = document.createElement('span');
+  text.textContent = tab === of ? tr('research.locked', { from: scriptLinks.source(of.link.url) }) : tr(ready ? 'research.analysisReady' : 'research.analysisFirst', { name: of.name });
+  bar.replaceChildren(text, ...(tab === of ? [button('analysis', () => openAnalysis(of)), button('copy', () => copyResearch(of))] : [button('both', runBoth), button('original', () => activateTab(of.id, true))]), button('restore', () => restoreResearch(), ready));
+}
 function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
+  // In a part of a slide only the whole script runs, in a new session (an empty workspace), as the run that made the start.
+  if (lessonPartName) { if (kind !== 'script') return; mode = 'debug'; lessonRunStarts(); }
   syncActive();
   if (kind !== 'command' && tabConflict(model.active)) { say(conflictKey(tabConflict(model.active)), {name:model.active.name}, true); return; }
+  if (kind === 'script' && model.active?.analysisOf && linkedTab() && !(research?.base && research.tabId === linkedTab().id)) { runBoth(); return; }   // a análise precisa do que o original deixa
   if (source === undefined) source = edGet();
+  const locked = kind === 'script' && model.active?.link ? model.active : null; // o script de um link roda sozinho, numa sessão nova
+  if (locked) startOriginal(locked); else if (kind !== 'command') readerRun(model.active, kind);
   runTabId = model.activeId; // Run executa só o arquivo da aba ativa (docs/SCRIPT-EXECUTION.md, "Arquivos e abas")
   syncBreakpointsToHost();
   runKind = kind;
@@ -923,12 +1031,14 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx, sourceBreakpoints:liteUi()?[]:model.tabs.filter(t=>t.id!==runTabId&&t.rt.folderOf===dirHandle&&t.rt.folderName).flatMap(t=>t.breakpoints.map(line=>({file:t.rt.folderName,line}))) });
     // Arquivos da pasta aberta (readmatrix, writematrix...): só quando o texto usa essas funções lê a pasta antes de executar; senão
     // a execução começa no mesmo instante, como antes. `folder` vai sempre (o runtime distingue "sem pasta" de "arquivo ausente").
-    runFiles = createFileWriter({ dirHandle, download: downloadText });
+    const dir = locked ? null : dirHandle; // o script de um link não lê nem grava na pasta de quem o abre: o que ele escreve é baixado
+    runFiles = createFileWriter({ dirHandle: dir, download: downloadText });
     exportQueue = Promise.resolve();
-    if (!dirHandle && !needsFiles(source)) launch(dirHandle ? { folder: dirHandle.name } : {});
+    const from = linkedTab(), beside = from && (locked || !dir) ? scriptLinks.beside(from.link.url) : null; // sem pasta, a análise de um script de link também lê o que está ao lado dele
+    if (!dir && !needsFiles(source) && !(beside && readHeader(source).files.length)) launch({});
     else {
       const token = ++prepSeq;
-      prepareRunFiles({ source, dirHandle, knownVariables: [...wsVars.keys()] }).then((fx) => {
+      prepareRunFiles({ source, dirHandle: dir, knownVariables: [...wsVars.keys()], beside }).then((fx) => {
         if (token !== prepSeq || !running) return; // Stop durante a leitura da pasta
         if (fx.all && fx.sentCount) say('scriptFilesAll', { n: fx.sentCount, mb: (fx.sentBytes / 1048576).toFixed(1) });
         launch({ folder: fx.folder, files: fx.files, ...(fx.fileProblems ? { fileProblems: fx.fileProblems } : {}) });
@@ -982,6 +1092,7 @@ function finishRun(next) {
     if (next.key === 'stateDone' && !wsVars.has(p.to)) { wsVars.set(p.to, p.entry); renderWorkspace(); }
   }
   if (!debugPinned) setDebugPanel(false);
+  if (lessonPartName) lessonRunEnded(next.key === 'stateDone');
   const a = document.activeElement;
   if (a === document.body || a === stopBtn || Object.values(dbgButtons).includes(a)) (runKind === 'command' ? cmd : runBtn).focus();
 }
@@ -1019,7 +1130,8 @@ function handleMessage(msg) {
       if (msg.all || !msg.names) wsVars.clear(); else for (const n of msg.names) wsVars.delete(n);
       renderWorkspace();
       break;
-    case 'fig': figures.apply(msg); markChanged('figures'); break;
+    case 'fig': figures.apply(research?.base ? readerFigures(msg, figures.snapshot().figures.map((f) => f.id).filter((id) => id > READER_FIG)) : msg); markChanged('figures'); showLessonFigure(); break;
+    case 'snapshot': if (research?.base) { research.owners = ownership(research.base.env, msg.env ?? {}); renderWorkspace(); } break;
     case 'fig-export': {
       const writer=runFiles;
       if(writer)for(const request of msg.requests||[])exportQueue=exportQueue.then(async()=>{try{writer.addBinary(request.filename,await figures.exportSnapshot(request));}catch(e){say('scriptFileWriteErr',{name:request.filename},true);consoleAppend(String(e),'s-err');}});
@@ -1046,14 +1158,18 @@ function handleMessage(msg) {
       const shown = (e.file?`${e.file}:${e.line ?? '?'}: `:'')+errorText(e);
       consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: shown }) : tr('errorPlain', { message: shown }), 's-err');
       if (runKind !== 'command' && Array.isArray(e.stack) && e.stack.length > 1) consoleAppendStack(e.stack);
+      // A part of a slide has no Command Window: the error shows over the part.
+      if (lessonPartName) lessonNote(withLine ? tr('errorAt', { line: e.line, message: shown }) : shown, true);
       if (running) finishRun({ key: 'stateError', params: {} });
       if(e.file&&e.line)gotoSourceFile(e.file,e.line);
       break;
     }
     case 'files-out': if (runFiles) runFiles.add(msg.files); break; // arquivos escritos pelo script (writematrix...): gravados no fim
-    case 'stopped': break; // o botão Stop já encerrou a execução na interface
+    case 'stopped': if (research) research.then = null; break; // o botão Stop já encerrou a execução na interface
     case 'done':
       finishFiles();
+      if (research && !research.base && runTabId === research.tabId && runMode !== 'fast') originalDone();
+      else if (research?.base && runMode !== 'fast') session.restoreWorkspace(); // na pesquisa o painel mostra tudo o que há, também o atribuído com `;`: senão uma variável alterada apareceria com o valor antigo
       if (running) finishRun({ key: 'stateDone', params: { ms: Math.round(msg.stats?.ms ?? performance.now() - t0) } });
       break;
     default: break; // snapshot e outros: sem efeito na interface
@@ -1074,7 +1190,8 @@ stopBtn.addEventListener('click', () => {
   finishRun({ key: 'stateStopped', params: {} });
 });
 // F5 executa; com a execução parada, continua (como no MATLAB). Os demais atalhos da depuração: ver debugKey.
-document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; } if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });   // Ctrl+R never reloads the page
+document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });
+guardReload();   // Ctrl+R asks before reloading
 
 // ---- Depuração: Run Section/Selection, passos, pilha e breakpoints ----------------------
 // Atalhos (MATLAB, com a exceção de Ctrl+Enter, que sempre foi Run): F5 Run (parado: Continue), Shift+F5 Stop, F10 Step
@@ -1589,10 +1706,11 @@ function loadActive() {
   shown = tab;
   if (cm) {
     if (!tab.rt.state && mountedFor === tab) tab.rt.state = cm.getState(); // o editor acabou de nascer com este texto: não troca o estado (setState na primeira carga deixava o cursor parado)
-    if (!tab.rt.state) tab.rt.state = cm.createState(tab.text, { breakpoints: tab.breakpoints, cursor: tab.cursor });
+    if (!tab.rt.state) tab.rt.state = cm.createState(tab.text, { breakpoints: tab.breakpoints, cursor: tab.cursor, readOnly: !!tab.link });
     if (cm.getState() !== tab.rt.state) cm.setState(tab.rt.state);
-  } else { editor.value = tab.text; lineCount = 0; rebuildGutter(); }
+  } else { editor.value = tab.text; editor.readOnly = !!tab.link; lineCount = 0; rebuildGutter(); }
   markLines();
+  renderResearch();
   renderFiles();
   updateCursor();
   scheduleProblems(0);
@@ -1610,6 +1728,7 @@ function activateTab(id, focusEditor = false) {
 // Mudança de texto no editor: indicador de modificado, problemas e gravação, tudo com atraso curto.
 let docTimer = 0;
 function docChanged() {
+  lessonCodeEdited();
   clearTimeout(docTimer);
   docTimer = setTimeout(() => {
     docTimer = 0;
@@ -2336,7 +2455,7 @@ function newFile() {
 // Fechar com "Desfazer" (5 s): guarda texto, nome, texto salvo (estado modificado), cursor, vínculo com o arquivo e a posição.
 // Não restaura histórico do editor nem breakpoints.
 function tabSnapshot(tab) {
-  return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
+  return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, link: tab.link ?? null, analysisOf: tab.analysisOf ?? null, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
 }
 function undoClose(snaps, { placeholder = null, restoreActive = null } = {}) {
   syncActive();
@@ -2477,6 +2596,7 @@ function fileMenuItems() {
   const items = [
     { id: 'new', label: tr('fileNew'), hint: 'Alt+N', onSelect: newFile },
     { id: 'open', label: tr('fileMenuOpen'), hint: 'Ctrl+O', onSelect: openFiles },
+    ...scriptLinks.menuItems(),
     { separator: true },
     { id: 'save', label: tr('fileSave'), hint: 'Ctrl+S', onSelect: () => saveFile(false) },
     { id: 'saveas', label: tr('fileSaveAs'), hint: 'Ctrl+Shift+S', onSelect: () => saveFile(true) },
@@ -2540,6 +2660,18 @@ async function openHandoff(id) {
   edFocus();
   say('importOpened', { name: model.active.name });
 }
+// Scripts por link e dados do trabalho (script-links.js). Um script de link abre numa aba nova, não modificada, sem vínculo com o disco, e não executa sozinho.
+const scriptLinks = createScriptLinks({
+  tr, say, announce: (text) => { $('announce').textContent = text; },
+  active: () => { syncActive(); const tab = model.active; return tab && { tab, name: tab.name, text: tab.text }; },
+  open(name, text, link) {
+    syncActive();
+    const same = model.tabs.find((t) => t.link?.url === link.url && t.text === text);   // recarregar a página não abre outra cópia
+    if (same) { same.link = link; activateTab(same.id, true); return same; }
+    try { const tab = model.add({ name, text, saved: true }); tab.link = link; loadActive(); persistSoon(); edFocus(); return tab; } catch (e) { say(errorKey(e), e.params || {}, true); return null; }
+  },
+  setText(text) { if (cm) cm.editText(text); else { editor.value = text; rebuildGutter(); } docChanged(); persistSoon(); },   // uma edição como as outras: desfaz-se com Ctrl+Z
+});
 $('app-strip').hidden = false;
 const openExamplesMenu = bindHeaderMenu($('examples-btn'),
   () => exampleMenuItems(EXAMPLES, lang).map(it => ({...it, onSelect: () => openExample(it.exampleId)})),
@@ -2684,8 +2816,243 @@ $('problems-toggle').addEventListener('click', () => {
   cm?.refresh();
 });
 
+// ---- In a slide of EEVL Lecture (lesson-start.js, docs/LESSON-START.md) -----------------------------
+/**
+ * The base of the slide is the script itself. In the slide each frame shows one part of it: the code (the editor, which can be
+ * edited and run), one figure, or the workspace with the rows that the teacher picked. Every part opens with the start that the
+ * lesson keeps (the script, its figures and its workspace) without running, and the parts of one script share a group: an edit of
+ * the code, a run and Back to the start in one part reach the others. In the editor of the lesson (setup=1) the whole application
+ * stays, and Save as the start of the slide gives the lesson what is on the screen. What changes in the class never reaches the lesson.
+ */
+function setupLessonStart() {
+  const root = document.documentElement;
+  root.dataset.lessonStart = '';
+  if (lessonStart.setup) root.dataset.lessonSetup = ''; else root.dataset.lessonPart = lessonPartName;
+  // For the browser checks (scripts/check-scripts-lesson-browser.mjs).
+  window.__scriptsLesson = {
+    figures, wsVars, code: () => edGet(), running: () => running, runs: () => lessonRuns,
+    /** An edit of the code as the person types it. */
+    edit(text) { if (cm) cm.editText(text); else { editor.value = text; editor.dispatchEvent(new Event('input', { bubbles: true })); } },
+  };
+  lesson = connectLesson({
+    apply(state) {
+      applyLessonState(state);
+      lessonChanged = false;
+      // Back to the start: a late answer to the question asked at the first start no longer counts.
+      if (lessonAsked) lessonAsk = '';
+      // The first start: a part that opens after the others (on a later slide) asks them what they show now.
+      if (lessonGroup && !lessonAsk && !lessonAsked) {
+        lessonAsked = true;
+        const id = lessonAsk = Math.random().toString(36).slice(2);
+        lessonGroup.send({ type: 'ask', id });
+        setTimeout(() => { if (lessonAsk === id) lessonAsk = ''; }, LESSON_ASK_WAIT);
+      }
+    },
+    capture: lessonCapture,
+  });
+  const act = (id, text, onClick, className = 's-btn s-lesson-act') => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = className; b.id = id; b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  };
+  const restore = act('lesson-restore', '↺', () => {
+    if (running) stopBtn.click();
+    const back = lesson.restore();
+    if (back) lessonGroup?.send({ type: 'restore' });
+    say(back ? 'lesson.restored' : 'lesson.noStart');
+  });
+  if (lessonStart.setup) {
+    const save = act('lesson-save', '', () => {
+      if (running) { say('lesson.waitRun', {}, true); return; }
+      const saved = lesson.save();
+      say(saved ? 'lesson.saved' : 'lesson.notSaved', {}, !saved);
+      syncLessonBar();
+    }, 's-btn s-primary s-lesson-act');
+    const bar = document.createElement('span');
+    bar.className = 's-lesson-bar';
+    bar.append(restore, save);
+    $('main-bar').append(bar);
+  } else {
+    // ▶, ■ and ↺ over the part, shown while the pointer is on it (a touch shows them for a while), as in a video.
+    const bar = document.createElement('div');
+    bar.className = 's-part-bar'; bar.id = 'lesson-bar'; bar.setAttribute('role', 'toolbar');
+    bar.append(act('lesson-run', '▶', () => { if (!running) startRun('script'); }), act('lesson-stop', '■', () => { if (running) stopBtn.click(); }), restore);
+    // What the part has no room for: an error of the run, and that the results on the screen are older than an edit of the code.
+    const note = document.createElement('div');
+    note.className = 's-lesson-note'; note.id = 'lesson-note'; note.setAttribute('role', 'status'); note.hidden = true;
+    const stale = document.createElement('div');
+    stale.className = 's-lesson-stale'; stale.id = 'lesson-stale';
+    document.body.append(bar, note, stale);
+    let timer = 0;
+    addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      root.classList.add('s-part-shown'); clearTimeout(timer);
+      timer = setTimeout(() => root.classList.remove('s-part-shown'), 4000);
+    }, { capture: true });
+    lessonGroup = joinLessonGroup(lessonStart.group, (message) => {
+      if (message.type === 'ask') { answerLessonAsk(message.id); return; }
+      // Back to the start wins over an edit being typed here.
+      if (message.type === 'restore') { clearTimeout(lessonEditTimer); lessonEditPending = false; if (running) stopBtn.click(); lesson.restore(); return; }
+      // The answer to a question of a part opened later: only that part takes it, once, if nothing changed in it meanwhile.
+      if (message.to !== undefined) {
+        if (message.to !== lessonAsk) return;
+        lessonAsk = '';
+        if (lessonChanged) return;
+      }
+      // A result or a code of another part does not cover an edit being typed here: the edit goes first.
+      if (lessonEditPending && flushLessonEdit()) return;
+      if (message.type === 'state' && message.state && typeof message.state === 'object') { if (running) stopBtn.click(); applyLessonState(message.state); }
+      else if (message.type === 'model') takeLessonCode(message.model);
+    });
+  }
+  syncLessonBar();
+  lesson.ready({ parts: SCRIPTS_LESSON_PARTS });
+}
+/** What is on the screen as a start: the script, its figures and its workspace. Null for an empty script, which the lesson refuses. */
+function lessonCapture() {
+  return edGet().trim() ? lessonSnapshot() : null;
+}
+/** What is on the screen, for the other parts of the group: also an empty script, which a student may leave in the slide. */
+function lessonSnapshot() {
+  const code = edGet();
+  const notation = workspaceNotation.mode !== 'auto' || workspaceNotation.names.length ? { notation: lessonNotation(workspaceNotation) } : {};
+  // Between the parts only: the results go with the code, though they are older than it.
+  const stale = lessonPartName && lessonStaleNow() ? { stale: true } : {};
+  return { app: 'scripts', model: code, figures: lessonFigures(figures.exportState()), workspace: lessonWorkspaceRows(wsVars), ...notation, ...stale };
+}
+/** A part opened later asks what the others show: one that shows something else than the start answers (soon, so that the parts that
+ *  took the same state do not all answer at once; the first answer goes). */
+function answerLessonAsk(id) {
+  if (!lessonChanged || !lesson?.start || typeof id !== 'string' || !id) return;
+  let tries = 0;
+  const answer = () => {
+    // A run or an edit being typed: the answer waits for its end, even a run that fails or is stopped without sharing anything.
+    if (running || lessonEditPending) { if (++tries < LESSON_ASK_TRIES) setTimeout(answer, 500); return; }
+    if (lessonChanged) lessonGroup.send({ type: 'state', state: lessonSnapshot(), to: id });
+  };
+  setTimeout(answer, Math.random() * 200);
+}
+/** The script of the lesson in the editor, keeping the place of the cursor. */
+function setLessonCode(text) {
+  const tab = model.active;
+  if (!tab || (shown === tab && edGet() === text)) return;
+  const cursor = Math.min(cm ? cm.getCursorOffset() : editor.selectionStart || 0, text.length);
+  tab.text = text; tab.savedText = text; tab.cursor = cursor; tab.breakpoints = [];
+  tab.rt.state = cm ? cm.createState(text, { breakpoints: [], cursor, readOnly: false }) : null;
+  loadActive();
+}
+/** Opens a start of the slide, or what another part of the same script shows after its run. */
+function applyLessonState(state) {
+  lessonRev++; clearTimeout(lessonShareTimer);
+  lessonQuiet = true;
+  try {
+    if (typeof state.model === 'string') setLessonCode(state.model);
+    // The workspace of the start is only shown: the next run begins from an empty one, as the run that made the start.
+    try { session?.dispose(); } catch { /* already closed */ }
+    session = null; fastPanel = false;
+    workspaceNotation = lessonNotation(state.notation);
+    wsVars.clear();
+    for (const [name, entry] of workspaceFromLesson(state.workspace)) wsVars.set(name, entry);
+    renderWorkspace();
+    figures.importState(state.figures ?? null);
+  } finally { lessonQuiet = false; }
+  lessonCode = edGet();
+  lessonShownCode = state.stale === true ? LESSON_STALE : lessonCode;
+  lessonChanged = true;   // the start and Back to the start set it back (connectLesson's apply)
+  errorLine = 0; markLines(); lessonNote('');
+  showLessonFigure(); syncLessonStale(); syncLessonBar();
+}
+/** Another part changed the code: this one takes it, and says that its results are older than the code. */
+function takeLessonCode(text) {
+  if (typeof text !== 'string' || text === lessonCode) return;
+  lessonRev++; clearTimeout(lessonShareTimer);
+  lessonQuiet = true;
+  try { setLessonCode(text); } finally { lessonQuiet = false; }
+  lessonCode = text;
+  lessonChanged = true;
+  syncLessonStale();
+}
+/** An edit of the code in this part goes to the others of the group, once the person stops typing. */
+function lessonCodeEdited() {
+  if (!lessonPartName || lessonQuiet) return;
+  syncLessonStale();
+  // Nothing is sent before the part took its start: what it shows until then is not the script of the lesson.
+  if (!lessonGroup || !lesson?.start) return;
+  // The moment of the edit counts now, before it is sent: what the others sent before it is left out.
+  lessonGroup.touch(); lessonEditPending = true; lessonChanged = true;
+  clearTimeout(lessonEditTimer);
+  lessonEditTimer = setTimeout(flushLessonEdit, 400);
+}
+/** Sends the edit typed here, if the code changed: true when it went. */
+function flushLessonEdit() {
+  clearTimeout(lessonEditTimer); lessonEditPending = false;
+  const text = edGet();
+  if (text === lessonCode) return false;
+  lessonCode = text;
+  lessonGroup.send({ type: 'model', model: text });
+  return true;
+}
+/** ▶ in a part: the edit typed here goes first, and the run remembers what it ran. */
+function lessonRunStarts() {
+  if (lessonEditPending && lessonGroup) flushLessonEdit();
+  lessonRuns++;
+  lessonRunRev = lessonRev; lessonRunCode = edGet(); lessonChanged = true;
+  lessonNote('');
+  // A new session: the workspace of the run is only what the script makes (a Run shows what the script displays; Fast Run shows
+  // nothing of it). Its figures take the place of the ones on the screen, as every Run does.
+  try { session?.dispose(); } catch { /* already closed */ }
+  session = null; fastPanel = false;
+  wsVars.clear(); renderWorkspace();
+}
+/** A run of this part ended: it shows its results, and when it finished well, the others show them too. */
+function lessonRunEnded(ok) {
+  lessonShownCode = lessonRunCode; syncLessonStale(); showLessonFigure();
+  if (!ok || !lessonGroup) return;
+  clearTimeout(lessonShareTimer);
+  const rev = lessonRev;
+  lessonShareTimer = setTimeout(() => {
+    // Something changed since the run started or ended (an edit, Back to the start, another part's result): its result is not shared.
+    if (running || rev !== lessonRev || lessonRunRev !== lessonRev) return;
+    const state = lessonSnapshot();
+    if (state.model !== lessonRunCode) return;
+    lessonCode = state.model;
+    lessonGroup.send({ type: 'state', state });
+  }, 300);
+}
+/** The figure part shows the figure of its number (figure=2: the second tab of the figures panel), whatever its number after a run. */
+function showLessonFigure() {
+  if (lessonPartName !== 'figure') return;
+  const state = figures.exportState(), f = lessonFigureAt(state, lessonStart.figure);
+  document.documentElement.toggleAttribute('data-lesson-nofig', !f);
+  if (f && state.active !== f.id) figures.select(f.id);
+}
+const lessonStaleNow = () => !!lessonPartName && lessonShownCode !== null && edGet() !== lessonShownCode;
+function syncLessonStale() { if (lessonPartName) document.documentElement.toggleAttribute('data-lesson-stale', lessonStaleNow()); }
+/** A line over the part (an error of its run); '' takes it away. */
+function lessonNote(text, error = false) {
+  const note = $('lesson-note');
+  if (!note) return;
+  clearTimeout(lessonNoteTimer);
+  note.textContent = text; note.hidden = !text; note.classList.toggle('is-error', error);
+  if (text && !error) lessonNoteTimer = setTimeout(() => { note.hidden = true; }, 6000);
+}
+function syncLessonBar() {
+  const restore = $('lesson-restore'), save = $('lesson-save'), run = $('lesson-run'), stop = $('lesson-stop'), stale = $('lesson-stale');
+  if (restore) { restore.textContent = lessonStart.setup ? `↺ ${tr('lesson.restore')}` : '↺'; restore.title = tr('lesson.restoreTip'); restore.setAttribute('aria-label', tr('lesson.restore')); restore.disabled = !lesson?.start; }
+  if (save) { save.textContent = tr('lesson.save'); save.title = tr('lesson.saveTip'); }
+  if (run) {
+    run.hidden = running; stop.hidden = !running;
+    run.title = tr('lesson.run'); run.setAttribute('aria-label', tr('lesson.run')); stop.title = tr('lesson.stop'); stop.setAttribute('aria-label', tr('lesson.stop'));
+    $('lesson-bar').classList.toggle('is-running', running);
+  }
+  if (stale) stale.textContent = tr('lesson.stale');
+}
+
 // ---- Persistência (IndexedDB) ------------------------------------------------------------------
 function renderPersist() {
+  // A slide keeps nothing in this browser: what changes in the class stays in the frame.
+  if (lessonStart) { $('persist-status').textContent = ''; return; }
   $('filetabs').dataset.persist = persist;
   $('persist-status').textContent = persist === 'off' ? tr('persistOff') : persist === 'error' ? tr(persistFail || 'persistError') : '';
   $('persist-status').classList.toggle('is-error', persist === 'error' || persist === 'off');
@@ -2726,11 +3093,13 @@ function persistNow() {
 window.addEventListener('pagehide', () => { if (filesStore) persistNow(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && filesStore) persistNow(); });
 window.addEventListener('beforeunload', (e) => {
-  if ((persist === 'error' || persist === 'off') && model.modified().length) { e.preventDefault(); e.returnValue = ''; }
+  if (!lessonStart && !reloadConfirmed() && (persist === 'error' || persist === 'off') && model.modified().length) { e.preventDefault(); e.returnValue = ''; }
 });
 
 async function initFiles() {
   const fresh = () => { model = createTabs(); model.add({ name: `${tr('fileSampleName')}${DEFAULT_EXTENSION}`, text: dict.sample || '' }); };
+  // In a slide: one script, the one of the lesson, and nothing read from or kept in the files of this browser.
+  if (lessonStart) { model = createTabs(); model.add({ name: `${tr('fileUntitled')}${DEFAULT_EXTENSION}`, text: '' }); return; }
   try {
     filesStore = createFilesStore(window.indexedDB, `eevl-script-studio:${new URL('../../', import.meta.url).pathname}`);
     const r = await filesStore.load();
@@ -2759,7 +3128,7 @@ fontPicker = createFontPicker({button: $('font-size-button'), select: $('font-si
 $('language').addEventListener('change', (e) => {
   const prevSample = dict.sample;
   lang = e.target.value;
-  store.set('eevl-language', lang);
+  if (!lessonStart) store.set('eevl-language', lang);
   dict = locales[lang];
   loadHelpLang(lang); // pré-carrega a ajuda do idioma (en/es); a Command Window e o F1 também aguardam se preciso
   replaceSample(prevSample, dict.sample);
@@ -2777,6 +3146,7 @@ async function mountEditor(tab) {
       host: cmHost,
       breakpointGutter: !liteUi(),
       doc,
+      readOnly: !!tab.link,
       cursor: tab.cursor,
       breakpoints: tab.breakpoints,
       tr,
@@ -2837,12 +3207,15 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   panelControls = initPanelControls({ layout, tr, onResize: () => { cm?.refresh(); panes?.refresh(); } });
   loadActive();
   applyLanguage();
+  // In a slide: the script of the lesson only. No service worker (an update would reload the page during the class), no folder,
+  // no script from another application or from a link, and no presenter of its own (the lesson has one).
+  if (lessonStart) { updateCursor(); setupLessonStart(); document.body.dataset.ready = '1'; return; }
   // Código enviado por outro aplicativo: antes do service worker, que pode recarregar a página na primeira visita.
   const handoffId = handoffIdFrom(location.href);
   if (handoffId) await openHandoff(handoffId);
   registerPWA();
   setupOfflineButton({ before: document.querySelector('.s-prefs'), translate: tr });
-  setupCiteButton({ parent: document.querySelector('.s-brand') }).catch(() => {});
+  setupCiteButton({ parent: document.querySelector('.s-brand'), work: () => scriptLinks.work() }).catch(() => {});
   updateCursor();
   persistSoon();
   await restoreFolder();
@@ -2865,6 +3238,6 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   });
   exampleLinks = createExampleLinks({anchor: $('examples-btn'), className: 's-btn', tr, notify: say});
   const linkedExample = requestedExample(location.href, EXAMPLES);
-  if (linkedExample) openExample(linkedExample);
+  if (linkedExample) openExample(linkedExample); else await scriptLinks.fromPage();
   document.body.dataset.ready = '1';
 })().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

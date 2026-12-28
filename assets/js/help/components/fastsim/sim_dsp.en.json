@@ -1,0 +1,108 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sim_dsp",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Simulated DSP",
+  "summary": "Generic model of a digital signal processor that runs a controller: analog channels go through an ADC (bits, range, rounding, gain and offset errors), the program runs on every interrupt (C project of the block, an imported module or none), and the results go out through a DAC, optionally after a computational delay. There are no chip presets: everything is a parameter.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, scalar",
+      "unit": "V",
+      "text": "ADC channels, one per pin (nin pins), in volts. The program reads integer codes, or volts on the channels marked physical.",
+      "example": "u1=v"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real, scalar",
+      "unit": "V",
+      "text": "DAC channels, one per pin (nout pins), in volts, held between interrupts.",
+      "example": "y1=o"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": "Interrupt period in seconds: the ADC samples at the instants $k\\,T_s$ and the fast task runs once per interrupt.",
+      "prog": "Program: `c` runs the C project of the block (as in the C Code Block), `blackbox` an imported .wasm module (as in the BlackBox Controller), `none` sends each ADC code straight to the DAC channel of the same number, to study the converters alone.",
+      "tConv": "ADC conversion time. Together with tComp it is the delay from the trigger to the update of the outputs; a whole number of simulation steps and shorter than Ts.",
+      "tComp": "Computation time of the program, added to tConv. With a delay the block has no direct feedthrough, so a loop through it is not an algebraic loop.",
+      "slowRatio": "Slow task: 0 means none; N ≥ 1 runs it every N interrupts.",
+      "nin": "Number of ADC channels.",
+      "nout": "Number of output channels.",
+      "inNames": "Names of the ADC channels in the code (`name`, scalar).",
+      "outNames": "Names of the outputs in the code.",
+      "parNames": "Names of the model parameters the program sees.",
+      "args": "Expressions of the parameters, in the order of the names.",
+      "adcBits": "Resolution in bits (1 to 24), one value or one per channel.",
+      "adcMin": "Lower end of the input range, in volts: code 0.",
+      "adcMax": "Upper end of the input range, in volts: the top code, $2^N-1$.",
+      "adcRule": "`round` converts to the nearest code; `floor` truncates.",
+      "adcGain": "Gain error: the converted voltage is gain·v + offset.",
+      "adcOffset": "Offset error in volts.",
+      "adcPhys": "1 gives the program the voltage the code stands for instead of the integer code; one value or one per channel.",
+      "dacBits": "Resolution in bits (1 to 24).",
+      "dacMin": "Lower end of the output range, in volts.",
+      "dacMax": "Upper end of the output range, in volts.",
+      "dacRule": "`round` or `floor` for what the program writes.",
+      "dacGain": "Gain error of the output.",
+      "dacOffset": "Offset error of the output, in volts.",
+      "dacPhys": "1 means the program writes volts, which the DAC rounds to its codes; 0 means it writes codes.",
+      "cMain": "The C project, edited in the tabs of the block.",
+      "cFiles": "The C project, edited in the tabs of the block.",
+      "cWasm": "The C project, edited in the tabs of the block.",
+      "cStamp": "The C project, edited in the tabs of the block.",
+      "bbName": "The C project, edited in the tabs of the block.",
+      "bbHash": "The C project, edited in the tabs of the block.",
+      "npwm": "Number of PWM channels, 0 to nout. They are the **last** outputs of the program (the first ones go to the DAC) and each has two gate pins, g and gn (complementary, with dead time).",
+      "pwmFreq": "Carrier frequency in Hz. Ts must be a whole number of carrier periods.",
+      "pwmCounts": "Resolution: the number of counts N of the timer over a carrier ramp (the whole period for the sawtooth, half of it for the triangle). The compare register CMP goes from 0 to N and the duty is CMP/N. Edge instants are exact only with simulation.switchingEvents = true; otherwise they snap to the simulation step dt, which hides the resolution.",
+      "pwmType": "`saw` (sawtooth: the output is high from the start of the period) or `triangle` (up/down count: the pulse is centred on the valley).",
+      "pwmReload": "When the shadow register (written by the program) is copied to the active one: `valley`, `peak`, `both` or `immediate`. With a sawtooth, valley and peak are the same instant.",
+      "pwmQuant": "How the modulating value meets the carrier: `signal` (default) rounds the duty to a whole count of pwmCounts; `carrier` keeps the value real and compares it with a staircase carrier of pwmCounts steps (the edge falls on the next step); `none` is an ideal compare with no quantization.",
+      "pwmActive": "`high`: g is high while the count is below CMP. `low` inverts g and gn.",
+      "pwmDead": "Dead time between g and gn in seconds, as in the PWM block.",
+      "pwmPhys": "1: the program writes the duty as a fraction from 0 to 1; 0: it writes the compare value in counts. One value or one per channel.",
+      "adcTrigger": "Where in the interrupt period the ADC samples: `valley` (carrier valley, the start of the period), `peak` (the peak of a triangular carrier, half a carrier period later; the same as valley for the sawtooth) or `offset` (trigOffset). Sampling at the peak with a reload at the valley halves the latency of the PWM.",
+      "trigOffset": "Delay of the trigger from the start of the interrupt period, in seconds, used when the trigger is `offset`; a whole number of simulation steps."
+    },
+    "equations": [
+      {
+        "tex": "\\mathrm{code}=\\min\\!\\left(2^N-1,\\ \\mathrm{round}\\!\\left(\\frac{(g\\,v+o)-v_{\\min}}{v_{\\max}-v_{\\min}}\\,(2^N-1)\\right)\\right)",
+        "text": "Code of an ideal converter: the voltage is mapped to L = 2^N levels spaced evenly from the minimum to the maximum; inputs outside the range saturate."
+      },
+      {
+        "tex": "|e|\\le \\frac{v_{\\max}-v_{\\min}}{2\\,(2^N-1)}",
+        "text": "The quantization error is at most half a step with `round` and one step with `floor`."
+      },
+      {
+        "tex": "y(t)=y[k],\\quad t_k+T_d\\le t<t_{k+1}+T_d",
+        "text": "The outputs are held until the next update, which comes after the computational delay."
+      }
+    ],
+    "notes": [
+      "The quantization is the one of the quantizer block in range mode, so a DSP with the same bits and range gives the same values.",
+      "The C program sees `double` codes by default: `x1` goes from 0 to the top code. Vectors are not allowed: every pin is a scalar channel.",
+      "A computational delay needs the fixed step; it is not available with the event clock.",
+      "The PWM is closed form: the edges are exact instants, also when they fall between simulation steps (with switching events on). With the events off the gate changes on the step grid, like the PWM block.",
+      "The program writes the shadow register at each interrupt; the new value takes effect at the next reload instant, so a PWM channel has the usual one-period latency. The first period after the start stays at 0 %."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Controller with a 12-bit ADC and a one-step delay",
+      "text": "One ADC channel, one DAC channel, a C program and a delay of one simulation step.",
+      "code": "K1 = constant(y=v, value=1.5)\nD1 = sim_dsp(u1=v, y1=o, nin=1, nout=1, Ts=1e-4, prog='none', adcBits=12, adcMax=3.3, dacBits=12, dacMax=3.3, tComp=1e-4)\nP1 = probe(u=o, name='o')"
+    }
+  ],
+  "seeAlso": [
+    "c_function",
+    "blackbox",
+    "quantizer"
+  ],
+  "todo": []
+}

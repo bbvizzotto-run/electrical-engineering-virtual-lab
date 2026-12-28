@@ -18,7 +18,7 @@ Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e 
   `flattenModel`, ids `X1/R1`), com estado próprio por instância (`persistent` por bloco, `static` do C por instância).
 - Interface de um submodelo: a seção `ports` (`electrical`, `phasor`, `mechanical`, `thermal`, `input`/`output` com `size`/`type`,
   `enable`, `trigger`), conferida por `netRules` (E108 domínio, E118 tamanho/representação, E109 escalar/vetor...).
-- `library('caminho.evlm')` é aceito na gramática, mas nenhum arquivo é lido ainda (etapas 14 e 15 do PLANO): o compilador recebe um
+- `library('caminho.evlib')`, uma biblioteca `.evlib` e nunca outro `.evlm`, é aceito na gramática, mas nenhum arquivo é lido ainda (etapas 14 e 15 do PLANO): o compilador recebe um
   único texto.
 - No EEVL Scripts, `model` é palavra reservada para a futura linguagem de modelagem (`lexer.js`, `FUTURE_RESERVED`); `component` e
   `ismodel` estão livres.
@@ -39,7 +39,7 @@ component('resistor', R=10)              % do catálogo, com parâmetros
 component(carga_rl, R=2, L=1e-3)         % submodelo local (nome sem aspas)
 component('cargas/rlc.evlm', C=1e-6)     % arquivo .evlm da pasta (o modelo principal do arquivo)
 component('controles.evlm#pi_discreto')  % um submodelo de um arquivo
-component(lib.buck_stage)                % de uma library(...) declarada
+component(lib.buck_stage)                % componente de uma biblioteca .evlib declarada com library(...)
 component('mosfet', pins={p: d, n: s})   % mapeamento explícito: {porta da interface: porta do modelo}
 ```
 
@@ -53,7 +53,7 @@ Um nome só para tudo (decisão 1): `model` fica reservada para o futuro bloco `
 | texto começando por `#` | submodelo local do modelo principal | `component('#carga_rl')` |
 | outro texto | tipo do catálogo | `component('resistor')` |
 | nome sem aspas (só no .evlm) | submodelo local visível no escopo | `component(carga_rl)` |
-| `lib.nome` sem aspas (só no .evlm) | modelo de uma `library(...)` | `component(lib.buck_stage)` |
+| `lib.nome` sem aspas (só no .evlm) | componente de uma biblioteca `.evlib` declarada com `library(...)` | `component(lib.buck_stage)` |
 
 Um tipo do catálogo e um submodelo local com o mesmo nome nunca se confundem: `'nome'` é o catálogo, `'#nome'` (ou `nome` sem aspas
 no .evlm) é o submodelo. Um nome que não existe na origem que a forma indica é erro com sugestão (ex.: `'rl'` não é tipo do catálogo;
@@ -231,11 +231,11 @@ módulo só (`assets/js/evlm/resolve-models.js`), usado pelos dois.
 ## 7. Arquivos e dependências
 
 - Um **resolvedor** síncrono `resolve(caminho, deArquivo) -> texto` entra em `compileEvlm`/`validateEvlm`/`runEvlm` como opção. O
-  mesmo resolvedor serve depois para `library('caminho.evlm')` (etapa 14), sem um segundo mecanismo.
+  mesmo resolvedor serve depois para `library('caminho.evlib')` (etapa 14), sem um segundo mecanismo.
 - Caminhos relativos ao arquivo que os declara; subpastas e bibliotecas do projeto pelas regras de arquivos que já existem (pasta aberta
   do EEVL Scripts / FastSim); nada de backend nem acesso fora da pasta; links (etapa 15) ficam para depois.
 - Como compilar é síncrono e ler arquivos não é, há uma pré-passagem assíncrona: lê o texto principal, acha os `component('...evlm')`
-  e `library(...)`, lê esses arquivos e repete até fechar (com limite de arquivos e de profundidade), e só então compila com o mapa
+  e as bibliotecas `.evlib` de `library(...)`, lê esses arquivos e repete até fechar (com limite de arquivos e de profundidade), e só então compila com o mapa
   pronto. Assim funcionam nomes de arquivo decididos na execução do script e escolhidos dentro de laços: quem lê é a página, na hora do
   pedido, não o tradutor.
 - No EEVL Scripts, o pedido de `simulate` leva os descritores; a página (exec/evlm-host.js) faz a pré-passagem na pasta aberta.

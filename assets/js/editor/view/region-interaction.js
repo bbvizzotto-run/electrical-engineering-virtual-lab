@@ -9,11 +9,29 @@ import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 
 const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
-/** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
-export const viewForRegion = (region) => (region?.representation === 'single' ? 'uni' : 'conv');
+/**
+ * Parâmetros com que um tipo nasce numa região quando diferem do padrão, que é o dos desenhos já salvos. Linha, rede equivalente, falta e estrelas do transformador nascem aterradas por dentro, sem
+ * pino nem símbolo de terra. Os valores formam um caso coerente: rede de 69 kV, transformador de 69/13,8 kV (10 MVA, 8 %, X/R = 10, sem magnetização) e carga de 1 MW.
+ */
+export const INSERT_DEFAULTS = Object.freeze({
+  line: {grounding: 'solid'}, fault: {grounding: 'solid'}, equivalent_grid: {grounding: 'solid', Vn: '69000'},
+  transformer3ph: {grounding1: 'solid', grounding2: 'solid', grounding3: 'solid', n1: '69000', n2: '13800', r1: '1.895', ll1: '0.05027', r2: '0.0758', ll2: '2.011e-3', lm: '0'},
+  voltage_regulator: {grounding: 'solid'},
+  switch: {symbolStyle: 'timed', opening: 'zero'}, switch_nc: {symbolStyle: 'timed', opening: 'zero'},
+  induction_motor: {Rs: '1.9', Rr: '1.9', Ls: '0.05', Lr: '0.05', Lm: '1.5', J: '56', B: '0', flowPm: '8e5'},
+  wfsm: {Rs: '0.19', Ls: '0.121', Ld: '0.121', Lq: '0.0808', Maf: '0.299', Rf: '0.295', Lf: '1.473', p: '2', J: '844', B: '0', flowPm: '-3e6', flowExc: 'voltage', flowV: '13800', flowQmin: '-2e6', flowQmax: '3e6'},
+  cpl_ac3: {angle: 'int', P: '1e6', Q: '3e5', Imax: '1e4'},
+});
+/** Parâmetro de frequência dos tipos que a leem: nasce com a frequência nominal da região. */
+const FREQUENCY = Object.freeze({equivalent_grid: 'f', voltage_regulator: 'f', vsine3p: 'f', vsine3pc: 'f', cpl_ac3: 'f', transformer3ph: 'fn', line: 'fX', capacitor3ph: 'fnom', inductor3ph: 'fnom'});
+const insertDefaults = (type, region) => ({...INSERT_DEFAULTS[type], ...(FREQUENCY[type] && region.fNom !== 60 ? {[FREQUENCY[type]]: String(region.fNom)} : {})});
+/** Perfil de portas dos componentes que nascem na região: o Desenho dela (`uni` por padrão). */
+export const viewForRegion = (region) => (region ? (region.drawing ?? 'uni') : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 /** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
 export const BANK_OF = Object.freeze({resistor: 'resistor3ph', inductor: 'inductor3ph', capacitor: 'capacitor3ph'});
+/** Parâmetros de um tipo inserido no perfil unifilar: a chave só tem as portas agrupadas com três polos ou mais. */
+export const uniParams = (type) => (type === 'switch' || type === 'switch_nc' ? {view: 'uni', poles: '3'} : {view: 'uni'});
 
 export function createRegionTools(doc, stack) {
   const regions = () => regionsOfState(doc.state).regions;
@@ -46,6 +64,7 @@ export function createRegionTools(doc, stack) {
     return {region: region.id};
   }
   const exclusive = (type) => compatibility(type, null).reason === 'needs-region';
+  const hasSingleFrame = (type) => { try { return String(type).startsWith('sub.') && !!doc.registry?.hasType?.(type) && doc.registry.getType(type).singleFrame === true; } catch { return false; } };
   const targetRegion = (point) => {
     const list = regions(), target = resolveDropTarget(list, point);
     return target.status === 'none' || target.status === 'ambiguous' ? null : list.find((r) => r.id === target.id);
@@ -59,14 +78,23 @@ export function createRegionTools(doc, stack) {
   }
   /**
    * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
-   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos.
+   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos. Soma os `INSERT_DEFAULTS` do tipo.
    */
-  function insertParams(type, point) {
+  // a carga trifásica mede o ângulo por dentro também no desenho por fase: numa rede não há sinal de ângulo para ligar ao pino θ
+  function insertParams(type, point, preset = null) {
+    // a submodel with a one-line frame (`single = box(...)`, D13) has the hidden `view` of its instances: it is born `uni` in a one-line region, as a native component
+    if (hasSingleFrame(type)) return viewForRegion(targetRegion(point)) === 'uni' ? {view: 'uni'} : {};
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
-    return exclusive(type) || view === 'uni' ? {view} : {};
+    // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
+    return view === 'uni' ? {...uniParams(type), ...insertDefaults(type, region), ...preset} : exclusive(type) ? {view, ...insertDefaults(type, region)} : type === 'cpl_ac3' ? insertDefaults(type, region) : {};
+  }
+  /** Item de biblioteca com `preset` (Transformador de SEP) solto onde o preset não se aplica (fora de região ou em região de desenho convencional): recusado em vez de virar, em silêncio, o componente comum. */
+  function assertPreset(type, preset, params) {
+    if (!preset || Object.keys(preset).every((k) => params?.[k] !== undefined)) return;
+    throw new EditorError('needs-region', regionMessage({code: 'needs-region'}, langOf()), {type, insertion: true});
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {
@@ -115,5 +143,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, assertPreset, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
 }

@@ -1,5 +1,6 @@
 import {benchmark,summarize} from './runner.mjs';
 import {aggregateReports} from './aggregate.mjs';
+import {solverBenchmarkProfile} from './solver-profile.mjs';
 import {linearMetrics} from './metrics.mjs';
 import {asDense} from './spice-lu.mjs';
 import {PRESETS,solveNodalCircuit} from '../../simulators/electrical-circuits/nodal-analysis/model.js';
@@ -9,7 +10,8 @@ const references={
   'wheatstone-bridge':[12,8,8,-1/15],
   'supernode-dc':[72/19,186/19,162/19,-39/19]
 };
-export async function compareLinearDC({environment={},memory=null,yieldBetweenTrials=null}={}){
+export async function compareLinearDC({environment={},memory=null,yieldBetweenTrials=null,profile='full'}={}){
+  const {warmups,samples}=solverBenchmarkProfile(profile);
   const reports=[];
   for(const [id,expected] of Object.entries(references)){
     const circuit=PRESETS.find(p=>p.id===id),netlist=['reference',...circuit.components.map(c=>`${c.id} ${c.from} ${c.to} ${c.value}`),'.op','.end'].join('\n');
@@ -29,7 +31,7 @@ export async function compareLinearDC({environment={},memory=null,yieldBetweenTr
         return {valid:m.absolute<=1e-9&&m.backwardError<=1e-12&&result.maxKclResidual<=1e-10&&Math.abs(result.powerBalanceError)<=1e-8,
           metrics:{...m,maxKclResidual:result.maxKclResidual,powerBalanceError:result.powerBalanceError}};
       }
-    },{warmups:5,samples:30,environment,memory});
+    },{warmups,samples,environment,memory});
     for(const c of report.results)c.statistics.totalMs=summarize(c.trials.filter(t=>t.phase==='sample'&&t.valid).map(t=>t.prepareMs+t.runMs));
     reports.push(report);
   }

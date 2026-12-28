@@ -25,11 +25,12 @@ test('o catálogo só cita tipos registrados', () => {
   const set = new Set(known);
   for (const it of SEP_COMPAT) for (const t of itemTypes(it)) assert.ok(set.has(t) || t === SEP_REGION_TYPE, `${it.id}: ${t}`);
 });
-test('compatibilityInfo informa a procedência; tipo não classificado é aceito mas marcado', () => {
+test('compatibilityInfo informa a procedência; tipo não classificado fica fora da região (D5) e livre fora dela', () => {
   assert.equal(compatibilityInfo('resistor', null).source, 'catalog');
   assert.equal(compatibilityInfo('gain', {analysis: 'power-flow'}).source, 'neutral');
   const x = compatibilityInfo('custom_lib_part', {analysis: 'power-flow'});
-  assert.deepEqual([x.ok, x.source], [true, 'unclassified']);
+  assert.deepEqual([x.ok, x.reason, x.source], [false, 'no-sep-profile', 'unclassified']);   // D5: sem declaração SEP, não entra na região
+  assert.deepEqual(compatibilityInfo('custom_lib_part', null), {ok: true, source: 'unclassified'}, 'fora da região nada muda');
 });
 test('representação: itens com restrição declarada são recusados com motivo; sem declaração nada é presumido', () => {
   const cat = [{id: 'x', group: 'loads', ref: 'x1', scope: 'shared', analyses: ['power-flow'], symbol: null, variants: {x1: ['power-flow'], x3: ['power-flow']}, variantRepresentations: {x3: ['abc']}}];
@@ -48,12 +49,13 @@ test('todo motivo de recusa tem texto nos três idiomas da paleta', () => {
   const loc = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
   for (const lang of ['pt-BR', 'en', 'es']) for (const code of ['needs-region', 'analysis-incompatible', 'representation-incompatible', 'no-nesting', 'not-implemented']) assert.ok(loc[lang]['sep.reason.' + code], `${lang} ${code}`);
 });
-test('Conversores: uma só entrada de fronteira na biblioteca SEP, igual dentro e fora da região, desabilitada como futura até existir o componente', () => {
+test('Conversores: uma só entrada de fronteira na biblioteca SEP, igual dentro e fora da região, habilitada com Agrupar e Separar (mux/demux de condutores ABC)', () => {
   const region = {id: 'SEP1', analysis: 'power-flow', mode: 'steady', representation: 'positive'};
   for (const r of [null, region]) {
     const found = sepLibrary(r, {known: new Set(known)}).flatMap((g) => g.items).filter((i) => i.id === 'converters');
     assert.equal(found.length, 1);
-    assert.deepEqual([found[0].enabled, found[0].reason], [false, 'not-implemented']);
+    assert.equal(found[0].enabled, true);
+    assert.deepEqual(found[0].variants, ['mux', 'demux', 'phase_order', 'phase_select']);
   }
   assert.equal(SEP_COMPAT.find((i) => i.id === 'converters').scope, 'boundary');
   assert.ok(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).includes('converters'));

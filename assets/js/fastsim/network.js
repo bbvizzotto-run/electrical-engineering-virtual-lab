@@ -25,7 +25,7 @@
  */
 import { msolve, inv } from '../core/matrix.js';
 import { activeKernels } from '../core/wasm-kernels.js';
-import { c2d } from '../core/control.js';
+import { c2dSlope, c2dWithSlope } from '../core/control.js';
 import { eigvals } from '../core/eigen.js';
 
 const GROUND = new Set(['0', 'gnd', 'GND', 0]);
@@ -97,6 +97,8 @@ function singularError(message, cause) {
  * a conta (medido em Node 22: empate perto de nx = 6; nx = 20 é 2× mais rápido). Ver docs/WASM-KERNELS.md.
  */
 export const WASM_MIN_WORK = 100;
+/** O mesmo para as saídas (`evalOut`), em ny·(nx + nu + 1) produtos. */
+export const WASM_MIN_WORK_OUT = 200;
 
 /**
  * Cria a rede.
@@ -203,7 +205,7 @@ export function createNetwork(spec) {
     } else if (kind === 'XF') {
       const ratio = num(e.ratio, 'ratio', e);
       if (!ratio) throw new Error(`fastsim: ${e.id}: ratio deve ser ≠ 0`);
-      XFs.push({ ...base, sa: node(e.sa), sb: node(e.sb), ratio });
+      XFs.push({ ...base, sa: node(e.sa), sb: node(e.sb), ratio, tapped: !!e.tapped });
     } else if (kind === 'M') {
       Ms.push({ id: e.id, l1: e.l1, l2: e.l2, value: num(e.value, 'value', e) });
     } else if (kind === 'MR') {
@@ -312,6 +314,7 @@ export function createNetwork(spec) {
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : d.chOf ? swIndexOf.get(d.chOf) : -1, skip: d.igbt && !d.uni ? 1 : d.chOf ? 2 : 0, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
   const bankNR = NRs.filter((r) => r.bank), nbank = bankNR.length, bankIndexOf = new Map(bankNR.map((r, k) => [r.id, k]));
+  const tapXF = XFs.filter((x) => x.tapped), ntap = tapXF.length;   // ideal transformers whose ratio changes while running (voltage regulator)
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
   let sealed = false;
 
@@ -344,8 +347,9 @@ export function createNetwork(spec) {
    * @param {Uint8Array|number[]} sw estados das chaves (ordem de switchIds)
    * @param {Uint8Array|number[]} dio estados efetivos dos diodos (ordem de diodeIds)
    * @param {Int32Array|number[]} [seg] segmentos ativos dos elementos não lineares (ordem de segEls)
+   * @param {Float64Array|null} [ratios] relações em uso dos transformadores ideais com `tapped` (padrão: as iniciais)
    */
-  function buildContinuous(sw, dio, seg = segInit) {
+  function buildContinuous(sw, dio, seg = segInit, ratios = null) {
     // Use a branch-current unknown for each conducting SCR. Computing its current as
     // (Va - Vk - Vf) / Ron loses the sign when Ron/Roff spans many orders of magnitude.
     const thyRows = new Map();
@@ -406,8 +410,9 @@ export function createNetwork(spec) {
     for (const x of XFs) {
       if (x.a >= 0) { M[x.a][row] += 1; M[row][x.a] += 1; }
       if (x.b >= 0) { M[x.b][row] -= 1; M[row][x.b] -= 1; }
-      if (x.sa >= 0) { M[x.sa][row] -= x.ratio; M[row][x.sa] -= x.ratio; }
-      if (x.sb >= 0) { M[x.sb][row] += x.ratio; M[row][x.sb] += x.ratio; }
+      const ratio = x.tapped && ratios ? ratios[tapXF.indexOf(x)] : x.ratio;
+      if (x.sa >= 0) { M[x.sa][row] -= ratio; M[row][x.sa] -= ratio; }
+      if (x.sb >= 0) { M[x.sb][row] += ratio; M[row][x.sb] += ratio; }
       row++;
     }
     for (const d of dioList) if (thyRows.has(d.id)) sourceRow(d.a, d.b, d.ron, nx + nu, d.vf);
@@ -505,7 +510,7 @@ export function createNetwork(spec) {
   /**
    * Cria um integrador discreto exato (ZOH) de passo fixo `dt`.
    * @param {number} dt
-   * @param {{cacheLimit?:number, maxSwitchIter?:number, wasmMinWork?:number}} [opts] `wasmMinWork` substitui WASM_MIN_WORK (testes)
+   * @param {{cacheLimit?:number, maxSwitchIter?:number, wasmMinWork?:number}} [opts] `wasmMinWork` substitui WASM_MIN_WORK; `simd: false` dispensa o módulo SIMD e `simdBudget` limita a memória dele, em f64 (testes)
    */
   function stepper(dt, opts = {}) {
     if (!(dt > 0) || !Number.isFinite(dt)) throw new Error('fastsim: dt deve ser > 0');
@@ -522,6 +527,9 @@ export function createNetwork(spec) {
     // Produto Ad·x + Bd·[u;1] em WebAssembly quando initKernels() ativou o módulo (core/wasm-kernels.js); resultado idêntico
     // bit a bit. Em redes muito pequenas a cópia de x e u custa mais que a conta: fica o JavaScript.
     const kern = activeKernels(), wasmMv = kern && nx > 0 && nx * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK) ? kern.stateSpace(nx, nu) : null;
+    // Com o módulo SIMD ativo, um trecho com a topologia fixa (saídas do início, propagação, saídas do fim) é uma só chamada: `intervalAhead`.
+    let simd = kern?.network && nx > 0 && opts.simd !== false ? kern.network(nx, nu, ny, opts.simdBudget) : null;
+    const wasmOut = kern && ny * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK_OUT) ? kern.outputs(ny, nx, nu) : null;
     /** @type {Map<string, Topology>} */
     const cache = new Map();
     const diodeStates = Uint8Array.from(dioList, (d) => d.initialOn ? 1 : 0);
@@ -546,9 +554,46 @@ export function createNetwork(spec) {
     // curve of each NR with `bank` (docs/FAST-SIM.md, gerador fotovoltaico): the id of the curve in use is part of the topology key, so every curve builds its matrices once
     const nrV = new Float64Array(nbank);   // last voltage seen across each bank NR (to relocate the active segment when its table is replaced)
     const nrBin = new Int32Array(nbank), lastNrBin = new Int32Array(nbank), bankSet = new Uint8Array(nbank);
+    const xfKey = new Int32Array(ntap), lastXfKey = new Int32Array(ntap), xfRatio = Float64Array.from(tapXF, (x) => x.ratio);   // tap in use of each one: part of the topology key
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
+    /* Input shape inside the step (see c2dSlope): the inputs listed by setSlopeInputs follow the parabola through their start, middle and end values instead of a staircase.
+     * `u` then carries the value at the middle of the interval; `du` (end − start) and `dk` (2(start + end) − 4·middle) the rest of the shape (inside sub-steps with `sample`
+     * the network samples them itself). Without the list nothing changes. */
+    let slopeIdx = [], nsl = 0;
+    const du = new Float64Array(nu), dk = new Float64Array(nu), slA = new Float64Array(nu), slB = new Float64Array(nu), slC = new Float64Array(nu);
+    /** Libera as cópias em painéis de uma topologia ou discretização que sai do cache, ou só as da inclinação. */
+    const dropSlope = (obj) => { if (obj.simdSlope) { simd?.free(obj.simdSlope); obj.simdSlope = 0; } };
+    const dropPacked = (obj) => {
+      dropSlope(obj);
+      if (obj.simdState) { simd?.free(obj.simdState); obj.simdState = 0; }
+      if (obj.simdOutputs) { simd?.free(obj.simdOutputs); obj.simdOutputs = 0; }
+    };
+    const evictOldest = (map) => { const [key, obj] = map.entries().next().value; map.delete(key); dropPacked(obj); };
+    /** Encerra o SIMD (fim da simulação ou falta de memória no módulo): daqui em diante, os outros kernels ou o JavaScript, com o mesmo resultado. */
+    const closeSimd = () => {
+      if (!simd) return;
+      simd.dispose(); simd = null;
+      for (const map of [cache, tauCache]) for (const obj of map.values()) obj.simdOutputs = obj.simdState = obj.simdSlope = 0;
+    };
+    /** Matrices Bs and Bq (nx × nsl) of a discretization, computed on first use and kept with it. */
+    const keepSlope = (obj, r) => {
+      const fs = new Float64Array(nx * nsl), fq = new Float64Array(nx * nsl);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nsl; j++) { fs[i * nsl + j] = r.Bs[i][j]; fq[i * nsl + j] = r.Bq[i][j]; }
+      obj.Bs = fs; obj.Bq = fq; obj.BsN = nsl; dropSlope(obj);
+      return obj;
+    };
+    /** Discretization of a topology over h: with shaped inputs, Bs and Bq come from the same exponential (c2dWithSlope). */
+    const discretize = (cont, h) => (!nx ? { Ad: [], Bd: [], Bs: [], Bq: [] } : c2dWithSlope(cont.A, cont.B, slopeIdx, h));
+    const slopeMat = (obj, cont, h) => {
+      if (obj.Bs && obj.BsN === nsl) return obj;
+      const cols = cont.B.map((row) => slopeIdx.map((j) => row[j]));
+      return keepSlope(obj, nx ? c2dSlope(cont.A, cols, h) : { Bs: [], Bq: [] });
+    };
+    /** The parabola is close to the straight line (a sine is, to second order; an onset or a jump inside the interval is not). */
+    const smoothInput = (u0, d, k, um) => Math.abs(k) <= 0.25 * Math.abs(d) + 2e-3 * Math.max(Math.abs(u0), Math.abs(um), Math.abs(u0 + d));
+    const addSlope = (m, d, k, xo) => { for (let i = 0; i < nx; i++) { let a = 0; for (let j = 0; j < nsl; j++) a += m.Bs[i * nsl + j] * d[j] + m.Bq[i * nsl + j] * k[j]; xo[i] += a; } };
     /** Segmentos de estado (NL/NC) a partir de x; `forced` (cruzamento dividido) vale uma vez. */
     function selectStateSegs(x) {
       for (let q = 0; q < nss; q++) {
@@ -688,9 +733,10 @@ export function createNetwork(spec) {
         if (!changed) for (let k = 0; k < nseg; k++) if (segState[k] !== lastSeg[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < bins.length; k++) if (bins[k] !== lastBins[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < nbank; k++) if (nrBin[k] !== lastNrBin[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < ntap; k++) if (xfKey[k] !== lastXfKey[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin); lastXfKey.set(xfKey);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
@@ -698,22 +744,33 @@ export function createNetwork(spec) {
       if (nseg) key += `|${segState.join(',')}`;   // segmentos ativos dos elementos NR/NL/NC fazem parte da topologia
       if (nvar) key += `|T${bins.join(',')}`;     // bins de Ron/Vf dependentes da temperatura também
       if (nbank) key += `|N${nrBin.join(',')}`;   // curva em uso de cada NR com `bank`
+      if (ntap) key += `|X${xfKey.join(',')}`;    // relação em uso de cada transformador ideal com `tapped`
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
       const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const c = buildContinuous(swNorm, eff, segState);
-      let Ad = [], Bd = [];
-      if (nx) ({ Ad, Bd } = c2d(c.A, c.B, dt));
-      t = { key, Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
+      const c = buildContinuous(swNorm, eff, segState, xfRatio);
+      const dz = discretize(c, dt);
+      t = { key, Ad: flat(dz.Ad, nx, nx), Bd: flat(dz.Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
+      if (nsl) keepSlope(t, dz);
       st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       cache.set(key, t);
-      if (cache.size > cacheLimit) cache.delete(cache.keys().next().value);
+      if (cache.size > cacheLimit) evictOldest(cache);
       topo = t; return t;
     }
 
+    /** Cópias em painéis, feitas no primeiro uso. Falso se o módulo ficou sem memória: o SIMD é encerrado e o chamador segue sem ele. */
+    const packedOutputs = (t) => { if (t.simdOutputs ||= simd.packOutputs(t.C, t.D)) return true; closeSimd(); return false; };
+    const packedInterval = (t, obj, h) => {
+      if (!packedOutputs(t)) return false;
+      if (nsl) slopeMat(obj, t.cont, h);
+      if ((obj.simdState ||= simd.packState(obj.Ad, obj.Bd)) && (!nsl || (obj.simdSlope ||= simd.packSlope(obj.Bs, obj.Bq, nsl)))) return true;
+      closeSimd(); return false;
+    };
     function evalOut(t, x, u, y) {
       const { C, D } = t;
+      if (simd && packedOutputs(t)) { simd.outputs(t.simdOutputs, x, u, y); return; }
+      if (wasmOut) { wasmOut(C, D, x, u, y); return; }
       for (let i = 0; i < ny; i++) {
         let s = D[i * nb + nu];
         for (let j = 0; j < nu; j++) s += D[i * nb + j] * u[j];
@@ -735,6 +792,35 @@ export function createNetwork(spec) {
       }
     }
 
+    /** Forma da entrada j no trecho, medida por `sample`: variação em slB, curvatura em slC (nenhuma, se não é suave). */
+    const shapeAt = (j, um) => { const k = 2 * (2 * slA[j] + slB[j]) - 4 * um; if (smoothInput(slA[j], slB[j], k, um)) slC[j] = k; else { slB[j] = 0; slC[j] = 0; } };
+    /** O mesmo, para a parte [start, start + mm] da parábola do passo inteiro. */
+    const shapeOfPart = (mm, start) => { const w = mm / nq, sc = (start + mm / 2) / nq - 0.5; for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; slB[j] = (du[q] + 2 * dk[q] * sc) * w; slC[j] = dk[q] * w * w; } };
+    /**
+     * Trecho de subCore0 numa só chamada, com a topologia `t` e a discretização `obj` (já prontas: `packedInterval`), antes de saber se os diodos aceitam o início. Mesmas contas, na
+     * mesma ordem; só as entradas são avaliadas nos três instantes antes delas. Deixa y0 pronto; o fim fica na sessão até `simd.result`. Se o
+     * início for recusado, nada do integrador mudou (`simd.startInputs` devolve u).
+     */
+    function intervalAhead(t, obj, u, mm, start, sample) {
+      if (hold) holdAt(u, start / nq);
+      simd.start(xs, u);
+      if (sample) {
+        for (let j = 0; j < nsl; j++) slA[j] = u[slopeIdx[j]];
+        sample(dt * (start + mm) / nq, true); simd.end(u);
+        for (let j = 0; j < nsl; j++) slB[j] = u[slopeIdx[j]] - slA[j];
+        sample(dt * (start + mm / 2) / nq, false); simd.middle(u);
+        for (let j = 0; j < nsl; j++) shapeAt(j, u[slopeIdx[j]]);
+      } else if (hold) {
+        shapeOfPart(mm, start);
+        holdAt(u, (start + mm / 2) / nq); simd.middle(u);
+        holdAt(u, (start + mm) / nq); simd.end(u);
+      }
+      if (nsl) simd.slope(slB, slC, nsl);
+      const initial = ndio > 0 || hook !== null;
+      simd.interval(t.simdOutputs, obj.simdState, nsl ? obj.simdSlope : 0, nsl, initial, !(sample || hold));
+      if (initial) { if (hookAll) simd.initialOutputs(y0); else simd.initialRows(diodeRows, y0); }
+    }
+
     // A real crossing changes topology at the boundary. Resolve the algebraic
     // state there with x fixed, never replay the interval in the new topology.
     function settleBoundary(u, y, offset, state = xn) {
@@ -754,7 +840,17 @@ export function createNetwork(spec) {
     let consumed = 0;
     /** Avança até `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. Com NL/NC o avanço pode parar no cruzamento de um
      *  segmento (`consumed` = m efetivamente avançado, a rotina externa continua). @returns {number} iterações */
+    /* Without `sample` the inputs with a shape (du, dk) are held at their value at the position of each check inside a sub-interval: start, middle and end of it (`slBase` = value at the middle of the whole step, as the caller gave it). */
+    const slBase = new Float64Array(nu), trA = new Float64Array(nu), trB = new Float64Array(nu), trC = new Float64Array(nu), trE = new Float64Array(nu);
+    let hold = false;
+    const holdAt = (u, f) => { const e = f - 0.5; for (let j = 0; j < nsl; j++) { const q = slopeIdx[j]; u[q] = slBase[q] + du[q] * e + dk[q] * e * e; } };
     function subCore(x, u, m, detect, start, sample) {
+      if (!nsl || sample) return subCore0(x, u, m, detect, start, sample);
+      for (let j = 0; j < nsl; j++) slBase[slopeIdx[j]] = u[slopeIdx[j]];
+      hold = true;
+      try { return subCore0(x, u, m, detect, start, sample); } finally { hold = false; for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = slBase[slopeIdx[j]]; }
+    }
+    function subCore0(x, u, m, detect, start, sample) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
       if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
@@ -768,35 +864,56 @@ export function createNetwork(spec) {
         for (;;) {
           it++;
           t = lookup();
+          // Discretização já conhecida: calcula o trecho inteiro de uma vez. Senão (ou no modo cuidadoso), o caminho por partes abaixo.
+          const tauKey = mm === nq ? '' : `${t.key}@${mm}`;
+          const obj = !simd || (it > CAREFUL_FROM && nNR > 0) || (precise && nx === 1 && mm !== nq && !nsl) ? undefined : mm === nq ? t : tauCache.get(tauKey), ahead = obj !== undefined && packedInterval(t, obj, h);
+          if (ahead) intervalAhead(t, obj, u, mm, start, sample);
+          else if (hold) holdAt(u, start / nq);
           if (ndio || hook) {
             // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
             // least-index exchange rule of principal pivoting, which terminates for monotone networks where simultaneous changes cycle.
             if (it === CAREFUL_FROM + 1) resetCareful(3);
             const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
-            if (hookAll || careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
+            if (ahead) { /* y0 pronto */ } else if (hookAll || careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
             const cr = careful ? carefulStep(y0, it < lim, 0) : ndio && flipDiodes(y0, it < lim, false);
             if (cr < 0) throw convergenceError(`ciclo de configuração no subpasso t=${dt * start / nq} s`, cr === -1 ? dt * (start + mm) / nq : dt * start / nq);
             if (cr) {
               if (it >= lim) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
+              if (ahead) simd.startInputs(u);
               continue;
             }
           }
-          if (sample) sample(dt * (start + mm / 2) / nq, false);
-          if (precise && nx === 1 && mm !== nq) {
+          if (ahead) {
+            if (mm !== nq) { tauCache.delete(tauKey); tauCache.set(tauKey, obj); stE.tauHits++; }
+            simd.result(xn, y1);
+            simd.endInputs(u);
+          } else {
+          if (nsl) {   // value at the middle of the sub-interval and the shape (change, curvature) over it
+            if (sample) {
+              for (let j = 0; j < nsl; j++) slA[j] = u[slopeIdx[j]];
+              sample(dt * (start + mm) / nq, true);
+              for (let j = 0; j < nsl; j++) slB[j] = u[slopeIdx[j]] - slA[j];
+              sample(dt * (start + mm / 2) / nq, false);
+              for (let j = 0; j < nsl; j++) shapeAt(j, u[slopeIdx[j]]);
+            } else {
+              shapeOfPart(mm, start);
+              holdAt(u, (start + mm / 2) / nq);
+            }
+          } else if (sample) sample(dt * (start + mm / 2) / nq, false);
+          if (precise && nx === 1 && mm !== nq && !nsl) {
             xn[0] = scalarZoh(t, xs[0], u, h);
           } else {
             if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
-              const k = `${t.key}@${mm}`;
-              let tt = tauCache.get(k);
-              if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
+              let tt = tauCache.get(tauKey);
+              if (tt) { tauCache.delete(tauKey); tauCache.set(tauKey, tt); stE.tauHits++; } else {
                 stE.tauMisses++;
                 const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-                let Ad = [], Bd = [];
-                if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
-                tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
+                const dz = discretize(t.cont, h);
+                tt = { Ad: flat(dz.Ad, nx, nx), Bd: flat(dz.Bd, nx, nb) };
+                if (nsl) keepSlope(tt, dz);
                 st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-                tauCache.set(k, tt);
-                if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+                tauCache.set(tauKey, tt);
+                if (tauCache.size > tauLimit) evictOldest(tauCache);
               }
               ad = tt.Ad; bd = tt.Bd;
             }
@@ -807,9 +924,12 @@ export function createNetwork(spec) {
               for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
               xn[i] = s;
             }
+            if (nsl) addSlope(slopeMat(mm === nq ? t : tauCache.get(tauKey), t.cont, h), slB, slC, xn);
           }
+          if (hold) holdAt(u, (start + mm) / nq);
           if (sample) sample(dt * (start + mm) / nq, true);
           evalOut(t, xn, u, y1);
+          }
           if (nchk === 0) break;
           if (detD && flipDiodes(y1, false, true)) {
             const m1 = precise ? refineCrossing(mm, sample, t, u, start) : diodeSplit(mm, sample);
@@ -824,7 +944,9 @@ export function createNetwork(spec) {
           // Segment crossing of an algebraic NR (its voltage is not a state): the interval is cut where the voltage reaches the vertex (linear interpolation between the
           // start and end voltages, as for the NL/NC state segments) instead of using the end segment for the whole interval, which switched it early by up to a step.
           if (nrCuts < NR_CUTS && flipNR(y1, false)) {
+            if (hold) holdAt(u, start / nq);
             evalOut(t, xs, u, y0);
+            if (hold) holdAt(u, (start + mm) / nq);
             let fmin = Infinity;
             for (let k = 0; k < nNR; k++) {
               const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y1[r.volt], cur);
@@ -920,10 +1042,24 @@ export function createNetwork(spec) {
         throw new RangeError('fastsim: tolerâncias de localização inválidas');
       const roots = [];
       const trialX = new Float64Array(nx), trialY = new Float64Array(ny);
-      const savedU = sample ? Array.from(u) : null;
+      const savedU = sample || nsl ? Array.from(u) : null;
+      /* Shape of the inputs over the trial interval [start, start + q]: values at its start, middle and end (sampled, or read from the parabola of the whole step), the
+       * middle one left in `u` for the propagation and the end ones in trE for the guard. Same rule as in subCore0, including the staircase for a non-smooth input. */
+      const trial = (q) => {
+        const f0 = start / nq, f1 = (start + q) / nq, fm = (start + q / 2) / nq;
+        if (sample) {
+          sample(dt * start / nq, false); for (let j = 0; j < nsl; j++) trA[j] = u[slopeIdx[j]];
+          sample(dt * (start + q) / nq, true); for (let j = 0; j < nsl; j++) trE[j] = u[slopeIdx[j]];
+          sample(dt * (start + q / 2) / nq, false);
+        } else for (let j = 0; j < nsl; j++) { const i = slopeIdx[j], at = (f) => slBase[i] + du[i] * (f - 0.5) + dk[i] * (f - 0.5) ** 2; trA[j] = at(f0); trE[j] = at(f1); u[i] = at(fm); }
+        for (let j = 0; j < nsl; j++) {
+          const b = trE[j] - trA[j], k = 2 * (trA[j] + trE[j]) - 4 * u[slopeIdx[j]];
+          if (smoothInput(trA[j], b, k, u[slopeIdx[j]])) { trB[j] = b; trC[j] = k; } else { trB[j] = 0; trC[j] = 0; }
+        }
+      };
       const evalAt = (q, d, on, threshold) => {
-        if (sample) sample(dt * (start + q / 2) / nq, false);
-        if (nx === 1) {
+        if (nsl) trial(q); else if (sample) sample(dt * (start + q / 2) / nq, false);
+        if (nx === 1 && !nsl) {
           trialX[0] = scalarZoh(topology, xs[0], u, dt * q / nq);
         } else {
           let Ad = [], Bd = [];
@@ -931,9 +1067,10 @@ export function createNetwork(spec) {
           const hit = trialCache.get(key);
           if (hit) ({ Ad, Bd } = hit);
           else {
-            if (nx) ({Ad, Bd} = c2d(topology.cont.A, topology.cont.B, dt * q / nq));
+            const dz = discretize(topology.cont, dt * q / nq);
+            ({ Ad, Bd } = dz);
             if (trialCache.size >= Math.min(64, tauLimit)) trialCache.delete(trialCache.keys().next().value);
-            trialCache.set(key, {Ad, Bd});
+            trialCache.set(key, nsl ? keepSlope({ Ad, Bd }, dz) : { Ad, Bd });
           }
           for (let i = 0; i < nx; i++) {
             let v = Bd[i][nu];
@@ -941,8 +1078,10 @@ export function createNetwork(spec) {
             for (let j = 0; j < nu; j++) v += Bd[i][j] * u[j];
             trialX[i] = v;
           }
+          if (nsl) addSlope(slopeMat(trialCache.get(key), topology.cont, dt * q / nq), trB, trC, trialX);
         }
-        if (sample) sample(dt * (start + q) / nq, true);
+        if (sample) sample(dt * (start + q) / nq, true);   // every channel at the end of the trial, also those without a shape (the guard sees them as subCore0 does)
+        else if (nsl) for (let j = 0; j < nsl; j++) u[slopeIdx[j]] = trE[j];
         evalRows(topology, trialX, u, trialY);
         return on ? threshold - d.sign * trialY[d.cur] : d.sign * trialY[d.volt] - threshold;
       };
@@ -1076,6 +1215,17 @@ export function createNetwork(spec) {
 
     const api = {
       diodeStates,
+      /** Shape of the inputs of setSlopeInputs inside the step: change (end − start) and curvature (2(start + end) − 4·middle). Filled by the caller before `step`; `stepEvents` with `sample` measures them itself. */
+      du, dk,
+      smoothInput,
+      /** Inputs treated as piecewise linear inside the step (see c2dSlope). Pass [] to return to the staircase. */
+      setSlopeInputs(list) {
+        slopeIdx = Array.from(new Set(list)).filter((j) => Number.isInteger(j) && j >= 0 && j < nu).sort((a, b) => a - b);
+        nsl = slopeIdx.length; du.fill(0); dk.fill(0);
+        for (const t of cache.values()) { t.Bs = null; dropSlope(t); }
+        for (const t of tauCache.values()) { t.Bs = null; dropSlope(t); }
+        if (trialCache) trialCache.clear();   // as matrizes de teste da localização dependem dos índices escolhidos
+      },
       /**
        * Avança um passo dt. Atualiza x in place; escreve y (fim do passo) em out.
        * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
@@ -1090,11 +1240,13 @@ export function createNetwork(spec) {
           res.iterations = it; res.topologyKey = topo.key;
           return res;
         }
+        if (nsl) for (let j = 0; j < nsl; j++) slBase[slopeIdx[j]] = u[slopeIdx[j]];
         xs.set(x);
         let it = 0, t;
         for (;;) {
           it++;
           t = lookup();
+          if (nsl) holdAt(u, 0);   // entradas com forma: início do passo para a consistência inicial
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
             if (it === CAREFUL_FROM + 1) resetCareful(3);
@@ -1107,6 +1259,18 @@ export function createNetwork(spec) {
               continue;
             }
           }
+          if (simd && !nchk && packedInterval(t, t, dt)) {   // sem diodos nem segmentos: o passo inteiro numa chamada
+            simd.start(xs, u);
+            if (nsl) {
+              holdAt(u, 0.5); simd.middle(u); holdAt(u, 1); simd.end(u);
+              for (let j = 0; j < nsl; j++) { slA[j] = du[slopeIdx[j]]; slB[j] = dk[slopeIdx[j]]; }
+              simd.slope(slA, slB, nsl);
+            }
+            simd.interval(t.simdOutputs, t.simdState, nsl ? t.simdSlope : 0, nsl, false, !nsl);
+            simd.result(xn, ys);
+            break;
+          }
+          if (nsl) holdAt(u, 0.5);   // a propagação usa o valor do meio e os termos de inclinação/curvatura
           const { Ad, Bd } = t;
           if (wasmMv) wasmMv(Ad, Bd, xs, u, xn);
           else for (let i = 0; i < nx; i++) {
@@ -1115,6 +1279,8 @@ export function createNetwork(spec) {
             for (let j = 0; j < nu; j++) s += Bd[i * nb + j] * u[j];
             xn[i] = s;
           }
+          if (nsl) { for (let j = 0; j < nsl; j++) { slA[j] = du[slopeIdx[j]]; slB[j] = dk[slopeIdx[j]]; } addSlope(slopeMat(t, t.cont, dt), slA, slB, xn); }
+          if (nsl) holdAt(u, 1);   // saídas e verificação do fim do passo com o valor do fim
           evalOut(t, xn, u, ys);
           if (nchk === 0) break;
           // consistência no fim do passo
@@ -1127,8 +1293,11 @@ export function createNetwork(spec) {
             if (!cr) break;
             if (it >= lim) throw convergenceError('fim do passo', dt); }
         }
+        if (nsl) holdAt(u, 0);
         if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
+        if (nsl) holdAt(u, 1);
         it += settleBoundary(u, ys, dt);
+        if (nsl) holdAt(u, 0.5);   // u volta ao valor do meio
         x.set(xn);
         if (out) for (let i = 0; i < ny; i++) out[i] = ys[i];
         res.iterations = it; res.topologyKey = topo.key;
@@ -1139,6 +1308,10 @@ export function createNetwork(spec) {
        * (um por `step`; um por trecho em `stepEvents`). `yInicio` já usa a topologia do trecho (depois de comutar chaves/diodos).
        */
       setSubStepHook(fn, options = {}) { hook = fn || null; hookAll = !!fn && !!options.allOutputs; },
+      /** Libera a memória do módulo SIMD. Chamar no fim da simulação; o integrador continua utilizável, sem SIMD. */
+      dispose() { closeSimd(); },
+      /** f64 em uso no módulo SIMD (0: não está em uso). */
+      simdUsed: () => simd?.used() ?? 0,
       /** Comandos aplicados, após agrupar comutações simultâneas; offset relativo ao passo. */
       setSwitchHook(fn) { switchHook = fn || null; },
       /**
@@ -1146,7 +1319,8 @@ export function createNetwork(spec) {
        * qualquer ordem); `switchStates` são os estados no início do passo. O passo é dividido nos instantes (quantizados em
        * dt·tauQuant); cada trecho usa (Ad(h), Bd(h)) por `c2d` em cache LRU (chave topologia + h quantizado). Diodos como em `step`
        * (verificados no início e no fim de cada trecho). Eventos {tau, source:true} preservam o tempo exato.
-       * sample(tau, left) atualiza u in place para cada avaliação, pelo lado esquerdo quando left=true.
+       * sample(tau, left) atualiza u in place para cada avaliação, pelo lado esquerdo quando left=true. Deve depender só de tau e left: sem estado, sorteio nem
+       * ordem, porque o número e a ordem das chamadas mudam com o motor (com SIMD, os três instantes do trecho são amostrados antes da conta, que pode ser descartada).
        * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
        * @param {Array<{tau:number, switchIndex?:number, newState?:number|boolean, source?:boolean}>} events @param {Float64Array} [out] @param {(tau:number, left:boolean)=>void} [sample] @param {number} [duration] intervalo até o próximo relógio
        */
@@ -1222,6 +1396,14 @@ export function createNetwork(spec) {
         }
         return true;
       },
+      /** Troca a relação do transformador ideal `id` (elemento com `tapped`). `key`: inteiro que identifica a relação na chave de topologia (0 = a inicial). Devolve se algo mudou. */
+      setRatio(id, key, ratio) {
+        const k = tapXF.findIndex((x) => x.id === id);
+        if (k < 0) throw new Error(`fastsim: '${id}' não é um transformador ideal de relação variável (tapped)`);
+        if (xfKey[k] === key) return false;
+        xfKey[k] = key; xfRatio[k] = ratio;
+        return true;
+      },
       /**
        * Troca a curva do resistor não linear `id` (elemento com `bank`). `curve` é (a) um vetor com a corrente absorvida nos MESMOS pontos x da tabela original
        * (gerador fotovoltaico) ou (b) uma tabela inteira `{x, y}` de outro comprimento (carga/gerador de potência constante: vértices que dependem da potência).
@@ -1250,6 +1432,40 @@ export function createNetwork(spec) {
       resolveInputs(x, u, out, offset) {
         evalOut(lookup(), x, u, out);
         settleBoundary(u, out, offset, x);
+      },
+      /**
+       * Saídas `outs` no fim de um passo inteiro a partir de `x` com as entradas `u`, sem avançar o estado e na topologia de `sw`, e a sua sensibilidade às entradas `ins`: `{y, G}`, com `G` por linhas (saída × entrada).
+       * Os vetores devolvidos são reutilizados. Um diodo que mude durante o passo não é previsto.
+       */
+      predict(x, u, sw, outs, ins) {
+        if (sw) loadSwitches(sw);
+        const t = lookup();
+        if (t.reach?.outs !== outs) {   // linhas C·Ad e C·Bd + D das saídas pedidas, guardadas com a topologia
+          const m = outs.length, cx = new Float64Array(m * nx), cu = new Float64Array(m * nb), G = new Float64Array(m * ins.length);
+          for (let i = 0; i < m; i++) {
+            const o = outs[i];
+            for (let q = 0; q < nb; q++) cu[i * nb + q] = t.D[o * nb + q];
+            for (let r = 0; r < nx; r++) { const g = t.C[o * nx + r]; if (!g) continue; for (let j = 0; j < nx; j++) cx[i * nx + j] += g * t.Ad[r * nx + j]; for (let q = 0; q < nb; q++) cu[i * nb + q] += g * t.Bd[r * nb + q]; }
+            for (let j = 0; j < ins.length; j++) G[i * ins.length + j] = cu[i * nb + ins[j]];
+          }
+          t.reach = { outs, cx, cu, G, y: new Float64Array(m) };
+        }
+        const { cx, cu, G, y } = t.reach;
+        for (let i = 0; i < y.length; i++) { let v = cu[i * nb + nu]; for (let q = 0; q < nu; q++) v += cu[i * nb + q] * u[q]; for (let j = 0; j < nx; j++) v += cx[i * nx + j] * x[j]; y[i] = v; }
+        return { y, G };
+      },
+      /**
+       * Autovalores de um passo quando as entradas `ins` seguem h·e = N·Δy das saídas `outs` (`N` por linhas, constante), na topologia de `sw`, só os que trocam de sinal a cada passo ou quase (parte real negativa):
+       * `radius`, o maior módulo (acima de 1 o acoplamento diverge), e `gap`, a menor distância angular até o meio ciclo por passo (λ = −1) entre os pouco amortecidos.
+       */
+      coupledModes(sw, outs, ins, N, h) {
+        if (sw) loadSwitches(sw);
+        const t = lookup(), m = outs.length, range = (n) => Array.from({ length: n }, (_, i) => i);
+        const c0 = outs.map((o) => range(nx).map((j) => t.C[o * nx + j])), c1 = c0.map((row) => range(nx).map((j) => row.reduce((v, g, r) => v + (g ? g * t.Ad[r * nx + j] : 0), 0)));
+        const G = c0.map((row, i) => ins.map((q) => row.reduce((v, g, r) => v + (g ? g * t.Bd[r * nb + q] : 0), t.D[outs[i] * nb + q])));
+        const K = msolve(range(m).map((i) => range(m).map((k) => (i === k ? h : 0) - range(m).reduce((v, o) => v + N[i * m + o] * G[o][k], 0))), range(m).map((i) => range(nx).map((j) => range(m).reduce((v, o) => v + N[i * m + o] * (c1[o][j] - c0[o][j]), 0))));
+        const fast = eigvals(range(nx).map((r) => range(nx).map((j) => K.reduce((v, row, k) => v + t.Bd[r * nb + ins[k]] * row[j], t.Ad[r * nx + j])))).filter(([re, im]) => re < 0 && Math.hypot(re, im) > 0.9);
+        return { radius: Math.max(0, ...fast.map(([re, im]) => Math.hypot(re, im))), gap: Math.min(...fast.map(([re, im]) => Math.abs(Math.atan2(im, -re)))) };
       },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },
@@ -1280,11 +1496,15 @@ export function createNetwork(spec) {
 
   return {
     domain, nx, nu, get ny() { return outputs.length; },
-    x0, switchIds, diodeIds, stateNames, inputNames,
+    x0, switchIds, diodeIds, stateNames, inputNames, 
+    /** Elementos lineares por partes no trecho inicial: `state`, índice em x (−1: resistor, sem estado), e os limites do trecho nele. */
+    initialSegments: segEls.map(({ el, tbl, sidx }, j) => { const k = segInit[j]; return { id: el.id, state: sidx, lo: k === 0 ? -Infinity : tbl.x[k], hi: k === tbl.slope.length - 1 ? Infinity : tbl.x[k + 1] }; }),
     get outputNames() { return outputs.map((o) => o.name); },
     outputIndex: (name) => outputIndex.get(name) ?? -1,
     nodeNames,
     addProbe, stepper,
+    /** Sonda a tensão de cada diodo, tiristor e IGBT/MOSFET, antes de `stepper()`: `[{id, out, vf, kind}]`, com `out` o índice da saída. */
+    probeDevices: () => dioList.map((d) => ({ id: d.id, vf: d.vf, kind: d.igbt ? 'igbt' : d.thy ? 'thyristor' : 'diode', out: addOutput({ name: `__steady_${d.id}`, kind: 'v', a: d.a, b: d.b }) })),
     /**
      * Escalas de tempo da topologia dada (padrão: todas as chaves e diodos desligados): autovalores λ de A por `eigvals` (core/eigen.js).
      * `tauMin = 1/max|λ|` (dinâmica mais rápida, inclui oscilação), `tauMax = 1/min|Re λ|` entre autovalores com |Re λ| > 1e-9·max|λ|

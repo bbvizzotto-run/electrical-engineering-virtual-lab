@@ -121,11 +121,11 @@ const loads = (bus) => PH.flatMap((k) => [C('RL' + k, 'resistor', {p: bus + k, n
 const loadY = PH.map((p, i) => PH.map((_, j) => (i === j ? cx.div(cx.make(1), cx.make(LOAD[p][0], W * LOAD[p][1])) : cx.make())));
 const close = (got, want, rel, msg) => { const scale = Math.max(...want.map(cx.abs)); got.forEach((g, i) => assert.ok(cx.abs(cx.sub(g, want[i])) <= rel * scale, `${msg}[${i}]: ${JSON.stringify(g)} vs ${JSON.stringify(want[i])}`)); };
 
-// `tol`: numa barra só com indutâncias a tensão é algébrica e mistura a fonte (retida no passo, ZOH) com as correntes de estado: erro O(ω·dt/2) = 4e-3 sobre a queda na linha; com capacitância ela é estado.
+// `tol`: numa barra só com indutâncias a tensão é algébrica e mistura a fonte com as correntes de estado. Com a fonte retida no passo (ZOH) o erro era O(ω·dt/2) = 4e-3 sobre a queda na linha; com a fonte linear por trecho (c2dSlope) ele some.
 for (const [name, p1, p2, tol] of [
   ['matriz não transposta + π transposta de 3 células', MAT, {...SEQ, sections: 3}, 2e-4],
   ['π + linha curta em série', SEQ, {...SEQ, len: 10, lineModel: 'series'}, 2e-4],
-  ['duas linhas curtas (barra só com indutâncias)', {...MAT, lineModel: 'series'}, {...SEQ, lineModel: 'series'}, 3e-3],
+  ['duas linhas curtas (barra só com indutâncias)', {...MAT, lineModel: 'series'}, {...SEQ, lineModel: 'series'}, 2e-4],
 ]) test(`duas linhas em cascata com carga desequilibrada (${name}): tensões e correntes iguais às da solução fasorial trifásica`, async () => {
   const S = await run([grid('s'), ...ammeters('1', 's', 't'), line('LN1', 't', 'u', p1), ...ammeters('2', 'u', 'v'), line('LN2', 'v', 'r', p2), ...loads('r'), ...['t', 'u', 'r'].flatMap(meters)]);
   const of = (bus) => PH.map((k) => phasor(S[`v${bus}${k}`])), cur = (t) => PH.map((k) => phasor(S[`i${t}${k}`]));
@@ -140,14 +140,15 @@ for (const [name, p1, p2, tol] of [
   assert.ok(cx.abs(cx.sub(of('r')[1], wrong.buses[2].voltage[1])) > 5e-3 * cx.abs(of('r')[1]), 'a mútua muda o resultado');
 });
 
-test('barra só com indutâncias: o erro contra a solução fasorial cai à metade com metade do passo (é do passo, não do modelo)', async () => {
+test('barra só com indutâncias: o erro contra a solução fasorial é desprezível e não depende do passo (a fonte é linear por trecho, não uma escada)', async () => {
   const p = {...MAT, lineModel: 'series'}, m = lineMatrices({model: 'series', ...p}), err = [];
   for (const per of [400, 800, 1600]) {
     const S = await run([grid('t'), line('LN', 't', 'r', p), ...loads('r'), ...meters('t'), ...meters('r')], 0.6, {dt: 1 / F / per}), of = (b) => PH.map((k) => phasor(S[`v${b}${k}`], per));
     const sol = solveThreePhaseNetwork({buses: [{id: 't'}, {id: 'r', shunt: loadY}], branches: [{id: 'l', from: 't', to: 'r', z: zMat(m)}]}, {voltages: new Map([['t', of('t')]])}).buses[1].voltage;
     err.push(Math.max(...of('r').map((v, i) => cx.abs(cx.sub(v, sol[i])))) / cx.abs(sol[0]));
   }
-  for (const k of [1, 2]) assert.ok(err[k] < 0.55 * err[k - 1], `erros ${err}`);
+  // Com a fonte em escada (ZOH) o erro era O(ω·dt/2) e caía à metade com metade do passo; agora é o do ajuste fasorial (~6e-7), igual nos três passos.
+  for (const e of err) assert.ok(e < 1e-5, `erros ${err}`);
 });
 
 test('linha em vazio de 300 km: |V2/V1| da sequência positiva converge a 1/|cosh(γl)| com o número de células (efeito Ferranti)', async () => {
