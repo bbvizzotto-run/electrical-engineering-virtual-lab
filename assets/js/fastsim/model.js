@@ -124,6 +124,7 @@ function portSpecsOf(type, params = {}) {
     case 'phase_tap': return ['a', 'b', 'c', ...presentPins(params, ['a2', 'b2', 'c2'])].map((id) => ({ id, dir: 'e' }));   // start of a lateral (lineElements)
     case 'line': return [...presentPins(params, ['a', 'b', 'c']), ...presentPins(params, ['a2', 'b2', 'c2']), ...(lineGroundPin(params) ? ['g'] : []), ...(lineNeutral(params) ? ['pn', 'qn'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'line_dc': { const q = dcLinePins(params); return [...q.end1, ...q.end2, ...(q.g ? [q.g] : [])].map((id) => ({ id, dir: 'e' })); }   // DC line (dcLineElements)
+    case 'fault_dc': return [...dcLinePins(params).end1, 'g'].map((id) => ({ id, dir: 'e' }));   // DC fault (faultDcBank)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...windingPins(params, 0, ['A', 'B', 'C']), 'N', ...windingPins(params, 1, ['a', 'b', 'c']), 'n', ...(String(params.windings) === '3' ? [...windingPins(params, 2, ['t1', 't2', 't3']), 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
@@ -495,9 +496,40 @@ function timedContacts(c, dt) {
     : block('', 'sum', { signs: start ? '++' : '+-' }, { u1: step('1', t1, 1 - start), u2: step('2', t2, 1) });
   return [...out, ...switchBank({ ...c, params, ports: { ...c.ports, g }, expanded: true }, dt)];
 }
+/**
+ * DC fault (HVDC, slice 4, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md section 12.1): each faulted conductor goes through its own switch of on-resistance Rf to a common fault node `${id}.f`, closed from
+ * `t_on` on; the grounded types (pg, ng, mg, png) join that node to pin `g` through Rg (Rg = 0: the fault node is `g`). A pole-to-pole fault (pn, pm, nm, pr) has two paths in series, 2·Rf between the poles.
+ * There is no clearing: a DC current has no natural zero, so the path never opens by itself (a DC breaker or the converters remove the fault). Rf is the on-resistance of the path, so no hidden resistance is added.
+ */
+const DC_FAULT = { pg: ['p', true], ng: ['n', true], mg: ['m', true], pn: ['pn', false], pm: ['pm', false], nm: ['nm', false], pr: ['pr', false], png: ['pn', true] };
+/** Pins of a DC fault that it does not use: the conductors outside `faultType` and `g` in the types without ground (optionalPorts; faultDcBank reports the ones it needs). */
+export function dcFaultUnused(params = {}) {
+  const [who, grounded] = DC_FAULT[String(params.faultType ?? 'pg')] ?? [[], true], set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return [...[...set.toLowerCase()].filter((k) => !who.includes(k)), ...(grounded ? [] : ['g'])];
+}
+export function faultDcBank(c) {
+  if (c.type !== 'fault_dc') return [c];
+  const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
+  const set = String(p.conductors ?? 'PN'), type = String(p.faultType ?? 'pg');
+  if (!DC_LINE_SETS.includes(set)) throw new Error(`fastsim: ${c.id}: conductors inválido (${set}; use PN, PR ou PMN)`);
+  if (!DC_FAULT[type]) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
+  const [who, grounded] = DC_FAULT[type], there = [...set.toLowerCase()], absent = [...who].filter((k) => !there.includes(k));
+  if (absent.length) throw new Error(`fastsim: ${c.id}: a falta ${type} envolve condutores que o conjunto ${set} não tem`);
+  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), tOn = lit('t_on', 0.1);
+  if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
+  if (grounded && !(Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ≥ 0`);
+  for (const k of who) if (c.ports[k] === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.${k}: porta não conectada (a falta ${type} usa esse condutor)`);
+  if (grounded && c.ports.g === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.g: porta não conectada (a falta ${type} exige a terra: ligue o pino g, ou G no perfil unifilar)`);
+  const fx = grounded && Rg === 0 ? c.ports.g : `${c.id}.f`, out = [];
+  const on = `${c.id}_ton.y`;
+  out.push({ id: `${c.id}_ton`, type: 'step', params: { t0: String(tOn), before: '0', after: '1' }, ports: { y: on }, recordAs: '' });
+  for (const k of who) out.push({ id: `${c.id}_S${k}`, type: 'switch', params: { Ron: String(Rf), Roff: String(FAULT_ROFF) }, ports: { p: c.ports[k], n: fx, g: on } });
+  if (grounded && Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: c.ports.g } });
+  return out;
+}
 /** The flat model with every `fault` (faultBank) and every switch with vector command or opening at the current zero (switchBank) replaced by elementary components. Their parameters come already evaluated in `resolved`, as in compileModel. */
 export function expandFaults(flat, resolved = {}) {
-  const bank = { fault: faultBank, switch: switchBank, switch_nc: switchBank };
+  const bank = { fault: faultBank, fault_dc: faultDcBank, switch: switchBank, switch_nc: switchBank };
   if (!flat?.components?.some((c) => bank[c.type])) return flat;
   const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, parts = flat.components.map((c) => { const x = bank[c.type]?.({ ...c, params: { ...c.params, ...resolved.params?.[c.id] } }, dt); return !x || (x.length === 1 && x[0].id === c.id && !x[0].expanded) ? [c] : x; });
   if (parts.every((x, k) => x[0] === flat.components[k])) return flat;
@@ -922,6 +954,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
   if (type === 'fault') return new Set(params.control === 'vector' || /g$/.test(String(params.faultType ?? 'abcg')) ? [] : ['n']);   // the grounded types need the return (faultBank reports it: expandFaults runs before this check)
+  if (type === 'fault_dc') return new Set(dcFaultUnused(params));   // only the faulted conductors (and g in the grounded types) must be wired
   if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);

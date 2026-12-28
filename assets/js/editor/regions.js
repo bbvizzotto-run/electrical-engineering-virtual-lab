@@ -348,6 +348,7 @@ export const SEP_COMPAT = Object.freeze([
   item('sep_load', 'loads', 'cpl_ac3', {scope: 'region', symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_ac3: ALL, cpl_dc: ['transient'], cpl_ac1: ['transient']}}),
   item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
+  item('dc_fault', 'switching', 'fault_dc', {scope: 'region', analyses: ['transient']}),   // falta CC (HVDC, fatia 4): só na região EMT, como a linha CC
   // RMS: fontes shunt comandadas (corrente ou tensão com impedância) e medidor de fasor; os sinais vão por fio aos blocos fora da região (docs/SEP-RMS-INVERTER.md)
   item('sep_shunt_current', 'generation', 'sep_shunt_current', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
   item('sep_shunt_voltage', 'generation', 'sep_shunt_voltage', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),

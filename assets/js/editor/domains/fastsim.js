@@ -310,6 +310,18 @@ const faultLayout = (p) => {
     ? {W: 60, H: 80, ports: [groupPort(p, 'F', 0, 30), ...(returnPin(p) ? [port('e', 'Fn', 30, 80)] : []), ...cmd]}
     : {W: 60, H: 80, ports: [...presentPins(p, ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k))), ...(returnPin(p) ? [port('e', 'n', 30, 80)] : []), ...cmd]};
 };
+// DC fault (HVDC, slice 4 of docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 12.1): `faultType` names the conductors that fault and whether the fault touches the ground (pin `g`):
+// pole to ground (pg, ng, mg), pole to pole (pn, pm, nm), pole to return (pr) and both poles to ground (png). Each faulted conductor goes through its own path of resistance `Rf` to a common fault node,
+// closed at `t_on` and kept (a DC fault has no current zero to clear at: removing it is the job of a DC breaker or of the converters); `Rg` joins that node to `g` in the grounded types. Compiled by faultDcBank (model.js).
+const DC_FAULT_TYPES = ['pg', 'ng', 'mg', 'pn', 'pm', 'nm', 'pr', 'png'];
+const dcFaultLayout = (p) => {
+  const set = DC_LINE_SETS.includes(p.conductors) ? p.conductors : 'PN', n = [...set].length, H = Math.max(80, 30 + 25 * n);
+  if (p.view === 'uni') return {W: 60, H, ports: [{id: 'F', kind: 'bundle', domain: bundleDomain(set, 'd').domain, offset: {x: 0, y: 30}}, port('e', 'G', 30, H)]};
+  return {W: 60, H, ports: [...[...set].map((k, i) => port('e', k.toLowerCase(), 0, 15 + 25 * i)), port('e', 'g', 30, H)]};
+};
+def('fault_dc', {prefix: 'FDC', cat: 'variant', ...dcFaultLayout({}), layout: dcFaultLayout, portCarry: (b, a) => neutralCarry('fault_dc', b, a), val: ['faultType', ''],
+  params: {conductors: {type: 'enum', options: [...DC_LINE_SETS], default: 'PN', since: true}, faultType: {type: 'enum', options: DC_FAULT_TYPES, default: 'pg', since: true},
+    Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, t_on: {...num('0.1', 's'), since: true}, ...VIEW}});
 // ---- Fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): só na região SEP em análise de dinâmica RMS. Pinos elétricos a, b, c (ou a porta `S` no perfil unifilar), comandos
 // em cima e medidas à direita, todos sinais reais ligados por fio aos blocos do FastSim fora da região. `frame` escolhe o referencial do comando (rede: ire/iim ou ere/eim; eixo da tensão: ip/iq ou ed/eq).
 const SEP_MEASURE_OUT = ['itre', 'itim', 'ipt', 'iqt', 'P', 'Q'];

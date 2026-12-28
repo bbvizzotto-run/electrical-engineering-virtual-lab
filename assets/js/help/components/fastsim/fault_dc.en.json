@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fault_dc",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "DC fault",
+  "summary": "Short circuit in a DC (HVDC) system: pole to ground (pg, ng, mg), pole to pole (pn, pm, nm), pole to return (pr) or both poles to ground (png). Each faulted conductor goes through a resistance Rf to the fault node, closed from t_on on; in the grounded types Rg joins that node to pin g. The fault does not clear by itself: a DC current has no natural zero, and a DC breaker or the converter removes it. Only in an EMT SEP Region.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Conductor P of the set.",
+      "example": "p=p"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Conductor M of the set.",
+      "example": "m=m"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Conductor N of the set.",
+      "example": "n=n"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Conductor R of the set.",
+      "example": "r=r"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "g",
+      "text": "Ground (return of the grounded types).",
+      "example": "g=gnd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conductor set: PN, PR or PMN.",
+        "example": "PN"
+      },
+      "faultType": {
+        "text": "Faulted conductors and ground: pg, ng, mg, pn, pm, nm, pr or png; only conductors the set has.",
+        "example": "pg"
+      },
+      "Rf": {
+        "text": "Resistance of each fault path (Ω), > 0.",
+        "example": "0.01"
+      },
+      "Rg": {
+        "text": "Resistance from the fault node to ground (Ω), ≥ 0; 0 puts the node on the ground.",
+        "example": "0.01"
+      },
+      "t_on": {
+        "text": "Time the fault starts (s).",
+        "example": "0.1"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line_dc",
+    "fault"
+  ],
+  "todo": []
+}
