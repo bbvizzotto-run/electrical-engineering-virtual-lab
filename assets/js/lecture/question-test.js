@@ -1,0 +1,49 @@
+// Runs the script of a question for many students, before the lesson goes to them. No DOM here: the scripts run in the Workers of script-run.js.
+import { lectureAnswers } from './question-answers.js';
+
+/** Sets of values that are different, as the students will have them: the first ones of the seeds, or all when there are fewer. */
+function variants(data, count) {
+  const found = new Map();
+  for (let seed = 0; seed < count * 10 && found.size < count; seed += 1) {
+    const values = lectureAnswers.variant(data, seed);
+    if (!found.has(values.join())) found.set(values.join(), values);
+  }
+  return [...found.values()];
+}
+
+/**
+ * What is wrong with the script of a question, or null: { code, detail, line }.
+ *   'script-syntax'    the translator refuses it;
+ *   'script-inputs'    the function does not have one input for each parameter: `detail` is how many it has;
+ *   'script-outputs'   it gives less than the question asks for;
+ *   'script-run' and 'script-time'   it stops, or does not end, with the values of `detail`;
+ *   'script-value'     what it gives cannot be an answer, as NaN or a list, with those values;
+ *   'script-repeated'  more than half of the sets give two equal options;
+ *   'script-engine'    it cannot run here.
+ * A `signal` that stops it is an error with kind 'stopped'.
+ */
+export async function testLectureScript(content, scripts, { lang = 'pt-BR', count = 200, signal } = {}) {
+  const data = lectureAnswers.read(content);
+  const outputs = data.gaps?.length ?? 2;
+  const number = value => (lang === 'en' ? String(value) : String(value).replace('.', ','));
+  const shown = values => data.parameters.map(({ name }, index) => `${name} = ${number(values[index])}`).join(lang === 'en' ? ', ' : '; ');
+  let cases = [];
+  try {
+    const compiled = await scripts.compile(data.script, { lang, signal });
+    if (compiled.inputs !== data.parameters.length) return { code: 'script-inputs', detail: String(compiled.inputs), line: null };
+    if (compiled.outputs < outputs) return { code: 'script-outputs', detail: String(compiled.outputs), line: null };
+    cases = variants(data, count);
+    const results = await scripts.run({ ...compiled, outputs }, cases, { lang, signal });
+    const states = results.map(values => lectureAnswers.solve(data, values));
+    const invalid = states.indexOf('invalid');
+    if (invalid >= 0) return { code: 'script-value', detail: shown(cases[invalid]), line: null };
+    if (states.filter(state => state === 'repeated').length > cases.length / 2) return { code: 'script-repeated', detail: '', line: null };
+    return null;
+  } catch (error) {
+    if (error.kind === 'syntax') return { code: 'script-syntax', detail: error.errors[0].message, line: error.errors[0].line };
+    if (error.kind === 'time') return { code: 'script-time', detail: cases[error.at] ? shown(cases[error.at]) : '', line: null };
+    if (error.kind === 'run') return { code: 'script-run', detail: [error.message, cases[error.at] && shown(cases[error.at])].filter(Boolean).join(' '), line: error.line };
+    if (error.kind === 'unavailable') return { code: 'script-engine', detail: '', line: null };
+    throw error;
+  }
+}

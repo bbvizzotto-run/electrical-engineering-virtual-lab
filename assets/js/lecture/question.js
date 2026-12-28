@@ -28,8 +28,6 @@ const TYPES = {
 /** It comes later: L11h of the plan. */
 const PLANNED = ['algorithm'];
 export const LECTURE_QUESTION_TYPES = Object.freeze(Object.keys(TYPES));
-/** The ones that the form of the editor writes. */
-export const LECTURE_FORM_TYPES = Object.freeze(LECTURE_QUESTION_TYPES.filter(type => !TYPES[type].scripted));
 const GAP_TYPES = { choice: ['data-shuffle'], numeric: ['data-units'], short: ['data-case'] };
 /** What the student does not see at first. The file hides it, and so it stays hidden without the presentation. */
 const KEYS = new Set(['answers', 'pairs', 'gap', 'parameters', 'script', 'hint', 'feedback', 'solution']);

@@ -220,7 +220,7 @@ export const BROWSER = Object.freeze({
       'simulators/signal-processing/image-compression-dct/index.html', 'experiments/lecture-l2/presenter.html',
     ],
     scripts: [
-      'scripts/check-lecture-calculated-browser.mjs',
+      'scripts/check-lecture-calculated-browser.mjs', 'scripts/check-lecture-calculated-form-browser.mjs',
       'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs',
       'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs',
       'scripts/check-lecture-sim-parts-browser.mjs',

@@ -1,7 +1,7 @@
 // A question as the fields of a form, and back. No DOM here. The window with the fields is experiments/lecture-l2/question-dialog.js.
 //
 // The texts are written as in a text box (text-box.js). Besides, a line with ![description](imagem-1) is a block that the form keeps as it is, as an
-// image, a code goes between two lines with ```, and in a question with blanks [[name]] is one of them.
+// image, a code goes between two lines with ```, in a question with blanks [[name]] is one of them, and in one with a script {R} is the value of R.
 import { lectureAnswers } from './question-answers.js';
 import { readLectureUnits } from './question.js';
 import { LECTURE_FONT_ATTRIBUTES } from './font.js';
@@ -10,18 +10,26 @@ import { LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
 const KEPT = /^!\[([^\]\n]*)\]\(([a-z]+-\d+)\)$/;
-const GAP = /(?<!\\)\[\[([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\]\]/g;
-// Characters that no text has mark a blank while its line is converted.
+const VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,62}$/;
+/** What goes in the middle of a text as an empty element: how the teacher writes it, and the same signs when they are only text. */
+const GAPS = { attr: 'data-gap', pattern: /(?<!\\)\[\[([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\]\]/g, sign: name => `[[${name}]]`, bars: name => `\\[\\[${name}\\]\\]` };
+const PARAMETERS = { attr: 'data-parameter', pattern: /(?<!\\)\{([A-Za-z][A-Za-z0-9_]{0,62})\}/g, sign: name => `{${name}}`, bars: name => `\\{${name}\\}`,
+  // The text box has no bars for these signs.
+  barred: /\\\{([A-Za-z][A-Za-z0-9_]{0,62})\\\}/g };
+// Characters that no text has mark one of them while its line is converted.
 const [OPEN, CLOSE, TEXT] = ['\uE000', '\uE001', '\uE002'];
 const MARKED = new RegExp(`${OPEN}([^${CLOSE}]*)${CLOSE}`, 'g');
+const PLAIN = new RegExp(`${TEXT}(.*?)${TEXT}`, 'g');
+// A name goes by its characters, one by one: v_1 has a sign of the text.
+const coded = name => [...name].map(character => String.fromCharCode(character.charCodeAt(0) + 0xE100)).join('');
+const decoded = name => [...name].map(character => String.fromCharCode(character.charCodeAt(0) - 0xE100)).join('');
 
 const mapStrings = (list, change, inCode = false) => list.flatMap(child => typeof child === 'string' ? change(child, inCode)
   : [{ ...child, children: mapStrings(child.children, change, inCode || child.tag === 'code') }]);
-// The same signs in the text of the teacher are written with bars, and are not a blank.
-const hideGaps = (list, inCode = false) => list.map(child => typeof child === 'string' ? inCode ? child : child.replace(GAP, `${TEXT}$1${TEXT}`)
-  : child.tag === 'span' && Object.hasOwn(child.attrs, 'data-gap') ? `${OPEN}${child.attrs['data-gap']}${CLOSE}` : { ...child, children: hideGaps(child.children, child.tag === 'code') });
-const showGaps = list => mapStrings(list, (text, inCode) => inCode ? [text.replace(MARKED, '[[$1]]')]
-  : text.split(MARKED).map((part, index) => index % 2 ? node('span', [], { 'data-gap': part }) : part).filter(part => part !== ''));
+const hideSigns = (list, marks, inCode = false) => list.map(child => typeof child === 'string' ? inCode ? child : child.replace(marks.pattern, (_, name) => `${TEXT}${coded(name)}${TEXT}`)
+  : child.tag === 'span' && Object.hasOwn(child.attrs, marks.attr) ? `${OPEN}${coded(child.attrs[marks.attr])}${CLOSE}` : { ...child, children: hideSigns(child.children, marks, child.tag === 'code') });
+const showSigns = (list, marks) => mapStrings(list, (text, inCode) => inCode ? [text.replace(MARKED, (_, name) => marks.sign(decoded(name))).replace(PLAIN, (_, name) => marks.bars(decoded(name)))]
+  : text.replace(PLAIN, (_, name) => marks.sign(decoded(name))).split(MARKED).map((part, index) => index % 2 ? node('span', [], { [marks.attr]: decoded(part) }) : part).filter(part => part !== ''));
 /** Strings side by side are one. */
 const joined = list => list.reduce((result, child) => {
   if (typeof child === 'string' && typeof result.at(-1) === 'string') result.push(result.pop() + child);
@@ -39,10 +47,13 @@ export function keepLectureBlock(kept, block) {
   return `![${(image?.attrs.alt ?? '').replace(/[\][\n]/g, ' ')}](${prefix}-${number})`;
 }
 
-function writeText(blocks, kept, gaps = false) {
+function writeText(blocks, kept, marks = null) {
   const lines = [];
   let texts = [];
-  const write = list => boxToMarkdown(lectureTextBox(gaps ? joined(hideGaps(list)) : list))?.replace(MARKED, '[[$1]]').replace(new RegExp(`${TEXT}(.*?)${TEXT}`, 'g'), '\\[\\[$1\\]\\]') ?? null;
+  const write = list => {
+    if (!marks) return boxToMarkdown(lectureTextBox(list)) ?? null;
+    return boxToMarkdown(lectureTextBox(joined(hideSigns(list, marks))))?.replace(MARKED, (_, name) => marks.sign(decoded(name))).replace(PLAIN, (_, name) => marks.bars(decoded(name))) ?? null;
+  };
   const flush = () => {
     if (!texts.length) return;
     const whole = write(texts);
@@ -60,7 +71,7 @@ function writeText(blocks, kept, gaps = false) {
   return lines.join('\n');
 }
 
-function readText(source, kept, gaps = false) {
+function readText(source, kept, marks = null) {
   const blocks = [];
   let texts = [];
   const flush = () => {
@@ -68,8 +79,9 @@ function readText(source, kept, gaps = false) {
     texts = [];
     if (!text.trim()) return;
     const box = lectureTextBox([]);
-    setBoxMarkdown(box, gaps ? text.replace(GAP, `${OPEN}$1${CLOSE}`) : text);
-    blocks.push(...(gaps ? showGaps(box.children) : box.children));
+    const signs = marks?.barred ? text.replace(marks.barred, (_, name) => `${TEXT}${coded(name)}${TEXT}`) : text;
+    setBoxMarkdown(box, marks ? signs.replace(marks.pattern, (_, name) => `${OPEN}${coded(name)}${CLOSE}`) : text);
+    blocks.push(...(marks ? showSigns(box.children, marks) : box.children));
   };
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   for (let at = 0; at < lines.length; at++) {
@@ -94,9 +106,9 @@ function readText(source, kept, gaps = false) {
   return blocks;
 }
 
-const gapsIn = nodes => nodes.flatMap(child => typeof child === 'string' ? [] : Object.hasOwn(child.attrs, 'data-gap') ? [child.attrs['data-gap']] : gapsIn(child.children));
+const namesIn = (nodes, { attr }) => nodes.flatMap(child => typeof child === 'string' ? [] : Object.hasOwn(child.attrs, attr) ? [child.attrs[attr]] : namesIn(child.children, { attr }));
 /** The names of the blanks of a statement, in order, each one once. In an equation or a code the same signs are only text. */
-export const lectureGapNames = source => [...new Set(gapsIn(readText(source, {}, true)))];
+export const lectureGapNames = source => [...new Set(namesIn(readText(source, {}, GAPS), GAPS))];
 
 const tidy = value => String(Number(Number(value).toPrecision(12)));
 /** 1 / value without the noise of the division: 1 / 0.0166666666666667 is 60, and 1 / 3 keeps all of its digits. */
@@ -118,7 +130,10 @@ const emptyOption = (right = false) => ({ text: '', right, grade: '', feedback: 
 const emptyAnswer = () => ({ value: '', tolerance: '', percent: '', grade: '100', feedback: '' });
 const emptyPair = () => ({ left: '', right: '' });
 const emptyUnits = () => ({ main: '', others: [] });
-export const LECTURE_FORM_ROWS = Object.freeze({ options: emptyOption, answers: emptyAnswer, pairs: emptyPair, others: () => ({ name: '', value: '' }), hints: () => '' });
+const emptyParameter = () => ({ name: '', min: '', max: '', step: '' });
+/** `name` is the one of the file, and stays with its line. A new one takes the name that the output has in the script. */
+const emptyField = () => ({ name: '', label: '', tolerance: '', percent: '2', units: emptyUnits() });
+export const LECTURE_FORM_ROWS = Object.freeze({ options: emptyOption, answers: emptyAnswer, pairs: emptyPair, others: () => ({ name: '', value: '' }), hints: () => '', parameters: emptyParameter, fields: emptyField });
 const emptyChoice = () => ({ multiple: false, graded: false, shuffle: true, options: [emptyOption(true), emptyOption(), emptyOption()] });
 export const emptyLectureGap = (type = 'short') => ({ type, weight: '1', ...emptyChoice(), matchCase: false, units: emptyUnits(), answers: [emptyAnswer()] });
 
@@ -127,7 +142,28 @@ export const emptyLectureForm = (type = 'choice') => ({
   type, title: '', statement: '', ...emptyChoice(), answer: '', matchCase: false, units: emptyUnits(), answers: [emptyAnswer()],
   pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', gaps: Object.create(null), hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
   attempts: '', reveal: 'done', kept: {}, attrs: {},
+  parameters: [{ name: 'x', min: '1', max: '10', step: '1' }], script: '', fields: [emptyField()], unit: '', digits: '3',
 });
+
+const SCRIPTED = ['calculated', 'calculated-choice'];
+const WORDS = { 'pt-BR': ['certa', 'erradas'], en: ['right', 'wrong'], es: ['correcta', 'incorrectas'] };
+/** A script to start from, that works with the parameters of a new question. */
+export function lectureScriptStart(type, names, lang) {
+  const [first = '1', ...others] = names;
+  const [right, wrong] = WORDS[lang] ?? WORDS.en;
+  const product = [first, ...others].join('*');
+  return type === 'calculated' ? `function y = resposta(${names.join(', ')})\n  y = 2*${product};\nend\n`
+    : `function [${right}, ${wrong}] = resposta(${names.join(', ')})\n  ${right} = 2*${product};\n  ${wrong} = [3*${product}, 4*${product}, 5*${product}];\nend\n`;
+}
+const SIGNATURE = /^([ \t]*function\b[^\n(]*\bresposta[ \t]*\()([^)\n]*)\)/m;
+/** The script with the inputs of the function changed from `before` to `after`, when it has the ones of before. The rest is of the teacher. */
+export const renameLectureInputs = (script, before, after) => script.replace(SIGNATURE, (all, start, inputs) =>
+  inputs.split(',').map(name => name.trim()).join() === before.join() ? `${start}${after.join(', ')})` : all);
+/** The names that the function gives to its outputs. */
+function outputsOf(script) {
+  const [, several, one] = /^[ \t]*function\s+(?:\[([^\]\n]*)\]|([A-Za-z]\w*))\s*=\s*resposta\b/m.exec(script) ?? [];
+  return one ? [one] : (several ?? '').split(/[\s,]+/).filter(name => VARIABLE.test(name));
+}
 
 const partOf = (owner, name) => owner.children.find(({ attrs }) => attrs['data-part'] === name);
 
@@ -136,7 +172,8 @@ export function lectureFormOf(content, { comma = false } = {}) {
   const form = emptyLectureForm(content.attrs['data-question']);
   const { attrs } = content;
   const { kept } = form;
-  const text = (blocks, gaps) => writeText(blocks, kept, gaps);
+  const scripted = SCRIPTED.includes(form.type);
+  const text = (blocks, marks = scripted ? PARAMETERS : null) => writeText(blocks, kept, marks);
   const split = ({ children }) => {
     const last = children.at(-1);
     return last?.attrs['data-part'] === 'feedback' ? [children.slice(0, -1), text(last.children)] : [children, ''];
@@ -153,16 +190,18 @@ export function lectureFormOf(content, { comma = false } = {}) {
     const good = grades.filter(grade => grade > 0);
     target.graded = grades.some(grade => grade < 0) || (target.multiple ? new Set(good).size > 1 : good.length > 1 || good[0] !== 100);
   };
+  const unitsIn = ({ attrs }) => {
+    const [main, ...others] = attrs['data-units'] === undefined ? [] : readLectureUnits(attrs['data-units']);
+    // "1 kHz = 1000 Hz" says more than the 0.001 of the file.
+    return { main: main?.name ?? '', others: others.map(({ name, factor }) => ({ name, value: shown(inverse(factor), comma) })) };
+  };
+  const percentOf = ({ attrs: { 'data-relative-tolerance': relative } }) => (relative === undefined ? '' : shown(tidy(Number(relative) * 100), comma));
   const readAnswers = (owner, target, numeric) => {
-    if (numeric) {
-      const [main, ...others] = owner.attrs['data-units'] === undefined ? [] : readLectureUnits(owner.attrs['data-units']);
-      // "1 kHz = 1000 Hz" says more than the 0.001 of the file.
-      target.units = { main: main?.name ?? '', others: others.map(({ name, factor }) => ({ name, value: shown(inverse(factor), comma) })) };
-    } else target.matchCase = owner.attrs['data-case'] === 'true';
+    if (numeric) target.units = unitsIn(owner);
+    else target.matchCase = owner.attrs['data-case'] === 'true';
     target.answers = partOf(owner, 'answers').children.map(item => {
-      const relative = item.attrs['data-relative-tolerance'];
       return { value: numeric ? shown(item.attrs['data-value'], comma) : item.attrs['data-value'], tolerance: shown(item.attrs['data-tolerance'], comma),
-        percent: relative === undefined ? '' : shown(tidy(Number(relative) * 100), comma), grade: shown(item.attrs['data-grade'] ?? '100', comma), feedback: split(item)[1] };
+        percent: percentOf(item), grade: shown(item.attrs['data-grade'] ?? '100', comma), feedback: split(item)[1] };
     });
   };
   form.title = attrs['data-title'] ?? '';
@@ -170,15 +209,21 @@ export function lectureFormOf(content, { comma = false } = {}) {
   form.reveal = attrs['data-reveal'] ?? 'done';
   form.answer = attrs['data-answer'] ?? '';
   form.lines = attrs['data-lines'] ?? '5';
+  if (form.type === 'calculated-choice') { form.unit = attrs['data-units'] ?? ''; form.digits = attrs['data-digits'] ?? '3'; }
   form.attrs = Object.fromEntries(Object.entries(attrs).filter(([name]) => LECTURE_FONT_ATTRIBUTES.includes(name)));
   for (const part of content.children) {
     const name = part.attrs['data-part'];
-    if (name === 'statement') form.statement = text(part.children, form.type === 'cloze');
+    if (name === 'statement') form.statement = text(part.children, form.type === 'cloze' ? GAPS : undefined);
     else if (name === 'hint') form.hints.push(text(part.children));
     else if (name === 'feedback') form.feedback[part.attrs['data-when']] = text(part.children);
     else if (name === 'solution') form.solution = text(part.children);
     else if (name === 'options') readChoice(content, form);
-    else if (name === 'answers') readAnswers(content, form, form.type === 'numeric');
+    else if (name === 'parameters') {
+      form.parameters = part.children.map(({ attrs }) => ({ name: attrs['data-name'], min: shown(attrs['data-min'], comma), max: shown(attrs['data-max'], comma), step: shown(attrs['data-step'], comma) }));
+    } else if (name === 'script') form.script = part.children[0].children.join('');
+    else if (name === 'answers' && scripted) {
+      form.fields = part.children.map(item => ({ name: item.attrs['data-name'], label: text(item.children), tolerance: shown(item.attrs['data-tolerance'], comma), percent: percentOf(item), units: unitsIn(item) }));
+    } else if (name === 'answers') readAnswers(content, form, form.type === 'numeric');
     else if (name === 'pairs') {
       form.shuffle = attrs['data-shuffle'] === 'true';
       form.pairs = Array.from({ length: part.children.length / 2 }, (_, at) => ({ left: text(part.children[at * 2].children), right: text(part.children[at * 2 + 1].children) }));
@@ -203,7 +248,14 @@ export function lectureQuestionOf(form) {
   let problem = null;
   const wrong = (field, code, detail) => { problem ??= { field, code, ...(detail === undefined ? {} : { detail }) }; };
   const { type, kept } = form;
-  const read = (text, gaps) => readText(text, kept, gaps);
+  const scripted = SCRIPTED.includes(type);
+  /** Every text of a question with a script can show a parameter. */
+  const cited = [];
+  const read = (text, marks = scripted ? PARAMETERS : null) => {
+    const blocks = readText(text, kept, marks);
+    if (scripted) cited.push(...namesIn(blocks, PARAMETERS));
+    return blocks;
+  };
   const part = (name, children, attrs = {}, tag = 'div') => node(tag, children, { 'data-part': name, ...attrs });
   const comment = text => (blank(text) ? [] : [part('feedback', read(text))]);
   /** A number of a field, within these limits, or undefined when it is empty. */
@@ -234,6 +286,11 @@ export function lectureQuestionOf(form) {
     return part('options', rows.map(({ text, feedback }, index) => node('li', [...read(text), ...comment(feedback)], grades[index] ? { 'data-grade': String(grades[index]) } : {})), {}, 'ol');
   };
 
+  const tolerancesOf = ({ tolerance, percent }, field) => {
+    const absolute = number(tolerance, `${field}.tolerance`, 'tolerance', amount => amount >= 0);
+    const relative = number(percent, `${field}.percent`, 'tolerance', amount => amount >= 0);
+    return { ...(absolute === undefined ? {} : { 'data-tolerance': absolute }), ...(relative === undefined ? {} : { 'data-relative-tolerance': tidy(Number(relative) / 100) }) };
+  };
   const answersOf = (owner, at, numeric) => {
     const all = owner.answers.map((answer, index) => ({ ...answer, field: `${at}answers.${index}` }));
     const rows = all.filter(({ value, feedback, tolerance, percent }) => !blank(value, feedback, tolerance, percent));
@@ -243,12 +300,8 @@ export function lectureQuestionOf(form) {
       const attrs = {};
       if (blank(value)) wrong(`${field}.value`, 'answer');
       attrs['data-value'] = numeric ? number(value, `${field}.value`, 'number') ?? '0' : value.trim();
-      if (numeric) {
-        const absolute = number(tolerance, `${field}.tolerance`, 'tolerance', amount => amount >= 0);
-        const relative = number(percent, `${field}.percent`, 'tolerance', amount => amount >= 0);
-        if (absolute !== undefined) attrs['data-tolerance'] = absolute;
-        if (relative !== undefined) attrs['data-relative-tolerance'] = tidy(Number(relative) / 100);
-      } else if (value.trim().length > 200) wrong(`${field}.value`, 'long');
+      if (numeric) Object.assign(attrs, tolerancesOf({ tolerance, percent }, field));
+      else if (value.trim().length > 200) wrong(`${field}.value`, 'long');
       const worth = percentage(grade, `${field}.grade`, 0) ?? 100;
       grades.push(worth);
       if (worth !== 100) attrs['data-grade'] = String(worth);
@@ -274,13 +327,45 @@ export function lectureQuestionOf(form) {
     return { 'data-units': [names[0], ...factors.map((factor, index) => `${names[index + 1]}=${factor}`)].join(' ') };
   };
 
+  const parametersOf = () => {
+    const rows = form.parameters.map((row, index) => ({ ...row, field: `parameters.${index}` })).filter(({ name, min, max, step }) => !blank(name, min, max, step));
+    if (!rows.length) wrong('parameters.0.name', 'parameters');
+    const names = rows.map(({ name }) => name.trim());
+    const items = rows.map(({ min, max, step, field }, index) => {
+      if (!VARIABLE.test(names[index])) wrong(`${field}.name`, 'parameter-name');
+      if (names.indexOf(names[index]) !== index) wrong(`${field}.name`, 'parameter-twice', names[index]);
+      const [low, high, size] = [[min, 'min'], [max, 'max'], [step, 'step']].map(([text, key]) => {
+        if (blank(text)) wrong(`${field}.${key}`, 'number');
+        return number(text, `${field}.${key}`, 'number') ?? '1';
+      });
+      if (Number(high) < Number(low)) wrong(`${field}.max`, 'parameter-max');
+      if (Number(size) <= 0) wrong(`${field}.step`, 'parameter-step');
+      else if ((Number(high) - Number(low)) / Number(size) > 1e9) wrong(`${field}.step`, 'parameter-small');
+      return node('li', [], { 'data-name': names[index], 'data-min': low, 'data-max': high, 'data-step': size });
+    });
+    return [names, part('parameters', items, {}, 'ul')];
+  };
+  const fieldsOf = () => {
+    // One line is the answer of the question, and it does not need a text that says which one it is.
+    const rows = form.fields.map((row, index) => ({ ...row, field: `fields.${index}` }));
+    const outputs = outputsOf(form.script);
+    const names = [];
+    return part('answers', rows.map(({ name, label, units, field, ...row }, index) => {
+      if (rows.length > 1 && blank(label)) wrong(`${field}.label`, 'field-label');
+      const free = [name, outputs[index], `y${index + 1}`, `saida_${index + 1}`].find(option => option && !names.includes(option));
+      names.push(free);
+      return node('li', blank(label) ? [] : read(label), { 'data-name': free, ...tolerancesOf(row, field), ...unitsOf({ units }, `${field}.`) });
+    }), {}, 'ul');
+  };
+
   const settingsOf = (owner, kind, at) => ({
     ...(kind === 'choice' && owner.shuffle ? { 'data-shuffle': 'true' } : {}),
     ...(kind === 'short' && owner.matchCase ? { 'data-case': 'true' } : {}),
     ...(kind === 'numeric' ? unitsOf(owner, at) : {}),
   });
 
-  const statement = read(form.statement, type === 'cloze');
+  const statement = read(form.statement, type === 'cloze' ? GAPS : undefined);
+  const inStatement = [...cited];
   if (!statement.length) wrong('statement', 'statement');
   const parts = [part('statement', statement)];
   const attrs = { 'data-role': 'question', 'data-question': type, ...form.attrs };
@@ -301,7 +386,7 @@ export function lectureQuestionOf(form) {
     parts.push(part('pairs', rows.flatMap(({ left, right }) => [node('dt', read(left)), node('dd', read(right))]), {}, 'dl'));
     if (form.shuffle) attrs['data-shuffle'] = 'true';
   } else if (type === 'cloze') {
-    const used = gapsIn(statement);
+    const used = namesIn(statement, GAPS);
     const names = [...new Set(used)];
     if (!names.length) wrong('statement', 'gaps');
     const twice = used.find((name, index) => used.indexOf(name) !== index);
@@ -312,6 +397,23 @@ export function lectureQuestionOf(form) {
       const weight = number(gap.weight, `${at}weight`, 'weight', amount => Number.isInteger(amount) && amount >= 1 && amount <= 100) ?? '1';
       parts.push(part('gap', [gap.type === 'choice' ? optionsOf({ ...gap, multiple: false }, at) : answersOf(gap, at, gap.type === 'numeric')],
         { 'data-name': name, 'data-gap-type': gap.type, ...(weight === '1' ? {} : { 'data-weight': weight }), ...settingsOf(gap, gap.type, at) }));
+    }
+  } else if (scripted) {
+    const [names, list] = parametersOf();
+    const unseen = names.find(name => !inStatement.includes(name));
+    if (statement.length && unseen !== undefined) wrong('statement', 'parameter-unseen', unseen);
+    const source = form.script.replace(/\r\n?/g, '\n');
+    if (blank(source)) wrong('script', 'script-empty');
+    if (new TextEncoder().encode(source).length > 65536) wrong('script', 'script-long');
+    parts.push(list, part('script', [node('code', [source])], {}, 'pre'));
+    if (type === 'calculated') parts.push(fieldsOf());
+    else {
+      if (!blank(form.unit)) {
+        if (/[\s=]/.test(form.unit.trim())) wrong('unit', 'unit-name');
+        attrs['data-units'] = form.unit.trim();
+      }
+      const digits = number(form.digits, 'digits', 'digits', amount => Number.isInteger(amount) && amount >= 1 && amount <= 10) ?? '3';
+      if (digits !== '3') attrs['data-digits'] = digits;
     }
   } else {
     const lines = number(form.lines, 'lines', 'lines', amount => Number.isInteger(amount) && amount >= 2 && amount <= 40) ?? '5';
@@ -327,6 +429,13 @@ export function lectureQuestionOf(form) {
     for (const hint of form.hints) if (!blank(hint)) parts.push(part('hint', read(hint)));
   }
   if (!blank(form.solution)) parts.push(part('solution', read(form.solution)));
+  if (scripted) {
+    const names = form.parameters.map(({ name }) => name.trim());
+    const unknown = cited.find(name => !names.includes(name));
+    const texts = [['statement', form.statement], ['solution', form.solution], ...form.hints.map((text, index) => [`hints.${index}`, text]), ...Object.entries(form.feedback).map(([when, text]) => [`feedback.${when}`, text]),
+      ...form.fields.map(({ label }, index) => [`fields.${index}.label`, label])];
+    if (unknown !== undefined) wrong(texts.find(([, text]) => text.includes(`{${unknown}}`))[0], 'parameter-unknown', unknown);
+  }
   return problem ?? { content: node('div', parts, attrs) };
 }
 

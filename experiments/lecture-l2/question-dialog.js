@@ -1,5 +1,6 @@
-import { emptyLectureForm, emptyLectureGap, keepLectureBlock, LECTURE_FORM_ROWS, lectureFormOf, lectureGapNames, lectureQuestionOf } from '../../assets/js/lecture/question-form.js';
-import { LECTURE_FORM_TYPES } from '../../assets/js/lecture/question.js';
+import { emptyLectureForm, emptyLectureGap, keepLectureBlock, LECTURE_FORM_ROWS, lectureFormOf, lectureGapNames, lectureQuestionOf, lectureScriptStart, renameLectureInputs } from '../../assets/js/lecture/question-form.js';
+import { testLectureScript } from '../../assets/js/lecture/question-test.js';
+import { isLectureScripted, LECTURE_QUESTION_TYPES } from '../../assets/js/lecture/question.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { lectureLineBounds } from '../../assets/js/lecture/text-box.js';
 import { toggleLectureMark } from '../../assets/js/lecture/text.js';
@@ -13,9 +14,9 @@ const TOOLS = [['bold', 'strong'], ['italic', 'em'], ['sigma', 'equation'], ['li
 
 /**
  * The window where the teacher writes a question, new or of the lesson, with the student's view beside it. `check(content)` returns the mistake that
- * the lesson would have with it, or nothing. `paint(host)` gives the theme of the slide. `readImage(file)` returns the source of an image.
+ * the lesson would have with it, or nothing. `scripts` runs the script of a calculated question. `paint(host)` gives the theme of the slide. `readImage(file)` returns the source of an image.
  */
-export function createQuestionDialog({ label, math, language, lessonLanguage, paint, check, readImage }) {
+export function createQuestionDialog({ label, math, scripts, language, lessonLanguage, paint, check, readImage }) {
   const dialog = get('question-dialog');
   const [fields, preview, note, wrong, use, file] = ['question-fields', 'question-preview', 'question-note', 'question-wrong', 'question-use', 'question-image'].map(get);
   let form = null;
@@ -25,11 +26,17 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
   /** The text field that the buttons act on. */
   let used = null;
   let timer = null;
+  /** The names of the parameters that the first line of the script has, and what stops the script that runs now. */
+  let inputs = [];
+  let running = null;
+  /** A question with a problem in its script, that the teacher was told about and can use anyway. */
+  let told = null;
   const comma = () => language() !== 'en';
 
   const at = path => path.split('.').slice(0, -1).reduce((owner, key) => owner[key], form);
   const keyOf = path => path.split('.').at(-1);
-  const say = ({ code, detail }) => label(`question-wrong-${code}`).replace('{detail}', () => detail ?? '');
+  const say = ({ code, detail, line }) => (line ? label('question-line').replace('{n}', line) : '') + label(`question-wrong-${code}`).replace('{detail}', () => detail ?? '');
+  const isScripted = () => form.type === 'calculated' || form.type === 'calculated-choice';
   /** A text shows all of its lines, up to a limit. */
   const grow = input => {
     input.style.height = 'auto';
@@ -179,6 +186,20 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
     return [flags, ...(owner.graded ? [makeElement('p', 'hint', label(owner.multiple && several ? 'question-graded-many' : 'question-graded-one'))] : []), ...list(`${base}options`, build, { add: 'question-add-option', item: 'question-option', least: 2 })];
   }
 
+  function unitRows(base) {
+    const { units: owned } = at(`${base}units`);
+    const unit = (path, index) => {
+      const line = makeElement('div', 'question-line is-unit');
+      line.append('1', field(`${label('question-unit')} ${index + 2}`, `${path}.name`, { short: true, hidden: true, hint: 'kHz' }), '=', field(label('question-unit-value'), `${path}.value`, { short: true, hidden: true, hint: '1000' }), makeElement('span', 'question-unit-main', owned.main));
+      return [line];
+    };
+    const main = field(label('question-unit-main'), `${base}units.main`, { short: true, hint: 'Hz' });
+    main.addEventListener('input', () => { for (const name of main.closest('.question-units').querySelectorAll('.question-unit-main')) name.textContent = owned.main; });
+    const units = makeElement('div', 'question-units');
+    units.append(main, ...list(`${base}units.others`, unit, { add: 'question-add-unit', item: 'question-unit', least: 0 }));
+    return units;
+  }
+
   function answerRows(base, numeric) {
     const worth = path => field(label('question-worth'), `${path}.grade`, { short: true });
     const build = path => {
@@ -190,17 +211,55 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
     };
     const rows = list(`${base}answers`, build, { add: 'question-add-answer', item: 'question-answer' });
     if (!numeric) return [flag(label('question-case'), `${base}matchCase`), ...rows, makeElement('p', 'hint', label('question-short-hint'))];
-    const owner = base ? form.gaps[base.split('.')[1]] : form;
-    const unit = (path, index) => {
-      const line = makeElement('div', 'question-line is-unit');
-      line.append('1', field(`${label('question-unit')} ${index + 2}`, `${path}.name`, { short: true, hidden: true, hint: 'kHz' }), '=', field(label('question-unit-value'), `${path}.value`, { short: true, hidden: true, hint: '1000' }), makeElement('span', 'question-unit-main', owner.units.main));
+    return [...rows, makeElement('p', 'hint', label('question-numeric-hint')), unitRows(base)];
+  }
+
+  /** What a question with a script has: its values, the function and what the student answers. */
+  function scriptRows() {
+    const values = path => {
+      const line = makeElement('div', 'question-line is-fields is-values');
+      const put = button(label('question-put'), () => {
+        const { name } = at(`${path}.name`);
+        const input = used?.isConnected ? used : fields.querySelector('[data-field="statement"]');
+        if (!name.trim()) { fields.querySelector(`[data-field="${path}.name"]`).focus(); return; }
+        const { value, selectionStart, selectionEnd } = input;
+        const text = `{${name.trim()}}`;
+        typed(input, `${value.slice(0, selectionStart)}${text}${value.slice(selectionEnd)}`, selectionStart + text.length);
+      }, { name: 'put' });
+      line.append(...['name', 'min', 'max', 'step'].map(key => field(label(`question-parameter-${key}`), `${path}.${key}`, { short: true })), put);
       return [line];
     };
-    const main = field(label('question-unit-main'), `${base}units.main`, { short: true, hint: 'Hz' });
-    main.addEventListener('input', () => { for (const name of main.closest('.question-units').querySelectorAll('.question-unit-main')) name.textContent = owner.units.main; });
-    const units = makeElement('div', 'question-units');
-    units.append(main, ...list(`${base}units.others`, unit, { add: 'question-add-unit', item: 'question-unit', least: 0 }));
-    return [...rows, makeElement('p', 'hint', label('question-numeric-hint')), units];
+    const code = makeElement('textarea', 'question-script');
+    code.dataset.field = 'script';
+    code.value = form.script;
+    code.spellcheck = false;
+    code.wrap = 'off';
+    code.setAttribute('aria-label', label('question-script'));
+    code.setAttribute('aria-describedby', 'question-script-hint');
+    code.addEventListener('input', () => { form.script = code.value; grow(code); changed(); });
+    const hint = makeElement('p', 'hint', label(form.type === 'calculated' ? 'question-script-hint' : 'question-script-options'));
+    hint.id = 'question-script-hint';
+    const answer = (path, index) => {
+      const line = makeElement('div', 'question-line is-fields');
+      line.append(field(label('question-tolerance'), `${path}.tolerance`, { short: true }), field(label('question-percent'), `${path}.percent`, { short: true }));
+      return [field(label(form.fields.length > 1 ? 'question-field' : 'question-field-one'), `${path}.label`, { text: true, hint: label('question-field-hint') }), line, unitRows(`${path}.`)];
+    };
+    return [
+      section(label('question-parameters'), ...list('parameters', values, { add: 'question-add-parameter', item: 'question-parameter' }), makeElement('p', 'hint', label('question-parameters-hint'))),
+      section(label('question-script'), code, hint),
+      form.type === 'calculated' ? section(label('question-fields'), ...list('fields', answer, { add: 'question-add-field', item: 'question-field' }))
+        : section(label('question-options'), row(field(label('question-unit'), 'unit', { short: true, hint: 'Hz' }), field(label('question-digits'), 'digits', { short: true }))),
+    ];
+  }
+  const inputsOf = () => form.parameters.map(({ name }) => name.trim()).filter(Boolean);
+  /** The first line of the script follows the list of the parameters, while it is the one that the list had. */
+  function followInputs() {
+    const names = inputsOf();
+    if (!isScripted() || names.join() === inputs.join()) return;
+    form.script = renameLectureInputs(form.script, inputs, names);
+    inputs = names;
+    const code = fields.querySelector('.question-script');
+    if (code && code.value !== form.script) code.value = form.script;
   }
 
   const gapPlace = makeElement('div');
@@ -248,6 +307,7 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
       };
       return [section(label('question-pairs'), flag(label('question-shuffle'), 'shuffle'), ...list('pairs', build, { add: 'question-add-pair', item: 'question-pair', least: 2 }), makeElement('p', 'hint', label('question-pairs-hint')))];
     }
+    if (isScripted()) return scriptRows();
     if (type === 'cloze') { showGaps(true); return [section(label('question-gaps'), gapPlace)]; }
     return [section('', field(label('question-lines'), 'lines', { short: true }))];
   }
@@ -300,20 +360,42 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
       else void math.request(equation).then(put);
     }
   }
-  function show() {
+  async function show() {
     timer = null;
     const result = lectureQuestionOf(form);
     note.textContent = result.content ? '' : say(result);
     preview.toggleAttribute('data-old', !result.content);
     if (!result.content) return;
-    preview.replaceChildren(questionView(result.content, label, { still: false }));
+    if (isLectureScripted(result.content)) {
+      // A script that is still being written does not go to the preview.
+      const problem = await tryScript(result.content, 20);
+      if (problem === undefined) return;
+      note.textContent = problem ? say(problem) : '';
+      preview.toggleAttribute('data-old', !!problem);
+      if (problem) return;
+    }
+    preview.replaceChildren(questionView(result.content, label, { still: false, scripts }));
     drawMath();
   }
+  /** Runs the script for so many sets of values. Returns what is wrong or null, or undefined when something else took its place. */
+  async function tryScript(content, count) {
+    running?.abort();
+    const own = running = new AbortController();
+    try { return await testLectureScript(content, scripts, { lang: language(), count, signal: own.signal }); } catch (error) {
+      if (error.kind !== 'stopped') throw error;
+      return undefined;
+    } finally { if (running === own) running = null; }
+  }
   function changed() {
+    followInputs();
+    running?.abort();
+    told = null;
+    use.disabled = false;
+    use.textContent = label(editing ? 'question-use' : 'question-insert');
     wrong.textContent = '';
     for (const element of fields.querySelectorAll('[aria-invalid]')) element.removeAttribute('aria-invalid');
     clearTimeout(timer);
-    timer = setTimeout(show, 250);
+    timer = setTimeout(show, isScripted() ? 600 : 250);
   }
 
   function typed(input, value, start, end = start) {
@@ -373,6 +455,8 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
 
   function close() {
     clearTimeout(timer);
+    running?.abort();
+    use.disabled = false;
     done = null;
     preview.replaceChildren();
     fields.replaceChildren();
@@ -384,7 +468,8 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
   get('question-cancel').addEventListener('click', cancel);
   file.addEventListener('change', () => { const [image] = file.files; file.value = ''; if (image) void addImage(image); });
 
-  function confirm() {
+  async function confirm() {
+    if (use.disabled) return;
     // Written again without a change, the question could still differ in its signs, and the answers kept by the students would be of another one.
     if (editing && JSON.stringify(form) === original) { close(); return; }
     const result = lectureQuestionOf(form);
@@ -398,9 +483,36 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
       target?.scrollIntoView({ block: 'center' });
       return;
     }
+    if (isLectureScripted(result.content) && told !== JSON.stringify(form)) {
+      clearTimeout(timer);
+      note.textContent = label('question-testing');
+      use.disabled = true;
+      const problem = await tryScript(result.content, 200);
+      // The teacher went on writing, or closed the window.
+      if (problem === undefined) return;
+      use.disabled = false;
+      note.textContent = '';
+      if (problem) {
+        wrong.textContent = say(problem);
+        told = JSON.stringify(form);
+        use.textContent = label('question-anyway');
+        const code = fields.querySelector('.question-script');
+        if (problem.code !== 'script-engine') {
+          code.setAttribute('aria-invalid', 'true');
+          code.focus();
+          if (problem.line) selectLine(code, problem.line);
+        }
+        return;
+      }
+    }
     const callback = done;
     close();
     callback(result.content);
+  }
+  function selectLine(code, line) {
+    const lines = code.value.split('\n');
+    const start = lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+    code.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
   }
   use.addEventListener('click', confirm);
   dialog.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); confirm(); } });
@@ -408,7 +520,14 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
   const kind = get('question-kind');
   kind.addEventListener('change', () => {
     // The statement, the solution and the hints stay. What the other type had is still there when it comes back.
+    const before = form.type;
     form.type = kind.value;
+    if (isScripted()) {
+      // An example that works, unless the teacher already wrote one.
+      const names = inputsOf();
+      if (!form.script.trim() || form.script === lectureScriptStart(before, names, lessonLanguage())) form.script = lectureScriptStart(form.type, names, lessonLanguage());
+      inputs = names;
+    }
     bar.querySelector('[data-action="gap"]').hidden = form.type !== 'cloze';
     draw();
     changed();
@@ -421,9 +540,11 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
       original = JSON.stringify(form);
       done = callback;
       editing = !!content;
+      inputs = inputsOf();
+      told = null;
       get('question-title').textContent = label(content ? 'question-edit' : 'add-question');
       use.textContent = label(content ? 'question-use' : 'question-insert');
-      kind.replaceChildren(...LECTURE_FORM_TYPES.map(type => new Option(label(`question-${type}`), type)));
+      kind.replaceChildren(...LECTURE_QUESTION_TYPES.map(type => new Option(label(`question-${type}`), type)));
       kind.value = form.type;
       const names = { strong: 'format-strong', em: 'format-em', equation: 'format-math', list: 'add-list', image: 'add-image' };
       for (const [name, key] of Object.entries(names)) { const tool = bar.querySelector(`[data-action="${name}"]`); tool.title = label(key); tool.setAttribute('aria-label', label(key)); }
@@ -437,7 +558,7 @@ export function createQuestionDialog({ label, math, language, lessonLanguage, pa
       dialog.showModal();
       fit();
       dialog.scrollTop = 0;
-      show();
+      void show();
       fields.querySelector('[data-field="statement"]').focus({ preventScroll: true });
     },
   };
