@@ -9,9 +9,10 @@
  * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application, or a part of a simulation (sim.js), in its element. `drawTable` is drawLectureTable: (table).
  * `reading` is lectureReading (reading.js), for the mode with the lesson as continuous text.
  * `questions` is lectureQuestionsSource, for the lesson that asks something: (document, lang, { id }) => { prepare, mount, button }.
+ * `narrate` is lectureNarration (narration.js), for the lesson with narration.
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null, questions = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null, questions = null, narrate = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -388,8 +389,13 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   position.setAttribute('aria-hidden', 'true');
   const announcement = make('span', 'lecture-announcement');
   announcement.setAttribute('role', 'status');
-  bar.append(name, previous, choice, position, next, ...(quiz ? [quiz.button] : []), mode, full, announcement);
-  main.after(bar);
+  // The next slide comes without the focus: a screen reader would talk over the narration.
+  const speech = narrate?.(document, main.lang, slides, {
+    advance: index => { if (!isReading && index === active) show(index + 1, { focus: false }); },
+    complete: index => { if (!isReading) appear(index, stages[index].steps.length); },
+  });
+  bar.append(name, ...(speech ? [speech.button] : []), previous, choice, position, next, ...(quiz ? [quiz.button] : []), mode, full, announcement);
+  main.after(...(speech ? [speech.strip] : []), bar);
 
   let active = -1;
   let scale = 1;
@@ -553,6 +559,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     mode.textContent = isReading ? slidesText : readText;
     mode.title = isReading ? slidesTitle : readTitle;
     mode.setAttribute('aria-label', mode.title);
+    speech?.leave(isReading);
     if (isReading) {
       for (const slide of slides) slide.hidden = false;
       main.tabIndex = -1;
@@ -599,6 +606,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // The focused title is read out. When the focus stays in the bar, the status is.
     announcement.textContent = focus && inBar ? `${slideText} ${index + 1} ${ofText} ${stages.length}: ${stages[index].name}` : '';
     if (focus && !inBar) stages[index].start.focus({ preventScroll: true });
+    speech?.visit(index);
   }
 
   /** Goes to a slide or to something in it. What the present mode does not have is replaced by its slide. */
@@ -837,6 +845,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     for (const reach of reaches) reach.disconnect();
     if (blank) uncover();
     leave();
+    speech?.destroy();
   }
   return { show, step, placeOf, go, setReading, destroy, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }

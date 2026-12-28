@@ -3,6 +3,7 @@ import { EEVL_SITE, isLectureApp, isLectureAppInside, lectureAppLink, lectureApp
 import { cropLectureImage } from './crop.js';
 import { serializeLecture } from './document.js';
 import { lectureAppElement } from './embedded-app.js';
+import { hasLectureNarration, lectureNarrationSource } from './narration.js';
 import { lecturePlayer } from './player.js';
 import { isLectureQuestion, lectureAsksCode } from './question.js';
 import { lectureQuestionsSource } from './question-view.js';
@@ -129,6 +130,21 @@ ${READING} .object-content${FREE} > :is([data-app], [data-sim]):not([data-app-st
 .object-content :is(pre, tr, img) { break-inside: avoid; }
 }`;
 
+// Between the slide and the bar. Only a lesson with narration has it.
+const NARRATION_RULES = `@media screen { [data-lecture-player] body { grid-template-rows: minmax(0, 1fr) auto auto; } .lecture-bar { grid-row: 3; } }
+.lecture-narration { grid-row: 2; padding: 6px 12px; background: #17365a; color: #f3f8ff; font: 16px/1.45 system-ui, sans-serif; }
+.narration-caption { max-width: 60rem; max-height: min(7.25em, 26vh); overflow: hidden auto; margin: 0 auto 4px; }
+.narration-caption p { margin: 0; }
+.narration-caption p + p { margin-top: .4em; }
+.narration-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 60rem; margin: 0 auto; }
+.narration-row input { flex: 1 1 8rem; min-width: 0; height: 32px; margin: 0; accent-color: #9fdcff; }
+.narration-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.narration-note:empty { display: none; }
+.lecture-narration button { font: inherit; min-height: 40px; padding: 0 12px; color: #f3f8ff; background: transparent; border: 1px solid #7494b6; border-radius: 6px; cursor: pointer; }
+.lecture-narration button[aria-pressed="true"] { background: #2a5688; }
+.lecture-narration :focus-visible { outline: 3px solid #9fdcff; outline-offset: 2px; }
+@media print { .lecture-narration { display: none !important; } }`;
+
 const cspHash = text => {
   const bytes = sha256Text(text).match(/../g).map(pair => parseInt(pair, 16));
   return `'sha256-${btoa(String.fromCharCode(...bytes))}'`;
@@ -147,6 +163,7 @@ export function buildLecturePage(document, { views = '', equations = [], package
   // Only a lesson with applications can reach the site, and only for the ones that are not in the file.
   const contents = document.slides.flatMap(({ objects }) => objects.map(({ content }) => content)).filter(isLectureApp);
   const asks = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureQuestion(content)));
+  const speaks = hasLectureNarration(document);
   const apps = contents.length > 0;
   const sims = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureSimPart(content)));
   const folder = address => address.replace(/index\.html$/, '');
@@ -155,12 +172,12 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const outside = sims || contents.some(content => !packageOf(content));
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
-  const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
+  const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n${speaks ? `${NARRATION_RULES}\n` : ''}`;
   // A part of a simulation and an application open in their elements in the same way.
   const mount = sims ? `element => (element.hasAttribute('data-sim') ? ${lectureSimulationSource(site)} : ${apps ? lectureAppSource(site) : '() => {}'})(element)` : apps ? lectureAppSource(site) : 'null';
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine, lectureAsksCode(document))}` : ''});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine, lectureAsksCode(document))}` : speaks ? ', null' : ''}${speaks ? `, ${lectureNarrationSource()}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
-  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []),
+  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []), ...(speaks ? ['media-src blob: data:'] : []),
     // A frame with its content in the lesson follows the policy of the lesson.
     `script-src ${[script, ...inside.map(app => app.script)].map(cspHash).join(' ')}`, `style-src ${[theme, rules, ...inside.map(app => app.style)].map(cspHash).join(' ')}`].join('; ');
   const styles = `<style data-eevl-lecture-theme>${theme}</style>\n<style data-eevl-lecture-player>${rules}</style>\n`;

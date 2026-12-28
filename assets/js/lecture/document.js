@@ -4,6 +4,7 @@ import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, LECTURE_APP_SETUP, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { lectureFileProblem } from './files.js';
+import { lectureNarrationProblem } from './narration.js';
 import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
@@ -358,7 +359,7 @@ export function validateLecture(document) {
   const references = [], parts = [], drawings = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section', 'skip']);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section', 'skip', 'narration']);
     requireValue(!Object.hasOwn(slide, 'skip') || slide.skip === true, 'invalid-model', `${path}.skip`, 'Um slide oculto é marcado com true.');
     validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
@@ -368,6 +369,8 @@ export function validateLecture(document) {
       text(slide.section.title, `${path}.section.title`, true);
     }
     validateSlideLayout(slide, path);
+    const speech = Object.hasOwn(slide, 'narration') ? lectureNarrationProblem(slide.narration) : null;
+    if (speech) throw new LectureFormatError('invalid-narration', `${path}.narration.${speech.name}`, speech.message);
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
@@ -445,6 +448,14 @@ function serializeNode(node, object, depth, part = isLectureQuestion(node), cove
   return `${open}${body}</${tag}>`;
 }
 
+/** The narration comes last in the slide. It has no id: nothing refers to it. */
+function serializeNarration({ narration }) {
+  if (!narration) return [];
+  const { text, audio } = narration;
+  return ['    <aside data-role="narration" hidden>', ...(text ? text.split('\n').map(line => `      <p>${normalizedText(line)}</p>`) : []),
+    ...(audio ? [`      <audio preload="none" src="${audio}"></audio>`] : []), '    </aside>'];
+}
+
 const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && Object.hasOwn(theme, field))
   .map(field => ` data-theme-${field}="${normalizedText(String(theme[field]))}"`).join('');
 
@@ -461,7 +472,7 @@ export function serializeLecture(document) {
   const sectionOf = ({ section }) => section ? ` data-section="${section.id}" data-section-title="${normalizedText(section.title)}"` : '';
   const body = slides.map(slide => [
     `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)}${slide.skip ? ' data-skip="true"' : ''} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
-    ...slide.objects.map(object => `    ${serializeNode(resolveLectureNode(object.content, numbers), object, 2)}`), '  </section>',
+    ...slide.objects.map(object => `    ${serializeNode(resolveLectureNode(object.content, numbers), object, 2)}`), ...serializeNarration(slide), '  </section>',
   ].join('\n')).concat(sources.map(source =>
     `  <p${LECTURE_SOURCE_FIELDS.filter(field => source[field]).map(field => ` data-${field}="${normalizedText(source[field])}"`).join('')} data-role="source" hidden id="${source.id}"></p>`,
   ), images.map(({ id, src }) =>

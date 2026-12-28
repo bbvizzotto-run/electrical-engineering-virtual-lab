@@ -13,6 +13,23 @@ export function nextLectureId(lesson, prefix, taken = []) {
   return `${prefix}-${number}`;
 }
 
+/**
+ * A copy that nothing shares with the original but its texts, which never change. An image or the audio of a narration has megabytes,
+ * and structuredClone would write them again in each of the steps that can be undone.
+ */
+export function copyLecture(value) {
+  if (Array.isArray(value)) return value.map(copyLecture);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyLecture(item)]));
+}
+/** The same content in the same order, as the texts of JSON.stringify would tell. */
+function isSameLecture(one, other) {
+  if (one === other) return true;
+  if (!one || !other || typeof one !== 'object' || typeof other !== 'object' || Array.isArray(one) !== Array.isArray(other)) return false;
+  const [keys, others] = [one, other].map(item => Object.keys(item).filter(key => item[key] !== undefined));
+  return keys.length === others.length && keys.every((key, index) => key === others[index] && isSameLecture(one[key], other[key]));
+}
+
 export function createLectureEditor(initial, limit = 40) {
   const undo = [];
   const redo = [];
@@ -23,19 +40,19 @@ export function createLectureEditor(initial, limit = 40) {
 
   function snapshot(model) {
     validateLecture(model);
-    return { revision: ++serial, model: structuredClone(model) };
+    return { revision: ++serial, model: copyLecture(model) };
   }
 
   return {
-    get model() { return structuredClone(current.model); },
+    get model() { return copyLecture(current.model); },
     get revision() { return current.revision; },
     get dirty() { return current.revision !== saved; },
     get canUndo() { return undo.length > 0; },
     get canRedo() { return redo.length > 0; },
     change(operation, group = null) {
-      const draft = structuredClone(current.model);
+      const draft = copyLecture(current.model);
       operation(draft);
-      if (JSON.stringify(draft) === JSON.stringify(current.model)) return false;
+      if (isSameLecture(draft, current.model)) return false;
       const next = snapshot(draft);
       if (group === null || group !== lastGroup) {
         undo.push(current);
