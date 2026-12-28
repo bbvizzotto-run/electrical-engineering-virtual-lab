@@ -32,7 +32,7 @@ export const lectureEquationsIn = content => nodesOf(content, ({ tag, attrs }) =
 
 /** Every id defined in the lesson. */
 export const lectureIds = lesson => [
-  ...(lesson.images ?? []).map(({ id }) => id), ...(lesson.sources ?? []).map(({ id }) => id),
+  ...(lesson.images ?? []).map(({ id }) => id), ...(lesson.sources ?? []).map(({ id }) => id), ...(lesson.simulations ?? []).map(({ id }) => id),
   ...lesson.slides.flatMap(slide => [slide.id, ...(slide.section ? [slide.section.id] : []),
     ...slide.objects.flatMap(({ id, content }) => [id, ...lectureEquationsIn(content).map(({ attrs }) => attrs.id)])]),
 ];

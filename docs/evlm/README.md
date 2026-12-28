@@ -578,6 +578,8 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
   Canvas não os desenha. O modo Símbolo os guarda como foram escritos e os conta no limite de 200. Outra palavra em `view=` (como `'single'`, reservada para a moldura
   unifilar, ou vazia), também num glyph, ou uma moldura `icon` fora de 20 a 1000 px: W211. O canto de um glyph do ícone é conferido na moldura `icon`, e o dos outros
   na do símbolo.
+- **No EEVL Spice:** o componente de biblioteca com a cerca ```spice usa a mesma seção `external`, com menos recursos (tamanho, título, linhas, setas,
+  círculos, traços e textos simples): ver [EVLIB.md](../EVLIB.md), seção 4.
 - **Tamanho da moldura com glyphs:** a largura e a altura do símbolo, arrastadas no modo Símbolo ou digitadas no painel, nunca deixam o canto de um glyph de fora; apagar o
   valor com um glyph além do tamanho automático deixa o que ele pede.
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.

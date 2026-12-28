@@ -8,7 +8,9 @@ import {asSparse,asDense,variedFixture,tolerances} from './spice-lu.mjs';
 import {linearMetrics} from './metrics.mjs';
 import {benchmark,summarize} from './runner.mjs';
 import {aggregateReports} from './aggregate.mjs';
-export async function compareIntegratedSparse({environment={},memory=null,yieldBetweenTrials=null}={}){
+import {solverBenchmarkProfile} from './solver-profile.mjs';
+export async function compareIntegratedSparse({environment={},memory=null,yieldBetweenTrials=null,profile='full'}={}){
+  const {warmups,samples}=solverBenchmarkProfile(profile);
   const reports=[];
   for(const [id,raw] of [['sparse-100',sparseCase({n:100,seed:42})],['sparse-500',sparseCase({n:500,seed:42})],
     ['mna-24',mnaCase({sections:24})],['condition-1e6',conditionedCase({n:20,condition:1e6,seed:42})]]){
@@ -31,7 +33,7 @@ export async function compareIntegratedSparse({environment={},memory=null,yieldB
           input:'Same native canonical CSC fixture for both candidates; dense conversion in EEVL prepare. Clone/value scaling included in prepare; sparse copy/validation included in run. Fixed setup includes initial factorization, once only.'},
         makeInput:({phase,index})=>variedFixture(base,index+(phase==='sample'?5:0)),candidates,
         validate:(x,f)=>{const m=linearMetrics(asDense(f),x);return {valid:m.absolute<=tolerances.absolute+tolerances.relative*m.scale&&m.backwardError<=tolerances.backwardError,metrics:m};}
-      },{warmups:5,samples:30,environment,memory});
+      },{warmups,samples,environment,memory});
       for(const c of report.results)c.statistics.totalMs=summarize(c.trials.filter(t=>t.phase==='sample'&&t.valid).map(t=>t.prepareMs+t.runMs));
       reports.push(report);
     }

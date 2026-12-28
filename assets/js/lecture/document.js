@@ -16,6 +16,7 @@ import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
 import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureTableProblem } from './table.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
+import { isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_ATTRIBUTES, LECTURE_SIM_DRAWING, lectureSimAppParts, lectureSimDrawingProblem, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
@@ -33,7 +34,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', 'data-app-from', ...LECTURE_APP_SETUP, ...LECTURE_SHAPE_ATTRIBUTES, 'data-from', 'data-to'], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
+  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', 'data-app-from', ...LECTURE_APP_SETUP, ...LECTURE_SIM_ATTRIBUTES, ...LECTURE_SHAPE_ATTRIBUTES, 'data-from', 'data-to'], img: ['alt', 'src', LECTURE_SIM_DRAWING, ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -108,7 +109,7 @@ function validateAttributes(tag, attrs, path, { references, ids }) {
   if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
     requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || ((LECTURE_FONT_ATTRIBUTES.includes(name) && name !== 'data-highlight') || LECTURE_BOX_ATTRIBUTES.includes(name))), 'invalid-attributes', path,
       'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
-  } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
+  } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app') && !Object.hasOwn(attrs, 'data-sim')) {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
   }
@@ -174,6 +175,19 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
   if (isLectureApp(node)) {
     const problem = lectureAppProblem(node);
     if (problem) throw new LectureFormatError('invalid-app', `${path}.${problem.name}`, problem.message);
+  }
+  if (isLectureSimPart(node)) {
+    requireValue(!depth && !isLectureApp(node), 'invalid-simulation', path, 'Uma parte de simulação é um objeto do slide.');
+    const problem = lectureSimPartProblem(node);
+    if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
+    context.parts?.push({ id: attrs['data-sim'], part: attrs['data-sim-part'], path });
+  }
+  if (isLectureSimDrawing(node)) {
+    // It takes the place of a part, and so is an object of the slide too.
+    requireValue(!depth, 'invalid-simulation', path, 'O desenho de uma simulação é um objeto do slide.');
+    const problem = lectureSimDrawingProblem(node);
+    if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
+    context.drawings?.push({ id: attrs[LECTURE_SIM_DRAWING], path });
   }
   const checkTable = () => {
     const problem = lectureTableProblem(node);
@@ -310,8 +324,22 @@ function validateSources(document, ids) {
   });
 }
 
+/** Simulations whose parts are on the slides: each one is in the file once, and the parts refer to it by id. */
+function validateSimulations(document, ids) {
+  if (!Object.hasOwn(document, 'simulations')) return new Map();
+  requireValue(Array.isArray(document.simulations) && document.simulations.length > 0, 'invalid-model', 'aula.simulations', 'As simulações precisam ser uma lista.');
+  return new Map(document.simulations.map((simulation, index) => {
+    const path = `aula.simulations[${index}]`;
+    shape(simulation, ['id', 'app', 'state'], path);
+    addId(ids, simulation.id, `${path}.id`);
+    const problem = lectureSimulationProblem(simulation);
+    if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
+    return [simulation.id, simulation.app];
+  }));
+}
+
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides', 'lessonId']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides', 'lessonId', 'simulations']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
@@ -326,7 +354,8 @@ export function validateLecture(document) {
   validateNumbering(document);
   validateGuides(document);
   validateSources(document, ids);
-  const references = [];
+  const simulations = validateSimulations(document, ids);
+  const references = [], parts = [], drawings = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
     shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section', 'skip']);
@@ -344,7 +373,7 @@ export function validateLecture(document) {
       const objectPath = `${path}.objects[${at}]`;
       shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show', 'appear']);
       addId(ids, object.id, `${objectPath}.id`);
-      validateNode(object.content, BLOCKS, objectPath, { references, ids });
+      validateNode(object.content, BLOCKS, objectPath, { references, ids, parts, drawings });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
         'A lista de referências é uma caixa de texto.');
       validateArea(object, objectPath);
@@ -361,6 +390,13 @@ export function validateLecture(document) {
     }
   }
   for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
+  for (const { id, part, path } of parts) {
+    requireValue(simulations.has(id), 'broken-reference', `${path}.data-sim`, `Simulação não encontrada: ${id}.`);
+    // Each application has parts of its own: the part has to be one of the application of its simulation.
+    const offered = lectureSimAppParts(simulations.get(id));
+    requireValue(offered.includes(part), 'invalid-simulation', `${path}.data-sim-part`, `As partes deste aplicativo são ${offered.join(', ')}.`);
+  }
+  for (const { id, path } of drawings) requireValue(simulations.has(id), 'broken-reference', `${path}.${LECTURE_SIM_DRAWING}`, `Simulação não encontrada: ${id}.`);
   return document;
 }
 
@@ -410,7 +446,7 @@ const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && O
 
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {}, lessonId } = document;
+  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {}, lessonId, simulations = [] } = document;
   const numbers = lectureNumbers(document);
   const stylesheet = lectureThemeStylesheet(document);
   const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
@@ -425,7 +461,8 @@ export function serializeLecture(document) {
   ].join('\n')).concat(sources.map(source =>
     `  <p${LECTURE_SOURCE_FIELDS.filter(field => source[field]).map(field => ` data-${field}="${normalizedText(source[field])}"`).join('')} data-role="source" hidden id="${source.id}"></p>`,
   ), images.map(({ id, src }) =>
-    `  <img alt="" data-role="background" hidden id="${id}" src="${normalizedText(src)}">`)).join('\n');
+    `  <img alt="" data-role="background" hidden id="${id}" src="${normalizedText(src)}">`), simulations.map(({ id, app, state }) =>
+    `  <script data-role="simulation" data-sim-app="${app}" id="${id}" type="application/json">${lectureSimulationText(state)}</script>`)).join('\n');
   return `<!doctype html>
 <html lang="${lang}">
 <head>

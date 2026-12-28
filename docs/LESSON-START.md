@@ -2,7 +2,7 @@
 
 O EEVL FastSim (e, em seguida, o EEVL Scripts) pode entrar nos slides do [EEVL Lecture](EEVL-LECTURE-L5.md) em partes, cada uma no seu quadro: o circuito, uma figura, a workspace e os parâmetros. O professor coloca cada parte onde quiser, até em slides diferentes (a figura 1 num lugar, a FFT em outro). Em slides diferentes, as partes continuam ligadas: uma execução num slide aparece no outro, e uma parte que só abre quando se chega ao slide dela mostra o que já foi feito na aula, não o início. Todas partem da mesma base: um `.evlm` que o professor já montou e simulou. A aula guarda essa base uma vez, com o modelo, os gráficos e a workspace, e cada parte abre já com o resultado na tela, sem simular.
 
-O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start.js).
+O código comum está em [`assets/js/lesson-start.js`](../assets/js/lesson-start.js). O mecanismo é o mesmo para qualquer aplicativo do site: cada um diz quais partes tem, e `figure` e `vars` valem para os que têm figuras e workspace. O FastSim é o primeiro, e o EEVL Scripts vem em seguida.
 
 ## O endereço
 
@@ -32,11 +32,11 @@ O início é grande demais para o endereço, então a aula e o aplicativo conver
 
 | De | Para | Mensagem |
 | --- | --- | --- |
-| Aplicativo | Aula | `{type: 'eevl-lesson-ready'}`: pode receber um início |
+| Aplicativo | Aula | `{type: 'eevl-lesson-ready', parts}`: pode receber um início. `parts` lista as partes que o aplicativo oferece, para o editor da aula (no FastSim, `circuit`, `figure`, `workspace` e `params`) |
 | Aula | Aplicativo | `{type: 'eevl-lesson-start', state}`: onde começar, e para onde **Voltar ao início** leva |
 | Aplicativo | Aula | `{type: 'eevl-lesson-save', state}`: o professor salvou o que está na tela como início do slide |
 
-O aplicativo só aceita mensagens da janela que contém o quadro. Ele envia para a aula com destino `'*'`, porque a aula pode ser um arquivo do computador ou uma página do Moodle; o que vai é o modelo do professor. A aula dá o mesmo início a todas as partes da base.
+O aplicativo só aceita mensagens da janela que contém o quadro, ou de uma janela acima dela: o editor da aula apresenta a aula num quadro da sua própria página e envia o início com a sua janela (uma mensagem vem da página cujo código a envia). Uma janela acima já pode levar o quadro para outro endereço, então nada novo é concedido. Ele envia para a aula com destino `'*'`, porque a aula pode ser um arquivo do computador ou uma página do Moodle; o que vai é o modelo do professor. A aula dá o mesmo início a todas as partes da base.
 
 O `state` tem `version: 1` e o aplicativo (`app`):
 
@@ -69,3 +69,12 @@ Cada mensagem leva `at`, o momento em que saiu (o relógio é o mesmo para os qu
 - O que se muda no slide durante a aula fica nos quadros: só o salvar do professor chega à aula.
 
 O roteiro de navegador é `scripts/check-fastsim-lesson-browser.mjs`, com a página `tests/browser/lesson-host.html`, que faz o papel da aula.
+
+## No EEVL Lecture
+
+A aula guarda cada simulação uma vez, depois dos slides, e cada parte é um objeto que a cita (`data-sim`, `data-sim-part`, `data-sim-figure`, `data-sim-vars`). O formato está em [Partes de uma simulação](EEVL-LECTURE-FORMAT.md#partes-de-uma-simulação), e o código em [`assets/js/lecture/sim.js`](../assets/js/lecture/sim.js).
+
+- **No editor.** Na aba Arquivos, um `.evlm` oferece **Simulação no slide, em partes**: a aula ganha a simulação, só com o modelo, e o circuito entra no slide. Nas propriedades da parte, o professor escolhe a parte, o número da figura e, na workspace, as variáveis que aparecem (todas marcadas: o atributo não é gravado). **Preparar início do slide** abre o FastSim inteiro (`setup=1`) numa janela, com o início da aula; a cada **Salvar como início do slide**, o novo início vai para a simulação, e vale para todas as partes dela. **Adicionar parte** põe outra parte da mesma simulação no slide; recortar e colar a leva a outro slide, ainda ligada. Tudo pode ser desfeito. Quando basta o desenho, sem simulação, o mesmo menu oferece **Desenho do circuito (sem simulação)**, uma imagem vetorial; numa parte `circuit`, **Trocar por desenho estático** a troca por essa imagem, que guarda a simulação para **Voltar para a simulação** ([formato](EEVL-LECTURE-FORMAT.md#o-desenho-no-lugar-do-circuito)).
+- **Na apresentação** (na prévia do editor, na tela do modo apresentador e no arquivo salvo), cada parte abre o FastSim do site no seu quadro (no editor, a cópia local do site) com `part`, `figure`, `vars` e `group`, e responde a `eevl-lesson-ready` com `eevl-lesson-start` e o início da simulação, enviado só para a origem do site. Os quadros de uma página abrem um depois do outro, cada um quando o anterior disse que está pronto (ou depois de 30 s). O grupo é um por simulação e início, e por página aberta: duas abas da mesma aula não se misturam. Uma parte só abre quando se chega ao slide dela; a que já abriu continua rodando em outro slide. Quando o modo apresentador escreve a aula de novo, uma parte cujo slide, atributos e início não mudaram continua com o seu quadro.
+
+O roteiro de navegador da aula é `scripts/check-lecture-sim-parts-browser.mjs`.

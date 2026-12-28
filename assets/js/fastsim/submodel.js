@@ -8,6 +8,8 @@ import {subSizeKeys, sizedSubSpec, subDisplayMaxWidth, fitSubDisplay} from '../e
 import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js?v=1.1.183';
 import { fastsimDomain } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { portConductors } from '../editor/port-profile.js?v=1.1.183';
+import { bundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { tokenize } from '../script/lexer.js';
 import { paramControl, orderByGroup } from './param-window.js';
 
@@ -56,7 +58,8 @@ export function listSubPorts(sub) {
     if (!NAME_RE.test(name)) { issues.push(`porta '${c.id}': nome inválido '${name}'`); continue; }
     if (seen.has(name)) { issues.push(`porta '${c.id}': nome duplicado '${name}'`); continue; }
     seen.add(name);
-    ports.push({ name, dir, componentId: c.id });
+    const set = dir === 'e' && c.type === 'port' ? portConductors(c.params) : null;   // a grouped port (D12): one bundle pin on the instance
+    ports.push({ name, dir, componentId: c.id, ...(set ? { conductors: set } : {}) });
   }
   return { ports, issues };
 }
@@ -106,8 +109,8 @@ export function deriveSubSpec(key, sub) {
   for (const [side, list] of Object.entries(bySide)) {
     list.forEach((p) => {
       const a = along.get(p), offset = side === 'l' ? { x: 0, y: a } : side === 'r' ? { x: W, y: a } : side === 't' ? { x: a, y: 0 } : { x: a, y: H };
-      const [kind, domain] = INSTANCE_KIND[p.dir];
-      out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir });
+      const [kind, domain] = p.conductors ? ['bundle', bundleDomain(p.conductors).domain] : INSTANCE_KIND[p.dir];
+      out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir, ...(p.conductors ? { conductors: p.conductors } : {}) });
     });
   }
   const order = new Map(ports.map((p, i) => [p.name, i]));
@@ -144,6 +147,7 @@ export function buildSubPackage(submodels = {}) {
     SPECS.set(s.type, s);
     types[s.type] = {
       prefix: 'X', label: key, interface: true,
+      groups: s.ports.filter((p) => p.conductors).map((p) => ({ name: p.id, set: p.conductors })),   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
       displayMaxWidth: () => subDisplayMaxWidth(s),
       fitDisplay: (params, text, metrics) => fitSubDisplay(s, params, text, metrics),
       ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })),

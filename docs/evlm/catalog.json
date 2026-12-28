@@ -11164,6 +11164,28 @@
       "en": "Connection type",
       "es": "Tipo de conexión"
      }
+    },
+    "conductors": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "ABC",
+      "ABCN",
+      "AB",
+      "BC",
+      "AC"
+     ],
+     "when": {
+      "portKind": [
+       "e"
+      ]
+     },
+     "label": {
+      "pt-BR": "Condutores (porta agrupada)",
+      "en": "Conductors (grouped port)",
+      "es": "Conductores (puerto agrupado)"
+     }
     }
    }
   },

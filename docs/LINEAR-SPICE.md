@@ -183,6 +183,10 @@ Windows x64, Core Ultra 7 155H: três circuitos com referências racionais
 [já documentadas](validation/nodal-analysis.md). Três relatórios/seis resultados
 de candidatos por ambiente; cinco aquecimentos e 30 amostras por candidato.
 **360 amostras + 60 aquecimentos, todos válidos.**
+O CI regular de PR/push usa `--benchmark-profile=smoke` com os mesmos três
+circuitos, dois candidatos e tolerâncias (24 tentativas em vez de 210).
+O padrão local e a execução semanal/manual preservam o benchmark completo;
+os artefatos identificam o perfil e o smoke não substitui as medições de desempenho.
 
 Critérios prévios: erro absoluto de incógnitas <=1e-9, backward <=1e-12,
 KCL <=1e-10 A, potência <=1e-8 W. Máximos observados nos dois ambientes:

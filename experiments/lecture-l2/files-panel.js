@@ -2,13 +2,14 @@ import { isLectureSimulation, LECTURE_FILE_EXTENSIONS, lectureCodeOfText, lectur
 import { nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder } from '../../assets/js/lecture/layouts.js';
 import { LECTURE_IMAGE_FRAME } from '../../assets/js/lecture/placement.js';
+import { lectureSimPartContent, lectureSimulationStart } from '../../assets/js/lecture/sim.js';
 import { imageMime } from '../../assets/js/project-directory.js?v=1.1.183';
 import { createFolderStore } from '../../assets/js/project-directory-store.js?v=1.1.183';
 import { createFolderPanel } from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import { folderActionText } from '../../assets/js/ui/folder-actions.js?v=1.1.183';
 import { openContextMenu } from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import { sha256Bytes } from '../../assets/js/virtual-files.js';
-import { readLectureImage } from './image-file.js';
+import { readCircuitDrawing, readLectureImage } from './image-file.js';
 import { makeElement } from './canvas.js';
 
 const get = id => document.getElementById(id);
@@ -69,20 +70,17 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     if (!kind) throw Object.assign(new Error(), { code: 'file-unknown' });
     if (kind === 'table') return { content: lectureTableOfText(await file.text()) };
     if (kind === 'code') return { content: lectureCodeOfText(await file.text()) };
-    let picture = file;
-    if (kind !== 'image') {
-      const { circuitImage } = await import('../../assets/js/editor/view/circuit-image.js');
+    let drawing;
+    if (kind === 'image') drawing = await readLectureImage(new File([file], file.name, { type: imageMime(file.name) }));
+    else {
       let text;
       if (/\.asc$/i.test(source.name)) {
         const { decodeAscBytes } = await import('../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183');
         text = decodeAscBytes(await file.arrayBuffer());
       } else text = await file.text();
-      let svg;
-      try { svg = await circuitImage(text, { name: source.name, kind, lang: language(), files }); }
-      catch (error) { throw error.code === 'empty' ? Object.assign(new Error(), { code: 'file-empty' }) : error; }
-      picture = new File([svg], `${stem(source.name)}.svg`, { type: 'image/svg+xml' });
+      drawing = await readCircuitDrawing(text, { name: source.name, kind, lang: language(), files });
     }
-    const { src, removed } = await readLectureImage(new File([picture], picture.name, { type: imageMime(picture.name) }));
+    const { src, removed } = drawing;
     const image = new Image();
     image.src = src;
     await image.decode();
@@ -168,10 +166,44 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     return { x: x + 480 + step, y: y + 270 + step, area: freeArea(slideId) };
   }
 
-  const choices = (source, at = null) => [
-    { id: 'file-copy', label: label('file-copy'), run: () => void insert([source], { at }) },
-    { id: 'file-link', label: label('file-link'), disabled: !canLink, run: () => void insert([source], { linked: true, at }) },
-  ];
+  /**
+   * A model of FastSim as a simulation of the lesson, with its first part (the circuit) on the slide, in one step. The start has only the
+   * model: the teacher simulates it and saves the start in the properties of the part.
+   */
+  async function insertSimulation(source, at = null) {
+    const { slideId, version: opened } = state();
+    const place = at ? spot(at) : middle(slideId);
+    let model;
+    try {
+      model = (await (await source.read()).text()).replace(/^\uFEFF/, '').replaceAll('\0', '');
+      if (!model.trim()) throw Object.assign(new Error(), { code: 'file-empty' });
+    } catch (error) { fail(source.name, error); return; }
+    const { lesson, version: now } = state();
+    if (now !== opened || !lesson.slides.some(({ id }) => id === slideId)) return;
+    endGroup();
+    let added = null;
+    if (!edit(draft => {
+      const simulation = nextLectureId(draft, 'simulacao');
+      draft.simulations = [...(draft.simulations ?? []), { id: simulation, app: 'fast-sim', state: lectureSimulationStart(model) }];
+      const { objects } = draft.slides.find(({ id }) => id === slideId);
+      added = nextLectureId(draft, 'parte');
+      const box = { width: LARGEST.width, height: LARGEST.height };
+      objects.push({ id: added, content: lectureSimPartContent(simulation, 'circuit', { title: `EEVL FastSim · ${stem(source.name)}` }),
+        layout: { x: Math.round(place.x - box.width / 2), y: Math.round(place.y - box.height / 2), ...box, layer: Math.max(0, ...objects.map(({ layout }) => layout?.layer ?? 0)) } });
+    })) return;
+    endGroup();
+    if (state().slideId === slideId) onAdded(added);
+  }
+
+  function choices(source, at = null) {
+    // A circuit becomes its drawing, a vector image without simulation: the menu says so, beside the simulation when there is one.
+    const circuit = isLectureSimulation(source.name);
+    const copy = { id: 'file-copy', label: label(circuit ? 'file-drawing' : 'file-copy'), run: () => void insert([source], { at }) };
+    const link = { id: 'file-link', label: label(circuit ? 'file-drawing-link' : 'file-link'), disabled: !canLink, run: () => void insert([source], { linked: true, at }) };
+    // A model of FastSim can also run in the slide, in parts.
+    const sim = /\.evlm$/i.test(source.name) ? [{ id: 'file-sim', label: label('file-sim'), run: () => void insertSimulation(source, at) }] : [];
+    return [copy, ...sim, link];
+  }
 
   const database = `eevl-lecture:${new URL('../../', import.meta.url).pathname}`;
   const folder = createFolderPanel({

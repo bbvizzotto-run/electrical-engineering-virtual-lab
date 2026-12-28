@@ -132,6 +132,11 @@ upstream: validação/cópia fazem parte de sparseSolve e são medidas na execu�
 Há quatro fixtures CSC (tridiagonal n=100/500, MNA 24 seções, condição prescrita
 1e6 com n=20), cenários independente/padrão fixo, cinco aquecimentos e 30 amostras.
 Setup fixo inclui análise **e fatoração inicial** uma vez, explicitamente separado.
+No CI de PR/push, `--benchmark-profile=smoke` mantém os oito relatórios, os mesmos
+candidatos e tolerâncias, com 1 aquecimento + 3 amostras (64 tentativas em vez de 560).
+Isso reduz as variantes numéricas repetidas, não os tipos de fixtures. O modo padrão
+local e o CI semanal/manual mantêm 5 + 30. O smoke não é evidência de desempenho
+comparável ao benchmark completo; o perfil fica identificado no artefato.
 
 Execute sequencialmente:
 

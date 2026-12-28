@@ -18,6 +18,7 @@ export const BASELINE = Object.freeze([
 // Entries ending in '/' are folders.
 export const FULL = Object.freeze([
   'package.json', '.github/', 'scripts/ci/', 'scripts/run-ci-tests.mjs', 'scripts/check.mjs', 'scripts/lib/module-graph.mjs',
+  'scripts/lib/browser-page.mjs', 'scripts/lib/browser-deadline.mjs',
   'tests/helpers/harness.mjs',
   'assets/js/core/', 'assets/js/util.js', 'assets/js/graphics/', 'assets/js/workers/', 'assets/wasm/', 'native/',
   'assets/vendor/', 'assets/js/i18n.js', 'assets/js/common.js', 'assets/js/source-map.js', 'assets/js/virtual-files.js',
@@ -222,8 +223,10 @@ export const BROWSER = Object.freeze({
       'scripts/check-lecture-calculated-browser.mjs',
       'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs',
       'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs',
+      'scripts/check-lecture-sim-parts-browser.mjs',
     ],
     paths: [
+      'assets/js/lesson-start.js', 'experiments/fast-sim/examples/anti-windup.evlm',
       'assets/js/lecture/embedded/', 'tests/browser/mirror-webgl.html',
       'tests/browser/mirror-webgl.js', 'tests/browser/mirror-frames.html',
       'tests/browser/mirror-frames.js', 'service-worker.js',
@@ -271,5 +274,7 @@ export const BROWSER_FULL = Object.freeze({
 // Browser coverage is independent of this threshold.
 export const FULL_SHARE = 0.6;
 export const FULL_SHARDS = 4;
-// A selection estimated above this many seconds of summed file time (about a third of that in wall time) uses two groups.
+// Three serial lanes per GitHub runner match the previous default of three concurrent test files on a 4-core runner.
+export const NODE_LANES = 3;
+// Selective plans use one runner per this many estimated summed seconds, capped at FULL_SHARDS.
 export const SPLIT_SECONDS = 150;

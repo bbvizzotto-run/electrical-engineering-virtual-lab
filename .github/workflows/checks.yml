@@ -40,8 +40,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
-          restore-keys: ci-test-timings-
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
+          restore-keys: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-
       - name: Choose tests from the diff
         id: plan
         env:
@@ -74,7 +74,7 @@ jobs:
           browser: 'true'
       - name: Run test files of this group
         env:
-          EEVL_CI_FILES: ${{ matrix.files }}
+          EEVL_CI_LANES: ${{ matrix.lanes }}
           EEVL_CI_TRACE_DIR: ${{ needs.plan.outputs.audit == 'true' && 'artifacts/ci/trace' || '' }}
         run: node scripts/run-ci-tests.mjs run
       - if: needs.plan.outputs.audit == 'true' && !cancelled()
@@ -99,14 +99,20 @@ jobs:
           pattern: test-trace-*
           path: artifacts/ci/trace
           merge-multiple: true
+      - name: Restore previous Node timings for smoothing
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/ci/test-timings.json
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
+          restore-keys: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-
       - name: Every file a test used must select that test
         run: node scripts/ci/audit-test-deps.mjs artifacts/ci/trace artifacts/ci/test-timings.json
       - name: Keep the measured times for the next plans
-        if: always() && hashFiles('artifacts/ci/test-timings.json') != ''
+        if: success() && needs.node-tests.result == 'success' && hashFiles('artifacts/ci/test-timings.json') != ''
         uses: actions/cache/save@v4
         with:
           path: artifacts/ci/test-timings.json
-          key: ci-test-timings-${{ github.run_id }}
+          key: ci-test-timings-${{ hashFiles('scripts/ci/test-timings.json') }}-${{ github.run_id }}
 
   browser-canvas:
     name: Spice and shared canvas in Chromium
@@ -336,6 +342,8 @@ jobs:
     if: contains(fromJSON(needs.plan.outputs.browser), 'solver')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      SOLVER_BENCHMARK_PROFILE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'smoke' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -348,19 +356,19 @@ jobs:
           node scripts/vendor-spice-foundation.mjs --check
       - name: Verify linear netlist foundation in Chromium and offline
         timeout-minutes: 5
-        run: node scripts/check-worker-browser.mjs --linear-spice
+        run: node scripts/check-worker-browser.mjs --linear-spice --benchmark-profile="$SOLVER_BENCHMARK_PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: linear-dc-foundation-browser
+          name: linear-dc-foundation-browser-${{ env.SOLVER_BENCHMARK_PROFILE }}
           path: artifacts/linear-dc/
           if-no-files-found: error
           retention-days: 14
       - name: Verify sparse API in Chromium and offline
         timeout-minutes: 5
-        run: node scripts/check-worker-browser.mjs --sparse
+        run: node scripts/check-worker-browser.mjs --sparse --benchmark-profile="$SOLVER_BENCHMARK_PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: sparse-integration-browser
+          name: sparse-integration-browser-${{ env.SOLVER_BENCHMARK_PROFILE }}
           path: artifacts/sparse-integration/
           if-no-files-found: error
           retention-days: 14
@@ -403,11 +411,15 @@ jobs:
         run: node scripts/check-lecture-embedded-browser.mjs
 
   browser-lecture-setup:
-    name: Lesson application setup in Chromium
+    name: Lesson application setup (${{ matrix.phase }}) in Chromium
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'lecture-setup')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [controls, teacher, shared]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -415,8 +427,9 @@ jobs:
           browser: 'true'
       - name: Verify the values and controls that the teacher prepares in an application
         timeout-minutes: 8
-        run: node scripts/check-lecture-app-setup-browser.mjs
+        run: node scripts/check-lecture-app-setup-browser.mjs --phase=${{ matrix.phase }}
       - name: Verify the scripts of a lesson in its file (same results as EEVL Scripts, limits, no network)
+        if: matrix.phase == 'shared'
         timeout-minutes: 4
         run: node scripts/check-lecture-script-browser.mjs
 
@@ -446,6 +459,9 @@ jobs:
       - name: Verify applications in a slide in the projection (FastSim, canvas, application of the file)
         timeout-minutes: 6
         run: node scripts/check-lecture-presenter-apps-browser.mjs
+      - name: Verify parts of one FastSim simulation on different slides (start prepared in the editor, one group, no run)
+        timeout-minutes: 8
+        run: node scripts/check-lecture-sim-parts-browser.mjs
 
   result:
     name: Verify portal result

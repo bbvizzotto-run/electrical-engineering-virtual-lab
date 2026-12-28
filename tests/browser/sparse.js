@@ -1,5 +1,8 @@
 import {sparseSolve,createSparseFactorization} from '../../assets/js/core/sparse.js';
 import {compareIntegratedSparse} from '../../scripts/benchmarks/integrated-sparse.mjs';
+import {solverBenchmarkProfile,validateSolverBenchmark} from '../../scripts/benchmarks/solver-profile.mjs';
+const profile=new URLSearchParams(location.search).get('benchmark')??'full';
+const {warmups,samples}=solverBenchmarkProfile(profile);
 const checks=[];
 async function check(name,run){try{await run();checks.push({name,passed:true});}catch(e){checks.push({name,passed:false,error:String(e.stack??e)});}}
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
@@ -9,12 +12,11 @@ await check('published ESM works under self-only CSP in a subdirectory',()=>{
   const factor=createSparseFactorization(A);try{factor.refactor([0,0,0,0]);}catch{}
   factor.refactor(A.values);assert(JSON.stringify([...factor.solve(b)])==='[3,2]','failure recovery');
 });
-await check('public adapter benchmarks: 8 reports, all 560 trials valid',async()=>{
-  const report=await compareIntegratedSparse({environment:{userAgent:navigator.userAgent,date:new Date().toISOString(),crossOriginIsolated},
+await check(`8 real comparative benchmark reports, all ${16*(warmups+samples)} trials valid (${profile})`,async()=>{
+  const report=await compareIntegratedSparse({profile,environment:{userAgent:navigator.userAgent,date:new Date().toISOString(),crossOriginIsolated},
     memory:()=>performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize}:null,
     yieldBetweenTrials:()=>new Promise(r=>setTimeout(r,0))});
   window.__sparseBenchmark=report;
-  assert(report.summary.reports===8&&report.summary.candidates===16&&!report.summary.ineligible,'incorrect/ineligible reports');
-  assert(report.reports.every(r=>r.results.every(c=>c.trials.length===35&&c.trials.every(t=>t.valid))),'invalid trial');
+  assert(validateSolverBenchmark(report,profile,8),'invalid or incomplete benchmark report');
 });
 window.__workerChecks=checks;document.querySelector('#results').textContent=JSON.stringify(checks,null,2);

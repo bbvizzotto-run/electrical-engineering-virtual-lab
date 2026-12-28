@@ -12,6 +12,7 @@
 import { splitTokens, expandNetlistText } from './netlist-expand.js';
 import { parseNetlist } from './nonlinear-netlist.js';
 import { componentHash, componentInfo, spiceFences, withNameAndTitle } from '../component-library/format.js';
+import { spiceSymbolOf, symbolParam } from './subckt-symbol.js';
 import { DEFINITION_MAX, SUBCKT_MAX_PINS, defaultPins, isDefinition, normalizeSparams, parsePins, pinNames, pinsText } from '../editor/domains/analog-subckt-block.js?v=1.1.183';
 
 export class SpiceComponentError extends Error { constructor(kind, params = {}) { super(kind); this.kind = kind; this.params = params; } }
@@ -65,7 +66,10 @@ export function readSpiceComponent(text) {
   if (!ports.length) return fail('subcktNoPins');
   if (ports.length > SUBCKT_MAX_PINS) return fail('subcktPins', { max: SUBCKT_MAX_PINS });
   const names = pinNames(ports), wanted = parsePins(PINS_LINE.exec(fences[0])?.[1] ?? '').pins;
-  const sides = wanted?.length === names.length && wanted.every((p, i) => p.name === names[i]) ? wanted : defaultPins(names);
+  // the sides: the `* @pins` line of the fence, else the `pin(side=...)` of the symbol (`external`), else the usual ones
+  const drawn = spiceSymbolOf(text, names), byName = defaultPins(names).map((p) => ({ ...p, side: drawn.sides[p.name] ?? p.side }));
+  const one = byName.filter((p) => p.side === 'b').length <= 1;   // the block takes one pin at the bottom
+  const sides = wanted?.length === names.length && wanted.every((p, i) => p.name === names[i]) ? wanted : one ? byName : defaultPins(names);
   const own = renameDefinition(definition, info.name);
   try {
     const x = expandNetlistText(['component', `X1 ${ports.map((_, i) => `n${i + 1}`).join(' ')} ${info.name}`, own, '.end', ''].join('\n'), { files: {} });
@@ -73,7 +77,7 @@ export function readSpiceComponent(text) {
     if (bad) { problems.push({ message: bad.message }); return { ok: false, problems }; }
     parseNetlist(x.text);
   } catch (e) { problems.push({ message: String(e?.message ?? e) }); return { ok: false, problems }; }
-  return { ok: true, name: info.name, definition: own, pins: pinsText(sides), sparams: normalizeSparams(params.join(' ')) ?? '', sha256: componentHash(text), problems };
+  return { ok: true, name: info.name, definition: own, pins: pinsText(sides), sparams: normalizeSparams(params.join(' ')) ?? '', symbol: symbolParam(drawn.symbol), symbolLost: drawn.lost, sha256: componentHash(text), problems };
 }
 
 /**
@@ -81,7 +85,7 @@ export function readSpiceComponent(text) {
  * subcircuito em uso. A mesma definição reaproveita o nome que já tem; outra, com o mesmo nome, entra com nome próprio (`buck_2`).
  */
 export function placeSpiceComponent(component, { blocks = [], taken = [], origin = null } = {}) {
-  const params = (name) => ({ subckt: name, pins: component.pins, sparams: component.sparams, libraryFile: '', definition: renameDefinition(component.definition, name), origin: origin ? JSON.stringify(origin) : '' });
+  const params = (name) => ({ subckt: name, pins: component.pins, sparams: component.sparams, libraryFile: '', definition: renameDefinition(component.definition, name), origin: origin ? JSON.stringify(origin) : '', ...(component.symbol ? { symbol: component.symbol } : {}) });
   const base = lc(component.name), variant = (n) => lc(n) === base || (lc(n).startsWith(`${base}_`) && /^\d+$/.test(n.slice(base.length + 1)));
   const same = blocks.find((b) => b.definition && variant(b.subckt) && b.definition === renameDefinition(component.definition, b.subckt));
   if (same) return params(same.subckt);
@@ -100,7 +104,7 @@ export function updateSpiceComponent(params, component, origin) {
   if (missing.length) return { missing };
   const pairs = (t) => new Map(String(t ?? '').split(/\s+/).filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')), x])), mine = pairs(params.sparams);
   const pins = now.map((p, i) => (old[i] ? { ...p, side: old[i].side } : { ...p, side: p.side === 'b' && old.some((q) => q.side === 'b') ? 'l' : p.side }));
-  return { params: { pins: pinsText(pins), sparams: [...pairs(component.sparams)].map(([k, x]) => mine.get(k) ?? x).join(' '), definition: renameDefinition(component.definition, params.subckt), origin: JSON.stringify(origin) } };
+  return { params: { pins: pinsText(pins), sparams: [...pairs(component.sparams)].map(([k, x]) => mine.get(k) ?? x).join(' '), definition: renameDefinition(component.definition, params.subckt), origin: JSON.stringify(origin), symbol: component.symbol ?? '' } };   // the symbol follows the library
 }
 /** De onde veio o componente de um bloco, ou null. */
 export function originOf(params) {

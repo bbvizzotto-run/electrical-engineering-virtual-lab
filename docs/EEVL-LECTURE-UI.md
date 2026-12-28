@@ -241,6 +241,7 @@ A coluna esquerda tem as abas **Slides** e **Arquivos**. Em Arquivos fica o [pai
 
 - **Arrastar** põe o arquivo onde foi solto, ou preenche a área vazia do layout. Uma simulação pergunta antes se entra como cópia ou vinculada. Arquivos arrastados direto do computador entram como cópia, em qualquer navegador.
 - **Clicar**, ou Enter, mostra as mesmas duas opções. O botão direito também.
+- Num circuito, as opções dizem o que entra: **Desenho do circuito (sem simulação)**, a imagem vetorial, e **Desenho do circuito, vinculado ao arquivo**. Um `.evlm` também oferece, logo depois do desenho, **Simulação no slide, em partes** ([Partes de uma simulação](EEVL-LECTURE-FORMAT.md#partes-de-uma-simulação)). Nas propriedades da parte do circuito, **Trocar por desenho estático** a troca pelo desenho, no mesmo lugar, e **Voltar para a simulação** a devolve ([formato](EEVL-LECTURE-FORMAT.md#o-desenho-no-lugar-do-circuito)).
 - Cada inserção é um passo do desfazer, mesmo com vários arquivos.
 
 **Cópia** não muda mais. **Vinculado** acompanha o arquivo: ao voltar para a janela do editor, atualizar a lista ou abrir a aula, o que mudou é relido, em um passo do desfazer. Texto alternativo, recorte, posição e formatação da tabela ficam; o resto do conteúdo é trocado, inclusive o que foi editado no slide. O que foi desfeito não volta sozinho até o arquivo mudar de novo. Em Propriedades há **Atualizar agora** e **Desvincular**.

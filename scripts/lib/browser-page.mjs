@@ -2,6 +2,7 @@
 // Usage: const b = await launchPage({shots}); await b.goto('/path'); await b.ev('expression'); ...; await b.close();
 // CHROME=<path> picks the browser; EEVL_CHROME_NO_SANDBOX=1 adds --no-sandbox (containers).
 import {spawn} from 'node:child_process';
+import { raceDeadline } from './browser-deadline.mjs';
 import {mkdtemp, readFile, realpath, rm, mkdir, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve, relative, isAbsolute, extname} from 'node:path';
@@ -97,7 +98,7 @@ export async function launchPage({shots = null, args: extra = []} = {}) {
     async close() {
       try { ws.close(); } catch { /* ignore */ }
       chrome.kill();
-      await Promise.race([chromeClosed, sleep(3000)]);
+      await raceDeadline(chromeClosed, 3000);
       server.close();
       await rm(profile, {recursive: true, force: true}).catch(() => {});
     },

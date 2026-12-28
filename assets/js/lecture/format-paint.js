@@ -10,7 +10,7 @@ const BOX_LOOKS = ['spacing', 'valign'];
 // Where the text stays when the object does not say: the default of a shape is not the one of a text box.
 const plainValign = content => isLectureShape(content) ? 'middle' : 'top';
 
-const takesText = content => !['img', 'pre'].includes(content.tag) && !content.attrs['data-app'] && !isLectureQuestion(content);
+const takesText = content => !['img', 'pre'].includes(content.tag) && !content.attrs['data-app'] && !content.attrs['data-sim'] && !isLectureQuestion(content);
 const takesBox = content => content.tag === 'div' && (isLectureShape(content) || content.attrs['data-role'] === 'text');
 
 /** The looks of an object, a cell or a title, as { shape, text }, or null when there is nothing to take from it. */

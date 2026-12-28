@@ -3,7 +3,7 @@
 // the workspace), and the frames of one simulation share a group (group=...), so that a run or an edit in one part reaches the others.
 // The lesson keeps where the simulation starts: the model and the figures already simulated, so that the slide opens with the graph
 // on the screen. The application and the lesson talk by messages, because the start is too large for the address:
-//   application -> lesson  {type: 'eevl-lesson-ready'}          it can take a start
+//   application -> lesson  {type: 'eevl-lesson-ready', parts}   it can take a start; the parts that it offers
 //   lesson -> application  {type: 'eevl-lesson-start', state}   where to start (and where Back to the start goes)
 //   application -> lesson  {type: 'eevl-lesson-save', state}    the teacher saves what is on the screen as the start of the slide
 // What is changed in the slide during the class stays in the application: only the teacher's save reaches the lesson.
@@ -76,13 +76,19 @@ export function validLessonStart(state) {
 
 /**
  * Talks to the lesson around the frame. `apply(state)` opens a start; `capture()` gives what is on the screen as a start. Messages are
- * taken only from the window that holds this frame. -> {start (last start received), ready(), restore(), save()}
+ * taken only from the window that holds this frame, or from a window around that one: the editor of a lesson presents it in a frame
+ * of its own page and gives the start from its own window (a message comes from the page whose code sends it). A window around the
+ * frame can already send it to another address, so its start gives it nothing new. -> {start (last start received), ready(), restore(), save()}
  */
 export function connectLesson({host = globalThis, apply, capture}) {
   const lesson = host.parent && host.parent !== host ? host.parent : null;
+  const around = (source) => {
+    for (let window = host, depth = 0; depth < 20 && window.parent && window.parent !== window; window = window.parent, depth++) if (window.parent === source) return true;
+    return false;
+  };
   let start = null;
   host.addEventListener('message', (event) => {
-    if (!lesson || event.source !== lesson || event.data?.type !== LESSON_MESSAGES.start) return;
+    if (!lesson || !event.source || !around(event.source) || event.data?.type !== LESSON_MESSAGES.start) return;
     const state = validLessonStart(event.data.state);
     if (!state) return;
     start = state;
@@ -92,7 +98,8 @@ export function connectLesson({host = globalThis, apply, capture}) {
   const send = (message) => lesson?.postMessage(message, '*');
   return {
     get start() { return start; },
-    ready() { send({type: LESSON_MESSAGES.ready}); },
+    /** `parts`: the parts of a slide that this application offers (the first opens when the address names none), for the editor of the lesson. */
+    ready({parts = []} = {}) { send({type: LESSON_MESSAGES.ready, parts: parts.filter((part) => /^[a-z]{1,20}$/.test(part))}); },
     /** What is on the screen, as a start (for the other parts of the same simulation); null when it cannot be read. */
     capture: () => capture(),
     /** Back to the start of the slide: the one that the lesson gave. False when it gave none. */

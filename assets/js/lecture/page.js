@@ -9,6 +9,7 @@ import { lectureQuestionsSource } from './question-view.js';
 import { lectureReadingSource } from './reading.js';
 import { lectureCodeSource } from './code.js';
 import { lectureShapeSource } from './shape.js';
+import { isLectureSimPart, lectureSimulationSource } from './sim.js';
 import { LECTURE_STAGE_RULES } from './stage-style.js';
 import { lectureTableSource } from './table.js';
 import { lectureThemeStylesheet } from './theme.js';
@@ -58,7 +59,7 @@ ${READING} .object-content${FREE} .crop-frame { margin-inline: auto; }
 ${READING} .stage-object[data-positioned]${FREE} .crop-frame { width: min(100%, var(--width)); }
 ${READING} .object-content${FREE} .crop-frame > img { width: auto; height: auto; max-height: none; margin: 0; object-fit: fill; }
 ${READING} .object-content${FREE} figcaption { margin-top: .4em; text-align: center; }
-${READING} .object-content${FREE} > [data-app] { height: min(35rem, 80vh); }
+${READING} .object-content${FREE} > :is([data-app], [data-sim]) { height: min(35rem, 80vh); }
 ${READING} .drawing { display: block; position: relative; overflow: hidden; contain: size layout; margin-inline: auto; font: var(--lecture-size)/1.4 var(--lecture-font); }
 ${READING} .drawing > .drawing-plane { position: absolute; left: 0; top: 0; width: 874px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lecture-spacing); align-content: start; transform-origin: 0 0; }`;
 
@@ -84,7 +85,7 @@ ${SLIDES} main > section { box-sizing: border-box; height: 100%; padding: 0; bor
 [data-lecture-flow] .stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: normal; display: block; }
 [data-lecture-flow] .stage-object[data-positioned] > .object-content > .crop-frame { width: min(100%, var(--crop-width, 100%), calc(440px * var(--crop-ratio, 1))); }
 [data-lecture-flow] .blocks { min-height: 0 !important; }
-[data-lecture-flow] .object-content > [data-app] { height: 70vh !important; }
+[data-lecture-flow] .object-content > :is([data-app], [data-sim]) { height: 70vh !important; }
 [data-lecture-flow] .object-ghost { display: none; }
 /* What waits for its click. Only on the screen: paper and the reading show everything. */
 ${SLIDES} [data-lecture-waiting] { visibility: hidden !important; }
@@ -114,7 +115,7 @@ ${SLIDES} main > section, [data-lecture-player] main > section[hidden] { display
 [data-lecture-live], .app-status { display: none !important; }
 /* An open application is printed as it is. The others leave their title and address. */
 .object-content [data-app-state="open"] > a { visibility: hidden; }
-.object-content [data-app] > a::after { content: attr(href); display: block; font-size: .7em; font-weight: 400; overflow-wrap: anywhere; }
+.object-content :is([data-app], [data-sim]) > a::after { content: attr(href); display: block; font-size: .7em; font-weight: 400; overflow-wrap: anywhere; }
 .sheet-frame { width: auto !important; height: auto !important; }
 .sheet { transform: none !important; zoom: var(--lecture-print, 1); min-height: 539px; margin-inline: auto; }
 ${READING} main { page: reading; min-height: 0; }
@@ -124,7 +125,7 @@ ${READING} main > section:is([data-theme-base], [data-theme-background]) { paddi
 ${READING} .sheet { min-height: 0; }
 ${READING} :is(.sheet-title, .reading-section) { break-after: avoid; }
 ${READING} .drawing { break-inside: avoid; }
-${READING} .object-content${FREE} > [data-app]:not([data-app-state="open"]) { height: auto; }
+${READING} .object-content${FREE} > :is([data-app], [data-sim]):not([data-app-state="open"]) { height: auto; }
 .object-content :is(pre, tr, img) { break-inside: avoid; }
 }`;
 
@@ -138,6 +139,7 @@ const cspHash = text => {
  * `equations` are the drawings of createLectureMath. An equation without one is shown as LaTeX.
  * `site` is where the applications open: the EEVL site, or a local copy in the checks.
  * `packages` are the applications that go inside the file, from buildLectureApp. One that asks for it and has no package opens from the site.
+ * The parts of a simulation (sim.js) open from the site too.
  * `engine` is the one of data/lecture-script-engine.json, for a lesson with scripts: it goes as text, and only then the policy accepts a Worker.
  * `views` is the source of a project function (document) => views for the engine. Never pass user text.
  */
@@ -146,14 +148,17 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const contents = document.slides.flatMap(({ objects }) => objects.map(({ content }) => content)).filter(isLectureApp);
   const asks = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureQuestion(content)));
   const apps = contents.length > 0;
+  const sims = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureSimPart(content)));
   const folder = address => address.replace(/index\.html$/, '');
   const packageOf = content => isLectureAppInside(content) && packages.find(({ id, page }) => id === content.attrs['data-app'] && folder(EEVL_SITE + page) === folder(lectureAppLink(content).attrs.href));
   const inside = [...new Set(contents.map(packageOf).filter(Boolean))];
-  const outside = contents.some(content => !packageOf(content));
+  const outside = sims || contents.some(content => !packageOf(content));
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine)}` : ''});`;
+  // A part of a simulation and an application open in their elements in the same way.
+  const mount = sims ? `element => (element.hasAttribute('data-sim') ? ${lectureSimulationSource(site)} : ${apps ? lectureAppSource(site) : '() => {}'})(element)` : apps ? lectureAppSource(site) : 'null';
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine)}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []),
     // A frame with its content in the lesson follows the policy of the lesson.

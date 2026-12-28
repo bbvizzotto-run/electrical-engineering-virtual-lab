@@ -50,7 +50,9 @@ export function identFrom(name, fallback = 'componente') {
 
 const isSpice = (i) => i.type === 'fence' && i.lang === 'spice';
 const isData = (i) => i.type === 'statement' && ['title', 'description', 'authors', 'version', 'license', 'publication', 'references', 'provenance', 'tested'].includes(i.name);
-const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return [...(!spice || node.items.some((i) => !isSpice(i) && !isData(i)) ? ['fastsim'] : []), ...(spice ? ['spice'] : [])]; };
+// the symbol (`external`) is shared: a Spice component with one is still Spice only (docs/COMPONENTES-PERSONALIZADOS.md, D11)
+const isSymbol = (i) => i.type === 'section' && i.name === 'external';
+const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return [...(!spice || node.items.some((i) => !isSpice(i) && !isData(i) && !isSymbol(i)) ? ['fastsim'] : []), ...(spice ? ['spice'] : [])]; };
 
 /* ----------------------------- leitura ----------------------------- */
 /** As linhas de um bloco sem o recuo comum da primeira linha (o interior das cercas acompanha o bloco). */

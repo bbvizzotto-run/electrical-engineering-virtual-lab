@@ -756,6 +756,10 @@ aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [P
 - **O que se muda durante a aula não vai para o arquivo.** Alunos e professor podem simular e mudar parâmetros no slide;
   só o salvar do professor no editor altera a aula.
 - **Trecho do circuito.** A parte do circuito mostra o trecho do diagrama que estava enquadrado na tela do editor ao salvar.
+- **Desenho sem simulação.** Quando basta o desenho do circuito do FastSim ou do Spice, ele entra como **imagem vetorial (SVG)**,
+  sem quadro de aplicativo: é leve, abre sem internet e sai no papel. O menu do arquivo oferece as duas opções lado a lado
+  ("Desenho do circuito (sem simulação)" e "Simulação no slide, em partes"), e a parte do circuito pode ser trocada pelo desenho
+  e voltar. **[Decidido em 27/12/2026]**
 - **Workspace com caixinhas.** No painel de propriedades da parte, uma caixinha por variável da última execução; todas
   marcadas mostram a tabela inteira.
 - **Figura por número.** A parte de figura mostra a figura N do aplicativo, e o número continua valendo depois de uma nova
@@ -771,10 +775,11 @@ aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [P
 - **Apresentar** usa o ícone de uma tela de projeção, com o rótulo "Apresentar", e não um play, que se confundia com rodar
   uma simulação (PR #912, mesclada).
 - **A tela espelhada mostra só a aula**, sem o editor, e acompanha as edições; os aplicativos não reiniciam ao editar
-  (PR #903, mesclada). Quando houver exercícios, eles também aparecem no espelho.
+  (PR #903, mesclada), desde que a configuração do quadro não mude e o navegador tenha `Element.moveBefore`; sem ele, o
+  aplicativo recarrega. Quando houver exercícios, eles também aparecem no espelho.
 - **Bloco de código:** Tab e Shift+Tab indentam (não saem da caixa), Enter mantém a indentação, e as cores da linguagem
   aparecem enquanto se digita (PR #922, mesclada).
-- **[Proposta, aguardando o autor]** Instruções para IA: cada recurso novo do Lecture traz a sua seção no
+- **[Aprovado em 27/12/2026]** Instruções para IA: cada recurso novo do Lecture traz a sua seção no
   [texto para a IA](EEVL-LECTURE-AI.md), com um exemplo de HTML que o teste confere no editor.
 
 **9.1.3 Recorte e máscaras.** Recortar imagens, SVG, figuras exportadas e quadros de simulador:
