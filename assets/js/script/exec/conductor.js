@@ -108,7 +108,7 @@ export function snapshotValue(v, copy = true, depth = 0) {
 
 /** Resumo de um valor grande: {size, class, complex, min, max, first}. */
 export function summarizeValue(v) {
-  const size = isMatrix(v) || isStruct(v) || isTable(v) || v?.type === 'cell' ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
+  const size = isMatrix(v) && v.dims ? [...v.dims] : isMatrix(v) || isStruct(v) || isTable(v) || v?.type === 'cell' ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
   const out = { size, class: classOfValue(v), complex: isMatrix(v) && v.im !== null, min: null, max: null, first: [] };
   if (isMatrix(v)) {
     const { re, im } = v;

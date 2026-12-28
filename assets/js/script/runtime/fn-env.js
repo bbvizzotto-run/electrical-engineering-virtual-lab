@@ -30,7 +30,7 @@
 //  8. isreal é falso para qualquer valor guardado como complexo, mesmo com parte imaginária toda zero
 //     (o runtime nunca colapsa complexo para real; o MATLAB colapsa o resultado de operações, não o literal).
 //  9. isvector é verdadeiro para 1×N e N×1 com N ≥ 0 (como o MATLAB atual: isvector(zeros(1,0)) é 1);
-//     '' (0×0) não é vetor. ismatrix é sempre verdadeiro (só existem valores 2-D).
+//     '' (0×0) não é vetor. ismatrix é verdadeiro para valores 2-D e falso para arranjos 3-D.
 // 10. isnumeric é verdadeiro só para double (não para lógico nem texto); isfloat idem.
 
 import { isStruct, structEqual } from './struct.js';

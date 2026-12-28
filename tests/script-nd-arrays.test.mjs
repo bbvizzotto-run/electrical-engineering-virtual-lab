@@ -234,7 +234,7 @@ disp(A(:,:,2))
 `, mode);
     assert.equal(r.error, null, JSON.stringify(r.error));
     const e = r.env;
-    assert.deepEqual([e.t1, e.t2, e.v, e.m, e.acc], [true, false, false, true, 1 + 3 + 5 + 7 - 0]);
+    assert.deepEqual([e.t1, e.t2, e.v, e.m, e.acc], [true, false, false, false, 1 + 3 + 5 + 7 - 0]);
     if (mode === 'debug') assert.match(r.text, /A\(:,:,1\) =\n\s+1\s+3\n\s+2\s+4\n\nA\(:,:,2\) =\n\s+5\s+7\n\s+6\s+8/);
   });
 }
@@ -320,4 +320,115 @@ test('3-D: núcleo do runtime (subsref/subsasgn e callFunction) sem o tradutor',
   assert.deepEqual(callFunction('size', [A])[0].re, Float64Array.from([2, 2, 2]));
   assert.equal(callFunction('ndims', [fromRows([[1, 2]])])[0], 2);
   assert.throws(() => callFunction('sort', [A]), (e) => e.code === 'ndUnsupported' && e.params.name === 'sort');
+});
+
+for (const mode of MODES) {
+  test(`3-D (${mode}): escrita de página no próprio arranjo preserva copy-on-write`, async () => {
+    const r = await run(`
+P = zeros(2, 2, 3);
+P(:,:,1) = [1 2; 3 4];
+Q = P;
+P(:,:,2) = [5 6; 7 8];
+P(2,2,3) = 9;
+R = P;
+P(:,1,3) = [10; 11];
+P(1,:,1) = [20 21];
+s = P(:,:,2);
+P(:,:,2) = 0;
+t = sum(Q(:));
+u = sum(R(:));
+v = sum(P(:));
+`, mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    const e = r.env;
+    assert.equal(e.t, 10);                    // Q ficou como era
+    assert.equal(e.u, 10 + 26 + 9);           // R guarda o estado antes de P(:,1,3) e P(1,:,1)
+    assert.deepEqual(vals(e.s), [5, 7, 6, 8]);
+    assert.deepEqual(vals(e.P), [20, 3, 21, 4, 0, 0, 0, 0, 10, 11, 0, 9]);
+    assert.equal(e.v, 20 + 3 + 21 + 4 + 10 + 11 + 9);
+  });
+
+  test(`3-D (${mode}): a covariância P(:,:,k) de um laço longo roda em tempo linear`, async () => {
+    const t0 = Date.now();
+    const r = await run(`
+N = 20000; P = zeros(3, 3, N); P(:,:,1) = eye(3);
+for k = 2:N
+  P(:,:,k) = 0.5*P(:,:,k-1) + eye(3);
+end
+v = P(2,2,N);
+`, mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.ok(Math.abs(r.env.v - 2) < 1e-12);
+    assert.ok(Date.now() - t0 < 5000, `levou ${Date.now() - t0} ms: a escrita de página copia o arranjo inteiro?`);
+  });
+
+  test(`3-D (${mode}): declarações preservam e conferem as três dimensões`, async () => {
+    let r = await run('complex A;\nA = ones(2, 2, 2);\nb = size(A);', mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.deepEqual(vals(r.env.b), [2, 2, 2]);
+    r = await run('real R = zeros(2, 2, 2);\nR = zeros(2, 4);', mode);
+    assert.equal(r.error?.code, 'declSize', JSON.stringify(r.error));
+    assert.match(r.error.message, /2×2×2/);
+    r = await run('real R = zeros(2, 2, 2);\nR(:,:,2) = ones(2);\nn = ndims(R);', mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.equal(r.env.n, 3);
+  });
+
+  test(`3-D (${mode}): limites antes de alocar, dim enorme e validação de argumentos`, async () => {
+    for (const source of [
+      'A = ones(2, 2, 2); i = ones(1, 2000); B = A(i, i, i);',
+      'A = ones(2, 2, 2); i = ones(1, 2000); A(i, i, i) = 1;',
+      'A = zeros(100000, 100000, 100);',
+    ]) {
+      const r = await run(source, mode);
+      assert.equal(r.error?.code, 'matrixTooLarge', `${source}: ${JSON.stringify(r.error)}`);
+    }
+    const r = await run(`
+A = reshape(1:8, 2, 2, 2);
+s = sum(A, 4294967296);
+c = cumsum(A, 7);
+m = max(A, [], 9);
+`, mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.deepEqual(vals(r.env.s), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(dimsOf(r.env.s), [2, 2, 2]);
+    assert.deepEqual(vals(r.env.c), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(vals(r.env.m), [1, 2, 3, 4, 5, 6, 7, 8]);
+    for (const f of ['max', 'min']) {
+      const e = await run(`A = reshape(1:8, 2, 2, 2); B = ${f}(A, 42, 3);`, mode);
+      assert.equal(e.error?.code, 'badArgument', JSON.stringify(e.error));
+    }
+  });
+
+  test(`3-D (${mode}): cat(3, ...) promove a classe com os vazios, como dim 1 e 2`, async () => {
+    const r = await run(`
+a = class(cat(3, true, false, []));
+b = class(cat(3, true, false));
+c = isreal(cat(3, [1 2], complex([], [])));
+d = size(cat(3, [1 2], [], [3 4]));
+`, mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.equal(r.env.a, 'double');
+    assert.equal(r.env.b, 'logical');
+    assert.equal(r.env.c, false);
+    assert.deepEqual(vals(r.env.d), [1, 2, 2]);
+  });
+}
+
+test('3-D: resumo do Workspace, literal e gráfico usam as três dimensões', async () => {
+  const { summarizeValue } = await import('../assets/js/script/exec/conductor.js');
+  const { varInfo, plotKind, valueLiteral } = await import('../experiments/scripts/ws-core.js');
+  const A = makeND([2, 3, 4]);
+  assert.deepEqual(summarizeValue(A).size, [2, 3, 4]);
+  assert.deepEqual(summarizeValue(fromRows([[1, 2], [3, 4]])).size, [2, 2]);
+  const info = varInfo({ value: null, summary: summarizeValue(A) });
+  assert.equal(info.nd, true);
+  assert.equal(plotKind(info), null);
+  assert.equal(plotKind(varInfo({ value: { type: 'matrix', rows: 2, cols: 12, dims: [2, 3, 4], re: new Float64Array(24), im: null, logical: false } })), null);
+  const lit = valueLiteral({ type: 'matrix', rows: 2, cols: 4, dims: [2, 2, 2], re: Float64Array.from([1, 2, 3, 4, 5, 6, 7, 8]), im: null, logical: false });
+  assert.equal(lit.ok, true);
+  assert.match(lit.text, /^reshape\(.*, \[2 2 2\]\)$/);
+  const back = await run(`A = ${lit.text};\nok = isequal(A, reshape(1:8, 2, 2, 2));`, 'debug');
+  assert.equal(back.error, null, JSON.stringify(back.error));
+  assert.equal(back.env.ok, true);
 });

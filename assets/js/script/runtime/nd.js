@@ -82,10 +82,11 @@ function firstNonSingleton(d) {
 
 /** Reorganiza M em uma matriz n × (pre·post) cujas colunas são as fatias ao longo de `dim`. */
 function toSlices(M, d, dim) {
-  const dd = padDims(d, Math.max(dim, d.length));
-  const n = dd[dim - 1];
-  const pre = prod(dd.slice(0, dim - 1));
-  const post = prod(dd.slice(dim));
+  // dim acima do número de dimensões: a dimensão é singleton (n = 1, uma fatia por elemento); nada é construído com o tamanho de dim
+  const dd = d.slice();
+  const n = dim <= dd.length ? dd[dim - 1] : 1;
+  const pre = dim <= dd.length ? prod(dd.slice(0, dim - 1)) : prod(dd);
+  const post = dim <= dd.length ? prod(dd.slice(dim)) : 1;
   const X = makeMatrix(n, pre * post, null, M.im ? true : null, M.logical);
   for (let p = 0; p < post; p++) {
     for (let t = 0; t < n; t++) {
@@ -104,7 +105,7 @@ function toSlices(M, d, dim) {
 function fromSlices(R, dd, dim, pre, post, logical) {
   const outN = R.rows;
   const od = dd.slice();
-  od[dim - 1] = outN;
+  if (dim <= od.length) od[dim - 1] = outN;   // acima das dimensões o resultado tem uma linha por fatia (outN = 1)
   const m = makeND(od, null, R.im ? true : null, logical ?? R.logical);
   for (let p = 0; p < post; p++) {
     for (let t = 0; t < outN; t++) {
@@ -128,7 +129,11 @@ function reduceND(name, e, args, want) {
   let tail = [];
   if (name === 'max' || name === 'min') {
     // max(A), max(A, [], dim); max(A, B) é elemento a elemento (MAP2)
-    if (args.length === 3) { dimArgIdx = 2; tail = [makeMatrix(0, 0)]; } else if (args.length !== 1) fail('ndUnsupported', { name });
+    if (args.length === 3) {
+      // max(A, [], dim): o segundo argumento tem de ser [] (a mesma regra do caminho 2-D)
+      if (!(isMatrix(args[1]) && args[1].rows === 0 && args[1].cols === 0)) bad(name, 'com três argumentos, o segundo deve ser [] (use max(A, [], dim)).');
+      dimArgIdx = 2; tail = [makeMatrix(0, 0)];
+    } else if (args.length !== 1) fail('ndUnsupported', { name });
   } else if (args.length > 2) fail('ndUnsupported', { name });
   const dim = args.length > dimArgIdx ? toRealScalar(args[dimArgIdx], 'dim') : firstNonSingleton(d);
   if (!Number.isInteger(dim) || dim < 1) bad(name, 'dim deve ser um inteiro positivo.');
@@ -161,7 +166,7 @@ export function dispatchND(e, args, want) {
   const name = e.name;
   if (NATIVE.has(name)) return null;
   if (name === 'isvector' || name === 'isrow' || name === 'iscolumn' || name === 'issquare') return [false];
-  if (name === 'ismatrix') return [true];
+  if (name === 'ismatrix') return [false];   // como o MATLAB: só valores 2-D
   if (name === 'isequal') return [isequalND(args)];
   if (MAP2.has(name) && args.length === 2 && args.every((a) => !isTextArg(a))) {
     const A = isND(args[0]) ? args[0] : null;
@@ -259,7 +264,8 @@ function permute(args) {
 
 /** cat(3, A, B, ...) e cat(dim, ...) com arranjos 3-D. */
 export function catND(dim, values) {
-  const mats = values.filter((v) => !(isMatrix(v) && v.rows === 0 && v.cols === 0 && !v.dims)).map((v) => numeric(v, 'cat'));
+  const all = values.map((v) => numeric(v, 'cat'));
+  const mats = all.filter((m) => !(m.rows === 0 && m.cols === 0 && !m.dims));   // [] some do resultado, mas conta na promoção de classe
   if (mats.length === 0) return makeMatrix(0, 0);
   if (dim > MAX_DIMS) fail('tooManyDims');
   const ds = mats.map((m) => padDims(dimsOf(m), MAX_DIMS));
@@ -271,8 +277,8 @@ export function catND(dim, values) {
   }
   const od = ref.slice();
   od[dim - 1] = ds.reduce((s, d) => s + d[dim - 1], 0);
-  const complex = mats.some((m) => m.im);
-  const logical = mats.every((m) => m.logical);
+  const complex = all.some((m) => m.im);
+  const logical = all.every((m) => m.logical);
   const out = makeND(od, null, complex ? true : null, logical);
   const pre = prod(od.slice(0, dim - 1));
   const post = prod(od.slice(dim));

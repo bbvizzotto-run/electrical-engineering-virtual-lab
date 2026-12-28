@@ -204,6 +204,10 @@ export function effDims(d, k) {
 }
 
 const prod = (a) => a.reduce((x, y) => x * y, 1);
+/** Rejeita, antes de alocar ou percorrer, um resultado com mais de `maxElements` elementos (índices repetidos). */
+function checkCount(n) {
+  if (n > limits.maxElements) fail('matrixTooLarge', { n, mb: Math.round((n * 8) / 1e6), limit: limits.maxElements });
+}
 const strides = (e) => { const s = [1]; for (let j = 1; j < e.length; j++) s.push(s[j - 1] * e[j - 1]); return s; };
 
 /**
@@ -243,6 +247,7 @@ function ndSubsref(A, a, subs) {
   const outDims = I.map((x) => x.k);
   if (normDims(outDims).length > MAX_DIMS) fail('tooManyDims');
   const n = prod(outDims);
+  checkCount(n);
   const re = newReal(n);
   const im = a.im ? newReal(n) : null;
   let t = 0;
@@ -305,6 +310,7 @@ function ndSubsasgn(A, subs, V) {
   }
   const lists = L.map((len, j) => (I[j] ? I[j].list : Float64Array.from({ length: len }, (_, i) => i)));
   const total = prod(L);
+  checkCount(total);
   // dimensões do resultado
   let outE = e.slice();
   if (total > 0) outE = e.map((x, j) => Math.max(x, (I[j] ? I[j].max : L[j] - 1) + 1));
@@ -364,6 +370,7 @@ function ndDelete(A, a, d, subs) {
   nd[j0] = kept.length;
   const lists = e.map((x, j) => (j === j0 ? Float64Array.from(kept) : Float64Array.from({ length: x }, (_, i) => i)));
   const n = prod(nd);
+  checkCount(n);
   const re = newReal(n);
   const im = a.im ? newReal(n) : null;
   let t = 0;

@@ -739,11 +739,12 @@ function describeBase({ value, summary }, nf) {
     const { rows, cols, re, im, logical } = value;
     const n = rows * cols;
     const complex = !!im;
+    const nd = Array.isArray(value.dims) && value.dims.length > 2;   // arranjo 3-D: tamanho d1×d2×d3 e só o intervalo, nunca a visão desdobrada
     const cls = complex ? tr('classComplex') : logical ? tr('classLogical') : tr('classDouble');
     let text;
     if (n === 0) text = '[]';
     else if (complex) text = n === 1 ? nf(value) : tr('classComplex');
-    else if (n <= 6) {
+    else if (n <= 6 && !nd) {
       const parts = [];
       for (let r = 0; r < rows; r++) {
         const row = [];
@@ -756,7 +757,7 @@ function describeBase({ value, summary }, nf) {
       for (let i = 0; i < n; i++) { const x = re[i]; if (x < lo) lo = x; if (x > hi) hi = x; }
       text = Number.isFinite(lo) ? `${nf(lo)} … ${nf(hi)}` : '…';
     }
-    return { text, size: `${rows}${times}${cols}`, cls };
+    return { text, size: nd ? value.dims.join(times) : `${rows}${times}${cols}`, cls };
   }
   if (value?.type === 'table' || value?.type === 'cell') {
     // célula: o resumo de cada posição ('abc', 3, 2×3 double); tabela: os nomes das variáveis
