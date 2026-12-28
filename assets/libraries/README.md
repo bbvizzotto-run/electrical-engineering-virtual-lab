@@ -7,5 +7,7 @@ o que já está na paleta continua na paleta (D14 do plano de componentes person
 | --- | --- | --- |
 | [hvdc.evlib](hvdc.evlib) | `eevl.hvdc` | Estação conversora VSC, modelo médio em EMT ([docs/SEP-REGION-CANVAS.md](../../docs/SEP-REGION-CANVAS.md)) |
 
-Ids `eevl.*` são das bibliotecas do EEVL, e instalar uma pelo arquivo ou por link é recusado. Até o Catálogo (L1), use a biblioteca com `library(...)` num
-`.evlm`, com o arquivo na pasta aberta. Cada biblioteca tem testes próprios em `tests/`.
+Ids `eevl.*` são das bibliotecas do EEVL: instale pela janela **Bibliotecas** do FastSim, em **Bibliotecas do EEVL…**, que lê `index.json` e confere o `sha256`
+de cada arquivo ([docs/EVLIB.md](../../docs/EVLIB.md)). Pelo arquivo ou por link, um id `eevl.*` é recusado. Num `.evlm`, `library(...)` com o arquivo na pasta também serve.
+
+Ao mudar ou acrescentar uma biblioteca: suba `version`, rode `node scripts/build-library-index.mjs` e mantenha os testes próprios dela em `tests/`.

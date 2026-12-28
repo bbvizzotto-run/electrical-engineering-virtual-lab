@@ -3011,6 +3011,7 @@
         "assets/js/component-library/catalog.js",
         "assets/js/component-library/format.js",
         "assets/js/component-library/link.js",
+        "assets/js/component-library/official.js",
         "assets/js/component-library/store.js",
         "assets/js/contributors.js",
         "assets/js/core/adaptive-streaming.js",

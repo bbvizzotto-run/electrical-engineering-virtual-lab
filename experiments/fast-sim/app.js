@@ -19,7 +19,7 @@ import {hasUniProfile, drawnPinMessage, groupsOf} from '../../assets/js/editor/p
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_TYPE, setSepProfileProvider} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepLibrary, compatibility, profileCompatibility, defaultVariant, contextualSymbol, SEP_REGION_TYPE, setSepProfileProvider} from '../../assets/js/editor/regions.js?v=1.1.183';
 import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
@@ -70,6 +70,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
+import {createOfficialLibraries} from '../../assets/js/component-library/official.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideFixed, besideLink, linkPath} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf, valueText} from '../../assets/js/fastsim/scenarios.js';
@@ -585,10 +586,21 @@ function addLibraryCategory(box, entry) {
   for (const b of grid.children) libraryPreviews.observe(b);
   syncLibraryButtons(activeRegionObj());
 }
-/** D5: com uma região ativa, os componentes de biblioteca (sem declaração SEP) ficam em cinza com o motivo; fora dela, voltam ao normal. */
+/** O perfil SEP conferido de um componente de biblioteca (lido uma vez por botão), ou null: sem declaração, ou uma que as peças não sustentam. */
+const libraryProfiles = new WeakMap();
+function libraryProfile(b) {
+  if (libraryProfiles.has(b)) return libraryProfiles.get(b);
+  const c = libraries.entries.find((e) => e.id === b.dataset.library)?.library?.components.find((x) => x.name === b.dataset.component);
+  let p = null;
+  try { const r = c ? libraryComponent(c.text) : null; p = r?.ok ? sepProfileProviderFor(() => r.submodels)(subTypeName(r.key)) : null; } catch { p = null; }
+  libraryProfiles.set(b, p);
+  return p;
+}
+/** D5: com uma região ativa, um componente de biblioteca fica em cinza com o motivo, salvo se declara um perfil SEP conferido que sirva à região; fora dela, volta ao normal. */
 function syncLibraryButtons(region) {
   for (const b of document.querySelectorAll('.ce-pal[data-library]')) {
-    if (region) setPalOff(b, reasonText('no-sep-profile')); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, b.dataset.tip ?? '');
+    const k = region ? profileCompatibility(libraryProfile(b), region) : {ok: true};
+    if (!k.ok) setPalOff(b, reasonText(k.reason)); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, b.dataset.tip ?? '');
   }
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
@@ -640,9 +652,11 @@ function updateCopy(key, {entry, component: c}) {
 }
 function placeFromLibrary(entry, c, label) {
   if (refuseLocked()) return;
-  if (activeRegionObj()) { say(reasonText('no-sep-profile')); return; }   // D5: componente de biblioteca sem declaração SEP não entra na região; nada é copiado para o modelo
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
+  // D5: na região, só um componente que declara um perfil SEP conferido e que serve a ela; senão nada é copiado para o modelo
+  const region = activeRegionObj(), fit = region ? profileCompatibility(sepProfileProviderFor(() => r.submodels)(subTypeName(r.key)), region) : {ok: true};
+  if (!fit.ok) { say(reasonText(fit.reason)); return; }
   dropUnplaced();
   captureContext();
   const p = !r.choices ? placeComponent(model.submodels, r, provenanceOf(entry, c, r)) : changeText((d) => { const before = d.text, wasGenerated = evlmGenerated, x = placeText(d, r, provenanceOf(entry, c, r)); return {...x, before, wasGenerated, submodels: {...model.submodels, ...subsOfView(x.view, x.added)}}; });
@@ -715,7 +729,7 @@ function subInfoPanel(comp) {
   return box;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, guideUrl: 'help.html#u-libraries', simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, official: createOfficialLibraries(), guideUrl: 'help.html#u-libraries', simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right

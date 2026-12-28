@@ -50,6 +50,7 @@ import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
+import {createOfficialLibraries} from '../../assets/js/component-library/official.js';
 import {personName} from '../../assets/js/evlm/work.js';
 import {localText, withTexts} from '../../assets/js/component-library/format.js';
 import {readSpiceComponent, placeSpiceComponent, updateSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
@@ -279,7 +280,7 @@ function subcktPanel(comp, api) {
   return box;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, guideUrl: '../fast-sim/help.html#u-libraries', simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, official: createOfficialLibraries(), guideUrl: '../fast-sim/help.html#u-libraries', simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => { const a = el('a', {download: name, href: URL.createObjectURL(new Blob([text], {type: 'text/plain'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right
