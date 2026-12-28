@@ -125,6 +125,7 @@ function portSpecsOf(type, params = {}) {
     case 'line': return [...presentPins(params, ['a', 'b', 'c']), ...presentPins(params, ['a2', 'b2', 'c2']), ...(lineGroundPin(params) ? ['g'] : []), ...(lineNeutral(params) ? ['pn', 'qn'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'line_dc': { const q = dcLinePins(params); return [...q.end1, ...q.end2, ...(q.g ? [q.g] : [])].map((id) => ({ id, dir: 'e' })); }   // DC line (dcLineElements)
     case 'fault_dc': return [...dcLinePins(params).end1, 'g'].map((id) => ({ id, dir: 'e' }));   // DC fault (faultDcBank)
+    case 'converter_station': return ['a', 'b', 'c', ...dcLinePins(params).end1].map((id) => ({ id, dir: 'e' }));   // power-flow converter station (hybrid-flow.js); no EMT model
     case 'breaker_dc': { const q = dcLinePins(params); return [...q.end1.map((id) => ({ id, dir: 'e' })), ...q.end2.map((id) => ({ id, dir: 'e' })), ...(params.control === 'signal' ? [{ id: 'cmd', dir: 'in' }] : [])]; }   // DC breaker (breakerDcBank)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...windingPins(params, 0, ['A', 'B', 'C']), 'N', ...windingPins(params, 1, ['a', 'b', 'c']), 'n', ...(String(params.windings) === '3' ? [...windingPins(params, 2, ['t1', 't2', 't3']), 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
@@ -1019,6 +1020,7 @@ export function validateFlat(flat, { flow = false } = {}) {
     if (ids.has(c.id)) errors.push(`id duplicado '${c.id}'`);
     ids.add(c.id);
     if (!flow && RMS_ONLY.has(c.type)) { errors.push(`${c.id}: ${c.type} só existe na análise de dinâmica RMS da Região SEP (não tem modelo no tempo)`); continue; }
+    if (!flow && c.type === 'converter_station') { errors.push(`${c.id}: a estação conversora só existe no fluxo de potência da Região SEP (não tem modelo no tempo); em EMT, use a vsc_station da biblioteca eevl.hvdc`); continue; }
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
     const optional = optionalPorts(c.type, c.params, specs);

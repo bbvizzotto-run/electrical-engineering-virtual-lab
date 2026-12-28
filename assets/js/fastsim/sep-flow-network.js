@@ -14,7 +14,7 @@ import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
 import { isIdealLine, lineMatrices, lineNeutral, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
 import { regulatorParams } from './voltage-regulator.js';
 import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
-import { returnPin } from '../editor/port-profile.js?v=1.1.183';
+import { returnPin, DC_LINE_SETS } from '../editor/port-profile.js?v=1.1.183';
 import { isLateral, phaseList, switchPoles, windingPhases } from '../editor/phase-sets.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { cplAc3Params, cplAc3Split, loadBranches, requestedPowers } from './cpl-ac.js';
@@ -36,7 +36,7 @@ export function flowTerminals(type, params = {}) {
 }
 function fullTerminals(type, params) {
   switch (type) {
-    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': case 'sep_shunt_current': case 'sep_shunt_voltage': case 'sep_phasor_meter': return [ABC];
+    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'converter_station': case 'induction_motor': case 'pmsm': case 'wfsm': case 'sep_shunt_current': case 'sep_shunt_voltage': case 'sep_phasor_meter': return [ABC];
     case 'line': case 'voltage_regulator': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
     case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
@@ -95,8 +95,13 @@ export function regionFlowNetwork(comps, region) {
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
   const members = new Set(region.members), mine = comps.filter((x) => members.has(topId(x.id))), W = TAU * region.fNom, byPhase = region.representation !== 'positive', shortCircuit = region.analysis === 'short-circuit';
-  // a linha, a falta e o disjuntor CC (HVDC) não têm modelo fasorial: recusada mesmo numa ilha CC que não toca as barras CA (o fluxo híbrido CA/CC é outra fatia do plano 12.1)
-  for (const x of mine) if (x.type === 'line_dc' || x.type === 'fault_dc' || x.type === 'breaker_dc') say('flow-unsupported', 'error', { component: topId(x.id), type: x.type });
+  // HVDC: no fluxo de potência em sequência positiva, a estação conversora e a linha CC formam a rede CC do fluxo híbrido (power-systems/hybrid-flow.js); a falta e o disjuntor CC não têm
+  // modelo em regime. Nas outras análises e representações a rede CC é recusada, mesmo numa ilha CC que não toca as barras CA.
+  const hybrid = !byPhase && region.analysis === 'power-flow';
+  for (const x of mine) {
+    if (x.type === 'fault_dc' || x.type === 'breaker_dc' || (x.type === 'line_dc' && !hybrid)) say('flow-unsupported', 'error', { component: topId(x.id), type: x.type });
+    if (x.type === 'converter_station' && !hybrid) say('flow-hvdc-positive', 'error', { component: topId(x.id) });
+  }
 
   /* redes: referência e medidores em série */
   const parent = new Map(), find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };
@@ -186,6 +191,7 @@ export function regionFlowNetwork(comps, region) {
     if (!touches) continue;
     if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
     else if (byPhase && singlePole(x) && !state.get(x.id)) say('flow-switch-command', 'error', { component: x.id });
+    else if (hybrid && x.type === 'line_dc') continue;   // a linha CC é conferida com a rede CC (flow-dc-ac, adiante)
     else if (!sides.has(x.id) && !idealLine(x) && x.type !== 'phase_tap' && !(byPhase && (SINGLE_PHASE.has(x.type) || singlePole(x)))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
   }
   if (!buses.size) say('flow-empty', 'error');
@@ -309,6 +315,13 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P: -P, Q: -Q, inverter: true });
       elements.push({ id: x.id, type: x.type, kind: 'load', inverter: true, terminals: [{ bus, load: x.id }], load: { parts: [[-P, -Q]], zip: null, per: false }, limits: { Imax: Infinity, Vmin: 0, Slim: 0 } });
     },
+    // estação conversora (HVDC): no lado CA, uma carga P_ca + jQ_ca que o fluxo híbrido acrescenta (station:<id>); o lado CC vai para a rede CC, montada depois
+    converter_station(x, [bus]) {
+      const control = String(x.params.control ?? 'p'), technology = String(x.params.technology ?? 'mmc');
+      const loss = { a: num(x, 'la', 1e5), b: num(x, 'lb', 20), c: num(x, 'lc', 0.5) };
+      elements.push({ id: x.id, type: x.type, kind: 'station', terminals: [{ bus, load: `station:${x.id}` }],
+        station: { id: x.id, control, technology, Pref: num(x, 'Pref', 100e6), Qref: num(x, 'Qref', 0), Vdcref: num(x, 'Vdcref', 640e3), k: num(x, 'k', 1e3), Smax: num(x, 'Smax', 600e6), loss, acBus: bus } });
+    },
     phasorMeter(x, [bus]) { elements.push({ id: x.id, type: x.type, kind: 'shunt', y: c.make(), meter: true, terminals: [{ bus, shunt: true }] }); },
     machine(x, [bus]) {
       const machine = phasorMachine(x, region.fNom);
@@ -394,6 +407,67 @@ export function regionFlowNetwork(comps, region) {
     e.open = true;
   }
 
+  /*
+   * rede CC do fluxo híbrido: as barras CC são as redes do condutor P (o polo positivo) dos terminais CC das estações e das linhas CC; cada barra tem o seu condutor de retorno (N num
+   * bipolo PN ou PMN, R num monopolo PR), que tem de ser o mesmo em todos os terminais dela. A linha CC é a resistência de laço: len·(R + R) com PN ou PMN equilibrado (o retorno
+   * metálico não conduz), len·(R + Rr) com PR. Em regime a indutância é curto e a capacitância, aberta.
+   */
+  let dc = null;
+  const stationEls = elements.filter((e) => e.kind === 'station'), dcLines = hybrid ? mine.filter((x) => x.type === 'line_dc') : [];
+  if (stationEls.length || dcLines.length) {
+    const nodes = new Map(), setOf = (x) => (DC_LINE_SETS.includes(x.params.conductors) ? x.params.conductors : 'PN');
+    // um terminal CC: o condutor P, o retorno (N ou R) e, no PMN, o retorno metálico M, todos ligados e em redes distintas, nenhuma delas uma fase CA; o P nunca na terra
+    const node = (x, end) => {
+      const set = setOf(x), suffix = end === 2 ? '2' : '', ret = (set === 'PR' ? 'r' : 'n') + suffix, mid = set === 'PMN' ? `m${suffix}` : null, p = net(x, `p${suffix}`), q = net(x, ret), m = mid ? net(x, mid) : null;
+      const missing = [`p${suffix}`, ret, ...(mid ? [mid] : [])].filter((k) => net(x, k) === undefined);
+      if (missing.length) { say('flow-open-phase', 'error', { component: topId(x.id), pins: missing.map((k) => `${topId(x.id)}.${k}`) }); return null; }
+      if (refRoots.has(p)) { say('flow-phase-grounded', 'error', { component: topId(x.id) }); return null; }
+      if (p === q || (m !== null && (m === p || m === q))) { say('flow-dc-short', 'error', { component: topId(x.id) }); return null; }   // condutores em curto no terminal: não há tensão entre eles
+      if ([p, q, m].some((k) => k !== null && circuit.has(k))) { say('flow-dc-ac', 'error', { component: topId(x.id) }); return null; }
+      const known = nodes.get(p);
+      if (known && known.set !== set) { say('flow-dc-conductors', 'error', { component: topId(x.id), other: known.pins[0] }); return null; }
+      if (known && (known.ret !== q || known.mid !== m)) { say('flow-dc-return', 'error', { component: topId(x.id), other: known.pins[0] }); return null; }
+      const n = known ?? { id: `${topId(x.id)}.p${suffix}`, set, ret: q, mid: m, pins: [] };
+      n.pins.push(`${topId(x.id)}.p${suffix}`); nodes.set(p, n);
+      return n.id;
+    };
+    const stations = [], branchesDc = [];
+    for (const e of stationEls) { const x = mine.find((q) => q.id === e.id), at = node(x, 1); if (at) stations.push({ ...e.station, dcBus: at }); }
+    for (const x of dcLines) {
+      const a = node(x, 1), b = node(x, 2), set = setOf(x), len = num(x, 'len', 100), R = num(x, 'R', 0.01), Rr = set === 'PR' ? num(x, 'Rr', 0.02) : R;
+      if (!(len > 0) || !(R > 0) || !(Rr > 0)) { say('flow-parameter', 'error', { component: topId(x.id), param: !(len > 0) ? 'len' : 'R', value: !(len > 0) ? x.params.len : x.params.R }); continue; }
+      if (a && b) branchesDc.push({ id: topId(x.id), from: a, to: b, R: len * (R + Rr) });
+    }
+    // condutores cruzados entre barras: a rede que é o P de uma barra não pode ser o retorno (ou o M) de outra
+    const poles = new Set(nodes.keys());
+    for (const n of new Set(nodes.values())) if (poles.has(n.ret) || (n.mid !== null && poles.has(n.mid))) say('flow-dc-crossed', 'error', { component: n.pins[0].split('.')[0], other: nodes.get(poles.has(n.ret) ? n.ret : n.mid).pins[0] });
+    // retornos unidos numa mesma ilha CC (a mesma rede de retorno em duas barras, ou duas barras de retorno aterrado) curto-circuitam o condutor de retorno
+    // entre elas, e o equivalente monopolar somaria uma resistência que o fio ideal contorna: é recusado. Um aterramento só, sem outro caminho, vale.
+    {
+      const up = new Map(), root = (id) => { while (up.get(id) !== id) id = up.get(id); return id; };   // ilhas pelos ids das barras CC, ligadas pelas linhas
+      for (const n of nodes.values()) up.set(n.id, n.id);
+      for (const br of branchesDc) up.set(root(br.from), root(br.to));
+      const seen = new Map();
+      for (const n of new Set(nodes.values())) {
+        const key = `${root(n.id)}|${refRoots.has(n.ret) ? 'terra' : n.ret}`, other = seen.get(key);
+        if (other) say('flow-dc-shared-return', 'error', { component: n.pins[0].split('.')[0], other: other.pins[0] });
+        else seen.set(key, n);
+      }
+    }
+    // nada ligado à rede CC é ignorado: de fora da região é fronteira; da região, só as estações, as linhas CC, a barra (que só dá nome) e os medidores têm lugar nela.
+    // Um retorno aterrado (a referência comum) não liga nada à rede CC.
+    const dcNets = new Set([...nodes.keys(), ...[...nodes.values()].flatMap((n) => [n.ret, n.mid])].filter((k) => k !== null && !refRoots.has(k)));
+    const DC_OK = new Set(['converter_station', 'line_dc', 'busbar', 'ground']);
+    for (const x of comps) {
+      if (METERS.has(x.type) || !Object.values(x.ports).some((n) => dcNets.has(find(n)))) continue;
+      if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
+      else if (!DC_OK.has(x.type)) say('flow-unsupported', 'error', { component: topId(x.id), type: x.type });
+    }
+    for (const st of stations) if (dead.has(st.acBus)) say('flow-hvdc-dead-ac', 'error', { component: st.id });
+    dc = { buses: [...new Set(nodes.values())].map((n) => ({ id: n.id, pins: n.pins, set: n.set })), branches: branchesDc, stations };
+  }
+  if (diagnostics.some((d) => d.severity === 'error')) return fail();
+
   /* entrada do adaptador puro (sep-region.js) */
   const Zb = (id) => Vbase.get(id) ** 2 / region.Sbase;
   const input = { id: region.id, mode: 'flow', representation: 'positive', fNom: region.fNom, Sbase: region.Sbase,
@@ -414,7 +488,7 @@ export function regionFlowNetwork(comps, region) {
   startVoltages(input, branches, spec);
   /** Fases (0, 1, 2) do terminal `k` de um elemento. */
   const sidesOf = new Map(mine.map((x) => [x.id, flowTerminals(x.type, x.params)?.map((pins) => pins.flatMap((p, q) => (p === undefined ? [] : [q])))])), whole = [0, 1, 2];
-  return { input, islands, diagnostics, members: mine, sides: (id, k) => sidesOf.get(id)?.[k] ?? whole, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
+  return { input, islands, diagnostics, members: mine, ...(dc ? { dc } : {}), sides: (id, k) => sidesOf.get(id)?.[k] ?? whole, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
     buses: [...buses.values()].map((b) => ({ id: b.id, pins: b.pins, nets: b.nets, live: live(b.id), Vnom: Vbase.get(b.id) ?? null, island: islands.findIndex((i) => i.buses.includes(b.id)) })),
     neutrals: [...neutrals.values()].map((q) => ({ ...q, live: live(q.bus) })),
     elements: elements.map((e) => ({ ...e, live: e.kind === 'switch' ? e.terminals.some((t) => live(t.bus)) : live(e.terminals[0].bus) })) };

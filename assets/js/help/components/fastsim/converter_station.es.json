@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "converter_station",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Estación convertidora (flujo)",
+  "summary": "Estación convertidora VSC (dos niveles o MMC) para el flujo de potencia híbrido CA/CC de la Región SEP, en secuencia positiva: el balance P_ca + P_cc = a + b·I + c·I² (potencias positivas entrando en la estación; I por la tensión de la barra CA) une la barra CA (a, b, c; puerto S en el unifilar) a la red CC (un pin por conductor; puerto D). El control fija P_ca (p), la tensión CC de su barra (vdc) o sigue el droop P_inj = P_inj0 + k·(Vdcref − V); Q_ca = Qref. Cada isla CC necesita una estación vdc o al menos una droop. Solo en el flujo de potencia; en EMT, use la vsc_station de la biblioteca eevl.hvdc.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "a",
+      "text": "Fase a de la barra CA.",
+      "example": "a=a1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "b",
+      "text": "Fase b de la barra CA.",
+      "example": "b=b1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "c",
+      "text": "Fase c de la barra CA.",
+      "example": "c=c1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Polo P de la barra CC.",
+      "example": "p=p1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Conductor de retorno metálico M (PMN).",
+      "example": "m=m1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Polo N de la barra CC.",
+      "example": "n=n1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Retorno R (PR).",
+      "example": "r=r1"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "technology": {
+        "text": "vsc-2l (dos niveles) o mmc. LCC no se modela.",
+        "example": "mmc"
+      },
+      "control": {
+        "text": "p (potencia CA), vdc (tensión CC de su barra) o droop.",
+        "example": "p"
+      },
+      "Pref": {
+        "text": "Potencia activa CA de referencia, entrando en la estación (W); en droop, el punto en Vdcref.",
+        "example": "100e6"
+      },
+      "Qref": {
+        "text": "Potencia reactiva CA, entrando en la estación (var).",
+        "example": "0"
+      },
+      "Vdcref": {
+        "text": "Tensión CC de referencia entre los terminales de la zona CC (V), > 0.",
+        "example": "640e3"
+      },
+      "k": {
+        "text": "Ganancia del droop (W/V), > 0.",
+        "example": "1e3"
+      },
+      "Smax": {
+        "text": "Potencia aparente máxima (VA): se verifica e informa, no se impone.",
+        "example": "600e6"
+      },
+      "la": {
+        "text": "Pérdida constante a (W).",
+        "example": "1e5"
+      },
+      "lb": {
+        "text": "Pérdida lineal b (V), multiplica la corriente de línea.",
+        "example": "20"
+      },
+      "lc": {
+        "text": "Pérdida cuadrática c (Ω), multiplica el cuadrado de la corriente de línea.",
+        "example": "0.5"
+      },
+      "conductors": {
+        "text": "Conjunto de conductores CC: PN, PR o PMN.",
+        "example": "PN"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line_dc",
+    "busbar",
+    "equivalent_grid"
+  ],
+  "todo": []
+}

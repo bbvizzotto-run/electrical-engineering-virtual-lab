@@ -4,7 +4,8 @@
  * @module fastsim/sep-flow
  */
 import * as c from '../core/complex.js';
-import { runSepRegion } from './sep-region.js';
+import { runSepRegion, compileSepRegion } from './sep-region.js';
+import { solveHybridFlow } from '../power-systems/hybrid-flow.js';
 import { findLoop, regionFlowNetwork } from './sep-flow-network.js';
 import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
 import { machineCurrent } from './sep-machine.js';
@@ -67,9 +68,20 @@ function solveNetwork(net, region, options) {
     options = { tolerance: region.solver.tolerance, maxIter: region.solver.maxIter, ...options, method: 'sweep' };
   }
   if (region.representation !== 'positive') return byPhase(net, region, options, { diagnostics, say, empty });
-  let result;
-  try { ({ result } = runSepRegion(net.input, { ...options, multipleReferences: true })); }
-  catch (e) { say('flow-failed', 'error', { reason: e.message }); return empty(); }
+  let result, hybrid = null;
+  if (net.dc) {
+    // HVDC: fluxo híbrido CA/CC (docs/SEP-HYBRID-FLOW.md); o resultado CA tem a forma do fluxo comum, com as estações como cargas station:<id>
+    try {
+      const { network, metadata } = compileSepRegion(net.input), acBases = new Map(metadata.buses.map((b) => [b.id, b.V]));
+      hybrid = solveHybridFlow({ ac: network, Sbase: region.Sbase, acBases, dc: net.dc, stations: net.dc.stations }, { ...(options.tolerance ? { tolerance: options.tolerance } : {}), acOptions: { ...options, multipleReferences: true } });
+    } catch (e) { say('flow-hvdc-input', 'error', { reason: e.message, ...(e.station ? { component: e.station } : {}) }); return empty(); }
+    for (const d of hybrid.diagnostics ?? []) say(`flow-${d.code}`, d.code === 'dc-island-no-station' || d.code === 'station-limit' ? 'warning' : 'error', { ...(d.station ? { component: d.station } : {}), ...(d.buses ? { buses: d.buses } : {}), ...(d.stations ? { components: d.stations } : {}) });
+    if (!hybrid.converged) { if (!(hybrid.diagnostics ?? []).some((d) => !['dc-island-no-station', 'station-limit'].includes(d.code))) say('flow-hvdc-not-converged', 'error', { iterations: hybrid.iterations, reason: hybrid.reason }); return empty({ iterations: hybrid.iterations }); }
+    result = hybrid.ac;
+  } else {
+    try { ({ result } = runSepRegion(net.input, { ...options, multipleReferences: true })); }
+    catch (e) { say('flow-failed', 'error', { reason: e.message }); return empty(); }
+  }
   const iterations = result.passes.reduce((n, p) => n + p.iterations, 0);
   if (!result.converged) { say(options.method === 'sweep' ? 'flow-sweep-not-converged' : 'flow-not-converged', 'error', { iterations, reason: result.reason }); return empty({ iterations, residual: result.residual }); }
 
@@ -111,8 +123,11 @@ function solveNetwork(net, region, options) {
   const limits = result.limits.map((l) => ({ bus: l.id, bound: l.bound, Q: l.q * S, element: net.elements.find((e) => e.kind === 'source' && e.terminals[0].source && e.terminals[0].bus === l.id)?.id ?? null }));
   for (const l of limits) say('flow-q-limit', 'warning', { component: l.element, param: l.bound === 'max' ? 'Qmax' : 'Qmin' });
   const sum = (kinds, sign = 1) => { let P = 0, Q = 0; for (const e of elements) if (e.live && kinds.includes(e.kind)) for (const t of e.terminals) { P += sign * t.P; Q += sign * t.Q; } return { P, Q }; };
-  const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}) };
-  return { ok: true, region: region.id, method: sweep ? 'sweep' : 'newton', diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
+  const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}),
+    ...(hybrid ? { station: sum(['station']) } : {}) };
+  for (const e of elements) if (e.kind === 'station' && hybrid) e.station = hybrid.stations.find((s) => s.id === e.id);
+  const dc = hybrid ? { buses: net.dc.buses.map((b) => ({ ...b, V: hybrid.dc.buses.find((x) => x.id === b.id)?.V ?? null })), branches: hybrid.dc.branches, stations: hybrid.stations, balance: hybrid.balance, iterations: hybrid.iterations } : null;
+  return { ok: true, region: region.id, method: sweep ? 'sweep' : 'newton', diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual, ...(dc ? { dc } : {}) };
 }
 /** Escorregamento, ou ângulo (graus) da tensão nos terminais em relação à fem: positivo consumindo potência. */
 const machineState = (machine, { x }) => (machine.state === 'slip' ? { slip: x } : { angle: x * DEG, ...(machine.regulator ? { field: machine.field } : {}) });

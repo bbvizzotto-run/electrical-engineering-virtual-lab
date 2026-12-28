@@ -73,6 +73,11 @@ PROFILES.breaker_dc = {uni: (params = {}) => {
   const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
   return [{group: 'P', set, system: 'd', pins: dcPins(set, 1), neutral: null}, {group: 'Q', set, system: 'd', pins: dcPins(set, 2), neutral: null}];
 }};
+// estação conversora do fluxo (HVDC, entrega 3): a porta `S` (fases a, b, c) e a `D` (um pino por condutor do conjunto CC).
+PROFILES.converter_station = {uni: (params = {}) => {
+  const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'D', set, system: 'd', pins: dcPins(set, 1), neutral: null}];
+}};
 /** Pinos físicos de uma linha CC no perfil convencional: ponta de envio, ponta de recebimento (e `g` no modelo π). */
 export const dcLinePins = (params = {}) => {
   const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';

@@ -268,6 +268,9 @@ jobs:
       - name: Verify SEP region-only items (busbar, grid, line, fault)
         timeout-minutes: 4
         run: node scripts/check-sep-library-browser.mjs
+      - name: Verify the hybrid AC/DC power flow of a drawn HVDC link
+        timeout-minutes: 4
+        run: node scripts/check-sep-hvdc-flow-browser.mjs
       - name: Verify SEP contextual insertion at the region edge
         timeout-minutes: 4
         run: node scripts/check-sep-insert-context-browser.mjs

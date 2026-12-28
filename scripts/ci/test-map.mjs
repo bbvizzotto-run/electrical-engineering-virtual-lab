@@ -125,7 +125,7 @@ export const BROWSER = Object.freeze({
       'scripts/check-fastsim-work-browser.mjs', 'scripts/check-sep-region-browser.mjs',
       'scripts/check-sep-context-browser.mjs', 'scripts/check-sep-custom-block-browser.mjs',
       'scripts/check-sep-custom-profile-browser.mjs', 'scripts/check-sep-converters-browser.mjs',
-      'scripts/check-sep-library-browser.mjs', 'scripts/check-sep-insert-context-browser.mjs',
+      'scripts/check-sep-library-browser.mjs', 'scripts/check-sep-hvdc-flow-browser.mjs', 'scripts/check-sep-insert-context-browser.mjs',
       'scripts/check-sep-transformer-browser.mjs', 'scripts/check-sep-bases-browser.mjs',
     ],
     paths: [

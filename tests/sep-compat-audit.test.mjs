@@ -42,8 +42,8 @@ test('representação: itens com restrição declarada são recusados com motivo
   assert.equal(compatibility('x3', null, cat).ok, true);   // fora de região, sem restrição
   for (const r of Object.values(REGION_MESSAGES)) assert.ok(r['representation-incompatible']);
 });
-test('o catálogo atual não restringe representação (nenhuma combinação foi presumida)', () => {
-  assert.ok(SEP_COMPAT.every((i) => !i.representations && !i.variantRepresentations));
+test('o catálogo só restringe representação onde há modelo só numa: a estação conversora do fluxo híbrido, em sequência positiva (nenhuma outra combinação foi presumida)', () => {
+  assert.deepEqual(SEP_COMPAT.filter((i) => i.representations || i.variantRepresentations).map((i) => [i.id, i.representations, i.variantRepresentations ?? null]), [['converter_station', ['positive'], null]]);
 });
 test('todo motivo de recusa tem texto nos três idiomas da paleta', () => {
   const loc = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));

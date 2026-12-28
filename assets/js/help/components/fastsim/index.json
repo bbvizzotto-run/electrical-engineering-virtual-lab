@@ -14,6 +14,7 @@
     "circbuf",
     "compare",
     "constant",
+    "converter_station",
     "cpl_ac1",
     "cpl_ac1_core",
     "cpl_ac3",
@@ -28,7 +29,6 @@
     "diode",
     "divide",
     "drawing",
-    "sim_dsp",
     "equivalent_grid",
     "expression",
     "fault",
@@ -91,6 +91,7 @@
     "sep_shunt_voltage",
     "shaft_torque",
     "sigswitch",
+    "sim_dsp",
     "simple_c",
     "speed_meter",
     "speed_sensor",
@@ -114,11 +115,11 @@
     "vcontrolled",
     "vdc",
     "vgnd",
+    "voltage_regulator",
     "voltmeter",
     "vsine",
     "vsine3",
-    "zoh",
-    "voltage_regulator"
+    "zoh"
   ],
   "referencesRequired": []
 }

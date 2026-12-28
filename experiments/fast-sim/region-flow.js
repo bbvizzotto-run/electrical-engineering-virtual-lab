@@ -84,7 +84,7 @@ export function createRegionFlow(ctx) {
     /** Linhas por fase ou por sequência: o nome ocupa todas as linhas do grupo. */
     const grouped = (id, caption, cols, groups) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       groups.map(({name, rows}) => h('tbody', {}, rows.map((cells, i) => h('tr', {}, i ? null : h('th', {scope: 'rowgroup', rowspan: rows.length, text: name}), cells.map((v) => h('td', {text: v})))))));
-    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', ...(t.totals.machine ? ['machine'] : []), 'loss', ...(t.totals.ground ? ['ground'] : []), ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
+    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', ...(t.totals.machine ? ['machine'] : []), ...(t.totals.station ? ['station'] : []), 'loss', ...(t.totals.ground ? ['ground'] : []), ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
     const regulators = t.regulators.length ? [grouped('sep-flow-regulators', 'flow.regulators', ['regulator', 'phase', 'tap', 'u'], t.regulators.map((q) => ({name: q.name, rows: q.rows.map((x) => [x.phase, x.tap, x.u])}))), h('p', {class: 'ce-hint', text: tr('flow.regulatorsHint')})] : [];
     if (t.byPhase) {
       const kind = region.representation === '012' ? 'sequence' : 'phase';
@@ -105,6 +105,11 @@ export function createRegionFlow(ctx) {
     body.append(table('sep-flow-buses', 'flow.buses', pu ? ['bus', 'V', 'angle'] : ['bus', 'V', 'pu', 'angle'], t.buses.map((b) => (pu ? [b.name, b.V, b.angle] : [b.name, b.V, b.pu, b.angle]))),
       table('sep-flow-terminals', 'flow.terminals', ['element', 'bus', 'P', 'Q', 'I'], t.terminals.map((x) => [element(x), x.bus, x.P, x.Q, x.I])),
       ...regulators, h('p', {class: 'ce-hint', text: tr('flow.signs')}),
+      ...(t.hvdc ? [   // HVDC: o fluxo híbrido CA/CC (docs/SEP-HYBRID-FLOW.md)
+        table('sep-flow-stations', 'flow.stations', ['station', 'control', 'Pac', 'Qac', 'Pdc', 'Vdc', 'Idc', 'Ploss'], t.hvdc.stations.map((x) => [x.limit ? `${x.name} (${tr('flow.stationLimit')})` : x.name, x.control, x.Pac, x.Qac, x.Pdc, x.Vdc, x.Idc, x.Ploss])),
+        table('sep-flow-dc-buses', 'flow.dcBuses', ['dcBus', 'Vdc'], t.hvdc.dcBuses.map((x) => [x.name, x.V])),
+        ...(t.hvdc.dcLines.length ? [table('sep-flow-dc-lines', 'flow.dcLines', ['dcLine', 'Idc', 'Pdc', 'loss'], t.hvdc.dcLines.map((x) => [`${x.name} (${x.from} → ${x.to})`, x.I, x.P, x.loss]))] : []),
+        h('p', {class: 'ce-hint', text: tr('flow.hvdcSigns')})] : []),
       totals);
   }
 
