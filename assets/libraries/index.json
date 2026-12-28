@@ -3,6 +3,74 @@
   "libraries": [
     {
       "source": "eevl",
+      "file": "cc-cc.evlib",
+      "id": "eevl.cc_cc",
+      "version": "0.1.0",
+      "title": {
+        "pt-BR": "Conversores CC-CC",
+        "en": "DC-DC converters",
+        "es": "Convertidores CC-CC"
+      },
+      "description": {
+        "pt-BR": "Buck, boost, buck-boost e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.",
+        "en": "Buck, boost, buck-boost and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.",
+        "es": "Buck, boost, buck-boost y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua."
+      },
+      "components": [
+        "buck",
+        "boost",
+        "buck_boost",
+        "h_bridge"
+      ],
+      "componentTitles": [
+        {
+          "pt-BR": "Conversor buck",
+          "en": "Buck converter",
+          "es": "Convertidor buck"
+        },
+        {
+          "pt-BR": "Conversor boost",
+          "en": "Boost converter",
+          "es": "Convertidor boost"
+        },
+        {
+          "pt-BR": "Conversor buck-boost",
+          "en": "Buck-boost converter",
+          "es": "Convertidor buck-boost"
+        },
+        {
+          "pt-BR": "Ponte H",
+          "en": "H-bridge",
+          "es": "Puente H"
+        }
+      ],
+      "simulators": [
+        "fastsim"
+      ],
+      "extras": {
+        "category": "power-electronics",
+        "keywords": [
+          "CC-CC",
+          "DC-DC",
+          "buck",
+          "boost",
+          "buck-boost",
+          "ponte H",
+          "H-bridge",
+          "puente H",
+          "PWM",
+          "modelo médio",
+          "average model"
+        ]
+      },
+      "authors": [
+        "EEVL"
+      ],
+      "license": "MIT",
+      "sha256": "12a7937c7e4684de09537c1e799496a411cdcb33acfb6d95203135f4a94f4a2e"
+    },
+    {
+      "source": "eevl",
       "file": "hvdc.evlib",
       "id": "eevl.hvdc",
       "version": "0.2.1",

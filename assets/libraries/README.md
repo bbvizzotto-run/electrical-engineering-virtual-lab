@@ -5,6 +5,7 @@ o que já está na paleta continua na paleta (D14 do plano de componentes person
 
 | Arquivo | Id | Conteúdo |
 | --- | --- | --- |
+| [cc-cc.evlib](cc-cc.evlib) | `eevl.cc_cc` | Buck, boost, buck-boost e ponte H, chaveados e médios ([docs/BIBLIOTECA-CC-CC.md](../../docs/BIBLIOTECA-CC-CC.md)) |
 | [hvdc.evlib](hvdc.evlib) | `eevl.hvdc` | Estação conversora VSC, modelo médio em EMT ([docs/SEP-REGION-CANVAS.md](../../docs/SEP-REGION-CANVAS.md)) |
 
 Ids `eevl.*` são das bibliotecas do EEVL: instale pela janela **Bibliotecas** do FastSim, em **Catálogo de bibliotecas…**, que lê `index.json` e confere o `sha256`
