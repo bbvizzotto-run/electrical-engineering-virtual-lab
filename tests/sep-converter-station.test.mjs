@@ -135,3 +135,34 @@ test('raiz única no máximo de f: bico de |P| (Q = 0, b·k ≥ 1), platô (c = 
   assert.equal(rq.ok, true, JSON.stringify(rq));
   assert.ok(Math.abs(rq.Pac - Ps) <= 1e-4 * Ps, `${rq.Pac} vs ${Ps}`);
 });
+
+test('perda só linear (c = 0) com Q ≠ 0: b·k = 1 em forma fechada, sem raiz finita quando P_cc ≤ a; b·k > 1 com máximo |Q|/√((b·k)² − 1); b·k < 1 sem máximo', () => {
+  const Vac = 1000, Qac = 1e4, a = 50, b1 = Math.sqrt(3) * Vac, base = {technology: 'vsc-2l', Vac, Smax: 1e6, Qac};
+  // o caso da revisão: d = P_cc − a = 100 W e √(P² + Q²) − P = d, logo P = (Q² − d²)/(2d) = 499950 W, dentro da capacidade
+  const r = stationFromDc({...base, loss: {a, b: b1, c: 0}, Pdc: 150});
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(Math.abs(r.Pac - 499950) <= 1e-6 * 499950, `${r.Pac}`);
+  assert.ok(Math.abs(r.Pdc - 150) <= 1e-6, `${r.Pdc}`);
+  assert.equal(r.limit, false);
+  // P_cc = a ou P_cc < a: a raiz estaria no infinito ou não existe
+  for (const Pdc of [50, 40]) assert.deepEqual(stationFromDc({...base, loss: {a, b: b1, c: 0}, Pdc}), {ok: false, code: 'station-balance-unsolvable'}, `${Pdc}`);
+  // vizinhança do limite: b·k um pouco acima e um pouco abaixo de 1, com ida e volta a partir do cálculo direto
+  // (com b·k > 1 o ponto fica no ramo crescente, antes do máximo |Q|/√((b·k)² − 1): além dele o inverso devolve, de propósito, a raiz de menor corrente)
+  for (const s of [1 - 1e-6, 1 + 1e-6, 1 - 1e-3, 1 + 1e-3]) {
+    const loss = {a, b: b1 * s, c: 0}, Pac = s > 1 ? Math.min(4e5, 0.5 * Qac / Math.sqrt(s * s - 1)) : 4e5, d = stationFromAc({...base, loss, Pac});
+    const back = stationFromDc({...base, loss, Pdc: d.Pdc});
+    assert.equal(back.ok, true, `b·k = ${s}`);
+    assert.ok(Math.abs(back.Pac - Pac) <= 1e-4 * Pac, `b·k = ${s}: ${back.Pac}`);
+    assert.ok(Math.abs(back.Pdc - d.Pdc) <= 1e-6 * Math.max(1, Math.abs(d.Pdc), back.Ploss), `b·k = ${s}: Pdc`);
+  }
+  // b·k > 1: o máximo é |Q|/√((b·k)² − 1); a tangência volta a ele, e um pouco abaixo dela não há raiz
+  const loss2 = {a, b: 2 * b1, c: 0}, top = Qac / Math.sqrt(3), dt = stationFromAc({...base, loss: loss2, Pac: top});
+  const rt = stationFromDc({...base, loss: loss2, Pdc: dt.Pdc});
+  assert.equal(rt.ok, true, JSON.stringify(rt));
+  assert.ok(Math.abs(rt.Pac - top) <= 1e-6 * top, `${rt.Pac} vs ${top}`);
+  assert.deepEqual(stationFromDc({...base, loss: loss2, Pdc: dt.Pdc - 1e-3 * Math.abs(dt.Ploss)}), {ok: false, code: 'station-balance-unsolvable'});
+  // b·k < 1: f sempre crescente, sempre uma raiz
+  const loss3 = {a, b: 0.5 * b1, c: 0}, d3 = stationFromAc({...base, loss: loss3, Pac: 7e5}), r3 = stationFromDc({...base, loss: loss3, Pdc: d3.Pdc});
+  assert.equal(r3.ok, true);
+  assert.ok(Math.abs(r3.Pac - 7e5) <= 1e-6 * 7e5, `${r3.Pac}`);
+});
