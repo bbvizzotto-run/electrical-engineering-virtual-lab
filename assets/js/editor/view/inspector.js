@@ -82,6 +82,7 @@ export function iconRowsOf(ids, groups = null) {
 export function inspectorParamOrder(type, names) {
   if (type === 'switch' || type === 'switch_nc') return [...names.filter((n) => n === 'poles'), ...names.filter((n) => n !== 'poles')];   // beside the contact type
   if (type === 'integrator') return ['layout', ...names.filter((n) => n !== 'layout')];   // the kind (icons) first
+  if (type === 'filter') return ['kind', 'domain', ...names.filter((n) => n !== 'kind' && n !== 'domain')];   // the kind (icons), then the time domain
   if (names.includes('domain')) return ['domain', ...names.filter((n) => n !== 'domain')];   // the time domain (continuous / discrete) first, as in tf and ss
   if (type !== 'resistor') return names;
   const priority = ['value', 'R', 'symbolStyle', 'modelLevel', 'measure', 'measureV', 'measureI', 'showPolarity'];
@@ -156,7 +157,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.dataset.field = 'designator';
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
       const line = h('div', {class: 'eev-input-line'}, input);
-      if (!d.fixedLabel) {   // the checkbox that shows the name sits beside the name
+      if (!d.fixedLabel && !d.nameHidden?.(comp.params)) {   // the checkbox that shows the name sits beside the name
         showName = h('input', {type: 'checkbox', class: 'eev-show-param', checked: displayOf(comp).name, title: t('inspector.showName'), 'aria-label': t('inspector.showName')});
         showName.dataset.field = 'show-name';
         line.append(showName);
@@ -195,12 +196,13 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const value = params[name];
       // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),
       // then `opt.<param>.<value>` (a value that needs a label of its own for that parameter, e.g. fn = sin), then `opt.<value>`
-      const optText = (o) => s.optionLabels?.[o] ?? [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
+      const named = (v) => { if (typeof v !== 'object' || !v) return v; const l = document.documentElement.lang; return v[l] || v.en || v['pt-BR'] || Object.values(v).find(Boolean); };   // a name per language
+      const optText = (o) => named(s.optionLabels?.[o]) ?? [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
       // options that draw the same symbol (`sameSymbol: [[a, b]]`, e.g. the diode's automatic and standard styles): one icon per group, the stored one when it belongs to it
-      const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
+      const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const allow = s.optionsFor?.map[params[s.optionsFor.param]]; if (allow && !allow.includes(o)) return false; const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
       if (s.type === 'enum') {
         input = h('select', {id});
-        for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
+        for (const o of s.options) { if (s.optionsFor && o !== value && !(s.optionsFor.map[params[s.optionsFor.param]] ?? s.options).includes(o)) continue; input.append(h('option', {value: o, text: optText(o), selected: o === value})); }   // the underlying <select> offers only what optionsFor allows (keyboard and assistive technology included)
       } else if (s.type === 'boolean') {
         input = h('input', {id, type: 'checkbox', checked: value === true});
       } else if (s.type === 'string' && s.multiline) {
@@ -307,6 +309,23 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
+        } else if (s.type === 'enum' && s.pictures && iconRowsOf(shownOptions)) {
+          // a submodel's role='topology' or 'symbol': each option as the symbol this instance would have with it (its ports follow the choice), with its
+          // name below; when every option draws the same symbol, the names alone. More options than the grid holds: the list stays
+          input.hidden = true;
+          const pic = (o) => { try { return typeof thumbnail === 'function' ? thumbnail(comp.type, 1, null, {...comp.params, [name]: o}) : null; } catch { return null; } };
+          const pics = new Map(shownOptions.map((o) => [o, pic(o)]));
+          const same = new Set([...pics.values()].map((x) => x?.outerHTML ?? '')).size < 2;
+          const art = (o) => {
+            const span = h('span', {class: 'eev-kind-pic'}), svg = same ? null : pics.get(o);
+            if (svg) { const box = h('span', {class: 'eev-kind-art'}); box.append(svg); span.append(box); }
+            span.append(h('span', {class: 'eev-kind-txt', text: optText(o)}));
+            return span;
+          };
+          const r = iconRow(shownOptions.map((o) => ({id: o, label: optText(o), art: () => art(o)})), label.textContent, () => input.value,
+            (o) => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); }, iconRowsOf(shownOptions), 'icon:' + name);
+          input.addEventListener('eev-linked', () => r.update());
+          const wrap = h('div', {class: 'eev-kind'}); wrap.append(r.row); line.append(wrap);
         } else if (isIconParam(name, comp)) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});

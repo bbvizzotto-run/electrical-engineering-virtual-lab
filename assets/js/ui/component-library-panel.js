@@ -1,8 +1,13 @@
 // Bibliotecas de componentes (docs/EVLIB.md): o gerenciador (instalar, criar, renomear, exportar, excluir; reordenar, copiar e remover
 // componentes) e a janela «Adicionar à biblioteca». Só DOM: o catálogo (component-library/catalog.js) guarda e o aplicativo diz como um
 // componente é lido. Textos vindos de bibliotecas entram por textContent; nada aqui usa innerHTML nem faz rede
-// (quem baixa um link é o `fetchLink` do aplicativo, component-library/link.js, e só quando o usuário pede).
-import {LIBRARY_EXTENSION, LIBRARY_LIMITS, describeComponent, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
+// (quem baixa um link é o `fetchLink` do aplicativo, component-library/link.js, e só quando o usuário pede; as bibliotecas do EEVL, o `official` de
+// component-library/official.js, também só com o botão).
+import {personLine, personName} from '../evlm/work.js';
+import {sha256Text} from '../evlm/sha256.js';
+import {isOfficialId} from '../component-library/catalog.js';
+import {isExternal, searchEntries} from '../component-library/official.js';
+import {LIBRARY_EXTENSION, LIBRARY_LIMITS, compareVersions, describeComponent, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
 
 const mk = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -26,9 +31,11 @@ const retitled = (title, lang, text) => (Object.keys(title ?? {}).filter((l) => 
  * @param {{tr:Function, getLang:()=>string, catalog:object, check:(text:string)=>{ok:boolean, problems:object[]}, download:(name:string, text:string)=>void,
  *   simulator:'fastsim'|'spice', say:(text:string)=>void, getOpenModel:()=>{label:string, add:()=>void}|null}} o  `check` diz se o simulador usa o componente; os que não têm modelo
  *   para `simulator` só aparecem no gerenciador, com um aviso. `groups` (palette-categories.js) são os grupos do próprio EEVL na paleta;
- *   `guideUrl`, a página de ajuda das bibliotecas.
+ *   `guideUrl`, a página de ajuda das bibliotecas. `official` ({index(), get(entry)}, component-library/official.js): as bibliotecas do EEVL no repositório, listadas e
+ *   instaladas só com o botão, pelo mesmo resumo de um arquivo; só elas podem ter id `eevl.*`.
  */
-export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLink = null, guideUrl = '', simulator, check, download, say, getOpenModel}) {
+export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLink = null, official = null, guideUrl = '', simulator, check, download, say, getOpenModel}) {
+  let officialState = null, officialAsk = 0, catalogQuery = '';   // null | {loading} | {error} | {entries}; officialAsk: a última biblioteca pedida (uma resposta tardia de outra é ignorada)
   let dlg = null, addDlg = null, groupsOpen = false, open = new Set(), editing = null, confirming = null, pendingFile = null, addState = null, focusKey = null;
   const titleOf = (lib) => localText(lib?.title, getLang(), lib?.name ?? '');
   const foreign = (c) => !c.simulators.includes(simulator);
@@ -74,11 +81,71 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } });
     return mk('section', {class: 'lib-item'}, mk('label', {for: 'lib-link'}, tr('lib.linkLabel')), mk('div', {class: 'lib-form'}, input, go, button(tr('lib.cancel'), 'link-cancel', cancel)), mk('p', {class: 'ce-hint', id: 'lib-link-hint'}, tr('lib.linkHint')));
   }
+  /** O índice do catálogo, lido uma vez (official.js); `done` redesenha a janela aberta quando ele chega. Falha em silêncio fora da seção do catálogo. */
+  // `fresh`: numa abertura explícita (da janela ou do catálogo) o índice é lido de novo, para uma versão publicada depois aparecer sem recarregar a página e um
+  // erro (sem rede) não ficar preso; enquanto isso, o que já se sabia continua na tela. Só a resposta do último pedido vale.
+  let indexAsk = 0;
+  function loadIndex({fresh = false} = {}) {
+    if (!official || (officialState && !fresh)) return;
+    const ask = ++indexAsk, before = officialState?.entries;
+    officialState = before ? {entries: before, refreshing: true} : {loading: true};
+    official.index({fresh}).then((entries) => { if (ask === indexAsk) officialState = {entries}; }, (e) => { if (ask === indexAsk) officialState = before ? {entries: before} : {error: errorText(e)}; })
+      .finally(() => { if (ask === indexAsk && dlg?.open && !confirming && (!editing || editing === '+official')) render(); });
+  }
+  const indexEntries = () => officialState?.entries?.filter((e) => (e.simulators ?? []).includes(simulator)) ?? [];
+  /** Baixa uma entrada do catálogo e mostra o resumo, se ela ainda for a escolha atual (uma resposta tardia de outra é ignorada). */
+  async function fetchEntry(e, b, where) {
+    const ask = ++officialAsk; b.disabled = true; status(tr('lib.linkLoading'));
+    const current = () => ask === officialAsk && dlg.open && editing === where && !pendingFile;
+    try { const r = await official.get(e); if (current()) offer(r.text, r.name, e); }
+    catch (err) { if (err?.kind === 'officialChanged') officialState = null; if (current()) { status(errorText(err), true); render(); } }   // o índice é lido de novo na próxima vez
+  }
+  /** Situação de uma entrada diante do que está instalado: uma do EEVL é íntegra pelo sha256; uma externa, pela versão. */
+  function entryState(e) {
+    const here = catalog.entries.find((x) => x.id === e.id), v = here?.library?.version;
+    if (!here) return tr('lib.officialNew');
+    if (!isExternal(e)) return sha256Text(here.text) === e.sha256 ? tr('lib.officialHave', {version: v ?? e.version}) : tr('lib.officialOther', {version: v ?? '?'});
+    const base = here.catalog?.version ?? v;   // a versão do catálogo de onde veio, mesmo depois de editada aqui
+    const state = base === e.version ? tr('lib.officialHave', {version: base}) : tr('lib.catalogOtherVersion', {version: base ?? '?', latest: e.version});
+    return here.catalog && here.catalog.version !== v ? `${state} ${tr('lib.catalogEdited', {version: v})}` : state;
+  }
+  /** O catálogo: as bibliotecas do EEVL e as externas listadas, com busca; cada uma com «Ver e instalar», que traz o resumo antes de instalar. */
+  function officialList() {
+    const box = mk('section', {class: 'lib-item lib-official', 'aria-labelledby': 'lib-official-title'}, mk('h3', {id: 'lib-official-title'}, tr('lib.officialTitle')));
+    const close = button(tr('lib.close'), 'official-close', () => { editing = null; officialAsk++; focusKey = 'official'; status(''); render(); });
+    loadIndex();
+    if (officialState?.loading) box.append(mk('p', {class: 'ce-hint', role: 'status'}, tr('lib.officialLoading')));
+    else if (officialState?.error) { box.append(mk('p', {class: 'fs-err', role: 'alert'}, officialState.error)); officialState = null; }
+    else {
+      const search = mk('input', {type: 'search', id: 'lib-catalog-search', autocomplete: 'off', 'aria-label': tr('lib.catalogSearch'), placeholder: tr('lib.catalogSearch')});
+      search.value = catalogQuery;
+      search.addEventListener('input', () => { catalogQuery = search.value; focusKey = '#lib-catalog-search'; render(); });
+      box.append(search);
+      const all = indexEntries(), list = searchEntries(all, catalogQuery, getLang());
+      if (!all.length) box.append(mk('p', {class: 'ce-hint'}, tr('lib.officialNone')));
+      else if (!list.length) box.append(mk('p', {class: 'ce-hint', role: 'status'}, tr('lib.catalogNoMatch')));
+      for (const [group, items] of [['eevl', list.filter((e) => !isExternal(e))], ['external', list.filter(isExternal)]]) {
+        if (!items.length) continue;
+        box.append(mk('h4', {class: 'lib-catalog-group'}, tr(group === 'eevl' ? 'lib.catalogOwn' : 'lib.catalogExternalGroup')));
+        for (const e of items) {
+          const title = localText(e.title, getLang(), e.id), view = button(tr('lib.officialView'), 'official-view', () => fetchEntry(e, view, '+official'), {aria: tr('lib.officialViewOf', {name: title}), key: `official:${e.id}`});
+          const tags = [e.extras?.category, ...(e.extras?.keywords ?? [])].filter(Boolean).join(' · '), credits = [(e.authors ?? []).join(', '), e.license].filter(Boolean).join(' · ');
+          box.append(mk('div', {class: 'lib-official-entry', 'data-official': e.id, 'data-source': isExternal(e) ? 'external' : 'eevl'}, mk('h5', {}, title),
+            mk('p', {class: 'ce-hint'}, tr('lib.officialMeta', {version: e.version, id: e.id, n: e.components.length})),
+            ...(localText(e.description, getLang(), '') ? [mk('p', {class: 'ce-hint'}, localText(e.description, getLang(), ''))] : []),
+            ...(credits ? [mk('p', {class: 'ce-hint'}, credits)] : []), ...(tags ? [mk('p', {class: 'ce-hint', 'data-tags': true}, tags)] : []),
+            mk('p', {class: 'ce-hint', 'data-state': true}, entryState(e)), mk('div', {class: 'lib-actions'}, view)));
+        }
+      }
+    }
+    box.append(mk('div', {class: 'lib-actions'}, close));
+    return box;
+  }
   /** Autoria (um por linha), licença e descrição no idioma atual. */
   function detailsForm(e) {
     const lib = e.library, field = (key, control) => { control.id = `lib-d-${key}`; return mk('div', {class: 'fs-field'}, mk('label', {for: control.id}, tr(`lib.d.${key}`)), control); };
     const authors = mk('textarea', {rows: 2}), license = mk('input', {type: 'text', autocomplete: 'off', maxlength: 120}), about = mk('textarea', {rows: 3, maxlength: LIBRARY_LIMITS.description});
-    authors.value = lib.authors.join('\n'); license.value = lib.license; about.value = localText(lib.description, getLang());
+    authors.value = lib.authors.map(personLine).join('\n'); license.value = lib.license; about.value = localText(lib.description, getLang());
     const cancel = () => { focusKey = `${e.id}:details`; editing = null; render(); };
     const save = () => { focusKey = `${e.id}:details`; run(() => catalog.edit(e.id, (l) => withDetails(l, {authors: authors.value.split('\n'), license: license.value,
       description: about.value.trim() === localText(l.description, getLang()) ? l.description : {...l.description, [getLang()]: about.value}})), tr('lib.detailsSaved')); };
@@ -121,12 +188,13 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     const about = localText(c.description, getLang()); if (about) li.append(mk('span', {class: 'ce-hint', 'data-about': true}, about));
     for (const w of c.references) li.append(mk('span', {class: 'ce-hint', 'data-work': true}, tr('lib.citeWork', {work: w})));
     if (editing === `${id}:about`) { li.append(aboutForm(e, c, id)); return li; }
-    const others = catalog.entries.filter((x) => x.id !== e.id && x.library);
-    const bar = mk('div', {class: 'lib-actions'},
+    const others = catalog.entries.filter((x) => x.id !== e.id && x.library && !isOfficialId(x.id));   // nunca para uma do EEVL, que é só leitura
+    const fixed = isOfficialId(e.id);   // de uma do EEVL, só copiar para uma biblioteca sua
+    const bar = mk('div', {class: 'lib-actions'}, ...(fixed ? [] : [
       button('↑', 'up', () => { focusKey = `${id}:up`; run(() => catalog.edit(e.id, (lib) => moveComponent(lib, c.name, -1))); }, {aria: tr('lib.up', {name}), disabled: i === 0, key: `${id}:up`}),
       button('↓', 'down', () => { focusKey = `${id}:down`; run(() => catalog.edit(e.id, (lib) => moveComponent(lib, c.name, 1))); }, {aria: tr('lib.down', {name}), disabled: i === last, key: `${id}:down`}),
       button(tr('lib.rename'), 'rename', () => { editing = id; confirming = null; focusKey = '#lib-rename'; render(); }, {aria: tr('lib.renameNamed', {name}), key: `${id}:rename`}),
-      button(tr('lib.about'), 'about', () => { editing = `${id}:about`; confirming = null; focusKey = '#lib-about'; render(); }, {aria: tr('lib.aboutNamed', {name}), key: `${id}:about`}));
+      button(tr('lib.about'), 'about', () => { editing = `${id}:about`; confirming = null; focusKey = '#lib-about'; render(); }, {aria: tr('lib.aboutNamed', {name}), key: `${id}:about`})]));
     if (others.length) {
       const sel = mk('select', {'data-act': 'copy', 'aria-label': tr('lib.copyNamed', {name})}, mk('option', {value: ''}, tr('lib.copyTo')), ...others.map((x) => mk('option', {value: x.id}, titleOf(x.library))));
       sel.addEventListener('change', () => { const to = sel.value; if (to) run(() => catalog.edit(to, (lib) => {
@@ -135,20 +203,21 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
       }), tr('lib.copied', {name, library: titleOf(catalog.entries.find((x) => x.id === to)?.library)})); });
       bar.append(sel);
     }
-    bar.append(confirmButton(tr('lib.remove'), 'remove', id, () => run(() => catalog.edit(e.id, (lib) => removeComponent(lib, c.name)), tr('lib.removed', {name})), tr('lib.removeNamed', {name})));
+    if (!fixed) bar.append(confirmButton(tr('lib.remove'), 'remove', id, () => run(() => catalog.edit(e.id, (lib) => removeComponent(lib, c.name)), tr('lib.removed', {name})), tr('lib.removeNamed', {name})));
     li.append(bar);
     return li;
   }
   function libraryItem(e) {
     const lib = e.library, name = titleOf(lib) || e.id, sec = mk('section', {class: 'lib-item', 'data-library': e.id});
-    if (editing === e.id) sec.append(nameForm(name, (v) => run(() => catalog.edit(e.id, (l) => ({...l, title: retitled(l.title, getLang(), v)})), tr('lib.renamed', {name: v})), 'lib-rename'));
+    const fixed = isOfficialId(e.id);
+    if (editing === e.id && !fixed) sec.append(nameForm(name, (v) => run(() => catalog.edit(e.id, (l) => ({...l, title: retitled(l.title, getLang(), v)})), tr('lib.renamed', {name: v})), 'lib-rename'));
     else sec.append(mk('h3', {}, name));
     if (!lib) {
       sec.append(mk('p', {class: 'fs-err'}, e.errors.slice(0, 3).map(problemText).join('\n')),
         mk('div', {class: 'lib-actions'}, button(tr('lib.export'), 'export', () => download(`${e.id}${LIBRARY_EXTENSION}`, e.text)), confirmButton(tr('lib.delete'), 'delete', e.id, () => run(() => catalog.remove(e.id), tr('lib.deleted', {name})), tr('lib.deleteNamed', {name}))));
       return sec;
     }
-    const credits = [lib.authors.join(', '), lib.license].filter(Boolean).join(' · ');
+    const credits = [lib.authors.map(personName).join(', '), lib.license].filter(Boolean).join(' · ');
     sec.append(mk('p', {class: 'ce-hint'}, `${tr('lib.meta', {n: lib.components.length, version: lib.version, id: lib.id})}${credits ? ` · ${credits}` : ''}`));
     const about = localText(lib.description, getLang()); if (about) sec.append(mk('p', {class: 'ce-hint'}, about));
     const box = mk('input', {type: 'checkbox', 'data-act': 'enabled', 'data-key': `${e.id}:on`}); box.checked = e.enabled;
@@ -156,10 +225,19 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     sec.append(mk('label', {class: 'lib-check'}, box, tr('lib.show')));
     sec.append(mk('div', {class: 'lib-actions'},
       button(tr('lib.export'), 'export', () => { download(`${lib.name}${LIBRARY_EXTENSION}`, printLibrary(lib)); status(tr('lib.exported', {name})); }, {aria: tr('lib.exportNamed', {name}), key: `${e.id}:export`}),
-      button(tr('lib.rename'), 'rename', () => { editing = e.id; confirming = null; focusKey = '#lib-rename'; render(); }, {aria: tr('lib.renameNamed', {name}), key: `${e.id}:rename`}),
-      button(tr('lib.details'), 'details', () => { editing = `${e.id}:details`; confirming = null; focusKey = '#lib-d-authors'; render(); }, {aria: tr('lib.detailsNamed', {name}), key: `${e.id}:details`}),
+      ...(fixed ? [] : [button(tr('lib.rename'), 'rename', () => { editing = e.id; confirming = null; focusKey = '#lib-rename'; render(); }, {aria: tr('lib.renameNamed', {name}), key: `${e.id}:rename`}),
+        button(tr('lib.details'), 'details', () => { editing = `${e.id}:details`; confirming = null; focusKey = '#lib-d-authors'; render(); }, {aria: tr('lib.detailsNamed', {name}), key: `${e.id}:details`})]),
       confirmButton(tr('lib.delete'), 'delete', e.id, () => run(() => catalog.remove(e.id), tr('lib.deleted', {name})), tr('lib.deleteNamed', {name}))));
-    if (editing === `${e.id}:details`) sec.append(detailsForm(e));
+    if (fixed) sec.append(mk('p', {class: 'ce-hint', 'data-read-only': true}, tr('lib.officialReadOnly')));
+    // atualização: o catálogo tem versão mais nova; só troca depois do resumo e da confirmação
+    // a base é a versão do catálogo de onde ela veio (`catalog`), e não a do arquivo, que sobe a cada edição feita aqui
+    const newer = indexEntries().find((x) => x.id === e.id && compareVersions(x.version, e.catalog?.version ?? lib.version) > 0);
+    if (e.catalog && e.catalog.version !== lib.version) sec.append(mk('p', {class: 'ce-hint', 'data-edited': true}, tr('lib.catalogEditedFrom', {version: e.catalog.version})));
+    if (newer) {
+      const up = button(tr('lib.catalogUpdate'), 'catalog-update', () => fetchEntry(newer, up, null), {aria: tr('lib.catalogUpdateOf', {name}), key: `${e.id}:update`});
+      sec.append(mk('div', {class: 'lib-update', 'data-catalog-update': e.id}, mk('p', {class: 'ce-hint', role: 'status'}, tr('lib.catalogNewer', {version: newer.version})), up));
+    }
+    if (editing === `${e.id}:details` && !fixed) sec.append(detailsForm(e));
     const det = mk('details', {}, mk('summary', {}, tr('lib.components', {n: lib.components.length}))); det.open = open.has(e.id);
     det.addEventListener('toggle', () => { if (det.open) open.add(e.id); else open.delete(e.id); });
     det.append(lib.components.length ? mk('ul', {class: 'lib-components'}, ...lib.components.map((c, i) => componentRow(e, c, i))) : mk('p', {class: 'ce-hint'}, tr('lib.emptyLibrary')));
@@ -181,20 +259,25 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
   }
   /** Um arquivo escolhido: o resumo antes de instalar, e a escolha quando já há uma biblioteca com o mesmo id. */
   function filePreview() {
-    const {name, result, text} = pendingFile, box = mk('section', {class: 'lib-item lib-file', 'data-file': name});
+    const {name, result, text, official: from = null} = pendingFile, box = mk('section', {class: 'lib-item lib-file', 'data-file': name});
     const drop = () => { pendingFile = null; render(); };
     if (!result.ok) { box.append(mk('h3', {}, tr('lib.fileBad', {name})), mk('p', {class: 'fs-err', role: 'alert'}, result.errors.slice(0, 8).map(problemText).join('\n')), mk('div', {class: 'lib-actions'}, button(tr('lib.cancel'), 'file-cancel', drop))); return box; }
     const lib = result.library, other = lib.components.filter(foreign), bad = lib.components.filter((c) => !foreign(c) && !check(c.text).ok), title = titleOf(lib);
     box.append(mk('h3', {}, tr('lib.fileTitle', {name: title})),
       mk('p', {class: 'ce-hint'}, tr('lib.meta', {n: lib.components.length, version: lib.version, id: lib.id})),
-      mk('p', {class: 'ce-hint'}, [lib.authors.length ? tr('lib.authors', {authors: lib.authors.join(', ')}) : tr('lib.noAuthors'), lib.license ? tr('lib.license', {license: lib.license}) : tr('lib.noLicense')].join(' · ')),
-      mk('p', {class: 'ce-hint'}, tr('lib.notReviewed')));
+      mk('p', {class: 'ce-hint'}, [lib.authors.length ? tr('lib.authors', {authors: lib.authors.map(personLine).join(', ')}) : tr('lib.noAuthors'), lib.license ? tr('lib.license', {license: lib.license}) : tr('lib.noLicense')].join(' · ')),
+      mk('p', {class: 'ce-hint'}, tr(!from ? 'lib.notReviewed' : isExternal(from) ? 'lib.catalogExternal' : 'lib.officialReviewed')));
+    if (result.warnings?.length) box.append(mk('p', {class: 'ce-hint', 'data-warnings': true}, result.warnings.slice(0, 5).map(problemText).join('\n')));   // chaves de `extras` que este EEVL não conhece
     if (other.length) box.append(mk('p', {class: 'ce-hint'}, tr('lib.othersIn', {names: other.map(compTitle).join(', ')})));
     if (bad.length) box.append(mk('p', {class: 'fs-err'}, tr('lib.someUnusable', {names: bad.map(compTitle).join(', ')})));
-    const go = (mode) => run(async () => { const id = await catalog.install(text, {mode, lang: getLang()}); open.add(id); pendingFile = null; }, tr('lib.installed', {name: title}));
-    if (result.status === 'same') box.append(mk('p', {}, tr('lib.same')), mk('div', {class: 'lib-actions'}, button(tr('lib.close'), 'file-cancel', drop)));
+    const own = from && !isExternal(from) ? from : null;   // só uma do EEVL leva a entrada do índice ao catálogo (id reservado); uma externa instala como qualquer arquivo, já conferida pelo sha256
+    const go = (mode) => run(async () => { const id = await catalog.install(text, {mode, lang: getLang(), official: own, from: from ? {version: from.version, sha256: from.sha256} : null}); open.add(id); pendingFile = null; }, tr('lib.installed', {name: title}));
+    // o mesmo conteúdo, vindo do catálogo com outra origem guardada (por exemplo, editado aqui até ficar igual à versão publicada): adotar a origem, sem mudar o texto
+    const adopt = result.status === 'same' && from && (result.installed?.catalog?.version !== from.version || result.installed?.catalog?.sha256 !== from.sha256);
+    if (adopt) box.append(mk('p', {}, tr('lib.catalogAdoptText', {version: from.version})), mk('div', {class: 'lib-actions'}, button(tr('lib.catalogAdopt'), 'file-adopt', () => go(null)), button(tr('lib.close'), 'file-cancel', drop)));
+    else if (result.status === 'same') box.append(mk('p', {}, tr('lib.same')), mk('div', {class: 'lib-actions'}, button(tr('lib.close'), 'file-cancel', drop)));
     else if (result.status === 'changed') box.append(mk('p', {}, tr('lib.conflict', {installed: result.installed.library?.version ?? '?', version: lib.version})),
-      mk('div', {class: 'lib-actions'}, button(tr('lib.replace'), 'file-replace', () => go('replace')), button(tr('lib.keepBoth'), 'file-copy', () => go('copy')), button(tr('lib.cancel'), 'file-cancel', drop)));
+      mk('div', {class: 'lib-actions'}, button(tr('lib.replace'), 'file-replace', () => go('replace')), ...(own ? [] : [button(tr('lib.keepBoth'), 'file-copy', () => go('copy'))]), button(tr('lib.cancel'), 'file-cancel', drop)));   // uma do EEVL não tem cópia: o id continuaria eevl.*
     else box.append(mk('div', {class: 'lib-actions'}, button(tr('lib.install'), 'file-install', () => go(null)), button(tr('lib.cancel'), 'file-cancel', drop)));
     return box;
   }
@@ -206,12 +289,12 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     dlg.querySelector('[data-act=close]').textContent = tr('lib.close');
     dlg.querySelector('.lib-hint').replaceChildren(tr(catalog.persistent ? 'lib.hint' : 'lib.sessionOnly'), ...(guideUrl ? [' ', mk('a', {href: guideUrl, target: '_blank', rel: 'noopener'}, tr('lib.guide'))] : []));
     dlg.querySelector('[data-act=file]').textContent = tr('lib.installFile');
-    dlg.querySelector('[data-act=new]').textContent = tr('lib.new'); dlg.querySelector('[data-act=link]').textContent = tr('lib.installLink');
+    dlg.querySelector('[data-act=new]').textContent = tr('lib.new'); dlg.querySelector('[data-act=link]').textContent = tr('lib.installLink'); dlg.querySelector('[data-act=official]').textContent = tr('lib.official');
     const ctx = getOpenModel(), add = dlg.querySelector('[data-act=add-open]'); add.textContent = ctx ? tr('lib.addOpen', {name: ctx.label}) : ''; add.hidden = !ctx;
-    body.replaceChildren(...(pendingFile ? [filePreview()] : []), ...(editing === '+link' ? [linkForm()] : []), ...(editing === '+new' ? [mk('section', {class: 'lib-item'}, nameForm('', (v) => run(async () => { open.add(await catalog.create(v, {lang: getLang()})); }, tr('lib.created', {name: v})), 'lib-rename'))] : []),
+    body.replaceChildren(...(pendingFile ? [filePreview()] : []), ...(editing === '+official' && official && !pendingFile ? [officialList()] : []), ...(editing === '+link' ? [linkForm()] : []), ...(editing === '+new' ? [mk('section', {class: 'lib-item'}, nameForm('', (v) => run(async () => { open.add(await catalog.create(v, {lang: getLang()})); }, tr('lib.created', {name: v})), 'lib-rename'))] : []),
       ...catalog.entries.map(libraryItem), ...(catalog.entries.length || pendingFile || editing === '+new' ? [] : [mk('p', {class: 'ce-hint'}, tr('lib.none'))]), ...(groups ? [groupsItem()] : []));
     body.scrollTop = scroll;
-    if (focusKey) { const k = focusKey; focusKey = null; const n = k.startsWith('#') ? dlg.querySelector(k) : dlg.querySelector(`[data-key="${CSS.escape(k)}"]`); (n?.disabled ? n.parentElement.querySelector('button:not(:disabled)') : n)?.focus(); n?.select?.(); }
+    if (focusKey) { const k = focusKey; focusKey = null; const n = k.startsWith('#') ? dlg.querySelector(k) : dlg.querySelector(`[data-key="${CSS.escape(k)}"]`); (n?.disabled ? n.parentElement.querySelector('button:not(:disabled)') : n)?.focus(); if (n?.type === 'search') n.setSelectionRange(n.value.length, n.value.length); else n?.select?.(); }   // a busca continua de onde parou
   }
   function build() {
     const input = mk('input', {type: 'file', accept: LIBRARY_EXTENSION, hidden: true, id: 'lib-file'});
@@ -219,11 +302,12 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     dlg = mk('dialog', {class: 'ce-fsearch lib-dialog', id: 'library-dialog', 'aria-labelledby': 'library-title'},
       mk('div', {class: 'ce-fsearch-head'}, mk('h2', {id: 'library-title'}), button('', 'close', () => dlg.close())),
       mk('p', {class: 'ce-hint lib-hint'}),
-      mk('div', {class: 'lib-actions lib-top'}, button('', 'new', () => { editing = '+new'; confirming = null; focusKey = '#lib-rename'; render(); }), button('', 'file', () => input.click()), fetchLink ? button('', 'link', () => { editing = '+link'; confirming = pendingFile = null; status(''); focusKey = '#lib-link'; render(); }, {key: 'link'}) : mk('button', {hidden: true, 'data-act': 'link'}), button('', 'add-open', () => { const c = getOpenModel(); dlg.close(); c?.add(); }), input),
+      mk('div', {class: 'lib-actions lib-top'}, button('', 'new', () => { editing = '+new'; confirming = null; focusKey = '#lib-rename'; render(); }), button('', 'file', () => input.click()), fetchLink ? button('', 'link', () => { editing = '+link'; confirming = pendingFile = null; status(''); focusKey = '#lib-link'; render(); }, {key: 'link'}) : mk('button', {hidden: true, 'data-act': 'link'}),
+        official ? button('', 'official', () => { editing = '+official'; confirming = pendingFile = null; status(''); loadIndex({fresh: true}); render(); }, {key: 'official'}) : mk('button', {hidden: true, 'data-act': 'official'}), button('', 'add-open', () => { const c = getOpenModel(); dlg.close(); c?.add(); }), input),
       mk('p', {class: 'lib-status ce-hint', role: 'status', hidden: true}), mk('div', {class: 'lib-list'}));
     dlg.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); });
     dlg.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); readFile(f); } });
-    dlg.addEventListener('close', () => { editing = confirming = pendingFile = null; });
+    dlg.addEventListener('close', () => { editing = confirming = pendingFile = null; officialAsk++; });
     document.body.append(dlg);
   }
   async function readFile(f) {
@@ -231,9 +315,9 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     offer(await f.text(), f.name);
   }
   /** Mostra o resumo de um `.evlib` para o usuário confirmar; nada é instalado sozinho. */
-  function offer(text, name) {
+  function offer(text, name, from = null) {
     if (!dlg) build();
-    pendingFile = {name, text, result: catalog.check(text, {lang: getLang()})}; editing = confirming = null;
+    pendingFile = {name, text, official: from, result: catalog.check(text, {lang: getLang(), official: from && !isExternal(from) ? from : null})}; editing = confirming = null;
     status(''); render(); if (!dlg.open) dlg.showModal();
   }
 
@@ -270,7 +354,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     $a('library-add-title').textContent = tr('lib.addTitle');
     for (const [id, key] of [['lib-add-name', 'lib.componentName'], ['lib-add-to', 'lib.library'], ['lib-add-new', 'lib.newLibraryName']]) addDlg.querySelector(`label[for=${id}]`).textContent = tr(key);
     addDlg.querySelector('[data-act=add-cancel]').textContent = tr('lib.cancel'); addDlg.querySelector('[data-act=add-ok]').textContent = tr('lib.add');
-    const libs = catalog.entries.filter((e) => e.library), sel = $a('lib-add-to'), last = sel.value;
+    const libs = catalog.entries.filter((e) => e.library && !isOfficialId(e.id)), sel = $a('lib-add-to'), last = sel.value;   // as do EEVL são só leitura
     sel.replaceChildren(...libs.map((e) => mk('option', {value: e.id}, titleOf(e.library))), mk('option', {value: ''}, tr('lib.newOption')));
     sel.value = libs.some((e) => e.id === last) ? last : libs[0]?.id ?? '';
     $a('lib-add-name').value = localText(title, getLang(), name); $a('lib-add-new').value = ''; $a('lib-add-replace').checked = false;
@@ -293,7 +377,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
   }
   catalog.subscribe(() => { if (dlg?.open && !editing && !confirming) render(); });
   return {
-    open() { if (!dlg) build(); status(''); render(); if (!dlg.open) dlg.showModal(); },
+    open() { if (!dlg) build(); status(''); if (catalog.entries.length) loadIndex({fresh: true}); render(); if (!dlg.open) dlg.showModal(); },   // com bibliotecas instaladas, o catálogo é consultado para avisar de versão nova
     offer, openAdd, problemText,
     refreshLabels() { if (dlg?.open) render(); },
   };

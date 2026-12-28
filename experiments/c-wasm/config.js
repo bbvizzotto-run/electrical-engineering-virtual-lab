@@ -2,17 +2,15 @@
 // Binaryen is Apache-2.0 (https://github.com/WebAssembly/binaryen). It loads inside a Worker; `import()` takes no SRI hash,
 // so the pinned version in the URL is the integrity guarantee.
 export const BINARYEN_URL = 'https://cdn.jsdelivr.net/npm/binaryen@132.0.0/index.js';
-export const TEMPLATE_C = `/* Black-box controller. The FastSim writes the inputs, calls __eevl_step() once per sample and reads the outputs.
-   float32 only; no imports; static variables keep the state between steps. */
-static float in_[2], out_[1];
-static float integ = 0.0f;
+export const TEMPLATE_C = `/* Black-box controller (ABI v2). The page writes the glue: the inputs and outputs are variables named by the fields of step 2
+   (x1, x2... and y1... by default), the parameters are doubles. eevl_step_fast() runs once per sample, every Ts. */
+#include "eevl.h"
+static double integ;
 
-float *__eevl_inputs(void) { return in_; }
-float *__eevl_outputs(void) { return out_; }
-
-void __eevl_step(void) {
-  float err = in_[0] - in_[1];
-  integ += 0.35f * err;
-  out_[0] = 1.7f * err + integ;
+void eevl_init(void) { integ = 0.0; }
+void eevl_step_fast(void) {
+  double err = x1 - x2;
+  integ += 0.35 * err;
+  y1 = 1.7 * err + integ;
 }
 `;

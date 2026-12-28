@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "libraries": [
+    {
+      "source": "eevl",
+      "file": "cc-cc.evlib",
+      "id": "eevl.cc_cc",
+      "version": "0.1.0",
+      "title": {
+        "pt-BR": "Conversores CC-CC",
+        "en": "DC-DC converters",
+        "es": "Convertidores CC-CC"
+      },
+      "description": {
+        "pt-BR": "Buck, boost, buck-boost, bidirecional (buck/boost, para bateria) e ponte H, cada um em dois níveis: chaveado (chave, diodo e PWM interno) e médio (fontes comandadas pela razão cíclica, para estudos de controle). O médio vale no modo de condução contínua.",
+        "en": "Buck, boost, buck-boost, bidirectional (buck/boost, for a battery) and H-bridge, each at two levels: switched (switch, diode and internal PWM) and average (sources controlled by the duty cycle, for control studies). The average model holds in continuous conduction mode.",
+        "es": "Buck, boost, buck-boost, bidireccional (buck/boost, para batería) y puente H, cada uno en dos niveles: conmutado (llave, diodo y PWM interno) y promedio (fuentes controladas por la razón cíclica, para estudios de control). El promedio vale en el modo de conducción continua."
+      },
+      "components": [
+        "buck",
+        "boost",
+        "buck_boost",
+        "bidirectional",
+        "h_bridge"
+      ],
+      "componentTitles": [
+        {
+          "pt-BR": "Conversor buck",
+          "en": "Buck converter",
+          "es": "Convertidor buck"
+        },
+        {
+          "pt-BR": "Conversor boost",
+          "en": "Boost converter",
+          "es": "Convertidor boost"
+        },
+        {
+          "pt-BR": "Conversor buck-boost",
+          "en": "Buck-boost converter",
+          "es": "Convertidor buck-boost"
+        },
+        {
+          "pt-BR": "Conversor bidirecional (buck/boost)",
+          "en": "Bidirectional converter (buck/boost)",
+          "es": "Convertidor bidireccional (buck/boost)"
+        },
+        {
+          "pt-BR": "Ponte H",
+          "en": "H-bridge",
+          "es": "Puente H"
+        }
+      ],
+      "simulators": [
+        "fastsim"
+      ],
+      "extras": {
+        "category": "power-electronics",
+        "keywords": [
+          "CC-CC",
+          "DC-DC",
+          "buck",
+          "boost",
+          "buck-boost",
+          "bidirecional",
+          "bateria",
+          "battery",
+          "ponte H",
+          "H-bridge",
+          "puente H",
+          "PWM",
+          "modelo médio",
+          "average model"
+        ]
+      },
+      "authors": [
+        "EEVL"
+      ],
+      "license": "MIT",
+      "sha256": "d78c791889707b0995939d0ace997f945d0a365984c6a63f8aab6afb77a937b2"
+    },
+    {
+      "source": "eevl",
+      "file": "hvdc.evlib",
+      "id": "eevl.hvdc",
+      "version": "0.2.1",
+      "title": {
+        "pt-BR": "HVDC",
+        "en": "HVDC",
+        "es": "HVDC"
+      },
+      "description": {
+        "pt-BR": "Estações conversoras para elos de corrente contínua, para usar com a barra e a linha CC da Região SEP. Modelos para EMT (análise transitória, representação unifilar ou abc).",
+        "en": "Converter stations for direct-current links, to use with the DC busbar and line of the SEP Region. Models for EMT (transient analysis, single-line or abc representation).",
+        "es": "Estaciones convertidoras para enlaces de corriente continua, para usar con la barra y la línea CC de la Región SEP. Modelos para EMT (análisis transitorio, representación unifilar o abc)."
+      },
+      "components": [
+        "vsc_station"
+      ],
+      "componentTitles": [
+        {
+          "pt-BR": "Estação conversora VSC (modelo médio)",
+          "en": "VSC converter station (average model)",
+          "es": "Estación convertidora VSC (modelo promedio)"
+        }
+      ],
+      "simulators": [
+        "fastsim"
+      ],
+      "extras": {
+        "category": "power-systems",
+        "keywords": [
+          "HVDC",
+          "VSC",
+          "estação conversora",
+          "converter station",
+          "estación convertidora",
+          "EMT"
+        ]
+      },
+      "authors": [
+        "EEVL"
+      ],
+      "license": "MIT",
+      "sha256": "f8cdb3f930b03e7fbd4c4ea013e395fe1f1459e966a37aeadfe62389a3bd17b7"
+    }
+  ]
+}

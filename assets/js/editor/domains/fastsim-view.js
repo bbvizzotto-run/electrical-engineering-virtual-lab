@@ -8,13 +8,17 @@ import {isInheritTs} from '../../fastsim/inherit-ts.js';
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
+import {returnPin} from '../port-profile.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
+import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../phase-sets.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines, fastsimDomain} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {simpleCPortNames} from '../../fastsim/simple-c.js';
+import {cFunctionPinLabels} from '../../fastsim/c-function.js';
 // Pin names of a Simple C Function (custom list or x1.. / y1..); a block with unusable counts keeps the defaults.
 const simpleCPortLabels = (p) => { try { return simpleCPortNames(p ?? {nin: 1, nout: 1}); } catch { return {ins: [], outs: []}; } };
 import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js?v=1.1.183';
@@ -24,7 +28,7 @@ import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 import {renderSepRegion} from '../view/region-view.js?v=1.1.183';
 import {contextualSymbol} from '../regions.js?v=1.1.183';
-import {appendUnifilar} from '../view/unifilar-symbol.js?v=1.1.183';
+import {appendUnifilar, unifilarGeometry} from '../view/unifilar-symbol.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
 /** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
@@ -48,6 +52,15 @@ const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); f
 const BLOCK_RX = 5;
 const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+/** Total impedance of a line as written, `R + jX unit` (positive sequence): one unit when both parts agree, a zero part is omitted. */
+export function impedanceText(p = {}) {
+  const part = (v) => { const s = String(v ?? '').trim() || '0', m = /^(.*?)\s*(pu|%)$/i.exec(s); return {s: m ? m[1] : s, unit: m ? m[2].toLowerCase() : 'Ω', zero: Number(m ? m[1] : s) === 0}; };
+  const r = part(p.R1t), x = part(p.X1t), j = (q) => `j${/^[\d.]+(e[-+]?\d+)?$/i.test(q.s) ? q.s : `(${q.s})`}`;
+  if (r.zero && x.zero) return '0 Ω';
+  if (x.zero) return short(`${r.s} ${r.unit}`, 28);
+  if (r.zero) return short(`${j(x)} ${x.unit}`, 28);
+  return short(r.unit === x.unit ? `${r.s} + ${j(x)} ${x.unit}` : `${r.s} ${r.unit} + ${j(x)} ${x.unit}`, 28);
+}
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
   if (component.type === 'sampler') { const v = component.params?.Ts; return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' s' : ''), 24); }   // Ts only; fs and ωs are drawn under the block (rateReadoutLines)
@@ -60,6 +73,7 @@ export function valueText(component) {
     if (q.angle === 'planetary') return short(`ρ = ${q.rho ?? ''}`, 24);
     if (q.angle === 'split') return short(`${q.ratio ?? ''}:1 / ${q.ratio2 ?? ''}:1`, 24);
   }
+  if (component.type === 'line' && component.params?.lineModel === 'impedance') return impedanceText(component.params);
   const [name, unit] = spec.val;
   const v = component.params?.[name];
   if (name === 'Ts' && isInheritTs(v)) return '';   // inherited period (the Herdar box): the value is shown, read-only, in the inspector; the stored -1 is never drawn
@@ -89,14 +103,20 @@ function thermalMark(path, text, p, canBeBare = false) {
 export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
 /** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. With poles the same contact repeats every 40 px,
  *  tied to the first one by the dashed mechanical link. */
-function contactDrawing({path, add, text, p}, blade, tip, dots, leads, poles = 1) {
-  const named = p.symbolStyle === 'name';
-  path(named ? leads + blade : `${leads}${blade}M30 0V${tip}`);
-  for (let k = 0; k < poles; k++) {
-    if (k) path(leads + blade, {transform: `translate(0 ${40 * k})`});
+/** Oblique ticks of a single-line diagram, one per conductor, from `x` on a lead at y = 20. */
+const conductorTicks = (x, n) => Array.from({length: n}, (_, k) => `M${x + 3 * k} 25L${x + 4 + 3 * k} 15`).join('');
+function contactDrawing({path, add, text, p, spec}, blade, tip, dots, leads) {
+  if (p.symbolStyle === 'timed') blade = (p.contact0 ?? 'closed') === 'closed' ? 'M16 20H44' : 'M16 20L42 8';   // a breaker with its own command is drawn in its initial state
+  const uni = spec.ports.some((q) => q.id === 'P'), poles = uni ? (spec.ports.some((q) => q.id === 'Pn') ? [0, 1] : [0]) : spec.ports.filter((q) => /^p\d?$/.test(q.id)).map((q) => Math.max(0, Number(q.id.slice(1)) - 1));   // rows of the poles drawn: a lateral skips the absent phases
+  if (!poles.length) poles.push(0);
+  if (uni) path(conductorTicks(5, phaseList(p).length) + conductorTicks(46, phaseList(p).length), {'stroke-width': 1});   // one per conductor
+  const named = p.symbolStyle === 'name', timed = p.symbolStyle === 'timed';
+  if (!named && !timed) path(`M30 0V${tip + 40 * poles[0]}`);
+  for (const k of poles) {
+    path(leads + blade, k ? {transform: `translate(0 ${40 * k})`} : {});
     for (const [x, y] of dots) add('circle', {...dot([x, y + 40 * k], 2), 'class': 'fs-fill'});
   }
-  if (poles > 1) path(`M30 ${tip}V${tip + 40 * (poles - 1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
+  if (poles.length > 1) path(`M30 ${tip + 40 * poles[0]}V${tip + 40 * poles.at(-1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
   if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
 }
 /** Clarke / Park: "from → to" with the axes of the signals (γ / 0 when the zero component is carried), thick leads on the vector pins, the angle from below. */
@@ -136,12 +156,111 @@ function cplInputLabels({text, spec}) {
 /** Symbol of a three-phase R/L/C bank: `glyph(y)` is the path of one element centred on row y. Conventional: three rows (pins a, b, c), the common bus on the right for a shunt bank (neutral n
  *  when grounded) and the pins a2 b2 c2 for a series one; uni: a single row on the grouped port. */
 function bank3Symbol({path, text, p}, glyph) {
-  const series = String(p.role) === 'series', yg = !series && p.connection === 'Yg';
-  if (p.view === 'uni') { path(glyph(50) + (yg ? 'M30 50V100' : '')); text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 28, 10); return; }
-  path([20, 50, 80].map(glyph).join('') + (series ? '' : p.connection === 'D' ? 'M60 20V80' : `M60 20V80${yg ? 'M60 80V90H30V100' : ''}`));
-  text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 3, 9);
+  const series = String(p.role) === 'series', conn = bankConnection(p), yg = !series && conn === 'Yg', set = phaseSet(p), rows = phaseList(p).map((k) => 20 + 30 * k), [y0, y1] = [rows[0], rows.at(-1)];
+  const mark = set.length === 1 || (series && set !== 'ABC') ? set : series ? '3~' : conn === 'D' ? 'Δ' : 'Y';   // a lateral names its phases where the three-phase bank says 3~
+  if (p.view === 'uni') { path(glyph(50) + (yg ? 'M30 50V100' : '')); text(mark, 30, 28, 10); return; }
+  if (!series && conn === 'D' && rows.length === 2) path(`${glyph(y0)}M60 ${y0}V${y1}H0`);   // two phases in delta: one element between them
+  else path(rows.map(glyph).join('') + (series ? '' : conn === 'D' ? 'M60 20V80' : `M60 ${y0}V${y1}${yg ? `M60 ${y1}V90H30V100` : ''}`));
+  text(mark, 30, 3, 9);
+}
+// Componentes exclusivos da Região SEP: no perfil unifilar, uma ligação por porta agrupada; no convencional, uma por fase.
+/**
+ * The two windings of the legs present in a transformer with fewer than three units (docs/SEP-LATERALS.md), in the 80×160 box of the three-legged drawing: each coil goes from its phase terminal to the
+ * other phase (delta) or to the neutral bus (star), as the model connects it (`legTerminals`, clock included). Returns the path data and the dots. A lead that crosses another hops over it.
+ */
+function lateralLegs(p) {
+  const Y = [20, 60, 100], legs = phaseList(p), d = [], dots = [], polarity = [];
+  for (const side of [0, 1]) {
+    const X = (x) => (side ? 80 - x : x), sweep = side ? 0 : 1, wires = legs.map((leg) => ({leg, y: Y[leg], t: legTerminals(p, side, leg)}));
+    const lines = [], leads = new Map(), touch = (row, x) => leads.set(row, Math.max(leads.get(row) ?? 0, x));   // vertical wires [x, y0, y1]; how far each phase lead goes in
+    const star = wires.some(({t}) => t[1] === null);
+    for (const {y, t: [m, o, flip]} of wires) {
+      const [top, bottom] = [y - 14, y + 14], own = flip ? bottom : top, far = flip ? top : bottom;
+      d.push(`M${X(26)} ${top}${`a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4)}M${X(16)} ${Y[m]}V${own}H${X(26)}`); touch(m, 16);
+      polarity.push([X(21), own - 4]);
+      if (o === null) d.push(`M${X(26)} ${far}H${X(10)}`);
+      else { const x = Math.abs(Y[o] - y) > 40 ? 6 : 12; d.push(`M${X(26)} ${far}H${X(x)}V${Y[o]}`); lines.push([x, Math.min(far, Y[o]), Math.max(far, Y[o])]); touch(o, x); dots.push([X(x), Y[o]]); }
+    }
+    if (star) { const y0 = Math.min(...wires.map(({y, t}) => (t[2] ? y - 14 : y + 14))); d.push(`M${X(10)} ${y0}V126`); lines.push([10, y0, 126]); }
+    for (const [row, end] of leads) {
+      const hops = lines.filter(([x, a, b]) => x < end && a < Y[row] && Y[row] < b).map(([x]) => x).sort((a, b) => a - b);
+      d.push(`M${X(0)} ${Y[row]}${hops.map((x) => `H${X(x - 3)}a3 3 0 0 ${sweep} ${side ? -6 : 6} 0`).join('')}H${X(end)}`);
+    }
+  }
+  for (const leg of legs) d.push(`M38 ${Y[leg] - 16}V${Y[leg] + 16}M42 ${Y[leg] - 16}V${Y[leg] + 16}`);
+  return {d: d.join(''), dots, polarity};
+}
+const phaseLeads = (spec, x) => spec.ports.filter((q) => q.offset.x === 0 || q.offset.x === spec.W).map(({offset: q}) => `M${q.x} ${q.y}H${q.x === 0 ? x : spec.W - x}`).join('');
+function sepSourceBody({path, spec, text}, kind) {
+  const y = spec.H / 2;
+  path(`${phaseLeads(spec, 14)}M14 ${y - 20}V${y + 20}M14 ${y}H22`);
+  path(`M22 ${y}m0 0a22 22 0 1 0 44 0a22 22 0 1 0 -44 0`);
+  if (kind === 'I') { path(`M30 ${y}H58M52 ${y - 5}L58 ${y}L52 ${y + 5}`); path(`M44 ${y - 22}V${y - 30}`); } else { path(`M28 ${y}q4 -8 8 0t8 0t8 0`); text('E', 44, y - 12, 10); }
+  path(`${spec.ports.filter((q) => q.offset.x === spec.W).map(({offset: o}) => `M${o.x} ${o.y}H${o.x - 8}`).join('')}${spec.ports.filter((q) => q.offset.y === 0).map(({offset: o}) => `M${o.x} 0V8`).join('')}`);
+}
+/** The transformer has a variable ratio: `tap` is not 1 (an expression counts, its value is only known in a run), or an on-load tap changer of its region names it (`rms_oltcs`). */
+export function variableTap(p, region, id) {
+  const tap = String(p.tap ?? '').trim();
+  return (tap !== '' && Number(tap) !== 1) || !!region?.rms?.oltcs?.some((q) => q.transformer === id);
+}
+/** Arrow of the variable ratio across a symbol, over the windings: from (x1, y1) to the tip of its solid head at (x2, y2). Thicker than the windings and in the ink colour, so that it stands out. */
+function arrowAcross(path, x1, y1, x2, y2, head = 11) {
+  const a = Math.atan2(y2 - y1, x2 - x1), at = (d, s) => `${(x2 - d * Math.cos(a) - s * Math.sin(a)).toFixed(1)} ${(y2 - d * Math.sin(a) + s * Math.cos(a)).toFixed(1)}`, w = 0.42 * head;
+  path(`M${x1} ${y1}L${at(head, 0)}M${x2} ${y2}L${at(head, w)}L${at(head, -w)}Z`, {class: 'fs-tap-arrow'});
 }
 const DRAW = {
+  phase_select: ({path, add, text, spec, W, H, p}) => {   // Seletor de fase: a barra do feixe com a letra da fase tirada dele
+    const bar = [W / 2 - 5, W / 2 + 5];
+    for (const q of spec.ports) add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+    text(String(p?.phase ?? 'A'), W / 2, 4, 9);
+  },
+  phase_order: ({path, add, spec, W, H}) => {   // Ordem das fases: a barra do feixe com as fases cruzadas dentro
+    const bar = [W / 2 - 5, W / 2 + 5], y = H / 2;
+    for (const q of spec.ports) add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+    path(`M${bar[0]} ${y - 10}L${bar[1]} ${y + 10}M${bar[0]} ${y + 10}L${bar[1]} ${y - 10}`);
+  },
+  equivalent_grid: ({path, spec, p}) => {   // quadrado hachurado: o sistema externo
+    const y0 = p.view === 'uni' ? 12 : 6, y1 = p.view === 'uni' ? 48 : 70;
+    let hatch = '';
+    for (let k = 12; k < 36 + y1 - y0; k += 12) {   // diagonais nos dois sentidos, cortadas no retângulo
+      const a = [Math.min(k, 36), Math.max(0, k - 36)], b = [Math.max(0, k - (y1 - y0)), Math.min(k, y1 - y0)];
+      hatch += `M${8 + a[0]} ${y0 + a[1]}L${8 + b[0]} ${y0 + b[1]}M${44 - a[0]} ${y0 + a[1]}L${44 - b[0]} ${y0 + b[1]}`;
+    }
+    path(`M8 ${y0}H44V${y1}H8Z`); path(hatch, {'stroke-width': 0.8}); path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M30 ${y1}V80` : ''}`);
+  },
+  // medidor de fasor (círculo com φ) e fontes shunt comandadas (círculo com seta de corrente, ou com ~ para a de tensão); as fases entram à esquerda, os comandos por cima e as medidas à direita
+  sep_phasor_meter: ({path, spec, text, p}) => { const y = spec.H / 2; path(`${phaseLeads(spec, 14)}M14 ${y - 20}V${y + 20}`); path(`M14 ${y}H40`, {'stroke-width': 0}); path(`M60 ${y}m-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0`); text('φ', 47, y, 18); path(`${spec.ports.filter((q) => q.offset.x === spec.W).map(({offset: o}) => `M${o.x} ${o.y}H${o.x - 8}`).join('')}`); void p; },
+  sep_shunt_current: (a) => sepSourceBody(a, 'I'),
+  sep_shunt_voltage: (a) => sepSourceBody(a, 'V'),
+  fault: ({path, spec, p}) => {   // raio: curto-circuito
+    const uni = p.view === 'uni';
+    if (!uni) path('M14 6V70');
+    path(`${phaseLeads(spec, uni ? 24 : 14)}${uni ? '' : 'M14 38H24'}${returnPin(p) ? 'M30 60V80' : ''}`);
+    path(uni ? 'M36 8L22 34H36L26 58' : 'M40 12L24 38H40L30 60'); path(uni ? 'M24 48L26 58L34 52M26 58H30V60' : 'M27 50L30 60L38 53');
+  },
+  line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
+    if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H40', {class: 'fs-line-run', 'stroke-width': 5, 'stroke-linecap': 'round'}); return; }   // o traço continua o do fio agrupado, sem caixa; o valor fica no rótulo, embaixo
+    const pin = lineGroundPin(p);
+    if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); if (lineNeutral(p)) path(`M12 ${y + 30}H88`, {'stroke-dasharray': '7 4'}); return; }   // o neutro, tracejado, abaixo das fases
+    path(`${phaseLeads(spec, 20)}M20 10H80V${spec.H - 10}H20Z${pin ? 'M50 90V100' : ''}`);
+    text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
+  },
+  voltage_regulator: ({path, spec, p, W}) => {   // the winding of an autotransformer crossed by the arrow of the variable ratio
+    const uni = p.view === 'uni', y = uni ? spec.ports[0].offset.y : 50;
+    if (!uni) path('M16 8H64V92H16Z');
+    path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M${W / 2} ${uni ? y + 18 : 92}V${spec.H}` : ''}`);
+    path(`M16 ${y}H22a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H64`);
+    arrowAcross(path, 25, y + 17, 56, y - 18, 9);
+    if (uni) path(returnPin(p) ? `M40 ${y}V${y + 18}` : `M40 ${y}V${y + 20}M32 ${y + 20}H48M35 ${y + 24}H45M38 ${y + 28}H42`);
+  },
+  phase_tap: ({path, add, p}) => {   // the three phases on the left; only those of the lateral go on to the right
+    if (p.view === 'uni') { path('M0 20H40'); path(conductorTicks(4, 3) + conductorTicks(26, phaseList(p).length), {'stroke-width': 1}); add('circle', {...dot([20, 20], 3), class: 'fs-fill'}); return; }
+    path('M20 8H40V92H20Z', {'stroke-dasharray': '4 3', 'stroke-width': 1});
+    path([0, 1, 2].map((k) => `M0 ${20 + 30 * k}H${phaseList(p).includes(k) ? 60 : 24}`).join(''));
+  },
+  busbar: ({path, W}) => { path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },   // only the bar: its pins are hidden on its axis
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
   power_meter: (g) => powerMeterBody(g, 'W'),
@@ -190,9 +309,9 @@ const DRAW = {
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
   isine3p: ({path, add, p}) => { if (p.view === 'uni') { path('M30 36V30H60M30 64V70H60M22 47c2-7 6-7 8 0s6 7 8 0M23 57H37M33 54L37 57L33 60'); add('circle', {...dot([30, 50], 14)}); return; } for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
   // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
-  switch: (g) => contactDrawing(g, 'M16 20L42 8', 13.5, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
+  switch: (g) => contactDrawing(g, 'M16 20L42 8', 13.5, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
   // normally closed: the blade rests on the contact (its small stop above)
-  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 17.7, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
+  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 17.7, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
   // changeover: common on the left, the normally closed output above (touched by the blade) and the normally open one below
   switch_spdt: (g) => contactDrawing(g, 'M16 30L47 11', 20, [[16, 30], [44, 10], [44, 50]], 'M0 30H16M44 10H60M44 50H60'),
   opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },
@@ -230,9 +349,14 @@ const DRAW = {
   // polarity dot at the phase terminal). A star side ties the coil ends to a neutral bus leading to the N / n pin; a delta side joins the end of each coil to the
   // terminal of the next phase (the last one back to the first). A wire that only crosses another hops over it with a small arc; a dot marks a connection.
   // The connection of each side is also drawn below the legs as a small star or triangle.
-  transformer3ph: ({path, add, p}) => {
+  transformer3ph: ({path, add, p, spec, region, id}) => {
+    const tapped = variableTap(p, region, id), tapArrow = (...at) => { if (tapped) arrowAcross(path, ...at); };   // the arrow of the variable ratio
+    const there = new Set(spec.ports.map((q) => q.id)), leads = (o) => path(Object.entries(o).filter(([id]) => there.has(id)).map(([, d]) => d).join(''));   // leads of the phases present
     // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
+    // neutral of a star side: a lead to the pin (`pin`), a lead ending in the ground symbol (`solid`, Y aterrado) or none (`open`, Y isolado)
+    const gnd = (k) => (p['conn' + k] === 'D' ? 'none' : (p['grounding' + k] ?? 'pin'));
+    const earth = (x, y, up = false) => { const d = up ? -1 : 1; return `M${x} ${y}V${y + 6 * d}M${x - 7} ${y + 6 * d}H${x + 7}M${x - 4.5} ${y + 9 * d}H${x + 4.5}M${x - 2} ${y + 12 * d}H${x + 2}`; };   // `up`: the ground hangs upward (a neutral that leaves the winding upward)
     if (p.view === 'uni') {
       // unifilar profile (Etapa U4): one lead per three-phase side (the grouped port H / X / T) and one for each star neutral (Hn / Xn / Tn); no phase pins, no bus
       const r = 22, Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
@@ -240,15 +364,17 @@ const DRAW = {
       if (String(p.windings) === '3') {
         const P = [52, 70], S = [90, 50], T = [90, 90];
         path(`${ring(P)}${ring(S)}${ring(T)}M0 65H31M130 35H106M130 95H106`);
-        if (p.conn1 !== 'D') path('M52 92V112H40V130');
-        if (p.conn2 !== 'D') path('M90 28V0');
-        if (p.conn3 !== 'D') path('M90 112V130');
+        if (gnd(1) === 'pin') path('M52 92V112H40V130'); else if (gnd(1) === 'solid') path('M52 92V112' + earth(52, 112));
+        if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
+        if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
         mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+        tapArrow(57, 107, 80, 8);
       } else {
         path(`${ring([40, 50])}${ring([80, 50])}M0 50H18M120 50H102`);
-        if (p.conn1 !== 'D') path('M40 72V100');
-        if (p.conn2 !== 'D') path('M80 72V100');
+        if (gnd(1) === 'pin') path('M40 72V100'); else if (gnd(1) === 'solid') path('M40 72V82' + earth(40, 82));
+        if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
         mark(p.conn1, Ystar([40, 50]), Dtri([40, 50])); mark(p.conn2, Ystar([80, 50]), Dtri([80, 50]));
+        tapArrow(50, 95, 82, 5);
       }
       return;
     }
@@ -259,32 +385,37 @@ const DRAW = {
       const ring = ([cx, cy]) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
       const edge = (cy, off) => (90 + Math.sqrt(r * r - (cy - off) ** 2)).toFixed(1);   // x where a horizontal lead at height `off` meets a circle of the right column centred at y = cy
       path(`${ring(P)}${ring(S)}${ring(T)}`);
-      path(`M0 40H${P[0] - dx}V${(P[1] - dy).toFixed(2)}M0 70H${P[0] - r + 0}M0 100H${P[0] - dx}V${(P[1] + +dy).toFixed(2)}`);
-      path(`M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}M130 40H${edge(50, 40)}M130 60H${edge(50, 60)}`);
-      path(`M130 80H${edge(90, 80)}M130 100H${edge(90, 100)}M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`);
-      if (p.conn1 !== 'D') path('M50 91.9V130');
-      if (p.conn2 !== 'D') path('M90 28V0');
-      if (p.conn3 !== 'D') path('M90 112V130');
+      leads({A: `M0 40H${P[0] - dx}V${(P[1] - dy).toFixed(2)}`, B: `M0 70H${P[0] - r + 0}`, C: `M0 100H${P[0] - dx}V${(P[1] + +dy).toFixed(2)}`});
+      leads({a: `M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}`, b: `M130 40H${edge(50, 40)}`, c: `M130 60H${edge(50, 60)}`});
+      leads({t1: `M130 80H${edge(90, 80)}`, t2: `M130 100H${edge(90, 100)}`, t3: `M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`});
+      if (gnd(1) === 'pin') path('M50 91.9V130'); else if (gnd(1) === 'solid') path('M50 91.9V112' + earth(50, 112));
+      if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
+      if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
       const Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
       mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+      tapArrow(57, 107, 80, 8);
       return;
     }
     if (p.symbolStyle === 'circles') {
       // two overlapping circles, primary on the left and secondary on the right, with the connection mark inside; the outer phase leads are square elbows, the neutral
       // of a star side goes straight down. (The shared core `lm0` has no mark in this drawing.)
       const r = 22, cy = 50, ring = (cx) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
-      path(`${ring(40)}${ring(80)}M0 20H24V34.9M0 50H18M0 80H24V65.1M120 20H96V34.9M120 50H102M120 80H96V65.1`);
-      if (p.conn1 !== 'D') path('M40 72V100');
-      if (p.conn2 !== 'D') path('M80 72V100');
+      path(`${ring(40)}${ring(80)}`);
+      leads({A: 'M0 20H24V34.9', B: 'M0 50H18', C: 'M0 80H24V65.1', a: 'M120 20H96V34.9', b: 'M120 50H102', c: 'M120 80H96V65.1'});
+      if (gnd(1) === 'pin') path('M40 72V100'); else if (gnd(1) === 'solid') path('M40 72V82' + earth(40, 82));
+      if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
       const Ystar = (cx) => `M${cx - 6} 42L${cx} 50L${cx + 6} 42M${cx} 50V59`, Dtri = (cx) => `M${cx} 41L${cx + 8} 57H${cx - 8}Z`;   // an upright Δ
       mark(p.conn1, Ystar(40), Dtri(40)); mark(p.conn2, Ystar(80), Dtri(80));
+      tapArrow(50, 95, 82, 5);
       return;
     }
     const turns = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4), star = (x) => `M${x - 6} 120L${x} 128L${x + 6} 120M${x} 128V138`, delta = (x) => `M${x} 120L${x + 7} 134H${x - 7}Z`;
     const side1 = p.conn1 !== 'D', side2 = p.conn2 !== 'D', Y = [20, 60, 100];
     const shared = Number(p.lm0) > 0;   // lm0 > 0: the three legs share one core (zero-sequence coupling), drawn as one pair of continuous bars
     const dot = (cx, cy) => add('circle', {cx, cy, r: 2, class: 'fs-fill'});
-    Y.forEach((y, i) => {
+    const few = phaseSet(p) !== 'ABC' ? lateralLegs(p) : null;
+    if (few) { path(few.d); few.dots.forEach(([x, y]) => dot(x, y)); for (const [cx, cy] of few.polarity) add('circle', {cx, cy, r: 1.8, class: 'fs-fill'}); }
+    else Y.forEach((y, i) => {
       const next = Y[(i + 1) % 3], wrap = i === 2;
       // pin leads: the one of phases B and C crosses the neutral bus (star, x = 10 / 70) or the wrap-around wire of the delta (x = 6 / 74)
       const hop1 = i > 0 ? `H${side1 ? 7 : 3}a3 3 0 0 1 6 0H16` : 'H16', hop2 = i > 0 ? `H${side2 ? 73 : 77}a3 3 0 0 0 -6 0H64` : 'H64';
@@ -294,10 +425,11 @@ const DRAW = {
       if (side1) { if (i > 0) dot(10, y + 14); } else dot(wrap ? 6 : 12, next);
       if (side2) { if (i > 0) dot(70, y + 14); } else dot(wrap ? 74 : 68, next);
     });
-    if (shared) path('M38 4V116M42 4V116');
-    if (side1) path('M10 34V140H0');
-    if (side2) path('M70 34V140H80');
+    if (shared && !few) path('M38 4V116M42 4V116');
+    if (side1 && gnd(1) === 'pin') path(`M10 ${few ? 126 : 34}V140H0`); else if (side1 && gnd(1) === 'solid') path((few ? '' : 'M10 34V126') + earth(10, 126));
+    if (side2 && gnd(2) === 'pin') path(`M70 ${few ? 126 : 34}V140H80`); else if (side2 && gnd(2) === 'solid') path((few ? '' : 'M70 34V126') + earth(70, 126));
     mark(p.conn1, star(27), delta(27)); mark(p.conn2, star(53), delta(53));
+    for (const k of phaseList(p)) tapArrow(31, Y[k] + 18, 48, Y[k] - 19, 8);
   },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
@@ -319,11 +451,26 @@ const DRAW = {
     path(p.pdir === 'gen' ? 'M35 18V4M32 8L35 4L38 8' : 'M35 4V18M32 14L35 18L38 14');
   },
   // constant-power load / generator (three-phase AC): rectangle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
-  cpl_ac3: ({path, add, text, p, W, H, spec}) => {
+  cpl_ac3: ({path, add, text, plain, p, W, H, spec}) => {
+    if (p.view === 'uni') {   // carga do unifilar: seta para fora da barra (gerador: para a barra), com a marca ZIP quando P e Q dependem da tensão
+      const gen = p.pdir === 'gen', ins = spec.ports.filter((q) => q.kind !== 'bundle' && q.domain !== 'electrical'), zip = p.loadModel === 'zip';
+      if (!ins.length && W === 40) {
+        path(`M20 0V${gen ? 60 : 44}${loadWye(p) ? 'M20 40H40' : ''}`); path(gen ? 'M12 26L20 10L28 26Z' : 'M12 42H28L20 58Z', {fill: 'currentColor'});
+        if (zip) plain('ZIP', 8, 33);
+        return;
+      }
+      // com entradas de sinal (ângulo externo ou P, Q e FP por fio): a mesma seta, com as entradas numa barra fina à esquerda (na rede fasorial θ não aparece)
+      cplInputLabels({text, spec});
+      const last = Math.max(98, ins.at(-1)?.offset.y ?? 0);
+      path(`M${W} 70H56V${gen ? 118 : 90}${loadWye(p) ? `M56 106V114H68V150H${W}` : ''}`); path(gen ? 'M48 102L56 86L64 102Z' : 'M48 90H64L56 106Z', {fill: 'currentColor'});
+      if (ins.length) path(`${ins.map(({offset: {y}}) => `M32 ${y}H36`).join('')}M36 ${ins[0].offset.y}V${last}M36 98H44M41 95L44 98L41 101`, {class: 'fs-arrow'});
+      if (zip) plain('ZIP', 56, 126);
+      return;
+    }
     cplInputLabels({text, spec});
     const cy = H / 2;
     add('rect', {x: 0, y: 10, width: W, height: H - 20, rx: 8, fill: 'none'});   // rounded corners; the terminals a, b, c (right) and the inputs (left) touch the edges
-    text('P', W / 2 + 2, cy - 8, 16); text('3~', W / 2 + 2, cy + 12, 11);
+    text('P', W / 2 + 2, cy - 8, 16); text(`${phaseSet(p).length}~`, W / 2 + 2, cy + 12, 11);
     path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
   },  // constant-power load / generator (single-phase AC): same rectangle with 1~ and the two terminals a, an
   cpl_ac1: ({path, add, text, p, W, H, spec}) => {
@@ -386,6 +533,13 @@ const DRAW = {
   heat_source: ({path, add, text}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); text('P', 30, 20, 13); },
   heatsink: ({path, add}) => { path('M30 0V10M12 20V46M21 20V46M30 20V46M39 20V46M48 20V46'); add('rect', {x: 6, y: 10, width: 48, height: 10, rx: BLOCK_RX}); path('M9 12L13 18M19 12L23 18M29 12L33 18M39 12L43 18M49 12L53 18'); },
 };
+/** Label of a PWM pin (g1, gn1…) of a Simulated DSP: the name of the program output that drives it ("gn" for the complement), or null for the other pins. */
+function dspPinName(p, id, names) {
+  const m = /^(gn|g)(\d+)$/.exec(id);
+  if (!m) return null;
+  const nout = names.outs.length, k = Math.max(0, Number(p?.npwm ?? 0) || 0), name = names.outs[nout - k + Number(m[2]) - 1] ?? 'pwm' + m[2];
+  return m[1] === 'gn' ? `${name}n` : name;
+}
 // ---- signal blocks: body rectangle x in [10, W-10], y in [5, H-5], leads from the pins ----
 const BLOCK = {
   constant: ({text, p}) => text(short(p.value, 9), 40, 'mid', 12, {tex: exprTex(short(p.value, 14))}),
@@ -426,6 +580,22 @@ const BLOCK = {
     if (rst) text('rst', hold ? 30 : 40, bottom - 7, 8, {tex: rm('rst')});
     if (hold) text('hold', rst ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
     if (p.layout === 'wrap-pause') text('mod', 56, 12, 8, {tex: rm('mod')});
+  },
+  // Filters: a sketch of the gain curve |H| (low-pass, high-pass, band-pass, band-stop; the band ones differ by their poles) and the characteristic frequency under it.
+  filter: ({path, text, p, W, H}) => {
+    const kind = p.kind ?? 'lpf', pole = p.pole ?? 'complex', hold = kind === 'lpf';
+    const curve = {
+      lpf: 'M16 11H26C38 11 40 23 52 23H64',
+      hpf: 'M16 23H28C40 23 42 11 54 11H64',
+      bpf: pole === 'real' ? 'M16 24H24C31 24 33 12 40 12C47 12 49 24 56 24H64' : 'M16 24H30C36 24 37 9 40 9C43 9 44 24 50 24H64',
+      bsf: pole === 'real' ? 'M16 11H24C31 11 33 23 40 23C47 23 49 11 56 11H64' : pole === 'notch' ? 'M16 11H35C38 11 38 25 40 25C42 25 42 11 45 11H64' : 'M16 11H30C36 11 37 25 40 25C43 25 44 11 50 11H64',
+    }[kind] ?? 'M16 11H64';
+    path(curve);
+    if ((kind === 'lpf' || kind === 'hpf') && String(p.order) === '2') text('2', kind === 'lpf' ? 60 : 20, 17, 8, {tex: '2'});
+    const f = kind === 'lpf' || kind === 'hpf' ? p.fc : pole === 'real' ? `${short(String(p.f1 ?? ''), 4)}–${short(String(p.f2 ?? ''), 4)}` : p.f0;
+    const label = `${short(String(f ?? '').trim(), 9)} Hz${p.domain === 'discretized' || p.domain === 'discrete' ? ' · z' : ''}`;
+    text(label, 'mid', 31, 8, {tex: rm(label)});
+    if (hold) text('hold', 40, H - 16, 8, {tex: rm('hold')});
   },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
@@ -478,6 +648,13 @@ const BLOCK = {
     const names=simpleCPortLabels(p);
     for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short((input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),7),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
     text('C',W/2,H/2,13,{tex:'C'});
+  },
+  blackbox: (a) => BLOCK.c_function({...a, label: 'BB'}),
+  sim_dsp: (a) => BLOCK.c_function({...a, label: 'DSP'}),
+  c_function: ({text, W, H, spec, p, label = 'C'}) => {
+    const names=cFunctionPinLabels(p);
+    for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short(dspPinName(p,q.id,names) ?? (input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),9),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
+    text(label,W/2,H/2,13,{tex:label});
   },
   script: ({text, p, W, spec, component}) => {
     // names of the inputs / outputs from the function signature, beside the pins (bold = vector signal); without a readable signature: f(u)
@@ -592,17 +769,65 @@ function displayLines(doc, g, component, value, x, y, width, height, measureWidt
   }
 }
 
+/** A colour no drawing uses, so the fill by role can be found after the drawing is made. */
+const FILL_MARK = '#010203';
+/**
+ * One drawing of a submodel's symbol (evlm/symbol-drawings.js), stretched with the instance; a text keeps its size and stays upright, about its centre.
+ * A colour by role (`tone`: muted, accent) is a class that follows the theme.
+ */
+function symbolDrawing(component, d, sx, sy, doc) {
+  const x = d.position.x * sx, y = d.position.y * sy, g = mk(doc, 'g', {'data-symbol-drawing': d.id, ...(d.tone ? {class: `fs-sym-${d.tone}`} : {})});
+  if (d.type === 'glyph') {   // a catalog component as the Canvas draws it, with its default values and without its pins (the block's are the pins)
+    const desc = fastsimDomain.types[d.glyph];
+    if (!desc) return g;
+    const params = Object.fromEntries(Object.entries(desc.params ?? {}).map(([k, s]) => [k, s.default]));
+    let out;
+    try { out = fastsimSymbolRenderer({id: '', type: d.glyph, params, position: {x: 0, y: 0}, rotation: 0, mirror: false}, {document: doc}); } catch { return g; }
+    for (const pin of out.node.querySelectorAll('.fs-port, [data-pin]')) pin.remove();
+    const {w, h} = out.bbox, c = {x: out.bbox.x + w / 2, y: out.bbox.y + h / 2};
+    g.setAttribute('transform', `translate(${x} ${y}) rotate(${d.rotation} ${c.x} ${c.y})${d.mirror ? ` translate(${2 * c.x} 0) scale(-1 1)` : ''}`);
+    if (d.color) g.setAttribute('style', `color:${d.color}`);
+    g.appendChild(out.node);
+    return g;
+  }
+  if (d.type === 'note') {
+    // `{name}`: the value this instance gives the parameter `name` (a text without its quotes), outside `$...$` (where braces are the formula's); a name that
+    // is not a parameter stays as written
+    const said = (v) => { const s = String(v ?? ''), m = /^'((?:[^']|'')*)'$/s.exec(s.trim()); return m ? m[1].replace(/''/g, "'") : s; };
+    const shown = String(d.params.text ?? '').split('$').map((part, i) => (i % 2 ? part : part.replace(/\{([A-Za-z_]\w*)\}/g, (all, k) => (Object.hasOwn(component.params ?? {}, k) ? said(component.params[k]) : all)))).join('$');
+    if (shown !== d.params.text) d = {...d, params: {...d.params, text: shown}};
+    const out = renderCanvasNote(mk(doc, 'g'), {...d, mirror: false}, doc), cx = out.bbox.x + out.bbox.w / 2, cy = out.bbox.y + out.bbox.h / 2;
+    out.node.setAttribute('transform', `translate(${-cx} ${-cy})`);
+    g.setAttribute('transform', `${uprightTransform(component, x + cx, y + cy)}`);
+    g.appendChild(out.node);
+    return g;
+  }
+  const points = JSON.stringify(JSON.parse(d.params.points).map((p) => ({x: p.x * sx, y: p.y * sy})));
+  const scaled = {...d, params: {...d.params, points, x: d.params.x * sx, y: d.params.y * sy, width: d.params.width * sx, height: d.params.height * sy}};
+  g.setAttribute('transform', `translate(${x} ${y}) rotate(${d.rotation}) scale(${d.mirror ? -1 : 1} 1)`);
+  if (d.fillTone) scaled.params.fill = FILL_MARK;
+  const node = renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node;
+  // `fill='fill'`: a light fill of the colour of the line, in both themes
+  const lineColour = /^#[0-9a-f]{6}$/i.test(d.params.color ?? '') ? d.params.color : 'currentColor';   // the colour the line has: its own, or the one of the theme (ink or role)
+  if (d.fillTone) for (const el of [node, ...node.querySelectorAll('*')]) if (el.getAttribute?.('fill') === FILL_MARK) { el.setAttribute('fill', lineColour); el.setAttribute('fill-opacity', '0.15'); }
+  g.appendChild(node);
+  return g;
+}
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
-function subSymbol(component, baseSpec, doc) {
+/** The frame, pins and title of a block, without its drawings (`spec` of deriveSubSpec): what stays under them in the symbol view. */
+export const renderSubFrame = (spec, doc = document) => subSymbol({id: '', params: {}, rotation: 0, mirror: false}, {...spec, shown: null, drawn: null}, doc, {drawings: false}).node;   // every pin has its place in the symbol, also the ones of another choice; every glyph too, whatever its condition
+function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
   g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
+  // without drawings (the frame of the symbol view): only the glyphs, which the Canvas does not edit
+  for (const d of spec.drawings) if (drawings || d.type === 'glyph') g.appendChild(symbolDrawing(component, d, W / spec.base.W, H / spec.base.H, doc));
   const custom = String(component.display?.text ?? '').trim();
   if (custom) {
     const area = subDisplayArea(spec);
     displayLines(doc, g, component, custom, area.x, area.y, area.width, area.height, subDisplayMaxWidth(baseSpec));
-  } else txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
+  } else if (spec.title) txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, spec.drawings.length ? 16 : H / 2, 12);
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
     g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));
@@ -613,15 +838,28 @@ function subSymbol(component, baseSpec, doc) {
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', internalDisplayText: !!custom};
 }
 
-/** `region`: a Região SEP de que o componente é membro (ou null). Dentro dela o corpo é o símbolo unifilar do catálogo SEP; fora, o convencional. */
-export function fastsimSymbolRenderer(component, {document: doc = document, region = null} = {}) {
+/** The icon of a submodel in the palette (`icon = box(...)` and the drawings with `view='icon'`): its frame and drawings, without pins or title. */
+function subIcon(component, icon, doc) {
+  const g = mk(doc, 'g', {'data-sym': 'submodel-icon'});
+  g.appendChild(mk(doc, 'rect', {x: 1, y: 1, width: icon.W - 2, height: icon.H - 2, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
+  for (const d of icon.drawings) if (!d.when) g.appendChild(symbolDrawing(component, d, 1, 1, doc));   // the icon is one picture: a drawing of one type only is left out
+  return {node: g, bbox: {x: 0, y: 0, w: icon.W, h: icon.H}, valueText: '', internalDisplayText: false};
+}
+
+/** Pinos que a análise da região não lê: na rede fasorial (regime e dinâmica RMS) o ângulo é o da própria tensão, então a carga não precisa do sinal θ. Só o desenho os esconde, e só sem fio; o modelo salvo não muda. */
+const idlePins = (type, region) => (type === 'cpl_ac3' && region && region.mode !== 'emt' ? ['theta'] : []);
+
+/** `connected(id)`: o pino tem fio? (sem a função, nenhum tem). O resultado traz em `hidePorts` os pinos que não aparecem (`idlePins`). `region`: a Região SEP de que o componente é membro (ou null). Dentro dela o corpo é o símbolo unifilar do catálogo SEP; fora, o convencional. */
+export function fastsimSymbolRenderer(component, {document: doc = document, region = null, connected = null, icon = false} = {}) {
   if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
   if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
   if (component.type === 'sep_region') return renderSepRegion(mk(doc, 'g'), component, doc);
   const sub = getSubSpec(component.type);
+  if (sub && icon && sub.icon) return subIcon(component, sub.icon, doc);   // `icon`: the palette's picture, when the submodel writes one
   if (sub) return subSymbol(component, sub, doc);
-  const spec = getSpec(component.type, component.params);
-  if (!spec) throw new RangeError('Unknown fastsim type: ' + component.type);
+  const full = getSpec(component.type, component.params);
+  if (!full) throw new RangeError('Unknown fastsim type: ' + component.type);
+  const hidePorts = idlePins(component.type, region).filter((id) => !connected?.(id) && full.ports.some((q) => q.id === id)), spec = hidePorts.length ? {...full, ports: full.ports.filter((q) => !hidePorts.includes(q.id))} : full;
   if (spec.netLabel) return labelSymbol(component, spec, doc);
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
   const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
@@ -631,7 +869,8 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
     const transform = uprightTransform(component, cx, cy);
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
-  const ctx = {g, doc, p, W, H, add, path, text, spec};
+  const plain = (str, x, y, size = 9) => { add('text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 700, fill: 'currentColor', stroke: 'none', class: 'fs-text', transform: uprightTransform(component, x, y)}).textContent = str; };   // a word, not mathematics
+  const ctx = {g, doc, p, W, H, add, path, text, plain, spec, region, id: component.id};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and FastSim (editor/meter-symbols.js, controlled-source-symbols.js,
   // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
@@ -642,15 +881,18 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   const uni = region ? contextualSymbol(component.type, region) : null;
   if (uni?.context === 'unifilar' && spec.ports.every((q) => q.kind !== 'bundle')) {
     appendUnifilar(g, doc, {key: uni.key, W, H, ports: spec.ports, label: component.type === 'induction_motor' ? 'M' : 'SM'});
+    if (uni.key === 'transformer' && variableTap(p, region, component.id)) { const {center: {x, y}, r} = unifilarGeometry({W, H, ports: spec.ports}); arrowAcross(path, x - 0.8 * r, y + 1.9 * r, x + 0.8 * r, y - 1.9 * r); }
+    if (uni.key === 'load' && p.loadModel === 'zip') { const {center: {x, y}, r} = unifilarGeometry({W, H, ports: spec.ports}); plain('ZIP', x, y + 1.3 * r + 6); }
     pinDots(add, spec, W);
-    return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+    return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), hidePorts};
   }
+  const run = component.type === 'line' && p.lineModel === 'impedance' && p.view === 'uni';   // só um traço: o valor fica junto dele (embaixo; ao lado, na vertical) e também serve para clicar e arrastar
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
   measureArrow(add, spec, p);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), hidePorts, ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /**
  * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,
@@ -675,10 +917,11 @@ function measureArrow(add, spec, params) {
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
-const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
+const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, fault: 7, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {
+    if (q.hidden) continue;   // a hidden pin (a busbar's) has no dot
     const {x, y} = q.offset;
     add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.kind === 'bundle' ? 'any' : q.domain}`, 'data-pin': q.id});
     if (q.kind === 'signal-in' && hasInputArrows(spec.sym) && !OWN_ARROWS.has(spec.sym)) {   // open head, inputs only (arrow-symbols.js, shared with EEVL Spice)
@@ -828,23 +1071,23 @@ function blockBody(ctx, spec, component) {
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
-  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const cmd = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
   const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression']);
+  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression']);
   const custom = customTypes.has(component.type) ? String(component.display?.text ?? '').trim() : '';
   if (custom) {
-    if (['script', 'simple_c', 'expression'].includes(component.type)) {
+    if (['script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(component.type)) {
       const info = component.type === 'script' ? scriptPinInfo(component) : null;
       const labels = info ? scriptPinLabels(ctx.p, info.functions, info.widths) : {ins: [], outs: []};
       for (const q of spec.ports) {
         const input = q.id.startsWith('u');
         const named = [...labels.ins, ...labels.outs].find(l => l.id === q.id);
         const n = q.id.slice(1);
-        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
-        const nm = short(named?.name || fallback, 7);
+        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (component.type === 'c_function' || component.type === 'blackbox' || component.type === 'sim_dsp') ? (cFunctionPinLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
+        const nm = short(named?.name || (component.type === 'sim_dsp' ? dspPinName(ctx.p, q.id, cFunctionPinLabels(ctx.p)) : null) || fallback, 7);
         text(nm, input ? 14 : W - 14, q.offset.y, 9, {
           anchor: input ? 'start' : 'end',
           tex: named?.vector ? '\\mathbf{' + nm.replace(/[^A-Za-z0-9]/g, '') + '}' : nameTex(nm),
@@ -852,7 +1095,7 @@ function blockBody(ctx, spec, component) {
         });
       }
     }
-    const hasPins = ['script', 'simple_c', 'expression'].includes(component.type);
+    const hasPins = ['script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(component.type);
     if (['tf', 'ss'].includes(component.type)) {
       displayLines(ctx.doc, ctx.g, component, custom, W / 2, H / 2, W - 32, H - 20, 368);
     } else text(custom, (bx[0] + bx[1]) / 2, H / 2, 10, {tex: displayTex(custom), maxWidth: hasPins ? W - 112 : W - 32, maxHeight: H - 20});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {
-  IMAGES, presets, syntheticImage, analyzeImage, encode, rateDistortion, inspectBlock,
+  IMAGES, presets, syntheticImage, analyzeImage, encode, psnrAxis, rateDistortion, inspectBlock,
   quantizationTable, validateImage, simulate, RD_QUALITIES
 } from '../simulators/signal-processing/image-compression-dct/model.js';
 import {huffmanCode} from '../assets/js/core/source-coding.js';
@@ -101,6 +101,20 @@ test('presets run and invalid inputs report codes', () => {
   assert.equal(code(() => validateImage({width: 4, height: 8, pixels: new Uint8Array(32)})), 'IMAGE_SIZE');
   assert.equal(code(() => validateImage({width: 8, height: 8, pixels: new Uint8Array(10)})), 'IMAGE_DATA');
   assert.equal(code(() => validateImage({width: 8, height: 8, pixels: Array(64).fill(300)})), 'IMAGE_DATA');
+});
+
+test('the PSNR axis has room for the points, and a usual range when every quality comes back without error', () => {
+  assert.deepEqual(psnrAxis([31.2, 48.1, Infinity]), {min: 25, max: 55});
+  assert.deepEqual(psnrAxis([48.1]), {min: 45, max: 55});
+  for (const none of [[], [Infinity, Infinity]]) assert.deepEqual(psnrAxis(none), {min: 20, max: 60});
+  // Above the limit of the axis the points stay on its top line, and the axis is not turned over.
+  for (const values of [[96], [84.9, 120], [79, 99]]) {
+    const {min, max} = psnrAxis(values);
+    assert.ok(min >= 0 && max - min >= 5 && max <= 80, JSON.stringify([values, min, max]));
+  }
+  // One grey, equal to the level that the DCT subtracts: nothing is lost at any quality.
+  const gray = analyzeImage({width: 64, height: 64, pixels: new Uint8ClampedArray(64 * 64).fill(128)});
+  for (const table of ['jpeg', 'uniform']) assert.ok(rateDistortion(gray, table).every(({psnr}) => psnr === Infinity));
 });
 
 test('locales: same keys and placeholders in pt-BR, en and es', async () => {

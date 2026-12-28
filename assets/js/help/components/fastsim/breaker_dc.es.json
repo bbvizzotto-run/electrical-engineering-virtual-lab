@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "breaker_dc",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Interruptor CC",
+  "summary": "Interruptor de un sistema CC (HVDC): un polo por conductor del conjunto PN, PR o PMN, cada uno un interruptor principal en paralelo con un pararrayos. La corriente CC no tiene cero natural: al abrir, la corriente pasa al pararrayos, que sostiene cerca de Vc (por encima de la tensión del sistema) y la lleva a cero; después, solo la fuga Ileak·v/Vc. Abre en t_open o por la señal cmd (cerrado mientras > 0,5). Solo en la Región SEP en EMT.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Polo P, primer lado.",
+      "example": "p=p1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Polo M, primer lado.",
+      "example": "m=m1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Polo N, primer lado.",
+      "example": "n=n1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Polo R, primer lado.",
+      "example": "r=r1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p2",
+      "text": "Polo P, segundo lado.",
+      "example": "p2=p2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m2",
+      "text": "Polo M, segundo lado.",
+      "example": "m2=m2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n2",
+      "text": "Polo N, segundo lado.",
+      "example": "n2=n2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r2",
+      "text": "Polo R, segundo lado.",
+      "example": "r2=r2"
+    },
+    {
+      "id": "cmd",
+      "kind": "señal (entrada)",
+      "var": "signal",
+      "unit": "",
+      "text": "Mando (cerrado mientras > 0,5), con control = signal.",
+      "example": "cmd=trip"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conjunto de conductores: PN, PR o PMN.",
+        "example": "PN"
+      },
+      "control": {
+        "text": "time (abre en t_open) o signal (pin cmd).",
+        "example": "time"
+      },
+      "t_open": {
+        "text": "Instante de apertura (s).",
+        "example": "0.1"
+      },
+      "Ron": {
+        "text": "Resistencia del interruptor cerrado (Ω), > 0.",
+        "example": "1e-3"
+      },
+      "Vc": {
+        "text": "Tensión de enclavamiento del pararrayos (V), por encima de la tensión del sistema.",
+        "example": "1.5e5"
+      },
+      "Rc": {
+        "text": "Resistencia por encima de Vc (Ω), > 0.",
+        "example": "1"
+      },
+      "Ileak": {
+        "text": "Corriente de fuga del pararrayos en Vc (A), > 0.",
+        "example": "1e-3"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "fault_dc",
+    "line_dc",
+    "switch"
+  ],
+  "todo": []
+}

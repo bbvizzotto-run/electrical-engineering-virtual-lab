@@ -53,7 +53,7 @@ export const LANGUAGE_ES = {
             ['Sintaxis solo de Octave (`#`, `!=`, `!`, `+=`, `x++`, `endif`, `printf`)', 'Error con la forma correcta; el resto del script se sigue analizando', 'Aceptada en Octave'],
             ['`"texto"` y `\'texto\'`', 'Los dos son `char` (no existe el tipo `string`)', 'En MATLAB, `"..."` es `string`'],
             ['Nombres de variables', 'Aceptan letras griegas (`ω`, `Δt`, `θ_1`); `π` es una constante predefinida y no se puede reasignar', 'Solo ASCII'],
-            ['Dimensiones', 'Solo 2-D', 'N-D'],
+            ['Dimensiones', 'Matrices 2-D y arreglos hasta 3-D', 'N-D'],
             ['Celdas, structs, `try`/`catch`, `global`', 'Fuera de la v1 (`try`/`catch` está previsto para la v2)', 'Compatibles'],
             ['`persistent x = 0, y` (sinónimo: `static`)', 'Solo en funciones; el inicializador se ejecuta en la primera llamada; sin él la variable es `[]`; el estado vive en la ejecución (se reinicia con una nueva ejecución o `clear`); no se combina con un tipo', 'Compatible'],
             ['Tipos `int8`...`uint64`, `single`', 'No existen; `int` es un `double` de valor entero (declaración)', 'Compatibles'],
@@ -132,7 +132,7 @@ export const TUTORIALS_ES = {
       blocks: [
         'Las funciones del usuario van al final del script, después de todo el código, con `end`. Hay `nargin` y `nargout`, varios retornos y ámbito propio (sin `global`). Las funciones anónimas capturan las variables por valor, en el momento de la creación; `@nombre` crea un handle.',
         null,
-        'Las funciones que reciben otra función (`ode45`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd`) aceptan handles y funciones anónimas.',
+        'Las funciones que reciben otra función (`ode45`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd`, `particleswarm`) aceptan handles y funciones anónimas.',
       ],
     },
     'tut-debug': {
@@ -172,7 +172,7 @@ export const TUTORIALS_ES = {
     'tut-ode': {
       title: 'EDO, raíces e integrales',
       blocks: [
-        '`ode45` y `ode23` resuelven y\' = f(t, y) con paso adaptativo; `y` tiene una fila por instante. `fzero` encuentra raíces escalares, `fsolve` resuelve sistemas no lineales, `integral` calcula integrales definidas, `fminsearch` minimiza sin derivadas y `fminbnd` encuentra el mínimo en un intervalo.',
+        '`ode45` y `ode23` resuelven y\' = f(t, y) con paso adaptativo; `y` tiene una fila por instante. `fzero` encuentra raíces escalares, `fsolve` resuelve sistemas no lineales, `integral` calcula integrales definidas, `fminsearch` minimiza sin derivadas, `fminbnd` encuentra el mínimo en un intervalo y `particleswarm` hace la búsqueda global dentro de límites.',
         null,
         null,
       ],

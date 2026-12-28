@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; img-src 'self' data: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/logoEEVL.svg; frame-src 'self' https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/; base-uri 'none'; form-action 'none'">
   <title>EEVL Lecture</title>
+  <link rel="icon" href="../../assets/branding/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/project-directory.css?v=1.1.183">
+  <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
   <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
@@ -14,10 +17,8 @@
       <span id="file-name" class="file-name"></span>
       <span id="dirty-state" class="dirty-state" role="status"></span>
     </div>
-    <div class="file-actions">
-      <button type="button" id="new-lesson" data-label="new"></button>
-      <button type="button" id="open-lesson" data-label="open"></button>
-      <button type="button" class="primary" id="save-lesson" data-label="save"></button>
+    <div class="header-actions">
+      <button type="button" id="presenter-btn" aria-haspopup="dialog"></button>
       <select id="language" data-aria="language">
         <option value="pt-BR" lang="pt-BR">PT-BR</option>
         <option value="en" lang="en">EN</option>
@@ -25,46 +26,120 @@
       </select>
     </div>
   </header>
-  <div class="toolbar">
-    <div class="tools">
-      <button type="button" id="undo" data-label="undo"></button>
-      <button type="button" id="redo" data-label="redo"></button>
-      <span class="separator"></span>
-      <button type="button" id="add-text" data-label="add-text"></button>
-      <button type="button" id="add-image" data-label="add-image"></button>
+  <div class="toolbar" id="toolbar" role="group" data-aria="toolbar">
+    <button type="button" class="tool" id="toggle-rail" data-icon="panel-left" aria-pressed="true" aria-controls="rail"><span class="tool-name" data-label="slides"></span></button>
+    <span class="separator" aria-hidden="true"></span>
+    <button type="button" class="tool" id="new-lesson" data-icon="file-new" data-compact><span class="tool-name" data-label="new"></span></button>
+    <button type="button" class="tool" id="open-lesson" data-icon="file-open" data-compact><span class="tool-name" data-label="open"></span></button>
+    <button type="button" class="tool" id="save-lesson" data-icon="save" aria-keyshortcuts="Control+S" data-keys="Ctrl+S"><span class="tool-name" data-label="save"></span></button>
+    <span class="separator" aria-hidden="true"></span>
+    <button type="button" class="tool" id="undo" data-icon="undo" aria-keyshortcuts="Control+Z" data-keys="Ctrl+Z"><span class="tool-name" data-label="undo"></span></button>
+    <button type="button" class="tool" id="redo" data-icon="redo" aria-keyshortcuts="Control+Y" data-keys="Ctrl+Y"><span class="tool-name" data-label="redo"></span></button>
+    <span class="separator" aria-hidden="true"></span>
+    <div class="tool-menu" data-collapse>
+      <button type="button" class="tool" id="insert-menu" data-icon="plus" data-menu-button aria-expanded="false" aria-controls="insert-items"><span class="tool-name" data-label="insert"></span></button>
+      <div class="tool-items" id="insert-items">
+        <button type="button" class="tool" id="add-text" data-icon="textbox"><span class="tool-name" data-label="add-text"></span></button>
+        <button type="button" class="tool" id="add-code" data-icon="code"><span class="tool-name" data-label="add-code"></span></button>
+        <button type="button" class="tool" id="add-image" data-icon="image"><span class="tool-name" data-label="add-image"></span></button>
+        <button type="button" class="tool" id="add-table" data-icon="table" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-table"></span></button>
+        <button type="button" class="tool" id="add-shape" data-icon="shapes" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-shape"></span></button>
+        <button type="button" class="tool" id="add-arrow" data-icon="arrow" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-arrow"></span></button>
+        <button type="button" class="tool" id="add-app" data-icon="app"><span class="tool-name" data-label="add-app"></span></button>
+        <button type="button" class="tool" id="add-question"><span class="tool-icon tool-glyph" aria-hidden="true">?</span><span class="tool-name" data-label="add-question"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-list" data-icon="list-ul" aria-pressed="false" aria-keyshortcuts="Control+Shift+8" data-keys="Ctrl+Shift+8"><span class="tool-name" data-label="add-list"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-numbered" data-icon="list-ol" aria-pressed="false" aria-keyshortcuts="Control+Shift+7" data-keys="Ctrl+Shift+7"><span class="tool-name" data-label="add-numbered"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-symbols"><span class="tool-icon tool-glyph" aria-hidden="true">π</span><span class="tool-name" data-label="symbols"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-equation" data-icon="sigma"><span class="tool-name" data-label="add-equation"></span></button>
+        <button type="button" class="tool" data-text-tool id="add-reference"><span class="tool-icon tool-glyph is-small" aria-hidden="true">[1]</span><span class="tool-name" data-label="add-reference"></span></button>
+      </div>
     </div>
-    <div class="tools">
-      <button type="button" id="theme" data-label="theme" aria-pressed="false" aria-controls="theme-panel"></button>
-      <button type="button" id="organize" data-label="organize"></button>
-      <button type="button" id="reference" data-label="reference"></button>
+    <span class="separator" aria-hidden="true"></span>
+    <button type="button" class="tool" id="theme" data-icon="palette" data-compact aria-pressed="false" aria-controls="theme-panel"><span class="tool-name" data-label="theme"></span></button>
+    <button type="button" class="tool" id="numbering" data-compact><span class="tool-icon tool-glyph is-small" aria-hidden="true">1.2</span><span class="tool-name" data-label="numbering"></span></button>
+    <button type="button" class="tool" id="organize" data-icon="grid" data-compact><span class="tool-name" data-label="organize"></span></button>
+    <div class="tool-menu">
+      <button type="button" class="tool" id="more-menu" data-icon="more" data-menu-button aria-expanded="false" aria-controls="more-items"><span class="tool-name" data-label="more"></span></button>
+      <div class="tool-items" id="more-items">
+        <button type="button" class="tool" id="show-rulers" data-icon="ruler"><span class="tool-name" data-label="menu-rulers"></span></button>
+        <button type="button" class="tool" id="show-guides" data-icon="align-center"><span class="tool-name" data-label="menu-guides"></span></button>
+        <button type="button" class="tool" id="add-guide-x" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-x"></span></button>
+        <button type="button" class="tool" id="add-guide-y" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-y"></span></button>
+        <button type="button" class="tool" id="clear-guides" data-icon="trash"><span class="tool-name" data-label="menu-clear-guides"></span></button>
+        <button type="button" class="tool" id="find" data-icon="search" aria-keyshortcuts="Control+H" data-keys="Ctrl+H"><span class="tool-name" data-label="find-title"></span></button>
+        <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
+        <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
+        <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
+        <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
+        <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
+        <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
+      </div>
     </div>
+    <span class="tool-space"></span>
+    <button type="button" class="tool" id="read" data-icon="book" data-compact><span class="tool-name" data-label="read"></span></button>
+    <button type="button" class="tool tool-primary" id="present" data-icon="present" aria-keyshortcuts="Shift+F5" data-keys="Shift+F5"><span class="tool-name" data-label="present"></span></button>
+    <button type="button" class="tool" id="toggle-inspector" data-icon="panel-right" aria-pressed="true" aria-controls="inspector"><span class="tool-name" data-label="properties"></span></button>
   </div>
   <div class="editor">
-    <aside class="rail" aria-labelledby="rail-title">
+    <aside class="rail" id="rail" aria-labelledby="rail-title">
+      <div class="tabs" role="tablist" data-aria="rail-tabs">
+        <button type="button" role="tab" id="tab-slides" aria-controls="rail-slides" data-label="slides"></button>
+        <button type="button" role="tab" id="tab-files" aria-controls="rail-files" data-label="files"></button>
+      </div>
+      <div role="tabpanel" id="rail-files" aria-labelledby="tab-files" hidden><p class="hint" data-label="files-hint"></p></div>
+      <div role="tabpanel" id="rail-slides" aria-labelledby="tab-slides">
       <div class="panel-title">
         <h2 id="rail-title" data-label="slides"></h2>
-        <button type="button" id="add-slide" data-aria="add-slide">+</button>
+        <button type="button" id="add-blank" data-aria="menu-blank-slide"></button>
+      </div>
+      <div class="split-button">
+        <button type="button" id="add-slide" aria-keyshortcuts="Control+M"><span aria-hidden="true">+</span> <span data-label="menu-new-slide"></span></button>
+        <button type="button" id="choose-layout" data-aria="choose-layout" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <ol id="slide-list"></ol>
       <div class="reorder">
+        <button type="button" id="add-after" data-aria="menu-new-slide" aria-keyshortcuts="Control+M">+</button>
         <button type="button" id="earlier" data-aria="earlier">↑</button>
         <button type="button" id="later" data-aria="later">↓</button>
         <button type="button" id="delete-slide" data-aria="delete-slide">×</button>
       </div>
-    </aside>
-    <main id="workspace" class="workspace" data-aria="stage">
-      <div id="sheet-frame" class="sheet-frame">
-        <article id="sheet" class="sheet">
-          <h1 id="current-title"></h1>
-          <div id="blocks" class="blocks"></div>
-        </article>
       </div>
-    </main>
-    <aside class="inspector" data-aria="properties">
+    </aside>
+    <div class="split-rail" id="split-rail" data-aria="resize-rail"></div>
+    <div class="stage-area" id="stage-area">
+      <div class="context-bar" id="context-bar" role="toolbar" data-aria="context-bar"></div>
+      <div class="stage-view">
+        <div class="ruler-corner" aria-hidden="true"></div>
+        <div class="ruler" id="ruler-x" data-axis="x" aria-hidden="true"></div>
+        <div class="ruler" id="ruler-y" data-axis="y" aria-hidden="true"></div>
+        <main id="workspace" class="workspace" data-aria="stage" tabindex="0">
+          <div id="sheet-frame" class="sheet-frame">
+            <article id="sheet" class="sheet">
+              <h1 id="current-title" class="sheet-title"></h1>
+              <div id="blocks" class="blocks"></div>
+            </article>
+          </div>
+        </main>
+      </div>
+      <div class="split-notes" id="split-notes" data-aria="resize-notes"></div>
+      <section class="notes-panel" id="notes-panel" data-aria="side-texts">
+        <div class="notes-bar">
+          <div class="tabs" role="tablist" data-aria="side-texts">
+            <button type="button" role="tab" id="tab-notes" aria-controls="notes-field" data-label="notes"></button>
+            <button type="button" role="tab" id="tab-reading" aria-controls="notes-field" data-label="reading-text"></button>
+          </div>
+          <label class="notes-first" hidden><input type="checkbox" id="reading-first"><span data-label="reading-first"></span></label>
+        </div>
+        <p class="hint" hidden><span data-label="notes-structure"></span> <button type="button" id="notes-convert" data-label="notes-convert"></button></p>
+        <textarea id="notes-field" data-kind="box"></textarea>
+      </section>
+    </div>
+    <aside class="inspector" id="inspector" data-aria="properties">
       <div id="property-panel">
       <h2 id="property-title" data-label="properties"></h2>
       <label><span data-label="lesson-title"></span><input type="text" id="lesson-title"></label>
       <label><span data-label="slide-title"></span><input type="text" id="slide-title"></label>
+      <div class="theme-actions"><button type="button" id="change-layout" aria-haspopup="menu" aria-expanded="false"></button></div>
       <section id="object-properties"></section>
       </div>
       <section id="theme-panel" aria-labelledby="theme-title" hidden>
@@ -75,6 +150,7 @@
         </select></label>
         <label><span data-label="theme-base"></span><select id="theme-base"></select></label>
         <p class="hint" id="theme-origin"></p>
+        <div class="theme-actions"><button type="button" id="open-background" data-label="menu-background"></button></div>
         <div class="theme-colors" id="theme-colors"></div>
         <label><span data-label="theme-font"></span><select id="theme-font"></select></label>
         <div class="dimensions" id="theme-numbers"></div>
@@ -91,7 +167,8 @@
       </section>
     </aside>
   </div>
-  <footer><span id="status" role="status"></span><span id="position"></span></footer>
+  <footer><span id="status" role="status"></span><button type="button" id="broken-references" hidden></button><span class="zoom-tools" role="group" data-aria="zoom"><button type="button" id="zoom-out" data-aria="zoom-out" aria-keyshortcuts="Control+Alt+-">−</button><button type="button" id="zoom-fit" data-aria="zoom-fit" aria-keyshortcuts="Control+Alt+0"></button><button type="button" id="zoom-in" data-aria="zoom-in" aria-keyshortcuts="Control+Alt+=">+</button></span><span id="position"></span></footer>
+  <dialog id="presentation" class="presentation" data-aria="present"></dialog>
   <dialog id="slide-grid" aria-labelledby="grid-title">
     <div class="grid-bar">
       <h2 id="grid-title" data-label="organize"></h2>
@@ -100,7 +177,215 @@
     <ol id="grid-list"></ol>
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
-  <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+  <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="app-dialog" aria-labelledby="app-title">
+    <h2 id="app-title" data-label="add-app"></h2>
+    <label class="app-field"><span data-label="app-search"></span><input type="search" id="app-search" autocomplete="off"></label>
+    <p class="hint" id="app-count" role="status"></p>
+    <ul id="app-list"></ul>
+    <form id="app-link-form" novalidate>
+      <h3 data-label="app-external"></h3>
+      <label class="app-field"><span data-label="app-address"></span><input type="url" id="app-address" placeholder="https://"></label>
+      <label class="app-field"><span data-label="app-name"></span><input type="text" id="app-name"></label>
+      <div class="crop-actions">
+        <button type="button" id="app-cancel" data-label="crop-cancel"></button>
+        <button type="submit" class="primary" data-label="app-add-link"></button>
+      </div>
+    </form>
+  </dialog>
+  <input type="file" id="question-image" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="question-dialog" class="window" aria-labelledby="question-title">
+    <div class="question-head">
+      <h2 id="question-title"></h2>
+      <label class="window-field is-short"><span data-label="question-type"></span><select id="question-kind"></select></label>
+      <div class="question-tools" id="question-tools" role="group" data-aria="toolbar"></div>
+    </div>
+    <div class="question-columns">
+      <div id="question-fields"></div>
+      <section class="question-side" aria-labelledby="question-preview-title">
+        <h3 id="question-preview-title" data-label="question-preview"></h3>
+        <div class="object-content question-preview"><div id="question-preview"></div></div>
+        <p class="hint" id="question-note" role="status"></p>
+      </section>
+    </div>
+    <div class="question-end">
+      <p id="question-wrong" class="math-error" role="alert"></p>
+      <div class="crop-actions">
+        <button type="button" id="question-cancel" data-label="crop-cancel"></button>
+        <button type="button" class="primary" id="question-use" aria-keyshortcuts="Control+Enter"></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="lock-dialog" class="window" aria-labelledby="lock-title">
+    <h2 id="lock-title" data-label="script-password"></h2>
+    <div id="lock-body"></div>
+    <p id="lock-wrong" class="math-error" role="alert"></p>
+    <div class="crop-actions">
+      <button type="button" id="lock-remove"></button>
+      <button type="button" id="lock-cancel"></button>
+      <button type="button" class="primary" id="lock-use"></button>
+    </div>
+  </dialog>
+  <dialog id="app-setup" class="window" aria-labelledby="app-setup-title">
+    <h2 id="app-setup-title"></h2>
+    <p class="hint" data-label="app-setup-hint"></p>
+    <div id="app-setup-place"></div>
+    <fieldset id="app-setup-controls">
+      <legend data-label="app-setup-controls"></legend>
+      <div id="app-setup-list" class="window-row"></div>
+      <p class="hint" data-label="app-setup-controls-hint"></p>
+      <details id="app-setup-ranges">
+        <summary data-label="app-setup-ranges"></summary>
+        <p class="hint" data-label="app-setup-ranges-hint"></p>
+        <div id="app-setup-rows"></div>
+      </details>
+    </fieldset>
+    <div class="app-setup-end">
+      <p id="app-setup-refused" role="status"></p>
+      <p id="app-setup-wrong" role="status"></p>
+      <div class="crop-actions">
+        <button type="button" id="app-setup-original" data-label="app-setup-original"></button>
+        <button type="button" id="app-setup-cancel" data-label="crop-cancel"></button>
+        <button type="button" class="primary" id="app-setup-use" data-label="app-setup-use"></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="sim-setup" class="window" aria-labelledby="sim-setup-title">
+    <h2 id="sim-setup-title"></h2>
+    <p class="hint" data-label="sim-setup-hint"></p>
+    <div id="sim-setup-place"></div>
+    <div class="app-setup-end">
+      <p id="sim-setup-status" role="status"></p>
+      <div class="crop-actions">
+        <button type="button" class="primary" id="sim-setup-close" data-label="close"></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="check-dialog" class="window" aria-labelledby="check-title">
+    <h2 id="check-title" data-label="check-lesson"></h2>
+    <p id="check-summary"></p>
+    <div id="check-report"></div>
+    <div class="crop-actions">
+      <button type="button" id="check-copy" data-label="check-copy"></button>
+      <button type="button" class="primary" id="check-close" data-label="close"></button>
+    </div>
+  </dialog>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <h2 id="import-title" data-label="import-title"></h2>
+    <p id="import-summary"></p>
+    <div id="import-report"></div>
+    <div class="crop-actions">
+      <button type="button" id="import-cancel" data-label="crop-cancel"></button>
+      <button type="button" class="primary" id="import-accept" data-label="import-accept"></button>
+    </div>
+  </dialog>
+  <input type="file" id="background-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="background-dialog" aria-labelledby="background-title">
+    <h2 id="background-title" data-label="background"></h2>
+    <div class="background-body">
+      <div id="background-preview" class="background-preview" aria-hidden="true"><strong data-label="background-sample"></strong><span data-label="background-sample-text"></span></div>
+      <div>
+        <h3 data-label="background-color"></h3>
+        <div class="swatches" id="background-colors" role="group" data-aria="background-color"></div>
+        <label class="background-other"><span data-label="shape-custom"></span><input type="color" id="background-custom"></label>
+        <h3 data-label="background-image"></h3>
+        <div class="background-buttons">
+          <button type="button" id="background-choose" data-label="background-choose"></button>
+          <button type="button" id="background-remove" data-label="background-remove"></button>
+        </div>
+      </div>
+    </div>
+    <p class="hint" id="background-note" role="status"></p>
+    <div class="crop-actions">
+      <button type="button" id="background-cancel" data-label="crop-cancel"></button>
+      <button type="button" id="background-slide" data-label="background-slide"></button>
+      <button type="button" class="primary" id="background-all" data-label="background-all"></button>
+    </div>
+  </dialog>
+  <dialog id="reference-dialog" class="window" aria-labelledby="reference-title" data-keeps-text>
+    <h2 id="reference-title" data-label="ref-title"></h2>
+    <label class="window-field"><span data-label="ref-search"></span><input type="search" id="reference-search" autocomplete="off"></label>
+    <div id="reference-list"></div>
+    <div class="crop-actions">
+      <button type="button" id="reference-sources" data-label="ref-new-source"></button>
+      <button type="button" id="reference-cancel" data-label="crop-cancel"></button>
+    </div>
+  </dialog>
+  <dialog id="numbering-dialog" class="window" aria-labelledby="numbering-title" data-keeps-text>
+    <h2 id="numbering-title" data-label="numbering"></h2>
+    <div class="tabs" role="tablist" data-aria="numbering">
+      <button type="button" role="tab" id="tab-numbers" aria-controls="panel-numbers" data-label="tab-numbers"></button>
+      <button type="button" role="tab" id="tab-sources" aria-controls="panel-sources" data-label="tab-sources"></button>
+    </div>
+    <div role="tabpanel" id="panel-numbers" aria-labelledby="tab-numbers">
+      <h3 data-label="slides"></h3>
+      <div class="window-row">
+        <label class="window-check"><input type="checkbox" id="number-slides"><span data-label="number-slides"></span></label>
+        <label><span data-label="number-format"></span> <select id="number-format"><option value="n">3</option><option value="n/total">3/12</option></select></label>
+        <label class="window-check"><input type="checkbox" id="number-cover"><span data-label="number-cover"></span></label>
+      </div>
+      <h3 data-label="sections"></h3>
+      <ul id="section-list" class="window-list"></ul>
+      <p class="hint" data-label="section-hint"></p>
+      <button type="button" id="add-section" data-label="section-add"></button>
+      <h3 data-label="equations"></h3>
+      <label><span data-label="number-equations"></span> <select id="number-equations">
+        <option value="lesson" data-label="number-lesson"></option>
+        <option value="section" data-label="number-section"></option>
+      </select></label>
+      <p class="hint" data-label="equation-hint"></p>
+    </div>
+    <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" hidden>
+      <p class="hint" id="source-empty" data-label="source-empty"></p>
+      <ul id="source-list" class="window-list"></ul>
+      <label class="window-check"><input type="checkbox" id="show-references"><span data-label="show-references"></span></label>
+      <form id="source-form" novalidate>
+        <label class="window-field is-wide"><span data-label="source-authors"></span><input type="text" id="source-authors"></label>
+        <label class="window-field is-wide"><span data-label="source-title"></span><input type="text" id="source-title"></label>
+        <label class="window-field"><span data-label="source-venue"></span><input type="text" id="source-venue"></label>
+        <label class="window-field is-year"><span data-label="source-year"></span><input type="text" id="source-year"></label>
+        <label class="window-field is-wide"><span data-label="source-link"></span><input type="text" id="source-link" inputmode="url"></label>
+        <div class="window-row"><button type="submit" class="primary" id="source-save"></button><button type="button" id="source-new" data-label="source-cancel" hidden></button></div>
+      </form>
+      <details>
+        <summary data-label="bibtex"></summary>
+        <label class="window-field"><span data-label="bibtex-label"></span><textarea id="bibtex-text" rows="6" spellcheck="false"></textarea></label>
+        <button type="button" id="bibtex-import" data-label="bibtex-import"></button>
+      </details>
+      <p id="source-note" role="status"></p>
+    </div>
+    <div class="crop-actions"><button type="button" id="numbering-close" data-label="close"></button></div>
+  </dialog>
+  <dialog id="crop-dialog" aria-labelledby="crop-title">
+    <h2 id="crop-title" data-label="crop-open"></h2>
+    <div class="crop-tools">
+      <label><span data-label="crop-shape"></span><select id="crop-shape">
+        <option value="box" data-label="shape-box"></option>
+        <option value="ellipse" data-label="shape-ellipse"></option>
+        <option value="polygon" data-label="crop-polygon"></option>
+      </select></label>
+      <div id="crop-numbers" class="crop-tools">
+        <label><span>X (%)</span><input type="number" id="crop-x" min="0" max="100" step="any"></label>
+        <label><span>Y (%)</span><input type="number" id="crop-y" min="0" max="100" step="any"></label>
+        <label><span data-label="crop-width"></span><input type="number" id="crop-width" min="1" max="100" step="any"></label>
+        <label><span data-label="crop-height"></span><input type="number" id="crop-height" min="1" max="100" step="any"></label>
+      </div>
+      <div id="crop-points" hidden><button type="button" id="crop-add-point" data-label="crop-add-point"></button></div>
+    </div>
+    <div class="crop-area">
+      <div id="crop-stage" class="crop-stage">
+        <img id="crop-base" alt="" draggable="false">
+        <img id="crop-visible" alt="" draggable="false">
+        <button type="button" class="crop-move" data-handle="move"></button>
+      </div>
+    </div>
+    <p class="hint" data-label="crop-help"></p>
+    <div class="crop-actions">
+      <button type="button" id="crop-reset" data-label="crop-reset"></button>
+      <button type="button" id="crop-cancel" data-label="crop-cancel"></button>
+      <button type="button" class="primary" id="crop-apply" data-label="crop-apply"></button>
+    </div>
+  </dialog>
   <input type="file" id="theme-file" accept=".json,application/json" hidden>
   <script type="module" src="./editor.js"></script>
 </body>

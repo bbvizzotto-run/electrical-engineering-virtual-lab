@@ -1,5 +1,5 @@
 // C → Wasm page: a project of .c/.h files (CodeMirror editor), one marked .c compiled with the project's WCC compiler, optionally
-// hardened with Binaryen (in a Worker, pinned CDN version), checked against the black-box contract and downloaded as a .wasm.
+// hardened with Binaryen (in a Worker, pinned CDN version), checked against the controller contract (ABI v2, docs/C-CONTROLLER-ABI.md) and downloaded as a .wasm.
 // The source is never uploaded or stored; see docs/C-WASM-PAGE.md.
 import {initialize} from '../../assets/js/common.js';
 import {language as initialLanguage} from '../../assets/js/i18n.js';
@@ -7,8 +7,8 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {openCodeEditorWindow} from '../../assets/js/ui/code-editor-window.js';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {createHardener} from '../../assets/js/c-compiler/harden-client.js';
-import {createWorkerTaskManager} from '../../assets/js/workers/task-manager.js';
-import {simpleCExports} from '../../assets/js/fastsim/simple-c.js';
+import {cFunctionJob, stringifyCFiles} from '../../assets/js/fastsim/c-function.js';
+import {createControllerInspector} from '../../assets/js/fastsim/controller-inspect-client.js';
 import {BINARYEN_URL, TEMPLATE_C} from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -98,16 +98,16 @@ function setStatus(key, vars = {}) { statusState = [key, vars]; $('status').text
 function showErrors(text) { const pre = $('errors'); pre.hidden = !text; pre.textContent = text ?? ''; }
 
 // ---- workers ----
-const exec = createWorkerTaskManager({
-  timeoutMs: 20000, maxQueue: 2,
-  createWorker: () => new Worker(new URL('./wasm-worker.js', import.meta.url), {type: 'module'}),
-  decode: (d, id) => d?.id !== id ? null : d.type === 'result' ? {type: 'result', result: d.result} : d.type === 'error' ? {type: 'error', error: new Error(d.message)} : null,
-});
+const inspector = createControllerInspector();   // describe and compare run in a Worker that the task manager terminates on timeout
 
 // ---- compile ----
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 async function sha256(bytes) { return crypto?.subtle ? hex(await crypto.subtle.digest('SHA-256', bytes)) : '—'; }
 const safeModuleName = () => { const v = $('module-name').value.trim(); return /^[A-Za-z0-9_.-]{1,60}$/.test(v) ? v.replace(/\.wasm$/, '') : 'controller'; };
+
+/** The block-like parameters the fields of step 2 describe: the glue of the project is generated from them (c-function.js). */
+const portParams = (project) => ({Ts: 1e-4, slowRatio: Number($('slow-ratio').value) || 0, nin: Number($('nin').value), nout: Number($('nout').value),
+  inNames: $('in-names').value.trim(), outNames: $('out-names').value.trim(), parNames: $('par-names').value.trim(), args: '', cMain: mainFile, cFiles: stringifyCFiles(project)});
 
 async function compile() {
   if (busy) return; syncActiveText(); showErrors(null);
@@ -118,7 +118,8 @@ async function compile() {
     setStatus('compiling');
     const project = {[mainFile]: files.get(mainFile)};
     for (const [name, text] of files) if (name.endsWith('.h')) project[name] = text;
-    const raw = await compiler.compile({files: project, entryPoints: simpleCExports, noMain: true});
+    let job; try { job = cFunctionJob(portParams(project)); } catch (e) { setStatus(''); showErrors(String(e?.message ?? e)); return; }
+    const raw = await compiler.compile(job);
     if (raw.exitCode !== 0 || !raw.wasm) { setStatus(''); showErrors(`${tr('compileError')}\n\n${raw.stderr || raw.stdout || ''}`); return; }
     let out = raw.wasm;
     if (level === 'strip') {
@@ -127,7 +128,7 @@ async function compile() {
       catch (e) { setStatus(''); showErrors(tr('hardenError', {message: String(e?.message ?? e)})); return; }
     }
     setStatus('checking');
-    const inspection = await exec.submit({op: 'inspect', a: out});
+    const inspection = await inspector.describe(out);
     result = {raw: raw.wasm, out, level, inspection, hash: await sha256(out), rawHash: await sha256(raw.wasm), name: safeModuleName()};
     renderResult(); setStatus('done');
   } catch (e) { setStatus(''); showErrors(String(e?.message ?? e)); }
@@ -141,11 +142,15 @@ function renderResult() {
   const code = (t) => Object.assign(document.createElement('code'), {textContent: t});
   row('factSize', `${out.length} B`); row('factRaw', `${raw.length} B`); row('factLevel', level);
   row('factHash', code(hash));
-  row('factExports', code(inspection.exports.map((e) => e.name).join(', ') || '—'));
-  row('factImports', inspection.imports.length ? code(inspection.imports.map((i) => `${i.module}.${i.name}`).join(', ')) : tr('noImports'));
+  if (inspection.ok) {
+    const d = inspection.descriptor, side = (list) => list.map((p) => (p.width > 1 ? `${p.name}[${p.width}]` : p.name)).join(', ') || '—';
+    row('factInputs', code(side(d.inputs))); row('factOutputs', code(side(d.outputs))); row('factParams', code(d.params.join(', ') || '—'));
+    row('factSlow', tr(d.slow ? 'yes' : 'no'));
+  }
   const list = $('problems'); list.replaceChildren();
-  if (inspection.ok) { const li = document.createElement('li'); li.textContent = tr('contractOk'); li.dataset.ok = ''; list.append(li); }
-  else for (const p of inspection.problems) { const li = document.createElement('li'); li.textContent = tr(`problem-${p.code}`, {name: p.name ?? ''}); list.append(li); }
+  const li = document.createElement('li');
+  if (inspection.ok) { li.textContent = tr('contractOk'); li.dataset.ok = ''; } else li.textContent = tr('describeFailed', {message: inspection.message});
+  list.append(li);
   $('result').hidden = false;
 }
 function download(bytes, name, type) {
@@ -153,12 +158,11 @@ function download(bytes, name, type) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function verify() {
-  const nin = Number($('nin').value), nout = Number($('nout').value), out = $('verify-status');
+  const out = $('verify-status');
   if (!result) return;
-  if (![nin, nout].every((n) => Number.isInteger(n) && n >= 1 && n <= 16)) { out.textContent = tr('verifyPorts'); return; }
   $('verify').disabled = true; out.textContent = tr('verifying');
   try {
-    const r = await exec.submit({op: 'compare', a: result.raw, b: result.out, nin, nout});
+    const r = await inspector.compare(result.raw, result.out, 500);
     out.textContent = r.same ? tr('verifySame', {steps: r.steps}) : tr('verifyDiff', {step: r.firstDifference.step, output: r.firstDifference.output + 1, a: r.firstDifference.a, b: r.firstDifference.b});
   } catch (e) { out.textContent = e?.code === 'timeout' ? tr('verifyTimeout') : tr('verifyError', {message: String(e?.message ?? e)}); }
   finally { $('verify').disabled = false; }
@@ -200,4 +204,4 @@ $('enlarge').addEventListener('click', async () => {
   } catch (e) { windowOpen = false; throw e; }
 });
 applyLanguage();
-window.addEventListener('pagehide', () => exec.dispose());
+window.addEventListener('pagehide', () => inspector.dispose());

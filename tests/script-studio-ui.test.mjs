@@ -42,10 +42,11 @@ test('index.html: CSP por meta e nenhum script ou estilo inline', async () => {
   const html = await read('index.html');
   const meta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
   assert.ok(meta, 'meta CSP ausente');
-  for (const part of ["default-src 'self'", "script-src 'self' blob:", "worker-src 'self' blob:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
+  for (const part of ["default-src 'self'", "script-src 'self' blob: 'wasm-unsafe-eval';", "worker-src 'self' blob:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
     assert.ok(meta[1].includes(part), `CSP sem ${part}`);
   }
-  assert.ok(!meta[1].includes('unsafe-eval') && !meta[1].includes('unsafe-inline'));
+  // 'wasm-unsafe-eval' só libera compilar WebAssembly (kernels, docs/WASM-KERNELS.md); eval e Function seguem proibidos
+  assert.ok(!meta[1].includes("'unsafe-eval'") && !meta[1].includes('unsafe-inline'));
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     assert.match(m[1], /\bsrc=/, 'script inline');
     assert.equal(m[2].trim(), '', 'script com src e corpo');
@@ -219,7 +220,7 @@ test('editor: frases do CodeMirror traduzidas (pt-BR e es) cobrem todas as que o
 test('index.html: editor CodeMirror com reserva <textarea> oculta, sem afrouxar a CSP', async () => {
   const html = await read('index.html');
   const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
-  assert.ok(/style-src 'self'(;|$)/.test(csp) && !csp.includes('unsafe-inline') && !csp.includes('unsafe-eval'));
+  assert.ok(/style-src 'self'(;|$)/.test(csp) && !csp.includes('unsafe-inline') && !csp.includes("'unsafe-eval'"));
   assert.match(html, /id="cm-host"[^>]*hidden/);
   assert.match(html, /<textarea id="editor"[^>]*\bhidden\b/);
   assert.match(html, /id="gutter"[^>]*hidden/);

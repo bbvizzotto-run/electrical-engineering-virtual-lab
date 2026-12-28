@@ -958,7 +958,12 @@ function c2dmFn(a, nargout) {
   const k = stateSpace ? 4 : 2;
   const d = c2dFn([s, a[k], a[k + 1], a[k + 2]], name)[0];
   return stateSpace ? [matOf(d.core.A), matOf(d.core.B), matOf(d.core.C), matOf(d.core.D)]
-    : [row(d.core.num), row(d.core.den)];
+    : [row(padNum(d.core.num, d.core.den.length)), row(d.core.den)];
+}
+
+/** Como o MATLAB, c2dm devolve o numerador com tantas colunas quanto o denominador (zeros à esquerda). */
+function padNum(num, n) {
+  return num.length >= n ? num : [...new Array(n - num.length).fill(0), ...num];
 }
 
 function d2cFn(a) {

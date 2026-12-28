@@ -3,7 +3,9 @@
 //
 // Comportamento verificado com o Octave 8.4 (formas do resultado, crescimento, remoção, classes).
 // Divergências deliberadas do Octave:
-//  - Mais de 2 subscritos é erro (`tooManyDims`), conforme a seção 7 (N-D fica para depois).
+//  - Arranjos de até 3 dimensões (A(i,j,k), zeros(n,n,m)): ver "Arranjos 3-D" abaixo. Mais de 3 dimensões é erro
+//    (`tooManyDims`). Um arranjo 3-D indexado com menos subscritos que dimensões dobra as últimas (como o MATLAB) e
+//    não cresce nesse caso (`ndResize`).
 //  - Remoção linear numa matriz (A(idx) = []) devolve vetor LINHA, como o MATLAB; o Octave devolve coluna
 //    quando o índice é um vetor com mais de um elemento.
 //  - Remoção com dois subscritos aceita "faixa completa" (índices que cobrem toda a dimensão), como o
@@ -29,7 +31,7 @@
 import { fail } from './errors.js';
 import {
   makeMatrix, canon, isMatrix, toMatrix, COLON, sizeOf, limits, describe,
-  newReal,
+  newReal, dimsOf, normDims, makeND, MAX_DIMS,
 } from './value.js';
 import { isStruct, makeStruct, blankElement, sameFields, alignElems, checkStructSize } from './struct.js';
 import { isTable, selectTable, concatTables, tableVariables } from './table.js';
@@ -80,6 +82,7 @@ function build(rows, cols, re, im, cls) {
 
 /** Código de `end` usado no k-ésimo de n índices (1-base). */
 export function endValue(A, k, n) {
+  if (isMatrix(A) && A.dims) return n === 1 ? A.rows * A.cols : effDims(A.dims, n)[k - 1];
   const [r, c] = sizeOf(A);
   if (n === 1) return r * c;
   if (k === 1) return r;
@@ -97,9 +100,20 @@ const fmtBad = (v) => (typeof v === 'number' ? v : String(v));
  */
 function resolveIndex(ix, extent, dim, grow) {
   if (ix === COLON) {
-    const list = newReal(extent);
-    for (let i = 0; i < extent; i++) list[i] = i;
-    return { list, k: extent, rows: extent, cols: 1, colon: true, max: extent - 1 };
+    // A lista de ':' só é materializada quando alguém a lê (e só se couber no limite): resultados vazios, com outra
+    // dimensão zero, não percorrem nem alocam extensões enormes (zeros(0,1e7,1e7)(:,:)).
+    let all = null;
+    return {
+      get list() {
+        if (all === null) {
+          checkCount(extent);
+          all = newReal(extent);
+          for (let i = 0; i < extent; i++) all[i] = i;
+        }
+        return all;
+      },
+      k: extent, rows: extent, cols: 1, colon: true, max: extent - 1,
+    };
   }
   if (typeof ix === 'string') fail('badIndex', { value: `'${ix}'` });
   if (!(typeof ix === 'number' || typeof ix === 'boolean' || isMatrix(ix))) fail('badIndex', { value: describe(ix) });
@@ -158,12 +172,12 @@ export function subsref(A, subs) {
   }
   const a = view(A, '()');
   if (subs.length === 0) return A;
-  if (subs.length > 2) fail('tooManyDims');
+  if (subs.length > 2) return ndSubsref(A, a, subs);
   const { rows, cols } = a;
   const complex = !!a.im;
   if (subs.length === 1) {
     const idx = resolveIndex(subs[0], rows * cols, 0, false);
-    const [or, oc] = linearShape(rows, cols, idx);
+    const [or, oc] = A.dims ? [idx.rows, idx.cols] : linearShape(rows, cols, idx);
     const out = makeMatrix(or, oc);
     const k = idx.k;
     for (let t = 0; t < k; t++) out.re[t] = a.re[idx.list[t]];
@@ -175,6 +189,7 @@ export function subsref(A, subs) {
   }
   const I = resolveIndex(subs[0], rows, 1, false);
   const J = resolveIndex(subs[1], cols, 2, false);
+  if (I.k === 0 || J.k === 0) return build(I.k, J.k, new Float64Array(0), complex ? new Float64Array(0) : null, a.cls);
   const out = alloc(I.k, J.k, complex);
   for (let j = 0; j < J.k; j++) {
     const base = J.list[j] * rows;
@@ -186,6 +201,201 @@ export function subsref(A, subs) {
     }
   }
   return build(I.k, J.k, out.re, out.im, a.cls);
+}
+
+// ---- Arranjos 3-D -------------------------------------------------------------------------------
+// Um arranjo 3-D é uma Matrix com `dims` = [d1, d2, d3] (ver value.js). Com k subscritos, as dimensões efetivas são
+// as d (preenchidas com 1 até k); se k é menor que o número de dimensões, a última efetiva é o produto das restantes.
+
+/** Dimensões efetivas de um arranjo de dimensões `d` indexado com `k` subscritos. */
+export function effDims(d, k) {
+  const e = d.slice(0, k);
+  if (k < d.length) e[k - 1] = d.slice(k - 1).reduce((x, y) => x * y, 1);
+  while (e.length < k) e.push(1);
+  return e;
+}
+
+const prod = (a) => a.reduce((x, y) => x * y, 1);
+/** Rejeita, antes de alocar ou percorrer, um resultado com mais de `maxElements` elementos (índices repetidos). */
+function checkCount(n) {
+  if (n > limits.maxElements) fail('matrixTooLarge', { n, mb: Math.round((n * 8) / 1e6), limit: limits.maxElements });
+}
+const strides = (e) => { const s = [1]; for (let j = 1; j < e.length; j++) s.push(s[j - 1] * e[j - 1]); return s; };
+
+/**
+ * Percorre, em ordem de coluna, todas as combinações de `lists` (um array de índices 0-base por dimensão) e chama
+ * visit(deslocamento) com o deslocamento linear segundo `st` (strides). A primeira dimensão é o laço interno.
+ */
+function walk(lists, st, visit) {
+  const k = lists.length;
+  if (lists.some((l) => l.length === 0)) return;
+  const pos = new Array(k).fill(0);
+  const l0 = lists[0];
+  const n0 = l0.length;
+  for (;;) {
+    let base = 0;
+    for (let j = 1; j < k; j++) base += lists[j][pos[j]] * st[j];
+    for (let i = 0; i < n0; i++) visit(base + l0[i] * st[0]);
+    let j = 1;
+    while (j < k && ++pos[j] === lists[j].length) pos[j++] = 0;
+    if (j >= k) return;
+  }
+}
+
+/** Resultado N-D (ou 2-D) a partir das dimensões, dos buffers e da classe. */
+function buildND(dims, re, im, cls) {
+  const d = normDims(dims);
+  if (d.length <= 2) return build(d[0], d[1], re, im, cls);
+  if (cls === 'char') fail('charRows');
+  return makeND(d, re, im, cls === 'logical');
+}
+
+/** A(i,j,k,...) com 3 ou mais subscritos (A numérico, `a` a sua visão). */
+function ndSubsref(A, a, subs) {
+  const d = dimsOf(A);
+  const k = subs.length;
+  const e = effDims(d, k);
+  // Os índices dados pelo usuário (limitados por ele) são resolvidos primeiro; ':' só é materializado depois de conferir o
+  // tamanho do resultado, e nunca quando o resultado é vazio (zeros(0,1e9,2): A(:,:,1) não aloca 1e9 posições).
+  const I = subs.map((s, j) => (s === COLON ? null : resolveIndex(s, e[j], j + 1, false)));
+  const outDims = I.map((x, j) => (x ? x.k : e[j]));
+  if (normDims(outDims).length > MAX_DIMS) fail('tooManyDims');
+  const n = prod(outDims);
+  checkCount(n);
+  if (n === 0) return buildND(outDims, new Float64Array(0), a.im ? new Float64Array(0) : null, a.cls);
+  const lists = I.map((x, j) => (x ? x.list : Float64Array.from({ length: e[j] }, (_, i) => i)));
+  const re = newReal(n);
+  const im = a.im ? newReal(n) : null;
+  let t = 0;
+  walk(lists, strides(e), (off) => {
+    re[t] = a.re[off];
+    if (im) im[t] = a.im[off];
+    t++;
+  });
+  return buildND(outDims, re, im, a.cls);
+}
+
+/** A(subs...) = V quando A é 3-D ou há mais de 2 subscritos. */
+function ndSubsasgn(A, subs, V) {
+  const a = A === undefined ? null : view(A, '()');
+  const v = view(V, 'atribuição');
+  const src = a || emptyView();
+  const d = a ? dimsOf(A) : [0, 0];
+  const k = subs.length;
+  if (isDeleteValue(V)) return ndDelete(A, src, d, subs);
+  const cls = resultClass(a, v);
+  const complex = !!(src.im || v.im);
+  const vre = valuesFor(v, cls);
+  const nV = v.rows * v.cols;
+  const vScalar = nV === 1;
+  const vd = V !== undefined && isMatrix(V) && V.dims ? V.dims : [v.rows, v.cols];
+  const N = src.rows * src.cols;
+
+  if (k === 1) {
+    const idx = resolveIndex(subs[0], N, 0, true);
+    if (!vScalar && nV !== idx.k) fail('assignCountMismatch', { left: idx.k, right: nV });
+    if (idx.k && idx.max + 1 > N) fail(a && N > 0 ? 'ndResize' : 'linearGrowthMatrix');
+    const out = makeND(d);
+    if (complex) out.im = newReal(N);
+    out.re.set(src.re);
+    if (src.im) out.im.set(src.im);
+    for (let t = 0; t < idx.k; t++) {
+      const s = vScalar ? 0 : t;
+      out.re[idx.list[t]] = vre[s];
+      if (complex) out.im[idx.list[t]] = v.im ? v.im[s] : 0;
+    }
+    return buildND(d, out.re, out.im, cls);
+  }
+
+  const e = effDims(d, k);
+  const I = subs.map((s, j) => (s === COLON ? null : resolveIndex(s, e[j], j + 1, true)));
+  const L = I.map((x, j) => (x ? x.k : (e[j] > 0 ? e[j] : null)));
+  const nulls = L.map((x, j) => (x === null ? j : -1)).filter((j) => j >= 0);
+  if (nulls.length === 1) {
+    const others = prod(L.filter((x) => x !== null));
+    L[nulls[0]] = vScalar ? 1 : (others > 0 ? Math.floor(nV / others) : vd[nulls[0]] ?? 1);
+  } else if (nulls.length > 1) {
+    for (const j of nulls) L[j] = vScalar ? 1 : (vd[j] ?? 1);
+  }
+  if (!vScalar) {
+    const lhs = L.filter((x) => x !== 1);
+    const rhs = vd.filter((x) => x !== 1);
+    if (lhs.length !== rhs.length || lhs.some((x, i) => x !== rhs[i])) {
+      fail('assignCountMismatch', { left: L.join('×'), right: vd.join('×') });
+    }
+  }
+  const total = prod(L);
+  checkCount(total);
+  const lists = total > 0 ? L.map((len, j) => (I[j] ? I[j].list : Float64Array.from({ length: len }, (_, i) => i))) : null;
+  // dimensões do resultado
+  let outE = e.slice();
+  if (total > 0) outE = e.map((x, j) => Math.max(x, (I[j] ? I[j].max : L[j] - 1) + 1));
+  const grew = outE.some((x, j) => x !== e[j]);
+  if (grew && k < d.length) fail('ndResize');
+  const outD = k < d.length ? d : outE;
+  const outDims = normDims(outD);
+  if (outDims.length > MAX_DIMS) fail('tooManyDims');
+  const out = makeND(outDims);
+  if (complex) out.im = newReal(out.re.length);
+  if (src.re.length === 0) {
+    // nada a copiar (arranjo sem elementos): não percorre extensões possivelmente enormes
+  } else if (!grew) {
+    out.re.set(src.re);
+    if (src.im) out.im.set(src.im);
+  } else {
+    // copia o conteúdo antigo para o novo leiaute
+    const oldL = e.map((x) => Float64Array.from({ length: x }, (_, i) => i));
+    const newSt = strides(outE);
+    let t = 0;
+    walk(oldL, newSt, (off) => {
+      out.re[off] = src.re[t];
+      if (src.im) out.im[off] = src.im[t];
+      t++;
+    });
+  }
+  let t = 0;
+  if (lists) {
+    walk(lists, strides(outE), (off) => {
+      const s = vScalar ? 0 : t;
+      out.re[off] = vre[s];
+      if (complex) out.im[off] = v.im ? v.im[s] : 0;
+      t++;
+    });
+  }
+  return buildND(outDims, out.re, out.im, cls);
+}
+
+/** A(...) = [] em arranjo 3-D: só uma dimensão com índices, as demais ':'. */
+function ndDelete(A, a, d, subs) {
+  const k = subs.length;
+  if (k < d.length || k < 2) fail('ndDelete');
+  const e = effDims(d, k);
+  const R = subs.map((s, j) => (s === COLON ? null : resolveIndex(s, e[j], j + 1, false)));
+  const given = R.map((x, j) => (x ? j : -1)).filter((j) => j >= 0);
+  // índices que cobrem a dimensão inteira equivalem a ':'
+  const real = given.filter((j) => new Set(R[j].list).size !== e[j]);
+  if (real.length === 0) {
+    const nd = e.slice();
+    const j0 = given.length ? given[0] : 0;
+    nd[j0] = 0;
+    return buildND(nd, new Float64Array(0), a.im ? new Float64Array(0) : null, a.cls);
+  }
+  if (real.length > 1) fail('ndDelete');
+  const j0 = real[0];
+  const removed = new Set(R[j0].list);
+  const nd = e.slice();
+  nd[j0] = e[j0] - removed.size;
+  const n = prod(nd);
+  checkCount(n);
+  if (n === 0) return buildND(nd, new Float64Array(0), a.im ? new Float64Array(0) : null, a.cls);
+  const kept = [];
+  for (let i = 0; i < e[j0]; i++) if (!removed.has(i)) kept.push(i);
+  const lists = e.map((x, j) => (j === j0 ? Float64Array.from(kept) : Float64Array.from({ length: x }, (_, i) => i)));
+  const re = newReal(n);
+  const im = a.im ? newReal(n) : null;
+  let t = 0;
+  walk(lists, strides(e), (off) => { re[t] = a.re[off]; if (im) im[t] = a.im[off]; t++; });
+  return buildND(nd, re, im, a.cls);
 }
 
 // ---- subsasgn -----------------------------------------------------------------------------------
@@ -225,10 +435,12 @@ const nonSingleton = (r, c) => [r, c].filter((d) => d !== 1);
  */
 export function subsasgn(A, subs, V) {
   if (subs.length === 0) fail('badArgument', { name: 'atribuição', detail: 'índice ausente.' });
-  if (subs.length > 2) fail('tooManyDims');
+  const nd = subs.length > 2 || (isMatrix(A) && !!A.dims);
+  if (nd && (isStruct(A) || isCell(A) || isTable(A) || isStruct(V) || isCell(V))) fail('tooManyDims');
   if (isStruct(A) || (isStruct(V) && (A === undefined || (isMatrix(A) && A.rows === 0 && A.cols === 0)))) return structSubsasgn(A, subs, V);
   if (isCell(A) || (isCell(V) && (A === undefined || (isMatrix(A) && A.rows === 0 && A.cols === 0)))) return cellSubsasgn(A, subs, V);
   if (isTable(A)) fail('tableIndexAssign');
+  if (nd) return ndSubsasgn(A, subs, V);
   const a = A === undefined ? null : view(A, '()');
   const v = view(V, 'atribuição');
   const src = a || emptyView();
@@ -275,14 +487,17 @@ export function subsasgn(A, subs, V) {
         fail('assignCountMismatch', { left: `${L1}×${L2}`, right: `${v.rows}×${v.cols}` });
       }
     }
-    const iList = I ? I.list : Float64Array.from({ length: L1 }, (_, i) => i);
-    const jList = J ? J.list : Float64Array.from({ length: L2 }, (_, i) => i);
     if (L1 > 0 && L2 > 0) {
       outR = Math.max(rows, (I ? I.max : L1 - 1) + 1);
       outC = Math.max(cols, (J ? J.max : L2 - 1) + 1);
     }
+    checkCount(L1 * L2);
     dstList = newReal(L1 * L2);
-    for (let j = 0; j < L2; j++) for (let i = 0; i < L1; i++) dstList[j * L1 + i] = jList[j] * outR + iList[i];
+    if (L1 > 0 && L2 > 0) {
+      const iList = I ? I.list : Float64Array.from({ length: L1 }, (_, i) => i);
+      const jList = J ? J.list : Float64Array.from({ length: L2 }, (_, i) => i);
+      for (let j = 0; j < L2; j++) for (let i = 0; i < L1; i++) dstList[j * L1 + i] = jList[j] * outR + iList[i];
+    }
     srcOf = (t) => t;
     writes = L1 * L2;
   }
@@ -291,7 +506,7 @@ export function subsasgn(A, subs, V) {
   if (outR === rows) {
     out.re.set(src.re);
     if (src.im) out.im.set(src.im);
-  } else {
+  } else if (rows * cols > 0) {
     for (let j = 0; j < cols; j++) {
       for (let i = 0; i < rows; i++) {
         out.re[j * outR + i] = src.re[j * rows + i];
@@ -438,6 +653,7 @@ function concat(values, dir) {
   if (values.some(isTable)) return concatTables(values, dir);
   if (values.some(isCell)) return cellConcat(values.filter((v) => !(isMatrix(v) && v.rows === 0 && v.cols === 0)), dir);
   if (values.some(isStruct)) return structConcat(values, dir);
+  if (values.some((x) => isMatrix(x) && x.dims)) fail('ndUnsupported', { name: dir === 'h' ? '[A, B]' : '[A; B]' });
   if (values.every((x) => typeof x === 'string')) {
     const total = values.reduce((t, x) => t + x.length, 0);
     if (total > limits.maxElements) fail('matrixTooLarge', { n: total, mb: Math.round((total * 8) / 1e6), limit: limits.maxElements });

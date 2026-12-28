@@ -58,10 +58,13 @@ export const DOCS = {
  "latexname": "Define la notación LaTeX de una variable.",
  "d2d": "d2d(sys, Ts[, método[, Wc]]): cambia el período de muestreo mediante d2c y c2d con el mismo método. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc por debajo de Nyquist en ambos períodos), 'matched' (SISO) y 'euler' (didáctico).",
  "c2dm": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) o [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mismo cálculo de c2d, con salida en coeficientes (filas) o matrices. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO), 'euler' (directo, didáctico) e 'impulse' (sistemas estrictamente propios). Ts positivo finito; sin sistemas impropios.",
- "zeros": "Matriz de ceros: zeros(n), zeros(m,n) o zeros([m n]).",
- "ones": "Matriz de unos: ones(n), ones(m,n) o ones([m n]).",
+ "zeros": "Matriz de ceros: zeros(n), zeros(m,n), zeros(m,n,p) o zeros([m n p]).",
+ "ones": "Matriz de unos: ones(n), ones(m,n), ones(m,n,p) o ones([m n p]).",
  "eye": "Matriz identidad: eye(n), eye(m,n) o eye([m n]).",
- "size": "Tamaño: size(A) da [filas columnas]; size(A,k) da una dimensión; [r,c] = size(A).",
+ "size": "Tamaño: size(A) da [filas columnas] (o [filas columnas páginas] en un arreglo 3-D); size(A,k) da una dimensión; [r,c] = size(A).",
+ "ndims": "Número de dimensiones (2 o 3).",
+ "squeeze": "Elimina las dimensiones de tamaño 1 de un arreglo 3-D: squeeze(P(1,1,:)) da un vector columna.",
+ "permute": "Reordena las dimensiones: permute(A, [2 1 3]) transpone cada página.",
  "numel": "Número de elementos.",
  "length": "Mayor dimensión (0 si está vacío).",
  "isempty": "Verdadero si el valor no tiene elementos.",
@@ -117,7 +120,7 @@ export const DOCS = {
  "nthroot": "Raíz n-ésima real. x negativo exige n entero impar (nthroot(-8, 3) = -2); de lo contrario es un error.",
  "horzcat": "Concatenación horizontal, equivalente a [A, B, ...].",
  "vertcat": "Concatenación vertical, equivalente a [A; B; ...].",
- "cat": "cat(dim, A, B, ...): dim = 1 es vertical, dim = 2 es horizontal. dim > 2 no es compatible (solo 2-D).",
+ "cat": "cat(dim, A, B, ...): dim = 1 es vertical, dim = 2 es horizontal, dim = 3 apila páginas (arreglo 3-D). dim > 3 no es compatible.",
  "fliplr": "Invierte el orden de las columnas (espejo izquierda-derecha).",
  "flipud": "Invierte el orden de las filas (espejo arriba-abajo).",
  "circshift": "Desplaza circularmente: circshift(A, k) (primera dimensión no singleton), circshift(A, k, dim) o circshift(A, [kr kc]).",
@@ -318,7 +321,7 @@ export const DOCS = {
  "print": "Como disp: print(\"Resultado:\", a). Escalares en la misma línea, matrices en una línea nueva. (En MATLAB y Octave, print exporta figuras.)",
  "clc": "Limpia la consola.",
  "clear": "Borra variables del espacio de trabajo: clear() borra todas; clear(\"x\", \"y\") solo las nombradas.",
- "format": "Formato de visualización: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format() vuelve a short.",
+ "format": "Formato de visualización: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format(\"long\", \"e\") usa notación científica; format() vuelve a short.",
  "who": "Lista los nombres de las variables del espacio de trabajo.",
  "exist": "Comprueba si existe una variable en el espacio de trabajo: exist('x', 'var') devuelve 1 si existe y 0 si no (incluidas las variables creadas con ;).",
  "class": "Clase del valor, como texto: \"double\", \"logical\", \"char\", \"function_handle\" o \"tf\"/\"zpk\"/\"ss\".",
@@ -329,6 +332,7 @@ export const DOCS = {
  "fsolve": "[x, fval, exitflag] = fsolve(f, x0): resuelve el sistema no lineal F(x) = 0 por Newton–Raphson. x conserva la forma de x0 y fval la forma devuelta por f. Opciones en pares: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
  "integral": "[q, errbnd] = integral(f, a, b): integral definida (Simpson adaptativo). f se llama con escalares; a y b pueden ser ±Inf si f decae. Opciones en pares: \"AbsTol\", \"RelTol\".",
  "fminsearch": "[x, fval, exitflag] = fminsearch(f, x0): mínimo local sin derivadas (símplex de Nelder–Mead). f recibe x con el formato de x0. Opciones en pares: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\".",
+ "particleswarm": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): búsqueda global del mínimo por enjambre de partículas, dentro de los límites lb y ub. f recibe x en fila. El método es aleatorio: use rng para repetirlo y compare varias semillas. Opciones en pares: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\", \"UseParallel\", \"Workers\".",
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) en el intervalo [x1, x2] (Brent: sección áurea y parábola). f nunca se evalúa en los extremos. Opciones en pares: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
  "figure": "Crea una figura (figure) o hace que la figura n sea la actual (figure(n)); devuelve el número.",
  "gcf": "Número de la figura actual (crea una si no hay).",
@@ -460,12 +464,14 @@ export const FORMS = {
   "matriz n×n de ceros",
   "matriz m×n de ceros",
   "las dimensiones vienen de un vector [m n]",
-  "mismo tamaño que otra matriz"
+  "mismo tamaño que otra matriz",
+  "arreglo 3-D: 3 páginas m×n, accesibles con A(:,:,k)"
  ],
  "ones": [
   "matriz n×n de unos",
   "matriz m×n de unos",
-  "las dimensiones vienen de un vector [m n]"
+  "las dimensiones vienen de un vector [m n]",
+  "arreglo 3-D: 3 páginas m×n"
  ],
  "eye": [
   "matriz identidad n×n",
@@ -474,11 +480,21 @@ export const FORMS = {
  ],
  "size": [
   "vector fila [filas columnas]",
-  "tamaño en la dimensión k (1 = filas, 2 = columnas)",
+  "tamaño en la dimensión k (1 = filas, 2 = columnas, 3 = páginas)",
   "filas y columnas en variables separadas"
  ],
  "numel": [
   "número de elementos (filas × columnas)"
+ ],
+ "ndims": [
+  "número de dimensiones: 2 para matrices, 3 para arreglos 3-D"
+ ],
+ "squeeze": [
+  "elimina las dimensiones de tamaño 1: un vector columna con la posición (1,2) de cada página"
+ ],
+ "permute": [
+  "reordena las dimensiones; [2 1 3] transpone cada página",
+  "la tercera dimensión pasa a ser la de las filas"
  ],
  "length": [
   "mayor dimensión (0 si el valor está vacío)"
@@ -668,7 +684,8 @@ export const FORMS = {
  ],
  "cat": [
   "dim = 1: apila verticalmente",
-  "dim = 2: concatena lado a lado"
+  "dim = 2: concatena lado a lado",
+  "dim = 3: apila A y B como páginas de un arreglo 3-D"
  ],
  "fliplr": [
   "invierte el orden de las columnas (espejo izquierda-derecha)"
@@ -1530,6 +1547,7 @@ export const FORMS = {
  ],
  "format": [
   "visualización con más dígitos; también \"short\", \"shortEng\" y \"longEng\"",
+  "notación científica con más dígitos (también format(\"short\", \"e\"))",
   "vuelve al formato short"
  ],
  "who": [
@@ -1577,6 +1595,13 @@ export const FORMS = {
   "mínimo local sin derivadas (Nelder–Mead), a partir de x0",
   "también devuelve el valor mínimo y el indicador de salida",
   "opciones en pares: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\""
+ ],
+ "particleswarm": [
+  "búsqueda global por enjambre de partículas, con 2 variables entre lb y ub; f recibe x en fila",
+  "también devuelve el costo, el indicador de salida (1 convergió, 0 límite de iteraciones, -2 ningún punto viable, -3 ObjectiveLimit, -5 MaxTime) y una estructura con iterations, funccount, message y failedcount",
+  "rng antes de la llamada repite la búsqueda; un límite escalar vale para todas las variables",
+  "puntos de partida conocidos, uno por fila; el resto del enjambre se sortea",
+  "evalúa las partículas en paralelo, como un parfor; conviene cuando la función es lenta (por ejemplo, con simulate)"
  ],
  "fminbnd": [
   "mínimo local en un intervalo [x1, x2] (Brent: sección áurea y parábola); nunca evalúa en los extremos",

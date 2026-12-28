@@ -16,11 +16,13 @@ import * as runtime from '../runtime/runtime.js';
 import * as translator from '../translate/translate.js';
 import * as support from '../translate/support.js';
 import { Conductor, makeSender, wsEntry } from './conductor.js';
+import { neutralize } from './neutralize.js';
 import { prepareRun, resolveBreakpoints } from './debug.js';
 import { localizeError } from '../messages/index.js';
 
 import { virtualSourceFiles } from './virtual-file-adapter.js';
 import { initKernels } from '../../core/wasm-kernels.js';
+import { holdWebAssembly } from '../../fastsim/wasm-host.js';
 function externalSources(m){return m.virtual===true?virtualSourceFiles(m.virtualFiles):m.files;}
 
 const rt = Object.freeze({ ...runtime, ...support });
@@ -53,64 +55,22 @@ function requestEvlm({ op, text, values, files, path, lang }) {
     rawPost({ type: 'evlm', id, op, text, values, files, path, lang: lang || session.lang });
   });
 }
-let iterationEvlm = null;
+let iterationEvlm = null, iterationModule = null;   // o último módulo compilado: a mesma região de novo (particleswarm) não o recarrega
 async function iterationTask(message) {
   try {
+    await kernelsReady;   // a iteração é síncrona: começando antes, iria até o fim em JavaScript
     rt.setWarningSink(()=>{throw parforError('warnings unsupported in parallel iteration');});
     // simulate na iteração: o núcleo do .evlm e o simulador neste mesmo Worker (sem Worker aninhado), carregados uma vez
     iterationEvlm ??= createIterationEvlm();
     const values = await executeParforTask(message, rt, async code => {
+      if (iterationModule?.code === code) return iterationModule.mod;
       const url = createBlobUrl(new Blob([code], { type: 'text/javascript' }));
-      try { return await loadModule(url); } finally { revokeBlobUrl(url); }
+      try { iterationModule = { code, mod: await loadModule(url) }; return iterationModule.mod; } finally { revokeBlobUrl(url); }
     }, { evlm: iterationEvlm });
     rawPost({ type: 'parfor-task-result', id: message.id, values }, [values.buffer]);
   } catch (error) {
     rawPost({ type: 'parfor-task-result', id: message.id, error: { code: error.code || 'parforFailed', params: error.params || {detail:String(error)}, message: error.message || 'iteration failed', line: error.line } });
   }
-}
-
-/** Substitui capacidades de rede/armazenamento/threads por versões que lançam erro. */
-function neutralize() {
-  const status = {};
-  const off = (name) => function () { throw new Error(`capacidade desativada pelo runtime: ${name}`); };
-  const offObject = (name) => new Proxy({}, { get() { throw new Error(`capacidade desativada pelo runtime: ${name}`); } });
-  const plan = {
-    fetch: off('fetch'),
-    XMLHttpRequest: off('XMLHttpRequest'),
-    WebSocket: off('WebSocket'),
-    EventSource: off('EventSource'),
-    importScripts: off('importScripts'),
-    indexedDB: offObject('indexedDB'),
-    caches: offObject('caches'),
-    BroadcastChannel: off('BroadcastChannel'),
-    Worker: off('Worker'),
-    SharedWorker: off('SharedWorker'),
-    postMessage: off('postMessage'),
-    // Revisão de segurança da fase 3: outras capacidades alcançáveis num Worker.
-    WebTransport: off('WebTransport'),
-    WebSocketStream: off('WebSocketStream'),
-    FileReaderSync: off('FileReaderSync'),
-    WebAssembly: offObject('WebAssembly'),
-    MessageChannel: off('MessageChannel'), // o condutor guardou a sua cópia antes (makeChannel)
-  };
-  for (const [name, value] of Object.entries(plan)) {
-    try {
-      Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
-      status[name] = 'neutralizado';
-    } catch {
-      try { globalThis[name] = value; status[name] = 'neutralizado (atribuição)'; } catch (e2) { status[name] = `FALHOU: ${e2.name}`; }
-    }
-  }
-  // navigator.storage (OPFS), navigator.locks e navigator.gpu
-  for (const prop of ['storage', 'locks', 'gpu']) {
-    try {
-      if (typeof navigator !== 'undefined' && prop in navigator) {
-        Object.defineProperty(navigator, prop, { value: offObject(`navigator.${prop}`), writable: false, configurable: false });
-        status[`navigator.${prop}`] = 'neutralizado';
-      }
-    } catch (e) { status[`navigator.${prop}`] = `FALHOU: ${e.name}`; }
-  }
-  return status;
 }
 
 /**
@@ -133,6 +93,8 @@ function fileConfig(m) {
   return { files, folder: typeof m.folder === 'string' ? m.folder : null, problems };
 }
 
+// o motor de simulação (blocos C e BlackBox da iteração de um parfor) guarda a sua própria referência do WebAssembly antes de o global ser desligado para o código do script
+holdWebAssembly();
 const neutralized = neutralize();
 const counter = { n: 0 };
 const send = makeSender(rawPost, counter);
@@ -363,7 +325,7 @@ self.onmessage = (ev) => {
       else send({ type: 'breakpoints', breakpoints: resolveBreakpoints(lastExecLines, breakpoints) });
       break;
     case 'setFormat':
-      if (['short', 'long', 'shortEng', 'longEng'].includes(m.format)) {
+      if (['short', 'long', 'shortEng', 'longEng', 'shortE', 'longE'].includes(m.format)) {
         session.format = m.format;
         if (conductor) conductor.format = m.format;
       }
@@ -381,6 +343,9 @@ self.onmessage = (ev) => {
 };
 
 // Kernels WebAssembly opcionais (A\B e inv por core/matrix.js; docs/WASM-KERNELS.md). Carregam em segundo plano: até lá,
-// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit.
-initKernels().catch(() => {});
+// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit. As iterações do parfor esperam (iterationTask), mas só até
+// KERNELS_WAIT_MS desde a partida do Worker, bem abaixo do prazo da região (PARFOR_LIMITS.timeoutMs): um download lento ou parado não segura a tarefa.
+// Nunca rejeita. Se os kernels chegam depois, valem para as contas seguintes; uma iteração síncrona em curso não os vê.
+const KERNELS_WAIT_MS = 3000;
+const kernelsReady = Promise.race([initKernels().catch(() => {}), new Promise((resolve) => { setTimeout(resolve, KERNELS_WAIT_MS); })]);
 send({ type: 'ready', neutralized });

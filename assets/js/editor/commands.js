@@ -2,13 +2,16 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs} from './document.js?v=1.1.183';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, canBypass, isGroupName} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
+import {chamferPath, hasDiagonal, isOrthogonalOr45, mayBeDiagonal, normalizeDiagonals, unchamferPath} from './sep-diagonal.js?v=1.1.183';
+import {seriesPlacement} from './series-insert.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
 const isInt = Number.isSafeInteger;
+const segmentCorner = (a, v, b) => (a.x === v.x && v.y === b.y && a.y !== v.y && v.x !== b.x) || (a.y === v.y && v.x === b.x && a.x !== v.x && v.y !== b.y);   // 90° corner between an axis-aligned pair
 
 function idList(state, ids, what = 'componente') {
   const list = Array.isArray(ids) ? ids : [ids];
@@ -282,6 +285,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     : {state: s, endpoint: normalizeEndpoint(s, registry, e)};
   let undoStack = [], redoStack = [];       // entries: {label, before, after, key}
   let tx = null;                            // {depth, label, before}
+  let guard = null;                         // () -> null | reason why the document cannot change now (a protected model)
   let lastKey = null;                       // coalescing key of the top undo entry (null = closed)
   const listeners = new Set();
 
@@ -296,9 +300,14 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
   /** Apply reducer; record history unless inside a transaction; no-op results leave no entry. */
   function run(label, reducer, key0 = null) {
     const before = doc.state;
-    const {state, result, key: rkey} = reducer(before);
+    const out = reducer(before), {result, key: rkey} = out;
+    // a wire that lost the right to its 45° (an end left the region, a paste outside it) goes back to orthogonal instead of invalidating the document
+    const state = out.state === before ? before : normalizeDiagonals(out.state, (w) => { const a = endpointPosition(out.state, registry, w.from), b = endpointPosition(out.state, registry, w.to); return a && b ? [a, ...w.vertices, b] : null; },
+      (cid, pid) => { const c = out.state.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; });
     const key = rkey !== undefined ? rkey : key0;
     if (state === before) return result;
+    const refused = guard?.(state);   // the guard sees what the document would become
+    if (refused) fail('protected', refused);
     doc.replaceState(state, {validate: false});
     if (tx) { lastKey = null; emit('do', label, before); return result; }
     const top = undoStack[undoStack.length - 1];
@@ -329,11 +338,16 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return () => listeners.delete(fn);
     },
     unsubscribe(fn) { return listeners.delete(fn); },
+    /** `fn() -> null | reason`: while it gives a reason, every command, undo and redo leaves the document as it is (commands throw 'protected'). Off by default. */
+    setGuard(fn) { guard = fn ?? null; },
+    /** The reason the guard gives now, or null. */
+    get refusal() { return guard?.() ?? null; },
     /** Close the coalescing run: the next move starts a new history entry. */
     breakCoalescing() { lastKey = null; },
 
     undo() {
       if (tx) fail('transaction-open', 'undo indisponível dentro de transação.');
+      if (guard?.()) return false;
       const e = undoStack.pop();
       if (!e) return false;
       const prev = doc.state;
@@ -344,6 +358,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     },
     redo() {
       if (tx) fail('transaction-open', 'redo indisponível dentro de transação.');
+      if (guard?.()) return false;
       const e = redoStack.pop();
       if (!e) return false;
       const prev = doc.state;
@@ -397,7 +412,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
 
     // ----- commands -----
     /** addComponent({type, position, rotation?, mirror?, params?, id?}) -> id. Missing params get schema defaults. */
-    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, params = {}, id} = {}) {
+    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, disabled = false, bypass = false, group = '', params = {}, id} = {}) {
       return run(`adicionar ${type}`, (s) => {
         const d = registry.getType(type);
         if (s.domain !== null && d.domainId !== s.domain && !d.interface) fail('domain-mismatch', `Tipo ${type} é do domínio "${d.domainId}"; o documento é "${s.domain}".`);
@@ -409,6 +424,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (id !== undefined) {
           checkComponentId(id);
           if (s.components.some((c) => c.id === id)) fail('duplicate-id', `Id "${id}" já existe.`, {id});
+          if (s.components.some((c) => c.group === id)) fail('group-name', `"${id}" já é o nome de um grupo de componentes.`, {id});
           cid = id;
         } else {
           const n = nextId(s, 'component', d.prefix);
@@ -416,7 +432,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           counters = {...s.counters, component: {...s.counters.component, [d.prefix]: n.n}};
         }
         if (tilt && !TILTABLE.has(d.type)) fail('invalid-component', `tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
-        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), params: p};
+        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), ...(disabled === true && canDisable(d, {params: p}) ? {disabled: true} : {}), ...(bypass === true && canBypass(d, {params: p}) ? {bypass: true} : {}), ...(group && isGroupName(group) && canDisable(d, {params: p}) ? {group} : {}), params: p};
         return {state: {...s, counters, components: [...s.components, comp]}, result: cid};
       });
     },
@@ -468,6 +484,40 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       });
     },
     /**
+     * setDisabled(ids, on) -> boolean: takes the components out of the simulation, or puts them back (`disabled`, document.js canDisable). What cannot be
+     * disabled is left as it is; false when nothing changes. Putting one back can be refused by the rule of its net (another source took its place).
+     */
+    setDisabled(ids, on = true) {
+      return run(on ? 'desabilitar' : 'habilitar', (s) => {
+        const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return canDisable(registry.getType(c.type), c) && (c.disabled === true) !== on; }));
+        if (!set.size) return {state: s, result: false};
+        const next = mapComponents(s, set, (c) => { const {disabled, ...rest} = c; return on ? {...rest, disabled: true} : rest; });
+        if (!on) validateState(next, registry);
+        return {state: next, result: true};
+      });
+    },
+    /**
+     * setBypass(ids, on) -> boolean: the output of each block is its input in the simulation, or the block works again (`bypass`, document.js canBypass).
+     * What cannot be bypassed (not one signal input and one signal output) is left as it is; false when nothing changes.
+     */
+    setBypass(ids, on = true) {
+      return run(on ? 'passar direto' : 'deixar de passar direto', (s) => {
+        const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return (!on || canBypass(registry.getType(c.type), c)) && (c.bypass === true) !== on; }));
+        if (!set.size) return {state: s, result: false};
+        return {state: mapComponents(s, set, (c) => { const {bypass, ...rest} = c; void bypass; return on ? {...rest, bypass: true} : rest; }), result: true};
+      });
+    },
+    /** setGroup(ids, name) -> boolean: puts the components in a group of components, or takes them out of theirs ('' as the name). What cannot be disabled is left as it is. */
+    setGroup(ids, name = '') {
+      if (name !== '' && !isGroupName(name)) fail('invalid-component', 'Nome de grupo inválido.');
+      return run('grupo de componentes', (s) => {
+        if (name !== '' && s.components.some((c) => c.id === name)) fail('group-name', `"${name}" já é o nome de um componente.`, {id: name});
+        const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return canDisable(registry.getType(c.type), c) && (c.group ?? '') !== name; }));
+        if (!set.size) return {state: s, result: false};
+        return {state: mapComponents(s, set, (c) => { const {group, ...rest} = c; void group; return name ? {...rest, group: name} : rest; }), result: true};
+      });
+    },
+    /**
      * rotate45(ids): one 45° step clockwise for the two-terminal R, L, C in the set (`tilt`): 0° -> 45° -> 90° ... (the other types are left as they are;
      * false when none qualifies). The pivot keeps its world position; the pins snap to the grid and wires follow.
      */
@@ -505,7 +555,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const c = s.components.find((x) => x.id === id);
         if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
         const d0 = registry.getType(c.type), d1 = registry.getType(newType);
-        if (d0.domainId !== d1.domainId || d0.prefix !== d1.prefix) fail('invalid-component', `${c.type} não pode virar ${newType}.`, {id});
+        if (d0.domainId !== d1.domainId || (d0.prefix !== d1.prefix && !d0.variants?.options.some((o) => o.type === newType))) fail('invalid-component', `${c.type} não pode virar ${newType}.`, {id});
         if (c.type === newType) return {state: s, result: false};
         const carried = Object.fromEntries(Object.entries(c.params).filter(([k]) => k in d1.params));
         const params = resolveParams(d1, carried);
@@ -631,13 +681,15 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         checkParamValue(d.params[name], name, value);
         if (d.netLabel?.param === name) checkLabelName(d, value);
         if (c.params[name] === value) return {state: s, result: false};
+        if (d.guardParam) { const m = d.guardParam(s, c, name, value); if (m) fail('invalid-param', m, {name, value}); }
         let params = {...c.params, [name]: value};
         if (d.derive) {   // linked parameters of the type (e.g. transformer k <-> Lm, form switch) change in the same undo step
           const r = d.derive(params, name) ?? {};
           if (r.error) fail('invalid-param', `Parâmetro "${name}": ${r.error}`, {name, value});
           for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
         }
-        const next = mapComponents(s, new Set([id]), (x) => ({...x, params}));
+        // a block that no longer has one signal input and one signal output stops passing straight through (`bypass`)
+        const next = mapComponents(s, new Set([id]), (x) => { const y = {...x, params}; if (y.bypass === true && !canBypass(d, y)) delete y.bypass; return y; });
         if (d.netLabel?.param === name) {   // a label name joins nets: refuse a name that would mix kinds/domains or give a net two drivers
           const nets = computeNets(next, registry);
           for (const n of nets) {
@@ -671,6 +723,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (newId === id) return {state: s, result: false};
         const clash = s.components.find((c) => c.id !== id && c.id.toLowerCase() === newId.toLowerCase());
         if (clash) fail('duplicate-id', `Id "${newId}" já existe${clash.id === newId ? '' : ` (como "${clash.id}", maiúsculas/minúsculas não distinguem)`}.`, {id: newId, existing: clash.id});
+        if (s.components.some((c) => c.group === newId)) fail('group-name', `"${newId}" já é o nome de um grupo de componentes.`, {id: newId});
         const d = registry.getType(c0.type), pkg = registry.getPackage(d.domainId);
         if (pkg.validateComponentName) {
           const r = pkg.validateComponentName(c0.type, newId);
@@ -835,6 +888,67 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         return {state: s, result: count};
       });
     },
+    /**
+     * insertSeries(wireId, {type, params?, ports: [p, q]}) -> component id. Puts a two-terminal component in series in ONE wire (the piece between two connections; other branches of the net are not
+     * touched): the wire is cut at the two pins and the piece between them is replaced by the component, turned along the wire. The place is chosen by seriesPlacement (series-insert.js).
+     * Error `series-no-room`: no straight segment is long enough. Net labels, junctions and components at both ends keep their connections.
+     */
+    insertSeries(wireId, {type, params = {}, ports: [pp, qp]}) {
+      return run('inserir em série', (s) => {
+        const w = findWire(s, wireId), d = registry.getType(type), path = simplifyPath(fullPts(s, w)), n = nextId(s, 'component', d.prefix);
+        const base = {id: n.id, type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params: resolveParams(d, params)};
+        const boxOf = (c) => { const at = componentPorts(registry, c).map((q) => pos(s, {componentId: c.id, portId: q.id})), xs = at.map((q) => q.x), ys = at.map((q) => q.y); return at.length ? {x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys)} : null; };
+        const turned = [0, 90].map((rotation) => { const c = {...base, rotation}, st = {...s, components: [...s.components, c]}; return {rotation, p: pos(st, {componentId: n.id, portId: pp}), q: pos(st, {componentId: n.id, portId: qp})}; });
+        const place = seriesPlacement(path, turned, {
+          boxes: s.components.filter((c) => !registry.getType(c.type).hiddenByDefault).map(boxOf).filter(Boolean),
+          paths: s.wires.filter((x) => x.id !== w.id).map((x) => fullPts(s, x)),
+        });
+        if (!place) fail('series-no-room', `O trecho ${wireId} é curto demais para um elemento em série; afaste os componentes.`, {wireId});
+        const comp = {...base, rotation: place.rotation, position: checkPoint(place.position, 'position')};
+        const [first, last] = place.reversed ? [qp, pp] : [pp, qp], extra = [];
+        const wires = s.wires.filter((x) => x.id !== w.id);
+        let counters = {...s.counters, component: {...s.counters.component, [d.prefix]: n.n}};
+        if (place.before.length > 1) extra.push({id: w.id, from: w.from, to: {componentId: n.id, portId: first}, vertices: mapVerts(place.before)});
+        if (place.after.length > 1) {
+          let id = w.id;
+          if (extra.length) { const nw = nextId(s, 'wire', WIRE_PREFIX); id = nw.id; counters = {...counters, wire: nw.n}; }
+          extra.push({id, from: {componentId: n.id, portId: last}, to: w.to, vertices: mapVerts(place.after)});
+        }
+        const next = {...s, counters, components: [...s.components, comp], wires: [...wires, ...extra]};
+        validateState(next, registry);
+        return {state: next, result: n.id};
+      });
+    },
+    /**
+     * bypassSeries(id, [p, q]) -> the inverse of insertSeries: removes the component and joins what was at its two pins with a plain wire. A pin that only touches another pin or a junction
+     * (no wire) is joined to it.
+     */
+    bypassSeries(id, [pp, qp]) {
+      return run('trocar por fio', (s0) => {
+        const c = s0.components.find((x) => x.id === id);
+        if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const ends = [pp, qp].map((portId) => ({componentId: id, portId})), at = ends.map((e) => pos(s0, e)), made = [];
+        let s = s0;
+        const joins = ends.map((e, k) => {
+          const mine = (x) => x.componentId === id && x.portId === e.portId, P = at[k];
+          if (!s0.wires.some((w) => mine(w.from) || mine(w.to))) {
+            for (const o of s0.components) for (const q of o.id === id ? [] : componentPorts(registry, o)) { const t = {componentId: o.id, portId: q.id}, X = pos(s0, t); if (X && samePoint(X, P)) return t; }
+            const j = s0.junctions.find((x) => samePoint(x.position, P));
+            if (j) return {junctionId: j.id};
+          }
+          const nj = nextId(s, 'junction', JUNCTION_PREFIX), to = {junctionId: nj.id};
+          made.push(nj.id);
+          s = {...s, counters: {...s.counters, junction: nj.n}, junctions: [...s.junctions, {id: nj.id, position: {x: P.x, y: P.y}}], wires: s.wires.map((w) => ({...w, from: mine(w.from) ? to : w.from, to: mine(w.to) ? to : w.to}))};
+          return to;
+        });
+        const others = s.wires.filter((w) => w.from.componentId === id || w.to.componentId === id), nw = nextId(s, 'wire', WIRE_PREFIX);
+        s = {...s, counters: {...s.counters, wire: nw.n}, components: pruneRegionMembers(s.components.filter((x) => x.id !== id), new Set([id])),
+          wires: [...s.wires.filter((w) => !others.includes(w)), {id: nw.id, from: joins[0], to: joins[1], vertices: mapVerts(orthogonalizePath(at, 'h'))}]};
+        s = tidyJunctions(s, [...made, ...junctionsOf(others)]);
+        validateState(s, registry);
+        return {state: s, result: true};
+      });
+    },
     /** splitWire(wireId, point) -> junction id: cut a wire at any point of its path and create (or reuse) a junction there. */
     splitWire(wireId, point) {
       return run('dividir fio', (s) => {
@@ -868,7 +982,47 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const w = findWire(s, wireId);
         if (!Array.isArray(vertices)) fail('invalid-vertices', 'vertices deve ser uma lista.', {wireId});
         const vs = vertices.map((v) => ({x: intOr(v?.x, 'x'), y: intOr(v?.y, 'y')}));
+        const full = [pos(s, w.from), ...vs, pos(s, w.to)];
+        if (!full.every((q, i) => i === 0 || q.x === full[i - 1].x || q.y === full[i - 1].y)) {   // 45° só em fio de potência da região SEP (R7)
+          const kindOf = (cid, pid) => { const c = s.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+          if (!isOrthogonalOr45(full) || !mayBeDiagonal(s, w, kindOf)) fail('wire-not-orthogonal', `${wireId}: o traçado do fio deve ser ortogonal; a 45° só em fio de potência dentro de uma região SEP.`, {wireId});
+        }
         return {state: withWire(s, {...w, vertices: vs}), result: true};
+      });
+    },
+    /**
+     * chamferWire(wireId, size = 20) -> número de cantos cortados. Troca os cantos de 90° de um fio de potência da região SEP por cortes a 45°
+     * (docs/SEP-DESENHO-UNIFILAR.md, R7). Fio de sinal ou fora de uma região SEP não aceita 45°. Chamar de novo não muda nada (já não há cantos de 90°).
+     */
+    chamferWire(wireId, size = 20) {
+      return run('chanfrar fio', (s) => {
+        const w = findWire(s, wireId), pts = fullPts(s, w);
+        const kindOf = (cid, pid) => { const c = s.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+        if (!mayBeDiagonal(s, w, kindOf)) fail('diagonal-not-allowed', `${wireId}: 45° só em fio de potência entre dois componentes da mesma região SEP.`, {wireId});
+        if (!isInt(size) || size < 10) fail('invalid-size', 'size deve ser um inteiro de pelo menos 10.', {size});
+        const out = chamferPath(pts, size);
+        return {state: withWire(s, {...w, vertices: mapVerts(out)}), result: out.length - pts.length};
+      });
+    },
+    /**
+     * toggleWire45(wireIds, size = 20) -> {chamfered, straightened}. Botão "girar 45°" para fios: cada fio de potência da região SEP com algum
+     * canto de 90° é chanfrado; um que só tem 45° volta ao traçado ortogonal. Se algum fio da lista não pode ter 45°, nada muda.
+     */
+    toggleWire45(wireIds, size = 20) {
+      return run('girar fio 45°', (s) => {
+        const kindOf = (cid, pid) => { const c = s.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; };
+        let next = s, chamfered = 0, straightened = 0;
+        for (const id of [...new Set(Array.isArray(wireIds) ? wireIds : [wireIds])]) {
+          const w = findWire(next, id), pts = fullPts(next, w);
+          if (!mayBeDiagonal(next, w, kindOf)) fail('diagonal-not-allowed', `${id}: 45° só em fio de potência entre dois componentes da mesma região SEP.`, {wireId: id});
+          const hasCorner = pts.some((q, i) => i > 0 && i < pts.length - 1 && segmentCorner(pts[i - 1], q, pts[i + 1]));
+          const undo = hasDiagonal(pts);   // um fio já chanfrado volta ao ortogonal mesmo que reste um canto curto demais para chanfrar
+          const out = undo ? unchamferPath(pts) : hasCorner ? chamferPath(pts, size) : pts;
+          if (out === pts) continue;
+          if (undo) straightened++; else chamfered++;
+          next = withWire(next, {...w, vertices: mapVerts(out)});
+        }
+        return {state: next, result: {chamfered, straightened}};
       });
     },
     /** moveWireVertex(wireId, vertexIndex, dx, dy) -> new vertex index (or -1 if it merged). Interior vertices only. */

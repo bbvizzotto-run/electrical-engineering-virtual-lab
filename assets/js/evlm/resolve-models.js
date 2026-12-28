@@ -30,7 +30,7 @@
 import { component as catalogComponent, componentTypes, closest, portsOf as catalogPorts } from './catalog.js';
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
-import { canonicalSet, defaultConductors } from './conductors.js';
+import { anySet, defaultConductors } from './conductors.js';
 import { FILE_LIMITS, dirOf, joinPath, splitFileRef } from './files.js';
 export { collectFiles, joinPath, dirOf } from './files.js';
 
@@ -246,6 +246,16 @@ function checkPins(d, target, iface, name, call, add, submodel) {
 
 /* ------------------------------------------------ arquivos .evlm (etapa C): files.js ------------------------------------------------ */
 const ROOT_ONLY = new Set(['analysis', 'system', 'simulation']);
+/**
+ * O texto de um `.evlib` como o de um `.evlm` de mesmo comprimento (`evlib` -> `evlm `, `library` -> `model  `), para o leitor da linguagem: as linhas são as do
+ * arquivo. null quando o cabeçalho não é o de uma biblioteca (docs/EVLIB.md; o mesmo que component-library/format.js parseLibrary).
+ */
+export function evlibAsEvlm(text) {
+  const src = String(text ?? '').replace(/^\uFEFF/, '');
+  const blank = '(?:[ \\t]*(?:%[^\\r\\n]*)?(?:\\r\\n|\\n|\\r))*[ \\t]*';
+  const head = new RegExp(`^(${blank})evlib([ \\t]+)(1)([ \\t]*(?:%[^\\r\\n]*)?(?:\\r\\n|\\n|\\r)${blank})library(?=[ \\t]+[A-Za-z_])`).exec(src);
+  return head ? `${head[1]}evlm ${head[2]}${head[3]}${head[4]}model  ${src.slice(head[0].length)}` : null;
+}
 
 /* ------------------------------------------------ contrato de portas (etapa B) ------------------------------------------------ */
 const ROLE = { input: 'in', output: 'out', electrical: 'e', mechanical: 'm', thermal: 'th', phasor: 'ph', enable: 'enable', trigger: 'trigger' };
@@ -322,7 +332,7 @@ function modelSignatures(model, env, evaluate) {
     const sz = kw('size'), v = sz ? evaluate(sz, env) : 1, size = finite(v) ? v : null;
     const type = wordOf(kw('type')), representation = kind === 'ph' ? wordOf(kw('representation')) ?? 'positive' : undefined;
     const conditional = !!kw('when');
-    const cw = kw('conductors'), cs = cw?.type === 'string' ? canonicalSet(cw.value) : null, conductors = kind === 'e' ? (cs?.ok ? cs.set : cw ? undefined : size !== null ? defaultConductors(size) ?? undefined : undefined) : undefined;
+    const cw = kw('conductors'), cs = cw?.type === 'string' ? anySet(cw.value) : null, conductors = kind === 'e' ? (cs?.ok ? cs.set : cw ? undefined : size !== null ? defaultConductors(size) ?? undefined : undefined) : undefined;
     return { name: st.name, kind, size, ...(conductors ? { conductors } : {}), ...(type ? { type } : {}), ...(representation ? { representation } : {}), optional: kind === 'out' || kind === 'enable' || conditional, conditional };
   });
 }
@@ -571,6 +581,129 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     return d.resolved;
   };
   const fileOf = (scope) => scope.find((x) => x.evlmFile)?.evlmFile ?? path;
+  // bibliotecas .evlib (docs/evlm/PLANO.md, etapa 14; docs/BIBLIOTECAS-COMPONENTES.md, Decisão 23): `conv = library('lib/conversores.evlib')` num modelo do
+  // texto principal; `X = conv.buck(...)` e `component(conv.buck)` nele e nos submodelos dele usam o componente `buck` da biblioteca, por referência. Cada
+  // componente vira um submodelo do modelo principal com um nome próprio (`conv_buck`), como um arquivo .evlm lido: o texto não muda, e uma mudança na
+  // biblioteca vale para todas as instâncias. Sem a pasta (`files` null), nada é lido e as instâncias ficam como referência (E116 no FastSim).
+  const libraries = new Map();   // caminho -> {components: Map(nome -> nome próprio), inner, own} | {missing|limit|syntax|notLibrary}
+  const loadLibrary = (p, alias, at) => {
+    if (libraries.has(p)) return libraries.get(p);
+    const set = (v) => { libraries.set(p, v); return v; };
+    const text = files[p];
+    if (text && typeof text === 'object' && text.skipped) return set({ limit: text.skipped });
+    if (typeof text !== 'string') return set({ missing: true });
+    if (text.length > FILE_LIMITS.chars) return set({ limit: 'size' });
+    const src = evlibAsEvlm(text);
+    if (src === null) return set({ notLibrary: true });
+    const parsed = parseEvlm(src);
+    if (!parsed.model || parsed.errors.length) return set({ syntax: parsed.errors[0] ?? { line: 1, message: '?' } });
+    const root = parsed.model;
+    uniqueModelNames(root);
+    const top = root.items.filter((i) => i.type === 'model'), inner = allModels(root).slice(1), rename = new Map();
+    for (const x of inner) {
+      const want = `${alias}_${x.name}`;
+      let n = want, k = 2;
+      while (taken.has(n)) n = `${want}_${k++}`;
+      taken.add(n); rename.set(x, n);
+    }
+    const byOld = new Map(inner.map((x) => [x.name, rename.get(x)]));
+    const fix = (n) => {
+      if (Array.isArray(n)) { n.forEach(fix); return; }
+      if (n === null || typeof n !== 'object') return;
+      if (n.type === 'call' && byOld.has(n.callee)) n.callee = byOld.get(n.callee);
+      if (isDescriptorCall(n) && n.args[0]?.type === 'name' && byOld.has(n.args[0].name)) n.args[0].name = byOld.get(n.args[0].name);
+      if (isDescriptorCall(n) && n.args[0]?.type === 'string' && n.args[0].value.startsWith('#') && byOld.has(n.args[0].value.slice(1))) n.args[0].value = `#${byOld.get(n.args[0].value.slice(1))}`;
+      if (n.type === 'call' && n.callee === 'param') { const k = n.kwargs.find((x) => x.name === 'interface'); if (k?.value?.type === 'name' && byOld.has(k.value.name)) k.value.name = byOld.get(k.value.name); }
+      for (const k of Object.keys(n)) if (k !== 'span' && n[k] && typeof n[k] === 'object') fix(n[k]);
+    };
+    fix(top);
+    const components = new Map(top.map((x) => [x.name, rename.get(x)]));
+    for (const x of inner) { x.displayName = `${p}#${x.sourceName ?? x.name}`; x.name = rename.get(x); x.evlmFile = p; x.evlibFile = p; }
+    const place = (n) => {
+      if (Array.isArray(n)) { n.forEach(place); return; }
+      if (n === null || typeof n !== 'object') return;
+      if ('line' in n) { n.evlmFile = p; n.evlmLine = n.line; n.line = at?.line ?? 1; n.col = at?.col ?? 1; }
+      delete n.span;
+      for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') place(n[k]);
+    };
+    place(top);
+    for (const x of inner) for (const y of inner) y.items = y.items.filter((i) => !(i.type === 'model' && inner.includes(i)));
+    tree.model.items.push(...inner);
+    const own = new Map(inner.map((x) => [x.name, x]));
+    for (const x of inner) injected.set(x.name, x);
+    for (const x of inner) markInterfaces(x, [tree.model]);
+    tree.dependencies.push({ path: p, sha256: sha256Text(text), library: true, ...(/^[A-Za-z][A-Za-z0-9+.-]*:/.test(p) ? { link: true } : {}) });
+    return set({ components, inner, own });
+  };
+  /** O componente `alias.nome` com as bibliotecas em `aliases` (alias -> {path, at}): {type} ou null, com o problema dito em `at` quando `report`. */
+  const libraryComponent = (ref, aliases, at, report) => {
+    const dot = ref.indexOf('.'), alias = ref.slice(0, dot), name = ref.slice(dot + 1), decl = aliases.get(alias);
+    if (!decl || files === null) return null;
+    const lib = decl.lib;
+    if (!lib || lib.missing || lib.limit || lib.syntax || lib.notLibrary || lib.refused) return null;   // dito uma vez, na linha do library(...)
+    const type = lib.components.get(name);
+    if (!type) { if (report) add('libraryUnknown', at, { name: ref, value: decl.path, did: closest(name, [...lib.components.keys()]) ? `${alias}.${closest(name, [...lib.components.keys()])}` : undefined }); return null; }
+    return { kind: 'submodel', type, label: ref, file: decl.path };
+  };
+  /** Se o modelo (ou um submodelo dele) escreve `alias.algo`: uma biblioteca que nenhuma linha usa é só a origem das cópias (Decisão 24) e não é lida. */
+  const usesAlias = (m, alias) => {
+    const hit = (ref) => typeof ref === 'string' && ref.startsWith(`${alias}.`);
+    const walk = (n) => {
+      if (Array.isArray(n)) return n.some(walk);
+      if (n === null || typeof n !== 'object') return false;
+      if (n.type === 'model' && n.evlmFile) return false;
+      if (n.type === 'call' && (hit(n.callee) || (n.callee === 'component' && n.args[0]?.type === 'name' && hit(n.args[0].name)))) return true;
+      return Object.entries(n).some(([k, v]) => k !== 'span' && v && typeof v === 'object' && walk(v));
+    };
+    return walk(m.items);
+  };
+  /** As bibliotecas que um modelo do texto principal declara, sobre as do pai; cada uma lida (e o problema dito) uma vez. */
+  const librariesOf = (m, parent) => {
+    const out = new Map(parent);
+    for (const st of m.items.filter((i) => i.type === 'statement' && i.value?.type === 'call' && i.value.callee === 'library')) {
+      const a = st.value.args[0];
+      // recusada, a declaração esconde mesmo assim o apelido de mesmo nome do modelo de fora: `lib.x` não vira o componente de outra biblioteca
+      const refused = { path: '', lib: { refused: true } };
+      if (a?.type !== 'string') { out.set(st.name, refused); continue; }
+      const ref = a.value.trim();
+      if (!/\.evlib$/i.test(ref)) { add('libraryNotEvlib', a, { name: st.name, value: ref }); out.set(st.name, refused); continue; }
+      // por link (etapa 15): lido só quando quem compila já o baixou (`files[link]`, pela pré-passagem com `links`); senão, só referência, como sem a pasta
+      const link = /^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref);
+      if (files === null || (link && typeof files[ref] !== 'string') || !usesAlias(m, st.name)) { out.set(st.name, { path: ref, lib: null }); continue; }
+      const p = link ? ref : joinPath(dirOf(fileOf([m])), ref);
+      if (!p) { add('libraryOutside', a, { name: st.name, value: ref }); out.set(st.name, refused); continue; }
+      // sha256= fixa o conteúdo que o autor testou: outro arquivo no mesmo endereço é recusado, nunca usado em silêncio
+      const pin = st.value.kwargs.find((k) => k.name === 'sha256')?.value;
+      if (pin?.type === 'string' && typeof files[p] === 'string' && pin.value.trim().toLowerCase() !== sha256Text(files[p])) { add('libraryHash', pin, { name: st.name, value: p }); out.set(st.name, refused); continue; }
+      const known = libraries.has(p), lib = loadLibrary(p, st.name, a);
+      if (!known) {
+        if (lib.missing) add('libraryMissing', a, { name: st.name, value: p });
+        else if (lib.limit) add('modelFileSize', a, { name: st.name, value: p, max: FILE_LIMITS.chars });
+        else if (lib.notLibrary) add('libraryHeader', a, { name: st.name, value: p });
+        else if (lib.syntax) add('modelFileSyntax', a, { name: st.name, value: p, line: lib.syntax.line ?? 1, detail: lib.syntax.message ?? '' });
+      }
+      out.set(st.name, { path: p, lib });
+    }
+    return out;
+  };
+  /** Troca, num modelo do texto principal e nos submodelos dele, `X = conv.buck(...)` pelo submodelo da biblioteca; `call.libraryRef` guarda o nome escrito. */
+  const bindLibraries = (m, parent) => {
+    const aliases = librariesOf(m, parent);
+    m.libraryAliases = aliases;
+    if (aliases.size) {
+      const walk = (n) => {
+        if (Array.isArray(n)) { n.forEach(walk); return; }
+        if (n === null || typeof n !== 'object' || n.type === 'model') return;
+        if (n.type === 'call' && typeof n.callee === 'string' && n.callee.includes('.') && aliases.has(n.callee.slice(0, n.callee.indexOf('.')))) {
+          const t = libraryComponent(n.callee, aliases, n, true);
+          if (t) { n.libraryRef = n.callee; n.callee = t.type; }
+        }
+        for (const k of Object.keys(n)) if (k !== 'span' && n[k] && typeof n[k] === 'object') walk(n[k]);
+      };
+      walk(m.items.filter((i) => i.type !== 'model'));
+    }
+    for (const child of m.items.filter((i) => i.type === 'model' && !i.evlmFile)) bindLibraries(child, aliases);
+  };
   // as interfaces (submodelos apontados por interface=) primeiro: são contratos, não implementações (seção 5 da proposta)
   const markInterfaces = (m, parents) => {
     const scope = [m, ...parents];
@@ -582,6 +715,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     for (const child of m.items.filter((i) => i.type === 'model')) markInterfaces(child, scope);
   };
   markInterfaces(tree.model, []);
+  bindLibraries(tree.model, new Map());
   const visit = (m, parents, top, own = null) => {
     const scope = [m, ...parents];
     // um modelo de arquivo só vê os modelos do próprio arquivo; o texto principal vê os seus e os que leu
@@ -608,6 +742,12 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
         const t = resolveFile(d, fileOf(scope), name, at, true);
         if (t && submodel(t.type)?.isInterface) { add('modelInterfaceUsed', at, { name, value: t.label }); return null; }
         return t;
+      }
+      if (d.source === 'library') {
+        const aliases = scope.find((x) => x.libraryAliases)?.libraryAliases;
+        const t = aliases && files !== null && aliases.get(d.ref.slice(0, d.ref.indexOf('.')))?.lib ? libraryComponent(d.ref, aliases, at, true) : null;
+        if (t) return t;
+        if (aliases?.has(d.ref.slice(0, d.ref.indexOf('.'))) && files !== null && aliases.get(d.ref.slice(0, d.ref.indexOf('.')))?.lib) return null;   // já dito
       }
       add('modelSourceLater', at, { name, value: d.ref });
       return null;
@@ -729,5 +869,6 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     more = false;
     for (const f of [...loaded.values()]) if (f.root && !done.has(f.root)) { done.add(f.root); for (const x of f.inner) visit(x, [], false, f.own); more = true; }
   }
+  for (const lib of libraries.values()) if (lib.inner) for (const x of lib.inner) visit(x, [], false, lib.own);
   return { models: info };
 }

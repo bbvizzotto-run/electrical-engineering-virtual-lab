@@ -53,7 +53,7 @@ export async function executeParforTask(message, rt, loadCode, options = {}) {
   const evlmCall = typeof options.evlm === 'function' ? async (request) => {
     const saved = { session: rt.getSession(), warn: rt.getWarningSink(), out: rt.getOutputSink() };
     rt.setLimits({ maxElements: oldLimit });
-    try { return await options.evlm(request); }
+    try { return await options.evlm(files.evlm?.compiled ? { ...request, compiled: files.evlm.compiled, compileErrors: files.evlm.compileErrors } : request); }
     finally { rt.setSession(saved.session); rt.setWarningSink(saved.warn); rt.setOutputSink(saved.out); rt.setLimits({ maxElements: PARFOR_LIMITS.elements }); }
   } : null;
   const io = { decls: Object.create(null), lang: message.lang || 'en', ...(evlmCall ? { evlm: evlmCall } : {}) };
@@ -79,6 +79,12 @@ export async function executeParforTask(message, rt, loadCode, options = {}) {
           offset+=width;
         });
       } catch (error) {
+        if (plan.tolerant && (error.code === 'evlmFailed' || error.code === 'evlmInvalid')) {
+          const at = (index - start) * stride;
+          values.fill(Infinity, at, at + stride);
+          values[at + stride - 1] = 1;
+          continue;
+        }
         const fn = error.func && parsed.ast.functions.find(fn=>fn.name===error.func);
         const original = fn && functions.find(item=>item.name===fn.name);
         const line = original ? original.line + (error.line || fn.loc.line) - fn.loc.line : plan.bodyLine + (error.line || 2) - 2;

@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fault_dc",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Falta CC",
+  "summary": "Curto-circuito num sistema CC (HVDC): polo–terra (pg, ng, mg), polo–polo (pn, pm, nm), polo–retorno (pr) ou os dois polos à terra (png). Cada condutor em falta vai por uma resistência Rf ao nó de falta, fechado a partir de t_on; nos tipos com terra, Rg liga esse nó ao pino g. A falta não se extingue sozinha: a corrente CC não tem zero natural, e quem a retira é um disjuntor CC ou o conversor. Só na Região SEP em EMT.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Condutor P do conjunto.",
+      "example": "p=p"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Condutor M do conjunto.",
+      "example": "m=m"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Condutor N do conjunto.",
+      "example": "n=n"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Condutor R do conjunto.",
+      "example": "r=r"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "g",
+      "text": "Terra (retorno dos tipos com terra).",
+      "example": "g=gnd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conjunto de condutores: PN, PR ou PMN.",
+        "example": "PN"
+      },
+      "faultType": {
+        "text": "Condutores em falta e terra: pg, ng, mg, pn, pm, nm, pr ou png; só os condutores que o conjunto tem.",
+        "example": "pg"
+      },
+      "Rf": {
+        "text": "Resistência de cada caminho de falta (Ω), > 0.",
+        "example": "0.01"
+      },
+      "Rg": {
+        "text": "Resistência do nó de falta à terra (Ω), ≥ 0; 0 põe o nó na terra.",
+        "example": "0.01"
+      },
+      "t_on": {
+        "text": "Instante em que a falta entra (s).",
+        "example": "0.1"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line_dc",
+    "fault"
+  ],
+  "todo": []
+}

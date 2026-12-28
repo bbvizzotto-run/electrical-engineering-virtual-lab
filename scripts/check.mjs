@@ -44,6 +44,8 @@ for(const file of files){
 }
 await checkSyntax();
 const offlineCheck=spawnSync(process.execPath,[resolve(root,'scripts/build-offline-manifest.mjs'),'--check'],{encoding:'utf8'});check(offlineCheck.status===0,`Offline dependency manifest: ${offlineCheck.stderr}`);
+const lessonCheck=spawnSync(process.execPath,[resolve(root,'scripts/build-lecture-apps.mjs'),'--check'],{encoding:'utf8'});check(lessonCheck.status===0,`Applications for lessons: ${lessonCheck.stderr}`);
+const engineCheck=spawnSync(process.execPath,[resolve(root,'scripts/build-lecture-engine.mjs'),'--check'],{encoding:'utf8'});check(engineCheck.status===0,`Engine of the scripts of a lesson: ${engineCheck.stderr}`);
 const [catalog,categories]=await Promise.all(['data/simulators.json','data/categories.json'].map(load));
 const dictionaries=Object.fromEntries(await Promise.all(languages.map(async code=>[code,await load(`locales/${code}.json`)])));
 const en=dictionaries.en;
@@ -77,5 +79,5 @@ for(const s of catalog){
 }
 const manifest=await load('manifest.json');check(manifest.start_url.startsWith('./')&&manifest.scope==='./','Manifest subdirectory scope');
 for(const icon of manifest.icons){const data=await readFile(resolve(root,icon.src));check(icon.sizes===`${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`,`PNG icon size ${icon.src}`);}
-const sw=await readFile(resolve(root,'service-worker.js'),'utf8');for(const m of sw.matchAll(/'((?:assets|data|locales)\/[^']+\.[^']+|index\.html|about\.html|contribute\.html|manifest\.json)'/g))check(await exists(resolve(root,m[1])),`Missing precache file ${m[1]}`);
+const sw=await readFile(resolve(root,'service-worker.js'),'utf8');for(const m of sw.matchAll(/'((?:assets|data|locales)\/[^']+\.[^']+|index\.html|about\.html|contribute\.html|papers\.html|manifest\.json)'/g))check(await exists(resolve(root,m[1])),`Missing precache file ${m[1]}`);
 if(failures.length){console.error(failures.join('\n'));process.exitCode=1;}else console.log(`Checks passed: ${jsCount} JS scripts, ${jsonCount} JSON files, ${links} local links, ${catalog.length} catalog entries, ${Object.keys(en).length} translation keys per language.`);

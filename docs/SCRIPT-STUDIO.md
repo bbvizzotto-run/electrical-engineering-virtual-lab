@@ -84,7 +84,7 @@ Verificação rápida de `assets/js/core/` (21 módulos, cerca de 5.600 linhas) 
 2. **Validação da saída.** Nos testes e em modo de desenvolvimento, parsear o JS emitido e verificar que ele só referencia identificadores permitidos (`v_*`, temporários `t_*`, `rt`). É uma rede contra bugs do gerador.
 3. **Carregamento (corrigido pela fase 0).** A página cria o Worker de execução **a partir de um Blob mínimo** cujo conteúdo é só `import "<URL absoluta de runtime-worker.js>";`, com `new Worker(blobURL, {type: 'module'})`. Um Worker criado por Blob herda a CSP da página; um Worker carregado direto do arquivo do site **não** herda, porque recebe a política da própria resposta HTTP, e o GitHub Pages não envia CSP (verificado no Edge: `eval` permitido no Worker por URL, bloqueado no Worker por Blob). O `runtime-worker.js` importa o core por caminhos relativos, resolvidos a partir da URL dele. Ele recebe o texto gerado, cria um Blob URL de um módulo que exporta `main(rt)` e faz `import()` desse Blob.
 4. **Redução de capacidades.** Antes de carregar o código gerado, o bootstrap do Worker remove ou neutraliza `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`, `indexedDB` e `caches`, e guarda `postMessage` numa closure privada do runtime. Não é uma sandbox completa (por isso a defesa principal é a geração controlada), mas limita o impacto de um bug.
-5. **CSP por `<meta>`** na página do EEVL Scripts, já que o GitHub Pages não permite cabeçalhos: `default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'`. Sem `'unsafe-eval'`. **Resultado da fase 0 no Edge 158:** todos os testes passaram com essa CSP e o Worker por Blob (carregamento do core, código gerado, `eval` bloqueado, capacidades neutralizadas, pausa e passo a passo, Stop, verificação de laço infinito); detalhes em `experiments/script-studio-poc/RESULTADOS.md`. Faltam Firefox e Safari.
+5. **CSP por `<meta>`** na página do EEVL Scripts, já que o GitHub Pages não permite cabeçalhos: `default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'`. Sem `'unsafe-eval'`. Desde 27/12/2026 a página principal tem também `'wasm-unsafe-eval'`, só para compilar os kernels em WebAssembly ([WASM-KERNELS.md](WASM-KERNELS.md)). **Resultado da fase 0 no Edge 158:** todos os testes passaram com essa CSP e o Worker por Blob (carregamento do core, código gerado, `eval` bloqueado, capacidades neutralizadas, pausa e passo a passo, Stop, verificação de laço infinito); detalhes em `experiments/script-studio-poc/RESULTADOS.md`. Faltam Firefox e Safari.
 6. **Fallback por *closure compilation*.** Se Blob URLs forem bloqueados (política corporativa, extensão), os dois modos passam a compilar a AST para uma árvore de closures JavaScript escritas à mão. Não gera texto e não exige CSP especial. É mais lento que o JavaScript gerado, mas bem mais rápido que interpretar a AST. A semântica de cada modo (exibição, depuração) não muda. Uma alternativa intermediária é permitir `new Function` só na página do EEVL Scripts, mantendo a geração controlada como defesa principal.
 
 **Texto proposto para substituir a seção 13:**
@@ -882,3 +882,44 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 11. **Formatação da saída:** seção 9.1 aprovada, com os formatos de engenharia `shortEng` e `longEng`; a escolha do formato na Command Window é uma lista suspensa.
 
 **Em aberto:** nenhuma questão pendente desta rodada. Novas questões entram aqui numeradas a partir de 12.
+
+## Scripts por link e dados do trabalho
+
+- **Abrir de link…** (menu do arquivo) e `?script=<link codificado>` abrem um `.m`, `.evls` ou `.txt` público numa aba nova. Nada executa sozinho, o arquivo de origem não muda, e Salvar grava uma cópia. Só de
+  `raw.githubusercontent.com`, `gist.githubusercontent.com` e `cdn.jsdelivr.net`, sem credenciais, até 2 MiB e 10 s; são as três origens acrescentadas ao `connect-src` da página. Com `#sha256=<resumo>` no link,
+  só abre aquele conteúdo. Recarregar a página não abre outra cópia.
+- **Compartilhar script…** confere o arquivo publicado, compara com o aberto e copia o link, um texto para README e uma frase para artigo, como no FastSim ([FAST-SIM.md](FAST-SIM.md), «Abrir por link»).
+- **Dados do trabalho…** grava nos comentários do começo do arquivo, que o MATLAB e o GNU Octave leem sem mudança:
+  ```matlab
+  % @title Comparação entre dois controladores
+  % @author Nome Sobrenome; institution=Universidade; orcid=0000-0002-1825-0097
+  % @version 1.0.0
+  % @license CC-BY-4.0
+  % @publication authors=Nome; Nome; title=…; year=2027; venue=…; doi=…; url=…; repository=…
+  % @reference AUTOR. Título. Ano. DOI: …
+  % @tested eevl=1.0.0; date=2026-12-23
+  % @file dados/experimental.csv sha256=…
+  ```
+  Só vale o bloco de comentários antes da primeira linha de código. `@reference`, `@tested` e `@file` são lidos e ficam como estão; a janela não os escreve. O EEVL não confere nem completa esses dados.
+- **Citar** mostra o artigo, o script e o EEVL quando o arquivo traz esses dados.
+
+### Arquivos ao lado de um script de link
+
+O script aberto por link lê os arquivos do mesmo repositório e da mesma revisão, pelos mesmos caminhos relativos que usaria numa pasta: `readmatrix('dados/a.csv')`, `component('cargas/rl.evlm')`. Com um *commit* no link, eles também não mudam.
+Um link não lista uma pasta, então dois casos precisam de uma linha `% @file caminho` no começo do script: uma função em outro `.m` e um arquivo de nome calculado. A linha aceita `sha256=`; com outro conteúdo, a leitura é um erro. Até 32 arquivos,
+2 MiB cada; nada fora da pasta do script. Num Gist, só arquivos do próprio Gist, sempre na versão atual: sem `sha256=` em cada um, também nos que uma função ou um modelo ao lado lê, a página avisa que podem mudar, e **Compartilhar** não apresenta a versão como fixa.
+
+### Script protegido e análise própria
+
+O script aberto por link é o do autor: fica **protegido** (não se edita, também depois de recarregar a página) e uma barra acima do editor diz isso. A proteção evita mudanças sem querer; o texto continua visível e copiável.
+
+- **Run no original** usa uma sessão nova, sem as variáveis, as figuras e a semente de quem lê, e sem a pasta aberta: o que o script escreve é baixado, não gravado na pasta. Quando termina, o Workspace dele fica guardado.
+- **Minha análise** abre uma aba livre ligada ao original. Ela roda em outra sessão, que começa sempre do Workspace do original; se ele ainda não rodou, roda antes. A Command Window usa essa mesma sessão. As figuras do leitor são
+  A1, A2…, e `close all` não fecha as do autor.
+- O Workspace mostra tudo o que existe, também o que foi atribuído com `;`, e de quem é cada variável: **do autor**, **do autor, alterada** (outro valor) ou **sua**. **Restaurar Workspace** volta ao que o original deixou.
+- **Criar cópia** abre uma aba livre, com a origem (link e sha256) no primeiro comentário. Rodar um script de outro assunto sai da pesquisa e continua do Workspace atual.
+- O Fast Run do original não guarda Workspace: para analisar, use Run.
+
+Regras em `experiments/scripts/research-core.js`; testes em `tests/script-research.test.mjs` e `scripts/check-script-research-browser.mjs`.
+
+Código: `experiments/scripts/script-links.js` e `assets/js/script-header.js`; as janelas e o leitor de links são os do FastSim. Testes: `tests/script-header.test.mjs` e `scripts/check-script-links-browser.mjs`.

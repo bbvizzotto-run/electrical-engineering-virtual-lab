@@ -197,7 +197,7 @@ test('constantes: pi, Inf, NaN', () => {
   assert.deepEqual(sizeOf(call('pi', 0, 3)), [0, 3]);
   assert.deepEqual(sizeOf(call('pi', -2)), [0, 0]);
   assert.equal(err(() => call('pi', 1.5)).code, 'badArgument');
-  assert.equal(err(() => call('pi', 2, 2, 2)).code, 'tooManyDims');
+  assert.equal(err(() => call('pi', 2, 2, 2, 2)).code, 'tooManyDims');
   assert.equal(err(() => call('pi', 'like')).code, 'badArgument');
   assert.equal(err(() => call('pi', complexScalar(1, 1))).code, 'scalarRequired');
   assert.equal(err(() => call('pi', 1e5, 1e5)).code, 'matrixTooLarge');
@@ -272,7 +272,7 @@ test('rand e randn', () => {
   assert.deepEqual(sizeOf(call('rand', 0, 3)), [0, 3]);
   assert.equal(err(() => call('rand', 1.5)).code, 'badArgument');
   assert.equal(err(() => call('rand', 'seed')).code, 'badArgument');
-  assert.equal(err(() => call('rand', 2, 2, 3)).code, 'tooManyDims');
+  assert.equal(err(() => call('rand', 2, 2, 2, 2)).code, 'tooManyDims');
   resetRandom(0);
   assert.notEqual(call('rand'), call('rand'));
   resetRandom(1);

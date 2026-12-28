@@ -2,7 +2,7 @@
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Divergências deliberadas / decisões (seguimos o MATLAB onde o Octave difere):
-//  1. Só 2-D. cat(dim, ...) com dim > 2 só é aceito quando no máximo um argumento não é vazio 0×0; senão `tooManyDims`.
+//  1. cat(dim, ...) com dim 3 empilha páginas (arranjos 3-D, nd.js); dim > 3 é `tooManyDims`. Texto em cat 3-D é `charRows`.
 //     A classe e a complexidade do resultado seguem a mesma promoção de dim 1 e 2 (um 0×0 complexo torna o resultado complexo).
 //     Para `dim` > 2, any/all/cumsum/cumprod/sort/dot atuam sobre dimensões singleton, como no MATLAB.
 //  2. Sem opções 'all', 'omitnan', vecdim, 'reverse', 'ComparisonMethod', 'linear' etc.: texto no lugar de dim/modo
@@ -32,6 +32,7 @@
 
 import { fail } from './errors.js';
 import { makeMatrix, canon, toRealScalar, classOf, sizeOf, complexScalar } from './value.js';
+import { catND, hasND } from './nd.js';
 import { horzcat, vertcat } from './indexing.js';
 import { numeric, bad, dimArg, defaultDim, entry } from './fnlib.js';
 
@@ -93,13 +94,16 @@ function gather(M, outR, outC, src, cls) {
 function cat(args) {
   const dim = dimArg(args[0], 'cat');
   const rest = args.slice(1);
-  if (dim === 1) return [vertcat(...rest)];
-  if (dim === 2) return [horzcat(...rest)];
+  if (dim <= 2) return [dim === 1 ? vertcat(...rest) : horzcat(...rest)];
   const nonEmpty = rest.filter((v) => { const [r, c] = sizeOf(v); return !(r === 0 && c === 0); });
-  if (nonEmpty.length > 1) fail('tooManyDims');
-  // Com no máximo um operando não vazio, horzcat devolve esse operando, mas aplica a promoção de classe e de
-  // complexidade a TODOS os operandos (também aos 0×0), exatamente como dim 1 e 2 (requisito 2).
-  return [horzcat(...rest)];
+  if (dim > 3 || (nonEmpty.length <= 1 && !hasND(rest))) {
+    if (nonEmpty.length > 1 || hasND(rest)) fail('tooManyDims');
+    // Com no máximo um operando não vazio, horzcat devolve esse operando, mas aplica a promoção de classe e de
+    // complexidade a TODOS os operandos (também aos 0×0), exatamente como dim 1 e 2 (requisito 2).
+    return [horzcat(...rest)];
+  }
+  if (rest.some((v) => typeof v === 'string')) fail('charRows');
+  return [catND(dim, rest)];
 }
 
 // ---- flips, circshift, tril, triu ----------------------------------------------------------------
@@ -474,7 +478,7 @@ export const ENTRIES = [
   }),
   entry({
     name: 'cat', fn: cat, minIn: 1, maxIn: Infinity, retKind: 'promoted',
-    doc: 'cat(dim, A, B, ...): dim = 1 é vertical, dim = 2 é horizontal. dim > 2 não é suportado (só 2-D).', example: 'cat(1, [1 2], [3 4])',
+    doc: 'cat(dim, A, B, ...): dim = 1 é vertical, dim = 2 é horizontal, dim = 3 empilha páginas (arranjo 3-D). dim > 3 não é suportado.', example: 'cat(1, [1 2], [3 4])',
   }),
   entry({
     name: 'fliplr', fn: flip(true), retKind: 'sameAsInput',

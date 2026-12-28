@@ -1,0 +1,216 @@
+// Resultados do fluxo de potência de uma Região SEP para a interface (Etapa D, docs/SEP-FLOW-CANVAS.md): textos nas unidades da região, tabelas de barras e de ramos,
+// posição das anotações sobre o desenho e a assinatura que diz se o resultado ainda vale. Sem DOM e sem resolver nada: mudar unidade ou visibilidade só refaz os textos.
+import {portsOf, wirePoints} from './document.js?v=1.1.183';
+import {rectsIntersect} from './view/geometry.js?v=1.1.183';
+import {isDrawingType} from './drawing.js?v=1.1.183';
+
+/** Portas desenhadas de cada lado de um elemento: `conv` (a da fase a; num ramal sem a fase a, a da primeira presente) e `uni` (a porta agrupada), na ordem dos terminais de `flowTerminals` (fastsim/sep-flow-network.js). */
+const DRAWN = Object.freeze({
+  line: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], resistor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], inductor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], capacitor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
+  transformer3ph: [['A', 'B', 'C', 'H'], ['a', 'b', 'c', 'X'], ['t1', 't2', 't3', 'T']], fault: [['a', 'b', 'c', 'F']],
+  voltage_regulator: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
+  switch: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']], switch_nc: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']],
+});
+const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'b', 'c', 'S']])[side] ?? [];
+
+/** Uma região que o tipo de simulação Ponto de operação resolve: fluxo de potência ou curto-circuito. */
+export const isFlowRegion = (region) => region.mode === 'steady' && ['power-flow', 'short-circuit'].includes(region.analysis);
+export const isFaultStudy = (region) => region.analysis === 'short-circuit';
+/** O desenho é só de regiões de fluxo ou curto-circuito (o que o app roda sozinho como Ponto de operação): há membros e todo componente é membro ou desenho. O app e a referência dos exemplos usam esta regra. */
+export const onlyFlowRegionsOf = (components, regions) => {
+  const members = new Set(regions.filter(isFlowRegion).flatMap((r) => r.members));
+  return members.size > 0 && components.every((c) => members.has(c.id) || isDrawingType(c.type));
+};
+/** Aviso de energização a frio: a pessoa escolheu a simulação no tempo de um desenho só de regiões com estudo de falta e a partida em regime **não** foi aplicada (`stats.steadyStart.applied`, a configuração efetiva do motor). */
+export const needsColdStartNotice = ({picked, onlyFlow, faultStudy}, stats) => Boolean(picked && onlyFlow && faultStudy && stats?.steadyStart?.applied !== true);
+
+const minus = (s) => s.replace('-', '−');
+const digits = (v, n) => { if (Math.abs(v) < 1e-9) return '0'; const s = Number(v.toPrecision(n)); return minus(Math.abs(s) >= 1e6 || Math.abs(s) < 1e-4 ? s.toExponential() : String(s)); };
+/** Tensão de linha (V) na unidade da região; em pu usa `Vb`, a base da zona declarada na região ou, sem ela, a tensão nominal levada da fonte. */
+export function formatFlowVoltage(V, unit, Vb) {
+  if (unit === 'pu' && Vb > 0) return `${minus((V / Vb).toFixed(3))} pu`;
+  return unit === 'V' ? `${digits(V, 5)} V` : `${digits(V / 1e3, 4)} kV`;
+}
+export const formatFlowAngle = (deg) => { const t = deg.toFixed(1); return `${minus(t === '-0.0' ? '0.0' : t)}°`; };
+const POWER = Object.freeze({VA: [1, 'W', 'var'], kVA: [1e3, 'kW', 'kvar'], MVA: [1e6, 'MW', 'Mvar']});
+/** `{P, Q}` como texto na unidade de potência da região. `floor`: abaixo dela o valor é resíduo numérico e aparece como 0. */
+export function formatFlowPower({P, Q}, unit, Sbase) {
+  const v = powerValues({P, Q}, unit, Sbase), u = powerUnits(unit);
+  return {P: `${v.P} ${u.P}`, Q: `${v.Q} ${u.Q}`};
+}
+/** Os mesmos textos sem a unidade, para as tabelas (a unidade vai no cabeçalho). */
+function powerValues({P, Q}, unit, Sbase) {
+  const k = POWER[unit]?.[0] ?? Sbase, floor = 1e-6 * Math.max(Math.abs(P), Math.abs(Q), 1e-9 * Sbase), t = (v) => (Math.abs(v) <= floor ? '0' : digits(v / k, 4));
+  return {P: t(P), Q: t(Q)};
+}
+/** Corrente (A) em kA, com quatro algarismos. */
+export const formatFaultCurrent = (I) => (I === Infinity ? '∞' : I < 1e-3 ? '0' : digits(I / 1e3, 4));
+const powerUnits = (unit) => ({P: POWER[unit]?.[1] ?? 'pu', Q: POWER[unit]?.[2] ?? 'pu'});
+
+/** Base de tensão de uma barra para mostrar em pu: a da zona (painel Bases e zonas) ou a nominal calculada. */
+function baseOf(bus, report) {
+  for (const pin of bus.pins) { const b = report?.declared ? report.pins.get(pin) : null; if (b?.Vb) return b.Vb; }
+  return bus.Vnom;
+}
+
+/** Nome de cada barra: o do componente Barra ligado a ela, senão o do primeiro terminal. `Map` id da barra -> `{name, busbar}`. */
+export function busNames(result, state, registry, nets) {
+  const byPort = new Map(), comps = new Map(state.components.map((c) => [c.id, c])), out = new Map();
+  for (const n of nets) { const bar = n.ports.map((p) => comps.get(p.componentId)).filter((c) => c?.type === 'busbar').sort((a, b) => (a.id < b.id ? -1 : 1))[0]; if (bar) for (const p of n.ports) byPort.set(`${p.componentId}.${p.portId}`, bar.id); }
+  for (const b of result.buses) {
+    const bar = terminalsOfBus(result, b.id).map(({element, side}) => portOf(comps.get(element.id), registry, side)).filter(Boolean).map((p) => byPort.get(`${p.componentId}.${p.id}`)).find(Boolean) ?? null;
+    out.set(b.id, {name: bar ?? b.id, busbar: bar});
+  }
+  return out;
+}
+const terminalsOfBus = (result, bus) => result.elements.flatMap((element) => element.terminals.map((t, side) => ({element, side, t}))).filter((x) => x.t.bus === bus);
+function portOf(component, registry, side) {
+  if (!component || !registry.hasType(component.type)) return null;
+  const names = drawnPins(component.type, side);
+  try { return portsOf(registry, component).find((p) => names.includes(p.id)) ?? null; } catch { return null; }
+}
+
+/** Valores por fase (ABC) ou por sequência (012) de uma barra ou de um terminal: `[[rótulo, valor]]`, ou null em sequência positiva e nos elementos monofásicos. Num ramal só há as fases presentes, e em 012 também se mostram as fases: sem as três não há componentes de sequência. */
+function perPhase(region, x) {
+  if (!x.phases) return null;
+  return region.representation === '012' && x.sequence ? x.sequence.map((v, k) => [String(k), v]) : x.phases.map((v, k) => ['abc'[k], v]).filter(([, v]) => v);
+}
+/** Tabelas do painel: em ABC e 012 cada barra e cada terminal traz `rows`, uma linha por fase ou sequência (tensões de fase à referência), e a barra o desequilíbrio |V2|/|V1|. Barras (nome, tensão, ângulo, carregamento em relação à nominal) e terminais (elemento, barra, P, Q, I) e os totais, com as unidades à parte. */
+export function flowTables(region, result, {report = null, names = new Map()} = {}) {
+  const u = region.units ?? {}, name = (id) => names.get(id)?.name ?? id, S = region.Sbase;
+  const phaseRows = (b) => { const rows = perPhase(region, b), Vb = baseOf(b, report) / Math.sqrt(3); return rows ? {unbalance: (b.unbalance ?? null) === null ? '—' : `${digits(100 * (b.unbalance < 1e-6 ? 0 : b.unbalance), 3)} %`, rows: rows.map(([phase, v], k) => ({phase, ...(b.prefault ? {pre: formatFlowVoltage(perPhase(region, b.prefault)[k][1].V, u.voltage, Vb)} : {}), V: formatFlowVoltage(v.V, u.voltage, Vb), pu: formatFlowVoltage(v.V, 'pu', Vb), angle: formatFlowAngle(v.angle)}))} : {}; };
+  const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, ...phaseRows(b), V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
+    : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
+  const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
+    const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.concat(t.neutral ? [['n', t.neutral]] : []).map(([phase, v]) => ({phase, ...texts(v)}));
+    return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? [e.machine.field === undefined ? 'angle' : 'field', formatFlowAngle(e.machine.angle), ...(e.machine.field === undefined ? [] : [`${digits(e.machine.field, 4)} A`])] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
+  }));
+  const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
+  // a tensão de um neutro é pequena e interessa em volts, em qualquer unidade da região
+  const neutrals = (result.neutrals ?? []).map((q) => ({name: q.pins.join(', '), bus: name(q.bus), Vn: q.V < 1e-6 ? '0' : digits(q.V, 4), angle: q.V < 1e-6 ? '—' : formatFlowAngle(q.angle), I: q.I < 1e-9 ? '0' : digits(q.I, 4)}));
+  const regulators = result.elements.filter((e) => e.live && e.regulator).map(({id, regulator: {taps, u}}) => ({name: id, rows: taps.flatMap((tap, k) => (tap === null ? [] : [{phase: 'abc'[k], tap: tap > 0 ? `+${tap}` : minus(String(tap)), u: u[k].toFixed(4)}]))}));
+  // HVDC (fluxo híbrido, docs/SEP-HYBRID-FLOW.md): estações, barras e linhas CC, com as potências na unidade da região e as tensões CC em kV
+  const kv = (v) => (v === null || v === undefined ? '—' : digits(v / 1e3, 5)), pw = (P) => powerValues({P, Q: 0}, u.power, S).P;
+  const hvdc = result.dc ? {
+    stations: result.dc.stations.map((x) => ({name: name(x.id), control: x.control, Pac: pw(x.Pac), Qac: powerValues({P: 0, Q: x.Qac}, u.power, S).Q, Pdc: pw(x.Pdc), Vdc: kv(x.Vdc), Idc: x.Idc === null ? '—' : digits(x.Idc, 4), Ploss: pw(x.Ploss), limit: x.limit})),
+    dcBuses: result.dc.buses.map((x) => ({name: x.id, V: kv(x.V)})),
+    dcLines: result.dc.branches.map((x) => ({name: name(x.id), from: x.from, to: x.to, I: digits(x.I, 4), P: pw(x.Pfrom), loss: pw(x.loss)})),
+  } : null;
+  return {buses, terminals, totals, neutrals, regulators, ...(hvdc ? {hvdc} : {}), byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {}), ...(hvdc ? {Pac: powerUnits(u.power).P, Qac: powerUnits(u.power).Q, Pdc: powerUnits(u.power).P, Ploss: powerUnits(u.power).P, loss: powerUnits(u.power).P, Vdc: 'kV', Idc: 'A'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
+}
+/** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
+function faultTables(region, {faults, levels}, name) {
+  const unit = region.units?.power, k = {VA: 1, kVA: 1e3, MVA: 1e6}[unit] ?? region.Sbase, I = (v) => ((v ?? null) === null ? '—' : formatFaultCurrent(v));   // null: a barra do ramal não tem as fases desse tipo de falta
+  return {faultUnits: {I: 'kA', ground: 'kA', three: 'kA', single: 'kA', pair: 'kA', pairGround: 'kA', Scc: unit ?? 'pu'},
+    faults: faults.map((f) => ({id: f.id, type: f.type, bus: name(f.bus), rows: [...perPhase(region, f).map(([phase, v]) => ({phase, I: I(v.I), angle: v.I > 1e-3 ? formatFlowAngle(v.angle) : '—'})), {phase: 'ground', I: I(f.ground.I), angle: f.ground.I > 1e-3 ? formatFlowAngle(f.ground.angle) : '—'}]})),
+    levels: levels.map((l) => ({bus: name(l.bus), Scc: l.ideal ? '∞' : l.Scc === null ? '—' : digits(l.Scc / k, 4), three: I(l.three), single: I(l.single), pair: I(l.pair), pairGround: I(l.pairGround),
+      xr: l.ideal || !l.Z1 ? '—' : l.Z1.re > 1e-9 * Math.abs(l.Z1.im) ? digits(l.Z1.im / l.Z1.re, 3) : '∞'}))};
+}
+
+/** Caixa das portas de um componente: sem a tela, é o que se sabe do tamanho do símbolo. */
+function portsBox(registry, c) {
+  const ps = portsOf(registry, c).map((p) => p.position);
+  if (!ps.length) return null;
+  const x = Math.min(...ps.map((p) => p.x)), y = Math.min(...ps.map((p) => p.y));
+  return {x, y, w: Math.max(...ps.map((p) => p.x)) - x, h: Math.max(...ps.map((p) => p.y)) - y};
+}
+const CHAR = 5.9, LINE = 12, GAP = 5, JOG = 20, ARROW_AT = 10;   // ARROW_AT: distância (px) do pino à seta que marca o sentido da potência sobre o fio
+
+/**
+ * Anotações de um resultado sobre o desenho: `[{kind:'bus'|'branch', key, x, y, w, h, lines, arrow?: {x, y, dx, dy}}]` (canto superior esquerdo da caixa). Barra: módulo e ângulo (em ABC e 012, um por fase ou sequência). Terminal de elemento: seta no sentido
+ * da potência ativa (da reativa, se a ativa é nula), P total sem sinal e Q com sinal em relação à seta; no curto-circuito, a corrente de cada fase ou sequência. Valores iguais nas duas pontas de um elemento em série, ou nos dois pinos de um mesmo fio, aparecem uma vez só. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
+ * `taken`: caixas ocupadas no desenho (símbolos e textos), medidas na tela; sem elas valem as caixas das portas.
+ */
+export function flowLabelPlan(region, result, {state, registry, report = null, names, taken = null}) {
+  const show = region.showFlow;
+  if (!result?.ok || !show?.enabled) return [];
+  const comps = new Map(state.components.map((c) => [c.id, c])), solid = [...(taken ?? [])], wires = [], out = [], u = region.units ?? {};
+  if (!taken) for (const c of state.components) if (c.type !== 'sep_region' && registry.hasType(c.type)) { const b = portsBox(registry, c); if (b) solid.push(b); }
+  for (const w of state.wires) { const pts = wirePoints(state, registry, w) ?? []; for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]]; wires.push({x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y)}); } }
+  const inner = (b) => ({x: b.x + 1, y: b.y + 1, w: b.w - 2, h: b.h - 2});
+  const put = (kind, key, lines, spots, arrow) => {
+    const w = Math.ceil(Math.max(...lines.map((l) => l.length)) * CHAR), h = lines.length * LINE, boxes = spots(w, h).map(([x, y]) => ({x, y, w, h}));
+    const free = (list) => boxes.find((b) => !list.some((o) => rectsIntersect(inner(b), o)));
+    const at = free([...solid, ...out, ...wires]) ?? free([...solid, ...out]) ?? free(out) ?? boxes[0];
+    out.push({kind, key, lines, ...at, ...(arrow ? {arrow} : {})});
+  };
+  /** Fios ligados a uma porta: `pts` do lado dela para o outro, e `other`, a ponta de lá. */
+  const wiresAt = (p) => state.wires.flatMap((w) => [[w.from, w.to], [w.to, w.from]].flatMap(([e, other], k) => {
+    if (e.componentId !== p.componentId || e.portId !== p.id) return [];
+    const pts = wirePoints(state, registry, w) ?? [p.position, p.position];
+    return [{pts: k ? [...pts].reverse() : pts, other}];
+  }));
+  /** Sentido em que um fio sai do primeiro ponto, sem contar um desvio curto junto dele; null se o fio não tem comprimento. `trace`: o trecho real do fio (início, comprimento e tangente) onde fica a seta do sentido da potência. */
+  const heading = (pts) => {
+    const far = (k) => Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y), at = Math.max(0, pts.slice(1).findIndex((_, k) => far(k) > JOG)), [a, b] = [pts[at], pts[at + 1]], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    if (!(len > 0)) return null;
+    const trace = {from: a, len, t: {x: dx / len, y: dy / len}};
+    return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0, trace} : {x: 0, y: Math.sign(dy), trace};
+  };
+  /** Sentido de saída de uma porta: o do fio ligado a ela; sem fio, o da própria porta (sem `trace`). */
+  const outward = (p) => wiresAt(p).map(({pts}) => heading(pts)).find(Boolean) ?? {...p.dir};
+  /**
+   * Onde anotar a potência de um terminal: `{at, d, into}` (ponto, lado livre e se `d` aponta para dentro do elemento, 1, ou para fora, -1). É o pino, menos na linha desenhada só como um traço: o símbolo é curto e
+   * fica no meio do fio, e as duas pontas ficariam juntas; vale então a outra ponta do fio, junto à barra a que a linha chega.
+   */
+  const anchorOf = (e, p) => {
+    const own = wiresAt(p), c = comps.get(e.id), back = c.type === 'line' && c.params?.view === 'uni' && own.length === 1 ? heading([...own[0].pts].reverse()) : null;
+    return back ? {at: own[0].pts.at(-1), d: back, into: 1} : {at: p.position, d: outward(p), into: -1};
+  };
+  /** Pontos em volta de `p`, primeiro do lado de fora do símbolo (`d`), depois subindo e descendo. */
+  const around = (p, d) => (w, h) => {
+    const xs = d.x > 0 ? [p.x + GAP, p.x - w - GAP] : d.x < 0 ? [p.x - w - GAP, p.x + GAP] : [p.x + GAP, p.x - w - GAP], list = [];
+    for (const k of [0, 1, 2, 3]) for (const x of xs) list.push([x, p.y - h - GAP - k * LINE], [x, p.y + GAP + k * LINE]);
+    return list;
+  };
+  if (show.buses) for (const b of result.buses) {
+    if (!b.live) continue;
+    const Vb = baseOf(b, report), polar = (v, base) => `${formatFlowVoltage(v.V, u.voltage, base)} ∠ ${formatFlowAngle(v.angle)}`, bar = comps.get(names?.get(b.id)?.busbar);
+    const text = perPhase(region, b)?.map(([k, v]) => `${k}: ${polar(v, Vb / Math.sqrt(3))}`) ?? [polar(b, Vb)];
+    if (bar) {
+      const r = portsBox(registry, bar), mid = r.x + r.w / 2;
+      put('bus', b.id, text, (w, h) => [1, 2, 3, 4].flatMap((k) => [[mid - w / 2, r.y - h - k * LINE], [mid - w / 2, r.y + r.h + k * LINE], [r.x + r.w + GAP, r.y - h - k * LINE], [r.x - w - GAP, r.y - h - k * LINE]]));
+      continue;
+    }
+    const p = terminalsOfBus(result, b.id).map(({element, side}) => portOf(comps.get(element.id), registry, side)).find(Boolean);
+    if (p) put('bus', b.id, text, around(p.position, outward(p)));
+  }
+  if (show.branches) {
+    const shown = new Map();   // `componente.porta` -> valores já escritos ali
+    for (const e of result.elements) {
+      if (!e.live || e.closed?.every((x) => !x)) continue;   // uma chave aberta não tem potência para mostrar
+      const series = e.terminals.length === 2 && e.kind !== 'transformer', drawn = [];
+      e.terminals.forEach((t, side) => {
+        const p = portOf(comps.get(e.id), registry, side);
+        if (!p) return;
+        const {at, d, into} = anchorOf(e, p), amps = isFaultStudy(region) && perPhase(region, t);
+        const lead = Math.abs(t.P) > 1e-6 * Math.abs(t.Q) ? t.P : t.Q, sign = lead < 0 ? -1 : 1, s = formatFlowPower({P: sign * t.P, Q: sign * t.Q}, u.power, region.Sbase);
+        const values = amps ? amps.map(([k, v]) => `${k}: ${formatFaultCurrent(v.I)} kA`) : [s.P, s.Q], text = values.join('\n');
+        // potência positiva entra no elemento. A seta sobre o fio (`arrow`) é a do sentido da potência; o texto traz só os valores
+        // a seta só existe sobre um trecho real do fio (porta sem fio não tem), a no máximo metade do trecho do começo dele, e segue a tangente (fio diagonal incluído)
+        const tr = amps ? null : d.trace, reach = tr ? Math.min(ARROW_AT, tr.len / 2) : 0, way = sign * into;
+        drawn.push({side, p, at, d, values, text, sending: sign > 0, arrow: tr ? {x: tr.from.x + tr.t.x * reach, y: tr.from.y + tr.t.y * reach, dx: way * tr.t.x + 0, dy: way * tr.t.y + 0} : undefined});
+      });
+      // o mesmo valor não é escrito duas vezes: nas duas pontas de um elemento em série sem perdas (fica a de onde a potência vem) nem nos dois pinos ligados só um ao outro por um fio
+      const same = series && drawn.length === 2 && drawn[0].text === drawn[1].text ? drawn.find((x) => x.sending) ?? drawn[0] : null;
+      for (const x of same ? [same] : drawn) {
+        const own = wiresAt(x.p), o = own.length === 1 ? own[0].other : null;
+        if (o?.componentId && shown.get(`${o.componentId}.${o.portId}`) === x.text && wiresAt({componentId: o.componentId, id: o.portId}).length === 1) continue;
+        shown.set(`${x.p.componentId}.${x.p.id}`, x.text);
+        put('branch', `${e.id}.${x.side + 1}`, x.values, around(x.at, x.d), x.arrow);
+      }
+    }
+  }
+  return out;
+}
+
+const VISUAL = new Set(['view', 'symbolStyle', 'connIcon', 'layout', 'show']);
+/**
+ * Tudo de que o resultado depende: a rede (componentes, parâmetros e ligações), os valores do modelo e os ajustes elétricos da região. Posição, unidades e visibilidade ficam de fora, e
+ * desfazer uma mudança devolve a assinatura anterior.
+ */
+export function flowSignature(region, netlist, model = {}) {
+  const comps = (netlist?.components ?? []).map((c) => [c.id, c.type, Object.entries(c.params ?? {}).filter(([k]) => !VISUAL.has(k)), c.ports]);
+  return JSON.stringify([[region.mode, region.representation, region.analysis, region.fNom, region.Sbase, region.Vbase, region.base ?? null, region.members, ...(region.solver ? [region.solver] : [])], comps,
+    model.constants ?? {}, model.parameters ?? {}, model.scripts?.init ?? '', model.scripts?.functions ?? '', model.submodels ?? {}]);
+}

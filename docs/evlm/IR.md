@@ -10,6 +10,10 @@ o modelo é validado com esses valores, então `{N: 3.5}`, `{N: 20}` acima de `m
   models: { <nome>: modelo, ... } }      % o principal e cada submodelo
 ```
 
+`instances`, só quando alguma instância muda a montagem do submodelo dela: `{versions: {'conv#1': {of: 'conv', values: {tipo: 'b'}, model}}, use: {<modelo ou versão>: {X1: 'conv#1'}}}`.
+`models` guarda uma definição por submodelo, com os valores padrão, que é o que o texto diz e o editor desenha. Instâncias com os mesmos valores usam a mesma versão, até 64 por submodelo.
+`derived: true` numa constante diz que ela lê um parâmetro, direta ou indiretamente.
+
 Cada modelo:
 
 | Campo | Conteúdo |
@@ -17,7 +21,7 @@ Cada modelo:
 | `parameters`, `constants` | `{nome: {expr, value?, unit?, label?, min?, max?, choices?, group?, when?, structural?}}`: `expr` é o texto; `value`, quando dá para calcular sem simular |
 | `variants` | o `case` escolhido de cada `variants`: `{method: 'srf'}`; só os itens desse `case` entram no resto |
 | `ports` | `[{name, kind: e, m, th, ph, in, out, enable ou trigger, net, size?, representation?, V_base?, type?, initial?, when?, active?}]`, na ordem do arquivo; `representation` (padrão `positive`) e `V_base` só nas portas fasoriais (`ph`) |
-| `components` | `[{name, type, origin, via?, array?, pins, lists?, params, fn?, file?, code?, disabled?, bypass?, period?, line}]` (`line`: a linha no arquivo; `via`: o parâmetro de modelo que escolheu o tipo) |
+| `components` | `[{name, type, origin, via?, array?, pins, lists?, params, fn?, file?, code?, disabled?, group?, bypass?, period?, line}]` (`line`: a linha no arquivo; `via`: o parâmetro de modelo que escolheu o tipo) |
 | `nets` | `{rede: {endpoints: [{component, pin, kind} ou {port, kind}], domain?}}`; `domain` é `e`, `m`, `th`, `ph` (fasorial) ou `signal`, quando todos os pinos concordam |
 | `system` | só no modelo principal: `{type: 'power_system', frame, f_nom?, S_base?, angle_ref?}`, a configuração do domínio fasorial ([FASORIAL.md](FASORIAL.md)) |
 | `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |
@@ -27,11 +31,11 @@ Cada modelo:
 | `references` | só quando o modelo pede uma citação: os textos de `references = works(...)`; sem efeito na simulação |
 | `provenance` | só num modelo copiado de uma biblioteca: os textos de `provenance = source(...)` ([EVLIB.md](../EVLIB.md)); sem efeito na simulação |
 | `sourceName` | só num submodelo cujo nome se repete em outro modelo do arquivo: o nome escrito no texto. A chave em `models` é própria (`boost_celula`) e as instâncias já apontam para ela |
-| `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; desenhos com seus argumentos e `points` como `[[x, y], ...]`; `sep_region` com os argumentos da região, `members` como lista de nomes e, se declaradas, `phases`, `anchor`, `bases` e `base_decisions` (listas de textos `'Componente.pino=tensão'`) |
+| `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; `mux`, `demux` e `busbar` (blocos só do desenho) com `x`, `y` e os seus parâmetros; desenhos com seus argumentos e `points` como `[[x, y], ...]`; `sep_region` com os argumentos da região, `members` como lista de nomes e, se declaradas, `phases`, `anchor`, `bases` e `base_decisions` (listas de textos `'Componente.pino=tensão'`) |
 
 - **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...
-- **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (de uma `library(...)`, ainda só a
-  referência) ou `language` (`bus` reservado, `c_function`, `blackbox`).
+- **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (componente de uma biblioteca `.evlib` declarada com
+  `library(...)`, ainda só a referência) ou `language` (`bus` reservado, `c_function`, `blackbox`).
 - **Pinos:** `pins: {pino: {net, kind, vector?, size?, representation?}}`, com `kind` `e`, `m`, `th`, `ph`, `in`, `out` ou `?` (pino que só a
   biblioteca ou o barramento conhecem). `size` aparece quando a porta física do submodelo tem mais de um terminal, e `representation` nos
   pinos fasoriais. `lists` guarda `inputs`/`outputs` dos blocos programáveis, na ordem, com o nome no código quando é uma associação.

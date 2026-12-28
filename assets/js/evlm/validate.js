@@ -8,17 +8,19 @@
  * components whose pins depend on parameters (the FastSim passes assets/js/fastsim/model.js); without it those pins are not checked.
  * @module evlm/validate
  */
+import { parseSignalText } from './csv-table.js';
 import { parseEvlm } from './parser.js';
 import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
-import { canonicalSet, defaultConductors } from './conductors.js';
+import { anySet, defaultConductors } from './conductors.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
+import { WORK_LINES, workIssues } from './work.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
   REFERENCE_NETS, PHASOR_REPRESENTATIONS, PHASOR_FRAMES } from './language.js';
 
 /* ----------------------------- messages ----------------------------- */
 /** Blocks that run code of their own: in the values they hand it (args, parameters), `Ts` alone is their effective period. */
-const PROGRAMMABLE = new Set(['script', 'simple_c', 'c_function', 'blackbox']);
+const PROGRAMMABLE = new Set(['script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp']);
 const EFFECTIVE_TS = new Set(['Ts']);
 const MESSAGES = {
   'pt-BR': {
@@ -28,6 +30,7 @@ const MESSAGES = {
     modelPins: 'pins= de component(...) é um mapa porta da interface: porta do modelo, como pins={p: d, n: s}. Um parâmetro interno chamado pins recebe valor na instância (X1 = Load(..., pins=4)) ou no campo params do valor dado de fora.',
     modelValue: 'O valor dado para {name} não é um descritor de modelo válido (em {detail}): params aceita número finito, true/false, texto, vetor ou matriz retangular de números finitos e {expr: \'texto\'}; pins, nomes de portas.',
     unknownModel: 'O modelo {value} de {name} não existe.', modelSourceLater: 'O modelo {value} de {name} vem de um arquivo ou biblioteca, que aqui não são lidos (arquivos .evlm da pasta, só pelo EEVL Scripts e pela linha de comando): use um tipo do catálogo ou um submodelo local.',
+    libraryHash: 'A biblioteca {value} ({name}) não é mais a do sha256 escrito: o arquivo do link mudou. Confira a versão nova e troque o sha256, ou aponte um commit.', libraryNotEvlib: '{name} = library({value}): uma biblioteca é um arquivo .evlib; um .evlm é um modelo, que se usa com component(\'x.evlm\').', libraryOutside: 'A biblioteca {value} de {name} fica fora da pasta aberta: use um caminho relativo dentro dela.', libraryMissing: 'A biblioteca {value} ({name}) não está na pasta aberta.', libraryHeader: 'O arquivo {value} ({name}) não começa como uma biblioteca: evlib 1 e library nome.', libraryUnknown: '{name}: a biblioteca {value} não tem esse componente.',
     modelFileMissing: 'O arquivo {value} (modelo de {name}) não está na pasta aberta.', modelFileOutside: 'O arquivo {value} de {name} fica fora da pasta aberta: use um caminho relativo dentro dela.',
     modelFileLimit: 'O arquivo {value} de {name} não foi lido: o modelo passa do limite de {max} arquivos .evlm.', modelFileDepth: 'O arquivo {value} de {name} não foi lido: a cadeia de arquivos passa de {max} níveis.', modelFileSize: 'O arquivo {value} de {name} não foi lido: passa de {max} caracteres.', modelFileSyntax: 'O arquivo {value} de {name} tem um erro de sintaxe na linha {line}: {detail}',
     modelParamShadows: 'O parâmetro de modelo {name} tem o nome de um componente ou submodelo: escolha outro nome.',
@@ -47,7 +50,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
     unknownComponent: 'Componente desconhecido: {type}.', unknownFunction: '{name} não é uma linha de {section}.',
     wrongSection: '{name} não pode ficar em {section}: mova para {target}.', outsideSection: 'A linha {name} precisa estar numa seção (como parameters ou netlist).',
-    wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
+    workValue: '{name} espera um valor como {expected}.', wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
     forNotStructural: 'O for usa {name}, que não é parâmetro estrutural: declare {name} = param(..., structural=true).',
     forNotInteger: 'O for conta instâncias: {name} vale {value}; use um número inteiro.',
     missingPin: 'Falta ligar o pino {pin} de {name} ({type}).', pinNotNet: 'O pino {pin} de {name} recebe o nome de uma rede, não um valor; para um valor fixo, use constant.',
@@ -56,13 +59,23 @@ const MESSAGES = {
     duplicateName: 'O nome {name} já foi usado na linha {line}.', undefinedName: 'Nome não definido: {name}.', undefinedFunction: 'Função não definida: {name}.',
     noSource: 'A rede de sinal {net} não tem origem: nenhum bloco escreve nela.', badChoice: '{value} não é opção de {arg}: use {choices}.',
     unknownFile: 'Arquivo não encontrado: {file}. Declare em files ou numa cerca com file={file}.', unknownSignal: 'Sinal não encontrado: {name}.',
+    bypassShape: '{name}: bypass=true só vale para um bloco de uma entrada e uma saída de sinal; {type} tem outras portas.', badTable: '{file}: {message}.', fileParamName: 'O nome de arquivo \'{name}\' é também o de um parâmetro e seria lido como o parâmetro. Use o parâmetro sem aspas ou dê outro nome ao arquivo.', groupText: 'group precisa ser um texto, como group=\'MRAC\'.', groupName: 'O grupo {name} tem o nome de um componente; o nome de um grupo não pode ser o de um componente.', scenarioOff: '{name}: {param} não é componente nem grupo de componentes; o cenário ignora esse nome.', scenarioOffList: '{name}: disabled precisa ser uma lista de nomes, como [\'MRAC\', \'R3\'].',
+    scenarioShows: '{name}: shows precisa ser uma lista de textos, como [\'Fig. 6\'].', checkScenario: 'scenario precisa ser o nome de um cenário, ou uma lista de nomes.', unknownScenario: 'Cenário não encontrado: {value}.', matchReference: '{name}: match precisa de reference, com o nome de um arquivo do modelo (```csv file=nome).', scenarioTop: 'scenarios só vale no modelo principal.', scenarioValues: '{name}: values precisa ser um mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: o valor de {param} precisa ser um número, um texto, true, false ou uma matriz.', scenarioParam: '{name}: {param} não é parâmetro deste modelo; o cenário ignora esse valor.', scenarioTime: '{name}: {param} precisa ser um número maior que zero.',
     unknownPort: '{name} não é porta deste modelo.', unknownComponentRef: '{name} não é componente da netlist.', unknownPinRef: '{comp} não tem o pino {pin}.',
     twoSources: 'A rede de sinal {net} tem duas saídas: {first} e {second}.', mixedDomains: 'A rede {net} mistura {a} ({first}) e {b} ({second}).',
     vectorScalar: 'A rede {net} leva um vetor ({from}) a um pino escalar ({to}).', noReference: 'A rede elétrica {net} não chega ao gnd: ligue o circuito à referência.',
     inheritNoSource: '{name} herda o período, mas nenhuma origem discreta alimenta suas entradas: dê um Ts numérico.',
-    variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
+    portOff: '{name} não tem a porta {pin} com os valores que recebe (when={when}): a ligação fica fora.', variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
     variantUnknown: '{value} não é opção de {param}: as opções são {choices}.', requirementFailed: 'Requisito não atendido: {message}',
+    instanceChoiceIgnored: 'O valor de {name} muda a montagem de {type} e precisa ser conhecido antes de simular; aqui ele depende do script init, e a instância usa o valor padrão ({value}).',
+    tooManyVersions: 'As instâncias de {type} pedem mais de {max} montagens diferentes. Reduza as combinações dos parâmetros que mudam o circuito.',
+    nestedVariants: 'variants dentro de um case ainda não é lido: o que está nele fica fora da simulação. Use dois blocos variants lado a lado.',
+    badRole: 'role={value} não existe: use topology, level ou symbol.', roleChoices: '{name} tem role={role}, mas não tem choices: role só vale para um parâmetro de escolha.',
+    roleSymbolNetlist: "{name} tem role='symbol' e muda o circuito ({where}): um parâmetro de símbolo só muda o desenho. Use role='topology'.",
+    symbolIgnored: 'Isto não pode ser desenhado no símbolo do bloco: {names}. Confira os pontos, as cores, os tamanhos (20 a 1000) e o limite de 200 desenhos.',
     unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
+    voltageLoop: '{name} fecha um laço de fontes de tensão ideais (com {other}): a rede fica singular. Ponha uma resistência em série ou retire uma das fontes.',
+    currentCut: 'A rede {net} só liga fontes de corrente ideais ({pins}): a corrente não tem por onde fechar. Ligue um resistor ou outro caminho à rede.',
     similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
     literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
     did: 'Você quis dizer {did}?', available: 'Disponíveis: {available}.',
@@ -71,8 +84,9 @@ const MESSAGES = {
     representationMismatch: 'A rede {net} liga {first} ({a}) a {second} ({b}): portas fasoriais ligadas precisam da mesma representação.',
     representationSize: 'A representação {representation} de {name} tem um fasor por fase ou sequência: use size=3.',
     badSize: 'size de {name} precisa ser um número inteiro ≥ 1, mas vale {value}.',
-    badConductors: 'conductors de {name} precisa ser um texto com condutores A, B, C, N ou G (terra, reservado) sem repetir (por exemplo \'ABC\'), mas vale {value}.',
+    badConductors: 'conductors de {name} precisa ser um texto com condutores A, B, C, N ou G (terra, reservado) sem repetir (por exemplo \'ABC\'), ou um conjunto CC (\'PR\', \'PN\' ou \'PMN\'), mas vale {value}.',
     conductorsSize: 'conductors=\'{conductors}\' de {name} tem {n} condutores, mas size={size}: ajuste um dos dois.',
+    badConductorRef: 'A rede {net} tem os condutores {conductors}: {net}.{conductor} não existe.',
     conductorsMismatch: 'A rede {net} liga {first} (condutores {a}) a {second} (condutores {b}): portas agrupadas ligadas precisam do mesmo conjunto de condutores.',
     baseMismatch: 'A rede {net} liga {first} (V_base={a}) a {second} (V_base={b}): uma barra tem uma só tensão-base; a mudança de nível fica num transformador.',
     systemTop: 'system só fica no modelo principal: a frequência e as bases valem para o sistema todo.',
@@ -89,6 +103,7 @@ const MESSAGES = {
     modelPins: 'pins= of component(...) is a map interface port: model port, such as pins={p: d, n: s}. An internal parameter named pins gets its value on the instance (X1 = Load(..., pins=4)) or in the params field of a value given from outside.',
     modelValue: 'The value given for {name} is not a valid model descriptor (at {detail}): params takes a finite number, true/false, a text, a vector or rectangular matrix of finite numbers and {expr: \'text\'}; pins, port names.',
     unknownModel: 'The model {value} of {name} does not exist.', modelSourceLater: 'The model {value} of {name} comes from a file or a library, which are not read here (.evlm files of the folder only through EEVL Scripts and the command line): use a catalog type or a local submodel.',
+    libraryHash: 'The library {value} ({name}) is no longer the one of the sha256 written: the file of the link changed. Check the new version and change the sha256, or point to a commit.', libraryNotEvlib: '{name} = library({value}): a library is an .evlib file; an .evlm is a model, used with component(\'x.evlm\').', libraryOutside: 'The library {value} of {name} is outside the open folder: use a relative path inside it.', libraryMissing: 'The library {value} ({name}) is not in the open folder.', libraryHeader: 'The file {value} ({name}) does not start as a library: evlib 1 and library name.', libraryUnknown: '{name}: the library {value} has no such component.',
     modelFileMissing: 'The file {value} (the model of {name}) is not in the open folder.', modelFileOutside: 'The file {value} of {name} is outside the open folder: use a relative path inside it.',
     modelFileLimit: 'The file {value} of {name} was not read: the model goes past the limit of {max} .evlm files.', modelFileDepth: 'The file {value} of {name} was not read: the chain of files goes past {max} levels.', modelFileSize: 'The file {value} of {name} was not read: it is longer than {max} characters.', modelFileSyntax: 'The file {value} of {name} has a syntax error at line {line}: {detail}',
     modelParamShadows: 'The model parameter {name} has the name of a component or submodel: choose another name.',
@@ -108,7 +123,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
     unknownComponent: 'Unknown component: {type}.', unknownFunction: '{name} is not a line of {section}.',
     wrongSection: '{name} cannot be in {section}: move it to {target}.', outsideSection: 'The line {name} must be inside a section (such as parameters or netlist).',
-    wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
+    workValue: '{name} expects a value like {expected}.', wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
     forNotStructural: 'The for uses {name}, which is not a structural parameter: declare {name} = param(..., structural=true).',
     forNotInteger: 'The for counts instances: {name} is {value}; use a whole number.',
     missingPin: 'Pin {pin} of {name} ({type}) is not connected.', pinNotNet: 'Pin {pin} of {name} takes a net name, not a value; for a fixed value, use constant.',
@@ -117,13 +132,23 @@ const MESSAGES = {
     duplicateName: 'The name {name} is already used on line {line}.', undefinedName: 'Undefined name: {name}.', undefinedFunction: 'Undefined function: {name}.',
     noSource: 'The signal net {net} has no source: no block writes it.', badChoice: '{value} is not an option of {arg}: use {choices}.',
     unknownFile: 'File not found: {file}. Declare it in files or in a fence with file={file}.', unknownSignal: 'Signal not found: {name}.',
+    bypassShape: '{name}: bypass=true only works on a block of one signal input and one signal output; {type} has other ports.', badTable: '{file}: {message}.', fileParamName: 'The file name \'{name}\' is also the name of a parameter and would be read as the parameter. Use the parameter without quotes or give the file another name.', groupText: 'group must be a text, such as group=\'MRAC\'.', groupName: 'The group {name} has the name of a component; a group cannot be named as a component.', scenarioOff: '{name}: {param} is neither a component nor a group of components; the scenario ignores that name.', scenarioOffList: '{name}: disabled must be a list of names, such as [\'MRAC\', \'R3\'].',
+    scenarioShows: '{name}: shows must be a list of texts, such as [\'Fig. 6\'].', checkScenario: 'scenario must be the name of a scenario, or a list of names.', unknownScenario: 'Scenario not found: {value}.', matchReference: '{name}: match needs reference, the name of a file of the model (```csv file=name).', scenarioTop: 'scenarios belongs in the main model only.', scenarioValues: '{name}: values must be a map, such as {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: the value of {param} must be a number, a text, true, false or a matrix.', scenarioParam: '{name}: {param} is not a parameter of this model; the scenario ignores that value.', scenarioTime: '{name}: {param} must be a number greater than zero.',
     unknownPort: '{name} is not a port of this model.', unknownComponentRef: '{name} is not a netlist component.', unknownPinRef: '{comp} has no pin {pin}.',
     twoSources: 'The signal net {net} has two outputs: {first} and {second}.', mixedDomains: 'The net {net} mixes {a} ({first}) and {b} ({second}).',
     vectorScalar: 'The net {net} takes a vector ({from}) to a scalar pin ({to}).', noReference: 'The electrical net {net} does not reach gnd: connect the circuit to the reference.',
     inheritNoSource: '{name} inherits its period, but no discrete source feeds its inputs: give it a numeric Ts.',
-    variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
+    portOff: '{name} does not have the port {pin} with the values it is given (when={when}): the connection is left out.', variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
     variantUnknown: '{value} is not an option of {param}: the options are {choices}.', requirementFailed: 'Requirement not met: {message}',
+    instanceChoiceIgnored: 'The value of {name} changes how {type} is built and must be known before simulating; here it depends on the init script, so the instance uses the default value ({value}).',
+    tooManyVersions: 'The instances of {type} need more than {max} different versions. Reduce the combinations of the parameters that change the circuit.',
+    nestedVariants: 'variants inside a case is not read yet: what is in it is left out of the simulation. Use two variants blocks side by side.',
+    badRole: 'role={value} does not exist: use topology, level or symbol.', roleChoices: '{name} has role={role} but no choices: role only applies to a parameter with choices.',
+    roleSymbolNetlist: "{name} has role='symbol' and changes the circuit ({where}): a symbol parameter only changes the drawing. Use role='topology'.",
+    symbolIgnored: 'This cannot be drawn in the block symbol: {names}. Check the points, the colors, the sizes (20 to 1000) and the limit of 200 drawings.',
     unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
+    voltageLoop: '{name} closes a loop of ideal voltage sources (with {other}): the network is singular. Add a series resistance or remove one of the sources.',
+    currentCut: 'The net {net} connects only ideal current sources ({pins}): the current has no path to close. Connect a resistor or another path to the net.',
     similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
     literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
     did: 'Did you mean {did}?', available: 'Available: {available}.',
@@ -132,8 +157,9 @@ const MESSAGES = {
     representationMismatch: 'The net {net} joins {first} ({a}) to {second} ({b}): connected phasor ports need the same representation.',
     representationSize: 'The representation {representation} of {name} has one phasor per phase or sequence: use size=3.',
     badSize: 'size of {name} must be a whole number ≥ 1, but it is {value}.',
-    badConductors: 'conductors of {name} must be a text of conductors A, B, C, N or G (ground, reserved) without repeats (for example \'ABC\'), but it is {value}.',
+    badConductors: 'conductors of {name} must be a text of conductors A, B, C, N or G (ground, reserved) without repeats (for example \'ABC\'), or a DC set (\'PR\', \'PN\' or \'PMN\'), but it is {value}.',
     conductorsSize: 'conductors=\'{conductors}\' of {name} has {n} conductors, but size={size}: change one of them.',
+    badConductorRef: 'The net {net} has conductors {conductors}: {net}.{conductor} does not exist.',
     conductorsMismatch: 'The net {net} joins {first} (conductors {a}) to {second} (conductors {b}): connected grouped ports need the same set of conductors.',
     baseMismatch: 'The net {net} joins {first} (V_base={a}) to {second} (V_base={b}): a bus has one base voltage; the change of level goes in a transformer.',
     systemTop: 'system only goes in the main model: the frequency and the bases hold for the whole system.',
@@ -150,6 +176,7 @@ const MESSAGES = {
     modelPins: 'pins= de component(...) es un mapa puerto de la interfaz: puerto del modelo, como pins={p: d, n: s}. Un parámetro interno llamado pins recibe su valor en la instancia (X1 = Load(..., pins=4)) o en el campo params del valor dado desde fuera.',
     modelValue: 'El valor dado para {name} no es un descriptor de modelo válido (en {detail}): params acepta número finito, true/false, texto, vector o matriz rectangular de números finitos y {expr: \'texto\'}; pins, nombres de puertos.',
     unknownModel: 'El modelo {value} de {name} no existe.', modelSourceLater: 'El modelo {value} de {name} viene de un archivo o una biblioteca, que aquí no se leen (archivos .evlm de la carpeta, solo por EEVL Scripts y la línea de comandos): use un tipo del catálogo o un submodelo local.',
+    libraryHash: 'La biblioteca {value} ({name}) ya no es la del sha256 escrito: el archivo del enlace cambió. Revise la versión nueva y cambie el sha256, o apunte a un commit.', libraryNotEvlib: '{name} = library({value}): una biblioteca es un archivo .evlib; un .evlm es un modelo, que se usa con component(\'x.evlm\').', libraryOutside: 'La biblioteca {value} de {name} está fuera de la carpeta abierta: use una ruta relativa dentro de ella.', libraryMissing: 'La biblioteca {value} ({name}) no está en la carpeta abierta.', libraryHeader: 'El archivo {value} ({name}) no empieza como una biblioteca: evlib 1 y library nombre.', libraryUnknown: '{name}: la biblioteca {value} no tiene ese componente.',
     modelFileMissing: 'El archivo {value} (modelo de {name}) no está en la carpeta abierta.', modelFileOutside: 'El archivo {value} de {name} está fuera de la carpeta abierta: use una ruta relativa dentro de ella.',
     modelFileLimit: 'El archivo {value} de {name} no se leyó: el modelo pasa el límite de {max} archivos .evlm.', modelFileDepth: 'El archivo {value} de {name} no se leyó: la cadena de archivos pasa de {max} niveles.', modelFileSize: 'El archivo {value} de {name} no se leyó: pasa de {max} caracteres.', modelFileSyntax: 'El archivo {value} de {name} tiene un error de sintaxis en la línea {line}: {detail}',
     modelParamShadows: 'El parámetro de modelo {name} tiene el nombre de un componente o submodelo: elija otro nombre.',
@@ -169,7 +196,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
     unknownComponent: 'Componente desconocido: {type}.', unknownFunction: '{name} no es una línea de {section}.',
     wrongSection: '{name} no puede estar en {section}: muévalo a {target}.', outsideSection: 'La línea {name} debe estar dentro de una sección (como parameters o netlist).',
-    wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
+    workValue: '{name} espera un valor como {expected}.', wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
     forNotStructural: 'El for usa {name}, que no es un parámetro estructural: declare {name} = param(..., structural=true).',
     forNotInteger: 'El for cuenta instancias: {name} vale {value}; use un número entero.',
     missingPin: 'Falta conectar el pin {pin} de {name} ({type}).', pinNotNet: 'El pin {pin} de {name} recibe el nombre de una red, no un valor; para un valor fijo, use constant.',
@@ -178,13 +205,23 @@ const MESSAGES = {
     duplicateName: 'El nombre {name} ya se usó en la línea {line}.', undefinedName: 'Nombre no definido: {name}.', undefinedFunction: 'Función no definida: {name}.',
     noSource: 'La red de señal {net} no tiene origen: ningún bloque escribe en ella.', badChoice: '{value} no es una opción de {arg}: use {choices}.',
     unknownFile: 'Archivo no encontrado: {file}. Declárelo en files o en un bloque de código con file={file}.', unknownSignal: 'Señal no encontrada: {name}.',
+    bypassShape: '{name}: bypass=true solo vale para un bloque de una entrada y una salida de señal; {type} tiene otros puertos.', badTable: '{file}: {message}.', fileParamName: 'El nombre de archivo \'{name}\' es también el de un parámetro y se leería como el parámetro. Use el parámetro sin comillas o dé otro nombre al archivo.', groupText: 'group debe ser un texto, como group=\'MRAC\'.', groupName: 'El grupo {name} tiene el nombre de un componente; un grupo no puede llamarse como un componente.', scenarioOff: '{name}: {param} no es un componente ni un grupo de componentes; el escenario ignora ese nombre.', scenarioOffList: '{name}: disabled debe ser una lista de nombres, como [\'MRAC\', \'R3\'].',
+    scenarioShows: '{name}: shows debe ser una lista de textos, como [\'Fig. 6\'].', checkScenario: 'scenario debe ser el nombre de un escenario, o una lista de nombres.', unknownScenario: 'Escenario no encontrado: {value}.', matchReference: '{name}: match necesita reference, el nombre de un archivo del modelo (```csv file=nombre).', scenarioTop: 'scenarios solo va en el modelo principal.', scenarioValues: '{name}: values debe ser un mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: el valor de {param} debe ser un número, un texto, true, false o una matriz.', scenarioParam: '{name}: {param} no es un parámetro de este modelo; el escenario ignora ese valor.', scenarioTime: '{name}: {param} debe ser un número mayor que cero.',
     unknownPort: '{name} no es un puerto de este modelo.', unknownComponentRef: '{name} no es un componente de la netlist.', unknownPinRef: '{comp} no tiene el pin {pin}.',
     twoSources: 'La red de señal {net} tiene dos salidas: {first} y {second}.', mixedDomains: 'La red {net} mezcla {a} ({first}) y {b} ({second}).',
     vectorScalar: 'La red {net} lleva un vector ({from}) a un pin escalar ({to}).', noReference: 'La red eléctrica {net} no llega a gnd: conecte el circuito a la referencia.',
     inheritNoSource: '{name} hereda el período, pero ningún origen discreto alimenta sus entradas: dele un Ts numérico.',
-    variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
+    portOff: '{name} no tiene el puerto {pin} con los valores que recibe (when={when}): la conexión queda fuera.', variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
     variantUnknown: '{value} no es una opción de {param}: las opciones son {choices}.', requirementFailed: 'Requisito no cumplido: {message}',
+    instanceChoiceIgnored: 'El valor de {name} cambia el montaje de {type} y debe conocerse antes de simular; aquí depende del script init, y la instancia usa el valor predeterminado ({value}).',
+    tooManyVersions: 'Las instancias de {type} piden más de {max} montajes diferentes. Reduzca las combinaciones de los parámetros que cambian el circuito.',
+    nestedVariants: 'variants dentro de un case todavía no se lee: lo que contiene queda fuera de la simulación. Use dos bloques variants uno al lado del otro.',
+    badRole: 'role={value} no existe: use topology, level o symbol.', roleChoices: '{name} tiene role={role}, pero no tiene choices: role solo vale para un parámetro con opciones.',
+    roleSymbolNetlist: "{name} tiene role='symbol' y cambia el circuito ({where}): un parámetro de símbolo solo cambia el dibujo. Use role='topology'.",
+    symbolIgnored: 'Esto no se puede dibujar en el símbolo del bloque: {names}. Revise los puntos, los colores, los tamaños (20 a 1000) y el límite de 200 dibujos.',
     unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
+    voltageLoop: '{name} cierra un lazo de fuentes de tensión ideales (con {other}): la red queda singular. Ponga una resistencia en serie o quite una de las fuentes.',
+    currentCut: 'La red {net} solo conecta fuentes de corriente ideales ({pins}): la corriente no tiene por dónde cerrarse. Conecte un resistor u otro camino a la red.',
     similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
     literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
     did: '¿Quiso decir {did}?', available: 'Disponibles: {available}.',
@@ -193,8 +230,9 @@ const MESSAGES = {
     representationMismatch: 'La red {net} une {first} ({a}) a {second} ({b}): los puertos fasoriales unidos necesitan la misma representación.',
     representationSize: 'La representación {representation} de {name} tiene un fasor por fase o secuencia: use size=3.',
     badSize: 'size de {name} debe ser un número entero ≥ 1, pero vale {value}.',
-    badConductors: 'conductors de {name} debe ser un texto con conductores A, B, C, N o G (tierra, reservado) sin repetir (por ejemplo \'ABC\'), pero vale {value}.',
+    badConductors: 'conductors de {name} debe ser un texto con conductores A, B, C, N o G (tierra, reservado) sin repetir (por ejemplo \'ABC\'), o un conjunto CC (\'PR\', \'PN\' o \'PMN\'), pero vale {value}.',
     conductorsSize: 'conductors=\'{conductors}\' de {name} tiene {n} conductores, pero size={size}: ajuste uno de los dos.',
+    badConductorRef: 'La red {net} tiene los conductores {conductors}: {net}.{conductor} no existe.',
     conductorsMismatch: 'La red {net} une {first} (conductores {a}) a {second} (conductores {b}): los puertos agrupados unidos necesitan el mismo conjunto de conductores.',
     baseMismatch: 'La red {net} une {first} (V_base={a}) a {second} (V_base={b}): una barra tiene una sola tensión base; el cambio de nivel va en un transformador.',
     systemTop: 'system solo va en el modelo principal: la frecuencia y las bases valen para todo el sistema.',
@@ -206,15 +244,23 @@ const MESSAGES = {
   },
 };
 const CODE = {
-  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', analysisTop: 'E102',
+  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', workValue: 'E102', analysisTop: 'E102',
   forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
-  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118',
+  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
+  scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioShows: 'E123', checkScenario: 'E123', unknownScenario: 'E106', matchReference: 'E103', scenarioOff: 'W212',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
-  variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  bypassShape: 'E125', portOff: 'W213', variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
+  libraryHash: 'E119', libraryNotEvlib: 'E119', libraryOutside: 'E119', libraryMissing: 'E119', libraryHeader: 'E119', libraryUnknown: 'E119', modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', voltageLoop: 'W214', currentCut: 'W215', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211', badRole: 'E124', roleChoices: 'E124', roleSymbolNetlist: 'E124',
 };
+/** Code (E101, W201, ...) of a kind of diagnostic. */
+/** Ideal sources of the catalog (pins p, n): a loop of the first or a net of only the second makes the network singular. */
+/** What `role=` of a parameter may say: how the Inspector shows its choices (docs/COMPONENTES-PERSONALIZADOS.md, 4.3). */
+export const ROLES = ['topology', 'level', 'symbol'];
+const VOLTAGE_SOURCES = new Set(['vdc', 'vsine', 'vsinec', 'vcontrolled']);
+const CURRENT_SOURCES = new Set(['idc', 'isine', 'isinec', 'icontrolled']);
+export const codeOf = (kind) => CODE[kind];
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
   const M = MESSAGES[lang] ?? MESSAGES.en;
@@ -227,6 +273,48 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 
 /* ----------------------------- helpers ----------------------------- */
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
+/** What the value of a `when=` says: any known value counts as true or false (0 is false), and one that is not known yet does not hide. The same rule in the window, in the symbol and in the run. */
+export const conditionHolds = (value) => value === undefined || !!value;
+/** The defaults of a submodel by name: `params` and `constants`, each name with its expression. Read once per submodel. */
+const defaultsBySub = new WeakMap();
+function defaultsOf(sub) {
+  if (!defaultsBySub.has(sub)) {
+    const of = (name) => new Map(sub.items.filter((i) => i.type === 'section' && i.name === name).flatMap((i) => i.statements).filter((s) => s.value?.type === 'call' && s.value.args[0]).map((s) => [s.name, s.value.args[0]]));
+    defaultsBySub.set(sub, { params: of('parameters'), constants: of('constants') });
+  }
+  return defaultsBySub.get(sub);
+}
+/**
+ * The parameters and constants of the submodel `sub` as the instance `call` has them: the value it gives, or the default, worked out with the values of
+ * the other ones (`on = param(a)` follows an `a` the instance gives). `lookup`: the names of the model the instance is in.
+ */
+export function instanceEnv(sub, call, lookup) {
+  const { params, constants } = defaultsOf(sub), done = new Map(), busy = new Set();
+  const env = (n) => {
+    if (done.has(n)) return done.get(n);
+    if (busy.has(n)) return undefined;   // a cycle is an error said elsewhere
+    const given = params.has(n) ? call.kwargs.find((x) => x.name === n) : null, d = params.get(n) ?? constants.get(n);
+    if (!given && !d) return undefined;
+    busy.add(n);
+    const value = given ? tryEval(given.value, lookup) : tryEval(d, env);
+    busy.delete(n); done.set(n, value);
+    return value;
+  };
+  return env;
+}
+/** Whether the instance `call` of the submodel `sub` has the port `port` (a statement of its `ports`), with the values it gives. */
+export function instanceHasPort(port, call, sub, lookup) {
+  const when = port.value.kwargs.find((x) => x.name === 'when')?.value;
+  return !when || conditionHolds(tryEval(when, instanceEnv(sub, call, lookup)));
+}
+/** Every name an expression reads (functions included: they never collide with a parameter that is read). */
+export function namesOf(node, out = new Set()) {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) { node.forEach((n) => namesOf(n, out)); return out; }
+  if (node.type === 'name') out.add(node.name);
+  for (const k of ['args', 'kwargs', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop', 'object', 'entries']) if (node[k] && typeof node[k] === 'object') namesOf(node[k], out);
+  return out;
+}
 const domainOf = (kind) => (PHYSICAL.has(kind) ? kind : 's');
 /** Word of an option written bare (`frame=synchronous`) or in quotes (`representation='012'`). */
 /** Where an endpoint is, for messages: the port name, or component.pin. */
@@ -240,7 +328,7 @@ function physicalAttrs(call, env) {
   const node = call.kwargs.find((k) => k.name === 'size')?.value;
   const v = node ? tryEval(node, env) : 1;
   const out = { size: typeof v === 'number' ? v : null };
-  const cw = call.kwargs.find((k) => k.name === 'conductors')?.value, cs = cw?.type === 'string' ? canonicalSet(cw.value) : null;
+  const cw = call.kwargs.find((k) => k.name === 'conductors')?.value, cs = cw?.type === 'string' ? anySet(cw.value) : null;
   const set = cs?.ok ? cs.set : cw ? undefined : typeof v === 'number' ? defaultConductors(v) ?? undefined : undefined;   // an invalid set is reported once, on the port
   if (set && SECTION_CALLS.ports[call.callee]?.role === 'e') out.conductors = set;
   if (SECTION_CALLS.ports[call.callee]?.role === 'ph') {
@@ -334,6 +422,17 @@ function evaluate(n, env) {
   }
 }
 /** Value of an expression with `env(name)`, or undefined when it needs something only the simulation knows (init variables, signals). */
+/** `'a'` or `['a', 'b']`. */
+const textList = (n) => n.type === 'string' || (n.type === 'list' && n.rows.flat().length > 0 && n.rows.flat().every((x) => x.type === 'string'));
+/** A value of a scenario as the parameters table keeps it (a number, true/false, a matrix as rows, a text in quotes), or undefined when it is not written as one. */
+export function scenarioLiteral(node) {
+  if (node?.type === 'string') return `'${node.value.replace(/'/g, "''")}'`;
+  if (node?.type === 'name') return node.name === 'true' ? true : node.name === 'false' ? false : undefined;
+  if (namesOf(node).size) return undefined;
+  const v = tryEval(node, () => undefined);
+  if (typeof v === 'number') return Number.isNaN(v) ? undefined : v;
+  return Array.isArray(v) && v.length ? (Array.isArray(v[0]) ? v : [v]) : undefined;
+}
 export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) { if (e instanceof NotEvaluable) return undefined; throw e; } };
 
 /* ----------------------------- validator ----------------------------- */
@@ -391,6 +490,7 @@ class ModelCheck {
       else if (it.type === 'fence') this.fences.push(it);
     })));
     this.refs = new Set();       // every name read anywhere (W201)
+    this.netRefs = new Set();    // the names read by the netlist (a parameter with role='symbol' may not be one of them)
   }
   section(name) { return this.sections.filter((s) => s.name === name); }
   statementsOf(name, { flatFor = true } = {}) {
@@ -408,9 +508,10 @@ class ModelCheck {
     // uma interface (submodelo de interface=, só portas): as declarações são conferidas, mas não há implementação para conferir
     // (uma saída declarada não tem quem a escreva, e isso é certo num contrato); os submodelos concretos continuam com tudo
     if (!this.model.isInterface) {
-      this.checkNetlist();
+      this.inNetlist = true; this.checkNetlist(); this.inNetlist = false;
       this.checkReferences();
       this.checkVariants();
+      this.checkRoles();
     }
     this.checkRequirements();
     if (!this.model.isInterface) this.checkWarnings();
@@ -436,8 +537,10 @@ class ModelCheck {
     for (const m of this.parents) for (const f of m.items) if (f.type === 'fence' && (f.lang === 'c' || f.target === 'functions')) fenceNames(f).functions.forEach((x) => this.functions.add(x));
     // a reserved section (statemachine, equations, ...) is read as text: the names in it count as used, and the outputs it may write as written
     this.reservedWords = new Set(this.model.items.filter((i) => i.type === 'reserved').flatMap((i) => `${i.head ?? ''}\n${i.text ?? ''}`.match(/[A-Za-z_]\w*/g) ?? []));
+    this.scenarioNames = new Set();
     this.files = new Set();
     for (const f of this.fences) if (f.attrs?.file) this.files.add(String(f.attrs.file));
+    for (const f of this.fences) if (f.lang === 'csv' && f.attrs?.file) { try { parseSignalText(f.text); } catch (e) { this.add('badTable', f, { file: String(f.attrs.file), message: e.message }); } }
     const scope = [this.model, ...this.parents];
     for (const m of scope) {
       for (const it of m.items) {
@@ -474,6 +577,7 @@ class ModelCheck {
       if (n.type === 'name') {
         const head = n.name.split('.')[0];
         this.refs.add(head);
+        if (this.inNetlist) this.netRefs.add(head);
         if (!this.known(head, extra)) this.add('undefinedName', n, { name: head, did: closest(head, this.expressionNames()) ?? undefined });
       } else if (n.type === 'call') {
         this.refs.add(n.callee);
@@ -539,6 +643,10 @@ class ModelCheck {
   checkModelLines() {
     for (const s of this.lines) {
       const call = s.value;
+      if (Object.hasOwn(WORK_LINES, s.name)) {   // who made it, version, license, paper: information, never an expression
+        for (const { node, kind, params } of workIssues(s.name, call)) this.add(kind, node ?? s, kind === 'unknownArg' ? { ...params, did: closest(params.arg, params.available.split(', ')) ?? undefined } : params);
+        continue;
+      }
       if (call?.type !== 'call') { this.add('outsideSection', s, { name: s.name }); continue; }
       if (call.callee === 'library') { this.checkCallShape(call, LIBRARY_CALL.library); continue; }
       const allowed = MODEL_LINES[s.name];
@@ -549,7 +657,7 @@ class ModelCheck {
         if (s.name === 'system') { this.checkSystem(s, call); continue; }
         this.checkCallShape(call, spec);
         if (s.name === 'analysis') this.checkAnalysis(call);
-        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description' && s.name !== 'provenance' && k.value.type !== 'name') this.checkExpr(k.value); });   // a bare word is an option (integration=tustin)
+        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description' && s.name !== 'provenance' && s.name !== 'tested' && k.value.type !== 'name') this.checkExpr(k.value); });   // a bare word is an option (integration=tustin)
         continue;
       }
       const sec = ModelCheck.sectionOf(call.callee);
@@ -629,6 +737,9 @@ class ModelCheck {
           const v = given ? String(this.values[s.name]) : dflt.type === 'string' ? dflt.value : plain(dflt);
           if (v !== null && !opts.includes(v)) this.add('badChoice', dflt, { value: v, arg: s.name, choices: opts.join(', '), did: closest(v, opts) ?? undefined });
         }
+        // the names of the options: only of options there are
+        const names = kw('labels'), known = choices?.type === 'list' ? choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x))) : [];
+        for (const e of names?.type === 'map' ? names.entries : []) if (!known.includes(e.key)) this.add('badChoice', e.value, { value: e.key, arg: `${s.name}.labels`, choices: known.join(', ') || '-', did: closest(e.key, known) ?? undefined });
         // min and max hold for the default and for a value given for the run
         const value = this.env()(s.name);
         for (const [k, bad] of [['min', (v, l) => v < l], ['max', (v, l) => v > l]]) {
@@ -639,13 +750,29 @@ class ModelCheck {
       }
       case 'constants': case 'states': call.args.forEach((a) => this.checkExpr(a)); break;
       case 'requirements': call.args.forEach((a) => this.checkExpr(a)); break;
+      case 'scenarios': {
+        if (!this.top) { this.add('scenarioTop', s); break; }
+        const values = kw('values');
+        if (values && values.type !== 'map') this.add('scenarioValues', values, { name: s.name });
+        else for (const e of values?.entries ?? []) {
+          if (scenarioLiteral(e.value) === undefined) this.add('scenarioValue', e.value, { name: s.name, param: e.key });
+          else if (!this.params.has(e.key)) this.add('scenarioParam', e.value, { name: s.name, param: e.key });
+        }
+        this.scenarioNames.add(s.name);
+        const shows = kw('shows'); if (shows && !textList(shows)) this.add('scenarioShows', shows, { name: s.name });
+        const off = kw('disabled'), names = off?.type === 'list' ? off.rows.flat() : [];
+        if (off && (off.type !== 'list' || names.some((x) => x.type !== 'string' && x.type !== 'name'))) this.add('scenarioOffList', off, { name: s.name });
+        else for (const x of names) (this.scenarioOffRefs ??= []).push({ node: x, name: s.name, param: x.type === 'string' ? x.value : x.name });
+        for (const k of ['tStop', 'dt', 'decimation']) { const v = kw(k) && scenarioLiteral(kw(k)); if (kw(k) && !(typeof v === 'number' && v > 0 && (k !== 'decimation' || Number.isInteger(v)))) this.add('scenarioTime', kw(k), { name: s.name, param: k }); }
+        break;
+      }
       case 'ports': {
         for (const k of call.kwargs) if (k.name === 'when' || k.name === 'size' || k.name === 'initial' || k.name === 'V_base') this.checkExpr(k.value);
         const size = kw('size') ? tryEval(kw('size'), this.env()) : 1;
         if (typeof size === 'number' && !(Number.isInteger(size) && size >= 1)) this.add('badSize', kw('size'), { name: s.name, value: size });
         const cw = kw('conductors');
         if (cw) {
-          const cs = cw.type === 'string' ? canonicalSet(cw.value) : { ok: false };
+          const cs = cw.type === 'string' ? anySet(cw.value) : { ok: false };
           if (!cs.ok) this.add('badConductors', cw, { name: s.name, value: cw.type === 'string' ? `'${cw.value}'` : formatExpr(cw) });
           else if (typeof size === 'number' && cs.list.length !== size) this.add('conductorsSize', cw, { name: s.name, conductors: cs.set, n: cs.list.length, size });
         }
@@ -663,12 +790,23 @@ class ModelCheck {
       case 'checks':
         if (spec.expression) { /* expect(...): an EEVL Scripts expression over the simulated signals */ }
         else if (call.args[0]) this.signalRefs.push({ node: call.args[0], kind: 'check' });
-        for (const k of call.kwargs) if (k.name !== 'label') this.checkExpr(k.value);
+        for (const k of call.kwargs) if (!['label', 'reference', 'scenario'].includes(k.name)) this.checkExpr(k.value);
+        if (kw('scenario')) (this.checkScenarios ??= []).push(kw('scenario'));
+        if (call.callee === 'match') {
+          const ref = kw('reference');
+          if (ref?.type !== 'string') this.add('matchReference', ref ?? s, { name: s.name });
+          else if (!this.files.has(ref.value)) this.add('unknownFile', ref, { file: ref.value, did: closest(ref.value, [...this.files]) ?? undefined });
+        }
         break;
       case 'layout': this.layoutRefs.push(s); break;
       case 'drawings': if (call.callee === 'sep_region') (this._regions ?? (this._regions = [])).push(s); break;
       case 'wires': if (call.callee === 'wire') call.args.forEach((a) => this.wireRefs.push(a)); break;
-      case 'external': if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined }); break;
+      case 'external':
+        if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined });
+        if (kw('when')) this.checkExpr(kw('when'));   // a drawing shown only with some values: the names are parameters of the model
+        // a note that shows a parameter (`text='f = {fsw}'`, outside `$...$`) uses it
+        if (call.callee === 'note' && kw('text')?.type === 'string') for (const [i, part] of kw('text').value.split('$').entries()) if (i % 2 === 0) for (const m of part.matchAll(/\{([A-Za-z_]\w*)\}/g)) this.refs.add(m[1]);
+        break;
       default: break;
     }
   }
@@ -685,7 +823,8 @@ class ModelCheck {
       const val = (n) => { const v = kw(n); return v ? tryEval(v, env) : undefined; };
       const members = kw('members');
       const list = members?.type === 'list' ? members.rows.flat().map((m) => wordOf(m)).filter((m) => m !== null) : [];
-      for (const m of list) if (!this.components.has(m) && !this.ports.has(m) && !this.expandedName(m)) this.add('unknownComponentRef', members, { name: m, did: closest(m, [...this.components.keys()]) ?? undefined });
+      const drawn = new Set(callsOf(this.statementsOf('wires')).filter((w) => ['mux', 'demux', 'busbar', 'phase_order', 'phase_select'].includes(w.value.callee)).map((w) => w.name));   // a busbar inside the region
+      for (const m of list) if (!this.components.has(m) && !drawn.has(m) && !this.ports.has(m) && !this.expandedName(m)) this.add('unknownComponentRef', members, { name: m, did: closest(m, [...this.components.keys()]) ?? undefined });
       raws.push({ id: s.name, name: val('label') ?? '', rect: { x: val('x') ?? 0, y: val('y') ?? 0, w: val('width') ?? 480, h: val('height') ?? 320 },
         mode: word('mode'), representation: word('representation'), analysis: word('analysis'), fNom: val('f_nom'), Sbase: val('S_base'), Vbase: val('V_base') || null,
         units: { power: word('unit_power'), voltage: word('unit_voltage'), impedance: word('unit_impedance') }, init: word('init'), members: list,
@@ -694,11 +833,17 @@ class ModelCheck {
     }
     for (const d of this.engine?.checkRegions?.(raws, this.lang) ?? []) this.add('regionIssue', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
     // bases e zonas (Etapa B2): sobre a rede da primeira combinação de variantes; só regiões com anchor ou bases declarados
-    if (this.engine?.checkBases && raws.some((r) => r.base || r.conversions.length)) {
-      const comps = (this._netData?.comps ?? []).filter((c) => !c.disabled).map((c) => ({
+    // e valores em pu escritos no campo (R='0.05pu', B5): precisam de região com base, mesmo sem região declarada
+    if (this.engine?.checkBases) {
+      const live = (this._netData?.comps ?? []).filter((c) => !c.disabled);
+      const comps = live.map((c) => ({
         id: c.name, type: c.type, pins: Object.fromEntries(c.endpoints.filter((e) => e.kind === 'e' && !e.port).map((e) => [e.pin, e.net])), params: this.regionParams(c),
       }));
-      for (const d of this.engine.checkBases(raws, comps, [...REFERENCE_NETS], this.lang)) this.add(d.severity === 'error' ? 'baseIssue' : 'baseNote', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
+      const puField = comps.some((c) => Object.values(c.params).some((v) => typeof v === 'string' && /(pu|%)\s*$/i.test(v)));
+      if (puField || raws.some((r) => r.base || r.conversions.length)) {
+        const stmt = new Map(live.map((c) => [c.name, c.s]));
+        for (const d of this.engine.checkBases(raws, comps, [...REFERENCE_NETS], this.lang)) this.add(d.severity === 'error' ? 'baseIssue' : 'baseNote', (d.component && stmt.get(d.component)) || nodes.get(d.region) || nodes.values().next().value, { text: d.text, code: d.code });
+      }
     }
   }
   /** Lista de textos de um argumento de região (`conversions=['R1.R=0.05pu@100e6/13800']`). */
@@ -714,9 +859,9 @@ class ModelCheck {
   regionParams(c) {
     const out = {};
     for (const k of c.s?.value?.kwargs ?? []) {
-      if (!/^(n[123]|conn[123]|windings|R|L|C)$/.test(k.name)) continue;
-      const v = this.literal(k.value, c.env ?? {});
-      if (v !== undefined) out[k.name] = v;
+      const named = /^(n[123]|conn[123]|windings|R|L|C|role|connection|input)$/.test(k.name);
+      const v = named || k.value?.type === 'string' ? this.literal(k.value, c.env ?? {}) : undefined;
+      if (v !== undefined && (named || (typeof v === 'string' && /(pu|%)\s*$/i.test(v)))) out[k.name] = v;   // um texto em pu ou % em qualquer parâmetro: o motor o recusa onde não vale (B5)
     }
     return out;
   }
@@ -777,6 +922,7 @@ class ModelCheck {
     this.checked = new Set();
     this.allNets = new Set();
     this.netKinds = new Map();
+    this.conductorRefs = [];
     for (const combo of this.combos()) {
       const items = this.expand(combo), nets = new Map(), comps = [];
       const names = new Map();
@@ -793,6 +939,12 @@ class ModelCheck {
         nets.get(e.net).push(e);
       }
       this.addPorts(nets);
+      for (const { head, member, node, once } of this.conductorRefs.splice(0)) {   // `bus.A`: needs `bus` to be a grouped net with the conductor A
+        const set = (nets.get(head) ?? []).find((e) => e.conductors)?.conductors;
+        if (!set) once(() => this.add('undefinedName', node, { name: head }));
+        else if ([...set].includes(member)) (this.groupMentions ??= new Set()).add(head);   // whole conductor name: `AB` is not a substring match
+        else once(() => this.add('badConductorRef', node, { net: head, conductor: member, conductors: set }));
+      }
       if (!this._netData) this._netData = { comps };   // a primeira combinação de variantes: as bases das regiões se conferem sobre ela
       for (const [net, eps] of nets) { this.allNets.add(net); const k = this.netKinds.get(net) ?? new Set(); eps.forEach((e) => k.add(e.kind)); this.netKinds.set(net, k); }
       this.netRules(nets, comps);
@@ -829,10 +981,13 @@ class ModelCheck {
       const r = this.netName(k.value, env);
       if (!r) { once(() => this.add('pinNotNet', k.value, { pin: k.name, name })); return; }
       if (r.dotted) {
-        const [head, member] = r.net.split('.');
+        const dot = r.net.indexOf('.'), head = r.net.slice(0, dot), member = r.net.slice(dot + 1);   // `member` is all that follows the first dot: bus.A.B is not conductor A
         this.refs.add(head);
-        if (!this.buses.has(head) && !this.components.has(head)) once(() => this.add('undefinedName', k.value, { name: head }));
-        else this.checkBusMember(head, member, k.value, once);
+        if (!this.buses.has(head) && !this.components.has(head)) {
+          // `bus.A`: one conductor of a grouped net (a net on a group pin, U5); whether `bus` is one is known when the whole netlist is read (conductorRefs)
+          this.conductorRefs?.push({ head, member, node: k.value, once });
+          this.refs.add(r.net);
+        } else this.checkBusMember(head, member, k.value, once);
       }
       if (!disabled) endpoints.push({ net: r.net, kind: r.dotted ? '?' : kind, comp: name, pin: k.name, node: k.value, ...extra });
     };
@@ -840,7 +995,9 @@ class ModelCheck {
     const misplaced = !component(call.callee) && !this.submodels.has(call.callee) && ModelCheck.sectionOf(call.callee);
     if (misplaced) { once(() => this.add('wrongSection', call, { name: call.callee, section: 'netlist', target: misplaced })); return null; }
     if (call.args.length) once(() => this.add('positionalPin', call.args[0], { type: call.callee }));
-    const universal = (k) => { if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
+    const ownGroup = !!this.submodels.get(call.callee)?.items.some((i) => i.type === 'section' && i.name === 'parameters' && callsOf(i.statements).some((p) => p.name === 'group'));   // a submodel's parameter of that name comes first
+    { const g = kwv('group'); if (!ownGroup && g?.type === 'string' && g.value.trim()) { (this.groups ??= new Set()).add(g.value.trim()); (this.groupNodes ??= new Map()).has(g.value.trim()) || this.groupNodes.set(g.value.trim(), g); } }
+    const universal = (k) => { if (k.name === 'group') { if (ownGroup) return false; once(() => { if (k.value.type !== 'string') this.add('groupText', k.value); }); return true; } if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
     const lang = NETLIST_LANGUAGE_COMPONENTS[call.callee];
     const cat = component(call.callee), sub = this.submodels.get(call.callee);
     const lib = call.callee.includes('.') && this.libraries.has(call.callee.split('.')[0]);
@@ -880,7 +1037,11 @@ class ModelCheck {
     for (const k of call.kwargs) {
       used.add(k.name);
       if (universal(k)) continue;
-      if (pinById.has(k.name)) { const p = pinById.get(k.name); pin(k, p.kind, { vector: p.vector ? true : vectorComp ? false : undefined }); continue; }
+      if (pinById.has(k.name)) {
+        const p = pinById.get(k.name), g = cat ? this.engine?.groupsOf?.(call.callee, literals)?.find((x) => x.group === k.name) : null;   // a group port (S=bus): size and conductors of the set
+        pin(k, p.kind, { vector: p.vector ? true : vectorComp ? false : undefined, ...(g ? { size: g.set.length, conductors: g.set } : {}) });
+        continue;
+      }
       if (ext.pins?.[k.name]) { pin(k, ext.pins[k.name]); continue; }
       if (ext.nets?.[k.name]) {
         const kind = ext.nets[k.name], items = k.value.type === 'list' ? k.value.rows.flat() : k.value.type === 'map' ? k.value.entries.map((e) => e.value) : [k.value];
@@ -891,6 +1052,7 @@ class ModelCheck {
       const own = PROGRAMMABLE.has(call.callee) && (k.name === 'args' || k.name === 'parameters') ? EFFECTIVE_TS : undefined;
       if (ext.params?.includes(k.name)) { once(() => this.checkExpr(k.value, own)); continue; }
       if (ext.fn && k.name === 'fn') { once(() => { this.refs.add(plain(k.value)); if (!this.functions.has(plain(k.value))) this.add('undefinedFunction', k.value, { name: plain(k.value) ?? formatExpr(k.value), did: closest(plain(k.value) ?? '', [...this.functions]) ?? undefined }); }); continue; }
+      if (call.callee === 'from_file' && k.name === 'file' && !(kwv('fileData') && kwv('fileData').value !== '')) { once(() => this.checkTable(k.value)); continue; }
       if (ext.file && k.name === 'file') { once(() => this.checkFile(k.value)); continue; }
       if (cat && Object.hasOwn(cat.params, k.name)) { once(() => this.checkParamValue(call.callee, cat.params[k.name], k, own)); continue; }
       if (ext.aliases?.[k.name] && cat?.params[ext.aliases[k.name]]) { once(() => this.checkParamValue(call.callee, cat.params[ext.aliases[k.name]], k)); continue; }
@@ -913,6 +1075,8 @@ class ModelCheck {
         once(() => this.add('missingPin', call, { pin: p.id, name, type: call.callee }));
       }
     }
+    // bypass=true: the output is the input, so the block has one signal input and one signal output (docs/evlm/PLANO.md, etapa 10)
+    if (ports && plain(kwv('bypass')) === 'true' && !(ports.length === 2 && ports.some((p) => p.kind === 'in') && ports.some((p) => p.kind === 'out'))) once(() => this.add('bypassShape', kwv('bypass'), { name, type: call.callee }));
     const ts = this.periodOf(call, cat, env);
     return { name, s, type: call.callee, endpoints, disabled, ts };
   }
@@ -924,18 +1088,23 @@ class ModelCheck {
       if (it.name === 'ports') for (const p of callsOf(it.statements)) ports.set(p.name, p);
       if (it.name === 'parameters') for (const p of callsOf(it.statements)) { params.add(p.name); specs.set(p.name, p.value); }
     }
+    { const roles = [...ports.values()].map((p) => SECTION_CALLS.ports[p.value.callee]?.role), by = call.kwargs.find((k) => k.name === 'bypass');
+      if (by && plain(by.value) === 'true' && !(roles.length === 2 && roles.includes('in') && roles.includes('out'))) once(() => this.add('bypassShape', by.value, { name, type: call.callee })); }
     const used = new Set();
     for (const k of call.kwargs) {
       used.add(k.name);
       if (universal(k)) continue;
       const p = ports.get(k.name);
+      if (p && this.portOff(k, p, call, sub, env, name, once)) continue;   // out of the nets: it connects nothing
       if (p) {
         const role = SECTION_CALLS.ports[p.value.callee]?.role;
         const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
         continue;
       }
-      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) this.checkInstanceValue(k, specs, env, name); continue; }
+      // the representation of an instance (D13): `view=uni` draws the one-line frame of the submodel (`single = box(...)`), `conv` the symbol
+      if (k.name === 'view' && !params.has('view')) { const v = k.value?.type === 'string' ? k.value.value : k.value?.type === 'name' ? k.value.name : undefined; if (v !== 'uni' && v !== 'conv') once(() => this.add('badChoice', k, { value: v ?? '?', arg: 'view', choices: 'uni, conv' })); continue; }
+      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) { this.checkInstanceValue(k, specs, env, name); once(() => this.checkInstanceUse(k, sub, specs, env, name)); } continue; }
       once(() => { const names = [...ports.keys(), ...params]; this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.join(', ') || '-' }); });
     }
     if (!disabled) {
@@ -978,12 +1147,41 @@ class ModelCheck {
       if (!opts.includes(value)) { this.reportedValues.add(key); this.add('badChoice', k.value, { value, arg: key, choices: opts.join(', '), did: closest(value, opts) ?? undefined }); }
     }
   }
+  /**
+   * W209: the value of a parameter that chooses a `case` of `variants` or is structural is needed before the run, to build this instance's own
+   * version of the submodel (expand.js, elaborateInstances). One that only the `init` script knows cannot be used: the instance is built with
+   * the default.
+   */
+  checkInstanceUse(k, sub, specs, env, instance) {
+    const parent = this.env(), dflt = specs.get(k.name).args[0];
+    if (!dflt || isDescriptorCall(dflt)) return;
+    if (tryEval(k.value, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n))) !== undefined) return;
+    const structural = specs.get(k.name).kwargs.some((x) => x.name === 'structural' && plain(x.value) === 'true');
+    if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
+  }
+  /** W213: a connection of a port that this instance does not have, with the values it gives (`o = electrical(when=type == 'npc')`). */
+  portOff(k, port, call, sub, env, instance, once) {
+    const parent = this.env();
+    if (instanceHasPort(port, call, sub, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n)))) return false;
+    once(() => this.add('portOff', k, { name: instance, pin: k.name, when: formatExpr(port.value.kwargs.find((x) => x.name === 'when').value) }));
+    return true;
+  }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {
     const bus = this.components.get(head);
     if (bus?.value.callee !== 'bus' || member === undefined) return;
     const fields = bus.value.kwargs.map((k) => k.name);
     if (!fields.includes(member)) once(() => this.add('unknownSignal', node, { name: `${head}.${member}`, did: closest(member, fields) ?? undefined }));
+  }
+  /** The file a from_file reads: its name, or a parameter that holds it (its value and its choices are files of the model). */
+  checkTable(v) {
+    const name = v.type === 'string' ? v.value : plain(v), p = this.params.get(name);
+    // the model keeps `file` as a text: a literal that is also the name of a parameter would be read as that parameter when it runs
+    if (p && v.type === 'string') { this.add('fileParamName', v, { name }); return; }
+    if (!p) { this.checkFile(v); return; }
+    this.refs.add(name);
+    const list = p.value.kwargs.find((x) => x.name === 'choices')?.value;
+    for (const x of [p.value.args[0], ...(list?.type === 'list' ? list.rows.flat() : [])]) if (x?.type === 'string') this.checkFile(x);
   }
   checkFile(v) {
     const f = v.type === 'string' ? v.value : plain(v);
@@ -1029,6 +1227,7 @@ class ModelCheck {
 
   /** E107, E108, E109, E106 (signal without source), E110, E111, W202 for one variant combination. */
   netRules(nets, comps) {
+    this.sourceRules(nets, comps);
     const D = MESSAGES.en.domain;
     for (const [net, eps] of nets) {
       if (REFERENCE_NETS.includes(net)) continue;
@@ -1077,14 +1276,17 @@ class ModelCheck {
     // E110: electrical islands (pins of one component are joined) without gnd, a port or a pin we cannot see
     const parent = new Map(), find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
     const join = (a, b) => { [a, b].forEach((x) => { if (!parent.has(x)) parent.set(x, x); }); parent.set(find(a), find(b)); };
+    // a conductor of a grouped net (`bus.A`, `dc.P`) is part of that net: a grouped pin wired by its conductors reaches gnd through them
+    const member = (net) => { const dot = net.lastIndexOf('.'); return dot > 0 && nets.has(net.slice(0, dot)) ? net.slice(0, dot) : null; };
     for (const c of comps) {
-      const e = c.endpoints.filter((x) => x.kind === 'e' || (c.unknownPins && x.kind === '?'));
+      const e = c.endpoints.filter((x) => x.kind === 'e' || (x.kind === '?' && (c.unknownPins || member(x.net))));
       e.forEach((x) => join(x.net, e[0].net));
     }
+    for (const net of parent.keys()) { const head = member(net); if (head && parent.has(head)) join(net, head); }
     const grounded = new Set();
     for (const [net, eps] of nets) {
       if (!parent.has(net)) continue;
-      if (REFERENCE_NETS.includes(net) || eps.some((e) => e.port || e.kind === '?')) grounded.add(find(net));
+      if (REFERENCE_NETS.includes(net) || eps.some((e) => e.port || (e.kind === '?' && !member(net)))) grounded.add(find(net));
     }
     const reported = new Set();
     for (const [net, eps] of nets) {
@@ -1108,7 +1310,33 @@ class ModelCheck {
     }
     for (const c of comps) if (c.ts?.kind === 'inherit' && !discrete.has(c.name) && !c.disabled) this.add('inheritNoSource', c.ts.node, { name: c.name });
   }
-  mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net); }
+  /**
+   * W214 (a loop of ideal voltage sources, parallel ones included) and W215 (a net with only ideal current sources: series sources or one open source).
+   * The simulator only finds both at run time, as one generic singular-network error (network.js); here they come with the line.
+   */
+  sourceRules(nets, comps) {
+    const node = (n) => (REFERENCE_NETS.includes(n) ? REFERENCE_NETS[0] : n);
+    const parent = new Map(), find = (x) => { if (!parent.has(x)) parent.set(x, x); while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const via = new Map();   // root -> the source that first joined it, to name the other one
+    for (const c of comps) {
+      if (c.disabled || !VOLTAGE_SOURCES.has(c.type)) continue;
+      const p = c.endpoints.find((e) => e.pin === 'p'), n = c.endpoints.find((e) => e.pin === 'n');
+      if (!p || !n || p.kind !== 'e' || n.kind !== 'e') continue;
+      const a = find(node(p.net)), b = find(node(n.net));
+      if (a === b) { this.add('voltageLoop', c.s, { name: c.name, other: via.get(a) ?? c.name }); continue; }
+      parent.set(a, b);
+      via.set(b, via.get(a) ?? via.get(b) ?? c.name);
+    }
+    const sourceOf = new Map(comps.filter((c) => !c.disabled && CURRENT_SOURCES.has(c.type)).map((c) => [c.name, c]));
+    for (const [net, eps] of nets) {
+      if (REFERENCE_NETS.includes(net) || !eps.length) continue;
+      if (eps.some((e) => e.port || e.kind === '?')) continue;
+      const elec = eps.filter((e) => e.kind === 'e');
+      if (!elec.length || !elec.every((e) => sourceOf.has(e.comp) && (e.pin === 'p' || e.pin === 'n'))) continue;
+      this.add('currentCut', elec[0].node, { net, pins: elec.map((e) => `${e.comp}.${e.pin}`).join(', ') });
+    }
+  }
+  mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net) || Boolean(this.groupMentions?.has(net)); }
   collectMentions() {
     const out = new Set();
     for (const r of [...(this.signalRefs ?? []), ...this.wireRefs.map((node) => ({ node }))]) walk(r.node, (n) => { if (n.type === 'name') out.add(n.name.split('.')[0]); });
@@ -1139,6 +1367,12 @@ class ModelCheck {
       } else if (r.kind !== 'probe') this.checkExpr(n);
     }
     this.checkRegions();
+    for (const [name, node] of this.groupNodes ?? []) if (this.components.has(name) || this.expandedName(name)) this.add('groupName', node, { name });
+    for (const n of this.checkScenarios ?? []) {
+      if (!textList(n)) { this.add('checkScenario', n, {}); continue; }
+      for (const x of n.type === 'list' ? n.rows.flat() : [n]) if (!this.scenarioNames.has(x.value)) this.add('unknownScenario', x, { value: x.value, did: closest(x.value, [...this.scenarioNames]) ?? undefined });
+    }
+    for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
     for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
     const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {
@@ -1183,9 +1417,37 @@ class ModelCheck {
     if (ids && !ids.includes(pin)) this.add('unknownPinRef', node, { comp: compName, pin, did: closest(pin, ids) ?? undefined });
   }
 
+  /* ---------- role ---------- */
+  /** `role=` of a parameter (how the Inspector shows its choices): one of ROLES, only with choices; a 'symbol' one may change the drawing, not the circuit. */
+  checkRoles() {
+    for (const [name, st] of this.params) {
+      const call = st.value, r = call?.kwargs?.find((k) => k.name === 'role')?.value;
+      if (!r) continue;
+      const role = r.type === 'string' ? r.value : null;
+      if (!ROLES.includes(role)) { this.add('badRole', r, { value: role ?? formatExpr(r) }); continue; }
+      if (call.kwargs.find((k) => k.name === 'choices')?.value?.type !== 'list') { this.add('roleChoices', r, { name, role }); continue; }
+      if (role !== 'symbol') continue;
+      // what reads it, directly or through constants and other parameters
+      const reads = new Set([name]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const [k, d] of [...this.constants, ...this.params]) if (!reads.has(k) && d.value?.args?.[0] && [...namesOf(d.value.args[0])].some((n) => reads.has(n))) { reads.add(k); grew = true; }
+      }
+      const where = [
+        ...(plain(call.kwargs.find((k) => k.name === 'structural')?.value) === 'true' ? ['structural=true'] : []),
+        ...this.variants.filter((v) => reads.has(v.param)).map((v) => `variants ${v.param}`),
+        ...[...reads].filter((n) => this.netRefs.has(n)).map((n) => `netlist: ${n}`),
+        // a port that comes and goes (`when=`) or changes its size takes wires with it: that is the circuit too
+        ...[...this.ports].filter(([, p]) => (p.value?.kwargs ?? []).some((k) => k.name !== 'unit' && [...namesOf(k.value)].some((n) => reads.has(n)))).map(([port]) => `ports: ${port}`),
+      ];
+      if (where.length) this.add('roleSymbolNetlist', r, { name, where: where.join(', ') });
+    }
+  }
+
   /* ---------- variants ---------- */
   checkVariants() {
     for (const v of this.variants) {
+      for (const c of v.cases) for (const it of c.items) if (it.type === 'variants') this.add('nestedVariants', it, {});
       this.refs.add(v.param);
       const p = this.params.get(v.param), choices = p?.value.kwargs.find((k) => k.name === 'choices')?.value;
       if (!p || choices?.type !== 'list') { this.add('variantsParam', v, { param: v.param }); continue; }

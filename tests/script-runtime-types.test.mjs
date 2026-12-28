@@ -79,7 +79,7 @@ const KNOWN_RULE_MISMATCHES = [];
  */
 const KNOWN_METADATA_MISMATCHES = [];
 /** Registry functions that never succeed with the generated arguments (need structured arguments, see the note). */
-const KNOWN_UNCOVERED = ['lqe', 'dlqe', 'pq', 'cell2mat', 'table2struct', 'struct2table', 'summary', 'groupsummary', 'join', 'fillmissing', 'table2timetable', 'timetable2table', 'retime', 'synchronize']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs); cell2mat takes a cell, which the type harness does not generate (covered by tests/script-table-cells.test.mjs); table2struct, struct2table, summary, groupsummary and join take a table or a struct, which it does not generate either, fillmissing needs a method name as its 2nd argument, and table2timetable, timetable2table, retime and synchronize take tables or timetables (tests/script-timetable.test.mjs) (covered by tests/script-table-io.test.mjs, tests/script-table-sweep.test.mjs and tests/script-table-group.test.mjs)
+const KNOWN_UNCOVERED = ['permute', 'lqe', 'dlqe', 'pq', 'cell2mat', 'table2struct', 'struct2table', 'summary', 'groupsummary', 'join', 'fillmissing', 'table2timetable', 'timetable2table', 'retime', 'synchronize']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs); permute needs a valid permutation vector as its 2nd argument (covered by tests/script-nd-arrays.test.mjs); cell2mat takes a cell, which the type harness does not generate (covered by tests/script-table-cells.test.mjs); table2struct, struct2table, summary, groupsummary and join take a table or a struct, which it does not generate either, fillmissing needs a method name as its 2nd argument, and table2timetable, timetable2table, retime and synchronize take tables or timetables (tests/script-timetable.test.mjs) (covered by tests/script-table-io.test.mjs, tests/script-table-sweep.test.mjs and tests/script-table-group.test.mjs)
 
 /**
  * Calls that used to never return (core/matrix.js expm: s = ceil(log2(nrm / 0.5)) + 1 was Infinity for a 1-norm above ~9e307).
@@ -322,7 +322,10 @@ const fmtCall = (subject, args) => `${subject}(${args.map(fmt).join(', ')})`;
 
 function canonProblem(v) {
   if (isMatrix(v)) {
-    if (v.dims !== null) return 'dims is not null';
+    if (v.dims !== null) {   // arranjo 3-D: [d1, d2, d3] com d3 ≠ 1, rows = d1 e cols = d2·d3 (value.js)
+      const d = v.dims;
+      if (!Array.isArray(d) || d.length !== 3 || d[2] === 1 || v.rows !== d[0] || v.cols !== d[1] * d[2] || v.re.length !== d[0] * d[1] * d[2]) return `dims inconsistent: ${JSON.stringify(d)}`;
+    }
     if (v.rows === 1 && v.cols === 1 && v.im === null) return '1x1 real matrix was not canonicalised to number/boolean';
     if (v.im && v.logical) return 'logical complex matrix';
     if (v.re.length !== v.rows * v.cols) return 're length does not match rows*cols';

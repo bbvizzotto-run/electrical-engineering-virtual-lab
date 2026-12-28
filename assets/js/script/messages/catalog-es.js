@@ -58,7 +58,10 @@ const runtime = {
     ? `El índice ${p.index} está fuera de los límites: el arreglo tiene ${p.size} elemento(s).`
     : `El índice ${p.index} está fuera de los límites en la dimensión ${p.dim}: el tamaño es ${p.size}.`),
   logicalIndexTooLong: (p) => `Índice lógico con ${p.length} elementos para un arreglo de ${p.size} elementos.`,
-  tooManyDims: () => 'Los arreglos con más de 2 dimensiones todavía no son compatibles.',
+  tooManyDims: () => 'Los arreglos con más de 3 dimensiones no son compatibles.',
+  ndUnsupported: (p) => `${q(p.name)} todavía no acepta arreglos de 3 dimensiones; use reshape, squeeze o indexe una página, por ejemplo A(:,:,k).`,
+  ndResize: () => 'No se puede ampliar un arreglo 3-D con menos subíndices que dimensiones; use tres índices (A(i,j,k)).',
+  ndDelete: () => 'Para eliminar con [] en un arreglo 3-D, use ":" en todas las dimensiones menos una.',
   assignCountMismatch: (p) => `La asignación tiene ${p.left} elemento(s) a la izquierda y ${p.right} a la derecha.`,
   deleteShape: () => 'Para eliminar elementos con [], use un único índice o ":" en todas las dimensiones menos una.',
   linearGrowthMatrix: () => 'No se puede ampliar una matriz con un índice lineal; use dos índices (A(i,j)).',
@@ -109,9 +112,11 @@ const runtime = {
   fileNotFound: (p) => (p.noFolder
     ? `No hay ninguna carpeta abierta: no se puede leer el archivo ${q(p.name)}. Abra la carpeta que contiene el archivo (columna Carpeta).`
     : `Archivo ${q(p.name)} no encontrado en la carpeta abierta. Abra la carpeta que contiene el archivo (columna Carpeta).`),
-  badFileName: (p) => `Nombre de archivo no válido ${q(p.name)}: use solo el nombre de un archivo de la raíz de la carpeta (sin '/', '\\', '..' ni ':').`,
+  badFileName: (p) => `Nombre de archivo no válido ${q(p.name)}: use un archivo de la carpeta abierta, con '/' entre subcarpetas (sin '\\', '..' ni ':').`,
   fileTooLarge: (p) => `El archivo ${q(p.name)} es demasiado grande (${p.mb} MB); el límite es ${p.limit} MB.`,
   fileReadError: (p) => `No se pudo leer el archivo ${q(p.name)} de la carpeta abierta.`,
+  fileHash: (p) => `El archivo ${q(p.name)} no es el que declara el script: el sha256 de la línea % @file es otro.`,
+  fileLinkLimit: (p) => `El archivo ${q(p.name)} no se leyó: un script abierto desde un enlace lee hasta ${p.limit} archivos junto a él.`,
   fileNotSent: (p) => `El archivo ${q(p.name)} no se envió al script: el nombre no es un texto literal y los archivos de la carpeta superan ${p.limit} MB en total. Escriba el nombre entre comillas en la llamada.`,
   tooManyFiles: (p) => `Demasiados archivos escritos por un script (límite ${p.limit}).`,
   noSuchField: (p) => `La estructura no tiene el campo ${q(p.name)}${p.fields ? ` (campos: ${p.fields})` : ' (no tiene campos)'}.`,
@@ -159,8 +164,9 @@ const runtime = {
   evlmFailed: (p) => `La simulación de ${q(p.file)} falló: ${p.detail}`,
   parforEvlmFile: (p) => `${q(p.name)} no se envió a los Workers del parfor: escriba el nombre del archivo .evlm como texto en el cuerpo del parfor o en las funciones que llama (por ejemplo simulate('modelo.evlm')).`,
   parforSimpleC: () => 'los bloques simple_c necesitan el compilador de C, que no se ejecuta dentro de parfor: use for para este modelo.',
+  parforPrograms: () => 'el C de este bloque no se compiló antes de la región (su código o pines dependen del parámetro de la iteración): use for para este modelo.',
   asyncOnly: (p) => `${q(p.name)} espera el resultado del simulador y solo se puede llamar por su nombre, en un script o en una función; no por feval ni por un handle (@${p.name}).`,
-  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar aquí: ode45, integral, arrayfun y similares la llaman sin esperar. fminsearch, fminbnd y fzero esperan; en Fast Run, pásele la función directamente (@f, @(x) ... o una variable del mismo script o función) o use Run.',
+  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar aquí: ode45, integral, arrayfun y similares la llaman sin esperar. fminsearch, fminbnd, fzero y particleswarm esperan; en Fast Run, pásele la función directamente (@f, @(x) ... o una variable del mismo script o función) o use Run.',
 };
 
 const support = {
@@ -229,6 +235,8 @@ const warnings = {
   'Graphics:decimated3': (p) => `la superficie de ${p.rows}×${p.cols} puntos se redujo a ${p.nr}×${p.nc} para el gráfico (los valores del espacio de trabajo no cambian).`,
   'Graphics:imaginaryIgnored': () => 'se ignoraron las partes imaginarias de X y/o Y complejos.',
   'EEVL:integral:tolerance': () => 'integral: no se alcanzó la tolerancia; el resultado puede ser impreciso.',
+  'EEVL:particleswarm:serial': (p) => p.option ? "particleswarm: para evaluar en paralelo, escriba la opción 'UseParallel' como texto en la propia llamada; las partículas se evalúan en serie." : `particleswarm: la función objetivo no se puede evaluar en paralelo${p.line ? ` (línea ${p.line})` : ''}${p.detail ? `: ${p.detail}` : ''}; las partículas se evalúan en serie.`,
+  'EEVL:particleswarm:infeasible': (p) => `particleswarm: ${p.failed} de ${p.total} simulaciones fallaron y recibieron costo infinito (puntos inviables).${p.detail ? ` Primera falla: ${p.detail}` : ''}`,
   'MATLAB:singularMatrix': () => 'Matriz singular con la precisión de trabajo.',
   'MATLAB:nearlySingularMatrix': (p) => `Matriz singular o mal condicionada; los resultados pueden ser imprecisos. RCOND = ${p.rcond}.`,
 };

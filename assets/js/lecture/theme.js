@@ -8,7 +8,9 @@ export const LECTURE_THEME_FONTS = Object.freeze({
   mono: 'ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace',
 });
 export const LECTURE_THEME_RANGES = Object.freeze({ size: Object.freeze([16, 36]), spacing: Object.freeze([0, 40]) });
-export const LECTURE_THEME_FIELDS = Object.freeze(['base', ...LECTURE_THEME_COLORS, 'font', ...Object.keys(LECTURE_THEME_RANGES)]);
+export const LECTURE_THEME_FIELDS = Object.freeze(['base', ...LECTURE_THEME_COLORS, 'font', ...Object.keys(LECTURE_THEME_RANGES), 'image']);
+/** Value of `image` that hides the background image of the layer below. */
+export const LECTURE_NO_IMAGE = 'none';
 
 const preset = (colors, font = 'sans') => Object.freeze({
   ...Object.fromEntries(LECTURE_THEME_COLORS.map((name, index) => [name, colors[index]])), font, size: 21, spacing: 10,
@@ -23,6 +25,7 @@ export const LECTURE_DEFAULT_THEME = 'eevl-light';
 
 const COLOR = /^#[0-9a-f]{6}$/;
 const NUMBER = /^\d+$/;
+const IMAGE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** Returns null for a valid theme or { field, message } for the first problem. */
 export function lectureThemeProblem(theme) {
@@ -40,6 +43,11 @@ export function lectureThemeProblem(theme) {
     } else if (field === 'font') {
       if (typeof value !== 'string' || !Object.hasOwn(LECTURE_THEME_FONTS, value)) {
         return problem(field, `Use uma fonte local: ${Object.keys(LECTURE_THEME_FONTS).join(', ')}.`);
+      }
+    } else if (field === 'image') {
+      // Only the id of an image of the lesson. No address or CSS is accepted here.
+      if (typeof value !== 'string' || value.length > 80 || !IMAGE_ID.test(value)) {
+        return problem(field, `Use o identificador de uma imagem de fundo da aula ou ${LECTURE_NO_IMAGE}.`);
       }
     } else if (Object.hasOwn(LECTURE_THEME_RANGES, field)) {
       const [low, high] = LECTURE_THEME_RANGES[field];
@@ -135,6 +143,7 @@ main, section { background: var(--lecture-background); color: var(--lecture-text
 main > h1, section { padding: 1.2em max(1em, calc((100% - 60rem) / 2)); margin: 0; }
 section { border-top: 1px solid var(--lecture-line); overflow-wrap: anywhere; }
 section > * { margin: 0 0 var(--lecture-spacing); }
+section > div > * { margin: 0; }
 h1, h2, h3 { color: var(--lecture-heading); line-height: 1.2; }
 a { color: var(--lecture-accent); }
 pre, th { background: var(--lecture-surface); }
@@ -143,11 +152,12 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid var(--lecture-line); padding: .3em .45em; text-align: start; }
 blockquote { border-inline-start: 4px solid var(--lecture-line); padding-inline-start: .5em; }
 blockquote, figcaption, caption { color: var(--lecture-muted); }
+code[data-number]:not([data-number=""])::after { content: " " attr(data-number); }
 img { max-width: 100%; height: auto; }`;
 
-/** Style derived from the lesson and slide themes. Empty when the lesson declares none. */
-export function lectureThemeStylesheet({ theme, slides }) {
-  if (!theme && !slides.some(slide => slide.theme)) return '';
+/** Style derived from the lesson and slide themes. Without a declared theme it is empty, or the default one with `always`. */
+export function lectureThemeStylesheet({ theme, slides }, always = false) {
+  if (!always && !theme && !slides.some(slide => slide.theme)) return '';
   const rule = (selector, layers) => `${selector} { ${Object.entries(lectureThemeProperties(resolveLectureTheme(layers)))
     .map(([name, value]) => `${name}: ${value};`).join(' ')} }`;
   return [rule('main', [theme]), ...slides.filter(slide => slide.theme)
@@ -156,10 +166,11 @@ export function lectureThemeStylesheet({ theme, slides }) {
 
 const FILE_FORMAT = 'eevl-lecture-theme';
 
+/** A theme file has no images: the background image belongs to the lesson and is left out. */
 export function serializeLectureTheme(name, theme) {
   const problem = lectureThemeProblem(theme);
   if (problem) throw new TypeError(`${problem.field}: ${problem.message}`);
-  const ordered = Object.fromEntries(LECTURE_THEME_FIELDS.filter(field => Object.hasOwn(theme, field)).map(field => [field, theme[field]]));
+  const ordered = Object.fromEntries(LECTURE_THEME_FIELDS.filter(field => field !== 'image' && Object.hasOwn(theme, field)).map(field => [field, theme[field]]));
   return `${JSON.stringify({ format: FILE_FORMAT, version: 1, name, theme: ordered }, null, 2)}\n`;
 }
 
@@ -171,5 +182,6 @@ export function parseLectureTheme(source) {
   }
   const problem = lectureThemeProblem(data.theme);
   if (problem) throw new TypeError(`${problem.field}: ${problem.message}`);
+  if (Object.hasOwn(data.theme, 'image')) throw new TypeError('image: Um arquivo de tema não tem imagem de fundo.');
   return { name: data.name, theme: data.theme };
 }

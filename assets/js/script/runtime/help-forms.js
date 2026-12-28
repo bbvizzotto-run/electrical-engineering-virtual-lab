@@ -42,11 +42,13 @@ def('construction', 'zeros', [
   ['A = zeros(m, n)', 'matriz m×n de zeros'],
   ['A = zeros([m n])', 'as dimensões vêm de um vetor [m n]'],
   ['A = zeros(size(B))', 'mesmo tamanho de outra matriz'],
+  ['A = zeros(m, n, 3)', 'arranjo 3-D: 3 páginas m×n, acessadas por A(:,:,k)'],
 ]);
 def('construction', 'ones', [
   ['A = ones(n)', 'matriz n×n de uns'],
   ['A = ones(m, n)', 'matriz m×n de uns'],
   ['A = ones([m n])', 'as dimensões vêm de um vetor [m n]'],
+  ['A = ones(m, n, 3)', 'arranjo 3-D: 3 páginas m×n'],
 ]);
 def('construction', 'eye', [
   ['I = eye(n)', 'matriz identidade n×n'],
@@ -55,7 +57,7 @@ def('construction', 'eye', [
 ]);
 def('construction', 'size', [
   ['s = size(A)', 'vetor linha [linhas colunas]'],
-  ['d = size(A, k)', 'tamanho na dimensão k (1 = linhas, 2 = colunas)'],
+  ['d = size(A, k)', 'tamanho na dimensão k (1 = linhas, 2 = colunas, 3 = páginas)'],
   ['[r, c] = size(A)', 'linhas e colunas em variáveis separadas'],
 ]);
 def('construction', 'numel', [['n = numel(A)', 'número de elementos (linhas × colunas)']]);
@@ -99,7 +101,16 @@ def('construction', 'vertcat', [
 def('construction', 'cat', [
   ['V = cat(1, A, A)', 'dim = 1: empilha verticalmente'],
   ['H = cat(2, A, B)', 'dim = 2: concatena lado a lado'],
+  ['C = cat(3, [1 2; 3 4], [5 6; 7 8])', 'dim = 3: empilha as matrizes como páginas de um arranjo 3-D'],
 ]);
+def('construction', 'squeeze', [
+  ['v = squeeze(P(1, 2, :))', 'remove as dimensões de tamanho 1: um vetor coluna com a posição (1,2) de cada página'],
+]);
+def('construction', 'permute', [
+  ['Q = permute(P, [2 1 3])', 'reordena as dimensões; [2 1 3] transpõe cada página'],
+  ['Q = permute(P, [3 1 2])', 'a terceira dimensão passa a ser a das linhas'],
+]);
+def('construction', 'ndims', [['n = ndims(A)', 'número de dimensões: 2 para matrizes, 3 para arranjos 3-D']]);
 def('construction', 'fliplr', [['F = fliplr(A)', 'inverte a ordem das colunas (espelho esquerda-direita)']]);
 def('construction', 'flipud', [['F = flipud(A)', 'inverte a ordem das linhas (espelho cima-baixo)']]);
 def('construction', 'circshift', [
@@ -852,6 +863,14 @@ def('solvers', 'fminsearch', [
   ['x = fminsearch(@(x) (x-3)^2, 0, "TolX", 1e-10, "MaxIter", 500)', 'opções em pares: "TolX", "TolFun", "MaxIter", "MaxFunEvals"'],
 ]);
 
+def('solvers', 'particleswarm', [
+  ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5])', 'busca global por enxame de partículas, com 2 variáveis entre lb e ub; f recebe x em linha'],
+  ['[x, fval, exitflag, output] = particleswarm(@(x) (x-3)^2, 1, -10, 10)', 'também devolve o custo, o indicador de saída (1 convergiu, 0 limite de iterações, -2 nenhum ponto viável, -3 ObjectiveLimit, -5 MaxTime) e uma estrutura com iterations, funccount, message e failedcount'],
+  ['rng(1); x = particleswarm(@(x) sum(x.^2 - cos(6*x)), 2, -5, 5, "SwarmSize", 40, "MaxIterations", 100)', 'rng antes da chamada repete a busca; um limite escalar vale para todas as variáveis'],
+  ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5], "InitialSwarmMatrix", [0 0; 1 1])', 'pontos de partida conhecidos, um por linha; o resto do enxame é sorteado'],
+  ['x = particleswarm(@(x) (x(1)-1)^2 + (x(2)-2)^2, 2, [-5 -5], [5 5], "UseParallel", true, "Workers", 4)', 'avalia as partículas em paralelo, como um parfor; compensa quando a função é lenta (por exemplo, com simulate)'],
+]);
+
 def('solvers', 'fminbnd', [
   ['x = fminbnd(@(x) (x - 2).^2, 0, 5)', 'mínimo local num intervalo [x1, x2] (Brent: seção áurea e parábola); nunca avalia nos extremos'],
   ['[x, fval, exitflag] = fminbnd(@(x) (x - 2).^2, 0, 5)', 'também devolve o valor mínimo e o indicador de saída (1 convergiu, 0 limite)'],
@@ -1144,6 +1163,7 @@ def('env', 'clear', [
 ]);
 def('env', 'format', [
   ['format("long")', 'exibição com mais dígitos; também "short", "shortEng" e "longEng"'],
+  ['format("long", "e")', 'notação científica com mais dígitos (também format("short", "e"))'],
   ['format()', 'volta ao formato short'],
 ]);
 one('env', 'who', 'who()', 'lista os nomes das variáveis do workspace');
@@ -1361,7 +1381,7 @@ const RELATED_GROUPS = [
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
   ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
   ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
-  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'particleswarm', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
   ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],

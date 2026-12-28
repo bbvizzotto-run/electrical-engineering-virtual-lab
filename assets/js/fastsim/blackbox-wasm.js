@@ -2,6 +2,7 @@
 // Shared by the C → Wasm page (it checks what it is about to hand over) and, later, by the FastSim block that imports such a
 // module. The contract is the one of the Simple C Function (`simpleCExports` + `memory`, no imports); see simple-c.js.
 // Both functions need the global `WebAssembly` and compile the bytes synchronously: call them from a Worker, never from the page.
+import {wasm} from './wasm-host.js';
 import {simpleCExports} from './simple-c.js';
 
 export const BLACKBOX_MAX_PORTS = 16;
@@ -35,9 +36,9 @@ function hasStartSection(bytes) {
 export function inspectBlackBoxModule(bytes) {
   bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let module;
-  try { module = new WebAssembly.Module(bytes); }
+  try { module = new (wasm().Module)(bytes); }
   catch (error) { return {ok: false, problems: [{code: 'invalid-module', message: String(error?.message ?? error)}], exports: [], imports: [], size: bytes.length}; }
-  const exports = WebAssembly.Module.exports(module), imports = WebAssembly.Module.imports(module), problems = [];
+  const exports = wasm().Module.exports(module), imports = wasm().Module.imports(module), problems = [];
   for (const name of simpleCExports) if (!exports.some(e => e.name === name && e.kind === 'function')) problems.push({code: 'missing-export', name});
   if (!exports.some(e => e.name === 'memory' && e.kind === 'memory')) problems.push({code: 'missing-memory'});
   if (imports.length) problems.push({code: 'has-imports', name: imports.map(i => `${i.module}.${i.name}`).join(', ')});
@@ -46,7 +47,7 @@ export function inspectBlackBoxModule(bytes) {
 }
 
 async function instantiateController(bytes, nin, nout) {
-  const {exports: e} = await WebAssembly.instantiate(await WebAssembly.compile(bytes), {});
+  const {exports: e} = await wasm().instantiate(await wasm().compile(bytes), {});
   const inPtr = e.__eevl_inputs(), outPtr = e.__eevl_outputs(), size = e.memory.buffer.byteLength;
   for (const [ptr, n] of [[inPtr, nin], [outPtr, nout]]) {
     if (!Number.isInteger(ptr) || ptr % 4 !== 0 || ptr < 0 || ptr + 4 * n > size) throw new RangeError('bad-pointer');

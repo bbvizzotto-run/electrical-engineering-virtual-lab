@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "breaker_dc",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "DC breaker",
+  "summary": "Breaker of a DC (HVDC) system: one pole per conductor of the set PN, PR or PMN, each a main switch in parallel with a surge arrester. A DC current has no natural zero: on opening, the current goes into the arrester, which holds about Vc (above the system voltage) and drives it to zero; then only the leakage Ileak·v/Vc flows. Opens at t_open or by the signal cmd (closed while > 0.5). Only in an EMT SEP Region.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Pole P, first side.",
+      "example": "p=p1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Pole M, first side.",
+      "example": "m=m1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Pole N, first side.",
+      "example": "n=n1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Pole R, first side.",
+      "example": "r=r1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p2",
+      "text": "Pole P, second side.",
+      "example": "p2=p2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m2",
+      "text": "Pole M, second side.",
+      "example": "m2=m2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n2",
+      "text": "Pole N, second side.",
+      "example": "n2=n2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r2",
+      "text": "Pole R, second side.",
+      "example": "r2=r2"
+    },
+    {
+      "id": "cmd",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "",
+      "text": "Command (closed while > 0.5), with control = signal.",
+      "example": "cmd=trip"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conductor set: PN, PR or PMN.",
+        "example": "PN"
+      },
+      "control": {
+        "text": "time (opens at t_open) or signal (pin cmd).",
+        "example": "time"
+      },
+      "t_open": {
+        "text": "Opening time (s).",
+        "example": "0.1"
+      },
+      "Ron": {
+        "text": "Closed switch resistance (Ω), > 0.",
+        "example": "1e-3"
+      },
+      "Vc": {
+        "text": "Clamp voltage of the arrester (V), above the system voltage.",
+        "example": "1.5e5"
+      },
+      "Rc": {
+        "text": "Resistance above Vc (Ω), > 0.",
+        "example": "1"
+      },
+      "Ileak": {
+        "text": "Arrester leakage current at Vc (A), > 0.",
+        "example": "1e-3"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "fault_dc",
+    "line_dc",
+    "switch"
+  ],
+  "todo": []
+}

@@ -27,9 +27,14 @@
  * @module fastsim/blocks
  */
 import { createSimpleCInstance } from './simple-c.js';
+import { createCFunctionInstance, cFunctionPorts } from './c-function.js';
+import { createBlackBoxInstance } from './blackbox.js';
+import { adcChannels, dacChannels, adcRead, dacWrite, delaySteps, perChannel } from './dsp-peripherals.js';
+import { createPwmChannel } from './dsp-pwm.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
-import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
+import { zipConfig } from './zip.js';
+import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -39,6 +44,7 @@ import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } 
 import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, rmsMeanOutputs, pllOutputs, pllPhases, pllMethod, pllTuning, pllQuadrature, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
+import { filterSS, filterCoefficients } from '../core/filters.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -90,14 +96,20 @@ export function sampleRate(type, p) {
   const B = BLOCKS[type];
   const Ts = B?.sampleTime ? Number(B.sampleTime(p ?? {})) : 0;
   if (!(Ts > 0) || !Number.isFinite(Ts)) return null;
-  return { Ts, offset: Number(p?.offset ?? 0) || 0 };
+  return { Ts, offset: type === 'sim_dsp' ? dspOffset(p ?? {}) : Number(p?.offset ?? 0) || 0 };
+}
+/** Instant of the ADC trigger inside the interrupt period of a Simulated DSP: the carrier valley (0), its peak (half a carrier period for the triangle) or `trigOffset`. */
+export function dspOffset(p) {
+  const t = String(p.adcTrigger ?? 'valley').trim().toLowerCase();
+  if (t === 'peak') return String(p.pwmType ?? 'saw').trim().toLowerCase() === 'triangle' ? 0.5 / (Number(p.pwmFreq ?? 10000) || 10000) : 0;
+  return t === 'offset' ? Number(p.trigOffset ?? 0) || 0 : 0;
 }
 /**
  * Tipos do motor que aceitam Ts = -1 (período herdado do bloco anterior; fastsim/inherit-ts.js, resolvido em model.js antes da ordenação):
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
@@ -192,18 +204,19 @@ BLOCKS.carrier = {
   widths: () => [1],
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
   breaks: (s, t, dt) => {
-    const x0 = s.f * t + s.ph, out = periodicBreaks([0, s.d], x0, s.f, dt);
+    const x0 = s.f * t + s.ph, out = periodicBreaks(s.marks, x0, s.f, dt);
     if (s.d !== 0 && s.d !== 1) return out;
     // dente de serra: o salto precisa dos dois lados (instante repetido = limite à esquerda e valor), senão o comparador interpola através dele
+    const x1 = x0 + s.f * dt, atEnd = Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt);
+    if (!out.length && !atEnd) return out;
     const jumps = out.concat(out);
-    const x1 = x0 + s.f * dt;
-    if (Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt)) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
+    if (atEnd) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
     return jumps;
   },
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
-    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d };
+    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
   },
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
@@ -214,11 +227,14 @@ BLOCKS.carrier = {
     outs[0][0] = s.lo + (s.hi - s.lo) * y;
   },
 };
-/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `phases` (fractions of a period). */
-function periodicBreaks(phases, x0, f, dt) {
-  const out = [], marks = [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+/** The `phases` (fractions of a period) in [0, 1), in order and without repetition: once per block, for `periodicBreaks`. */
+const phaseMarks = (phases) => [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+const NO_BREAKS = Object.freeze([]);
+/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `marks` (`phaseMarks`). The caller must not change the answer. */
+function periodicBreaks(marks, x0, f, dt) {
+  let out = NO_BREAKS;
   for (let n = Math.floor(x0), guard = 0; guard < 1e6 && (n - x0) / f < dt; n++, guard++) {
-    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) out.push(tau); }
+    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) { if (out === NO_BREAKS) out = []; out.push(tau); } }
   }
   return out;
 }
@@ -227,7 +243,7 @@ BLOCKS.pulse = {
   start: (s) => s.td,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [Math.max(toVec(p.v1).length, toVec(p.v2).length)],
-  breaks: (s, t, dt) => (t + dt <= s.td ? [] : periodicBreaks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per), (t - s.td) / s.per, 1 / s.per, dt)),
+  breaks: (s, t, dt) => (t + dt <= s.td ? NO_BREAKS : periodicBreaks(s.marks ??= phaseMarks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per)), (t - s.td) / s.per, 1 / s.per, dt)),
   init: (p, c) => {
     const n = (name) => { const v = scalar(p[name], name, c.id); if (!(v >= 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${c.id}.${name} deve ser finito e >= 0`); return v; };
     const base = { v1: toVec(p.v1), v2: toVec(p.v2), td: n('td'), eps: 1e-6 * c.dt };
@@ -1035,6 +1051,111 @@ function sectionBlock(kind) {
 }
 BLOCKS.zpk = sectionBlock('zpk');
 BLOCKS.rpk = sectionBlock('rpk');
+/**
+ * filter e dfilter (componente Filtros: LPF, HPF, BPF, BSF; docs/FAST-SIM.md, "Filtros"). A matemática está em core/filters.js; o motor só a executa.
+ *  - `filter` (contínuo): espaço de estados da seção de 1ª/2ª ordem, discretizado exatamente (ZOH) com o dt da simulação, como o `ss`.
+ *  - `dfilter` (amostrado, Ts > 0): os coeficientes b, a (core/filters.js, `dmethod`, padrão prewarp em fc) numa forma transposta II, como o `dtf`.
+ * Limites `lower`/`upper` (escalares, padrão ∓inf): a saída é sempre limitada. No LPF o limite também age no estado (a saída é um estado no contínuo e a saída
+ * saturada realimenta a recursão no discreto), que é o anti-windup por saturação do integrador; nos demais tipos só a saída é limitada.
+ * Pausa (`h`, só no LPF; nível, ≠ 0 pausa): o estado fica congelado e a saída segurada; age pelo estado, sem passagem direta (um passo depois).
+ * Real e SISO por elemento: entrada vetorial = um filtro por elemento (mesma pausa e mesmos limites). Sem sinal complexo.
+ */
+const filterSpec = (p, id) => {
+  const spec = { kind: String(p.kind ?? 'lpf').toLowerCase(), order: Number(p.order ?? 1), poles: p.pole === undefined || p.pole === '' ? undefined : String(p.pole).toLowerCase() };
+  for (const k of ['fc', 'zeta', 'f0', 'f1', 'f2', 'zetaP', 'zetaZ']) if (p[k] !== undefined && p[k] !== '') spec[k] = scalar(p[k], k, id);
+  // the editor keeps two damping fields (lpf / hpf: `zeta`; band filters: `zetaB`), the core one: `zeta`
+  if ((spec.kind === 'bpf' || spec.kind === 'bsf') && p.zetaB !== undefined && p.zetaB !== '') spec.zeta = scalar(p.zetaB, 'zetaB', id);
+  return spec;
+};
+const filterLimits = (p, id) => {
+  const lo = scalar(p.lower ?? -Infinity, 'lower', id), hi = scalar(p.upper ?? Infinity, 'upper', id);
+  if (!(lo < hi)) throw new Error(`fastsim: ${id}: o filtro exige lower < upper (${lo} >= ${hi})`);
+  return { lo, hi };
+};
+const filterPaused = (ins) => !!ins[1] && ins[1][0] !== 0 && !Number.isNaN(ins[1][0]);
+const filterErr = (id, fn) => { try { return fn(); } catch (e) { throw e instanceof RangeError ? new Error(`fastsim: ${id}: ${e.message}`) : e; } };
+const filterCommon = {
+  defaultWidth: 1,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: () => ['real'],
+  feedIns: () => [0],
+};
+BLOCKS.filter = {
+  ...filterCommon,
+  feedthrough: (p) => filterErr('filter', () => filterSS(filterSpec(p, 'filter')).D[0][0] !== 0), sampleTime: () => 0, extrap: true,
+  init: (p, c) => filterErr(c.id, () => {
+    const spec = filterSpec(p, c.id), sys = filterSS(spec), { lo, hi } = filterLimits(p, c.id), n = sys.A.length, w = sigLength(c.inW[0], c.inT?.[0]);
+    const d = c2d(sys.A, sys.B, c.dt), Ad = new Float64Array(n * n), Bd = new Float64Array(n);
+    for (let i = 0; i < n; i++) { Bd[i] = d.Bd[i][0]; for (let j = 0; j < n; j++) Ad[i * n + j] = d.Ad[i][j]; }
+    const s = { n, w, Ad, Bd, C: Float64Array.from(sys.C[0]), D: sys.D[0][0], x: new Float64Array(n * w), xn: new Float64Array(n * w), lo, hi, stateLimit: spec.kind === 'lpf' };
+    if (c.variable) s.zoh = variableZoh(sys.A, sys.B, n, 1, c.dt, Ad, Bd);
+    return s;
+  }),
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      let a = s.D * u[u.length === 1 ? 0 : e];
+      for (let i = 0; i < n; i++) a += s.C[i] * s.x[e * n + i];
+      y[e] = a < s.lo ? s.lo : a > s.hi ? s.hi : a;
+    }
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || filterPaused(ins)) return;
+    if (s.zoh) Object.assign(s, s.zoh(c.dt));
+    const u = ins[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      const ue = u[u.length === 1 ? 0 : e];
+      for (let i = 0; i < n; i++) {
+        let a = s.Bd[i] * ue;
+        for (let j = 0; j < n; j++) a += s.Ad[i * n + j] * s.x[e * n + j];
+        s.xn[e * n + i] = a;
+      }
+    }
+    s.x.set(s.xn);
+    if (s.stateLimit) {   // LPF: y = x1; saturated state, and the derivative (x2) is cancelled when it pushes further out
+      for (let e = 0; e < s.w; e++) {
+        const k = e * n;
+        if (s.x[k] > s.hi) { s.x[k] = s.hi; if (n > 1 && s.x[k + 1] > 0) s.x[k + 1] = 0; }
+        else if (s.x[k] < s.lo) { s.x[k] = s.lo; if (n > 1 && s.x[k + 1] < 0) s.x[k + 1] = 0; }
+      }
+    }
+  },
+};
+BLOCKS.dfilter = {
+  ...filterCommon,
+  feedthrough: (p) => filterErr('dfilter', () => filterCoefficients(filterSpec(p, 'dfilter'), posFinite(Number(p.Ts), 'Ts', 'dfilter'), String(p.dmethod || 'prewarp').toLowerCase()).b[0] !== 0),
+  sampleTime: (p) => Number(p.Ts),
+  init: (p, c) => filterErr(c.id, () => {
+    const spec = filterSpec(p, c.id), { lo, hi } = filterLimits(p, c.id), Ts = posFinite(Number(p.Ts), 'Ts', c.id);
+    const { b, a } = filterCoefficients(spec, Ts, String(p.dmethod || 'prewarp').toLowerCase()), n = a.length - 1, w = sigLength(c.inW[0], c.inT?.[0]);
+    return { n, w, b: Float64Array.from(b), a: Float64Array.from(a), z: new Float64Array(n * w), hold: new Float64Array(w), yv: new Float64Array(w), lo, hi, feed: spec.kind === 'lpf', gate: false, run: true, ...schedule(p, c.dt, c.id, c.clock) };
+  }),
+  // forma transposta II: y = b0 u + z0; z_i = b_{i+1} u + z_{i+1} − a_{i+1} y. No LPF, y é o valor saturado (a saída saturada realimenta a recursão).
+  output: (s, ins, outs, c) => {
+    if (hit(s, c.k)) {
+      s.run = !s.gate;   // a pausa lida na amostra anterior vale a partir desta
+      if (s.run) {
+        const u = ins[0];
+        for (let e = 0; e < s.w; e++) {
+          const y = s.b[0] * u[u.length === 1 ? 0 : e] + (s.n ? s.z[e * s.n] : 0);
+          s.yv[e] = y; s.hold[e] = y < s.lo ? s.lo : y > s.hi ? s.hi : y;
+        }
+      }
+    }
+    outs[0].set(s.hold);
+  },
+  update: (s, ins, c) => {
+    if (!hit(s, c.k) || c?.dry) return;
+    const paused = filterPaused(ins), run = s.run;
+    s.gate = paused;
+    if (!run || !s.n) return;
+    const u = ins[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      const y = s.feed ? s.hold[e] : s.yv[e], z = e * n, ue = u[u.length === 1 ? 0 : e];
+      for (let i = 0; i < n; i++) s.z[z + i] = s.b[i + 1] * ue + (i + 1 < n ? s.z[z + i + 1] : 0) - s.a[i + 1] * y;
+    }
+  },
+};
 BLOCKS.zoh = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
@@ -2170,7 +2291,7 @@ function cplRefSetup(p, c, ins) {
   const Slim = p.Slim === undefined || p.Slim === '' ? 0 : need('Slim', Number(p.Slim), (v) => v >= 0 && Number.isFinite(v));   // vazio ou 0 = sem limite
   const mag = (name, v) => need(name, Number(v), (x) => x >= 0 && Number.isFinite(x));
   return {
-    at, pqmode, Imax, Vmin, Slim, priority: effectivePriority(p.priority ?? 'auto', pqmode),
+    at, pqmode, Imax, Vmin, Slim, zip: zipConfig(p, c.id), priority: effectivePriority(p.priority ?? 'auto', pqmode),
     sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1,
     cP: asOn(p.extP) ? null : mag('P', p.P ?? 0), cQ: asOn(p.extQ) ? null : mag('Q', p.Q ?? 0),
     cFP: asOn(p.extFP) ? null : need('FP', Number(p.FP ?? 1), (x) => x > 0 && x <= 1),
@@ -2181,15 +2302,38 @@ function cplRefPowers(s, ins) {
   const get = (k, fallback) => { const j = s.at(k); return j < 0 ? fallback : ins[j][0]; };
   return [requestedPowers({ pqmode: s.pqmode, sigmaP: s.sigmaP, sigmaQ: s.sigmaQ }, { P: s.cP ?? get('P', 0), Q: s.cQ ?? get('Q', 0), FP: s.cFP ?? get('FP', 1) }), get];
 }
+/** Janela e frequência do ângulo interno (`angle` = int). */
+function cplOwnAngle(p, c) {
+  const f = Number(p.f ?? 60);
+  if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
+  try { return { f, Gd: Number(p.Gd) || 0, win: new AmpWindow(c.dt, f, 64, 1), neg: new AmpWindow(c.dt, f, 64, 1) }; } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+}
 BLOCKS.cpl_ac3_core = {
   feedthrough: () => true, sampleTime: () => 0,
   widths: () => [1, 1, 1],
-  init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3) }),
+  init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3), ...(internalAngle(p) ? cplOwnAngle(p, c) : {}) }),
   output: (s, ins, outs) => {
+    if (s.win) {   // ângulo interno: o fasor de sequência positiva da janela no lugar da tensão instantânea
+      if (!s.win.ready) { for (const y of outs) y[0] = 0; return; }   // partida: só o resistor de amortecimento
+      const V = Math.sqrt(3) * s.win.Vhat, a = 2 * Math.PI * s.f * s.win.t + s.win.delta, [P, Q] = cplRefPowers(s, ins)[0];
+      cplAc3Currents({ vab: V * Math.cos(a + Math.PI / 6), vbc: V * Math.cos(a - Math.PI / 2), theta: a, P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority, zip: s.zip }, s.i);
+      // desconta a corrente que o resistor de amortecimento já absorve da fundamental (sequências positiva e negativa)
+      const b = 2 * Math.PI * s.f * s.win.t + s.neg.delta, al = s.win.Vhat * Math.cos(a) + s.neg.Vhat * Math.cos(b), be = s.win.Vhat * Math.sin(a) - s.neg.Vhat * Math.sin(b), h = Math.sqrt(3) / 2;
+      s.i[0] -= s.Gd * al; s.i[1] -= s.Gd * (h * be - al / 2); s.i[2] -= s.Gd * (-h * be - al / 2);
+      deltaCurrents(s.i, s.d);
+      outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+      return;
+    }
     const [[P, Q], get] = cplRefPowers(s, ins);
-    cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority }, s.i);
+    cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority, zip: s.zip }, s.i);
     deltaCurrents(s.i, s.d);
     outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+  },
+  update: (s, ins, c) => {
+    if (c.dry || !s.win) return;
+    const vab = ins[0][0], vbc = ins[1][0];   // α = va (soma nula), β = (vb − vc)/√3 = vbc/√3
+    const al = (2 * vab + vbc) / 3, be = vbc / Math.sqrt(3), axis = 2 * Math.PI * s.f * s.win.t;
+    s.win.pushVector(al, be, axis, s.f); s.neg.pushVector(al, -be, axis, s.f);
   },
 };
 /**
@@ -2205,20 +2349,21 @@ BLOCKS.cpl_ac1_core = {
     if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
     const Vnom = Number(p.Vnom ?? 311);
     if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
-    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, own: internalAngle(p), Gd: Number(p.Gd) || 0, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f, 64, internalAngle(p) ? 1 : 0.5); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
     return s;
   },
   output: (s, ins, outs) => {
     const [[P, Q], get] = cplRefPowers(s, ins);
     const Vhat = s.ampsrc === 'ext' ? Math.max(0, get('amp', 0)) : s.ampsrc === 'nominal' ? s.Vnom : s.win.Vhat;
     if (s.win && !s.win.ready) { outs[0][0] = 0; return; }   // partida da estimativa interna: corrente zero até a janela encher
-    outs[0][0] = cplAc1Current({ Vhat, theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority }).i;
+    const theta = s.own ? 2 * Math.PI * s.f * s.win.t + s.win.delta : get('theta', 0);
+    outs[0][0] = cplAc1Current({ Vhat, theta, P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority, zip: s.zip }).i - (s.own ? s.Gd * Vhat * Math.cos(theta) : 0);   // o resistor de amortecimento já absorve a parcela dele
   },
   update: (s, ins, c) => {
     if (c.dry || !s.win) return;
     const j = s.at('f'), fin = s.extF && j >= 0 ? ins[j][0] : NaN, k = s.at('theta');
     s.fEff = effectiveFrequency(s.f, fin);
-    s.win.push(ins[0][0], k < 0 ? 0 : ins[k][0], s.fEff);
+    s.win.push(ins[0][0], s.own ? 2 * Math.PI * s.f * s.win.t : k < 0 ? 0 : ins[k][0], s.fEff);
     if (s.win.rejectedF && !s.warned.rej) { s.warned.rej = true; s.warn?.(`${c.id}: o passo dt = ${s.win.dt} s não resolve a frequência externa de ${s.win.rejectedF} Hz (dt ≤ 1/(8f) = ${1 / (8 * s.win.rejectedF)} s); a janela do estimador mantém a frequência nominal`); }
     if (s.win.truncated && !s.warned.trunc) { s.warned.trunc = true; s.warn?.(`${c.id}: a janela de meio ciclo excede o histórico guardado após uma mudança abrupta de frequência; a amplitude estimada é provisória`); }
     if (s.win.shortWindow && !s.warned.short) { s.warned.short = true; s.warn?.(`${c.id}: a janela de meio ciclo ficou insuficiente após uma mudança abrupta de frequência; a corrente é zero até a janela voltar a encher`); }
@@ -2339,6 +2484,116 @@ BLOCKS.simple_c = {
     for(let i=0;i<outs.length;i++) outs[i].set(s.held[i]);
   },
 };
+// C Code Block (docs/C-CONTROLLER-ABI.md): the fast task runs at every tick of the block, the slow one every `slowRatio` ticks and first when both are due.
+// Vector pins keep the width declared in `inNames` / `outNames` (`iabc[3]`); the outputs are held between ticks.
+const controllerBlock = (create) => ({
+  feedthrough: () => true,
+  sampleTime: p => Number(p.Ts),
+  widths: (p, inW, c) => {
+    const r = cFunctionPorts(p);
+    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== x.width) throw new Error(`fastsim: ${c.id}: input ${x.name} has width ${x.width}, the signal has ${inW[i]}`); });
+    return r.outs.map((x) => x.width);
+  },
+  init: (p, c) => {
+    posFinite(Number(p.Ts), 'Ts', c.id);
+    const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: parameter ${i + 1} must be a finite scalar`); return x; });
+    const {controller, slow} = create(p, {id: c.id, values, Ts: Number(p.Ts)});
+    return {controller, slow, n: 0, held: c.outW.map((w) => new Float64Array(w)), lastTick: -1, ...schedule(p, c.dt, c.id, c.clock)};
+  },
+  output: (s, ins, outs, c) => {
+    if (!c.dry && hit(s, c.k) && s.lastTick !== c.k) {
+      s.controller.step(ins, s.held, {fast: true, slow: s.slow > 0 && s.n % s.slow === 0});
+      s.n++; s.lastTick = c.k;
+    }
+    for (let i = 0; i < outs.length; i++) outs[i].set(s.held[i]);
+  },
+});
+BLOCKS.c_function = controllerBlock(createCFunctionInstance);
+// BlackBox Controller: the same, with the module imported instead of compiled from source (blackbox.js).
+BLOCKS.blackbox = controllerBlock(createBlackBoxInstance);
+/**
+ * dsp: the Simulated DSP (docs/C-CONTROLLER-ABI.md, dsp-peripherals.js). ADC channels (inputs) -> program -> DAC channels (outputs), triggered every Ts (the ISR period).
+ * The program is the C project of the block (`prog` = c), an imported module (blackbox) or none (each ADC channel goes to the DAC channel of the same number).
+ * The program sees integer codes (or volts on the channels of `adcPhys`); the DAC turns what it writes into volts. The computational delay tConv + tComp
+ * (a whole number of steps, shorter than Ts) is the time from the trigger to the update of the outputs: with a delay the block has no direct feedthrough.
+ */
+const dspProg = (p) => { const v = String(p.prog ?? 'c').trim().toLowerCase(); return v === 'blackbox' || v === 'none' ? v : 'c'; };
+/** Number of PWM channels of a DSP (the last `npwm` outputs of the program) and of its DAC channels (the first ones). */
+const dspSplit = (p) => { const nout = cFunctionPorts(p).outs.length, k = Number(p.npwm ?? 0) || 0; if (!Number.isInteger(k) || k < 0 || k > nout) throw new Error(`fastsim: npwm (${p.npwm}) must be an integer from 0 to nout (${nout})`); return { ndac: nout - k, npwm: k }; };
+BLOCKS.sim_dsp = {
+  feedthrough: (p) => !(Number(p.tConv ?? 0) + Number(p.tComp ?? 0) > 0),
+  sampleTime: (p) => Number(p.Ts),
+  types: (p) => { const { ndac, npwm } = dspSplit(p); return [...Array(ndac).fill('real'), ...Array(2 * npwm).fill('bool')]; },
+  widths: (p, inW, c) => {
+    const r = cFunctionPorts(p), { ndac, npwm } = dspSplit(p);
+    for (const x of [...r.ins, ...r.outs]) if (x.width !== 1) throw new Error(`fastsim: ${c.id}: the pins of a DSP are scalar channels (${x.name} has width ${x.width})`);
+    r.ins.forEach((x, i) => { if (inW[i] !== undefined && inW[i] !== 1) throw new Error(`fastsim: ${c.id}: ADC channel ${x.name} needs a scalar signal (width ${inW[i]})`); });
+    return [...Array(ndac).fill(1), ...Array(2 * npwm).fill(1)];
+  },
+  init: (p, c) => {
+    const Ts = posFinite(Number(p.Ts), 'Ts', c.id), prog = dspProg(p), nin = c.inW.length, { ndac, npwm } = dspSplit(p), nout = ndac + npwm;
+    const trig = String(p.adcTrigger ?? 'valley').trim().toLowerCase(), off = dspOffset(p);
+    if (!['valley', 'peak', 'offset'].includes(trig)) throw new Error(`fastsim: ${c.id}: adcTrigger must be valley, peak or offset (got ${p.adcTrigger})`);
+    if (!(off >= 0 && off < Ts)) throw new Error(`fastsim: ${c.id}: the ADC trigger instant (${off} s) must be in [0, Ts) with Ts = ${Ts}`);
+    const d = delaySteps(p.tConv ?? 0, p.tComp ?? 0, c.dt, Ts, c.id);
+    if (d > 0 && c.clock) throw new Error(`fastsim: ${c.id}: a computational delay (tConv, tComp) needs the fixed step; it is not available with the event clock`);
+    const adc = adcChannels(p, nin, c.id), dac = dacChannels(p, ndac, c.id);
+    let controller = null, slow = 0;
+    if (prog !== 'none') {
+      const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: parameter ${i + 1} must be a finite scalar`); return x; });
+      ({ controller, slow } = (prog === 'c' ? createCFunctionInstance : createBlackBoxInstance)(p, { id: c.id, values, Ts }));
+    }
+    const zero = dac.map((ch) => ch.gain * ch.conv.volts(ch.conv.code(0)) + ch.offset);
+    // PWM channels: a timer each (dsp-pwm.js) and the state of the dead-time pair, as in the pwm block
+    const pw = [];
+    if (npwm) {
+      const td = scalar(p.pwmDead ?? 0, 'pwmDead', c.id);
+      if (!(td >= 0 && Number.isFinite(td))) throw new Error(`fastsim: ${c.id}: pwmDead must be >= 0`);
+      const phys = perChannel(p.pwmPhys, npwm, 'pwmPhys', c.id, 0), low = String(p.pwmActive ?? 'high').trim().toLowerCase() === 'low';
+      const cfg = { fpwm: scalar(p.pwmFreq ?? 10000, 'pwmFreq', c.id), counts: Number(scalar(p.pwmCounts ?? 1000, 'pwmCounts', c.id)), type: String(p.pwmType ?? 'saw').trim().toLowerCase(), reload: String(p.pwmReload ?? 'valley').trim().toLowerCase(), quant: String(p.pwmQuant ?? 'signal').trim().toLowerCase() };
+      for (let j = 0; j < npwm; j++) pw.push({ ch: createPwmChannel(cfg, c.id), phys: !!phys[j], inv: low ? 1 : 0, ps: { td, overlap: false, eps: Math.min(1e-6 * c.dt, td / 4), raw: new Int8Array(1).fill(-1), tch: new Float64Array(1).fill(-Infinity) } });
+      const Tc = pw[0].ch.Tc, m = Ts / Tc;
+      if (Math.abs(m - Math.round(m)) > 1e-6 * m || Math.round(m) < 1) throw new Error(`fastsim: ${c.id}: the interrupt period Ts = ${Ts} must be a whole number of PWM periods (1/pwmFreq = ${Tc})`);
+    }
+    return { adc, dac, ndac, d, controller, slow, n: 0, lastTick: -1, pending: null, pw, codes: adc.map(() => new Float64Array(1)), prog: Array.from({ length: nout }, () => new Float64Array(1)),
+      next: Float64Array.from(zero), hold: Float64Array.from(zero), nextPwm: new Float64Array(npwm), ...schedule({ ...p, offset: dspOffset(p) }, c.dt, c.id, c.clock) };
+  },
+  output: (s, ins, outs, c) => {
+    if (!c.dry) for (const q of s.pw) q.ch.advance(c.t, null);   // the timer reaches the step (in event mode `events` already took it there)
+    if (s.d === 0) { if (!c.dry && hit(s, c.k) && s.lastTick !== c.k) { dspRun(s, ins); s.hold.set(s.next); dspWritePwm(s); s.lastTick = c.k; } }
+    else if (s.pending !== null && c.k >= s.pending) { s.hold.set(s.next); dspWritePwm(s); s.pending = null; }
+    for (let i = 0; i < s.ndac; i++) outs[i][0] = s.hold[i];
+    for (let j = 0; j < s.pw.length; j++) { const q = s.pw[j]; outputPair(q.ps, 0, q.ch.level ^ q.inv, [outs[s.ndac + 2 * j], outs[s.ndac + 2 * j + 1]], c); }
+  },
+  update: (s, ins, c) => {
+    if (s.d > 0 && !c.dry && hit(s, c.k) && s.lastTick !== c.k) { dspRun(s, ins); s.pending = c.k + s.d; s.lastTick = c.k; }
+  },
+  // exact edges of the PWM channels inside the step (switching events): the timer is closed form, so the instants do not depend on the step
+  events: (s, samples, c, emit) => {
+    s.pw.forEach((q, j) => {
+      if (q.ps.raw[0] < 0) return;
+      const edges = [], port = (p, e, tau, v) => emit(s.ndac + 2 * j + p, 0, tau, v);
+      q.ch.advance(c.t + c.dt, (t, lv) => edges.push([Math.min(c.dt, Math.max(0, t - c.t)), lv ^ q.inv]));
+      for (const [tau, lv] of edges) pairEdge(q.ps, 0, c, port, tau, lv);
+      pairEdge(q.ps, 0, c, port, c.dt);
+    });
+  },
+};
+/** One trigger of the DSP: the ADC reads the inputs, the program runs (fast task, and the slow one every `slow` triggers), the DAC converts into s.next, the PWM duties into s.nextPwm. */
+function dspRun(s, ins) {
+  for (let i = 0; i < s.adc.length; i++) s.codes[i][0] = adcRead(s.adc[i], ins[i][0]);
+  if (s.controller) s.controller.step(s.codes, s.prog, { fast: true, slow: s.slow > 0 && s.n % s.slow === 0 });
+  else for (let j = 0; j < s.prog.length; j++) {   // no program: ADC channel j goes to DAC channel j (code to code, volts to volts; a physical channel on one side only is converted through volts); a PWM channel takes the fraction of full scale of the ADC channel with its number (as a fraction with pwmPhys, in counts without)
+    const a = s.adc[j], x = j < s.codes.length ? s.codes[j][0] : 0;
+    if (j < s.ndac) { const d = s.dac[j]; s.prog[j][0] = !a || !d || a.phys === d.phys ? x : a.phys ? d.conv.code(x) : a.conv.volts(x); }
+    else s.prog[j][0] = j >= s.codes.length ? 0 : (a.phys ? (x - a.conv.lo) / (a.conv.hi - a.conv.lo) : x / a.conv.top) * (s.pw[j - s.ndac].phys ? 1 : s.pw[j - s.ndac].ch.N);
+  }
+  for (let j = 0; j < s.dac.length; j++) s.next[j] = dacWrite(s.dac[j], s.prog[j][0]);
+  for (let j = 0; j < s.pw.length; j++) { const v = s.prog[s.ndac + j][0]; s.nextPwm[j] = s.pw[j].phys ? v * s.pw[j].ch.N : v; }
+  s.n++;
+}
+/** The program's PWM values reach the shadow registers when the outputs are updated (after the computational delay). */
+function dspWritePwm(s) { for (let j = 0; j < s.pw.length; j++) s.pw[j].ch.write(s.nextPwm[j]); }
 /* ------------------------------ nlss: espaço de estados não linear ------------------------------ */
 /**
  * nlss (Non-linear state space; no espírito da S-Function do Simulink e do NonlinearIOSystem do python-control), escrito em EEVL Scripts:

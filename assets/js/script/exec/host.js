@@ -64,6 +64,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   let worker = null;
   let blobUrl = null;
   let ready = false;
+  let failed = false; // o Worker de depuração falhou e foi encerrado: o próximo Run cria outro (revive)
   let queue = [];
   let generation = 0;
   let disposed = false;
@@ -134,10 +135,20 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       const terminate=child.terminate.bind(child); child.terminate=()=>{release();terminate();};
       return child;
     }});
-    parallel.run(message).then(values=>{
+    // os Workers de cálculo não têm o compilador C: a página compila de uma vez o C dos blocos com file= e leva os módulos prontos junto com os arquivos
+    // o executor e o host de agora: um Stop (ou um Run seguinte) durante a compilação não dispara a tarefa antiga nem usa o executor da execução nova
+    const exec = parallel, cHost = message.evlm && Object.keys(message.evlm.files ?? {}).some((n) => /\.c$/i.test(n))
+      ? (evlmHost ??= createEvlmHost(createWorker ? { createSimWorker: (url) => createWorker(url.href ?? String(url)) } : {})) : null;
+    const same = () => !disposed && parallel === exec && (!cHost || evlmHost === cHost) && (source === worker || source === fast?.worker);
+    const ready = cHost
+      ? cHost.prepare({ files: message.evlm.files, lang: message.lang })
+        .then(({ modules, errors }) => ({ ...message, evlm: { ...message.evlm, compiled: modules, compileErrors: errors } }))
+      : Promise.resolve(message);
+    ready.then((m) => { if (!same()) throw Object.assign(new Error('cancelled'), { superseded: true }); return exec.run(m); }).then(values=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
-    },error=>{
-      if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:error.code?.startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});
+    },error=>{   // um cancelamento é um DOMException, de `code` numérico
+      if(error?.superseded||error?.disposed)return;   // a região foi cancelada durante a compilação: nada a responder
+      if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:String(error.code??'').startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});
     });
   }
 
@@ -170,6 +181,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleWorkerMessage(gen, m) {
     if (gen !== generation || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(worker, m); return; }
+    if (m.type === 'done') parallel?.release();
     if (m.type === 'evlm') { evlmRequest(worker, m); return; }
     if (m.type === 'ready') {
       ready = true;
@@ -189,8 +201,14 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleWorkerError(gen, ev) {
     if (gen !== generation || disposed) return;
     const detail = (ev && (ev.message || ev.type)) || 'erro ao carregar o Worker';
+    // Depois de um erro de carga ou de transporte não se sabe em que estado o Worker ficou: encerra-o, e o que ele ainda mandaria se perde.
+    // Outro só nasce quando o usuário pede algo (revive): recriar já, com o arquivo inacessível, repetiria a falha sem fim.
+    shutWorker();
+    failed = true;
+    if (fast) return;   // Fast Run em curso: a falha é do Worker de depuração ocioso, não da execução nem dos Workers de cálculo dela
     running = false;
     clearLong();
+    cancelParallel();
     emit({
       type: 'error',
       error: { code: 'workerFailed', params: { detail: String(detail) }, message: hostMessage('workerFailed', { detail: String(detail) }, lang), line: null, func: null },
@@ -214,6 +232,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleFastMessage(f, m) {
     if (fast !== f || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(f.worker, m); return; }
+    if (m.type === 'done') parallel?.release();
     if (m.type === 'evlm') { evlmRequest(f.worker, m); return; }
     if (m.type === 'ready') {
       f.ready = true;
@@ -275,8 +294,8 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     worker.onmessageerror = (ev) => handleWorkerError(gen, ev);
   }
 
-  function kill() {
-    cancelParallel();
+  /** Encerra só o Worker de depuração. */
+  function shutWorker() {
     if (worker) {
       worker.onmessage = null;
       worker.onerror = null;
@@ -284,8 +303,24 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       worker.terminate();
       worker = null;
     }
+    ready = false;
+    queue = [];
     revoke();
+  }
+
+  function kill() {
+    cancelParallel();
+    shutWorker();
     clearLong();
+  }
+
+  const restoreMessage = () => ({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format }, ...figState() });
+  /** Worker de depuração novo com o último snapshot, as figuras e os breakpoints. */
+  function revive() {
+    failed = false;
+    start();
+    post(restoreMessage());
+    if (breakpointLines.length) post({ type: 'breakpoints', lines: [...breakpointLines] });
   }
 
   start();
@@ -307,6 +342,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       const msg = { type: 'run', source: String(source), format, lang, kind, breakpoints: [...breakpointLines], ...fileFields(opts) };
       if (opts.name) msg.name = String(opts.name);
       for (const k of ['line', 'index', 'from', 'to']) if (opts[k] !== undefined) msg[k] = opts[k];
+      if (failed) revive();
       post(msg);
       return true;
     },
@@ -322,13 +358,15 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
         return;
       }
       kill();
-      start();
-      post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format }, ...figState() });
-      if (breakpointLines.length) post({ type: 'breakpoints', lines: [...breakpointLines] });
+      revive();
       if (wasRunning) emit({ type: 'stopped' });
     },
     /** Reenvia o último snapshot ao Worker de depuração (a UI recebe `ws {replace}`): usado depois de um Fast Run. */
-    restoreWorkspace() { post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format }, ...figState() }); },
+    restoreWorkspace() { if (disposed) return; if (failed) revive(); else post(restoreMessage()); },
+    /** O Workspace guardado ({env, decls}) depois da última execução ou comando da sessão de depuração, ou null. */
+    getSnapshot() { return snapshot; },
+    /** Começa daqui: o Workspace passa a ser `next` (um getSnapshot, também de outra sessão); as figuras não mudam. */
+    load(next) { if (disposed || running) return false; snapshot = next; this.restoreWorkspace(); return true; },
     /**
      * Fechar figuras pela aba (close(n) no runtime): ids numéricos ou 'all'. Recusado (false) durante uma execução.
      * Atualiza o espelho e avisa o Worker de depuração, que apaga as figuras sem ecoar ops à página.

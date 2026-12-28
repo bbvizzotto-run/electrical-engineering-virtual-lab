@@ -550,6 +550,564 @@
     }
    }
   },
+  "blackbox": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "BB",
+   "name": {
+    "pt-BR": "BlackBox Controller (Wasm)",
+    "en": "BlackBox Controller (Wasm)",
+    "es": "BlackBox Controller (Wasm)"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da tarefa rápida (Ts)",
+      "en": "Fast task period (Ts)",
+      "es": "Período de la tarea rápida (Ts)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de entradas",
+      "en": "Number of inputs",
+      "es": "N.º de entradas"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de saídas",
+      "en": "Number of outputs",
+      "es": "N.º de salidas"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das entradas",
+      "en": "Input names",
+      "es": "Nombres de las entradas"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "file": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "bbName": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo importado",
+      "en": "Imported file",
+      "es": "Archivo importado"
+     }
+    },
+    "bbHash": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "SHA-256 do módulo",
+      "en": "Module SHA-256",
+      "es": "SHA-256 del módulo"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
+    }
+   }
+  },
+  "breaker_dc": {
+   "category": null,
+   "palette": false,
+   "prefix": "DJ",
+   "name": {
+    "pt-BR": "Disjuntor CC",
+    "en": "DC breaker",
+    "es": "Interruptor CC"
+   },
+   "primary": "Vc",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "p2",
+     "kind": "e"
+    },
+    {
+     "id": "n2",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "control",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "PN"
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "PN"
+     }
+    ]
+   },
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "control": {
+     "kind": "choice",
+     "default": "time",
+     "choices": [
+      "time",
+      "signal"
+     ]
+    },
+    "t_open": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s",
+     "when": {
+      "control": [
+       "time"
+      ]
+     }
+    },
+    "Ron": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "Ω"
+    },
+    "Vc": {
+     "kind": "number",
+     "default": "1.5e5",
+     "unit": "V"
+    },
+    "Rc": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω"
+    },
+    "Ileak": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "A"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "busbar": {
+   "category": null,
+   "palette": false,
+   "prefix": "BB",
+   "name": {
+    "pt-BR": "Barra",
+    "en": "Bus",
+    "es": "Barra"
+   },
+   "ports": [
+    {
+     "id": "U1t",
+     "kind": "e"
+    },
+    {
+     "id": "U1b",
+     "kind": "e"
+    },
+    {
+     "id": "U2t",
+     "kind": "e"
+    },
+    {
+     "id": "U2b",
+     "kind": "e"
+    },
+    {
+     "id": "U3t",
+     "kind": "e"
+    },
+    {
+     "id": "U3b",
+     "kind": "e"
+    },
+    {
+     "id": "U4t",
+     "kind": "e"
+    },
+    {
+     "id": "U4b",
+     "kind": "e"
+    },
+    {
+     "id": "U5t",
+     "kind": "e"
+    },
+    {
+     "id": "U5b",
+     "kind": "e"
+    },
+    {
+     "id": "U6t",
+     "kind": "e"
+    },
+    {
+     "id": "U6b",
+     "kind": "e"
+    },
+    {
+     "id": "U7t",
+     "kind": "e"
+    },
+    {
+     "id": "U7b",
+     "kind": "e"
+    },
+    {
+     "id": "U8t",
+     "kind": "e"
+    },
+    {
+     "id": "U8b",
+     "kind": "e"
+    },
+    {
+     "id": "U9t",
+     "kind": "e"
+    },
+    {
+     "id": "U9b",
+     "kind": "e"
+    },
+    {
+     "id": "U10t",
+     "kind": "e"
+    },
+    {
+     "id": "U10b",
+     "kind": "e"
+    },
+    {
+     "id": "U11t",
+     "kind": "e"
+    },
+    {
+     "id": "U11b",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "length"
+   ],
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "ABCN",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C",
+      "PN",
+      "PR",
+      "PMN"
+     ],
+     "label": {
+      "pt-BR": "Condutores",
+      "en": "Conductors",
+      "es": "Conductores"
+     }
+    },
+    "length": {
+     "kind": "integer",
+     "default": 120,
+     "unit": "px",
+     "min": 40,
+     "max": 3000,
+     "label": {
+      "pt-BR": "Comprimento",
+      "en": "Length",
+      "es": "Longitud"
+     }
+    }
+   }
+  },
+  "c_function": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "CC",
+   "name": {
+    "pt-BR": "C Code Block",
+    "en": "C Code Block",
+    "es": "C Code Block"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da tarefa rápida (Ts)",
+      "en": "Fast task period (Ts)",
+      "es": "Período de la tarea rápida (Ts)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de entradas",
+      "en": "Number of inputs",
+      "es": "N.º de entradas"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de saídas",
+      "en": "Number of outputs",
+      "es": "N.º de salidas"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das entradas",
+      "en": "Input names",
+      "es": "Nombres de las entradas"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "file": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "cFrom": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Origem da cópia incorporada",
+      "en": "Origin of the embedded copy",
+      "es": "Origen de la copia incorporada"
+     }
+    },
+    "cMain": {
+     "kind": "text",
+     "default": "main.c",
+     "label": {
+      "pt-BR": "Arquivo principal",
+      "en": "Main file",
+      "es": "Archivo principal"
+     }
+    },
+    "cFiles": {
+     "kind": "text",
+     "default": "",
+     "multiline": true,
+     "label": {
+      "pt-BR": "Arquivos",
+      "en": "Files",
+      "es": "Archivos"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cStamp": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
+    }
+   }
+  },
   "capacitor": {
    "category": "electrical",
    "palette": true,
@@ -654,8 +1212,19 @@
    ],
    "portsFrom": [
     "role",
-    "connection"
+    "phases",
+    "connection",
+    "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -663,7 +1232,30 @@
      "choices": [
       "shunt",
       "series"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Posição no circuito",
+      "en": "Place in the circuit",
+      "es": "Posición en el circuito"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
     },
     "connection": {
      "kind": "choice",
@@ -676,7 +1268,18 @@
      "when": {
       "role": [
        "shunt"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
       ]
+     },
+     "label": {
+      "pt-BR": "Ligação",
+      "en": "Connection",
+      "es": "Conexión"
      }
     },
     "input": {
@@ -690,6 +1293,11 @@
       "role": [
        "shunt"
       ]
+     },
+     "label": {
+      "pt-BR": "Dados do banco",
+      "en": "Bank data",
+      "es": "Datos del banco"
      }
     },
     "C": {
@@ -700,6 +1308,11 @@
       "input": [
        "element"
       ]
+     },
+     "label": {
+      "pt-BR": "Capacitância por elemento (C)",
+      "en": "Capacitance per element (C)",
+      "es": "Capacitancia por elemento (C)"
      }
     },
     "Qn": {
@@ -713,6 +1326,11 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Potência reativa nominal trifásica (Qn)",
+      "en": "Rated three-phase reactive power (Qn)",
+      "es": "Potencia reactiva nominal trifásica (Qn)"
      }
     },
     "Vn": {
@@ -726,6 +1344,11 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Tensão nominal de linha (Vn, eficaz)",
+      "en": "Rated line voltage (Vn, RMS)",
+      "es": "Tensión nominal de línea (Vn, eficaz)"
      }
     },
     "fnom": {
@@ -739,17 +1362,32 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
      }
     },
     "v0": {
      "kind": "number",
      "default": "0",
-     "unit": "V"
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão inicial",
+      "en": "Initial voltage",
+      "es": "Tensión inicial"
+     }
     },
     "rser": {
      "kind": "number",
      "default": "0",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência série por elemento",
+      "en": "Series resistance per element",
+      "es": "Resistencia serie por elemento"
+     }
     },
     "view": {
      "kind": "choice",
@@ -1012,6 +1650,151 @@
     "value": {
      "kind": "number",
      "default": "1"
+    }
+   }
+  },
+  "converter_station": {
+   "category": null,
+   "palette": false,
+   "prefix": "EC",
+   "name": {
+    "pt-BR": "Estação conversora (fluxo)",
+    "en": "Converter station (flow)",
+    "es": "Estación convertidora (flujo)"
+   },
+   "primary": "control",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "D",
+      "kind": "e",
+      "conductors": "PN"
+     }
+    ]
+   },
+   "params": {
+    "technology": {
+     "kind": "choice",
+     "default": "mmc",
+     "choices": [
+      "vsc-2l",
+      "mmc"
+     ]
+    },
+    "control": {
+     "kind": "choice",
+     "default": "p",
+     "choices": [
+      "p",
+      "vdc",
+      "droop"
+     ]
+    },
+    "Pref": {
+     "kind": "number",
+     "default": "100e6",
+     "unit": "W",
+     "when": {
+      "control": [
+       "p",
+       "droop"
+      ]
+     }
+    },
+    "Qref": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var"
+    },
+    "Vdcref": {
+     "kind": "number",
+     "default": "640e3",
+     "unit": "V",
+     "when": {
+      "control": [
+       "vdc",
+       "droop"
+      ]
+     }
+    },
+    "k": {
+     "kind": "number",
+     "default": "1e3",
+     "unit": "W/V",
+     "when": {
+      "control": [
+       "droop"
+      ]
+     }
+    },
+    "Smax": {
+     "kind": "number",
+     "default": "600e6",
+     "unit": "VA"
+    },
+    "la": {
+     "kind": "number",
+     "default": "1e5",
+     "unit": "W"
+    },
+    "lb": {
+     "kind": "number",
+     "default": "20",
+     "unit": "V"
+    },
+    "lc": {
+     "kind": "number",
+     "default": "0.5",
+     "unit": "Ω"
+    },
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -1310,6 +2093,90 @@
       "en": "Nominal frequency (f)",
       "es": "Frecuencia nominal (f)"
      }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ],
+     "label": {
+      "pt-BR": "Modelo da carga",
+      "en": "Load model",
+      "es": "Modelo de la carga"
+     }
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de referência do ZIP (V0, pico de fase)",
+      "en": "ZIP reference voltage (V0, phase peak)",
+      "es": "Tensión de referencia del ZIP (V0, pico de fase)"
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de P com impedância constante (zp)",
+      "en": "Constant-impedance share of P (zp)",
+      "es": "Fracción de P con impedancia constante (zp)"
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de P com corrente constante (ip)",
+      "en": "Constant-current share of P (ip)",
+      "es": "Fracción de P con corriente constante (ip)"
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de Q com impedância constante (zq)",
+      "en": "Constant-impedance share of Q (zq)",
+      "es": "Fracción de Q con impedancia constante (zq)"
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de Q com corrente constante (iq)",
+      "en": "Constant-current share of Q (iq)",
+      "es": "Fracción de Q con corriente constante (iq)"
+     }
     }
    }
   },
@@ -1572,6 +2439,60 @@
        "internal"
       ]
      }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
     }
    }
   },
@@ -1605,9 +2526,25 @@
    ],
    "portsFrom": [
     "view",
+    "phases",
     "extP",
-    "extQ"
+    "extQ",
+    "angle",
+    "conn"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "theta",
+      "kind": "in"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -1617,6 +2554,24 @@
       "uni"
      ],
      "hidden": true
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
     },
     "pqmode": {
      "kind": "choice",
@@ -1681,6 +2636,15 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
+      ],
+      "perphase": [
+       false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -1716,6 +2680,15 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
+      ],
+      "perphase": [
+       false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -1749,6 +2722,15 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
+      ],
+      "perphase": [
+       false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -1825,6 +2807,34 @@
       "es": "Prioridad en la saturación"
      }
     },
+    "angle": {
+     "kind": "choice",
+     "default": "ext",
+     "choices": [
+      "ext",
+      "int"
+     ],
+     "label": {
+      "pt-BR": "Ângulo da tensão",
+      "en": "Voltage angle",
+      "es": "Ángulo de la tensión"
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "angle": [
+       "int"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão nominal de linha (Vn, eficaz)",
+      "en": "Rated line voltage (Vn, RMS)",
+      "es": "Tensión nominal de línea (Vn, eficaz)"
+     }
+    },
     "pqform": {
      "kind": "choice",
      "default": "aligned",
@@ -1832,6 +2842,11 @@
       "aligned",
       "exact"
      ],
+     "when": {
+      "angle": [
+       "ext"
+      ]
+     },
      "label": {
       "pt-BR": "Formulação",
       "en": "Formulation",
@@ -1846,6 +2861,240 @@
       "pt-BR": "Frequência nominal (f)",
       "en": "Nominal frequency (f)",
       "es": "Frecuencia nominal (f)"
+     }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ],
+     "label": {
+      "pt-BR": "Modelo da carga",
+      "en": "Load model",
+      "es": "Modelo de la carga"
+     }
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ],
+      "angle": [
+       "ext"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de referência do ZIP (V0, pico de fase)",
+      "en": "ZIP reference voltage (V0, phase peak)",
+      "es": "Tensión de referencia del ZIP (V0, pico de fase)"
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de P com impedância constante (zp)",
+      "en": "Constant-impedance share of P (zp)",
+      "es": "Fracción de P con impedancia constante (zp)"
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de P com corrente constante (ip)",
+      "en": "Constant-current share of P (ip)",
+      "es": "Fracción de P con corriente constante (ip)"
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de Q com impedância constante (zq)",
+      "en": "Constant-impedance share of Q (zq)",
+      "es": "Fracción de Q con impedancia constante (zq)"
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fração de Q com corrente constante (iq)",
+      "en": "Constant-current share of Q (iq)",
+      "es": "Fracción de Q con corriente constante (iq)"
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ],
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ligação",
+      "en": "Connection",
+      "es": "Conexión"
+     }
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Potências diferentes por fase",
+      "en": "Different powers per phase",
+      "es": "Potencias distintas por fase"
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "P da carga A (em Δ: AB)",
+      "en": "P of load A (in Δ: AB)",
+      "es": "P de la carga A (en Δ: AB)"
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Q da carga A (em Δ: AB)",
+      "en": "Q of load A (in Δ: AB)",
+      "es": "Q de la carga A (en Δ: AB)"
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "P da carga B (em Δ: BC)",
+      "en": "P of load B (in Δ: BC)",
+      "es": "P de la carga B (en Δ: BC)"
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Q da carga B (em Δ: BC)",
+      "en": "Q of load B (in Δ: BC)",
+      "es": "Q de la carga B (en Δ: BC)"
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "P da carga C (em Δ: CA)",
+      "en": "P of load C (in Δ: CA)",
+      "es": "P de la carga C (en Δ: CA)"
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Q da carga C (em Δ: CA)",
+      "en": "Q of load C (in Δ: CA)",
+      "es": "Q de la carga C (en Δ: CA)"
      }
     }
    }
@@ -1887,7 +3136,8 @@
    ],
    "portsFrom": [
     "extP",
-    "extQ"
+    "extQ",
+    "angle"
    ],
    "params": {
     "view": {
@@ -1898,6 +3148,19 @@
       "uni"
      ],
      "hidden": true
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ]
     },
     "pqmode": {
      "kind": "choice",
@@ -1962,6 +3225,15 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
+      ],
+      "perphase": [
+       false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -1992,6 +3264,15 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
+      ],
+      "perphase": [
+       false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2020,6 +3301,15 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
+      ],
+      "perphase": [
+       false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2076,6 +3366,29 @@
       "es": "Prioridad en la saturación"
      }
     },
+    "angle": {
+     "kind": "choice",
+     "default": "ext",
+     "choices": [
+      "ext",
+      "int"
+     ],
+     "label": {
+      "pt-BR": "Saída a",
+      "en": "Output at",
+      "es": "Salida a"
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "angle": [
+       "int"
+      ]
+     }
+    },
     "pqform": {
      "kind": "choice",
      "default": "aligned",
@@ -2083,6 +3396,11 @@
       "aligned",
       "exact"
      ],
+     "when": {
+      "angle": [
+       "ext"
+      ]
+     },
      "label": {
       "pt-BR": "Formulação",
       "en": "Formulation",
@@ -2093,6 +3411,170 @@
      "kind": "number",
      "default": "60",
      "unit": "Hz"
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ],
+      "angle": [
+       "ext"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ],
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
+      ]
+     }
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
     }
    }
   },
@@ -2565,7 +4047,7 @@
     "n": {
      "kind": "integer",
      "default": 2,
-     "min": 2,
+     "min": 1,
      "max": 16,
      "label": {
       "pt-BR": "Quantidade",
@@ -2595,6 +4077,257 @@
      "kind": "text",
      "default": "",
      "hidden": true
+    }
+   }
+  },
+  "dfilter": {
+   "category": null,
+   "palette": false,
+   "prefix": "DFLT",
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "h",
+     "kind": "in",
+     "optional": true
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "kind"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "lpf",
+     "choices": [
+      "lpf",
+      "hpf",
+      "bpf",
+      "bsf"
+     ],
+     "label": {
+      "pt-BR": "Forma",
+      "en": "Shape",
+      "es": "Forma"
+     }
+    },
+    "order": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
+    },
+    "fc": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência de corte",
+      "en": "Cutoff frequency",
+      "es": "Frecuencia de corte"
+     }
+    },
+    "zeta": {
+     "kind": "number",
+     "default": "0.707",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ],
+      "order": [
+       "2"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento ζ",
+      "en": "Damping ζ",
+      "es": "Amortiguamiento ζ"
+     }
+    },
+    "pole": {
+     "kind": "choice",
+     "default": "complex",
+     "choices": [
+      "real",
+      "complex",
+      "notch"
+     ],
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Polos",
+      "en": "Poles",
+      "es": "Polos"
+     }
+    },
+    "f0": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex",
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência central",
+      "en": "Center frequency",
+      "es": "Frecuencia central"
+     }
+    },
+    "zetaB": {
+     "kind": "number",
+     "default": "0.1",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζ",
+      "en": "Pole damping ζ",
+      "es": "Amortiguamiento de los polos ζ"
+     }
+    },
+    "f1": {
+     "kind": "number",
+     "default": "20",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência inferior",
+      "en": "Lower frequency",
+      "es": "Frecuencia inferior"
+     }
+    },
+    "f2": {
+     "kind": "number",
+     "default": "500",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência superior",
+      "en": "Upper frequency",
+      "es": "Frecuencia superior"
+     }
+    },
+    "zetaP": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζp (largura)",
+      "en": "Pole damping ζp (width)",
+      "es": "Amortiguamiento de los polos ζp (ancho)"
+     }
+    },
+    "zetaZ": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
+      "en": "Zero damping ζz (0 = exact zero, deepest)",
+      "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf"
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf"
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s"
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "hidden": true
+    },
+    "dmethod": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Método de discretização",
+      "en": "Discretization method",
+      "es": "Método de discretización"
+     }
     }
    }
   },
@@ -3497,6 +5230,11 @@
    "category": null,
    "palette": false,
    "prefix": "EQ",
+   "name": {
+    "pt-BR": "Rede equivalente",
+    "en": "Equivalent grid",
+    "es": "Red equivalente"
+   },
    "primary": "Scc",
    "ports": [
     {
@@ -3517,39 +5255,179 @@
      "optional": true
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "grounding",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Sn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
+    "grounding": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid"
+     ],
+     "label": {
+      "pt-BR": "Retorno à terra",
+      "en": "Ground return",
+      "es": "Retorno a tierra"
+     }
+    },
     "Vn": {
      "kind": "number",
      "default": "13800",
-     "unit": "V"
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão nominal de linha (Vn, eficaz)",
+      "en": "Nominal line voltage (Vn, RMS)",
+      "es": "Tensión nominal de línea (Vn, eficaz)"
+     }
     },
     "Scc": {
      "kind": "number",
      "default": "250e6",
-     "unit": "VA"
+     "unit": "VA",
+     "label": {
+      "pt-BR": "Potência de curto-circuito trifásico (Scc)",
+      "en": "Three-phase short-circuit power (Scc)",
+      "es": "Potencia de cortocircuito trifásico (Scc)"
+     }
     },
     "xr": {
      "kind": "number",
-     "default": "8"
+     "default": "8",
+     "label": {
+      "pt-BR": "Relação X/R de sequência positiva",
+      "en": "Positive-sequence X/R ratio",
+      "es": "Relación X/R de secuencia positiva"
+     }
     },
     "f": {
      "kind": "number",
      "default": "60",
-     "unit": "Hz"
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "Frequência (f)",
+      "en": "Frequency (f)",
+      "es": "Frecuencia (f)"
+     }
     },
     "phase": {
      "kind": "number",
      "default": "0",
-     "unit": "°"
+     "unit": "°",
+     "label": {
+      "pt-BR": "Ângulo da fase A",
+      "en": "Phase A angle",
+      "es": "Ángulo de la fase A"
+     }
     },
     "z0z1": {
      "kind": "number",
-     "default": "1"
+     "default": "1",
+     "label": {
+      "pt-BR": "Relação |Z0|/|Z1|",
+      "en": "|Z0|/|Z1| ratio",
+      "es": "Relación |Z0|/|Z1|"
+     }
     },
     "xr0": {
      "kind": "number",
-     "default": "-1"
+     "default": "-1",
+     "label": {
+      "pt-BR": "Relação X/R de sequência zero (negativa = igual à positiva)",
+      "en": "Zero-sequence X/R ratio (negative = same as positive)",
+      "es": "Relación X/R de secuencia cero (negativa = igual a la positiva)"
+     }
+    },
+    "flowBus": {
+     "kind": "choice",
+     "default": "emf",
+     "choices": [
+      "emf",
+      "slack",
+      "pv"
+     ],
+     "label": {
+      "pt-BR": "Papel no fluxo de potência",
+      "en": "Role in the power flow",
+      "es": "Papel en el flujo de potencia"
+     }
+    },
+    "Vset": {
+     "kind": "number",
+     "default": "1",
+     "unit": "pu",
+     "when": {
+      "flowBus": [
+       "slack",
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão fixada no terminal (pu de Vn)",
+      "en": "Terminal voltage setpoint (pu of Vn)",
+      "es": "Tensión fijada en el terminal (pu de Vn)"
+     }
+    },
+    "Pg": {
+     "kind": "number",
+     "default": "50e6",
+     "unit": "W",
+     "when": {
+      "flowBus": [
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência ativa entregue (Pg)",
+      "en": "Delivered active power (Pg)",
+      "es": "Potencia activa entregada (Pg)"
+     }
+    },
+    "Qmin": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowBus": [
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reativo mínimo entregue (vazio = sem limite)",
+      "en": "Minimum delivered reactive power (empty = no limit)",
+      "es": "Reactiva mínima entregada (vacío = sin límite)"
+     }
+    },
+    "Qmax": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowBus": [
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reativo máximo entregue (vazio = sem limite)",
+      "en": "Maximum delivered reactive power (empty = no limit)",
+      "es": "Reactiva máxima entregada (vacío = sin límite)"
+     }
     },
     "view": {
      "kind": "choice",
@@ -3954,6 +5832,548 @@
      "default": 2,
      "min": 2,
      "max": 24
+    }
+   }
+  },
+  "fault": {
+   "category": null,
+   "palette": false,
+   "prefix": "FLT",
+   "name": {
+    "pt-BR": "Falta",
+    "en": "Fault",
+    "es": "Falla"
+   },
+   "primary": "faultType",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "phases",
+    "control",
+    "grounding",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "F",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Fn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
+   "params": {
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "control": {
+     "kind": "choice",
+     "default": "time",
+     "choices": [
+      "time",
+      "signal",
+      "vector"
+     ],
+     "label": {
+      "pt-BR": "Comando",
+      "en": "Command",
+      "es": "Comando"
+     }
+    },
+    "faultType": {
+     "kind": "choice",
+     "default": "abcg",
+     "choices": [
+      "abc",
+      "abcg",
+      "ag",
+      "bg",
+      "cg",
+      "ab",
+      "bc",
+      "ca",
+      "abg",
+      "bcg",
+      "cag"
+     ],
+     "when": {
+      "control": [
+       "time",
+       "signal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tipo de falta",
+      "en": "Fault type",
+      "es": "Tipo de falla"
+     }
+    },
+    "grounding": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid"
+     ],
+     "label": {
+      "pt-BR": "Retorno à terra",
+      "en": "Ground return",
+      "es": "Retorno a tierra"
+     }
+    },
+    "Rf": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de falta por fase (Rf)",
+      "en": "Fault resistance per phase (Rf)",
+      "es": "Resistencia de falla por fase (Rf)"
+     }
+    },
+    "Rg": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de terra (Rg)",
+      "en": "Ground resistance (Rg)",
+      "es": "Resistencia de tierra (Rg)"
+     }
+    },
+    "Lf": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de falta por fase (Lf)",
+      "en": "Fault inductance per phase (Lf)",
+      "es": "Inductancia de falla por fase (Lf)"
+     }
+    },
+    "Lg": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de terra (Lg)",
+      "en": "Ground inductance (Lg)",
+      "es": "Inductancia de tierra (Lg)"
+     }
+    },
+    "t_on": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s",
+     "when": {
+      "control": [
+       "time"
+      ]
+     },
+     "label": {
+      "pt-BR": "Instante da falta",
+      "en": "Fault instant",
+      "es": "Instante de la falla"
+     }
+    },
+    "t_off": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s",
+     "when": {
+      "control": [
+       "time"
+      ]
+     },
+     "label": {
+      "pt-BR": "Início da eliminação (negativo = nunca)",
+      "en": "Start of clearing (negative = never)",
+      "es": "Inicio de la eliminación (negativo = nunca)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "fault_dc": {
+   "category": null,
+   "palette": false,
+   "prefix": "FDC",
+   "name": {
+    "pt-BR": "Falta CC",
+    "en": "DC fault",
+    "es": "Falla CC"
+   },
+   "primary": "faultType",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e",
+     "optional": true
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "F",
+      "kind": "e",
+      "conductors": "PN"
+     },
+     {
+      "id": "G",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "faultType": {
+     "kind": "choice",
+     "default": "pg",
+     "choices": [
+      "pg",
+      "ng",
+      "mg",
+      "pn",
+      "pm",
+      "nm",
+      "pr",
+      "png"
+     ]
+    },
+    "Rf": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω"
+    },
+    "Rg": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω"
+    },
+    "t_on": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "filter": {
+   "category": "linear",
+   "palette": true,
+   "prefix": "FLT",
+   "name": {
+    "pt-BR": "Filtro",
+    "en": "Filter",
+    "es": "Filtro"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "h",
+     "kind": "in",
+     "optional": true
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "kind"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "lpf",
+     "choices": [
+      "lpf",
+      "hpf",
+      "bpf",
+      "bsf"
+     ],
+     "label": {
+      "pt-BR": "Tipo",
+      "en": "Type",
+      "es": "Tipo"
+     }
+    },
+    "order": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
+    },
+    "fc": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência de corte",
+      "en": "Cutoff frequency",
+      "es": "Frecuencia de corte"
+     }
+    },
+    "zeta": {
+     "kind": "number",
+     "default": "0.707",
+     "when": {
+      "kind": [
+       "lpf",
+       "hpf"
+      ],
+      "order": [
+       "2"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento ζ",
+      "en": "Damping ζ",
+      "es": "Amortiguamiento ζ"
+     }
+    },
+    "pole": {
+     "kind": "choice",
+     "default": "complex",
+     "choices": [
+      "real",
+      "complex",
+      "notch"
+     ],
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Polos",
+      "en": "Poles",
+      "es": "Polos"
+     }
+    },
+    "f0": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex",
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência central",
+      "en": "Center frequency",
+      "es": "Frecuencia central"
+     }
+    },
+    "zetaB": {
+     "kind": "number",
+     "default": "0.1",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "complex"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζ",
+      "en": "Pole damping ζ",
+      "es": "Amortiguamiento de los polos ζ"
+     }
+    },
+    "f1": {
+     "kind": "number",
+     "default": "20",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência inferior",
+      "en": "Lower frequency",
+      "es": "Frecuencia inferior"
+     }
+    },
+    "f2": {
+     "kind": "number",
+     "default": "500",
+     "unit": "Hz",
+     "when": {
+      "kind": [
+       "bpf",
+       "bsf"
+      ],
+      "pole": [
+       "real"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência superior",
+      "en": "Upper frequency",
+      "es": "Frecuencia superior"
+     }
+    },
+    "zetaP": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos polos ζp (largura)",
+      "en": "Pole damping ζp (width)",
+      "es": "Amortiguamiento de los polos ζp (ancho)"
+     }
+    },
+    "zetaZ": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "kind": [
+       "bsf"
+      ],
+      "pole": [
+       "notch"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
+      "en": "Zero damping ζz (0 = exact zero, deepest)",
+      "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf",
+     "label": {
+      "pt-BR": "Saída mínima",
+      "en": "Minimum output",
+      "es": "Salida mínima"
+     }
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf",
+     "label": {
+      "pt-BR": "Saída máxima",
+      "en": "Maximum output",
+      "es": "Salida máxima"
+     }
     }
    }
   },
@@ -5300,6 +7720,19 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -5313,47 +7746,102 @@
     "Rs": {
      "kind": "number",
      "default": "0.5",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência do estator (Rs)",
+      "en": "Stator resistance (Rs)",
+      "es": "Resistencia del estator (Rs)"
+     }
     },
     "Rr": {
      "kind": "number",
      "default": "0.4",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência do rotor (Rr)",
+      "en": "Rotor resistance (Rr)",
+      "es": "Resistencia del rotor (Rr)"
+     }
     },
     "Ls": {
      "kind": "number",
      "default": "2e-3",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Dispersão do estator (Ls)",
+      "en": "Stator leakage (Ls)",
+      "es": "Dispersión del estator (Ls)"
+     }
     },
     "Lr": {
      "kind": "number",
      "default": "2e-3",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Dispersão do rotor (Lr)",
+      "en": "Rotor leakage (Lr)",
+      "es": "Dispersión del rotor (Lr)"
+     }
     },
     "Lm": {
      "kind": "number",
      "default": "60e-3",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de magnetização (Lm)",
+      "en": "Magnetizing inductance (Lm)",
+      "es": "Inductancia de magnetización (Lm)"
+     }
     },
     "p": {
      "kind": "integer",
      "default": "2",
-     "min": 1
+     "min": 1,
+     "label": {
+      "pt-BR": "Pares de polos (p)",
+      "en": "Pole pairs (p)",
+      "es": "Pares de polos (p)"
+     }
     },
     "J": {
      "kind": "number",
      "default": "0.05",
-     "unit": "kg·m²"
+     "unit": "kg·m²",
+     "label": {
+      "pt-BR": "Momento de inércia (J)",
+      "en": "Moment of inertia (J)",
+      "es": "Momento de inercia (J)"
+     }
     },
     "B": {
      "kind": "number",
      "default": "0.005",
-     "unit": "N·m·s/rad"
+     "unit": "N·m·s/rad",
+     "label": {
+      "pt-BR": "Atrito viscoso (B)",
+      "en": "Viscous friction (B)",
+      "es": "Fricción viscosa (B)"
+     }
     },
     "Rc": {
      "kind": "number",
      "default": "0",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de perdas no ferro (Rc)",
+      "en": "Iron-loss resistance (Rc)",
+      "es": "Resistencia de pérdidas en el hierro (Rc)"
+     }
+    },
+    "flowPm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência no eixo no fluxo (gerador: negativa)",
+      "en": "Shaft power in the flow (generator: negative)",
+      "es": "Potencia en el eje en el flujo (generador: negativa)"
+     }
     }
    }
   },
@@ -5473,8 +7961,19 @@
    ],
    "portsFrom": [
     "role",
-    "connection"
+    "phases",
+    "connection",
+    "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -5482,7 +7981,30 @@
      "choices": [
       "shunt",
       "series"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Posição no circuito",
+      "en": "Place in the circuit",
+      "es": "Posición en el circuito"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
     },
     "connection": {
      "kind": "choice",
@@ -5495,7 +8017,18 @@
      "when": {
       "role": [
        "shunt"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
       ]
+     },
+     "label": {
+      "pt-BR": "Ligação",
+      "en": "Connection",
+      "es": "Conexión"
      }
     },
     "input": {
@@ -5509,6 +8042,11 @@
       "role": [
        "shunt"
       ]
+     },
+     "label": {
+      "pt-BR": "Dados do banco",
+      "en": "Bank data",
+      "es": "Datos del banco"
      }
     },
     "L": {
@@ -5519,6 +8057,11 @@
       "input": [
        "element"
       ]
+     },
+     "label": {
+      "pt-BR": "Indutância por elemento (L)",
+      "en": "Inductance per element (L)",
+      "es": "Inductancia por elemento (L)"
      }
     },
     "Qn": {
@@ -5532,6 +8075,11 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Potência reativa nominal trifásica (Qn)",
+      "en": "Rated three-phase reactive power (Qn)",
+      "es": "Potencia reactiva nominal trifásica (Qn)"
      }
     },
     "Vn": {
@@ -5545,6 +8093,11 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Tensão nominal de linha (Vn, eficaz)",
+      "en": "Rated line voltage (Vn, RMS)",
+      "es": "Tensión nominal de línea (Vn, eficaz)"
      }
     },
     "fnom": {
@@ -5558,22 +8111,42 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
      }
     },
     "i0": {
      "kind": "number",
      "default": "0",
-     "unit": "A"
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente inicial",
+      "en": "Initial current",
+      "es": "Corriente inicial"
+     }
     },
     "rser": {
      "kind": "number",
      "default": "0",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência série por elemento",
+      "en": "Series resistance per element",
+      "es": "Resistencia serie por elemento"
+     }
     },
     "rpar": {
      "kind": "number",
      "default": "0",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência em paralelo (0 = nenhuma)",
+      "en": "Parallel resistance (0 = none)",
+      "es": "Resistencia en paralelo (0 = ninguna)"
+     }
     },
     "view": {
      "kind": "choice",
@@ -5991,6 +8564,20 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Sn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "Ipk": {
      "kind": "number",
@@ -6262,6 +8849,866 @@
     }
    }
   },
+  "line": {
+   "category": null,
+   "palette": false,
+   "prefix": "LN",
+   "name": {
+    "pt-BR": "Linha de transmissão",
+    "en": "Transmission line",
+    "es": "Línea de transmisión"
+   },
+   "primary": "len",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    },
+    {
+     "id": "b2",
+     "kind": "e"
+    },
+    {
+     "id": "c2",
+     "kind": "e"
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "lineModel",
+    "phases",
+    "grounding",
+    "neutral",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "G",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
+   "params": {
+    "lineModel": {
+     "kind": "choice",
+     "default": "pi",
+     "choices": [
+      "pi",
+      "series",
+      "impedance"
+     ],
+     "label": {
+      "pt-BR": "Modelo",
+      "en": "Model",
+      "es": "Modelo"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "grounding": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid"
+     ],
+     "when": {
+      "lineModel": [
+       "pi"
+      ],
+      "neutral": [
+       "none",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Referência de terra",
+      "en": "Ground reference",
+      "es": "Referencia de tierra"
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "sequence",
+     "choices": [
+      "sequence",
+      "matrix",
+      "geometry"
+     ],
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Dados da linha",
+      "en": "Line data",
+      "es": "Datos de la línea"
+     }
+    },
+    "neutral": {
+     "kind": "choice",
+     "default": "none",
+     "choices": [
+      "none",
+      "wire",
+      "grounded"
+     ],
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Condutor de neutro",
+      "en": "Neutral conductor",
+      "es": "Conductor de neutro"
+     }
+    },
+    "len": {
+     "kind": "number",
+     "default": "50",
+     "unit": "km",
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comprimento",
+      "en": "Length",
+      "es": "Longitud"
+     }
+    },
+    "R1t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência total (R)",
+      "en": "Total resistance (R)",
+      "es": "Resistencia total (R)"
+     }
+    },
+    "X1t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reatância total (X)",
+      "en": "Total reactance (X)",
+      "es": "Reactancia total (X)"
+     }
+    },
+    "R0t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência de sequência zero (R0; vazio = R)",
+      "en": "Zero-sequence resistance (R0; empty = R)",
+      "es": "Resistencia de secuencia cero (R0; vacío = R)"
+     }
+    },
+    "X0t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reatância de sequência zero (X0; vazio = X)",
+      "en": "Zero-sequence reactance (X0; empty = X)",
+      "es": "Reactancia de secuencia cero (X0; vacío = X)"
+     }
+    },
+    "fX": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência em que X vale",
+      "en": "Frequency at which X applies",
+      "es": "Frecuencia a la que vale X"
+     }
+    },
+    "R1": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência de sequência positiva por km (R1)",
+      "en": "Positive-sequence resistance per km (R1)",
+      "es": "Resistencia de secuencia positiva por km (R1)"
+     }
+    },
+    "L1": {
+     "kind": "number",
+     "default": "1.2e-3",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Indutância de sequência positiva por km (L1)",
+      "en": "Positive-sequence inductance per km (L1)",
+      "es": "Inductancia de secuencia positiva por km (L1)"
+     }
+    },
+    "C1": {
+     "kind": "number",
+     "default": "10e-9",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Capacitância de sequência positiva por km (C1)",
+      "en": "Positive-sequence capacitance per km (C1)",
+      "es": "Capacitancia de secuencia positiva por km (C1)"
+     }
+    },
+    "R0": {
+     "kind": "number",
+     "default": "0.35",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência de sequência zero por km (R0)",
+      "en": "Zero-sequence resistance per km (R0)",
+      "es": "Resistencia de secuencia cero por km (R0)"
+     }
+    },
+    "L0": {
+     "kind": "number",
+     "default": "3.6e-3",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Indutância de sequência zero por km (L0)",
+      "en": "Zero-sequence inductance per km (L0)",
+      "es": "Inductancia de secuencia cero por km (L0)"
+     }
+    },
+    "C0": {
+     "kind": "number",
+     "default": "6e-9",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Capacitância de sequência zero por km (C0)",
+      "en": "Zero-sequence capacitance per km (C0)",
+      "es": "Capacitancia de secuencia cero por km (C0)"
+     }
+    },
+    "Rm": {
+     "kind": "number",
+     "default": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "matrix"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz de resistências por km (3×3)",
+      "en": "Resistance matrix per km (3×3)",
+      "es": "Matriz de resistencias por km (3×3)"
+     }
+    },
+    "Lm": {
+     "kind": "number",
+     "default": "[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "matrix"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz de indutâncias por km (3×3)",
+      "en": "Inductance matrix per km (3×3)",
+      "es": "Matriz de inductancias por km (3×3)"
+     }
+    },
+    "Cm": {
+     "kind": "number",
+     "default": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "matrix"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz de capacitâncias por km (3×3)",
+      "en": "Capacitance matrix per km (3×3)",
+      "es": "Matriz de capacitancias por km (3×3)"
+     }
+    },
+    "Rc": {
+     "kind": "number",
+     "default": "0.19",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência do condutor por km (Rc)",
+      "en": "Conductor resistance per km (Rc)",
+      "es": "Resistencia del conductor por km (Rc)"
+     }
+    },
+    "gmr": {
+     "kind": "number",
+     "default": "7.4",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Raio médio geométrico do condutor (RMG)",
+      "en": "Conductor geometric mean radius (GMR)",
+      "es": "Radio medio geométrico del conductor (RMG)"
+     }
+    },
+    "diam": {
+     "kind": "number",
+     "default": "18.3",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Diâmetro do condutor",
+      "en": "Conductor diameter",
+      "es": "Diámetro del conductor"
+     }
+    },
+    "xc": {
+     "kind": "number",
+     "default": "[-1.1 0 1.1]",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posições horizontais, uma por fase",
+      "en": "Horizontal positions, one per phase",
+      "es": "Posiciones horizontales, una por fase"
+     }
+    },
+    "hc": {
+     "kind": "number",
+     "default": "10",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Altura média sobre o solo",
+      "en": "Average height above ground",
+      "es": "Altura media sobre el suelo"
+     }
+    },
+    "Rn": {
+     "kind": "number",
+     "default": "0.37",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência do neutro por km (Rn)",
+      "en": "Neutral resistance per km (Rn)",
+      "es": "Resistencia del neutro por km (Rn)"
+     }
+    },
+    "gmrn": {
+     "kind": "number",
+     "default": "2.5",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Raio médio geométrico do neutro (RMG)",
+      "en": "Neutral geometric mean radius (GMR)",
+      "es": "Radio medio geométrico del neutro (RMG)"
+     }
+    },
+    "diamn": {
+     "kind": "number",
+     "default": "14.3",
+     "unit": "mm",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Diâmetro do neutro",
+      "en": "Neutral diameter",
+      "es": "Diámetro del neutro"
+     }
+    },
+    "xn": {
+     "kind": "number",
+     "default": "0",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição horizontal do neutro",
+      "en": "Horizontal position of the neutral",
+      "es": "Posición horizontal del neutro"
+     }
+    },
+    "hn": {
+     "kind": "number",
+     "default": "8.5",
+     "unit": "m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ],
+      "neutral": [
+       "wire",
+       "grounded"
+      ]
+     },
+     "label": {
+      "pt-BR": "Altura média do neutro",
+      "en": "Average height of the neutral",
+      "es": "Altura media del neutro"
+     }
+    },
+    "rho": {
+     "kind": "number",
+     "default": "100",
+     "unit": "Ω·m",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistividade do solo",
+      "en": "Soil resistivity",
+      "es": "Resistividad del suelo"
+     }
+    },
+    "fg": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "input": [
+       "geometry"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência do retorno pela terra",
+      "en": "Earth return frequency",
+      "es": "Frecuencia del retorno por tierra"
+     }
+    },
+    "sections": {
+     "kind": "number",
+     "default": "1",
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Número de células",
+      "en": "Number of sections",
+      "es": "Número de celdas"
+     }
+    },
+    "tau": {
+     "kind": "number",
+     "default": "1e-8",
+     "unit": "s",
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
+     "label": {
+      "pt-BR": "Constante de regularização (tau)",
+      "en": "Regularization constant (tau)",
+      "es": "Constante de regularización (tau)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "line_dc": {
+   "category": null,
+   "palette": false,
+   "prefix": "LD",
+   "name": {
+    "pt-BR": "Linha CC",
+    "en": "DC line",
+    "es": "Línea CC"
+   },
+   "primary": "len",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "p2",
+     "kind": "e"
+    },
+    {
+     "id": "n2",
+     "kind": "e"
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "lineModel",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "PN"
+     },
+     {
+      "id": "G",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "PN"
+     }
+    ]
+   },
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "lineModel": {
+     "kind": "choice",
+     "default": "pi",
+     "choices": [
+      "pi",
+      "series"
+     ]
+    },
+    "len": {
+     "kind": "number",
+     "default": "100",
+     "unit": "km"
+    },
+    "R": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω/km"
+    },
+    "L": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "H/km"
+    },
+    "Lm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H/km"
+    },
+    "C": {
+     "kind": "number",
+     "default": "15e-9",
+     "unit": "F/km",
+     "when": {
+      "lineModel": [
+       "pi"
+      ]
+     }
+    },
+    "Rr": {
+     "kind": "number",
+     "default": "0.02",
+     "unit": "Ω/km",
+     "when": {
+      "conductors": [
+       "PR",
+       "PMN"
+      ]
+     }
+    },
+    "Lr": {
+     "kind": "number",
+     "default": "1.5e-3",
+     "unit": "H/km",
+     "when": {
+      "conductors": [
+       "PR",
+       "PMN"
+      ]
+     }
+    },
+    "sections": {
+     "kind": "number",
+     "default": "1"
+    },
+    "tau": {
+     "kind": "number",
+     "default": "1e-8",
+     "unit": "s"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "logic": {
    "category": "logic",
    "palette": true,
@@ -6431,7 +9878,12 @@
       "conj",
       "atan2",
       "mod"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     }
    }
   },
@@ -6969,7 +10421,7 @@
     "n": {
      "kind": "integer",
      "default": 2,
-     "min": 2,
+     "min": 1,
      "max": 16,
      "label": {
       "pt-BR": "Quantidade",
@@ -7044,7 +10496,12 @@
     },
     "fn": {
      "kind": "text",
-     "default": "q_v"
+     "default": "q_v",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "range": {
      "kind": "number",
@@ -7130,7 +10587,12 @@
     },
     "fn": {
      "kind": "text",
-     "default": "iv"
+     "default": "iv",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "range": {
      "kind": "number",
@@ -7414,6 +10876,152 @@
       "en": "Output resistance Rout",
       "es": "Resistencia de salida Rout"
      }
+    }
+   }
+  },
+  "phase_order": {
+   "category": "routing",
+   "palette": true,
+   "prefix": "PO",
+   "name": {
+    "pt-BR": "Ordem das fases (permuta A, B e C do feixe)",
+    "en": "Phase order (permutes A, B and C of the bundle)",
+    "es": "Orden de las fases (permuta A, B y C del haz)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "e"
+    },
+    {
+     "id": "y",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "order": {
+     "kind": "choice",
+     "default": "ACB",
+     "choices": [
+      "ACB",
+      "BAC",
+      "BCA",
+      "CAB",
+      "CBA"
+     ],
+     "label": {
+      "pt-BR": "Ordem",
+      "en": "Order",
+      "es": "Orden"
+     }
+    }
+   }
+  },
+  "phase_select": {
+   "category": "routing",
+   "palette": true,
+   "prefix": "PS",
+   "name": {
+    "pt-BR": "Seletor de fase (extrai uma fase do feixe)",
+    "en": "Phase selector (takes one phase out of the bundle)",
+    "es": "Selector de fase (extrae una fase del haz)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "e"
+    },
+    {
+     "id": "y",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "phase": {
+     "kind": "choice",
+     "default": "A",
+     "choices": [
+      "A",
+      "B",
+      "C"
+     ]
+    }
+   }
+  },
+  "phase_tap": {
+   "category": null,
+   "palette": false,
+   "prefix": "DF",
+   "name": {
+    "pt-BR": "Derivação de fases",
+    "en": "Phase tap",
+    "es": "Derivación de fases"
+   },
+   "primary": "phases",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "phases",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "A"
+     }
+    ]
+   },
+   "params": {
+    "phases": {
+     "kind": "choice",
+     "default": "A",
+     "choices": [
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -7806,6 +11414,23 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     },
+     {
+      "id": "theta",
+      "kind": "out"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -7819,57 +11444,122 @@
     "Rs": {
      "kind": "number",
      "default": "0.5",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência do estator (Rs)",
+      "en": "Stator resistance (Rs)",
+      "es": "Resistencia del estator (Rs)"
+     }
     },
     "Ls": {
      "kind": "number",
      "default": "5e-3",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância síncrona (Ls)",
+      "en": "Synchronous inductance (Ls)",
+      "es": "Inductancia síncrona (Ls)"
+     }
     },
     "lambda": {
      "kind": "number",
      "default": "0.1",
-     "unit": "Wb"
+     "unit": "Wb",
+     "label": {
+      "pt-BR": "Fluxo do ímã (λ)",
+      "en": "Magnet flux linkage (λ)",
+      "es": "Flujo del imán (λ)"
+     }
     },
     "p": {
      "kind": "integer",
      "default": "4",
-     "min": 1
+     "min": 1,
+     "label": {
+      "pt-BR": "Pares de polos (p)",
+      "en": "Pole pairs (p)",
+      "es": "Pares de polos (p)"
+     }
     },
     "theta0": {
      "kind": "number",
      "default": "0",
-     "unit": "°"
+     "unit": "°",
+     "label": {
+      "pt-BR": "Ângulo inicial do rotor",
+      "en": "Initial rotor angle",
+      "es": "Ángulo inicial del rotor"
+     }
     },
     "J": {
      "kind": "number",
      "default": "0.01",
-     "unit": "kg·m²"
+     "unit": "kg·m²",
+     "label": {
+      "pt-BR": "Momento de inércia (J)",
+      "en": "Moment of inertia (J)",
+      "es": "Momento de inercia (J)"
+     }
     },
     "B": {
      "kind": "number",
      "default": "1e-3",
-     "unit": "N·m·s/rad"
+     "unit": "N·m·s/rad",
+     "label": {
+      "pt-BR": "Atrito viscoso (B)",
+      "en": "Viscous friction (B)",
+      "es": "Fricción viscosa (B)"
+     }
     },
     "w0": {
      "kind": "number",
      "default": "0",
-     "unit": "rad/s"
+     "unit": "rad/s",
+     "label": {
+      "pt-BR": "Velocidade inicial (ω0)",
+      "en": "Initial speed (ω0)",
+      "es": "Velocidad inicial (ω0)"
+     }
     },
     "Ld": {
      "kind": "number",
      "default": "0",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de eixo direto (Ld)",
+      "en": "Direct-axis inductance (Ld)",
+      "es": "Inductancia de eje directo (Ld)"
+     }
     },
     "Lq": {
      "kind": "number",
      "default": "0",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de eixo em quadratura (Lq)",
+      "en": "Quadrature-axis inductance (Lq)",
+      "es": "Inductancia de eje en cuadratura (Lq)"
+     }
     },
     "Rc": {
      "kind": "number",
      "default": "0",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de perdas no ferro (Rc)",
+      "en": "Iron-loss resistance (Rc)",
+      "es": "Resistencia de pérdidas en el hierro (Rc)"
+     }
+    },
+    "flowPm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência no eixo no fluxo (gerador: negativa)",
+      "en": "Shaft power in the flow (generator: negative)",
+      "es": "Potencia en el eje en el flujo (generador: negativa)"
+     }
     }
    }
   },
@@ -7966,6 +11656,31 @@
       "pt-BR": "Tipo da conexão",
       "en": "Connection type",
       "es": "Tipo de conexión"
+     }
+    },
+    "conductors": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "ABC",
+      "ABCN",
+      "AB",
+      "BC",
+      "AC",
+      "PN",
+      "PR",
+      "PMN"
+     ],
+     "when": {
+      "portKind": [
+       "e"
+      ]
+     },
+     "label": {
+      "pt-BR": "Condutores (porta agrupada)",
+      "en": "Conductors (grouped port)",
+      "es": "Conductores (puerto agrupado)"
      }
     }
    }
@@ -9828,8 +13543,19 @@
    ],
    "portsFrom": [
     "role",
-    "connection"
+    "phases",
+    "connection",
+    "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -9837,7 +13563,30 @@
      "choices": [
       "shunt",
       "series"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Posição no circuito",
+      "en": "Place in the circuit",
+      "es": "Posición en el circuito"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
     },
     "connection": {
      "kind": "choice",
@@ -9850,7 +13599,18 @@
      "when": {
       "role": [
        "shunt"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
       ]
+     },
+     "label": {
+      "pt-BR": "Ligação",
+      "en": "Connection",
+      "es": "Conexión"
      }
     },
     "input": {
@@ -9864,6 +13624,11 @@
       "role": [
        "shunt"
       ]
+     },
+     "label": {
+      "pt-BR": "Dados do banco",
+      "en": "Bank data",
+      "es": "Datos del banco"
      }
     },
     "R": {
@@ -9874,6 +13639,11 @@
       "input": [
        "element"
       ]
+     },
+     "label": {
+      "pt-BR": "Resistência por elemento (R)",
+      "en": "Resistance per element (R)",
+      "es": "Resistencia por elemento (R)"
      }
     },
     "Pn": {
@@ -9887,6 +13657,11 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Potência ativa nominal trifásica (Pn)",
+      "en": "Rated three-phase active power (Pn)",
+      "es": "Potencia activa nominal trifásica (Pn)"
      }
     },
     "Vn": {
@@ -9900,6 +13675,11 @@
       "input": [
        "power"
       ]
+     },
+     "label": {
+      "pt-BR": "Tensão nominal de linha (Vn, eficaz)",
+      "en": "Rated line voltage (Vn, RMS)",
+      "es": "Tensión nominal de línea (Vn, eficaz)"
      }
     },
     "view": {
@@ -10257,7 +14037,12 @@
     },
     "fn": {
      "kind": "text",
-     "default": "lambda_i"
+     "default": "lambda_i",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "range": {
      "kind": "number",
@@ -10369,7 +14154,12 @@
    "params": {
     "fn": {
      "kind": "text",
-     "default": "myfn"
+     "default": "myfn",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "Ts": {
      "kind": "number",
@@ -10469,6 +14259,417 @@
       "fixed",
       "port"
      ]
+    }
+   }
+  },
+  "sep_phasor_meter": {
+   "category": null,
+   "palette": false,
+   "prefix": "FM",
+   "name": {
+    "pt-BR": "Medidor de fasor (RMS)",
+    "en": "Phasor meter (RMS)",
+    "es": "Medidor de fasor (RMS)"
+   },
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "vre",
+     "kind": "out"
+    },
+    {
+     "id": "vim",
+     "kind": "out"
+    },
+    {
+     "id": "vmag",
+     "kind": "out"
+    },
+    {
+     "id": "vang",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "vre",
+      "kind": "out"
+     },
+     {
+      "id": "vim",
+      "kind": "out"
+     },
+     {
+      "id": "vmag",
+      "kind": "out"
+     },
+     {
+      "id": "vang",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "sep_shunt_current": {
+   "category": null,
+   "palette": false,
+   "prefix": "FSI",
+   "name": {
+    "pt-BR": "Fonte shunt de corrente (RMS)",
+    "en": "Shunt current source (RMS)",
+    "es": "Fuente shunt de corriente (RMS)"
+   },
+   "primary": "P0",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "ire",
+     "kind": "in"
+    },
+    {
+     "id": "iim",
+     "kind": "in"
+    },
+    {
+     "id": "itre",
+     "kind": "out"
+    },
+    {
+     "id": "itim",
+     "kind": "out"
+    },
+    {
+     "id": "ipt",
+     "kind": "out"
+    },
+    {
+     "id": "iqt",
+     "kind": "out"
+    },
+    {
+     "id": "P",
+     "kind": "out"
+    },
+    {
+     "id": "Q",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "frame",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "ire",
+      "kind": "in"
+     },
+     {
+      "id": "iim",
+      "kind": "in"
+     },
+     {
+      "id": "itre",
+      "kind": "out"
+     },
+     {
+      "id": "itim",
+      "kind": "out"
+     },
+     {
+      "id": "ipt",
+      "kind": "out"
+     },
+     {
+      "id": "iqt",
+      "kind": "out"
+     },
+     {
+      "id": "P",
+      "kind": "out"
+     },
+     {
+      "id": "Q",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "frame": {
+     "kind": "choice",
+     "default": "network",
+     "choices": [
+      "network",
+      "voltage"
+     ],
+     "label": {
+      "pt-BR": "Referencial do comando",
+      "en": "Command frame",
+      "es": "Referencial del comando"
+     }
+    },
+    "P0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência ativa de partida (P)",
+      "en": "Starting active power (P)",
+      "es": "Potencia activa de partida (P)"
+     }
+    },
+    "Q0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var",
+     "label": {
+      "pt-BR": "Potência reativa de partida (Q)",
+      "en": "Starting reactive power (Q)",
+      "es": "Potencia reactiva de partida (Q)"
+     }
+    },
+    "g": {
+     "kind": "number",
+     "default": "0",
+     "unit": "S",
+     "label": {
+      "pt-BR": "Condutância em paralelo (G)",
+      "en": "Parallel conductance (G)",
+      "es": "Conductancia en paralelo (G)"
+     }
+    },
+    "b": {
+     "kind": "number",
+     "default": "0",
+     "unit": "S",
+     "label": {
+      "pt-BR": "Susceptância em paralelo (B)",
+      "en": "Parallel susceptance (B)",
+      "es": "Susceptancia en paralelo (B)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "sep_shunt_voltage": {
+   "category": null,
+   "palette": false,
+   "prefix": "FSV",
+   "name": {
+    "pt-BR": "Fonte shunt de tensão (RMS)",
+    "en": "Shunt voltage source (RMS)",
+    "es": "Fuente shunt de tensión (RMS)"
+   },
+   "primary": "P0",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "ere",
+     "kind": "in"
+    },
+    {
+     "id": "eim",
+     "kind": "in"
+    },
+    {
+     "id": "itre",
+     "kind": "out"
+    },
+    {
+     "id": "itim",
+     "kind": "out"
+    },
+    {
+     "id": "ipt",
+     "kind": "out"
+    },
+    {
+     "id": "iqt",
+     "kind": "out"
+    },
+    {
+     "id": "P",
+     "kind": "out"
+    },
+    {
+     "id": "Q",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "frame",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "ere",
+      "kind": "in"
+     },
+     {
+      "id": "eim",
+      "kind": "in"
+     },
+     {
+      "id": "itre",
+      "kind": "out"
+     },
+     {
+      "id": "itim",
+      "kind": "out"
+     },
+     {
+      "id": "ipt",
+      "kind": "out"
+     },
+     {
+      "id": "iqt",
+      "kind": "out"
+     },
+     {
+      "id": "P",
+      "kind": "out"
+     },
+     {
+      "id": "Q",
+      "kind": "out"
+     }
+    ]
+   },
+   "params": {
+    "frame": {
+     "kind": "choice",
+     "default": "network",
+     "choices": [
+      "network",
+      "voltage"
+     ],
+     "label": {
+      "pt-BR": "Referencial do comando",
+      "en": "Command frame",
+      "es": "Referencial del comando"
+     }
+    },
+    "P0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência ativa de partida (P)",
+      "en": "Starting active power (P)",
+      "es": "Potencia activa de partida (P)"
+     }
+    },
+    "Q0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "var",
+     "label": {
+      "pt-BR": "Potência reativa de partida (Q)",
+      "en": "Starting reactive power (Q)",
+      "es": "Potencia reactiva de partida (Q)"
+     }
+    },
+    "r": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência em série (R)",
+      "en": "Series resistance (R)",
+      "es": "Resistencia en serie (R)"
+     }
+    },
+    "x": {
+     "kind": "number",
+     "default": "5",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Reatância em série (X)",
+      "en": "Series reactance (X)",
+      "es": "Reactancia en serie (X)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -10610,6 +14811,491 @@
       "en": "Icon",
       "es": "Dibujo"
      }
+    }
+   }
+  },
+  "sim_dsp": {
+   "category": "scripts",
+   "palette": true,
+   "prefix": "DSP",
+   "name": {
+    "pt-BR": "DSP simulado",
+    "en": "Simulated DSP",
+    "es": "DSP simulado"
+   },
+   "ports": [
+    {
+     "id": "u1",
+     "kind": "in"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout",
+    "npwm"
+   ],
+   "params": {
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Período da interrupção (Ts)",
+      "en": "Interrupt period (Ts)",
+      "es": "Período de la interrupción (Ts)"
+     }
+    },
+    "prog": {
+     "kind": "choice",
+     "default": "c",
+     "choices": [
+      "c",
+      "blackbox",
+      "none"
+     ],
+     "label": {
+      "pt-BR": "Programa",
+      "en": "Program",
+      "es": "Programa"
+     }
+    },
+    "tConv": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Tempo de conversão do ADC (tConv)",
+      "en": "ADC conversion time (tConv)",
+      "es": "Tiempo de conversión del ADC (tConv)"
+     }
+    },
+    "tComp": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Tempo de cálculo (tComp)",
+      "en": "Computation time (tComp)",
+      "es": "Tiempo de cálculo (tComp)"
+     }
+    },
+    "slowRatio": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 1000000,
+     "label": {
+      "pt-BR": "Tarefa lenta a cada N períodos (0 = sem)",
+      "en": "Slow task every N periods (0 = none)",
+      "es": "Tarea lenta cada N períodos (0 = ninguna)"
+     }
+    },
+    "nin": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de canais do ADC (entradas)",
+      "en": "Number of ADC channels (inputs)",
+      "es": "N.º de canales del ADC (entradas)"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 16,
+     "label": {
+      "pt-BR": "Nº de canais de saída (DAC)",
+      "en": "Number of output channels (DAC)",
+      "es": "N.º de canales de salida (DAC)"
+     }
+    },
+    "inNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos canais do ADC",
+      "en": "ADC channel names",
+      "es": "Nombres de los canales del ADC"
+     }
+    },
+    "outNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes das saídas",
+      "en": "Output names",
+      "es": "Nombres de las salidas"
+     }
+    },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
+    "adcBits": {
+     "kind": "number",
+     "default": "12",
+     "label": {
+      "pt-BR": "ADC: bits",
+      "en": "ADC: bits",
+      "es": "ADC: bits"
+     }
+    },
+    "adcMin": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "ADC: mínimo da faixa",
+      "en": "ADC: range minimum",
+      "es": "ADC: mínimo del rango"
+     }
+    },
+    "adcMax": {
+     "kind": "number",
+     "default": "3.3",
+     "unit": "V",
+     "label": {
+      "pt-BR": "ADC: máximo da faixa",
+      "en": "ADC: range maximum",
+      "es": "ADC: máximo del rango"
+     }
+    },
+    "adcRule": {
+     "kind": "choice",
+     "default": "round",
+     "choices": [
+      "round",
+      "floor"
+     ],
+     "label": {
+      "pt-BR": "ADC: arredondamento",
+      "en": "ADC: rounding",
+      "es": "ADC: redondeo"
+     }
+    },
+    "adcGain": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "ADC: erro de ganho",
+      "en": "ADC: gain error",
+      "es": "ADC: error de ganancia"
+     }
+    },
+    "adcOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "ADC: erro de offset",
+      "en": "ADC: offset error",
+      "es": "ADC: error de offset"
+     }
+    },
+    "adcPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "ADC: programa lê em volts (1) ou em códigos (0)",
+      "en": "ADC: program reads volts (1) or codes (0)",
+      "es": "ADC: el programa lee voltios (1) o códigos (0)"
+     }
+    },
+    "dacBits": {
+     "kind": "number",
+     "default": "12",
+     "label": {
+      "pt-BR": "DAC: bits",
+      "en": "DAC: bits",
+      "es": "DAC: bits"
+     }
+    },
+    "dacMin": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "DAC: mínimo da faixa",
+      "en": "DAC: range minimum",
+      "es": "DAC: mínimo del rango"
+     }
+    },
+    "dacMax": {
+     "kind": "number",
+     "default": "3.3",
+     "unit": "V",
+     "label": {
+      "pt-BR": "DAC: máximo da faixa",
+      "en": "DAC: range maximum",
+      "es": "DAC: máximo del rango"
+     }
+    },
+    "dacRule": {
+     "kind": "choice",
+     "default": "round",
+     "choices": [
+      "round",
+      "floor"
+     ],
+     "label": {
+      "pt-BR": "DAC: arredondamento",
+      "en": "DAC: rounding",
+      "es": "DAC: redondeo"
+     }
+    },
+    "dacGain": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "DAC: erro de ganho",
+      "en": "DAC: gain error",
+      "es": "DAC: error de ganancia"
+     }
+    },
+    "dacOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V",
+     "label": {
+      "pt-BR": "DAC: erro de offset",
+      "en": "DAC: offset error",
+      "es": "DAC: error de offset"
+     }
+    },
+    "dacPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "DAC: programa escreve em volts (1) ou em códigos (0)",
+      "en": "DAC: program writes volts (1) or codes (0)",
+      "es": "DAC: el programa escribe voltios (1) o códigos (0)"
+     }
+    },
+    "adcTrigger": {
+     "kind": "choice",
+     "default": "valley",
+     "choices": [
+      "valley",
+      "peak",
+      "offset"
+     ],
+     "label": {
+      "pt-BR": "Disparo do ADC (na portadora)",
+      "en": "ADC trigger (on the carrier)",
+      "es": "Disparo del ADC (en la portadora)"
+     }
+    },
+    "trigOffset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Atraso do disparo (modo offset)",
+      "en": "Trigger delay (offset mode)",
+      "es": "Retardo del disparo (modo offset)"
+     }
+    },
+    "npwm": {
+     "kind": "integer",
+     "default": 0,
+     "min": 0,
+     "max": 8,
+     "label": {
+      "pt-BR": "Nº de canais de PWM (últimas saídas do programa)",
+      "en": "Number of PWM channels (last outputs of the program)",
+      "es": "N.º de canales de PWM (últimas salidas del programa)"
+     }
+    },
+    "pwmFreq": {
+     "kind": "number",
+     "default": "10e3",
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "PWM: frequência da portadora",
+      "en": "PWM: carrier frequency",
+      "es": "PWM: frecuencia de la portadora"
+     }
+    },
+    "pwmCounts": {
+     "kind": "number",
+     "default": "1000",
+     "label": {
+      "pt-BR": "PWM: resolução (contagens)",
+      "en": "PWM: resolution (counts)",
+      "es": "PWM: resolución (cuentas)"
+     }
+    },
+    "pwmType": {
+     "kind": "choice",
+     "default": "saw",
+     "choices": [
+      "saw",
+      "triangle"
+     ],
+     "label": {
+      "pt-BR": "PWM: portadora",
+      "en": "PWM: carrier",
+      "es": "PWM: portadora"
+     }
+    },
+    "pwmReload": {
+     "kind": "choice",
+     "default": "valley",
+     "choices": [
+      "valley",
+      "peak",
+      "both",
+      "immediate"
+     ],
+     "label": {
+      "pt-BR": "PWM: recarga do registrador",
+      "en": "PWM: register reload",
+      "es": "PWM: recarga del registro"
+     }
+    },
+    "pwmQuant": {
+     "kind": "choice",
+     "default": "signal",
+     "choices": [
+      "signal",
+      "carrier",
+      "none"
+     ],
+     "label": {
+      "pt-BR": "PWM: quantização (sinal, portadora, nenhuma)",
+      "en": "PWM: quantization (signal, carrier, none)",
+      "es": "PWM: cuantización (señal, portadora, ninguna)"
+     }
+    },
+    "pwmActive": {
+     "kind": "choice",
+     "default": "high",
+     "choices": [
+      "high",
+      "low"
+     ],
+     "label": {
+      "pt-BR": "PWM: nível ativo",
+      "en": "PWM: active level",
+      "es": "PWM: nivel activo"
+     }
+    },
+    "pwmDead": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "label": {
+      "pt-BR": "PWM: tempo morto",
+      "en": "PWM: dead time",
+      "es": "PWM: tiempo muerto"
+     }
+    },
+    "pwmPhys": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "PWM: programa escreve razão cíclica (1) ou contagens (0)",
+      "en": "PWM: program writes duty (1) or counts (0)",
+      "es": "PWM: el programa escribe ciclo de trabajo (1) o cuentas (0)"
+     }
+    },
+    "file": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo na pasta do projeto",
+      "en": "File in the project folder",
+      "es": "Archivo en la carpeta del proyecto"
+     }
+    },
+    "cFrom": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Origem da cópia incorporada",
+      "en": "Origin of the embedded copy",
+      "es": "Origen de la copia incorporada"
+     }
+    },
+    "cMain": {
+     "kind": "text",
+     "default": "main.c",
+     "label": {
+      "pt-BR": "Arquivo principal (C)",
+      "en": "Main file (C)",
+      "es": "Archivo principal (C)"
+     }
+    },
+    "cFiles": {
+     "kind": "text",
+     "default": "",
+     "multiline": true,
+     "label": {
+      "pt-BR": "Arquivos (C)",
+      "en": "Files (C)",
+      "es": "Archivos (C)"
+     }
+    },
+    "cWasm": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "cStamp": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "bbName": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Arquivo importado",
+      "en": "Imported file",
+      "es": "Archivo importado"
+     }
+    },
+    "bbHash": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "SHA-256 do módulo",
+      "en": "Module SHA-256",
+      "es": "SHA-256 del módulo"
+     }
+    },
+    "cols": {
+     "kind": "integer",
+     "default": 5,
+     "min": 5,
+     "max": 20
+    },
+    "rows": {
+     "kind": "integer",
+     "default": 2,
+     "min": 2,
+     "max": 24
     }
    }
   },
@@ -11022,6 +15708,7 @@
     }
    ],
    "portsFrom": [
+    "symbolStyle",
     "poles"
    ],
    "params": {
@@ -11059,7 +15746,8 @@
      "default": "pin",
      "choices": [
       "pin",
-      "name"
+      "name",
+      "timed"
      ],
      "label": {
       "pt-BR": "Comando",
@@ -11081,6 +15769,54 @@
       "es": "Señal de control"
      }
     },
+    "contact0": {
+     "kind": "choice",
+     "default": "closed",
+     "choices": [
+      "closed",
+      "open"
+     ],
+     "when": {
+      "symbolStyle": [
+       "timed"
+      ]
+     },
+     "label": {
+      "pt-BR": "Estado inicial",
+      "en": "Initial state",
+      "es": "Estado inicial"
+     }
+    },
+    "tFlip": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s",
+     "when": {
+      "symbolStyle": [
+       "timed"
+      ]
+     },
+     "label": {
+      "pt-BR": "Instante da manobra (negativo: não manobra)",
+      "en": "Operation instant (negative: never)",
+      "es": "Instante de la maniobra (negativo: no maniobra)"
+     }
+    },
+    "tBack": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s",
+     "when": {
+      "symbolStyle": [
+       "timed"
+      ]
+     },
+     "label": {
+      "pt-BR": "Instante da volta (negativo: não volta)",
+      "en": "Return instant (negative: never)",
+      "es": "Instante del retorno (negativo: no vuelve)"
+     }
+    },
     "poles": {
      "kind": "choice",
      "default": "1",
@@ -11095,6 +15831,90 @@
       "en": "Poles",
       "es": "Polos"
      }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "when": {
+      "poles": [
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "poleControl": {
+     "kind": "choice",
+     "default": "common",
+     "choices": [
+      "common",
+      "vector"
+     ],
+     "when": {
+      "poles": [
+       "2",
+       "3",
+       "4"
+      ],
+      "symbolStyle": [
+       "pin",
+       "name"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comando dos polos",
+      "en": "Pole command",
+      "es": "Mando de los polos"
+     }
+    },
+    "opening": {
+     "kind": "choice",
+     "default": "immediate",
+     "choices": [
+      "immediate",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Abertura",
+      "en": "Opening",
+      "es": "Apertura"
+     }
+    },
+    "flowState": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "closed",
+      "open"
+     ],
+     "label": {
+      "pt-BR": "Estado no fluxo de potência",
+      "en": "State in the power flow",
+      "es": "Estado en el flujo de potencia"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -11122,6 +15942,7 @@
     }
    ],
    "portsFrom": [
+    "symbolStyle",
     "poles"
    ],
    "params": {
@@ -11159,7 +15980,8 @@
      "default": "pin",
      "choices": [
       "pin",
-      "name"
+      "name",
+      "timed"
      ],
      "label": {
       "pt-BR": "Comando",
@@ -11181,6 +16003,54 @@
       "es": "Señal de control"
      }
     },
+    "contact0": {
+     "kind": "choice",
+     "default": "closed",
+     "choices": [
+      "closed",
+      "open"
+     ],
+     "when": {
+      "symbolStyle": [
+       "timed"
+      ]
+     },
+     "label": {
+      "pt-BR": "Estado inicial",
+      "en": "Initial state",
+      "es": "Estado inicial"
+     }
+    },
+    "tFlip": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s",
+     "when": {
+      "symbolStyle": [
+       "timed"
+      ]
+     },
+     "label": {
+      "pt-BR": "Instante da manobra (negativo: não manobra)",
+      "en": "Operation instant (negative: never)",
+      "es": "Instante de la maniobra (negativo: no maniobra)"
+     }
+    },
+    "tBack": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s",
+     "when": {
+      "symbolStyle": [
+       "timed"
+      ]
+     },
+     "label": {
+      "pt-BR": "Instante da volta (negativo: não volta)",
+      "en": "Return instant (negative: never)",
+      "es": "Instante del retorno (negativo: no vuelve)"
+     }
+    },
     "poles": {
      "kind": "choice",
      "default": "1",
@@ -11195,6 +16065,90 @@
       "en": "Poles",
       "es": "Polos"
      }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "when": {
+      "poles": [
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "poleControl": {
+     "kind": "choice",
+     "default": "common",
+     "choices": [
+      "common",
+      "vector"
+     ],
+     "when": {
+      "poles": [
+       "2",
+       "3",
+       "4"
+      ],
+      "symbolStyle": [
+       "pin",
+       "name"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comando dos polos",
+      "en": "Pole command",
+      "es": "Mando de los polos"
+     }
+    },
+    "opening": {
+     "kind": "choice",
+     "default": "immediate",
+     "choices": [
+      "immediate",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Abertura",
+      "en": "Opening",
+      "es": "Apertura"
+     }
+    },
+    "flowState": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "closed",
+      "open"
+     ],
+     "label": {
+      "pt-BR": "Estado no fluxo de potência",
+      "en": "State in the power flow",
+      "es": "Estado en el flujo de potencia"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -12102,8 +17056,34 @@
     }
    ],
    "portsFrom": [
-    "windings"
+    "windings",
+    "phases",
+    "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "H",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Hn",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "X",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Xn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "level": {
      "kind": "choice",
@@ -12131,6 +17111,24 @@
       "es": "Devanados por fase"
      }
     },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases (unidades presentes)",
+      "en": "Phases (units present)",
+      "es": "Fases (unidades presentes)"
+     }
+    },
     "conn1": {
      "kind": "choice",
      "default": "Y",
@@ -12144,6 +17142,25 @@
       "es": "Conexión del primario"
      }
     },
+    "grounding1": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid",
+      "open"
+     ],
+     "when": {
+      "conn1": [
+       "Y"
+      ]
+     },
+     "label": {
+      "pt-BR": "Neutro do primário (Y)",
+      "en": "Primary neutral (Y)",
+      "es": "Neutro del primario (Y)"
+     }
+    },
     "conn2": {
      "kind": "choice",
      "default": "Y",
@@ -12155,6 +17172,25 @@
       "pt-BR": "Ligação do secundário",
       "en": "Secondary connection",
       "es": "Conexión del secundario"
+     }
+    },
+    "grounding2": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid",
+      "open"
+     ],
+     "when": {
+      "conn2": [
+       "Y"
+      ]
+     },
+     "label": {
+      "pt-BR": "Neutro do secundário (Y)",
+      "en": "Secondary neutral (Y)",
+      "es": "Neutro del secundario (Y)"
      }
     },
     "conn3": {
@@ -12173,6 +17209,28 @@
       "pt-BR": "Ligação do terciário",
       "en": "Tertiary connection",
       "es": "Conexión del terciario"
+     }
+    },
+    "grounding3": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid",
+      "open"
+     ],
+     "when": {
+      "conn3": [
+       "Y"
+      ],
+      "windings": [
+       "3"
+      ]
+     },
+     "label": {
+      "pt-BR": "Neutro do terciário (Y)",
+      "en": "Tertiary neutral (Y)",
+      "es": "Neutro del terciario (Y)"
      }
     },
     "view": {
@@ -12206,11 +17264,21 @@
       "windings": [
        "2"
       ]
+     },
+     "label": {
+      "pt-BR": "Defasagem (relógio, ×30°)",
+      "en": "Phase displacement (clock, ×30°)",
+      "es": "Desfase (reloj, ×30°)"
      }
     },
     "tap": {
      "kind": "number",
-     "default": "1"
+     "default": "1",
+     "label": {
+      "pt-BR": "Tap do secundário (relação)",
+      "en": "Secondary tap (ratio)",
+      "es": "Tap del secundario (relación)"
+     }
     },
     "symbolStyle": {
      "kind": "choice",
@@ -12243,6 +17311,170 @@
       "es": "Icono de la conexión"
      }
     },
+    "inputMode": {
+     "kind": "choice",
+     "default": "electrical",
+     "choices": [
+      "electrical",
+      "plate"
+     ],
+     "when": {
+      "windings": [
+       "2"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Dados do modelo",
+      "en": "Model data",
+      "es": "Datos del modelo"
+     }
+    },
+    "Snom": {
+     "kind": "number",
+     "default": "10e6",
+     "unit": "VA",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência nominal",
+      "en": "Rated power",
+      "es": "Potencia nominal"
+     }
+    },
+    "Vn1": {
+     "kind": "number",
+     "default": "69000",
+     "unit": "V",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de linha do primário",
+      "en": "Primary line voltage",
+      "es": "Tensión de línea del primario"
+     }
+    },
+    "Vn2": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de linha do secundário",
+      "en": "Secondary line voltage",
+      "es": "Tensión de línea del secundario"
+     }
+    },
+    "zpct": {
+     "kind": "number",
+     "default": "8",
+     "unit": "%",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Impedância de curto-circuito z%",
+      "en": "Short-circuit impedance z%",
+      "es": "Impedancia de cortocircuito z%"
+     }
+    },
+    "xr": {
+     "kind": "number",
+     "default": "10",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Relação X/R",
+      "en": "X/R ratio",
+      "es": "Relación X/R"
+     }
+    },
+    "i0pct": {
+     "kind": "number",
+     "default": "0",
+     "unit": "%",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Corrente a vazio i0%",
+      "en": "No-load current i0%",
+      "es": "Corriente en vacío i0%"
+     }
+    },
+    "p0pct": {
+     "kind": "number",
+     "default": "0",
+     "unit": "%",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Perdas a vazio P0%",
+      "en": "No-load losses P0%",
+      "es": "Pérdidas en vacío P0%"
+     }
+    },
+    "fn": {
+     "kind": "text",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
+    },
     "lm": {
      "kind": "number",
      "default": "0.1",
@@ -12250,7 +17482,15 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Indutância de magnetização (lm; 0 = sem magnetização)",
+      "en": "Magnetizing inductance (lm; 0 = none)",
+      "es": "Inductancia de magnetización (lm; 0 = sin magnetización)"
      }
     },
     "lm0": {
@@ -12260,6 +17500,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -12275,6 +17518,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      },
      "label": {
@@ -12295,7 +17541,15 @@
       "level": [
        "ideal",
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Espiras do primário (n1, só a relação importa)",
+      "en": "Turns of the primary (n1, only the ratio matters)",
+      "es": "Espiras del primario (n1, solo importa la relación)"
      }
     },
     "r1": {
@@ -12305,7 +17559,15 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Resistência do primário (r1, por fase)",
+      "en": "Resistance of the primary (r1, per phase)",
+      "es": "Resistencia del primario (r1, por fase)"
      }
     },
     "ll1": {
@@ -12315,7 +17577,15 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Dispersão do primário (ll1, por fase)",
+      "en": "Leakage of the primary (ll1, per phase)",
+      "es": "Dispersión del primario (ll1, por fase)"
      }
     },
     "n2": {
@@ -12325,7 +17595,15 @@
       "level": [
        "ideal",
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Espiras do secundário (n2, só a relação importa)",
+      "en": "Turns of the secondary (n2, only the ratio matters)",
+      "es": "Espiras del secundario (n2, solo importa la relación)"
      }
     },
     "r2": {
@@ -12335,7 +17613,15 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Resistência do secundário (r2, por fase)",
+      "en": "Resistance of the secondary (r2, per phase)",
+      "es": "Resistencia del secundario (r2, por fase)"
      }
     },
     "ll2": {
@@ -12345,7 +17631,15 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
+     },
+     "label": {
+      "pt-BR": "Dispersão do secundário (ll2, por fase)",
+      "en": "Leakage of the secondary (ll2, per phase)",
+      "es": "Dispersión del secundario (ll2, por fase)"
      }
     },
     "n3": {
@@ -12359,6 +17653,11 @@
       "windings": [
        "3"
       ]
+     },
+     "label": {
+      "pt-BR": "Espiras do terciário (n3, só a relação importa)",
+      "en": "Turns of the tertiary (n3, only the ratio matters)",
+      "es": "Espiras del terciario (n3, solo importa la relación)"
      }
     },
     "r3": {
@@ -12372,6 +17671,11 @@
       "windings": [
        "3"
       ]
+     },
+     "label": {
+      "pt-BR": "Resistência do terciário (r3, por fase)",
+      "en": "Resistance of the tertiary (r3, per phase)",
+      "es": "Resistencia del terciario (r3, por fase)"
      }
     },
     "ll3": {
@@ -12385,6 +17689,11 @@
       "windings": [
        "3"
       ]
+     },
+     "label": {
+      "pt-BR": "Dispersão do terciário (ll3, por fase)",
+      "en": "Leakage of the tertiary (ll3, per phase)",
+      "es": "Dispersión del terciario (ll3, por fase)"
      }
     }
    }
@@ -13325,6 +18634,344 @@
     }
    }
   },
+  "voltage_regulator": {
+   "category": null,
+   "palette": false,
+   "prefix": "RV",
+   "name": {
+    "pt-BR": "Regulador de tensão",
+    "en": "Voltage regulator",
+    "es": "Regulador de tensión"
+   },
+   "primary": "Vset",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    },
+    {
+     "id": "b2",
+     "kind": "e"
+    },
+    {
+     "id": "c2",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "phases",
+    "grounding",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "N",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
+   "params": {
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "grounding": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid"
+     ],
+     "label": {
+      "pt-BR": "Ponto comum (neutro)",
+      "en": "Common point (neutral)",
+      "es": "Punto común (neutro)"
+     }
+    },
+    "control": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "fixed"
+     ],
+     "label": {
+      "pt-BR": "Controle",
+      "en": "Control",
+      "es": "Control"
+     }
+    },
+    "gang": {
+     "kind": "choice",
+     "default": "independent",
+     "choices": [
+      "independent",
+      "gang"
+     ],
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Operação das fases",
+      "en": "Phase operation",
+      "es": "Operación de las fases"
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão nominal (linha)",
+      "en": "Rated voltage (line)",
+      "es": "Tensión nominal (línea)"
+     }
+    },
+    "Vset": {
+     "kind": "number",
+     "default": "1",
+     "unit": "pu",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão pedida (pu de Vn)",
+      "en": "Voltage setpoint (pu of Vn)",
+      "es": "Tensión pedida (pu de Vn)"
+     }
+    },
+    "band": {
+     "kind": "number",
+     "default": "1.67",
+     "unit": "%",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Largura da banda (% da pedida)",
+      "en": "Bandwidth (% of the setpoint)",
+      "es": "Ancho de banda (% de la pedida)"
+     }
+    },
+    "Rldc": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Compensação de queda: R",
+      "en": "Line drop compensation: R",
+      "es": "Compensación de caída: R"
+     }
+    },
+    "Xldc": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Compensação de queda: X",
+      "en": "Line drop compensation: X",
+      "es": "Compensación de caída: X"
+     }
+    },
+    "delay1": {
+     "kind": "number",
+     "default": "30",
+     "unit": "s",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Retardo da primeira operação",
+      "en": "Delay of the first operation",
+      "es": "Retardo de la primera operación"
+     }
+    },
+    "delay2": {
+     "kind": "number",
+     "default": "5",
+     "unit": "s",
+     "when": {
+      "control": [
+       "auto"
+      ]
+     },
+     "label": {
+      "pt-BR": "Retardo das seguintes",
+      "en": "Delay of the next ones",
+      "es": "Retardo de las siguientes"
+     }
+    },
+    "range": {
+     "kind": "number",
+     "default": "10",
+     "unit": "%",
+     "label": {
+      "pt-BR": "Faixa de regulação (±)",
+      "en": "Regulation range (±)",
+      "es": "Rango de regulación (±)"
+     }
+    },
+    "steps": {
+     "kind": "number",
+     "default": "16",
+     "label": {
+      "pt-BR": "Degraus de cada lado",
+      "en": "Steps on each side",
+      "es": "Escalones de cada lado"
+     }
+    },
+    "tapA": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "AC",
+       "A"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição (fase A)",
+      "en": "Tap (phase A)",
+      "es": "Posición (fase A)"
+     }
+    },
+    "tapB": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "B"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição (fase B)",
+      "en": "Tap (phase B)",
+      "es": "Posición (fase B)"
+     }
+    },
+    "tapC": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "phases": [
+       "ABC",
+       "BC",
+       "AC",
+       "C"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição (fase C)",
+      "en": "Tap (phase C)",
+      "es": "Posición (fase C)"
+     }
+    },
+    "Rs": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência série (saída)",
+      "en": "Series resistance (output)",
+      "es": "Resistencia serie (salida)"
+     }
+    },
+    "Ls": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância série (saída)",
+      "en": "Series inductance (output)",
+      "es": "Inductancia serie (salida)"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "Frequência",
+      "en": "Frequency",
+      "es": "Frecuencia"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "voltmeter": {
    "category": "measures",
    "palette": true,
@@ -13811,26 +19458,60 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Sn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "Vpk": {
      "kind": "number",
      "default": "311",
-     "unit": "V"
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão de fase de pico (Vpk)",
+      "en": "Phase voltage peak (Vpk)",
+      "es": "Tensión de fase de pico (Vpk)"
+     }
     },
     "f": {
      "kind": "number",
      "default": "60",
-     "unit": "Hz"
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "Frequência (f)",
+      "en": "Frequency (f)",
+      "es": "Frecuencia (f)"
+     }
     },
     "phase": {
      "kind": "number",
      "default": "0",
-     "unit": "°"
+     "unit": "°",
+     "label": {
+      "pt-BR": "Ângulo da fase A",
+      "en": "Phase A angle",
+      "es": "Ángulo de la fase A"
+     }
     },
     "offset": {
      "kind": "number",
      "default": "0",
-     "unit": "V"
+     "unit": "V",
+     "label": {
+      "pt-BR": "Nível CC (só na simulação no tempo)",
+      "en": "DC offset (time simulation only)",
+      "es": "Nivel CC (solo en la simulación en el tiempo)"
+     }
     },
     "startTime": {
      "kind": "number",
@@ -14042,6 +19723,31 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     },
+     {
+      "id": "theta",
+      "kind": "out"
+     },
+     {
+      "id": "f",
+      "kind": "e"
+     },
+     {
+      "id": "fn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -14055,72 +19761,225 @@
     "Rs": {
      "kind": "number",
      "default": "0.5",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência do estator (Rs)",
+      "en": "Stator resistance (Rs)",
+      "es": "Resistencia del estator (Rs)"
+     }
     },
     "Ls": {
      "kind": "number",
      "default": "5e-3",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância síncrona (Ls)",
+      "en": "Synchronous inductance (Ls)",
+      "es": "Inductancia síncrona (Ls)"
+     }
     },
     "Maf": {
      "kind": "number",
      "default": "0.08",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância mútua campo–estator (Maf)",
+      "en": "Field–stator mutual inductance (Maf)",
+      "es": "Inductancia mutua campo–estator (Maf)"
+     }
     },
     "Rf": {
      "kind": "number",
      "default": "20",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de campo (Rf)",
+      "en": "Field resistance (Rf)",
+      "es": "Resistencia de campo (Rf)"
+     }
     },
     "Lf": {
      "kind": "number",
      "default": "3",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de campo (Lf)",
+      "en": "Field inductance (Lf)",
+      "es": "Inductancia de campo (Lf)"
+     }
     },
     "p": {
      "kind": "integer",
      "default": "2",
-     "min": 1
+     "min": 1,
+     "label": {
+      "pt-BR": "Pares de polos (p)",
+      "en": "Pole pairs (p)",
+      "es": "Pares de polos (p)"
+     }
     },
     "theta0": {
      "kind": "number",
      "default": "0",
-     "unit": "°"
+     "unit": "°",
+     "label": {
+      "pt-BR": "Ângulo inicial do rotor",
+      "en": "Initial rotor angle",
+      "es": "Ángulo inicial del rotor"
+     }
     },
     "J": {
      "kind": "number",
      "default": "0.01",
-     "unit": "kg·m²"
+     "unit": "kg·m²",
+     "label": {
+      "pt-BR": "Momento de inércia (J)",
+      "en": "Moment of inertia (J)",
+      "es": "Momento de inercia (J)"
+     }
     },
     "B": {
      "kind": "number",
      "default": "1e-3",
-     "unit": "N·m·s/rad"
+     "unit": "N·m·s/rad",
+     "label": {
+      "pt-BR": "Atrito viscoso (B)",
+      "en": "Viscous friction (B)",
+      "es": "Fricción viscosa (B)"
+     }
     },
     "w0": {
      "kind": "number",
      "default": "0",
-     "unit": "rad/s"
+     "unit": "rad/s",
+     "label": {
+      "pt-BR": "Velocidade inicial (ω0)",
+      "en": "Initial speed (ω0)",
+      "es": "Velocidad inicial (ω0)"
+     }
     },
     "lambda": {
      "kind": "number",
      "default": "0",
-     "unit": "Wb"
+     "unit": "Wb",
+     "label": {
+      "pt-BR": "Fluxo do ímã (λ)",
+      "en": "Magnet flux linkage (λ)",
+      "es": "Flujo del imán (λ)"
+     }
     },
     "Ld": {
      "kind": "number",
      "default": "0",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de eixo direto (Ld)",
+      "en": "Direct-axis inductance (Ld)",
+      "es": "Inductancia de eje directo (Ld)"
+     }
     },
     "Lq": {
      "kind": "number",
      "default": "0",
-     "unit": "H"
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de eixo em quadratura (Lq)",
+      "en": "Quadrature-axis inductance (Lq)",
+      "es": "Inductancia de eje en cuadratura (Lq)"
+     }
     },
     "Rc": {
      "kind": "number",
      "default": "0",
-     "unit": "Ω"
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de perdas no ferro (Rc)",
+      "en": "Iron-loss resistance (Rc)",
+      "es": "Resistencia de pérdidas en el hierro (Rc)"
+     }
+    },
+    "flowPm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência no eixo no fluxo (gerador: negativa)",
+      "en": "Shaft power in the flow (generator: negative)",
+      "es": "Potencia en el eje en el flujo (generador: negativa)"
+     }
+    },
+    "flowExc": {
+     "kind": "choice",
+     "default": "field",
+     "choices": [
+      "field",
+      "voltage"
+     ],
+     "label": {
+      "pt-BR": "Excitação no fluxo",
+      "en": "Excitation in the flow",
+      "es": "Excitación en el flujo"
+     }
+    },
+    "flowIf": {
+     "kind": "number",
+     "default": "1.25",
+     "unit": "A",
+     "when": {
+      "flowExc": [
+       "field"
+      ]
+     },
+     "label": {
+      "pt-BR": "Corrente de campo no fluxo",
+      "en": "Field current in the flow",
+      "es": "Corriente de campo en el flujo"
+     }
+    },
+    "flowV": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "flowExc": [
+       "voltage"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de linha da barra no fluxo",
+      "en": "Line voltage of the bus in the flow",
+      "es": "Tensión de línea de la barra en el flujo"
+     }
+    },
+    "flowQmin": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowExc": [
+       "voltage"
+      ]
+     },
+     "label": {
+      "pt-BR": "Menor potência reativa entregue (vazio: sem limite)",
+      "en": "Lowest delivered reactive power (blank: no limit)",
+      "es": "Menor potencia reactiva entregada (vacío: sin límite)"
+     }
+    },
+    "flowQmax": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowExc": [
+       "voltage"
+      ]
+     },
+     "label": {
+      "pt-BR": "Maior potência reativa entregue (vazio: sem limite)",
+      "en": "Highest delivered reactive power (blank: no limit)",
+      "es": "Mayor potencia reactiva entregada (vacío: sin límite)"
+     }
     }
    }
   },

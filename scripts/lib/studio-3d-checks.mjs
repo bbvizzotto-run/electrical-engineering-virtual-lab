@@ -57,7 +57,11 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
       await sleep(300);
       const r = await ev(`(() => { const d = ${PLOT}; const s = d.querySelector('.s-fig3d svg'); return { paths: s.querySelectorAll('path').length, texts: [...s.querySelectorAll('text')].map((t) => t.textContent), grad: !!s.querySelector('linearGradient'), plotly: !!d.querySelector('.main-svg'), canvas: !!d.querySelector('canvas'), role: d.getAttribute('role'), label: d.getAttribute('aria-label') }; })()`);
       if (r.paths < 200 || r.plotly || r.canvas || !r.grad || !r.texts.includes('Superficie')) return JSON.stringify(r);
-      if (!r.texts.includes('X') || !r.texts.includes('Y') || !r.texts.includes('Z')) return `rótulos automáticos X, Y, Z ausentes: ${r.texts.join('|')}`;
+      // Os rótulos automáticos viram LaTeX (texto transportado com marcador invisível, desenhado por KaTeX em g[data-eevl-math-slot]).
+      const latexLabel = (name) => r.texts.some((t) => t === name || t.endsWith('\u2063l\u2063' + name));
+      if (!latexLabel('X') || !latexLabel('Y') || !latexLabel('Z')) return `rótulos automáticos X, Y, Z ausentes: ${r.texts.join('|')}`;
+      const slots = await ev(`document.querySelectorAll('${'.s-fig3d svg g[data-eevl-math-slot]'}').length`);
+      if (slots < 3) return `rótulos LaTeX sem desenho (g[data-eevl-math-slot]): ${slots}`;
       return /3-D/.test(r.label) ? true : r.label;
     });
   }
@@ -115,7 +119,7 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
     await mouse('mouseMoved', p.x + 60, p.y + 60, { button: 'none', buttons: 0 });
     await mouse('mouseMoved', p.x, p.y, { button: 'none', buttons: 0 });
     const txt = await waitFor(`(() => { const t = ${PLOT}.querySelector('.s-fig3d-tip'); return t && !t.hidden ? t.textContent : ''; })()`, 4000);
-    return /x:.*\ny:.*\nz:/.test(txt || '') ? true : `tip: ${JSON.stringify(txt)}`;
+    return /x:.*\ny:.*\nz:/.test(txt || '') || /X.*mathrel.*Y.*mathrel.*Z.*mathrel/s.test(txt || '') ? true : `tip: ${JSON.stringify(txt)}`;   // rótulos automáticos X, Y, Z saem em LaTeX
   });
   await test('clique fixa datatip 3-D (Modo datatip) e Esc remove', async () => {
     const p = await ev(`(() => { const v = window.__figs.plotView().cells[0].view; const q = v.project(0, 0, 0); const r = v.el.getBoundingClientRect(); return { x: r.left + q[0], y: r.top + q[1] }; })()`);
@@ -123,7 +127,7 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
     await mouse('mousePressed', p.x, p.y, { buttons: 1 }); await mouse('mouseReleased', p.x, p.y, { buttons: 0 });
     if (!(await waitFor('window.__figs.snapshot().figures[0].pins.length === 1', 3000))) return 'datatip não fixado';
     await sleep(300);
-    const shown = await ev(`/x: /.test(${PLOT}.querySelector('.s-fig3d svg').textContent)`);
+    const shown = await ev(`/x: |mathrel\\{:\\}/.test(${PLOT}.querySelector('.s-fig3d svg').textContent)`);
     await key('Escape');
     const gone = await waitFor('window.__figs.snapshot().figures[0].pins.length === 0', 3000);
     return shown && gone ? true : JSON.stringify({ shown, gone });
@@ -169,12 +173,12 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
     await ev("document.documentElement.dataset.theme = 'light', true"); await sleep(500);
     return bg && bg !== '#172f43' ? true : `texto na cor ${bg}`;
   });
-  await test('idioma: ticks formatados pelo Intl (en usa ponto, pt-BR vírgula)', async () => {
+  await test('idioma: ticks das figuras 3-D usam sempre ponto decimal (formato en, como nas figuras 2-D), em qualquer idioma', async () => {
     await runScript(SURF);
     const tx = async (l) => { await ev(`document.documentElement.lang = '${l}', true`); await sleep(700); return ev(`[...${PLOT}.querySelectorAll('.s-fig3d svg text')].map((t) => t.textContent).filter((s) => /\\d/.test(s)).join(' ')`); };
     const pt = await tx('pt-BR'); const en = await tx('en'); const es = await tx('es');
     await ev(`document.documentElement.lang = '${lang}', true`);
-    return /,/.test(pt) && /\./.test(en) && !/,/.test(en) && /,/.test(es) ? true : JSON.stringify({ pt, en, es });
+    return [pt, en, es].every((t) => /\d\.\d/.test(t) && !/\d,\d/.test(t)) ? true : JSON.stringify({ pt, en, es });
   });
   await test('subplot 1x2 com eixos 3-D e 2-D (Plotly na célula 2-D), exportação SVG composta', async () => {
     await setDoc("subplot(1, 2, 1); [X, Y] = meshgrid(-2:0.5:2); surf(X, Y, X.*Y); title('3D'); subplot(1, 2, 2); plot(0:5, (0:5).^2); title('2D'); sgtitle('Mista');");

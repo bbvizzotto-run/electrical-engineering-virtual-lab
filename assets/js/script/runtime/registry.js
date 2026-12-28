@@ -57,16 +57,17 @@
 //     sum([]) = 0, prod([]) = 1, mean([]) = NaN (0×0 sem dim dá escalar), como no Octave.
 
 import { fail } from './errors.js';
-import { makeMatrix, canon, isMatrix, toMatrix, toRealScalar, sizeOf, numelOf, limits } from './value.js';
+import { makeMatrix, canon, isMatrix, toMatrix, toRealScalar, sizeOf, numelOf, limits, dimsOf, makeND } from './value.js';
 import { linspace as coreLinspace } from '../../core/numeric.js';
 import { power as opPower, complexpower as opComplexPower } from './ops.js';
 import {
-  numeric, build, bad, parseDims, dimArg, defaultDim, isEmptyArg, EPS, csqrt, cexp, clog, csin, ccos,
+  numeric, build, bad, parseDims, parseDimsND, dimArg, defaultDim, isEmptyArg, EPS, csqrt, cexp, clog, csin, ccos,
   roundHalfAway, unary, domain, zip, entry,
 } from './fnlib.js';
 import { ENTRIES as ELEMENTARY } from './fn-elementary.js';
 import { isSys, expSys } from './sys.js';
 import { ENTRIES as ARRAYS } from './fn-arrays.js';
+import { ENTRIES as ND_ENTRIES, dispatchND, hasND } from './nd.js';
 import { ENTRIES as PREDICATES_ENV } from './fn-env.js';
 import { ENTRIES as TEXT } from './fn-text.js';
 import { ENTRIES as LINALG } from './fn-linalg.js';
@@ -95,8 +96,7 @@ import { ENTRIES as EVLM } from './fn-evlm.js';
 
 function fill(value) {
   return (args, nargout, fname) => {
-    const [r, c] = parseDims(args, fname);
-    const m = makeMatrix(r, c);
+    const m = makeND(parseDimsND(args, fname));
     if (value !== 0) m.re.fill(value);
     return [canon(m)];
   };
@@ -110,7 +110,26 @@ function eye(args) {
 }
 
 function size(args, nargout) {
-  const [r, c] = sizeOf(args[0]);
+  const dd = dimsOf(args[0]);
+  const [r, c] = dd;
+  if (dd.length > 2) {
+    if (args.length === 2) {
+      if (nargout > 1) fail('tooManyOutputs', { name: 'size', max: 1 });
+      const D = numeric(args[1], 'size');
+      if (D.im) return bad('size', 'dim deve ser um inteiro positivo.');
+      const out = Float64Array.from(D.re, (d) => {
+        if (!Number.isInteger(d) || d < 1) bad('size', 'dim deve ser um inteiro positivo.');
+        return d <= dd.length ? dd[d - 1] : 1;
+      });
+      return [build(1, out.length, out)];
+    }
+    if (nargout <= 1) return [build(1, dd.length, Float64Array.from(dd))];
+    // [a, b] = size(A) dobra as dimensões restantes na última saída, como o MATLAB
+    const outs = dd.slice(0, nargout);
+    if (nargout < dd.length) outs[nargout - 1] = dd.slice(nargout - 1).reduce((x, y) => x * y, 1);
+    while (outs.length < nargout) outs.push(1);
+    return outs;
+  }
   if (args.length === 2) {
     if (nargout > 1) fail('tooManyOutputs', { name: 'size', max: 1 });
     const D = numeric(args[1], 'size');
@@ -244,6 +263,7 @@ function fold(kind, args) {
   const outC = dim === 1 ? M.cols : 1;
   const count = dim === 1 ? M.rows : M.cols;
   const slices = dim === 1 ? M.cols : M.rows;
+  if (!(outR * outC <= limits.maxElements)) makeMatrix(outR, outC); // lança matrixTooLarge antes de alocar o buffer
   const re = new Float64Array(outR * outC);
   const im = M.im ? new Float64Array(outR * outC) : null;
   for (let s = 0; s < slices; s++) {
@@ -411,16 +431,19 @@ const ENTRIES = [
     doc: "Número de variáveis da tabela ou colunas da matriz.", example: "n = width(table([1 2]))" }),
   entry({ name: "istable", fn: a => [isTable(a[0])], retKind: "logical", onComplex: "n/a",
     doc: "Verdadeiro se o valor é uma tabela.", example: "flag = istable(table(1))" }),
-  shapeCtor('zeros', 'Matriz de zeros: zeros(n), zeros(m,n) ou zeros([m n]).', 'zeros(2,3)', fill(0)),
-  shapeCtor('ones', 'Matriz de uns: ones(n), ones(m,n) ou ones([m n]).', 'ones(2,3)', fill(1)),
+  shapeCtor('zeros', 'Matriz de zeros: zeros(n), zeros(m,n), zeros(m,n,p) ou zeros([m n p]).', 'zeros(2,3)', fill(0)),
+  shapeCtor('ones', 'Matriz de uns: ones(n), ones(m,n), ones(m,n,p) ou ones([m n p]).', 'ones(2,3)', fill(1)),
   shapeCtor('eye', 'Matriz identidade: eye(n), eye(m,n) ou eye([m n]).', 'eye(3)', (a) => eye(a)),
   entry({
     name: 'size', fn: size, maxIn: 2, maxOut: Infinity, onComplex: 'real', retKind: 'double',
-    doc: 'Tamanho: size(A) dá [linhas colunas]; size(A,k) dá uma dimensão; [r,c] = size(A).', example: '[r, c] = size(A)',
+    doc: 'Tamanho: size(A) dá [linhas colunas] (ou [linhas colunas páginas] num arranjo 3-D); size(A,k) dá uma dimensão; [r,c] = size(A).', example: '[r, c] = size(A)',
   }),
   entry({ name: 'numel', fn: (a) => [numelOf(a[0])], onComplex: 'real', doc: 'Número de elementos.', example: 'numel(zeros(3,4))' }),
   entry({
-    name: 'length', fn: (a) => { const [r, c] = sizeOf(a[0]); return [r === 0 || c === 0 ? 0 : Math.max(r, c)]; },
+    name: 'ndims', fn: (a) => [dimsOf(a[0]).length], onComplex: 'real', doc: 'Número de dimensões (2 ou 3).', example: 'ndims(zeros(2,2,3))',
+  }),
+  entry({
+    name: 'length', fn: (a) => { const d = dimsOf(a[0]); return [d.some((x) => x === 0) ? 0 : Math.max(...d)]; },
     onComplex: 'real', doc: 'Maior dimensão (0 se vazio).', example: 'length([1 2 3])',
   }),
   entry({
@@ -496,7 +519,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS, ...DSP, ...STRUCTS, ...CELLS, ...TABLES, ...TABLE_OPS, ...TABLE_GROUP, ...TIMETABLES, ...EVLM];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...ND_ENTRIES, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS, ...DSP, ...STRUCTS, ...CELLS, ...TABLES, ...TABLE_OPS, ...TABLE_GROUP, ...TIMETABLES, ...EVLM];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {
@@ -522,6 +545,10 @@ export function callFunction(name, args, nargout = 1, hints) {
   // Entradas com maxOut 0 (disp, clc...) aceitam nargout ≤ 1 (o chamador sempre passa ≥ 1) e devolvem [];
   // pedir um valor delas (x = disp(1)) é erro `noOutput` do executor.
   if (want > Math.max(1, e.maxOut)) fail('tooManyOutputs', { name: e.name, max: e.maxOut });
+  if (hasND(args)) {
+    const nd = dispatchND(e, args, want);
+    if (nd) return nd.slice(0, want);
+  }
   const res = e.nameHints ? e.fn(args, want, hints) : e.fn(args, want);
   if (e.maxOut === 0) return [];
   const outs = Array.isArray(res) ? res : [res];

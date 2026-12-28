@@ -1409,6 +1409,8 @@
         "BER"
       ]
     },
+    "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/digital-communications/digital-modulation/index.html",
     "thumbnail": "assets/images/digital-modulation.svg",
     "authors": [
@@ -1487,6 +1489,8 @@
         "teoría de la información"
       ]
     },
+    "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/digital-communications/entropy-coding/index.html",
     "thumbnail": "assets/images/entropy-coding.svg",
     "authors": [
@@ -1559,6 +1563,8 @@
         "video"
       ]
     },
+    "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/digital-communications/adaptive-streaming/index.html",
     "thumbnail": "assets/images/adaptive-streaming.svg",
     "authors": [
@@ -1955,6 +1961,8 @@
         "codificación por transformada"
       ]
     },
+    "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/signal-processing/image-compression-dct/index.html",
     "thumbnail": "assets/images/image-compression-dct.svg",
     "authors": [

@@ -30,7 +30,7 @@ function classifySide(state, id, side, moving, destinationOf) {
   // o par vira feixe se o outro componente também vai (ou já está) em `uni` e os três fios chegam aos pinos A, B, C do MESMO lado dele, na mesma ordem
   const peerView = moving.has(peerId) ? destinationOf(peer) : viewOf(peer.params);
   const peerSides = uniSides(peer.type, peer.params);
-  const peerSide = peerSides.find((s) => ends.every((e, k) => e.portId === s.pins[k]));
+  const peerSide = peerSides.find((s) => s.set === side.set && ends.every((e, k) => e.portId === s.pins[k]));
   if (peerSide && peerView === 'uni') {
     // reciprocidade: o outro lado também tem UM fio por fase, e cada um é o mesmo fio que chega aqui. Sem isso (derivação, fio a mais, fase solta) a fusão é unilateral e
     // removeria fios de que o outro lado precisa: o lado fica ambíguo e pede decisão.
@@ -72,7 +72,10 @@ export function planTransfer(state, ids, destino, {keep = null, registry = null}
   const stay = keep instanceof Set ? keep : new Set(keep ?? []);   // componentes que o usuário decidiu manter convencionais: não convertem, então não são par de fusão de ninguém
   const moving = new Set(ids.filter((id) => !stay.has(id)));
   const destinationOf = (c) => (hasUniProfile(c.type) ? destino : viewOf(c.params));
+  // a submodel instance with a one-line frame (D13): only its frame changes; its pins (grouped or not) are the same in both views, so no wire changes
+  const framed = (c) => { try { return String(c.type).startsWith('sub.') && !!registry?.hasType?.(c.type) && registry.getType(c.type).singleFrame === true; } catch { return false; } };
   for (const c of comps) {
+    if (!hasUniProfile(c.type) && framed(c)) { const from = viewOf(c.params), to = stay.has(c.id) ? from : destino; plan.items.push({id: c.id, type: c.type, change: from === to ? 'move' : 'set-view', from, to, sides: []}); continue; }
     if (!hasUniProfile(c.type)) { plan.items.push({id: c.id, type: c.type, change: 'move', from: null, to: null, sides: []}); continue; }
     const from = viewOf(c.params);
     if (stay.has(c.id)) { plan.items.push({id: c.id, type: c.type, change: 'move', from, to: from, sides: []}); continue; }
@@ -86,7 +89,7 @@ export function planTransfer(state, ids, destino, {keep = null, registry = null}
       if (s.neutral?.pins.length > 1 && !tied(state, registry, c.id, s.neutral.pins)) plan.decisions.push({id: c.id, group: s.group, reason: 'neutral-not-common', options: ['keep-conventional', 'cancel']});
       const r = classifySide(state, c.id, s, moving, destinationOf);
       if (r.kind === 'ambiguous') plan.decisions.push({id: c.id, group: s.group, reason: r.reason, options: ['keep-conventional', 'insert-adapters', 'cancel']});
-      if (r.kind === 'boundary') plan.warnings.push(`${c.id}.${s.group}: fios de fronteira; será inserido um adaptador Agrupar (ABC) por lado`);
+      if (r.kind === 'boundary') plan.warnings.push(`${c.id}.${s.group}: fios de fronteira; será inserido um adaptador Agrupar (${s.set}) por lado`);
       return {group: s.group, ...r};
     });
     plan.items.push({id: c.id, type: c.type, change: 'set-view', from, to: destino, sides});

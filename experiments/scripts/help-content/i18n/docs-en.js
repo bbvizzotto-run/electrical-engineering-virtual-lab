@@ -57,10 +57,13 @@ export const DOCS = {
  "qfuncinv": "Inverse of the Q-function: x such that Q(x) = y, for y in [0, 1] (NaN outside).",
  "d2d": "d2d(sys, Ts[, method[, Wc]]): changes the sample time through d2c and c2d with the same method. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (Wc below Nyquist at both sample times), 'matched' (SISO) and 'euler' (for teaching).",
  "c2dm": "[numd, dend] = c2dm(num, den, Ts[, method[, Wc]]) or [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, method[, Wc]]): same calculation as c2d, returning coefficients (rows) or matrices. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO), 'euler' (forward, for teaching) and 'impulse' (strictly proper systems). Finite positive Ts; no improper systems.",
- "zeros": "Matrix of zeros: zeros(n), zeros(m,n) or zeros([m n]).",
- "ones": "Matrix of ones: ones(n), ones(m,n) or ones([m n]).",
+ "zeros": "Matrix of zeros: zeros(n), zeros(m,n), zeros(m,n,p) or zeros([m n p]).",
+ "ones": "Matrix of ones: ones(n), ones(m,n), ones(m,n,p) or ones([m n p]).",
  "eye": "Identity matrix: eye(n), eye(m,n) or eye([m n]).",
- "size": "Size: size(A) gives [rows columns]; size(A,k) gives one dimension; [r,c] = size(A).",
+ "size": "Size: size(A) gives [rows columns] (or [rows columns pages] for a 3-D array); size(A,k) gives one dimension; [r,c] = size(A).",
+ "ndims": "Number of dimensions (2 or 3).",
+ "squeeze": "Removes the dimensions of size 1 of a 3-D array: squeeze(P(1,1,:)) gives a column vector.",
+ "permute": "Reorders the dimensions: permute(A, [2 1 3]) transposes each page.",
  "numel": "Number of elements.",
  "length": "Largest dimension (0 if empty).",
  "isempty": "True if the value has no elements.",
@@ -116,7 +119,7 @@ export const DOCS = {
  "nthroot": "Real n-th root. A negative x requires an odd integer n (nthroot(-8, 3) = -2); otherwise it is an error.",
  "horzcat": "Horizontal concatenation, equivalent to [A, B, ...].",
  "vertcat": "Vertical concatenation, equivalent to [A; B; ...].",
- "cat": "cat(dim, A, B, ...): dim = 1 is vertical, dim = 2 is horizontal. dim > 2 is not supported (2-D only).",
+ "cat": "cat(dim, A, B, ...): dim = 1 is vertical, dim = 2 is horizontal, dim = 3 stacks pages (3-D array). dim > 3 is not supported.",
  "fliplr": "Reverses the order of the columns (left-right mirror).",
  "flipud": "Reverses the order of the rows (up-down mirror).",
  "circshift": "Circular shift: circshift(A, k) (first non-singleton dimension), circshift(A, k, dim) or circshift(A, [kr kc]).",
@@ -317,7 +320,7 @@ export const DOCS = {
  "print": "Like disp: print(\"Result:\", a). Scalars on the same line, matrices on a new line. (In MATLAB and Octave, print exports figures.)",
  "clc": "Clears the console.",
  "clear": "Deletes workspace variables: clear() deletes all; clear(\"x\", \"y\") only the named ones.",
- "format": "Display format: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format() returns to short.",
+ "format": "Display format: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format(\"long\", \"e\") uses scientific notation; format() returns to short.",
  "who": "Lists the names of the workspace variables.",
  "exist": "Checks whether a variable exists in the workspace: exist('x', 'var') returns 1 if it exists and 0 if not (including variables created with ;).",
  "class": "Class of the value, as text: \"double\", \"logical\", \"char\", \"function_handle\" or \"tf\"/\"zpk\"/\"ss\".",
@@ -328,6 +331,7 @@ export const DOCS = {
  "fsolve": "[x, fval, exitflag] = fsolve(f, x0): solves the nonlinear system F(x) = 0 by Newton–Raphson. x keeps the shape of x0 and fval keeps the shape returned by f. Option pairs: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
  "integral": "[q, errbnd] = integral(f, a, b): definite integral (adaptive Simpson). f is called with scalars; a and b can be ±Inf if f decays. Option pairs: \"AbsTol\", \"RelTol\".",
  "fminsearch": "[x, fval, exitflag] = fminsearch(f, x0): derivative-free local minimum (Nelder–Mead simplex). f receives x with the shape of x0. Option pairs: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\".",
+ "particleswarm": "[x, fval, exitflag, output] = particleswarm(f, nvars, lb, ub): global minimum search by particle swarm, within the bounds lb and ub. f receives x as a row. The method is random: use rng to repeat it and compare several seeds. Option pairs: \"SwarmSize\", \"MaxIterations\", \"MaxStallIterations\", \"FunctionTolerance\", \"ObjectiveLimit\", \"MaxTime\", \"InitialSwarmMatrix\", \"InertiaRange\", \"SelfAdjustmentWeight\", \"SocialAdjustmentWeight\", \"MinNeighborsFraction\", \"UseParallel\", \"Workers\".",
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): local minimum of f(x) on the interval [x1, x2] (Brent: golden section and parabola). f is never evaluated at the endpoints. Option pairs: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
  "figure": "Creates a figure (figure) or makes figure n the current one (figure(n)); returns the number.",
  "gcf": "Number of the current figure (creates one if there is none).",
@@ -459,12 +463,14 @@ export const FORMS = {
   "n×n matrix of zeros",
   "m×n matrix of zeros",
   "the dimensions come from a vector [m n]",
-  "same size as another matrix"
+  "same size as another matrix",
+  "3-D array: 3 pages of m×n, reached with A(:,:,k)"
  ],
  "ones": [
   "n×n matrix of ones",
   "m×n matrix of ones",
-  "the dimensions come from a vector [m n]"
+  "the dimensions come from a vector [m n]",
+  "3-D array: 3 pages of m×n"
  ],
  "eye": [
   "n×n identity matrix",
@@ -473,11 +479,21 @@ export const FORMS = {
  ],
  "size": [
   "row vector [rows columns]",
-  "size along dimension k (1 = rows, 2 = columns)",
+  "size along dimension k (1 = rows, 2 = columns, 3 = pages)",
   "rows and columns in separate variables"
  ],
  "numel": [
   "number of elements (rows × columns)"
+ ],
+ "ndims": [
+  "number of dimensions: 2 for matrices, 3 for 3-D arrays"
+ ],
+ "squeeze": [
+  "removes the dimensions of size 1: a column vector with the (1,2) position of each page"
+ ],
+ "permute": [
+  "reorders the dimensions; [2 1 3] transposes each page",
+  "the third dimension becomes the rows"
  ],
  "length": [
   "largest dimension (0 if the value is empty)"
@@ -667,7 +683,8 @@ export const FORMS = {
  ],
  "cat": [
   "dim = 1: stacks vertically",
-  "dim = 2: concatenates side by side"
+  "dim = 2: concatenates side by side",
+  "dim = 3: stacks A and B as pages of a 3-D array"
  ],
  "fliplr": [
   "reverses the order of the columns (left-right mirror)"
@@ -1529,6 +1546,7 @@ export const FORMS = {
  ],
  "format": [
   "display with more digits; also \"short\", \"shortEng\" and \"longEng\"",
+  "scientific notation with more digits (also format(\"short\", \"e\"))",
   "returns to the short format"
  ],
  "who": [
@@ -1576,6 +1594,13 @@ export const FORMS = {
   "derivative-free local minimum (Nelder–Mead), from x0",
   "also returns the minimum value and the exit flag",
   "option pairs: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\""
+ ],
+ "particleswarm": [
+  "global particle swarm search, with 2 variables between lb and ub; f receives x as a row",
+  "also returns the cost, the exit flag (1 converged, 0 iteration limit, -2 no feasible point, -3 ObjectiveLimit, -5 MaxTime) and a structure with iterations, funccount, message and failedcount",
+  "rng before the call repeats the search; a scalar bound applies to every variable",
+  "known starting points, one per row; the rest of the swarm is drawn at random",
+  "evaluates the particles in parallel, like a parfor; worthwhile when the function is slow (for example, with simulate)"
  ],
  "fminbnd": [
   "local minimum in an interval [x1, x2] (Brent: golden section and parabola); never evaluates at the endpoints",

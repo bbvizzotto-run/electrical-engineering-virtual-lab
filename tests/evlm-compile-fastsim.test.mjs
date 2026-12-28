@@ -12,6 +12,8 @@ import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
 import { evlmView } from '../assets/js/evlm/fastsim-view.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { buildSimpleC } from '../assets/js/fastsim/simple-c-build.js';
+import { compileWithWcc } from '../assets/js/c-compiler/compile-core.js';
 import { makeLoader } from './helpers/harness.mjs';
 
 const FS = new URL('../experiments/fast-sim/examples/', import.meta.url), DOCS = new URL('../docs/evlm/examples/', import.meta.url);
@@ -79,6 +81,10 @@ test('kinds of change: graphic, numeric (with what changed) and structural', () 
   assert.equal(classifyChange(ir(pll), ir(pll, { values: { method: 'dsogi' } })).kind, 'structural');
 });
 
+let wccFiles;
+/** The C compiler of the site, read once and only when a model has C code. */
+const wcc = () => (wccFiles ??= { wasmBytes: readFileSync(new URL('../assets/vendor/wcc/1/cc.wasm', import.meta.url)), sysroot: JSON.parse(readFileSync(new URL('../assets/vendor/wcc/1/sysroot.json', import.meta.url), 'utf8')) });
+
 /** Every number a run gives that a model decides. */
 function sameRun(a, b, label) {
   assert.deepEqual(Array.from(b.t), Array.from(a.t), `${label}: time steps`);
@@ -94,17 +100,21 @@ const short = (m) => {
   return { ...m, simulation: { ...s, tStop: Math.min(Number(s.tStop) || 0.01, 200 * dt * dec) } };   // 200 recorded points
 };
 
+const RMS_ONLY_EXAMPLES = new Set(['inverter-pll-pq.evlm', 'hvdc-elo-fluxo.evlm']);   // the second: steady-state AC/DC power flow only, its converter station has no time model; checked by tests/hvdc-elo-examples.test.mjs
 test('an .evlm gives the same numbers as the equivalent JSON model, in every FastSim example', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'evlm-eq-')), loader = makeLoader(dir);
   try {
     for (const f of fsFiles) {
+      if (RMS_ONLY_EXAMPLES.has(f)) continue;   // phasor components (RMS dynamics of a SEP region): no time-domain model; their numbers are checked by tests/sep-rms-example-inverter.test.mjs
       // the JSON model as the editor holds it, and the .evlm of the same model compiled by the one path
       const raw = read(FS, f);
       const json = f.endsWith('.json') ? (JSON.parse(raw).model ?? JSON.parse(raw)) : evlmView(raw).model;
       const text = f.endsWith('.json') ? printEvlmModel(json).text : raw;
       const c = compile(text);
       assert.ok(c.canSimulate, `${f}: ${JSON.stringify([...c.problems.validation, ...c.problems.engine].slice(0, 2))}`);
-      const [a, b] = await Promise.all([runModel(short(json), {}, { loader }), runModel(short(c.model), {}, { loader })]);
+      const ja = short(json), jb = short(c.model);
+      for (const m of [ja, jb]) await buildSimpleC(m, (job) => compileWithWcc(job, wcc()));   // Simple C blocks run compiled, as in the editor
+      const [a, b] = await Promise.all([runModel(ja, {}, { loader }), runModel(jb, {}, { loader })]);
       assert.ok(a.t.length > 10, `${f}: ran`);
       sameRun(a, b, f);
     }
@@ -130,7 +140,7 @@ test('kinds of change: graphic metadata is taken off by its place, never by the 
   const isr = read(DOCS, 'buck_isr.evlm'), url = isr.match(/https:\/\/raw\.githubusercontent\.com\/[^'"\s)]+/)?.[0];
   assert.ok(url, 'buck_isr has an external file');
   assert.equal(classifyChange(ir(isr), ir(isr.replace(url, url.replace('v1.0', 'v1.1')))).kind, 'structural');
-  assert.equal(classifyChange(ir(isr), ir(isr.replace('return clamp(x, DMIN, DMAX);', 'return clamp(x, DMIN, 0.9f);'))).kind, 'structural');
+  assert.equal(classifyChange(ir(isr), ir(isr.replace('y = clamp(x, DMIN, DMAX);', 'y = clamp(x, DMIN, 0.9);'))).kind, 'structural');
   // names a person chose that match metadata keys (source, line, layout, span, wires) are model, not drawing
   const named = [
     'evlm 1', 'model nomes', '  parameters', '    source = param(5, unit=\'V\')', '    line = param(2, unit=\'ohm\')', '    span = param(3, unit=\'ohm\')', '  end',

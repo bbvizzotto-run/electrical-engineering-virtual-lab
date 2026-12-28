@@ -1,0 +1,53 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "busbar",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Barra (diagrama unifilar)",
+  "summary": "Barra de un diagrama unifilar: una barra dibujada como un trazo, donde los cables se conectan directamente en cualquier punto. No tiene pines visibles ni número de conexiones que configurar: cada cable que termina en la barra es una derivación. No tiene impedancia ni ecuación propia: todo lo conectado a ella está en la misma red.",
+  "ports": [
+    {
+      "id": "U2t",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Punto de conexión de la barra a 20 px del inicio, sobre el eje. Cada 10 px de la barra hay dos puntos así (t arriba, b abajo); no se dibujan.",
+      "example": "U2t=b1"
+    },
+    {
+      "id": "U2b",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Punto de conexión a 20 px, bajo el eje.",
+      "example": "U2b=b1"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conductores de la barra: ABC (trifásica), ABCN (con neutro), AB, BC, AC, A, B o C. Solo se conectan puertos con el mismo conjunto. Cambiar el conjunto de una barra conectada suelta sus cables, porque los puntos de conexión pasan a ser puertos de otro tipo.",
+        "example": "ABC"
+      },
+      "length": {
+        "text": "Longitud de la barra (px, múltiplo de 10, de 40 a 3000): un cable puede terminar en cualquier punto de 10 en 10 px de ella. Alargar la barra no mueve ningún cable.",
+        "example": "120"
+      }
+    },
+    "notes": [
+      "La barra es ideal: no es un elemento de la simulación y no crea nodos. Conectar dos dispositivos a la barra equivale a conectarlos entre sí, conductor a conductor, por nombre (A con A, B con B, C con C).",
+      "Para medir o conectar un componente convencional, separe los conductores con el bloque Separar (conjunto ABC) en uno de los cables.",
+      "Tire un cable del pin de un componente hasta la barra: termina donde lo suelte. Un cable que cruza la barra no conecta. Gire el componente para una barra vertical.",
+      "La tensión base y el tipo de barra (referencia, PV, PQ) del flujo de carga aún no son parámetros de la barra. Las bases se dan en la región. Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 6.3."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "line",
+    "equivalent_grid",
+    "demux"
+  ],
+  "todo": []
+}

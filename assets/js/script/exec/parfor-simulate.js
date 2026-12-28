@@ -10,18 +10,20 @@ import { localizeError } from '../messages/index.js';
  */
 export function createIterationEvlm({ loader } = {}) {
   let core = null;
-  const load = () => (core ??= Promise.all([import('../../evlm/run.js'), import('../../fastsim/runner.js')]));
-  return async ({ op, text, values, lang, files, path }) => {
-    const [{ validateEvlm, runEvlm }, { runModel }] = await load();
+  const load = () => (core ??= Promise.all([import('../../evlm/run.js'), import('../../fastsim/runner.js'), import('../../fastsim/c-function-build.js')]));
+  return async ({ op, text, values, lang, files, path, compiled, compileErrors }) => {
+    const [{ validateEvlm, runEvlm }, { runModel }, { seedCFunctionCache }] = await load();
     if (op === 'validate') {
       const { ok, canSimulate, problems } = validateEvlm(String(text), { values: values ?? {}, lang, files: files ?? null, path: path ?? '' });
       return { ok, canSimulate, problems };
     }
     if (op !== 'simulate') throw new Error(`unknown request ${op}`);
+    if (compiled) seedCFunctionCache(compiled, compileErrors);   // os módulos C que a página compilou: sem eles, o compilador C que não existe aqui seria chamado
     return runEvlm(String(text), {
       values: values ?? {}, lang, files: files ?? null, path: path ?? '',
       run: (model, params) => runModel(model, params, loader ? { loader } : {}),
-      compileC: () => { throw new Error(localizeError('parforSimpleC', {}, lang || 'en', 'simple_c blocks do not run inside parfor')); },
+      // a iteração não tem compilador C: um simple_c não roda aqui; um bloco C cujo projeto a página não compilou antes da região (o código ou os pinos mudam com o parâmetro da iteração) também não
+      compileC: (job) => { throw new Error(job?.files && 'eevl_glue.c' in job.files ? localizeError('parforPrograms', {}, lang || 'en', 'a C block was not compiled before the region') : localizeError('parforSimpleC', {}, lang || 'en', 'simple_c blocks do not run inside parfor')); },
     });
   };
 }

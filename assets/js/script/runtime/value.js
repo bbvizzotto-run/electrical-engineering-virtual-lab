@@ -6,7 +6,10 @@
 //  - boolean  lógico escalar;
 //  - string   texto (char), vetor linha; '' é 0×0, como no MATLAB;
 //  - Matrix   {type:'matrix', rows, cols, dims, re, im, logical}, column-major.
-//             `dims` vale sempre null na v1 (2-D; reservado para N-D, seção 7).
+//             `dims` é null em arranjos 2-D e, em arranjos 3-D, [d1, d2, d3] (d3 ≠ 1). Nesse caso `rows` = d1 e
+//             `cols` = d2·d3 (a visão 2-D desdobrada, que coincide com a indexação de dois subscritos do MATLAB);
+//             o código 2-D que ignora `dims` enxerga essa visão, e o registro recusa (ndUnsupported) as funções
+//             que não declaram suporte a 3-D. Ver nd.js.
 //             `im` é null para real. Lógicas nunca são complexas.
 // Invariantes: uma matriz 1×1 real não lógica vira number; uma 1×1 lógica vira boolean; complexo
 // 1×1 continua Matrix (não há escalar complexo nativo no JS). Complexo nunca volta a real sozinho.
@@ -23,6 +26,9 @@ export function setLimits(opts = {}) {
   }
   return { ...limits };
 }
+
+/** Número máximo de dimensões aceitas (matrizes até 3-D). */
+export const MAX_DIMS = 3;
 
 function checkSize(rows, cols) {
   const n = rows * cols;
@@ -74,6 +80,39 @@ export function canon(m) {
   if (!isMatrix(m)) return m;
   if (m.rows === 1 && m.cols === 1 && m.im === null) return m.logical ? m.re[0] !== 0 : m.re[0];
   return m;
+}
+
+// ---- arranjos 3-D ------------------------------------------------------------------------------
+
+/** Dimensões normalizadas: ao menos 2 e sem dimensões finais iguais a 1 (como o MATLAB). */
+export function normDims(d) {
+  const out = Array.from(d);
+  while (out.length > 2 && out[out.length - 1] === 1) out.pop();
+  while (out.length < 2) out.push(1);
+  return out;
+}
+
+/** Todas as dimensões de um valor: [linhas, colunas] ou [d1, d2, d3]. */
+export function dimsOf(v) {
+  if (isMatrix(v) && v.dims) return v.dims.slice();
+  return sizeOf(v);
+}
+
+/** Dá a uma matriz recém-criada as dimensões `dims` (mesmo número de elementos); 2-D desfaz `dims`. Devolve m. */
+export function setDims(m, dims) {
+  const d = normDims(dims);
+  if (d.length > MAX_DIMS) fail('tooManyDims');
+  m.rows = d[0];
+  m.cols = d.length === 2 ? d[1] : d[1] * d[2];
+  m.dims = d.length > 2 ? d : null;
+  return m;
+}
+
+/** Matriz com dimensões arbitrárias (até MAX_DIMS), zerada se re for omitido. Não normaliza 1×1. */
+export function makeND(dims, re, im = null, logical = false) {
+  const d = normDims(dims);
+  if (d.length > MAX_DIMS) fail('tooManyDims');
+  return setDims(makeMatrix(d[0], d.length === 2 ? d[1] : d[1] * d[2], re, im, logical), d);
 }
 
 /** Complexo escalar canônico. */
@@ -198,7 +237,9 @@ export const empty = () => makeMatrix(0, 0);
 /** Cópia profunda (semântica de valor: o runtime nunca altera argumentos). */
 export function copyValue(v) {
   if (!isMatrix(v)) return v;
-  return makeMatrix(v.rows, v.cols, v.re.slice(), v.im ? v.im.slice() : null, v.logical);
+  const c = makeMatrix(v.rows, v.cols, v.re.slice(), v.im ? v.im.slice() : null, v.logical);
+  c.dims = v.dims ? v.dims.slice() : null;
+  return c;
 }
 
 /** Valor lógico de uma condição (if/while): todos os elementos não nulos e não vazio, como no MATLAB. */

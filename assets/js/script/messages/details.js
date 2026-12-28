@@ -6,6 +6,12 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ // nd.js (arranjos 3-D)
+ ["a ordem das dimensões deve ser real.", "the dimension order must be real.", "el orden de las dimensiones debe ser real."],
+ ["a ordem deve ser uma permutação de 1:n com n entre 2 e {1}.", "the order must be a permutation of 1:n with n between 2 and {1}.", "el orden debe ser una permutación de 1:n con n entre 2 y {1}."],
+ ["a ordem deve ser uma permutação de 1:n, sem repetições.", "the order must be a permutation of 1:n, without repeats.", "el orden debe ser una permutación de 1:n, sin repeticiones."],
+ ["a ordem deve citar todas as dimensões do arranjo.", "the order must name every dimension of the array.", "el orden debe citar todas las dimensiones del arreglo."],
+ ["tamanho inconsistente.", "inconsistent size.", "tamaño inconsistente."],
  // fn-dsp.js (sinais e espectro)
  ["{1} deve ser um escalar.", "{1} must be a scalar.", "{1} debe ser un escalar."],
  ["{1} deve ser um inteiro maior ou igual a {2}.", "{1} must be an integer greater than or equal to {2}.", "{1} debe ser un entero mayor o igual que {2}."],
@@ -295,6 +301,22 @@ export const DETAILS = [
   ["os limites não podem ser NaN.","the limits cannot be NaN.","los límites no pueden ser NaN."],
   ["x0 deve ser real.","x0 must be real.","x0 debe ser real."],
   ["x0 não pode ser vazio.","x0 cannot be empty.","x0 no puede estar vacío."],
+  ["nvars deve ser um inteiro positivo.", "nvars must be a positive integer.", "nvars debe ser un entero positivo."],
+  ["{1} deve ter um valor por variável ({2}).", "{1} must have one value per variable ({2}).", "{1} debe tener un valor por variable ({2})."],
+  ["lb e ub devem ser finitos.", "lb and ub must be finite.", "lb y ub deben ser finitos."],
+  ["lb deve ser menor ou igual a ub em cada variável.", "lb must be less than or equal to ub for every variable.", "lb debe ser menor o igual que ub en cada variable."],
+  ["SwarmSize deve ser um inteiro maior ou igual a 2.", "SwarmSize must be an integer greater than or equal to 2.", "SwarmSize debe ser un entero mayor o igual que 2."],
+  ["MaxStallIterations deve ser um inteiro positivo.", "MaxStallIterations must be a positive integer.", "MaxStallIterations debe ser un entero positivo."],
+  ["FunctionTolerance deve ser um número não negativo.", "FunctionTolerance must be a non-negative number.", "FunctionTolerance debe ser un número no negativo."],
+  ["{1} deve ser um número finito.", "{1} must be a finite number.", "{1} debe ser un número finito."],
+  ["MinNeighborsFraction deve ser um número entre 0 e 1.", "MinNeighborsFraction must be a number between 0 and 1.", "MinNeighborsFraction debe ser un número entre 0 y 1."],
+  ["Workers deve ser um inteiro entre 1 e 32.", "Workers must be an integer between 1 and 32.", "Workers debe ser un entero entre 1 y 32."],
+  ["SwarmSize × nvars não pode passar de {1}.", "SwarmSize × nvars cannot exceed {1}.", "SwarmSize × nvars no puede pasar de {1}."],
+  ["MaxTime deve ser um número positivo.", "MaxTime must be a positive number.", "MaxTime debe ser un número positivo."],
+  ["MaxIterations deve ser um inteiro não negativo.", "MaxIterations must be a non-negative integer.", "MaxIterations debe ser un entero no negativo."],
+  ["ObjectiveLimit não pode ser NaN.", "ObjectiveLimit cannot be NaN.", "ObjectiveLimit no puede ser NaN."],
+  ["InertiaRange deve ser [mínimo máximo], com 0 <= mínimo <= máximo.", "InertiaRange must be [minimum maximum], with 0 <= minimum <= maximum.", "InertiaRange debe ser [mínimo máximo], con 0 <= mínimo <= máximo."],
+  ["InitialSwarmMatrix deve ter uma linha finita por partícula, uma coluna por variável e no máximo SwarmSize linhas.", "InitialSwarmMatrix must have one finite row per particle, one column per variable and at most SwarmSize rows.", "InitialSwarmMatrix debe tener una fila finita por partícula, una columna por variable y como máximo SwarmSize filas."],
   ["tol deve ser um escalar real não negativo.","tol must be a non-negative real scalar.","tol debe ser un escalar real no negativo."],
  ["N deve ser um inteiro entre 1 e 20.","N must be an integer between 1 and 20.","N debe ser un entero entre 1 y 20."],
  ["T deve ser finito e não negativo.","T must be finite and non-negative.","T debe ser finito y no negativo."],

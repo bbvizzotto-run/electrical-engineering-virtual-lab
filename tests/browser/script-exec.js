@@ -433,7 +433,7 @@ for (const mode of ['debug', 'fast']) for (const lang of ['pt-BR', 'en', 'es']) 
       for (const method of ['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler']) {
         const opt = `'${method}'${method === 'prewarp' ? ',10' : ''}`;
         source += `G=tf([2 3],[1 5 6]); Gd=c2d(G,0.05,${opt});
-[n,d]=c2dm([2 3],[1 5 6],0.05,${opt}); [nr,dr]=tfdata(Gd,'v'); assert(norm(n-nr)+norm(d-dr)<1e-12);
+[n,d]=c2dm([2 3],[1 5 6],0.05,${opt}); [nr,dr]=tfdata(Gd,'v'); nn=numel(nr); assert(numel(n)==numel(d)); assert(norm(n(end-nn+1:end)-nr)+norm(d-dr)<1e-12);
 [A,B,C,D]=ssdata(G); [Ad,Bd,Cd,Dd]=c2dm(A,B,C,D,0.05,${opt});
 assert(abs(evalfr(ss(Ad,Bd,Cd,Dd,0.05),1.1)-evalfr(Gd,1.1))<1e-9);
 Gc=d2c(Gd,${opt}); G2=d2d(Gd,0.08,${opt}); Gr=c2d(G,0.08,${opt});

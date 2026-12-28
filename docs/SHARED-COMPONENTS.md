@@ -742,7 +742,7 @@ No FastSim os blocos ganho, somador, multiplicador e divisor têm pinos (hastes)
 - **Posicionando** R/L/C/diodo: Shift+R (computador) ou o botão 45° da barra de posicionamento (celular; barra principal no FastSim) inclinam o fantasma; o componente é inserido inclinado (`tilt`).
 - **Textos** (nome/valor) de um componente a 45° ficam nas duas diagonais do corpo (`ur`/`ll` para corpo "\\", `ul`/`lr` para corpo "/"), perto do meio do corpo.
 - Copiar/colar/recortar/duplicar/desfazer/selecionar tudo também funcionam com o foco na página (não só no canvas). Um item de desenho/texto que está num grupo seleciona o grupo todo (por projeto).
-- **F5** simula nos dois simuladores e no Scripts; **Ctrl+R** não recarrega a página (só o botão do navegador ou Shift+F5).
+- **F5** simula nos dois simuladores e no Scripts; **Ctrl+R** pergunta antes de recarregar, nos três e no Lecture (`assets/js/ui/reload-guard.js`).
 
 ## Miniaturas de estilo = símbolo real; setas; Op-amp; componente sobre fio
 
@@ -785,4 +785,5 @@ O nível "Modelo SPICE da pasta" do diodo (`folder-diode`) vale agora para o **B
 ## Painel de pastas e ações de arquivo
 
 - `assets/js/ui/folder-panel.js` é o painel de Pasta (sessão no navegador + pasta do computador) do FastSim. `experiments/circuit-editor/folder-panel.js` (EEVL Spice) e `experiments/scripts/app.js` (EEVL Scripts) ainda têm implementações próprias da árvore, por causa de recursos específicos (bibliotecas `.include`/`.lib` no Spice; vínculo com as abas no Scripts). A unificação é gradual.
+- O mesmo painel serve ao EEVL Lecture no modo de oferta: com `onChoose` no lugar de `onOpen` e `getSave`, ele não mostra os botões de salvar, e cada arquivo é entregue como `{name, path, from, root, read}`, por clique, pelo menu da linha (`entryItems`) ou arrastado (`dragType`, `onDrag`). `sessionDb` mostra os arquivos que outro aplicativo guarda no navegador, `find({from, path, root})` reencontra um arquivo e `onRefresh` avisa que a lista foi relida. Sem `onChoose`, nada muda.
 - `assets/js/ui/folder-actions.js` é a parte já comum: **Renomear, Duplicar e Excluir** itens da árvore (ícones ao passar o mouse, menu de contexto com botão direito, tecla de menu ou pressão longa no toque). Textos em pt-BR, en e es no próprio módulo, para os aplicativos dizerem o mesmo. Usado no FastSim e no Spice; o Scripts migra na etapa seguinte (hoje tem a mesma funcionalidade com textos próprios). Testes: `tests/folder-actions.test.mjs`.

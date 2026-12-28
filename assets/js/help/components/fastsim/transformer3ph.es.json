@@ -211,6 +211,18 @@
       "rpar": {
         "text": "Nivel 2: resistencia de pérdidas en el núcleo de cada columna, en paralelo con lm; 0 la desactiva. No es la resistencia del alambre (predeterminado 100 MΩ). Positiva por debajo de 1 kΩ genera una advertencia.",
         "example": "1e5"
+      },
+      "grounding1": {
+        "text": "Neutro de cada lado en Y: `grounding1`/`grounding2`/`grounding3` = pin (neutro accesible, predeterminado), aterrado (Yg, a tierra, sin pin) o no aterrado (Y aislado, sin pin).",
+        "example": "grounding1=solid"
+      },
+      "inputMode": {
+        "text": "Entrada del modelo: `inputMode` = eléctricos (predeterminado: relación, R, L, lm, rpar escritos) o placa (SEP, dos devanados): `Snom`, `Vn1`, `Vn2` (tensiones de línea), `zpct`, `xr`, `i0pct`, `p0pct` y `fn` generan n, R, L, lm y rpar al editar, y quedan guardados en los campos eléctricos.",
+        "example": "inputMode=plate, Snom=10e6, Vn1=69000, Vn2=13800, zpct=8"
+      },
+      "phases": {
+        "text": "Unidades monofásicas presentes: ABC (por defecto) o solo algunas. La unidad A conecta la fase A al neutro en Y y A con B en Δ (B: B con C; C: C con A); cada lado tiene los pines de las fases que esas unidades tocan. Con A y Δ–Y, el primario es AB y el secundario es A; con AB, Y–Δ es la conexión estrella abierta–triángulo abierto. Snom es la potencia de las unidades presentes juntas. El núcleo común (lm0) solo vale con las tres.",
+        "example": "A"
       }
     },
     "notes": [
@@ -222,7 +234,8 @@
   "seeAlso": [
     "transformer",
     "vsine",
-    "isine"
+    "isine",
+    "phase_tap"
   ],
   "todo": [
     "Confirmar si Yd y Dy deben nombrarse también por el índice horario (Yd1, Dy11) en el texto, después de revisar la convención con el profesor.",

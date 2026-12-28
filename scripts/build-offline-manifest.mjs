@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const pathOf=file=>relative(root,file).split(sep).join('/');
 const catalogue=JSON.parse(await readFile(resolve(root,'data/simulators.json'),'utf8'));
-const common=['index.html','manifest.json','assets/css/main.css','assets/js/common.js','assets/js/i18n.js','assets/js/app.js','assets/js/offline.js','data/config.json','data/categories.json','data/simulators.json','data/people.json','data/citation.json','assets/css/cite.css','assets/js/cite-button.js','assets/js/citation.js','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json','assets/branding/logo-icon.svg','assets/branding/favicon.svg'];
+const common=['index.html','manifest.json','assets/css/main.css','assets/js/common.js','assets/js/i18n.js','assets/js/lesson-view.js','assets/css/lesson-view.css','assets/js/app.js','assets/js/offline.js','data/config.json','data/categories.json','data/simulators.json','data/people.json','data/citation.json','assets/css/cite.css','assets/js/cite-button.js','assets/js/citation.js','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json','assets/branding/logo-icon.svg','assets/branding/favicon.svg'];
 async function files(dir){const out=[];for(const e of await readdir(dir,{withFileTypes:true})){const p=resolve(dir,e.name);if(e.isDirectory())out.push(...await files(p));else if(e.isFile())out.push(p);}return out;}
 async function build(entry){
  const seen=new Set(), queue=[];
@@ -48,8 +48,15 @@ async function build(entry){
 }
 const simulators={};for(const entry of catalogue.filter(e=>e.status==='available'))simulators[entry.id]={path:entry.path,files:await build(entry)};
 // Integration resources are packaged independently of the simulator catalogue.
+// The Lecture editor reads its example, its AI guide and the applications that go inside a lesson by fetch. The probe of
+// the site (assets/js/lecture/app.js) loads logoEEVL.svg before opening an application of the site in a slide.
+const lectureApps=[];
+for(const name of (await readdir(resolve(root,'data/lecture-apps'))).filter(n=>n.endsWith('.json')).sort()){
+ const pkg=JSON.parse(await readFile(resolve(root,'data/lecture-apps',name),'utf8'));lectureApps.push(...pkg.styles,pkg.locales);
+}
 const integrationEntries=[
  {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/js/fastsim/','assets/vendor/wcc/']},
+ {id:'lecture',path:'experiments/lecture-l2/index.html',offlineDependencies:['logoEEVL.svg','experiments/lecture-l1/sistemas-arquivos.html','docs/EEVL-LECTURE-AI.md','data/lecture-apps/','data/lecture-script-engine.json',...new Set(lectureApps)]},
 ];
 const integrations={};for(const integration of integrationEntries)integrations[integration.id]={path:integration.path,files:await build(integration)};
 const output=JSON.stringify({version:1,simulators,integrations},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');

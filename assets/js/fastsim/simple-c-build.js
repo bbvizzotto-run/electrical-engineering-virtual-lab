@@ -3,15 +3,10 @@
 // worker compiler or, in Node, compileWithWcc). Same code, same stamp: the compiled module is taken from a cache, so a change of
 // numbers only (a gain, a period) never compiles again. The module is the same for every instance; each run instantiates it anew.
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, simpleCDiagnostics, bytesToBase64} from './simple-c.js';
+import {programmableBlocks} from './programmable-blocks.js';
 
 const cache = new Map();   // stamp -> base64 module
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-/** Every Simple C component of a model and of its submodels (the drawing and the netlist form alike). */
-function* simpleCBlocks(model) {
-  if (!isObj(model)) return;
-  for (const c of [...(model.diagram?.components ?? []), ...(model.netlist?.components ?? [])]) if (c?.type === 'simple_c' && isObj(c.params)) yield c;
-  for (const s of Object.values(model.submodels ?? {})) yield* simpleCBlocks(s);
-}
+const simpleCBlocks = (model) => programmableBlocks(model, ['simple_c']);
 /**
  * Fills `cWasm` and `cStamp` of each Simple C block whose code changed (in place). `compile({files, entryPoints, noMain})` answers
  * {exitCode, wasm, stderr, stdout}. Returns the number of modules compiled; throws with the block's id and the line of its body.

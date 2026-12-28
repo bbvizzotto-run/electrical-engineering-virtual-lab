@@ -53,7 +53,7 @@
 //     (short) ou 15 (long); inteiros sem casas. Sistema sem dados (objeto {type:'sys'} cru) vira `<sys>`.
 //     Tipos desconhecidos: `<function>` etc.
 
-import { isMatrix } from './value.js';
+import { isMatrix, makeMatrix } from './value.js';
 
 // ---- células: uma grade com o resumo de cada posição ({[1]}, {'abc'}, {2×3 double}) -------------------------------------------
 const CELL_MAX_ROWS = 50, CELL_MAX_COLS = 12;
@@ -177,6 +177,8 @@ const FORMATS = {
   long: { dec: 15, eng: false },
   shortEng: { dec: 4, eng: true },
   longEng: { dec: 15, eng: true },
+  shortE: { dec: 4, eng: false, sci: true },
+  longE: { dec: 15, eng: false, sci: true },
 };
 
 const INT_LIMIT = 1e9;
@@ -232,6 +234,7 @@ function decide(values, spec, scalar, intLimit = INT_LIMIT) {
       if (a < 1e-3 || a >= 1e3) inRange = false;
     }
   }
+  if (spec.sci) return { mode: 'sci', dec: spec.dec, scale: 0 };
   if (!nonInt) return { mode: 'int', dec: 0, scale: 0 };
   if (spec.eng) return { mode: 'eng', dec: spec.dec, scale: 0 };
   if (scalar) return { mode: inRange ? 'fixed' : 'sci', dec: spec.dec, scale: 0 };
@@ -581,6 +584,32 @@ function tableBody(t, spec, texts) {
   return out.join('\n');
 }
 
+// ---- arranjos 3-D ------------------------------------------------------------------------------
+
+/** Exibição de um arranjo 3-D: uma página por bloco, `nome(:,:,k) =`, como o MATLAB. Páginas vazias: só a descrição. */
+function ndText(value, name, o) {
+  const [r, c, p] = value.dims;
+  if (r * c * p === 0) {
+    const texts = TEXTS[resolveLang(o.lang)];
+    const d = emptyDescription(r, c, value.logical, texts).replace(/\d+×\d+/, value.dims.join('×'));
+    return name ? `${name} = ${d}` : d;
+  }
+  const spec = FORMATS[o.format];
+  const texts = TEXTS[resolveLang(o.lang)];
+  const intLimit = o.asInt ? Infinity : INT_LIMIT;
+  const n = r * c;
+  const blocks = [];
+  for (let k = 0; k < p; k++) {
+    const page = makeMatrix(r, c, value.re.slice(k * n, (k + 1) * n), value.im ? value.im.slice(k * n, (k + 1) * n) : null, value.logical);
+    let text;
+    if (n === 1) text = page.logical ? (page.re[0] !== 0 ? '1' : '0') : scalarBody(page, spec, intLimit);
+    else text = matrixBody(page, spec, texts, o.width, intLimit);
+    const label = `${name}(:,:,${k + 1})`;
+    blocks.push(n === 1 ? `${label} = ${text}` : `${label} =\n${text}`);
+  }
+  return blocks.join('\n\n');
+}
+
 // ---- API ---------------------------------------------------------------------------------------
 
 function body(value, o, forDisp) {
@@ -617,6 +646,7 @@ function body(value, o, forDisp) {
 
 /** Exibição implícita (`x = ...`). Ver o cabeçalho do arquivo para as regras. */
 export function formatValue(value, { format = 'short', name, width = 80, lang = 'pt-BR', asInt = false } = {}) {
+  if (isMatrix(value) && value.dims) return ndText(value, name ?? '', { format, width, lang, asInt });
   const { text, scalar } = body(value, { format, width, lang, asInt }, false);
   if (name === undefined || name === null) return text;
   return scalar ? `${name} = ${text}` : `${name} =\n${text}`;
@@ -624,5 +654,6 @@ export function formatValue(value, { format = 'short', name, width = 80, lang = 
 
 /** `disp`/`print`: sem nome, texto sem aspas, [] vira ''. */
 export function formatDisp(value, { format = 'short', width = 80, lang = 'pt-BR', asInt = false } = {}) {
+  if (isMatrix(value) && value.dims) return ndText(value, '', { format, width, lang, asInt });
   return body(value, { format, width, lang, asInt }, true).text;
 }

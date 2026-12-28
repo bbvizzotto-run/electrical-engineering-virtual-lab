@@ -27,7 +27,7 @@
 
 import { fail } from './errors.js';
 import {
-  classOf, isComplex, sizeOf, describe, makeMatrix, complexScalar,
+  classOf, isComplex, sizeOf, describe, makeMatrix, complexScalar, setDims, dimsOf,
 } from './value.js';
 
 /** Maior |v| aceito por `int`: 2^53 - 1. Em 2^53 o próximo inteiro já não existe (2^53 + 1 == 2^53), então `c = c + 1` ficaria parado sem erro. */
@@ -103,7 +103,7 @@ function checkClass(decl, value) {
       if (cls !== 'double') return classError(decl, describe(value));
       if (isComplex(value)) return value;
       if (typeof value === 'number') return complexScalar(value, 0);
-      return makeMatrix(value.rows, value.cols, value.re.slice(), new Float64Array(value.re.length), false);
+      return setDims(makeMatrix(value.rows, value.cols, value.re.slice(), new Float64Array(value.re.length), false), value.dims ?? [value.rows, value.cols]);
     case 'bool':
       if (cls !== 'logical') return classError(decl, describe(value));
       return value;
@@ -126,14 +126,20 @@ function checkClass(decl, value) {
 export function checkAssign(decl, value) {
   const stored = checkClass(decl, value);
   if (decl.varsize) return stored;
-  const [r2, c2] = sizeOf(stored);
+  const d2 = dimsOf(stored);   // [linhas, colunas] ou [d1, d2, d3] (arranjo 3-D)
   if (decl.size === null) {
-    if (r2 === 0 && c2 === 0) decl.varsize = true; // inicialização com [] implica varsize
-    else decl.size = [r2, c2];
+    if (d2.length === 2 && d2[0] === 0 && d2[1] === 0) decl.varsize = true; // inicialização com [] implica varsize
+    else decl.size = d2;
     return stored;
   }
-  const [r, c] = decl.size;
-  if (r !== r2 || c !== c2) fail('declSize', { name: decl.name, r, c, r2, c2 });
+  const d1 = decl.size;
+  if (d1.length !== d2.length || d1.some((x, i) => x !== d2[i])) {
+    // a mensagem mostra "r×c": com 3 dimensões, r = "d1×d2" e c = d3
+    const split = (d) => (d.length > 2 ? [d.slice(0, -1).join('×'), d[d.length - 1]] : d);
+    const [r, c] = split(d1);
+    const [r2, c2] = split(d2);
+    fail('declSize', { name: decl.name, r, c, r2, c2 });
+  }
   return stored;
 }
 
