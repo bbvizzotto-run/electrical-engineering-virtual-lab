@@ -466,7 +466,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     for (let digits = 5; digits < 17; digits += 4) if (other === null || value === other || text(digits) !== brief(other)) return text(digits);
     return text(17);
   }
-  const complexText = ([re, im], [otherRe, otherIm]) => (im || otherIm ? `${brief(re, otherRe)} ${im < 0 || Object.is(im, -0) ? '−' : '+'} ${brief(Math.abs(im), Math.abs(otherIm))}i` : brief(re, otherRe));
+  const complexText = ([re, im], [otherRe, otherIm]) => (im !== 0 || otherIm !== 0 ? `${brief(re, otherRe)} ${im < 0 || Object.is(im, -0) ? '−' : '+'} ${brief(Math.abs(im), Math.abs(otherIm))}i` : brief(re, otherRe));
   const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => value), texts[key]);
   /** What the check of a function found, in sentences: [what is wrong, the case where it happened]. */
   function verdictTexts(data, found) {

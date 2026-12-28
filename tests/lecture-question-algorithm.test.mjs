@@ -57,6 +57,13 @@ test('Lecture L11h: a comparação olha linhas, colunas, tolerância, complexos,
   assert.equal(same(real(1, 1, 6e-17), real(1, 1, 0), loose).reason, 'value');
   assert.equal(same(real(1, 1, 6e-17), real(1, 1, 0), { ...loose, absolute: 1e-9 }), null);
   assert.equal(same(real(1, 2, 1, 0), real(1, 2, 1, 1e-9), loose).element, 1);
+  // A large element beside it does not make a small one right, and a zero is one only of its own size.
+  assert.deepEqual(same(real(1, 2, 1e15, 0), real(1, 2, 1e15, 1)), { output: 0, reason: 'value', element: 1 });
+  assert.equal(same(real(1, 2, 1e15, 1.0001), real(1, 2, 1e15, 1)).element, 1);
+  assert.equal(same(complex(1, 2, [1e15, 0], [0, 0]), complex(1, 2, [1e15, 0], [0, 1])).element, 1);
+  assert.equal(same(complex(1, 2, [1e15, 1], [1e15, 0]), complex(1, 2, [1e15, 1], [1e15, 1])).element, 1);
+  assert.equal(same(complex(1, 2, [1, 3e-17], [1, -5e-17]), complex(1, 2, [1, 0], [1, 0])), null);
+  assert.equal(same(real(1, 2, 1e15, 20), real(1, 2, 1e15, 0)).element, 1);
   assert.equal(same(complex(1, 1, [3], [4.04]), complex(1, 1, [3], [4]), loose), null);
   assert.equal(same(complex(1, 1, [3], [4.06]), complex(1, 1, [3], [4]), loose).reason, 'value');
   assert.equal(same(complex(1, 1, [3], [-4]), complex(1, 1, [3], [4]), loose).reason, 'value');

@@ -153,6 +153,10 @@ try {
   await write(id, 'function x = resposta(a, n)\n  x = a;\nend');
   await press(id, 'Check');
   assert.match((await seen(id)).details[0], /^x: your function gave 100; the expected value is 10\.$/);
+  // NaN is not zero, also in what the message shows.
+  await write(id, 'function x = resposta(a, n)\n  x = complex(a, NaN);\nend');
+  await press(id, 'Check');
+  assert.deepEqual((await seen(id)).details, ['x: your function gave 1 + NaNi; the expected value is 1 + 0i.', 'Case that failed: a = 1; n = 0.']);
   console.log('OK: dimensões, complexos e tentativas; o professor escolhe não mostrar o caso; um script dele com erro não conta contra o aluno.');
 
   await open(address);

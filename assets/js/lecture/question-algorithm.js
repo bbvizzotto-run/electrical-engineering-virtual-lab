@@ -32,14 +32,14 @@ export function createLectureAlgorithm(rules) {
     return [...found.values()].map(places => places.map((place, index) => parameters[index].at(place)));
   }
 
-  /** `floor` is for the rounding of the computer: an element that should be zero comes out as 1e-17 beside others of 1. */
+  /** `floor` is for the rounding of the computer: an element that should be zero comes out as 1e-17 beside others of 1. Only a zero has it: the others have a size of their own. */
   function acceptsElement([re, im], [wantedRe, wantedIm], tolerance, floor) {
     const parts = [[re, wantedRe], [im, wantedIm]];
     // NaN is only NaN, and infinite is only the infinite of the same sign.
     if (parts.flat().some(value => !Number.isFinite(value))) {
       return parts.every(([given, wanted]) => (Number.isFinite(given) && Number.isFinite(wanted) ? acceptsElement([given, 0], [wanted, 0], tolerance, floor) : Object.is(given, wanted)));
     }
-    const limits = { absolute: Math.max(tolerance.absolute, floor), relative: tolerance.relative };
+    const limits = { absolute: wantedRe || wantedIm ? tolerance.absolute : Math.max(tolerance.absolute, floor), relative: tolerance.relative };
     if (!im && !wantedIm) return rules.acceptsNumber(re, { value: wantedRe, ...limits });
     // Near the largest number the sum of two squares would be infinite. A power of two only changes the exponent.
     const scale = Math.max(...parts.flat().map(Math.abs), limits.absolute) > 1e300 ? 2 ** -16 : 1;
