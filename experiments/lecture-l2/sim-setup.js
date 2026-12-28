@@ -1,4 +1,4 @@
-import { LECTURE_SIM_APPS, lectureSimulationProblem } from '../../assets/js/lecture/sim.js';
+import { LECTURE_SIM_APPS, LECTURE_SIM_APP_TITLES, lectureSimulationProblem } from '../../assets/js/lecture/sim.js';
 import { makeElement } from './canvas.js';
 import { previewSite } from './presentation.js';
 
@@ -13,13 +13,15 @@ export function createSimSetup({ label, lessonLanguage }) {
   const dialog = get('sim-setup');
   const [place, status] = ['sim-setup-place', 'sim-setup-status'].map(get);
   let frame = null, simulation = null, saved = null, count = 0;
+  // The texts name the application of the simulation (EEVL FastSim, EEVL Scripts).
+  const say = key => label(key).replaceAll('{app}', LECTURE_SIM_APP_TITLES[simulation?.app] ?? '');
 
   window.addEventListener('message', ({ source, data }) => {
     if (!frame || source !== frame.contentWindow || !data || typeof data !== 'object') return;
     if (data.type === 'eevl-lesson-ready') {
       // Only the site of the application gets the model of the teacher.
       frame.contentWindow.postMessage({ type: 'eevl-lesson-start', state: simulation.state }, new URL(previewSite).origin);
-      status.textContent = label('sim-setup-ready');
+      status.textContent = say('sim-setup-ready');
       return;
     }
     if (data.type !== 'eevl-lesson-save') return;
@@ -27,7 +29,7 @@ export function createSimSetup({ label, lessonLanguage }) {
     let state = null;
     try { state = JSON.parse(JSON.stringify(data.state)); } catch { state = null; }
     if (!state || typeof state !== 'object' || lectureSimulationProblem({ app: simulation.app, state })) {
-      status.textContent = label('sim-setup-refused');
+      status.textContent = say('sim-setup-refused');
       return;
     }
     simulation = { ...simulation, state };
@@ -46,9 +48,9 @@ export function createSimSetup({ label, lessonLanguage }) {
       saved = onSave;
       count = parts;
       get('sim-setup-title').textContent = `${label('sim-setup-title')} · ${base.id}`;
-      status.textContent = label('sim-setup-opening');
+      status.textContent = say('sim-setup-opening');
       frame = makeElement('iframe', 'app-frame');
-      frame.title = 'EEVL FastSim';
+      frame.title = LECTURE_SIM_APP_TITLES[base.app];
       // The application cannot replace the editor. It keeps its own storage, downloads and full screen.
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox');
       frame.allow = 'fullscreen';

@@ -1,5 +1,5 @@
 import {
-  isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_DRAWING, lectureSimAppParts, lectureSimDrawingContent, lectureSimLink, lectureSimPartContent, lectureSimPartOfDrawing, lectureSimParts,
+  isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_DRAWING, LECTURE_SIM_DRAWN_APPS, lectureSimAppParts, lectureSimDrawingContent, lectureSimLink, lectureSimPartContent, lectureSimPartOfDrawing, lectureSimParts,
   lectureSimulationOf, lectureSimVars,
 } from '../../assets/js/lecture/sim.js';
 import { openContextMenu } from '../../assets/js/ui/context-menu.js?v=1.1.183';
@@ -138,7 +138,8 @@ export function createSimPanel({ label, lesson, edit, changeObject, add, setup, 
     actions.append(prepare, more);
     host.append(actions, makeElement('p', 'hint', label('sim-add-hint')));
 
-    if (part !== 'circuit') return;
+    // Only a circuit of an application that draws it (FastSim) can become its drawing.
+    if (part !== 'circuit' || !LECTURE_SIM_DRAWN_APPS.includes(simulation?.app)) return;
     const swap = makeElement('button', '', label('sim-to-drawing'));
     swap.type = 'button';
     swap.dataset.simToDrawing = '';

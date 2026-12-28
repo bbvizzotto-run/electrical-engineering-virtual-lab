@@ -3,9 +3,9 @@
 //   <script data-role="simulation" data-sim-app="fast-sim" id="simulacao-1" type="application/json">{"version":1,…}</script>
 // and each part is an object of its own, on any slide, that names the simulation and the part that it shows:
 //   <div data-sim="simulacao-1" data-sim-part="figure" data-sim-figure="2"><a href="https://…/experiments/fast-sim/">FastSim</a></div>
-// The parts are the circuit, one figure (data-sim-figure, from 1), the workspace (data-sim-vars: the rows that it shows, separated by a
-// space; all of them when it is missing) and the parameters. The file keeps an ordinary link, for paper and for when the site does not
-// answer. All the parts of one simulation open from the same start and stay linked in the presentation. See docs/EEVL-LECTURE-FORMAT.md.
+// The parts of FastSim are the circuit, one figure (data-sim-figure, from 1), the workspace (data-sim-vars: the rows that it shows,
+// separated by a space; all of them when it is missing) and the parameters; the parts of EEVL Scripts are the code, one figure and the
+// workspace. The file keeps an ordinary link, for paper and for when the site does not answer. All the parts of one simulation open from the same start and stay linked in the presentation. See docs/EEVL-LECTURE-FORMAT.md.
 // The circuit can also be only its drawing, a vector image that keeps its simulation, so that the teacher can go back to the part:
 //   <img alt="rc" data-sim-drawing="simulacao-1" src="data:image/svg+xml;base64,…">
 // It is an ordinary image in the presentation: nothing opens in it.
@@ -15,11 +15,16 @@ import { EEVL_SITE } from './app.js';
 // goes in these tables, with its folder, its name and the parts that it offers (the ones that its 'eevl-lesson-ready' tells). The parts
 // named figure (with data-sim-figure) and workspace (with data-sim-vars) mean the same in every application that has them.
 /** The applications whose parts go in a slide, and their folders in the site. */
-export const LECTURE_SIM_APPS = Object.freeze({ 'fast-sim': 'experiments/fast-sim/' });
+export const LECTURE_SIM_APPS = Object.freeze({ 'fast-sim': 'experiments/fast-sim/', scripts: 'experiments/scripts/' });
 /** The parts that each application offers, the first one first. */
-export const LECTURE_SIM_APP_PARTS = Object.freeze({ 'fast-sim': Object.freeze(['circuit', 'figure', 'workspace', 'params']) });
+export const LECTURE_SIM_APP_PARTS = Object.freeze({
+  'fast-sim': Object.freeze(['circuit', 'figure', 'workspace', 'params']),
+  scripts: Object.freeze(['code', 'figure', 'workspace']),
+});
 /** The name of each application, for the link that the file keeps. */
-export const LECTURE_SIM_APP_TITLES = Object.freeze({ 'fast-sim': 'EEVL FastSim' });
+export const LECTURE_SIM_APP_TITLES = Object.freeze({ 'fast-sim': 'EEVL FastSim', scripts: 'EEVL Scripts' });
+/** The applications whose model has a circuit that can be drawn in the place of the part (a vector image, without simulation). */
+export const LECTURE_SIM_DRAWN_APPS = Object.freeze(['fast-sim']);
 /** The parts of an application ([] for one that has none here). */
 export const lectureSimAppParts = app => (Object.hasOwn(LECTURE_SIM_APP_PARTS, app) ? LECTURE_SIM_APP_PARTS[app] : []);
 export const LECTURE_SIM_ATTRIBUTES = Object.freeze(['data-sim', 'data-sim-part', 'data-sim-figure', 'data-sim-vars']);
@@ -43,6 +48,8 @@ export const lectureSimulationIdOf = content => isLectureSimPart(content) ? cont
 export const lectureSimVars = attrs => attrs['data-sim-vars'] === undefined ? null : attrs['data-sim-vars'].split(' ').filter(Boolean);
 export const lectureSimLink = content => content.children.find(child => typeof child === 'object' && child.tag === 'a');
 const pathOf = href => typeof href === 'string' && href.startsWith(EEVL_SITE) ? href.slice(EEVL_SITE.length).replace(/index\.html$/, '') : '';
+/** The application that the link of a part opens, or null. */
+export const lectureSimLinkApp = content => Object.keys(LECTURE_SIM_APPS).find(app => LECTURE_SIM_APPS[app] === pathOf(lectureSimLink(content)?.attrs.href)) ?? null;
 
 /** Returns null or { name, message } for the first problem of a part. Whether its simulation exists is up to the lesson. */
 export function lectureSimPartProblem({ attrs, children }) {

@@ -2,7 +2,7 @@ import { isLectureSimulation, LECTURE_FILE_EXTENSIONS, lectureCodeOfText, lectur
 import { nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder } from '../../assets/js/lecture/layouts.js';
 import { LECTURE_IMAGE_FRAME } from '../../assets/js/lecture/placement.js';
-import { lectureSimPartContent, lectureSimulationStart } from '../../assets/js/lecture/sim.js';
+import { LECTURE_SIM_APP_TITLES, lectureSimAppParts, lectureSimPartContent, lectureSimulationStart } from '../../assets/js/lecture/sim.js';
 import { imageMime } from '../../assets/js/project-directory.js?v=1.1.183';
 import { createFolderStore } from '../../assets/js/project-directory-store.js?v=1.1.183';
 import { createFolderPanel } from '../../assets/js/ui/folder-panel.js?v=1.1.183';
@@ -19,6 +19,8 @@ const LIBRARY = /\.(?:lib|inc|mod|sub|subckt|lb|asy)$/i;
 const LARGEST = { width: 480, height: 300 };
 const PREFIX = { img: 'imagem', table: 'tabela', pre: 'codigo' };
 const stem = name => name.replace(/\.[^.]*$/, '');
+/** The application that runs a file in the slide, in parts: a model of FastSim, or a script of EEVL Scripts. */
+const simAppOf = name => (/\.evlm$/i.test(name) ? 'fast-sim' : /\.(?:evls|m)$/i.test(name) ? 'scripts' : null);
 
 /**
  * The Files tab of the left column: the folder panel that FastSim has, whose files go to the slide as a copy or linked.
@@ -167,10 +169,11 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
   }
 
   /**
-   * A model of FastSim as a simulation of the lesson, with its first part (the circuit) on the slide, in one step. The start has only the
-   * model: the teacher simulates it and saves the start in the properties of the part.
+   * A model of FastSim (or a script of EEVL Scripts) as a simulation of the lesson, with its first part (the circuit, or the code) on the
+   * slide, in one step. The start has only the model: the teacher runs it and saves the start in the properties of the part.
    */
   async function insertSimulation(source, at = null) {
+    const app = simAppOf(source.name);
     const { slideId, version: opened } = state();
     const place = at ? spot(at) : middle(slideId);
     let model;
@@ -184,11 +187,11 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     let added = null;
     if (!edit(draft => {
       const simulation = nextLectureId(draft, 'simulacao');
-      draft.simulations = [...(draft.simulations ?? []), { id: simulation, app: 'fast-sim', state: lectureSimulationStart(model) }];
+      draft.simulations = [...(draft.simulations ?? []), { id: simulation, app, state: lectureSimulationStart(model, app) }];
       const { objects } = draft.slides.find(({ id }) => id === slideId);
       added = nextLectureId(draft, 'parte');
       const box = { width: LARGEST.width, height: LARGEST.height };
-      objects.push({ id: added, content: lectureSimPartContent(simulation, 'circuit', { title: `EEVL FastSim · ${stem(source.name)}` }),
+      objects.push({ id: added, content: lectureSimPartContent(simulation, lectureSimAppParts(app)[0], { app, title: `${LECTURE_SIM_APP_TITLES[app]} · ${stem(source.name)}` }),
         layout: { x: Math.round(place.x - box.width / 2), y: Math.round(place.y - box.height / 2), ...box, layer: Math.max(0, ...objects.map(({ layout }) => layout?.layer ?? 0)) } });
     })) return;
     endGroup();
@@ -200,8 +203,8 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     const circuit = isLectureSimulation(source.name);
     const copy = { id: 'file-copy', label: label(circuit ? 'file-drawing' : 'file-copy'), run: () => void insert([source], { at }) };
     const link = { id: 'file-link', label: label(circuit ? 'file-drawing-link' : 'file-link'), disabled: !canLink, run: () => void insert([source], { linked: true, at }) };
-    // A model of FastSim can also run in the slide, in parts.
-    const sim = /\.evlm$/i.test(source.name) ? [{ id: 'file-sim', label: label('file-sim'), run: () => void insertSimulation(source, at) }] : [];
+    // A model of FastSim, or a script of EEVL Scripts, can also run in the slide, in parts.
+    const sim = simAppOf(source.name) ? [{ id: 'file-sim', label: label('file-sim'), run: () => void insertSimulation(source, at) }] : [];
     return [copy, ...sim, link];
   }
 

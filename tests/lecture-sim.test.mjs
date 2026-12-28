@@ -7,7 +7,7 @@ import { nextLectureId } from '../assets/js/lecture/editor-state.js';
 import { addLectureCopies, addLectureSlides } from '../assets/js/lecture/objects.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import {
-  isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_APPS, lectureSimAppParts, lectureSimDrawingContent, lectureSimPartContent, lectureSimPartOfDrawing, lectureSimParts,
+  isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_APP_TITLES, LECTURE_SIM_APPS, LECTURE_SIM_DRAWN_APPS, lectureSimAppParts, lectureSimLinkApp, lectureSimDrawingContent, lectureSimPartContent, lectureSimPartOfDrawing, lectureSimParts,
   lectureSimulationIdOf, lectureSimulationOf, lectureSimulationsOf, lectureSimulationSource, lectureSimulationStart, lectureSimVars, pruneLectureSimulations,
 } from '../assets/js/lecture/sim.js';
 
@@ -93,7 +93,7 @@ test('Lecture simulações: recusa partes e simulações fora do formato', () =>
   nested.slides[0].objects.push({ id: 'texto', content: { tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag: 'p', attrs: {}, children: [lectureSimPartContent('simulacao-1', 'circuit')] }] } });
   assert.throws(() => validateLecture(nested), LectureFormatError, 'uma parte é um objeto do slide');
   const simulation = (change, path) => { const data = lesson(); change(data.simulations[0]); fails(data, 'invalid-simulation', path); };
-  simulation(base => { base.app = 'scripts'; }, 'app');
+  simulation(base => { base.app = 'outro'; }, 'app');
   simulation(base => { base.state.version = 2; }, 'state');
   simulation(base => { base.state.app = 'scripts'; }, 'state');
   simulation(base => { base.state.model = ' '; }, 'state.model');
@@ -197,7 +197,8 @@ test('Lecture simulações: a página do aluno abre as partes do site, e só del
   const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
   assert.deepEqual(scripts.map(([, attrs]) => /data-role="simulation"/.test(attrs) ? 'data' : /data-eevl-lecture-player/.test(attrs) ? 'engine' : attrs), ['data', 'engine']);
   assert.match(scripts[1][2], /mountLectureSimulation/);
-  assert.equal(new Set(Object.values(LECTURE_SIM_APPS)).size, 1);
+  // The page knows the folder of every application whose parts it may open.
+  for (const path of Object.values(LECTURE_SIM_APPS)) assert.ok(scripts[1][2].includes(JSON.stringify(path)), path);
 });
 
 // The drawing of a circuit as the editor makes it: an SVG, here a small one.
@@ -449,4 +450,87 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   mount(lost);
   assert.equal(lost.dataset.appState, 'failed');
   assert.match(lost.children[0].textContent, /não está na aula/);
+});
+
+// A start as EEVL Scripts saves it: the script, its figures and the rows of its workspace (experiments/scripts/lesson-core.js).
+const scriptsStart = (model = "t = 0:0.1:1;\ny = t.^2\nfigure(1); plot(t, y);\n") => ({
+  version: 1, app: 'scripts', model,
+  figures: { active: 1, figures: [{ id: 1, spec: { axes: [{ traces: [{ x: [0, .5, 1], y: [0, .25, 1] }] }] } }] },
+  workspace: [{ name: 'y', summary: { size: [1, 11], class: 'double', complex: false, min: 0, max: 1, first: [0, .01] } }, { name: 'k', value: { $num: 'Inf' } }],
+});
+const scriptsLesson = (state = scriptsStart()) => ({
+  version: 1, lang: 'pt-BR', title: 'Um script', slides: [
+    { id: 'slide-1', title: 'O código', objects: [{ id: 'parte-1', content: lectureSimPartContent('simulacao-1', 'code', { app: 'scripts' }), layout: box(40, 60) }] },
+    { id: 'slide-2', title: 'O gráfico', objects: [
+      { id: 'parte-2', content: lectureSimPartContent('simulacao-1', 'figure', { app: 'scripts', figure: 1 }), layout: box(40, 60) },
+      { id: 'parte-3', content: lectureSimPartContent('simulacao-1', 'workspace', { app: 'scripts', vars: ['y'] }), layout: box(480, 60) },
+    ] },
+  ],
+  simulations: [{ id: 'simulacao-1', app: 'scripts', state }],
+});
+
+test('Lecture simulações: o EEVL Scripts entra em partes, o código, uma figura e a workspace', () => {
+  assert.equal(LECTURE_SIM_APPS.scripts, 'experiments/scripts/');
+  assert.equal(LECTURE_SIM_APP_TITLES.scripts, 'EEVL Scripts');
+  assert.deepEqual(lectureSimAppParts('scripts'), ['code', 'figure', 'workspace']);
+  assert.deepEqual(LECTURE_SIM_DRAWN_APPS, ['fast-sim'], 'only a circuit of FastSim becomes a drawing');
+  const data = scriptsLesson();
+  validateLecture(data);
+  const html = serializeLecture(data);
+  assert.match(html, /data-sim="simulacao-1" data-sim-part="code" id="parte-1"><a href="https:\/\/lucasbellinaso\.github\.io\/electrical-engineering-virtual-lab\/experiments\/scripts\/">EEVL Scripts<\/a><\/div>/);
+  assert.match(html, /data-sim="simulacao-1" data-sim-part="workspace" data-sim-vars="y" id="parte-3"/);
+  const [[, app, id, json]] = dataOf(html);
+  assert.deepEqual([app, id], ['scripts', 'simulacao-1']);
+  assert.deepEqual(JSON.parse(json), data.simulations[0].state);
+  assert.equal(lectureSimLinkApp(data.slides[0].objects[0].content), 'scripts');
+  assert.equal(lectureSimLinkApp(lesson().slides[0].objects[0].content), 'fast-sim');
+  // A script that only has its text: the teacher runs it and saves the start in the editor.
+  const fresh = scriptsLesson(lectureSimulationStart('x = 1', 'scripts'));
+  validateLecture(fresh);
+  assert.deepEqual(fresh.simulations[0].state, { version: 1, app: 'scripts', model: 'x = 1', figures: null });
+});
+
+test('Lecture simulações: cada parte é do aplicativo da sua simulação, com o link dele', () => {
+  // A part that FastSim has and EEVL Scripts does not, and the other way round.
+  const circuit = scriptsLesson();
+  circuit.slides[0].objects[0].content.attrs['data-sim-part'] = 'circuit';
+  fails(circuit, 'invalid-simulation', 'data-sim-part');
+  const code = lesson();
+  code.slides[0].objects[0].content.attrs['data-sim-part'] = 'code';
+  fails(code, 'invalid-simulation', 'data-sim-part');
+  // The link of the part opens the application of its simulation.
+  const link = scriptsLesson();
+  link.slides[0].objects[0].content.children[0].attrs.href = FASTSIM;
+  fails(link, 'invalid-simulation', 'href');
+  const other = lesson();
+  other.slides[0].objects[0].content = lectureSimPartContent('simulacao-1', 'figure', { app: 'scripts', figure: 1 });
+  fails(other, 'invalid-simulation', 'href');
+  const empty = scriptsLesson(scriptsStart(' \n'));
+  fails(empty, 'invalid-simulation', 'state.model');
+  const mixed = scriptsLesson(scriptsStart());
+  mixed.simulations[0].state.app = 'fast-sim';
+  fails(mixed, 'invalid-simulation', 'state');
+});
+
+test('Lecture simulações: uma parte do EEVL Scripts abre o Scripts do site, com a figura e as variáveis', async () => {
+  const state = scriptsStart();
+  const site = 'https://example.org/eevl/';
+  const page = fakePage(state);
+  const mount = vm.runInNewContext(lectureSimulationSource(site), { URL, encodeURIComponent, JSON, Promise, Math, Date, Object, Number });
+  const code = page.part({ sim: 'simulacao-1', simPart: 'code' });
+  const workspace = page.part({ sim: 'simulacao-1', simPart: 'workspace', simVars: 'y k' });
+  mount(code);
+  mount(workspace);
+  await flush();
+  page.of('img')[0].fire('load');
+  const [first] = page.of('iframe');
+  assert.equal(first.src.split('?')[0], `${site}experiments/scripts/`);
+  assert.equal(new URL(first.src).searchParams.get('part'), 'code');
+  page.say(first.contentWindow, { type: 'eevl-lesson-ready', parts: ['code', 'figure', 'workspace'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state }, origin: 'https://example.org' }]);
+  await flush();
+  page.of('img')[1].fire('load');
+  const second = page.of('iframe')[1];
+  assert.equal(second.src.split('?')[0], `${site}experiments/scripts/`);
+  assert.deepEqual([new URL(second.src).searchParams.get('vars'), new URL(second.src).searchParams.get('group')], ['y,k', new URL(first.src).searchParams.get('group')]);
 });
