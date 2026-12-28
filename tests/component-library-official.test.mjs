@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {libraryIndex, createOfficialLibraries} from '../assets/js/component-library/official.js';
 import {createLibraryStore} from '../assets/js/component-library/store.js';
-import {createLibraryCatalog} from '../assets/js/component-library/catalog.js';
+import {createLibraryCatalog, isOfficialId} from '../assets/js/component-library/catalog.js';
 import {sha256Text} from '../assets/js/evlm/sha256.js';
 
 const DIR = new URL('../assets/libraries/', import.meta.url);
@@ -61,4 +61,37 @@ test('createOfficialLibraries: lê o índice e a biblioteca do próprio site e c
   await assert.rejects(createOfficialLibraries({base: 'https://x/', fetch: async () => ({ok: true, text: async () => '{'})}).index(), (e) => e.kind === 'officialIndex');
   const filtered = await createOfficialLibraries({base: 'https://x/', fetch: async () => ({ok: true, text: async () => JSON.stringify({version: 1, libraries: [{...ENTRY, id: 'joana.x'}, ENTRY]})})}).index();
   assert.deepEqual(filtered.map((e) => e.id), ['eevl.hvdc'], 'uma entrada que não é do EEVL é ignorada');
+});
+
+test('uma biblioteca do EEVL instalada é só leitura: guarda o texto exato, recusa edição (renomear, componente novo, cópia para ela) e aceita mostrar, desinstalar e substituir', async () => {
+  const c = catalog(); await c.load();
+  await c.install(HVDC, {official: ENTRY});
+  assert.equal(c.entries[0].text, HVDC, 'o texto do índice, sem reformatar: o sha256 confere');
+  assert.equal(sha256Text(c.entries[0].text), ENTRY.sha256);
+  assert.deepEqual([isOfficialId('eevl.hvdc'), isOfficialId('joana.x'), isOfficialId(undefined)], [true, false, false]);
+  for (const fn of [(lib) => ({...lib, title: {'pt-BR': 'Minha'}}), (lib) => lib]) await assert.rejects(c.edit('eevl.hvdc', fn), (e) => e.kind === 'readOnly');
+  assert.equal(c.entries[0].text, HVDC, 'nada mudou');
+  // copiar DELA para uma biblioteca pessoal continua possível
+  const mine = await c.create('Minha');
+  await c.edit(mine, (lib) => ({...lib, components: [...lib.components, c.entries.find((e) => e.id === 'eevl.hvdc').library.components[0]]}));
+  assert.deepEqual(c.entries.find((e) => e.id === mine).library.components.map((x) => x.name), ['vsc_station']);
+  await c.setEnabled('eevl.hvdc', false);
+  assert.equal(c.entries.find((e) => e.id === 'eevl.hvdc').enabled, false);
+  await c.remove('eevl.hvdc');
+  assert.equal(c.entries.some((e) => e.id === 'eevl.hvdc'), false, 'desinstalar');
+});
+
+test('o índice: entradas que a janela não pode mostrar são ignoradas, e um arquivo que não confere faz o índice ser lido de novo', async () => {
+  const bad = [{...ENTRY, version: '1'}, {...ENTRY, components: 'vsc'}, {...ENTRY, simulators: [1]}, {...ENTRY, title: 'HVDC'}, {...ENTRY, sha256: 'x'}];
+  const one = createOfficialLibraries({base: 'https://x/', fetch: async () => ({ok: true, text: async () => JSON.stringify({version: 1, libraries: [...bad, ENTRY]})})});
+  assert.deepEqual((await one.index()).length, 1);
+  let index = {version: 1, libraries: [{...ENTRY, sha256: '0'.repeat(64)}]}, reads = 0;
+  const site = createOfficialLibraries({base: 'https://x/', fetch: async (url) => { const n = String(url).split('/').pop(); if (n === 'index.json') reads++; return {ok: true, text: async () => (n === 'index.json' ? JSON.stringify(index) : HVDC)}; }});
+  const [old] = await site.index();
+  await assert.rejects(site.get(old), (e) => e.kind === 'officialChanged');
+  index = INDEX;   // o site já tem o índice novo
+  const [fresh] = await site.index();
+  assert.equal(reads, 2, 'o índice foi pedido de novo');
+  assert.deepEqual(await site.get(fresh), {text: HVDC, name: 'hvdc.evlib'});
+  site.forget(); await site.index(); assert.equal(reads, 3);
 });

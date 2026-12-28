@@ -4,7 +4,8 @@
  * que o índice do repositório registra (catalog.js, `official`). Nada é baixado sozinho: o índice e a biblioteca só quando o usuário pede.
  *
  *   libraryIndex(files)                     -> {version: 1, libraries: [...]}, de [{file, text}] (o gerador e o teste usam a mesma função)
- *   createOfficialLibraries({base, fetch})  -> {index(), get(entry)}; get devolve {text, name} ou lança LibraryError
+ *   createOfficialLibraries({base, fetch})  -> {index(), get(entry), forget()}; get devolve {text, name} ou lança LibraryError; um arquivo que não confere
+ *                                             com o índice (o site mudou entre um e outro) faz o índice ser lido de novo na próxima vez
  * @module component-library/official
  */
 import { parseLibrary } from './format.js';
@@ -30,7 +31,12 @@ export function libraryIndex(files) {
   return { version: 1, libraries };
 }
 
-const validEntry = (e) => e && FILE.test(e.file) && typeof e.id === 'string' && e.id.startsWith('eevl.') && /^[0-9a-f]{64}$/.test(e.sha256);
+const texts = (t) => t === undefined || (t !== null && typeof t === 'object' && !Array.isArray(t) && Object.values(t).every((v) => typeof v === 'string'));
+const words = (a) => Array.isArray(a) && a.every((x) => typeof x === 'string');
+/** Uma entrada que a janela pode mostrar: arquivo, id eevl.*, sha256, versão 1.2.3, componentes e simuladores (listas de textos), título e descrição (textos por idioma). */
+const validEntry = (e) => !!e && typeof e === 'object' && typeof e.file === 'string' && FILE.test(e.file) && typeof e.id === 'string' && e.id.startsWith('eevl.')
+  && typeof e.sha256 === 'string' && /^[0-9a-f]{64}$/.test(e.sha256) && typeof e.version === 'string' && /^\d+\.\d+\.\d+$/.test(e.version)
+  && words(e.components) && words(e.simulators) && texts(e.title) && texts(e.description);
 
 /** `base`: a pasta das bibliotecas (URL); `fetch`: o do navegador, ou outro nos testes. */
 export function createOfficialLibraries({ base = new URL('../../libraries/', import.meta.url), fetch = globalThis.fetch } = {}) {
@@ -42,7 +48,9 @@ export function createOfficialLibraries({ base = new URL('../../libraries/', imp
     return res.text();
   };
   return {
-    /** As entradas do índice (lido uma vez por página). */
+    /** Esquece o índice lido: a próxima `index()` o pede de novo. */
+    forget() { cached = null; },
+    /** As entradas do índice (lido uma vez, até `forget` ou um arquivo que não confere). */
     async index() {
       if (!cached) {
         const text = await get(OFFICIAL_INDEX);
@@ -56,7 +64,7 @@ export function createOfficialLibraries({ base = new URL('../../libraries/', imp
     async get(entry) {
       if (!validEntry(entry)) throw new LibraryError('officialIndex', {});
       const text = await get(entry.file);
-      if (sha256Text(text) !== entry.sha256) throw new LibraryError('officialChanged', { name: entry.file });
+      if (sha256Text(text) !== entry.sha256) { cached = null; throw new LibraryError('officialChanged', { name: entry.file }); }
       return { text, name: entry.file };
     },
   };

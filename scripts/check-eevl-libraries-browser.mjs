@@ -1,6 +1,6 @@
 // Real-browser check of the EEVL libraries (assets/libraries/, component-library/official.js): the manager lists them from the generated index, shows the summary as
 // "reviewed", installs the HVDC library (id eevl.hvdc) without the "keep both" choice, and its VSC station, which declares a checked SEP profile, is enabled in an EMT
-// region and placed in it as a member, while a library component without a profile stays grey.
+// region and placed in it as a member, while a library component without a profile stays grey. The installed EEVL library is read only.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-eevl-libraries-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
 import {launchPage, sleep} from './lib/browser-page.mjs';
@@ -39,12 +39,32 @@ try {
   await wait(() => ev(`!!document.querySelector(${J(station)})`), 'station in the palette');
   await click('[data-act=official]');
   await wait(() => ev(`/Instalada \\(versão 0\\.2\\.0\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'shown as installed');
-  // the same library from a file stays refused (eevl.* is reserved)
   await ev(`document.querySelector('#library-dialog').close();true`);
 
   // a library without a SEP profile, to compare
   await ev(`${T}.libraries.install(${J(MINI)})`);
   await wait(() => ev(`!!document.querySelector(${J(mini)})`), 'mini in the palette');
+
+  // the EEVL library is read only: no rename, details or component edits; a copy goes FROM it to a library of yours, never TO it; the add dialog leaves it out
+  await click('#palette-libraries');
+  await wait(() => ev(`!!document.querySelector('.lib-item[data-library="eevl.hvdc"]')`), 'manager with both');
+  await ev(`for(const d of document.querySelectorAll('.lib-item details'))d.open=true;true`); await sleep(100);
+  const acts = (lib) => ev(`[...document.querySelectorAll('.lib-item[data-library="${lib}"] [data-act]')].map((n)=>n.dataset.act)`);
+  const hv = await acts('eevl.hvdc');
+  for (const a of ['rename', 'details', 'up', 'down', 'about', 'remove']) assert.equal(hv.includes(a), false, `no ${a} on the EEVL library`);
+  for (const a of ['export', 'delete', 'enabled', 'copy']) assert.equal(hv.includes(a), true, `${a} stays`);
+  assert.match(await ev(`document.querySelector('.lib-item[data-library="eevl.hvdc"] [data-read-only]').textContent`), /só leitura/);
+  assert.deepEqual(await ev(`[...document.querySelectorAll('.lib-item[data-library="eevl.hvdc"] select[data-act=copy] option')].map((o)=>o.value)`), ['', 'teste.mini'], 'copy only to a library of yours');
+  assert.equal(await ev(`document.querySelectorAll('.lib-item[data-library="teste.mini"] select[data-act=copy]').length`), 0, 'nothing is copied into the EEVL library (no other destination)');
+  await ev(`(()=>{const s=document.querySelector('.lib-item[data-library="eevl.hvdc"] select[data-act=copy]');s.value='teste.mini';s.dispatchEvent(new Event('change'));return true})()`);
+  await wait(() => ev(`${T}.libraries.entries.find((e)=>e.id==='teste.mini').library.components.some((c)=>c.name==='vsc_station')`), 'copied to the personal library');
+  await assert.rejects(ev(`${T}.libraries.edit('eevl.hvdc',(l)=>l)`), /readOnly/, 'the catalog refuses an edit, not only the buttons');
+  await click('[data-act=official]');
+  await wait(() => ev(`/Instalada \\(versão 0\\.2\\.0\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'still intact after the copy');
+  await ev(`document.querySelector('#library-dialog').close();true`);
+  await ev(`${T}.libraryPanel.openAdd({name:'x', make:()=>''});true`);
+  assert.deepEqual(await ev(`[...document.querySelectorAll('#lib-add-to option')].map((o)=>o.value)`), ['teste.mini', ''], 'the add dialog leaves the EEVL library out');
+  await ev(`document.querySelector('#library-add').close();true`);
 
   // an EMT region (single-line), active: the station is enabled, the profile-less component is grey
   await ev(`${T}.stack.addComponent({id:'SEP1',type:'sep_region',position:{x:40,y:40},params:{width:700,height:400,mode:'emt',representation:'single',analysis:'transient'}});${T}.view.setViewBox({x:0,y:0,w:1000,h:520});true`);
