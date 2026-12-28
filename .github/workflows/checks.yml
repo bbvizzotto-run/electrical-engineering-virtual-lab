@@ -280,7 +280,7 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'scripts-sharing')
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -292,6 +292,9 @@ jobs:
       - name: Verify the protected script and the analysis of who reads it in EEVL Scripts
         timeout-minutes: 4
         run: node scripts/check-script-research-browser.mjs
+      - name: Verify EEVL Scripts in the slides of a lesson, in parts
+        timeout-minutes: 5
+        run: node scripts/check-scripts-lesson-browser.mjs
 
   browser-scripts:
     name: EEVL Scripts in Chromium

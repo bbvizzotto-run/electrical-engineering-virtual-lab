@@ -596,3 +596,32 @@ button.s-tv-name:hover,button.s-tv-name:focus-visible{text-decoration:underline}
 .s-research-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);border-left:4px solid var(--blue);background:var(--blue-soft);font-size:13px}.s-research-bar[hidden]{display:none}.s-research-bar>span{flex:1 1 220px}
 .s-ws-owner{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:11px;white-space:nowrap}[data-owner=reader] .s-ws-owner{color:var(--green);border-color:currentColor}[data-owner=changed] .s-ws-owner{color:var(--s-warn);border-color:currentColor}
 @media (max-width:900px){.s-research-bar .s-btn{min-height:44px}}
+
+/* In a slide of EEVL Lecture (?lesson=1, assets/js/lesson-start.js). In the editor of the lesson (setup=1) the whole application stays,
+   with Back to the start and Save as the start of the slide by Run; a slide reads no folder and has a presenter of its own. */
+.s-lesson-bar{display:inline-flex;gap:4px;align-items:center;flex:none}
+.s-lesson-act{white-space:nowrap}
+:root[data-lesson-start] :is(#presenter-btn,#panel-folder,#split-folder){display:none!important}
+/* In the slide each frame shows one part of the script (part=code|figure|workspace), at any size of the frame and over the phone layout,
+   with ▶ ■ ↺ over it while the pointer is on it (a touch shows them for a while). */
+:root[data-lesson-part] :is(.s-top,.s-nav,.s-status,.skip,.s-split,#panel-console,#panel-debug,.s-panel-head,#tabbar,#problems,#research-bar,.s-fig-tabbar,.s-fig-note){display:none!important}
+:root[data-lesson-part] .s-layout{display:flex!important;flex-direction:column!important;flex:1 1 auto;gap:0!important;padding:0!important;margin:0!important;min-height:0;overflow:hidden;position:relative}
+:root[data-lesson-part] :is(.s-col,.s-right-top){display:contents!important}
+:root[data-lesson-part] .s-panel{display:none!important}
+:root[data-lesson-part=code] #panel-editor,:root[data-lesson-part=workspace] #panel-workspace,:root[data-lesson-part=figure] #panel-figures{display:flex!important;flex:1 1 auto!important;height:auto!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}
+:root[data-lesson-part=code] #panel-editor>:not(.s-editor-box,.s-toasts){display:none!important}
+:root[data-lesson-part=code] #panel-editor .s-editor-box{display:flex!important}
+:root[data-lesson-part=figure] #panel-figures .s-fig-body{flex:1 1 auto;min-height:0}
+/* A figure part whose figure the run did not make shows none, rather than another one. */
+:root[data-lesson-nofig] #panel-figures .s-fig-body{visibility:hidden}
+.s-part-bar{position:fixed;left:8px;bottom:8px;z-index:60;display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 92%,transparent);box-shadow:0 2px 10px #0003;opacity:0;pointer-events:none;transition:opacity .2s}
+.s-part-bar .s-lesson-act{min-width:36px;min-height:36px;padding:4px 8px;font-size:16px;justify-content:center}
+.s-part-bar [hidden]{display:none!important}
+:root:hover .s-part-bar,.s-part-bar:focus-within,:root.s-part-shown .s-part-bar,.s-part-bar.is-running{opacity:1;pointer-events:auto}
+.s-lesson-note{position:fixed;left:8px;right:8px;top:8px;z-index:61;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px;box-shadow:0 2px 10px #0003;white-space:pre-wrap;max-height:40%;overflow:auto}
+.s-lesson-note.is-error{border-color:var(--s-err);color:var(--s-err)}
+.s-lesson-note[hidden]{display:none}
+.s-lesson-stale{display:none;position:fixed;right:8px;bottom:8px;z-index:59;padding:3px 8px;border-radius:12px;background:var(--soft);border:1px solid var(--line);color:var(--muted);font-size:11px;pointer-events:none}
+:root[data-lesson-stale] .s-lesson-stale{display:block}
+@media (prefers-reduced-motion:reduce){.s-part-bar{transition:none}}
+@media (forced-colors:active){.s-part-bar,.s-lesson-note,.s-lesson-stale{border-color:CanvasText}}

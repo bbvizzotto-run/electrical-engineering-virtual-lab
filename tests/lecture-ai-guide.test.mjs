@@ -35,28 +35,53 @@ test('Guia para IA: textos do catálogo não quebram a tabela, e um guia sem as 
   assert.throws(() => lectureAiGuide(markdown.replace('<!-- catálogo -->', ''), apps));
 });
 
-test('Guia para IA: o exemplo da simulação em partes abre no editor, e o modelo dele é um .evlm válido', async () => {
-  const { validateLecture } = await import('../assets/js/lecture/document.js');
-  const { evlmValidate } = await import('../assets/js/evlm/tools.js');
-  const guide = lectureAiGuide(markdown, apps);
-  const section = guide.slice(guide.indexOf('### Simulação do FastSim em partes'));
+/** The example of a section of the guide as the editor reads it: its parts (a div with its attributes and one link) and its simulation. */
+function exampleOf(guide, heading) {
+  const section = guide.slice(guide.indexOf(heading));
   const example = /```html\n([\s\S]*?)```/.exec(section)[1];
   const attrsOf = text => Object.fromEntries([...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
-  // The parts as the editor reads them: a div with its attributes and one link.
   const parts = [...example.matchAll(/<div ([^>]*)><a href="([^"]+)">([^<]+)<\/a><\/div>/g)].map(([, attrs, href, title]) => {
     const { id, ...rest } = attrsOf(attrs);
     return { id, content: { tag: 'div', attrs: rest, children: [{ tag: 'a', attrs: { href }, children: [title] }] } };
   });
   const [, scriptAttrs, json] = /<script ([^>]*)>([^<]*)<\/script>/.exec(example);
   const { id, 'data-sim-app': app } = attrsOf(scriptAttrs);
-  const state = JSON.parse(json);
+  const slide = attrsOf(/<section ([^>]*)>/.exec(example)[1]).id;
+  return { parts, json, simulation: { id, app, state: JSON.parse(json) }, slide };
+}
+
+test('Guia para IA: o exemplo da simulação em partes abre no editor, e o modelo dele é um .evlm válido', async () => {
+  const { validateLecture } = await import('../assets/js/lecture/document.js');
+  const { evlmValidate } = await import('../assets/js/evlm/tools.js');
+  const { parts, json, simulation } = exampleOf(lectureAiGuide(markdown, apps), '### Simulação do FastSim em partes');
+  const { state } = simulation;
   assert.equal(parts.length, 2);
   assert.doesNotThrow(() => validateLecture({
     version: 1, lang: 'pt-BR', title: 'Exemplo', slides: [{ id: 'slide-degrau', title: 'Resposta ao degrau', objects: parts }],
-    simulations: [{ id, app, state }],
+    simulations: [simulation],
   }));
   assert.equal(state.figures, null, 'the teacher simulates and saves the graphs in the editor');
   assert.ok(!json.includes('<'), 'every < of the model is written as \\u003c');
   const checked = evlmValidate({ text: state.model });
   assert.equal(checked.ok, true, JSON.stringify(checked.problems));
+});
+
+test('Guia para IA: o exemplo do EEVL Scripts em partes abre no editor, e o script roda e faz a figura', async () => {
+  const { validateLecture } = await import('../assets/js/lecture/document.js');
+  const { runScript } = await import('./helpers/run-script.mjs');
+  const { parts, json, simulation, slide } = exampleOf(lectureAiGuide(markdown, apps), '### Simulação do EEVL Scripts em partes');
+  const { state } = simulation;
+  assert.equal(simulation.app, 'scripts');
+  assert.deepEqual(parts.map(({ content }) => content.attrs['data-sim-part']), ['code', 'figure']);
+  assert.doesNotThrow(() => validateLecture({
+    version: 1, lang: 'pt-BR', title: 'Exemplo', slides: [{ id: slide, title: 'Uma parábola', objects: parts }],
+    simulations: [simulation],
+  }));
+  assert.equal(state.figures, null, 'the teacher runs the script and saves the graphs in the editor');
+  assert.ok(!json.includes('<'), 'every < of the script is written as \\u003c');
+  // The script runs as a Run of EEVL Scripts does, shows a variable in the workspace and draws figure 1.
+  const run = await runScript(state.model, { mode: 'debug' });
+  assert.equal(run.ok, true, JSON.stringify(run.error));
+  assert.match(run.text, /^a = 2$/m, 'a line without ; shows in the workspace');
+  assert.match(state.model, /figure\(1\); plot\(/);
 });

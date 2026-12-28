@@ -16,7 +16,7 @@ import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
 import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureTableProblem } from './table.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
-import { isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_ATTRIBUTES, LECTURE_SIM_DRAWING, lectureSimAppParts, lectureSimDrawingProblem, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
+import { isLectureSimDrawing, isLectureSimPart, LECTURE_SIM_ATTRIBUTES, LECTURE_SIM_DRAWING, lectureSimAppParts, lectureSimDrawingProblem, lectureSimLinkApp, lectureSimPartProblem, lectureSimulationProblem, lectureSimulationText } from './sim.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
@@ -174,7 +174,7 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
     requireValue(!depth && !isLectureApp(node), 'invalid-simulation', path, 'Uma parte de simulação é um objeto do slide.');
     const problem = lectureSimPartProblem(node);
     if (problem) throw new LectureFormatError('invalid-simulation', `${path}.${problem.name}`, problem.message);
-    context.parts?.push({ id: attrs['data-sim'], part: attrs['data-sim-part'], path });
+    context.parts?.push({ id: attrs['data-sim'], part: attrs['data-sim-part'], app: lectureSimLinkApp(node), path });
   }
   if (isLectureSimDrawing(node)) {
     // It takes the place of a part, and so is an object of the slide too.
@@ -384,11 +384,13 @@ export function validateLecture(document) {
     }
   }
   for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
-  for (const { id, part, path } of parts) {
+  for (const { id, part, app, path } of parts) {
     requireValue(simulations.has(id), 'broken-reference', `${path}.data-sim`, `Simulação não encontrada: ${id}.`);
     // Each application has parts of its own: the part has to be one of the application of its simulation.
     const offered = lectureSimAppParts(simulations.get(id));
     requireValue(offered.includes(part), 'invalid-simulation', `${path}.data-sim-part`, `As partes deste aplicativo são ${offered.join(', ')}.`);
+    // The link, for paper and for when the site does not answer, opens the application of the simulation.
+    requireValue(app === simulations.get(id), 'invalid-simulation', `${path}.href`, 'O link da parte é o do aplicativo da simulação.');
   }
   for (const { id, path } of drawings) requireValue(simulations.has(id), 'broken-reference', `${path}.${LECTURE_SIM_DRAWING}`, `Simulação não encontrada: ${id}.`);
   return document;

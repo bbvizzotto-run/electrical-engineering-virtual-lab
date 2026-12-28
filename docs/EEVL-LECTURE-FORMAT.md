@@ -51,7 +51,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Numeração opcional | `data-number-*` no `main`, `data-section` no `section`, `id` e `data-number` nas equações, `a[data-ref]` e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md#formato). |
 | Guias opcionais | `data-guides-x` (verticais, de 0 a 960) e `data-guides-y` (horizontais, de 0 a 540) no `main`: posições decimais separadas por espaço, a partir do canto superior esquerdo do slide, como em `data-guides-x="120 480"`. Servem só a quem edita e valem para todos os slides. |
 | Imagem de fundo opcional | `img` com `data-role="background"`, `alt=""`, `hidden`, `id` e `src`, dentro do `main` e depois dos slides. O tema a cita em `data-theme-image`. Veja [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo). |
-| Simulação em partes opcional | `script` com `data-role="simulation"`, `data-sim-app="fast-sim"`, `id` e `type="application/json"`, dentro do `main` e depois dos slides. Guarda o início da simulação uma vez; as partes nos slides a citam pelo `id`. Veja [Partes de uma simulação](#partes-de-uma-simulação). |
+| Simulação em partes opcional | `script` com `data-role="simulation"`, `data-sim-app` (`fast-sim` ou `scripts`), `id` e `type="application/json"`, dentro do `main` e depois dos slides. Guarda o início da simulação uma vez; as partes nos slides a citam pelo `id`. Veja [Partes de uma simulação](#partes-de-uma-simulação). |
 
 ## Objetos e marcação
 
@@ -95,9 +95,9 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 
 ## Partes de uma simulação
 
-Uma simulação de um aplicativo do site pode entrar na aula em partes, cada uma como um objeto do slide. O mecanismo é o mesmo para qualquer aplicativo: cada um tem as suas partes. O EEVL FastSim é o primeiro, com o circuito, uma figura, a workspace e os parâmetros. As partes podem ficar em slides diferentes e continuam ligadas na apresentação: uma execução numa parte aparece nas outras. O contrato com o aplicativo está em [Simulações num slide](LESSON-START.md).
+Uma simulação de um aplicativo do site pode entrar na aula em partes, cada uma como um objeto do slide. O mecanismo é o mesmo para qualquer aplicativo: cada um tem as suas partes. O EEVL FastSim tem o circuito, uma figura, a workspace e os parâmetros; o EEVL Scripts, o código, uma figura e a workspace. As partes podem ficar em slides diferentes e continuam ligadas na apresentação: uma execução numa parte aparece nas outras. O contrato com o aplicativo está em [Simulações num slide](LESSON-START.md).
 
-A simulação fica na aula uma vez, depois dos slides, com o início que o professor preparou: o modelo `.evlm`, as figuras já simuladas, a workspace, o trecho do diagrama e o fluxo de potência.
+A simulação fica na aula uma vez, depois dos slides, com o início que o professor preparou: no FastSim, o modelo `.evlm`, as figuras já simuladas, a workspace, o trecho do diagrama e o fluxo de potência; no Scripts, o texto do script, as figuras e a workspace da execução.
 
 ```html
 <script data-role="simulation" data-sim-app="fast-sim" id="simulacao-1" type="application/json">{"version":1,"app":"fast-sim","model":"…","figures":{…},"workspace":[…],"view":{…},"flow":null}</script>
@@ -106,18 +106,18 @@ A simulação fica na aula uma vez, depois dos slides, com o início que o profe
 | Atributo | Regra |
 | --- | --- |
 | `id` | Único na aula, na forma dos outros IDs. |
-| `data-sim-app` | O aplicativo: por enquanto, só `fast-sim`. |
+| `data-sim-app` | O aplicativo: `fast-sim` (EEVL FastSim) ou `scripts` (EEVL Scripts). |
 | Conteúdo | O início como JSON comum (números finitos, textos, listas e objetos), com `version: 1`, o mesmo `app` e o texto do modelo em `model`. Os outros campos estão em [Simulações num slide](LESSON-START.md#as-mensagens-com-a-aula). Todo `<` do JSON é escrito como `\u003c`, para que nenhum texto do modelo encerre o elemento. |
 
 O `script` não é executado: `type="application/json"` o deixa como dado, e a página da aula o lê.
 
-Cada parte é um `div` no slide, com um único link para o aplicativo no site, que fica para o papel e para quando o site não responde:
+Cada parte é um `div` no slide, com um único link para o aplicativo da sua simulação no site (`…/experiments/fast-sim/` ou `…/experiments/scripts/`), que fica para o papel e para quando o site não responde:
 
 | Atributo | Regra |
 | --- | --- |
 | `data-sim` | O `id` de uma simulação da aula. |
-| `data-sim-part` | Uma das partes do aplicativo da simulação, em minúsculas. No FastSim: `circuit`, `figure`, `workspace` ou `params`. `figure` e `workspace` querem dizer o mesmo em todo aplicativo que as tem. |
-| `data-sim-figure` | Só na parte `figure`: a figura, de 1 a 99, na ordem do painel de figuras. Sem ele, a primeira. |
+| `data-sim-part` | Uma das partes do aplicativo da simulação, em minúsculas. No FastSim: `circuit`, `figure`, `workspace` ou `params`. No Scripts: `code`, `figure` ou `workspace`. `figure` e `workspace` querem dizer o mesmo em todo aplicativo que as tem. |
+| `data-sim-figure` | Só na parte `figure`: a figura, de 1 a 99, na ordem do painel de figuras (no Scripts, a ordem dos números das figuras). Sem ele, a primeira. |
 | `data-sim-vars` | Só na parte `workspace`: os nomes das variáveis que aparecem, separados por um espaço, sem vírgula. Sem ele, todas. |
 
 Uma parte não aceita outros atributos além dos de objeto (layout, grupo, modo leitura, clique). Ela não fica dentro de outro objeto. O editor retira da aula a simulação que nenhuma parte cita mais. Uma parte copiada leva a sua simulação, também para outra aula. Aulas sem simulações continuam iguais. Versões do editor anteriores às simulações recusam uma aula que as tenha.
@@ -128,8 +128,8 @@ Na apresentação, cada parte abre o aplicativo do site no seu quadro, com o in�
 
 Às vezes basta o desenho do circuito, sem simulação. Ele é uma imagem vetorial (SVG), mais leve que um quadro do aplicativo, que funciona sem internet e sai na impressão. Há dois caminhos no editor:
 
-- Na aba **Arquivos**, o menu de um arquivo do FastSim (`.evlm`, `.json`) ou do Spice oferece **Desenho do circuito (sem simulação)**: uma imagem comum, sem simulação na aula. O menu de um `.evlm` também oferece, ao lado, **Simulação no slide, em partes**.
-- Nas propriedades de uma parte `circuit`, **Trocar por desenho estático** troca a parte pelo desenho do modelo da sua simulação, no mesmo objeto (mesmo `id` e posição), em um passo que se desfaz. O desenho guarda a simulação, e **Voltar para a simulação**, nas propriedades da imagem, devolve a parte do circuito.
+- Na aba **Arquivos**, o menu de um arquivo do FastSim (`.evlm`, `.json`) ou do Spice oferece **Desenho do circuito (sem simulação)**: uma imagem comum, sem simulação na aula. O menu de um `.evlm` também oferece, ao lado, **Simulação no slide, em partes**. O de um script do EEVL Scripts (`.evls`, `.m`) oferece **Simulação no slide, em partes**, com a parte do código, ao lado de inserir o código como bloco.
+- Nas propriedades de uma parte `circuit` do FastSim, **Trocar por desenho estático** troca a parte pelo desenho do modelo da sua simulação, no mesmo objeto (mesmo `id` e posição), em um passo que se desfaz. O desenho guarda a simulação, e **Voltar para a simulação**, nas propriedades da imagem, devolve a parte do circuito.
 
 ```html
 <img alt="rc" data-sim-drawing="simulacao-1" id="parte-1" src="data:image/svg+xml;base64,…">

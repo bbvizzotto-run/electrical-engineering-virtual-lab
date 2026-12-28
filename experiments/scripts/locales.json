@@ -564,7 +564,19 @@
   "directoryDeleteConfirm": "Excluir permanentemente a pasta {name} e TODOS os seus arquivos e subpastas? Não é possível desfazer.",
   "directoryRenameErr": "Não foi possível renomear {name}. O navegador pode não permitir renomear pastas não vazias.",
   "fileRename_protected": "{name}: nome de função existente. Renomeie o arquivo para abrir ou executar.",
-  "fileRename_duplicateSource": "{name}: nome executável duplicado na pasta ou subpastas. Renomeie um dos arquivos."
+  "fileRename_duplicateSource": "{name}: nome executável duplicado na pasta ou subpastas. Renomeie um dos arquivos.",
+  "lesson.restore": "Voltar ao início",
+  "lesson.restoreTip": "Volta ao script, às figuras e à workspace com que o slide começa",
+  "lesson.save": "Salvar como início do slide",
+  "lesson.saveTip": "A aula guarda o script, as figuras e a workspace que estão na tela, e o slide passa a começar por eles",
+  "lesson.restored": "De volta ao início do slide.",
+  "lesson.noStart": "Este slide ainda não tem um início salvo.",
+  "lesson.saved": "Script, figuras e workspace guardados como início do slide.",
+  "lesson.notSaved": "O script está vazio e não foi guardado.",
+  "lesson.waitRun": "Espere a execução terminar para salvar.",
+  "lesson.run": "Executar o script",
+  "lesson.stop": "Parar a execução",
+  "lesson.stale": "Resultado anterior à edição do código"
  },
  "en": {
   "appHelpTip": "Open the documentation in a new tab",
@@ -1131,7 +1143,19 @@
   "directoryDeleteConfirm": "Permanently delete the folder {name} and ALL its files and subfolders? This cannot be undone.",
   "directoryRenameErr": "Could not rename {name}. The browser may not support renaming nonempty folders.",
   "fileRename_protected": "{name}: existing function name. Rename the file to open or execute it.",
-  "fileRename_duplicateSource": "{name}: duplicate executable name in the project. Rename one of the files."
+  "fileRename_duplicateSource": "{name}: duplicate executable name in the project. Rename one of the files.",
+  "lesson.restore": "Back to the start",
+  "lesson.restoreTip": "Goes back to the script, the figures and the workspace that the slide starts with",
+  "lesson.save": "Save as the start of the slide",
+  "lesson.saveTip": "The lesson keeps the script, the figures and the workspace on the screen, and the slide starts with them",
+  "lesson.restored": "Back to the start of the slide.",
+  "lesson.noStart": "This slide has no saved start yet.",
+  "lesson.saved": "Script, figures and workspace kept as the start of the slide.",
+  "lesson.notSaved": "The script is empty and was not kept.",
+  "lesson.waitRun": "Wait for the run to finish to save.",
+  "lesson.run": "Run the script",
+  "lesson.stop": "Stop the run",
+  "lesson.stale": "Result older than the edit of the code"
  },
  "es": {
   "appHelpTip": "Abrir la documentación en una nueva pestaña",
@@ -1698,6 +1722,18 @@
   "directoryDeleteConfirm": "¿Eliminar permanentemente la carpeta {name} y TODOS sus archivos y subcarpetas? No se puede deshacer.",
   "directoryRenameErr": "No se pudo renombrar {name}. El navegador puede no admitir el cambio de nombre de carpetas no vacías.",
   "fileRename_protected": "{name}: nombre de función existente. Cambie el nombre del archivo para abrirlo o ejecutarlo.",
-  "fileRename_duplicateSource": "{name}: nombre ejecutable duplicado en el proyecto. Cambie el nombre de uno de los archivos."
+  "fileRename_duplicateSource": "{name}: nombre ejecutable duplicado en el proyecto. Cambie el nombre de uno de los archivos.",
+  "lesson.restore": "Volver al inicio",
+  "lesson.restoreTip": "Vuelve al script, a las figuras y a la workspace con que empieza la diapositiva",
+  "lesson.save": "Guardar como inicio de la diapositiva",
+  "lesson.saveTip": "La clase guarda el script, las figuras y la workspace que están en pantalla, y la diapositiva empieza con ellos",
+  "lesson.restored": "De vuelta al inicio de la diapositiva.",
+  "lesson.noStart": "Esta diapositiva aún no tiene un inicio guardado.",
+  "lesson.saved": "Script, figuras y workspace guardados como inicio de la diapositiva.",
+  "lesson.notSaved": "El script está vacío y no se guardó.",
+  "lesson.waitRun": "Espere a que termine la ejecución para guardar.",
+  "lesson.run": "Ejecutar el script",
+  "lesson.stop": "Detener la ejecución",
+  "lesson.stale": "Resultado anterior a la edición del código"
  }
 }
