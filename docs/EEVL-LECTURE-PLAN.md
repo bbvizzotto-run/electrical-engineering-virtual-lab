@@ -742,7 +742,9 @@ aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [P
 
 - **Partes genéricas.** O mecanismo vale para qualquer aplicativo do site: cada um diz ao Lecture quais partes tem. As partes
   usuais são o circuito (ou o código, no Scripts), uma figura (figura 1, figura 2, como uma FFT), a workspace e os parâmetros.
-  O FastSim é o primeiro (PR #921, mesclada; anúncio das partes na #926), e o Scripts vem em seguida.
+  O FastSim é o primeiro (PR #921, mesclada; anúncio das partes na #926), e o Scripts é o segundo: o próprio script é a base,
+  e as partes são o código (editável e executável no slide), cada figura e a workspace, com as variáveis que o professor
+  escolher (PR do Scripts em partes).
 - **Uma base, várias partes.** A aula guarda cada simulação uma vez: o `.evlm` (ou o script) que o professor montou e já
   simulou, com os gráficos, a workspace e o enquadramento do diagrama. Cada parte é um objeto do slide, posicionável onde o
   professor quiser, **inclusive em slides diferentes**, e todas continuam ligadas pela base durante a apresentação: uma
@@ -766,9 +768,13 @@ aplicativos está em [Simulações num slide](LESSON-START.md) e o formato em [P
   execução.
 - **Ao apresentar**, os quadros de uma base abrem um depois do outro, porque vários aplicativos carregando ao mesmo tempo
   esgotam as requisições do navegador.
-- **[Pendente]** Scripts em partes; FastSim vivo no slide em edição (hoje mostra um rótulo); `.evlm` vinculado ao arquivo
+- **[Feito]** Scripts em partes: na aba Arquivos, um `.evls` ou `.m` oferece **Simulação no slide, em partes**, com a parte do
+  código; **Preparar início do slide** abre o Scripts inteiro, e **Salvar como início do slide** guarda o script, as figuras e a
+  workspace da execução. No slide, cada parte tem a interface reduzida, ▶ roda o script numa sessão nova, e um aviso diz quando
+  o resultado é anterior a uma edição do código ([contrato](LESSON-START.md#no-eevl-scripts)).
+- **[Pendente]** FastSim e Scripts vivos no slide em edição (hoje mostram um rótulo); `.evlm` e script vinculados ao arquivo
   da pasta; conferir o número da figura com as figuras do início; ensaios de navegador com varredura, RMS e fluxo de potência
-  em quadros separados.
+  em quadros separados; a Command Window do Scripts como parte, se o professor quiser mostrar a saída do script.
 
 **9.1.2b Outras decisões de 27/12/2026.**
 
