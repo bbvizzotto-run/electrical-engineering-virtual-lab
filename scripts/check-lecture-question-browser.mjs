@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { launchPage } from './lib/browser-page.mjs';
 
 const examples = [...readFileSync(new URL('../docs/EEVL-LECTURE-QUESTIONS.md', import.meta.url), 'utf8').matchAll(/```html\n(<div data-role="question"[^]*?)```/g)].map(([, html]) => html);
-const local = examples.filter(html => !html.includes('data-question="calculated"'));
+const local = examples.filter(html => !/data-question="(?:calculated|algorithm)"/.test(html));
 const ID = 'ab'.repeat(16);
 const TYPES = ['numeric', 'choice', 'truefalse', 'short', 'matching', 'essay', 'cloze'];
 const lesson = (objects, { lang = 'pt-BR', id = ID, theme = '' } = {}) => `<!doctype html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<title>Questões</title>\n</head>\n<body>\n<main data-eevl-lecture-version="1"${id ? ` data-lesson-id="${id}"` : ''} lang="${lang}"${theme}>\n  <h1>Questões</h1>\n${objects.map((html, index) => `<section id="slide-${index + 1}">\n<h2>Exercício ${index + 1}</h2>\n${html}\n</section>`).join('\n')}\n</main>\n</body>\n</html>\n`;
@@ -66,7 +66,7 @@ try {
   assert.deepEqual(result.types, TYPES);
   for (const name of ['same', 'open', 'comments', 'id']) assert.equal(result[name], true, name);
   assert.deepEqual(result.wrong, ['invalid-question', 'invalid-question', 'invalid-question', 'invalid-id']);
-  // The one with a script is checked in check-lecture-calculated-browser.mjs.
+  // The ones with a script are checked in check-lecture-calculated-browser.mjs and check-lecture-algorithm-browser.mjs.
   assert.equal(result.scripted, 'aceito');
   console.log('OK: exemplos do documento lidos e gravados sem mudança.');
 
