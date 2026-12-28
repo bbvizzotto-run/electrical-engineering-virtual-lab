@@ -62,6 +62,22 @@ export function canonicalDcSet(input) {
   return {ok: true, set, list: sorted};
 }
 
+/**
+ * Sistema de um conjunto escrito: `d` (CC) quando tem um condutor só do CC (P, M ou R), senão `e` (CA). `N` sozinho, ou com A, B e C, é o neutro CA; no CC ele só vem com P.
+ */
+export function setSystem(input) {
+  const list = typeof input === 'string' ? [...input] : Array.isArray(input) ? input.map(String) : [];
+  return list.some((c) => c === 'P' || c === 'M' || c === 'R') ? 'd' : 'e';
+}
+/**
+ * Conjunto de uma porta agrupada ou de um Agrupar/Separar, CA ou CC: o de `canonicalSet` ou o de `canonicalDcSet`, conforme `setSystem`, com `system` ('e' ou 'd').
+ * @returns {{ok:true, set:string, list:string[], system:'e'|'d'} | {ok:false, code:string, conductor?:string}}
+ */
+export function anySet(input) {
+  const system = setSystem(input), c = system === 'd' ? canonicalDcSet(input) : canonicalSet(input);
+  return c.ok ? {...c, system} : c;
+}
+
 /** Conjunto padrão de uma porta `electrical(size=N)` sem `conductors` (seção 5.5): 3 -> ABC, 4 -> ABCN; outros tamanhos exigem conjunto explícito. */
 export function defaultConductors(size) {
   if (size === 3) return 'ABC';
@@ -70,7 +86,7 @@ export function defaultConductors(size) {
 }
 
 /** Domínio canônico de porta agrupada identificada: `bundleDomain('e', 'CBA')` -> 'b.e#ABC'. `codes` é o código de tipo (hoje só 'e', elétrico). */
-export function bundleDomain(conductors, codes = 'e') {
+export function bundleDomain(conductors, codes = setSystem(conductors)) {
   if (!Object.hasOwn(BUNDLE_SYSTEMS, codes)) return diag('bundle-kind-unsupported', {codes});
   const c = codes === 'd' ? canonicalDcSet(conductors) : canonicalSet(conductors);
   if (!c.ok) return c;

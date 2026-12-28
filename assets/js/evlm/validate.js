@@ -12,7 +12,7 @@ import { parseSignalText } from './csv-table.js';
 import { parseEvlm } from './parser.js';
 import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
-import { canonicalSet, defaultConductors } from './conductors.js';
+import { anySet, defaultConductors } from './conductors.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { WORK_LINES, workIssues } from './work.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
@@ -84,7 +84,7 @@ const MESSAGES = {
     representationMismatch: 'A rede {net} liga {first} ({a}) a {second} ({b}): portas fasoriais ligadas precisam da mesma representação.',
     representationSize: 'A representação {representation} de {name} tem um fasor por fase ou sequência: use size=3.',
     badSize: 'size de {name} precisa ser um número inteiro ≥ 1, mas vale {value}.',
-    badConductors: 'conductors de {name} precisa ser um texto com condutores A, B, C, N ou G (terra, reservado) sem repetir (por exemplo \'ABC\'), mas vale {value}.',
+    badConductors: 'conductors de {name} precisa ser um texto com condutores A, B, C, N ou G (terra, reservado) sem repetir (por exemplo \'ABC\'), ou um conjunto CC (\'PR\', \'PN\' ou \'PMN\'), mas vale {value}.',
     conductorsSize: 'conductors=\'{conductors}\' de {name} tem {n} condutores, mas size={size}: ajuste um dos dois.',
     badConductorRef: 'A rede {net} tem os condutores {conductors}: {net}.{conductor} não existe.',
     conductorsMismatch: 'A rede {net} liga {first} (condutores {a}) a {second} (condutores {b}): portas agrupadas ligadas precisam do mesmo conjunto de condutores.',
@@ -157,7 +157,7 @@ const MESSAGES = {
     representationMismatch: 'The net {net} joins {first} ({a}) to {second} ({b}): connected phasor ports need the same representation.',
     representationSize: 'The representation {representation} of {name} has one phasor per phase or sequence: use size=3.',
     badSize: 'size of {name} must be a whole number ≥ 1, but it is {value}.',
-    badConductors: 'conductors of {name} must be a text of conductors A, B, C, N or G (ground, reserved) without repeats (for example \'ABC\'), but it is {value}.',
+    badConductors: 'conductors of {name} must be a text of conductors A, B, C, N or G (ground, reserved) without repeats (for example \'ABC\'), or a DC set (\'PR\', \'PN\' or \'PMN\'), but it is {value}.',
     conductorsSize: 'conductors=\'{conductors}\' of {name} has {n} conductors, but size={size}: change one of them.',
     badConductorRef: 'The net {net} has conductors {conductors}: {net}.{conductor} does not exist.',
     conductorsMismatch: 'The net {net} joins {first} (conductors {a}) to {second} (conductors {b}): connected grouped ports need the same set of conductors.',
@@ -230,7 +230,7 @@ const MESSAGES = {
     representationMismatch: 'La red {net} une {first} ({a}) a {second} ({b}): los puertos fasoriales unidos necesitan la misma representación.',
     representationSize: 'La representación {representation} de {name} tiene un fasor por fase o secuencia: use size=3.',
     badSize: 'size de {name} debe ser un número entero ≥ 1, pero vale {value}.',
-    badConductors: 'conductors de {name} debe ser un texto con conductores A, B, C, N o G (tierra, reservado) sin repetir (por ejemplo \'ABC\'), pero vale {value}.',
+    badConductors: 'conductors de {name} debe ser un texto con conductores A, B, C, N o G (tierra, reservado) sin repetir (por ejemplo \'ABC\'), o un conjunto CC (\'PR\', \'PN\' o \'PMN\'), pero vale {value}.',
     conductorsSize: 'conductors=\'{conductors}\' de {name} tiene {n} conductores, pero size={size}: ajuste uno de los dos.',
     badConductorRef: 'La red {net} tiene los conductores {conductors}: {net}.{conductor} no existe.',
     conductorsMismatch: 'La red {net} une {first} (conductores {a}) a {second} (conductores {b}): los puertos agrupados unidos necesitan el mismo conjunto de conductores.',
@@ -328,7 +328,7 @@ function physicalAttrs(call, env) {
   const node = call.kwargs.find((k) => k.name === 'size')?.value;
   const v = node ? tryEval(node, env) : 1;
   const out = { size: typeof v === 'number' ? v : null };
-  const cw = call.kwargs.find((k) => k.name === 'conductors')?.value, cs = cw?.type === 'string' ? canonicalSet(cw.value) : null;
+  const cw = call.kwargs.find((k) => k.name === 'conductors')?.value, cs = cw?.type === 'string' ? anySet(cw.value) : null;
   const set = cs?.ok ? cs.set : cw ? undefined : typeof v === 'number' ? defaultConductors(v) ?? undefined : undefined;   // an invalid set is reported once, on the port
   if (set && SECTION_CALLS.ports[call.callee]?.role === 'e') out.conductors = set;
   if (SECTION_CALLS.ports[call.callee]?.role === 'ph') {
@@ -772,7 +772,7 @@ class ModelCheck {
         if (typeof size === 'number' && !(Number.isInteger(size) && size >= 1)) this.add('badSize', kw('size'), { name: s.name, value: size });
         const cw = kw('conductors');
         if (cw) {
-          const cs = cw.type === 'string' ? canonicalSet(cw.value) : { ok: false };
+          const cs = cw.type === 'string' ? anySet(cw.value) : { ok: false };
           if (!cs.ok) this.add('badConductors', cw, { name: s.name, value: cw.type === 'string' ? `'${cw.value}'` : formatExpr(cw) });
           else if (typeof size === 'number' && cs.list.length !== size) this.add('conductorsSize', cw, { name: s.name, conductors: cs.set, n: cs.list.length, size });
         }
@@ -1276,14 +1276,17 @@ class ModelCheck {
     // E110: electrical islands (pins of one component are joined) without gnd, a port or a pin we cannot see
     const parent = new Map(), find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
     const join = (a, b) => { [a, b].forEach((x) => { if (!parent.has(x)) parent.set(x, x); }); parent.set(find(a), find(b)); };
+    // a conductor of a grouped net (`bus.A`, `dc.P`) is part of that net: a grouped pin wired by its conductors reaches gnd through them
+    const member = (net) => { const dot = net.lastIndexOf('.'); return dot > 0 && nets.has(net.slice(0, dot)) ? net.slice(0, dot) : null; };
     for (const c of comps) {
-      const e = c.endpoints.filter((x) => x.kind === 'e' || (c.unknownPins && x.kind === '?'));
+      const e = c.endpoints.filter((x) => x.kind === 'e' || (x.kind === '?' && (c.unknownPins || member(x.net))));
       e.forEach((x) => join(x.net, e[0].net));
     }
+    for (const net of parent.keys()) { const head = member(net); if (head && parent.has(head)) join(net, head); }
     const grounded = new Set();
     for (const [net, eps] of nets) {
       if (!parent.has(net)) continue;
-      if (REFERENCE_NETS.includes(net) || eps.some((e) => e.port || e.kind === '?')) grounded.add(find(net));
+      if (REFERENCE_NETS.includes(net) || eps.some((e) => e.port || (e.kind === '?' && !member(net)))) grounded.add(find(net));
     }
     const reported = new Set();
     for (const [net, eps] of nets) {

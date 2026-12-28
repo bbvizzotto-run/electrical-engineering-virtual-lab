@@ -111,6 +111,7 @@ ports
   vin = electrical()                 % nó elétrico (tensão e corrente já vêm da porta)
   vout = electrical(net=n1)          % liga a porta à rede n1, em vez da rede de mesmo nome
   abc = electrical(size=3)           % três terminais elétricos (a linha trifásica)
+  dc = electrical(size=2, conductors='PN')   % porta agrupada CC (PR, PN ou PMN): dc.P e dc.N; nunca liga numa porta CA
   shaft = mechanical()               % eixo (velocidade e torque)
   case = thermal()                   % nó térmico
   pcc = phasor(V_base=13.8e3)        % barra fasorial (reservado: veja abaixo)

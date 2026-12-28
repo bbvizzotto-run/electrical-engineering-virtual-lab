@@ -1,0 +1,94 @@
+evlib 1
+library hvdc
+  title = text(pt_BR='HVDC', en='HVDC', es='HVDC')
+  description = text(pt_BR='Estações conversoras para elos de corrente contínua, para usar com a barra e a linha CC da Região SEP. Modelos para EMT (análise transitória, representação abc).', en='Converter stations for direct-current links, to use with the DC busbar and line of the SEP Region. Models for EMT (transient analysis, abc representation).', es='Estaciones convertidoras para enlaces de corriente continua, para usar con la barra y la línea CC de la Región SEP. Modelos para EMT (análisis transitorio, representación abc).')
+  id = 'eevl.hvdc'
+  version = '0.1.0'
+  authors = ['EEVL']
+  license = 'MIT'
+
+  model vsc_station
+    title = text(pt_BR='Estação conversora VSC (modelo médio)', en='VSC converter station (average model)', es='Estación convertidora VSC (modelo promedio)')
+    description = text(pt_BR='Modelo médio em EMT de uma estação VSC de dois níveis: reator de fase, fontes comandadas nos terminais CA, PLL, controle vetorial de corrente em dq e capacitor CC com ponto médio aterrado. Controla a potência ativa (p) ou a tensão CC (vdc), e o reativo. O lado CC recebe a potência dos terminais CA do conversor (sem perdas de chaveamento). Sem harmônicos de chaveamento e sem limite de corrente.', en='Average EMT model of a two-level VSC station: phase reactor, controlled sources at the AC terminals, PLL, vector current control in dq and a DC capacitor with grounded midpoint. It controls active power (p) or DC voltage (vdc), and reactive power. The DC side takes the power of the converter AC terminals (no switching losses). No switching harmonics and no current limit.', es='Modelo promedio en EMT de una estación VSC de dos niveles: reactor de fase, fuentes controladas en los terminales CA, PLL, control vectorial de corriente en dq y condensador CC con punto medio a tierra. Controla la potencia activa (p) o la tensión CC (vdc), y la reactiva. El lado CC recibe la potencia de los terminales CA del convertidor (sin pérdidas de conmutación). Sin armónicos de conmutación y sin límite de corriente.')
+    ports
+      ac = electrical(size=3, conductors='ABC')
+      dc = electrical(size=2, conductors='PN')
+    end
+    parameters
+      control = param('p', choices=['p', 'vdc'], label='Controle')
+      Pref = param(10e3, unit='W', label='Potência CA de referência (entrando na estação)')
+      Qref = param(0, unit='var', label='Reativo de referência (entrando na estação)')
+      Vdcref = param(800, unit='V', label='Tensão CC de referência (entre p e n)')
+      f = param(60, unit='Hz', label='Frequência nominal')
+      L = param(5e-3, unit='H', label='Reator de fase')
+      R = param(0.05, unit='Ω', label='Resistência do reator')
+      Cdc = param(2e-3, unit='F', label='Capacitância CC (entre p e n)')
+      Kpi = param(10, label='Kp do controle de corrente')
+      Kii = param(500, label='Ki do controle de corrente')
+      Kpv = param(0.5, label='Kp do controle da tensão CC')
+      Kiv = param(20, label='Ki do controle da tensão CC')
+    end
+    netlist
+      LA = inductor(p=ac.A, n=xa, L=L, rser=R)
+      LB = inductor(p=ac.B, n=xb, L=L, rser=R)
+      LC = inductor(p=ac.C, n=xc, L=L, rser=R)
+      AA = ammeter(p=xa, n=ya, i=ia)
+      AB = ammeter(p=xb, n=yb, i=ib)
+      AC = ammeter(p=xc, n=yc, i=ic)
+      EA = vcontrolled(p=ya, n=gnd, u=ea)
+      EB = vcontrolled(p=yb, n=gnd, u=eb)
+      EC = vcontrolled(p=yc, n=gnd, u=ec)
+      VA = voltmeter(p=ac.A, n=gnd, v=va)
+      VB = voltmeter(p=ac.B, n=gnd, v=vb)
+      VC = voltmeter(p=ac.C, n=gnd, v=vc)
+      VABC = mux(u1=va, u2=vb, u3=vc, y=vabc, n=3)
+      IABC = mux(u1=ia, u2=ib, u3=ic, y=iabc, n=3)
+      PLL1 = pll(abc=vabc, theta=theta, f=fg, f1=f)
+      VDQ = abc2dq(abc=vabc, theta=theta, dq=vdq)
+      IDQ = abc2dq(abc=iabc, theta=theta, dq=idq)
+      VD = demux(u=vdq, y1=vd, y2=vq, n=2)
+      ID = demux(u=idq, y1=id, y2=iq, n=2)
+      % tensão CC
+      VDCM = voltmeter(p=dc.P, n=dc.N, v=vdc)
+      CP = capacitor(p=dc.P, n=gnd, C=2*Cdc, v0=Vdcref/2)
+      CN = capacitor(p=gnd, n=dc.N, C=2*Cdc, v0=Vdcref/2)
+      % referência de id: potência (p) ou tensão CC (vdc)
+      PR = constant(y=pref, value=Pref)
+      VDF = saturation(u=vd, y=vdf, lower=1, upper=1e12)
+      IDP = divide(n=pref, d=vdf, y=idp0)
+      IDPG = gain(u=idp0, y=idp, K=2/3)
+      VR = constant(y=vdcr, value=Vdcref)
+      EV = sum(u1=vdcr, u2=vdc, y=ev, signs='+-')
+      EVP = gain(u=ev, y=evp, K=Kpv)
+      EVI = integrator(u=ev, y=evi, ki=Kiv)
+      IDV = sum(u1=evp, u2=evi, y=idv, signs='++')
+      DIDV = sum(u1=idv, u2=idp, y=didv, signs='+-')
+      MDV = product(u1=mode, u2=didv, y=mdv)
+      IDRS = sum(u1=idp, u2=mdv, y=idr, signs='++')
+      MODE = constant(y=mode, value=all(control == 'vdc'))   % 1 no controle da tensão CC
+      QR = constant(y=qref, value=Qref)
+      IQP = divide(n=qref, d=vdf, y=iqp0)
+      IQR = gain(u=iqp0, y=iqr, K=-2/3)
+      IREF = mux(u1=idr, u2=iqr, y=idqr, n=2)
+      % controle de corrente: e = v − PI(i* − i)
+      EI = sum(u1=idqr, u2=idq, y=ei, signs='+-')
+      EIP = gain(u=ei, y=eip, K=Kpi)
+      EII = integrator(u=ei, y=eii, ki=Kii)
+      UPI = sum(u1=eip, u2=eii, y=upi, signs='++')
+      EDQ = sum(u1=vdq, u2=upi, y=edq, signs='+-')
+      EABC = dq2abc(dq=edq, theta=theta, abc=eabc)
+      ES = demux(u=eabc, y1=ea, y2=eb, y3=ec, n=3)
+      % lado CC: a potência nos terminais CA do conversor vai à rede CC (modelo médio sem perdas)
+      PE = product(u1=edq, u2=idq, y=pe2, n=2)
+      PES = demux(u=pe2, y1=ped, y2=peq, n=2)
+      PCONV = sum(u1=ped, u2=peq, y=pc2, signs='++')
+      PCG = gain(u=pc2, y=pconv, K=1.5)
+      VDCF = saturation(u=vdc, y=vdcf, lower=1, upper=1e12)
+      IDCC = divide(n=pconv, d=vdcf, y=idc)
+      IDC = icontrolled(p=dc.N, n=dc.P, u=idc)
+    end
+    external
+      sep = sep_profile(analyses='transient', representations='abc')
+    end
+  end
+end

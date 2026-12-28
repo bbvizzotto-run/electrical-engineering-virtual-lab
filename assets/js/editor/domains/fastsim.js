@@ -9,7 +9,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
-import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
+import {anySet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
 import {neutralCarry, portConductors, returnPin, dcLinePins, DC_LINE_SETS} from '../port-profile.js?v=1.1.183';
 import {PHASE_SETS, bankConnection, loadWye, phaseSet, presentPins, switchPoles, windingPhases} from '../phase-sets.js?v=1.1.183';
 import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
@@ -1181,13 +1181,14 @@ const AGG_LINES = {type: 'string', default: '', since: true, hidden: true};
 // line is electrical, the bundle pin's domain is "b.e#<set>" and pin i (u<i>/y<i>) is the i-th conductor in canonical order. Only bundles of the same set connect (by name).
 // An EXPLICIT set is never reinterpreted: an invalid one (ACB, AAB, ABX) is refused when set or loaded, and one whose size differs from `n` raises an explicit error; only the
 // ABSENT parameter ('') keeps the legacy anonymous/vector behaviour. A block with an explicit set never adapts to what it is wired to (adaptToConnection): a mismatch is refused.
-const validConductors = (v) => { if (v === '') return true; const c = canonicalSet(v); return c.ok && c.set === v; };
+// A DC set (PR, PN, PMN: HVDC, plan 12.1) is accepted too; its bundle is b.d#<set>, never joined to an AC one.
+const validConductors = (v) => { if (v === '') return true; const c = anySet(v); return c.ok && c.set === v; };
 const AGG_CONDUCTORS = {type: 'string', default: '', since: true, hidden: true, validate: (v) => typeof v === 'string' && validConductors(v)};
 /** Canonical conductor set of a join/split (e.g. 'ABC'), or null when the block has none (legacy). Throws when a set is present but its size is not `n`. */
 export const aggConductors = (p) => {
   const t = String(p.conductors ?? '');
   if (t === '') return null;
-  if (!validConductors(t)) throw new Error(`conductors '${t}': conjunto inválido (use A, B, C e N sem repetir, em ordem canônica, como ABC ou ABCN)`);
+  if (!validConductors(t)) throw new Error(`conductors '${t}': conjunto inválido (use A, B, C e N sem repetir, em ordem canônica, como ABC ou ABCN, ou um conjunto CC: PR, PN ou PMN)`);
   const n = countOf(p, 'n');
   if (t.length !== n) throw new Error(`conductors '${t}' tem ${t.length} condutores, mas n = ${n}: ajuste n ou conductors`);
   return t;
@@ -1295,7 +1296,7 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
   };
   const first = lay({portKind: 'e'});
   def('port', {prefix: 'P', cat: 'routing', W: 60, H: 40, sym: 'port', layout: lay, ports: first.ports, params: {...portName, portKind: {type: 'enum', options: PORT_KINDS_FS, default: 'e'},
-    conductors: {type: 'enum', options: ['', 'ABC', 'ABCN', 'AB', 'BC', 'AC'], default: '', since: true, when: {portKind: ['e']}}}, val: ['name', '']});
+    conductors: {type: 'enum', options: ['', 'ABC', 'ABCN', 'AB', 'BC', 'AC', ...DC_LINE_SETS], default: '', since: true, when: {portKind: ['e']}}}, val: ['name', '']});
 }
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),

@@ -11522,7 +11522,10 @@
       "ABCN",
       "AB",
       "BC",
-      "AC"
+      "AC",
+      "PN",
+      "PR",
+      "PMN"
      ],
      "when": {
       "portKind": [
