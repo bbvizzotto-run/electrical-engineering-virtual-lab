@@ -6,6 +6,7 @@
     "ammeter",
     "bearing",
     "blackbox",
+    "breaker_dc",
     "busbar",
     "c_function",
     "capacitor",

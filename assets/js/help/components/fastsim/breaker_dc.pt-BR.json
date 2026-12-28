@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "breaker_dc",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Disjuntor CC",
+  "summary": "Disjuntor de um sistema CC (HVDC): um polo por condutor do conjunto PN, PR ou PMN, cada um uma chave principal em paralelo com um para-raios. A corrente CC não tem zero natural: ao abrir, a corrente passa ao para-raios, que segura cerca de Vc (acima da tensão do sistema) e a leva a zero; depois, só o vazamento Ileak·v/Vc. Abre em t_open ou pelo sinal cmd (fechado enquanto > 0,5). Só na Região SEP em EMT.",
+  "ports": [
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p",
+      "text": "Polo P, primeiro lado.",
+      "example": "p=p1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m",
+      "text": "Polo M, primeiro lado.",
+      "example": "m=m1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n",
+      "text": "Polo N, primeiro lado.",
+      "example": "n=n1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r",
+      "text": "Polo R, primeiro lado.",
+      "example": "r=r1"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "p2",
+      "text": "Polo P, segundo lado.",
+      "example": "p2=p2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "m2",
+      "text": "Polo M, segundo lado.",
+      "example": "m2=m2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "n2",
+      "text": "Polo N, segundo lado.",
+      "example": "n2=n2"
+    },
+    {
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "id": "r2",
+      "text": "Polo R, segundo lado.",
+      "example": "r2=r2"
+    },
+    {
+      "id": "cmd",
+      "kind": "sinal (entrada)",
+      "var": "signal",
+      "unit": "",
+      "text": "Comando (fechado enquanto > 0,5), com control = signal.",
+      "example": "cmd=trip"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conjunto de condutores: PN, PR ou PMN.",
+        "example": "PN"
+      },
+      "control": {
+        "text": "time (abre em t_open) ou signal (pino cmd).",
+        "example": "time"
+      },
+      "t_open": {
+        "text": "Instante de abertura (s).",
+        "example": "0.1"
+      },
+      "Ron": {
+        "text": "Resistência da chave fechada (Ω), > 0.",
+        "example": "1e-3"
+      },
+      "Vc": {
+        "text": "Tensão de grampo do para-raios (V), acima da tensão do sistema.",
+        "example": "1.5e5"
+      },
+      "Rc": {
+        "text": "Resistência acima de Vc (Ω), > 0.",
+        "example": "1"
+      },
+      "Ileak": {
+        "text": "Corrente de vazamento do para-raios em Vc (A), > 0.",
+        "example": "1e-3"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "fault_dc",
+    "line_dc",
+    "switch"
+  ],
+  "todo": []
+}
