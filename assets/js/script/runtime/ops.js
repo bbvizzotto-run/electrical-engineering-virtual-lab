@@ -93,6 +93,7 @@ function elementwiseND(A, B, op, kernel, opts) {
     fail('dimMismatch', { op: SYMBOL[op] || op, r1: `${da[0]}×${da[1]}`, c1: da[2], r2: `${db[0]}×${db[1]}`, c2: db[2] });
   }
   const out = makeND(dout, null, opts.complexOut ? true : null, opts.logical);
+  if (out.re.length === 0) return canon(out);   // sem elementos (outra dimensão zero): nada a percorrer
   const sa = [1, da[0], da[0] * da[1]].map((s, j) => (da[j] === 1 ? 0 : s));
   const sb = [1, db[0], db[0] * db[1]].map((s, j) => (db[j] === 1 ? 0 : s));
   const are = A.re, aim = A.im, bre = B.re, bim = B.im;

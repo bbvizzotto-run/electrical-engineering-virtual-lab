@@ -88,7 +88,7 @@ function toSlices(M, d, dim) {
   const pre = dim <= dd.length ? prod(dd.slice(0, dim - 1)) : prod(dd);
   const post = dim <= dd.length ? prod(dd.slice(dim)) : 1;
   const X = makeMatrix(n, pre * post, null, M.im ? true : null, M.logical);
-  for (let p = 0; p < post; p++) {
+  for (let p = 0; p < post && M.re.length > 0; p++) {   // sem elementos, nenhum laço (as extensões podem ser enormes)
     for (let t = 0; t < n; t++) {
       for (let i = 0; i < pre; i++) {
         const src = i + pre * (t + n * p);
@@ -107,7 +107,7 @@ function fromSlices(R, dd, dim, pre, post, logical) {
   const od = dd.slice();
   if (dim <= od.length) od[dim - 1] = outN;   // acima das dimensões o resultado tem uma linha por fatia (outN = 1)
   const m = makeND(od, null, R.im ? true : null, logical ?? R.logical);
-  for (let p = 0; p < post; p++) {
+  for (let p = 0; p < post && m.re.length > 0; p++) {
     for (let t = 0; t < outN; t++) {
       for (let i = 0; i < pre; i++) {
         const dst = i + pre * (t + outN * p);
@@ -243,6 +243,7 @@ function permute(args) {
   const nd = order.map((o) => d0[o - 1]);
   const total = prod(d0);
   const out = makeND(nd, null, M.im ? true : null, M.logical);
+  if (total === 0) return [canon(out)];
   const st = [1];
   for (let j = 1; j < n; j++) st.push(st[j - 1] * d0[j - 1]);
   const ost = order.map((o) => st[o - 1]);
@@ -283,10 +284,12 @@ export function catND(dim, values) {
   const pre = prod(od.slice(0, dim - 1));
   const post = prod(od.slice(dim));
   const outN = od[dim - 1];
+  if (out.re.length === 0) return canon(out);   // sem elementos: nada a copiar
   let at = 0;
   for (let q = 0; q < mats.length; q++) {
     const m = mats[q];
     const n = ds[q][dim - 1];
+    if (m.re.length === 0) { at += n; continue; }
     for (let p = 0; p < post; p++) {
       for (let t = 0; t < n; t++) {
         for (let i = 0; i < pre; i++) {

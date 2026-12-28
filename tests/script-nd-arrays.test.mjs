@@ -466,3 +466,26 @@ test('3-D: resumo do Workspace, literal e gráfico usam as três dimensões', as
   assert.equal(back.error, null, JSON.stringify(back.error));
   assert.equal(back.env.ok, true);
 });
+
+// Regressões de travamento: extensões enormes com zero elementos não podem alocar nem iterar sobre o tamanho
+// "virtual". Cada caso roda em subprocesso com timeout, para um travamento reprovar o teste em vez de prender a suíte.
+import { spawnSync } from 'node:child_process';
+const HANG_CASES = [
+  'A=zeros(0,1000000,2); B=A(:,:); disp(size(B))',
+  'A=zeros(0,1e7,1e7); B=A+1; disp(size(B))',
+  'A=zeros(0,1e7,1e7); B=permute(A,[1 3 2]); disp(size(B))',
+  'A=zeros(0,1e7,1e7); B=cumsum(A,2); disp(size(B))',
+  'A=zeros(0,1e7,1e7); B=cat(3,A,A); disp(size(B))',
+  'A=zeros(0,1e7,1e7); B=sum(A,2); disp(size(B))',
+  'A=zeros(0,1e7,1e7); B=A(:); C=reshape(A,[1e7 0 1e7]); D=squeeze(A); E=isequal(A,A.*A);',
+  'A=zeros(0,1e7,1e7); A(:,:,2)=[]; A(:)=[];',
+];
+for (const src of HANG_CASES) {
+  test(`sem travar com extensão vazia enorme: ${src}`, () => {
+    const code = `import { runScript } from ${JSON.stringify(new URL('./helpers/run-script.mjs', import.meta.url).href)};
+const r = await runScript(${JSON.stringify(src)}, { mode: 'fast' }); process.exit(r.ok || r.error ? 0 : 1);`;
+    const p = spawnSync(process.execPath, ['--input-type=module', '-e', code], { timeout: 5000 });
+    assert.equal(p.error, undefined, `travou ou falhou: ${p.error && p.error.message}`);
+    assert.equal(p.status, 0);
+  });
+}

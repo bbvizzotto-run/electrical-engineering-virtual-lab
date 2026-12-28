@@ -100,9 +100,20 @@ const fmtBad = (v) => (typeof v === 'number' ? v : String(v));
  */
 function resolveIndex(ix, extent, dim, grow) {
   if (ix === COLON) {
-    const list = newReal(extent);
-    for (let i = 0; i < extent; i++) list[i] = i;
-    return { list, k: extent, rows: extent, cols: 1, colon: true, max: extent - 1 };
+    // A lista de ':' só é materializada quando alguém a lê (e só se couber no limite): resultados vazios, com outra
+    // dimensão zero, não percorrem nem alocam extensões enormes (zeros(0,1e7,1e7)(:,:)).
+    let all = null;
+    return {
+      get list() {
+        if (all === null) {
+          checkCount(extent);
+          all = newReal(extent);
+          for (let i = 0; i < extent; i++) all[i] = i;
+        }
+        return all;
+      },
+      k: extent, rows: extent, cols: 1, colon: true, max: extent - 1,
+    };
   }
   if (typeof ix === 'string') fail('badIndex', { value: `'${ix}'` });
   if (!(typeof ix === 'number' || typeof ix === 'boolean' || isMatrix(ix))) fail('badIndex', { value: describe(ix) });
@@ -178,6 +189,7 @@ export function subsref(A, subs) {
   }
   const I = resolveIndex(subs[0], rows, 1, false);
   const J = resolveIndex(subs[1], cols, 2, false);
+  if (I.k === 0 || J.k === 0) return build(I.k, J.k, new Float64Array(0), complex ? new Float64Array(0) : null, a.cls);
   const out = alloc(I.k, J.k, complex);
   for (let j = 0; j < J.k; j++) {
     const base = J.list[j] * rows;
@@ -475,14 +487,17 @@ export function subsasgn(A, subs, V) {
         fail('assignCountMismatch', { left: `${L1}×${L2}`, right: `${v.rows}×${v.cols}` });
       }
     }
-    const iList = I ? I.list : Float64Array.from({ length: L1 }, (_, i) => i);
-    const jList = J ? J.list : Float64Array.from({ length: L2 }, (_, i) => i);
     if (L1 > 0 && L2 > 0) {
       outR = Math.max(rows, (I ? I.max : L1 - 1) + 1);
       outC = Math.max(cols, (J ? J.max : L2 - 1) + 1);
     }
+    checkCount(L1 * L2);
     dstList = newReal(L1 * L2);
-    for (let j = 0; j < L2; j++) for (let i = 0; i < L1; i++) dstList[j * L1 + i] = jList[j] * outR + iList[i];
+    if (L1 > 0 && L2 > 0) {
+      const iList = I ? I.list : Float64Array.from({ length: L1 }, (_, i) => i);
+      const jList = J ? J.list : Float64Array.from({ length: L2 }, (_, i) => i);
+      for (let j = 0; j < L2; j++) for (let i = 0; i < L1; i++) dstList[j * L1 + i] = jList[j] * outR + iList[i];
+    }
     srcOf = (t) => t;
     writes = L1 * L2;
   }
@@ -491,7 +506,7 @@ export function subsasgn(A, subs, V) {
   if (outR === rows) {
     out.re.set(src.re);
     if (src.im) out.im.set(src.im);
-  } else {
+  } else if (rows * cols > 0) {
     for (let j = 0; j < cols; j++) {
       for (let i = 0; i < rows; i++) {
         out.re[j * outR + i] = src.re[j * rows + i];
