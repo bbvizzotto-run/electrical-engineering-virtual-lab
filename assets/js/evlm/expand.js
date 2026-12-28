@@ -303,8 +303,8 @@ class ModelExpander {
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...(s.value.callee === 'glyph' && s.value.args[0] ? { glyph: plainValue(s.value.args[0]) } : {}), ...args(s.value), ...(kwOf(s.value, 'when') ? { when: formatExpr(kwOf(s.value, 'when')) } : {}) }));   // `when=`: decided by each instance
     const lost = [...(this.engine?.symbolOf?.(ir.external).lost ?? [])];
-    // the one-line frame chooses itself by the instance's `view` (D13): a parameter of the model with that name keeps its meaning, and the frame is not used
-    if (Object.hasOwn(ir.parameters ?? {}, 'view')) for (const e of ir.external) if (e.type === 'box' && e.name === 'single') lost.push('single');
+    // the one-line frame chooses itself by the instance's `view` (D13): a parameter or a port of the model with that name keeps its meaning, and the frame is not used
+    if (Object.hasOwn(ir.parameters ?? {}, 'view') || (ir.ports ?? []).some((p) => p.name === 'view')) for (const e of ir.external ?? []) if (e.type === 'box' && e.name === 'single') lost.push('single');
     if (lost?.length) this.warn('symbolIgnored', ext.find((s) => lost.includes(s.name))?.line ?? ext[0].line, { names: lost.join(', ') });
     return ir;
   }

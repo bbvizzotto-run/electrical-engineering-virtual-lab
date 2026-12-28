@@ -151,3 +151,29 @@ test('um modelo com parâmetro view: a moldura single não vale (W211), o parâm
   const peak = (y) => Math.max(...y.map(Math.abs));
   assert.ok(Math.abs(peak(a[0]) / peak(b[0]) - (2 / 6) / (2 / 4)) < 0.01, `view=2 changes LD, as a parameter does: ${peak(a[0])} ${peak(b[0])}`);
 });
+
+test('um modelo com parâmetro view e sem external lê e simula (sem moldura nenhuma)', async () => {
+  const src = text('view=2', '').replace("      nn = electrical()\n    end\n", "      nn = electrical()\n    end\n    parameters\n      view = param(1)\n    end\n").replace('R=2)', 'R=2*view)');
+  const v = evlmView(src, {merge: false});
+  assert.deepEqual(problems(v), []);
+  assert.equal(v.canSimulate, true);
+  const s = (await runModel(v.model, {}, {loader})).signals;
+  assert.ok(Object.keys(s).some((k) => /VB/.test(k)));
+});
+
+test('um submodelo com porta chamada view: a moldura single não vale (W211), o pino continua sendo o pino, e o texto não ganha um segundo view', () => {
+  const src = `evlm 1\nmodel m\n  simulation = transient(tStop=0.01, dt=0.00002)\n  netlist\n    V1 = vdc(p=a, n=gnd, V=10)\n    X = blk(view=a, ref=gnd)\n  end
+  model blk\n    ports\n      view = electrical()\n      ref = electrical()\n    end\n    netlist\n      R1 = resistor(p=view, n=ref, R=10)\n    end
+    external\n      symbol = box(width=80, height=60)\n      single = box(width=40, height=40)\n      Z1 = line(points=[0 0; 40 40], view='single')\n    end\n  end\nend\n`;
+  const v = evlmView(src);
+  assert.deepEqual(problems(v).filter((p) => p.severity === 'error'), []);
+  assert.ok(v.problems.validation.some((p) => p.code === 'W211' && /single/.test(p.message)), JSON.stringify(v.problems.validation));
+  const reg = createFastSimRegistry(v.model.submodels);
+  assert.equal(reg.getType('sub.blk').singleFrame, undefined);
+  assert.equal(reg.getType('sub.blk').params.view, undefined, 'no hidden field over the pin');
+  assert.equal(deriveSubSpec('blk', v.model.submodels.blk).single, undefined);
+  assert.deepEqual(planTransfer(v.model.diagram, ['X'], 'uni', {registry: reg}).items.map((i) => i.change), ['move']);
+  const printed = printEvlmModel(v.model).text, line = printed.split('\n').find((l) => /X = blk\(/.test(l));
+  assert.equal((line.match(/\bview=/g) ?? []).length, 1, line);
+  assert.deepEqual(problems(evlmView(printed)).filter((p) => p.severity === 'error'), []);
+});

@@ -139,9 +139,10 @@ export function deriveSubSpec(key, sub) {
     return { title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
   };
   const main = frameOf(symbol, drawings);
-  // a parameter of the model named `view` keeps its meaning: the frame is not used, since the instance's `view` would be that parameter (W211 in the text)
-  if (symbol?.single && Object.hasOwn(specs, 'view')) issues.push("moldura 'single' ignorada: o modelo tem um parâmetro 'view'");
-  const single = symbol?.single && !Object.hasOwn(specs, 'view') ? frameOf(symbol.single, all.filter((d) => d.view === 'single')) : null;
+  // a parameter or a port of the model named `view` keeps its meaning: the frame is not used, since the instance's `view` would be that name (W211 in the text)
+  const taken = Object.hasOwn(specs, 'view') || ports.some((p) => p.name === 'view');
+  if (symbol?.single && taken) issues.push("moldura 'single' ignorada: o modelo tem um parâmetro ou uma porta 'view'");
+  const single = symbol?.single && !taken ? frameOf(symbol.single, all.filter((d) => d.view === 'single')) : null;
   return { type: subTypeName(key), key, ...main, ...(single ? { single } : {}), ...(icon ? { icon } : {}), params, issues };
 }
 
