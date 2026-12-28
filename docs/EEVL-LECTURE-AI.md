@@ -343,6 +343,23 @@ end</code></pre>
   erradas = [12*R1/(R1 + R2), 12*R2/R1];
 end</code></pre>
 </div>
+
+<div data-role="question" data-question="algorithm" data-cases="20" id="questao-algoritmo">
+  <div data-part="statement"><p>Escreva a função <code>resposta(a, n)</code>, que calcula a raiz quadrada de <code>a</code> com <code>n</code> passos do método de Newton, a partir de <code>x = a</code>.</p></div>
+  <ul data-part="parameters" hidden>
+    <li data-name="a" data-min="1" data-max="100" data-step="0.5"></li>
+    <li data-name="n" data-min="0" data-max="8" data-step="1"></li>
+  </ul>
+  <pre data-part="script" hidden><code>function x = resposta(a, n)
+  x = a;
+  for k = 1:n
+    x = (x + a/x)/2;
+  end
+end</code></pre>
+  <ul data-part="answers" hidden>
+    <li data-name="x" data-relative-tolerance="0.000001"></li>
+  </ul>
+</div>
 ```
 
 | Regra | Como escrever |
@@ -355,6 +372,7 @@ end</code></pre>
 | Resposta curta | Escreva cada variação aceita, também sem acento. Maiúsculas não importam |
 | Valores sorteados | `calculated` e `calculated-choice` dão valores diferentes a cada aluno. Cada parâmetro aparece no enunciado em um `span` vazio com `data-parameter`, fora das equações |
 | Script | EEVL Scripts (sintaxe do MATLAB). A função se chama `resposta` e recebe os parâmetros na ordem da lista. Em `calculated`, devolve uma saída por `li` de `answers`. Em `calculated-choice`, devolve `[certa, erradas]`, com `erradas` em um vetor de 1 a 9 números. Só cálculo: sem `rand`, figuras, arquivos nem `input` |
+| Exercício com algoritmo | Em `algorithm`, o aluno escreve a função, e a aula a compara com a do `script`. O enunciado diz o nome `resposta`, as entradas e as saídas, sem `data-parameter`. Cada saída é um `li` de `answers`, vazio, com o nome e a tolerância, e pode ser vetor ou matriz. `data-cases` vai de 1 a 1000. Use quando o objetivo é programar um método |
 | Comentário | `feedback` no fim da alternativa ou da resposta errada, dizendo qual foi o erro provável |
 | Pistas e solução | `hint` aparece depois de cada erro, um por vez. `solution` explica a resposta, e é obrigatória na dissertativa |
 | Tentativas | Sem limite. `data-attempts="3"` só se o professor pedir |

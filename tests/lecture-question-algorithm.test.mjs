@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
+import { buildLecturePage } from '../assets/js/lecture/page.js';
 import { createLectureAlgorithm } from '../assets/js/lecture/question-algorithm.js';
 import { createLectureAnswers, lectureAnswers } from '../assets/js/lecture/question-answers.js';
+import { emptyLectureForm, lectureFormOf, lectureQuestionNotices, lectureQuestionOf, lectureScriptStart } from '../assets/js/lecture/question-form.js';
+import { testLectureScript } from '../assets/js/lecture/question-test.js';
+import { lectureAsksCode, lectureNeedsEngine } from '../assets/js/lecture/question.js';
 import { openLectureScript, sealLectureScript, lectureLockKey, newLectureLock } from '../assets/js/lecture/script-lock.js';
 import { createLectureScripts } from '../assets/js/lecture/script-run.js';
 
@@ -131,4 +136,80 @@ test('Lecture L11h: um problema no script do professor não vira erro do aluno, 
   const attrs = await sealLectureScript(TEACHER, await lectureLockKey('uma senha qualquer', newLectureLock()));
   const script = { text: attrs['data-run'], iv: attrs['data-run-iv'], key: attrs['data-run-key'] };
   assert.deepEqual(await rules.check(question({ script }), right, scripts), { state: 'correct', cases: 8 });
+}));
+
+const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
+const code = (part, source) => node('pre', [node('code', [source])], { 'data-part': part });
+const exercise = (attrs = {}, ...more) => node('div', [node('div', [node('p', ['Escreva a função.'])], { 'data-part': 'statement' }),
+  node('ul', [node('li', [], { 'data-name': 'a', 'data-min': '-2', 'data-max': '2', 'data-step': '1' }), node('li', [], { 'data-name': 'n', 'data-min': '0', 'data-max': '4', 'data-step': '1' })], { 'data-part': 'parameters' }),
+  code('script', TEACHER), node('ul', [node('li', [], { 'data-name': 'y', 'data-relative-tolerance': '0.01' }), node('li', [], { 'data-name': 'p', 'data-tolerance': '0.001' })], { 'data-part': 'answers' }), ...more],
+{ 'data-role': 'question', 'data-question': 'algorithm', ...attrs });
+const lesson = content => ({ version: LECTURE_VERSION, lang: 'pt-BR', title: 'Aula', slides: [{ id: 'slide-1', title: 'Exercício', objects: [{ id: 'questao-1', content }] }] });
+
+test('Lecture L11h: o exercício é válido, e o arquivo esconde o script, as entradas e o código inicial', () => {
+  const data = lesson(exercise({ 'data-cases': '1000', 'data-report': 'result' }, code('starter', 'function y = resposta(a, n)\n  % <aqui>\nend')));
+  const html = serializeLecture(validateLecture(data));
+  assert.ok(html.includes('<pre data-part="starter" hidden><code>function y = resposta(a, n)\n  % &lt;aqui&gt;\nend</code></pre>'), html);
+  assert.ok(lectureNeedsEngine(data) && lectureAsksCode(data) && !lectureAsksCode(lesson(node('div', [node('p', ['x'])], { 'data-role': 'text' }))));
+  const read = lectureAnswers.read(data.slides[0].objects[0].content);
+  assert.deepEqual([read.count, read.report, read.outputs, read.parameters.map(({ name }) => name)], [1000, 'result', [{ name: 'y', absolute: 0, relative: .01 }, { name: 'p', absolute: .001, relative: 0 }], ['a', 'n']]);
+  const bare = lectureAnswers.read(exercise());
+  assert.deepEqual([bare.count, bare.report, bare.starter], [10, 'case', 'function [y, p] = resposta(a, n)\n    \nend\n']);
+  // Only a lesson that needs it has the field of code and the comparison.
+  const asks = buildLecturePage(data, { engine: 'AAAA' });
+  assert.match(asks, /function createLectureAlgorithm\(rules\)[^]*function createCodeKeys\(/);
+  assert.doesNotMatch(buildLecturePage(lesson(node('div', [node('div', [node('p', ['x'])], { 'data-part': 'statement' })], { 'data-role': 'question', 'data-question': 'truefalse', 'data-answer': 'true' }))), /createLectureAlgorithm\(rules\)/);
+});
+
+test('Lecture L11h: recusa o exercício incoerente, com o caminho', () => {
+  const refuses = (content, path, message) => assert.throws(() => validateLecture(lesson(content)), error => {
+    assert.ok(error instanceof LectureFormatError, String(error));
+    assert.equal(error.path, `aula.slides[0].objects[0]${path}`);
+    assert.match(error.message, message);
+    return true;
+  });
+  const without = at => { const content = exercise(); content.children.splice(at, 1); return content; };
+  const changed = change => { const content = exercise(); change(content.children); return content; };
+  for (const cases of ['0', '1001', '2.5', '']) refuses(exercise({ 'data-cases': cases }), '.data-cases', /1 a 1000/);
+  refuses(exercise({ 'data-report': 'all' }), '.data-report', /case ou result/);
+  refuses(exercise({ 'data-units': 'Hz' }), '.data-units', /não aceito/);
+  refuses(without(1), '', /parameters/);
+  refuses(without(2), '', /script/);
+  refuses(without(3), '', /answers/);
+  refuses(changed(parts => { parts[3].children[0].children = [node('p', ['y'])]; }), '.children[3].children[0]', /enunciado/);
+  refuses(changed(parts => { parts[3].children[1].attrs['data-name'] = 'y'; }), '.children[3].children[1].data-name', /repetido/);
+  refuses(changed(parts => { parts[3].children[0].attrs['data-units'] = 'Hz'; }), '.children[3].children[0].data-units', /não aceito/);
+  refuses(changed(parts => { parts[0].children = [node('p', [node('span', [], { 'data-parameter': 'a' })])]; }), '.children[0].children[0].children[0]', /parâmetro/);
+  refuses(exercise({}, code('starter', 'x'), code('starter', 'y')), '.children[5]', /único código inicial/);
+  refuses(exercise({}, node('pre', ['x'], { 'data-part': 'starter' })), '.children[4]', /starter/);
+  refuses(exercise({}, node('div', [node('p', ['x'])], { 'data-part': 'feedback', 'data-when': 'partial' })), '.children[4].data-when', /correct, incorrect/);
+});
+
+test('Lecture L11h: o exercício vai para o formulário e volta igual', () => {
+  const more = [node('div', [node('p', ['Use um laço, com {a}.'])], { 'data-part': 'hint' }), node('div', [node('p', ['Veja a aula.'])], { 'data-part': 'solution' })];
+  for (const content of [exercise(), exercise({ 'data-cases': '50', 'data-report': 'result', 'data-attempts': '3' }, code('starter', 'function y = resposta(a, n)\n  y = 0;\nend\n'), ...more)]) {
+    for (const comma of [true, false]) assert.deepEqual(lectureQuestionOf(lectureFormOf(structuredClone(content), { comma })).content, content);
+  }
+  const form = Object.assign(emptyLectureForm('algorithm'), { statement: 'Dobre {x}.', script: lectureScriptStart('algorithm', ['x'], 'pt-BR') });
+  const { content } = lectureQuestionOf(form);
+  validateLecture(lesson(content));
+  assert.deepEqual([content.children[0].children[0].children, content.children[3].children[0].attrs], [['Dobre {x}.'], { 'data-name': 'y', 'data-relative-tolerance': '0.02' }]);
+  // The names of the outputs follow the script.
+  const renamed = lectureFormOf(content);
+  renamed.script = renamed.script.replaceAll('y = ', 'dobro = ');
+  assert.equal(lectureQuestionOf(renamed).content.children[3].children[0].attrs['data-name'], 'dobro');
+  const wrongOf = change => { const { field, code: problem } = lectureQuestionOf({ ...form, ...change }); return [field, problem]; };
+  assert.deepEqual(wrongOf({ cases: '0' }), ['cases', 'cases']);
+  assert.deepEqual(wrongOf({ cases: '1001' }), ['cases', 'cases']);
+  assert.deepEqual(wrongOf({ starter: 'x'.repeat(65537) }), ['starter', 'script-long']);
+  assert.deepEqual(lectureQuestionNotices(lectureQuestionOf({ ...form, fields: [{ ...form.fields[0], percent: '' }] }).content).map(({ code: notice }) => notice), ['exact', 'bare']);
+});
+
+test('Lecture L11h: ao salvar, a função do professor é testada nos limites', () => withWorker(async scripts => {
+  const tried = script => { const content = exercise(); content.children[2] = code('script', script); return testLectureScript(content, scripts, { count: 20 }); };
+  assert.equal(await tried(TEACHER), null);
+  assert.deepEqual(await tried("function [y, p] = resposta(a, n)\n  y = a; p = 1;\n  if n == 0 && a == 0\n    p = 'zero';\n  end\nend"), { code: 'script-type', detail: 'a = 0; n = 0', line: null });
+  assert.equal((await tried('function y = resposta(a, n)\n  y = a;\nend')).code, 'script-outputs');
+  const stops = await tried('function [y, p] = resposta(a, n)\n  y = [1 2 3](n + 1); p = 1;\nend');
+  assert.ok(['script-run', 'script-syntax'].includes(stops.code));
 }));

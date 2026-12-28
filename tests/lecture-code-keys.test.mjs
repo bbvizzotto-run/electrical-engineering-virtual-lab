@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { CODE_INDENT, codeKey } from '../experiments/lecture-l2/code-keys.js';
+import { CODE_INDENT, codeKey } from '../assets/js/lecture/code-keys.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 /** The text after the key, with | at the caret or [ ] around the selection. */

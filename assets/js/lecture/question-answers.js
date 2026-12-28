@@ -84,7 +84,7 @@ export function createLectureAnswers() {
       const prompts = children.filter(({ tag }) => tag === 'dt').map((item, index) => ({ content: item.children, item: index }));
       return { shuffle: attrs['data-shuffle'] === 'true', items, pairs: prompts.filter(({ content }) => content.length) };
     }
-    if (type === 'calculated' || type === 'calculated-choice') return readScript(owner);
+    if (type === 'calculated' || type === 'calculated-choice' || type === 'algorithm') return readScript(owner);
     return {};
   }
 
@@ -137,6 +137,13 @@ export function createLectureAnswers() {
     const { tag, attrs: sealed, children: [code] } = own('script');
     // With a password, the script is a ciphered copy, that who runs it opens.
     const script = tag === 'p' ? { text: sealed['data-run'], iv: sealed['data-run-iv'], key: sealed['data-run-key'] } : code.children.join('');
+    if (attrs['data-question'] === 'algorithm') {
+      const outputs = own('answers').children.map(({ attrs: output }) => ({ name: output['data-name'], absolute: Number(output['data-tolerance'] ?? 0), relative: Number(output['data-relative-tolerance'] ?? 0) }));
+      // Without a code to start from, the first line and the end of the function: the student sees what it takes and gives.
+      const names = outputs.map(({ name }) => name);
+      const first = `function ${names.length > 1 ? `[${names.join(', ')}]` : names[0]} = resposta(${parameters.map(({ name }) => name).join(', ')})`;
+      return { parameters, script, outputs, count: Number(attrs['data-cases'] ?? 10), report: attrs['data-report'] ?? 'case', starter: own('starter')?.children[0].children.join('') ?? `${first}\n    \nend\n` };
+    }
     return { parameters, script, ...(attrs['data-question'] === 'calculated'
       ? { gaps: own('answers').children.map(item => ({ name: item.attrs['data-name'], type: 'numeric', weight: 1, content: item.children, units: readUnits(item.attrs), answers: [],
         absolute: Number(item.attrs['data-tolerance'] ?? 0), relative: Number(item.attrs['data-relative-tolerance'] ?? 0) })) }
@@ -205,7 +212,7 @@ export function createLectureAnswers() {
    * Checks an answer: { state, grade, … }. `state` is 'correct', 'partial', 'incorrect', 'open' for what only the student can compare, or
    * 'empty' and 'unreadable', which do not take an attempt. `chosen` has the places of the options or answers whose comments are shown.
    * The answer is: choice, a place or, with several, a list of them; truefalse, a boolean; numeric, { text, unit } with the place of the unit;
-   * short and essay, a text; matching, the place in `items` for each pair, or null; cloze and calculated, an object with the answer of each gap or field by its name.
+   * short and essay, a text; algorithm is not here, but in question-algorithm.js; matching, the place in `items` for each pair, or null; cloze and calculated, an object with the answer of each gap or field by its name.
    */
   function check(question, answer) {
     const { type } = question;

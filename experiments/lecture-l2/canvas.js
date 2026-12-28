@@ -1,4 +1,6 @@
 import { paintLectureCode } from '../../assets/js/lecture/code.js';
+import { createCodeKeys } from '../../assets/js/lecture/code-keys.js';
+import { createLectureAlgorithm } from '../../assets/js/lecture/question-algorithm.js';
 import { followLectureLine, LECTURE_LINE_LINKS, lectureAnchors, readLectureLink } from '../../assets/js/lecture/connect.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
 import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
@@ -66,7 +68,7 @@ export function questionView(node, label, { still = true, scripts = null } = {})
     return element;
   };
   const element = build(node);
-  const questions = createLectureQuestions(document, lectureAnswers, lessonLanguage, { keep: false, still, scripts });
+  const questions = createLectureQuestions(document, lectureAnswers, lessonLanguage, { keep: false, still, scripts, algorithm: createLectureAlgorithm(lectureAnswers), code: { paint: paintLectureCode, keys: createCodeKeys() } });
   questions.mount(questions.prepare(element));
   return element;
 }

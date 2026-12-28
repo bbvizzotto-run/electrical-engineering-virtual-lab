@@ -9,7 +9,7 @@ import { alignOfKey } from './font-choice.js';
 import { lectureNumberMark } from '../../assets/js/lecture/text.js';
 import { createRichEdit } from './rich-edit.js';
 import { paintLectureCode } from '../../assets/js/lecture/code.js';
-import { bindCodeKeys } from './code-keys.js';
+import { bindCodeKeys } from '../../assets/js/lecture/code-keys.js';
 
 /**
  * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the

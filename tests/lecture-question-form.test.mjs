@@ -97,8 +97,8 @@ test('L11d uma lacuna pode ter o nome de algo que todo objeto tem', () => {
 });
 
 test('L11d uma questão nova diz o que falta, no campo certo', () => {
-  const expected = { calculated: ['statement', 'statement'], 'calculated-choice': ['statement', 'statement'], choice: ['statement', 'statement'], truefalse: ['statement', 'statement'], numeric: ['statement', 'statement'], short: ['statement', 'statement'], matching: ['statement', 'statement'], essay: ['statement', 'statement'], cloze: ['statement', 'statement'] };
-  const next = { calculated: ['statement', 'parameter-unseen'], 'calculated-choice': ['statement', 'parameter-unseen'], choice: ['options.1.text', 'options'], truefalse: ['answer', 'truth'], numeric: ['answers.0.value', 'answers'], short: ['answers.0.value', 'answers'], matching: ['pairs.0.left', 'pairs'], essay: ['solution', 'solution'], cloze: ['statement', 'gaps'] };
+  const expected = { algorithm: ['statement', 'statement'], calculated: ['statement', 'statement'], 'calculated-choice': ['statement', 'statement'], choice: ['statement', 'statement'], truefalse: ['statement', 'statement'], numeric: ['statement', 'statement'], short: ['statement', 'statement'], matching: ['statement', 'statement'], essay: ['statement', 'statement'], cloze: ['statement', 'statement'] };
+  const next = { algorithm: ['script', 'script-empty'], calculated: ['statement', 'parameter-unseen'], 'calculated-choice': ['statement', 'parameter-unseen'], choice: ['options.1.text', 'options'], truefalse: ['answer', 'truth'], numeric: ['answers.0.value', 'answers'], short: ['answers.0.value', 'answers'], matching: ['pairs.0.left', 'pairs'], essay: ['solution', 'solution'], cloze: ['statement', 'gaps'] };
   for (const type of LECTURE_QUESTION_TYPES) {
     const form = emptyLectureForm(type);
     const first = lectureQuestionOf(form);

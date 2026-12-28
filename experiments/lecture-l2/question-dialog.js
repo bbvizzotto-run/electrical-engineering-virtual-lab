@@ -40,7 +40,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
   const say = ({ code, detail, line }) => (line ? label('question-line').replace('{n}', line) : '') + label(`question-wrong-${code}`).replace('{detail}', () => detail ?? '');
   /** The hidden script that the password opened: `part` is the one of the file, that stays when its text does not change. */
   let held = null;
-  const isScripted = () => form.type === 'calculated' || form.type === 'calculated-choice';
+  const isScripted = () => ['calculated', 'calculated-choice', 'algorithm'].includes(form.type);
   /** A text shows all of its lines, up to a limit. */
   const grow = input => {
     input.style.height = 'auto';
@@ -220,6 +220,8 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
 
   /** What a question with a script has: its values, the function and what the student answers. */
   function scriptRows() {
+    // In an exercise the values are the inputs of the tests, and no text shows them.
+    const algorithmic = form.type === 'algorithm';
     const values = path => {
       const line = makeElement('div', 'question-line is-fields is-values');
       const put = button(label('question-put'), () => {
@@ -230,7 +232,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
         const text = `{${name.trim()}}`;
         typed(input, `${value.slice(0, selectionStart)}${text}${value.slice(selectionEnd)}`, selectionStart + text.length);
       }, { name: 'put' });
-      line.append(...['name', 'min', 'max', 'step'].map(key => field(label(`question-parameter-${key}`), `${path}.${key}`, { short: true })), put);
+      line.append(...['name', 'min', 'max', 'step'].map(key => field(label(`question-parameter-${key}`), `${path}.${key}`, { short: true })), ...(algorithmic ? [] : [put]));
       return [line];
     };
     const code = makeElement('textarea', 'question-script');
@@ -241,14 +243,27 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     code.setAttribute('aria-label', label('question-script'));
     code.setAttribute('aria-describedby', 'question-script-hint');
     code.addEventListener('input', () => { form.script = code.value; grow(code); changed(); });
-    const hint = makeElement('p', 'hint', label(form.type === 'calculated' ? 'question-script-hint' : 'question-script-options'));
+    const hint = makeElement('p', 'hint', label({ calculated: 'question-script-hint', 'calculated-choice': 'question-script-options', algorithm: 'question-script-algorithm' }[form.type]));
     hint.id = 'question-script-hint';
     const answer = (path, index) => {
       const line = makeElement('div', 'question-line is-fields');
       line.append(field(label('question-tolerance'), `${path}.tolerance`, { short: true }), field(label('question-percent'), `${path}.percent`, { short: true }));
+      if (algorithmic) return [line];
       return [field(label(form.fields.length > 1 ? 'question-field' : 'question-field-one'), `${path}.label`, { text: true, hint: label('question-field-hint') }), line, unitRows(`${path}.`)];
     };
-    const known = section(label('question-parameters'), ...list('parameters', values, { add: 'question-add-parameter', item: 'question-parameter' }), makeElement('p', 'hint', label('question-parameters-hint')));
+    const start = () => {
+      const element = makeElement('textarea', 'question-script');
+      element.dataset.field = 'starter';
+      element.value = form.starter;
+      element.spellcheck = false;
+      element.wrap = 'off';
+      element.rows = 3;
+      element.setAttribute('aria-label', label('question-starter'));
+      element.placeholder = label('question-starter-hint');
+      element.addEventListener('input', () => { form.starter = element.value; grow(element); changed(); });
+      return element;
+    };
+    const known = section(label(algorithmic ? 'question-inputs' : 'question-parameters'), ...list('parameters', values, { add: 'question-add-parameter', item: 'question-parameter' }), makeElement('p', 'hint', label(algorithmic ? 'question-inputs-hint' : 'question-parameters-hint')));
     // The function depends on the parameters, and only the password opens it.
     if (form.sealed) for (const control of known.querySelectorAll('input, button:not([data-action="put"])')) control.disabled = true;
     const sealed = [makeElement('p', 'hint question-sealed', label('question-sealed')), button(label('question-unlock'), unlock, { name: 'unlock' })];
@@ -257,8 +272,13 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     const kept = vault.locked ? [makeElement('p', 'hint question-locked', label('question-locked'))] : [];
     return [
       known, form.sealed ? section(label('question-script'), ...sealed) : section(label('question-script'), code, hint, ...kept, tools),
-      form.type === 'calculated' ? section(label('question-fields'), ...list('fields', answer, { add: 'question-add-field', item: 'question-field' }))
-        : section(label('question-options'), row(field(label('question-unit'), 'unit', { short: true, hint: 'Hz' }), field(label('question-digits'), 'digits', { short: true }))),
+      ...(algorithmic ? [
+        section(label('question-outputs'), ...list('fields', answer, { add: 'question-add-output', item: 'question-output' }), makeElement('p', 'hint', label('question-outputs-hint'))),
+        section('', row(field(label('question-cases'), 'cases', { short: true }), choice(label('question-report'), 'report', ['case', 'result'].map(value => [value, label(`question-report-${value}`)])))),
+        section(label('question-starter'), start()),
+      ] : []),
+      ...(algorithmic ? [] : [form.type === 'calculated' ? section(label('question-fields'), ...list('fields', answer, { add: 'question-add-field', item: 'question-field' }))
+        : section(label('question-options'), row(field(label('question-unit'), 'unit', { short: true, hint: 'Hz' }), field(label('question-digits'), 'digits', { short: true })))]),
     ];
   }
   const scriptFile = makeElement('input');
@@ -273,7 +293,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     scriptFile.value = '';
     if (!chosen) return;
     const text = chosen.size <= 65536 ? await chosen.text().catch(() => null) : null;
-    const code = fields.querySelector('.question-script');
+    const code = fields.querySelector('[data-field="script"]');
     if (form !== session || !code) return;
     if (!text?.trim() || /[\0\uFFFD]/.test(text)) { wrong.textContent = label('question-import-wrong'); return; }
     typed(code, text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 0);
@@ -304,7 +324,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     if (!isScripted() || names.join() === inputs.join()) return;
     form.script = renameLectureInputs(form.script, inputs, names);
     inputs = names;
-    const code = fields.querySelector('.question-script');
+    const code = fields.querySelector('[data-field="script"]');
     if (code && code.value !== form.script) code.value = form.script;
   }
 
@@ -374,7 +394,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
       section(label('question-solution-title'), field(label('question-solution-title'), 'solution', { text: true, hidden: true, hint: label(type === 'essay' ? 'question-essay-hint' : 'question-solution-hint') })),
     ];
     if (type !== 'essay') {
-      const moments = ['correct', ...(type === 'truefalse' ? [] : ['partial']), 'incorrect'];
+      const moments = ['correct', ...(['truefalse', 'algorithm'].includes(type) ? [] : ['partial']), 'incorrect'];
       const hints = more(label('question-hints-title'), form.hints.length > 0 || opened.has('hints'), makeElement('p', 'hint', label('question-hints-hint')),
         ...list('hints', path => [field(label('question-one-hint'), path, { text: true, hidden: true, hint: label('question-one-hint') })], { add: 'question-add-hint', item: 'question-one-hint', least: 0 }));
       hints.dataset.part = 'hints';
@@ -542,7 +562,7 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
         wrong.textContent = say(problem);
         told = JSON.stringify(form);
         use.textContent = label('question-anyway');
-        const code = fields.querySelector('.question-script');
+        const code = fields.querySelector('[data-field="script"]');
         if (code && problem.code !== 'script-engine') {
           code.setAttribute('aria-invalid', 'true');
           code.focus();

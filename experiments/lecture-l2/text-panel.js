@@ -1,4 +1,4 @@
-import { bindCodeKeys } from './code-keys.js';
+import { bindCodeKeys } from '../../assets/js/lecture/code-keys.js';
 import { fontLectureSelection, isLectureTextBox, LECTURE_MARK_SIGNS, LECTURE_TEXT_BLOCKS, toggleLectureMark } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureTextFields, setBoxType, setLectureTextField, toggleBoxList } from '../../assets/js/lecture/text-box.js';
 import { lectureAlignOf, lectureFontOf, richLinesOf, setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';

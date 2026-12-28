@@ -26,13 +26,13 @@ const TYPES = {
   cloze: { part: 'gap', attrs: [] },
   calculated: { part: 'answers', attrs: [], scripted: true },
   'calculated-choice': { attrs: ['data-units', 'data-digits'], scripted: true },
+  // The student writes the function: there are no values to show in the texts, and no answer that is partly right.
+  algorithm: { part: 'answers', attrs: ['data-cases', 'data-report'], scripted: true, written: true, when: ['correct', 'incorrect'] },
 };
-/** It comes later: L11h of the plan. */
-const PLANNED = ['algorithm'];
 export const LECTURE_QUESTION_TYPES = Object.freeze(Object.keys(TYPES));
 const GAP_TYPES = { choice: ['data-shuffle'], numeric: ['data-units'], short: ['data-case'] };
 /** What the student does not see at first. The file hides it, and so it stays hidden without the presentation. */
-const KEYS = new Set(['answers', 'pairs', 'gap', 'parameters', 'script', 'hint', 'feedback', 'solution']);
+const KEYS = new Set(['answers', 'pairs', 'gap', 'parameters', 'script', 'starter', 'hint', 'feedback', 'solution']);
 
 export const isLectureQuestion = node => node?.tag === 'div' && node.attrs?.['data-role'] === 'question';
 /** A question whose key comes from a script of the teacher. */
@@ -78,6 +78,8 @@ export function lectureLockProblem(lesson) {
   return { name: other.id, message: lock ? 'Os scripts desta aula estão ocultos por senha, e o desta questão está à vista. A aula tem todos à vista ou todos ocultos.'
     : 'O script desta questão está oculto, e a aula não tem a trava da senha, um p com data-role="script-lock".' };
 }
+/** A lesson where the student writes code. */
+export const lectureAsksCode = lesson => scriptedOf(lesson).some(({ content }) => TYPES[content.attrs['data-question']].written);
 /** A lesson that needs the engine of the scripts in its file. */
 export const lectureNeedsEngine = ({ slides }) => slides.some(({ objects }) => objects.some(({ content }) => isLectureScripted(content)));
 /**
@@ -107,7 +109,7 @@ export function readLectureUnits(text) {
   return valid ? units : null;
 }
 
-const integer = (text, low, high) => /^\d{1,3}$/.test(text) && Number(text) >= low && Number(text) <= high;
+const integer = (text, low, high) => /^\d{1,4}$/.test(text) && Number(text) >= low && Number(text) <= high;
 
 /**
  * Checks a question. `tools`: { fail(path, message), shape(node, path), text(value, path), blocks(nodes, path, { gaps, parameters, numbered }) }, all of them
@@ -229,13 +231,32 @@ export function checkLectureQuestion(question, path, tools) {
   };
   const script = (block, at) => {
     if (block.tag === 'p') { sealed(block, at); return; }
-    element(block, ['pre'], at, ['data-part'], 'O script é um pre com data-part="script" e um único code.');
+    source(block, at, 'script');
+  };
+  /** The script of the teacher, or the code that the student starts from. */
+  const source = (block, at, name) => {
+    const message = `Um código é um pre com data-part="${name}" e um único code.`;
+    element(block, ['pre'], at, ['data-part'], message);
     const [code] = block.children;
-    need(block.children.length === 1 && typeof code === 'object', at, 'O script é um pre com data-part="script" e um único code.');
-    element(code, ['code'], `${at}.children[0]`, [], 'O script é um pre com data-part="script" e um único code.');
+    need(block.children.length === 1 && typeof code === 'object', at, message);
+    element(code, ['code'], `${at}.children[0]`, [], message);
     need(code.children.length === 1 && typeof code.children[0] === 'string' && code.children[0].trim(), at, 'Escreva o script como texto, dentro do code.');
     tools.text(code.children[0], at);
     need(new TextEncoder().encode(code.children[0]).length <= MOST.script, at, 'O script tem até 64 KB.');
+  };
+
+  /** The outputs of the function that the student writes, in the order of the one of the teacher. */
+  const outputs = (list, at) => {
+    element(list, ['ul'], at, ['data-part'], 'As saídas são um ul com data-part="answers".');
+    need(list.children.length >= 1 && list.children.length <= MOST.fields, at, `Um exercício com algoritmo tem de 1 a ${MOST.fields} saídas.`);
+    const names = new Set();
+    list.children.forEach((item, index) => {
+      const place = `${at}.children[${index}]`;
+      const attrs = element(item, ['li'], place, ['data-name', 'data-tolerance', 'data-relative-tolerance'], 'Cada saída é um li.');
+      need(!item.children.length, place, 'Uma saída não tem conteúdo: explique-a no enunciado.');
+      variable(attrs, place, names);
+      tolerances(attrs, place);
+    });
   };
 
   /** The fields of the student: what the script gives for each one is the key. */
@@ -293,9 +314,8 @@ export function checkLectureQuestion(question, path, tools) {
   };
 
   const type = question.attrs['data-question'];
-  need(!PLANNED.includes(type), `${path}.data-question`, 'O exercício com algoritmo ainda não está disponível.');
   need(typeof type === 'string' && Object.hasOwn(TYPES, type), `${path}.data-question`, `Tipo de questão desconhecido. Use ${LECTURE_QUESTION_TYPES.join(', ')}.`);
-  const { part: own, attrs: names, when = ['correct', 'partial', 'incorrect'], open = false, scripted = false } = TYPES[type];
+  const { part: own, attrs: names, when = ['correct', 'partial', 'incorrect'], open = false, scripted = false, written: algorithm = false } = TYPES[type];
   const attrs = element(question, ['div'], path, ['data-role', 'data-question', 'data-title', ...LECTURE_FONT_ATTRIBUTES.filter(name => name !== 'data-highlight'), ...(open ? [] : ['data-attempts', 'data-reveal']), ...names], 'Uma questão é um div.');
   if (Object.hasOwn(attrs, 'data-title')) need(attrs['data-title'].trim() && attrs['data-title'].length <= 200, `${path}.data-title`, 'Use um nome de até 200 caracteres.');
   if (Object.hasOwn(attrs, 'data-attempts')) need(integer(attrs['data-attempts'], 1, 20), `${path}.data-attempts`, 'Use um número inteiro de 1 a 20.');
@@ -308,9 +328,12 @@ export function checkLectureQuestion(question, path, tools) {
     if (Object.hasOwn(attrs, 'data-digits')) need(integer(attrs['data-digits'], 1, 10), `${path}.data-digits`, 'Use um número inteiro de 1 a 10.');
   }
 
+  if (Object.hasOwn(attrs, 'data-cases')) need(integer(attrs['data-cases'], 1, 1000), `${path}.data-cases`, 'Use um número inteiro de 1 a 1000.');
+  if (Object.hasOwn(attrs, 'data-report')) need(['case', 'result'].includes(attrs['data-report']), `${path}.data-report`, 'Use case ou result.');
+
   // The names in the statement, and then the ones in the other texts.
   const cited = { statement: [], others: [] };
-  if (scripted) shown = cited.others;
+  if (scripted && !algorithm) shown = cited.others;
   let defined = null;
   const seen = new Set();
   const once = (key, at, message) => { need(!seen.has(key), at, message); seen.add(key); };
@@ -322,7 +345,7 @@ export function checkLectureQuestion(question, path, tools) {
     need((name === 'statement') === (index === 0), at, 'A questão começa por uma única parte com data-part="statement".');
     if (name === 'statement') {
       element(part, ['div'], at, ['data-part'], 'O enunciado é um div com data-part="statement".');
-      texts(part.children, at, { numbered: true, ...(type === 'cloze' ? { gaps: written } : {}), ...(scripted ? { parameters: cited.statement } : {}) });
+      texts(part.children, at, { numbered: true, ...(type === 'cloze' ? { gaps: written } : {}), ...(shown ? { parameters: cited.statement } : {}) });
     } else if (name === 'solution' || (name === 'hint' && !open)) {
       if (name === 'solution') once(name, at, 'Uma questão tem uma única solução.');
       element(part, ['div'], at, ['data-part'], 'Uma pista e a solução são um div.');
@@ -336,11 +359,15 @@ export function checkLectureQuestion(question, path, tools) {
       once(name, at, `Uma questão tem um único data-part="${name}".`);
       if (name === 'script') script(part, at);
       else defined = parameters(part, at);
+    } else if (algorithm && name === 'starter') {
+      once(name, at, 'Um exercício tem um único código inicial.');
+      source(part, at, 'starter');
     } else if (own && name === own) {
       if (own === 'gap') { answered.push(gap(part, at)); return; }
       once(name, at, `Uma questão tem um único data-part="${name}".`);
       if (own === 'options') options(part, at, attrs['data-multiple'] === 'true');
       else if (own === 'pairs') pairs(part, at);
+      else if (algorithm) outputs(part, at);
       else if (scripted) fields(part, at);
       else answers(part, at, type);
     } else fail(at, `Parte não aceita em uma questão ${type}: ${String(name ?? (typeof part === 'object' ? part?.tag : 'texto solto'))}.`);
@@ -359,8 +386,8 @@ export function checkLectureQuestion(question, path, tools) {
     for (const name of ['parameters', 'script']) need(seen.has(name), path, `Falta a parte data-part="${name}".`);
     const unknown = [...cited.statement, ...cited.others].find(name => !defined.has(name));
     need(unknown === undefined, path, `O texto usa um parâmetro que não existe: ${unknown}.`);
-    const unseen = [...defined].find(name => !cited.statement.includes(name));
-    need(unseen === undefined, path, `O enunciado precisa mostrar o parâmetro ${unseen}, com um span vazio e data-parameter.`);
+    const unseen = !algorithm && [...defined].find(name => !cited.statement.includes(name));
+    need(!unseen, path, `O enunciado precisa mostrar o parâmetro ${unseen}, com um span vazio e data-parameter.`);
   }
   if (open) need(seen.has('solution'), path, 'Uma questão dissertativa precisa da resposta comentada, em data-part="solution".');
 }
