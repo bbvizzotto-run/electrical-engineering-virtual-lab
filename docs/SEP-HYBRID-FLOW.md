@@ -92,7 +92,8 @@ No **Ponto de operação** de uma região estacionária com a análise de fluxo 
   - P, retorno e M de um terminal em redes distintas (`flow-dc-short`);
   - nenhum deles numa fase CA (`flow-dc-ac`);
   - o P de uma barra nunca é o retorno ou o M de outra (`flow-dc-crossed`);
-  - o P nunca na terra. O retorno pode ser aterrado.
+  - o P nunca na terra. O retorno pode ser aterrado, num ponto só por ilha CC;
+  - duas barras da mesma ilha nunca com o retorno unido, seja pela mesma rede, seja por estarem as duas aterradas (`flow-dc-shared-return`). Nesses casos, o fio ideal contornaria o condutor de retorno da linha, e o equivalente monopolar somaria uma resistência que não conduz. Elos separados, cada um aterrado uma vez, continuam válidos.
 - **Nada na rede CC é ignorado:** da região, só a estação, a linha CC, a barra e os medidores têm lugar nela, e outro componente ligado a ela é `flow-unsupported`. De fora da região, é fronteira. A referência comum (um retorno aterrado) não conta como ligação.
 - **Linha CC:** a resistência de laço `len·(R + R)` em `PN` e `PMN` (bipolo equilibrado: o retorno metálico não conduz) e `len·(R + Rr)` em `PR`.
   Em regime a indutância é curto e a capacitância, aberta; `sections`, `L`, `Lm` e `C` não entram.

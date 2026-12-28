@@ -112,8 +112,34 @@ test('topologia dos condutores CC: curto P–N no terminal, cruzamento entre bar
   await assert.rejects(flow(pmn.map((p) => (p.id === 'S2' ? {...p, ports: Object.fromEntries(Object.entries(p.ports).filter(([k]) => k !== 'm'))} : p))), /S2\.m: porta não conectada/, 'M solto: o modelo já o recusa');
   // um resistor entre os polos, DENTRO da região: recusado com o tipo, em vez de ignorado
   await has([...base, C('RX', 'resistor', {p: 'd2p', n: 'd2n'}, {R: 1e3})], 'flow-unsupported');
-  // retorno aterrado nas duas pontas: a referência comum não é fronteira nem componente ignorado
+  // retorno aterrado numa ponta só: a referência comum não é fronteira nem componente ignorado
   const grounded = [...base, C('GR', 'ground', {p: 'd2n'}, {})];
   const g = await flow(grounded);
   assert.equal(g.ok, true, JSON.stringify(g.diagnostics));
+});
+
+test('retornos unidos na mesma ilha CC (a mesma rede de retorno nas duas barras, ou aterrado nas duas pontas) são recusados, em PN e em PR; um aterramento só, ou elos separados aterrados cada um uma vez, valem', async () => {
+  const link = (o = {}, k = '') => {
+    const r = o.conductors === 'PR' ? 'r' : 'n';
+    const L = lineDc(`L1${k}`, `d1${k}`, `d2${k}`, o);
+    if (r === 'r') L.ports = {p: `d1${k}p`, r: `d1${k}n`, p2: `d2${k}p`, r2: `d2${k}n`};
+    return [grid(`G1${k}`, `x${k}`), grid(`G2${k}`, `y${k}`), station(`S1${k}`, `x${k}`, `d1${k}`, {control: 'p', Pref: 1e8, ...o}), station(`S2${k}`, `y${k}`, `d2${k}`, {control: 'vdc', Vdcref: 640e3, ...o}), L];
+  };
+  const retNet = (parts, from, to) => parts.map((p) => ({...p, ports: Object.fromEntries(Object.entries(p.ports).map(([k, v]) => [k, v === from ? to : v]))}));
+  for (const o of [{}, {conductors: 'PR', Rr: 0.02, Lr: 1e-3}]) {
+    const tag = o.conductors ?? 'PN';
+    // S1.n, S2.n, L1.n e L1.n2 na mesma rede: o retorno da linha fica contornado
+    const shared = await flow(retNet(link(o), 'd2n', 'd1n'));
+    assert.equal(shared.ok, false, tag);
+    assert.ok(codes(shared).includes('flow-dc-shared-return'), `${tag}: ${JSON.stringify(codes(shared))}`);
+    // aterrado nas duas pontas: as duas referências são o mesmo retorno ideal
+    const twice = await flow([...link(o), C('GA', 'ground', {p: 'd1n'}, {}), C('GB', 'ground', {p: 'd2n'}, {})]);
+    assert.ok(codes(twice).includes('flow-dc-shared-return'), `${tag} duas terras: ${JSON.stringify(codes(twice))}`);
+    // uma terra só
+    const once = await flow([...link(o), C('GA', 'ground', {p: 'd1n'}, {})]);
+    assert.equal(once.ok, true, `${tag} uma terra: ${JSON.stringify(once.diagnostics)}`);
+  }
+  // dois elos separados, cada um aterrado numa ponta: ilhas diferentes, nada é unido
+  const two = await flow([...link({}, 'a'), ...link({}, 'b'), C('GA', 'ground', {p: 'd1an'}, {}), C('GB', 'ground', {p: 'd1bn'}, {})]);
+  assert.equal(two.ok, true, JSON.stringify(two.diagnostics));
 });

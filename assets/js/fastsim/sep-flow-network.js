@@ -441,6 +441,19 @@ export function regionFlowNetwork(comps, region) {
     // condutores cruzados entre barras: a rede que é o P de uma barra não pode ser o retorno (ou o M) de outra
     const poles = new Set(nodes.keys());
     for (const n of new Set(nodes.values())) if (poles.has(n.ret) || (n.mid !== null && poles.has(n.mid))) say('flow-dc-crossed', 'error', { component: n.pins[0].split('.')[0], other: nodes.get(poles.has(n.ret) ? n.ret : n.mid).pins[0] });
+    // retornos unidos numa mesma ilha CC (a mesma rede de retorno em duas barras, ou duas barras de retorno aterrado) curto-circuitam o condutor de retorno
+    // entre elas, e o equivalente monopolar somaria uma resistência que o fio ideal contorna: é recusado. Um aterramento só, sem outro caminho, vale.
+    {
+      const up = new Map(), root = (id) => { while (up.get(id) !== id) id = up.get(id); return id; };   // ilhas pelos ids das barras CC, ligadas pelas linhas
+      for (const n of nodes.values()) up.set(n.id, n.id);
+      for (const br of branchesDc) up.set(root(br.from), root(br.to));
+      const seen = new Map();
+      for (const n of new Set(nodes.values())) {
+        const key = `${root(n.id)}|${refRoots.has(n.ret) ? 'terra' : n.ret}`, other = seen.get(key);
+        if (other) say('flow-dc-shared-return', 'error', { component: n.pins[0].split('.')[0], other: other.pins[0] });
+        else seen.set(key, n);
+      }
+    }
     // nada ligado à rede CC é ignorado: de fora da região é fronteira; da região, só as estações, as linhas CC, a barra (que só dá nome) e os medidores têm lugar nela.
     // Um retorno aterrado (a referência comum) não liga nada à rede CC.
     const dcNets = new Set([...nodes.keys(), ...[...nodes.values()].flatMap((n) => [n.ret, n.mid])].filter((k) => k !== null && !refRoots.has(k)));
