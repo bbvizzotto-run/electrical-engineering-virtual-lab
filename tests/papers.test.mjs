@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildPapers, modelPart, papersJson} from '../scripts/build-papers.mjs';
-import {authorForms, authorMatches, doiUrl, filterPapers, modelPath, phraseQuery, venueDetails, venueLine} from '../assets/js/papers-core.js';
+import {authorMatches, doiUrl, filterPapers, hasInitial, modelPath, sameName, venueDetails, venueLine} from '../assets/js/papers-core.js';
 import {EXAMPLES} from '../experiments/fast-sim/examples.js';
 
 const text = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), read = (path) => JSON.parse(text(path));
@@ -47,18 +47,23 @@ test('links and the line of the journal', () => {
   assert.equal(venueLine({venue: 'Revista', volume: '7', pages: '1-2', year: '2026'}), 'Revista, vol. 7, pp. 1-2, 2026'); assert.equal(venueLine({venue: 'Revista', year: '2026'}), 'Revista, 2026');
 });
 
-test('an author is found with initials, inverted, without accents, and by the button of the card', () => {
+test('a name with initials or inverted finds the author, with the initials in the right order', () => {
   const authors = ['Lucas V. Bellinaso', 'Leandro Michels', 'Ana Conceição'];
-  for (const q of ['Bellinaso', 'L. V. Bellinaso', 'Bellinaso, L.', 'bellinaso l v', 'L Bellinaso', 'Bellinaso, Lucas V.', 'lucas bellinaso', 'ANA CONCEICAO', 'Conceição, A.']) assert.ok(authors.some((a) => authorForms(a).includes(q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())), q);
-  assert.ok(authorMatches(authors, 'Bellinaso, L.') && authorMatches(authors, 'L. V. Bellinaso') && authorMatches(authors, 'Michels, L.'));
-  assert.ok(!authorMatches(authors, 'Bellinaso, M.') && !authorMatches(authors, 'V. Michels') && !authorMatches(authors, 'Souza, L.'), 'other initials do not match');
-  assert.ok(!authorMatches(authors, 'l') && !authorMatches(authors, ''), 'a single word is left to the ordinary search');
-  const people = [paper('p', {}, {authors: ['Lucas V. Bellinaso'], venue: 'Congresso A'}), paper('q', {}, {authors: ['Maria Bellinaso'], venue: 'Revista B'})];
-  const find = (query) => filterPapers(people, {query, categories}).map((p) => p.id).join('');
-  assert.equal(find('Bellinaso'), 'pq'); assert.equal(find('Bellinaso, L.'), 'p'); assert.equal(find('L. V. Bellinaso'), 'p'); assert.equal(find(phraseQuery('Lucas V. Bellinaso')), 'p');
-  assert.equal(find(phraseQuery('Maria Bellinaso')), 'q'); assert.equal(find(phraseQuery('Congresso A')), 'p'); assert.equal(find('"Revista B"'), 'q'); assert.equal(find('"Revista" "Congresso"'), '');
+  for (const q of ['L. V. Bellinaso', 'Bellinaso, L.', 'bellinaso l v', 'L Bellinaso', 'LV Bellinaso'.replace('LV', 'L V'), 'Bellinaso, Lucas V.', 'lucas bellinaso', 'ANA CONCEICAO', 'Conceição, A.', 'Michels, L.', 'Bellinaso Lucas']) assert.ok(authorMatches(authors, q), q);
+  for (const q of ['V Bellinaso', 'V. Bellinaso', 'Bellinaso, M.', 'Bellinaso, V.', 'V. Michels', 'Souza, L.', 'L. V. Michels', 'L. V. W. Bellinaso', 'Bellinaso', 'l', '']) assert.ok(!authorMatches(authors, q), q);
+  assert.ok(hasInitial('Bellinaso L') && !hasInitial('"L. V. Bellinaso"') && !hasInitial('mrac 6') && !hasInitial('Fig. 6') && !hasInitial('10.2/yy'));
+});
+const people = [paper('p', {}, {title: 'Solar power', authors: ['Lucas V. Bellinaso'], venue: 'Congresso A'}), paper('q', {summary: {en: 'Follows Lucas V. Bellinaso'}}, {title: 'Solar power', authors: ['Maria Bellinaso'], venue: 'Congresso AB'}), paper('r', {}, {title: 'Wind', authors: ['Lucas Silva'], venue: 'Congresso A'})];
+const find = (options) => filterPapers(people, {categories, sort: 'title', ...options}).map((p) => p.id).join('');
+test('the search reads a name with an initial as a name, not as letters of the text', () => {
+  assert.equal(find({query: 'Bellinaso'}), 'pq'); assert.equal(find({query: 'Bellinaso, L.'}), 'p'); assert.equal(find({query: 'L. V. Bellinaso'}), 'p'); assert.equal(find({query: 'L Bellinaso'}), 'p', 'the l of "solar" and of "Bellinaso" does not count');
+  assert.equal(find({query: 'Bellinaso L'}), 'p'); assert.equal(find({query: 'Bellinaso M'}), 'q'); assert.equal(find({query: 'V Bellinaso'}), ''); assert.equal(find({query: 'solar'}), 'pq'); assert.equal(find({query: '"Congresso A"'}), 'pqr', 'a manual phrase is a text search');
+});
+test('the buttons of the card are exact: the author and the venue, not the text', () => {
+  assert.equal(find({author: 'Lucas V. Bellinaso'}), 'p', 'the paper that only quotes the name in the summary is not his'); assert.equal(find({author: 'Maria Bellinaso'}), 'q'); assert.equal(find({author: 'bellinaso, l.'}), 'p');
+  assert.equal(find({venue: 'Congresso A'}), 'pr', 'Congresso AB is another one'); assert.equal(find({venue: 'congresso ab'}), 'q'); assert.equal(find({author: 'Lucas V. Bellinaso', venue: 'Congresso A'}), 'p'); assert.equal(find({author: 'Lucas V. Bellinaso', venue: 'Congresso AB'}), '');
+  assert.equal(find({author: 'Lucas V. Bellinaso', query: 'wind'}), ''); assert.ok(sameName('Congresso  A.', 'congresso a'));
 });
 test('the venue may be a conference and its details follow it', () => {
   assert.equal(venueDetails({volume: '7', pages: '1-2', year: '2026'}), 'vol. 7, pp. 1-2, 2026'); assert.equal(venueDetails({year: '2026'}), '2026'); assert.equal(venueLine({venue: 'Congresso Brasileiro', year: '2026'}), 'Congresso Brasileiro, 2026');
-  assert.equal(phraseQuery('Revista "X"'), '"Revista X"');
 });

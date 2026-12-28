@@ -1,29 +1,40 @@
 import {initialize, siteRoot} from './common.js';
 import {t, localized, formatNumber} from './i18n.js';
 import {escapeHtml as escape} from './util.js?v=1.1.183';
-import {doiUrl, filterPapers, modelPath, phraseQuery, venueDetails} from './papers-core.js';
+import {doiUrl, filterPapers, modelPath, venueDetails} from './papers-core.js';
 
 const $ = (s) => document.querySelector(s);
-let papers = [], categories = [];
+let papers = [], categories = [], author = '', venue = '';
 const topicName = (id) => localized(categories.find((c) => c.id === id)?.name) || id;
 
-/** A name that is a button: it puts the name in the search box. */
-const searchButton = (text, label) => `<button type="button" class="link-button" data-search="${escape(phraseQuery(text))}" title="${escape(t(label, {name: text}))}">${escape(text)}</button>`;
+/** A name that is a button: it asks for the papers of this author or venue (an exact filter, not a search of the text). */
+const filterButton = (kind, text, label) => `<button type="button" class="link-button" data-${kind}="${escape(text)}" title="${escape(t(label, {name: text}))}">${escape(text)}</button>`;
 function card(p) {
   const m = p.model;
   return `<article class="paper-card" data-paper="${escape(p.id)}"><div class="card-category">${p.topics.map((id) => escape(topicName(id))).join(' · ')}</div>
-<h2>${escape(m.title)}</h2><p class="paper-authors">${m.authors.map((a) => searchButton(a, 'papersByAuthor')).join(' · ')}</p>
-<p class="paper-venue">${searchButton(m.venue, 'papersByVenue')}${venueDetails(m) ? `, ${escape(venueDetails(m))}` : ''} · <a href="${escape(doiUrl(m.doi))}" target="_blank" rel="noopener noreferrer">DOI ${escape(m.doi)}</a></p>
+<h2>${escape(m.title)}</h2><p class="paper-authors">${m.authors.map((a) => filterButton('author', a, 'papersByAuthor')).join(' · ')}</p>
+<p class="paper-venue">${filterButton('venue', m.venue, 'papersByVenue')}${venueDetails(m) ? `, ${escape(venueDetails(m))}` : ''} · <a href="${escape(doiUrl(m.doi))}" target="_blank" rel="noopener noreferrer">DOI ${escape(m.doi)}</a></p>
 <ul class="paper-badges"><li class="${p.access === 'open' ? 'is-open' : ''}">${t(p.access === 'open' ? 'papersOpen' : 'papersClosed')}${p.license ? ` · ${escape(p.license)}` : ''}</li><li>${t(p.reproduces === 'full' ? 'papersFull' : 'papersPartial')}</li></ul>
 <p>${escape(localized(p.summary))}</p>
 <p><strong>${t('papersShows')}</strong> ${m.shows.map(escape).join(', ')}</p>
 ${localized(p.differences) ? `<details><summary>${t('papersDifferences')}</summary><p>${escape(localized(p.differences))}</p></details>` : ''}
 <div class="paper-actions"><a class="button primary" href="${escape(new URL(modelPath(p), siteRoot).href)}" target="_blank" rel="noopener">${t('papersOpenModel')} <span aria-hidden="true">↗</span></a><button type="button" class="button" data-cite="${escape(p.id)}">${t('papersCite')}</button><span role="status" aria-live="polite"></span></div></article>`;
 }
+/** The address says what is on the screen: ?q=…&author=…&venue=…, the other parameters and the hash stay. */
+function syncAddress() {
+  const params = new URLSearchParams(location.search);
+  for (const [key, value] of [['q', $('#search').value], ['author', author], ['venue', venue]]) value ? params.set(key, value) : params.delete(key);
+  const query = params.toString(); history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+}
+function renderChips() {
+  $('#active-filters').innerHTML = [['author', author, 'papersAuthor'], ['venue', venue, 'papersVenue']].filter(([, value]) => value)
+    .map(([kind, value, label]) => `<button type="button" class="chip" data-remove="${kind}" aria-label="${escape(t('papersRemoveFilter', {name: value}))}">${t(label)}: ${escape(value)} <span aria-hidden="true">×</span></button>`).join('');
+}
 function render() {
   const topic = $('#topic').value, used = categories.filter((c) => papers.some((p) => p.topics.includes(c.id)));
   $('#topic').replaceChildren(...[['', t('papersAllTopics')], ...used.map((c) => [c.id, localized(c.name)])].map(([value, text]) => new Option(text, value, false, value === topic)));
-  const shown = filterPapers(papers, {query: $('#search').value, topic, openOnly: $('#open-only').checked, sort: $('#sort').value, categories});
+  const shown = filterPapers(papers, {query: $('#search').value, topic, openOnly: $('#open-only').checked, sort: $('#sort').value, author, venue, categories});
+  renderChips(); syncAddress();
   $('#papers').innerHTML = shown.map(card).join('');
   $('#empty').hidden = shown.length > 0;
   $('#results-count').textContent = t('papersCount', {count: formatNumber(shown.length), total: formatNumber(papers.length)});
@@ -41,16 +52,18 @@ async function start() {
     const response = await fetch(new URL(path, siteRoot)); if (!response.ok) throw new Error(`${path} unavailable`); return response.json();
   }));
   papers = list.papers; categories = fields;
-  $('#search').value = new URLSearchParams(location.search).get('q') ?? '';   // papers.html?q=…: a search that can be shared
+  const params = new URLSearchParams(location.search);
+  $('#search').value = params.get('q') ?? ''; author = params.get('author') ?? ''; venue = params.get('venue') ?? '';   // papers.html?q=…&author=…&venue=…: a search that can be shared
   render(); document.addEventListener('languagechange', render);
   $('#filters').addEventListener('submit', (e) => e.preventDefault());
   $('#search').addEventListener('input', render);
   for (const id of ['topic', 'open-only', 'sort']) $(`#${id}`).addEventListener('change', render);
-  $('#clear').addEventListener('click', () => { $('#filters').reset(); $('#search').value = ''; render(); $('#search').focus(); });
+  $('#clear').addEventListener('click', () => { $('#filters').reset(); $('#search').value = ''; author = ''; venue = ''; render(); $('#search').focus(); });
   $('#papers').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-cite]'), s = e.target.closest('[data-search]');
+    const b = e.target.closest('[data-cite]'), a = e.target.closest('[data-author]'), v = e.target.closest('[data-venue]');
     if (b) copyCitation(b);
-    if (s) { $('#search').value = s.dataset.search; render(); history.replaceState(null, '', `?q=${encodeURIComponent(s.dataset.search)}`); $('#search').focus(); window.scrollTo({top: 0}); }
+    if (a || v) { if (a) author = a.dataset.author; else venue = v.dataset.venue; render(); window.scrollTo({top: 0}); $('#search').focus(); }
   });
+  $('#active-filters').addEventListener('click', (e) => { const r = e.target.closest('[data-remove]'); if (r) { if (r.dataset.remove === 'author') author = ''; else venue = ''; render(); $('#search').focus(); } });
 }
 start().catch((error) => { console.error(error); const el = $('#load-error'); el.hidden = false; el.textContent = t('loadError') === 'loadError' ? 'Unable to load. Serve this folder over HTTP / Não foi possível carregar. Sirva esta pasta por HTTP.' : t('loadError'); });

@@ -11,31 +11,33 @@ export const doiUrl = (doi) => `https://doi.org/${doi.split('/').map(encodeURICo
 export const modelPath = (paper) => `experiments/fast-sim/index.html?example=${encodeURIComponent(paper.example)}`;
 /** What follows the name of the journal or conference: 'vol. 7, pp. 547-562, 2026'. */
 export const venueDetails = ({volume, number, pages, year}) => [volume && `vol. ${volume}`, number && `no. ${number}`, pages && `pp. ${pages}`, year].filter(Boolean).join(', ');
-/** A phrase for the search box that finds the papers of this author or venue (`"Name"`; a quote inside the name is dropped). */
-export const phraseQuery = (text) => `"${String(text).replace(/"/g, '')}"`;
 /** 'IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026' */
 export function venueLine({venue, volume, number, pages, year}) {
   return [venue, venueDetails({volume, number, pages, year})].filter(Boolean).join(', ');
 }
 /** Letters and digits of a name, in words: no accents, case, dots or commas ('Bellinaso, L.' -> ['bellinaso', 'l']). */
 const nameWords = (name) => normalizeText(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
-/**
- * The ways a person's name is written in citations, as words joined by a space and without accents, dots or commas:
- * 'Lucas V. Bellinaso' -> 'lucas v bellinaso', 'bellinaso lucas v', 'l v bellinaso', 'bellinaso l v', 'l bellinaso', 'bellinaso l', 'bellinaso'.
- * The last word is the surname, or the part before the comma in 'Bellinaso, Lucas V.'.
- */
-export function authorForms(name) {
+/** Given names and surname of a name written 'Lucas V. Bellinaso' or 'Bellinaso, Lucas V.' (the surname is the last word, or what comes before the comma). */
+function nameParts(name) {
   const comma = String(name).split(',');
-  const words = comma.length > 1 ? [...nameWords(comma.slice(1).join(' ')), ...nameWords(comma[0])] : nameWords(name);
-  const last = comma.length > 1 ? nameWords(comma[0]) : words.slice(-1), given = comma.length > 1 ? words.slice(0, words.length - last.length) : words.slice(0, -1);
-  const sur = last.join(' '), full = given.join(' '), initials = given.map((w) => w[0]).join(' ');
-  return [...new Set([`${full} ${sur}`, `${sur} ${full}`, `${initials} ${sur}`, `${sur} ${initials}`, `${given[0] ?? ''} ${sur}`, `${sur} ${given[0] ?? ''}`, `${given[0]?.[0] ?? ''} ${sur}`, `${sur} ${given[0]?.[0] ?? ''}`, sur].map((f) => f.trim()).filter(Boolean))];
+  if (comma.length > 1) return {surname: nameWords(comma[0]).join(' '), given: nameWords(comma.slice(1).join(' '))};
+  const words = nameWords(name); return {surname: words.slice(-1).join(' '), given: words.slice(0, -1)};
 }
-/** The query as a name ('Bellinaso, L.', 'L. V. Bellinaso'): does it say one of the authors of the paper, with initials or inverted? Needs a surname and at least one more word. */
+/** One word of a query against a given name, in order from the first: the initial ('v') or the whole name ('lucas'); never the initial of another name. */
+const givenFits = (words, given) => words.length > 0 && words.length <= given.length && words.every((w, i) => w === given[i] || (w.length === 1 && w === given[i][0]));
+/** A query with an initial in it (a one-letter word): `L. V. Bellinaso`, `Bellinaso, L.`, `bellinaso l`. It is a name, not a subject: see authorMatches. */
+export const hasInitial = (query) => nameWords(query.replace(/"[^"]*"/g, ' ')).some((w) => w.length === 1 && /\p{L}/u.test(w));
+/**
+ * Is the query a name of one of the authors, written with initials or inverted? `Surname Initials` or `Initials Surname` (with or without dots and comma);
+ * the initials follow the order of the given names, starting at the first: 'V. Bellinaso' is not 'Lucas V. Bellinaso'. A query of one word is left to the ordinary search.
+ */
 export function authorMatches(authors, query) {
-  const q = nameWords(query).join(' ');
-  return q.includes(' ') && authors.some((a) => authorForms(a).some((f) => f === q || (f.includes(' ') && f.startsWith(`${q} `)) || f.endsWith(` ${q}`)));
+  const q = nameWords(String(query).replace(/"/g, ' '));
+  return q.length > 1 && authors.some((a) => { const {surname, given} = nameParts(a), n = surname.split(' ').length;
+    return (q.slice(-n).join(' ') === surname && givenFits(q.slice(0, -n), given)) || (q.slice(0, n).join(' ') === surname && givenFits(q.slice(n), given)); });
 }
+/** The same person, written the same way (no accents, case, dots or commas): the author or venue that a button of the card asks for. */
+export const sameName = (a, b) => nameWords(a).join(' ') === nameWords(b).join(' ');
 /** Words of the search and phrases between quotes: `"Lucas V. Bellinaso" mrac` -> a phrase and a word. */
 export const queryTerms = (query) => [...normalizeText(query.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
 /** All the text of a paper that the search sees, in the three languages, whatever the language of the page. */
@@ -44,11 +46,16 @@ export function searchText(paper, categories = []) {
   return normalizeText([m.title, ...m.authors, m.venue, m.year, m.doi, ...m.shows, ...all(paper.keywords), ...all(paper.summary),
     ...categories.filter((c) => paper.topics.includes(c.id)).flatMap((c) => all(c.name))].join(' '));
 }
-/** Papers with every word (or phrase between quotes) of `query`, in any order, the topic and the access asked for; a name with initials or inverted also finds the author. `sort`: 'newest' (added to the page), 'year' or 'title'. */
-export function filterPapers(papers, {query = '', topic = '', openOnly = false, sort = 'newest', categories = []} = {}) {
-  const words = queryTerms(query), name = query.replace(/"/g, ' ');
+/**
+ * Papers with every word (or phrase between quotes) of `query`, in any order, the topic and the access asked for. `author` and `venue` are exact: the papers
+ * of that author (written in full, with initials or inverted) or published in that journal or conference, whatever the text of the paper says.
+ * A query with an initial ('Bellinaso, L.') is read as a name only, unless it is between quotes (a phrase of the text). `sort`: 'newest' (added to the page), 'year' or 'title'.
+ */
+export function filterPapers(papers, {query = '', topic = '', openOnly = false, sort = 'newest', author = '', venue = '', categories = []} = {}) {
+  const words = queryTerms(query), name = hasInitial(query);
   const title = (a, b) => a.model.title.localeCompare(b.model.title, 'en');
   const order = {title, year: (a, b) => Number(b.model.year) - Number(a.model.year) || title(a, b), newest: (a, b) => b.added.localeCompare(a.added) || title(a, b)};
-  const found = (p) => words.every((w) => searchText(p, categories).includes(w)) || authorMatches(p.model.authors, name);
-  return papers.filter((p) => (!topic || p.topics.includes(topic)) && (!openOnly || p.access === 'open') && found(p)).sort(order[sort] ?? order.newest);
+  const found = (p) => (name ? authorMatches(p.model.authors, query) : words.every((w) => searchText(p, categories).includes(w)));
+  const by = (p) => !author || p.model.authors.some((a) => sameName(a, author) || authorMatches([a], author));
+  return papers.filter((p) => (!topic || p.topics.includes(topic)) && (!openOnly || p.access === 'open') && by(p) && (!venue || sameName(p.model.venue, venue)) && found(p)).sort(order[sort] ?? order.newest);
 }
