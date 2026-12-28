@@ -116,7 +116,10 @@ export function solveHybridFlow({ ac, Sbase, acBases, dc, stations }, options = 
   const n = normalize(dc, stations, acIds);
   for (const s of n.stations) if (!positive(base.get(s.acBus))) throw new RangeError('Estação ' + s.id + ': falta a tensão-base de linha (V) da barra CA ' + s.acBus);
   const tol = options.tolerance ?? 1e-9, maxIter = options.maxIter ?? 50, dcMaxIter = options.dcMaxIter ?? 50;
-  if (!positive(tol) || !Number.isInteger(maxIter) || maxIter < 1) throw new RangeError('Opções inválidas');
+  if (!positive(tol) || !Number.isInteger(maxIter) || maxIter < 1 || !Number.isInteger(dcMaxIter) || dcMaxIter < 1) throw new RangeError('Opções inválidas');
+  // os dados de cada estação (tecnologia, capacidade, perdas) são conferidos antes, com o balanço em vazio: um erro aqui é de entrada; um balanço que não fecha
+  // num ponto de operação é física (station-balance-unsolvable) e volta como diagnóstico, sem exceção
+  for (const s of n.stations) { const r = stationFromAc({ technology: s.technology, Smax: s.Smax, loss: s.loss, Pac: 0, Qac: s.Qref, Vac: base.get(s.acBus) }); if (!r.ok) throw Object.assign(new RangeError('Estação ' + s.id + ': ' + r.code), { code: r.code, station: s.id }); }
   const { islands: isl, diagnostics } = islands(n.buses, n.branches, n.stations);
   const blocking = diagnostics.filter((d) => d.code !== 'dc-island-no-station');
   if (blocking.length) return { converged: false, reason: 'dc-reference', diagnostics, iterations: 0 };
@@ -124,11 +127,14 @@ export function solveHybridFlow({ ac, Sbase, acBases, dc, stations }, options = 
   // condutâncias da rede CC
   const N = n.buses.length, G = Array.from({ length: N }, () => new Array(N).fill(0));
   for (const r of n.branches) if (r.enabled) { const g = 1 / r.R; G[r.f][r.f] += g; G[r.t][r.t] += g; G[r.f][r.t] -= g; G[r.t][r.f] -= g; }
-  const Vb = Math.max(...n.stations.filter((s) => s.Vdcref).map((s) => s.Vdcref), 1);
 
   const tech = (s) => ({ technology: s.technology, Smax: s.Smax, loss: s.loss });
-  const fail = (s, r) => { throw Object.assign(new RangeError('Estação ' + s.id + ': ' + r.code), { code: r.code, station: s.id }); };
-  let vac = new Map(n.stations.map((s) => [s.id, base.get(s.acBus)]));   // |V_ca| de linha (V); início 1 pu
+  // ponto de partida de |V_ca|: a tensão conhecida da barra (slack: a do fasor; PV: vm; PQ: o `initial`, se houver), senão 1 pu
+  const acBus = new Map(ac.buses.map((b) => [b.id, b]));
+  const start = (id) => { const b = acBus.get(id); return b.type === 'slack' && b.voltage ? abs(b.voltage) : b.type === 'pv' && positive(b.vm) ? b.vm : b.initial ? abs(b.initial) : 1; };
+  let vac = new Map(n.stations.map((s) => [s.id, start(s.acBus) * base.get(s.acBus)]));   // |V_ca| de linha (V)
+  /** Um ponto em que o balanço da estação não fecha: o resultado diz qual estação, em que tensão CA e com que potência CC. */
+  const unsolvable = (s, r, extra) => ({ converged: false, reason: 'station-balance', diagnostics: [...diagnostics, { code: r.code, station: s.id, Vac: vac.get(s.id), ...extra }], iterations: it });
   let pac = new Map(), qac = new Map(n.stations.map((s) => [s.id, s.Qref]));
   let acResult = null, dcState = null, converged = false, reason = 'Número máximo de iterações CA/CC atingido', it = 0;
   const history = [];
@@ -137,7 +143,7 @@ export function solveHybridFlow({ ac, Sbase, acBases, dc, stations }, options = 
     const scheduled = new Map();
     for (const s of n.stations) if (s.control !== 'vdc') {
       const r = stationFromAc({ ...tech(s), Pac: s.Pref, Qac: s.Qref, Vac: vac.get(s.id) });
-      if (!r.ok) fail(s, r);
+      if (!r.ok) return unsolvable(s, r, { Pac: s.Pref });
       scheduled.set(s.id, -r.Pdc);   // injeção na rede CC = − potência CC entrando na estação
     }
     const injAt = (i, V) => {
@@ -153,6 +159,8 @@ export function solveHybridFlow({ ac, Sbase, acBases, dc, stations }, options = 
     for (const island of isl) {
       if (!island.stations.length) { for (const i of island.members) V.set(i, 0); continue; }   // ilha sem estação: sem tensão (desenergizada)
       const fixed = new Map(island.stations.filter((s) => s.control === 'vdc').map((s) => [s.bus, s.Vdcref]));
+      // escala e partida da própria ilha: a tensão da sua estação 'vdc', ou a maior Vdcref das suas 'droop'
+      const Vb = island.stations.find((s) => s.control === 'vdc')?.Vdcref ?? Math.max(...island.stations.filter((s) => s.control === 'droop').map((s) => s.Vdcref));
       const r = solveDcIsland(island.members, G, fixed, injAt, Vb, Sbase, tol, dcMaxIter);
       if (!r.converged) return { converged: false, reason: 'dc-flow', diagnostics: [...diagnostics, { code: 'dc-flow-diverged', buses: island.members.map((i) => n.buses[i]) }], iterations: it };
       for (const [i, v] of r.V) V.set(i, v);
@@ -168,7 +176,7 @@ export function solveHybridFlow({ ac, Sbase, acBases, dc, stations }, options = 
       else Pdc = -(netInj(s.bus) - n.stations.filter((o) => o.bus === s.bus && o.control !== 'vdc').reduce((sum, o) => sum - pdcOf(o), 0));
       pdc.set(s.id, Pdc);
       const r = s.control === 'p' ? stationFromAc({ ...tech(s), Pac: s.Pref, Qac: s.Qref, Vac: vac.get(s.id) }) : stationFromDc({ ...tech(s), Pdc, Qac: s.Qref, Vac: vac.get(s.id) });
-      if (!r.ok) fail(s, r);
+      if (!r.ok) return unsolvable(s, r, { Pdc });
       next.set(s.id, r.Pac);
     }
     function pdcOf(o) { return o.control === 'p' ? -scheduled.get(o.id) : -(scheduled.get(o.id) + o.k * (o.Vdcref - V.get(o.bus))); }

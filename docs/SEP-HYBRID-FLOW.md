@@ -41,16 +41,17 @@ Retorno `{converged, reason, iterations, history, diagnostics, ac, dc: {buses, b
 - `dc.branches`: `{id, from, to, I, Pfrom, Pto, loss}`.
 - `balance`: `stations`, o maior `|P_ca + P_cc − P_perdas|` (W); `dc`, o que as estações injetam na rede CC menos as perdas dos ramos (W); `dcLoss` e `stationLoss`.
 
-Entrada malformada (barra inexistente, `R ≤ 0`, controle desconhecido, falta de base, tecnologia recusada) lança `RangeError` ou `TypeError` com o motivo.
-Sem solução, `converged` é falso e `reason` diz onde: `dc-reference`, `dc-flow`, `ac-flow: …` ou o limite de iterações.
+Entrada malformada lança `RangeError` ou `TypeError` com o motivo: barra inexistente, `R ≤ 0`, controle desconhecido, falta de base, opções inválidas, ou dados da estação (tecnologia recusada, capacidade ou perdas inválidas, conferidos com o balanço em vazio antes de resolver).
+Sem solução, `converged` é falso e `reason` diz onde: `dc-reference`, `dc-flow`, `ac-flow: …`, o limite de iterações, ou `station-balance`.
+`station-balance` aparece quando, num ponto de operação, o balanço de uma estação não fecha: as perdas mínimas já passam do que entra. É física, e não entrada errada. O diagnóstico `station-balance-unsolvable` diz a estação, a tensão CA (`Vac`) e a potência pedida (`Pac` ou `Pdc`).
 
 ## Método
 
-Solução sequencial, com as tensões CA começando em 1 pu:
+Solução sequencial. |V_ca| de cada estação começa na tensão conhecida da sua barra: a do fasor numa slack, `vm` numa PV, o `initial` numa PQ, senão 1 pu.
 
 1. As estações `p` e `droop` dão as injeções CC por `stationFromAc`, com |V_ca| da iteração.
 2. Fluxo CC por ilha, por Newton (`core/solvers.js:fsolve`, Jacobiano analítico, busca linear). As incógnitas são as tensões das barras sem `vdc`, e em
-   cada uma `P_inj(V) − V·Σ G·V = 0`. A escala é a tensão de referência e `Sbase`.
+   cada uma `P_inj(V) − V·Σ G·V = 0`. A escala e a partida são as da própria ilha (a `Vdcref` da sua `vdc`, ou a maior das suas `droop`), com potências em `Sbase`.
 3. `P_cc` das `vdc` vem da rede CC, e o das `droop` da sua lei; `P_ca` delas sai de `stationFromDc`, o ramo físico do balanço.
 4. Fluxo CA com as estações como cargas `(P_ca, Q_ca)`.
 5. Repete até a maior mudança de `P_ca/Sbase` e de |V_ca| em pu ficar abaixo de `tolerance`.

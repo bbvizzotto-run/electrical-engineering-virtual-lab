@@ -144,3 +144,50 @@ test('entradas inválidas são recusadas com o motivo', () => {
   assert.throws(() => run({acBases: {B1: Vb}}), /tensão-base/);
   assert.throws(() => run({stations: [{...ok[0], technology: 'lcc'}, ok[1]]}), /station-technology-unsupported/);
 });
+
+test('referências CA fora de 1 pu: a partida usa a tensão conhecida da barra, e um balanço que só fecha na tensão real é achado (caso da revisão da #948)', () => {
+  // A em 1 pu e B em 1,2 pu, barras slack independentes de 230 kV; A em potência (−100 MW, sem perdas), B na tensão CC com perdas c = 500 Ω
+  const ac = {buses: [{id: 'A', type: 'slack', voltage: {re: 1, im: 0}}, {id: 'B', type: 'slack', voltage: {re: 1.2, im: 0}}], branches: []};
+  const dc = {buses: [{id: 'D1'}, {id: 'D2'}], branches: [{id: 'C1', from: 'D1', to: 'D2', R: 5}]};
+  const r = solveHybridFlow({ac, Sbase: 100e6, acBases: {A: 230e3, B: 230e3}, dc, stations: [
+    {id: 'U', acBus: 'A', dcBus: 'D1', control: 'p', Pref: -100e6, technology: 'mmc', Smax: 600e6, loss: {a: 0, b: 0, c: 0}},
+    {id: 'V', acBus: 'B', dcBus: 'D2', control: 'vdc', Vdcref: 640e3, technology: 'mmc', Smax: 600e6, loss: {a: 0, b: 0, c: 500}}]});
+  assert.equal(r.converged, true, r.reason);
+  const [u, v] = r.stations;
+  near(v.Vac, 276e3, 1e-6, 'B na tensão fixa da sua barra');
+  // a raiz de alta tensão do ramo: V1·(V1 − V2)/R = P1, com P1 = 100 MW (A retira da rede CC)
+  near(u.Vdc, (640e3 + Math.sqrt(640e3 ** 2 - 4 * 5 * 100e6)) / 2, 1e-6, 'V_cc de A');
+  near(v.Pdc, -100122369.248, 1e-2, 'P_cc de B');
+  near(v.Pac, 148131997.706, 1e-2, 'P_ca de B');
+  near(v.Ploss, 48009628.458, 1e-2, 'perdas de B');
+  assert.equal(v.limit, false);
+});
+
+test('um ponto realmente inviável volta como diagnóstico da estação, sem exceção; dados errados da estação continuam erro de entrada', () => {
+  // B em 1 pu com perdas c = 5000 Ω: a 230 kV as perdas mínimas já passam do que a rede CC entrega
+  const ac = {buses: [{id: 'A', type: 'slack', voltage: {re: 1, im: 0}}, {id: 'B', type: 'slack', voltage: {re: 1, im: 0}}], branches: []};
+  const dc = {buses: [{id: 'D1'}, {id: 'D2'}], branches: [{id: 'C1', from: 'D1', to: 'D2', R: 5}]};
+  const st = (c) => [{id: 'U', acBus: 'A', dcBus: 'D1', control: 'p', Pref: -100e6, technology: 'mmc', Smax: 600e6, loss: {a: 0, b: 0, c: 0}},
+    {id: 'V', acBus: 'B', dcBus: 'D2', control: 'vdc', Vdcref: 640e3, technology: 'mmc', Smax: 600e6, loss: {a: 0, b: 0, c}}];
+  const r = solveHybridFlow({ac, Sbase: 100e6, acBases: {A: 230e3, B: 230e3}, dc, stations: st(5000)});
+  assert.equal(r.converged, false);
+  assert.equal(r.reason, 'station-balance');
+  const d = r.diagnostics.find((x) => x.code === 'station-balance-unsolvable');
+  assert.deepEqual([d.station, Math.round(d.Vac)], ['V', 230000]);
+  assert.ok(d.Pdc < 0, 'com a potência CC que a estação teria de entregar');
+  assert.throws(() => solveHybridFlow({ac, Sbase: 100e6, acBases: {A: 230e3, B: 230e3}, dc, stations: st(-1)}), /station-loss-invalid/, 'perdas negativas: dado errado');
+});
+
+test('duas ilhas CC energizadas com tensões bem diferentes: cada uma com a sua escala e partida; e dcMaxIter conferido na entrada', () => {
+  const dc = {buses: [{id: 'D1'}, {id: 'D2'}, {id: 'D3'}, {id: 'D4'}], branches: [{id: 'C12', from: 'D1', to: 'D2', R: 5}, {id: 'C34', from: 'D3', to: 'D4', R: 0.05}]};
+  const lowLoss = {a: 1e3, b: 1, c: 1e-3};
+  const stations = [station('S1', 1, {control: 'vdc', Vdcref: 640e3}), station('S2', 2, {control: 'p', Pref: 300e6}),
+    station('S3', 3, {control: 'vdc', Vdcref: 1.5e3, technology: 'vsc-2l', Smax: 2e6, loss: lowLoss}), station('S4', 4, {control: 'p', Pref: 1e6, technology: 'vsc-2l', Smax: 2e6, loss: lowLoss})];
+  const r = solveHybridFlow({ac: acOf(4), Sbase, acBases: bases(4), dc, stations});
+  assert.equal(r.converged, true, r.reason);
+  checkKcl(r, dc.branches);
+  for (const [id, Vref, P] of [['D2', 640e3, -r.stations[1].Pdc], ['D4', 1.5e3, -r.stations[3].Pdc]])
+    near(r.dc.buses.find((b) => b.id === id).V, (Vref + Math.sqrt(Vref ** 2 + 4 * (id === 'D2' ? 5 : 0.05) * P)) / 2, 1e-9 * Vref, `raiz do ramo em ${id}`);
+  assert.ok(r.dc.islands.every((i) => i.residual <= 1e-9), 'resíduo em pu de cada ilha');
+  for (const bad of [0, 1.5, -1]) assert.throws(() => solveHybridFlow({ac: acOf(4), Sbase, acBases: bases(4), dc, stations}, {dcMaxIter: bad}), /Opções/);
+});
