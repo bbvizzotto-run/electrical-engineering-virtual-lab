@@ -263,6 +263,7 @@ function fold(kind, args) {
   const outC = dim === 1 ? M.cols : 1;
   const count = dim === 1 ? M.rows : M.cols;
   const slices = dim === 1 ? M.cols : M.rows;
+  if (!(outR * outC <= limits.maxElements)) makeMatrix(outR, outC); // lança matrixTooLarge antes de alocar o buffer
   const re = new Float64Array(outR * outC);
   const im = M.im ? new Float64Array(outR * outC) : null;
   for (let s = 0; s < slices; s++) {

@@ -471,21 +471,41 @@ test('3-D: resumo do Workspace, literal e gráfico usam as três dimensões', as
 // "virtual". Cada caso roda em subprocesso com timeout, para um travamento reprovar o teste em vez de prender a suíte.
 import { spawnSync } from 'node:child_process';
 const HANG_CASES = [
-  'A=zeros(0,1000000,2); B=A(:,:); disp(size(B))',
-  'A=zeros(0,1e7,1e7); B=A+1; disp(size(B))',
-  'A=zeros(0,1e7,1e7); B=permute(A,[1 3 2]); disp(size(B))',
-  'A=zeros(0,1e7,1e7); B=cumsum(A,2); disp(size(B))',
-  'A=zeros(0,1e7,1e7); B=cat(3,A,A); disp(size(B))',
-  'A=zeros(0,1e7,1e7); B=sum(A,2); disp(size(B))',
-  'A=zeros(0,1e7,1e7); B=A(:); C=reshape(A,[1e7 0 1e7]); D=squeeze(A); E=isequal(A,A.*A);',
-  'A=zeros(0,1e7,1e7); A(:,:,2)=[]; A(:)=[];',
+  ['A=zeros(0,1000000,2); B=A(:,:); disp(size(B))', '0 2000000'],
+  ['A=zeros(0,1e7,1e7); B=A+1; disp(size(B))', '0 10000000 10000000'],
+  ['A=zeros(0,1e7,1e7); B=permute(A,[1 3 2]); disp(size(B))', '0 10000000 10000000'],
+  ['A=zeros(0,1e7,1e7); B=cumsum(A,2); disp(size(B))', '0 10000000 10000000'],
+  ['A=zeros(0,1e7,1e7); B=cat(3,A,A); disp(size(B))', '0 10000000 20000000'],
+  ['A=zeros(0,1e7,1e7); B=sum(A,2); disp(size(B))', '0 1 10000000'],
+  ['A=zeros(0,1e7,1e7); disp(size(A(:))); disp(size(squeeze(A))); disp(isequal(A,A.*A))', '0 1\n0 10000000 10000000\n1'],
+  ['A=zeros(0,1e7,1e7); A(:,:,2)=[]; A(:)=[]; disp(size(A))', null],
 ];
-for (const src of HANG_CASES) {
+for (const [src, expected] of HANG_CASES) {
   test(`sem travar com extensão vazia enorme: ${src}`, () => {
+    // exige sucesso e a forma esperada (não só a ausência de timeout); expected null = só termina sem travar
     const code = `import { runScript } from ${JSON.stringify(new URL('./helpers/run-script.mjs', import.meta.url).href)};
-const r = await runScript(${JSON.stringify(src)}, { mode: 'fast' }); process.exit(r.ok || r.error ? 0 : 1);`;
-    const p = spawnSync(process.execPath, ['--input-type=module', '-e', code], { timeout: 5000 });
+const r = await runScript(${JSON.stringify(src)}, { mode: 'fast' }); process.stdout.write(JSON.stringify({ ok: r.ok, err: r.error && r.error.code, text: r.text })); process.exit(0);`;
+    const p = spawnSync(process.execPath, ['--input-type=module', '-e', code], { timeout: 5000, encoding: 'utf8' });
     assert.equal(p.error, undefined, `travou ou falhou: ${p.error && p.error.message}`);
     assert.equal(p.status, 0);
+    const out = JSON.parse(p.stdout);
+    if (expected === null) return;
+    assert.equal(out.err, null, `erro: ${out.err}`);
+    assert.equal(out.text.replace(/ +/g, ' ').trim().split('\n').map((l) => l.trim()).join('\n'), expected);
+  });
+}
+
+// Limite reduzido: sum/prod/mean sobre uma dimensão vazia com saída não vazia acima do limite rejeitam ANTES de alocar o buffer.
+import { limits } from '../assets/js/script/runtime/value.js';
+for (const src of ['A=zeros(0,200); B=sum(A,1);', 'A=zeros(0,100,2); B=prod(A,1);', 'A=zeros(0,60,2); B=mean(A,1);']) {
+  test(`limite reduzido: ${src} rejeita sem alocar o resultado`, async () => {
+    const saved = limits.maxElements; const OF = Float64Array; let biggest = 0;
+    globalThis.Float64Array = new Proxy(OF, { construct(t, a, n) { if (typeof a[0] === 'number') biggest = Math.max(biggest, a[0]); return Reflect.construct(t, a, n); } });
+    limits.maxElements = 100;
+    try {
+      const r = await runScript(src, { mode: 'fast' });
+      assert.equal(r.error?.code, 'matrixTooLarge');
+      assert.ok(biggest <= 100, `alocou ${biggest} elementos`);
+    } finally { limits.maxElements = saved; globalThis.Float64Array = OF; }
   });
 }

@@ -88,7 +88,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     const n1 = await waitFor("document.querySelectorAll('#panel-figures .annotation[data-index]').length >= 1 && document.querySelectorAll('#panel-figures .annotation-text').length", 4000);
     const snap = await ev("window.__figs.snapshot().figures[0].pins.length");
     if (snap !== 1 || !n1) return `pins=${snap}`;
-    const a = await ev("(() => { const t = Array.from(document.querySelectorAll('#panel-figures .annotation')).find((n) => /x = /.test(n.textContent)); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+    const a = await ev("(() => { const t = Array.from(document.querySelectorAll('#panel-figures .annotation')).find((n) => /x = |mathrel/.test(n.textContent)); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
     if (!a) return 'anotação do datatip não encontrada';
     await mouse('mousePressed', a.x, a.y); await mouse('mouseReleased', a.x, a.y);
     return (await waitFor("window.__figs.snapshot().figures[0].pins.length === 0", 4000)) ? true : 'o datatip não saiu ao clicar';
@@ -194,7 +194,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     const z1 = await ev("document.querySelector('#panel-figures .s-fig-plot:not([hidden])')._fullLayout.xaxis.range.slice().join()");
     await ev('document.querySelector(".s-ctx").remove(), true');
     if (!/^(Figura|Figure) 1$/.test(m.title) || m.sep !== 3 || m.png !== 'menuitem') return JSON.stringify(m);
-    if (m.ids.replace('close-others!', 'close-others') !== 'grid,legend,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return `itens: ${m.ids}`;
+    if (m.ids.replace('close-others!', 'close-others') !== 'grid,legend,tipmode,clear-tips!,cursors,clear-cursors!,expand,window,edit!,png,svg,close,close-others,close-all') return `itens: ${m.ids}`;
     if (m.grid[0] !== 'menuitemcheckbox' || m.tip[0] !== 'menuitemcheckbox' || m.tip[1] !== 'true' || !/^(true|false)$/.test(m.grid[1])) return JSON.stringify(m);
     return z0 === z1 ? true : `o botão direito mexeu no zoom: ${z0} -> ${z1}`;
   });
@@ -359,7 +359,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     const ok = await popup.pwait("!!document.querySelector('svg.main-svg') && window.__figwin && window.__figwin.snapshot().rendered", 20000);
     if (!ok) return `janela sem figura: ${JSON.stringify(await popup.pev('window.__figwin ? ({ s: window.__figwin.snapshot(), e: window.__figwin.state.errors, t: document.body.textContent.slice(0, 200) }) : document.body.textContent.slice(0, 200)'))}`;
     const info = await popup.pev("({ lines: document.querySelectorAll('.scatterlayer .trace .lines path').length, subplots: document.querySelectorAll('.cartesianlayer .subplot').length, modebar: document.querySelectorAll('.modebar-btn').length, btns: Array.from(document.querySelectorAll('.s-fig-tools button')).map((b) => b.id + ':' + b.title) })");
-    if (!(info.lines >= 3 && info.subplots === 2 && info.modebar >= 4 && info.btns.length === 4 && info.btns.every((b) => /:\S/.test(b)))) return JSON.stringify(info);
+    if (!(info.lines >= 3 && info.subplots === 2 && info.modebar >= 4 && info.btns.length === 5 && info.btns.every((b) => /:\S/.test(b)))) return JSON.stringify(info);
     // grade e modo datatip na janela
     const pg = () => popup.pev("document.querySelectorAll('.gridlayer path').length");
     const g0 = await pg();
@@ -539,7 +539,7 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     if (!(await waitFor('window.__figs.snapshot().figures.length === 3', 5000))) return 'preparo da figura 3';
     if (!(await openTabMenu(1))) return 'menu não abriu';
     const m = await ev(`(() => { const c = document.querySelector('.s-ctx'); return { title: (c.querySelector('.s-ctx-title') || {}).textContent, items: Array.from(c.querySelectorAll('[role^=menuitem]')).map((b) => b.dataset.id + (b.getAttribute('aria-disabled') === 'true' ? '!' : '')), sep: c.querySelectorAll('[role=separator]').length, role: c.getAttribute('role') }; })()`);
-    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 3 || m.items.join() !== 'grid,legend!,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
+    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 3 || m.items.join() !== 'grid,legend!,tipmode,clear-tips!,cursors,clear-cursors!,expand,window,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
     await pickItem('close-others');
     if (JSON.stringify(await tabIds()) !== '[1]') return `depois de Fechar outras: ${await tabIds()}`;
     await cmdRun('g = gcf');
