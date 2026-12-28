@@ -108,6 +108,8 @@ No **Ponto de operação** de uma região estacionária com a análise de fluxo 
 - **Painel:** «Estações conversoras», «Barras CC» e «Linhas CC», com as potências na unidade da região e as tensões CC em kV.
 - **No tempo:** a estação não tem modelo (erro na simulação). Em EMT, use a `vsc_station` da biblioteca `eevl.hvdc`.
 
+Exemplos prontos do mesmo elo, em EMT e neste fluxo, com a comparação dos números: [SEP-HVDC-ELO.md](SEP-HVDC-ELO.md).
+
 Verificação: `tests/sep-hybrid-region.test.mjs`. Cobre o elo desenhado, com a raiz do ramo e as perdas refeitas na tensão da barra; a linha `PR`; três terminais
 com droop; os diagnósticos; a compatibilidade e as portas unifilares. Também `scripts/check-sep-hvdc-flow-browser.mjs`: elo desenhado no unifilar,
 tabelas do painel e estação recusada na região EMT.

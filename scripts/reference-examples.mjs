@@ -69,7 +69,7 @@ export async function measureExample(ex) {
   // a drawing that is only SEP regions of power flow or short circuit (as the app runs it, `onlyFlowRegions`) with a fault study (short circuit): its result is the algebraic solution of the region. The run in time
   // would be a cold start of the whole network (machines at rest, no operating point) that depends on the step and does not represent what the example shows
   const drawn = model.diagram ?? model.netlist, flow = regionsOfState(drawn).regions.filter(isFlowRegion);
-  if (onlyFlowRegionsOf(drawn?.components ?? [], flow) && flow.some(isFaultStudy)) {
+  if (onlyFlowRegionsOf(drawn?.components ?? [], flow) && (flow.some(isFaultStudy) || drawn.components.some((c) => c.type === 'converter_station'))) {   // or the HVDC station, which only the region flow solves
     const comps = await resolveComponents(model, {}, { loader }), signals = {};
     for (const r of flow) {
       const out = solveRegionFlow(comps, r); if (!out.ok) throw new Error(`${ex.id}: ${JSON.stringify(out.diagnostics.filter((d) => d.severity === 'error'))}`);

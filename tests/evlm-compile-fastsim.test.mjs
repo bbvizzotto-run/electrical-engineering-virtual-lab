@@ -100,7 +100,7 @@ const short = (m) => {
   return { ...m, simulation: { ...s, tStop: Math.min(Number(s.tStop) || 0.01, 200 * dt * dec) } };   // 200 recorded points
 };
 
-const RMS_ONLY_EXAMPLES = new Set(['inverter-pll-pq.evlm']);
+const RMS_ONLY_EXAMPLES = new Set(['inverter-pll-pq.evlm', 'hvdc-elo-fluxo.evlm']);   // the second: steady-state AC/DC power flow only, its converter station has no time model; checked by tests/hvdc-elo-examples.test.mjs
 test('an .evlm gives the same numbers as the equivalent JSON model, in every FastSim example', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'evlm-eq-')), loader = makeLoader(dir);
   try {

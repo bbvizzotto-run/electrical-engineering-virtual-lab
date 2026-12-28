@@ -1,0 +1,75 @@
+evlm 1
+model hvdc_elo_fluxo
+  title = text(
+    en='HVDC point-to-point link: AC/DC power flow (SEP region)',
+    pt_BR='Elo HVDC ponto a ponto: fluxo de potência CA/CC (Região SEP)',
+    es='Enlace HVDC punto a punto: flujo de potencia CA/CC (Región SEP)',
+  )
+  description = text(
+    en='The same scale-model link as hvdc-elo-emt (two 400 V grids, two VSC stations, a 10 km DC line of 0.2 ohm per conductor), solved as an AC/DC power flow in a steady-state, positive-sequence SEP region. Station S1 holds the DC voltage at 800 V; station S2 holds the active power and delivers 10 kW to grid 2. The converter station of the flow has no dynamics: its losses are the polynomial a + b I + c I^2, here with only the 0.15 ohm term that stands for the three 0.05 ohm phase reactors of the EMT station. Choose Operating point and Simulate: the tables of the region give P, Q, DC voltage and losses of each station and the DC line. The EMT example gives the same numbers after its start-up transient (docs/SEP-HVDC-ELO.md); open both and use the Compare tab.',
+    pt_BR='O mesmo elo em escala de hvdc-elo-emt (duas redes de 400 V, duas estações VSC, uma linha CC de 10 km com 0,2 ohm por condutor), resolvido como fluxo de potência CA/CC numa região SEP estacionária, em sequência positiva. A estação S1 mantém a tensão CC em 800 V; a estação S2 mantém a potência ativa e entrega 10 kW à rede 2. A estação conversora do fluxo não tem dinâmica: as perdas são o polinômio a + b I + c I^2, aqui só com o termo de 0,15 ohm que representa os três reatores de fase de 0,05 ohm da estação em EMT. Escolha Ponto de operação e Simule: as tabelas da região dão P, Q, tensão CC e perdas de cada estação e da linha CC. O exemplo em EMT dá os mesmos números depois do transitório de partida (docs/SEP-HVDC-ELO.md); abra os dois e use a aba Comparar.',
+    es='El mismo enlace a escala de hvdc-elo-emt (dos redes de 400 V, dos estaciones VSC, una línea CC de 10 km con 0,2 ohm por conductor), resuelto como flujo de potencia CA/CC en una región SEP estacionaria, en secuencia positiva. La estación S1 mantiene la tensión CC en 800 V; la estación S2 mantiene la potencia activa y entrega 10 kW a la red 2. La estación convertidora del flujo no tiene dinámica: las pérdidas son el polinomio a + b I + c I^2, aquí solo con el término de 0,15 ohm que representa los tres reactores de fase de 0,05 ohm de la estación en EMT. Elija Punto de operación y Simule: las tablas de la región dan P, Q, tensión CC y pérdidas de cada estación y de la línea CC. El ejemplo en EMT da los mismos números después del transitorio de arranque (docs/SEP-HVDC-ELO.md); abra los dos y use la pestaña Comparar.',
+  )
+  parameters
+    Pref2 = param(
+      -10000,
+      unit='W',
+      label='potência ativa da estação S2 (entrando nela; negativa entrega à rede 2)',
+      open=true,
+    )
+    Vdc = param(800, unit='V', label='tensão CC mantida pela estação S1', open=true)
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, Sn=gnd, Vn=400, Scc=50000000, xr=10, view=uni)
+    EQ2 = equivalent_grid(S=n2, Sn=gnd, Vn=400, Scc=50000000, xr=10, view=uni)
+    S1 = converter_station(
+      S=n1,
+      D=n3,
+      technology='vsc-2l',
+      control=vdc,
+      Vdcref=Vdc,
+      Smax=20000,
+      la=0,
+      lb=0,
+      lc=0.15,
+      view=uni,
+    )
+    S2 = converter_station(S=n2, D=n4, technology='vsc-2l', Pref=Pref2, Smax=20000, la=0, lb=0, lc=0.15, view=uni)
+    L1 = line_dc(P=n3, Q=n4, lineModel=series, len=10, R=0.02, L=0.0001, view=uni)
+    GN1 = ground(p=gnd)
+    GN2 = ground(p=gnd)
+  end
+  simulation = transient(tStop=0.05, dt=0.00002)
+  layout
+    EQ1 = place(x=60, y=150)
+    EQ2 = place(x=980, y=150, mirror=true)
+    S1 = place(x=280, y=120)
+    S2 = place(x=760, y=120, mirror=true)
+    L1 = place(x=520, y=130)
+    GN1 = place(x=70, y=250)
+    GN2 = place(x=930, y=250)
+  end
+  wires
+    W1 = wire(EQ1.S, S1.S, via=[200 180; 200 175])
+    W2 = wire(S1.D, L1.P, via=[440 175; 440 180])
+    W3 = wire(L1.Q, S2.D, via=[650 180; 650 175])
+    W4 = wire(S2.S, EQ2.S, via=[840 175; 840 180])
+    W5 = wire(EQ1.Sn, GN1.p)
+    W6 = wire(EQ2.Sn, GN2.p)
+  end
+  drawings
+    SEP1 = sep_region(
+      label='Elo HVDC, fluxo de potência',
+      width=1200,
+      height=360,
+      S_base=10000,
+      V_base=400,
+      unit_power=kVA,
+      unit_voltage=V,
+      show_flow=true,
+      members=['EQ1', 'EQ2', 'S1', 'S2', 'L1', 'GN1', 'GN2'],
+      x=0,
+      y=0,
+    )
+  end
+end
