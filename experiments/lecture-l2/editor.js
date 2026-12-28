@@ -33,6 +33,7 @@ import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
+import { withLectureScript } from '../../assets/js/lecture/lesson-lock.js';
 import { identifyLecture, isLectureQuestion, isLectureSealed, lectureNeedsEngine, pruneLectureLock } from '../../assets/js/lecture/question.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, linesToMarkdown, markdownToLines, toggleBoxList } from '../../assets/js/lecture/text-box.js';
@@ -55,6 +56,7 @@ import { createSimPanel } from './sim-panel.js';
 import { createSimSetup } from './sim-setup.js';
 import { isLectureSimDrawing, isLectureSimPart, lectureSimulationIdOf, lectureSimulationOf, pruneLectureSimulations } from '../../assets/js/lecture/sim.js';
 import { createQuestionDialog } from './question-dialog.js';
+import { createScriptVault } from './script-vault.js';
 import { createEmbeddedApps } from './embedded-apps.js';
 import { lectureScripts, loadLectureEngine } from './script-engine.js';
 import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
@@ -150,8 +152,13 @@ const cropDialog = createCropDialog({ label });
 const appDialog = createAppDialog({ label, say, language: () => language, lessonLanguage: () => lesson.lang });
 const appSetup = createAppSetup({ label, lessonLanguage: () => lesson.lang });
 const simSetup = createSimSetup({ label, lessonLanguage: () => lesson.lang });
+const vault = createScriptVault({
+  label, lesson: () => lesson, name: () => filename.replace(/\.[^.]*$/, ''),
+  change(operation, done) { editor.endGroup(); if (edit(operation)) say(done); },
+  warn(names) { say('lock-copies', true, { names }); },
+});
 const questionDialog = createQuestionDialog({
-  label, math, scripts: lectureScripts, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
+  vault, label, math, scripts: lectureScripts, language: () => language, lessonLanguage: () => lesson.lang, readImage: readLectureImage,
   paint: host => paintTheme(host, themes.resolve(currentSlide())),
   // The question alone, in the place of all the objects of this slide: the links to the rest of the lesson are still found.
   check(content) {
@@ -161,7 +168,8 @@ const questionDialog = createQuestionDialog({
     if (changing) changing.content = content;
     else objects.push({ id: nextLectureId(draft, 'questao'), content });
     pruneLectureLock(draft);
-    try { validateLecture(draft); return null; } catch (error) { return error; }
+    // The last thing that is checked is whether its script is hidden as the others, and it will be: see vault.protect.
+    try { validateLecture(draft); return null; } catch (error) { return error.code === 'invalid-lock' ? null : error; }
   },
 });
 const importDialog = createImportDialog({ label });
@@ -1203,6 +1211,7 @@ function install(model, name, handle = null, options = {}) {
   syncLectureReferences(model);
   editor.open(model, options);
   origin = newOrigin();
+  vault.forget();
   slideId = model.slides[0].id;
   filename = name;
   fileHandle = handle;
@@ -1252,7 +1261,9 @@ async function findIssues() {
   const found = numbers;
   const hasApps = model.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content)));
   const apps = hasApps ? await loadApps().catch(() => null) : null;
-  return checkLesson(model, { label, math, apps, scripts: lectureScripts, language, broken: found.broken, view(index) {
+  return checkLesson(model, { label, math, apps, scripts: lectureScripts, language, broken: found.broken,
+    // With the password, the check says where a hidden script fails.
+    async reveal(content) { const read = isLectureSealed(content) ? await vault.read(content) : null; return { content: read?.same ? await withLectureScript(content, read.source) : content, same: read?.same ?? true }; }, view(index) {
     const theme = themes.resolveFor(model, model.slides[index]);
     return { slide: resolveLectureSlide(model, index, found), theme, image: lectureBackgroundImage(model, theme), paint: host => paintTheme(host, theme) };
   } });
@@ -1655,6 +1666,7 @@ get('lesson-file').addEventListener('change', event => {
 get('reference').addEventListener('click', openReference);
 get('find').addEventListener('click', () => finder.open());
 get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
+get('script-password').addEventListener('click', () => vault.open());
 get('check-lesson').addEventListener('click', async () => {
   const model = lesson;
   const issues = await findIssues();

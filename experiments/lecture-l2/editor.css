@@ -325,6 +325,16 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .app-choice { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; text-align: start; font-weight: 400; }
 .app-choice span { color: var(--muted); font-size: .84rem; }
 #app-setup { width: min(62rem, calc(100% - 2rem)); }
+#lock-dialog { width: min(34rem, calc(100% - 2rem)); }
+#lock-body { display: grid; gap: .6rem; }
+#lock-body > * { margin: 0; }
+#lock-body input:not([type="checkbox"]) { width: 100%; min-height: 2.35rem; padding: .4rem .5rem; }
+.lock-notes { padding-inline-start: 1.2rem; color: var(--muted); font-size: .88rem; }
+.lock-notes > li + li { margin-top: .2rem; }
+.lock-exports { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 9rem; overflow: auto; }
+.lock-exports > h3 { flex: 1 0 100%; margin: 0; }
+#lock-wrong { min-height: 1.3em; margin: .6rem 0 0; }
+.question-script-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
 #question-dialog { width: min(76rem, calc(100% - 1.5rem)); padding-block: 0; }
 #question-dialog h2 { margin: 0; }
 .question-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .9rem 0 .6rem; background: #fff; border-bottom: 1px solid var(--line); }

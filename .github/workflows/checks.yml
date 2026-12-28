@@ -462,6 +462,9 @@ jobs:
       - name: Verify the questions with a hidden script (saved lesson, isolated frame, editor)
         timeout-minutes: 3
         run: node scripts/check-lecture-lock-browser.mjs
+      - name: Verify the password of the scripts in the Lecture editor (create, ask, change, remove, export)
+        timeout-minutes: 4
+        run: node scripts/check-lecture-password-browser.mjs
       - name: Verify the Lecture editor offline (network off, example, equation and presentation)
         timeout-minutes: 6
         run: node scripts/check-lecture-offline-browser.mjs

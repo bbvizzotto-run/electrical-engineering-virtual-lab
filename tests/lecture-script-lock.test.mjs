@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
+import { lectureLockChange, lecturePasswordWait, readLectureScript, readLectureScripts } from '../assets/js/lecture/lesson-lock.js';
 import { addLectureCopies, addLectureSlides, duplicateLectureSlides } from '../assets/js/lecture/objects.js';
 import { lectureAnswers } from '../assets/js/lecture/question-answers.js';
 import { lectureFormOf, lectureQuestionOf } from '../assets/js/lecture/question-form.js';
@@ -219,4 +220,33 @@ test('Lecture L11g: o Worker abre o script; sem a cifra nele, a página abre; o 
       assert.equal((await tried('function y = resposta(R)\n  y = R;\nend')).code, 'script-inputs');
     });
   }
+});
+
+test('Lecture L11g: criar, trocar e tirar a senha regravam todos os scripts, e a senha errada não abre nenhum', async () => {
+  const [first, second] = [RC, 'function y = resposta(R, C)\n  y = R;\nend'];
+  const data = lesson([calculated(plain(first)), node('div', [p('x')], { 'data-role': 'text' }), calculated(plain(second))]);
+  const start = structuredClone(data);
+  assert.deepEqual((await readLectureScripts(data)).map(({ slide, id, source, same }) => [slide, id, source, same]), [[0, 'questao-1', first, true], [0, 'questao-3', second, true]]);
+  const hide = await lectureLockChange(await readLectureScripts(data), LOCK, key);
+  assert.deepEqual(data, start);
+  const hidden = structuredClone(data);
+  hide(hidden);
+  validateLecture(hidden);
+  assert.doesNotMatch(serializeLecture(hidden), /function y/);
+  assert.deepEqual((await readLectureScripts(hidden, key)).map(({ source, same }) => [source, same]), [[first, true], [second, true]]);
+  const lock = newLectureLock();
+  const other = await lectureLockKey('outra senha boa', lock);
+  await assert.rejects(readLectureScripts(hidden, other), { kind: 'password' });
+  const changed = structuredClone(hidden);
+  (await lectureLockChange(await readLectureScripts(hidden, key), lock, other))(changed);
+  assert.deepEqual(validateLecture(changed).scriptLock, lock);
+  await assert.rejects(readLectureScripts(changed, key), { kind: 'password' });
+  assert.equal((await readLectureScript(changed.slides[0].objects[2].content, other)).source, second);
+  // Without the password, the lesson is the one of before.
+  (await lectureLockChange(await readLectureScripts(changed, other)))(changed);
+  assert.deepEqual(changed, start);
+});
+
+test('Lecture L11g: a espera entre senhas erradas é 0, 0, 0, 2, 4, 8, 16, 32 e depois 60 s', () => {
+  assert.deepEqual(Array.from({ length: 11 }, (_, wrong) => lecturePasswordWait(wrong)), [0, 0, 0, 0, 2, 4, 8, 16, 32, 60, 60]);
 });
