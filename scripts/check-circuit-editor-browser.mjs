@@ -1707,8 +1707,9 @@ try {
     const line = await nlLine(rx(RB));
     await wait(() => ev(`(()=>{const d=${NL}.editor.view.scrollDOM; return d.scrollHeight - d.clientHeight > 40})()`), 'the text editor has measured its content (it can scroll)');   // CodeMirror measures after layout: on a slow runner scrollTop would still clamp to 0
     // CodeMirror may re-measure and clamp scrollTop to 0 right after it is set (slow runner): set it again until it sticks, and only then read it
-    await wait(() => ev(`(()=>{const e=${NL}.editor; e.view.scrollDOM.scrollTop=30; e.select(${line},3); return e.view.scrollDOM.scrollTop>0})()`), 'the editor keeps a scroll position');
-    const sc0 = await ev(`${NL}.editor.view.scrollDOM.scrollTop`);
+    // read the position in the same evaluation that confirms it stuck: a later separate read can still see a re-measure clamp it to 0
+    let sc0 = 0;
+    await wait(async () => { sc0 = await ev(`(()=>{const e=${NL}.editor; e.view.scrollDOM.scrollTop=30; e.select(${line},3); return e.view.scrollDOM.scrollTop})()`); return sc0 > 0; }, 'the editor keeps a scroll position');
     assert.ok(sc0 > 0, 'editor is scrollable');
     await dragR1(40, 20);
     await wait(async () => !(await nlText()).includes(pos0), '@pos R1 changed in the text');
