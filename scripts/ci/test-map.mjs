@@ -139,9 +139,12 @@ export const BROWSER = Object.freeze({
     ],
     scripts: [
       'scripts/check-script-links-browser.mjs', 'scripts/check-script-research-browser.mjs',
+      'scripts/check-scripts-lesson-browser.mjs',
     ],
     paths: [
       'assets/css/', 'tests/browser/',
+      'tests/browser/lesson-host.html', 'tests/browser/lesson-host.js',
+      'assets/js/lesson-start.js',
     ],
   },
   'scripts': {
