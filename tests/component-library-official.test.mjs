@@ -220,3 +220,31 @@ test('externas: id e versão pelas regras do .evlib e todos os campos presentes 
   const old = {...ENTRY}; delete old.source; delete old.extras; delete old.componentTitles; delete old.authors; delete old.license;
   assert.equal(validEntry(old), true, 'uma entrada do EEVL de um índice anterior continua aceita');
 });
+
+test('a origem no catálogo fica guardada à parte da versão do arquivo: editar não esconde a versão nova; instalar de outra origem a esquece', async () => {
+  const c = catalog(); await c.load();
+  await c.install(EXT_TEXT, {from: {version: '1.2.0', sha256: sha256Text(EXT_TEXT)}});
+  assert.deepEqual(c.entries[0].catalog, {version: '1.2.0', sha256: sha256Text(EXT_TEXT)});
+  await c.edit('joana.mini', (lib) => ({...lib, version: '1.2.1', title: {'pt-BR': 'Minha'}}));
+  assert.equal(c.entries[0].library.version, '1.2.1', 'a versão do arquivo sobe com a edição');
+  assert.deepEqual(c.entries[0].catalog.version, '1.2.0', 'a de origem continua: uma 1.2.1 publicada ainda é nova para ela');
+  const copy = await c.install(EXT_TEXT.replace("version = '1.2.0'", "version = '1.3.0'"), {mode: 'copy', from: {version: '1.3.0', sha256: 'x'.repeat(64)}});
+  assert.equal(c.entries.find((e) => e.id === copy).catalog, undefined, 'uma cópia com id novo não é a do catálogo');
+  await c.install(EXT_TEXT.replace("version = '1.2.0'", "version = '2.0.0'"), {mode: 'replace'});
+  assert.equal(c.entries.find((e) => e.id === 'joana.mini').catalog, undefined, 'substituída por um arquivo, esquece o catálogo');
+});
+
+test('o índice relido: index({fresh}) pede de novo e vê uma versão publicada depois; sem rede, a próxima abertura tenta outra vez', async () => {
+  let version = '0.2.1', online = true, reads = 0;
+  const fetch = async (url, opts) => { reads++; assert.equal(opts?.cache, 'no-cache', 'revalidado com o servidor'); if (!online) throw new Error('offline'); return new Response(JSON.stringify({version: 1, libraries: [{...ENTRY, version}]})); };
+  const o = createOfficialLibraries({base: 'https://x/', fetch});
+  assert.equal((await o.index())[0].version, '0.2.1');
+  version = '0.3.0';
+  assert.equal((await o.index())[0].version, '0.2.1', 'sem fresh, o que já foi lido');
+  assert.equal((await o.index({fresh: true}))[0].version, '0.3.0', 'com fresh, a nova');
+  online = false;
+  await assert.rejects(o.index({fresh: true}), (e) => e.kind === 'officialFetch');
+  online = true; version = '0.4.0';
+  assert.equal((await o.index())[0].version, '0.4.0', 'depois da falha, a próxima leitura tenta de novo');
+  assert.equal(reads, 4, 'a leitura sem fresh usou o que tinha');
+});

@@ -65,6 +65,23 @@ try {
   await click('[data-act=official]');
   await wait(() => ev(`/Instalada \\(versão 0\\.2\\.1\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'shown as installed');
   assert.equal(await ev(`!!document.querySelector('[data-catalog-update]')`), false, 'no update notice for the current version');
+  // without reloading the page: a version published later shows up when the window opens again; offline, nothing breaks, and back online it is found
+  await ev(`document.querySelector('#library-dialog').close();true`);
+  await ev(`(()=>{const real=window.fetch;window.__realFetch=real;window.__catalogMode='newer';window.fetch=(u,o)=>{if(!String(u).endsWith('/index.json'))return real(u,o);if(window.__catalogMode==='offline')return Promise.reject(new TypeError('offline'));return real(u,o).then((r)=>r.json()).then((j)=>{if(window.__catalogMode==='newer')j.libraries[0].version='9.9.9';return new Response(JSON.stringify(j))})};return true})()`);
+  await click('#palette-libraries');
+  await wait(() => ev(`/versão 9\\.9\\.9 no catálogo/.test(document.querySelector('[data-catalog-update="eevl.hvdc"]')?.textContent??'')`), 'newer version seen on reopening');
+  await ev(`document.querySelector('#library-dialog').close();window.__catalogMode='offline';true`);
+  await click('#palette-libraries'); await sleep(300);
+  assert.equal(await ev(`document.querySelector('#library-dialog').open`), true, 'opens offline');
+  await ev(`document.querySelector('#library-dialog').close();window.__catalogMode='newer';true`);
+  await click('#palette-libraries');
+  await wait(() => ev(`!!document.querySelector('[data-catalog-update="eevl.hvdc"]')`), 'back online, found again');
+  await ev(`document.querySelector('#library-dialog').close();window.__catalogMode='same';true`);
+  await click('#palette-libraries');
+  await wait(() => ev(`!document.querySelector('[data-catalog-update]')`), 'index read again: no notice when the catalog has the installed version');
+  await ev(`document.querySelector('#library-dialog').close();window.fetch=window.__realFetch;true`);
+  await click('#palette-libraries'); await click('[data-act=official]');
+  await wait(() => ev(`!!document.querySelector('[data-official="eevl.hvdc"]')`), 'catalog again');
   await ev(`document.querySelector('#library-dialog').close();true`);
 
   // a library without a SEP profile, to compare

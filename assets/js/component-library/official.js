@@ -99,19 +99,21 @@ export function searchEntries(entries, query, lang = 'pt-BR') {
 }
 
 /** `base`: a pasta das bibliotecas (URL); `fetch`: o do navegador, ou outro nos testes. */
-export function createOfficialLibraries({ base = new URL('../../libraries/', import.meta.url), fetch = globalThis.fetch } = {}) {
+export function createOfficialLibraries({ base = new URL('../../libraries/', import.meta.url), fetch = (...args) => globalThis.fetch(...args) } = {}) {   // o fetch da página no momento do pedido
   let cached = null;
   const own = async (name) => {
     let res;
-    try { res = await fetch(new URL(name, base)); } catch { throw new LibraryError('officialFetch', { name }); }
+    // revalidado com o servidor: um índice novo aparece sem recarregar a página
+    try { res = await fetch(new URL(name, base), { cache: 'no-cache' }); } catch { throw new LibraryError('officialFetch', { name }); }
     if (!res.ok) throw new LibraryError('officialFetch', { name });
     return res.text();
   };
   return {
     /** Esquece o índice lido: a próxima `index()` o pede de novo. */
     forget() { cached = null; },
-    /** As entradas do índice (lido uma vez, até `forget` ou um arquivo que não confere). */
-    async index() {
+    /** As entradas do índice (lido uma vez, até `forget` ou um arquivo que não confere; `{fresh: true}` lê de novo). */
+    async index({ fresh = false } = {}) {
+      if (fresh) cached = null;
       if (!cached) {
         const text = await own(OFFICIAL_INDEX);
         let data; try { data = JSON.parse(text); } catch { throw new LibraryError('officialIndex', {}); }
