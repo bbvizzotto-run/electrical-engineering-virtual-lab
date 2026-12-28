@@ -162,6 +162,17 @@ try {
   await idle('workspace', 'the run with an error ends');
   await wait(() => inFrame('workspace', "!d.getElementById('lesson-note').hidden && d.getElementById('lesson-note').classList.contains('is-error')"), 'the error over the part');
   console.log('PASS  an error of a run shows over the part');
+
+  // A student empties the code: the others take the empty script, and a part opened later shows it too, not the start.
+  await inFrame('code', "(t.edit(''), true)");
+  for (const id of ['figure', 'workspace']) await wait(() => inFrame(id, "t.code() === ''"), `${id} takes the empty script`);
+  await ev(`__lesson.open('empty', ${JSON.stringify(`${app}&part=code&group=slide1`)}, 420, 300)`);
+  await ready('empty');
+  await ev(`__lesson.start('empty', ${JSON.stringify(saved)})`);
+  await wait(() => inFrame('empty', "t.code() === ''"), 'the part opened later shows the empty script');
+  assert.equal(await stale('empty'), true, 'and says that its results are older than the code');
+  assert.equal(await inFrame('empty', 't.runs()'), 0, 'the part opened later did not run');
+  console.log('PASS  an empty script reaches the other parts, also a part opened later');
 } finally {
   await page?.close();
 }

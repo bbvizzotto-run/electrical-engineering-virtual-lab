@@ -2902,8 +2902,11 @@ function setupLessonStart() {
 }
 /** What is on the screen as a start: the script, its figures and its workspace. Null for an empty script, which the lesson refuses. */
 function lessonCapture() {
+  return edGet().trim() ? lessonSnapshot() : null;
+}
+/** What is on the screen, for the other parts of the group: also an empty script, which a student may leave in the slide. */
+function lessonSnapshot() {
   const code = edGet();
-  if (!code.trim()) return null;
   const notation = workspaceNotation.mode !== 'auto' || workspaceNotation.names.length ? { notation: lessonNotation(workspaceNotation) } : {};
   // Between the parts only: the results go with the code, though they are older than it.
   const stale = lessonPartName && lessonStaleNow() ? { stale: true } : {};
@@ -2913,11 +2916,13 @@ function lessonCapture() {
  *  took the same state do not all answer at once; the first answer goes). */
 function answerLessonAsk(id) {
   if (!lessonChanged || !lesson?.start || typeof id !== 'string' || !id) return;
-  setTimeout(() => {
-    if (running || lessonEditPending) return;
-    const state = lesson.capture();
-    if (state) lessonGroup.send({ type: 'state', state, to: id });
-  }, Math.random() * 200);
+  let tries = 0;
+  const answer = () => {
+    // A run or an edit being typed: the answer waits for its end, even a run that fails or is stopped without sharing anything.
+    if (running || lessonEditPending) { if (++tries < 60) setTimeout(answer, 500); return; }
+    if (lessonChanged) lessonGroup.send({ type: 'state', state: lessonSnapshot(), to: id });
+  };
+  setTimeout(answer, Math.random() * 200);
 }
 /** The script of the lesson in the editor, keeping the place of the cursor. */
 function setLessonCode(text) {
@@ -3000,8 +3005,8 @@ function lessonRunEnded(ok) {
   lessonShareTimer = setTimeout(() => {
     // Something changed since the run started or ended (an edit, Back to the start, another part's result): its result is not shared.
     if (running || rev !== lessonRev || lessonRunRev !== lessonRev) return;
-    const state = lesson.capture();
-    if (!state || state.model !== lessonRunCode) return;
+    const state = lessonSnapshot();
+    if (state.model !== lessonRunCode) return;
     lessonCode = state.model;
     lessonGroup.send({ type: 'state', state });
   }, 300);
