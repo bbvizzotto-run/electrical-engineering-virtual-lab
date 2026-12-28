@@ -58,7 +58,10 @@ const runtime = {
     ? `El índice ${p.index} está fuera de los límites: el arreglo tiene ${p.size} elemento(s).`
     : `El índice ${p.index} está fuera de los límites en la dimensión ${p.dim}: el tamaño es ${p.size}.`),
   logicalIndexTooLong: (p) => `Índice lógico con ${p.length} elementos para un arreglo de ${p.size} elementos.`,
-  tooManyDims: () => 'Los arreglos con más de 2 dimensiones todavía no son compatibles.',
+  tooManyDims: () => 'Los arreglos con más de 3 dimensiones no son compatibles.',
+  ndUnsupported: (p) => `${q(p.name)} todavía no acepta arreglos de 3 dimensiones; use reshape, squeeze o indexe una página, por ejemplo A(:,:,k).`,
+  ndResize: () => 'No se puede ampliar un arreglo 3-D con menos subíndices que dimensiones; use tres índices (A(i,j,k)).',
+  ndDelete: () => 'Para eliminar con [] en un arreglo 3-D, use ":" en todas las dimensiones menos una.',
   assignCountMismatch: (p) => `La asignación tiene ${p.left} elemento(s) a la izquierda y ${p.right} a la derecha.`,
   deleteShape: () => 'Para eliminar elementos con [], use un único índice o ":" en todas las dimensiones menos una.',
   linearGrowthMatrix: () => 'No se puede ampliar una matriz con un índice lineal; use dos índices (A(i,j)).',

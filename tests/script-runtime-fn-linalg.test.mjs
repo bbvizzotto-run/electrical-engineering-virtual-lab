@@ -561,8 +561,8 @@ test('reshape: formas, placeholder [], preserva tipo, erros', () => {
   err(() => call('reshape', A, fromRows([[6]])), 'badArgument');
   err(() => call('reshape', A, 1.5, 4), 'badArgument');
   err(() => call('reshape', A, -2, -3), 'badArgument');
-  err(() => call('reshape', A, 3, 1, 2), 'tooManyDims');
-  err(() => call('reshape', A, fromRows([[3, 1, 2]])), 'tooManyDims');
+  err(() => call('reshape', A, 3, 1, 1, 2), 'tooManyDims');
+  err(() => call('reshape', A, fromRows([[3, 1, 1, 2]])), 'tooManyDims');
   err(() => call('reshape', A, 0, E()), 'badArgument');
   err(() => callFunction('reshape', [A]), 'tooFewInputs');
 });

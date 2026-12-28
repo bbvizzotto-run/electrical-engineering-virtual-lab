@@ -9,6 +9,15 @@ trabalhar no EEVL Scripts.
 **Baseline histórico da abertura deste registro:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas); não representa o estado atual da `main`. Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/scripts/> (ajuda em `help.html`).
 
+## Arranjos 3-D, `format long e` e `c2dm` completo (28/12/2026)
+
+Pedido do autor: aceitar matrizes de até três dimensões no EEVL Scripts (`zeros(n,n,m)`, `P(:,:,k)`, `P(1,1,k)`), para rodar
+sem adaptação um script de controle adaptativo com RLS. Contrato em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#arranjos-3-d-ndjs-indexingjs):
+indexação e atribuição com 3 subscritos, `zeros`/`ones`/`rand`..., operadores elemento a elemento, `size`/`ndims`/`reshape`/`squeeze`/`permute`/
+`cat(3,...)`, reduções por dimensão e exibição `A(:,:,k) =`; as demais funções dão `ndUnsupported`. Junto vieram `format long e`
+(notação científica) e `c2dm` com o numerador do tamanho do denominador (zeros à esquerda), como o MATLAB. Testes:
+`tests/script-nd-arrays.test.mjs`. Não testado no navegador além dos testes de Node (Run e Fast Run).
+
 ## Atraso de transporte, etapa 1 (19/12/2026)
 
 Pedido do autor ("é muito importante termos atraso"). Sistemas SISO aceitam `'InputDelay'` (e `'OutputDelay'`/`'IODelay'`,

@@ -17,7 +17,7 @@
 //     segundos decorridos como double; a mensagem "Elapsed time is X seconds." de toc sem saída precisa ser
 //     impressa pelo executor (ver io.js writeOutput). toc sem tic anterior é erro `ticNotCalled`.
 //  3b. randperm(n[, k]) usa o mesmo gerador (reprodutível por rng); a permutação para uma dada semente NÃO coincide com a do MATLAB.
-//  4. Constantes e rand* aceitam só 2 dimensões (zeros-style, via parseDims); não há classes
+//  4. Constantes e rand* aceitam até 3 dimensões (zeros-style, via parseDimsND); não há classes
 //     ('single', 'int32', ...). intmax aceita int8, int16, int32 (padrão), uint8, uint16 e uint32 e devolve
 //     double (não há tipos inteiros); int64/uint64 não são suportados. eps('single') não é suportado.
 //  5. eps(x) é a distância ao próximo double maior em módulo; eps(0) = 2^-1074, eps(Inf/NaN) = NaN.
@@ -36,8 +36,8 @@
 import { isStruct, structEqual } from './struct.js';
 import { isCell, cellTexts } from './cell-core.js';
 import { fail } from './errors.js';
-import { makeMatrix, canon, complexScalar, classOf, sizeOf, isMatrix, isNumericLike, toMatrix, toRealScalar } from './value.js';
-import { numeric, bad, parseDims, entry } from './fnlib.js';
+import { makeMatrix, canon, complexScalar, classOf, sizeOf, isMatrix, isNumericLike, toMatrix, toRealScalar, makeND } from './value.js';
+import { numeric, bad, parseDims, parseDimsND, entry } from './fnlib.js';
 import { createRandom } from '../../core/random.js';
 import { xor as opXor } from './ops.js';
 
@@ -234,8 +234,7 @@ function constant(name, value, doc, example, opts = {}) {
     name, aliases: opts.aliases, minIn: 0, maxIn: Infinity, onComplex: 'error',
     retKind: opts.logical ? 'logical' : 'double',
     fn: (args) => {
-      const [r, c] = parseDims(args, name);
-      const m = makeMatrix(r, c, null, null, !!opts.logical);
+      const m = makeND(parseDimsND(args, name), null, null, !!opts.logical);
       if (value !== 0) m.re.fill(value);
       return [canon(m)];
     },
@@ -327,8 +326,7 @@ export const nextUniform = () => gen.uniform();
 export const currentSeed = () => seed;
 
 function randomFill(name, args, draw) {
-  const [r, c] = parseDims(args, name);
-  const m = makeMatrix(r, c);
+  const m = makeND(parseDimsND(args, name));
   for (let k = 0; k < m.re.length; k++) m.re[k] = draw();
   return [canon(m)];
 }

@@ -58,7 +58,10 @@ const runtime = {
     ? `Index ${p.index} is out of bounds: the array has ${p.size} element(s).`
     : `Index ${p.index} is out of bounds in dimension ${p.dim}: the size is ${p.size}.`),
   logicalIndexTooLong: (p) => `Logical index with ${p.length} elements for an array of ${p.size} elements.`,
-  tooManyDims: () => 'Arrays with more than 2 dimensions are not supported yet.',
+  tooManyDims: () => 'Arrays with more than 3 dimensions are not supported.',
+  ndUnsupported: (p) => `${q(p.name)} does not accept 3-D arrays yet; use reshape, squeeze or index one page, for example A(:,:,k).`,
+  ndResize: () => 'A 3-D array cannot grow with fewer subscripts than dimensions; use three indices (A(i,j,k)).',
+  ndDelete: () => 'To delete with [] in a 3-D array, use ":" in all dimensions but one.',
   assignCountMismatch: (p) => `The assignment has ${p.left} element(s) on the left and ${p.right} on the right.`,
   deleteShape: () => 'To delete elements with [], use a single index or ":" in all dimensions but one.',
   linearGrowthMatrix: () => 'A matrix cannot grow with a linear index; use two indices (A(i,j)).',

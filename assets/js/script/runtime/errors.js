@@ -23,7 +23,10 @@ export const RUNTIME_MESSAGES_PT = {
     ? `Índice ${p.index} fora dos limites: o arranjo tem ${p.size} elemento(s).`
     : `Índice ${p.index} fora dos limites na dimensão ${p.dim}: o tamanho é ${p.size}.`),
   logicalIndexTooLong: (p) => `Índice lógico com ${p.length} elementos para um arranjo de ${p.size} elementos.`,
-  tooManyDims: () => 'Arranjos com mais de 2 dimensões ainda não são suportados.',
+  tooManyDims: () => 'Arranjos com mais de 3 dimensões não são suportados.',
+  ndUnsupported: (p) => `${q(p.name)} ainda não aceita arranjos com 3 dimensões; use reshape, squeeze ou indexe uma página, por exemplo A(:,:,k).`,
+  ndResize: () => 'Não é possível aumentar um arranjo 3-D com menos subscritos que dimensões; use três índices (A(i,j,k)).',
+  ndDelete: () => 'Para remover com [] num arranjo 3-D, use ":" em todas as dimensões menos uma.',
   assignCountMismatch: (p) => `A atribuição tem ${p.left} elemento(s) à esquerda e ${p.right} à direita.`,
   deleteShape: () => 'Para remover elementos com [], use um único índice ou ":" em todas as dimensões menos uma.',
   linearGrowthMatrix: () => 'Não é possível aumentar uma matriz com índice linear; use dois índices (A(i,j)).',

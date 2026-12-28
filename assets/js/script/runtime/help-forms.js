@@ -42,11 +42,13 @@ def('construction', 'zeros', [
   ['A = zeros(m, n)', 'matriz m×n de zeros'],
   ['A = zeros([m n])', 'as dimensões vêm de um vetor [m n]'],
   ['A = zeros(size(B))', 'mesmo tamanho de outra matriz'],
+  ['A = zeros(m, n, 3)', 'arranjo 3-D: 3 páginas m×n, acessadas por A(:,:,k)'],
 ]);
 def('construction', 'ones', [
   ['A = ones(n)', 'matriz n×n de uns'],
   ['A = ones(m, n)', 'matriz m×n de uns'],
   ['A = ones([m n])', 'as dimensões vêm de um vetor [m n]'],
+  ['A = ones(m, n, 3)', 'arranjo 3-D: 3 páginas m×n'],
 ]);
 def('construction', 'eye', [
   ['I = eye(n)', 'matriz identidade n×n'],
@@ -55,7 +57,7 @@ def('construction', 'eye', [
 ]);
 def('construction', 'size', [
   ['s = size(A)', 'vetor linha [linhas colunas]'],
-  ['d = size(A, k)', 'tamanho na dimensão k (1 = linhas, 2 = colunas)'],
+  ['d = size(A, k)', 'tamanho na dimensão k (1 = linhas, 2 = colunas, 3 = páginas)'],
   ['[r, c] = size(A)', 'linhas e colunas em variáveis separadas'],
 ]);
 def('construction', 'numel', [['n = numel(A)', 'número de elementos (linhas × colunas)']]);
@@ -99,7 +101,16 @@ def('construction', 'vertcat', [
 def('construction', 'cat', [
   ['V = cat(1, A, A)', 'dim = 1: empilha verticalmente'],
   ['H = cat(2, A, B)', 'dim = 2: concatena lado a lado'],
+  ['C = cat(3, [1 2; 3 4], [5 6; 7 8])', 'dim = 3: empilha as matrizes como páginas de um arranjo 3-D'],
 ]);
+def('construction', 'squeeze', [
+  ['v = squeeze(P(1, 2, :))', 'remove as dimensões de tamanho 1: um vetor coluna com a posição (1,2) de cada página'],
+]);
+def('construction', 'permute', [
+  ['Q = permute(P, [2 1 3])', 'reordena as dimensões; [2 1 3] transpõe cada página'],
+  ['Q = permute(P, [3 1 2])', 'a terceira dimensão passa a ser a das linhas'],
+]);
+def('construction', 'ndims', [['n = ndims(A)', 'número de dimensões: 2 para matrizes, 3 para arranjos 3-D']]);
 def('construction', 'fliplr', [['F = fliplr(A)', 'inverte a ordem das colunas (espelho esquerda-direita)']]);
 def('construction', 'flipud', [['F = flipud(A)', 'inverte a ordem das linhas (espelho cima-baixo)']]);
 def('construction', 'circshift', [
@@ -1152,6 +1163,7 @@ def('env', 'clear', [
 ]);
 def('env', 'format', [
   ['format("long")', 'exibição com mais dígitos; também "short", "shortEng" e "longEng"'],
+  ['format("long", "e")', 'notação científica com mais dígitos (também format("short", "e"))'],
   ['format()', 'volta ao formato short'],
 ]);
 one('env', 'who', 'who()', 'lista os nomes das variáveis do workspace');

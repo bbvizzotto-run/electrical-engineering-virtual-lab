@@ -1139,7 +1139,7 @@ function handleMessage(msg) {
     }
     case 'clc': consoleClear(); break;
     case 'format':
-      if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
+      if (['short', 'long', 'shortEng', 'longEng', 'shortE', 'longE'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
       break;
     case 'line': if (runKind !== 'command' && runMode !== 'fast') showLine(msg.line,msg.file||''); break;
     case 'paused': onPaused(msg); break;

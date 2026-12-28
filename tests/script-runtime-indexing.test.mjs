@@ -107,7 +107,7 @@ test('subsref: erros de índice', () => {
   throwsCode(() => subsref(M3, [10]), 'indexOutOfBounds', { index: 10, dim: 0, size: 9 });
   throwsCode(() => subsref(M3, [4, 1]), 'indexOutOfBounds', { index: 4, dim: 1, size: 3 });
   throwsCode(() => subsref(M3, [1, 5]), 'indexOutOfBounds', { index: 5, dim: 2, size: 3 });
-  throwsCode(() => subsref(M3, [1, 1, 1]), 'tooManyDims');
+  throwsCode(() => subsref(M3, [1, 1, 2]), 'indexOutOfBounds', { index: 2, dim: 3, size: 1 });
   throwsCode(() => subsref(M3, [R(1, 2, 0)]), 'badIndex');
 });
 
@@ -174,7 +174,7 @@ test('subsasgn: dois subscritos', () => {
   throwsCode(() => subsasgn(Z, [R(1, 2), R(1, 2, 3)], fromRows([[1, 2], [3, 4], [5, 6]])), 'assignCountMismatch');
   throwsCode(() => subsasgn(Z, [1, 2], R(1, 2)), 'assignCountMismatch');
   throwsCode(() => subsasgn(Z, [COLON, 1], makeMatrix(2, 0)), 'assignCountMismatch');
-  throwsCode(() => subsasgn(Z, [1, 1, 1], 1), 'tooManyDims');
+  throwsCode(() => subsasgn(Z, [1, 1, 1, 2], 1), 'tooManyDims');
   throwsCode(() => subsasgn(Z, [0, 1], 1), 'badIndex', { value: 0 });
   assert.deepEqual(toRows(subsasgn(Z, [lrow(true, false), 1], 4)), [[4, 0, 0], [0, 0, 0]]);
 });

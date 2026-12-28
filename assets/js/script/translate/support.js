@@ -27,6 +27,7 @@ import { isTable, withTableColumn, nameList } from '../runtime/table.js';
 import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
+import { hasND, dispatchND } from '../runtime/nd.js';
 import { summaryText } from '../runtime/fn-table-ops.js';
 import { failedPoint } from '../runtime/fn-handles.js';
 import { writeOutput } from '../runtime/io.js';
@@ -633,6 +634,7 @@ export function callStmt(name, args, io, decls, argNames) {
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
+    if (hasND(args)) dispatchND(e, args, 1);   // arranjo 3-D: só disp/fprintf/print...; as demais dão ndUnsupported
     e.fn(args, 0, io, decls, argNames);
     return [];
   }
@@ -823,6 +825,7 @@ export function hoistReal(A, own, token) {
   if (A === null || typeof A !== 'object' || A.type !== 'matrix' || A.im !== null || A.logical) return null;
   if (own && A.owner !== token) {
     const c = makeMatrix(A.rows, A.cols, A.re.slice(), null, false);
+    c.dims = A.dims ? A.dims.slice() : null;   // arranjo 3-D: A(i)/A(i,j) usam a visão desdobrada, as dimensões continuam
     c.owner = token;
     return c;
   }

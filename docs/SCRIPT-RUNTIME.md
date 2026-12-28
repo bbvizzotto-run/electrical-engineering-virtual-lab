@@ -248,7 +248,7 @@ nomes = {'a'; 'bb'}; ok = strcmp(nomes, 'a');
 | `errors.js` | `ScriptError` com `code` e `params` estáveis; mensagens em pt-BR |
 | `ops.js` | Operadores elemento a elemento com broadcasting, comparações, lógicos, transpostas e operações matriciais (`*`, `/`, `\`, `^`) |
 | `indexing.js` | `subsref`, `subsasgn` (com crescimento e remoção por `[]`), `endValue`, `colon` (intervalos), `horzcat`/`vertcat` |
-| `format.js` | `formatValue` e `formatDisp`: `format short`, `long`, `shortEng`, `longEng`; textos fixos em pt-BR, en e es |
+| `format.js` | `formatValue` e `formatDisp`: `format short`, `long`, `shortEng`, `longEng`, `short e`, `long e` (notação científica, até para inteiros); textos fixos em pt-BR, en e es |
 | `decl.js` | `declare`, `checkAssign`, `redeclare`: verificação dinâmica de `int real complex bool char sys`, tamanho fixo e `varsize` |
 | `registry.js` | Function Registry (`lookup`, `callFunction`, `names`): junta as entradas próprias (construção, `sqrt`, `log`, `sin`, reduções, `max`/`min`) com as dos módulos `fn-*.js` e rejeita nomes repetidos |
 | `fnlib.js` | Utilitários dos módulos de funções: conversão de argumentos, `unary` (elemento a elemento), `zip` (broadcasting de dois argumentos), núcleos complexos, `entry` (formato das entradas) |
@@ -279,9 +279,21 @@ Módulos ESM puros, sem DOM e sem dependências; funcionam no navegador e no Nod
 | double real escalar | `number` (o caminho rápido do modo rápido depende disso) |
 | lógico escalar | `boolean` |
 | texto (`char`) | `string`; `''` é 0×0 |
-| matriz | `{type: 'matrix', rows, cols, dims: null, re: Float64Array, im: Float64Array \| null, logical}`, column-major |
+| matriz | `{type: 'matrix', rows, cols, dims, re: Float64Array, im: Float64Array \| null, logical}`, column-major |
 
-Todo resultado passa por `canon()`: matriz real 1×1 vira `number`, lógica 1×1 vira `boolean`, complexo 1×1 continua matriz. Complexo nunca volta a real sozinho (questão 4). `dims` vale sempre `null` na v1 e fica reservado para N-D (seção 7). Os argumentos nunca são alterados (semântica de valor).
+Todo resultado passa por `canon()`: matriz real 1×1 vira `number`, lógica 1×1 vira `boolean`, complexo 1×1 continua matriz. Complexo nunca volta a real sozinho (questão 4). `dims` é `null` em matrizes 2-D e `[d1, d2, d3]` (com d3 ≠ 1) em arranjos 3-D; ver "Arranjos 3-D" abaixo. Os argumentos nunca são alterados (semântica de valor).
+
+### Arranjos 3-D (`nd.js`, `indexing.js`)
+
+Até três dimensões (`zeros(n,n,m)`, `P(:,:,k)`, `P(1,1,k)`), como o MATLAB. Mais de três é `tooManyDims`. Num arranjo 3-D, `rows` = d1 e `cols` = d2·d3: a visão 2-D desdobrada, que é exatamente o que `A(i)` e `A(i,j)` indexam no MATLAB (a última dimensão dobra as restantes). O código 2-D que ignora `dims` continua correto onde essa visão basta (`A(i)`, `A(i,j)`, `numel`, `for` sobre colunas, `isempty`).
+
+- **Criação:** `zeros`, `ones`, `rand`, `randn`, `NaN`, `Inf` e demais constantes aceitam `(m,n,p)` e `([m n p])` (`parseDimsND` em `fnlib.js`); dimensões finais iguais a 1 são removidas (`ones(2,3,1)` é 2×3). `eye`, `repmat` e `cell` continuam só 2-D.
+- **Indexação:** leitura `A(i,j,k)` e `A(:,:,k)`, atribuição com crescimento (`P = []; P(:,:,1) = M`; `A(2,2,2) = 1` cria 2×2×2), remoção `A(:,:,k) = []` (todas as dimensões `:` menos uma, senão `ndDelete`), `end` em qualquer posição. Com menos subscritos que dimensões, as últimas dobram; nesse caso o arranjo não cresce (`ndResize`). Índices em excesso (A(i,j,1) em 2-D) valem 1. O resultado de `A(:,:,k)` é 2-D.
+- **Operadores:** `+ - .* ./ .^`, comparações, `& |`, `~` e `-` unário, com broadcasting por dimensão (iguais ou 1; `dimMismatch` mostra `a×b×c`). Os operadores matriciais (`*`, `\`, `/`, `^`) com um operando 3-D não escalar e as transpostas dão `ndUnsupported`; use `A(:,:,k)`. Concatenação `[A, B]` com 3-D também (use `cat(3, ...)`).
+- **Funções que aceitam 3-D** (`dispatchND` em `nd.js`, chamado por `callFunction` quando algum argumento tem `dims`): `size` (`size(A)`, `size(A,k)`, `[a,b,c] = size(A)`; com menos saídas que dimensões a última dobra), `ndims`, `numel`, `length`, `isempty`, `reshape`, `squeeze`, `permute`, `cat(3,...)`, `isequal`, `class` e predicados; reduções por dimensão `sum`, `prod`, `mean`, `median`, `any`, `all`, `max`, `min` (também `[m, i] = max(A, [], dim)`) e cumulativas `cumsum`, `cumprod`, sem `dim` usam a primeira dimensão não unitária; funções elemento a elemento (`abs`, `sqrt`, `exp`, `round`, `real`, `isnan`, `double`, `logical`...) e de dois argumentos (`mod`, `rem`, `atan2`, `hypot`, `max(A,B)`) mantêm as dimensões (os dois operandos com as mesmas dimensões ou um escalar). As reduções fatiam o arranjo em colunas e chamam a mesma implementação 2-D, portanto o resultado é idêntico.
+- **Qualquer outra função** com argumento 3-D dá `ndUnsupported`, com a sugestão de indexar uma página, em vez de tratar a visão desdobrada como se fosse uma matriz.
+- **Exibição:** uma página por bloco, `A(:,:,k) =` (como o MATLAB); `disp(A)` mostra `(:,:,k) =`. Vazios mostram a descrição, `0×3×2`.
+- **Fora do escopo:** `.evlm`/FastSim (os dados continuam 2-D), `parfor` (rejeita arranjos 3-D), gráficos (um arranjo 3-D como argumento de `plot` etc. dá `ndUnsupported`). Testes em `tests/script-nd-arrays.test.mjs` (casos analíticos, Run e Fast Run, três idiomas nos erros).
 
 ## Regras principais
 
@@ -500,7 +512,7 @@ O Function Registry expõe as mesmas conversões em Run e Fast Run:
 `c2dm` é somente um adaptador de entradas/saídas de `c2d`: com coeficientes,
 usa o mesmo cálculo de `c2d(tf(num_s, den_s), T, método)` e devolve o equivalente
 a `tfdata(..., 'v')`; com matrizes, usa o equivalente a `ssdata(c2d(ss(A,B,C,D),...))`.
-Com uma saída na forma polinomial, devolve só o numerador. Coeficientes reais finitos
+Como o MATLAB, o numerador sai com tantas colunas quanto o denominador, com zeros à esquerda (`c2dm(0.5,[1 1],0.01,'zoh')` dá `[0 0.0025]`; `tfdata` de um `tf` não completa). Com uma saída na forma polinomial, devolve só o numerador. Coeficientes reais finitos
 em potências decrescentes; aceita linha, coluna ou escalar. O denominador é mônico,
 e zeros iniciais são removidos como em `tfdata`. T deve ser escalar real positivo finito.
 Na forma SS aceita MIMO, exceto no método matched; D escalar zero é expandido como em ss.
@@ -552,14 +564,14 @@ A sintaxe legada `'prewarp', Wc` é usada aqui; não há c2dOptions/struct no ru
 
 ## Sessão e funções de sessão (`io.js`, `fn-session.js`)
 
-`setSession(hooks | null)` e `getSession()` (reexportadas por `runtime.js`). Os ganchos: `format()` (formato atual: `'short' | 'long' | 'shortEng' | 'longEng'`), `setFormat(f)`, `lang()` (`'pt-BR' | 'en' | 'es'`), `clc()`, `clearVars(nomes | null)` (`null` apaga tudo) e `variableNames()`.
+`setSession(hooks | null)` e `getSession()` (reexportadas por `runtime.js`). Os ganchos: `format()` (formato atual: `'short' | 'long' | 'shortEng' | 'longEng' | 'shortE' | 'longE'`), `setFormat(f)`, `lang()` (`'pt-BR' | 'en' | 'es'`), `clc()`, `clearVars(nomes | null)` (`null` apaga tudo) e `variableNames()`.
 
 | Função | Comportamento |
 | --- | --- |
 | `disp(a, b, ...)`, `print(...)` | Formatam cada argumento como `formatDisp` (formato e idioma da sessão). Escalares, textos e vazios não 0×0 ficam na mesma linha separados por um espaço; matrizes começam em linha nova; argumento que formata como vazio é ignorado; sempre termina com `\n`. Ex.: `print("a", 5, "b")` → `a 5 b`; `print("M:", [1 2])` → `M:` e a matriz na linha seguinte. Extensão: no MATLAB `disp` aceita um só argumento e `print` exporta figuras |
 | `clc()` | Chama `clc()` da sessão |
 | `clear()`, `clear("all")`, `clear("x", "y")` | Apaga tudo ou só as variáveis nomeadas (`clearVars`) |
-| `format("long")` | `short`, `long`, `shortEng`, `longEng` (sem diferenciar maiúsculas); `format()` volta a `short`; `compact`/`loose` são aceitos e ignorados; outro nome dá `badFormat` |
+| `format("long")` | `short`, `long`, `shortEng`, `longEng` (sem diferenciar maiúsculas); `format("long", "e")` (ou o comando `format long e`) e `format("short", "e")` dão notação científica, `"g"` vale como o formato base; `format()` volta a `short`; `compact`/`loose` são aceitos e ignorados; outro nome dá `badFormat` |
 | `who()` | Escreve os nomes ordenados (título traduzido + nomes separados por dois espaços) |
 | `class(x)` | `"double"`, `"logical"`, `"char"`, `"function_handle"` ou `"tf"`/`"zpk"`/`"ss"`. Pura |
 | `π` | Constante, igual a `pi` (`π(m,n)` dá matriz). Pura; o parser proíbe atribuir a ela |

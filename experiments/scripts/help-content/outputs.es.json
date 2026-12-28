@@ -51,7 +51,7 @@
   "out": "",
   "error": {
    "code": "tooManyDims",
-   "message": "Los arreglos con más de 2 dimensiones todavía no son compatibles.",
+   "message": "Los arreglos con más de 3 dimensiones no son compatibles.",
    "line": 1
   }
  },

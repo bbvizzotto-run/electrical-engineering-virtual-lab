@@ -66,7 +66,8 @@ test('horzcat, vertcat, cat', () => {
   same(call('cat', 3, row(1, 2)), [[1, 2]], 1, 2);
   same(call('cat', 3, E(0, 0), row(1, 2)), [[1, 2]], 1, 2);
   same(call('cat', 3), [], 0, 0);
-  assert.equal(err(() => call('cat', 3, row(1), row(2))).code, 'tooManyDims');
+  assert.equal(err(() => call('cat', 4, row(1), row(2))).code, 'tooManyDims');
+  assert.deepEqual(call('cat', 3, row(1), row(2)).dims, [1, 1, 2]);
   assert.equal(err(() => call('cat', 0, row(1))).code, 'badArgument');
   assert.equal(err(() => call('cat', 1.5, row(1))).code, 'badArgument');
   assert.equal(err(() => call('horzcat', col(1, 2), col(1, 2, 3))).code, 'concatMismatch');

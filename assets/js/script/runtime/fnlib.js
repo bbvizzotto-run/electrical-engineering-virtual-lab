@@ -2,7 +2,7 @@
 // Módulo ESM puro. Ver o comentário inicial de registry.js para o formato das entradas.
 
 import { fail, ScriptError } from './errors.js';
-import { makeMatrix, newReal, canon, isMatrix, toMatrix, toRealScalar, classOf, describe } from './value.js';
+import { makeMatrix, newReal, canon, isMatrix, toMatrix, toRealScalar, classOf, describe, normDims, MAX_DIMS } from './value.js';
 import { exp as coreExp, sqrt as coreSqrt } from '../../core/complex.js';
 
 // ---- utilidades --------------------------------------------------------------------------------
@@ -58,6 +58,33 @@ export function parseDims(args, fname) {
   const d = args.map((a) => dimValue(toRealScalar(checkArg(a), 'dimensão'), fname));
   for (let k = 2; k < d.length; k++) if (d[k] !== 1) fail('tooManyDims');
   return [d[0], d[1]];
+}
+
+/**
+ * Como parseDims, mas aceita até 3 dimensões: (), (n), (m,n), (m,n,p), ([m n p]). Devolve as dimensões normalizadas
+ * (sem dimensões finais iguais a 1; ao menos duas). Mais de 3 dimensões diferentes de 1 é `tooManyDims`.
+ */
+export function parseDimsND(args, fname) {
+  const checkArg = (v) => {
+    if (typeof v === 'string') return bad(fname, 'argumentos de tipo ("like", "int32", ...) ainda não são suportados.');
+    return v;
+  };
+  let d;
+  if (args.length === 0) return [1, 1];
+  if (args.length === 1) {
+    const a = checkArg(args[0]);
+    if (isMatrix(a) && a.rows * a.cols !== 1) {
+      if (a.im || !(a.rows === 1 || a.cols === 1 || a.rows * a.cols === 0)) return bad(fname, 'o vetor de dimensões deve ser um vetor real.');
+      if (a.re.length === 0) return [0, 0];
+      d = Array.from(a.re, (x) => dimValue(x, fname));
+    } else {
+      const n = dimValue(toRealScalar(a, 'dimensão'), fname);
+      return [n, n];
+    }
+  } else d = args.map((a) => dimValue(toRealScalar(checkArg(a), 'dimensão'), fname));
+  const out = normDims(d);
+  if (out.length > MAX_DIMS) fail('tooManyDims');
+  return out;
 }
 
 /** Argumento `dim`: inteiro positivo escalar real. */

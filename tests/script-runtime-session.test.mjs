@@ -151,7 +151,7 @@ test('callFunction com maxOut 0: nargout 1 devolve [], 2 recusa', () => {
 test('aridade pelo registro', () => {
   assert.equal(err(() => callFunction('disp', [])).code, 'tooFewInputs');
   assert.equal(err(() => callFunction('clc', [1])).code, 'tooManyInputs');
-  assert.equal(err(() => callFunction('format', ['a', 'b'])).code, 'tooManyInputs');
+  assert.equal(err(() => callFunction('format', ['a', 'b', 'c'])).code, 'tooManyInputs');
   assert.equal(err(() => callFunction('who', [1])).code, 'tooManyInputs');
 });
 

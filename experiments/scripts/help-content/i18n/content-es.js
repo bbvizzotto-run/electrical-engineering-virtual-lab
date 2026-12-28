@@ -53,7 +53,7 @@ export const LANGUAGE_ES = {
             ['Sintaxis solo de Octave (`#`, `!=`, `!`, `+=`, `x++`, `endif`, `printf`)', 'Error con la forma correcta; el resto del script se sigue analizando', 'Aceptada en Octave'],
             ['`"texto"` y `\'texto\'`', 'Los dos son `char` (no existe el tipo `string`)', 'En MATLAB, `"..."` es `string`'],
             ['Nombres de variables', 'Aceptan letras griegas (`ω`, `Δt`, `θ_1`); `π` es una constante predefinida y no se puede reasignar', 'Solo ASCII'],
-            ['Dimensiones', 'Solo 2-D', 'N-D'],
+            ['Dimensiones', 'Matrices 2-D y arreglos hasta 3-D', 'N-D'],
             ['Celdas, structs, `try`/`catch`, `global`', 'Fuera de la v1 (`try`/`catch` está previsto para la v2)', 'Compatibles'],
             ['`persistent x = 0, y` (sinónimo: `static`)', 'Solo en funciones; el inicializador se ejecuta en la primera llamada; sin él la variable es `[]`; el estado vive en la ejecución (se reinicia con una nueva ejecución o `clear`); no se combina con un tipo', 'Compatible'],
             ['Tipos `int8`...`uint64`, `single`', 'No existen; `int` es un `double` de valor entero (declaración)', 'Compatibles'],

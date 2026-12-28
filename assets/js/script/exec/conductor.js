@@ -21,7 +21,7 @@ import { resolveBreakpoints } from './debug.js';
 import { createFileSession } from './files-session.js';
 import { localizeError, localizeWarning } from '../messages/index.js';
 
-export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng']);
+export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng', 'shortE', 'longE']);
 export const MAX_FULL_ELEMENTS = 1e6; // acima disso o workspace recebe só um resumo (seção 4)
 export const MAX_OUT_ITEMS = 200;
 /** Texto máximo de console por execução (seção 4): acima disso a saída é descartada com um aviso, para que
