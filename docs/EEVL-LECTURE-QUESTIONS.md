@@ -45,7 +45,7 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `data-reveal` | Quando a solução aparece: `done` (acertou, acabaram as tentativas ou o aluno pediu), `check` (depois de cada conferência) ou `never` | `done` |
 | `data-shuffle` | `true`: embaralha alternativas ou a segunda coluna | Ordem do arquivo |
 
-Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa.
+Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa. Numa questão com script, mudar a resposta durante o cálculo cancela a conferência: a tentativa só vale para o que estava escrito no clique.
 
 ## Tipos
 
