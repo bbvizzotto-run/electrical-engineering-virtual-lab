@@ -530,13 +530,15 @@ export function faultDcBank(c) {
 }
 /**
  * DC breaker (HVDC, slice 5, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md section 12.1): per conductor k of the set, a switch of on-resistance Ron from `k` to `k2` (closed while the command is > 0.5) in parallel with
- * a surge arrester: a clamp of voltage Vc and slope resistance Rc in each direction (an ideal diode, Vf = 0, in series with a source Vc and the resistance Rc) and the leakage resistance Vc/Ileak. So the arrester
- * passes Ileak·v/Vc below Vc and (|v| − Vc)/Rc more above it. The knee is a diode and not a segment of a piecewise linear resistor because the engine checks the segment of a nonlinear resistor only at the end of
+ * a surge arrester: a clamp of voltage Vc and slope resistance Rc in each direction (an ideal diode, Vf = 0, in series with a source Vc and the resistance Rc) and the leakage. So the open pole (switch, blocked
+ * diodes and leakage resistor together) passes Ileak·v/Vc below Vc and (|v| − Vc)/Rc more above it. The knee is a diode and not a segment of a piecewise linear resistor because the engine checks the segment of a nonlinear resistor only at the end of
  * a step: an inductive current cut into the leakage region would cross Vc and come back inside one step, unseen, while a diode turning on is located inside the step.
  * The command is a step from 1 to 0 at `t_open` (control = time) or the signal on `cmd`. When the switch opens, the line current flows into the clamp, which holds about Vc across the pole: with Vc above the
  * system voltage the current falls to zero and then only the leakage flows.
  */
-const ARRESTER_DIODE = { Ron: '1e-6', Roff: '1e12', Vf: '0' };   // ideal enough: 1 µΩ in series with Rc, 1 TΩ in parallel with the leakage
+// The open switch (Roff) and the two blocked diodes (Roff) are in parallel with the leakage: their resistances are 1000·Vc/Ileak each, and the leakage resistor is sized for the rest, so that the open pole passes
+// exactly Ileak·v/Vc below Vc (the parasitic paths are counted, not added). Ideal enough otherwise: the diode conducts with 1 µΩ in series with Rc and no forward drop.
+const ARRESTER_OFF = 1e3, ARRESTER_DIODE_ON = '1e-6';
 export function breakerDcBank(c) {
   if (c.type !== 'breaker_dc') return [c];
   const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
@@ -549,18 +551,20 @@ export function breakerDcBank(c) {
   if (!(Rc > 0)) throw new Error(`fastsim: ${c.id}: Rc deve ser > 0`);
   if (!(Il > 0)) throw new Error(`fastsim: ${c.id}: Ileak deve ser > 0`);
   if (control === 'signal' && c.ports.cmd === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.cmd: porta não conectada (o comando do disjuntor)`);
+  // leakage conductance Ileak/Vc = 1/rLeak + 1/roff (switch) + 2/(roff + Rc) (blocked diodes, each in series with its source and Rc; the sources cancel in the pair)
+  const roff = ARRESTER_OFF * Vc / Il, rLeak = 1 / (Il / Vc - 1 / roff - 2 / (roff + Rc));
   const out = [];
   let closed = c.ports.cmd;
   if (control === 'time') { closed = `${c.id}_topen.y`; out.push({ id: `${c.id}_topen`, type: 'step', params: { t0: String(lit('t_open', 0.1)), before: '1', after: '0' }, ports: { y: closed }, recordAs: '' }); }
   for (const k of [...set.toLowerCase()]) {
     const a = c.ports[k], b = c.ports[`${k}2`];
     if (a === undefined || b === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.${a === undefined ? k : `${k}2`}: porta não conectada (os dois lados de cada polo)`);
-    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: { Ron: String(Ron), Roff: String(FAULT_ROFF) }, ports: { p: a, n: b, g: closed } });
-    out.push({ id: `${c.id}_RL${k}`, type: 'resistor', params: { R: String(Vc / Il) }, ports: { p: a, n: b } });
+    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: { Ron: String(Ron), Roff: String(roff) }, ports: { p: a, n: b, g: closed } });
+    out.push({ id: `${c.id}_RL${k}`, type: 'resistor', params: { R: String(rLeak) }, ports: { p: a, n: b } });
     // the clamp in each direction: diode → source Vc → Rc
     for (const [tag, from, to] of [['F', a, b], ['B', b, a]]) {
       const d = `${c.id}.${tag}${k}d`, v = `${c.id}.${tag}${k}v`;
-      out.push({ id: `${c.id}_D${tag}${k}`, type: 'diode', params: { ...ARRESTER_DIODE }, ports: { a: from, k: d } },
+      out.push({ id: `${c.id}_D${tag}${k}`, type: 'diode', params: { Ron: ARRESTER_DIODE_ON, Roff: String(roff), Vf: '0' }, ports: { a: from, k: d } },
         { id: `${c.id}_V${tag}${k}`, type: 'vdc', params: { V: String(Vc) }, ports: { p: d, n: v } },
         { id: `${c.id}_R${tag}${k}`, type: 'resistor', params: { R: String(Rc) }, ports: { p: v, n: to } });
     }

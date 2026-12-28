@@ -88,3 +88,16 @@ test('erros: conjunto, controle ou parâmetro inválido, polo desligado, comando
   const pole = ['switch', 'resistor', 'diode', 'vdc', 'resistor', 'diode', 'vdc', 'resistor'];
   assert.deepEqual(mk({})().map((x) => x.type), ['step', ...pole, ...pole]);
 });
+
+test('vazamento na escala HVDC: o polo aberto passa Ileak·v/Vc contando a chave e os diodos bloqueados, nos dois sentidos, em PN, PR e PMN', async () => {
+  // polo aberto (t_open = 0) com 100 kV de um lado e a terra do outro; a corrente é só a do polo aberto (tolerância 1e-5: a condutância de 10 µA/150 kV fica no arredondamento do solver)
+  for (const Ileak of [1e-3, 1e-5]) for (const sign of [1, -1]) for (const set of ['PN', 'PR', 'PMN']) {
+    const Vh = 1e5 * sign, Vcl = 1.5e5, pins = {p: 'a', p2: '0', ...(set === 'PN' ? {n: 'b', n2: '0'} : set === 'PR' ? {r: 'b', r2: '0'} : {m: 'b', m2: '0', n: 'c', n2: '0'})};
+    const parts = [C('VA', 'vdc', {p: 'a0', n: '0'}, {V: String(Vh)}), ...amm('a', 'a0', 'a'), C('RB', 'resistor', {p: 'b', n: '0'}, {R: '1'}),
+      ...(set === 'PMN' ? [C('RC2', 'resistor', {p: 'c', n: '0'}, {R: '1'})] : []),
+      C('DJ', 'breaker_dc', pins, text({conductors: set, t_open: 0, Vc: Vcl, Rc: 1, Ileak}))];
+    const S = await run(parts, 1e-3);
+    const want = Ileak * Vh / Vcl, got = S.ia[S.ia.length - 1];
+    assert.ok(Math.abs(got - want) <= 1e-5 * Math.abs(want), `${set} Ileak=${Ileak} V=${Vh}: ${got} vs ${want}`);
+  }
+});
