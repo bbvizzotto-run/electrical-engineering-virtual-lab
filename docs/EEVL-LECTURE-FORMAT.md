@@ -52,6 +52,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Guias opcionais | `data-guides-x` (verticais, de 0 a 960) e `data-guides-y` (horizontais, de 0 a 540) no `main`: posições decimais separadas por espaço, a partir do canto superior esquerdo do slide, como em `data-guides-x="120 480"`. Servem só a quem edita e valem para todos os slides. |
 | Imagem de fundo opcional | `img` com `data-role="background"`, `alt=""`, `hidden`, `id` e `src`, dentro do `main` e depois dos slides. O tema a cita em `data-theme-image`. Veja [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo). |
 | Simulação em partes opcional | `script` com `data-role="simulation"`, `data-sim-app` (`fast-sim` ou `scripts`), `id` e `type="application/json"`, dentro do `main` e depois dos slides. Guarda o início da simulação uma vez; as partes nos slides a citam pelo `id`. Veja [Partes de uma simulação](#partes-de-uma-simulação). |
+| Trava dos scripts opcional | `p` com `data-role="script-lock"`, `data-kdf`, `data-iterations` e `data-salt`, dentro do `main` e depois dos slides. Só numa aula em que os scripts das questões estão ocultos por senha: ver [script oculto](EEVL-LECTURE-QUESTIONS.md#script-oculto) |
 
 ## Objetos e marcação
 
