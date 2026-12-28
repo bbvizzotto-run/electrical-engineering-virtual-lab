@@ -1,9 +1,12 @@
-// Real-browser check of the EEVL libraries (assets/libraries/, component-library/official.js): the manager lists them from the generated index, shows the summary as
+// Real-browser check of the library catalog (assets/libraries/, component-library/official.js): an older EEVL version gets the update notice when the manager opens;
+// the catalog lists the EEVL libraries from the generated index, with search, shows the summary as
 // "reviewed", installs the HVDC library (id eevl.hvdc) without the "keep both" choice, and its VSC station, which declares a checked SEP profile, is enabled in an EMT
 // region and placed in it as a member, while a library component without a profile stays grey. The installed EEVL library is read only.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-eevl-libraries-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {launchPage, sleep} from './lib/browser-page.mjs';
+import {sha256Text} from '../assets/js/evlm/sha256.js';
 
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
 const page = await launchPage({shots});
@@ -24,13 +27,35 @@ try {
   await page.navigate('/experiments/fast-sim/index.html?test=1'); await ready();
   assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
 
-  // the manager: the EEVL libraries only with the button, then the summary, then install
+  // an older EEVL version installed: opening the manager compares with the catalog and offers the update, which replaces after the summary
+  const OLD = readFileSync(new URL('../assets/libraries/hvdc.evlib', import.meta.url), 'utf8').replace("version = '0.2.1'", "version = '0.1.0'");
+  await ev(`${T}.libraries.install(${J(OLD)}, {official: {id: 'eevl.hvdc', sha256: ${J(sha256Text(OLD))}}})`);
+  await click('#tab-components'); await click('#palette-libraries');
+  await wait(() => ev(`!!document.querySelector('[data-catalog-update="eevl.hvdc"]')`), 'update notice');
+  assert.match(await ev(`document.querySelector('[data-catalog-update="eevl.hvdc"]').textContent`), /versão 0\.2\.1 no catálogo/);
+  await click('[data-catalog-update="eevl.hvdc"] [data-act=catalog-update]');
+  await wait(() => ev(`!!document.querySelector('.lib-file')`), 'update summary');
+  assert.equal(await ev(`!!document.querySelector('[data-act=file-copy]')`), false, 'no keep both for an EEVL library');
+  await click('[data-act=file-replace]');
+  await wait(() => ev(`${T}.libraries.entries.find((e)=>e.id==='eevl.hvdc')?.library?.version==='0.2.1'`), 'updated');
+  assert.equal(await ev(`!!document.querySelector('[data-catalog-update]')`), false, 'notice gone');
+  await ev(`${T}.libraries.remove('eevl.hvdc')`);
+  await ev(`document.querySelector('#library-dialog').close();true`);
+
+  // the catalog: only with the button; search; the summary; install
   await click('#tab-components'); await click('#palette-libraries');
   await wait(() => ev(`document.querySelector('#library-dialog').open`), 'manager open');
-  assert.equal(await ev(`document.querySelector('[data-act=official]').textContent`), 'Bibliotecas do EEVL…');
+  assert.equal(await ev(`document.querySelector('[data-act=official]').textContent`), 'Catálogo de bibliotecas…');
   await click('[data-act=official]');
-  await wait(() => ev(`!!document.querySelector('[data-official="eevl.hvdc"]')`), 'EEVL list');
-  assert.match(await ev(`document.querySelector('[data-official="eevl.hvdc"]').textContent`), /Versão 0\.2\.0 · eevl\.hvdc · 1 componente\(s\).*Não instalada/);
+  await wait(() => ev(`!!document.querySelector('[data-official="eevl.hvdc"]')`), 'catalog list');
+  assert.match(await ev(`document.querySelector('[data-official="eevl.hvdc"]').textContent`), /Versão 0\.2\.1 · eevl\.hvdc · 1 componente\(s\).*power-systems · HVDC.*Não instalada/);
+  assert.match(await ev(`document.querySelector('.lib-catalog-group').textContent`), /Do EEVL/);
+  const search = async (q) => { await ev(`(()=>{const s=document.querySelector('#lib-catalog-search');s.value=${J(q)};s.dispatchEvent(new Event('input'));return true})()`); await sleep(80); return ev(`[...document.querySelectorAll('[data-official]')].map((n)=>n.dataset.official)`); };
+  assert.deepEqual(await search('estacao conversora'), ['eevl.hvdc'], 'search without accents');
+  assert.equal(await ev(`document.activeElement.id`), 'lib-catalog-search', 'the focus stays in the search');
+  assert.deepEqual(await search('xyz nada'), [], 'no match');
+  assert.match(await ev(`document.querySelector('.lib-official').textContent`), /Nenhuma biblioteca do catálogo tem essas palavras/);
+  await search('');
   await shot('official-list');
   await click('[data-official="eevl.hvdc"] [data-act=official-view]');
   await wait(() => ev(`!!document.querySelector('.lib-file')`), 'summary');
@@ -38,7 +63,8 @@ try {
   await click('[data-act=file-install]');
   await wait(() => ev(`!!document.querySelector(${J(station)})`), 'station in the palette');
   await click('[data-act=official]');
-  await wait(() => ev(`/Instalada \\(versão 0\\.2\\.0\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'shown as installed');
+  await wait(() => ev(`/Instalada \\(versão 0\\.2\\.1\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'shown as installed');
+  assert.equal(await ev(`!!document.querySelector('[data-catalog-update]')`), false, 'no update notice for the current version');
   await ev(`document.querySelector('#library-dialog').close();true`);
 
   // a library without a SEP profile, to compare
@@ -60,7 +86,7 @@ try {
   await wait(() => ev(`${T}.libraries.entries.find((e)=>e.id==='teste.mini').library.components.some((c)=>c.name==='vsc_station')`), 'copied to the personal library');
   await assert.rejects(ev(`${T}.libraries.edit('eevl.hvdc',(l)=>l)`), /readOnly/, 'the catalog refuses an edit, not only the buttons');
   await click('[data-act=official]');
-  await wait(() => ev(`/Instalada \\(versão 0\\.2\\.0\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'still intact after the copy');
+  await wait(() => ev(`/Instalada \\(versão 0\\.2\\.1\\)/.test(document.querySelector('[data-official="eevl.hvdc"]')?.textContent??'')`), 'still intact after the copy');
   await ev(`document.querySelector('#library-dialog').close();true`);
   await ev(`${T}.libraryPanel.openAdd({name:'x', make:()=>''});true`);
   assert.deepEqual(await ev(`[...document.querySelectorAll('#lib-add-to option')].map((o)=>o.value)`), ['teste.mini', ''], 'the add dialog leaves the EEVL library out');

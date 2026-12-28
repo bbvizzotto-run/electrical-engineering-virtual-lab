@@ -49,7 +49,9 @@ export function createLibraryCatalog({ store }) {
     if (!r.ok) return { ...r, status: 'invalid', installed: null };
     if (r.library.id.startsWith(RESERVED_PREFIX) && !isOfficial(r.library, text, official)) return { ok: false, library: null, status: 'invalid', installed: null, errors: [{ code: 'L', key: 'reserved', line: 1, params: { id: r.library.id } }] };
     const installed = entries.find((e) => e.id === r.library.id) ?? null;
-    return { ...r, installed, status: !installed ? 'new' : installed.library && printLibrary(installed.library) === printLibrary(r.library) ? 'same' : 'changed' };
+    // uma do EEVL é a mesma só com os bytes do índice: uma cópia guardada que difere até na formatação é restaurada
+    const same = installed && (isOfficialId(r.library.id) && official ? sha256Text(installed.text) === official.sha256 : installed.library && printLibrary(installed.library) === printLibrary(r.library));
+    return { ...r, installed, status: !installed ? 'new' : same ? 'same' : 'changed' };
   };
   return {
     get entries() { return entries; },

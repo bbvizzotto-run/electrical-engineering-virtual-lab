@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {libraryIndex, createOfficialLibraries} from '../assets/js/component-library/official.js';
+import {libraryIndex, createOfficialLibraries, pinnedLink, searchEntries, validEntry} from '../assets/js/component-library/official.js';
+import {parseLibrary, printLibrary} from '../assets/js/component-library/format.js';
 import {createLibraryStore} from '../assets/js/component-library/store.js';
 import {createLibraryCatalog, isOfficialId} from '../assets/js/component-library/catalog.js';
 import {sha256Text} from '../assets/js/evlm/sha256.js';
@@ -14,8 +15,11 @@ const HVDC = files.find((f) => f.file === 'hvdc.evlib').text, ENTRY = INDEX.libr
 const catalog = () => createLibraryCatalog({store: createLibraryStore({indexedDB: null, BroadcastChannel: null})});
 const mini = (id, version = '1.0.0') => `evlib 1\nlibrary mini\n  id = '${id}'\n  version = '${version}'\n\n  model dobro\n    ports\n      u = input()\n      y = output()\n    end\n    netlist\n      G = gain(u=u, y=y, K=2)\n    end\n  end\nend\n`;
 
-test('o índice do repositório é o gerado dos arquivos (node scripts/build-library-index.mjs) e descreve cada biblioteca', () => {
-  assert.deepEqual(INDEX, libraryIndex(files), 'índice desatualizado: rode node scripts/build-library-index.mjs');
+const EXTERNAL = JSON.parse(readFileSync(new URL('external.json', DIR), 'utf8'));
+test('o índice do repositório é o gerado dos arquivos e de external.json (node scripts/build-library-index.mjs) e descreve cada biblioteca', () => {
+  assert.deepEqual(INDEX, libraryIndex(files, EXTERNAL.libraries), 'índice desatualizado: rode node scripts/build-library-index.mjs');
+  assert.equal(ENTRY.source, 'eevl');
+  assert.equal(ENTRY.extras.category, 'power-systems');
   assert.deepEqual([ENTRY.file, ENTRY.components, ENTRY.simulators, ENTRY.sha256], ['hvdc.evlib', ['vsc_station'], ['fastsim'], sha256Text(HVDC)]);
   assert.equal(ENTRY.title['pt-BR'], 'HVDC');
 });
@@ -94,4 +98,87 @@ test('o índice: entradas que a janela não pode mostrar são ignoradas, e um ar
   assert.equal(reads, 2, 'o índice foi pedido de novo');
   assert.deepEqual(await site.get(fresh), {text: HVDC, name: 'hvdc.evlib'});
   site.forget(); await site.index(); assert.equal(reads, 3);
+});
+
+// ---- L1: extras, bibliotecas externas listadas, busca e atualização ----
+const EXT_TEXT = mini('joana.mini', '1.2.0').replace("  version = '1.2.0'\n", "  version = '1.2.0'\n  extras = {category: 'power-electronics', keywords: ['Ganho', 'teste'], institutions: ['UFSM']}\n");
+const EXT_URL = `https://raw.githubusercontent.com/joana/bibs/${'a'.repeat(40)}/lib/mini.evlib`;
+const extEntry = (o = {}) => ({url: EXT_URL, id: 'joana.mini', version: '1.2.0', title: {'pt-BR': 'Mini'}, description: {}, components: ['dobro'], componentTitles: [{}], simulators: ['fastsim'], extras: {category: 'power-electronics', keywords: ['Ganho', 'teste']}, authors: ['Joana'], license: 'MIT', sha256: sha256Text(EXT_TEXT), ...o});
+
+test('extras: categoria, palavras-chave e instituições vão e voltam; chave desconhecida é aviso e volta igual; valor inválido é erro', () => {
+  const r = parseLibrary(EXT_TEXT.replace("institutions: ['UFSM']", "institutions: ['UFSM'], futuro: {nivel: 2}"));
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual(r.library.extras, {category: 'power-electronics', keywords: ['Ganho', 'teste'], institutions: ['UFSM'], other: ['futuro: {nivel: 2}']});
+  assert.deepEqual(r.warnings.map((w) => [w.key, w.params.name]), [['extrasUnknown', 'futuro']]);
+  const again = parseLibrary(printLibrary(r.library));
+  assert.deepEqual(again.library.extras, r.library.extras, 'ida e volta, com a chave futura');
+  assert.match(printLibrary(r.library), /extras = \{category: 'power-electronics', institutions: \['UFSM'\], keywords: \['Ganho', 'teste'\], futuro: \{nivel: 2\}\}/);
+  assert.doesNotMatch(printLibrary(parseLibrary(mini('a.b')).library), /extras/, 'sem extras, nenhuma linha');
+  const bad = (t, key) => assert.deepEqual(parseLibrary(t).errors.map((e) => e.key), [key], t);
+  bad(EXT_TEXT.replace("'power-electronics'", "'Power Electronics'"), 'extrasCategory');
+  bad(EXT_TEXT.replace("keywords: ['Ganho', 'teste']", "keywords: [1, 2]"), 'extrasList');
+  bad(EXT_TEXT.replace("keywords: ['Ganho', 'teste']", `keywords: [${Array.from({length: 21}, (_, i) => `'k${i}'`).join(', ')}]`), 'extrasList');
+  bad(EXT_TEXT.replace(/extras = \{[^\n]*\}/, "extras = 'x'"), 'metaExtras');
+});
+
+test('externas no índice: link fixado num commit, id fora de eevl.*, campos completos e id sem repetir', () => {
+  assert.deepEqual([pinnedLink(EXT_URL), pinnedLink(`https://cdn.jsdelivr.net/gh/joana/bibs@${'b'.repeat(40)}/mini.evlib`)], [true, true]);
+  for (const u of ['https://raw.githubusercontent.com/joana/bibs/main/mini.evlib', `https://raw.githubusercontent.com/joana/bibs/${'a'.repeat(40)}/../x.evlib`, `https://example.com/joana/bibs/${'a'.repeat(40)}/mini.evlib`, `https://cdn.jsdelivr.net/gh/joana/bibs@1.0/mini.evlib`])
+    assert.equal(pinnedLink(u), false, u);
+  const idx = libraryIndex(files, [extEntry()]);
+  assert.deepEqual(idx.libraries.map((e) => [e.source, e.id]), [['eevl', 'eevl.hvdc'], ['external', 'joana.mini']]);
+  assert.equal(validEntry(idx.libraries[1]), true);
+  assert.throws(() => libraryIndex(files, [extEntry({url: 'https://raw.githubusercontent.com/joana/bibs/main/mini.evlib'})]), /fixado/);
+  assert.throws(() => libraryIndex(files, [extEntry({id: 'eevl.mini'})]), /eevl/);
+  assert.throws(() => libraryIndex(files, [extEntry({sha256: 'x'})]), /campos/);
+  assert.throws(() => libraryIndex(files, [extEntry({components: undefined})]), /campos/);
+  assert.throws(() => libraryIndex(files, [extEntry(), extEntry()]), /mesmo id/);
+  assert.equal(validEntry({...ENTRY, source: 'external'}), false, 'uma do repositório não se passa por externa');
+});
+
+test('busca: todas as palavras, sem acento nem maiúscula, em título, descrição, componentes, categoria, palavras-chave, instituições e autores', () => {
+  const all = [ENTRY, {...extEntry(), source: 'external', extras: {category: 'power-electronics', keywords: ['Ganho'], institutions: ['UFSM']}}];
+  const ids = (q) => searchEntries(all, q, 'pt-BR').map((e) => e.id);
+  assert.deepEqual(ids(''), ['eevl.hvdc', 'joana.mini']);
+  assert.deepEqual(ids('estacao conversora'), ['eevl.hvdc'], 'sem acento');
+  assert.deepEqual(ids('CONVERTER station'), ['eevl.hvdc'], 'em outro idioma');
+  assert.deepEqual(ids('vsc_station'), ['eevl.hvdc'], 'nome do componente');
+  assert.deepEqual(ids('promedio'), ['eevl.hvdc'], 'título do componente em espanhol');
+  assert.deepEqual(ids('ganho ufsm'), ['joana.mini']);
+  assert.deepEqual(ids('joana'), ['joana.mini'], 'autor e id');
+  assert.deepEqual(ids('hvdc ganho'), [], 'todas as palavras');
+});
+
+test('uma externa: baixada pelo link fixado, conferida pelo sha256, id e versão; instala como qualquer biblioteca (editável) e avisa versão nova', async () => {
+  const entry = {...extEntry(), source: 'external'};
+  const index = {version: 1, libraries: [ENTRY, entry]}, asked = [];
+  const fetch = async (url) => { asked.push(String(url)); if (String(url).endsWith('index.json')) return new Response(JSON.stringify(index)); return new Response(String(url) === EXT_URL ? EXT_TEXT : 'x'); };
+  const o = createOfficialLibraries({base: 'https://eevl.example/assets/libraries/', fetch});
+  const [, ext] = await o.index();
+  assert.deepEqual(await o.get(ext), {text: EXT_TEXT, name: 'mini.evlib'});
+  assert.equal(asked.at(-1), EXT_URL, 'o link fixado, e não o site do EEVL');
+  await assert.rejects(o.get({...ext, sha256: sha256Text('outro')}), (e) => e.kind === 'officialChanged');
+  const wrongId = mini('maria.mini', '1.2.0');
+  const o2 = createOfficialLibraries({base: 'https://x/', fetch: async () => new Response(wrongId)});
+  await assert.rejects(o2.get({...ext, sha256: sha256Text(wrongId)}), (e) => e.kind === 'officialChanged', 'o arquivo do link precisa ter o id e a versão da entrada');
+  // no catálogo, uma externa é uma biblioteca comum: instala, edita, e manter as duas continua possível
+  const c = catalog(); await c.load();
+  assert.equal(await c.install(EXT_TEXT), 'joana.mini');
+  await c.edit('joana.mini', (lib) => ({...lib, title: {'pt-BR': 'Minha mini'}}));
+  assert.equal(c.entries[0].library.title['pt-BR'], 'Minha mini');
+  const newer = EXT_TEXT.replace("version = '1.2.0'", "version = '1.3.0'");
+  assert.equal(c.check(newer).status, 'changed');
+  assert.equal(await c.install(newer, {mode: 'copy'}), 'joana.mini-2');
+});
+
+test('uma do EEVL guardada com outros bytes (mesmo conteúdo) não é a mesma: o resumo oferece restaurar e a instalação traz os bytes do índice', async () => {
+  const store = createLibraryStore({indexedDB: null, BroadcastChannel: null});
+  const c2 = createLibraryCatalog({store}); await c2.load();
+  await c2.install(HVDC, {official: ENTRY});
+  await store.change('eevl.hvdc', (r) => ({...r, text: r.text + '\n'}));   // uma linha a mais no fim, como gravada por outra versão
+  await c2.load();
+  assert.notEqual(sha256Text(c2.entries[0].text), ENTRY.sha256);
+  assert.equal(c2.check(HVDC, {official: ENTRY}).status, 'changed', 'não é «a mesma» só por imprimir igual');
+  await c2.install(HVDC, {official: ENTRY, mode: 'replace'});
+  assert.equal(sha256Text(c2.entries[0].text), ENTRY.sha256, 'restaurada');
 });

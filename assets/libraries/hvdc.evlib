@@ -3,9 +3,10 @@ library hvdc
   title = text(pt_BR='HVDC', en='HVDC', es='HVDC')
   description = text(pt_BR='Estações conversoras para elos de corrente contínua, para usar com a barra e a linha CC da Região SEP. Modelos para EMT (análise transitória, representação unifilar ou abc).', en='Converter stations for direct-current links, to use with the DC busbar and line of the SEP Region. Models for EMT (transient analysis, single-line or abc representation).', es='Estaciones convertidoras para enlaces de corriente continua, para usar con la barra y la línea CC de la Región SEP. Modelos para EMT (análisis transitorio, representación unifilar o abc).')
   id = 'eevl.hvdc'
-  version = '0.2.0'
+  version = '0.2.1'
   authors = ['EEVL']
   license = 'MIT'
+  extras = {category: 'power-systems', keywords: ['HVDC', 'VSC', 'estação conversora', 'converter station', 'estación convertidora', 'EMT']}
 
   model vsc_station
     title = text(pt_BR='Estação conversora VSC (modelo médio)', en='VSC converter station (average model)', es='Estación convertidora VSC (modelo promedio)')
