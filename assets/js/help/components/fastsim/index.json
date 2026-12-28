@@ -51,6 +51,7 @@
     "label",
     "latch",
     "line",
+    "line_dc",
     "logic",
     "lut",
     "mathfn",
