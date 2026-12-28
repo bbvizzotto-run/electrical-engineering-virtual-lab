@@ -140,8 +140,8 @@ function validateQuestion(question, path, context) {
     fail(at, message) { throw new LectureFormatError('invalid-question', at, message); },
     shape: (node, at) => shape(node, ['tag', 'attrs', 'children'], at),
     text,
-    blocks(nodes, at, { gaps = null, numbered = false }) {
-      nodes.forEach((node, index) => validateNode(node, LECTURE_QUESTION_BLOCKS, `${at}.children[${index}]`, { ...context, gaps, numbered }, 1));
+    blocks(nodes, at, { gaps = null, parameters = null, numbered = false }) {
+      nodes.forEach((node, index) => validateNode(node, LECTURE_QUESTION_BLOCKS, `${at}.children[${index}]`, { ...context, gaps, parameters, numbered }, 1));
     },
   });
   const style = lectureStyleProblem(question.attrs, 'div');
@@ -159,6 +159,12 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
     requireValue(context.gaps && !inLink && Object.keys(attrs).length === 1 && typeof attrs['data-gap'] === 'string' && Array.isArray(children) && !children.length,
       'invalid-question', path, 'Uma lacuna é um span vazio, só com data-gap, no enunciado de uma questão cloze e fora de links.');
     context.gaps.push(attrs['data-gap']);
+    return;
+  }
+  if (tag === 'span' && attrs && Object.hasOwn(attrs, 'data-parameter')) {
+    requireValue(context.parameters && Object.keys(attrs).length === 1 && typeof attrs['data-parameter'] === 'string' && Array.isArray(children) && !children.length,
+      'invalid-question', path, 'Um parâmetro é um span vazio, só com data-parameter, nos textos de uma questão com script.');
+    context.parameters.push(attrs['data-parameter']);
     return;
   }
   validateAttributes(tag, attrs, path, context);

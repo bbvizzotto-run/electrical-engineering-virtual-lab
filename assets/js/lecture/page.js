@@ -158,7 +158,7 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
   // A part of a simulation and an application open in their elements in the same way.
   const mount = sims ? `element => (element.hasAttribute('data-sim') ? ${lectureSimulationSource(site)} : ${apps ? lectureAppSource(site) : '() => {}'})(element)` : apps ? lectureAppSource(site) : 'null';
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource()}` : ''});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine)}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []),
     // A frame with its content in the lesson follows the policy of the lesson.

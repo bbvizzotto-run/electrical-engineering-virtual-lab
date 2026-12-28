@@ -338,6 +338,7 @@ export function lectureQuestionNotices(content) {
   const data = lectureAnswers.read(content);
   const found = [];
   const add = (code, detail = '') => { if (!found.some(item => item.code === code && item.detail === detail)) found.push({ code, detail }); };
+  if (data.type === 'calculated') for (const { name, absolute, relative } of data.gaps) if (!absolute && !relative) add('exact', name);
   for (const owner of data.type === 'cloze' ? data.gaps : [data]) {
     const { type, answers } = owner;
     if (type !== 'numeric' && type !== 'short') continue;

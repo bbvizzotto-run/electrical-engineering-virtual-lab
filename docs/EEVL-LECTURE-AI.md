@@ -184,7 +184,7 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
 
 - **Dentro dos textos:** `strong`, `em`, `u`, `s`, `sub`, `sup`, `br`, `code` e `a`. O `a` aceita `http://`, `https://` ou `#id` de um slide ou objeto da aula.
 - **Sublista:** dentro do `li` que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`.
-- **Não existem:** `span` (a não ser em uma lacuna, seção 7), `h1` e `h2` dentro do slide, `h4`, `hr`, `button`, `details`, `iframe`, `video`, `svg`, `style`, `script` e comentários com instruções.
+- **Não existem:** `span` (a não ser em uma lacuna ou em um parâmetro, seção 7), `h1` e `h2` dentro do slide, `h4`, `hr`, `button`, `details`, `iframe`, `video`, `svg`, `style`, `script` e comentários com instruções.
 - **Imagem que você não tem:** não gere nem adivinhe Base64. Deixe `<div data-role="text" id="…"><p>[Figura: o que ela mostra]</p></div>` e avise ao professor.
 
 ### Equações
@@ -317,6 +317,32 @@ O aluno responde na própria aula, sem nota, e recebe um comentário na hora. Ca
     <ul data-part="answers"><li data-value="20" data-tolerance="0.5"></li></ul>
   </div>
 </div>
+
+<div data-role="question" data-question="calculated" id="questao-calculada">
+  <div data-part="statement"><p>Calcule a frequência de corte com R = <span data-parameter="R"></span> Ω e C = <span data-parameter="C"></span> nF.</p></div>
+  <ul data-part="parameters" hidden>
+    <li data-name="R" data-min="100" data-max="1000" data-step="100"></li>
+    <li data-name="C" data-min="10" data-max="220" data-step="10"></li>
+  </ul>
+  <pre data-part="script" hidden><code>function fc = resposta(R, C)
+  fc = 1/(2*pi*R*C*1e-9);
+end</code></pre>
+  <ul data-part="answers" hidden>
+    <li data-name="fc" data-relative-tolerance="0.02" data-units="Hz=1 kHz=0.001"><p>Frequência de corte</p></li>
+  </ul>
+</div>
+
+<div data-role="question" data-question="calculated-choice" data-units="V" data-digits="3" id="questao-calculada-escolha">
+  <div data-part="statement"><p>Um divisor com R1 = <span data-parameter="R1"></span> Ω e R2 = <span data-parameter="R2"></span> Ω recebe 12 V. Qual é a tensão em R2?</p></div>
+  <ul data-part="parameters" hidden>
+    <li data-name="R1" data-min="100" data-max="900" data-step="100"></li>
+    <li data-name="R2" data-min="150" data-max="950" data-step="100"></li>
+  </ul>
+  <pre data-part="script" hidden><code>function [certa, erradas] = resposta(R1, R2)
+  certa = 12*R2/(R1 + R2);
+  erradas = [12*R1/(R1 + R2), 12*R2/R1];
+end</code></pre>
+</div>
 ```
 
 | Regra | Como escrever |
@@ -327,6 +353,8 @@ O aluno responde na própria aula, sem nota, e recebe um comentário na hora. Ca
 | Números | Ponto decimal e sem unidade em `data-value`. Dê sempre uma tolerância: `data-tolerance` (na unidade da resposta) ou `data-relative-tolerance` (`0.02` é 2%) |
 | Unidades | A primeira é a da resposta. Nas outras, o número é quantas delas equivalem a uma da resposta: 1 Hz são `0.001` kHz |
 | Resposta curta | Escreva cada variação aceita, também sem acento. Maiúsculas não importam |
+| Valores sorteados | `calculated` e `calculated-choice` dão valores diferentes a cada aluno. Cada parâmetro aparece no enunciado em um `span` vazio com `data-parameter`, fora das equações |
+| Script | EEVL Scripts (sintaxe do MATLAB). A função se chama `resposta` e recebe os parâmetros na ordem da lista. Em `calculated`, devolve uma saída por `li` de `answers`. Em `calculated-choice`, devolve `[certa, erradas]`, com `erradas` em um vetor de 1 a 9 números. Só cálculo: sem `rand`, figuras, arquivos nem `input` |
 | Comentário | `feedback` no fim da alternativa ou da resposta errada, dizendo qual foi o erro provável |
 | Pistas e solução | `hint` aparece depois de cada erro, um por vez. `solution` explica a resposta, e é obrigatória na dissertativa |
 | Tentativas | Sem limite. `data-attempts="3"` só se o professor pedir |

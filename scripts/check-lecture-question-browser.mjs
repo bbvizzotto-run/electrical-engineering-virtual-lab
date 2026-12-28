@@ -66,7 +66,8 @@ try {
   assert.deepEqual(result.types, TYPES);
   for (const name of ['same', 'open', 'comments', 'id']) assert.equal(result[name], true, name);
   assert.deepEqual(result.wrong, ['invalid-question', 'invalid-question', 'invalid-question', 'invalid-id']);
-  assert.equal(result.scripted, 'invalid-question');
+  // The one with a script is checked in check-lecture-calculated-browser.mjs.
+  assert.equal(result.scripted, 'aceito');
   console.log('OK: exemplos do documento lidos e gravados sem mudança.');
 
   const secrets = ['Isso acontece com a saída no resistor', '10000', 'rad/s', 'campo magnético', 'Depois da amostragem', 'a corrente do capacitor é zero', 'depende só do produto'];

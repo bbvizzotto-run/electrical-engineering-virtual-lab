@@ -1,13 +1,15 @@
 // The questions of a lesson, as the student answers them, on the slides and in the reading. See docs/EEVL-LECTURE-QUESTIONS.md.
 import { createLectureAnswers } from './question-answers.js';
+import { createLectureScripts } from './script-run.js';
 
 /**
  * Its source is embedded in the saved lesson: it must not use anything outside its own body.
  * `rules` is createLectureAnswers(). `id` is the identifier of the lesson, under which the answers are kept. `keep` is false where nothing is to be
  * kept, as in the preview of the editor. `still`: only the look, for the editor.
+ * `scripts` is createLectureScripts(…), for the questions whose key comes from a script. Without it they say that they cannot be checked.
  * prepare(element) reads a question, before its equations are drawn, and mount(…) makes it answerable. `restart` starts all of them again.
  */
-export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, prefix = 'eevl-lecture-answers/1/' } = {}) {
+export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, scripts = null, prefix = 'eevl-lecture-answers/1/' } = {}) {
   const TEXTS = {
     pt: {
       check: 'Conferir', solve: 'Ver solução', compare: 'Ver resposta comentada', restart: 'Recomeçar', all: 'Recomeçar todas as questões', sure: 'Apagar as respostas?',
@@ -16,6 +18,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       marks: { correct: 'certa', partial: 'parcialmente certa', incorrect: 'errada' }, read: 'Lido como {n}',
       empty: 'Responda antes de conferir.', separators: 'O número tem dois separadores. Use só a vírgula ou o ponto decimal, sem separador de milhar.',
       format: 'Não foi possível ler o número. Escreva, por exemplo, 1,6 ou 1,6e3.', range: 'O número está fora do alcance do computador.',
+      another: 'Novos valores', used: 'Solução aberta. Use “Novos valores” para tentar de novo.', busy: 'Calculando…', result: 'Resposta {n}', later: 'As alternativas são calculadas quando o aluno abre a aula.',
+      reference: 'O script desta questão falhou. Avise o professor.', unavailable: 'Esta questão não pode ser conferida neste navegador ou página.',
       lost: 'As respostas não ficam guardadas: elas duram só enquanto esta página estiver aberta.',
     },
     en: {
@@ -25,6 +29,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       marks: { correct: 'right', partial: 'partly right', incorrect: 'wrong' }, read: 'Read as {n}',
       empty: 'Answer before checking.', separators: 'The number has two separators. Use only the decimal point or comma, without a thousands separator.',
       format: 'The number could not be read. Write, for example, 1.6 or 1.6e3.', range: 'The number is out of the reach of the computer.',
+      another: 'New values', used: 'Solution shown. Use “New values” to have another try.', busy: 'Calculating…', result: 'Answer {n}', later: 'The options are calculated when the student opens the lesson.',
+      reference: 'The script of this question failed. Tell the teacher.', unavailable: 'This question cannot be checked in this browser or page.',
       lost: 'The answers are not kept: they last only while this page is open.',
     },
     es: {
@@ -34,6 +40,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       marks: { correct: 'correcta', partial: 'parcialmente correcta', incorrect: 'incorrecta' }, read: 'Leído como {n}',
       empty: 'Responde antes de comprobar.', separators: 'El número tiene dos separadores. Usa solo la coma o el punto decimal, sin separador de miles.',
       format: 'No se pudo leer el número. Escribe, por ejemplo, 1,6 o 1,6e3.', range: 'El número está fuera del alcance de la computadora.',
+      another: 'Nuevos valores', used: 'Solución abierta. Usa “Nuevos valores” para volver a intentarlo.', busy: 'Calculando…', result: 'Respuesta {n}', later: 'Las opciones se calculan cuando el estudiante abre la clase.',
+      reference: 'El script de esta pregunta falló. Avisa al profesor.', unavailable: 'Esta pregunta no se puede comprobar en este navegador o página.',
       lost: 'Las respuestas no se guardan: duran solo mientras esta página esté abierta.',
     },
   };
@@ -56,6 +64,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     const local = TEXTS[language] && language !== 'en' ? digits.replace('.', ',') : digits;
     return power === undefined ? local : `${local} × 10^${Number(power)}`;
   }
+  /** In a text, where no one writes it again, the power is a small one. */
+  const written = value => number(value).replace(/\^(.+)$/, (_all, power) => power.replace(/./g, sign => '⁰¹²³⁴⁵⁶⁷⁸⁹'[sign] ?? '⁻'));
 
   // Answers kept in the browser. Two lessons can share the storage, and so can two tabs with the same one.
   let warned = !keep;
@@ -120,13 +130,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
   }
   /** Places in another order. The same seed gives the same order. */
   function shuffled(count, seed) {
-    let state = seed >>> 0;
-    const random = () => {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(state ^ (state >>> 15), 1 | state);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    const random = rules.random(seed);
     const order = Array.from({ length: count }, (_, index) => index);
     for (let at = count - 1; at > 0; at--) {
       const other = Math.floor(random() * (at + 1));
@@ -237,7 +241,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     };
   }
 
-  function textControl({ type, units = [], answers }, label, change) {
+  function textControl(asked, label, change) {
+    const { type, units = [] } = asked;
     const input = make('input');
     input.type = 'text';
     input.autocomplete = 'off';
@@ -266,7 +271,6 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       elements.push(seen);
     }
     input.addEventListener('input', () => { look(); change(); });
-    const right = answers.find(({ grade }) => grade === 100);
     return {
       elements, arrange() {}, enter: input,
       get: () => (type === 'numeric' ? { text: input.value, unit: unit ? Number(unit.value) : 0 } : input.value),
@@ -279,7 +283,11 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       lock(value) { input.disabled = value; if (unit) unit.disabled = value; },
       mark(result) { show(result?.state); },
       reveal() {},
-      key: () => [type === 'numeric' ? `${number(right.value)}${units.length ? ` ${units[0].name}` : ''}` : right.value.replace(/\\\*|\*/g, sign => (sign === '*' ? '…' : '*'))],
+      key() {
+        // The answers of a calculated question come later.
+        const right = asked.answers.find(({ grade }) => grade === 100);
+        return [type === 'numeric' ? `${number(asked.content ? rules.shorter(right) : right.value)}${units.length ? ` ${units[0].name}` : ''}` : right.value.replace(/\\\*|\*/g, sign => (sign === '*' ? '…' : '*'))];
+      },
     };
   }
 
@@ -362,6 +370,63 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     };
   }
 
+  /** The fields of a calculated question, each one with its text. */
+  function fieldsControl({ gaps }, change) {
+    const parts = gaps.map((gap, at) => {
+      const name = textOf(gap.content) || (gaps.length > 1 ? say('result', at + 1) : texts.answer);
+      const control = textControl(gap, name, change);
+      return { gap, name, control, row: make('li', '', ...(gap.content.length ? [make('div', 'question-body', ...elementsOf(gap.content))] : []), make('span', 'question-field', ...control.elements)) };
+    });
+    const each = action => (...given) => { for (const { control } of parts) control[action](...given); };
+    return {
+      elements: [make('ul', 'question-fields', ...parts.map(({ row }) => row))], arrange() {}, lock: each('lock'), reveal() {}, fields: parts.map(({ control }) => control.enter),
+      get: () => Object.fromEntries(parts.map(({ gap, control }) => [gap.name, control.get()])),
+      set(answer) { for (const { gap, control } of parts) control.set(answer?.[gap.name]); },
+      mark(result) { for (const { gap, control } of parts) control.mark(result?.gaps?.[gap.name] ?? null); },
+      key: () => (parts.length === 1 ? parts[0].control.key() : [make('ul', '', ...parts.map(({ name, control }) => make('li', '', `${name}: `, ...control.key())))]),
+    };
+  }
+
+  /** The options of a calculated question, which are others for each set of values. There is none until `arrange` finds them. */
+  function computedControl(data, group, change) {
+    const place = make('div', 'question-computed');
+    if (still) place.append(make('p', 'question-comment', texts.later));
+    let inner = null;
+    const pass = action => (...given) => inner?.[action](...given);
+    return {
+      elements: [place], lock: pass('lock'), mark: pass('mark'), reveal: pass('reveal'), set: pass('set'), get: () => inner?.get() ?? null, key: () => inner?.key() ?? [],
+      arrange(seed) {
+        if (still) return;
+        inner = data.options.length ? choiceControl({ ...data, options: data.options.map(({ content: [text], ...option }) => ({ ...option, content: [`${written(text)}${data.unit ? ` ${data.unit}` : ''}`] })) }, group, change) : null;
+        place.replaceChildren(...inner?.elements ?? []);
+        inner?.arrange(seed);
+      },
+    };
+  }
+
+  // One script at a time: each one starts a Worker with the whole engine.
+  let line = Promise.resolve();
+  function inLine(task) {
+    const next = line.then(task);
+    line = next.catch(() => {});
+    return next;
+  }
+  /** Runs the script of a question for the values of a seed, and puts the key in `data`. Returns the seed, that is another one when two options were equal. */
+  async function reference(data, seed, signal) {
+    if (!scripts) throw Object.assign(new Error('unavailable'), { kind: 'unavailable' });
+    data.compiled ??= await scripts.compile(data.script, { lang, signal });
+    const outputs = data.gaps?.length ?? 2;
+    if (data.compiled.inputs !== data.parameters.length || data.compiled.outputs < outputs) throw new Error('The function does not have the inputs and outputs of the question.');
+    for (let step = 0; step < 20; step += 1) {
+      const place = (seed + step) % 4294967296;
+      const [values] = await scripts.run({ ...data.compiled, outputs }, [rules.variant(data, place)], { lang, signal });
+      const found = rules.solve(data, values);
+      if (found === 'ready') return place;
+      if (found === 'invalid') break;
+    }
+    throw new Error('The script gave no key.');
+  }
+
   const mounted = [];
   const bar = make('button', '', '↺');
   bar.type = 'button';
@@ -397,17 +462,28 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     const fresh = () => ({ seed: Math.floor(Math.random() * 4294967296), tries: 0, answer: null, checked: false, done: false });
     let state = fresh();
     let problem = null;
+    // The key of a question with a script: `ready` for the values of now, `busy` while it is calculated, and `stop` for the ones that are gone.
+    const scripted = !!data.script;
+    const spots = scripted ? [...element.querySelectorAll('span[data-parameter]')] : [];
+    const varied = scripted && data.parameters.some(({ count }) => count > 1);
+    let ready = !scripted;
+    let busy = false;
+    let stop = null;
+    // The student asked to check while there was no key. A change in the answer takes it back: only what was there at the click can take an attempt.
+    let asked = false;
 
     const change = () => {
       state.answer = control.get();
       state.checked = false;
       problem = null;
+      asked = false;
       save();
       render();
     };
     const control = type === 'choice' ? choiceControl(data, group, change) : type === 'truefalse' ? truthControl(data, group, change)
       : type === 'matching' ? matchControl(data, change) : type === 'essay' ? essayControl(data, change)
-        : type === 'cloze' ? gapsControl(data, element, group, change) : textControl(data, texts.answer, change);
+        : type === 'cloze' ? gapsControl(data, element, group, change) : type === 'calculated' ? fieldsControl(data, change)
+          : type === 'calculated-choice' ? computedControl(data, group, change) : textControl(data, texts.answer, change);
     const button = (text, className) => {
       const made = make('button', className, text);
       made.type = 'button';
@@ -415,7 +491,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     };
     const check = button(type === 'essay' ? texts.compare : texts.check, 'question-check');
     const solve = button(texts.solve);
-    const again = button(texts.restart);
+    const again = button(varied ? texts.another : texts.restart);
     const message = make('div', 'question-message');
     message.setAttribute('role', 'status');
     message.tabIndex = -1;
@@ -433,21 +509,64 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       own = [make('div', 'question-field', ...control.elements), comments];
     }
     // What is left of the file are lists that the controls have emptied.
-    for (const part of element.querySelectorAll(':scope > :is([data-part="options"], [data-part="answers"], [data-part="pairs"], [data-part="gap"])')) part.remove();
+    for (const part of element.querySelectorAll(':scope > :is([data-part="options"], [data-part="answers"], [data-part="pairs"], [data-part="gap"], [data-part="parameters"], [data-part="script"])')) part.remove();
     element.append(...own, make('div', 'question-tools', check, solve, again, message), lost, ...feedback, ...hints, answer);
     // No id of a lesson has a point.
     statement.id ||= `${id}.statement`;
     element.setAttribute('role', 'group');
     element.setAttribute('aria-labelledby', statement.id);
 
+    function tell(text) { if (message.textContent !== text) message.textContent = text; }
+    function arrange() {
+      control.arrange(state.seed);
+      control.set(state.answer);
+      showValues();
+    }
+    /** The values are the same when the lesson opens again, also without an answer. */
+    function keepSeed() { if (varied && !still) store(all => { all[id] = { hash: version, ...state }; }); }
     function save() {
       const kept = store(all => { all[id] = { hash: version, ...state }; });
       if (!kept && !warned) { warned = true; lost.hidden = false; }
       refresh();
     }
+    /** The values go to the texts. The options depend on them, and so they wait for the key, that can take another seed. */
+    function showValues() {
+      if (!scripted || still) return;
+      const values = ready || type === 'calculated' ? rules.variant(data, state.seed) : [];
+      for (const spot of spots) {
+        const place = data.parameters.findIndex(({ name: own }) => own === spot.dataset.parameter);
+        spot.textContent = values.length ? written(values[place]) : '…';
+      }
+    }
+    /** Finds the key for the values of now, and then checks the answer, if this was asked and the answer is still the same. */
+    function calculate() {
+      if (busy) return;
+      const own = state;
+      const control = stop = new AbortController();
+      busy = true;
+      problem = null;
+      render();
+      const slow = window.setTimeout(() => { if (own === state && (asked || state.checked || state.done || type === 'calculated-choice')) tell(texts.busy); }, 300);
+      inLine(() => (own === state ? reference(data, own.seed, control.signal) : null)).then(seed => {
+        if (own !== state) return;
+        ready = true;
+        if (type === 'calculated-choice') { state.seed = seed; keepSeed(); arrange(); }
+      }, error => {
+        if (own === state) problem = error.kind === 'unavailable' ? 'unavailable' : 'reference';
+      }).then(() => {
+        window.clearTimeout(slow);
+        if (own !== state) return;
+        busy = false;
+        const wanted = asked;
+        asked = false;
+        if (problem) message.textContent = '';
+        render();
+        if (wanted && !problem) verify();
+      });
+    }
     /** Shows the question as `state` says. It does not touch what is being written. */
     function render() {
-      const result = state.checked ? rules.check(data, state.answer) : null;
+      const result = state.checked && ready ? rules.check(data, state.answer) : null;
       const right = result?.state === 'correct';
       const wrong = state.tries - (right ? 1 : 0);
       const shown = type === 'essay' ? state.done : data.reveal !== 'never' && (state.done || (data.reveal === 'check' && !!result));
@@ -455,32 +574,38 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       control.mark(result);
       notes(result);
       control.reveal(shown);
-      const words = problem ? [texts[problem]] : type === 'essay' && state.done ? [texts.open] : result ? [texts[result.state]] : state.done ? [texts.shown] : [];
+      const words = problem ? [texts[problem]] : type === 'essay' && state.done ? [texts.open] : result ? [texts[result.state]] : state.done ? [varied ? texts.used : texts.shown] : [];
       if (!problem && !right && Number.isFinite(data.attempts) && state.tries) {
         if (state.tries >= data.attempts) words.push(texts.over);
         else if (!state.done) words.push(say('left', data.attempts - state.tries));
       }
-      const text = words.join(' ');
-      if (message.textContent !== text) message.textContent = text;
+      tell(words.join(' '));
       message.dataset.state = problem ? 'problem' : result?.state ?? '';
       for (const part of feedback) part.hidden = !result || part.dataset.when !== result.state;
       hints.forEach((hint, index) => { hint.hidden = index >= wrong; });
       answer.hidden = !shown;
       key.replaceChildren();
-      if (shown && !right && type !== 'essay') key.append(make('span', '', `${texts.key} `), ...control.key());
+      if (shown && ready && !right && type !== 'essay') key.append(make('span', '', `${texts.key} `), ...control.key());
       // Right, and nothing else to say about it.
       if (shown && !solution && !key.childNodes.length) answer.hidden = true;
       const focused = document.activeElement;
-      check.hidden = state.done;
-      solve.hidden = state.done || type === 'essay' || data.reveal !== 'done';
-      again.hidden = !(state.tries || state.done);
+      check.hidden = state.done || (type === 'calculated-choice' && !ready);
+      check.disabled = asked;
+      if (scripted) element.setAttribute('aria-busy', String(busy));
+      solve.hidden = state.done || type === 'essay' || data.reveal !== 'done' || (type === 'calculated-choice' && !ready);
+      again.hidden = !(state.tries || state.done || varied);
       if (focused && [check, solve, again].includes(focused) && focused.hidden) message.focus({ preventScroll: true });
     }
     function verify() {
-      if (state.done) return;
+      if (state.done || asked) return;
       state.answer = control.get();
       const result = rules.check(data, state.answer);
       problem = ['empty', 'unreadable'].includes(result.state) ? result.problem ?? Object.values(result.gaps).find(gap => gap.state === 'unreadable').problem : null;
+      if (!problem && !ready) {
+        asked = true;
+        if (busy) { render(); tell(texts.busy); } else calculate();
+        return;
+      }
       if (!problem) {
         if (type !== 'essay') state.tries++;
         state.checked = type !== 'essay';
@@ -492,18 +617,28 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       render();
     }
     function restart(focus = false) {
+      const values = varied && String(rules.variant(data, state.seed));
       state = fresh();
+      for (let turn = 0; varied && turn < 20 && String(rules.variant(data, state.seed)) === values; turn += 1) state = fresh();
       problem = null;
-      control.arrange(state.seed);
-      control.set(null);
+      asked = false;
+      if (scripted) {
+        stop?.abort();
+        busy = false;
+        ready = false;
+        if (data.options) data.options = [];
+      }
+      arrange();
       store(all => { delete all[id]; });
+      keepSeed();
       render();
       refresh();
-      if (focus) element.querySelector('input, select, textarea')?.focus({ preventScroll: true });
+      if (focus) (element.querySelector('input, select, textarea') ?? message).focus({ preventScroll: true });
+      if (type === 'calculated-choice') calculate();
     }
 
     check.addEventListener('click', verify);
-    solve.addEventListener('click', () => { problem = null; state.done = true; save(); render(); });
+    solve.addEventListener('click', () => { problem = null; asked = false; state.done = true; save(); render(); if (!ready) calculate(); });
     sure(again, () => type === 'essay' && !!state.answer?.trim(), () => restart(true));
     for (const field of control.fields ?? [control.enter].filter(Boolean)) field.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;
@@ -515,14 +650,16 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     if (saved && saved.hash === version && Number.isInteger(saved.seed) && Number.isInteger(saved.tries) && saved.tries >= 0) {
       state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, checked: saved.checked === true, done: saved.done === true };
     }
-    control.arrange(state.seed);
-    control.set(state.answer);
+    else keepSeed();
+    arrange();
     // An answer that this version of the page cannot read is not a checked one.
-    if (state.checked && ['empty', 'unreadable'].includes(rules.check(data, state.answer).state)) state.checked = false;
+    if (state.checked && type !== 'calculated-choice' && ['empty', 'unreadable'].includes(rules.check(data, state.answer).state)) state.checked = false;
     if (still) element.inert = true;
     element.dataset.ready = '';
     render();
-    const question = { id, restart, get started() { return state.tries > 0 || state.done || (state.answer !== null && rules.check(data, state.answer).state !== 'empty'); } };
+    // The options, and the marks and the key of what was already answered.
+    if (scripted && !still && (type === 'calculated-choice' || state.checked || state.done)) calculate();
+    const question = { id, restart, get started() { return state.tries > 0 || state.done || (state.answer !== null && type !== 'calculated-choice' && rules.check(data, state.answer).state !== 'empty'); } };
     mounted.push(question);
     refresh();
     return question;
@@ -570,6 +707,11 @@ export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { 
 .object-content [data-gap] { display: inline-block; max-width: 100%; }
 :is(main, .object-content) [data-gap]:empty { display: inline-block; width: 4em; border-bottom: 1px solid currentColor; }
 .object-content [data-gap] input[type="text"] { width: 7em; }
+:is(main, .object-content) [data-parameter] { font-weight: 600; }
+:is(main, .object-content) [data-parameter]:empty::before { content: attr(data-parameter); }
+.object-content [data-role="question"] .question-fields { display: grid; gap: .4em; padding: 0; list-style: none; }
+.object-content .question-fields > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2em .8em; }
+.object-content .question-computed:empty { display: none; }
 .object-content .question-inline { display: inline-flex; flex-wrap: wrap; gap: .2em .8em; }
 .object-content .question-inline .question-option { display: inline-flex; }
 .object-content .question-read:empty { display: none; }
@@ -598,5 +740,6 @@ export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { 
 .object-content .question-options > li { break-inside: avoid; }
 }`;
 
-/** Source of the functions above for the presentation engine: (document, lang, options) => questions. */
-export const lectureQuestionsSource = () => `(document, lang, options) => (${createLectureQuestions})(document, (${createLectureAnswers})(), lang, options)`;
+/** Source of the functions above for the presentation engine: (document, lang, options) => questions. `engine`: the lesson has the one of the scripts. */
+export const lectureQuestionsSource = (engine = false) => `(document, lang, options) => (${createLectureQuestions})(document, (${createLectureAnswers})(), lang, ${engine
+  ? `{ ...options, scripts: (${createLectureScripts})(async () => document.querySelector('template[data-eevl-lecture-engine]').content.textContent) }` : 'options'})`;

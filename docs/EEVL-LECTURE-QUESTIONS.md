@@ -1,6 +1,6 @@
 # EEVL Lecture — formato das questões (L11a)
 
-**Estado: os sete tipos sem script funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). As questões com script e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
+**Estado: os sete tipos sem script funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). As duas [calculadas](#questões-com-script) funcionam no arquivo salvo e ao apresentar, e ainda não têm formulário. O exercício com algoritmo e o script oculto são proposta. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
 As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
 
@@ -45,7 +45,7 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `data-reveal` | Quando a solução aparece: `done` (acertou, acabaram as tentativas ou o aluno pediu), `check` (depois de cada conferência) ou `never` | `done` |
 | `data-shuffle` | `true`: embaralha alternativas ou a segunda coluna | Ordem do arquivo |
 
-Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa.
+Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa. Numa questão com script, mudar a resposta durante o cálculo cancela a conferência: a tentativa só vale para o que estava escrito no clique.
 
 ## Tipos
 
@@ -215,22 +215,23 @@ end</code></pre>
 ```
 
 - Cada parâmetro tem nome (um identificador do EEVL Scripts), mínimo, máximo e passo. São de 1 a 12. Os valores possíveis são `mínimo + k·passo`, sem passar do máximo.
-- `span data-parameter`, vazio, mostra o valor sorteado, no idioma da aula.
+- `span data-parameter`, vazio, mostra o valor sorteado, no idioma da aula. O enunciado mostra todos os parâmetros. Pistas, comentários e solução também podem mostrar. Sem JavaScript e no editor aparece o nome.
 - **Um parâmetro não entra em uma equação.** A aula salva leva cada equação já desenhada, sem o KaTeX, e por isso o arquivo não consegue desenhar outra. Escreva a equação com letras e os valores no texto. No Moodle, `{R}` dentro da equação funciona; ao importar, a questão terá de ser ajustada.
 - Convém declarar o parâmetro na unidade em que ele é lido (nF) e converter no script.
 
-**Variante.** É um inteiro de 32 bits sem sinal, a semente de [`mulberry32`](../assets/js/core/random.js). Para cada parâmetro, na ordem do arquivo, `k = floor(u·N)`, com `u` o próximo número do gerador e `N = floor((máximo − mínimo)/passo + 10⁻⁹) + 1`. O valor é arredondado às casas decimais do mínimo e do passo. Caso de teste: `R` de 100 a 1000 de 100 em 100, `C` de 1e-7 a 1e-6 de 1e-7 em 1e-7 e `Vin` de 5 a 12 de 0,5 em 0,5, com a semente 2026, dão 500, 4e-7 e 9,5.
+**Variante.** É um inteiro de 32 bits sem sinal, a semente de [`mulberry32`](../assets/js/core/random.js). Para cada parâmetro, na ordem do arquivo, `k = floor(u·N)`, com `u` o próximo número do gerador e `N = floor((máximo − mínimo)/passo) + 1`. A conta é exata, com os números decimais do arquivo: nenhum valor passa do máximo, e `1e-120` não vira zero. A validação faz a mesma conta: uma faixa tem até 10⁹ passos, e cada passo precisa dar outro número. Perto de 10¹⁶, por exemplo, o passo é 2 ou maior. Caso de teste: `R` de 100 a 1000 de 100 em 100, `C` de 1e-7 a 1e-6 de 1e-7 em 1e-7 e `Vin` de 5 a 12 de 0,5 em 0,5, com a semente 2026, dão 500, 4e-7 e 9,5.
 
-A semente é sorteada na primeira abertura e guardada com as respostas. **Nova variante** sorteia outra e recomeça a questão.
+A semente é sorteada na primeira abertura e guardada com as respostas. **Novos valores** sorteia outra e recomeça a questão, no lugar de **Recomeçar**. Com um só valor possível, o botão continua sendo **Recomeçar**.
 
 ### Contrato do script
 
 - O script define `resposta`, com uma entrada por parâmetro, na ordem do arquivo. O nome é fixo em qualquer idioma. Outras funções no mesmo script são livres.
-- `calculated`: uma saída real e finita por item de `answers`, na ordem. O aluno vê um campo por item, com o texto do `li` como rótulo. Unidade e tolerância são as da [numérica](#numérica).
-- `calculated-choice`: `function [certa, erradas] = resposta(…)`, com um número e um vetor de 1 a 9 números. `data-units` tem só a unidade mostrada, e `data-digits`, de 1 a 10, os algarismos significativos (padrão 3). Se duas alternativas ficarem com o mesmo texto, a variante é descartada, e a próxima semente é a atual mais um, até 20 vezes.
+- `calculated`: uma saída real e finita por item de `answers`, na ordem. O aluno vê um campo por item, com o texto do `li` como rótulo, opcional quando há um só. São até 10. Unidade e tolerância são as da [numérica](#numérica). Todos os campos têm o mesmo peso, e parte deles certa dá **parcialmente certo**.
+- `calculated-choice`: `function [certa, erradas] = resposta(…)`, com um número e um vetor de 1 a 9 números. `data-units` tem só a unidade mostrada, e `data-digits`, de 1 a 10, os algarismos significativos (padrão 3). Valores de 10⁻⁴ a 10⁶ aparecem sem potência de dez. A ordem é sempre sorteada. Se duas alternativas ficarem com o mesmo texto, a variante é descartada, e a próxima semente é a atual mais um, até 20 vezes.
 - `algorithm`: as saídas podem ser vetores, matrizes e números complexos. Cada item de `answers` tem nome e tolerância, sem unidade.
-- O script tem até 64 KB de texto e só usa cálculo: arquivo, figura, entrada do teclado e números aleatórios são recusados na validação. **[A fazer na L11f]** Hoje o tradutor aceita `rand`, `input`, `plot` e `fopen` numa função: a recusa precisa olhar as chamadas na árvore do script.
-- O editor roda 200 variantes ao salvar e avisa se alguma falhar, demorar ou não for finita.
+- O script tem até 64 KB de texto e só usa cálculo. O motor da aula não tem figuras, arquivos, simulação de `.evlm`, números aleatórios (`rand`, `rng`) nem relógio (`tic`, `toc`). Quem traduz recusa essas funções e as que não existem, com a linha, venha a questão do editor, do HTML ou da IA. Por isso a mesma variante tem sempre a mesma resposta, também ao reabrir a aula.
+- **[A fazer no formulário da L11f]** O editor roda 200 variantes ao salvar e avisa se alguma falhar, demorar ou não for finita. Até lá, erros do script só aparecem ao apresentar.
+- **Resposta certa.** Junto da solução, o número aparece com ao menos 4 algarismos, e o corte é menor que um décimo da tolerância.
 
 ### Exercício com algoritmo
 
@@ -264,10 +265,10 @@ O Worker soma antes de enviar, e o que passa do limite não chega à página. A 
 
 | Situação | O aluno vê | Gasta tentativa |
 | --- | --- | --- |
-| Erro ou demora no script do professor | "A referência do professor falhou" | Não |
+| Erro ou demora no script do professor | "O script desta questão falhou. Avise o professor." | Não |
 | Erro de sintaxe no código do aluno | A mensagem e a linha do código dele | Não |
 | Erro ou demora ao rodar o código do aluno | A mensagem e a linha do código dele | Sim |
-| O navegador não permite Worker ou cifra | "A conferência não funciona neste navegador ou página" | Não |
+| O navegador não permite Worker ou cifra, ou o arquivo está sem o motor | "Esta questão não pode ser conferida neste navegador ou página" | Não |
 
 A CSP ganha só `worker-src blob:`, e só na aula com script. `script-src` continua com hashes. O motor desativa `fetch`, `WebSocket`, `importScripts` e outras capacidades antes de rodar o script, e a CSP também as recusa.
 
@@ -278,7 +279,9 @@ A CSP ganha só `worker-src blob:`, e só na aula com script. `script-src` conti
 - Traduzir e conferir levam de 50 a 100 ms cada, com 200 casos de uma fórmula.
 - A aula passa de 96 KB para 506 KB. O motor tem 915 KB, e vai em gzip e Base64. Descomprimir exige `DecompressionStream`: sem ele, a aula abre e a conferência fica indisponível.
 
-Não testado: Safari, Moodle e celular. **[A fazer na L11f]** Nenhuma questão usa o motor ainda.
+Não testado: Safari, Moodle e celular.
+
+**Quando roda.** A calculada só chama o script ao conferir ou ao abrir a solução. A múltipla escolha calculada chama ao abrir a aula, porque as alternativas vêm dele. As questões esperam a vez: roda um script por aula de cada vez.
 
 O motor está em `data/lecture-script-engine.json`, gerado por `npm run lecture:engine`. Uma mudança no EEVL Scripts não o invalida, porque o editor e o aluno usam o mesmo pacote. Gere de novo para levar a mudança às aulas.
 

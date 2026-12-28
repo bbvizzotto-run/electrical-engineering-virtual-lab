@@ -4,6 +4,7 @@ import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
 import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
+import { lectureScripts } from './script-engine.js';
 import { lectureReading } from '../../assets/js/lecture/reading.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_SIM_APPS, mountLectureSimulation } from '../../assets/js/lecture/sim.js';
@@ -50,7 +51,7 @@ function startPlayer(page, index, focus, kept = new Set()) {
   };
   const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading, null,
     // What the teacher answers here is only a test: it is not kept.
-    (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false }));
+    (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false, scripts: lectureScripts }));
   // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
   if (focus) player.show(player.placeOf(index + 1));
   else player.show(player.placeOf(index + 1), { focus: false, hash: false });

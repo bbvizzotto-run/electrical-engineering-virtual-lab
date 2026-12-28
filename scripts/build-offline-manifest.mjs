@@ -56,7 +56,7 @@ for(const name of (await readdir(resolve(root,'data/lecture-apps'))).filter(n=>n
 }
 const integrationEntries=[
  {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/js/fastsim/','assets/vendor/wcc/']},
- {id:'lecture',path:'experiments/lecture-l2/index.html',offlineDependencies:['logoEEVL.svg','experiments/lecture-l1/sistemas-arquivos.html','docs/EEVL-LECTURE-AI.md','data/lecture-apps/',...new Set(lectureApps)]},
+ {id:'lecture',path:'experiments/lecture-l2/index.html',offlineDependencies:['logoEEVL.svg','experiments/lecture-l1/sistemas-arquivos.html','docs/EEVL-LECTURE-AI.md','data/lecture-apps/','data/lecture-script-engine.json',...new Set(lectureApps)]},
 ];
 const integrations={};for(const integration of integrationEntries)integrations[integration.id]={path:integration.path,files:await build(integration)};
 const output=JSON.stringify({version:1,simulators,integrations},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');

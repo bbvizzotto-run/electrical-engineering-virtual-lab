@@ -447,6 +447,9 @@ jobs:
       - uses: ./.github/actions/setup-eevl
         with:
           browser: 'true'
+      - name: Verify the questions with a script (values, key, other values, scripts that fail, editor)
+        timeout-minutes: 5
+        run: node scripts/check-lecture-calculated-browser.mjs
       - name: Verify the Lecture editor offline (network off, example, equation and presentation)
         timeout-minutes: 6
         run: node scripts/check-lecture-offline-browser.mjs
