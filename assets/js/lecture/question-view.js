@@ -469,11 +469,14 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     let ready = !scripted;
     let busy = false;
     let stop = null;
+    // The student asked to check while there was no key. A change in the answer takes it back: only what was there at the click can take an attempt.
+    let asked = false;
 
     const change = () => {
       state.answer = control.get();
       state.checked = false;
       problem = null;
+      asked = false;
       save();
       render();
     };
@@ -535,15 +538,15 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         spot.textContent = values.length ? written(values[place]) : '…';
       }
     }
-    /** Finds the key for the values of now. `then` runs after it, when the question still has the same values. */
-    function calculate(then = () => {}) {
+    /** Finds the key for the values of now, and then checks the answer, if this was asked and the answer is still the same. */
+    function calculate() {
       if (busy) return;
       const own = state;
       const control = stop = new AbortController();
       busy = true;
       problem = null;
       render();
-      const slow = window.setTimeout(() => { if (own === state) tell(texts.busy); }, 300);
+      const slow = window.setTimeout(() => { if (own === state && (asked || state.checked || state.done || type === 'calculated-choice')) tell(texts.busy); }, 300);
       inLine(() => (own === state ? reference(data, own.seed, control.signal) : null)).then(seed => {
         if (own !== state) return;
         ready = true;
@@ -554,7 +557,11 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         window.clearTimeout(slow);
         if (own !== state) return;
         busy = false;
-        if (problem) { message.textContent = ''; render(); } else { render(); then(); }
+        const wanted = asked;
+        asked = false;
+        if (problem) message.textContent = '';
+        render();
+        if (wanted && !problem) verify();
       });
     }
     /** Shows the question as `state` says. It does not touch what is being written. */
@@ -583,18 +590,22 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       if (shown && !solution && !key.childNodes.length) answer.hidden = true;
       const focused = document.activeElement;
       check.hidden = state.done || (type === 'calculated-choice' && !ready);
-      check.disabled = busy;
+      check.disabled = asked;
       if (scripted) element.setAttribute('aria-busy', String(busy));
       solve.hidden = state.done || type === 'essay' || data.reveal !== 'done' || (type === 'calculated-choice' && !ready);
       again.hidden = !(state.tries || state.done || varied);
       if (focused && [check, solve, again].includes(focused) && focused.hidden) message.focus({ preventScroll: true });
     }
     function verify() {
-      if (state.done || busy) return;
+      if (state.done || asked) return;
       state.answer = control.get();
       const result = rules.check(data, state.answer);
       problem = ['empty', 'unreadable'].includes(result.state) ? result.problem ?? Object.values(result.gaps).find(gap => gap.state === 'unreadable').problem : null;
-      if (!problem && !ready) { calculate(verify); return; }
+      if (!problem && !ready) {
+        asked = true;
+        if (busy) { render(); tell(texts.busy); } else calculate();
+        return;
+      }
       if (!problem) {
         if (type !== 'essay') state.tries++;
         state.checked = type !== 'essay';
@@ -610,6 +621,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       state = fresh();
       for (let turn = 0; varied && turn < 20 && String(rules.variant(data, state.seed)) === values; turn += 1) state = fresh();
       problem = null;
+      asked = false;
       if (scripted) {
         stop?.abort();
         busy = false;
@@ -626,7 +638,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     }
 
     check.addEventListener('click', verify);
-    solve.addEventListener('click', () => { problem = null; state.done = true; save(); render(); if (!ready) calculate(); });
+    solve.addEventListener('click', () => { problem = null; asked = false; state.done = true; save(); render(); if (!ready) calculate(); });
     sure(again, () => type === 'essay' && !!state.answer?.trim(), () => restart(true));
     for (const field of control.fields ?? [control.enter].filter(Boolean)) field.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;

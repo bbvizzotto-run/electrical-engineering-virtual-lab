@@ -22,6 +22,7 @@ const QUESTIONS = [
   // One option can be the same as the right one: with R1 equal to R2 the seed goes ahead.
   ['sorteio', variant('sorteio', calculated, html => html.replace('fc = 1/', 'fc = rand + 1/'))],
   ['iguais', variant('iguais', choice, html => html.replaceAll('data-min="150" data-max="950"', 'data-min="100" data-max="200"').replaceAll('data-max="900"', 'data-max="200"'))],
+  ['uma', variant('uma', calculated, html => html.replace(/data-question="calculated"/, '$& data-attempts="1"'))],
   ['duas', variant('duas', calculated, html => html.replace('function fc = resposta(R, C)', 'function [fc, tau] = resposta(R, C)\n  tau = R*C*1e-9;')
     .replace('</ul>\n<div data-part="hint"', '</ul>\n<div data-part="hint"').replace(/(<p>Frequência de corte<\/p><\/li>)/, '$1\n    <li data-name="tau" data-relative-tolerance="0.02" data-units="s ms=1000"><p>Constante de tempo</p></li>'))],
 ];
@@ -176,6 +177,36 @@ try {
   await press('laco', 'Novos valores');
   assert.deepEqual([(await seen('laco')).message, (await seen('laco')).buttons], ['', ['Conferir', 'Ver solução', 'Novos valores']]);
   console.log('OK: um script com erro ou sem fim avisa, sem gastar tentativa nem travar a aula.');
+
+  // The key takes long, and the student changes the answer: the only attempt is for the next click, and not for what is half written.
+  await go('uma');
+  const once = await values('uma');
+  await ev("(() => { const send = Worker.prototype.postMessage; Worker.prototype.postMessage = function (...given) { setTimeout(() => send.apply(this, given), 700); }; })()");
+  const tries = () => ev(`JSON.parse(localStorage.getItem('eevl-lecture-answers/1/${'cd'.repeat(16)}')).uma.tries`);
+  const click = () => ev(`${Q('uma')}.querySelector('.question-check').click()`);
+  const off = () => ev(`${Q('uma')}.querySelector('.question-check').disabled`);
+  await write('uma', '5');
+  await click();
+  assert.equal(await off(), true);
+  await sleep(400);
+  assert.equal((await seen('uma')).message, 'Calculando…');
+  await write('uma', '1');
+  assert.deepEqual([(await seen('uma')).message, await off(), await ev(`${Q('uma')}.getAttribute('aria-busy')`)], ['', false, 'true']);
+  await idle('uma', 6000);
+  assert.deepEqual([(await seen('uma')).message, (await seen('uma')).marks, await tries(), await ev(`${Q('uma')}.querySelector('input').disabled`)], ['', [], 0, false]);
+  // Asked again while the key is still not there: it is the new answer that counts.
+  await press('uma', 'Novos valores');
+  const later = await values('uma');
+  assert.notDeepEqual(later, once);
+  await write('uma', '5');
+  await click();
+  await write('uma', local(cutoff(later)));
+  await click();
+  assert.deepEqual([(await seen('uma')).message, await off()], ['Calculando…', true]);
+  await idle('uma', 6000);
+  assert.deepEqual([(await seen('uma')).message, (await seen('uma')).marks, await tries()], ['Certo.', ['correct'], 1]);
+  console.log('OK: mudar a resposta durante o cálculo cancela a conferência, sem gastar a tentativa.');
+  await open(address);
 
   await open(bare);
   await write(id, '1');
