@@ -233,9 +233,9 @@ try {
     assert(r.rlType === 'scatter' && !r.webgl, `sem WebGL o lugar usa SVG: ${r.rlType}`);
   });
 
-  await check('link #c= da configuração atual reabre a mesma configuração', async () => {
+  await check('link de estado versionado reabre a mesma configuração', async () => {
     const { url, cfg } = await app.ev(`(async()=>{navigator.clipboard.writeText=async()=>{};window.siso.setPlant({den:'(s + 1)^3'});document.getElementById('btnLink').click();await new Promise(r=>setTimeout(r,100));return {url:location.href, cfg:window.siso.getConfig()};})()`);
-    assert(url.includes('#c='), 'link sem configuração');
+    assert(url.includes('#lecture-state='), 'link sem configuração versionada');
     const other = await open(url); await other.until(metricsReady);
     const cfg2 = await other.ev('window.siso.getConfig()');
     assert(JSON.stringify(cfg2) === JSON.stringify(cfg), 'configuração diferente após abrir o link');

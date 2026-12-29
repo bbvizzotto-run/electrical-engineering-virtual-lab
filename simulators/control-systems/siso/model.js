@@ -620,3 +620,10 @@ function familyCode(o, arr, plantLine) {
   c += 'PAR(iGm, :)\n';
   return c;
 }
+
+
+// Same portable configuration used by projects, plus the selected editor tab.
+export function checkState(input) {
+  if (!input || !['plant','ctrl','req','dist','info'].includes(input.tab)) fail('invalid state tab');
+  return {config: normalizeConfig(input.config), tab: input.tab};
+}

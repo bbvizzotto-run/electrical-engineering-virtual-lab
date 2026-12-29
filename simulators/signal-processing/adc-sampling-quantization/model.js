@@ -492,3 +492,14 @@ export function simulate(raw = {}) {
     }
   };
 }
+
+
+export function checkState(input) {
+  if (!input || !Object.hasOwn(presets,input.preset) || !['error','transfer'].includes(input.tab) ||
+      !Array.isArray(input.timeRange) || input.timeRange.length!==2 ||
+      !input.timeRange.every(v=>typeof v==='number'&&Number.isFinite(v)) || input.timeRange[0]>=input.timeRange[1] ||
+      !input.parameters || !Object.keys(defaults).every(key=>Object.hasOwn(input.parameters,key)) ||
+      typeof input.parameters.antiAliasing!=='boolean') throw new RangeError('INVALID_STATE');
+  const p=validateParams(input.parameters);
+  return {parameters:Object.fromEntries(Object.keys(defaults).map(key=>[key,p[key]])),preset:input.preset,tab:input.tab,timeRange:[...input.timeRange]};
+}

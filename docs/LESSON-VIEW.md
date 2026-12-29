@@ -106,3 +106,25 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-app-setup-browser.mjs
 ```
 
 O roteiro percorre todas as partes de cada aplicativo que declara o modo, em 874 × 420 e em largura de celular. Verificado em Chrome. Firefox e Safari ainda requerem teste.
+
+
+## Estado na página completa, sem modo compacto
+
+O contrato de estado é independente da apresentação. Os aplicativos que usam a página completa registram o mesmo contrato `{id, version, check, read, write}` em `assets/js/app-state-page.js`, depois de inicializar seus próprios controles. Não é preciso declarar as partes da página, alterar o HTML do Lecture nem implementar um adaptador no Lecture para cada aplicativo.
+
+```js
+const portable = await registerPageState({
+  id: 'id-do-aplicativo',
+  version: 1,
+  check: checkState,       // valida e retorna uma cópia, sem DOM
+  read: readConfiguration,
+  write: applyConfiguration, // restaura controles e recalcula
+}, {translate: t});
+// No reset: if (!portable.reset()) restoreDefaults();
+// Quando uma mudança não gera um evento DOM: portable.changed();
+// Para compartilhar: const url = await portable.shareURL();
+```
+
+O registro restaura `#lecture-state=…` na abertura e responde à configuração no editor com a mensagem `eevlLessonApp` de modo `state`. A aula registra `data-app-values` mesmo sem `data-app-view="compact"`. Parâmetros são dados; resultados e arquivos pessoais não fazem parte do estado. O formato dos quatro aplicativos compactos permanece inalterado.
+
+Nesta etapa foram integrados SISO, Linha de transmissão, Campos eletrostático e magnetostático, ADC e Fotovoltaico. Os demais miniaplicativos devem implementar o mesmo contrato junto ao seu modelo, validando suas entradas e opções de visualização. Configurações antigas de SISO (`#c=`) e magnetostática (parâmetros na consulta) continuam legíveis.
