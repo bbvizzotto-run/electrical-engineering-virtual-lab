@@ -11,6 +11,7 @@ import {analogViewAdapter} from '../assets/js/editor/domains/analog-view.js';
 import {parseNetlistText, layoutLines} from '../assets/js/editor/domains/analog-sync.js';
 import {parseField} from '../assets/js/editor/view/inspector.js';
 import {evaluateWorkspace, summarizeVars} from '../assets/js/circuits/circuit-workspace.js';
+import {runInitScript} from '../assets/js/circuits/workspace-client.js';
 import {resolveExpressions, collectExpressions, ExpressionError} from '../experiments/circuit-editor/expressions.js';
 import { makeLoader } from './helpers/harness.mjs';
 
@@ -78,4 +79,16 @@ test('resolveExpressions: init variables + field expressions -> numbers; undefin
   assert.match(buildNetlist(doc, {values: r.values}).text, /^R1 \S+ \S+ 1\.5k$/m);
   await assert.rejects(resolveExpressions({components: doc.state.components, run}), (e) => e instanceof ExpressionError && /Rl/.test(e.message));
   assert.equal(await resolveExpressions({components: [], run}), null, 'nothing to run: no Worker, no cost');
+});
+
+test('an aborted initial script ends its Worker at once and rejects with AbortError; another run is not touched', async () => {
+  const live = new Set(), createWorker = () => { const w = {postMessage() {}, terminate() { live.delete(w); }}; live.add(w); return w; };
+  const a = new AbortController(), b = new AbortController();
+  const first = runInitScript('while true; end', {}, {signal: a.signal, createWorker}), old = [...live][0], second = runInitScript('x = 1;', {}, {signal: b.signal, createWorker});
+  assert.equal(live.size, 2);
+  a.abort(); await assert.rejects(first, {name: 'AbortError'}); assert.equal(live.size, 1); assert.equal(live.has(old), false);
+  old.onmessage({data: {ok: true}});   // a late answer of the one that ended
+  [...live][0].onmessage({data: {ok: true, values: {}}}); assert.deepEqual(await second, {ok: true, values: {}}); assert.equal(live.size, 0);
+  b.abort();   // after the answer: nothing left to end
+  await assert.rejects(runInitScript('x = 1;', {}, {signal: a.signal, createWorker}), {name: 'AbortError'}); assert.equal(live.size, 0, 'no Worker for a run already ended');
 });

@@ -442,7 +442,7 @@ const paramOrigin = (comp, name, raw) => describeOrigin(raw, resolveParamName);
  *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show.
  *  A run that ended meanwhile (`signal`) shows nothing: the Workspace belongs to another run, or to another tab. */
 async function simulationValues(signal) {
-  const r = await resolveExpressions({components: doc.state.components, run: runInitScript});
+  const r = await resolveExpressions({components: doc.state.components, run: (init, exprs) => runInitScript(init, exprs, {signal})});
   signal?.throwIfAborted();
   if (!r) return undefined;
   rememberInitVars(r.variables);
@@ -453,7 +453,8 @@ async function simulationValues(signal) {
 // The status line (#op-result) says how the solve went; the node voltages and diode points become rows of the Workspace table.
 const analysis = createCircuitAnalysisExecution();
 let opAbort = null;
-async function runOperatingPoint() {
+/** `signal`: ends the run (Stop, another run, an edit), as clearOperatingPoint does. */
+async function runOperatingPoint({signal = null} = {}) {
   consolePanel?.clearWarnings();   // the messages of an earlier run are not this run's
   const out = $('#op-result'); out.replaceChildren(); wsView.clearResults();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); log(tr('opNoNetlist'), 'error'); return; }
@@ -461,6 +462,7 @@ async function runOperatingPoint() {
   if (loose) { const m = tr('anNoDcPath', {nodes: loose.nodes.join(', ')}); out.append(el('p', {class: 'ce-err'}, m)); log(m, 'error'); showLooseNodes(loose); return; }
   out.textContent = tr('opRunning');
   opAbort?.abort(); const abort = opAbort = new AbortController();
+  signal?.addEventListener('abort', () => { if (opAbort === abort && !abort.signal.aborted) { abort.abort(); out.replaceChildren(); } }, {once: true, signal: abort.signal});
   try {
     // DC netlist: waveform sources contribute their t=0 value, as in SPICE.
     const values = await simulationValues(abort.signal);

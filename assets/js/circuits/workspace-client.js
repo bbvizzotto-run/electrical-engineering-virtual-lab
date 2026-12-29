@@ -1,12 +1,16 @@
 // Page side of workspace-worker.js: `runInitScript(init, expressions)` -> Promise of the worker answer ({ok, values, variables, output} | {ok:false, message}).
 // One short-lived Worker per call (killed after the answer or after `timeoutMs`), so a script in an endless loop never freezes the editor.
+// With `signal` in the options, an abort ends the Worker at once and rejects with its reason (AbortError).
 const WORKER_URL = new URL('./workspace-worker.js', import.meta.url);
 
-function callWorker(payload, label, {timeoutMs = 10000, createWorker = (u) => new Worker(u, {type: 'module'})} = {}) {
-  return new Promise((resolve) => {
+function callWorker(payload, label, {timeoutMs = 10000, signal = null, createWorker = (u) => new Worker(u, {type: 'module'})} = {}) {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
     let worker;
-    const done = (r) => { clearTimeout(timer); try { worker?.terminate(); } catch { /* already gone */ } resolve(r); };
+    const end = () => { clearTimeout(timer); signal?.removeEventListener('abort', aborted); try { worker?.terminate(); } catch { /* already gone */ } };
+    const done = (r) => { end(); resolve(r); }, aborted = () => { end(); reject(signal.reason); };
     const timer = setTimeout(() => done({ok: false, message: `${label}: stopped after ${timeoutMs / 1000} s (endless loop?)`}), timeoutMs);
+    signal?.addEventListener('abort', aborted, {once: true});
     try {
       worker = createWorker(WORKER_URL);
       worker.onmessage = (e) => done(e.data);

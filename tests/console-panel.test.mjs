@@ -56,6 +56,6 @@ test('a new simulation empties the Warnings list in both apps (messages of an ea
   assert.match(fast, /async function runSimulation\(\) \{\s+if \(running\(\)\) return;\s+consolePanel\.clearWarnings\(\)/);
   const spice = await read('experiments/circuit-editor/app.js'), sim = await read('experiments/circuit-editor/simulation.js');
   assert.match(spice, /onRunStart: \(\) => consolePanel\?\.clearWarnings\(\)/);
-  assert.match(spice, /async function runOperatingPoint\(\) \{\s+consolePanel\?\.clearWarnings\(\)/);
-  assert.match(sim, /async function run\(kind, [^)]*\) \{\s+onRunStart\?\.\(\)/);
+  assert.match(spice, /async function runOperatingPoint\([^)]*\) \{\s+consolePanel\?\.clearWarnings\(\)/);
+  assert.match(sim, /async function run\(kind, [^)]*\) \{\s+(?:if \(kind === 'op'\)[^\n]*\n\s+)?onRunStart\?\.\(\)/);
 });
