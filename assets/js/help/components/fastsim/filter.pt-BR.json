@@ -20,7 +20,7 @@
       "kind": "sinal (entrada)",
       "var": "lógico por nível (real escalar; ≠ 0 pausa)",
       "unit": "adimensional",
-      "text": "Pausa, só no passa-baixas. Enquanto ativa, o estado fica congelado e a saída segurada; ao soltar, retoma de onde parou. Age pelo estado, sem passagem direta (vale a partir do passo ou da amostra seguinte). Sem fio, vale 0.",
+      "text": "Pausa externa, só no passa-baixas e só quando `hold` está marcado (o pino aparece). Enquanto ativa, o estado fica congelado e a saída segurada; ao soltar, retoma de onde parou. Age pelo estado, sem passagem direta (vale a partir do passo ou da amostra seguinte). Sem fio, vale 0.",
       "example": "h=bloqueio"
     },
     {
@@ -57,7 +57,7 @@
   "variations": {},
   "common": {
     "params": {
-      "kind": "Tipo, escolhido por ícones: passa-baixas (LPF), passa-altas (HPF), passa-faixa (BPF) e rejeita-faixa (BSF). Só o LPF tem a entrada de pausa `h`.",
+      "kind": "Tipo, escolhido por ícones: passa-baixas (LPF), passa-altas (HPF), passa-faixa (BPF) e rejeita-faixa (BSF). Só o LPF pode ter a entrada de pausa `h`, ao marcar `hold`.",
       "domain": "Escolhido na barra Contínuo | Discretizado | Discreto. «Contínuo»: o filtro em $s$, discretizado exatamente (ZOH) com o passo da simulação. «Discretizado»: o mesmo filtro contínuo roda em tempo discreto com período `Ts`, convertido pelo método `dmethod`. «Discreto»: filtro digital de período `Ts` projetado com prewarp em $f_c$ (ou $f_0$): a frequência característica sai exata. Trocar o domínio não converte campos.",
       "order": {
         "text": "1ª ou 2ª ordem (LPF e HPF).",
@@ -70,6 +70,10 @@
       "zeta": {
         "text": "Amortecimento $\\zeta \\ge 0$ do 2º grau (LPF e HPF). 0,707 = Butterworth; menor que isso dá pico de ressonância $1/(2\\zeta)$.",
         "example": "0.707"
+      },
+      "hold": {
+        "text": "Hold externo (só no LPF). Desmarcado por padrão: o filtro não tem entrada de pausa. Marcado, aparece o pino `h`: enquanto ≠ 0, o estado fica congelado e a saída segurada.",
+        "example": "true"
       },
       "pole": "Polos do passa-faixa e do rejeita-faixa: reais (duas frequências $f_1 < f_2$), complexos (frequência central e amortecimento) ou, só no rejeita-faixa, notch (largura e profundidade independentes).",
       "f0": {

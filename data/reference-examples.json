@@ -204,8 +204,8 @@
    ]
   },
   "filtros-medicao": {
-   "version": 2,
-   "sha256": "7da6d92f5caca85f1c683b332707d1adc18c6608acd8a7ce025bc49f2b634381",
+   "version": 3,
+   "sha256": "e6bd00546ad2f0123a8d73b0ad61a37d8517cd0f67032ed818e19da0b22e3613",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -225,6 +225,12 @@
      "date": "2026-12-27",
      "sha256": "7da6d92f5caca85f1c683b332707d1adc18c6608acd8a7ce025bc49f2b634381",
      "reason": "notch sintonizado em Fnoise (parâmetro aberto), em vez de 60 Hz fixo"
+    },
+    {
+     "version": 3,
+     "date": "2026-12-29",
+     "sha256": "e6bd00546ad2f0123a8d73b0ad61a37d8517cd0f67032ed818e19da0b22e3613",
+     "reason": "LP agora declara hold=true (hold externo virou opcional)"
     }
    ]
   },

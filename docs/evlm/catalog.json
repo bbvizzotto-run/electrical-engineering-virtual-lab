@@ -4606,17 +4606,12 @@
      "kind": "in"
     },
     {
-     "id": "h",
-     "kind": "in",
-     "optional": true
-    },
-    {
      "id": "y",
      "kind": "out"
     }
    ],
    "portsFrom": [
-    "kind"
+    "hold"
    ],
    "params": {
     "kind": {
@@ -4815,6 +4810,15 @@
       "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
       "en": "Zero damping ζz (0 = exact zero, deepest)",
       "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
+     }
+    },
+    "hold": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "kind": [
+       "lpf"
+      ]
      }
     },
     "lower": {
@@ -6712,17 +6716,12 @@
      "kind": "in"
     },
     {
-     "id": "h",
-     "kind": "in",
-     "optional": true
-    },
-    {
      "id": "y",
      "kind": "out"
     }
    ],
    "portsFrom": [
-    "kind"
+    "hold"
    ],
    "params": {
     "kind": {
@@ -6921,6 +6920,20 @@
       "pt-BR": "Amortecimento dos zeros ζz (0 = zero exato, mais profundo)",
       "en": "Zero damping ζz (0 = exact zero, deepest)",
       "es": "Amortiguamiento de los ceros ζz (0 = cero exacto, más profundo)"
+     }
+    },
+    "hold": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "kind": [
+       "lpf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Hold externo",
+      "en": "External hold",
+      "es": "Hold externo"
      }
     },
     "lower": {

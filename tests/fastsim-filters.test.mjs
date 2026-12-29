@@ -34,7 +34,10 @@ test('palette: o item Filtros está em Sistemas Lineares; pinos conforme o tipo 
   assert.ok(cat('linear').includes('filter'));
   assert.ok(!cat('linear').includes('dfilter'));
   const pins = (params) => portSpecs('filter', params).map((q) => q.id);
-  assert.deepEqual(pins({ kind: 'lpf' }), ['u', 'h', 'y']);
+  assert.deepEqual(pins({ kind: 'lpf' }), ['u', 'y'], 'hold externo desligado por padrão: sem pino h');
+  assert.deepEqual(pins({ kind: 'lpf', hold: true }), ['u', 'h', 'y']); assert.deepEqual(pins({ kind: 'lpf', hold: 'true' }), ['u', 'h', 'y']);
+  assert.deepEqual(pins({ kind: 'hpf', hold: true }), ['u', 'y'], 'só o LPF tem pausa');
+  assert.equal(fastsimDomain.types.filter.params.hold.default, false);
   for (const kind of ['hpf', 'bpf', 'bsf']) assert.deepEqual(pins({ kind }), ['u', 'y'], kind);
   const P = fastsimDomain.types.filter.params;
   assert.deepEqual(P.kind.options, ['lpf', 'hpf', 'bpf', 'bsf']);
@@ -115,7 +118,7 @@ test('limites: no LPF o estado fica preso (sem windup); nos demais só a saída 
 test('pausa do LPF: segura a saída, congela o estado e retoma; nível, sem passagem direta', async () => {
   for (const extra of [{}, { domain: 'discretized', dmethod: 'zoh', Ts: '0.001' }]) {
     const d = await run([one, C('H1', 'step', { y: 'h1' }, { t0: 0.1, before: 0, after: 1 }), C('H2', 'step', { y: 'h2' }, { t0: 0.3, before: 0, after: 1 }), C('HS', 'sum', { u1: 'h1', u2: 'h2', y: 'hold' }, { signs: '+-' }),
-      FILTER({ kind: 'lpf', order: '1', fc: '2', ...extra }, { u: 'u', h: 'hold', y: 'y' }), probe('y')], { tStop: 0.6 });
+      FILTER({ kind: 'lpf', order: '1', fc: '2', hold: true, ...extra }, { u: 'u', h: 'hold', y: 'y' }), probe('y')], { tStop: 0.6 });
     const y = Y(d), t = Array.from(d.t), at = (tt) => y[t.findIndex((x) => Math.abs(x - tt) < 1e-9)], w = 2 * Math.PI * 2;
     near(at(0.05), 1 - Math.exp(-w * 0.05), 2e-3, 'antes da pausa');
     near(at(0.2), at(0.15), 1e-9, 'pausado'); near(at(0.25), at(0.15), 1e-9, 'valor segurado');
@@ -136,7 +139,7 @@ test('entrada vetorial: um filtro por elemento; erros de modelo claros', async (
 });
 
 test('forma textual: filter e dfilter fazem ida e volta, com o tipo e o domínio', () => {
-  const text = `model m\n  netlist\n    K = constant(y=u, value=1)\n    F = filter(u=u, h=hh, y=y, kind=lpf, order=2, fc=50, zeta=0.5, upper=2)\n    G = dfilter(u=y, y=z, kind=bsf, pole=notch, f0=60, zetaP=0.4, Ts=0.001)\n    P = probe(u=z, name=z)\n  end\nend\n`;
+  const text = `model m\n  netlist\n    K = constant(y=u, value=1)\n    F = filter(u=u, h=hh, y=y, kind=lpf, hold=true, order=2, fc=50, zeta=0.5, upper=2)\n    G = dfilter(u=y, y=z, kind=bsf, pole=notch, f0=60, zetaP=0.4, Ts=0.001)\n    P = probe(u=z, name=z)\n  end\nend\n`;
   const a = parseModelText(text);
   assert.equal(a.ok, true, JSON.stringify(a.errors));
   const b = parseModelText(printModelText(a.model));
@@ -201,7 +204,7 @@ test('LPF2 limitado: saturação prolongada, liberação e reversão sem windup 
 test('pausa do LPF discreto: primeira amostra e com offset', async () => {
   // h = 1 desde t = 0: a pausa é lida na amostra anterior, então a 1ª amostra ainda roda (sem passagem direta de h); depois a saída fica parada
   const hOn = C('H', 'constant', { y: 'hh' }, { value: 1 });
-  const d = await run([one, FILTER({ kind: 'lpf', order: '1', fc: '2', domain: 'discretized', dmethod: 'zoh', Ts: '0.01' }, { u: 'u', h: 'hh', y: 'y' }), hOn, probe('y')], { tStop: 0.2, dt: 0.01 }), y = Y(d);
+  const d = await run([one, FILTER({ kind: 'lpf', order: '1', fc: '2', hold: true, domain: 'discretized', dmethod: 'zoh', Ts: '0.01' }, { u: 'u', h: 'hh', y: 'y' }), hOn, probe('y')], { tStop: 0.2, dt: 0.01 }), y = Y(d);
   const w = 2 * Math.PI * 2, first = y[0];
   assert.ok(first === 0 || Math.abs(first - (1 - Math.exp(-w * 0.01))) < 1e-9, 'primeira amostra: 0 (estado inicial) ou uma passada');
   near(y.at(-1), y[2], 1e-12, 'pausado a partir da 2ª amostra');

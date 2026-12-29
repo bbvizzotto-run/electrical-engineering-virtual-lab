@@ -1105,12 +1105,12 @@ const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('
 /**
  * Filtros (LPF, HPF, BPF, BSF): ONE editor block, the kind picked by icons; `domain` = continuous | discretized | discrete as in tf / ss / integrator
  * (docs/FAST-SIM.md, "Filtros"; math in core/filters.js). Frequencies in Hz; unit gain in the pass band. `lower` / `upper` limit the output (the LPF state too);
- * the LPF has a pause input `h` below the box (level: non zero pauses, as in the integrator). Engine: `filter` (continuous) and `dfilter` (Ts > 0; `dmethod` empty =
+ * the LPF can have an external pause input `h` below the box: the `hold` checkbox (off by default) shows the pin (level: non zero pauses, as in the integrator). Engine: `filter` (continuous) and `dfilter` (Ts > 0; `dmethod` empty =
  * the "discrete" domain, designed with prewarp at the characteristic frequency, otherwise the chosen method).
  */
 export const FILTER_KINDS = Object.freeze(['lpf', 'hpf', 'bpf', 'bsf']);
 export const FILTER_POLES = Object.freeze(['real', 'complex', 'notch']);
-const LPHP = {kind: ['lpf', 'hpf']}, BAND = {kind: ['bpf', 'bsf']};
+const LPHP = {kind: ['lpf', 'hpf']}, BAND = {kind: ['bpf', 'bsf']}, LPHP_LOW = {kind: ['lpf']};
 const FILTER_PARAMS = {
   kind: {type: 'enum', options: [...FILTER_KINDS], default: 'lpf', since: true, pictures: true},
   domain: DOMAIN,
@@ -1124,6 +1124,7 @@ const FILTER_PARAMS = {
   f2: {...num('500', 'Hz'), since: true, when: {...BAND, pole: ['real']}},
   zetaP: {...num('0.5'), since: true, when: {kind: ['bsf'], pole: ['notch']}},
   zetaZ: {...num('0'), since: true, when: {kind: ['bsf'], pole: ['notch']}},
+  hold: {type: 'boolean', default: false, since: true, when: LPHP_LOW},
   lower: {...txt('-inf'), since: true}, upper: {...txt('inf'), since: true},
   Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: DISCRETIZATION_METHODS.filter((m) => m !== 'matched')},
 };
@@ -1136,7 +1137,7 @@ function filterHint(name, raw, params) {
   return v !== null && v > 0 ? `ω = ${fmtNum(Number((2 * Math.PI * v).toPrecision(6)))} rad/s` : null;
 }
 const filterPorts = (p) => {
-  const pause = (p?.kind ?? 'lpf') === 'lpf', H = pause ? 60 : 40;
+  const pause = (p?.kind ?? 'lpf') === 'lpf' && (p?.hold === true || p?.hold === 'true'), H = pause ? 60 : 40;   // the external hold pin `h` is optional (off by default) and only on the LPF
   return {W: 80, H, ports: [port('in', 'u', 0, 20), ...(pause ? [port('in', 'h', 40, H)] : []), port('out', 'y', 80, 20)]};
 };
 {
