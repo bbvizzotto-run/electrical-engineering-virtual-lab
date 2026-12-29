@@ -1,7 +1,7 @@
 // Numbers of the slides, sections, equations and citations of a lesson. They are never stored: a reference keeps only the id of
 // its target, and everything here is worked out again from the lesson. No DOM, and no change to the lesson.
 //
-// lesson.numbering = { slides?, cover?, equations?, references? }, with the values below.
+// lesson.numbering = { slides?, cover?, equations?, questions?, references? }, with the values below.
 // lesson.sources   = [{ id, authors?, title, venue?, year?, link? }] (sources.js).
 // slide.section    = { id, title }: a section starts at this slide.
 // An equation in display with `data-number` is numbered and has an `id`. A reference is an `a` with `data-ref` and no content.
@@ -10,7 +10,7 @@ import { isLectureOnSlide, isLectureReadingText, lectureReadingOrder } from './r
 
 export const LECTURE_NUMBERING = Object.freeze({
   slides: Object.freeze(['n', 'n/total']), cover: Object.freeze(['hidden']),
-  equations: Object.freeze(['section']), references: Object.freeze(['hidden']),
+  equations: Object.freeze(['section']), questions: Object.freeze(['lesson', 'section']), references: Object.freeze(['hidden']),
 });
 export const LECTURE_MISSING = '??';
 
@@ -51,6 +51,7 @@ function inOrder({ objects }) {
 /**
  * All the numbers of a lesson:
  * - `targets`: Map of id to { kind, text, href }, for the slides, sections, numbered equations and sources. `href` can be null;
+ * - `questions`: Map of object id to the number a question shows ("Q3", "Q2.1" by section), only when `numbering.questions` is on;
  * - `sections`: { id, title, number, slideId }; `equations`: { id, text, latex, slideId }; `cited`: sources in the order of the first citation;
  * - `broken`: { id, slideId, objectId } of each reference without a target.
  */
@@ -60,7 +61,9 @@ export function lectureNumbers(lesson) {
   const sections = [];
   const equations = [];
   const references = [];
+  const questions = new Map();
   let count = 0;
+  let asked = 0;
   slides.forEach((slide, index) => {
     targets.set(slide.id, { kind: 'slide', text: String(index + 1), href: `#${slide.id}` });
     if (slide.section) {
@@ -68,10 +71,13 @@ export function lectureNumbers(lesson) {
       sections.at(-1).number = number;
       targets.set(slide.section.id, { kind: 'section', text: String(number), href: `#${slide.id}` });
       if (numbering.equations) count = 0;
+      if (numbering.questions === 'section') asked = 0;
     }
     const prefix = numbering.equations && sections.length ? `${sections.length}.` : '';
+    const asking = numbering.questions === 'section' && sections.length ? `${sections.length}.` : '';
     for (const { id: objectId, content, generated } of inOrder(slide)) {
       if (generated) continue;
+      if (numbering.questions && content.tag === 'div' && content.attrs['data-role'] === 'question') questions.set(objectId, `Q${asking}${++asked}`);
       visitLecture(content, node => {
         const { id } = node.attrs;
         if (isLectureReference(node)) references.push({ id: node.attrs['data-ref'], slideId: slide.id, objectId });
@@ -95,7 +101,7 @@ export function lectureNumbers(lesson) {
   for (const { id, note } of references) {
     if (note && known.has(id) && !targets.has(id)) targets.set(id, { kind: 'source', text: '[ ]', href: known.get(id).link ?? null });
   }
-  return { targets, sections, equations, cited, broken: references.filter(({ id }) => !targets.has(id)).map(({ note: _, ...item }) => item) };
+  return { targets, sections, equations, questions, cited, broken: references.filter(({ id }) => !targets.has(id)).map(({ note: _, ...item }) => item) };
 }
 
 /** Number shown on a slide, or null. */
@@ -126,5 +132,9 @@ export function resolveLectureNode(node, numbers) {
 /** A slide to be shown: its content with the numbers written and its own `number`. Never part of the lesson. */
 export const resolveLectureSlide = (lesson, index, numbers) => ({
   ...lesson.slides[index], number: lectureSlideNumber(lesson, index),
-  objects: lesson.slides[index].objects.map(object => ({ ...object, content: resolveLectureNode(object.content, numbers) })),
+  objects: lesson.slides[index].objects.map(object => {
+    const content = resolveLectureNode(object.content, numbers);
+    const asked = numbers.questions.get(object.id);
+    return { ...object, content: asked ? { ...content, attrs: { ...content.attrs, 'data-question-number': asked } } : content };
+  }),
 });

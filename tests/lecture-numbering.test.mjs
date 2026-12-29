@@ -255,3 +255,24 @@ test('uma referência sozinha é conteúdo da área, e a citação só na nota n
   assert.equal(numbers.targets.get('nota').text, '[ ]');
   assert.deepEqual(numbers.broken, []);
 });
+
+test('questions: numbered only when asked, through the lesson or by section, in reading order; the shown slide carries the number', () => {
+  const question = id => ({ id, content: node('div', [node('div', [node('p', ['Enunciado.'])], { 'data-part': 'statement' }), node('div', [node('p', ['Ops.'])], { 'data-part': 'feedback', 'data-when': 'incorrect' })],
+    { 'data-role': 'question', 'data-question': 'truefalse', 'data-answer': 'false' }) });
+  const make = numbering => ({ version: 1, lang: 'pt-BR', title: 'Aula', ...(numbering ? { numbering } : {}), slides: [
+    { id: 'slide-1', title: 'Zero', objects: [question('q-a')] },
+    { id: 'slide-2', title: 'Um', section: { id: 'secao-1', title: 'A' }, objects: [question('q-b'), { id: 'texto-1', content: box('x') }, question('q-c')] },
+    { id: 'slide-3', title: 'Dois', section: { id: 'secao-2', title: 'B' }, objects: [question('q-d')] },
+  ] });
+  const of = lesson => [...lectureNumbers(lesson).questions];
+  assert.deepEqual(of(make()), []);
+  assert.deepEqual(of(make({ questions: 'lesson' })).map(([, text]) => text), ['Q1', 'Q2', 'Q3', 'Q4']);
+  assert.deepEqual(of(make({ questions: 'section' })).map(([, text]) => text), ['Q1', 'Q1.1', 'Q1.2', 'Q2.1']);
+  validateLecture(make({ questions: 'section' }));
+  assert.throws(() => validateLecture(make({ questions: 'all' })), LectureFormatError);
+  const lessonOfFile = make({ questions: 'lesson' });
+  assert.equal(setLectureNumbering(lessonOfFile, 'questions', null), undefined);
+  assert.equal(lessonOfFile.numbering, undefined);
+  assert.equal(serializeLecture(make({ questions: 'section' })).includes('data-number-questions="section"'), true);
+  assert.equal(serializeLecture(make({ questions: 'section' })).includes('data-question-number'), false, 'the number is only shown, never written in the content');
+});

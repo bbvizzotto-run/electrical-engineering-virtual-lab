@@ -381,6 +381,43 @@ try {
     assert.equal(await ev("document.querySelector('#slide-title').value"), 'A');
   }
   assert.equal(kept, 'Manual');
+  // Numbering of the questions: off by default; through the lesson (Q1, Q2) or by section (Q1.1); a change of numbering keeps the answers' version.
+  const questionNumbers = () => ev("[...document.querySelectorAll('#blocks [data-role=question]')].map(x => [x.dataset.questionNumber ?? null, getComputedStyle(x, '::before').content])");
+  for (let at = 0; at < 2; at++) {
+    await click('#add-question');
+    await choose('#question-kind', 'truefalse');
+    await ev("(() => { const x = document.querySelector('#question-fields [data-field=\"statement\"]'); x.focus(); x.select?.(); })()");
+    await page.cdp('Input.insertText', { text: 'O capacitor ideal dissipa energia.' });
+    await ev("(() => { const x = document.querySelector('#question-fields [data-field=\"answer-false\"]'); if (!x.checked) x.click(); })()");
+    await click('#question-use');
+    await page.sleep(300);
+  }
+  assert.deepEqual(await questionNumbers(), [[null, 'none'], [null, 'none']], 'questions have no number until asked');
+  await click('#numbering');
+  assert.equal(await ev("document.querySelector('#number-questions').value"), 'none');
+  await choose('#number-questions', 'lesson');
+  await click('#numbering-close');
+  assert.deepEqual(await questionNumbers(), [['Q1', '"Q1"'], ['Q2', '"Q2"']]);
+  await click('#numbering');
+  await choose('#number-questions', 'section');
+  await click('#numbering-close');
+  // These two sit before the first section: no prefix yet (the prefix by section is in tests/lecture-numbering.test.mjs).
+  assert.deepEqual((await questionNumbers()).map(([number]) => number), ['Q1', 'Q2']);
+  await click('#numbering');
+  await choose('#number-questions', 'none');
+  await click('#numbering-close');
+  assert.deepEqual(await questionNumbers(), [[null, 'none'], [null, 'none']], 'turned off again');
+  // The toolbar icons (PDF as letters, microphone for the narration, =? for a question) and one PDF item with a panel beside it.
+  assert.deepEqual(await ev("[document.querySelector('#add-question .tool-glyph').textContent, document.querySelector('#pdf-export .tool-glyph').textContent, !!document.querySelector('#show-narration svg.tool-icon')]"), ['=?', 'PDF', true]);
+  if (await ev("document.querySelector('#more-menu').getAttribute('aria-expanded') !== 'true'")) await click('#more-menu');
+  // The list of More closes with the click on the item, so its place is taken before.
+  const pdfRight = await ev("document.querySelector('#pdf-export').getBoundingClientRect().right");
+  await click('#pdf-export');
+  await page.sleep(200);
+  assert.deepEqual(await ev(`(() => { const menu = document.querySelector('.s-ctx'); return [[...menu.querySelectorAll('[role=menuitem]')].map(x => x.textContent.trim()).length, Math.abs(menu.getBoundingClientRect().left - ${pdfRight}) < 2]; })()`), [2, true], 'two PDFs, to the side of the item');
+  await press('Escape');
+  await page.sleep(150);
+  assert.equal(await count('.s-ctx'), 0);
   for (const code of ['en', 'es']) {
     await language(code);
     await click('#numbering');
