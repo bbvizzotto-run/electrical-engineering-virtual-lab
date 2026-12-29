@@ -63,7 +63,7 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 | --- | --- |
 | `{type: 'model', model}` | Alguém mudou o modelo numa parte, como um parâmetro. As outras passam a usar esse modelo, e os gráficos delas mostram que são anteriores à edição |
 | `{type: 'state', state}` | Uma simulação terminou numa parte: transitória (e a análise depois dela), varredura CC ou CA, dinâmica RMS ou fluxo de potência das regiões. As outras mostram o resultado, sem simular. Uma simulação ao vivo que alguém para (a contínua só termina assim) manda o que gravou até ali: as figuras e o resumo dos sinais ao vivo na workspace |
-| `{type: 'live', model, figures}` | Uma simulação ao vivo está em andamento numa parte: as figuras dela, até quatro vezes por segundo. As outras só trocam as figuras, se estiverem com o mesmo modelo |
+| `{type: 'live', model, figures}` | Uma simulação ao vivo está em andamento numa parte: as figuras dela, até quatro vezes por segundo. As outras só trocam as figuras, se estiverem com o mesmo modelo; a workspace delas muda quando a simulação termina ou é parada |
 | `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
 | `{type: 'ask', id}` | Uma parte abriu depois das outras, por exemplo num slide adiante: pede o que elas mostram agora. Uma parte que já mudou desde o início responde com `{type: 'state', state, to: id}`, e só a que perguntou aplica a primeira resposta |
 
