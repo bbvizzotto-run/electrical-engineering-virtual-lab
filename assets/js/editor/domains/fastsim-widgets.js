@@ -70,17 +70,19 @@ export function checkFastSimWidget(type, params = {}) {
   return e && {...e, param: toFastSim(e.param)};
 }
 /**
- * What makes the configuration of a command widget not run, or null: {param, rule, item?, count?}, `rule` = number | options | option | range | step | initial | integerLimits.
+ * What makes the configuration of a widget not run, or null: {param, rule, item?, count?}, `rule` = number | options | option | range | step | initial | integerLimits.
  * An option left out, a position moved or limits that do not agree would silently command another value. A numeric parameter that is still an expression (its text,
  * or NaN) is judged later, with its value. `resolved`: the values are the ones of the run (the init of the block, blocks.js), so each must be a finite real number.
+ * Of a visualization widget, its scale: the limits in use (a scope with automatic scale has none) must be finite and in order, or nothing could be drawn.
  */
 export function widgetConfigProblem(type, params = {}, {resolved = false} = {}) {
-  if (!isFastSimCommand(type)) return null;
+  if (!isFastSimWidget(type)) return null;
   const id = contractTypeOf(type), spec = WIDGET_TYPES[id].params, p = resolveWidgetParams(id, contractParams(params));
-  if (resolved) for (const k of Object.keys(p)) if (isNumeric(spec[k]) && !(typeof p[k] === 'number' && Number.isFinite(p[k]))) return {param: k, rule: 'number'};
+  const truth = (v) => [true, 1, '1', 'true'].includes(v), used = (k) => !spec[k].when || Object.entries(spec[k].when).every(([q, ok]) => ok.includes(spec[q].type === 'boolean' ? truth(p[q]) : p[q]));
+  if (resolved) for (const k of Object.keys(p)) if (isNumeric(spec[k]) && used(k) && !(typeof p[k] === 'number' && Number.isFinite(p[k]))) return {param: k, rule: 'number'};
   for (const k of Object.keys(p)) {
     if (isNumeric(spec[k]) && typeof p[k] !== 'number') p[k] = String(p[k]).trim() ? Number(p[k]) : NaN;
-    else if (spec[k].type === 'boolean') p[k] = [true, 1, '1', 'true'].includes(p[k]);
+    else if (spec[k].type === 'boolean') p[k] = truth(p[k]);
     else if (spec[k].type === 'string' && typeof p[k] !== 'string') p[k] = spec[k].default;
   }
   if (id !== 'selector') { const e = rangeProblem(id, p); return e && {param: e.param, rule: e.rule}; }

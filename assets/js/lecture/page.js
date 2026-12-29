@@ -101,8 +101,13 @@ main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outl
 .lecture-bar :focus-visible { outline: 3px solid #9fdcff; outline-offset: 2px; }
 .lecture-name { margin-inline-end: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lecture-bar [data-mode] { padding: 0 14px; font-weight: 600; }
+.lecture-bar { position: relative; }
+.lecture-menu { position: absolute; z-index: 5; inset: auto 8px calc(100% + 6px) auto; display: grid; gap: 4px; width: min(20rem, calc(100vw - 16px)); box-sizing: border-box; padding: 8px; background: #17365a; border: 1px solid #7494b6; border-radius: 8px; box-shadow: 0 6px 24px #0008; }
+.lecture-bar .lecture-menu button { text-align: start; padding: 0 12px; }
+.lecture-menu p { margin: 0; padding: 2px 4px 4px; font-size: 14px; }
+.lecture-bar [data-wide] { display: none; }
 .lecture-position { white-space: nowrap; font-variant-numeric: tabular-nums; }
-@media (max-width: 480px) { .lecture-bar { gap: 5px; padding: 6px; } .lecture-bar select { flex: 1; } .lecture-position { display: none; } .lecture-bar [data-mode] { padding: 0 9px; } }
+@media (max-width: 480px) { .lecture-bar { gap: 5px; padding: 6px; } .lecture-bar select { flex: 1; } .lecture-position { display: none; } .lecture-bar [data-mode] { padding: 0 9px; } .lecture-bar [data-fullscreen] { display: none; } .lecture-bar [data-wide] { display: block; } }
 @media (max-width: 800px) { .lecture-name { display: none; } }
 :fullscreen .lecture-bar { position: fixed; inset: auto 0 0; opacity: 0; }
 :fullscreen .lecture-bar:is(:hover, :focus-within) { opacity: 1; }
@@ -112,6 +117,9 @@ main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outl
 * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .lecture-bar, ${SLIDES} main > h1, ${READING} main[data-cover] > h1 { display: none !important; }
 ${SLIDES} main > section, [data-lecture-player] main > section[hidden] { display: block !important; padding: 0; border: 0; break-after: page; }
+/* A slide that fits a page is one box of its size, that nothing divides. */
+${SLIDES} main > section[data-lecture-page] { box-sizing: border-box; height: 539px; overflow: hidden; contain: size layout; break-inside: avoid; box-shadow: 0 2px 0 var(--lecture-background); }
+${SLIDES} [data-lecture-page] .sheet { zoom: 1; min-height: calc(539px / var(--lecture-print, 1)); transform: scale(var(--lecture-print, 1)) !important; transform-origin: 50% 0 !important; }
 [data-lecture-player] main > section:last-of-type { break-after: auto; }
 [data-lecture-live], .app-status { display: none !important; }
 /* An open application is printed as it is. The others leave their title and address. */
@@ -119,7 +127,11 @@ ${SLIDES} main > section, [data-lecture-player] main > section[hidden] { display
 .object-content :is([data-app], [data-sim]) > a::after { content: attr(href); display: block; font-size: .7em; font-weight: 400; overflow-wrap: anywhere; }
 .sheet-frame { width: auto !important; height: auto !important; }
 .sheet { transform: none !important; zoom: var(--lecture-print, 1); min-height: 539px; margin-inline: auto; }
-${READING} main { page: reading; min-height: 0; }
+/* All of the page, or what comes after the lesson would ask for another paper. Firefox divides a column between pages, and not a grid. */
+${READING} body { page: reading; }
+${READING} main { min-height: 0; }
+${READING} .blocks { display: flex; flex-direction: column; }
+${READING} .blocks > * { flex: none; }
 ${READING} main > h1 { max-width: none; padding: 0 0 .6rem; }
 ${READING} main > section { padding: .7rem 0 !important; }
 ${READING} main > section:is([data-theme-base], [data-theme-background]) { padding: 1rem !important; }
@@ -127,7 +139,10 @@ ${READING} .sheet { min-height: 0; }
 ${READING} :is(.sheet-title, .reading-section) { break-after: avoid; }
 ${READING} .drawing { break-inside: avoid; }
 ${READING} .object-content${FREE} > :is([data-app], [data-sim]):not([data-app-state="open"]) { height: auto; }
-.object-content :is(pre, tr, img) { break-inside: avoid; }
+.object-content :is(pre, tr, img, figure, table, blockquote, [data-role="question"]) { break-inside: avoid; }
+.object-content caption { break-after: avoid; }
+/* There is nothing to scroll on paper. */
+.stage-object[data-positioned] > .object-content, ${READING} .object-content${FREE}:has(> table) { overflow: visible; }
 }`;
 
 // Between the slide and the bar. Only a lesson with narration has it.

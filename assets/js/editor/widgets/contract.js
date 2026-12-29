@@ -97,15 +97,16 @@ export function checkWidgetConnection(id, params, other) {
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const err = (param, key, message) => ({param, key, message});
-/** Ranges of a widget: the names of its limits and of the initial value inside them (the XY control has one per axis). */
-const rangesOf = (id) => (id === 'xy' ? ['x', 'y'].map((a) => [`${a}min`, `${a}max`, `${a}0`]) : 'max' in must(id).params ? [['min', 'max', 'initial']] : []);
+const SCREEN = {scope: [['ymin', 'ymax']], xyscope: [['xmin', 'xmax'], ['ymin', 'ymax']]};
+/** Ranges of a widget: the names of its limits and of the initial value inside them (the XY control has one per axis; a scope, its scales when they are fixed). */
+const rangesOf = (id, p) => (isScope(id) ? (p.autoscale ? [] : SCREEN[id]) : id === 'xy' ? ['x', 'y'].map((a) => [`${a}min`, `${a}max`, `${a}0`]) : 'max' in must(id).params ? [['min', 'max', 'initial']] : []);
 /**
  * What is wrong between the limits, the step and the initial value, or null: {param, rule: 'range' | 'step' | 'initial' | 'integerLimits', message}. NaN is a value
  * not known yet (an expression before the run): a rule that needs it is not judged.
  */
 export function rangeProblem(id, params = {}) {
   const has = must(id).params, p = resolveWidgetParams(id, params), bad = (param, rule, message) => ({param, rule, message});
-  for (const [lo, hi, first] of rangesOf(id)) {
+  for (const [lo, hi, first] of rangesOf(id, p)) {
     if (p[lo] >= p[hi] || [p[lo], p[hi]].some((v) => Math.abs(v) === Infinity)) return bad(hi, 'range', `${hi} must be greater than ${lo}, both finite.`);
     if ('step' in has && (p.step < 0 || p.step > p[hi] - p[lo])) return bad('step', 'step', `step must be between 0 and the range (${lo} to ${hi}).`);
     if (first in has && (p[first] < p[lo] || p[first] > p[hi])) return bad(first, 'initial', `${first} must be inside [${lo}, ${hi}].`);
@@ -136,7 +137,6 @@ export function checkWidgetParams(id, params = {}) {
     if (e) return err('initial', 'widget.err.option', 'The initial option must be the position of one of the options.');
   }
   if (isScope(id)) {
-    for (const [lo, hi] of id === 'scope' ? [['ymin', 'ymax']] : [['xmin', 'xmax'], ['ymin', 'ymax']]) if (!p.autoscale && !(p[lo] < p[hi])) return err(hi, 'widget.err.range', `${hi} must be greater than ${lo}.`);
     if (id === 'scope' && p.trigMode !== 'free' && p.trigPos > 100) return err('trigPos', 'widget.err.percent', 'The position of the trigger goes from 0 to 100 %.');
     const e = acquisitionProblem({...scopeSettings(p), channels: 16});
     if (e) return e.param === 'depth' ? err('depth', 'widget.err.depth', 'The stored time must be 0 (one window) or at least the window.') : err(e.param, 'widget.err.save', 'The saving period must be shorter than the window.');

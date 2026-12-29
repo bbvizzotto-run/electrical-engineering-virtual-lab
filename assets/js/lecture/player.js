@@ -17,9 +17,12 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const HEIGHT = 540;
   const NARROW = 640;
   const TEXTS = {
-    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides', 'Nenhum slide disponível'],
-    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides', 'No slide available'],
-    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas', 'Ninguna diapositiva disponible'],
+    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides', 'Nenhum slide disponível',
+      'Mais opções', 'PDF dos slides', 'PDF da leitura', 'Na janela de impressão, escolha “Salvar como PDF”.', 'A impressão não abriu aqui. Abra o arquivo da aula direto no navegador e tente de novo.'],
+    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides', 'No slide available',
+      'More options', 'PDF of the slides', 'PDF of the reading', 'In the print window, choose “Save as PDF”.', 'Printing did not open here. Open the file of the lesson directly in the browser and try again.'],
+    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas', 'Ninguna diapositiva disponible',
+      'Más opciones', 'PDF de las diapositivas', 'PDF de la lectura', 'En la ventana de impresión, elija “Guardar como PDF”.', 'La impresión no se abrió aquí. Abra el archivo de la clase directamente en el navegador e inténtelo de nuevo.'],
   };
   const window = document.defaultView;
   const root = document.documentElement;
@@ -67,7 +70,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const quiz = questions?.(document, main.lang, { id: main.dataset.lessonId ?? null });
   const asked = quiz ? Array.from(main.querySelectorAll('[data-role="question"]'), quiz.prepare) : [];
   for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
-  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
+  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle, , moreText, slidesPdf, readingPdf, paperText, noPaperText] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -399,7 +402,22 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       if (paced && stages[index].shown > shown) steps[stages[index].shown - 1].scrollIntoView({ block: 'nearest' });
     },
   });
-  bar.append(name, ...(speech ? [speech.button] : []), previous, choice, position, next, ...(quiz ? [quiz.button] : []), mode, full, announcement);
+  // What is used now and then. The full screen is also here where the bar has no room for it.
+  const more = button(moreText, '⋯');
+  const menu = make('div', 'lecture-menu');
+  const [slidesPaper, readingPaper, wide] = [slidesPdf, readingPdf, fullText].map(text => {
+    const item = make('button', '', text);
+    item.type = 'button';
+    return item;
+  });
+  const paperNote = make('p', '', paperText);
+  paperNote.setAttribute('role', 'alert');
+  wide.dataset.wide = '';
+  menu.append(slidesPaper, ...(reading ? [readingPaper] : []), paperNote, wide);
+  menu.hidden = true;
+  more.dataset.more = '';
+  more.setAttribute('aria-expanded', 'false');
+  bar.append(name, ...(speech ? [speech.button] : []), previous, choice, position, next, ...(quiz ? [quiz.button] : []), mode, more, menu, full, announcement);
   main.after(...(speech ? [speech.strip] : []), bar);
 
   let active = -1;
@@ -641,7 +659,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     go(id, focus);
   }
 
-  const LOCAL = 'input, select, textarea, [contenteditable], [tabindex="0"], [data-lecture-view]';
+  const LOCAL = 'input, select, textarea, [contenteditable], [tabindex="0"], [data-lecture-view], .lecture-menu';
   // Black or white screen, as in the presentation programs. Any key or click brings the slide back.
   let blank = null;
   function uncover() {
@@ -739,16 +757,89 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   document.addEventListener('keydown', onKey, { signal });
   // The scroll of the reading can write another address before this event arrives.
   window.addEventListener('hashchange', ({ newURL }) => follow(true, new window.URL(newURL)), { signal });
-  full.hidden = !document.fullscreenEnabled;
-  full.addEventListener('click', () => {
+  full.hidden = wide.hidden = !document.fullscreenEnabled;
+  for (const item of [full, wide]) item.addEventListener('click', () => {
+    openMenu(false);
     const change = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
-    change.catch(() => { full.hidden = true; });
+    change.catch(() => { full.hidden = wide.hidden = true; });
   });
   document.addEventListener('fullscreenchange', () => {
     const text = document.fullscreenElement ? exitText : fullText;
-    full.title = text;
+    full.title = wide.textContent = text;
     full.setAttribute('aria-label', text);
   }, { signal });
+
+  function openMenu(value) {
+    if (value === !menu.hidden) return;
+    menu.hidden = !value;
+    more.setAttribute('aria-expanded', String(value));
+    if (value) {
+      paperNote.textContent = paperText;
+      slidesPaper.focus({ preventScroll: true });
+    } else if (menu.contains(document.activeElement) || document.activeElement === document.body) more.focus({ preventScroll: true });
+  }
+  more.addEventListener('click', () => openMenu(menu.hidden));
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    openMenu(false);
+    more.focus({ preventScroll: true });
+  });
+  bar.addEventListener('focusout', ({ relatedTarget }) => { if (relatedTarget && !menu.contains(relatedTarget) && relatedTarget !== more) openMenu(false); });
+  document.addEventListener('pointerdown', ({ target }) => { if (!menu.hidden && !menu.contains(target) && target !== more) openMenu(false); }, { signal });
+
+  /**
+   * The lesson as a PDF, by the print window of the browser: `slides`, one page for each, or `reading`, running text in A4, whatever is on
+   * the screen. The questions come without answers. The screen comes back as it was. False when the place of the lesson does not let it print.
+   */
+  let exporting = null;
+  const patience = time => new Promise(resolve => { window.setTimeout(resolve, time); });
+  async function exportPaper(kind) {
+    if (exporting) return false;
+    const wanted = kind === 'reading' && !!reading;
+    const task = exporting = { started: false, end: null, ended: null };
+    task.ended = new Promise(resolve => { task.end = resolve; });
+    speech?.rest();
+    // What is not there yet: an image, a font, or the options that a script calculates. An image that does not come leaves its description.
+    const images = Array.from(main.querySelectorAll('img')).filter(image => !image.complete);
+    await Promise.race([Promise.all([quiz?.settled(), document.fonts?.ready, ...images.map(image => image.decode().catch(() => {}))]), patience(10000)]);
+    const flow = root.hasAttribute('data-lecture-flow'), [was, top, title, offset] = [isReading, main.scrollTop, document.title, slides[active].scrollTop];
+    const hidden = slides.map(slide => slide.hidden);
+    const set = value => {
+      isReading = value;
+      root.toggleAttribute('data-lecture-reading', value);
+    };
+    set(wanted);
+    if (wanted) {
+      root.removeAttribute('data-lecture-flow');
+      for (const slide of slides) slide.hidden = false;
+    }
+    // The name that the browser suggests for the file.
+    document.title = `${title} - ${(wanted ? readText : slidesText).toLowerCase()}`;
+    window.print();
+    // Some browsers open the window later, and tell nothing when it is not allowed.
+    for (let wait = 0; !task.started && wait < 20; wait += 1) await patience(50);
+    if (task.started) await task.ended;
+    document.title = title;
+    set(was);
+    slides.forEach((slide, index) => { slide.hidden = hidden[index]; });
+    root.toggleAttribute('data-lecture-flow', flow);
+    if (was) fitDrawings();
+    else {
+      scale = 0;
+      fit();
+    }
+    main.scrollTop = top;
+    slides[active].scrollTop = offset;
+    exporting = null;
+    return task.started;
+  }
+  for (const [item, kind] of [[slidesPaper, 'slides'], [readingPaper, 'reading']]) item.addEventListener('click', async () => {
+    openMenu(false);
+    if (await exportPaper(kind)) return;
+    openMenu(true);
+    paperNote.textContent = noPaperText;
+  });
 
   // The live view stays mounted while its snapshot is printed in its place.
   let printing = null;
@@ -758,8 +849,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     printing = null;
     if (isReading) fitDrawings();
     for (const copy of copies) copy.remove();
-    for (const id of mounted.keys()) container(id).removeAttribute('data-lecture-live');
+    for (const element of main.querySelectorAll('[data-lecture-live]')) element.removeAttribute('data-lecture-live');
     if (focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+    exporting?.end();
   }
   window.addEventListener('afterprint', endPrint, { signal });
   window.addEventListener('beforeprint', () => {
@@ -767,6 +859,15 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // Sessions may have changed since a slide was left: print the current state of every view.
     const copies = [];
     printing = { copies, focused: document.activeElement };
+    if (exporting) {
+      exporting.started = true;
+      for (const [question, copy] of quiz?.papers() ?? []) {
+        copy.dataset.lectureCopy = '';
+        question.dataset.lectureLive = '';
+        question.after(copy);
+        copies.push(copy);
+      }
+    }
     for (const id of Object.keys(views)) {
       const place = container(id);
       if (!place) continue;
@@ -798,7 +899,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       const { hidden } = section;
       section.hidden = false;
       makeRoom(stage);
-      sheet.style.setProperty('--lecture-print', String(Math.max(.5, Math.min(1, (HEIGHT - 1) / sheet.offsetHeight))));
+      const size = Math.min(1, (HEIGHT - 1) / sheet.offsetHeight);
+      sheet.style.setProperty('--lecture-print', String(Math.max(.5, size)));
+      section.toggleAttribute('data-lecture-page', size >= .5);
       section.hidden = hidden;
     }
     root.toggleAttribute('data-lecture-flow', flow);
@@ -859,5 +962,5 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     leave();
     speech?.destroy();
   }
-  return { show, step, placeOf, go, setReading, destroy, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
+  return { show, step, placeOf, go, setReading, exportPaper, destroy, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }

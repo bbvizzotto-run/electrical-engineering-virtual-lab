@@ -128,7 +128,7 @@ test('a path is reduced by the length walked, in matched pairs, with its ends an
   const n = 50000, x = Array.from({length: n}, (_, i) => Math.cos(i * 0.01)), y = x.map((_, i) => 1e-3 * Math.sin(i * 0.02)), at = reducePath(x, y, 1200);
   assert.ok(at.length <= 1200 && at.length > 600); assert.equal(at[0], 0); assert.equal(at.at(-1), n - 1); assert.ok(at.every((v, i) => i === 0 || v > at[i - 1]));
   const still = x.map((v, i) => (i < 40000 ? 1 : v)), kept = reducePath(still, y.map((v, i) => (i < 40000 ? 0 : v)), 1000); assert.ok(kept.filter((i) => i < 40000).length <= 2, 'a path that stops costs nothing');
-  assert.deepEqual(reducePath([1, NaN, 2], [0, 0, 1], 10), [0, 2]); assert.deepEqual(reducePath([], [], 10), []); assert.ok(reducePath(Array(50).fill(1), Array(50).fill(2), 10).length <= 2);
+  assert.deepEqual(reducePath([1, NaN, 2], [0, 0, 1], 10), [0, 1, 2]); assert.deepEqual(reducePath([], [], 10), []); assert.ok(reducePath(Array(50).fill(1), Array(50).fill(2), 10).length <= 2);
 });
 test('an XY screen cuts what leaves the box, widens an axis for equal scales and marks the present point', () => {
   const box = {x: 0, y: 0, w: 100, h: 50}, fixed = {autoscale: false, equal: false, xmin: 0, xmax: 10, ymin: 0, ymax: 10};
@@ -180,4 +180,17 @@ test('a whole-number widget with step 0 still moves with + / − and the arrows;
   assert.equal(keyCommand('slider', q, 0.5, 'End').value, 0.9);
   assert.equal(sliderValueAt(q, {axis: 'x', from: 0, to: 100}, {x: 100, y: 0}), 0.9, 'dragging to the end gives the same value');
   assert.equal(keyCommand('slider', q, 0.5, 'Home').value, 0);
+});
+test('a pair that is not finite breaks the path of the XY screen, and the present point goes with it', () => {
+  const fixed = {autoscale: false, equal: false, xmin: 0, xmax: 10, ymin: 0, ymax: 10}, box = {x: 0, y: 0, w: 100, h: 50};
+  assert.deepEqual(reducePath([0, NaN, 2], [0, NaN, 2], 10), [0, 1, 2]); assert.deepEqual(reducePath([0, 1, 2, 3], [0, 1, Infinity, NaN], 10), [0, 1, 3]); assert.deepEqual(reducePath([NaN, 1, 2], [0, 1, 2], 10), [1, 2]); assert.deepEqual(reducePath([NaN], [NaN], 10), []);
+  assert.deepEqual(xyScreen([0, NaN, 2], [0, NaN, 2], fixed, box).lines, [], 'two points alone draw no line');
+  const two = xyScreen([0, 1, NaN, 1, 2], [0, 1, 0, 1, 2], fixed, box); assert.equal(two.lines.length, 2); assert.deepEqual(two.last, [20, 40]);
+  assert.equal(xyScreen([0, 1, NaN], [0, 1, 1], fixed, box).last, null); assert.equal(xyScreen([0, 1, NaN], [0, 1, 1], fixed, box).lines.length, 1);
+  // a reduced path keeps the stretches apart, within the limit of points, whatever the number of gaps
+  for (const every of [2, 3, 50, 5000]) for (const tail of [false, true]) {
+    const n = 20000, x = Array.from({length: n}, (_, i) => (i % every === every - 1 ? NaN : Math.cos(i * 0.01))), y = x.map((_, i) => Math.sin(i * 0.013)); x[n - 1] = tail ? NaN : 0.5;
+    const at = reducePath(x, y, 1200); assert.ok(at.length <= 1200 && at.every((i, k) => !k || i > at[k - 1])); assert.equal(at.at(-1), n - 1);
+    for (let k = 1; k < at.length; k++) if (Number.isFinite(x[at[k - 1]]) && Number.isFinite(x[at[k]])) assert.ok(x.slice(at[k - 1], at[k]).every(Number.isFinite), `${every}: joined over a gap`);
+  }
 });
