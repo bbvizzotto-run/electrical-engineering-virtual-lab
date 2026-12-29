@@ -71,10 +71,10 @@ export const hardCount = (r) => r.throughBody.length + r.pinsOnWire.length + r.o
  * to cross the lead of the next one), the wires of the component are routed again, and the change is kept only if the hard count falls (ties: the
  * quality score). Bodies may not overlap and the pins stay on the grid.
  */
-export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6} = {}) {
+export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6, onlyComponents = null, acceptCandidate = null} = {}) {
   let st = JSON.parse(JSON.stringify(state)), turned = 0;
   const report = (x) => analyzeWires(x, registry, {bodyOf});
-  const key = (r) => [hardCount(r), wireQualityScore(r)];
+  const key = (r) => [onlyComponents ? r.throughBody.filter(x=>onlyComponents.has(x.component)).length : hardCount(r), wireQualityScore(r)];
   const better = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1] - 1e-9);
   for (let round = 0; round < rounds; round++) {
     const r0 = report(st);
@@ -83,14 +83,16 @@ export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6} 
     const comps = new Set();
     for (const w of st.wires) if (wiresBad.has(w.id)) for (const e of [w.from, w.to]) if (e.componentId !== undefined) comps.add(e.componentId);
     for (const x of r0.pinsOnWire) comps.add(x.pin.split('.')[0]);
+    if(onlyComponents)for(const x of r0.throughBody)comps.add(x.component);
     let progress = false;
     for (const id of comps) {
+      if(onlyComponents&&!onlyComponents.has(id))continue;
       const c = st.components.find((x) => x.id === id);
       if (!c) continue;
       const desc = registry.getType(c.type);
       let cur = key(report(st));
       const stub = st.wires.filter((w) => w.from.componentId === id || w.to.componentId === id).length === 1;   // a label or a ground: it can also slide away from its pin
-      const ops = ['mirror', 'flipV', {rotate: 180}, {rotate: 90}, {rotate: 270}, ...(stub ? [10, 20, 30, 40].flatMap((d) => [{move: {x: d, y: 0}}, {move: {x: -d, y: 0}}, {move: {x: 0, y: d}}, {move: {x: 0, y: -d}}]) : [])];
+      const ops = [...(onlyComponents?[{rotate: 90},{rotate: 270},{rotate: 180},'mirror','flipV']:['mirror','flipV',{rotate:180},{rotate:90},{rotate:270}]), ...(stub || onlyComponents ? [10, 20, 30, 40].flatMap((d) => [{move: {x: d, y: 0}}, {move: {x: -d, y: 0}}, {move: {x: 0, y: d}}, {move: {x: 0, y: -d}}]) : [])];
       for (const op of ops) {
         let q;
         try { q = op.move ? {position: {x: c.position.x + op.move.x, y: c.position.y + op.move.y}, rotation: c.rotation ?? 0, mirror: !!c.mirror, tilt: c.tilt} : placementAfter(desc, {position: c.position, rotation: c.rotation ?? 0, mirror: !!c.mirror, tilt: c.tilt}, op); } catch { continue; }
@@ -115,7 +117,7 @@ export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6} 
         }
         const polished = clearPinsFromWires(cand, registry, {bodyOf, only: ids, grid, extended: true}).state;
         const rep = report(polished), k = key(rep);
-        if (rep.bodyOverlaps.length === 0 && better(k, cur)) { st = polished; cur = k; turned++; progress = true; break; }
+        if (rep.bodyOverlaps.length === 0 && better(k, cur) && (!acceptCandidate || acceptCandidate(polished,st))) { st = polished; cur = k; turned++; progress = true; break; }
       }
     }
     if (!progress) break;

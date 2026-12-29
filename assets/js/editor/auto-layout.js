@@ -20,8 +20,9 @@ const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.m
 import {splitSharedRuns, branchReport} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
-import {analyzeWires} from './wire-quality.js?v=1.1.183';
-import {clearPinsFromWires} from './wire-clearance.js?v=1.1.183';
+import {findPowerBridges} from './routing-topology.js?v=1.1.183';
+import {analyzeWires, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
+import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -408,7 +409,7 @@ export function assertDomainGeometry(state, registry, newIds = new Set(state.wir
     if (Number.isFinite(crossingCost(a.k,b.k))) continue;
     const side=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
     if (a.x0<=b.x1 && b.x0<=a.x1 && a.y0<=b.y1 && b.y0<=a.y1 &&
-      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) throw new Error(`auto-layout: cruzamento proibido (${a.k}/${b.k})`);
+      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) throw new Error(`auto-layout: cruzamento proibido (${a.k}/${b.k}, ${a.id}/${b.id})`);
   }
 }
 /** Pairs of components whose body boxes (inflated by `margin`) overlap. */
@@ -590,16 +591,17 @@ export function autoLayout(args) {
     }
   }
   if (legacy) { if(!winner) throw error; return winner; }
-  const consider = r => {
-    if (!r) return;
-    if (!winner) { winner=r; return; }
-    const a=r.stats.quality,b=winner.stats.quality;
+  const better=(r,base)=>{
+    if(!r)return false;
+    if(!base)return true;
+    const a=r.stats.quality,b=base.stats.quality;
     // No new geometric defect or fallback warning in exchange for improving another.
-    if (a.slice(0,7).some((v,i) => v>b[i])) return;
+    if(a.slice(0,7).some((v,i)=>v>b[i]))return false;
     const hardBetter=compareLayoutQuality(a.slice(0,7),b.slice(0,7))<0;
-    if (!hardBetter && (r.stats.crossings>winner.stats.crossings || r.stats.bends>winner.stats.bends)) return;
-    if (compareLayoutQuality(a,b)<0) winner=r;
+    if(!hardBetter&&(r.stats.crossings>base.stats.crossings||r.stats.bends>base.stats.bends))return false;
+    return compareLayoutQuality(a,b)<0;
   };
+  const consider=r=>{if(better(r,winner))winner=r;};
   // A bounded independent reroute, with more terminal protection and constrained nets first.
   if ((!winner || winner.stats.netsRouted) && (args.netlist.components.length <= 80 || !winner) && (!winner || winner.stats.quality.slice(0,7).some(Boolean) || winner.stats.bends > 0)) {
     for (const orient of orientations) consider(attempt(orient,0,1));
@@ -608,9 +610,30 @@ export function autoLayout(args) {
       (!winner || winner.stats.crossings || winner.stats.quality.slice(0,7).some(Boolean) || winner.stats.bends > 12)) {
     for (const orient of orientations) consider(attempt(orient,0,2));
   }
-  if (!winner) throw error;
+  // Topological templates are a single additional candidate, only for fresh automatically
+  // placed drawings. Explicit/user placements and the legacy comparator are never affected.
+  let topologyCandidate,topologyError;
+  const bridges=args.options?.orient !== false && args.options?.topology !== false && !args.previous &&
+      !Object.keys(args.positions??{}).length && args.netlist.components.length<=100 ? findPowerBridges(args.netlist.components) : [];
+  if(bridges.length) {
+    topologyCandidate=attempt(true,0,4);
+    if(!topologyCandidate)topologyError=error?.message;
+    // Repair the candidate locally before rejecting it on remediable geometry.
+    if(topologyCandidate&&!better(topologyCandidate,winner)&&topologyCandidate.stats.quality.slice(0,7).some(Boolean))
+      topologyCandidate=refine(topologyCandidate);
+    consider(topologyCandidate);
+    if(winner!==topologyCandidate&&bridges.length>1&&bridges.every(g=>g.family==='rectifier')) {
+      const alternate=attempt(true,0,5);
+      if(alternate&&better(alternate,winner)){topologyCandidate=alternate;consider(alternate);}
+    }
+  }
+  if(!winner)throw error;
+  if(bridges.length)winner.stats.topologyTrial=topologyCandidate?{groups:topologyCandidate.stats.bridgeGroups,bends:topologyCandidate.stats.bends,
+    crossings:topologyCandidate.stats.crossings,labels:topologyCandidate.stats.labelsAdded,quality:topologyCandidate.stats.quality,selected:winner===topologyCandidate}:{groups:bridges.length,selected:false,error:topologyError};
   // Local rip-up is cheaper than rebuilding the entire layout and also handles one remaining crossing
   // or excess bends in an otherwise clean schematic. Only newly generated wires are editable.
+  function refine(winner) {
+  const consider=r=>{if(better(r,winner))winner=r;};
   if (winner.stats.netsRouted && (winner.stats.crossings || winner.stats.bends > 0 || winner.stats.quality.slice(0,7).some(Boolean))) {
     const {registry,options={}}=args, G=options.grid??G_DEFAULT, sizeOf=options.sizeOf??defaultSize(registry);
     const previousIds=new Set((args.previous?.wires??[]).map(w=>w.id));
@@ -638,6 +661,39 @@ export function autoLayout(args) {
     }
   }
   return winner;
+  }
+  winner=refine(winner);
+  // Meters reserve their place in the physical graph; their final orientation and labels'
+  // orientation/offset are decided against the completed route, never the user's drawing.
+  if(!args.previous&&!Object.keys(args.positions??{}).length&&args.options?.orient!==false){
+    const {registry,options={}}=args, sizeOf=options.sizeOf??defaultSize(registry);
+    const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
+    const onlyComponents=new Set(winner.document.components.filter(c=>isLateRoutingSymbol(registry,c)).map(c=>c.id));
+    const report=state=>analyzeWires(state,registry,{bodyOf});
+    const before=report(winner.document);
+    const hits=r=>r.throughBody.filter(x=>onlyComponents.has(x.component)).length;
+    if(hits(before)){
+      const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
+      const expected=partition(winner.document);
+      const acceptCandidate=(candidate,previous)=>{
+        try{
+          assertDomainGeometry(candidate,registry);
+          fromJSON(candidate,registry);
+          const a=report(candidate),b=report(previous);
+          return partition(candidate)===expected&&hits(a)<hits(b)&&
+            ['pinsOnWire','throughBody','bodyOverlaps','overlaps','crossingsNearPin','crossings','uTurns'].every(k=>a[k].length<=b[k].length);
+        }catch{return false;}
+      };
+      const result=reorientRepair(winner.document,registry,{bodyOf,grid:options.grid??G_DEFAULT,rounds:2,onlyComponents,acceptCandidate});
+      if(result.turned){
+        const stats={...winner.stats};
+        measureLayout(result.state,registry,bodyOf,options.grid??G_DEFAULT,stats,winner.warnings,stats.shaftsOpen,true);
+        winner={...winner,document:result.state,stats};
+      }
+    }
+    winner.stats.lateBodyHits=hits(report(winner.document));
+  }
+  return winner;
 }
 function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {
   const G = options.grid ?? G_DEFAULT;
@@ -650,7 +706,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const domainPolicy = options.priority !== false;
   const variant = domainPolicy ? options.routingVariant ?? 0 : 0;
   const classWeights = (kind, forward = false) => ({kind, bend: ROUTING_COST[kind].bend * 10 * (variant === 2 ? 2 : 1), crossScale: variant === 2 ? 3 : 1, near: ROUTING_COST[kind].near * 10, forward,
-    protectLeads: variant === 1 || variant === 2, pinClear: variant === 1 ? 2 : variant === 2 ? 1 : 0});
+    protectLeads: variant === 1 || variant === 2 || variant >= 4, pinClear: variant === 1 ? 2 : variant === 2 || variant === 5 ? 1 : 0});
   const namedNets = new Set(options.namedNets ?? []);
   const warnings = [];
   let shaftsOpen = 0;                          // shafts (mechanical nets) that could not be drawn straight
@@ -739,11 +795,15 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
 
   /* ---------- 4. placement of components without a known position ---------- */
   const todo = [...comps.values()].filter((c) => !placement.has(c.id));
+  let bridgeGroups=0;
+  const topologyLocked=new Set();
   if (todo.length) {
-    if (!placement.size) fullPlacement(todo);
-    else incrementalPlacement(todo);
+    if (!placement.size) {
+      if(variant>=4)bridgeGroups=placePowerTopology(todo,topologyLocked);
+      if(!bridgeGroups)fullPlacement(todo);
+    } else incrementalPlacement(todo);
   }
-  if (options.orient === true && todo.length) orientComponents(todo);
+  if (options.orient === true && todo.length) orientComponents(todo.filter(c=>!topologyLocked.has(c.id)));
   if (todo.length) alignShafts(todo);
   for (const c of comps.values()) { const p = placement.get(c.id); c.position = {x: p.x, y: p.y}; c.rotation = p.rotation; c.mirror = p.mirror; }
 
@@ -796,7 +856,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   };
   let wireSeq = 0, tagSeq = 0;
   const newWires = [], stubWires = [];
-  const stats = {components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
+  const stats = {bridgeGroups, components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
 
   const addHelper = (type, name, preferredId) => {
     const d = d_of(type), params = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
@@ -830,7 +890,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       probe.position = {x: snapTo(cand.at.x - off.x, G), y: snapTo(cand.at.y - off.y, G)};
       const box = boxOf(probe, size);
       if (collides(box, 10)) continue;
-      if (domainPolicy && routerKind === 'grid') {
+      if (domainPolicy) {
         const [i0,j0]=router.toCell({x:box.x0,y:box.y0}), [i1,j1]=router.toCell({x:box.x1,y:box.y1});
         let occupied=false; for(let j=j0;j<=j1&&!occupied;j++)for(let i=i0;i<=i1;i++)if(router.inside(i,j)&&router.occ.has(router.idx(i,j))){occupied=true;break;}
         if (occupied) continue;
@@ -969,7 +1029,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     return sum + (9-free);
   },0);
-  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: CLASS_RANK[netClass(n)], difficulty: variant === 1 || variant === 2 ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: variant>=4&&netClass(n)==='thermal'&&n.pins.length>2 ? -1 : CLASS_RANK[netClass(n)], difficulty: variant === 1 || variant === 2 ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -983,15 +1043,15 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const drv = n.pins.filter((p) => p.port.kind === 'signal-out'), con = n.pins.filter((p) => p.port.kind === 'signal-in');
     return drv.some((d) => con.some((c) => router.pinPos(c.ref).x <= router.pinPos(d.ref).x));
   };
-  function labelNet(n, maxWireCost = Infinity) {
+  function labelNet(n, maxWireCost = Infinity, singletons = false) {
     // Keep short local connections wired, using one label per cluster rather than one per pin.
-    if (domainPolicy && routerKind === 'grid' && variant > 0 && n.pins.length >= 3) {
+    if (!singletons && domainPolicy && routerKind === 'grid' && variant > 0 && n.pins.length >= 3) {
       const groups = clusterLabelPins(n.pins, p => router.pinPos(p.ref), netClass(n) === 'power' ? 120 : 160);
       if (groups.length > 1 && groups.length < n.pins.length && tryLabelNet(n,maxWireCost,groups)) return true;
     }
-    return tryLabelNet(n,maxWireCost,n.pins.map(p=>[p]));
+    return tryLabelNet(n,maxWireCost,n.pins.map(p=>[p]),singletons);
   }
-  function tryLabelNet(n, maxWireCost, groups) {
+  function tryLabelNet(n, maxWireCost, groups, strict = false) {
     const hybrid = groups.some(g => g.length > 1);
     const name = labelName(n);
     const kinds = isPhysical(n.pins[0].port) ? 'phys' : 'sig';
@@ -1019,7 +1079,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if (!ok || !preferLabels(maxWireCost,labelCost(labelKind(n),plans.length,cost))) {
         for(const tag of tags.reverse()) router.undo(tag);
         Object.assign(router,saved);
-        if (!ok && maxWireCost === Infinity && !hybrid) {
+        if (!ok && maxWireCost === Infinity && !hybrid && !strict) {
           // No direct grid route exists (or the label is required by the model).
           // Try the constrained pair router for the stubs; the final hard check rejects invalid geometry.
           for (const pl of plans) commitStub(pl);
@@ -1059,6 +1119,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const cap = labelCapable(n);
     if (isNamed(n) && cap) { if (labelNet(n)) continue; warnings.push(`rede ${n.name}: sem espaço para os rótulos com o nome da rede`); }
     if (n.pins.length < 2) continue;
+    // A shared heatsink across a bridge collects several thermal terminals in the
+    // power lanes. Prefer separate label stubs here rather than cross the DC rails.
+    if(variant>=4&&netClass(n)==='thermal'&&cap&&n.pins.length>2&&labelNet(n,Infinity,true))continue;
     const taps = tapGroups(n);
     if (taps) {
       for (const g of taps) {
@@ -1124,6 +1187,180 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
 
   /* ---------------------------------------------------------------------------------------------------------------- */
   /** Layered placement of every component of `list` (no component has a known position). */
+  /** Bridge-aware placement candidate. The netlist is unchanged; all coordinates are
+   * local to this candidate. Power and control are separated before routing. */
+  function placePowerTopology(list, locked) {
+    const groups=findPowerBridges(real);
+    if(!groups.length)return 0;
+    const rawById=new Map(real.map(c=>[c.id,c]));
+    const placedBoxes=new Map(), reserved=[], outputParts=new Set();
+    let outputEdge=-Infinity;
+    const placed=(c,p)=>({...c,position:{x:p.x,y:p.y},rotation:p.rotation,mirror:p.mirror});
+    const fits=(c,p,keepCorridors=true)=>{
+      if(![p.x,p.y].every(Number.isSafeInteger))return false;
+      const pc=placed(c,p), b=boxOf(pc,sizeOf(c)), m=20;
+      if(outputParts.has(c.id)&&b.x0<outputEdge)return false;
+      if(portList(c).some(port=>{const a=transformPoint(port.offset,p.rotation,p.mirror,pc.position);return a.x%G||a.y%G;}))return false;
+      return ![...placedBoxes.values(),...(keepCorridors?reserved:[])].some(o=>b.x0<o.x1+m&&o.x0<b.x1+m&&b.y0<o.y1+m&&o.y0<b.y1+m);
+    };
+    const commit=(c,p)=>{placement.set(c.id,p);placedBoxes.set(c.id,boxOf(placed(c,p),sizeOf(c)));locked.add(c.id);};
+    // Return an orientation that puts the two power terminals on one vertical axis.
+    const vertical=(c,terminals,x,y,anchorBottom=false)=>{
+      const ps=portList(c), a=ps.find(p=>p.id===terminals[0]), b=ps.find(p=>p.id===terminals[1]);
+      if(!a||!b||portClass(a)!=='power'||portClass(b)!=='power')return null;
+      const candidates=[];
+      for(const mirror of [false,true])for(const rotation of [0,90,180,270]){
+        const u=transformPoint(a.offset,rotation,mirror,{x:0,y:0}),v=transformPoint(b.offset,rotation,mirror,{x:0,y:0});
+        if(u.x!==v.x||u.y>=v.y)continue;
+        const gate=ps.find(p=>p.kind==='signal-in');
+        const gateX=gate?transformPoint(gate.offset,rotation,mirror,{x:0,y:0}).x:u.x;
+        const p={x:x-u.x,y:y-(anchorBottom?v.y:u.y),rotation,mirror};
+        candidates.push({p,penalty:Number(gateX>u.x)*10+Number(mirror)});
+      }
+      return candidates.sort((a,b)=>a.penalty-b.penalty).map(k=>k.p).find(p=>fits(c,p,false))??null;
+    };
+    let gx=240;
+    const pitch=180,groupGap=420,geometry=[];
+    // Series-connected rectifiers share a DC rail: stack the bridges instead of
+    // stretching that common rail across both groups. Independent H bridges stay side by side.
+    const series=variant!==5&&groups.length===2&&groups.every(g=>g.family==='rectifier')&&groups.some(g=>groups.some(h=>g!==h&&g.bottom===h.top));
+    if(series)groups.sort((a,b)=>Number(groups.some(g=>g.bottom===a.top))-Number(groups.some(g=>g.bottom===b.top)));
+    for(const [groupIndex,g] of groups.entries()) {
+      const topY=160+(series?groupIndex*400:0),bottomY=topY+280;
+      if(series)gx=240;
+      const xs=[];
+      for(let index=0;index<g.legs.length;index++) {
+        const l=g.legs[index],x=gx+index*pitch,upper=comps.get(l.upper),lower=comps.get(l.lower);
+        const up=upper&&vertical(upper,l.upperPorts,x,topY),lo=lower&&vertical(lower,l.lowerPorts,x,bottomY,true);
+        if(!up||!lo){placement.clear();locked.clear();return 0;}
+        commit(upper,up);commit(lower,lo);xs.push(x);
+        // A capacitor (or resistor) across a semiconductor is drawn beside it, not in a distant layer.
+        for(const [a,b,yy,anchorBottom] of [[g.top,l.mid,topY,false],[l.mid,g.bottom,bottomY,true]]) {
+          const parallel=list.filter(c=>!placement.has(c.id)&&['capacitor','resistor'].includes(c.type)&&
+            [String(rawById.get(c.id)?.ports?.p),String(rawById.get(c.id)?.ports?.n)].sort().join('|')===[a,b].sort().join('|'));
+          for(const [j,c] of parallel.entries()){
+            const p=rawById.get(c.id).ports,terms=String(p.p)===a?['p','n']:['n','p'];
+            const q=vertical(c,terms,x+80+j*70,yy,anchorBottom);
+            if(q)commit(c,q);
+          }
+        }
+      }
+      geometry.push({g,xs,topY,bottomY});
+      // Keep the vertical phase trunks and the horizontal rail space free of later bodies.
+      for(const x of xs)reserved.push({x0:x-12,x1:x+12,y0:topY-50,y1:bottomY+50});
+      reserved.push({x0:xs[0]-35,x1:xs.at(-1)+35,y0:topY-50,y1:topY-20},
+        {x0:xs[0]-35,x1:xs.at(-1)+35,y0:bottomY+20,y1:bottomY+50});
+      gx=xs.at(-1)+groupGap;
+    }
+    // Cut at the bridge boundary, then follow the load side through filters, meters and
+    // mechanical shafts. Never use the ground/reference or a gate/thermal net to merge islands.
+    // A single active bridge has a conventional AC output; rectifiers have a DC output.
+    // For multiple active bridges the intermediate AC link is not an output load.
+    const boundary=new Set(groups.flatMap(g=>[g.top,g.bottom,...g.legs.map(l=>l.mid)]));
+    const allRectifiers=groups.every(g=>g.family==='rectifier');
+    const outputNets=allRectifiers
+      ? groups.flatMap(g=>[g.top,g.bottom]).filter(n=>groups.filter(g=>g.top===n||g.bottom===n).length===1)
+      : groups.length===1?groups[0].legs.map(l=>l.mid):[];
+    const isLoadEdge=p=>['power','mechanical'].includes(portClass(p.port));
+    const queue=[];
+    const addOutput=c=>{if(!placement.has(c.id)&&!outputParts.has(c.id)){outputParts.add(c.id);queue.push(c);}};
+    for(const name of outputNets){
+      const net=nets.get(name);
+      if(net&&!net.reference)for(const p of net.pins)if(portClass(p.port)==='power')addOutput(p.comp);
+    }
+    for(let i=0;i<queue.length;i++)for(const port of portList(queue[i])){
+      const net=pinInfo.get(refOf(queue[i].id,port.id));
+      if(!net||net.reference||boundary.has(net.name)||!isLoadEdge({port}))continue;
+      for(const p of net.pins)if(isLoadEdge(p))addOutput(p.comp);
+    }
+    outputEdge=Math.max(...[...placedBoxes.values()].map(b=>b.x1))+30;
+    // Passive/source branch across the two rails: put it to the side of its own bridge,
+    // with positive terminal above negative. The two rails can be at the same reference
+    // as another bridge, but their other net must match as well.
+    for(const {g,xs,topY,bottomY} of geometry)for(const c of list) {
+      if(placement.has(c.id)||!['vdc','capacitor','resistor'].includes(c.type))continue;
+      const p=rawById.get(c.id)?.ports??{},a=String(p.p),b=String(p.n);
+      if(!((a===g.top&&b===g.bottom)||(b===g.top&&a===g.bottom)))continue;
+      const terms=a===g.top?['p','n']:['n','p'],isSource=c.type==='vdc';
+      for(const distance of [120,200,280]) {
+        const x=outputParts.has(c.id)?Math.max(xs.at(-1)+distance,outputEdge+distance-80):isSource?xs[0]-distance:xs.at(-1)+distance;
+        const q=vertical(c,terms,x,topY+80);
+        if(q&&fits(c,q)){commit(c,q);break;}
+      }
+    }
+    // A transformer must face the bridges, not point vertically into their rail corridor.
+    // This candidate is limited to one clearly related transformer; other magnetics use the generic placement.
+    const transformers=list.filter(c=>!placement.has(c.id)&&['transformer','transformer3ph'].includes(c.type));
+    const relatedTransformer=transformers.length===1&&groups.every(g=>g.legs.some(l=>
+      Object.values(rawById.get(transformers[0].id)?.ports??{}).map(String).includes(l.mid)));
+    if(relatedTransformer&&geometry.length===2&&(series||groups[0].family==='switch')){
+      const c=transformers[0],sz=sizeOf(c),a=geometry[0],b=geometry[1];
+      const x=series?a.xs[0]-240:Math.round((a.xs.at(-1)+b.xs[0]-sz.W)/2);
+      const y=Math.round((a.topY+a.bottomY+b.topY+b.bottomY)/4-sz.H/2);
+      const q={x:snapTo(x,G),y:snapTo(y,G),rotation:0,mirror:false};
+      if(fits(c,q))commit(c,q);
+    }
+    const isPowerPart=c=>portList(c).some(p=>portClass(p)!=='signal');
+    const pending=list.filter(c=>!placement.has(c.id)&&isPowerPart(c));
+    const connected=c=>portList(c).flatMap(port=>{
+      const net=pinInfo.get(refOf(c.id,port.id));
+      if(!net||net.reference||portClass(port)==='signal')return [];
+      const targets=net.pins.filter(q=>q.comp.id!==c.id&&placement.has(q.comp.id)).map(q=>{
+        const pc=placed(q.comp,placement.get(q.comp.id)),ex=portExit(registry,pc,q.port,boxOf(pc,sizeOf(q.comp)));
+        return ex;
+      });
+      return targets.length?[{port,targets}]:[];
+    });
+    // Attach other power/multidomain components to already placed actual terminals. Try local
+    // axial alignments in eight orientations; score closest terminal on each connected net.
+    while(pending.length) {
+      const ranked=pending.map(c=>({c,targets:connected(c)})).sort((a,b)=>b.targets.length-a.targets.length);
+      const {c,targets}=ranked[0];
+      if(!targets.length)break;
+      pending.splice(pending.indexOf(c),1);
+      let best=null;
+      const score=(q)=>{
+        const pc=placed(c,q),box=boxOf(pc,sizeOf(c));
+        let total=0;
+        for(const {port,targets:ts}of targets){
+          const ex=portExit(registry,pc,port,box);
+          total+=Math.min(...ts.map(t=>{
+            const dx=t.pos.x-ex.pos.x,dy=t.pos.y-ex.pos.y;
+            const outward=dx*ex.dir[0]+dy*ex.dir[1],back=-(dx*t.dir[0]+dy*t.dir[1]);
+            return (portClass(port)==='power'?2:1)*(Math.abs(dx)+Math.abs(dy)+(dx&&dy?30:0)+(outward<0?110:0)+(back<0?70:0));
+          }));
+        }
+        return total+Number(q.mirror)*2;
+      };
+      for(const mirror of [false,true])for(const rotation of [0,90,180,270]) {
+        const candidates=new Map();
+        for(const {port,targets:ts} of targets) {
+          const off=transformPoint(port.offset,rotation,mirror,{x:0,y:0});
+          for(const t of ts.slice(0,6))for(const d of DIRS)for(const length of (outputParts.has(c.id)?[70,130,220,340,520,760,1000]:[70,130,220,340]))for(const lateral of [0,-80,80]){
+            const x=snapTo(t.pos.x+d[0]*length-d[1]*lateral-off.x,G),y=snapTo(t.pos.y+d[1]*length+d[0]*lateral-off.y,G);
+            candidates.set(x+','+y,{x,y,rotation,mirror});
+          }
+        }
+        for(const q of candidates.values())if(fits(c,q)) {
+          const k=score(q);
+          if(!best||k<best.k)best={q,k};
+        }
+      }
+      if(best)commit(c,best.q);
+    }
+    // Disconnected physical islands and control blocks keep the normal layered algorithm but
+    // are translated below the power section. Do not interleave signal blocks in bridge lanes.
+    const remainder=list.filter(c=>!placement.has(c.id));
+    if(remainder.some(c=>outputParts.has(c.id)))throw new Error('auto-layout: região de carga não localizada');
+    if(remainder.length) {
+      fullPlacement(remainder);
+      const upperBound=Math.max(...[...placedBoxes.values()].map(b=>b.y1));
+      const boxes=remainder.map(c=>boxOf(placed(c,placement.get(c.id)),sizeOf(c)));
+      const dy=snapTo(upperBound+180-Math.min(...boxes.map(b=>b.y0)),G);
+      for(const c of remainder){const p=placement.get(c.id);placement.set(c.id,{...p,y:p.y+dy});}
+    }
+    return groups.length;
+  }
   function fullPlacement(list) {
     const idsList = list.map((c) => c.id), index = new Map(idsList.map((id, i) => [id, i]));
     const succ = new Map(idsList.map((id) => [id, []])), adj = new Map(idsList.map((id) => [id, []]));

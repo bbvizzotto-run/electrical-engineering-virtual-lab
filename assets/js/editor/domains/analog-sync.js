@@ -28,11 +28,12 @@ import {isSubcktBlockType, subcktBlockLocalBox, matchSubcktBlockInstance} from '
 import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass} from '../routing-policy.js?v=1.1.183';
+import {findPowerBridges} from '../routing-topology.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
 import {splitSharedRuns, branchReport} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from '../wire-clearance.js?v=1.1.183';
-import {segmentInRect, crossPoint, analyzeWires, wireQualityScore} from '../wire-quality.js?v=1.1.183';
+import {segmentInRect, crossPoint, analyzeWires, wireQualityScore, isLateRoutingSymbol} from '../wire-quality.js?v=1.1.183';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -858,7 +859,7 @@ function tidy(W, queue) {
 }
 
 /** Free-space search: best (lowest cost) non-overlapping placement of `type` around `center`. Returns {position,rotation} or null. */
-function searchSpot(W, type, {center, cost, rotations = isSpiceWidget(type) ? [0, 180] : [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS, params = null}) {
+function searchSpot(W, type, {center, cost, rotations = isSpiceWidget(type) ? [0, 180] : [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS, params = null, allowed = () => true}) {
   const others = schematicComponents(W).filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
   let best = null, bestCost = Infinity;
   for (const rot of rotations) {
@@ -866,7 +867,7 @@ function searchSpot(W, type, {center, cost, rotations = isSpiceWidget(type) ? [0
     for (let dy = -radius; dy <= radius; dy += 10) for (let dx = -radius; dx <= radius; dx += 10) {
       const pos = {x: center.x + dx, y: center.y + dy};
       const b = {x: sh.box.x + pos.x, y: sh.box.y + pos.y, w: sh.box.w, h: sh.box.h};
-      if (others.some((o) => rectOverlap(b, o, margin))) continue;
+      if (!allowed(b) || others.some((o) => rectOverlap(b, o, margin))) continue;
       const c = cost(pos, sh);
       if (c < bestCost) { bestCost = c; best = {position: pos, rotation: rot}; }
     }
@@ -980,6 +981,16 @@ export function parseNetlistText(text, opts = {}) {
     const best = Math.min(...tries.map((t) => t.score));
     pick = tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
   }
+  if(!opts.previousDoc&&opts.topology!==false&&AUTO_BRIDGES.get(base)&&n<=60) {
+    const candidate=parseNetlistTextOnce(text,{...opts,placement:{...PLACEMENTS[0],order:true,topology:true}});
+    if(candidate.state&&candidate.ok===pick.ok){
+      const a=report(candidate),b=report(pick),hard=['pinsOnWire','throughBody','overlaps','bodyOverlaps','crossingsNearPin'];
+      const next=branchReport(candidate.state,reg),prev=branchReport(pick.state,reg);
+      if(hard.every(k=>a[k].length<=b[k].length)&&next.touches.length<=prev.touches.length&&
+        next.overlaps.length<=prev.overlaps.length&&next.strayDots.length<=prev.strayDots.length&&
+        a.crossings.length<=b.crossings.length&&a.uTurns.length<=b.uTurns.length&&quality(candidate)<quality(pick))pick=candidate;
+    }
+  }
   if (opts.previousDoc) return pick;
   // The criteria are requirements, not penalties: when the layout still breaks one, the components are spaced further apart (the gap between
   // bodies grows, which opens channels for the wires) and the diagram is laid out again, until none is broken or MARGIN_LADDER runs out; the
@@ -1000,7 +1011,27 @@ export function parseNetlistText(text, opts = {}) {
     }
   }
   cands.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
-  return cands[0].out;
+  let out=cands[0].out;
+  // Last-stage placement against the completed route; never move a manually recorded symbol.
+  if(out.ok&&out.state&&!/^\s*\*\s*@(pos|label|ground|wire|junction)\b/m.test(text)){
+    const onlyComponents=new Set(out.state.components.filter(c=>isLateRoutingSymbol(reg,c)).map(c=>c.id));
+    const hits=r=>r.throughBody.filter(x=>onlyComponents.has(x.component)).length;
+    if(hits(report(out))){
+      const partition=state=>computeNets(state,reg).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
+      const expected=partition(out.state);
+      const acceptCandidate=(candidate,previous)=>{
+        try{
+          validateState(candidate,reg);
+          const a=report({state:candidate}),b=report({state:previous});
+          return partition(candidate)===expected&&hits(a)<hits(b)&&
+            ['throughBody','pinsOnWire','overlaps','bodyOverlaps','crossingsNearPin','crossings','uTurns'].every(k=>a[k].length<=b[k].length);
+        }catch{return false;}
+      };
+      const fixed=reorientRepair(out.state,reg,{bodyOf:c=>symbolBodyBox(reg,c),rounds:2,onlyComponents,acceptCandidate});
+      if(fixed.turned)out={...out,state:fixed.state};
+    }
+  }
+  return out;
 }
 /** Wire criteria that must hold in a finished automatic layout: [number of violations, quality score as the tie-break]. */
 const hardKey = (a) => [a.throughBody.length + a.pinsOnWire.length + a.overlaps.length + a.bodyOverlaps.length + a.crossingsNearPin.length, wireQualityScore(a)];
@@ -1033,12 +1064,19 @@ const PLACEMENT_TOLERANCE = 60;
 const PLACEMENTS = [{bend: 30, block: 100, ground: true, order: false}, {bend: 15, block: 100, ground: true, order: false}, {bend: 0, block: 0, ground: false, order: false}, {bend: 30, block: 100, ground: true, order: true}];
 export const PLACEMENT_VARIANTS = PLACEMENTS;
 const AUTO_PLACED = new WeakMap();
+const AUTO_BRIDGES = new WeakMap();
+// In Spice all these are voltage nodes; the roles only identify the drawing's power terminals.
+const SPICE_BRIDGE_ROLES = Object.freeze({
+  diode:['cathode','anode','rectifier'], schottky_diode:['right1','left1','rectifier'],
+  n_channel_e_mosfet_transistor:['top1','bottom1','switch'],
+  igbt:['c','e','switch']
+});
 function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNodeNames = false, files = null, placement = PLACEMENTS[0]} = {}) {
   const PL = placement;
   const diagnostics = [];
-  let autoCount = 0;   // components placed automatically (set once they are known)
+  let autoCount = 0, bridgeCount = 0;   // components placed automatically (set once they are known)
   const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
-  const finish = (state, summary) => { const r = {ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})}; AUTO_PLACED.set(r, autoCount); return r; };
+  const finish = (state, summary) => { const r = {ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})}; AUTO_PLACED.set(r, autoCount); AUTO_BRIDGES.set(r,bridgeCount); return r; };
   if (typeof text !== 'string') { D(0, 'error', 'invalid-input', 'Netlist text must be a string.'); return finish(); }
   const lim = LINEAR_NETLIST_LIMITS;
   if (text.length > lim.maxCharacters || text.split('\n').length > lim.maxLines) { D(0, 'error', 'netlist-limit', 'Netlist exceeds the size limits.'); return finish(); }
@@ -1805,7 +1843,54 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     return edges;
   };
   const BLOCK_COST = PL.block;
-  const remaining = [...pending];
+  const remaining = [...pending], outputParts=new Set();
+  let outputEdge=-Infinity;
+  if(!placedIds.size&&!previousDoc&&!L.present&&pending.length<=60) {
+    const topologyInputs=pending.filter(c=>W.rec.get(c.id)?.kind==='card').map(c=>({...c,ports:Object.fromEntries(componentPorts(reg,c).map((p,i)=>[p.id,nodeOf(c,i)]).filter(([,n])=>n!=null))}));
+    const groups=findPowerBridges(topologyInputs,SPICE_BRIDGE_ROLES);
+    bridgeCount=groups.length;
+    if(PL.topology&&groups.length){
+      const seeded=new Map(); let gx=180;
+      for(const g of groups){
+        for(const [i,l] of g.legs.entries())for(const [id,terms,y,bottom] of [[l.upper,l.upperPorts,120,false],[l.lower,l.lowerPorts,360,true]]){
+          const c=W.comps.find(c=>c.id===id),x=gx+i*150;
+          if(!c)continue;
+          for(const rotation of [0,90,180,270]){
+            const sh=shapeOf(reg,c.type,rotation,false,c.params),a=sh.ports.find(p=>p.id===terms[0]),b=sh.ports.find(p=>p.id===terms[1]);
+            if(!a||!b||a.off.x!==b.off.x||a.off.y>=b.off.y)continue;
+            const q={...c,rotation,position:{x:x-a.off.x,y:y-(bottom?b.off.y:a.off.y)}};
+            if(![q.position.x,q.position.y].every(Number.isSafeInteger)||[...seeded.values()].some(o=>rectOverlap(boxOf(reg,q),boxOf(reg,o),20)))continue;
+            seeded.set(id,q);break;
+          }
+        }
+        gx+=g.legs.length*150+200;
+      }
+      if(seeded.size===groups.reduce((n,g)=>n+2*g.legs.length,0)) {
+        for(const [id,c] of seeded){
+          W.comps[W.comps.findIndex(x=>x.id===id)]=c;placedIds.add(id);
+          remaining.splice(remaining.findIndex(x=>x.id===id),1);
+        }
+        if(groups.length===1){
+          const g=groups[0], boundary=new Set([g.top,g.bottom,...g.legs.map(l=>l.mid)]);
+          const output=new Set((g.family==='rectifier'?[g.top,g.bottom]:g.legs.map(l=>l.mid)).filter(n=>n!=='0'));
+          const passive=topologyInputs.filter(c=>!seeded.has(c.id)&&['resistor','capacitor','inductor'].includes(c.type));
+          // Do not merge independent branches through the reference or absorb switch snubbers.
+          const localSnubber=c=>{const ns=Object.values(c.ports);return ns.every(n=>boundary.has(n))&&ns.some(n=>g.legs.some(l=>l.mid===n))&&ns.some(n=>n===g.top||n===g.bottom);};
+          let changed=true;
+          while(changed){
+            changed=false;
+            for(const c of passive){
+              const ns=Object.values(c.ports);
+              if(outputParts.has(c.id)||localSnubber(c)||!ns.some(n=>output.has(n)))continue;
+              outputParts.add(c.id);changed=true;
+              for(const n of ns)if(n!=='0'&&!boundary.has(n))output.add(n);
+            }
+          }
+          outputEdge=Math.max(...[...seeded.values()].map(c=>{const b=boxOf(reg,c);return b.x+b.w;}))+30;
+        }
+      }
+    }
+  }
   while (remaining.length) {
     // next: the component with most pins on nodes that already have a placed pin (the layout grows along the connections); ties keep the card order
     const score = (pc) => { const c = W.comps.find((x) => x.id === pc.id); return componentPorts(reg, c).reduce((n, _, i) => { const g = nodeOf(c, i); return n + (g && g !== '0' && W.comps.some((o) => placedIds.has(o.id) && portsOf(reg, o).some((q, j) => nodeOf(o, j) === g)) ? 1 : 0); }, 0); };
@@ -1844,7 +1929,9 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       }
       return s;
     };
-    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params, margin: PL.margin ?? PLACE_MARGIN, radius: PLACE_RADIUS + 3 * ((PL.margin ?? PLACE_MARGIN) - PLACE_MARGIN)}) ?? {position: freeTarget(W), rotation: 0};
+    const output=outputParts.has(c.id);
+    const center=output?{...target,x:Math.max(target.x,snap10(outputEdge+60))}:target;
+    const spot = searchSpot(W, c.type, {center, cost, exclude: c.id, params: c.params, allowed:b=>!output||b.x>=outputEdge, margin: PL.margin ?? PLACE_MARGIN, radius: PLACE_RADIUS + 3 * ((PL.margin ?? PLACE_MARGIN) - PLACE_MARGIN)}) ?? {position: freeTarget(W), rotation: 0};
     const idx = W.comps.indexOf(c);
     W.comps[idx] = {...c, position: spot.position, rotation: spot.rotation};
     placedIds.add(c.id);
@@ -2015,13 +2102,13 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     // also tried when the pin's own lead is crowded, and without a clean spot nothing is added and false is returned
     // Spots for the label of `pin` (every direction in strict mode, else the pin's own lead), each scored by the wire it gives: bends first, then
     // length, with crossings and pins on the route counted: the label goes where the wire is straight, not at the first free spot.
-    const labelSpots = (pin, strict) => {
+    const labelSpots = (pin, strict, maxDistance=8) => {
       const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
       const dirs = strict ? [d0, {x: d0.y, y: d0.x}, {x: -d0.y, y: -d0.x}, {x: -d0.x, y: -d0.y}] : [d0];
       const used = W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === pin.c.id && x.portId === pin.portId));
       const spots = [], ctx = {wires: W.wires.map((w) => wirePts(W, w)), pins: W.comps.flatMap((c) => portsOf(reg, c).map((q) => q.position)),
         bodies: schematicComponents(W).map((c) => { const bx = symbolBodyBox(reg, c); return {r: {x0: bx.x - TOUCH, y0: bx.y - TOUCH, x1: bx.x + bx.w + TOUCH, y1: bx.y + bx.h + TOUCH}, ports: portsOf(reg, c).map((q) => q.position)}; })};
-      for (let k = 2; k <= 8 && spots.length < 16; k++) for (const dir of dirs) {
+      for (let k = 2; k <= maxDistance && spots.length < 16; k++) for (const dir of dirs) {
         const rot = dir.x > 0 ? 0 : dir.y > 0 ? 90 : dir.x < 0 ? 180 : 270;
         {
           const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
@@ -2029,7 +2116,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
           // the label's pin may never land on another port: coincident ports join nets (it would short the node to that port's net)
           const lp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}), pp = lp.map((q) => q.position);
           if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r)))) || pp.some((r) => onAnyWire(W, r))) continue;
-          if (bodyOnWire(W, symbolBodyBox(reg, c0), pin)) continue;   // a wire already runs through the label's text
+          if (bodyOnWire(W, symbolBodyBox(reg, c0), null)) continue;   // even a wire from the same node may not run through the label
           const {points} = planRoute(W, pin.pos, pp[0], used ? null : pin.dir, lp[0].dir, [inset(boxOf(reg, c0))]);
           spots.push({c0, score: routeCost(W, points, ctx) + k});
         }
@@ -2037,15 +2124,14 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       return spots.sort((x, y) => x.score - y.score);
     };
     const labelAt = (pin, strict = false, probe = false) => {
-      const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
       let spots = labelSpots(pin, strict);
       if (!strict && (!spots.length || spots[0].score >= 1000)) { const more = labelSpots(pin, true); if (more.length && (!spots.length || more[0].score < spots[0].score)) spots = more; }   // the lead is blocked: other sides
+      if(!spots.length)spots=labelSpots(pin,true,32);
       const found = spots[0]?.c0 ?? null;
       if (probe) return found ? spots[0].score : Infinity;
-      if (strict && !found) return false;
+      if (!found) return false;
       addedLabel = true;
-      const rot0 = d0.x > 0 ? 0 : d0.y > 0 ? 90 : d0.x < 0 ? 180 : 270;
-      const c0 = found ?? {position: {x: pin.pos.x + d0.x * 20, y: pin.pos.y + d0.y * 20}, rotation: rot0};
+      const c0 = found;
       const lc0 = addComponent(W, 'netlabel', c0.position, c0.rotation, {name: labelName});
       rebuilt.labelsAdded++;
       addWire(W, {componentId: pin.c.id, portId: pin.portId}, {componentId: lc0.id, portId: 'p'}, null, netKind); rebuilt.wiresAdded++;
@@ -2055,7 +2141,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       // the named meter is itself the label of its node (a named voltmeter / the arrow has no pin there; a named Hall's pin may stand alone):
       // each cluster of consumers that has neither a label nor the meter's pin reaches it through a label with the meter's name
       const isMeter = (p) => p.kind === 'card' && namedMeterIds.has(p.c.id);
-      for (const list of cls) if (!list.some((p) => p.kind === 'label' || isMeter(p))) { const pin = [...list].sort((x, y) => Number(x.wired) - Number(y.wired))[0]; if (!labelAt(pin, true)) labelAt(pin); }
+      for (const list of cls) if (!list.some((p) => p.kind === 'label' || isMeter(p))) { const pin = [...list].sort((x, y) => Number(x.wired) - Number(y.wired))[0]; if (!labelAt(pin, true)&&!labelAt(pin)) D(0,'error','label-placement','No free space for required net label '+labelName); }
       continue;
     }
     const root = cls.reduce((a, b) => (b.length > a.length ? b : a), cls[0]);
@@ -2080,9 +2166,11 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       }
       if (count === 0 || (plan.routed && !preferLabels(directCost, labelEstimate))) { addWire(W, {componentId: a.c.id, portId: a.portId}, {componentId: b.c.id, portId: b.portId}, plan, netKind); rebuilt.wiresAdded++; }
       else {
-        if (!treeLabelled && !cluster.some((p) => p.kind === 'label')) { labelAt(best.a); treeLabelled = true; }
-        if (!cluster.some((p) => p.kind === 'label')) labelAt(best.b);
-        else if (!treeLabelled) { labelAt(best.a); treeLabelled = true; }
+        const otherLabelled=cluster.some(p=>p.kind==='label');
+        if(!treeLabelled)treeLabelled=labelAt(best.a);
+        if(!treeLabelled||(!otherLabelled&&!labelAt(best.b))){
+          addWire(W,{componentId:a.c.id,portId:a.portId},{componentId:b.c.id,portId:b.portId},plan,netKind);rebuilt.wiresAdded++;
+        }
       }
       tree.push(cluster);
     }

@@ -16,6 +16,10 @@
 import {computeNets, endpointPosition, componentPorts, transformPoint} from './document.js?v=1.1.183';
 import {simplifyPath} from './wire-geometry.js?v=1.1.183';
 
+/** Labels and measuring symbols are finalized after the main diagram is routed. */
+export const isLateRoutingSymbol=(registry,c)=>!!registry.getType(c.type).netLabel||
+  /(?:meter|sensor)$/.test(c.type)||c.type==='probe';
+
 const sgn = Math.sign;
 export const onSeg = (p, a, b) => (b.x - a.x) * (p.y - a.y) === (b.y - a.y) * (p.x - a.x) && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y);   // collinear and inside the box: any of h, v, 45°
 const same = (a, b) => a.x === b.x && a.y === b.y;
