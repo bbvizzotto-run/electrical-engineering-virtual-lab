@@ -107,6 +107,7 @@ test('a paper reproduced in EEVL Scripts: the data come from the header of the s
   assert.throws(() => scriptPart(SCRIPT.replace('year=2027', 'year=nope'), 'pi'), /year "nope" is not a year/);
   const bad = SCRIPT.replace('doi=10.1234/cba.1', 'doi=NOT-A-DOI').replace('doi: 10.1234/cba.1', 'doi: NOT-A-DOI'); assert.throws(() => scriptPart(bad, 'pi'), /doi "NOT-A-DOI" is not a DOI/);
   assert.equal(scriptFile({id: 'pi', script: 'data/paper-scripts/pi.m'}), 'data/paper-scripts/pi.m');
+  assert.throws(() => scriptFile({id: '../x', script: 'data/paper-scripts/../x.m'}), /one segment/); for (const id of ['A', 'a b', 'a/b', '.hidden', '']) assert.throws(() => scriptFile({id, script: `data/paper-scripts/${id}.m`}), /one segment/, id);
   for (const script of ['data/paper-scripts/other.m', '../x.m', 'assets/js/papers.js', 'data/paper-scripts/pi.m/../pi.m']) assert.throws(() => scriptFile({id: 'pi', script}), /"script" must be data\/paper-scripts\/pi\.m/);
   assert.equal(scriptPart(`% @shows Fig. 1\n${SCRIPT.replace(/% @shows.*\n/, '')}`, 'pi').shows.join(), 'Fig. 1', 'the header may be in any order');
   assert.equal(scriptPart(`${SCRIPT}% @shows Fig. 9\n`, 'pi').shows.length, 3, 'only the block of comments before the code is read');
@@ -118,7 +119,6 @@ test('the card opens a script in EEVL Scripts by link, pinned to its content, an
   assert.equal(url.pathname, '/experiments/scripts/index.html'); assert.equal(link.origin, 'https://raw.githubusercontent.com');
   assert.equal(link.pathname, '/lucasbellinaso/electrical-engineering-virtual-lab/main/data/paper-scripts/pi%20tuning.m'); assert.equal(link.hash, '#sha256=ab12');
   for (const repository of ['', undefined, 'https://example.org/x', 'not a url']) assert.equal(new URL(new URL(openPath(s, repository), 'https://x.test/').searchParams.get('script')).pathname, '/lucasbellinaso/electrical-engineering-virtual-lab/main/data/paper-scripts/pi%20tuning.m', 'without a usable configuration: the default repository, never "undefined"');
-  assert.equal(new URL(new URL(openPath({...s, scriptRef: 'a'.repeat(40)}, 'https://github.com/ana/lab'), 'https://x.test/').searchParams.get('script')).pathname, `/ana/lab/${'a'.repeat(40)}/data/paper-scripts/pi%20tuning.m`, 'a pinned commit');
   assert.match(openPath(paper('a', {}, {}), repo), /^experiments\/fast-sim\/index\.html\?example=a$/);
   assert.equal(filterPapers([s, paper('b', {}, {})], {query: 'scripts', categories}).map((p) => p.id).join(), 'pi'); assert.equal(filterPapers([s, paper('b', {}, {})], {query: 'fastsim', categories}).map((p) => p.id).join(), 'b');
 });

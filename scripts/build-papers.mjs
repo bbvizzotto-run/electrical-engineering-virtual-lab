@@ -41,6 +41,7 @@ export function scriptPart(text, id = 'script') {
 }
 /** The file of the script of an entry: only `data/paper-scripts/<id>.m`, so that an entry cannot point elsewhere in the repository. */
 export function scriptFile(entry) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(String(entry.id))) throw new Error(`${entry.id}: the id of a paper with a script is one segment of lowercase letters, digits and hyphens`);
   if (entry.script !== `${SCRIPT_DIR}/${entry.id}.m`) throw new Error(`${entry.id}: "script" must be ${SCRIPT_DIR}/${entry.id}.m`);
   return entry.script;
 }
