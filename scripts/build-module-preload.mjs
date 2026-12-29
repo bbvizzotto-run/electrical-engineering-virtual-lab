@@ -17,6 +17,7 @@ export const PAGES = [
   {html: 'experiments/fast-sim/index.html', entry: 'experiments/fast-sim/app.js', extra: ['assets/vendor/codemirror/index.js']},
   {html: 'experiments/circuit-editor/index.html', entry: 'experiments/circuit-editor/app.js'},
   {html: 'experiments/scripts/index.html', entry: 'experiments/scripts/app.js', extra: ['experiments/scripts/editor.js']},
+  {html: 'experiments/lecture-l2/index.html', entry: 'experiments/lecture-l2/editor.js'},
 ];
 
 /** Every module URL (relative to the page's folder, query included) the page loads at start-up, entry excluded, sorted. */

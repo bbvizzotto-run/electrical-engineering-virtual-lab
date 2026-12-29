@@ -90,6 +90,10 @@ test('Conferir aula: na aula narrada, avisa do áudio sem texto e do slide sem f
   const issues = checkLectureContents({ slides });
   assert.deepEqual(codes(issues), [[1, null, 'uncaptioned'], [2, null, 'unspoken']]);
   assert.ok(issues.every(({ code }) => LECTURE_CHECK_NOTICES.includes(code)));
+  // Three times for one item: something was added to the slide, or taken from it, after they were marked.
+  const paced = cues => checkLectureContents({ slides: [slide('um', [{ ...object('a'), appear: 'object' }], { narration: { text: 'Fala', audio, cues } })] });
+  assert.deepEqual(codes(paced([1])), []);
+  assert.deepEqual(codes(paced([1, 2, 3])), [[0, null, 'cues', '3 / 1']]);
   // Without any audio, nobody misses the speech of a slide.
   assert.deepEqual(checkLectureContents({ slides: [slides[2], slides[4]] }), []);
 });
