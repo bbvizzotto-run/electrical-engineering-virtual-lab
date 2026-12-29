@@ -1,6 +1,7 @@
 # Plano — widgets no Canvas comum (FastSim e EEVL Spice)
 
-**Estado: proposta, nada implementado.** Este documento só planeja. Ele detalha a etapa 6
+**Estado: em implementação; o andamento de cada etapa está no §10.** As seções 2 a 9 descrevem
+a auditoria e as decisões iniciais, não a situação atual do código. Este documento detalha a etapa 6
 ("compartilhar instrumentos e widgets progressivamente") de
 [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#8-direção-de-implementação) e não substitui as
 regras de [ARCHITECTURE.md](../ARCHITECTURE.md) nem de
