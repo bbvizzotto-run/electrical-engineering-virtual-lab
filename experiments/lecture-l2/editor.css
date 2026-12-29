@@ -191,7 +191,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .ruler-guide[data-guide="x"]::before { inset: 10px 2px 0 3px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .ruler-guide[data-guide="y"]::before { inset: 3px 0 2px 10px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 /* The guide is seen over the objects, but only the free parts of the slide and its margins take the pointer: an object stays at hand. */
-.slide-guide, .slide-guide-line { position: absolute; --out: calc(14 * var(--pixel, 1px)); }
+.slide-guide, .slide-guide-line { position: absolute; --out: calc(8 * var(--pixel, 1px)); }
 .slide-guide { z-index: -1; touch-action: none; }
 .slide-guide-line { z-index: 997; pointer-events: none; background: #d9480f; }
 .slide-guide[data-guide="x"] { top: calc(-1 * var(--out)); bottom: calc(-1 * var(--out)); width: calc(9 * var(--pixel, 1px)); margin-left: calc(-4 * var(--pixel, 1px)); cursor: ew-resize; }

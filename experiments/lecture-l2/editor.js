@@ -194,7 +194,7 @@ const canvas = createLectureCanvas({
     button.textContent = `${Math.round(scale * 100)}%`;
     button.setAttribute('aria-pressed', String(fitting));
     // What follows the slide on the screen is placed again; at the start there is nothing yet.
-    queueMicrotask(() => { rulers?.render(); inlineEdit?.place(); });
+    queueMicrotask(() => { rulers?.update(); inlineEdit?.place(); });
   },
   onSelect(ids, cell, end = null) {
     // A click beside the objects keeps the theme open.

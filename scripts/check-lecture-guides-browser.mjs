@@ -167,7 +167,8 @@ try {
 
   // Menu of the right button on a guide, on a ruler and on the slide.
   const items = () => ev("[...document.querySelectorAll('.s-ctx [data-id]')].map(x => x.dataset.id)");
-  const choose = id => mouse(`.s-ctx [data-id="${id}"]`);
+  // A long menu rolls.
+  const choose = async id => { await ev(`document.querySelector('.s-ctx [data-id="${id}"]').scrollIntoView({ block: 'nearest' })`); await settle(); await mouse(`.s-ctx [data-id="${id}"]`); };
   await mouse(await spot(480, 500), { button: 'right' });
   assert.deepEqual(await items(), ['remove-guide', 'add-guide-x', 'add-guide-y', 'clear-guides', 'rulers', 'guides']);
   await page.shot('guias-menu');
