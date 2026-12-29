@@ -711,9 +711,18 @@ em pt-BR, en e es.
 - Preparar todos os slides, inclusive os fora da tela, e aguardar imagens, fontes, equações
   e quadros prontos antes de imprimir. Usar o contrato de instantâneos dos aplicativos
   incorporados (6.2, L5/L8), sem iniciar simulação adicional nem alterar estado de sessões.
-  Preferir estado de referência do professor para material distribuído; se o usuário quiser
-  capturar estado atual, oferecer opção explícita quando disponível. Na falta de instantâneo,
-  avisar quais quadros ficaram sem representação e usar alternativa estática identificada,
+  **Decisão do autor: o PDF deve representar o estado atual da simulação no momento da
+  exportação**, incluindo parâmetros/controles alterados, circuito, resultados, gráficos,
+  leituras e demais elementos visíveis em cada quadro, sem interatividade. Capturar uma
+  versão coerente de cada sessão (inclusive se várias vistas estão em slides distintos),
+  sem continuar atualizando os instantâneos durante a conversão. Durante uma execução ao
+  vivo, congelar a representação no instante de captura (com indicação do instante quando
+  aplicável), sem interromper nem reiniciar a execução. O estado inicial do professor só
+  representa o atual se a sessão ainda não sofreu alterações. Para vistas não montadas,
+  obter instantâneo a partir da sessão existente sem disparar nova simulação; se não houver
+  estado/resultado disponível, mostrar a condição real de não executado ou indisponível,
+  nunca inventar resultados ou substituir silenciosamente pelo estado inicial. Avisar quais
+  quadros ficaram sem representação e oferecer alternativa estática identificada,
   com link ao HTML/app se disponível; não deixar páginas vazias silenciosamente.
 - Exercícios em PDF têm enunciados e figuras estáticos, sem execução ou correção automática;
   não revelar gabaritos protegidos, código do professor ou respostas individuais por padrão.
@@ -763,7 +772,9 @@ distintas (em aulas distintas), equações, tabelas, links, imagens recortadas, 
 texto exclusivo de leitura, notas privadas, exercício e quadro de simulador com instantâneo.
 Conferir número de páginas, dimensões, sequência, visibilidade, texto extraível, links,
 numeração, nitidez e ausência de cortes/sobreposições. Verificar também aula longa,
-tema escuro, recursos indisponíveis, cancelamento sem mudar estado, uso offline e abertura
+tema escuro, alteração de parâmetros e resultados antes da exportação (comparar com os
+quadros do PDF nos dois modos, inclusive uma sessão em execução ao vivo e vistas em slides
+distintos), recursos indisponíveis, cancelamento sem mudar estado, uso offline e abertura
 do PDF num leitor comum/Moodle. Automatizar em Chromium (modo de impressão/PDF de teste),
 com inspeção visual e de texto; validar no Firefox e Safari e documentar divergências
 antes de declarar suporte. Testar arquivo local e aula servida. A exportação estática
