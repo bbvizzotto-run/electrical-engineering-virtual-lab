@@ -1,0 +1,100 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "scope",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Osciloscópio (widget)",
+  "summary": "Osciloscópio do Canvas: traça no próprio diagrama o sinal ligado à entrada u, com trigger e buffer circular. Lê todos os passos da simulação, não só os gravados, e não a altera; não tem saída. Não confundir com o Scope do grupo de entradas e saídas (probe), que só grava o sinal para os gráficos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar ou vetor",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a traçar. Um vetor (por exemplo, a saída de um mux) dá um canal por elemento, todos na mesma escala.",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Mostra uma janela de $w$ segundos: sem trigger, a mais recente; com trigger, a que tem o cruzamento do nível na posição escolhida. O cruzamento é procurado em todos os passos, e o traço guarda o mínimo e o máximo de cada trecho, para preservar picos e bordas de PWM."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito acima do gráfico."
+      },
+      "unit": {
+        "text": "Unidade escrita no rodapé."
+      },
+      "window": {
+        "text": "Largura da janela mostrada, em segundos."
+      },
+      "autoscale": {
+        "text": "Com a escala automática, o eixo vertical segue os dados; desligada, usa o mínimo e o máximo abaixo."
+      },
+      "ymin": {
+        "text": "Mínimo do eixo vertical (só com a escala automática desligada)."
+      },
+      "ymax": {
+        "text": "Máximo do eixo vertical (só com a escala automática desligada)."
+      },
+      "trigMode": {
+        "text": "Livre: sem trigger, mostra sempre a janela mais recente. Automático: espera o trigger e, se ele não vier durante uma janela, mostra assim mesmo. Normal: só atualiza com trigger. Único: mostra o primeiro trigger e para o osciloscópio, não a simulação."
+      },
+      "trigEdge": {
+        "text": "Sentido em que o sinal cruza o nível."
+      },
+      "trigLevel": {
+        "text": "Valor que o sinal deve cruzar."
+      },
+      "trigChannel": {
+        "text": "Canal que dispara, a partir de 1, quando a entrada é um vetor."
+      },
+      "trigPos": {
+        "text": "Parte da janela antes do trigger: 0 % põe o trigger na esquerda; 50 %, no meio."
+      },
+      "holdoff": {
+        "text": "Tempo mínimo entre dois triggers aceitos."
+      },
+      "depth": {
+        "text": "Tempo de sinal guardado no buffer circular; cheio, ele descarta as amostras mais antigas. Com 0, guarda uma janela."
+      },
+      "savePeriod": {
+        "text": "Intervalo entre amostras guardadas. Com 0, guarda todos os passos. O trigger continua a ver todos os passos."
+      },
+      "maxSamples": {
+        "text": "Limite do buffer. Se for atingido antes do tempo guardado, os Avisos dizem quanto tempo coube. A memória também tem um limite, de 64 MiB."
+      }
+    },
+    "notes": [
+      "Valores fora do eixo vertical fixo são cortados nas bordas do gráfico.",
+      "No modo Interagir, durante a execução, o botão do canto congela a tela e a solta; a simulação e a aquisição continuam. Depois de um Único, ele arma o trigger de novo.",
+      "O ponto ao lado do botão é verde quando a tela atualiza, cinza à espera do trigger e vermelho quando está parada.",
+      "No Inspector e no menu de contexto do osciloscópio, \"Abrir como figura\" leva o intervalo da tela, com todas as amostras guardadas, para uma figura com zoom e cursores; \"Baixar CSV das amostras\" salva tudo o que o buffer guarda. Os dois funcionam durante a execução, no fim dela e depois de Parar."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Osciloscópio (widget)",
+      "text": "O ganho calcula 3·2 = 6 e o osciloscópio traça o sinal constante em 6.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nO1 = scope(u=y, caption='y', unit='V', window=0.01)"
+    },
+    {
+      "title": "PWM com trigger",
+      "text": "O trigger na subida do PWM deixa a tela parada, com a borda no meio da janela.",
+      "code": "M1 = constant(y=m, value=0.3)\nC1 = carrier(y=c, f=1000, min=0, max=1)\nP1 = pwm(m=m, c=c, g=g, gn=gn)\nO1 = scope(u=g, caption='PWM', window=0.004, trigMode='normal', trigLevel=0.5)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant",
+    "pwm"
+  ],
+  "todo": []
+}

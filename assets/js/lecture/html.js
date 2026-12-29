@@ -22,6 +22,8 @@ const APPEAR_ATTRIBUTE = 'data-appear';
 const EQUATION_ATTRIBUTES = ['data-math', 'id', 'data-number'];
 const GENERATED_ATTRIBUTE = 'data-generated';
 const FILE_ATTRIBUTES = { path: 'data-file', from: 'data-file-from', hash: 'data-file-hash' };
+// The number that a question shows is written in the page, never read back: it is worked out again from the order.
+const QUESTION_NUMBER_ATTRIBUTE = 'data-question-number';
 const NUMBERING_ATTRIBUTES = Object.keys(LECTURE_NUMBERING).map(key => `data-number-${key}`);
 const GUIDE_ATTRIBUTES = LECTURE_GUIDE_AXES.map(axis => `data-guides-${axis}`);
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
@@ -67,7 +69,7 @@ function readNode(element, path, objectRoot = false, depth = 0, parent = null) {
   // The same order as in the editor: the attributes of an equation are compared as text.
   const names = tag === 'code' ? element.getAttributeNames().sort((a, b) => EQUATION_ATTRIBUTES.indexOf(a) - EQUATION_ATTRIBUTES.indexOf(b)) : element.getAttributeNames();
   const attrs = Object.fromEntries(names.filter(name =>
-    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === SHOW_ATTRIBUTE || name === APPEAR_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === QUESTION_NUMBER_ATTRIBUTE || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === SHOW_ATTRIBUTE || name === APPEAR_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, tag === 'code' && name === 'data-number' ? '' : element.getAttribute(name)]));
   // Its own elements have no text, and only the file hides the key.
   const part = (objectRoot || !!parent) && isLectureQuestionPart({ tag, attrs }, !objectRoot, parent);
@@ -154,7 +156,9 @@ function readNarration(elements, path) {
   if (!elements.length) return {};
   const wrong = message => { throw new LectureFormatError('invalid-narration', path, message); };
   if (elements.length > 1) wrong('Um slide tem uma única narração.');
-  attributes(elements[0], ['data-role', 'hidden'], path);
+  attributes(elements[0], ['data-cues', 'data-role', 'hidden'], path);
+  const times = elements[0].getAttribute('data-cues')?.trim().split(/\s+/);
+  if (times?.some(time => !/^\d+(?:\.\d+)?$/.test(time))) wrong('Os tempos em data-cues são segundos, separados por espaço.');
   const lines = [], sounds = [];
   for (const element of structure(elements[0], path)) {
     if (element.localName === 'p' && !element.children.length) {
@@ -167,7 +171,7 @@ function readNarration(elements, path) {
   }
   if (sounds.length > 1) wrong('A narração de um slide tem um único áudio.');
   const text = lectureNarrationText(lines.join('\n'));
-  return { narration: { ...(text ? { text } : {}), ...(sounds.length ? { audio: sounds[0] } : {}) } };
+  return { narration: { ...(text ? { text } : {}), ...(sounds.length ? { audio: sounds[0] } : {}), ...(times ? { cues: times.map(Number) } : {}) } };
 }
 
 function readSlide(element, index) {

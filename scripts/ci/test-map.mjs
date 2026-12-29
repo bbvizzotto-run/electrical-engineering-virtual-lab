@@ -63,11 +63,11 @@ export const MODULES = Object.freeze({
 export const BROWSER = Object.freeze({
   'canvas': {
     pages: [
-      'experiments/circuit-editor/index.html', 'experiments/fast-sim/index.html',
+      'experiments/circuit-editor/index.html', 'experiments/fast-sim/index.html', 'experiments/widgets-canvas/index.html',
     ],
     scripts: [
       'scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs',
-      'scripts/check-disabled-components-browser.mjs', 'scripts/check-spice-libraries-browser.mjs',
+      'scripts/check-disabled-components-browser.mjs', 'scripts/check-spice-libraries-browser.mjs', 'scripts/check-widgets-browser.mjs',
     ],
     paths: [
       'assets/css/',
@@ -78,7 +78,7 @@ export const BROWSER = Object.freeze({
       'experiments/fast-sim/index.html',
     ],
     scripts: [
-      'scripts/check-conductor-marks-browser.mjs', 'scripts/check-fastsim-libraries-browser.mjs', 'scripts/check-eevl-libraries-browser.mjs',
+      'scripts/check-conductor-marks-browser.mjs', 'scripts/check-fastsim-libraries-browser.mjs', 'scripts/check-fastsim-examples-menu-browser.mjs', 'scripts/check-fastsim-widgets-browser.mjs', 'scripts/check-fastsim-commands-browser.mjs', 'scripts/check-fastsim-scope-browser.mjs', 'scripts/check-fastsim-acceptance-browser.mjs', 'scripts/check-eevl-libraries-browser.mjs',
       'scripts/check-fastsim-symbol-browser.mjs', 'scripts/check-fastsim-symbol-edit-browser.mjs',
       'scripts/check-fastsim-parameters-browser.mjs', 'scripts/check-fastsim-scenarios-browser.mjs',
       'scripts/check-component-groups-browser.mjs', 'scripts/check-fastsim-link-browser.mjs',
@@ -225,7 +225,7 @@ export const BROWSER = Object.freeze({
     scripts: [
       'scripts/check-lecture-calculated-browser.mjs', 'scripts/check-lecture-calculated-form-browser.mjs',
       'scripts/check-lecture-lock-browser.mjs', 'scripts/check-lecture-password-browser.mjs',
-      'scripts/check-lecture-algorithm-browser.mjs', 'scripts/check-lecture-narration-browser.mjs',
+      'scripts/check-lecture-algorithm-browser.mjs', 'scripts/check-lecture-narration-browser.mjs', 'scripts/check-lecture-pdf-browser.mjs',
       'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs',
       'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs',
       'scripts/check-lecture-sim-parts-browser.mjs',

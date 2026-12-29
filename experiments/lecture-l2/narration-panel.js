@@ -1,4 +1,6 @@
-import { isLectureMp3, LECTURE_AUDIO, LECTURE_AUDIO_LARGE, LECTURE_AUDIO_LIMIT, lectureAudioSize, setLectureNarration } from '../../assets/js/lecture/narration.js';
+import { lectureExcerpt } from '../../assets/js/lecture/check.js';
+import { isLectureMp3, LECTURE_AUDIO, LECTURE_AUDIO_LARGE, LECTURE_AUDIO_LIMIT, LECTURE_CUE_LIMIT, lectureAudioSize, setLectureNarration } from '../../assets/js/lecture/narration.js';
+import { lectureSteps } from '../../assets/js/lecture/reading.js';
 
 const get = id => document.getElementById(id);
 const MEGABYTE = 1024 * 1024;
@@ -47,12 +49,15 @@ export async function readLectureAudio(file) {
  */
 export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, label, language, say }) {
   const [field, choose, listen, remove, info, input] = ['narration-field', 'narration-choose', 'narration-listen', 'narration-remove', 'narration-info', 'narration-file'].map(get);
+  const [cueBox, mark, cancel, clear, hint, list] = ['narration-cues', 'narration-mark', 'narration-cancel', 'narration-clear', 'narration-cue-hint', 'narration-cue-list'].map(get);
   const player = new Audio();
   let address = null;
   // The audio in the player, and the slide of the text in the field.
   let current = '';
   let shown = null;
   let busy = false;
+  // The times that are being marked: { id, audio, names, cues }. They only go to the lesson when they are all there.
+  let marking = null;
 
   const clock = seconds => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
   const size = bytes => `${new Intl.NumberFormat(language(), { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(bytes / MEGABYTE)} MB`;
@@ -62,7 +67,8 @@ export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, 
     const playing = !player.paused;
     choose.textContent = label(current ? 'narration-change' : 'narration-choose');
     choose.disabled = busy;
-    listen.hidden = remove.hidden = !current;
+    listen.hidden = remove.hidden = !current || !!marking;
+    choose.hidden = !!marking;
     listen.textContent = label(playing ? 'narration-stop' : 'narration-listen');
     const { duration } = player;
     const parts = current ? [Number.isFinite(duration) ? clock(duration) : '', size(lectureAudioSize(current))] : [];
@@ -82,6 +88,98 @@ export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, 
     else player.removeAttribute('src');
   }
   for (const type of ['play', 'pause', 'ended', 'durationchange']) player.addEventListener(type, paint);
+
+  const cuesNow = () => slide().narration?.cues ?? [];
+  const words = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), label(key));
+  /** Follows the audio in the list, while it plays. */
+  function paintReached() {
+    const at = player.paused ? -1 : player.currentTime;
+    for (const [index, item] of [...list.children].entries()) item.toggleAttribute('data-reached', at >= (cuesNow()[index] ?? Infinity));
+  }
+  function paintCues() {
+    const names = lectureSteps(slide()).map(node => lectureExcerpt(node, 32));
+    const cues = cuesNow();
+    if (marking && (marking.id !== slide().id || marking.audio !== current || marking.names.join('\n') !== names.join('\n'))) stopMarking();
+    cueBox.hidden = !current;
+    if (!current) return;
+    const many = names.length > LECTURE_CUE_LIMIT;
+    mark.hidden = !names.length || many;
+    mark.toggleAttribute('data-marking', !!marking);
+    mark.textContent = marking ? words('narration-mark-now', { number: marking.cues.length + 1, total: names.length, name: names[marking.cues.length] })
+      : label(cues.length ? 'narration-mark-again' : 'narration-mark');
+    cancel.hidden = !marking;
+    clear.hidden = !!marking || !cues.length;
+    hint.textContent = many ? words('narration-cue-many', { total: names.length, limit: LECTURE_CUE_LIMIT }) : marking ? label('narration-mark-hint') : !names.length && !cues.length ? label('narration-no-steps')
+      : cues.length && cues.length !== names.length ? words('narration-cue-count', { cues: cues.length, total: names.length }) : cues.length ? label('narration-cue-units') : '';
+    list.hidden = !!marking || !cues.length;
+    // A field that is being written is not replaced.
+    if (list.contains(document.activeElement) && list.children.length === cues.length) return;
+    list.replaceChildren(...cues.map((cue, index) => {
+      const item = document.createElement('li'), name = document.createElement('span'), time = document.createElement('input');
+      name.textContent = `${index + 1} · ${names[index] ?? '?'}`;
+      name.title = names[index] ?? '';
+      time.type = 'number';
+      time.min = '0';
+      time.step = '0.1';
+      time.value = String(cue);
+      time.setAttribute('aria-label', words('narration-cue', { number: index + 1 }));
+      time.addEventListener('change', () => {
+        const all = [...cuesNow()];
+        const value = time.valueAsNumber;
+        // An item never comes before the one above it.
+        const wanted = Number.isFinite(value) ? Math.min(Math.max(value, all[index - 1] ?? 0), all[index + 1] ?? (Number.isFinite(player.duration) ? player.duration : 86400)) : all[index];
+        all[index] = wanted;
+        endGroup();
+        write('cues', all);
+        time.value = String(cuesNow()[index]);
+      });
+      item.append(name, time);
+      return item;
+    }));
+    paintReached();
+  }
+  function write(name, value) {
+    const { id } = slide();
+    return edit(draft => setLectureNarration(draft.slides.find(item => item.id === id), name, value));
+  }
+  function stopMarking() {
+    marking = null;
+    player.pause();
+  }
+  function finishMarking() {
+    const { cues } = marking;
+    stopMarking();
+    endGroup();
+    if (cues.length) write('cues', cues);
+    paint();
+    paintCues();
+    mark.focus();
+    if (cues.length) say('narration-marked', false, { cues: cuesNow().length });
+  }
+  let marked = 0;
+  mark.addEventListener('click', event => {
+    if (!marking) {
+      marking = { id: slide().id, audio: current, names: lectureSteps(slide()).map(node => lectureExcerpt(node, 32)), cues: [] };
+      marked = event.timeStamp;
+      player.currentTime = 0;
+      player.play().catch(() => { stopMarking(); paint(); paintCues(); });
+    } else {
+      // A key that is held repeats the click, and two items at once are rarely wanted: their times can be written.
+      if (event.timeStamp - marked < 200) return;
+      marked = event.timeStamp;
+      marking.cues.push(player.currentTime);
+      if (marking.cues.length === marking.names.length) { finishMarking(); return; }
+    }
+    paint();
+    paintCues();
+  });
+  cancel.addEventListener('click', () => { stopMarking(); paint(); paintCues(); mark.focus(); });
+  clear.addEventListener('click', () => { endGroup(); write('cues', []); mark.focus(); });
+  // The items that were left come with the last one.
+  player.addEventListener('ended', () => { if (marking) finishMarking(); });
+  // Headphones or another program paused it: the times would all be the same.
+  player.addEventListener('pause', () => { if (marking && player.paused && !player.ended) { stopMarking(); paint(); paintCues(); } });
+  for (const type of ['timeupdate', 'play', 'pause']) player.addEventListener(type, paintReached);
 
   field.addEventListener('input', () => {
     const { id } = slide();
@@ -140,9 +238,13 @@ export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, 
       field.setAttribute('aria-label', label('narration-text'));
       field.placeholder = label('narration-placeholder');
       load(narration?.audio ?? '');
+      paintCues();
       paint();
     },
     /** Out of sight, nothing plays. */
-    stop() { player.pause(); },
+    stop() {
+      if (marking) { stopMarking(); paint(); paintCues(); }
+      player.pause();
+    },
   };
 }

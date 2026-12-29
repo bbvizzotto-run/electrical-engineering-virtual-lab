@@ -1,0 +1,55 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "led",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "LED",
+  "summary": "Visualization widget of the Canvas: lights when the signal connected to input u is above the threshold. It has no output and does not change the simulation; it records the signal under the component id.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer or logic; scalar",
+      "unit": "that of the connected signal",
+      "text": "Signal to watch (real, integer or logic, scalar). A logic signal is 0 or 1.",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Lit when the last value is greater than the threshold; off otherwise or with no value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written under the LED."
+      },
+      "threshold": {
+        "text": "The LED lights when the signal is strictly greater than this value. The default 0.5 suits logic signals."
+      },
+      "color": {
+        "text": "Color of the lit LED: green, red or blue."
+      }
+    },
+    "notes": [
+      "With a logic signal, the default threshold (0.5) lights the LED when the signal is 1."
+    ]
+  },
+  "examples": [
+    {
+      "title": "LED",
+      "text": "The comparator compares x with 0.5 and the LED lights when x > 0.5.",
+      "code": "S1 = constant(y=x, value=1)\nS2 = constant(y=th, value=0.5)\nC1 = compare(a=x, b=th, y=b, op='>')\nL1 = led(u=b, caption='x > 0.5', color='green')"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}

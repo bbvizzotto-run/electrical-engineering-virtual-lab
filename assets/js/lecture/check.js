@@ -1,14 +1,14 @@
 // What needs attention in a lesson, as far as its contents say. No DOM here: what does not fit is measured by the editor.
 import { findLectureApp, isLectureApp, lectureAppLink } from './app.js';
 import { isLecturePlaceholder } from './layouts.js';
-import { isLectureOnSlide, isLectureReadingText } from './reading.js';
+import { isLectureOnSlide, isLectureReadingText, lectureSteps } from './reading.js';
 import { lectureStandIn } from './stand-in.js';
 import { isLectureQuestion } from './question.js';
 import { lectureQuestionNotices } from './question-form.js';
 import { isPlainTextBox } from './text.js';
 
 /** Codes that ask for a look, and not for a correction. */
-export const LECTURE_CHECK_NOTICES = Object.freeze(['empty', 'uncaptioned', 'unspoken', 'alt', 'linked', 'figure', 'question-exact', 'question-unreached', 'question-bare']);
+export const LECTURE_CHECK_NOTICES = Object.freeze(['empty', 'uncaptioned', 'unspoken', 'cues', 'alt', 'linked', 'figure', 'question-exact', 'question-unreached', 'question-bare']);
 
 const nodesOf = (content, wanted) => typeof content === 'string' ? [] : [...(wanted(content) ? [content] : []), ...content.children.flatMap(child => nodesOf(child, wanted))];
 const textOf = node => typeof node === 'string' ? node : node.children.map(textOf).join('');
@@ -39,6 +39,7 @@ export function checkLectureContents({ slides }, { apps = null, broken = [], mat
     if (reads && !skip && layout !== 'cover' && shown.length && shown.every(({ show }) => show === 'slides') && !objects.some(isLectureReadingText)) add('unread');
     if (narration?.audio && !narration.text) add('uncaptioned');
     if (speaks && !skip && !narration) add('unspoken');
+    if (narration?.cues && narration.cues.length !== lectureSteps({ objects }).length) add('cues', null, `${narration.cues.length} / ${lectureSteps({ objects }).length}`);
     for (const { id, content } of objects) {
       const images = nodesOf(content, ({ tag }) => tag === 'img');
       if (images.some(({ attrs }) => !attrs.alt?.trim())) add('alt', id);

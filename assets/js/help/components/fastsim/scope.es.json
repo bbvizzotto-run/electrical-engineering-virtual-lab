@@ -1,0 +1,100 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "scope",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Osciloscopio (widget)",
+  "summary": "Osciloscopio del Canvas: dibuja en el propio diagrama la señal conectada a la entrada u, con disparo y búfer circular. Lee todos los pasos de la simulación, no solo los grabados, y no la altera; no tiene salida. No confundir con el Scope del grupo de entradas y salidas (probe), que solo graba la señal para los gráficos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entera o lógica; escalar o vector",
+      "unit": "la de la señal conectada",
+      "text": "Señal a dibujar. Un vector (por ejemplo, la salida de un mux) da un canal por elemento, todos en la misma escala.",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Muestra una ventana de $w$ segundos: sin disparo, la más reciente; con disparo, la que tiene el cruce del nivel en la posición elegida. El cruce se busca en todos los pasos, y el trazo guarda el mínimo y el máximo de cada tramo, para conservar picos y flancos de PWM."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito sobre el gráfico."
+      },
+      "unit": {
+        "text": "Unidad escrita al pie."
+      },
+      "window": {
+        "text": "Ancho de la ventana mostrada, en segundos."
+      },
+      "autoscale": {
+        "text": "Con escala automática, el eje vertical sigue los datos; desactivada, usa el mínimo y el máximo de abajo."
+      },
+      "ymin": {
+        "text": "Mínimo del eje vertical (solo con la escala automática desactivada)."
+      },
+      "ymax": {
+        "text": "Máximo del eje vertical (solo con la escala automática desactivada)."
+      },
+      "trigMode": {
+        "text": "Libre: sin disparo, muestra siempre la ventana más reciente. Automático: espera el disparo y, si no llega durante una ventana, la muestra igualmente. Normal: solo se actualiza con disparo. Único: muestra el primer disparo y detiene el osciloscopio, no la simulación."
+      },
+      "trigEdge": {
+        "text": "Sentido en que la señal cruza el nivel."
+      },
+      "trigLevel": {
+        "text": "Valor que la señal debe cruzar."
+      },
+      "trigChannel": {
+        "text": "Canal que dispara, desde 1, cuando la entrada es un vector."
+      },
+      "trigPos": {
+        "text": "Parte de la ventana antes del disparo: 0 % pone el disparo a la izquierda; 50 %, en el medio."
+      },
+      "holdoff": {
+        "text": "Tiempo mínimo entre dos disparos aceptados."
+      },
+      "depth": {
+        "text": "Tiempo de señal guardado en el búfer circular; lleno, descarta las muestras más antiguas. Con 0, guarda una ventana."
+      },
+      "savePeriod": {
+        "text": "Intervalo entre muestras guardadas. Con 0, guarda todos los pasos. El disparo sigue viendo todos los pasos."
+      },
+      "maxSamples": {
+        "text": "Límite del búfer. Si se alcanza antes del tiempo guardado, los Avisos dicen cuánto tiempo cupo. La memoria también tiene un límite, de 64 MiB."
+      }
+    },
+    "notes": [
+      "Los valores fuera del eje vertical fijo se cortan en los bordes del gráfico.",
+      "En el modo Interactuar, durante la ejecución, el botón de la esquina congela la pantalla y la suelta; la simulación y la adquisición continúan. Después de un Único, vuelve a armar el disparo.",
+      "El punto junto al botón es verde cuando la pantalla se actualiza, gris a la espera del disparo y rojo cuando está detenida.",
+      "En el Inspector y en el menú contextual del osciloscopio, \"Abrir como figura\" lleva el intervalo de la pantalla, con todas las muestras guardadas, a una figura con zoom y cursores; \"Descargar CSV de las muestras\" guarda todo lo que conserva el búfer. Los dos funcionan durante la ejecución, al final y después de Detener."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Osciloscopio (widget)",
+      "text": "La ganancia calcula 3·2 = 6 y el osciloscopio traza la señal, constante en 6.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nO1 = scope(u=y, caption='y', unit='V', window=0.01)"
+    },
+    {
+      "title": "PWM con disparo",
+      "text": "El disparo en la subida del PWM deja la pantalla quieta, con el flanco en el medio de la ventana.",
+      "code": "M1 = constant(y=m, value=0.3)\nC1 = carrier(y=c, f=1000, min=0, max=1)\nP1 = pwm(m=m, c=c, g=g, gn=gn)\nO1 = scope(u=g, caption='PWM', window=0.004, trigMode='normal', trigLevel=0.5)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant",
+    "pwm"
+  ],
+  "todo": []
+}

@@ -19,6 +19,7 @@ import {
   editLectureTable, lectureArea, lectureCellPaths, lectureCellsIn, mergeLectureCells, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, splitLectureCells,
 } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
+import { openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
 import { alignLectureBoxes, canGroupLecture, groupLectureObjects, LECTURE_DISTRIBUTIONS, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
@@ -79,7 +80,7 @@ import { createRulers } from './rulers.js';
 import { readCircuitDrawing, readLectureImage } from './image-file.js';
 import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
-import { createPresentation } from './presentation.js';
+import { createPresentation, printLecture } from './presentation.js';
 import { createLecturePresenter } from './presenter.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
@@ -91,6 +92,7 @@ import { messages } from './messages.js';
 import { registerPWA } from '../../assets/js/common.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 
+document.documentElement.dataset.loadingPhase = 'interface';
 guardReload();
 
 const get = id => document.getElementById(id);
@@ -1346,6 +1348,28 @@ async function present({ fromStart = false, reading = false } = {}) {
   } catch (error) { say('error-present', error); }
 }
 
+/** `kind`: slides or reading, whatever is being shown. The lesson stays as it is. */
+async function exportPdf(kind) {
+  if (busy) return;
+  document.activeElement?.blur();
+  const { model } = editor;
+  const version = loadVersion;
+  busy = true;
+  status();
+  say('pdf-preparing');
+  try {
+    const equations = await math.all(model);
+    const printed = await printLecture(model, equations, kind);
+    if (version === loadVersion) say(printed ? 'pdf-done' : 'pdf-blocked', !printed);
+  } catch (error) {
+    if (version === loadVersion) say('error-pdf', error);
+  } finally {
+    busy = false;
+    status();
+    get('more-menu').focus();
+  }
+}
+
 /**
  * A new object goes to the end of the flow. When all the others have a place, as in an imported slide with a diagram, the flow does not know
  * where there is room: a new one that would cover another goes below all of them, in the same step of the history.
@@ -1680,6 +1704,13 @@ get('close-grid').addEventListener('click', () => get('slide-grid').close());
 get('save-lesson').addEventListener('click', save);
 get('present').addEventListener('click', () => void present());
 get('read').addEventListener('click', () => void present({ reading: true }));
+// One item with the two PDFs in a panel beside it (the menu of the page, with the item at its left edge).
+get('pdf-export').addEventListener('click', () => {
+  const button = get('pdf-export'), box = button.getBoundingClientRect();
+  button.setAttribute('aria-expanded', 'true');
+  openContextMenu({ x: box.right, y: box.top, label: label('pdf-export'), returnFocus: button, onClose: () => button.setAttribute('aria-expanded', 'false'),
+    items: [{ id: 'pdf-slides', label: label('pdf-slides'), onSelect: () => void exportPdf('slides') }, { id: 'pdf-reading', label: label('pdf-reading'), onSelect: () => void exportPdf('reading') }] });
+});
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });
@@ -2226,6 +2257,8 @@ if (!presenter) get('presenter-btn').hidden = true;
 // Same name as in FastSim, for the browser checks.
 window.__presenterHost = presenter;
 get('status').textContent = '';
+// Tells the shared loading bar (assets/js/ui/page-loading.js) that the editor is ready.
+document.documentElement.dataset.ready = '1';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();
 

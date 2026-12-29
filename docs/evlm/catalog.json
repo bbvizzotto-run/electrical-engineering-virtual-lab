@@ -23,6 +23,7 @@
   "electrical",
   "measures",
   "io",
+  "widgets",
   "math",
   "linear",
   "discrete",
@@ -503,6 +504,74 @@
     "y0": {
      "kind": "number",
      "default": "0"
+    }
+   }
+  },
+  "bar": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "BAR",
+   "name": {
+    "pt-BR": "Barra de nível (widget)",
+    "en": "Bar indicator (widget)",
+    "es": "Barra de nivel (widget)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Mínimo da escala",
+      "en": "Scale minimum",
+      "es": "Mínimo de la escala"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo da escala",
+      "en": "Scale maximum",
+      "es": "Máximo de la escala"
+     }
+    },
+    "decimals": {
+     "kind": "integer",
+     "default": "2",
+     "min": 0,
+     "max": 9,
+     "label": {
+      "pt-BR": "Casas decimais",
+      "en": "Decimal places",
+      "es": "Cifras decimales"
+     }
     }
    }
   },
@@ -1563,6 +1632,453 @@
      "default": "0",
      "unit": "s",
      "hidden": true
+    }
+   }
+  },
+  "cmd_button": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "BTN",
+   "name": {
+    "pt-BR": "Botão momentâneo (comando)",
+    "en": "Momentary button (command)",
+    "es": "Botón momentáneo (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    }
+   }
+  },
+  "cmd_knob": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "KNB",
+   "name": {
+    "pt-BR": "Botão giratório (comando)",
+    "en": "Knob (command)",
+    "es": "Perilla (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Mínimo",
+      "en": "Minimum",
+      "es": "Mínimo"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo",
+      "en": "Maximum",
+      "es": "Máximo"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": "0.1",
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
+    },
+    "initial": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial",
+      "en": "Initial value",
+      "es": "Valor inicial"
+     }
+    }
+   }
+  },
+  "cmd_numeric": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "NUM",
+   "name": {
+    "pt-BR": "Entrada numérica (comando)",
+    "en": "Numeric input (command)",
+    "es": "Entrada numérica (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Mínimo",
+      "en": "Minimum",
+      "es": "Mínimo"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo",
+      "en": "Maximum",
+      "es": "Máximo"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": "0.1",
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
+    },
+    "initial": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial",
+      "en": "Initial value",
+      "es": "Valor inicial"
+     }
+    },
+    "integer": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Só números inteiros",
+      "en": "Whole numbers only",
+      "es": "Solo números enteros"
+     }
+    }
+   }
+  },
+  "cmd_selector": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "SEL",
+   "name": {
+    "pt-BR": "Seletor (comando)",
+    "en": "Selector (command)",
+    "es": "Selector (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "options": {
+     "kind": "text",
+     "default": "A=1, B=2, C=3",
+     "max": 400,
+     "label": {
+      "pt-BR": "Opções (nome=valor, ...)",
+      "en": "Options (name=value, ...)",
+      "es": "Opciones (nombre=valor, ...)"
+     }
+    },
+    "initial": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 99,
+     "label": {
+      "pt-BR": "Opção inicial (posição, a partir de 1)",
+      "en": "Initial option (position, from 1)",
+      "es": "Opción inicial (posición, desde 1)"
+     }
+    }
+   }
+  },
+  "cmd_slider": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "SLD",
+   "name": {
+    "pt-BR": "Controle deslizante (comando)",
+    "en": "Slider (command)",
+    "es": "Control deslizante (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Mínimo",
+      "en": "Minimum",
+      "es": "Mínimo"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo",
+      "en": "Maximum",
+      "es": "Máximo"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": "0.1",
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
+    },
+    "initial": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial",
+      "en": "Initial value",
+      "es": "Valor inicial"
+     }
+    }
+   }
+  },
+  "cmd_switch": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "SWT",
+   "name": {
+    "pt-BR": "Chave (comando)",
+    "en": "Switch (command)",
+    "es": "Interruptor (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "initial": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Inicialmente ligada",
+      "en": "Initially on",
+      "es": "Inicialmente encendido"
+     }
+    }
+   }
+  },
+  "cmd_xy": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "XY",
+   "name": {
+    "pt-BR": "Controle XY (comando)",
+    "en": "XY control (command)",
+    "es": "Control XY (comando)"
+   },
+   "ports": [
+    {
+     "id": "x",
+     "kind": "out"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "xmin": {
+     "kind": "number",
+     "default": "-1",
+     "label": {
+      "pt-BR": "Mínimo de x",
+      "en": "Minimum of x",
+      "es": "Mínimo de x"
+     }
+    },
+    "xmax": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo de x",
+      "en": "Maximum of x",
+      "es": "Máximo de x"
+     }
+    },
+    "x0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial de x",
+      "en": "Initial value of x",
+      "es": "Valor inicial de x"
+     }
+    },
+    "ymin": {
+     "kind": "number",
+     "default": "-1",
+     "label": {
+      "pt-BR": "Mínimo de y",
+      "en": "Minimum of y",
+      "es": "Mínimo de y"
+     }
+    },
+    "ymax": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo de y",
+      "en": "Maximum of y",
+      "es": "Máximo de y"
+     }
+    },
+    "y0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial de y",
+      "en": "Initial value of y",
+      "es": "Valor inicial de y"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": "0.1",
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
     }
    }
   },
@@ -4821,6 +5337,56 @@
     }
    }
   },
+  "display": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "DSP",
+   "name": {
+    "pt-BR": "Mostrador numérico",
+    "en": "Numeric display",
+    "es": "Indicador numérico"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "decimals": {
+     "kind": "integer",
+     "default": "3",
+     "min": 0,
+     "max": 9,
+     "label": {
+      "pt-BR": "Casas decimais",
+      "en": "Decimal places",
+      "es": "Decimales"
+     }
+    }
+   }
+  },
   "divide": {
    "category": "math",
    "palette": true,
@@ -6562,6 +7128,74 @@
     }
    }
   },
+  "gauge": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "GAU",
+   "name": {
+    "pt-BR": "Medidor de ponteiro (widget)",
+    "en": "Gauge (widget)",
+    "es": "Medidor de aguja (widget)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Mínimo da escala",
+      "en": "Scale minimum",
+      "es": "Mínimo de la escala"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo da escala",
+      "en": "Scale maximum",
+      "es": "Máximo de la escala"
+     }
+    },
+    "decimals": {
+     "kind": "integer",
+     "default": "2",
+     "min": 0,
+     "max": 9,
+     "label": {
+      "pt-BR": "Casas decimais",
+      "en": "Decimal places",
+      "es": "Cifras decimales"
+     }
+    }
+   }
+  },
   "gearbox": {
    "category": "mechanical",
    "palette": true,
@@ -8207,6 +8841,24 @@
     }
    }
   },
+  "input": {
+   "category": null,
+   "palette": false,
+   "prefix": "IN",
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "initial": {
+     "kind": "number",
+     "default": "0"
+    }
+   }
+  },
   "integrator": {
    "category": "linear",
    "palette": true,
@@ -8845,6 +9497,58 @@
       "pt-BR": "Estado inicial de Q",
       "en": "Initial state of Q",
       "es": "Estado inicial de Q"
+     }
+    }
+   }
+  },
+  "led": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "LED",
+   "name": {
+    "pt-BR": "LED",
+    "en": "LED",
+    "es": "LED"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "threshold": {
+     "kind": "number",
+     "default": "0.5",
+     "label": {
+      "pt-BR": "Limiar (acende acima)",
+      "en": "Threshold (lights above)",
+      "es": "Umbral (se enciende por encima)"
+     }
+    },
+    "color": {
+     "kind": "choice",
+     "default": "green",
+     "choices": [
+      "green",
+      "red",
+      "blue"
+     ],
+     "label": {
+      "pt-BR": "Cor",
+      "en": "Color",
+      "es": "Color"
      }
     }
    }
@@ -14116,6 +14820,221 @@
     "upper": {
      "kind": "number",
      "default": "1"
+    }
+   }
+  },
+  "scope": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "SCP",
+   "name": {
+    "pt-BR": "Osciloscópio (widget)",
+    "en": "Scope (widget)",
+    "es": "Osciloscopio (widget)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "window": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Janela de tempo (s)",
+      "en": "Time window, in s",
+      "es": "Ventana de tiempo (s)"
+     }
+    },
+    "autoscale": {
+     "kind": "bool",
+     "default": true,
+     "label": {
+      "pt-BR": "Escala vertical automática",
+      "en": "Automatic vertical scale",
+      "es": "Escala vertical automática"
+     }
+    },
+    "ymin": {
+     "kind": "number",
+     "default": "-1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Mínimo do eixo vertical",
+      "en": "Vertical axis minimum",
+      "es": "Mínimo del eje vertical"
+     }
+    },
+    "ymax": {
+     "kind": "number",
+     "default": "1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Máximo do eixo vertical",
+      "en": "Vertical axis maximum",
+      "es": "Máximo del eje vertical"
+     }
+    },
+    "trigMode": {
+     "kind": "choice",
+     "default": "free",
+     "choices": [
+      "free",
+      "auto",
+      "normal",
+      "single"
+     ],
+     "label": {
+      "pt-BR": "Modo do trigger",
+      "en": "Trigger mode",
+      "es": "Modo del disparo"
+     }
+    },
+    "trigEdge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling"
+     ],
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Borda do trigger",
+      "en": "Trigger edge",
+      "es": "Flanco del disparo"
+     }
+    },
+    "trigLevel": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Nível do trigger",
+      "en": "Trigger level",
+      "es": "Nivel del disparo"
+     }
+    },
+    "trigChannel": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 16,
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Canal do trigger",
+      "en": "Trigger channel",
+      "es": "Canal del disparo"
+     }
+    },
+    "trigPos": {
+     "kind": "number",
+     "default": "50",
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição do trigger (% da janela)",
+      "en": "Trigger position (% of the window)",
+      "es": "Posición del disparo (% de la ventana)"
+     }
+    },
+    "holdoff": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Holdoff (s)",
+      "en": "Holdoff (s)",
+      "es": "Holdoff (s)"
+     }
+    },
+    "depth": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Tempo guardado (s; 0 = uma janela)",
+      "en": "Stored time (s; 0 = one window)",
+      "es": "Tiempo guardado (s; 0 = una ventana)"
+     }
+    },
+    "savePeriod": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Período de salvamento (s; 0 = todo passo)",
+      "en": "Saving period (s; 0 = every step)",
+      "es": "Período de guardado (s; 0 = cada paso)"
+     }
+    },
+    "maxSamples": {
+     "kind": "integer",
+     "default": "1000000",
+     "min": 100,
+     "max": 10000000,
+     "label": {
+      "pt-BR": "Máximo de amostras guardadas",
+      "en": "Maximum stored samples",
+      "es": "Máximo de muestras guardadas"
+     }
     }
    }
   },

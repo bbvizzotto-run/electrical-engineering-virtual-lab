@@ -7,8 +7,23 @@ import {normalizeText} from './catalog.js';
 
 /** A DOI may have `#`, `?` or `%` in it: each part is encoded, the bars stay. */
 export const doiUrl = (doi) => `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}`;
+/** `fastsim` (a model .evlm that is an example of FastSim) or `scripts` (a script of EEVL Scripts, in `data/paper-scripts/`). */
+export const appOf = (paper) => (paper.app === 'scripts' ? 'scripts' : 'fastsim');
 /** Address of the model in FastSim, relative to the root of the site. */
 export const modelPath = (paper) => `experiments/fast-sim/index.html?example=${encodeURIComponent(paper.example)}`;
+/** Where the scripts of the papers are published when the configuration (`repositoryUrl` of data/config.json) cannot be read. */
+export const DEFAULT_REPOSITORY = 'https://github.com/lucasbellinaso/electrical-engineering-virtual-lab';
+/**
+ * Address, relative to the root of the site, that opens the paper in its application: the example in FastSim, or the script in EEVL Scripts by link
+ * (`?script=`, docs/SCRIPT-STUDIO.md "Scripts por link"): the file of the repository, with its `#sha256=` so that only that content opens. The revision is `main`: the page and the file
+ * change together in a PR, and the hash (written by scripts/build-papers.mjs from the same file) refuses any other content.
+ */
+export function openPath(paper, repositoryUrl = '') {
+  if (appOf(paper) !== 'scripts') return modelPath(paper);
+  const [, owner, repo] = /^https:\/\/github\.com\/([^/]+)\/([^/]+?)\/?$/.exec(repositoryUrl) ?? /^https:\/\/github\.com\/([^/]+)\/([^/]+?)\/?$/.exec(DEFAULT_REPOSITORY);
+  const raw = `https://raw.githubusercontent.com/${owner}/${repo}/main/${paper.script.split('/').map(encodeURIComponent).join('/')}#sha256=${paper.model.sha256}`;
+  return `experiments/scripts/index.html?script=${encodeURIComponent(raw)}`;
+}
 /** What follows the name of the journal or conference: 'vol. 7, pp. 547-562, 2026'. */
 export const venueDetails = ({volume, number, pages, year}) => [volume && `vol. ${volume}`, number && `no. ${number}`, pages && `pp. ${pages}`, year].filter(Boolean).join(', ');
 /** 'IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026' */
@@ -49,7 +64,7 @@ export const queryTerms = (query) => [...normalizeText(query.trim().replace(/^ht
 /** All the text of a paper that the search sees, in the three languages, whatever the language of the page. */
 export function searchText(paper, categories = []) {
   const m = paper.model, all = (v) => Object.values(v ?? {}).flat();
-  return normalizeText([m.title, ...m.authors, m.venue, m.year, m.doi, ...m.shows, ...all(paper.keywords), ...all(paper.summary),
+  return normalizeText([m.title, appOf(paper) === 'scripts' ? 'scripts' : 'fastsim', ...m.authors, m.venue, m.year, m.doi, ...m.shows, ...all(paper.keywords), ...all(paper.summary),
     ...categories.filter((c) => paper.topics.includes(c.id)).flatMap((c) => all(c.name))].join(' '));
 }
 /**

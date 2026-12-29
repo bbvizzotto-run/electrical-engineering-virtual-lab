@@ -298,7 +298,58 @@ Experimentos desta seção: E6 (CSP estrita: 761 violações e equação ausente
 3. **Editor próprio mais simples** sobre o KaTeX/SVG do EEVL (paleta de estruturas e campos preenchíveis), sem o MathLive. Mantém a CSP, mas é bem mais trabalho e dá uma experiência mais limitada.
 4. **Pedir ao projeto MathLive** uma opção sem atributos `style` inline. **[Pendente]** Não consultado o repositório nem os issues do projeto.
 
-A opção 3 foi escolhida. O escopo está na [seção 7.2 do plano](EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual).
+A opção 3 foi escolhida em 19/12/2026. **Decisão revista em 29/12/2026:** testar antes
+uma adaptação do MathLive que preserve a CSP; se não compensar, extrair módulos MIT
+úteis e construir somente o restante. O escopo da decisão e do ensaio L4b.0 está na
+[seção 7.2 do plano](EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual).
+
+#### 7.2.1 Auditoria inicial da fonte e adaptação proposta (29/12/2026)
+
+**[Verificado por leitura de fonte, não por execução]** Consultada a branch padrão de
+[arnog/mathlive](https://github.com/arnog/mathlive), cujo `package.json` declarava 0.112.1
+e MIT (blob `d8e7e4e3536306bf78b639502f7154fbbf96c281`). É distinta do pacote 0.111.4
+dos experimentos anteriores. Os pontos prioritários da adaptação são concretos:
+
+| Arquivo, blob consultado | Observação |
+|---|---|
+| [`src/core/box.ts`](https://github.com/arnog/mathlive/blob/master/src/core/box.ts) — `c115ab668d3525752a5bc5aef2be4b3f090ec477` | `Box.toMarkup()` monta HTML recursivamente; escreve `style` das propriedades calculadas, escala e `htmlStyle` validado. Sobreposição SVG também emite estilos. Não basta remover todas as regras ou aplicar classes estáticas: as dimensões e posições podem depender da expressão. |
+| [`src/editor-mathfield/render.ts`](https://github.com/arnog/mathlive/blob/master/src/editor-mathfield/render.ts) — `17d0a206e67c4d26b47f9b6714e53ef62491ccaf` | `field.innerHTML = MathfieldElement.createHTML(content)` insere a marcação; depois calcula seleção/cursor. O código já usa propriedades de `element.style` para posicionar realces. |
+| [`src/editor-mathfield/mathfield-private.ts`](https://github.com/arnog/mathlive/blob/master/src/editor-mathfield/mathfield-private.ts) — `47d25fe624e7e18774b4ed7af5ba662643f08931` | A inicialização de contêiner/ícones também emite atributos inline e usa `innerHTML`; há outros usos de CSSOM para visibilidade. |
+| [`src/common/stylesheet.ts`](https://github.com/arnog/mathlive/blob/master/src/common/stylesheet.ts) — `f95d5de9d4bb75919f9853114cfbd10bbfb88d86` | Diferentes caminhos de montagem de folhas de estilo (incluindo nó `style` e folhas adotadas) precisam ser exercitados separadamente; CSS local, sem relaxar CSP. |
+
+A [documentação de início do MathLive](https://mathlive.io/mathlive/guides/getting-started/)
+ainda alerta sobre CSS dinâmico e CSP. O [issue #2581](https://github.com/arnog/mathlive/issues/2581)
+registra o problema dos atributos de estilo gerados pelo renderer. Há referência posterior a
+um commit no issue; isso não demonstra correção sob a CSP do EEVL e deve ser verificado na
+versão atual. Não pressupor que o hook `createHTML` resolva: retornar HTML contendo
+atributos `style` não equivale a aplicar regras por CSSOM.
+
+**[Hipótese a testar]** Adaptar a montagem a partir de estrutura/DOM e propriedades CSSOM
+validadas, ou ensaiar transformação da marcação gerada pelo próprio MathLive em documento
+inerte, removendo atributos de estilo antes da montagem viva e aplicando as declarações
+permitidas com `style.setProperty`. Não usar como mecanismo geral para HTML de usuário;
+preservar validação e sanitização de propriedades, atributos e URLs. Verificar se o
+ponto é suficientemente central para manter um patch pequeno (sem alterar a matemática
+nem criar um segundo renderizador); auditar todas as áreas auxiliares e fontes.
+Um ensaio mínimo de CSSOM foi preparado, mas **não executado**: nesta máquina o comando
+`chromium` aponta para uma instalação sem o binário (`/usr/lib/chromium/chromium: not found`).
+Nenhum resultado de renderização, tempo ou compatibilidade é atribuído à adaptação.
+Repetir em ambiente com navegador funcional e pacote verificável, sob a CSP real.
+
+**Alternativa MIT a estudar:** [Guppy](https://github.com/daniel3735928559/guppy) é
+um editor visual de árvore matemática cujo formato interno é XML. O
+[FAQ/API](https://guppy.js.org/) declara exportar LaTeX, e a importação de LaTeX padrão
+é limitada; [simbologia](https://guppy.js.org/site/doc/symbols.html) depende de estruturas
+definidas. É candidato de reaproveitamento de operações de árvore, cursor e seleção;
+não substituir LaTeX por XML no documento. Não auditamos código, dependências, manutenção
+ou CSP do Guppy nesta rodada. MathQuill é referência funcional, mas MPL-2.0, não a
+preferência MIT. Nenhum deles foi incorporado.
+
+**Próximo experimento reproduzível:** fixar release/tag/patch, registrar build e licença;
+usar o corpus do E8 e equações reais do EEVL, mais macros, matrizes, casos, operadores,
+teclado físico e virtual, SVG e entradas inválidas. Medir violações CSP, fidelidade
+LaTeX/KaTeX, latência, tamanho, memória e esforço de manutenção. Só aprovar integração
+ou extração após comparar com as alternativas; o KaTeX permanece na exibição final.
 
 ## 8. Execução local e Workers
 
@@ -321,7 +372,7 @@ A opção 3 foi escolhida. O escopo está na [seção 7.2 do plano](EEVL-LECTURE
 - A busca por alternativas foi feita no registro npm; repositórios do GitHub e catálogos de projetos não foram consultados.
 - O LibreOffice Impress **não foi estudado**; a seção 5.4 é uma lista de pontos a examinar, sem verificação.
 - O DeckCraft foi estudado apenas pela documentação, licenças e estrutura de pastas; seu código, testes e o repositório `craft-libs` não foram lidos.
-- O MathLive foi estudado pelo pacote publicado, com buscas no bundle e experimentos em Chrome headless; o código-fonte do projeto, a documentação, os issues e a acessibilidade (leitor de tela) **não** foram consultados.
+- O ensaio original do MathLive estudou o pacote publicado e não consultou a fonte, documentação ou issues; a auditoria complementar de 29/12/2026 consultou os pontos de fonte e referências da seção 7.2.1, sem repetir o ensaio em navegador. Acessibilidade (leitor de tela) permanece não verificada.
 - As afirmações rotuladas **[Hipótese]** devem ser tratadas como perguntas a responder em L0.
 
 ## 13. Referências
@@ -332,7 +383,7 @@ para o leitor, **não lidas** nesta investigação:
 
 - Reveal.js — código-fonte: <https://github.com/hakimel/reveal.js>; documentação: <https://revealjs.com>; pacote: <https://www.npmjs.com/package/reveal.js>
 - Slides.com (serviço comercial dos mesmos autores, **fora da licença MIT**): <https://slides.com>
-- MathLive <https://github.com/arnog/mathlive> · <https://mathlive.io> (referências para o leitor, **não lidas**; o estudo usou o pacote npm `mathlive@0.111.4`)
+- MathLive <https://github.com/arnog/mathlive> · <https://mathlive.io> (estudo original: pacote npm `mathlive@0.111.4`; auditoria de fonte e documentação complementar na seção 7.2.1)
 - LibreOffice <https://www.libreoffice.org> e a especificação ODF (OASIS) — referências para o leitor, **não lidas**
 - DeckCraft <https://github.com/storytold/deckcraft> (clone raso de 19/12/2026; leitura de documentação, licenças e estrutura)
 - impress.js <https://github.com/impress/impress.js> · Marp <https://marp.app> · Slidev <https://sli.dev> · Spectacle <https://github.com/FormidableLabs/spectacle> · Konva <https://konvajs.org> · Fabric.js <https://fabricjs.com> · Excalidraw <https://github.com/excalidraw/excalidraw> · tldraw <https://tldraw.dev> · GrapesJS <https://grapesjs.com> · PptxGenJS <https://gitbrent.github.io/PptxGenJS/>

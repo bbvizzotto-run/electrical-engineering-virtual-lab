@@ -1,6 +1,6 @@
 # Roadmap do EEVL
 
-Planejamento incremental; estado revisto em 26/12/2026. Para contratos implementados consulte
+Planejamento incremental. Para contratos implementados consulte
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
@@ -8,6 +8,46 @@ foi integrada em 10/12/2026 como atualização documental de [docs/MODELING-LANG
 [docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md). A linguagem geral de modelos continua sendo proposta e não está
 implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite. A linguagem `.evlm` do FastSim, com especificação
 própria, é outra coisa e já está implementada como candidata à versão 1.0 ([docs/evlm/PLANO.md](docs/evlm/PLANO.md)).
+
+## Prioridades e horizontes
+
+Revisão de 29/12/2026 sobre a [base auditada](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/tree/3a13994503c40bc2c4c5476321d2df38a0516622). A ordem abaixo orienta a escolha de PRs. Os horizontes indicam dependências, sem datas de lançamento.
+
+| Horizonte | Prioridade | Próxima entrega | Como verificar |
+|---|---|---|---|
+| Curto | P0 | Proteger projetos, bibliotecas e uso offline | Abrir, salvar e reabrir com dependências locais, testar sem rede e recuperar uma sessão após perda de permissão. |
+| Curto | P0 | Estabilizar o CI | Repetir os testes de pasta, celular, gráficos e instalação de bibliotecas que falhavam (#957, #959, #960). Registrar novas falhas intermitentes e suas causas. |
+| Curto | P1 | [Widgets do Canvas compartilhado](#widgets-do-canvas-compartilhado) | Testar os widgets sem motor e integrar o mesmo conjunto ao FastSim. |
+| Curto | P1 | Validar FastSim e EEVL Spice | Publicar, para cada motor, modelo, referência independente, condições iniciais, passo, tolerâncias e erro medido. Começar pelo buck em CCM e DCM no FastSim e por um circuito de referência do subconjunto SPICE suportado. |
+| Curto | P1 | Preparar o Lecture para uso em aula | Abrir uma aula exportada sem rede, executar exercício com feedback e reproduzir narração com legenda em computador e celular. |
+| Médio | P2 | Integrar Scripts, FastSim e Spice | Reproduzir na API e na interface o mesmo caso de cada motor, com parâmetros, sinais e tolerâncias explícitos. |
+| Médio | P2 | Publicar bibliotecas, tutoriais e artigos reproduzíveis | Partir da referência bibliográfica, abrir o modelo ou script com dependências identificadas e recuperar uma figura ou tabela do artigo. |
+| Longo | P3 | Ampliar a automação por IA | Reexecutar um estudo a partir dos arquivos gerados, sem depender da conversa original. |
+| Longo | P3 | Visualizar modelos físicos em 3D | Sincronizar uma cena GLB/glTF com sinais de um exemplo e conferir posição, orientação e tempo. |
+
+## Maturidade por aplicativo
+
+O [catálogo](data/simulators.json) registra 28 aplicativos disponíveis. A coluna `validation` descreve a evidência declarada para cada um. Uma verificação analítica cobre os casos indicados em `validationEvidence`. A disponibilidade no portal, o rótulo Beta e a validação numérica são avaliações distintas.
+
+| Validação no catálogo | Aplicativos |
+|---|---|
+| Verificação analítica (12) | [Análise Nodal · Circuitos Resistivos](simulators/electrical-circuits/nodal-analysis/index.html) · [RC e RL · Circuitos de 1ª Ordem](simulators/electrical-circuits/rl-rc/index.html) · [RLC · Circuitos de 2ª Ordem](simulators/electrical-circuits/rlc-series-parallel/index.html) · [Análise Nodal Fasorial · R, L, C](simulators/electrical-circuits/nodal-analysis-ac/index.html) · [Campos Magnetostáticos](simulators/electromagnetics/magnetostatics/index.html) · [Campo Eletrostático 2D](simulators/electromagnetics/electrostatics/index.html) · [Linha de transmissão: do quadripolo à carga](simulators/power-systems/transmission-line/index.html) · [Modulação digital M-ária e canal AWGN](simulators/digital-communications/digital-modulation/index.html) · [Codificação de entropia: Huffman e aritmética](simulators/digital-communications/entropy-coding/index.html) · [Streaming adaptativo de vídeo (ABR)](simulators/digital-communications/adaptive-streaming/index.html) · [ADC: Amostragem e quantização](simulators/signal-processing/adc-sampling-quantization/index.html) · [Compressão de imagem com DCT (estilo JPEG)](simulators/signal-processing/image-compression-dct/index.html) |
+| Experimental (16) | [Projeto de Controladores SISO](simulators/control-systems/siso/index.html) · [Conversor Buck · Regime Permanente](simulators/power-electronics/buck/index.html) · [Conversor Buck · Degrau de Razão Cíclica](simulators/power-electronics/buck-step/index.html) · [Dual Active Bridge · Interface de Bateria](simulators/power-electronics/dab/index.html) · [Laboratório Virtual de Amplificadores Operacionais](simulators/analog-electronics/opamp/index.html) · [Laboratório de FETs](simulators/analog-electronics/fet-lab/index.html) · [Laboratório de TBJs](simulators/analog-electronics/bjt-lab/index.html) · [Amplificador Emissor-Comum com TBJ](simulators/analog-electronics/bjt-amp/index.html) · [Amplificador Fonte-Comum com FET](simulators/analog-electronics/fet-amp/index.html) · [Conversor Buck · Controle PID](simulators/control-systems/buck-pid/index.html) · [MRAC Design · Controle Adaptativo por Modelo de Referência](simulators/control-systems/mrac-design/index.html) · [Busca de mínimos](simulators/numerical-methods/minimum-search/index.html) · [Curvas de módulos e arranjos fotovoltaicos](simulators/renewable-energy/photovoltaic/index.html) · [Transformada discreta de Fourier: espectro, ruído e filtragem](simulators/signal-processing/dft-spectrum/index.html) · [Scripts](experiments/scripts/index.html) · [EEVL FastSim](experiments/fast-sim/index.html) |
+
+### Entregas e lacunas das frentes principais
+
+| Frente | Disponível na base auditada | Trabalho em aberto |
+|---|---|---|
+| [FastSim](docs/FAST-SIM.md) | Beta no catálogo, cenários, Região SEP, exemplos HVDC em EMT e fluxo CA/CC (#958) | Integração dos widgets da infraestrutura geral, comparação de transitórios e documentação dos limites dos modelos. |
+| [EEVL Scripts](docs/SCRIPT-STUDIO-STATUS.md) | Editor, depuração, figuras, `parfor` restrito e `simulate()` para FastSim | Ampliar cobertura de regressão e expor as análises suportadas pelo Spice. |
+| [SisoApp](docs/SISO.md) | Polos e zeros interativos, planta paramétrica, Nyquist/Nichols e primeira comparação com python-control | Atraso exato na malha fechada e integração com AI Connection. |
+| [EEVL Spice](docs/ANALOG-SPICE-PLAN.md) | Editor e análises parciais fora do catálogo | Validação independente, API para Scripts e botão do Apresentador. |
+| [Lecture](docs/EEVL-LECTURE-PLAN.md) | Editor experimental fora do catálogo, exercícios com algoritmo (#961), questões verificadas em celular (#962), MP3 e legenda por slide (#965) | Gravação no editor, sessões compartilhadas e incorporação de FastSim e Scripts. |
+| [Apresentador](docs/PRESENTER-MODE.md) | Scripts, SISO e FastSim | Ampliar cobertura de acessibilidade e integrar ao Spice e ao Lecture. |
+| [Modelos e bibliotecas](docs/evlm/PLANO.md) | Instalação pelo catálogo de bibliotecas (#944), inversores de dois níveis e NPC (#963) | Comparação de versões, dependências remotas e etapas da linguagem listadas abaixo. |
+| Artigos e [AI Connection](docs/AI-CONNECTION.md) | Busca por autor, links de publicação e envio de modelo `.evlm` (#964) | Verificar a reprodução por Scripts e os guias para IA antes de marcar a entrega. |
+
+A cada revisão, conferir o catálogo, os testes e o plano do módulo. Registrar o que entrou na `main`, a evidência e a próxima lacuna. Manter decisões e histórico técnico nas seções abaixo. O [plano de validação](docs/VALIDATION.md) orienta a escolha dos ensaios.
 
 ## Estado verificado
 
@@ -22,6 +62,8 @@ própria, é outra coisa e já está implementada como candidata à versão 1.0 
 | Motores de simulação | FastSim em Beta no catálogo (#568) para sistemas rápidos multidomínio, inclusive elétricos, com Região SEP (fluxo de potência, RMS, ABC/012; #583 a #589, #689); cenários de simulação (#743, #760); fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor o EEVL Spice ao EEVL Scripts (o FastSim já é exposto por `simulate()`) e criar extração/validação de modelos reduzidos EEVL Spice → FastSim |
 
 ## Ordem e divisão em pequenas PRs
+
+Os itens abaixo detalham a divisão técnica por assunto. Para escolher a próxima entrega, seguir as [prioridades e horizontes](#prioridades-e-horizontes).
 
 1. **Arquivos e projetos:** JSON e recuperação explícita já existem na busca de mínimo e no fotovoltaico; recentes/permissões no fotovoltaico e abas/sessão/arquivos/pasta de dados no EEVL Scripts experimental. Avaliar adoção por outros apps e formatos/migrações compartilhados; ZIP e múltiplos arquivos continuam opções futuras, com testes. Evitar perda de dados e documentar
    que downloads não confirmam gravação. Não exigir pasta nem enviar dados ao GitHub.
@@ -81,7 +123,7 @@ própria, é outra coisa e já está implementada como candidata à versão 1.0 
    varreduras paramétricas, otimização de controladores e componentes, Monte Carlo,
    análise de robustez e execução em lote; usar `parfor` somente quando as simulações
    forem independentes e o custo justificar Workers adicionais. Cada motor mantém seus
-   modos específicos e seus contratos de resultado. **Estado em 26/12/2026:** `simulate()` e `validate()`
+   modos específicos e seus contratos de resultado. **Estado em 29/12/2026:** `simulate()` e `validate()`
    de modelos `.evlm` do FastSim já existem no EEVL Scripts (#540), inclusive com `parfor`; a API do
    EEVL Spice para o EEVL Scripts continua pendente. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md),
    [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md).
@@ -161,7 +203,7 @@ restrições adicionais devem ser especificadas e testadas separadamente. O obje
 é garantir uma experiência local, determinística e independente de serviços externos,
 adequada para atividades didáticas e avaliações em que essa condição seja suficiente.
 
-A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está registrada, como proposta, em [EEVL Lecture](#eevl-lecture-experimental-editor-em-desenvolvimento).
+A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está em desenvolvimento no [EEVL Lecture](#eevl-lecture-experimental-editor-em-desenvolvimento).
 
 ## Modo Apresentador (entregue; manutenção incremental)
 
@@ -191,12 +233,10 @@ aula, alteraria parâmetros e reproduziria os experimentos no navegador. **Estad
 editor é experimental e ainda não entra no catálogo. Já existem o formato HTML nativo v1 (#599), o
 editor visual (#601), os temas (#655), o motor de apresentação offline (#661), texto, equações
 em LaTeX, formas e imagens (#669, #683), o recorte (#686), a importação de HTML (#709) e os
-aplicativos no slide com modo compacto (#739, #748, #854, #856, #857). Faltam o editor visual de
+aplicativos no slide com modo compacto (#739, #748, #854, #856, #857). Também foram integrados a proteção dos scripts do professor (#954), os exercícios com algoritmo (#961) e a primeira parte da [narração por slide](docs/EEVL-LECTURE-NARRATION.md) (#965). Faltam o editor visual de
 equações (L4b), FastSim e EEVL Scripts no slide (L6, L7), as sessões compartilhadas (L8) e o Modo
 Apresentador dentro do Lecture (L9). O Modo Apresentador
-(acima) é outra funcionalidade, que projeta e anota aplicativos já existentes. A escolha de
-tecnologia de incorporação e da sintaxe dos objetos HTML fica para a etapa de especificação, com consumidores
-reais; o que se registra aqui é a intenção. A diretriz que orienta, desde já, os demais
+(acima) é outra funcionalidade, que projeta e anota aplicativos já existentes. O plano do Lecture acompanha a evolução da incorporação e do formato HTML. A diretriz que orienta, desde já, os demais
 desenvolvimentos está em [Composição e incorporação de aplicativos](ARCHITECTURE.md#composição-e-incorporação-de-aplicativos).
 
 Capacidades pretendidas, sem ordem de entrega:
@@ -206,10 +246,11 @@ Capacidades pretendidas, sem ordem de entrega:
   imagens, vídeos, hyperlinks, desenhos e anotações manuscritas; quadros interativos
   redimensionáveis e posicionáveis livremente.
   Equações com **editor visual** (tipo MathType, alternável para LaTeX) e guardadas como LaTeX,
-  de modo que pessoas e IAs editem o mesmo texto. Decisão do autor: editor próprio sobre o
-  KaTeX/SVG do EEVL, sem relaxar a CSP, reaproveitando e validando com o que for bom de outros
-  projetos; o MathLive (MIT) foi estudado e **não renderiza sob a CSP atual**
-  ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
+  de modo que pessoas e IAs editem o mesmo texto. Decisão do autor (29/12/2026): ensaiar
+  primeiro a adaptação do MathLive (MIT) à CSP do EEVL (L4b.0); se inviável, reaproveitar
+  seletivamente módulos MIT (avaliar também Guppy) e construir somente o restante.
+  KaTeX/SVG na exibição final, LaTeX no documento e **sem relaxar a CSP**; a integração
+  só será escolhida após validação ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
 - **Ferramentas de autoria:** visualização de slides (miniaturas e organizador), **ferramenta
   Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
   figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
@@ -235,7 +276,7 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Narração em áudio (proposta):** a aula poderá ter áudio gravado com marcas de tempo que conduzem os slides para o aluno (plano, seção 9.1.6); sem testes ainda.
 - **Destino e futuro:** o **HTML interativo** é o destino das aulas (com aplicações JavaScript
   dentro delas); não há importação nem exportação de PowerPoint/ODP planejada, e a migração de
-  aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). PDF estático também; autoria e edição de
+  aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). **Conversor de aulas para PDF estático** nos modos slides (uma página por slide) e leitura (A4, texto corrido), com instantâneos de simulações e exportação explícita ([L10a, plano 8.4](docs/EEVL-LECTURE-PLAN.md#84-conversor-de-aulas-para-pdf-slides-e-leitura-proposta-pedido-do-autor-em-29122026)); autoria e edição de
   aulas por inteligência artificial, com as mesmas exigências de inspeção e reprodutibilidade
   da seção de IA.
 
@@ -267,7 +308,7 @@ pequenas, como o restante deste roadmap.
 O autor decidiu que o SISO integrado passa a evoluir, com o original como referência de
 regressão ([SISO.md](docs/SISO.md)). Entregue na primeira etapa: núcleo compartilhado no lugar
 das cópias internas, arquivo JSON e link, API `window.siso`, tipo do sistema e constantes de erro,
-aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, nesta ordem:
+aviso quando o erro em regime é lido antes da acomodação. Histórico das etapas e pendências:
 
 1. **Interação direta nos gráficos:** arrastar polos e zeros do controlador no lugar das raízes
    e no Bode; clicar no lugar das raízes para escolher K. Entregue em 19/12/2026 ([SISO.md](docs/SISO.md#interação-direta-nos-gráficos-19122026)).
@@ -348,7 +389,7 @@ para os parâmetros selecionados. Esse comportamento é específico do **FastSim
 deve manter uma interface mais simples e não adotar automaticamente a mesma externalização
 de parâmetros por portas de sinal.
 
-O FastSim deve ser chamável diretamente pelo EEVL Scripts, sem automação da interface
+O EEVL Scripts já chama o FastSim por `simulate()` (#540), sem automação da interface
 gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,
 executar simulações e recuperar sinais/medidas para varreduras, projeto e otimização de
 controladores, tolerâncias, Monte Carlo, estudos de eficiência e robustez. Simulações
@@ -426,6 +467,21 @@ grossa indica multiplicidade apenas onde ela existe: portas elétricas podem agr
 múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas e térmicas
 são sempre unitárias e permanecem finas. Estilos de linha adicionais permanecem
 opcionais e configuráveis para personalização, daltonismo ou impressão monocromática.
+
+### Widgets do Canvas compartilhado
+
+**P1 · Infraestrutura geral do EEVL.** O Canvas compartilhado oferece os widgets de comando e visualização descritos na seção 3.5 de [Componentes compartilhados](docs/SHARED-COMPONENTS.md). A proposta é centralizar desenho, posicionamento, edição de propriedades, interação por mouse, toque e teclado e configuração persistente. Cada aplicativo conecta os valores e eventos do widget ao seu próprio modelo por um adaptador.
+
+**Critério de reutilização.** Exercitar o mesmo controle e mostrador com dados de teste no Canvas sem carregar um motor de simulação. Reutilizar esses componentes no FastSim sem duplicar desenho ou tratamento de interação.
+
+**Primeira integração proposta — FastSim.** O adaptador traduz comandos em sinais tipados e encaminha amostras para os instrumentos. O escopo visual deve aproveitar a aquisição do `probe` existente. No EEVL Spice, uma futura integração usará adaptadores elétricos explícitos para comandos e sondas para leitura.
+
+1. **Comandos.** Começar com controle deslizante, entrada numérica, chave e botão momentâneo. No FastSim, cada widget de comando fornece um sinal tipado para uma entrada compatível, inclusive uma porta de Controle externo. Definir valor inicial, unidade, limites e passo quando aplicáveis. Distinguir o estado mantido da chave dos eventos de pressionar e soltar o botão.
+2. **Visualização.** Começar com mostrador numérico, LED e escopo temporal. Consumir sinais sem alterar o passo do solver. Atualizar a tela em cadência independente e preservar os dados usados na análise.
+3. **Interação e reprodução.** Distinguir arrastar o componente de operar o controle. Registrar alterações com o instante efetivo da simulação. Salvar configuração, conexões e valores iniciais no `.evlm`. Permitir repetir a sequência por Scripts sem exigir o Canvas. Definir o comportamento ao pausar, reiniciar e abrir um modelo anterior.
+4. **Expansão.** Após validar o primeiro conjunto, avaliar botão giratório, seletor, controle XY, medidor analógico, barra e escopo XY.
+
+**Ensaio de aceitação proposto.** Ligar um controle deslizante a um ganho 2 e a saída a um mostrador e um escopo. Mudar a entrada de 1 para 3 e conferir a saída de 2 para 6 no instante registrado. Reabrir o arquivo e reproduzir a sequência por `simulate()`. Comparar os sinais com e sem visualização. Testar também chave e LED, toque, teclado, limites inválidos e rejeição de conexão incompatível.
 
 ## Biblioteca compartilhada de componentes
 

@@ -17,6 +17,11 @@ export const PALETTE_ALIASES = Object.freeze({
   harmonic_meter: ['harmônicas', 'harmonicas', 'harmonics', 'armónicos', 'armonicos', 'harmônico', 'thd', 'tdd', 'distorção harmônica', 'distorcao harmonica', 'harmonic distortion', 'distorsión armónica', 'espectro', 'spectrum', 'fft', 'ieee 519', 'hm', 'medidas elétricas', 'electrical measurements', 'medidas eléctricas'],
   voltmeter: ['voltímetro', 'voltmeter', 'tensão', 'voltage', 'tensión'],
   ammeter: ['amperímetro', 'ammeter', 'corrente', 'current', 'corriente'],
+  cmd_knob: ['potenciômetro', 'potentiometer', 'potenciómetro', 'botão rotativo', 'dial', 'perilla'],
+  cmd_xy: ['joystick', 'pad', 'xy', 'plano', 'plane', 'touchpad'],
+  cmd_selector: ['lista', 'menu', 'opções', 'options', 'opciones', 'chave seletora', 'dropdown'],
+  gauge: ['medidor', 'ponteiro', 'manômetro', 'velocímetro', 'meter', 'needle', 'dial', 'aguja', 'manómetro'],
+  bar: ['barra', 'bargraph', 'nível', 'level', 'nivel', 'termômetro', 'thermometer', 'termómetro'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],
 });
 /** True when `q` (already folded) is part of an alias of `type`. */

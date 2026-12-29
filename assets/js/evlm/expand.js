@@ -16,7 +16,7 @@
  */
 import { readWork } from './work.js';
 import { parseSignalText } from './csv-table.js';
-import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf, conditionHolds, instanceHasPort } from './validate.js';
+import { validateEvlm, validateMessage, scenarioLiteral, commandRows, outByScenario, tryEval, namesOf, codeOf, conditionHolds, instanceHasPort } from './validate.js';
 import { formatExpr } from './format.js';
 import { anySet, defaultConductors } from './conductors.js';
 import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
@@ -77,8 +77,8 @@ function valueOf(node, env) {
 const exprEntry = (node, env) => { const value = valueOf(node, env); return value === undefined ? { expr: formatExpr(node) } : { expr: formatExpr(node), value }; };
 
 class ModelExpander {
-  constructor(model, { lib, engine, values, top, lang, issues }) {
-    Object.assign(this, { model, lib, engine, values: values ?? {}, top, lang, issues });
+  constructor(model, { lib, engine, values, top, lang, issues, parts = null }) {
+    Object.assign(this, { model, lib, engine, values: values ?? {}, top, lang, issues, parts });
     this.errors = [];
   }
   warn(kind, line, params) {
@@ -222,6 +222,7 @@ class ModelExpander {
     const scenarios = calls(this.section(items, 'scenarios')).map((s) => {
       const values = kwOf(s.value, 'values'), label = kwOf(s.value, 'label'), settings = Object.fromEntries(['tStop', 'dt', 'decimation'].map((k) => [k, kwOf(s.value, k) ? scenarioLiteral(kwOf(s.value, k)) : undefined]).filter(([, v]) => v !== undefined));
       return { name: s.name, label: label?.type === 'string' && label.value.trim() ? label.value : s.name, ...settings, ...(kwOf(s.value, 'disabled')?.type === 'list' ? { disabled: kwOf(s.value, 'disabled').rows.flat().map((x) => (x.type === 'string' ? x.value : x.type === 'name' ? x.name : null)).filter(Boolean) } : {}), ...(scenarioLiteral(kwOf(s.value, 'save')) === true ? { save: true } : {}), ...(textsOf(kwOf(s.value, 'shows')).length ? { shows: textsOf(kwOf(s.value, 'shows')) } : {}),
+        ...(commandRows(kwOf(s.value, 'commands'))?.length ? { commands: commandRows(kwOf(s.value, 'commands')) } : {}),
         values: Object.fromEntries((values?.type === 'map' ? values.entries : []).map((e) => [e.key, scenarioLiteral(e.value)]).filter(([, v]) => v !== undefined)) };
     });
     if (scenarios.length) ir.scenarios = scenarios;
@@ -323,6 +324,11 @@ class ModelExpander {
     return out;
   }
   component(name, call, base) {
+    const c = this.componentLine(name, call, base), out = this.top ? outByScenario(this.parts, name) : undefined;
+    if (out === true) c.disabled = true; else if (out === false) delete c.disabled;
+    return c;
+  }
+  componentLine(name, call, base) {
     const c = { name, type: call.callee };
     if (call.via) c.via = call.via;   // instância de um parâmetro de modelo: o tipo é o do modelo escolhido (resolve-models.js)
     if (call.unresolved) c.unresolved = true;   // o modelo escolhido não existe: o erro E119 já está na linha do parâmetro
@@ -556,8 +562,8 @@ function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned
  * Expand an .evlm text into the IR. `values` overrides root parameter values (a variant, a structural count). Errors of the validator stop
  * the expansion; warnings come in `issues`.
  */
-export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, tolerant = false, files = null, path = '' } = {}) {
-  const v = validateEvlm(text, { lang, engine, values, files, path });   // validated with the values actually used: limits, types, structural counts, requirements, variants
+export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, tolerant = false, files = null, path = '', parts = null } = {}) {
+  const v = validateEvlm(text, { lang, engine, values, files, path, parts });   // validated with the values actually used: limits, types, structural counts, requirements, variants
   const errors = v.issues.filter((i) => i.severity === 'error' && i.code !== 'E114');
   // tolerant (the editor): a model with errors of meaning still expands, so it can be drawn and edited; only a syntax error stops
   const syntax = v.tree.errors?.some((e) => e.code === 'E113');
@@ -567,7 +573,7 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, t
   collect(v.tree.model);
   const models = {};
   const issues = [...v.issues];
-  const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true, lang, issues }).expand();
+  const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true, lang, issues, parts }).expand();
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   for (const [name, s] of Object.entries(lib)) if (s.sourceName) models[name].sourceName = s.sourceName;   // o nome no texto, quando se repete
   const report = (kind, c, params) => { const i = { code: codeOf(kind), kind, severity: 'error', line: c.line ?? 1, col: 1, params, message: validateMessage(kind, params, lang) }; issues.push(i); errors.push(i); };

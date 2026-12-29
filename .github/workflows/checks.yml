@@ -137,6 +137,9 @@ jobs:
       - name: Verify EEVL Spice component libraries
         timeout-minutes: 5
         run: node scripts/check-spice-libraries-browser.mjs
+      - name: Verify widgets of the shared canvas
+        timeout-minutes: 4
+        run: node scripts/check-widgets-browser.mjs
 
   browser-canvas-fastsim-editor:
     name: FastSim editor and component libraries in Chromium
@@ -155,6 +158,21 @@ jobs:
       - name: Verify FastSim component libraries
         timeout-minutes: 5
         run: node scripts/check-fastsim-libraries-browser.mjs
+      - name: Verify the FastSim Examples menu (categories open to the side)
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-examples-menu-browser.mjs
+      - name: Verify visualization widgets in the FastSim
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-widgets-browser.mjs
+      - name: Verify command widgets in the FastSim
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-commands-browser.mjs
+      - name: Oscilloscope widget in the FastSim (trigger, hold, Single)
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-scope-browser.mjs
+      - name: Acceptance trial of the widgets in the FastSim
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-acceptance-browser.mjs
       - name: Verify the EEVL libraries (index, install, SEP region)
         timeout-minutes: 4
         run: node scripts/check-eevl-libraries-browser.mjs
@@ -471,6 +489,9 @@ jobs:
       - name: Verify the narration of a lesson (audio per slide, caption, pause, going back, isolated frame, editor)
         timeout-minutes: 3
         run: node scripts/check-lecture-narration-browser.mjs
+      - name: Verify the PDF of a lesson (slides and reading, private content, answers, editor)
+        timeout-minutes: 3
+        run: node scripts/check-lecture-pdf-browser.mjs
       - name: Verify the Lecture editor offline (network off, example, equation and presentation)
         timeout-minutes: 6
         run: node scripts/check-lecture-offline-browser.mjs

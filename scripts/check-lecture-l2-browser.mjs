@@ -13,6 +13,14 @@ try {
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await page.wait(() => page.ev("document.querySelectorAll('#slide-list li').length === 3"), 'Aula de referência carregada');
   const click = selector => page.ev(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  // The shared loading bar (page-loading.js) goes away by itself once the editor is up, with no edit by the user.
+  const loaderGone = () => page.ev("!document.getElementById('eevl-loading') && document.documentElement.dataset.ready === '1' && !document.documentElement.dataset.error");
+  await page.wait(loaderGone, 'Barra de carregamento some ao abrir o exemplo');
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(loaderGone, 'Barra de carregamento some ao abrir uma aula em branco, sem editar');
+  assert.equal(await page.ev("document.querySelector('.app-header').getBoundingClientRect().top >= 0 && document.elementFromPoint(40, 20) !== null && !document.elementFromPoint(40, 20).closest('.eevl-loading')"), true);
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
+  await page.wait(() => page.ev("document.querySelectorAll('#slide-list li').length === 3"), 'Aula de referência recarregada');
   const set = (selector, value, type = 'input') => page.ev(`(() => {
     const input = document.querySelector(${JSON.stringify(selector)});
     input.value = ${JSON.stringify(value)};

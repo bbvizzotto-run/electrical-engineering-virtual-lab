@@ -12,7 +12,7 @@ import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './lay
 import { checkLectureQuestion, isLectureQuestion, isLectureQuestionKey, isLectureQuestionPart, LECTURE_QUESTION_BLOCKS, lectureLockProblem } from './question.js';
 import { isLectureReadingText, LECTURE_APPEARS, LECTURE_SHOW } from './reading.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
-import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
+import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureObject } from './numbering.js';
 import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
 import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureTableProblem } from './table.js';
@@ -452,8 +452,8 @@ function serializeNode(node, object, depth, part = isLectureQuestion(node), cove
 /** The narration comes last in the slide. It has no id: nothing refers to it. */
 function serializeNarration({ narration }) {
   if (!narration) return [];
-  const { text, audio } = narration;
-  return ['    <aside data-role="narration" hidden>', ...(text ? text.split('\n').map(line => `      <p>${normalizedText(line)}</p>`) : []),
+  const { text, audio, cues } = narration;
+  return [`    <aside${cues ? ` data-cues="${cues.join(' ')}"` : ''} data-role="narration" hidden>`, ...(text ? text.split('\n').map(line => `      <p>${normalizedText(line)}</p>`) : []),
     ...(audio ? [`      <audio preload="none" src="${audio}"></audio>`] : []), '    </aside>'];
 }
 
@@ -473,7 +473,7 @@ export function serializeLecture(document) {
   const sectionOf = ({ section }) => section ? ` data-section="${section.id}" data-section-title="${normalizedText(section.title)}"` : '';
   const body = slides.map(slide => [
     `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)}${slide.skip ? ' data-skip="true"' : ''} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
-    ...slide.objects.map(object => `    ${serializeNode(resolveLectureNode(object.content, numbers), object, 2)}`), ...serializeNarration(slide), '  </section>',
+    ...slide.objects.map(object => `    ${serializeNode(resolveLectureObject(object, numbers), object, 2)}`), ...serializeNarration(slide), '  </section>',
   ].join('\n')).concat(sources.map(source =>
     `  <p${LECTURE_SOURCE_FIELDS.filter(field => source[field]).map(field => ` data-${field}="${normalizedText(source[field])}"`).join('')} data-role="source" hidden id="${source.id}"></p>`,
   ), images.map(({ id, src }) =>

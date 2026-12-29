@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "bar",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Barra de nível",
+  "summary": "Widget de visualização do Canvas: mostra o último valor do sinal ligado à entrada u como uma barra horizontal, com a escala de min a max. Não tem saída e não altera a simulação: grava o sinal sob o id do componente.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a mostrar (real, inteiro ou lógico, escalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\sigma = \\min\\left(1, \\max\\left(0, \\frac{u - \\mathrm{min}}{\\mathrm{max} - \\mathrm{min}}\\right)\\right)",
+      "text": "Fração da escala que o último valor gravado ocupa, limitada a [0, 1]; sem valor, o texto mostra «—»."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito acima do mostrador."
+      },
+      "unit": {
+        "text": "Unidade escrita ao lado do valor (só texto: não converte nada)."
+      },
+      "min": {
+        "text": "Valor do início da escala."
+      },
+      "max": {
+        "text": "Valor do fim da escala; deve ser maior que min."
+      },
+      "decimals": {
+        "text": "Casas decimais mostradas, de 0 a 9. Só a apresentação muda: o sinal gravado tem a precisão completa."
+      }
+    },
+    "notes": [
+      "A parte colorida começa no zero, quando ele está dentro da escala, e senão no limite mais próximo dele: um sinal negativo cresce para o outro lado.",
+      "Fora da escala, a indicação para no limite e fica vermelha; o número continua sendo o valor real.",
+      "O sinal fica gravado no Workspace com o id do componente (por exemplo `BAR1`).",
+      "O widget se atualiza durante a execução ao vivo e ao fim da simulação; fora disso, volta a ficar em branco quando os resultados são limpos."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Barra de nível",
+      "text": "O ganho calcula 3·2 = 6: a indicação fica em 60 % da escala de 0 a 10 V.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nM1 = bar(u=y, caption='y', unit='V', min=0, max=10, decimals=1)"
+    }
+  ],
+  "seeAlso": [
+    "display",
+    "gauge",
+    "scope"
+  ],
+  "todo": []
+}

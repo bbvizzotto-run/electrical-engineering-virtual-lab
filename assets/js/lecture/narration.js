@@ -1,10 +1,13 @@
 // Narration of a slide: the text that is said, which is also the caption, and an MP3 with it. Both belong to the slide, as
-// `narration: { text, audio }`, with at least one of them. In the file it is an `aside` with data-role="narration". No DOM here
+// `narration: { text, audio, cues }`, with at least one of the first two. `cues` are the seconds of the audio when each thing that waits
+// for a click appears, in the order of lectureSteps (reading.js); without them, everything is there from the start. In the file it is an `aside` with data-role="narration". No DOM here
 // but in lectureNarration, which goes inside the saved lesson.
 
 /** The only audio of the format: every browser plays it, and any recorder or voice program gives it. */
 export const LECTURE_AUDIO = 'data:audio/mpeg;base64,';
 const TEXT_LIMIT = 20000;
+/** The most times of one slide. */
+export const LECTURE_CUE_LIMIT = 200;
 /** The largest MP3 of a slide, in bytes: in the editor and in any file that is opened. */
 export const LECTURE_AUDIO_LIMIT = 20 * 1024 * 1024;
 /** Said to the teacher, not refused: an MP3 of voice at 48 kbit/s has about 0.35 MB per minute. */
@@ -44,8 +47,8 @@ export const lectureAudioSize = audio => audio ? Math.floor((audio.length - LECT
 /** What is wrong with the narration of a slide, as { name, message }, or null. */
 export function lectureNarrationProblem(narration) {
   const fields = narration && typeof narration === 'object' && !Array.isArray(narration) ? Object.keys(narration) : [];
-  if (!fields.length || fields.some(name => name !== 'text' && name !== 'audio')) return { name: 'text', message: 'A narração tem o texto da fala, o áudio ou os dois.' };
-  const { text, audio } = narration;
+  if (!fields.length || !(fields.includes('text') || fields.includes('audio')) || fields.some(name => !['text', 'audio', 'cues'].includes(name))) return { name: 'text', message: 'A narração tem o texto da fala, o áudio ou os dois.' };
+  const { text, audio, cues } = narration;
   if (fields.includes('text')) {
     if (typeof text !== 'string' || !text || text.includes('\0') || text !== lectureNarrationText(text)) return { name: 'text', message: 'O texto da fala tem um parágrafo por linha, sem linhas vazias.' };
     if (text.length > TEXT_LIMIT) return { name: 'text', message: `O texto da fala tem no máximo ${TEXT_LIMIT} caracteres.` };
@@ -53,13 +56,21 @@ export function lectureNarrationProblem(narration) {
   // The size comes first: nothing else reads an audio that is too large.
   if (typeof audio === 'string' && lectureAudioSize(audio) > LECTURE_AUDIO_LIMIT) return { name: 'audio', message: 'O áudio da narração de um slide tem no máximo 20 MB.' };
   if (fields.includes('audio') && !isAudio(audio)) return { name: 'audio', message: 'O áudio da narração é um MP3 dentro da aula, em Base64: data:audio/mpeg;base64,….' };
+  if (fields.includes('cues')) {
+    if (!audio) return { name: 'cues', message: 'Os tempos dos itens precisam do áudio.' };
+    if (!Array.isArray(cues) || !cues.length || cues.length > LECTURE_CUE_LIMIT || [...cues].some((cue, index) => typeof cue !== 'number' || !(cue >= (cues[index - 1] ?? 0)) || cue > 86400 || cue !== roundCue(cue))) {
+      return { name: 'cues', message: `Os tempos dos itens são segundos em ordem crescente, com até duas casas decimais, e no máximo ${LECTURE_CUE_LIMIT}.` };
+    }
+  }
   return null;
 }
+const roundCue = cue => Math.round(cue * 100) / 100;
 
-/** Writes one field of the narration of a slide. Without text and without audio there is no narration. */
+/** Writes one field of the narration of a slide. Without text and without audio there is no narration. The times are of one audio: another one has its own. */
 export function setLectureNarration(slide, name, value) {
-  const { text = '', audio = '' } = { ...slide.narration, [name]: name === 'text' ? lectureNarrationText(value) : value };
-  if (text || audio) slide.narration = { ...(text ? { text } : {}), ...(audio ? { audio } : {}) };
+  const written = name === 'text' ? lectureNarrationText(value) : name === 'cues' ? value.slice(0, LECTURE_CUE_LIMIT).map(cue => roundCue(Math.max(0, cue))).sort((one, other) => one - other) : value;
+  const { text = '', audio = '', cues = [] } = { ...slide.narration, ...(name === 'audio' && value !== slide.narration?.audio ? { cues: [] } : {}), [name]: written };
+  if (text || audio) slide.narration = { ...(text ? { text } : {}), ...(audio ? { audio } : {}), ...(audio && cues.length ? { cues } : {}) };
   else delete slide.narration;
 }
 
@@ -67,7 +78,8 @@ export const hasLectureNarration = ({ slides }) => slides.some(({ narration, ski
 
 /**
  * Narration of the lesson of the student. Its source is embedded in the saved file, so it must not use anything outside its own body.
- * `slides` are the sections that are shown. `advance(index)` goes on after the audio of that slide, and `complete(index)` shows what waits for a click.
+ * `slides` are the sections that are shown. `advance(index)` goes on after the audio of that slide, and
+ * `complete(index, count, paced)` shows what waits for a click: the first `count` of a slide, or all of it, and says whether it follows the audio.
  * The audio is the clock: a slide goes to the next one when its audio ends, but not when there is something for the student to do in it.
  */
 export function lectureNarration(document, lang, slides, { advance, complete }) {
@@ -84,7 +96,7 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
     const sound = source.querySelector('audio');
     const data = sound?.getAttribute('src').split(',')[1] ?? '';
     sound?.remove();
-    return { data, lines: Array.from(source.querySelectorAll('p'), line => line.textContent) };
+    return { data, cues: (source.dataset.cues ?? '').split(' ').filter(Boolean).map(Number), lines: Array.from(source.querySelectorAll('p'), line => line.textContent) };
   });
   if (!speeches.some(Boolean)) return null;
   // The student answers, or uses a simulator, for as long as it takes.
@@ -129,6 +141,11 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
   let address = null;
   // The student is moving the position, and the audio does not take it back.
   let moving = false;
+  // How many things the times have shown, and the wait for the next one.
+  let given = null;
+  // The student chose what is shown: it stays while the audio is paused, and until the audio gets there.
+  let held = false;
+  let timer = 0;
 
   const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
   function paint() {
@@ -160,7 +177,42 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
     toggle.hidden = !lines.length;
     toggle.setAttribute('aria-pressed', String(captions));
   }
+  // A little early, so that a time is not missed for the precision of the audio.
+  const early = .03;
+  /**
+   * What can be shown with the audio, as a map from the number of things to the first second with exactly that. Things of the same time
+   * come and go together, and the ones of the start are never hidden. The last time also brings what has no time of its own.
+   */
+  function stops(total) {
+    const { cues } = speeches[index], result = new Map();
+    for (const time of [0, ...cues]) {
+      const reached = cues.filter(cue => cue <= time + early).length;
+      const count = reached === cues.length ? total : Math.min(reached, total);
+      if (!result.has(count)) result.set(count, time);
+    }
+    return result;
+  }
+  const follows = () => loaded === index && !!speeches[index]?.cues.length;
+  const nextCue = time => speeches[index].cues.findIndex(cue => cue > time + early);
+  /** Shows what the audio has reached. After the last time, all of the slide, also what has no time of its own. */
+  function follow() {
+    window.clearTimeout(timer);
+    if (!follows() || (held && audio.paused)) return;
+    const { cues } = speeches[index];
+    const next = audio.ended ? -1 : nextCue(audio.currentTime);
+    // A search in an MP3 can stop a little before the place that was asked.
+    held = held && next !== -1 && (given === -1 || next < given);
+    if (next !== given && !held) {
+      given = next;
+      complete(index, next === -1 ? undefined : next, true);
+    }
+    // The events of the audio come four times a second: too far apart for a word.
+    if (next !== -1 && !audio.paused) timer = window.setTimeout(follow, Math.min(1000, (cues[next] - audio.currentTime) * 1000 / (audio.playbackRate || 1)));
+  }
   function unload() {
+    window.clearTimeout(timer);
+    given = null;
+    held = false;
     audio.pause();
     if (address) window.URL.revokeObjectURL(address);
     address = null;
@@ -193,7 +245,9 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
     }
     load();
     paintTime();
-    complete(index);
+    if (audio.ended) audio.currentTime = 0;
+    if (speeches[index].cues.length) follow();
+    else complete(index);
     const asked = index;
     // Another slide, or a pause, can come before the audio starts.
     audio.play()?.catch(error => { if (playing && asked === index && error.name !== 'AbortError') fail(); });
@@ -217,12 +271,14 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
   place.addEventListener('input', () => { moving = true; paintTime(); });
   place.addEventListener('change', () => {
     moving = false;
+    held = false;
     if (loaded === index) audio.currentTime = Number(place.value);
     note.textContent = '';
     if (playing && audio.paused) speak();
     paintTime();
   });
   for (const type of ['timeupdate', 'durationchange', 'seeked']) audio.addEventListener(type, paintTime);
+  for (const type of ['timeupdate', 'playing', 'seeked', 'ended']) audio.addEventListener(type, follow);
   audio.addEventListener('error', () => { if (loaded === index && audio.hasAttribute('src')) fail(); });
   // Headphones, a call or the controls of the phone also pause it. The event comes late: another slide can already be playing.
   audio.addEventListener('pause', () => { if (playing && audio.paused && !audio.ended && loaded !== -1) pause(); });
@@ -255,12 +311,30 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
         paintTime();
       }
     },
+    /** How much of the slide is shown after a step by hand, of what has `shown` of `total`: null when the step is to another slide, undefined when the times do not say it. */
+    near(way, shown, total) {
+      if (!follows()) return undefined;
+      const counts = [...stops(total).keys()].filter(count => way > 0 ? count > shown : count < shown);
+      return counts.length ? Math[way > 0 ? 'min' : 'max'](...counts) : null;
+    },
+    /** That step was taken: the audio goes to its time. */
+    step(count, total) {
+      if (!follows()) return;
+      const time = stops(total).get(count);
+      held = true;
+      given = nextCue(time);
+      audio.currentTime = time;
+      note.textContent = '';
+      if (playing && audio.paused) speak();
+    },
     /** The reading is silent. */
     leave(value) {
       if (value && playing) pause();
       button.hidden = value;
       if (value) strip.hidden = true;
     },
+    /** Paper takes the page over: the voice waits. */
+    rest() { if (playing) pause(); },
     destroy() {
       playing = false;
       unload();

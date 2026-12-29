@@ -9,16 +9,22 @@
  * the simulation in the scenarios that do not list it. Everything below works on scenarios as `unfold` gives them, with one value `@off:<component>` for each
  * component that varies; `fold` writes them back with the shortest names.
  *
+ * `commands`: [[t, id, value], ...], the commands of the widgets recorded in a live run (docs/FAST-SIM.md), in the order they were applied: another run of the
+ * scenario can repeat them. They are not values: they do not count for which scenario the model is in.
+ *
  * `save`: the results of the scenario go to a CSV file each time it runs. Values are the ones of the parameters table (`model.parameters[k].value`): a number, true / false, a matrix, or a text with its quotes.
  * `current` and `base` below are what `snapshot(model)` gives; `base` is the model when a scenario was last opened or saved.
  * @module fastsim/scenarios
  */
+import { channelOf } from '../editor/widgets/contract.js?v=1.1.183';
 export const STOP_TIME = '@tStop';   // a run setting among the parameters: not a name a parameter can have
 /** The run settings a scenario can have of its own, and their names among the values: a long test needs another step. Nothing inherited: a parameter may be named `constructor`. */
 export const RUN_SETTINGS = Object.freeze({ __proto__: null, [STOP_TIME]: 'tStop', '@dt': 'dt', '@decimation': 'decimation' });
 /** {tStop, dt, ...}: the run settings among some values. */
 export const settingsIn = (values) => Object.fromEntries(Object.entries(RUN_SETTINGS).filter(([k]) => values[k] !== undefined).map(([k, name]) => [name, values[k]]));
 export const MAX_SCENARIOS = 50;
+/** Commands a scenario keeps, at most: a slider dragged for minutes is not a scenario. */
+export const MAX_COMMANDS = 2000;
 const OFF = '@off:';
 export const isOff = (key) => key.startsWith(OFF);
 export const offKey = (id) => OFF + id;
@@ -68,10 +74,11 @@ export function fold(scenarios, parts = NO_PARTS) {
  * components are then named one by one. A component that enters or leaves a group needs nothing: the name of the group stands for what is in it. null: nothing to change.
  */
 export function followNames(scenarios, before, after) {
-  if (!scenarios?.some((s) => s.disabled?.length)) return null;
+  if (!scenarios?.some((s) => s.disabled?.length || s.commands?.length)) return null;
   const a = new Map((before?.components ?? []).map((c) => [c.id, c])), b = new Map((after?.components ?? []).map((c) => [c.id, c])), swap = new Map();
   const gone = [...a.values()].filter((c) => !b.has(c.id)), fresh = [...b.values()].filter((c) => !a.has(c.id));
   if (gone.length === 1 && fresh.length === 1 && gone[0].type === fresh[0].type && gone[0].position?.x === fresh[0].position?.x && gone[0].position?.y === fresh[0].position?.y) swap.set(gone[0].id, [fresh[0].id]);
+  const renamed = new Map([...swap].map(([from, [to]]) => [from, to]));
   const members = (m) => { const g = new Map(); for (const c of m.values()) if (c.group) g.set(c.group, [...(g.get(c.group) ?? []), c.id]); return g; }, ga = members(a), gb = members(b);
   for (const [name, ids] of ga) {
     if (gb.has(name)) continue;
@@ -80,8 +87,9 @@ export function followNames(scenarios, before, after) {
     const to = [...now][0];
     swap.set(name, now.size === 1 && to && !ga.has(to) ? [to] : kept);
   }
-  if (!swap.size || !scenarios.some((s) => s.disabled?.some((n) => swap.has(n)))) return null;
-  return scenarios.map((s) => (s.disabled ? { ...s, disabled: [...new Set(s.disabled.flatMap((n) => swap.get(n) ?? [n]))] } : s));
+  const channel = (id) => { const { id: own, axis } = channelOf(id); return renamed.get(id) ?? (axis && renamed.has(own) ? `${renamed.get(own)}.${axis}` : id); };
+  if (!swap.size || !scenarios.some((s) => s.disabled?.some((n) => swap.has(n)) || s.commands?.some(([, id]) => channel(id) !== id))) return null;
+  return scenarios.map((s) => ({ ...s, ...(s.disabled ? { disabled: [...new Set(s.disabled.flatMap((n) => swap.get(n) ?? [n]))] } : {}), ...(s.commands ? { commands: s.commands.map(([t, id, v]) => [t, channel(id), v]) } : {}) }));
 }
 
 /** {parameter: value, '@tStop': seconds, '@off:R3': true | false} of the root model as it is. */
@@ -140,11 +148,13 @@ export function updateScenario(scenarios, name, { current, base }) {
 export const renameScenario = (scenarios, name, label) => scenarios.map((s) => (s.name === name ? { ...s, label: String(label).trim() } : s));
 /** Whether the results of the scenario are saved to a file when it runs. */
 export const setSave = (scenarios, name, on) => scenarios.map((s) => { if (s.name !== name) return s; const { save, ...rest } = s; void save; return on ? { ...rest, save: true } : rest; });
+/** The commands recorded in a scenario; an empty list takes them out. */
+export const setCommands = (scenarios, name, commands) => scenarios.map((s) => { if (s.name !== name) return s; const { commands: old, ...rest } = s; void old; return commands?.length ? { ...rest, commands } : rest; });
 export const removeScenario = (scenarios, name) => scenarios.filter((s) => s.name !== name);
 /** `key` (or each key of a list) stops being set by the scenarios: the value in the model holds for all. */
 export const releaseKey = (scenarios, key) => { const keys = new Set([key].flat()); return scenarios.map((s) => withValues(s, Object.fromEntries(Object.entries(valuesOf(s)).filter(([k]) => !keys.has(k))))); };
 /** Two scenarios that say the same, or null: the second is no use. */
-export const twin = (scenarios, s) => scenarios.find((x) => x.name !== s.name && matches(x, valuesOf(s)) && matches(s, valuesOf(x))) ?? null;
+export const twin = (scenarios, s) => scenarios.find((x) => x.name !== s.name && matches(x, valuesOf(s)) && matches(s, valuesOf(x)) && JSON.stringify(x.commands ?? []) === JSON.stringify(s.commands ?? [])) ?? null;
 /** What varies, as rows to show: [{keys, name, off}], one for each value; a group whose components always vary together is one row. */
 export function rowsOf(scenarios, parts = NO_PARTS) {
   const keys = controlled(scenarios), ids = keys.filter(isOff).map(offId), together = (g) => g.every((id) => ids.includes(id)) && scenarios.every((s) => new Set(g.map((id) => s.values[offKey(id)])).size === 1);

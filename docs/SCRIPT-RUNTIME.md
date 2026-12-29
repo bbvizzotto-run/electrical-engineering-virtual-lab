@@ -766,6 +766,9 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   `true`/`false`. Vão ao compilador como os `values` da AI Connection: tipo, `min`/`max`, `choices`, `requirements`, `for` e variantes
   usam os mesmos valores, e um valor que viola um deles para o script com `evlmInvalid`, com os problemas e as linhas. O EEVL Scripts não
   tem `try/catch`: para seguir adiante com um valor duvidoso, confira antes com `validate`.
+- **Cenário:** `simulate('m.evlm', 'scenario', 'aula')` abre um cenário do modelo pelo nome ou pelo rótulo: valores, tempo total, passo, decimação, componentes fora da
+  simulação, checks dele e os comandos de widgets gravados (`commands`), repetidos no instante de cada um. Outros pares passam por cima dos valores do cenário. Um cenário que não
+  existe é erro. Se o modelo tem um parâmetro chamado `scenario`, o nome vale para o parâmetro. Vale também em `validate`, na linha de comando e na AI Connection, que usam o mesmo núcleo.
 - **`r`:** `t` (coluna); `signals.<nome>` (coluna, ou uma coluna por canal num sinal vetorial); `time.<nome>` para cada sinal com base
   de tempo própria (discreto); `checks`, array de estruturas 1×N com os campos do avaliador (`name`, `type`, `label`, `signal`, `line`,
   `passed`, `measured`, `limit`, `text`...); `passed` (lógico, ou `[]` sem checks); `params`, os valores efetivos dos parâmetros do modelo

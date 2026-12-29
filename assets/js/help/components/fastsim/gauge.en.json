@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gauge",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Gauge",
+  "summary": "Visualization widget of the Canvas: shows the last value of the signal connected to input u on a needle gauge, with the scale from min to max. It has no output and does not change the simulation: it records the signal under the component id.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer or logic; scalar",
+      "unit": "that of the connected signal",
+      "text": "Signal to show (real, integer or logic, scalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\sigma = \\min\\left(1, \\max\\left(0, \\frac{u - \\mathrm{min}}{\\mathrm{max} - \\mathrm{min}}\\right)\\right)",
+      "text": "Fraction of the scale that the last recorded value takes, limited to [0, 1]; with no value the text shows “—”."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written above the display."
+      },
+      "unit": {
+        "text": "Unit written beside the value (text only: nothing is converted)."
+      },
+      "min": {
+        "text": "Value at the start of the scale."
+      },
+      "max": {
+        "text": "Value at the end of the scale; it must be greater than min."
+      },
+      "decimals": {
+        "text": "Decimal places shown, 0 to 9. Only the presentation changes: the recorded signal keeps its full precision."
+      }
+    },
+    "notes": [
+      "The colored part starts at zero, when zero is inside the scale, and otherwise at the limit nearest to it: a negative signal grows to the other side.",
+      "Outside the scale the indication stops at the limit and turns red; the number is still the real value.",
+      "The signal is recorded in the Workspace under the component id (for example `GAU1`).",
+      "The widget updates during a live run and at the end of the simulation; it goes blank again when the results are cleared."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Gauge",
+      "text": "The gain computes 3·2 = 6: the indication is at 60 % of the 0 to 10 V scale.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nM1 = gauge(u=y, caption='y', unit='V', min=0, max=10, decimals=1)"
+    }
+  ],
+  "seeAlso": [
+    "display",
+    "bar",
+    "scope"
+  ],
+  "todo": []
+}

@@ -1,0 +1,80 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_xy",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Control XY (comando)",
+  "summary": "Widget de comando del Canvas: un punto en un plano que envía dos valores reales a la simulación, las salidas x e y. Funciona en el modo Interactuar durante una ejecución en vivo; antes y después vale el punto inicial.",
+  "ports": [
+    {
+      "id": "x",
+      "kind": "señal (salida)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor ordenado en la horizontal.",
+      "example": "x=idref"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor ordenado en la vertical; hacia arriba aumenta.",
+      "example": "y=iqref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x(t_k) = c_{x,k}, \\quad y(t_k) = c_{y,k}",
+      "text": "Cada salida es el último comando aplicado a su eje, o el valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito en el widget."
+      },
+      "xmin": {
+        "text": "Valor menor de x."
+      },
+      "xmax": {
+        "text": "Valor mayor de x."
+      },
+      "x0": {
+        "text": "Valor inicial de x."
+      },
+      "ymin": {
+        "text": "Valor menor de y."
+      },
+      "ymax": {
+        "text": "Valor mayor de y."
+      },
+      "y0": {
+        "text": "Valor inicial de y."
+      },
+      "step": {
+        "text": "Paso de los dos ejes; 0 deja el valor continuo."
+      }
+    },
+    "notes": [
+      "Las dos coordenadas de un mismo gesto llegan al motor en el mismo paso de la simulación.",
+      "Con el teclado, las flechas mueven un paso (1 % del rango, si el paso es 0) y Home vuelve al punto inicial.",
+      "Los comandos grabados en un escenario usan los nombres `XY1.x` y `XY1.y`, uno para cada eje. El paso de la simulación nunca cambia."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Control XY",
+      "text": "Las coordenadas del punto son las referencias de dos magnitudes, como id e iq.",
+      "code": "XY1 = cmd_xy(x=idref, y=iqref, caption='id, iq', xmin=-10, xmax=10, ymin=-10, ymax=10, step=0.5)\nD1 = display(u=idref)\nD2 = display(u=iqref)"
+    }
+  ],
+  "seeAlso": [
+    "cmd_slider",
+    "cmd_knob",
+    "input"
+  ],
+  "todo": []
+}

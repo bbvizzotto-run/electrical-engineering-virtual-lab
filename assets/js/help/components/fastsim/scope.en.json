@@ -1,0 +1,100 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "scope",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Scope (widget)",
+  "summary": "Oscilloscope of the Canvas: plots, in the diagram itself, the signal connected to input u, with a trigger and a circular buffer. It reads every step of the simulation, not only the recorded ones, and does not change it; it has no output. Not to be confused with the Scope of the inputs and outputs group (probe), which only records the signal for the plots.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer or logical; scalar or vector",
+      "unit": "that of the connected signal",
+      "text": "Signal to plot. A vector (for example, the output of a mux) gives one channel per element, all on the same scale.",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Shows a window of $w$ seconds: without a trigger, the most recent one; with a trigger, the one with the crossing of the level at the chosen position. The crossing is searched at every step, and the trace keeps the minimum and the maximum of each stretch, to preserve peaks and PWM edges."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written above the plot."
+      },
+      "unit": {
+        "text": "Unit written at the foot."
+      },
+      "window": {
+        "text": "Width of the window shown, in seconds."
+      },
+      "autoscale": {
+        "text": "With automatic scale, the vertical axis follows the data; when off, it uses the minimum and maximum below."
+      },
+      "ymin": {
+        "text": "Minimum of the vertical axis (only with automatic scale off)."
+      },
+      "ymax": {
+        "text": "Maximum of the vertical axis (only with automatic scale off)."
+      },
+      "trigMode": {
+        "text": "Free run: no trigger, always the most recent window. Auto: waits for the trigger and, if none comes during one window, shows it anyway. Normal: updates only with a trigger. Single: shows the first trigger and stops the scope, not the simulation."
+      },
+      "trigEdge": {
+        "text": "Direction in which the signal crosses the level."
+      },
+      "trigLevel": {
+        "text": "Value that the signal must cross."
+      },
+      "trigChannel": {
+        "text": "Channel that triggers, from 1, when the input is a vector."
+      },
+      "trigPos": {
+        "text": "Part of the window before the trigger: 0 % puts the trigger on the left; 50 %, in the middle."
+      },
+      "holdoff": {
+        "text": "Shortest time between two accepted triggers."
+      },
+      "depth": {
+        "text": "Time of signal kept in the circular buffer; when full, it drops the oldest samples. With 0, it keeps one window."
+      },
+      "savePeriod": {
+        "text": "Interval between stored samples. With 0, every step is stored. The trigger still sees every step."
+      },
+      "maxSamples": {
+        "text": "Limit of the buffer. If it is reached before the stored time, Warnings say how much time fitted. Memory has a limit too, 64 MiB."
+      }
+    },
+    "notes": [
+      "Values outside the fixed vertical axis are cut at the edges of the plot.",
+      "In Interact mode, during the run, the button in the corner holds the screen and releases it; the simulation and the acquisition go on. After a Single, it arms the trigger again.",
+      "The dot beside the button is green while the screen updates, gray while it waits for the trigger and red when it is held.",
+      "In the Inspector and in the context menu of the scope, \"Open as a figure\" takes the interval on the screen, with every stored sample, to a figure with zoom and cursors; \"Download CSV of the samples\" saves all that the buffer keeps. Both work during the run, at its end and after Stop."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Scope (widget)",
+      "text": "The gain computes 3·2 = 6 and the scope plots the signal, constant at 6.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nO1 = scope(u=y, caption='y', unit='V', window=0.01)"
+    },
+    {
+      "title": "PWM with a trigger",
+      "text": "The trigger on the rising edge of the PWM keeps the screen still, with the edge in the middle of the window.",
+      "code": "M1 = constant(y=m, value=0.3)\nC1 = carrier(y=c, f=1000, min=0, max=1)\nP1 = pwm(m=m, c=c, g=g, gn=gn)\nO1 = scope(u=g, caption='PWM', window=0.004, trigMode='normal', trigLevel=0.5)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant",
+    "pwm"
+  ],
+  "todo": []
+}

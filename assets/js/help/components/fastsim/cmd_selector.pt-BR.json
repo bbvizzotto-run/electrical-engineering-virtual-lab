@@ -1,0 +1,56 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_selector",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Seletor (comando)",
+  "summary": "Widget de comando do Canvas: escolhe uma entre várias opções com nome e envia à simulação o número da opção escolhida. Funciona no modo Interagir durante uma execução ao vivo; antes e depois vale a opção inicial.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor comandado (real; chave e botão dão 0 ou 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "A saída é o último comando aplicado, ou o valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito no widget."
+      },
+      "options": {
+        "text": "Opções separadas por vírgula. Cada uma é nome=número, um número (que é o próprio nome) ou só um nome (o valor é a posição, a partir de 1). Uma opção inválida ou com valor repetido impede a simulação, com um aviso do erro."
+      },
+      "initial": {
+        "text": "Posição, a partir de 1, da opção antes do primeiro comando e após reiniciar."
+      }
+    },
+    "notes": [
+      "As setas do widget vão à opção vizinha e param nas pontas; um clique no nome passa à seguinte e volta à primeira. No teclado: setas, Home, End, espaço e Enter.",
+      "O id do componente é o canal do comando. O passo da simulação nunca muda."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Seletor (comando)",
+      "text": "O modo escolhido (0, 0.5 ou 1) multiplica a referência.",
+      "code": "R1 = constant(y=r, value=10)\nM1 = cmd_selector(y=m, options='A=0, B=0.5, C=1', initial=2)\nX1 = product(u1=r, u2=m, y=ref)\nD1 = display(u=ref)"
+    }
+  ],
+  "seeAlso": [
+    "cmd_slider",
+    "cmd_numeric",
+    "input"
+  ],
+  "todo": []
+}

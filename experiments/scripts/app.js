@@ -3197,13 +3197,17 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
 // setupTheme compartilha a preferência com os outros aplicativos; editor e figuras seguem data-theme.
 
 (async function init() {
+  document.documentElement.dataset.loadingPhase = 'translations';
   try {
     locales = await (await fetch('locales.json?v=1.1.66', { cache: 'no-cache' })).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
   loadHelpLang(lang);
+  document.documentElement.dataset.loadingPhase = 'storage';
   await initFiles();
+  document.documentElement.dataset.loadingPhase = 'editors';
   await mountEditor(model.active);
+  document.documentElement.dataset.loadingPhase = 'interface';
   panes = initLayout({ layout, store, startCollapsed: true, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
   panelControls = initPanelControls({ layout, tr, onResize: () => { cm?.refresh(); panes?.refresh(); } });
   loadActive();
@@ -3219,7 +3223,9 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   setupCiteButton({ parent: document.querySelector('.s-brand'), work: () => scriptLinks.work() }).catch(() => {});
   updateCursor();
   persistSoon();
+  document.documentElement.dataset.loadingPhase = 'storage';
   await restoreFolder();
+  document.documentElement.dataset.loadingPhase = 'interface';
   let presenterMirror = null;
   window.__presenterHost = createPresenterControls({
     button: $('presenter-btn'),
@@ -3238,6 +3244,7 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
     },
   });
   exampleLinks = createExampleLinks({anchor: $('examples-btn'), className: 's-btn', tr, notify: say});
+  document.documentElement.dataset.loadingPhase = 'model';
   const linkedExample = requestedExample(location.href, EXAMPLES);
   if (linkedExample) openExample(linkedExample); else await scriptLinks.fromPage();
   document.body.dataset.ready = '1';

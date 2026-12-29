@@ -36,6 +36,8 @@ import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './trans
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
+import { widgetChannels } from '../editor/widgets/contract.js?v=1.1.183';
+import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue, widgetConfigProblem } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
@@ -2756,8 +2758,41 @@ BLOCKS.probe = {
   output: () => {},
 };
 
+/**
+ * input: the value of a command of the shared Canvas (slider, switch, button...), read at each step. The command is applied by the engine at a step
+ * boundary (`c.inputs`, see `commands` in engine.js) and held until the next one; before any command it holds `initial`. The block id is the channel.
+ */
+BLOCKS.input = {
+  isInput: true,   // the engine recognizes the channels of the commands by this mark (the command widgets are aliases of the block)
+  feedthrough: () => false, sampleTime: () => 0,
+  channels: (id) => [id],   // the names a command may have
+  widths: () => [1],
+  init: (p, c) => ({ id: String(c.id), v: Number(p.initial) || 0 }),
+  output: (s, ins, outs, c) => { const v = c.inputs?.get(s.id); outs[0][0] = v === undefined ? s.v : v; },
+};
+
 /** to_file: records its input like a probe; the app writes the CSV file after the run. */
 BLOCKS.to_file = BLOCKS.probe;
+/** Visualization widgets of the shared Canvas (editor/domains/fastsim-widgets.js): sinks of one signal, recorded under the component id; they change nothing in the run. */
+export const WIDGET_SINKS = new Set(FASTSIM_SINK_TYPES);
+for (const t of WIDGET_SINKS) BLOCKS[t] = BLOCKS.probe;
+/** Why a widget cannot run with these parameters, or null: before the evaluation (an expression is not judged) or, `resolved`, with the values of the run. */
+export function widgetConfigText(type, p, resolved = false) {
+  const e = widgetConfigProblem(type, p, { resolved });
+  if (!e) return null;
+  return { number: `${e.param} deve ser um número real finito`, options: `opção inválida ou com valor repetido em options: '${e.item}' (use nome=número, separadas por vírgula)`, option: `initial deve ser a posição de uma das ${e.count} opções`,
+    range: `${e.param} deve ser maior que o limite inferior, os dois finitos`, step: 'step deve estar entre 0 e a faixa dos limites', initial: `${e.param} deve estar dentro dos limites`,
+    integerLimits: 'com integer, os limites, o passo e o valor inicial devem ser inteiros' }[e.rule];
+}
+const commandInit = (t, p, c) => { const e = widgetConfigText(t, p, true); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return initialCommandValue(t, p); };
+/** Command widgets: the same block as `input`; the component id is the channel the page commands. */
+for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => ({ id: String(c.id), v: commandInit(t, p, c) })};   // the value before the first command is the one the face shows (snapped to min / max / step)
+/** XY control: two channels, `<id>.x` and `<id>.y`, one per output. */
+BLOCKS.cmd_xy = {
+  ...BLOCKS.input, channels: (id) => widgetChannels('xy', id), widths: () => [1, 1],
+  init: (p, c) => { const v = commandInit('cmd_xy', p, c); return { ids: widgetChannels('xy', String(c.id)), v: [v.x, v.y] }; },
+  output: (s, ins, outs, c) => { for (let i = 0; i < 2; i++) { const v = c.inputs?.get(s.ids[i]); outs[i][0] = v === undefined ? s.v[i] : v; } },
+};
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

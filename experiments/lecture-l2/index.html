@@ -6,11 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; img-src 'self' data: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/logoEEVL.svg; media-src blob:; frame-src 'self' https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/; base-uri 'none'; form-action 'none'">
   <title>EEVL Lecture</title>
   <link rel="icon" href="../../assets/branding/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/page-loading.css?v=1.1.183">
   <link rel="stylesheet" href="../../assets/css/project-directory.css?v=1.1.183">
   <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
   <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
+  <div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="EEVL Lecture"><span class="eevl-loading-text">Carregando EEVL Lecture…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
   <header class="app-header">
     <div class="identity">
       <strong>EEVL <span>Lecture</span></strong>
@@ -46,7 +48,7 @@
         <button type="button" class="tool" id="add-shape" data-icon="shapes" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-shape"></span></button>
         <button type="button" class="tool" id="add-arrow" data-icon="arrow" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-arrow"></span></button>
         <button type="button" class="tool" id="add-app" data-icon="app"><span class="tool-name" data-label="add-app"></span></button>
-        <button type="button" class="tool" id="add-question"><span class="tool-icon tool-glyph" aria-hidden="true">?</span><span class="tool-name" data-label="add-question"></span></button>
+        <button type="button" class="tool" id="add-question"><span class="tool-icon tool-glyph" aria-hidden="true">=?</span><span class="tool-name" data-label="add-question"></span></button>
         <button type="button" class="tool" data-text-tool id="add-list" data-icon="list-ul" aria-pressed="false" aria-keyshortcuts="Control+Shift+8" data-keys="Ctrl+Shift+8"><span class="tool-name" data-label="add-list"></span></button>
         <button type="button" class="tool" data-text-tool id="add-numbered" data-icon="list-ol" aria-pressed="false" aria-keyshortcuts="Control+Shift+7" data-keys="Ctrl+Shift+7"><span class="tool-name" data-label="add-numbered"></span></button>
         <button type="button" class="tool" data-text-tool id="add-symbols"><span class="tool-icon tool-glyph" aria-hidden="true">π</span><span class="tool-name" data-label="symbols"></span></button>
@@ -69,8 +71,9 @@
         <button type="button" class="tool" id="find" data-icon="search" aria-keyshortcuts="Control+H" data-keys="Ctrl+H"><span class="tool-name" data-label="find-title"></span></button>
         <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
         <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
-        <button type="button" class="tool" id="show-narration" data-icon="present"><span class="tool-name" data-label="narration"></span></button>
+        <button type="button" class="tool" id="show-narration" data-icon="mic"><span class="tool-name" data-label="narration"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
+        <button type="button" class="tool" id="pdf-export" aria-haspopup="menu" aria-expanded="false"><span class="tool-icon tool-glyph is-small" aria-hidden="true">PDF</span><span class="tool-name" data-label="pdf-export"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
         <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
         <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
@@ -140,6 +143,13 @@
             <button type="button" id="narration-listen" hidden></button>
             <button type="button" id="narration-remove" data-label="narration-remove" hidden></button>
             <span id="narration-info"></span>
+          </div>
+          <div class="narration-cues" id="narration-cues" hidden>
+            <button type="button" id="narration-mark"></button>
+            <button type="button" id="narration-cancel" data-label="crop-cancel" hidden></button>
+            <button type="button" id="narration-clear" data-label="narration-clear" hidden></button>
+            <span class="narration-cue-hint" id="narration-cue-hint" role="status"></span>
+            <ol id="narration-cue-list" hidden></ol>
           </div>
           <textarea id="narration-field"></textarea>
           <input type="file" id="narration-file" accept=".mp3,audio/mpeg" multiple hidden>
@@ -346,6 +356,13 @@
         <option value="section" data-label="number-section"></option>
       </select></label>
       <p class="hint" data-label="equation-hint"></p>
+      <h3 data-label="questions"></h3>
+      <label><span data-label="number-questions"></span> <select id="number-questions">
+        <option value="none" data-label="number-none"></option>
+        <option value="lesson" data-label="number-questions-lesson"></option>
+        <option value="section" data-label="number-questions-section"></option>
+      </select></label>
+      <p class="hint" data-label="question-number-hint"></p>
     </div>
     <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" hidden>
       <p class="hint" id="source-empty" data-label="source-empty"></p>
@@ -399,6 +416,164 @@
     </div>
   </dialog>
   <input type="file" id="theme-file" accept=".json,application/json" hidden>
+  <script type="module" src="../../assets/js/ui/page-loading.js?v=1.1.183" data-loader></script>
+<!-- modulepreload:begin (generated by scripts/build-module-preload.mjs; run `npm run preload:build`) -->
+<link rel="modulepreload" href="../../assets/js/annotations/core.js?v=1.1.87">
+<link rel="modulepreload" href="../../assets/js/annotations/geometry.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/annotations/schema.js?v=1.1.87">
+<link rel="modulepreload" href="../../assets/js/annotations/session.js?v=1.1.87">
+<link rel="modulepreload" href="../../assets/js/bibtex.js">
+<link rel="modulepreload" href="../../assets/js/citation.js">
+<link rel="modulepreload" href="../../assets/js/cite-button.js">
+<link rel="modulepreload" href="../../assets/js/common.js">
+<link rel="modulepreload" href="../../assets/js/editor/conductors.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/document.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/sep-diagonal.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/view/geometry.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/wire-geometry.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/evlm/conductors.js">
+<link rel="modulepreload" href="../../assets/js/evlm/sha256.js">
+<link rel="modulepreload" href="../../assets/js/graphics/latex-svg.js">
+<link rel="modulepreload" href="../../assets/js/graphics/truetype-outline.js">
+<link rel="modulepreload" href="../../assets/js/i18n.js">
+<link rel="modulepreload" href="../../assets/js/lecture/app.js">
+<link rel="modulepreload" href="../../assets/js/lecture/background.js">
+<link rel="modulepreload" href="../../assets/js/lecture/check.js">
+<link rel="modulepreload" href="../../assets/js/lecture/code-keys.js">
+<link rel="modulepreload" href="../../assets/js/lecture/code.js">
+<link rel="modulepreload" href="../../assets/js/lecture/connect.js">
+<link rel="modulepreload" href="../../assets/js/lecture/crop.js">
+<link rel="modulepreload" href="../../assets/js/lecture/diagram.js">
+<link rel="modulepreload" href="../../assets/js/lecture/document.js">
+<link rel="modulepreload" href="../../assets/js/lecture/editor-state.js">
+<link rel="modulepreload" href="../../assets/js/lecture/embedded-app.js">
+<link rel="modulepreload" href="../../assets/js/lecture/files.js">
+<link rel="modulepreload" href="../../assets/js/lecture/fill.js">
+<link rel="modulepreload" href="../../assets/js/lecture/find.js">
+<link rel="modulepreload" href="../../assets/js/lecture/font.js">
+<link rel="modulepreload" href="../../assets/js/lecture/format-paint.js">
+<link rel="modulepreload" href="../../assets/js/lecture/group.js">
+<link rel="modulepreload" href="../../assets/js/lecture/guides.js">
+<link rel="modulepreload" href="../../assets/js/lecture/html.js">
+<link rel="modulepreload" href="../../assets/js/lecture/import.js">
+<link rel="modulepreload" href="../../assets/js/lecture/layouts.js">
+<link rel="modulepreload" href="../../assets/js/lecture/lesson-lock.js">
+<link rel="modulepreload" href="../../assets/js/lecture/math.js">
+<link rel="modulepreload" href="../../assets/js/lecture/narration.js">
+<link rel="modulepreload" href="../../assets/js/lecture/notes.js">
+<link rel="modulepreload" href="../../assets/js/lecture/numbering-edit.js">
+<link rel="modulepreload" href="../../assets/js/lecture/numbering.js">
+<link rel="modulepreload" href="../../assets/js/lecture/objects.js">
+<link rel="modulepreload" href="../../assets/js/lecture/page.js">
+<link rel="modulepreload" href="../../assets/js/lecture/placement.js">
+<link rel="modulepreload" href="../../assets/js/lecture/player.js">
+<link rel="modulepreload" href="../../assets/js/lecture/question-algorithm.js">
+<link rel="modulepreload" href="../../assets/js/lecture/question-answers.js">
+<link rel="modulepreload" href="../../assets/js/lecture/question-form.js">
+<link rel="modulepreload" href="../../assets/js/lecture/question-test.js">
+<link rel="modulepreload" href="../../assets/js/lecture/question-view.js">
+<link rel="modulepreload" href="../../assets/js/lecture/question.js">
+<link rel="modulepreload" href="../../assets/js/lecture/reading.js">
+<link rel="modulepreload" href="../../assets/js/lecture/rich-text.js">
+<link rel="modulepreload" href="../../assets/js/lecture/script-lock.js">
+<link rel="modulepreload" href="../../assets/js/lecture/script-run.js">
+<link rel="modulepreload" href="../../assets/js/lecture/selector.js">
+<link rel="modulepreload" href="../../assets/js/lecture/shape-catalog.js">
+<link rel="modulepreload" href="../../assets/js/lecture/shape.js">
+<link rel="modulepreload" href="../../assets/js/lecture/sim.js">
+<link rel="modulepreload" href="../../assets/js/lecture/slide-layout.js">
+<link rel="modulepreload" href="../../assets/js/lecture/sources.js">
+<link rel="modulepreload" href="../../assets/js/lecture/stage-style.js">
+<link rel="modulepreload" href="../../assets/js/lecture/stand-in.js">
+<link rel="modulepreload" href="../../assets/js/lecture/svg.js">
+<link rel="modulepreload" href="../../assets/js/lecture/table.js">
+<link rel="modulepreload" href="../../assets/js/lecture/text-box.js">
+<link rel="modulepreload" href="../../assets/js/lecture/text.js">
+<link rel="modulepreload" href="../../assets/js/lecture/theme.js">
+<link rel="modulepreload" href="../../assets/js/lesson-limits.js">
+<link rel="modulepreload" href="../../assets/js/lesson-view.js">
+<link rel="modulepreload" href="../../assets/js/math-notation/greek.js">
+<link rel="modulepreload" href="../../assets/js/math-notation/symbols.js">
+<link rel="modulepreload" href="../../assets/js/offline.js">
+<link rel="modulepreload" href="../../assets/js/presenter/channel.js?v=1.1.83">
+<link rel="modulepreload" href="../../assets/js/presenter/commands.js?v=1.1.90">
+<link rel="modulepreload" href="../../assets/js/presenter/controller.js?v=1.1.107">
+<link rel="modulepreload" href="../../assets/js/presenter/controls.js?v=1.1.107">
+<link rel="modulepreload" href="../../assets/js/presenter/icons.js?v=1.1.107">
+<link rel="modulepreload" href="../../assets/js/presenter/manager.js?v=1.1.83">
+<link rel="modulepreload" href="../../assets/js/presenter/messages.js?v=1.1.86">
+<link rel="modulepreload" href="../../assets/js/presenter/mirror-frame-css.js">
+<link rel="modulepreload" href="../../assets/js/presenter/mirror-schema.js?v=1.1.90">
+<link rel="modulepreload" href="../../assets/js/presenter/mirror.js?v=1.1.90">
+<link rel="modulepreload" href="../../assets/js/presenter/preferences.js?v=1.1.86">
+<link rel="modulepreload" href="../../assets/js/presenter/schema.js?v=1.1.90">
+<link rel="modulepreload" href="../../assets/js/presenter/screens.js?v=1.1.83">
+<link rel="modulepreload" href="../../assets/js/project-directory-store.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/project-directory.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/project-sessions.js?v=1.1.136">
+<link rel="modulepreload" href="../../assets/js/schematic/connectivity.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/script/runtime/delimited.js">
+<link rel="modulepreload" href="../../assets/js/ui/context-menu.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/figures/context-menu.js?v=1.1.57">
+<link rel="modulepreload" href="../../assets/js/ui/folder-actions.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/folder-panel.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/icons.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/panel-layout-core.js?v=1.1.138">
+<link rel="modulepreload" href="../../assets/js/ui/panel-layout.js?v=1.1.138">
+<link rel="modulepreload" href="../../assets/js/ui/reload-guard.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/util.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/virtual-files.js">
+<link rel="modulepreload" href="ai-guide.js">
+<link rel="modulepreload" href="app-dialog.js">
+<link rel="modulepreload" href="app-setup.js">
+<link rel="modulepreload" href="background-dialog.js">
+<link rel="modulepreload" href="canvas.js">
+<link rel="modulepreload" href="clipboard.js">
+<link rel="modulepreload" href="color-field.js">
+<link rel="modulepreload" href="content-ruler.js">
+<link rel="modulepreload" href="context-bar.js">
+<link rel="modulepreload" href="crop-dialog.js">
+<link rel="modulepreload" href="embedded-apps.js">
+<link rel="modulepreload" href="files-panel.js">
+<link rel="modulepreload" href="find-panel.js">
+<link rel="modulepreload" href="floating.js">
+<link rel="modulepreload" href="font-choice.js">
+<link rel="modulepreload" href="image-file.js">
+<link rel="modulepreload" href="import-dialog.js">
+<link rel="modulepreload" href="inline-edit.js">
+<link rel="modulepreload" href="insert-gallery.js">
+<link rel="modulepreload" href="layout-gallery.js">
+<link rel="modulepreload" href="lesson-check.js">
+<link rel="modulepreload" href="list-keys.js">
+<link rel="modulepreload" href="menus.js">
+<link rel="modulepreload" href="messages.js">
+<link rel="modulepreload" href="narration-panel.js">
+<link rel="modulepreload" href="notes-panel.js">
+<link rel="modulepreload" href="numbering-dialog.js">
+<link rel="modulepreload" href="offline-math.js">
+<link rel="modulepreload" href="presentation.js">
+<link rel="modulepreload" href="presenter-core.js">
+<link rel="modulepreload" href="presenter-stage.js">
+<link rel="modulepreload" href="presenter.js">
+<link rel="modulepreload" href="question-dialog.js">
+<link rel="modulepreload" href="reference-picker.js">
+<link rel="modulepreload" href="rich-edit.js">
+<link rel="modulepreload" href="rulers.js">
+<link rel="modulepreload" href="script-engine.js">
+<link rel="modulepreload" href="script-vault.js">
+<link rel="modulepreload" href="shape-panel.js">
+<link rel="modulepreload" href="sim-panel.js">
+<link rel="modulepreload" href="sim-setup.js">
+<link rel="modulepreload" href="slide-selection.js">
+<link rel="modulepreload" href="slide-sort.js">
+<link rel="modulepreload" href="symbols.js">
+<link rel="modulepreload" href="table-grips.js">
+<link rel="modulepreload" href="table-panel.js">
+<link rel="modulepreload" href="text-panel.js">
+<link rel="modulepreload" href="theme-panel.js">
+<link rel="modulepreload" href="thumbnail.js">
+<link rel="modulepreload" href="toolbar.js">
+<!-- modulepreload:end -->
   <script type="module" src="./editor.js"></script>
 </body>
 </html>

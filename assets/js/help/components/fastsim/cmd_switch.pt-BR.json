@@ -1,0 +1,44 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_switch",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Chave (comando)",
+  "summary": "Widget de comando do Canvas: ligada (1) ou desligada (0). Funciona no modo Interagir durante uma execução ao vivo.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor comandado (real; chave e botão dão 0 ou 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "A saída é o último comando aplicado, ou o valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito no widget."
+      },
+      "initial": {
+        "text": "Estado antes do primeiro comando e após reiniciar (ligada ou desligada)."
+      }
+    },
+    "notes": [
+      "O id do componente é o canal do comando. O passo da simulação nunca muda."
+    ]
+  },
+  "seeAlso": [
+    "input",
+    "display"
+  ],
+  "todo": []
+}

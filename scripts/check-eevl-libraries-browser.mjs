@@ -115,12 +115,12 @@ try {
   await wait(() => ev(`!!document.querySelector('[data-official="eevl.cc_cc"]')`), 'DC-DC library in the catalog');
   await click('[data-official="eevl.cc_cc"] [data-act=official-view]');
   await wait(() => ev(`!!document.querySelector('.lib-file')`), 'DC-DC summary');
-  await click('[data-act=file-install]');
+  // the dialog is closed, and the catalog opened again, before the installation ends: its end must not close what was opened meanwhile
+  await ev(`(()=>{document.querySelector('[data-act=file-install]').click();const d=document.querySelector('#library-dialog');return new Promise((r)=>{d.addEventListener('close',()=>{document.querySelector('#palette-libraries').click();document.querySelector('[data-act=official]').click();r(true)},{once:true});d.close()})})()`);
   for (const name of ['buck', 'boost', 'buck_boost', 'bidirectional', 'h_bridge']) await wait(() => ev(`!!document.querySelector('.ce-pal[data-library="eevl.cc_cc"][data-component="${name}"]')`), `${name} in the palette`);
-  await ev(`document.querySelector('#library-dialog')?.close();true`);
+  await wait(() => ev(`/instalada/.test(document.querySelector('.lib-status').textContent)`), 'installation ended');
 
   // the inverter library: installed from the catalog, its two inverters enter the palette
-  await click('#palette-libraries'); await click('[data-act=official]');
   await wait(() => ev(`!!document.querySelector('[data-official="eevl.inversores"]')`), 'inverter library in the catalog');
   await click('[data-official="eevl.inversores"] [data-act=official-view]');
   await wait(() => ev(`!!document.querySelector('.lib-file')`), 'inverter summary');

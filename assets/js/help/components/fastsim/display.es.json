@@ -1,0 +1,56 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "display",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Indicador numérico",
+  "summary": "Widget de visualización del Canvas: muestra el último valor de la señal conectada a la entrada u. No tiene salida y no altera la simulación: graba la señal con el id del componente, como un Scope, pero no entra en los gráficos por defecto.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entera o lógica; escalar",
+      "unit": "la de la señal conectada",
+      "text": "Señal a mostrar (real, entera o lógica, escalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Muestra el último valor grabado de la señal; sin valor, muestra «—»."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito sobre el indicador."
+      },
+      "unit": {
+        "text": "Unidad escrita junto al valor (solo texto: no convierte nada)."
+      },
+      "decimals": {
+        "text": "Decimales mostrados, de 0 a 9. Solo cambia la presentación: la señal grabada conserva toda su precisión."
+      }
+    },
+    "notes": [
+      "La señal queda grabada en el Workspace con el id del componente (por ejemplo `DSP1`).",
+      "El widget se actualiza durante la ejecución en vivo y al terminar la simulación; vuelve a quedar en blanco cuando se limpian los resultados."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Indicador numérico",
+      "text": "La ganancia calcula 3·2 = 6 y el indicador muestra 6,00 V.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nD1 = display(u=y, caption='y', unit='V', decimals=2)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}
