@@ -43,12 +43,12 @@ export function createRing({channels, rows}) {
   return {
     /** Adds a row and drops the ones before `oldest`, except the last of them: the value at `oldest` itself is still known. */
     push(time, values, oldest = -Infinity) {
+      while (n > 1 && t[at(1)] <= oldest) { head = at(1); n--; }   // by age first: a row nobody needs any more is not one lost to the limit
       if (n === cap && cap < rows) grow();
       if (n === cap) { head = at(1); n--; dropped++; }
       const j = at(n);
       t[j] = time; for (let c = 0; c < channels; c++) y[c][j] = values[c];
       n++;
-      while (n > 1 && t[at(1)] <= oldest) { head = at(1); n--; }
     },
     clear() { head = 0; n = 0; dropped = 0; },
     /** Rows of the interval [from, to], in time order: {t, y: [one array per channel]}. `beside`: also the row on each side, so a trace reaches the edges of the window. */
@@ -114,7 +114,7 @@ export function acquisitionProblem(o = {}) {
  *   auto    as `normal`, and a window without a trigger when none comes for as long as a window;
  *   normal  only with a trigger;
  *   single  the first trigger, and then the instrument stops until `arm()`. The buffer goes on: only the capture is still.
- * A capture is a copy: {n, t0, t1, trigger: instant | null, partial, t, y}. `partial`: the buffer no longer had, or never had, the start of the window (a trigger soon
+ * A capture is a copy, and its rows go from at or before t0 (unless `partial`) to at or after t1: {n, t0, t1, trigger: instant | null, partial, t, y}. `partial`: the buffer no longer had, or never had, the start of the window (a trigger soon
  * after the start of the run, or a limit of samples or memory below one window).
  */
 export function createAcquisition(options) {
@@ -126,8 +126,14 @@ export function createAcquisition(options) {
   const ring = createRing({channels, rows: limit.rows}), trig = createTrigger(o);
   const tiny = savePeriod * 1e-6;
   let last = -Infinity, nextSave = -Infinity, start = NaN, waiting = NaN, pending = null, capture = null, count = 0, armed = true;
-  const close = () => {
-    const {t0, t1, at} = pending, rows = ring.read(t0, t1, {beside: true});
+  /** The row of the step that closes the window goes at its end when the saving period left it out: the trace reaches the right side with a real sample. Only in the capture. */
+  const withLast = (rows, t1, values) => {
+    if (rows.t.length && rows.t[rows.t.length - 1] >= t1) return rows;
+    const add = (a, v) => { const b = new Float64Array(a.length + 1); b.set(a); b[a.length] = v; return b; };
+    return {t: add(rows.t, last), y: rows.y.map((a, c) => add(a, values[c]))};
+  };
+  const close = (values) => {
+    const {t0, t1, at} = pending, rows = withLast(ring.read(t0, t1, {beside: true}), t1, values);
     capture = {n: ++count, t0, t1, trigger: at, partial: !(rows.t[0] <= t0), t: rows.t, y: rows.y};
     pending = null; waiting = last - t1 > window ? last : t1;   // a step longer than the window: the windows that nobody saw are skipped
     if (mode === 'single') armed = false;
@@ -145,12 +151,12 @@ export function createAcquisition(options) {
       }
       const at = mode === 'free' ? null : trig.feed(t, source === 'ext' ? ext : values[source]);   // fed always: it needs the previous step
       let closed = null;
-      if (pending && t >= pending.t1) { close(); closed = capture; }
+      if (pending && t >= pending.t1) { close(values); closed = capture; }
       if (!pending && armed) {
         if (at !== null && at >= waiting) { trig.accept(at); pending = {t0: at - before, t1: at - before + window, at}; }
         else if (mode === 'free') pending = {t0: waiting, t1: waiting + window, at: null};
         else if (mode === 'auto' && t - waiting >= window) pending = {t0: t - before, t1: t - before + window, at: null};
-        if (pending && !closed && t >= pending.t1) { close(); closed = capture; }   // position 1: the window ends at the trigger
+        if (pending && !closed && t >= pending.t1) { close(values); closed = capture; }   // position 1: the window ends at the trigger
       }
       return closed;
     },
