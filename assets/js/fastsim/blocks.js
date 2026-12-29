@@ -2776,15 +2776,15 @@ BLOCKS.to_file = BLOCKS.probe;
 /** Visualization widgets of the shared Canvas (editor/domains/fastsim-widgets.js): sinks of one signal, recorded under the component id; they change nothing in the run. */
 export const WIDGET_SINKS = new Set(FASTSIM_SINK_TYPES);
 for (const t of WIDGET_SINKS) BLOCKS[t] = BLOCKS.probe;
-/** Why a widget cannot run with these parameters (literal or already evaluated), or null. */
-export function widgetConfigText(type, p) {
-  const e = widgetConfigProblem(type, p);
+/** Why a widget cannot run with these parameters, or null: before the evaluation (an expression is not judged) or, `resolved`, with the values of the run. */
+export function widgetConfigText(type, p, resolved = false) {
+  const e = widgetConfigProblem(type, p, { resolved });
   if (!e) return null;
-  return { options: `opção inválida ou com valor repetido em options: '${e.item}' (use nome=número, separadas por vírgula)`, option: `initial deve ser a posição de uma das ${e.count} opções`,
+  return { number: `${e.param} deve ser um número real finito`, options: `opção inválida ou com valor repetido em options: '${e.item}' (use nome=número, separadas por vírgula)`, option: `initial deve ser a posição de uma das ${e.count} opções`,
     range: `${e.param} deve ser maior que o limite inferior, os dois finitos`, step: 'step deve estar entre 0 e a faixa dos limites', initial: `${e.param} deve estar dentro dos limites`,
     integerLimits: 'com integer, os limites, o passo e o valor inicial devem ser inteiros' }[e.rule];
 }
-const commandInit = (t, p, c) => { const e = widgetConfigText(t, p); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return initialCommandValue(t, p); };
+const commandInit = (t, p, c) => { const e = widgetConfigText(t, p, true); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return initialCommandValue(t, p); };
 /** Command widgets: the same block as `input`; the component id is the channel the page commands. */
 for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => ({ id: String(c.id), v: commandInit(t, p, c) })};   // the value before the first command is the one the face shows (snapped to min / max / step)
 /** XY control: two channels, `<id>.x` and `<id>.y`, one per output. */

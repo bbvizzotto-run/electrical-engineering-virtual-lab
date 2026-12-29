@@ -61,6 +61,15 @@ test('limits, step and initial value that do not agree are refused by the Inspec
   assert.equal(fastsimDomain.types.cmd_slider.check({min: '5', max: 'N', initial: '6'}), null);
   assert.equal(validateEvlm('evlm 1\nmodel a\n  netlist\n    W = cmd_slider(y=a, min=5, max=Top, initial=6)\n    D = display(u=a)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\n  ```evls init\n  Top = 9;\n  ```\nend\n', {lang: 'en'}).problems.some((q) => q.code === 'E123'), false);
 });
+test('a parameter evaluated to something that is not a finite real number is refused, while an expression not evaluated yet is not', async () => {
+  const fields = {cmd_slider: ['min', 'max', 'step', 'initial'], cmd_knob: ['min', 'max', 'step', 'initial'], cmd_numeric: ['min', 'max', 'step', 'initial'], cmd_selector: ['initial'], cmd_xy: ['xmin', 'xmax', 'x0', 'ymin', 'ymax', 'y0', 'step']};
+  for (const [type, names] of Object.entries(fields)) for (const k of names) {
+    const xy = type === 'cmd_xy';
+    for (const bad of [NaN, Infinity, [1, 2]]) assert.throws(() => BLOCKS[type].init({[k]: bad}, {id: 'W'}), new RegExp(`W: ${k} `), `${type}.${k} = ${bad}`);
+    const m = {...model([C('W', type, xy ? {x: 'a', y: 'b'} : {y: 'a'}, {[k]: 'Bad'}), C('D', 'display', {u: 'a'}, {}), ...(xy ? [C('E', 'display', {u: 'b'}, {})] : [])]), scripts: {init: 'Bad = 0/0;'}};
+    assert.equal(fastsimDomain.types[type].check({[k]: 'Bad'}), null); await assert.rejects(run(m), new RegExp(`W.*${k}`), `${type}.${k} by expression`);
+  }
+});
 test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
   assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar']);
   assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);
