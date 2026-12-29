@@ -77,7 +77,8 @@ Para oferecer outro aplicativo, veja [LESSON-VIEW.md](LESSON-VIEW.md#dentro-do-a
 
 - O aplicativo abre na primeira visita ao slide e continua montado. Ao voltar, está como foi deixado.
 - Antes de abrir, a aula confere se o site responde. Sem internet, mostra o link, um aviso e **Tentar de novo**.
-- Na impressão e no PDF, um aplicativo já aberto aparece no estado em que está, com texto e gráficos nítidos. Um que ainda não foi aberto aparece com o título e o endereço: antes de gerar o PDF, passe pelos slides. As cores de fundo só são garantidas no modo compacto; na página inteira, o navegador pode omiti-las.
+- **Exportar PDF** faz um [retrato](EEVL-LECTURE-PDF.md#simuladores) de cada aplicativo no estado em que está, também dos slides que não foram abertos.
+- Na impressão comum do navegador (Ctrl+P), um aplicativo já aberto aparece no estado em que está. Um que ainda não foi aberto aparece com o título e o endereço. As cores de fundo só são garantidas no modo compacto; na página inteira, o navegador pode omiti-las.
 - O aplicativo roda em um quadro com `sandbox`, na origem do site. Ele não lê a aula nem a troca por outra página quando a aula está em outra origem, como no computador do aluno ou no Moodle. Uma aula publicada no próprio site do EEVL, e a prévia do editor, têm a mesma origem do aplicativo e não têm essa separação.
 - A CSP da aula só libera o endereço do EEVL, e só quando há aplicativo nela.
 

@@ -370,7 +370,9 @@ try {
   await click('#background-all');
   await rm(file);
   await click('#save-lesson');
-  assert.doesNotMatch(await page.wait(() => readFile(file, 'utf8'), 'Aula salva de novo'), /data:image|<img /);
+  // The lesson itself, and not the code that comes with it.
+  const [content] = /<main[\s\S]*<\/main>/.exec(await page.wait(() => readFile(file, 'utf8'), 'Aula salva de novo'));
+  assert.doesNotMatch(content, /data:image|<img /);
   console.log('OK: fundo de cor e de imagem no editor, nas miniaturas, na apresentação, na impressão e no arquivo reaberto.');
 
   // Languages and narrow screen.

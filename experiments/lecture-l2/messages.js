@@ -82,6 +82,8 @@ export const messages = {
   'pdf-reading': ['Modo leitura', 'Reading mode', 'Modo lectura'],
   'pdf-preparing': ['Preparando o PDF. Na janela de impressão, escolha “Salvar como PDF”.', 'Preparing the PDF. In the print window, choose “Save as PDF”.', 'Preparando el PDF. En la ventana de impresión, elija “Guardar como PDF”.'],
   'pdf-done': ['Janela de impressão fechada. A aula não mudou.', 'Print window closed. The lesson did not change.', 'Ventana de impresión cerrada. La clase no cambió.'],
+  'pdf-cancelled': ['PDF cancelado. A aula não mudou.', 'PDF cancelled. The lesson did not change.', 'PDF cancelado. La clase no cambió.'],
+  'pdf-plain': ['Janela de impressão fechada. Sem imagem no PDF, só com o link: {names}.', 'Print window closed. Without a picture in the PDF, only the link: {names}.', 'Ventana de impresión cerrada. Sin imagen en el PDF, solo con el enlace: {names}.'],
   'pdf-blocked': ['O navegador não abriu a janela de impressão.', 'The browser did not open the print window.', 'El navegador no abrió la ventana de impresión.'],
   'error-pdf': ['Não foi possível preparar o PDF.', 'Could not prepare the PDF.', 'No se pudo preparar el PDF.'],
   'error-present': ['Não foi possível apresentar a aula.', 'Could not present the lesson.', 'No se pudo presentar la lección.'],

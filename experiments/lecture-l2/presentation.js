@@ -1,4 +1,4 @@
-import { EEVL_SITE, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/js/lecture/app.js';
+import { EEVL_SITE, isLectureApp, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/js/lecture/app.js';
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
@@ -7,7 +7,7 @@ import { createLectureQuestions } from '../../assets/js/lecture/question-view.js
 import { lectureScripts } from './script-engine.js';
 import { lectureReading } from '../../assets/js/lecture/reading.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
-import { LECTURE_SIM_APPS, mountLectureSimulation } from '../../assets/js/lecture/sim.js';
+import { isLectureSimPart, LECTURE_SIM_APPS, mountLectureSimulation } from '../../assets/js/lecture/sim.js';
 import { paintLectureTable } from '../../assets/js/lecture/table.js';
 
 // Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
@@ -123,16 +123,24 @@ export function updateLecturePresentation(frame, player, model, equations, index
 
 /**
  * The lesson being edited as a PDF, `slides` or `reading`, by the print window of the browser, without saving or opening it: a frame out of
- * sight has it for as long as the window is open. False when the browser does not print.
+ * sight has it for as long as the window is open. With applications it covers the editor instead, with a curtain, since a frame out of sight
+ * draws nothing. `printed` is false when the browser does not print and null when the teacher gives up, and `plain` has the names of the
+ * applications that are only a link in the PDF.
  */
 export async function printLecture(model, equations, kind) {
   const frame = document.createElement('iframe');
   frame.className = 'paper-frame';
-  frame.tabIndex = -1;
-  frame.setAttribute('aria-hidden', 'true');
+  const apps = model.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content) || isLectureSimPart(content)));
+  if (apps) frame.dataset.apps = '';
+  else {
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+  }
   document.body.append(frame);
   try {
-    return await renderLecturePresentation(frame, model, equations, 0, { focus: false, apps: false }).exportPaper(kind);
+    const player = renderLecturePresentation(frame, model, equations, 0, { focus: false });
+    const printed = await player.exportPaper(kind);
+    return { printed, plain: player.plain };
   } finally {
     frame.remove();
   }

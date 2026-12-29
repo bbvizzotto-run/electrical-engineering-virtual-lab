@@ -96,6 +96,18 @@ reset.addEventListener('click', () => { if (!resetAppState(state)) selectPreset(
   - Se a mudança for inevitável, o aplicativo precisa converter o estado da versão anterior. Hoje `readAppState` recusa qualquer outra versão antes de chamar `check`, então a conversão começa por ali.
 - O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos quatro atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
+## O retrato para o PDF
+
+Quando a aula vira [PDF](EEVL-LECTURE-PDF.md#simuladores), ela pede a cada quadro um retrato do que ele mostra. Vale no modo compacto e nas [partes de uma simulação](LESSON-START.md), e a aplicação não precisa fazer nada: `lesson-view.js` e `lesson-start.js` já respondem, com [`lesson-picture.js`](../assets/js/lesson-picture.js).
+
+| De | Para | Mensagem |
+| --- | --- | --- |
+| Aula | Aplicativo | `{type: 'eevl-lesson-picture', id}` |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id}`: sabe fazer, e vai responder. Sem isto em 3 s, a aula deixa o quadro para a impressão do navegador |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id, svg, width, height}`: o retrato, com até 16 milhões de caracteres. `svg` é `null` quando não deu certo |
+
+Só a janela que contém o quadro, ou uma em volta dela, é atendida, e só num slide (`lesson=1`), onde a página mostra o que a aula entregou e nada do navegador do leitor. O retrato espera a página parar de mudar, por no máximo 2 s, e só lê a página. Um elemento com `data-picture="none"` fica de fora, como a barra de botões de um gráfico do Plotly.
+
 ## Reprodução
 
 ```sh

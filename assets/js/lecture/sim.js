@@ -167,7 +167,7 @@ export const lectureSimulationsOf = (lesson, objects) => [...new Set(objects.map
  * another, each one when the one before said it was ready, or after a while: every one loads hundreds of modules, and several at once
  * run the browser out of requests. The parts of a simulation in one page share a group, so a run or an edit in one reaches the others;
  * another page of the same lesson, as another tab, has groups of its own. The link stays below the frame, for paper and for when the
- * site does not answer. `paths` is LECTURE_SIM_APPS.
+ * site does not answer. `paths` is LECTURE_SIM_APPS. element.eevlCloseApp() takes the part away, also one that is still opening.
  * Its source is embedded in the saved file: it must not use anything outside its own body.
  */
 export function mountLectureSimulation(element, site, paths) {
@@ -185,6 +185,17 @@ export function mountLectureSimulation(element, site, paths) {
   status.className = 'app-status';
   status.setAttribute('role', 'status');
   element.append(status);
+  // Each mount is an attempt of its own: what an older attempt of this element left running (Try again was pressed) changes nothing.
+  const attempt = element.eevlSimAttempt = (element.eevlSimAttempt ?? 0) + 1;
+  const current = () => element.eevlSimAttempt === attempt;
+  let forget = () => {};
+  element.eevlCloseApp = () => {
+    if (!current()) return;
+    element.eevlSimAttempt += 1;
+    forget();
+    for (const child of element.querySelectorAll(':scope > :is(.app-frame, .app-status)')) child.remove();
+    delete element.dataset.appState;
+  };
   const base = document.getElementById(element.dataset.sim);
   let start = null;
   try { start = base?.localName === 'script' && base.dataset.role === 'simulation' ? JSON.parse(base.textContent) : null; } catch { start = null; }
@@ -209,9 +220,6 @@ export function mountLectureSimulation(element, site, paths) {
   const link = element.querySelector('a');
   status.textContent = loading;
   element.dataset.appState = 'loading';
-  // Each mount is an attempt of its own: what an older attempt of this element left running (Try again was pressed) changes nothing.
-  const attempt = element.eevlSimAttempt = (element.eevlSimAttempt ?? 0) + 1;
-  const current = () => element.eevlSimAttempt === attempt;
   const open = () => new Promise(done => {
     // A part that left the page before its turn (the lesson was written again), or that started again, opens no frame now.
     if (!element.isConnected || !current()) {
@@ -237,6 +245,8 @@ export function mountLectureSimulation(element, site, paths) {
       window.clearInterval(watch);
       done();
     };
+    // The next part does not wait for one that was taken away.
+    forget = () => { stop(); next(); };
     // The part is open only once the application said it was ready and took the start: a page that loads but whose application does
     // not start (its modules failed) is a failure, with Try again.
     const fail = () => {

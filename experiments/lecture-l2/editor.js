@@ -1364,8 +1364,8 @@ async function exportPdf(kind) {
   say('pdf-preparing');
   try {
     const equations = await math.all(model);
-    const printed = await printLecture(model, equations, kind);
-    if (version === loadVersion) say(printed ? 'pdf-done' : 'pdf-blocked', !printed);
+    const { printed, plain } = await printLecture(model, equations, kind);
+    if (version === loadVersion) say(printed === null ? 'pdf-cancelled' : !printed ? 'pdf-blocked' : plain.length ? 'pdf-plain' : 'pdf-done', !printed && printed !== null, { names: plain.join(', ') });
   } catch (error) {
     if (version === loadVersion) say('error-pdf', error);
   } finally {
