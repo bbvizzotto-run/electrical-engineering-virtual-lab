@@ -81,3 +81,15 @@ test('L11d: Conferir aula olha as questões, sem pedir correção', () => {
   assert.deepEqual(issues.map(({ id, code, detail }) => [id, code, detail]), [['q', 'question-exact', '4'], ['q', 'question-bare', '']]);
   assert.ok(issues.every(({ code }) => LECTURE_CHECK_NOTICES.includes(code)));
 });
+
+test('Conferir aula: na aula narrada, avisa do áudio sem texto e do slide sem fala', () => {
+  const object = id => ({ id, content: text('Texto') });
+  const audio = 'data:audio/mpeg;base64,SUQz';
+  const slides = [slide('um', [object('a')], { narration: { text: 'Fala', audio } }), slide('dois', [object('b')], { narration: { audio } }),
+    slide('tres', [object('c')]), slide('quatro', [object('d')], { skip: true }), slide('cinco', [object('e')], { narration: { text: 'Fala' } })];
+  const issues = checkLectureContents({ slides });
+  assert.deepEqual(codes(issues), [[1, null, 'uncaptioned'], [2, null, 'unspoken']]);
+  assert.ok(issues.every(({ code }) => LECTURE_CHECK_NOTICES.includes(code)));
+  // Without any audio, nobody misses the speech of a slide.
+  assert.deepEqual(checkLectureContents({ slides: [slides[2], slides[4]] }), []);
+});

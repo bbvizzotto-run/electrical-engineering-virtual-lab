@@ -2,6 +2,7 @@ import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcce
 import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox } from './layouts.js';
 import { LECTURE_STYLE_ATTRIBUTES } from './font.js';
 import { LECTURE_GUIDE_AXES, LECTURE_SLIDE_SIZE, readLectureGuides } from './guides.js';
+import { lectureNarrationText } from './narration.js';
 import { LECTURE_NUMBERING } from './numbering.js';
 import { isLectureQuestionKey, isLectureQuestionPart } from './question.js';
 import { LECTURE_SOURCE_FIELDS } from './sources.js';
@@ -147,6 +148,28 @@ function readTheme(element) {
   return entries.length ? { theme: lectureThemeFromText(Object.fromEntries(entries)) } : {};
 }
 
+const isNarration = element => element.localName === 'aside' && element.getAttribute('data-role') === 'narration';
+/** What is said in a slide: paragraphs of plain text and one audio, in any place of the section. */
+function readNarration(elements, path) {
+  if (!elements.length) return {};
+  const wrong = message => { throw new LectureFormatError('invalid-narration', path, message); };
+  if (elements.length > 1) wrong('Um slide tem uma única narração.');
+  attributes(elements[0], ['data-role', 'hidden'], path);
+  const lines = [], sounds = [];
+  for (const element of structure(elements[0], path)) {
+    if (element.localName === 'p' && !element.children.length) {
+      attributes(element, [], path);
+      lines.push(element.textContent.replace(/\s+/g, ' '));
+    } else if (element.localName === 'audio' && !element.children.length && !element.textContent.trim()) {
+      attributes(element, ['preload', 'src'], path);
+      sounds.push(element.getAttribute('src') ?? '');
+    } else wrong('A narração tem parágrafos de texto simples e um áudio.');
+  }
+  if (sounds.length > 1) wrong('A narração de um slide tem um único áudio.');
+  const text = lectureNarrationText(lines.join('\n'));
+  return { narration: { ...(text ? { text } : {}), ...(sounds.length ? { audio: sounds[0] } : {}) } };
+}
+
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
@@ -154,11 +177,13 @@ function readSlide(element, index) {
   if (element.hasAttribute('data-skip') && element.getAttribute('data-skip') !== 'true') throw new LectureFormatError('invalid-slide', path, 'data-skip aceita apenas "true".');
   const section = element.hasAttribute('data-section') || element.hasAttribute('data-section-title')
     ? { section: { id: element.getAttribute('data-section'), title: element.getAttribute('data-section-title') } } : {};
-  const [title, ...objects] = structure(element, path);
+  const [title, ...parts] = structure(element, path);
+  const objects = parts.filter(part => !isNarration(part));
   return {
     id: element.getAttribute('id'), ...readTitle(element, title, path), ...section,
     ...(element.hasAttribute('data-skip') ? { skip: true } : {}),
     objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
+    ...readNarration(parts.filter(isNarration), `${path}.narration`),
   };
 }
 

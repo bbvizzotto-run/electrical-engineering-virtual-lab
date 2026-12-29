@@ -228,6 +228,16 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #notes-field { flex: 1 1 0; width: 100%; min-height: 0; padding: .35rem .85rem .5rem; border: 0; border-radius: 0; resize: none; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
 #notes-field::placeholder { color: var(--muted); opacity: 1; }
 #notes-field:focus-visible { outline-offset: -3px; }
+.notes-panel[data-kind="narration"] { flex-basis: var(--notes-height, 150px); }
+.narration-box { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.narration-box[hidden] { display: none; }
+.narration-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; padding: .35rem .85rem .1rem; font-size: .82rem; }
+.narration-tools button { min-height: 1.9rem; padding: .1rem .6rem; }
+#narration-info { color: var(--muted); font-variant-numeric: tabular-nums; }
+#narration-info[data-large] { color: #9a4a00; font-weight: 600; }
+#narration-field { flex: 1 1 0; width: 100%; min-height: 2.4rem; padding: .35rem .85rem .5rem; border: 0; border-radius: 0; resize: none; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
+#narration-field::placeholder { color: var(--muted); opacity: 1; }
+#narration-field:focus-visible { outline-offset: -3px; }
 .workspace { min-width: 0; min-height: 0; overflow: auto; padding: .6rem 1.35rem; background: #e8eef5; user-select: none; -webkit-user-select: none; }
 .workspace:focus-visible { outline-offset: -3px; }
 .sheet-frame { margin-inline: auto; }
@@ -650,7 +660,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .split-notes { height: 14px; }
   .split-notes::before { margin-top: 5px; }
   /* A smaller letter makes the browser of a phone zoom in when the field is used. */
-  #notes-field { font-size: 16px; }
+  :is(#notes-field, #narration-field) { font-size: 16px; }
   .workspace .sheet { border-radius: 4px; }
   #slide-list { display: flex; overflow: auto; margin: .4rem 0; }
   #slide-list li { flex: 0 0 7.5rem; }

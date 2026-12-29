@@ -100,8 +100,11 @@ try {
   console.log('OK: o modelo do guia abre no editor, cabe nos slides, tem leitura em cada um e numera a equação citada.');
 
   // The example of each type of question, alone on a slide, before and after its solution.
-  const questions = [...guide.slice(guide.indexOf('## 7. Questões'), guide.indexOf('## 8. ')).matchAll(/^<div data-role="question"[^]*?\n<\/div>$/gm)].map(([html]) => html);
-  assert.equal(questions.length, 9);
+  const examples = [...guide.slice(guide.indexOf('## 7. Questões'), guide.indexOf('## 8. ')).matchAll(/^<div data-role="question"[^]*?\n<\/div>$/gm)].map(([html]) => html);
+  // The one where the student writes a function has a field of its own, checked in check-lecture-algorithm-browser.mjs. Here it only has to fit.
+  const questions = examples.filter(html => !html.includes('data-question="algorithm"'));
+  assert.deepEqual([examples.length, questions.length], [10, 9]);
+  assert.deepEqual(await present(wrap(slide('algoritmo-do-guia', examples.find(html => !questions.includes(html))))), []);
   assert.deepEqual(await present(wrap(questions.map((html, index) => slide(`questao-${index + 1}-do-guia`, html)).join(''))), []);
   // The two with a script wait for what it gives.
   const calculated = () => page.wait(() => ev("[...document.querySelectorAll('[aria-busy]')].length === 2 && !document.querySelector('[aria-busy=\"true\"]')"), 'Scripts das questões');

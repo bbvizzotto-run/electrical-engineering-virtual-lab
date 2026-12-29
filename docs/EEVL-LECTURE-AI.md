@@ -175,6 +175,7 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
 | Destaque | `<blockquote id="…">` com os mesmos blocos. Serve para avisos, definições e citações |
 | Texto de leitura | Caixa de texto com `data-show="reading"`, uma por slide e **sem posição**. Fica depois dos outros objetos ou, se apresenta o que vem no slide, antes deles |
 | Nota do apresentador | `<aside id="…" data-role="speaker-note" hidden>` com os mesmos blocos, uma por slide |
+| Narração | Só se o professor pedir: `<aside data-role="narration" hidden>` com `p` de texto simples, sem `id`, no fim do slide. É o que será dito, e a legenda. Escreva para ser ouvido: símbolos e unidades por extenso. **Não escreva `audio`**: o professor escolhe o MP3 no editor |
 | Código | `<pre id="…" data-language="python"><code>…</code></pre>`, com `&lt;`, `&gt;` e `&amp;`. O editor colore `python`, `matlab`, `c`, `javascript`, `shell`, `vhdl` e `spice`. Em outra linguagem, não use `data-language` |
 | Tabela | `<table id="…">` com `caption` opcional, `thead` e `tbody`. Em `th`, `scope="col"` ou `"row"`. Células unidas com `colspan` e `rowspan` |
 | Imagem | `<img id="…" alt="descrição" src="…">`, ou `figure` com `img` e `figcaption`. O `src` é Base64 ou um caminho relativo. **Endereço da internet é recusado** |
