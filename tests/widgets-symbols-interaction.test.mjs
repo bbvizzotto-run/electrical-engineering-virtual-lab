@@ -35,7 +35,7 @@ test('LED lights above its threshold, a switch shows its state, a button shows p
   assert.ok(widgetSymbol('button', {}, {pressed: true}).prims.some((q) => q.k === 'rect' && q.fill === 'accent'));
   const txt = (s) => s.prims.filter((q) => q.k === 'text').map((q) => q.text);
   assert.ok(txt(widgetSymbol('display', {decimals: 2, unit: 'V'}, {value: 2})).includes('2.00')); assert.ok(txt(widgetSymbol('display', {}, {value: NaN})).includes('—'));
-  assert.equal(formatValue(1234.5, {decimals: 1}, 'pt-BR'), '1234,5'); assert.equal(formatValue(-0, {decimals: 1}), '0.0'); assert.equal(formatValue(Infinity), '∞');
+  for (const lang of ['pt-BR', 'es', 'en']) assert.equal(formatValue(1234.5, {decimals: 1}, lang), '1234.5', `decimal point in ${lang}`); assert.equal(formatValue(-0, {decimals: 1}), '0.0'); assert.equal(formatValue(Infinity), '∞');
   assert.equal(formatValue(0.5, {step: 0.1}), '0.5'); assert.equal(formatValue(3, {integer: true}), '3');
 });
 test('SVG text is vector, themed with fallbacks, and escapes every text', () => {
@@ -91,4 +91,14 @@ test('drag snaps to the 10 px grid; hit testing finds the numeric parts; the mod
   assert.equal(hitPart(s, {x: 5, y: 30}), 'minus'); assert.equal(hitPart(s, {x: 95, y: 30}), 'plus'); assert.equal(hitPart(s, {x: 50, y: 30}), 'field'); assert.equal(hitPart(s, {x: 50, y: 2}), null);
   assert.deepEqual(CANVAS_MODES, ['edit', 'interact']); assert.equal(nextMode('edit'), 'interact'); assert.equal(nextMode('interact'), 'edit');
   assert.equal(resolveWidgetParams('slider', {}).orientation, 'horizontal');
+});
+
+test('a whole-number widget with step 0 still moves with + / − and the arrows; Home, End, drag and typing share one quantization', () => {
+  const p = {integer: true, min: 0, max: 10, step: 0, initial: 5};
+  assert.equal(stepValue(p, 5, +1), 6); assert.equal(stepValue(p, 5, -1), 4);
+  assert.equal(keyCommand('numeric', p, 5, 'ArrowUp').value, 6);
+  const q = {min: 0, max: 1, step: 0.3};
+  assert.equal(keyCommand('slider', q, 0.5, 'End').value, 0.9);
+  assert.equal(sliderValueAt(q, {axis: 'x', from: 0, to: 100}, {x: 100, y: 0}), 0.9, 'dragging to the end gives the same value');
+  assert.equal(keyCommand('slider', q, 0.5, 'Home').value, 0);
 });

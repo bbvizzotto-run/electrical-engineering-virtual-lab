@@ -96,7 +96,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     const tl = new DOMPoint(w.x + f.x, w.y + f.y).matrixTransform(m), br = new DOMPoint(w.x + f.x + f.w, w.y + f.y + f.h).matrixTransform(m);
     input = container.ownerDocument.createElement('input');
     input.className = 'eevl-widget-input';
-    input.type = 'text'; input.inputMode = 'decimal'; input.value = String(valueOf(w)).replace('.', lang.startsWith('en') ? '.' : ',');
+    input.type = 'text'; input.inputMode = 'decimal'; input.value = String(valueOf(w));   // decimal point in every language (docs/I18N.md); typing accepts . or ,
     input.setAttribute('aria-label', tr('widget.typeValue'));
     Object.assign(input.style, {position: 'absolute', left: `${tl.x - host.left + container.scrollLeft}px`, top: `${tl.y - host.top + container.scrollTop}px`, width: `${br.x - tl.x}px`, height: `${br.y - tl.y}px`});
     const done = (commit) => {
