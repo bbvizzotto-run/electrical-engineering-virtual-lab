@@ -1452,6 +1452,11 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
   (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
 - **Modelo protegido:** o leitor abre e simula os cenários do autor, também quando os parâmetros não têm `open=true`, e não os altera.
 - **Arquivo de entrada por cenário:** o parâmetro que escolhe o arquivo de um `from_file` varia como os outros («Arquivos de sinais», «Vários arquivos para um bloco»).
+- **Comandos gravados:** depois de uma simulação ao vivo com widgets de comando, a opção «Guardar os comandos da última simulação ao vivo», junto de **Salvar como novo cenário**, põe no cenário cada comando
+  com o instante em que valeu (`commands`, até 2000; uma gravação que passa disso avisa e não é oferecida). Com «Salvar resultados (CSV)», o arquivo com o nome do cenário só sai de uma simulação que repetiu os comandos dele. Um modo contínuo parado à mão também serve: o tempo total do cenário passa a ser o instante da parada. Os comandos são repetidos quando a pessoa escolhe o
+  cenário pelo nome (abrir, ▶ ou **Simular selecionados**), nunca só porque os valores coincidem ou o arquivo foi aberto. Na reprodução os widgets mostram os comandos e não aceitam outros; desmarque «Reproduzir
+  os comandos gravados» para comandar ao vivo. Com o mesmo passo e o mesmo modelo, o resultado é o da simulação gravada; com outro passo, cada comando vale no primeiro passo a partir do instante dele. Os valores
+  iniciais do Inspetor não mudam.
 - **Ainda não há:** cenários na linha de comando e no EEVL Scripts.
 
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.

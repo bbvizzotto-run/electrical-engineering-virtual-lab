@@ -602,6 +602,11 @@ sem motor) transforma ponteiro, toque e teclado em comandos, com as mesmas regra
 A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Cada comando fica em `inputLog`
 com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
 
+**Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras
+da fila: vale o último nível de cada id e no máximo uma transição por id em cada passo. O FastSim guarda os comandos no cenário do `.evlm`
+(`commands=[t, 'id', valor; ...]`), sem mudar o formato do documento, e os repete só quando o cenário é escolhido ([FAST-SIM.md](FAST-SIM.md#cenários)). Sem Canvas:
+`runModel(modelo, {}, {commands: createTimedReplay(scenarioCommands(cenario.commands, componentes).commands)})`. Testes: `tests/fastsim-recorded-commands.test.mjs`.
+
 ### 3.6 Formas de onda e fontes: vocabulário compartilhado
 
 DC/Constant, Step, Ramp, Sine, Pulse e outras formas de onda podem compartilhar

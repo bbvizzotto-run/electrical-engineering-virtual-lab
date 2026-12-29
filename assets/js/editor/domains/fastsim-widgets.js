@@ -46,3 +46,12 @@ export const initialCommandValue = (type, params = {}) => initialValue(contractT
 export const widgetSignalName = (component) => component.id;
 /** The channel of a command widget in the engine is its component id (block `input`). */
 export const commandChannel = (component) => component.id;
+/**
+ * The commands recorded in a scenario ([[t, id, value], ...]) as the engine replays them, [{t, id, kind, value}]: a button gives events, the others levels.
+ * `missing`: the names that are no command widget of `components` now (their commands are left out).
+ */
+export function scenarioCommands(rows, components) {
+  const kinds = new Map((components ?? []).filter((c) => isFastSimCommand(c.type) && c.disabled !== true).map((c) => [commandChannel(c), contractTypeOf(c.type) === 'button' ? 'event' : 'level']));
+  const list = rows ?? [];
+  return {commands: list.filter(([, id]) => kinds.has(id)).map(([t, id, value]) => ({t, id, kind: kinds.get(id), value})), missing: [...new Set(list.map(([, id]) => id).filter((id) => !kinds.has(id)))]};
+}

@@ -292,7 +292,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
   const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt) : null;
   const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false, inputs: new Map() };
-  /* commands of the widgets (`commands`: {take(step, t), pending?()}): applied at a step boundary, only to `input` blocks; the log keeps the step and instant really used */
+  /* commands of the widgets (`commands`: {take(step, t), pending?()}): applied at a step boundary, only to `input` blocks; the log keeps the step and instant really used (not in a continuous run, which has no end and no result: the queue gives its commands, drainLog) */
   const inputIds = new Set(plan.blocks.filter((b) => BLOCKS[b.type]?.isInput).map((b) => String(b.id)));
   const inputLog = []; let inputRefused = 0, drainInputs = true;
 
@@ -854,7 +854,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(Number.isFinite(N) ? k / N : 0); }
     if (commands && (drainInputs || commands.pending?.())) {   // what arrived while the Worker was between slices; at most the edges the queue allows per step
       drainInputs = false;
-      for (const e of commands.take(tick, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); inputLog.push({ ...e, step: tick, t: c.t }); } else inputRefused++; }   // `tick` counts every effective step (also the ones cut by a clock or an event); `k` only the grid: two edges in one `k` must stay two steps
+      for (const e of commands.take(tick, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); if (!continuous) inputLog.push({ ...e, step: tick, t: c.t }); } else inputRefused++; }   // `tick` counts every effective step (also the ones cut by a clock or an event); `k` only the grid: two edges in one `k` must stay two steps
     }
     evalSignals();
     if (onChunk && (tick & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);

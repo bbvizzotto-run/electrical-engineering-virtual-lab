@@ -14,14 +14,14 @@ const shown = (v) => { const t = valueText(v), m = /^'([\s\S]*)'$/.exec(t); retu
 
 /**
  * `getState()`: {scenarios, active: name|null, preferred: name|null (the last one opened), modified (the controlled values are in no scenario), shared: [names changed
- * that no scenario sets], locked, inSub, errors, running}. `actions`: add(label), open(name), show(name) (opens it and goes to its result), update(name), rename(name, label), remove(name), release(keys), save(name, on), run(name), runSelected(names),
+ * that no scenario sets], locked, inSub, errors, running}. `actions`: add(label, {commands}), open(name), show(name) (opens it and goes to its result), update(name), rename(name, label), remove(name), release(keys), save(name, on), replay(name, on), dropCommands(name), run(name), runSelected(names),
  * compare(names), saveResults(names, {parts, folder}), and `groups`: toggle(name, on),
  * select(name), rename(name, to), remove(name). In the state, `scenarios` are unfolded, `rows` is what varies (rowsOf) and `groups` the ones of the open level: [{name, ids, on}];
- * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `checks`: {name: {n, ok}}, `shown`: the scenario whose result is on screen, `picker`: whether a folder can be chosen.
+ * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `checks`: {name: {n, ok}}, `shown`: the scenario whose result is on screen, `recorded`: number of commands of the last live run, `recordedMax`: how many a scenario keeps, `byHand`: Set of the scenarios whose recorded commands are not repeated, `picker`: whether a folder can be chosen.
  */
 export function createScenarioPanel({host, tr, getState, actions}) {
   let left = new Set();   // the scenarios taken out of the selection: a new one comes in it
-  let draft = null, renaming = null, removing = null, leaving = null, naming = null;
+  let keepCommands = false, draft = null, renaming = null, removing = null, leaving = null, naming = null;
   const nameOf = (k) => (RUN_SETTINGS[k] ? tr('scn.set.' + RUN_SETTINGS[k]) : k);
   const namesOf = (keys, parts) => [...keys.filter((k) => !isOff(k)).map(nameOf), ...shortNames(keys.filter(isOff).map(offId), parts)].join(', ');
   /** A text field in the place of a name: Enter or leaving it accepts, Esc gives up. */
@@ -82,11 +82,16 @@ export function createScenarioPanel({host, tr, getState, actions}) {
     const {rows} = st, own = valuesOf(s), list = el('dl', {class: 'fs-scn-values'});
     for (const {keys: [k], name, off} of rows) list.append(el('div', {}, el('dt', {}, nameOf(name)), el('dd', {}, !Object.hasOwn(own, k) ? tr('scn.unset') : off ? tr(own[k] ? 'grp.off' : 'grp.on') : shown(own[k]) + (RUN_SETTINGS[k] && k !== '@decimation' ? ' s' : ''))));
     const li = el('li', {class: 'fs-scn', 'data-name': s.name, 'data-scenario': '', 'data-on': on}, head, ...(s.shows?.length ? [el('p', {class: 'ce-hint fs-scn-shows'}, tr('scn.shows', {what: s.shows.join(', ')}))] : []), marks, ...(rows.length ? [list] : []));
+    if (s.commands?.length) {
+      const again = box(!st.byHand.has(s.name), (v) => actions.replay(s.name, v), {'data-act': 'replay', disabled: busy});
+      li.append(el('label', {class: 'fs-scn-save'}, again, tr('scn.replay', {n: s.commands.length})));
+    }
     if (!st.locked) {
       const save = el('input', {type: 'checkbox', disabled: busy}); save.checked = s.save === true; save.addEventListener('change', () => actions.save(s.name, save.checked));
       const tools = el('div', {class: 'fs-scn-tools'});
       if (changed || (on && st.shared.length)) tools.append(button('update', tr('scn.update'), () => actions.update(s.name), {title: tr('scn.updateTip'), disabled: busy || st.errors}));
       tools.append(button('rename', tr('scn.rename'), () => startRename(s), {disabled: busy}),
+        ...(s.commands?.length ? [button('drop-commands', tr('scn.dropCommands'), () => actions.dropCommands(s.name), {disabled: busy})] : []),
         button('remove', tr(removing === s.name ? 'scn.removeSure' : 'scn.remove'), () => askRemove(s), {disabled: busy}));
       li.append(el('label', {class: 'fs-scn-save'}, save, tr('scn.save')), tools);
     } else if (s.save) li.append(el('p', {class: 'ce-hint'}, tr('scn.save')));
@@ -124,7 +129,9 @@ export function createScenarioPanel({host, tr, getState, actions}) {
       const input = el('input', {type: 'text', id: 'scn-label', autocomplete: 'off', spellcheck: 'false', maxlength: 80}); input.value = draft ?? tr('scn.default', {n: n + 1});
       input.addEventListener('input', () => { draft = input.value; });
       const form = el('form', {class: 'fs-scn-new'}, el('label', {for: 'scn-label'}, tr('scn.name')), input, el('button', {type: 'submit', class: 'ce-btn', id: 'scn-add', disabled: st.running || st.errors}, tr('scn.add')));
-      form.addEventListener('submit', (e) => { e.preventDefault(); const label = input.value.trim() || tr('scn.default', {n: n + 1}); draft = null; leaving = null; actions.add(label); });
+      if (st.recorded > st.recordedMax) form.querySelector('#scn-add').before(el('p', {class: 'ce-hint', 'data-act': 'commands-full'}, tr('scn.cmdTooMany', {n: st.recorded, max: st.recordedMax})));
+      else if (st.recorded) form.querySelector('#scn-add').before(el('label', {class: 'fs-scn-save'}, box(keepCommands, (v) => { keepCommands = v; }, {id: 'scn-commands', disabled: st.running}), tr('scn.keepCommands', {n: st.recorded})));
+      form.addEventListener('submit', (e) => { e.preventDefault(); const label = input.value.trim() || tr('scn.default', {n: n + 1}); draft = null; leaving = null; const commands = st.recorded > 0 && st.recorded <= st.recordedMax && keepCommands; keepCommands = false; actions.add(label, {commands}); });
       host.append(form);
       if (st.errors) host.append(el('p', {class: 'ce-hint', role: 'alert'}, tr('scn.errors')));
     };
@@ -139,5 +146,5 @@ export function createScenarioPanel({host, tr, getState, actions}) {
     if (st.rows.length && !st.locked) host.append(el('div', {class: 'fs-scn-keys'}, el('p', {class: 'ce-hint'}, tr('scn.varying')),
       ...st.rows.map(({keys, name}) => button('release', `${nameOf(name)} ×`, () => actions.release(keys), {'data-key': name, title: tr('scn.release', {name: nameOf(name)}), 'aria-label': tr('scn.release', {name: nameOf(name)}), disabled: st.running}))));
   }
-  return {render, reset() { left = new Set(); draft = renaming = removing = leaving = naming = null; }, /** The new group, with its name open to be typed. */ nameGroup(name) { naming = {name, text: name}; render(); focusName(); }};
+  return {render, reset() { left = new Set(); keepCommands = false; draft = renaming = removing = leaving = naming = null; }, /** The new group, with its name open to be typed. */ nameGroup(name) { naming = {name, text: name}; render(); focusName(); }};
 }
