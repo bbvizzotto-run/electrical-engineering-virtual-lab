@@ -74,10 +74,10 @@ try {
   const widgetsInFigures = await ev(`JSON.stringify(window.__fastSimLastResult.signals?{}:{})`); void widgetsInFigures;
   await shot('02-after-run');
 
-  // language: a Portuguese page writes the decimal comma
+  // language: a Portuguese page still writes the decimal point (docs/I18N.md)
   await ev(`(()=>{const s=document.querySelector('#language');s.value='pt-BR';s.dispatchEvent(new Event('change'));return true})()`); await sleep(200);
   await ev(`${T}.view.refresh()`);
-  assert.ok((await texts('D1')).some((t) => t === y.toFixed(2).replace('.', ',')), `decimal comma in pt-BR: ${await texts('D1')}`);
+  assert.ok((await texts('D1')).some((t) => t === y.toFixed(2)), `decimal point in pt-BR too (docs/I18N.md): ${await texts('D1')}`);
   await ev(`(()=>{const s=document.querySelector('#language');s.value='en';s.dispatchEvent(new Event('change'));return true})()`); await sleep(200);
 
   // results cleared by an edit: the widgets go blank
