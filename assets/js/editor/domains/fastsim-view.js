@@ -11,7 +11,7 @@ import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex
 import {returnPin} from '../port-profile.js?v=1.1.183';
 import {lineGroundPin, lineHasShunt, lineNeutral} from '../line-parameters.js?v=1.1.183';
 import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../phase-sets.js?v=1.1.183';
-import {uprightTransform} from '../upright-text.js?v=1.1.183';
+import {uprightTransform, uprightBoxTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines, fastsimDomain} from './fastsim.js?v=1.1.183';
@@ -33,6 +33,7 @@ import {widgetSymbol} from '../widgets/symbols.js?v=1.1.183';
 import {drawWidgetInto} from '../widgets/nodes.js?v=1.1.183';
 import {widgetRunState} from '../widgets/run-state.js?v=1.1.183';
 import {isFastSimWidget, isFastSimCommand, widgetParamsOf, contractTypeOf} from './fastsim-widgets.js?v=1.1.183';
+import {isScope} from '../widgets/contract.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
 /** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
@@ -868,8 +869,12 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
   const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
   if (isFastSimWidget(component.type)) {   // visualization widget of the shared Canvas: the face is redrawn in place while a run feeds it (refreshWidgetFaces)
-    const face = add('g', {'data-widget-face': component.id, ...(isFastSimCommand(component.type) ? {tabindex: '0', role: {cmd_slider: 'slider', cmd_numeric: 'spinbutton', cmd_switch: 'switch', cmd_button: 'button', cmd_knob: 'slider', cmd_selector: 'spinbutton', cmd_xy: 'group'}[component.type]} : component.type === 'scope' ? {tabindex: '0', role: 'button'} : {})});
+    const turned = uprightBoxTransform(component, W, H);   // the pins follow the placement; the instrument stays readable
+    const face = add('g', {'data-widget-face': component.id, ...(turned ? {transform: turned} : {}), ...(isFastSimCommand(component.type) ? {tabindex: '0', role: {cmd_slider: 'slider', cmd_numeric: 'spinbutton', cmd_switch: 'switch', cmd_button: 'button', cmd_knob: 'slider', cmd_selector: 'spinbutton', cmd_xy: 'group'}[component.type]} : isScope(component.type) ? {tabindex: '0', role: 'button'} : {})});
     drawWidgetInto(face, widgetFace(component, doc), doc); pinDots(add, spec, W);
+    if (spec.ports.length > 1) for (const q of spec.ports) {   // which pin is x and which is y
+      add('text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 8, 'font-weight': 700, fill: 'currentColor', stroke: 'none', 'data-pin-name': q.id, transform: uprightTransform(component, q.offset.x ? q.offset.x - 9 : 13, q.offset.y)}).textContent = q.id;
+    }
     return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: ''};
   }
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});

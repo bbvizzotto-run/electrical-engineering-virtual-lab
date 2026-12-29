@@ -1,0 +1,97 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "xyscope",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "XY scope (widget)",
+  "summary": "XY oscilloscope of the Canvas: plots, in the diagram itself, signal y against signal x, without time. It serves Lissajous figures, phase planes, hysteresis loops and αβ vectors. It reads every step of the simulation and does not change it; it has no output.",
+  "ports": [
+    {
+      "id": "x",
+      "kind": "signal (input)",
+      "var": "real, integer or logical; scalar",
+      "unit": "that of the connected signal",
+      "text": "Signal of the horizontal axis.",
+      "example": "x=a"
+    },
+    {
+      "id": "y",
+      "kind": "signal (input)",
+      "var": "real, integer or logical; scalar",
+      "unit": "that of the connected signal",
+      "text": "Signal of the vertical axis.",
+      "example": "y=b"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "(x_j,\\,y_j) = \\bigl(x(t_j),\\,y(t_j)\\bigr)",
+      "text": "Each point uses $x$ and $y$ of the same step. The screen shows the path of the last $w$ seconds, and the red dot is the present value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written above the plot."
+      },
+      "xlabel": {
+        "text": "Name written under the horizontal axis."
+      },
+      "ylabel": {
+        "text": "Name written beside the vertical axis."
+      },
+      "window": {
+        "text": "Duration of the path shown, in seconds. For a periodic figure, use at least one period."
+      },
+      "autoscale": {
+        "text": "With automatic scales, both axes follow the data; when off, they use the limits below."
+      },
+      "xmin": {
+        "text": "Minimum of the horizontal axis (only with automatic scales off)."
+      },
+      "xmax": {
+        "text": "Maximum of the horizontal axis (only with automatic scales off)."
+      },
+      "ymin": {
+        "text": "Minimum of the vertical axis (only with automatic scales off)."
+      },
+      "ymax": {
+        "text": "Maximum of the vertical axis (only with automatic scales off)."
+      },
+      "equal": {
+        "text": "One unit takes the same space on both axes: a circle looks like a circle. The narrower axis is widened."
+      },
+      "depth": {
+        "text": "Time of signal kept in the circular buffer; when full, it drops the oldest samples. With 0, it keeps one window."
+      },
+      "savePeriod": {
+        "text": "Interval between stored samples. With 0, every step is stored. A long interval gives the path corners."
+      },
+      "maxSamples": {
+        "text": "Limit of the buffer. If it is reached before the stored time, Warnings say how much time fitted. Memory has a limit too, 64 MiB."
+      }
+    },
+    "notes": [
+      "With fixed limits, the part of the path outside the screen is cut at its edge.",
+      "It has no trigger. For signals over time, use the `scope`.",
+      "In Interact mode, during the run, the button in the corner holds the screen and releases it; the simulation and the acquisition go on.",
+      "In the Inspector and in the context menu, \"Open as a figure\" takes the path on the screen to a figure with zoom, and \"Download CSV of the samples\" saves the time, x and y of all that the buffer keeps."
+    ]
+  },
+  "examples": [
+    {
+      "title": "XY scope (widget)",
+      "text": "Two sines of 50 Hz and 100 Hz, the second one 90° ahead, form a parabola: y = 1 − 2x².",
+      "code": "T1 = sine(y=a, amp=1, f=50)\nT2 = sine(y=b, amp=1, f=100, phase=90)\nO1 = xyscope(x=a, y=b, caption='1:2', window=0.02)"
+    }
+  ],
+  "seeAlso": [
+    "scope",
+    "abc2ab",
+    "sine",
+    "cmd_xy"
+  ],
+  "todo": []
+}

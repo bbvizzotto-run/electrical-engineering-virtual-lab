@@ -28,8 +28,8 @@ import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.
 import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
-import {channelOf, initialValue} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
-import {isFastSimWidget, isFastSimCommand, contractTypeOf, scenarioCommands, widgetParamsOf} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
+import {channelOf, initialValue, isScope} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
+import {isFastSimWidget, isFastSimCommand, contractTypeOf, scenarioCommands, widgetParamsOf, widgetSignalNames} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
 import {attachFaceController} from '../../assets/js/editor/widgets/face-controller.js?v=1.1.183';
 import {mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
@@ -59,7 +59,7 @@ import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasPro
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
 import {estimateMinTs} from '../../assets/js/fastsim/min-ts.js';
-import {screenCurves, samplesCsv} from '../../assets/js/fastsim/scope-samples.js?v=1.1.183';
+import {screenCurves, samplesCsv, pathCurve} from '../../assets/js/fastsim/scope-samples.js?v=1.1.183';
 import {parseSignalText, signalCsv, fileOf, tableName} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
@@ -1967,7 +1967,10 @@ async function openScopeFigure(id) {
   if (!seen) { say(tr('scope.noData')); return; }
   if (seen.reduced) log(tr('scope.reduced', {name: id}), 'warn');
   const fig = Math.max(nextFig, ...shownFigs.map((k) => k + 1)); nextFig = fig + 1; shownFigs.push(fig);
-  figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: curvesSpec(seen.curves, {id: fig, xlim: [seen.t0, seen.t1], labels: {x: tr('run.timeAxis'), y: String(doc.getComponent(id)?.params.unit ?? ''), title: scopeTitle(id)}})}], current: fig});
+  const c = doc.getComponent(id), title = scopeTitle(id), spec = c?.type === 'xyscope'
+    ? curvesSpec([pathCurve(seen.curves, title)], {id: fig, xunit: null, equal: [true, 1, '1', 'true'].includes(c.params.equal), labels: {x: String(c.params.xlabel ?? 'x'), y: String(c.params.ylabel ?? 'y'), title}})
+    : curvesSpec(seen.curves, {id: fig, xlim: [seen.t0, seen.t1], labels: {x: tr('run.timeAxis'), y: String(c?.params.unit ?? ''), title}});
+  figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec}], current: fig});
   try { shell.expand('right'); } catch { /* the pane is already open */ }
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
@@ -1980,7 +1983,7 @@ async function saveScopeCsv(id) {
   document.dispatchEvent(new CustomEvent('eevl-export'));
 }
 function buildScopePanel(comp, {h, t}) {
-  if (comp.type !== 'scope' || path.length) return null;
+  if (!isScope(comp.type) || path.length) return null;
   const button = (act, key, run) => { const b = h('button', {type: 'button', class: 'eev-btn', 'data-act': act, title: t(`${key}Tip`), text: t(key)}); b.addEventListener('click', () => run(comp.id)); return b; };
   return h('div', {class: 'eev-actions'}, button('scope-figure', 'scope.figure', openScopeFigure), button('scope-csv', 'scope.csv', saveScopeCsv));
 }
@@ -1988,7 +1991,7 @@ let commandsKnown = false;   // the Worker already told the values the run uses 
 const commandsOn = () => !!(worker && liveRun && commandsKnown && !paused && !replaying);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
-  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && (isFastSimCommand(c.type) || c.type === 'scope') ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
+  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && (isFastSimCommand(c.type) || isScope(c.type)) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
   onCommand: (c) => worker?.postMessage({type: 'input', kind: c.kind, channels: c.channels ?? [{id: c.id, value: c.value}]}),
   onHold: ({id}) => holdScope(id),
   onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')),
@@ -2012,7 +2015,7 @@ function startLive(selected) {
   // the widgets' own buffer is independent of the figure's window: it keeps what the widest scope asks for (a display or LED reads the last raw value)
   const scopeWindow = Math.max(0, ...L.widgets.filter((c) => c.type === 'scope').map((c) => Number(widgetParamsOf(c).window) || 0));
   L.wbuf = createLiveBuffer({maxPoints: 2000, windowSec: contOn ? (scopeWindow || 1) : 0});
-  L.widgetIds = new Set(L.widgets.map((c) => c.id));
+  L.widgetIds = new Set(L.widgets.flatMap(widgetSignalNames));
   L.draw = () => {
     L.raf = 0;
     const snap = L.buf.snapshot(), nodes = Object.keys(snap.series);
@@ -2024,7 +2027,7 @@ function startLive(selected) {
   L.drawWidgets = () => {
     L.wraf = 0;
     const snap = L.wbuf.snapshot();
-    widgetRunState.setMany(Object.fromEntries(L.widgets.filter((c) => c.type !== 'scope').map((c) => { const st = sinkState(c.type, seriesFromSnapshot(snap, c.id)), v = L.wbuf.lastValue(c.id); return [c.id, Number.isFinite(v) ? {...st, value: v} : st]; })));
+    widgetRunState.setMany(Object.fromEntries(L.widgets.filter((c) => !isScope(c.type)).map((c) => { const st = sinkState(c.type, seriesFromSnapshot(snap, c.id)), v = L.wbuf.lastValue(c.id); return [c.id, Number.isFinite(v) ? {...st, value: v} : st]; })));
   };
   const pick = (obj, inside) => Object.fromEntries(Object.entries(obj ?? {}).filter(([k]) => L.widgetIds.has(k) === inside));
   L.push = (msg) => {
@@ -2248,7 +2251,7 @@ async function runSimulation() {
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
-  if (tranRun && widgetSinks().some((c) => c.type === 'scope')) { out.scopes = true; acquiring = w; }
+  if (tranRun && widgetSinks().some((c) => isScope(c.type))) { out.scopes = true; acquiring = w; }
   out.engine = kernelEngine();
   w.postMessage(out);
 }
@@ -3317,7 +3320,7 @@ async function boot() {
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       if (!seg) {
-        const ids = view.getSelection().filter((k) => k[0] === 'c').map((k) => k.slice(2)), one = ids.length === 1 && !path.length && doc.getComponent(ids[0])?.type === 'scope' ? ids[0] : null;
+        const ids = view.getSelection().filter((k) => k[0] === 'c').map((k) => k.slice(2)), one = ids.length === 1 && !path.length && isScope(doc.getComponent(ids[0])?.type) ? ids[0] : null;
         return [...(one ? [{id: 'fs-scope-figure', label: tr('scope.figure'), run: () => openScopeFigure(one)}, {id: 'fs-scope-csv', label: tr('scope.csv'), run: () => saveScopeCsv(one)}] : []), ...groupMenu(ids)];
       }
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/widgets/contract.js';
 import {widgetSymbol, formatValue, limitTexts} from '../assets/js/editor/widgets/symbols.js';
 import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
-import {minMaxDecimate, scopeTrace, screenLines} from '../assets/js/editor/widgets/trace.js';
+import {minMaxDecimate, scopeTrace, screenLines, reducePath, xyScreen} from '../assets/js/editor/widgets/trace.js';
 import {xyValueAt, knobValueAt, selectorPress, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
 
 const inside = (s, q) => {
@@ -123,6 +123,21 @@ test('the oscilloscope screen is filled from side to side after both reductions,
     const [pts] = screenLines([minMaxDecimate(t, t.map(f), 1200)], seen, {autoscale: true}, box).lines;
     assert.ok(Math.abs(pts[0][0]) < 1e-9 && Math.abs(pts.at(-1)[0] - 100) < 1e-9, `${pts[0][0]} ${pts.at(-1)[0]}`); assert.ok(pts.length <= 200);
   }
+});
+test('a path is reduced by the length walked, in matched pairs, with its ends and within the budget', () => {
+  const n = 50000, x = Array.from({length: n}, (_, i) => Math.cos(i * 0.01)), y = x.map((_, i) => 1e-3 * Math.sin(i * 0.02)), at = reducePath(x, y, 1200);
+  assert.ok(at.length <= 1200 && at.length > 600); assert.equal(at[0], 0); assert.equal(at.at(-1), n - 1); assert.ok(at.every((v, i) => i === 0 || v > at[i - 1]));
+  const still = x.map((v, i) => (i < 40000 ? 1 : v)), kept = reducePath(still, y.map((v, i) => (i < 40000 ? 0 : v)), 1000); assert.ok(kept.filter((i) => i < 40000).length <= 2, 'a path that stops costs nothing');
+  assert.deepEqual(reducePath([1, NaN, 2], [0, 0, 1], 10), [0, 2]); assert.deepEqual(reducePath([], [], 10), []); assert.ok(reducePath(Array(50).fill(1), Array(50).fill(2), 10).length <= 2);
+});
+test('an XY screen cuts what leaves the box, widens an axis for equal scales and marks the present point', () => {
+  const box = {x: 0, y: 0, w: 100, h: 50}, fixed = {autoscale: false, equal: false, xmin: 0, xmax: 10, ymin: 0, ymax: 10};
+  assert.deepEqual(xyScreen([0, 10], [0, 10], fixed, box).lines, [[[0, 50], [100, 0]]]);
+  const out = xyScreen([-5, 5, 15, 5, 5], [5, 5, 5, 20, 5], fixed, box); assert.ok(out.lines.flat().every(([a, b]) => a >= -1e-9 && a <= 100 + 1e-9 && b >= -1e-9 && b <= 50 + 1e-9)); assert.deepEqual(out.lines[0], [[0, 25], [50, 25], [100, 25]]); assert.equal(out.lines.length, 2); assert.deepEqual(out.last, [50, 25]);
+  assert.equal(xyScreen([5, 50], [5, 5], fixed, box).last, null, 'the present point is outside');
+  const e = xyScreen([-1, 1], [-1, 1], {autoscale: true, equal: true}, box); assert.ok(Math.abs((e.xmax - e.xmin) / 100 - (e.ymax - e.ymin) / 50) < 1e-12); assert.ok(e.ymin < -1 && e.xmax > 2);
+  const p = xyScreen([3e-15, 4e-15], [7, 7], {autoscale: true, equal: false}, box); assert.ok(p.xmax < 1e-14, 'a small signal is not flat'); assert.deepEqual([p.ymin, p.ymax], [6.5, 7.5]); assert.deepEqual(xyScreen([], [], {autoscale: true}, box).lines, []);
+  const seen = {traces: [{t: [0, 1], y: [0, 1]}, {t: [0, 1], y: [0, 1]}]}, run = widgetSymbol('xyscope', {}, {scope: seen, live: true}); assert.ok(run.parts.hold); assert.equal(widgetSymbol('xyscope', {}, {scope: seen}).parts.hold, undefined); assert.equal(run.prims.filter((q) => q.k === 'polyline').length, 1);
 });
 test('a slider maps a point of its track to a value, clamped and snapped, horizontal and vertical', () => {
   const p = {min: 0, max: 10, step: 1, initial: 0}, h = widgetSymbol('slider', p).parts.track, v = widgetSymbol('slider', {...p, orientation: 'vertical'}).parts.track;

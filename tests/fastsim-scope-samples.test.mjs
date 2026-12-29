@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {screenCurves, samplesCsv} from '../assets/js/fastsim/scope-samples.js';
+import {screenCurves, samplesCsv, pathCurve} from '../assets/js/fastsim/scope-samples.js';
 import {createAcquisition} from '../assets/js/editor/widgets/acquisition.js';
 import {curvesSpec} from '../assets/js/circuits/analysis-figures.js';
 
@@ -45,4 +45,9 @@ test('the CSV has all that is stored; the figure has one line per channel', () =
   assert.equal(samplesCsv(data({stored: rows(1, 2)})), 't,a,b\n1,2,-1\n2,4,-2\n');
   const spec = curvesSpec(screenCurves(data()).curves, {id: 4, labels: {x: 't (s)', y: 'V', title: 'S'}}); assert.equal(spec.id, 4); const [ax] = spec.axes;
   assert.deepEqual(ax.traces.map((t) => [t.kind, t.name, t.x.length]), [['line', 'a', 50], ['line', 'b', 50]]); assert.equal(ax.legend.show, true); assert.equal(ax.ylabel, 'V');
+});
+test('the figure of an XY screen is one curve of matched pairs, reduced only past the limit of a trace', () => {
+  const c = pathCurve(screenCurves(data()).curves, 'XY'); assert.equal(c.x.length, 50); assert.equal(c.decimated, 0); assert.ok(c.x.every((v, i) => c.y[i] === -v / 2));
+  const big = pathCurve(screenCurves(data({stored: rows(0, 30000)})).curves, 'XY'), [ax] = curvesSpec([big], {xunit: null, equal: true, labels: {x: 'i', y: 'v'}}).axes;
+  assert.equal(ax.traces[0].decimated, 30000); assert.ok(ax.traces[0].x.length <= 20000 && ax.traces[0].x.length > 10000); assert.equal(ax.equal, true); assert.equal(ax.legend.show, false);
 });

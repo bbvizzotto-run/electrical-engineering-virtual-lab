@@ -7,7 +7,7 @@
 //   const ctl = attachFaceController({root, container, runState, widgetOf, mode, enabled, onCommand, onBlocked, tr, lang});
 //
 // In Edit mode the controller does nothing (the workspace selects and moves the widget as any component). A face is `[data-widget-face="<id>"]`.
-import {widgetType, initialValue, hasValue, sameValue, changedChannels} from './contract.js?v=1.1.183';
+import {isScope, widgetType, initialValue, hasValue, sameValue, changedChannels} from './contract.js?v=1.1.183';
 import {widgetSymbol} from './symbols.js?v=1.1.183';
 import {hitPart, sliderValueAt, knobValueAt, xyValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber} from './interaction.js?v=1.1.183';
 
@@ -32,7 +32,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
     return w && widgetType(w.type)?.role === 'source' ? {id, type: w.type, params: w.params, disabled: !!w.disabled, face} : null;
   };
   /** The scope of a face, when it is in a run: its only control is the button that holds the screen (`onHold`), which works also with the run paused. */
-  const scopeOf = (face) => { const id = face?.getAttribute('data-widget-face'), w = id && widgetOf(id); return w?.type === 'scope' && runState.get(id)?.live ? {id, type: w.type, params: w.params} : null; };
+  const scopeOf = (face) => { const id = face?.getAttribute('data-widget-face'), w = id && widgetOf(id); return isScope(w?.type) && runState.get(id)?.live ? {id, type: w.type, params: w.params} : null; };
   const interactive = () => mode() === 'interact';
   const stateOf = (w) => runState.get(w.id) ?? {};
   const valueOf = (w) => { const v = stateOf(w).value; return hasValue(w.type, v) ? v : initialValue(w.type, w.params); };

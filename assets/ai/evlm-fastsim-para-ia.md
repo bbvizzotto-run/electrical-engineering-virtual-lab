@@ -166,6 +166,7 @@ display(u:in | caption, unit, decimals="3")
 gauge(u:in | caption, unit, min="0", max="1", decimals="2")
 led(u:in | caption, threshold="0.5", color="green" {green|red|blue})
 scope(u:in | caption, unit, window="1", autoscale=true, ymin="-1", ymax="1", trigMode="free" {free|auto|normal|single}, trigEdge="rising" {rising|falling}, trigLevel="0", trigChannel="1", trigPos="50", holdoff="0", depth="0", savePeriod="0", maxSamples="1000000")
+xyscope(x:in, y:in | caption, xlabel="x", ylabel="y", window="1", autoscale=true, xmin="-1", xmax="1", ymin="-1", ymax="1", equal=false, depth="0", savePeriod="0", maxSamples="1000000")
 ```
 
 ### math

@@ -22,6 +22,18 @@ model scope_demo
   simulation = transient(tStop=${tStop}, dt=1e-6, decimation=1000)
 end
 `;
+const XY = `evlm 1
+model xy_demo
+  netlist
+    A = sine(y=a, amp=1, f=50)
+    B = sine(y=b, amp=1, f=100, phase=90)
+    C = sine(y=c, amp=2, f=50, phase=90)
+    O1 = xyscope(x=a, y=b, caption='1:2', window=0.02, xlabel='i', ylabel='v')
+    O2 = xyscope(x=a, y=c, caption='equal', window=0.02, equal=true)
+  end
+  simulation = transient(tStop=500, dt=1e-5, decimation=100)
+end
+`;
 const face = (id) => `document.querySelector('#canvas [data-widget-face=${J(id)}]')`;
 const lines = (id) => ev(`[...${face(id)}.querySelectorAll('polyline')].map(p=>p.getAttribute('points'))`);
 const dot = (id) => ev(`${face(id)}.querySelector('circle')?.getAttribute('fill')||''`);
@@ -95,6 +107,19 @@ try {
   await ev(`(()=>{const make=URL.createObjectURL;window.__csv=null;URL.createObjectURL=(b)=>{b.text().then(t=>{window.__csv=t});return make.call(URL,b)}})()`);
   await act('O1', 'scope-csv'); await wait(() => ev(`!!window.__csv`), 'CSV'); const csv = await ev(`(()=>{const l=window.__csv.trim().split('\\n');return {head:l[0],n:l.length-1}})()`);
   assert.equal(csv.head, 't,O1(1),O1(2)'); assert.equal(csv.n, d.n); await shot('04-figure');
+  // XY scope: the path during the run, held, and as a figure of matched pairs
+  await ev(`${T}.view.inspector.hide()`);   // it lies over the Canvas
+  await ev(`${T}.openModelText(${J(XY)},'xy.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 2, 'XY model');
+  await ev(`${T}.runSimulation()`); await wait(async () => (await state('O1'))?.t1 > 0.05, 'the path is live'); const path1 = await lines('O1'); assert.ok(path1.length >= 1 && path1[0].split(' ').length > 100);
+  // whatever the placement, the instrument reads the right way up: the opening of the parabola is down, and the title above it
+  const upright = () => ev(`(()=>{const f=${face('O1')},l=f.querySelector('polyline'),m=l.getScreenCTM(),t=[...f.querySelectorAll('text')].find(e=>e.textContent==='1:2').getBoundingClientRect(),b=l.getBoundingClientRect();return {m:[m.a,m.b,m.c,m.d].map(v=>Math.sign(Math.round(v*100))).join(),above:t.bottom<=b.top+2}})()`);
+  const O1 = `${T}.doc.getComponent('O1')`; assert.deepEqual(await upright(), {m: '1,0,0,1', above: true}, `placement: ${await ev(`${O1}.rotation+' '+${O1}.mirror`)}`);
+  await press('O1'); assert.equal((await state('O1')).frozen, true); const still = await lines('O1'); await sleep(400); assert.deepEqual(await lines('O1'), still); await shot('05-xy-running');
+  await press('O1'); assert.equal((await state('O1')).frozen, false);
+  await ev(`document.querySelector('#stop-sim').click()`); await wait(() => ev(`!!${T}.scopeData?.O1`), 'the samples of the XY scope');
+  await act('O1', 'scope-figure'); await wait(async () => (await figs()).some((f) => f.title === '1:2'), 'XY figure');
+  const err = await ev(`(()=>{const f=${T}.figures.exportState().figures.map(f=>f.spec??f).find(s=>s.axes[0].title==='1:2').axes[0],t=f.traces[0];return {n:t.x.length,e:Math.max(...t.x.map((v,i)=>Math.abs(t.y[i]-(1-2*v*v)))),x:f.xlabel}})()`);
+  assert.ok(err.n > 1000 && err.e < 1e-9, J(err)); assert.match(err.x, /^i/); await shot('06-xy-figure');
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Oscilloscope in the FastSim: passed.');
 } finally { await page.close(); }

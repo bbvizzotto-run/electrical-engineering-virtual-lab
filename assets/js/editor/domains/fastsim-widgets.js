@@ -2,10 +2,10 @@
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
-import {WIDGET_TYPES, resolveWidgetParams, widgetSize, widgetPorts, widgetChannels, initialValue, checkWidgetParams, rangeProblem, scopeSettings, selectorProblem} from '../widgets/contract.js?v=1.1.183';
+import {WIDGET_TYPES, resolveWidgetParams, widgetSize, widgetPorts, widgetChannels, initialValue, checkWidgetParams, rangeProblem, scopeSettings, selectorProblem, isScope} from '../widgets/contract.js?v=1.1.183';
 
 /** Widgets that FastSim offers: visualization (sinks of a signal) and commands (sources: the engine block `input` carries what they command). */
-export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope', 'gauge', 'bar']);
+export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope', 'gauge', 'bar', 'xyscope']);
 /** Editor types of the command widgets: `switch` and `button` already name FastSim components, so the commands are `cmd_<widget>`. */
 export const FASTSIM_SOURCE_TYPES = Object.freeze(['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector', 'cmd_xy']);
 /** Type of the shared contract of an editor type (`cmd_slider` -> `slider`; the visualization widgets keep their names). */
@@ -13,7 +13,7 @@ export const contractTypeOf = (type) => (type.startsWith('cmd_') ? type.slice(4)
 export const FASTSIM_WIDGET_TYPES = Object.freeze([...FASTSIM_SOURCE_TYPES, ...FASTSIM_SINK_TYPES]);
 export const isFastSimWidget = (type) => FASTSIM_WIDGET_TYPES.includes(type);
 export const isFastSimCommand = (type) => FASTSIM_SOURCE_TYPES.includes(type);
-const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', cmd_knob: 'KNB', cmd_selector: 'SEL', cmd_xy: 'XY', display: 'DSP', led: 'LED', scope: 'SCP', gauge: 'GAU', bar: 'BAR'});
+const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', cmd_knob: 'KNB', cmd_selector: 'SEL', cmd_xy: 'XY', display: 'DSP', led: 'LED', scope: 'SCP', xyscope: 'XYS', gauge: 'GAU', bar: 'BAR'});
 /** FastSim names the text of a widget `caption` (the contract calls it `label`): `label` would be read as the name of a component. */
 const TO_FASTSIM = Object.freeze({label: 'caption'});
 const toFastSim = (k) => TO_FASTSIM[k] ?? k;
@@ -29,7 +29,7 @@ export function fastSimWidgetSpec(type) {
   if (!t || !isFastSimWidget(type)) throw new RangeError(`Widget sem adaptador no FastSim: ${type}`);
   const {w, h} = widgetSize(contractTypeOf(type));
   const params = Object.fromEntries(Object.entries(t.params).filter(([k]) => !UNSUPPORTED.has(`${type}.${k}`)).map(([k, s]) => [toFastSim(k), fieldOf(s)]));
-  return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: type === 'cmd_xy' ? widgetPorts('xy').map((q) => ({id: q.id, dir: 'out', offset: q.offset})) : isFastSimCommand(type) ? [{id: 'y', dir: 'out', offset: {x: w, y: h / 2}}] : [{id: 'u', dir: 'in', offset: {x: 0, y: h / 2}}]};
+  return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: type === 'cmd_xy' || type === 'xyscope' ? widgetPorts(contractTypeOf(type)).map((q) => ({id: q.id, dir: q.direction, offset: q.offset})) : isFastSimCommand(type) ? [{id: 'y', dir: 'out', offset: {x: w, y: h / 2}}] : [{id: 'u', dir: 'in', offset: {x: 0, y: h / 2}}]};
 }
 /** Parameters of the shared contract from the parameters of a FastSim component (`caption` is the `label`). */
 export function contractParams(params = {}) {
@@ -94,10 +94,10 @@ export const runWidgetParams = (components) => Object.fromEntries(components.fil
   const spec = WIDGET_TYPES[contractTypeOf(c.type)].params;
   return [c.id, Object.fromEntries(Object.entries(contractParams(c.params)).filter(([k, v]) => isNumeric(spec[k]) && Number.isFinite(v)))];
 }));
-/** Oscilloscopes of a run (fastsim/instruments.js) from the components with resolved parameters: each scope reads its own recorded signal, at every step. */
-export const scopeInstruments = (components) => components.filter((c) => c.type === 'scope').map((c) => ({id: c.id, signals: [widgetSignalName(c)], settings: scopeSettings(resolveWidgetParams('scope', c.params))}));
-/** Name a run records the signal of a widget under: its component id. */
-export const widgetSignalName = (component) => component.id;
+/** Oscilloscopes of a run (fastsim/instruments.js) from the components with resolved parameters: each scope reads its own recorded signals, at every step; the XY one, as pairs (`xy`). */
+export const scopeInstruments = (components) => components.filter((c) => isScope(c.type)).map((c) => ({id: c.id, signals: widgetSignalNames(c), ...(c.type === 'xyscope' ? {xy: true} : {}), settings: scopeSettings(resolveWidgetParams(c.type, c.params))}));
+/** Names a run records the signals of a visualization widget under, one per input: its component id, or `<id>.x` and `<id>.y` for the XY scope. */
+export const widgetSignalNames = (component) => widgetChannels(component.type, component.id);
 /** The channels of a command widget in the engine: its component id (block `input`), or `<id>.x` and `<id>.y` for the XY control. */
 export const commandChannels = (component) => widgetChannels(contractTypeOf(component.type), component.id);
 /**
