@@ -15,13 +15,29 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `args` adds switches of the browser, for example to give it WebGL through SwiftShader. */
 export async function launchPage({shots = null, args: extra = []} = {}) {
+  let link = null;   // slow network: {latency, bytesPerSecond, free: when the shared link is free again, ms}
+  const send = async (res, body) => {
+    const l = link;
+    if (!l) { res.end(body); return; }
+    await sleep(l.latency);
+    for (let i = 0; i < body.length; i += 16384) {
+      const part = body.subarray(i, i + 16384);
+      l.free = Math.max(Date.now(), l.free) + (part.length / l.bytesPerSecond) * 1000;
+      await sleep(l.free - Date.now());
+      if (res.destroyed) return;
+      res.write(part);
+    }
+    res.end();
+  };
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       const file = await realpath(resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname)));
       const rel = relative(root, file);
       if (rel.startsWith('..') || isAbsolute(rel)) throw Error('outside workspace');
-      res.writeHead(200, {'content-type': (mime[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store'}).end(await readFile(file));
+      const body = await readFile(file);
+      res.writeHead(200, {'content-type': (mime[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store'});
+      await send(res, body);
     } catch { res.writeHead(404).end(); }
   });
   const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
@@ -95,6 +111,9 @@ export async function launchPage({shots = null, args: extra = []} = {}) {
     port, cdp, ev, frame, wait, sleep, runtimeErrors, warnings,
     /** Ids of the requests that Fetch.enable holds go to this list. Fetch.continueRequest frees one, and Fetch.disable all of them. */
     hold: (list) => { held = list; },
+    /** A slow network, made by the server: every answer waits `latency` ms and all of them share `bytesPerSecond`. Network.emulateNetworkConditions
+     *  freezes some loads of a page with hundreds of preloaded modules (no request ever ends), so it cannot measure a cold start. */
+    slow: ({latency = 0, bytesPerSecond}) => { link = {latency, bytesPerSecond, free: 0}; },
     size: (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile}),
     navigate: (url) => cdp('Page.navigate', {url: `http://127.0.0.1:${port}${url}`}),
     shot: async (name) => { if (!shots) return; await mkdir(shots, {recursive: true}); await writeFile(join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).data, 'base64')); },
