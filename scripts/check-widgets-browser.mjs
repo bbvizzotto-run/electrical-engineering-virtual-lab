@@ -81,7 +81,7 @@ try {
   // ---- desktop, light, English
   await open('light', 'en', 1366, 900);
   assert.equal(await ev("document.getElementById('mode').dataset.mode"), 'edit', 'starts in Edit mode');
-  assert.equal(await ev("document.querySelectorAll('[data-widget-id]').length"), 14);
+  assert.equal(await ev("document.querySelectorAll('[data-widget-id]').length"), 15);
   // the theme custom properties reach the SVG presentation attributes
   assert.equal(await ev("getComputedStyle(document.querySelector('[data-widget-id=\"x\"] line:nth-of-type(2)')).stroke"), await ev("(()=>{const e=document.createElement('i');e.style.color=getComputedStyle(document.documentElement).getPropertyValue('--blue');document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c})()"), 'theme colour applied to the SVG');
   await shot('01-desktop-edit-light.png');
@@ -146,6 +146,14 @@ try {
   const next = await centre('se', 107, 27), name = await centre('se', 60, 27);
   await click(next.x, next.y); await step(); assert.equal(await S('current.se'), 1); assert.match(await text('se'), /High/); await click(next.x, next.y); await step(); assert.equal(await S('current.se'), 1);
   await click(name.x, name.y); await step(); assert.equal(await S('current.se'), 0); assert.equal(await ev("document.querySelector('[data-widget-id=\"se\"]').getAttribute('aria-valuetext')"), 'Low');
+
+  // XY control: one drag commands both axes in the same step; an arrow moves one of them
+  await ev("document.querySelector('[data-widget-id=\"pad\"]').scrollIntoView({block:'center',behavior:'instant'})");
+  const p0 = await centre('pad', 54, 59), p1 = await centre('pad', 130, -20);
+  await mouse('mouseMoved', p0.x, p0.y); await mouse('mousePressed', p0.x, p0.y); await step(); assert.deepEqual(await S('current.pad'), {x: 0, y: 2.5}); await mouse('mouseMoved', p1.x, p1.y); await mouse('mouseReleased', p1.x, p1.y); await step();
+  assert.deepEqual(await S('current.pad'), {x: 10, y: 5}); { const last = (await S('queue.log()')).slice(-2); assert.deepEqual(last.map((c) => c.id), ['pad.x', 'pad.y']); assert.equal(last[0].step, last[1].step); }
+  await ev("document.querySelector('[data-widget-id=\"pad\"]').focus()"); await key('ArrowDown', 'ArrowDown'); await step(); assert.deepEqual(await S('current.pad'), {x: 10, y: 4.5});
+  await shot('05-xy-light.png'); await ev("window.scrollTo({top:0,behavior:'instant'})");
 
   // button: press and release in the same instant become TWO consecutive steps (1 then 0)
   const b = await centre('btn', 30, 20);

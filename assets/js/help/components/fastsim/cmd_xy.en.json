@@ -1,0 +1,80 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_xy",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "XY control (command)",
+  "summary": "Command widget of the Canvas: a point in a plane that sends two real values to the simulation, the outputs x and y. It works in Interact mode during a live run; before and after it, the initial point holds.",
+  "ports": [
+    {
+      "id": "x",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Value commanded horizontally.",
+      "example": "x=idref"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Value commanded vertically; up increases it.",
+      "example": "y=iqref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x(t_k) = c_{x,k}, \\quad y(t_k) = c_{y,k}",
+      "text": "Each output is the last command applied to its axis, or the initial value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written on the widget."
+      },
+      "xmin": {
+        "text": "Smallest value of x."
+      },
+      "xmax": {
+        "text": "Largest value of x."
+      },
+      "x0": {
+        "text": "Initial value of x."
+      },
+      "ymin": {
+        "text": "Smallest value of y."
+      },
+      "ymax": {
+        "text": "Largest value of y."
+      },
+      "y0": {
+        "text": "Initial value of y."
+      },
+      "step": {
+        "text": "Step of both axes; 0 leaves the value continuous."
+      }
+    },
+    "notes": [
+      "The two coordinates of one gesture reach the engine at the same step of the simulation.",
+      "On the keyboard, the arrows move one step (1 % of the range when the step is 0) and Home goes back to the initial point.",
+      "The commands recorded in a scenario use the names `XY1.x` and `XY1.y`, one for each axis. The time step of the simulation never changes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "XY control",
+      "text": "The coordinates of the point are the references of two quantities, such as id and iq.",
+      "code": "XY1 = cmd_xy(x=idref, y=iqref, caption='id, iq', xmin=-10, xmax=10, ymin=-10, ymax=10, step=0.5)\nD1 = display(u=idref)\nD2 = display(u=iqref)"
+    }
+  ],
+  "seeAlso": [
+    "cmd_slider",
+    "cmd_knob",
+    "input"
+  ],
+  "todo": []
+}

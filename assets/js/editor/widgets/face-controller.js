@@ -1,14 +1,15 @@
 // Interaction with the faces of command widgets that a workspace draws itself (FastSim): pointer, touch and keyboard become commands.
 // No engine and no domain: the host says which faces are widgets (`widgetOf`), whether the Canvas is in Interact mode and whether the commands are
-// enabled (a live run that is not paused), and receives {id, type, kind: 'level' | 'event', value}. The same rules as the standalone layer (dom.js,
+// enabled (a live run that is not paused), and receives {id, type, kind: 'level' | 'event', value} (the XY control has a value {x, y} and also gives
+// `channels`, [{id, value}] of the axes that changed, to be sent together). The same rules as the standalone layer (dom.js,
 // interaction.js): a button sends one event on press and one on release, exactly once each; a level is sent only when the value changes.
 //
 //   const ctl = attachFaceController({root, container, runState, widgetOf, mode, enabled, onCommand, onBlocked, tr, lang});
 //
 // In Edit mode the controller does nothing (the workspace selects and moves the widget as any component). A face is `[data-widget-face="<id>"]`.
-import {widgetType, initialValue} from './contract.js?v=1.1.183';
+import {widgetType, initialValue, hasValue, sameValue, changedChannels} from './contract.js?v=1.1.183';
 import {widgetSymbol} from './symbols.js?v=1.1.183';
-import {hitPart, sliderValueAt, knobValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber} from './interaction.js?v=1.1.183';
+import {hitPart, sliderValueAt, knobValueAt, xyValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber} from './interaction.js?v=1.1.183';
 
 const identity = (key) => key;
 const FACE = '[data-widget-face]';
@@ -32,20 +33,23 @@ export function attachFaceController({root, container = null, runState, widgetOf
   };
   const interactive = () => mode() === 'interact';
   const stateOf = (w) => runState.get(w.id) ?? {};
-  const valueOf = (w) => { const v = stateOf(w).value; return Number.isFinite(v) ? v : initialValue(w.type, w.params); };
+  const valueOf = (w) => { const v = stateOf(w).value; return hasValue(w.type, v) ? v : initialValue(w.type, w.params); };
   const symbolOf = (w) => widgetSymbol(w.type, w.params, {...stateOf(w), enabled: enabled()}, lang());
+  /** The face of a widget as it is drawn NOW: the workspace may draw the component again in the middle of a gesture, and a node out of the page has no place on the screen. */
+  const liveFace = (w) => (w.face.isConnected ? w.face : (w.face = root.querySelector(`[data-widget-face="${CSS.escape(w.id)}"]`)));
   const local = (ev, face) => {
-    const m = face.getScreenCTM();
-    if (!m) return {x: 0, y: 0};
+    const m = face?.getScreenCTM();
+    if (!m) return null;
     const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
     return {x: q.x, y: q.y};
   };
   const merge = (w, patch) => runState.setMany({[w.id]: {...stateOf(w), ...patch}});
 
   function level(w, value) {
-    if (valueOf(w) === value && stateOf(w).value === value) return;
+    if (sameValue(w.type, stateOf(w).value, value)) return;
+    const channels = w.type === 'xy' ? {channels: changedChannels(w.id, stateOf(w).value, value)} : {};
     merge(w, {value});
-    onCommand({id: w.id, type: w.type, kind: 'level', value});
+    onCommand({id: w.id, type: w.type, kind: 'level', value, ...channels});
   }
   function press(w, down) {
     if (!!stateOf(w).pressed === down) return;
@@ -88,7 +92,9 @@ export function attachFaceController({root, container = null, runState, widgetOf
     if (w.disabled) { blocked(w, 'component-disabled'); return; }
     if (!enabled()) { blocked(w, 'disabled'); return; }
     const s = symbolOf(w), pt = local(ev, w.face);
+    if (!pt) return;
     if (w.type === 'slider') { drag = {id: w.id, slider: true, w}; root.setPointerCapture?.(ev.pointerId); level(w, sliderValueAt(w.params, s.parts.track, pt)); }
+    else if (w.type === 'xy') { if (hitPart(s, pt)) { drag = {id: w.id, xy: true, w}; root.setPointerCapture?.(ev.pointerId); level(w, xyValueAt(w.params, s.parts.pad, pt)); } }
     else if (w.type === 'knob') { drag = {id: w.id, knob: {...pt, value: valueOf(w)}, w}; root.setPointerCapture?.(ev.pointerId); }
     else if (w.type === 'selector') { const v = selectorPress(w.params, valueOf(w), hitPart(s, pt)); if (v !== null) level(w, v); }
     else if (w.type === 'switch') level(w, valueOf(w) >= 0.5 ? 0 : 1);
@@ -101,11 +107,14 @@ export function attachFaceController({root, container = null, runState, widgetOf
     }
   }
   function onPointerMove(ev) {
-    if (!drag?.slider && !drag?.knob) return;
+    if (!drag?.slider && !drag?.knob && !drag?.xy) return;
     if (!enabled()) return;
     ev.stopPropagation();
-    if (drag.knob) { level(drag.w, knobValueAt(drag.w.params, drag.knob, local(ev, drag.w.face))); return; }
-    level(drag.w, sliderValueAt(drag.w.params, symbolOf(drag.w).parts.track, local(ev, drag.w.face)));
+    const at = local(ev, liveFace(drag.w));
+    if (!at) return;
+    if (drag.xy) { level(drag.w, xyValueAt(drag.w.params, symbolOf(drag.w).parts.pad, at)); return; }
+    if (drag.knob) { level(drag.w, knobValueAt(drag.w.params, drag.knob, at)); return; }
+    level(drag.w, sliderValueAt(drag.w.params, symbolOf(drag.w).parts.track, at));
   }
   function onPointerUp(ev) {
     if (!drag) return;

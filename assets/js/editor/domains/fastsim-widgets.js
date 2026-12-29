@@ -2,18 +2,18 @@
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
-import {WIDGET_TYPES, resolveWidgetParams, widgetSize, initialValue, checkWidgetParams, selectorProblem} from '../widgets/contract.js?v=1.1.183';
+import {WIDGET_TYPES, resolveWidgetParams, widgetSize, widgetPorts, widgetChannels, initialValue, checkWidgetParams, rangeProblem, selectorProblem} from '../widgets/contract.js?v=1.1.183';
 
 /** Widgets that FastSim offers: visualization (sinks of a signal) and commands (sources: the engine block `input` carries what they command). */
 export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope', 'gauge', 'bar']);
 /** Editor types of the command widgets: `switch` and `button` already name FastSim components, so the commands are `cmd_<widget>`. */
-export const FASTSIM_SOURCE_TYPES = Object.freeze(['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector']);
+export const FASTSIM_SOURCE_TYPES = Object.freeze(['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector', 'cmd_xy']);
 /** Type of the shared contract of an editor type (`cmd_slider` -> `slider`; the visualization widgets keep their names). */
 export const contractTypeOf = (type) => (type.startsWith('cmd_') ? type.slice(4) : type);
 export const FASTSIM_WIDGET_TYPES = Object.freeze([...FASTSIM_SOURCE_TYPES, ...FASTSIM_SINK_TYPES]);
 export const isFastSimWidget = (type) => FASTSIM_WIDGET_TYPES.includes(type);
 export const isFastSimCommand = (type) => FASTSIM_SOURCE_TYPES.includes(type);
-const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', cmd_knob: 'KNB', cmd_selector: 'SEL', display: 'DSP', led: 'LED', scope: 'SCP', gauge: 'GAU', bar: 'BAR'});
+const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', cmd_knob: 'KNB', cmd_selector: 'SEL', cmd_xy: 'XY', display: 'DSP', led: 'LED', scope: 'SCP', gauge: 'GAU', bar: 'BAR'});
 /** FastSim names the text of a widget `caption` (the contract calls it `label`): `label` would be read as the name of a component. */
 const TO_FASTSIM = Object.freeze({label: 'caption'});
 const toFastSim = (k) => TO_FASTSIM[k] ?? k;
@@ -29,7 +29,7 @@ export function fastSimWidgetSpec(type) {
   if (!t || !isFastSimWidget(type)) throw new RangeError(`Widget sem adaptador no FastSim: ${type}`);
   const {w, h} = widgetSize(contractTypeOf(type));
   const params = Object.fromEntries(Object.entries(t.params).filter(([k]) => !UNSUPPORTED.has(`${type}.${k}`)).map(([k, s]) => [toFastSim(k), fieldOf(s)]));
-  return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: isFastSimCommand(type) ? [{id: 'y', dir: 'out', offset: {x: w, y: h / 2}}] : [{id: 'u', dir: 'in', offset: {x: 0, y: h / 2}}]};
+  return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: type === 'cmd_xy' ? widgetPorts('xy').map((q) => ({id: q.id, dir: 'out', offset: q.offset})) : isFastSimCommand(type) ? [{id: 'y', dir: 'out', offset: {x: w, y: h / 2}}] : [{id: 'u', dir: 'in', offset: {x: 0, y: h / 2}}]};
 }
 /** Parameters of the shared contract from the parameters of a FastSim component (`caption` is the `label`). */
 export function contractParams(params = {}) {
@@ -48,13 +48,13 @@ export const widgetParamsOf = (component, run = null) => {
     const n = String(p[k]).trim() ? Number(p[k]) : NaN;
     if (Number.isFinite(n)) p[k] = n; else { p[k] = run?.[k] ?? spec[k].default; open ||= run?.[k] === undefined; }
   }
-  if (open) for (const [lo, hi] of [['min', 'max'], ['ymin', 'ymax']]) if (p[hi] <= p[lo]) p[hi] = p[lo] + 1;   // a default beside a given limit: still a scale that can be drawn
+  if (open) for (const [lo, hi] of [['min', 'max'], ['xmin', 'xmax'], ['ymin', 'ymax']]) if (p[hi] <= p[lo]) p[hi] = p[lo] + 1;   // a default beside a given limit: still a scale that can be drawn
   if (UNSUPPORTED.has(`${component.type}.orientation`)) p.orientation = 'horizontal';   // a file written with another value still draws and connects in the box the editor has
   return p;
 };
 /**
  * Cross-field rule of a widget in the Inspector (descriptor `check`): null or {param, key, message}. The fields hold numbers, their text or an expression of the model:
- * with an expression in a numeric field, only what does not depend on it is judged (the options of a selector).
+ * with an expression in a numeric field, only what does not depend on it is judged.
  */
 export function checkFastSimWidget(type, params = {}) {
   const id = contractTypeOf(type), given = contractParams(params), p = {};
@@ -62,21 +62,30 @@ export function checkFastSimWidget(type, params = {}) {
   for (const [k, s] of Object.entries(WIDGET_TYPES[id].params)) {
     let v = given[k];
     if (v === undefined || UNSUPPORTED.has(`${type}.${k}`)) continue;
-    if (s.type === 'number' || s.type === 'integer') { if (typeof v === 'string') { const n = Number(v); if (!v.trim() || !Number.isFinite(n)) { open = true; continue; } v = n; } }
+    if (s.type === 'number' || s.type === 'integer') { if (typeof v === 'string') { const n = Number(v); if (!v.trim() || !Number.isFinite(n)) { open = true; p[k] = NaN; continue; } v = n; } }
     else if (s.type === 'boolean') v = v === true || v === 1 || v === '1' || v === 'true';
     p[k] = v;
   }
-  const e = checkWidgetParams(id, open ? (id === 'selector' ? {options: p.options} : {}) : p);
+  const r = open ? rangeProblem(id, p) : null, e = !open ? checkWidgetParams(id, p) : r ? {param: r.param, key: `widget.err.${r.rule}`, message: r.message} : id === 'selector' ? checkWidgetParams(id, {options: p.options}) : null;
   return e && {...e, param: toFastSim(e.param)};
 }
 /**
- * What makes the configuration of a widget not run, or null: {param, item?, count?}. Only a selector has such a rule: an option left out or a position moved would
- * silently command another value. A numeric parameter that is still an expression is judged later, with its value (the init of the block, blocks.js).
+ * What makes the configuration of a command widget not run, or null: {param, rule, item?, count?}, `rule` = number | options | option | range | step | initial | integerLimits.
+ * An option left out, a position moved or limits that do not agree would silently command another value. A numeric parameter that is still an expression (its text,
+ * or NaN) is judged later, with its value. `resolved`: the values are the ones of the run (the init of the block, blocks.js), so each must be a finite real number.
  */
-export function widgetConfigProblem(type, params = {}) {
-  if (type !== 'cmd_selector') return null;
-  const raw = params.initial ?? 1, n = typeof raw === 'string' ? (raw.trim() ? Number(raw) : NaN) : raw, e = selectorProblem({options: params.options ?? WIDGET_TYPES.selector.params.options.default, initial: n});
-  return e?.param === 'initial' && typeof raw === 'string' && !Number.isFinite(n) ? null : e;
+export function widgetConfigProblem(type, params = {}, {resolved = false} = {}) {
+  if (!isFastSimCommand(type)) return null;
+  const id = contractTypeOf(type), spec = WIDGET_TYPES[id].params, p = resolveWidgetParams(id, contractParams(params));
+  if (resolved) for (const k of Object.keys(p)) if (isNumeric(spec[k]) && !(typeof p[k] === 'number' && Number.isFinite(p[k]))) return {param: k, rule: 'number'};
+  for (const k of Object.keys(p)) {
+    if (isNumeric(spec[k]) && typeof p[k] !== 'number') p[k] = String(p[k]).trim() ? Number(p[k]) : NaN;
+    else if (spec[k].type === 'boolean') p[k] = [true, 1, '1', 'true'].includes(p[k]);
+    else if (spec[k].type === 'string' && typeof p[k] !== 'string') p[k] = spec[k].default;
+  }
+  if (id !== 'selector') { const e = rangeProblem(id, p); return e && {param: e.param, rule: e.rule}; }
+  const e = selectorProblem(p);
+  return !e || (e.param === 'initial' && Number.isNaN(p.initial)) ? null : {...e, rule: e.param === 'options' ? 'options' : 'option'};
 }
 /** Value of a command before its first command (and after a restart): the one the face shows, from the contract (`initialValue`: snapped to min, max and step). */
 export const initialCommandValue = (type, params = {}) => initialValue(contractTypeOf(type), contractParams(params));
@@ -87,14 +96,14 @@ export const runWidgetParams = (components) => Object.fromEntries(components.fil
 }));
 /** Name a run records the signal of a widget under: its component id. */
 export const widgetSignalName = (component) => component.id;
-/** The channel of a command widget in the engine is its component id (block `input`). */
-export const commandChannel = (component) => component.id;
+/** The channels of a command widget in the engine: its component id (block `input`), or `<id>.x` and `<id>.y` for the XY control. */
+export const commandChannels = (component) => widgetChannels(contractTypeOf(component.type), component.id);
 /**
  * The commands recorded in a scenario ([[t, id, value], ...]) as the engine replays them, [{t, id, kind, value}]: a button gives events, the others levels.
  * `missing`: the names that are no command widget of `components` now (their commands are left out).
  */
 export function scenarioCommands(rows, components) {
-  const kinds = new Map((components ?? []).filter((c) => isFastSimCommand(c.type) && c.disabled !== true).map((c) => [commandChannel(c), contractTypeOf(c.type) === 'button' ? 'event' : 'level']));
+  const kinds = new Map((components ?? []).filter((c) => isFastSimCommand(c.type) && c.disabled !== true).flatMap((c) => commandChannels(c).map((ch) => [ch, contractTypeOf(c.type) === 'button' ? 'event' : 'level'])));
   const list = rows ?? [];
   return {commands: list.filter(([, id]) => kinds.has(id)).map(([t, id, value]) => ({t, id, kind: kinds.get(id), value})), missing: [...new Set(list.map(([, id]) => id).filter((id) => !kinds.has(id)))]};
 }

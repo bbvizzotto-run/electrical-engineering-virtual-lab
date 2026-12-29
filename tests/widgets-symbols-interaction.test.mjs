@@ -5,7 +5,7 @@ import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/
 import {widgetSymbol, formatValue, limitTexts} from '../assets/js/editor/widgets/symbols.js';
 import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
 import {minMaxDecimate, scopeTrace} from '../assets/js/editor/widgets/trace.js';
-import {knobValueAt, selectorPress, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
+import {xyValueAt, knobValueAt, selectorPress, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
 
 const inside = (s, q) => {
   const pad = 0.01;
@@ -59,6 +59,12 @@ test('a knob is dragged from where it is, up or right, without losing small move
   assert.equal(selectorPress(Q, 0, 'next'), 0.5); assert.equal(selectorPress(Q, 1, 'next'), 1); assert.equal(selectorPress(Q, 0, 'prev'), 0); assert.equal(selectorPress(Q, 1, 'field'), 0); assert.equal(selectorPress(Q, 1, null), null);
   assert.deepEqual(['ArrowRight', 'ArrowLeft', 'Home', 'End', ' '].map((k) => keyCommand('selector', Q, 0.5, k).value), [1, 0, 0, 1, 1]); assert.equal(keyCommand('selector', Q, 0.5, 'a'), null);
   assert.ok(widgetSymbol('selector', Q, {value: 0.5}).prims.some((q) => q.text === 'Mid')); assert.ok(widgetSymbol('selector', {options: 'a very long option name=1'}).prims.some((q) => q.text === 'a very lon…'));
+});
+test('the XY control follows the point of its pad, clamped and snapped, and the arrows move one axis', () => {
+  const P = {xmin: 0, xmax: 10, ymin: -1, ymax: 1, step: 0.5}, s = (value) => widgetSymbol('xy', P, {value}), {pad} = s({x: 0, y: 0}).parts, dot = (v) => s(v).prims.find((q) => q.k === 'circle');
+  assert.deepEqual(xyValueAt(P, pad, {x: pad.x, y: pad.y + pad.h}), {x: 0, y: -1}); assert.deepEqual(xyValueAt(P, pad, {x: pad.x + pad.w / 2, y: pad.y - 50}), {x: 5, y: 1});
+  for (const v of [{x: 0, y: -1}, {x: 7.5, y: 0.5}, {x: 10, y: 1}]) { const c = dot(v); assert.deepEqual(xyValueAt(P, pad, {x: c.cx, y: c.cy}), v, 'the dot is where the value is'); }
+  assert.deepEqual(['ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].map((k) => keyCommand('xy', {...P, x0: 2}, {x: 5, y: 1}, k).value), [{x: 5.5, y: 1}, {x: 5, y: 1}, {x: 5, y: 0.5}, {x: 2, y: 0}]); assert.equal(keyCommand('xy', P, {x: 0, y: 0}, 'a'), null);
 });
 test('limits of a scale never read the same, and long texts stay inside the gauge and do not overlap in the bar', () => {
   for (const [min, max, want] of [[0, 1, ['0', '1']], [0.0011, 0.0012, ['0.0011', '0.0012']], [100000, 100001, ['100000', '100001']], [-4, 8, ['-4', '8']], [0, 1 / 3, ['0', '0.333']]]) assert.deepEqual(limitTexts({min, max}), want);
