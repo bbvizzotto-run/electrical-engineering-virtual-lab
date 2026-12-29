@@ -141,6 +141,13 @@
             <button type="button" id="narration-remove" data-label="narration-remove" hidden></button>
             <span id="narration-info"></span>
           </div>
+          <div class="narration-cues" id="narration-cues" hidden>
+            <button type="button" id="narration-mark"></button>
+            <button type="button" id="narration-cancel" data-label="crop-cancel" hidden></button>
+            <button type="button" id="narration-clear" data-label="narration-clear" hidden></button>
+            <span class="narration-cue-hint" id="narration-cue-hint" role="status"></span>
+            <ol id="narration-cue-list" hidden></ol>
+          </div>
           <textarea id="narration-field"></textarea>
           <input type="file" id="narration-file" accept=".mp3,audio/mpeg" multiple hidden>
         </div>

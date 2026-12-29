@@ -4,6 +4,7 @@ import { serializeLecture, validateLecture } from '../assets/js/lecture/document
 import { blankLecture, copyLecture, createLectureEditor } from '../assets/js/lecture/editor-state.js';
 import { hasLectureNarration, isLectureMp3, keptLectureAudios, LECTURE_AUDIO, LECTURE_AUDIO_LIMIT, lectureAudioSize, lectureNarrationProblem, lectureNarrationText, setLectureNarration } from '../assets/js/lecture/narration.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
+import { lectureSteps } from '../assets/js/lecture/reading.js';
 
 // Silence: frames of 24 bytes, MPEG-2 layer III, 8 kbit/s, 24 kHz, mono.
 const silence = frames => LECTURE_AUDIO + Buffer.concat(Array.from({ length: frames }, () => Buffer.from([0xff, 0xf3, 0x14, 0xc4, ...Array(20).fill(0)]))).toString('base64');
@@ -104,6 +105,43 @@ test('narração: apagar o texto e o áudio tira a narração do slide', () => {
   assert.deepEqual(slide.narration, { audio });
   setLectureNarration(slide, 'audio', '');
   assert.ok(!Object.hasOwn(slide, 'narration'));
+});
+
+test('narração: os tempos são segundos em ordem, e só existem com o áudio', () => {
+  const audio = silence(1);
+  for (const cues of [[0], [1.5, 1.5, 4.25], [86400]]) assert.equal(lectureNarrationProblem({ audio, cues }), null, String(cues));
+  for (const cues of [[], [2, 1], [-1], [NaN], [Infinity], ['1'], [1.234], '1 2', [86401], Array(201).fill(1), [1, , 3]]) assert.equal(lectureNarrationProblem({ audio, cues })?.name, 'cues', JSON.stringify(cues));
+  assert.equal(lectureNarrationProblem({ text: 'Fala', cues: [1] })?.name, 'cues');
+  assert.equal(lectureNarrationProblem({ cues: [1] })?.name, 'text');
+  assert.match(serializeLecture(lesson({ audio, cues: [0.5, 2, 10.25] })), /<aside data-cues="0\.5 2 10\.25" data-role="narration" hidden>/);
+});
+
+test('narração: outro áudio, ou nenhum, não herda os tempos', () => {
+  const [slide] = lesson({ text: 'Fala', audio: silence(1) }).slides;
+  setLectureNarration(slide, 'cues', [3.456, 1, -2]);
+  assert.deepEqual(slide.narration.cues, [0, 1, 3.46]);
+  setLectureNarration(slide, 'text', 'Outra fala');
+  setLectureNarration(slide, 'audio', silence(1));
+  assert.deepEqual(slide.narration.cues, [0, 1, 3.46], 'o mesmo áudio e outro texto');
+  setLectureNarration(slide, 'audio', silence(2));
+  assert.ok(!Object.hasOwn(slide.narration, 'cues'));
+  setLectureNarration(slide, 'cues', [1]);
+  setLectureNarration(slide, 'cues', []);
+  assert.ok(!Object.hasOwn(slide.narration, 'cues'));
+});
+
+test('narração: o que espera um clique, na ordem em que aparece', () => {
+  const node = (tag, ...children) => ({ tag, attrs: {}, children });
+  const p = text => node('p', ...(text ? [text] : []));
+  const objects = [
+    { id: 'a', appear: 'items', content: node('div', p('Um'), p(''), node('ul', node('li', 'Dois', node('ul', node('li', 'dentro'))), node('li', 'Três')), node('h3', 'Quatro')) },
+    { id: 'b', content: node('div', p('Já está')) },
+    { id: 'c', appear: 'object', content: node('img') },
+    { id: 'd', appear: 'items', show: 'reading', content: node('div', p('Só na leitura')) },
+    { id: 'e', appear: 'items', content: node('table') },
+    { id: 'f', content: node('aside', p('Nota')) },
+  ];
+  assert.deepEqual(lectureSteps({ objects }).map(({ tag, children }) => [tag, typeof children[0] === 'string' ? children[0] : '']), [['p', 'Um'], ['li', 'Dois'], ['li', 'Três'], ['h3', 'Quatro'], ['img', ''], ['table', '']]);
 });
 
 test('editor: a cópia da aula não divide listas nem objetos com ela, e a mesma aula não é uma mudança', () => {

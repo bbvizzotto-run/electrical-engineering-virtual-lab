@@ -154,7 +154,9 @@ function readNarration(elements, path) {
   if (!elements.length) return {};
   const wrong = message => { throw new LectureFormatError('invalid-narration', path, message); };
   if (elements.length > 1) wrong('Um slide tem uma única narração.');
-  attributes(elements[0], ['data-role', 'hidden'], path);
+  attributes(elements[0], ['data-cues', 'data-role', 'hidden'], path);
+  const times = elements[0].getAttribute('data-cues')?.trim().split(/\s+/);
+  if (times?.some(time => !/^\d+(?:\.\d+)?$/.test(time))) wrong('Os tempos em data-cues são segundos, separados por espaço.');
   const lines = [], sounds = [];
   for (const element of structure(elements[0], path)) {
     if (element.localName === 'p' && !element.children.length) {
@@ -167,7 +169,7 @@ function readNarration(elements, path) {
   }
   if (sounds.length > 1) wrong('A narração de um slide tem um único áudio.');
   const text = lectureNarrationText(lines.join('\n'));
-  return { narration: { ...(text ? { text } : {}), ...(sounds.length ? { audio: sounds[0] } : {}) } };
+  return { narration: { ...(text ? { text } : {}), ...(sounds.length ? { audio: sounds[0] } : {}), ...(times ? { cues: times.map(Number) } : {}) } };
 }
 
 function readSlide(element, index) {
