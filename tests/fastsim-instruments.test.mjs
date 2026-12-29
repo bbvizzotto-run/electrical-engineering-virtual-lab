@@ -89,7 +89,7 @@ test('the Worker reports during the run, answers while it runs and gives the raw
     assert.ok(sent.filter((m) => m.type === 'instruments').length >= 2);
     // stop: the Worker waits and gives the samples; the page then ends it (here, it goes on so that the test ends)
     sent.length = 0; const again = post({type: 'run', engine: 'js', model: model({tStop: 1.5}), instrumentMs: 20, instruments: [{id: 'S', signals: ['vc'], settings: {window: 2e-3, depth: 0.01, mode: 'free'}}]});
-    await until((m) => m.type === 'instruments'); await post({type: 'collect'}); const kept = (await until((m) => m.type === 'collected')).instruments.S;
+    await until((m) => m.type === 'instruments'); await post({type: 'collect'}); const last = await until((m) => m.type === 'collected'), kept = last.instruments.S; assert.equal(last.list[0].id, 'S');
     assert.ok(kept.stored.t.length > 1000 && kept.stored.t.at(-1) < 1.5); await post({type: 'resume'}); await again;
   } finally { delete globalThis.self; globalThis.Blob = NodeBlob; URL.createObjectURL = createUrl; }
 });

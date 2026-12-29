@@ -75,9 +75,9 @@ export function tranWaveformSpec(tran, {id = 1, signals, label = (n) => n, xunit
   return {spec: {id, sgtitle: '', current: 0, axes: [ax]}, shown: list, hidden};
 }
 
-/** One figure of curves with their own abscissas, [{name, x, y}], such as the raw samples of an oscilloscope: all are drawn, joined by lines. */
-export function curvesSpec(curves, {id = 1, xunit = 's', labels = {}} = {}) {
-  const ax = axes({m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xunit, xlabel: labels.x ?? '', ylabel: labels.y ?? '', title: labels.title ?? '', tight: false});
+/** One figure of curves with their own abscissas, [{name, x, y}], such as the raw samples of an oscilloscope: all are drawn, joined by lines. `xlim`: the interval it opens at. */
+export function curvesSpec(curves, {id = 1, xunit = 's', xlim = null, labels = {}} = {}) {
+  const ax = axes({m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xunit, xlabel: labels.x ?? '', ylabel: labels.y ?? '', title: labels.title ?? '', tight: false, xlim});
   for (const c of curves) addLine(ax, c.name, c.x, c.y);
   if (curves.length > 1) ax.legend.show = true;
   return {id, sgtitle: '', current: 0, axes: [ax]};

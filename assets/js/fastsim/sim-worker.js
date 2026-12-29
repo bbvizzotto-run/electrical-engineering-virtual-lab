@@ -36,8 +36,8 @@ self.onmessage = async (ev) => {
   }
   if (msg.type === 'collect') {   // the page is stopping the run: it waits (this Worker is ended next) and gives the raw samples that would be lost with it
     paused = true;
-    const kept = instruments?.all() ?? {};
-    self.postMessage({ type: 'collected', instruments: kept }, Object.values(kept).flatMap(keptBuffers));
+    const list = instruments?.report() ?? [], kept = instruments?.all() ?? {};   // also the last screens: the stop may come before the first report
+    self.postMessage({ type: 'collected', list, instruments: kept }, Object.values(kept).flatMap(keptBuffers));
     return;
   }
   if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }

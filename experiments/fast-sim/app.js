@@ -1933,6 +1933,7 @@ function holdScope(id) {
   else { s.frozen = true; s.still = s.view && {...s.view, state: s.state}; }
   showScopes([id]);
 }
+let acquiring = null;   // the Worker of the run with oscilloscopes: it has samples from the first step, before its first report
 let collecting = null;   // {worker, timer}: a stopped run whose Worker still has to hand over its raw samples
 const COLLECT_MS = 3000, ASK_MS = 5000;
 function endCollect() { if (!collecting) return; clearTimeout(collecting.timer); collecting.worker.terminate(); collecting.done(); collecting = null; }
@@ -1941,7 +1942,7 @@ function collectScopes(w) {
   let done; const ready = new Promise((r) => { done = r; });
   collecting = {worker: w, done, ready, timer: setTimeout(endCollect, COLLECT_MS)};
   w.onerror = (e) => { e.preventDefault?.(); if (collecting?.worker === w) endCollect(); };
-  w.onmessage = ({data: msg}) => { if (collecting?.worker !== w || (msg?.type !== 'collected' && msg?.type !== 'result')) return; scopeData = msg.instruments ?? null; endCollect(); };
+  w.onmessage = ({data: msg}) => { if (collecting?.worker !== w || (msg?.type !== 'collected' && msg?.type !== 'result')) return; scopeData = msg.instruments ?? null; if (msg.list) onInstruments(msg.list); endCollect(); };
   w.postMessage({type: 'collect'});
 }
 let asked = 0;
@@ -1949,7 +1950,7 @@ let asked = 0;
 async function scopeSamples(id) {
   if (collecting) await collecting.ready;
   const w = worker;
-  if (!w || !scopes.has(id)) return scopeData?.[id] ?? null;
+  if (!w || w !== acquiring) return scopeData?.[id] ?? null;
   const request = ++asked;
   const data = await new Promise((resolve) => {
     const end = (v) => { clearTimeout(timer); w.removeEventListener('message', on); resolve(v); }, timer = setTimeout(end, ASK_MS, null);
@@ -1966,7 +1967,7 @@ async function openScopeFigure(id) {
   if (!seen) { say(tr('scope.noData')); return; }
   if (seen.reduced) log(tr('scope.reduced', {name: id}), 'warn');
   const fig = Math.max(nextFig, ...shownFigs.map((k) => k + 1)); nextFig = fig + 1; shownFigs.push(fig);
-  figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: curvesSpec(seen.curves, {id: fig, labels: {x: tr('run.timeAxis'), y: String(doc.getComponent(id)?.params.unit ?? ''), title: scopeTitle(id)}})}], current: fig});
+  figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: curvesSpec(seen.curves, {id: fig, xlim: [seen.t0, seen.t1], labels: {x: tr('run.timeAxis'), y: String(doc.getComponent(id)?.params.unit ?? ''), title: scopeTitle(id)}})}], current: fig});
   try { shell.expand('right'); } catch { /* the pane is already open */ }
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
@@ -2247,7 +2248,7 @@ async function runSimulation() {
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
-  if (tranRun && widgetSinks().some((c) => c.type === 'scope')) out.scopes = true;
+  if (tranRun && widgetSinks().some((c) => c.type === 'scope')) { out.scopes = true; acquiring = w; }
   out.engine = kernelEngine();
   w.postMessage(out);
 }
@@ -2380,7 +2381,7 @@ async function runSweep(m) {
 }
 function stopSimulation() { queueMicrotask(refreshScenarios); if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
   runId++;
-  if (worker && scopes.size) { collectScopes(worker); worker = null; }   // endRun does not end it: collectScopes does
+  if (worker && worker === acquiring) { collectScopes(worker); worker = null; }   // endRun does not end it: collectScopes does
   endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
 // ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
