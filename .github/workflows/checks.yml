@@ -495,6 +495,9 @@ jobs:
       - name: Verify the visual editing of the reading text and of the speaker notes (format, links, equations, paste, undo, presenter)
         timeout-minutes: 3
         run: node scripts/check-lecture-notes-browser.mjs
+      - name: Verify the rulers, the guides and the notes with marks in the Lecture editor (drag, snap, menus, undo, file, phone)
+        timeout-minutes: 3
+        run: node scripts/check-lecture-guides-browser.mjs
       - name: Verify the PDF of a lesson (slides and reading, private content, answers, editor)
         timeout-minutes: 3
         run: node scripts/check-lecture-pdf-browser.mjs

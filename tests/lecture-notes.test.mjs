@@ -4,6 +4,7 @@ import { validateLecture } from '../assets/js/lecture/document.js';
 import { blankLecture, createLectureEditor } from '../assets/js/lecture/editor-state.js';
 import { isEmptyLectureNote, lectureNote, readLectureNote, readLectureNoteLines, writeLectureNote, writeLectureNoteLines } from '../assets/js/lecture/notes.js';
 import { lectureNumbers, resolveLectureNode } from '../assets/js/lecture/numbering.js';
+import { plainHtml } from '../assets/js/lecture/paste-html.js';
 import { inlineOfUnits, lectureUnits, richLinkAt, setRichLink, setRichLines, setRichType, unitsOfInline } from '../assets/js/lecture/rich-text.js';
 import { boxToMarkdown, markdownToLines, setBoxMarkdown } from '../assets/js/lecture/text-box.js';
 import { lectureHref, lectureTextBox } from '../assets/js/lecture/text.js';
@@ -118,4 +119,26 @@ test('Lecture: as notas chegam à tela do professor com o formato, e só com ele
   const math = extra => [{ tag: 'math', latex: 'x', display: false, number: '', svg: null, ...extra }];
   for (const wrong of ['x', null, [{ tag: 'script', children: [] }], [{ tag: 'p' }], [{ tag: 'p', children: [], onclick: 'x' }], [{ tag: 'a', href: 'javascript:x', children: [] }], [{ tag: 'p', href: 'https://a.org', children: [] }],
     math({ svg: '<img src=x>' }), math({ display: 'yes' }), ['x'.repeat(20001)], [3]]) assert.equal(validLectureNotes(wrong), false, JSON.stringify(wrong)?.slice(0, 60));
+});
+
+test('Lecture: o HTML colado é escrito de novo, sem nada que o navegador execute, carregue ou bloqueie', () => {
+  for (const [source, wanted] of [
+    ['<p class="x" onclick="bad()" style="color:red">a &lt; b</p>', '<p data-style="color:red">a &lt; b</p>'],
+    ['<IMG SRC=x onerror=bad()>a<img x" onerror="bad()">b', 'ab'],
+    ['<b/onmouseover=bad()/x>a</b >', '<b>a</b>'],
+    ["<p title='>' onclick='<b onclick=bad()>'>a</p>", '<p>a</p>'],
+    ['<a href="https://a.org/?x=1&amp;y=2" target=_blank>a</a><a href="javascript:bad()">b</a><a href=" HTTPS://a.org ">c</a>', '<a href="https://a.org/?x=1&amp;y=2">a</a><a>b</a><a href="HTTPS://a.org">c</a>'],
+    ['<script>if (a<b) "</p>"</script>a<style>p{}</style><iframe src=x onload=y><p>z</p></iframe>b', 'ab'],
+    ['<script>sem fim', ''],
+    ['<!-- <img onerror=bad()> -->a<![if !supportLists]>b<![endif]><?xml x?>c</>', 'abc'],
+    ['1 < 2 e 3<4 <3 <', '1 &lt; 2 e 3&lt;4 &lt;3 &lt;'],
+    ['a<img onerror="bad()', 'a'],
+    [`<p style='a:"b"'>x</p>`, '<p data-style="a:&quot;b&quot;">x</p>'],
+    ['<o:p>&nbsp;</o:p><x"y onclick=bad()>a', '<o:p>&nbsp;</o:p>a'],
+    ['<span class="katex x"><math display=block><annotation encoding="application/x-tex">x&lt;1</annotation></math></span>', '<span class="katex"><math display="block"><annotation encoding="application/x-tex">x&lt;1</annotation></math></span>'],
+  ]) assert.equal(plainHtml(source), wanted);
+  // A long and broken source takes no time.
+  const start = performance.now();
+  for (const piece of ['<', '<a "', "<a b='", '<script>', '</', '<!--', '<a =']) plainHtml(piece.repeat(50000));
+  assert.ok(performance.now() - start < 4000);
 });

@@ -595,8 +595,7 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     const lines = own && !rawAt(state.start) ? references.unpack(own) : null;
     if (lines) { apply(insertRichLines(state, lines)); return; }
     const html = flow && !own && !rawAt(state.start) ? event.clipboardData.getData('text/html') : '';
-    // A document without a window: it runs nothing and loads nothing.
-    const formatted = html ? linesOfHtml(new DOMParser().parseFromString(html, 'text/html').body) : [];
+    const formatted = html ? linesOfHtml(html) : [];
     if (formatted.length === 1 && formatted[0].type === 'p') { apply(insertRichUnits(state, formatted[0].units)); return; }
     if (formatted.length) { apply(insertRichLines(state, formatted)); return; }
     const text = event.clipboardData.getData('text/plain');

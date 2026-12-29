@@ -164,13 +164,17 @@ try {
   const clean = async () => { await press('a', CTRL); await press('Backspace'); await press('Backspace'); };
   await press('Enter');
   const kept = await html();
+  await ev("window.blocked = []; document.addEventListener('securitypolicyviolation', event => blocked.push(event.violatedDirective)); performance.clearResourceTimings()");
   await paste('text/html', `<meta charset=utf-8><style>p{color:red}</style><script>window.bad = 1</script><h1 style="color:red"><b>Plano</b></h1>
     <p class="x" style="font-size:30px">Um <span style="font-weight:700">forte</span>, <i>leve</i> e <a href="https://exemplo.org/x" onclick="bad()">link</a>
-    <a href="javascript:bad()">perigoso</a> <img src=x onerror="window.bad = 1"></p>
+    <a href="javascript:bad()">perigoso</a> <img src=/pasted.png onerror="window.bad = 1"><img x" src='/pasted.png' onerror=bad()></p>
+    <iframe src="/pasted.html" onload="bad()"></iframe><svg onload="bad()"><image href="/pasted.png"/></svg><video src="/pasted.mp4" autoplay></video><link rel=stylesheet href="/pasted.css"><style>@import "/pasted.css";</style>
     <ul><li><p>a</p><ul><li>b</li></ul></li><li>c</li></ul><h2>Fim</h2>`);
   await settle();
   assert.equal(await html(), `${kept.replace(/<p><\/p>$/, '')}<h3>Plano</h3><p>Um <strong>forte</strong>, <em>leve</em> e <span a>link</span> perigoso</p><ul><li>a<ul><li>b</li></ul></li><li>c</li></ul><h4>Fim</h4>`);
-  assert.equal(await ev('window.bad'), undefined);
+  await page.sleep(300);
+  // Not only blocked: the policy of the page finds nothing to block, and nothing is asked to the server.
+  assert.deepEqual(await ev("[window.bad ?? null, blocked, performance.getEntriesByType('resource').map(x => x.name).filter(x => x.includes('pasted'))]"), [null, [], []]);
   await press('z', CTRL);
   assert.equal(await html(), kept, 'Colar é um passo de desfazer');
   await clean();
@@ -189,6 +193,7 @@ try {
   await clean();
   await paste('text/html', '<p>Vale <span class="katex"><span class="katex-mathml"><math><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x^2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">x2</span></span> aqui</p>');
   assert.equal(await html(), '<p>Vale <code data-math="inline">∑</code> aqui</p>');
+  assert.deepEqual(await ev('blocked'), []);
   console.log('OK: colar mantém títulos, marcas, listas e links, sem estilos, imagens nem scripts; Word e Google Docs (amostras).');
 
   // The history is the one of the lesson: each visit to the field is one step, and the keys go on from there.
