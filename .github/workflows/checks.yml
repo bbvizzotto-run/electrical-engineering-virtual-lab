@@ -262,6 +262,9 @@ jobs:
       - name: Verify FastSim in a slide of a lesson (lean view, start saved by the teacher, back to the start)
         timeout-minutes: 5
         run: node scripts/check-fastsim-lesson-browser.mjs
+      - name: Widgets of the FastSim in a slide of a lesson and in the Presenter Mode
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-widgets-lecture-browser.mjs
       - name: Verify the citation request after an export
         timeout-minutes: 4
         run: node scripts/check-cite-reminder-browser.mjs

@@ -38,19 +38,20 @@ export function workspaceRows({initVars = {}, postVars = {}, constants = {}, par
 }
 
 /**
- * Recorded signals ({name: Float64Array | Float64Array[]}) with `t` -> rows (a vector signal is one row with `cols` columns, in the order of the engine).
+ * Recorded signals ({name: Float64Array | Float64Array[]}) -> rows (a vector signal is one row with `cols` columns, in the order of the engine). `rows` counts the samples of
+ * the signal itself: the instants of `t`, or its own sampling instants.
  * `rates` ({name: {Ts, offset}}, optional): discrete-time signals, recorded at their own sampling instants (rows = number of samples, `Ts` in the row).
  */
 /** Signals the simulator records on its own (nobody asked for them): the machines' speed, torque, rotor angle and iron losses. The Workspace hides them until the filter shows them. */
 export const isAutoSignal = (name) => /^[^.]+\.(w|Te|theta|Pfe)$/.test(String(name));
 
 export function summarizeSignals(t, signals = {}, rates = {}) {
-  const n = t?.length ?? 0, out = [];
+  const out = [];
   for (const [name, v] of Object.entries(signals)) {
     const cols = Array.isArray(v) ? v : [v];
     if (!cols.length || !cols.every((c) => c && typeof c.length === 'number' && typeof c[0] === 'number')) continue;
     const rate = rates?.[name];
-    out.push({name, kind: 'signal', rows: rate ? cols[0].length : n, cols: cols.length, ...(rate ? {Ts: rate.Ts} : {}), ...stats(cols)});
+    out.push({name, kind: 'signal', rows: cols[0].length, cols: cols.length, ...(rate ? {Ts: rate.Ts} : {}), ...stats(cols)});
   }
   return out;
 }
