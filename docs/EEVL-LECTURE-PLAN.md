@@ -742,6 +742,22 @@ em pt-BR, en e es.
    Manter CSP e isolamento de conteúdo importado; não executar código de usuário para
    obter o PDF. O empacotamento dos recursos de exportação segue o offline modular existente.
 
+**Candidata à geração direta (indicada pelo autor): [bloodpdf](https://github.com/ilyasakin/bloodpdf).**
+**[Pendente de validação no EEVL]** O README do projeto declara motor MIT, SDK JavaScript
+para navegador e WebAssembly de aproximadamente 1 MB (sem imports do host), geração de
+PDF 1.7 em memória, paginação CSS, fontes TrueType, links e SVG vetorial. Os números de
+desempenho são resultados publicados pelo próprio projeto, não medições do EEVL. Não é
+um navegador completo: a equivalência com a saída do Lecture, sobretudo posicionamento
+absoluto e transformações do slide, máscaras/recortes SVG, CSS e fontes do KaTeX,
+precisa de verificação. O conversor receberia a **vista estática preparada** pelo Lecture,
+com os estilos e recursos necessários resolvidos/localizados e os instantâneos, não
+o HTML interativo bruto com scripts e iframes. As fontes também precisam de auditoria
+(as distribuídas pelo projeto declaram OFL). Avaliar a versão publicada, proveniência,
+licenças, compilação WASM sob a CSP atual (sem relaxá-la), uso offline, dependências,
+tempo, memória e tamanho dos arquivos em comparação com o PDF nativo do Chromium,
+em ambos os modos do Lecture. Só incorporar se passar pelos critérios de aceitação;
+nenhum código externo é incluído nesta etapa documental.
+
 **Aceitação e testes:** gerar PDFs reais de uma aula com texto longo, slides de proporções
 distintas (em aulas distintas), equações, tabelas, links, imagens recortadas, revelação,
 texto exclusivo de leitura, notas privadas, exercício e quadro de simulador com instantâneo.
