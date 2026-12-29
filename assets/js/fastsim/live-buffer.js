@@ -13,6 +13,8 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
   // discrete-time signals (chunk `times`): label -> {t: number[], y: number[]}, their own sampling instants, kept apart from the common grid
   const samples = new Map();
   let tLast = -Infinity;
+  const last = new Map();   // label -> last RAW finite sample (never decimated: a display or an LED shows the real last value)
+  const remember = (label, y) => { for (let i = y.length - 1; i >= 0; i--) if (Number.isFinite(y[i])) { last.set(label, y[i]); return; } };
   const trimSamples = () => {
     for (const d of samples.values()) {
       if (windowSec > 0) { const cut = tLast - windowSec; let i = 0; while (i < d.t.length && d.t[i] < cut) i++; if (i) { d.t.splice(0, i); d.y.splice(0, i); } }
@@ -36,6 +38,7 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
           let d = samples.get(label);
           if (!d) { d = {t: [], y: []}; samples.set(label, d); }
           for (let i = 0; i < tt.length; i++) { d.t.push(tt[i]); d.y.push(y[i]); }
+          remember(label, y);
         }
         if (tt.length && tt[tt.length - 1] > tLast) tLast = tt[tt.length - 1];
       }
@@ -48,6 +51,7 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
           let a = series.get(label);
           if (!a) { a = new Array(t.length).fill(NaN); series.set(label, a); }
           for (let i = 0; i < m; i++) a.push(y[i]);
+          remember(label, y);
         }
       }
       for (let i = 0; i < m; i++) t.push(chunkT[i]);
@@ -60,6 +64,8 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
       }
       if (t.length > hardLimit) compact();
     },
+    /** Last raw finite value of a series (survives window trimming, compaction and decimation), or NaN. */
+    lastValue: (label) => (last.has(label) ? last.get(label) : NaN),
     get length() { return t.length; },
     labels: () => [...series.keys(), ...samples.keys()],
     /**
@@ -84,6 +90,6 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
       const order = [...idx].sort((p, q) => p - q);
       return {time: order.map((i) => t[i]), series: {...Object.fromEntries([...series].map(([k, y]) => [k, order.map((i) => y[i])])), ...dser}, times};
     },
-    clear() { t = []; series.clear(); samples.clear(); tLast = -Infinity; },
+    clear() { t = []; series.clear(); samples.clear(); last.clear(); tLast = -Infinity; },
   };
 }

@@ -28,7 +28,7 @@ import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.
 import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
-import {isFastSimWidget} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
+import {isFastSimWidget, widgetParamsOf} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
 import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
 import {sinkState, seriesFromSnapshot, seriesFromResult} from '../../assets/js/editor/widgets/sink-feed.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -1893,7 +1893,10 @@ function startLive(selected) {
   const names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
-  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: widgetSinks(), wbuf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), wraf: 0};
+  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: widgetSinks(), wbuf: null, wraf: 0};
+  // the widgets' own buffer is independent of the figure's window: it keeps what the widest scope asks for (a display or LED reads the last raw value)
+  const scopeWindow = Math.max(0, ...L.widgets.filter((c) => c.type === 'scope').map((c) => Number(widgetParamsOf(c).window) || 0));
+  L.wbuf = createLiveBuffer({maxPoints: 2000, windowSec: contOn ? (scopeWindow || 1) : 0});
   L.widgetIds = new Set(L.widgets.map((c) => c.id));
   L.draw = () => {
     L.raf = 0;
@@ -1906,7 +1909,7 @@ function startLive(selected) {
   L.drawWidgets = () => {
     L.wraf = 0;
     const snap = L.wbuf.snapshot();
-    widgetRunState.setMany(Object.fromEntries(L.widgets.map((c) => [c.id, sinkState(c.type, seriesFromSnapshot(snap, c.id))])));
+    widgetRunState.setMany(Object.fromEntries(L.widgets.map((c) => { const st = sinkState(c.type, seriesFromSnapshot(snap, c.id)), v = L.wbuf.lastValue(c.id); return [c.id, Number.isFinite(v) ? {...st, value: v} : st]; })));
   };
   const pick = (obj, inside) => Object.fromEntries(Object.entries(obj ?? {}).filter(([k]) => L.widgetIds.has(k) === inside));
   L.push = (msg) => {
