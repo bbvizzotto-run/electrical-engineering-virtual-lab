@@ -11,7 +11,7 @@ import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183'
 import {EXAMPLES, DIVIDER_ID} from './examples.js?v=1.1.183';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
 import {convertLtspiceAscToNetlist, decodeAscBytes, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.183';
+import {analogViewAdapter, drawWidgetFace, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
@@ -19,9 +19,11 @@ import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
 import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
 import {metersOf, meterValues, tranSignals, readingText} from '../../assets/js/circuits/meter-signals.js';
-import {SPICE_WIDGET_KINDS} from '../../assets/js/editor/domains/spice-widgets.js?v=1.1.183';
+import {SPICE_WIDGET_KINDS, SPICE_SWEEP_TYPES, isSpiceCommand, spiceCommandParam, spiceCommandValue, spiceWidgetOf, spiceWidgetParams} from '../../assets/js/editor/domains/spice-widgets.js?v=1.1.183';
 import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
 import {lastFinite} from '../../assets/js/editor/widgets/sink-feed.js?v=1.1.183';
+import {attachFaceController} from '../../assets/js/editor/widgets/face-controller.js?v=1.1.183';
+import {mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {visibleNodes} from '../../assets/js/circuits/internal-nodes.js';
@@ -362,6 +364,41 @@ function showWidgets(netlist, {op = null, tran = null}) {
   const read = tran ? tranSignals(tran, ms, 'volt').nodeVoltages : Object.fromEntries(meterValues(op, ms));
   widgetRunState.setMany(Object.fromEntries(ms.map((m) => [m.id, {value: tran ? lastFinite(read[m.id]) : read[m.id]}])));
   view.refresh();
+}
+// ---------- command widgets (assets/js/editor/domains/spice-widgets.js): in Interact mode a gesture changes the DC of the card and runs the chosen analysis again ----------
+let canvasMode = 'edit', modeToggle = null, commandTimer = 0, commandRun = false;   // commandRun: the run in progress was asked by a widget
+const commandLive = new Map();   // value of each widget in the middle of a gesture; the document changes only at its end
+const commandOf = (id) => doc.state.components.find((c) => c.id === id && isSpiceCommand(c.type));
+const commandFace = (id) => document.querySelector(`#canvas [data-widget-face="${CSS.escape(id)}"]`);
+function mountCommandWidgets() {
+  const canvas = $('#canvas'), ctl = attachFaceController({
+    root: canvas, container: canvas, tr, lang: () => lang, mode: () => canvasMode, enabled: () => true,
+    runState: {get: (id) => { const c = commandOf(id); return c ? {value: commandLive.get(id) ?? spiceCommandValue(c)} : null; },
+      setMany: (map) => { for (const [id, s] of Object.entries(map)) { const c = commandOf(id), face = commandFace(id); commandLive.set(id, s.value); if (c && face) drawWidgetFace(face, c, document, s.value); } }},
+    widgetOf: (id) => { const c = commandOf(id); return c ? {type: spiceWidgetOf(c.type), params: spiceWidgetParams(c)} : null; },
+    onCommit: ({id, value}) => {
+      const c = commandOf(id), focused = document.activeElement?.closest?.('[data-widget-face]')?.getAttribute('data-widget-face') === id;
+      commandLive.delete(id);
+      if (!c) return;
+      stack.setParam(id, 'value', spiceCommandParam(c, value));
+      if (focused) commandFace(id)?.focus({preventScroll: true});   // the drawing was made again: the keyboard stays on the widget
+      clearTimeout(commandTimer); commandTimer = setTimeout(runCommanded, 150);   // a key held down gives one run, not one per step
+    },
+    onBlocked: (b) => { if (b.reason.startsWith('typed-')) saying(tr(`widget.err.typed.${b.reason.slice(6)}`), 'warn'); },
+  });
+  modeToggle = mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; canvas.dataset.canvasMode = m; ctl.releaseAll(); if (m === 'interact') view.setSelection([]); if (commandLive.size) { commandLive.clear(); view.refresh(); } }});
+  syncCommandWidgets();
+}
+/** Edit / Interact is offered while the diagram has a command widget. */
+function syncCommandWidgets() {
+  const some = doc.state.components.some((c) => isSpiceCommand(c.type));
+  $('#canvas-tools').hidden = !some;
+  if (!some) modeToggle?.setMode('edit');
+}
+async function runCommanded() {
+  if (results.running) results.stop();
+  commandRun = true;
+  try { await results.play(); } finally { commandRun = false; }
 }
 const widgetStates = () => doc.state.components.flatMap((c) => { const s = widgetRunState.get(c.id); return s ? [[c.id, s]] : []; });
 // ---------- simulation state of a project tab (doc-tabs registerState): results, Workspace rows, figures, operating point, meter readings ----------
@@ -780,10 +817,10 @@ async function boot() {
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onWorkspace: (rows) => wsView.setResults(rows), onMessage: log, onRunStart: () => consolePanel?.clearWarnings(),
-    onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
+    onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone() && !commandRun) mobile.showPanel('op'); },   // a widget is operated on the canvas: stay there
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes, onTransient: showWidgets,
-    sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
+    sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd', ...SPICE_SWEEP_TYPES].includes(c.type)).map((c) => c.id),
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
@@ -792,15 +829,16 @@ async function boot() {
   // typing it in the Scripts tab keeps them (and the Workspace variables the script is about to use).
   const simulatedKey = () => { const st = doc.state; return JSON.stringify({...st, counters: null, components: st.components.filter((c) => c.params?.role !== 'post')}); };
   let lastSimulatedKey = simulatedKey();
+  mountCommandWidgets();
   stack.subscribe(() => {
-    projectTabs.markDirty(); trackVgndStyle(); updateNetlist();
+    projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); syncCommandWidgets();
     const key = simulatedKey();
     if (key !== lastSimulatedKey) { lastSimulatedKey = key; clearOperatingPoint(); results.clear(); }
     results.refresh(); scriptsPanel?.sync();
   });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); modeToggle.repaint(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));

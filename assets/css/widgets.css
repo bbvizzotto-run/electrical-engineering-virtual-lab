@@ -10,4 +10,10 @@
 [data-mode=interact] .eevl-widget[aria-disabled=true]{cursor:not-allowed}
 .eevl-widget-input{box-sizing:border-box;font:13px ui-monospace,Consolas,monospace;text-align:center;color:var(--ink);background:var(--paper);border:2px solid var(--blue);border-radius:4px;padding:0;min-width:3rem;z-index:3}
 .eevl-widget-input[aria-invalid=true]{border-color:var(--w-red,#c0392b)}
+/* Edit / Interact button above the Canvas of a workspace; the faces of the command widgets there */
+.ce-canvas-tools{display:flex;justify-content:flex-end;padding:2px 6px}
+.ce-canvas-tools[hidden]{display:none}
+.ce-canvas-tools .ce-btn{min-height:28px;padding:2px 10px}
+.ce-canvas[data-canvas-mode=interact] [data-widget-face][tabindex]{cursor:pointer}
+@media(pointer:coarse){.ce-canvas-tools .ce-btn{min-height:44px}}
 @media(forced-colors:active){.eevl-widget:focus-visible>rect:first-child{stroke:Highlight}}

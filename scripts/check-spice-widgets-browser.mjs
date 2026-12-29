@@ -1,5 +1,5 @@
-// Real-browser check of the visualization widgets in the EEVL Spice editor: palette, drawing, readings of the operating point and of the end of a transient, results cleared
-// by an edit, configuration in the Inspector and in the netlist text.
+// Real-browser check of the widgets in the EEVL Spice editor: palette, drawing, readings of the operating point and of the end of a transient, results cleared
+// by an edit, configuration in the Inspector and in the netlist text; commands by mouse and keyboard in Interact mode, which change the DC of the card and run the analysis again.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-spice-widgets-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
 import {launchPage} from './lib/browser-page.mjs';
@@ -27,12 +27,36 @@ RBAR1 i 0 1t
 * @kind RBAR1 w_bar caption=i unit=A max=0.01 decimals=4
 .end
 `;
+// command widgets: a slider feeds a divider by 2, a switch another node
+const CMD = `commands
+VSLD1 a 0 DC 2
+R1 a m 1k
+R2 m 0 1k
+VSWT1 s 0 DC 0
+R3 s 0 1k
+VSEL1 e 0 DC 5
+R4 e 0 1k
+VNUM1 n 0 DC 1
+R5 n 0 1k
+VKNB1 k 0 DC 3
+R6 k 0 1k
+RDSP1 m 0 1t
+RLED1 s 0 1t
+* @kind VSLD1 w_slider caption=Vin unit=V max=10 step=1
+* @kind VSWT1 w_switch caption=S high=5
+* @kind VSEL1 w_selector caption=Modo options=3.3%20V%3D3.3%2C5%20V%3D5
+* @kind VNUM1 w_numeric caption=N max=10 step=1
+* @kind VKNB1 w_knob caption=k max=10 step=1
+* @kind RDSP1 w_display caption=Vm unit=V decimals=2
+* @kind RLED1 w_led caption=S threshold=2
+.end
+`;
 const text = (id) => ev(`document.querySelector('[data-widget-face="${id}"]')?.textContent ?? null`);
 try {
   await size(1500, 950);
   await page.navigate('/experiments/circuit-editor/?test=1');
   await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'editor ready');
-  assert.deepEqual(await ev(`[...document.querySelectorAll('.ce-pal[data-group=widgets]')].map((b)=>[b.dataset.type,!!b.querySelector('svg'),!!b.title])`), ['w_display', 'w_led', 'w_gauge', 'w_bar'].map((t) => [t, true, true]), 'palette');
+  assert.deepEqual(await ev(`[...document.querySelectorAll('.ce-pal[data-group=widgets]')].map((b)=>[b.dataset.type,!!b.querySelector('svg'),!!b.title])`), ['w_slider', 'w_knob', 'w_numeric', 'w_switch', 'w_selector', 'w_display', 'w_led', 'w_gauge', 'w_bar'].map((t) => [t, true, true]), 'palette');
   await ev(`${H}.openNetlistText(${J(NET)},'rc.cir')`);
   await wait(() => ev(`document.querySelectorAll('#canvas [data-widget-face], svg [data-widget-face]').length>=4`), 'four faces');
   assert.match(await text('RDSP1'), /—/, 'blank before a run');
@@ -52,6 +76,45 @@ try {
   assert.match(await text('RDSP1'), /—/, 'an edit clears the readings'); assert.match(await ev(`${H}.getNetlist()`), /^\* @kind RGAU1 w_gauge .*max=20/m);
   await ev(`${H}.view.selectComponents(['RLED1']);${H}.view.inspector.show('RLED1');true`);
   assert.match(await ev(`document.querySelector('.eev-inspector')?.textContent??document.body.textContent`), /Threshold[\s\S]*Color/); await shot('03-inspector');
+
+  // ---------- commands ----------
+  assert.equal(await ev(`document.querySelector('#canvas-tools').hidden`), true, 'no Edit / Interact button without a command widget');
+  await ev(`(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));return true})()`);
+  await ev(`${H}.view.inspector.hide();${H}.openNetlistText(${J(CMD)},'cmd.cir')`);
+  await wait(() => ev(`!!document.querySelector('[data-widget-face="VSLD1"]')&&!document.querySelector('#canvas-tools').hidden`), 'the button appears');
+  const box = (id) => ev(`(()=>{const r=document.querySelector('[data-widget-face="${id}"]').getScreenCTM();return {x:r.e,y:r.f,s:r.a}})()`);
+  const mouse = async (type, x, y, buttons = 1) => page.cdp('Input.dispatchMouseEvent', {type, x, y, button: 'left', buttons, clickCount: 1});
+  const at = async (id, x, y) => { const b = await box(id); return [b.x + x * b.s, b.y + y * b.s]; };
+  const click = async (id, x, y) => { const [X, Y] = await at(id, x, y); await mouse('mousePressed', X, Y); await mouse('mouseReleased', X, Y, 0); };
+  const dc = (id) => ev(`${H}.getNetlist().match(/^${id} \\S+ 0 DC (\\S+)$/m)?.[1]??null`);
+  // Edit mode: pressing the switch selects it and commands nothing
+  await click('VSWT1', 30, 27); assert.equal(await dc('VSWT1'), '0', 'Edit mode does not command');
+  await ev(`document.querySelector('#canvas-mode').click();true`); assert.equal(await ev(`document.querySelector('#canvas').dataset.canvasMode`), 'interact');
+  assert.deepEqual(await ev(`${H}.view.getSelection()`), [], 'nothing stays selected');
+  // a drag of the slider: one change of the document at its end, and the analysis runs by itself
+  const undo0 = await ev(`${H}.stack.undoDepth??null`), [x0, y0] = await at('VSLD1', 12 + 0.2 * 136, 28), [x1] = await at('VSLD1', 12 + 0.8 * 136, 28);
+  await mouse('mousePressed', x0, y0); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', x0 + ((x1 - x0) * i) / 6, y0);
+  assert.equal(await dc('VSLD1'), '2', 'the card waits for the end of the gesture'); assert.match(await text('VSLD1'), /8 V/, 'the face follows the pointer');
+  await mouse('mouseReleased', x1, y0, 0); assert.equal(await dc('VSLD1'), '8');
+  await wait(async () => /4\.00/.test(await text('RDSP1')), 'the analysis ran again with 8 V');
+  if (undo0 !== null) assert.equal(await ev(`${H}.stack.undoDepth`), undo0 + 1, 'one entry of the history');
+  // switch, selector, numeric input and keyboard
+  await click('VSWT1', 30, 27); assert.equal(await dc('VSWT1'), '5'); await click('VSEL1', 13, 27); assert.equal(await dc('VSEL1'), '3.3'); await click('VNUM1', 87, 27); assert.equal(await dc('VNUM1'), '2');
+  await click('VNUM1', 50, 27); await wait(() => ev(`document.activeElement?.className==='eevl-widget-input'`), 'field');
+  await page.cdp('Input.insertText', {text: '7'}); await page.cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13}); assert.equal(await dc('VNUM1'), '7', 'typed value');
+  await ev(`document.querySelector('[data-widget-face="VKNB1"]').focus();true`);
+  for (let i = 0; i < 3; i++) await page.cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38});
+  assert.equal(await dc('VKNB1'), '6', 'three keys: the focus stays on the widget'); assert.equal(await ev(`document.activeElement.getAttribute('aria-valuenow')`), '6');
+  await wait(async () => /4\.00/.test(await text('RDSP1')), 'the last run finished'); await shot('04-commands');
+  // undo goes back to the card before; the DC sweep offers the widgets that hold a number
+  await ev(`${H}.stack.undo();true`); assert.equal(await dc('VKNB1'), '5');
+  assert.deepEqual(await ev(`[...document.querySelector('#sim-dc-source').options].map((o)=>o.value).filter(Boolean).sort()`), ['VKNB1', 'VNUM1', 'VSLD1']);
+  // the transient is run again too
+  await ev(`(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));${H}.stack.setParam('R2','measureV',true);return true})()`);
+  await click('VSLD1', 12 + 0.4 * 136, 28); await wait(async () => /2\.00/.test(await text('RDSP1')), 'transient run by the widget');
+  // on a phone the canvas stays in view after a command, and the button is large enough
+  await size(390, 844, true); await ev(`${H}.mobile.showPanel('canvas');${H}.view.fitInitial?.();true`); await page.sleep(300); await click('VSEL1', 107, 27); await wait(async () => (await dc('VSEL1')) === '5' && !/—/.test(await text('RDSP1')), 'command on the phone');
+  assert.equal(await ev(`document.querySelector('#canvas').getBoundingClientRect().width>0`), true, 'the canvas is still shown'); await shot('05-phone');
   assert.deepEqual(runtimeErrors, []);
   console.log('Widgets in the EEVL Spice: passed.');
 } finally { await page.close(); }

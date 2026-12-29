@@ -8,6 +8,7 @@ import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circ
 import {parseEngineeringNumber, formatEngineeringNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
+import {SPICE_SWEEP_TYPES} from '../../assets/js/editor/domains/spice-widgets.js?v=1.1.183';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
@@ -130,7 +131,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     const field=(kind,key)=>{const e=input(kind,key);return e.getAttribute('aria-invalid')==='true'?'':e.value;};
     const kind=type(), source=field('dc','source');
     const component=doc.state.components.find(c=>c.id===source);
-    const unit=component?.type==='isource'?'A':['vsource','vgnd'].includes(component?.type)?'V':'';
+    const unit=component?.type==='isource'?'A':['vsource','vgnd',...SPICE_SWEEP_TYPES].includes(component?.type)?'V':'';
     const tstop=field('tran','tstop');
     let dt=''; if(kind==='tran'){   // output step; empty means total time / AUTO_STEPS (the engine's internal step is adaptive)
       dt=field('tran','tstep'); if(!dt&&tstop){try{dt=String(parseEngineeringQuantity(tstop,'s')/AUTO_STEPS);}catch{}}

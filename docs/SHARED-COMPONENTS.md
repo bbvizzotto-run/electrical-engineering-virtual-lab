@@ -376,6 +376,20 @@ tem **um pino elétrico** e é um voltímetro referido à terra: o cartão é `R
 - Uma edição do diagrama apaga as leituras, como as dos medidores. Os widgets não criam curvas nas figuras.
 - Para mostrar uma corrente, ligue o widget à saída de sinal de um amperímetro (1 V por A).
 
+#### Widgets de comando no EEVL Spice
+
+`w_slider`, `w_knob`, `w_numeric`, `w_switch` e `w_selector` (mesmo arquivo) são fontes de tensão DC explícitas, de um pino, referidas à terra. O cartão
+`V<id> nó 0 DC <valor>` é a fonte de verdade e guarda o valor comandado (parâmetro `value`); `* @kind` guarda limites, passo, título, a tensão ligada da chave
+(`high`) e as opções do seletor. Sem essa linha, ou com um valor que o widget não pode ter, o cartão é uma fonte comum, com aviso.
+
+- O botão **Editar/Interagir** aparece quando o diagrama tem um widget de comando. Em *Interagir*, o fim de um gesto (`onCommit` de `face-controller.js`) altera o
+  `DC`, em uma entrada do histórico, e executa de novo a análise escolhida na barra. Durante o arrasto só a face muda.
+- **Não há comando ao vivo:** as análises rodam em lote. Por isso não há botão de pulso (use uma fonte `PULSE`) nem controle XY (um cartão tem uma só tensão).
+- Um valor escrito no texto fora do passo é mantido; o passo só vale para os gestos.
+- Slider, botão giratório e entrada numérica podem ser a fonte da varredura DC.
+
+Verificação: `tests/spice-widgets.test.mjs` e `scripts/check-spice-widgets-browser.mjs`.
+
 #### Voltímetro compartilhado (implementado)
 
 Um único componente `voltmeter` nos dois simuladores, com o desenho escolhido no Inspetor

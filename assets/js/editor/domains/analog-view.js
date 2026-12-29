@@ -8,9 +8,10 @@ import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {uprightTransform, uprightMatrix, uprightBoxTransform} from '../upright-text.js?v=1.1.183';
 import {widgetSymbol} from '../widgets/symbols.js?v=1.1.183';
+import {selectorIndex, selectorOptions} from '../widgets/contract.js?v=1.1.183';
 import {drawWidgetInto} from '../widgets/nodes.js?v=1.1.183';
 import {widgetRunState} from '../widgets/run-state.js?v=1.1.183';
-import {WIDGET_LEAD, spiceWidgetOf, spiceWidgetParams} from './spice-widgets.js?v=1.1.183';
+import {WIDGET_LEAD, isSpiceCommand, spiceCommandValue, spiceWidgetOf, spiceWidgetParams} from './spice-widgets.js?v=1.1.183';
 import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 import {readExprs, writeExprs, looksLikeExpression, EXPRS_PARAM, getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
 import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
@@ -71,6 +72,20 @@ export function valueText(component) {
   }
 }
 /** symbolRenderer(component) -> {node, bbox:{x,y,w,h} (local), valueText}. `node` is fresh and in local coordinates. */
+const COMMAND_ROLES = {w_slider: 'slider', w_knob: 'slider', w_numeric: 'spinbutton', w_switch: 'switch', w_selector: 'spinbutton'};
+/**
+ * Face of a widget: a visualization shows what the last analysis gave it (widgetRunState); a command, the value of its card, or `live` in the middle of a gesture.
+ * A command also tells its value to the assistive technologies.
+ */
+export function drawWidgetFace(face, component, doc = face.ownerDocument, live = undefined) {
+  const command = isSpiceCommand(component.type), type = spiceWidgetOf(component.type), params = spiceWidgetParams(component), state = command ? {value: live ?? spiceCommandValue(component)} : widgetRunState.get(component.id) ?? {};
+  drawWidgetInto(face, widgetSymbol(type, params, state, doc.documentElement?.lang || 'en'), doc);
+  if (!command) return;
+  face.setAttribute('aria-label', params.label || component.id);
+  if (type === 'switch') { face.setAttribute('aria-checked', String(state.value >= 0.5)); return; }
+  const list = type === 'selector' ? selectorOptions(params) : null, i = list && selectorIndex(list, state.value);
+  for (const [k, v] of Object.entries(list ? {valuemin: 1, valuemax: list.length, valuenow: i + 1, valuetext: list[i].label} : {valuemin: params.min, valuemax: params.max, valuenow: state.value, valuetext: `${state.value}${params.unit ? ` ${params.unit}` : ''}`})) face.setAttribute(`aria-${k}`, String(v));
+}
 export function analogSymbolRenderer(component, {document: doc = document} = {}) {
   const d = getDescriptor(component.type);
   if (!d) throw new RangeError('Unknown analog type: ' + component.type);
@@ -89,9 +104,10 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
   }
   if (d.symbol.renderer === 'widget') {   // widget of the shared Canvas, with what the last analysis gave it (widgetRunState)
-    const {width: w, height: h} = d.symbol, turned = uprightBoxTransform(component, w, h), face = g.appendChild(mkSvg(doc, 'g', {'data-widget-face': component.id, ...(turned ? {transform: turned} : {})}));
-    drawWidgetInto(face, widgetSymbol(spiceWidgetOf(component.type), spiceWidgetParams(component), widgetRunState.get(component.id) ?? {}, doc.documentElement?.lang || 'en'), doc);
-    if (WIDGET_LEAD[component.type]) g.append(mkSvg(doc, 'path', {d: `M0 ${h / 2}H${WIDGET_LEAD[component.type]}`}));
+    const {width: w, height: h} = d.symbol, lead = WIDGET_LEAD[component.type], command = isSpiceCommand(component.type), turned = uprightBoxTransform(component, w, h);
+    const face = g.appendChild(mkSvg(doc, 'g', {'data-widget-face': component.id, ...(turned ? {transform: turned} : {}), ...(command ? {tabindex: '0', role: COMMAND_ROLES[component.type]} : {})}));
+    drawWidgetFace(face, component, doc);
+    if (lead) g.append(mkSvg(doc, 'path', {d: command ? `M${w} ${h / 2}H${w - lead}` : `M0 ${h / 2}H${lead}`}));
     return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: ''};
   }
   if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and FastSim (controlled-source-symbols.js)
