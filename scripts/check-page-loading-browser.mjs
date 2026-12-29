@@ -25,6 +25,7 @@ const ready = async label => {
 try {
   await cdp('Network.enable');
   await cdp('Network.clearBrowserCache');
+  await cdp('Network.setCacheDisabled', {cacheDisabled: true});
   await cdp('Network.emulateNetworkConditions', {offline: false, latency: 80, downloadThroughput: 500000, uploadThroughput: 250000});
   const paused = [];
   page.hold(paused);
@@ -51,12 +52,19 @@ try {
   }
   await ready('first startup recovered');
   await wait(() => ev('!!navigator.serviceWorker.controller'), 'first service worker activation', 120000);
+  // The first locales request preceded registration. Verify the newly active worker
+  // has no cached copy before testing the controlled, cold request.
+  assert.equal(await ev("caches.match(new URL('locales.json', location.href).href).then(r => !!r)"), false);
+  await cdp('Network.clearBrowserCache');
   const timeOrigin = await ev('performance.timeOrigin');
   await page.navigate(app);
   await wait(() => ev(`performance.timeOrigin !== ${timeOrigin}`), 'new document after reload');
   await ready('startup controlled by freshly installed service worker');
   assert.equal(await ev('!!navigator.serviceWorker.controller'), true);
   console.log('PASS cold throttled startup, stalled translations, late recovery, and first service worker');
+} catch (error) {
+  console.error('Startup diagnostic:', await state().catch(() => null), page.runtimeErrors, page.warnings);
+  throw error;
 } finally {
   await page.close();
 }
