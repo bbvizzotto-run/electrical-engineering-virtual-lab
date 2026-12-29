@@ -1,9 +1,9 @@
 // Runs many models at the same time, one module Worker each (assets/js/fastsim/sim-worker.js), at most `limit` at once. No DOM and no texts: the page gives the
 // messages and receives what each one answers. What comes back looks like one Worker to the page: `terminate()` and `postMessage()` (pause, resume) reach them all.
 
-/** How many Workers at once: the threads of the machine minus one (it stays with the operating system and the page), up to 8, and fewer when the browser says there is little memory. */
+/** How many Workers at once: the threads of the machine minus one (it stays with the operating system and the page), and fewer only when the browser says there is little memory (`deviceMemory` is at most 8 and 8 means 8 GB or more: a computer with many threads is not reduced). */
 export function workerLimit({hardwareConcurrency = 2, deviceMemory = 8} = {}) {
-  return Math.max(1, Math.min(Math.max(1, (hardwareConcurrency || 2) - 1), 8, deviceMemory <= 2 ? 2 : deviceMemory <= 4 ? 4 : 8));
+  return Math.max(1, Math.min(Math.max(1, (hardwareConcurrency || 2) - 1), deviceMemory <= 2 ? 2 : deviceMemory <= 4 ? 4 : Infinity));
 }
 
 /** The most Workers a person may ask for: the threads of the machine minus one. */

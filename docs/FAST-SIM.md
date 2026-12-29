@@ -1438,7 +1438,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Componentes dentro e fora da simulação** também variam: desabilite um grupo de componentes ou um componente e salve o cenário. No `.evlm`, `disabled=['MRAC', 'R3']` diz os nomes; o
   que algum cenário lista está na simulação nos cenários que não o listam. Um grupo inteiro é escrito pelo nome dele. Abrir um cenário é um passo de desfazer para os componentes.
 - Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
-- **Simular:** no alto da aba, **Simular selecionados** roda os cenários marcados ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca
+- **Simular:** no alto da aba, **Simular selecionados** roda os cenários marcados ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (sem teto fixo; menos quando o navegador informa pouca
   memória). O ▶ de um cenário simula só ele. Cada um tem o seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Um que falha não para os outros; o motivo aparece em Saída. Pausar e
   Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra em **Simular selecionados**.
 - **Cada cenário guarda o resultado dele.** Abrir um cenário simulado traz o circuito, os sinais no Workspace, as figuras, as estatísticas e as verificações dele, sem simular de novo. A marca verde diz **simulado**;
@@ -1462,7 +1462,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
   iniciais do Inspetor não mudam.
 - **Fora da página:** `simulate('modelo.evlm', 'scenario', 'sombra')` no EEVL Scripts abre um cenário, com os comandos gravados ([SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md)).
 
-**Quantos Workers ao mesmo tempo.** Ao lado de «Simular selecionados» há o campo «Threads»: o padrão é o número de threads do aparelho menos um (um fica com o sistema operacional), no máximo 8 e menos com pouca memória; a pessoa pode baixar até 1 ou subir até threads − 1. O número mostrado é o que roda (`threadsToUse`, `scenario-runs.js`): os cenários além dele esperam e começam, em série, quando outro termina. Em lote de fluxo de potência os Workers são reaproveitados (partir um custa muito mais que o cálculo) e um cenário que não responde em 120 s falha sem parar os outros.
+**Quantos Workers ao mesmo tempo.** Ao lado de «Simular selecionados» há o campo «Threads»: o padrão é o número de threads do aparelho menos um (um fica com o sistema operacional), sem teto fixo (um computador de 22 threads começa em 21) e menos só quando o navegador informa pouca memória (até 4 GB); a pessoa pode baixar até 1 ou subir até threads − 1. O número mostrado é o que roda (`threadsToUse`, `scenario-runs.js`): os cenários além dele esperam e começam, em série, quando outro termina. Em lote de fluxo de potência os Workers são reaproveitados (partir um custa muito mais que o cálculo) e um cenário que não responde em 120 s falha sem parar os outros.
 
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 

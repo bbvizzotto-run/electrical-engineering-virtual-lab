@@ -13,7 +13,7 @@ try{
   await wait(()=>ev("document.querySelectorAll('.fs-scn').length===33"),'33 scenarios');
   // the number of threads next to the button: the default is what runs (threads - 1, up to 8), at most threads - 1; the person may lower it
   const th=await ev("(()=>{const f=document.querySelector('#scn-threads');return {v:+f.value,max:+f.max,min:+f.min,hw:navigator.hardwareConcurrency}})()");
-  assert.equal(th.max,Math.max(1,th.hw-1));assert.equal(th.v,Math.min(th.max,8));
+  assert.equal(th.max,Math.max(1,th.hw-1));assert.equal(th.v,th.max);   // the browser says 8 GB or more here: nothing reduces the number
   await ev("(()=>{const f=document.querySelector('#scn-threads');f.value='2';f.dispatchEvent(new Event('change',{bubbles:true}))})()");
   assert.equal(await ev("+document.querySelector('#scn-threads').value"),Math.min(2,th.max));
   await ev("(()=>{const f=document.querySelector('#scn-threads');f.value='99';f.dispatchEvent(new Event('change',{bubbles:true}))})()");

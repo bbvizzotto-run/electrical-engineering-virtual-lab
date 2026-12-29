@@ -12,8 +12,8 @@ function lab() {
 }
 const jobs = (n) => Array.from({ length: n }, (_, i) => ({ scenario: { name: `s${i}` }, message: { type: 'run', i } }));
 
-test('as many Workers as threads minus one (it stays with the system), up to 8, fewer with little memory', () => {
-  assert.deepEqual([workerLimit({ hardwareConcurrency: 4 }), workerLimit({ hardwareConcurrency: 32 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 2 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 4 }), workerLimit({}), workerLimit({ hardwareConcurrency: 1 })], [3, 8, 2, 4, 1, 1]);
+test('as many Workers as threads minus one (it stays with the system), no fixed ceiling, fewer with little memory', () => {
+  assert.deepEqual([workerLimit({ hardwareConcurrency: 4 }), workerLimit({ hardwareConcurrency: 22 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 2 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 4 }), workerLimit({}), workerLimit({ hardwareConcurrency: 1 })], [3, 21, 2, 4, 1, 1]);
 });
 
 test('never more than the limit; a failure and a handler that throws leave the others going; each is answered once', async () => {
@@ -70,7 +70,7 @@ test('the number of threads a person may choose: 1 up to the threads of the devi
   const nav = { hardwareConcurrency: 8, deviceMemory: 4 };
   assert.deepEqual([maxThreads({ hardwareConcurrency: 8 }), maxThreads({ hardwareConcurrency: 1 }), maxThreads({})], [7, 1, 1]);
   assert.deepEqual([threadsToUse(nav, undefined), threadsToUse(nav, null), threadsToUse(nav, 2), threadsToUse(nav, 7), threadsToUse(nav, 20), threadsToUse(nav, 0), threadsToUse(nav, 2.5)], [4, 4, 2, 7, 7, 1, 4]);
-  assert.equal(threadsToUse({ hardwareConcurrency: 16, deviceMemory: 8 }, undefined), 8);
+  assert.equal(threadsToUse({ hardwareConcurrency: 22, deviceMemory: 8 }, undefined), 21);   // a computer of 22 threads starts at 21
 });
 
 test('Stop clears every time limit and drops what waits; a new batch afterwards starts clean; a message that cannot be sent fails the job at once', async () => {
