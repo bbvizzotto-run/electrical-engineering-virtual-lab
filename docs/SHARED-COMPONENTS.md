@@ -552,6 +552,34 @@ No FastSim, esses widgets são sinks de sinal. No EEVL Spice, eles observam gran
 elétricas/resultados através de probes/adaptadores, sem transformar o circuito em uma
 rede de sinais abstratos.
 
+#### Estado dos widgets (infraestrutura geral, implementada: W0)
+
+A camada compartilhada, **sem motor e sem domínio**, está em `assets/js/editor/widgets/`; nenhum
+workspace a registra ainda (o FastSim é o primeiro consumidor, em etapa seguinte).
+
+- **Primeiro conjunto:** comandos `slider`, `numeric` (entrada numérica), `switch` (chave) e `button` (botão momentâneo);
+  visualização `display` (mostrador numérico), `led` e `scope` (osciloscópio temporal). Os demais candidatos
+  acima ficam para depois de validar este conjunto.
+- **Módulos:** `contract.js` (catálogo, parâmetros com valores iniciais do Inspector, limites e passo,
+  portas `out`/`in` na grade de 10 px, tipos de sinal `real`/`int`/`bool` e regra de conexão: um `bool` alimenta `int` ou
+  `real`, um `int` alimenta `real`, nunca o contrário); `symbols.js` e `svg.js` (desenho vetorial como dados e SVG, com
+  variáveis de tema e valores de reserva, também para exportação); `trace.js` (decimação mín/máx do traço do osciloscópio);
+  `interaction.js` (regras puras de ponteiro, teclado e número digitado: uma marca decimal `.` ou `,`, sem separador de milhar);
+  `dom.js` (camada que liga ao DOM mouse, toque e teclado, e o botão **Editar/Interagir**); `command-queue.js` (fila de comandos);
+  `locales.json` (pt-BR, en, es).
+- **Editar × Interagir:** o botão pertence ao Canvas geral. Em *Editar*, arrastar (ou as setas) move o widget na grade;
+  em *Interagir*, arrastar opera o controle. O adaptador pode desabilitar os comandos (`enabled: false`), e o widget
+  explica por quê em vez de ignorar o gesto.
+- **Estado de execução × documento:** o valor comandado vive só no estado de execução. Os **valores iniciais vêm do
+  Inspector** e nunca são reescritos por um comando; `reset()` volta a eles.
+- **Comandos discretos:** a fila de comandos (`createCommandQueue`) guarda, para widgets de **nível**, só o último valor
+  por id e, para widgets de **evento** (botão), **todas** as transições em ordem, aplicando no máximo uma borda por id a
+  cada passo. Pressionar e soltar que chegam juntos viram dois passos seguidos (pulso de um passo, nunca zero); uma borda
+  além do limite da fila é recusada e contada, nunca descartada em silêncio. O registro guarda o passo e o instante
+  realmente aplicados, e `createReplay` os devolve nos mesmos passos. A fila não altera o passo da simulação.
+- **Ensaio:** `experiments/widgets-canvas/` exercita a camada com dados de teste, sem motor;
+  `tests/widgets-*.test.mjs` e `scripts/check-widgets-browser.mjs` (mouse, toque, teclado, desabilitado, reinício).
+
 ### 3.6 Formas de onda e fontes: vocabulário compartilhado
 
 DC/Constant, Step, Ramp, Sine, Pulse e outras formas de onda podem compartilhar

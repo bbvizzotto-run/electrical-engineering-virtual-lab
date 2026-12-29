@@ -1,0 +1,72 @@
+// Interaction rules of the widgets, as pure functions (no DOM, no engine): what a point, a key or a typed text means for a command widget.
+// dom.js binds them to pointer, touch and keyboard events; the tests call them directly.
+import {resolveWidgetParams, snapValue, widgetType} from './contract.js';
+
+/** Modes of the Canvas (button Edit / Interact, docs/WIDGETS-CANVAS-PLANO.md 7.1): Edit moves and configures the widgets; Interact operates the controls. */
+export const CANVAS_MODES = Object.freeze(['edit', 'interact']);
+export const nextMode = (mode) => (mode === 'edit' ? 'interact' : 'edit');
+
+/** Name of the interactive part of a symbol under a local point, or null. Parts are checked in the order of the symbol. */
+export function hitPart(symbol, point) {
+  for (const [name, r] of Object.entries(symbol.parts ?? {})) {
+    if (point.x >= r.x && point.x <= r.x + r.w && point.y >= r.y && point.y <= r.y + r.h) return name;
+  }
+  return null;
+}
+
+/** Value of a slider for a local point of its track (projected on the track axis, clamped, snapped to the step). */
+export function sliderValueAt(params, track, point) {
+  const p = resolveWidgetParams('slider', params), pos = track.axis === 'x' ? point.x : point.y;
+  const t = Math.min(1, Math.max(0, (pos - track.from) / (track.to - track.from)));
+  return snapValue(p, p.min + t * (p.max - p.min));
+}
+
+/** The step of a keyboard or button increment: the parameter, or 1 % of the range when the widget is continuous. */
+export const incrementOf = (p) => (p.step > 0 ? p.step : (p.max - p.min) / 100);
+
+/** New value after `direction` (+1 / -1) times `multiple` steps, clamped and snapped. */
+export function stepValue(params, value, direction, multiple = 1) {
+  const p = resolveWidgetParams('numeric', params);   // only min, max, step and integer are read: slider and numeric share them
+  return snapValue(p, (Number.isFinite(value) ? value : p.min) + direction * multiple * incrementOf(p));
+}
+
+/**
+ * What a key does to a command widget. Returns null (ignored) or {value} (a level), {toggle: true} (a switch) or {press: true} / {release: true} (a button).
+ * Slider and numeric input: arrows ±step, PageUp / PageDown ±10 steps, Home / End the limits. Switch: Space or Enter. Button: Space or Enter (press on key down, release on key up).
+ */
+export function keyCommand(type, params, value, key, {up = false} = {}) {
+  const t = widgetType(type);
+  if (!t || t.role !== 'source') return null;
+  if (type === 'switch') return !up && (key === ' ' || key === 'Enter') ? {toggle: true} : null;
+  if (type === 'button') return key === ' ' || key === 'Enter' ? (up ? {release: true} : {press: true}) : null;
+  if (up) return null;
+  const p = resolveWidgetParams(type, params);
+  switch (key) {
+    case 'ArrowRight': case 'ArrowUp': return {value: stepValue(p, value, +1)};
+    case 'ArrowLeft': case 'ArrowDown': return {value: stepValue(p, value, -1)};
+    case 'PageUp': return {value: stepValue(p, value, +1, 10)};
+    case 'PageDown': return {value: stepValue(p, value, -1, 10)};
+    case 'Home': return {value: p.min};
+    case 'End': return {value: p.max};
+    default: return null;
+  }
+}
+
+/**
+ * A number typed in a numeric input. The decimal mark is "." or ","; there is NO thousands separator (a second mark is an error, never removed).
+ * Returns {ok: true, value} (clamped and snapped) or {ok: false, reason: 'empty' | 'format' | 'range'}; `range` is reported, not clamped silently,
+ * when the typed value lies outside [min, max].
+ */
+export function parseTypedNumber(textValue, params) {
+  const p = resolveWidgetParams('numeric', params), s = String(textValue ?? '').trim();
+  if (!s) return {ok: false, reason: 'empty'};
+  if (!/^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$/.test(s)) return {ok: false, reason: 'format'};
+  const x = Number(s.replace(',', '.'));
+  if (!Number.isFinite(x)) return {ok: false, reason: 'format'};
+  if (x < p.min || x > p.max) return {ok: false, reason: 'range'};
+  if (p.integer && !Number.isInteger(x)) return {ok: false, reason: 'format'};
+  return {ok: true, value: snapValue(p, x)};
+}
+
+/** Position of a widget after a drag of (dx, dy) from its start: snapped to the 10 px grid. */
+export const dragPosition = (start, dx, dy, grid = 10) => ({x: Math.round((start.x + dx) / grid) * grid, y: Math.round((start.y + dy) / grid) * grid});

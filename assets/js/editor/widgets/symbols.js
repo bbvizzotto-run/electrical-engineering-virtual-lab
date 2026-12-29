@@ -1,0 +1,94 @@
+// Symbols of the widgets of the shared Canvas: geometry and drawing as DATA (no DOM, no engine), in px, y down, local frame of the widget, grid of 10 px.
+// widgetSymbol(type, params, state) -> {width, height, ports, prims, parts}. `prims` are vector primitives (rect, line, circle, polyline, text) with
+// theme TONES instead of colors; svg.js turns them into SVG (also for the vector export). `parts` are the interactive regions in the same frame.
+// `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}.
+import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue} from './contract.js';
+import {scopeTrace} from './trace.js';
+
+/** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. Locale `lang` only changes the decimal mark. */
+export function formatValue(value, {decimals = null, step = 0, integer = false} = {}, lang = 'en') {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '—';
+  if (!Number.isFinite(value)) return value > 0 ? '∞' : '−∞';
+  let d = decimals;
+  if (d === null) {
+    if (integer) d = 0;
+    else if (step > 0) { d = 0; while (d < 9 && Math.abs(Math.round(step * 10 ** d) / 10 ** d - step) > 1e-9 * Math.max(1, step)) d++; }
+    else d = 3;
+  }
+  return new Intl.NumberFormat(lang, {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false}).format(Object.is(value, -0) ? 0 : value);
+}
+
+const text = (x, y, s, o = {}) => ({k: 'text', x, y, text: String(s), size: o.size ?? 10, anchor: o.anchor ?? 'start', fill: o.fill ?? 'ink', weight: o.weight ?? 400, mono: !!o.mono});
+const rect = (x, y, w, h, o = {}) => ({k: 'rect', x, y, w, h, rx: o.rx ?? 0, fill: o.fill ?? 'none', stroke: o.stroke ?? 'none', sw: o.sw ?? 1});
+const line = (x1, y1, x2, y2, o = {}) => ({k: 'line', x1, y1, x2, y2, stroke: o.stroke ?? 'ink', sw: o.sw ?? 1, ...(o.dash ? {dash: o.dash} : {}), ...(o.cap ? {cap: o.cap} : {})});
+const circle = (cx, cy, r, o = {}) => ({k: 'circle', cx, cy, r, fill: o.fill ?? 'none', stroke: o.stroke ?? 'none', sw: o.sw ?? 1});
+const polyline = (pts, o = {}) => ({k: 'polyline', pts, stroke: o.stroke ?? 'accent', sw: o.sw ?? 1.5});
+/** Pieces of the run state with their defaults, so that a symbol can always be drawn. */
+const runState = (type, p, st = {}) => ({value: st.value ?? initialValue(type, p), pressed: !!st.pressed, enabled: st.enabled !== false, series: st.series ?? null});
+const labelText = (p, w) => (p.label ? [text(w / 2, 9, p.label, {size: 9, anchor: 'middle', fill: 'muted'})] : []);
+
+const DRAW = {
+  slider(p, st, {w, h}, lang) {
+    const vertical = p.orientation === 'vertical', prims = [], span = p.max - p.min, t = span > 0 && Number.isFinite(st.value) ? Math.min(1, Math.max(0, (st.value - p.min) / span)) : 0;   // a value outside the range (or NaN) is drawn at the end of the track
+    const val = formatValue(st.value, {step: p.step}, lang) + (p.unit ? ` ${p.unit}` : '');
+    if (!vertical) {
+      const x0 = 12, x1 = w - 12, y = 28, x = x0 + t * (x1 - x0);
+      prims.push(text(4, 10, p.label, {size: 9, fill: 'muted'}), text(w - 4, 10, val, {size: 10, anchor: 'end', mono: true}),
+        line(x0, y, x1, y, {stroke: 'line', sw: 4, cap: 'round'}), line(x0, y, x, y, {stroke: 'accent', sw: 4, cap: 'round'}),
+        circle(x, y, 7, {fill: 'surface', stroke: 'accent', sw: 2}));
+      return {prims, parts: {track: {x: x0, y: y - 10, w: x1 - x0, h: 20, axis: 'x', from: x0, to: x1}, thumb: {x: x - 8, y: y - 8, w: 16, h: 16}}};
+    }
+    const x = 14, y0 = 22, y1 = h - 12, yv = y1 - t * (y1 - y0);
+    prims.push(text(0, 9, p.label, {size: 9, fill: 'muted'}), text(w - 2, 9, val, {size: 9, anchor: 'end', mono: true}),
+      line(x, y1, x, y0, {stroke: 'line', sw: 4, cap: 'round'}), line(x, y1, x, yv, {stroke: 'accent', sw: 4, cap: 'round'}),
+      circle(x, yv, 7, {fill: 'surface', stroke: 'accent', sw: 2}));
+    return {prims, parts: {track: {x: x - 10, y: y0, w: 20, h: y1 - y0, axis: 'y', from: y1, to: y0}, thumb: {x: x - 8, y: yv - 8, w: 16, h: 16}}};
+  },
+  numeric(p, st, {w, h}, lang) {
+    const val = formatValue(st.value, {step: p.step, integer: p.integer}, lang);
+    return {prims: [...labelText(p, w), rect(0.5, 14.5, w - 1, h - 15, {rx: 4, fill: 'surface', stroke: 'line'}),
+      rect(1, 15, 24, h - 16, {rx: 3, fill: 'soft'}), rect(w - 25, 15, 24, h - 16, {rx: 3, fill: 'soft'}),
+      text(13, 33, '−', {size: 14, anchor: 'middle', weight: 600}), text(w - 13, 33, '+', {size: 14, anchor: 'middle', weight: 600}),
+      text(w / 2, 31, val, {size: 11, anchor: 'middle', mono: true}), ...(p.unit ? [text(w / 2, 22, p.unit, {size: 7, anchor: 'middle', fill: 'muted'})] : [])],
+    parts: {minus: {x: 0, y: 14, w: 26, h: h - 14}, plus: {x: w - 26, y: 14, w: 26, h: h - 14}, field: {x: 26, y: 14, w: w - 52, h: h - 14}}};
+  },
+  switch(p, st, {w, h}) {
+    const on = st.value >= 0.5, x0 = (w - 36) / 2;
+    return {prims: [...labelText(p, w), rect(x0, 18, 36, 18, {rx: 9, fill: on ? 'accent' : 'soft', stroke: on ? 'accent' : 'line', sw: 1.5}),
+      circle(on ? x0 + 27 : x0 + 9, 27, 6.5, {fill: 'surface', stroke: on ? 'accent' : 'muted', sw: 1.5}),
+      text(on ? x0 + 9 : x0 + 27, 30.5, on ? '1' : '0', {size: 8, anchor: 'middle', fill: on ? 'surface' : 'muted', mono: true})],
+    parts: {body: {x: x0 - 4, y: 14, w: 44, h: 26}}};
+  },
+  button(p, st, {w, h}) {
+    return {prims: [rect(8.5, 8.5, w - 17, h - 17, {rx: 7, fill: st.pressed ? 'accent' : 'soft', stroke: st.pressed ? 'accent' : 'line', sw: 1.5}),
+      text(w / 2, h / 2 + 3.5, p.label || '●', {size: 11, anchor: 'middle', weight: 600, fill: st.pressed ? 'surface' : 'ink'})],
+    parts: {body: {x: 8, y: 8, w: w - 16, h: h - 16}}};
+  },
+  display(p, st, {w, h}, lang) {
+    const val = formatValue(st.value, {decimals: p.decimals}, lang);
+    return {prims: [...labelText(p, w), rect(0.5, 13.5, w - 1, h - 14, {rx: 4, fill: 'surface', stroke: 'line'}),
+      text(w - 6 - (p.unit ? 4 + 6 * p.unit.length : 0), 33, val, {size: 13, anchor: 'end', mono: true}), ...(p.unit ? [text(w - 5, 33, p.unit, {size: 9, anchor: 'end', fill: 'muted'})] : [])], parts: {}};
+  },
+  led(p, st, {w, h}) {
+    const on = Number.isFinite(st.value) && st.value > p.threshold, tone = p.color === 'red' ? 'red' : p.color === 'blue' ? 'accent' : 'ok';
+    return {prims: [circle(w / 2, 16, 10, {fill: on ? tone : 'soft', stroke: on ? tone : 'line', sw: 1.5}), ...(on ? [circle(w / 2 - 3, 12, 2.5, {fill: 'surface'})] : []),
+      ...(p.label ? [text(w / 2, 36, p.label, {size: 8, anchor: 'middle', fill: 'muted'})] : [])], parts: {}};
+  },
+  scope(p, st, {w, h}, lang) {
+    const box = {x: 30, y: 16, w: w - 38, h: h - 36}, tr = scopeTrace(st.series, p, box), prims = [...labelText(p, w), rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, {fill: 'surface', stroke: 'line'})];
+    for (let i = 1; i < 4; i++) prims.push(line(box.x + (box.w * i) / 4, box.y, box.x + (box.w * i) / 4, box.y + box.h, {stroke: 'line', sw: 0.5, dash: '2 3'}));
+    for (let i = 1; i < 2; i++) prims.push(line(box.x, box.y + (box.h * i) / 2, box.x + box.w, box.y + (box.h * i) / 2, {stroke: 'line', sw: 0.5, dash: '2 3'}));
+    if (tr.pts.length) prims.push(polyline(tr.pts));
+    const f = (v) => formatValue(v, {decimals: Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2}, lang);
+    prims.push(text(box.x - 3, box.y + 7, f(tr.ymax), {size: 7, anchor: 'end', fill: 'muted', mono: true}), text(box.x - 3, box.y + box.h, f(tr.ymin), {size: 7, anchor: 'end', fill: 'muted', mono: true}),
+      text(box.x, h - 5, `${formatValue(p.window, {decimals: p.window < 1 ? 3 : 1}, lang)} s${p.unit ? ` · ${p.unit}` : ''}`, {size: 7, fill: 'muted'}));
+    return {prims, parts: {}};
+  },
+};
+
+/** Symbol of a widget with its parameters and run state: {type, width, height, ports, prims, parts, enabled}. Throws for an unknown type. */
+export function widgetSymbol(type, params = {}, state = {}, lang = 'en') {
+  if (!widgetType(type)) throw new RangeError(`Tipo de widget desconhecido: ${type}`);
+  const p = resolveWidgetParams(type, params), size = widgetSize(type, p), st = runState(type, p, state), d = DRAW[type](p, st, size, lang);
+  return {type, width: size.w, height: size.h, ports: widgetPorts(type, p), prims: d.prims, parts: d.parts, enabled: st.enabled};
+}
