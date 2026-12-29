@@ -245,5 +245,6 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | Etapa | Estado |
 |---|---|
 | Decisões do §7 | Respondidas e incorporadas |
-| W0 | Em andamento |
-| W1 a W7 | Não iniciadas |
+| W0 | Implementada: PR #970 (aguarda revisão e merge) |
+| W1 | Implementada: PR empilhada sobre a #970 (merge depois da #970) |
+| W2 a W7 | Não iniciadas |
