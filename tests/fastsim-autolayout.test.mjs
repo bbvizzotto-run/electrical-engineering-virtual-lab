@@ -190,3 +190,33 @@ test('buck-live uses a shared local label cluster, keeps topology and meets the 
   const legacy=buildDiagram({model,subs,priority:false});
   assert.ok(sameTopology(toNetlist({diagram:r.diagram},reg),toNetlist({diagram:legacy.diagram},reg)));
 });
+
+test('a body that touches the line of a shaft does not block it: the shaft is placed clear and drawn straight', () => {
+  const { model } = parseExample('motor-afundamento-emt.evlm');
+  delete model.layout; delete model.wiring;
+  const r = buildDiagram({ model });
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.stats.shaftsOpen, 0);
+  assert.equal(r.stats.defects.reduce((a, b) => a + b, 0), 0, JSON.stringify(r.stats.defects));
+});
+
+test('placed components: a net named by the user keeps its name in the drawing', () => {
+  const { model } = parseExample('maquina-rede-falta-rms.evlm');
+  delete model.wiring;
+  const r = buildDiagram({ model });
+  assert.equal(r.stats.placed, 0);
+  assert.equal(r.stats.namesLost, 0);
+  const names = new Set(r.diagram.components.filter((c) => c.type === 'label').map((c) => c.params.name));
+  for (const name of ['b1', 'b2']) assert.ok(names.has(name), name);
+});
+
+test('a shaft that cannot be straight (three pins, or components placed by the user) is still drawn, never refused', () => {
+  const c = (id, type, ports) => ({ id, type, params: {}, ports });
+  const netlist = { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', u: 'u' })] };
+  assert.match(buildDiagram({ model: { netlist } }).warnings.join(), /3 pinos/);
+  const { model } = parseExample('motor-afundamento-rms.evlm');
+  delete model.wiring;
+  const r = buildDiagram({ model });
+  assert.equal(r.stats.placed, 0);
+  assert.ok(r.stats.bentShafts.length > 0);
+});

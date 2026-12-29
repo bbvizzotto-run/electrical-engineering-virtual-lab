@@ -994,7 +994,8 @@ export function parseNetlistText(text, opts = {}) {
   if (opts.previousDoc) return pick;
   // The criteria are requirements, not penalties: when the layout still breaks one, the components are spaced further apart (the gap between
   // bodies grows, which opens channels for the wires) and the diagram is laid out again, until none is broken or MARGIN_LADDER runs out; the
-  // best candidates then get the repair that turns components (wire-clearance.js `reorientRepair`).
+  // best candidates then get the repair that turns components (wire-clearance.js `reorientRepair`). Farther components mean longer wires, so from
+  // here the clusters of a net are joined by a wire only within WIRE_MAX_DISTANCE (`legible`): a long wire through the channels is what crosses pins.
   const adaptive = n >= 3 && n <= MAX_ADAPTIVE && !/^\s*\*\s*@wire\b/m.test(text);
   const t0 = Date.now(), cands = [];
   const consider = (r) => {
@@ -1006,7 +1007,7 @@ export function parseNetlistText(text, opts = {}) {
   if (adaptive) {
     search: for (const margin of MARGIN_LADDER) for (const variant of [PLACEMENTS[0], PLACEMENTS[2]]) {
       if (Math.min(...cands.map((c) => c.key[0])) === 0 || Date.now() - t0 > ADAPTIVE_BUDGET_MS) break search;
-      const r = parseNetlistTextOnce(text, {...opts, placement: {...variant, margin}});
+      const r = parseNetlistTextOnce(text, {...opts, placement: {...variant, margin, legible: true}});
       if (r.state && r.ok === base.ok) consider(r);
     }
   }
@@ -1054,7 +1055,10 @@ function clearPins(reg, r, text, reorient = false) {
         next.overlaps.length<=branch.overlaps.length && next.strayDots.length<=branch.strayDots.length &&
         (hardKey(after)[0]<hardKey(before)[0] || next.touches.length<branch.touches.length)) cleared=trial;
   }
-  const out = {...r, state: reorient ? reorientRepair(cleared, reg, {bodyOf}).state : cleared};
+  if (reorient) cleared = reorientRepair(cleared, reg, {bodyOf}).state;
+  // the routes that were redone may again share the stretch next to a pin with another wire of the net: the branch point goes where they part
+  if (branchReport(cleared, reg).overlaps.length) cleared = splitSharedRuns(cleared, reg).state;
+  const out = {...r, state: cleared};
   AUTO_PLACED.set(out, AUTO_PLACED.get(r) ?? 0);
   return out;
 }
@@ -2164,7 +2168,9 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
         const stub = (treeLabelled ? 0 : labelAt(a,true,true)/10) + (cluster.some(p=>p.kind==='label') ? 0 : labelAt(b,true,true)/10);
         labelEstimate = labelCost(netKind,count,stub);
       }
-      if (count === 0 || (plan.routed && !preferLabels(directCost, labelEstimate))) { addWire(W, {componentId: a.c.id, portId: a.portId}, {componentId: b.c.id, portId: b.portId}, plan, netKind); rebuilt.wiresAdded++; }
+      // `legible`: by distance; otherwise the cheaper of the wire and the labels (routing-policy.js)
+      const wired = PL.legible ? best.d <= WIRE_MAX_DISTANCE : plan.routed && !preferLabels(directCost, labelEstimate);
+      if (count === 0 || wired) { addWire(W, {componentId: a.c.id, portId: a.portId}, {componentId: b.c.id, portId: b.portId}, plan, netKind); rebuilt.wiresAdded++; }
       else {
         const otherLabelled=cluster.some(p=>p.kind==='label');
         if(!treeLabelled)treeLabelled=labelAt(best.a);

@@ -21,10 +21,33 @@ import {splitSharedRuns, branchReport} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
 import {findPowerBridges} from './routing-topology.js?v=1.1.183';
-import {analyzeWires, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
+import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
+/**
+ * Routing profiles of the bounded candidates (docs/VISUAL-EDITOR.md "Auto-layout"). All of them obey the domain policy (routing order, forbidden
+ * crossings, straight shafts); they differ in how the soft costs are balanced:
+ *  leads / pinClear: protected pin corridors, and cells around a pin where no crossing is allowed; repair: hierarchical clearance pass; hybrid: labels per cluster of near pins;
+ *  legible: long, backward or crossing nets take labels early, and bends / crossings weigh more against length; topology: bridge-aware placement;
+ *  gap: horizontal / vertical distance between the bodies of the layered placement (default 150 / 80); reach and cluster scale the label distances with it.
+ */
+const PROFILES = Object.freeze({
+  base: {},
+  guarded: {leads: true, pinClear: 2, hybrid: true, repair: true, hardestFirst: true},
+  legible: {legible: true, repair: true},
+  legibleWide: {legible: true, leads: true, repair: true, gap: [180, 100], cluster: 1.2},
+  legibleWider: {legible: true, leads: true, repair: true, gap: [240, 140], reach: 1.3, cluster: 1.5},
+  topology: {topology: true, leads: true, hybrid: true, repair: true},
+  topologyWide: {topology: true, sideBySide: true, leads: true, pinClear: 1, hybrid: true, repair: true},
+});
+/** Step costs of the legible profiles (a grid step is 10): the ratios the per-example ceilings were measured with. */
+const LEGIBLE_WEIGHTS = Object.freeze({mechanical: {flatCross: 50, bend: 24}, power: {flatCross: 80, bend: 30}, thermal: {flatCross: 30, bend: 16}, signal: {flatCross: 25, bend: 14}});
+/** Weights that compare finished drawings, in tenths of a grid step (the ratios of `wireQualityScore`, plus what a label costs the reader). */
+const LEGIBILITY = Object.freeze({throughBody: 500, nearPin: 150, crossing: 300, uTurn: 200, bend: 40, length: 2, nameLost: 300, label: Object.freeze({power: 120, thermal: 80, interface: 80, signal: 80, mechanical: 8000})});
+const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span than a control net
+/** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */
+const AUTO_NET_NAME = /^n?\d+$/i;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -151,7 +174,7 @@ export class GridRouter {
       occ.set(k, o); tree.set(k, [i, j]);
     };
     const fail = (pin) => { for (let n = journal.length - 1; n >= 0; n--) { const [k, old] = journal[n]; if (old) occ.set(k, old); else occ.delete(k); } return {ok: false, failed: pin}; };
-    let crossings = 0, cost = 0;
+    let crossings = 0, cost = 0, uTurn = false;
     mark(pins[0].i, pins[0].j, null, true);
     const todo = pins.slice(1).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
     for (const pin of todo) {
@@ -159,6 +182,7 @@ export class GridRouter {
       if (!path) return fail(pin);
       crossings += path.crossings; cost += path.cost;
       const cells = path.cells;
+      uTurn ||= hasUTurn(cells.map(([x, y]) => ({x, y})));
       for (let s = 0; s < cells.length; s++) {
         const [i, j] = cells[s], prev = cells[s - 1], next = cells[s + 1];
         const bend = prev && next && (prev[0] !== next[0] && prev[1] !== next[1]);
@@ -171,7 +195,7 @@ export class GridRouter {
     }
     this.nets.set(ni, {refs, edges, journal, crossings});
     this.crossings += crossings;
-    return {ok: true, crossings, cost};
+    return {ok: true, crossings, cost, uTurn};
   }
   /** Removes a routed net (restores the occupancy it changed). */
   undo(ni) {
@@ -185,24 +209,26 @@ export class GridRouter {
     const {W, H, blocked, near, pinCell, occ} = this, idx = (i, j) => this.idx(i, j);
     const heap = [], push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[k] = heap[p]; k = p; } heap[k] = e; };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
-    const dist = new Map(), came = new Map();
+    // flat tables shared by the searches of this router; a stamp marks the entries of the current one
+    const states = W * H * 4, tables = (this.tables ??= {dist: new Float64Array(states), came: new Int32Array(states), stamp: new Uint32Array(states), search: 0});
+    const {dist, came, stamp} = tables, search = ++tables.search;
     const target = [...tree.values()], xs=target.map(p=>p[0]), ys=target.map(p=>p[1]);
     const xmin=Math.min(...xs), xmax=Math.max(...xs), ymin=Math.min(...ys), ymax=Math.max(...ys);
     const h = (i,j) => weights?.kind ? 10*(Math.max(xmin-i,0,i-xmax)+Math.max(ymin-j,0,j-ymax)) : 0;
     const dirIdx = DIRS.findIndex((d) => d[0] === pin.dir[0] && d[1] === pin.dir[1]);
     const startKey = (pin.j * W + pin.i) * 4 + dirIdx;
-    dist.set(startKey, 0);
+    dist[startKey] = 0; stamp[startKey] = search;
     push([h(pin.i,pin.j), startKey, pin.i, pin.j, dirIdx, 0, 0]);
     let expanded = 0;
     while (heap.length) {
       if (weights?.kind && ++expanded > 20000) return null; // bounded automatic search; validated alternatives may be tried
       const [, sk, i, j, d, cr, cost] = pop();
-      if (dist.get(sk) < cost) continue;
+      if (dist[sk] < cost) continue;
       const here = idx(i, j), atStart = sk === startKey;
       if (!atStart && tree.has(here)) {
         const cells = [[i, j]];
         let k = sk;
-        while (k !== startKey) { k = came.get(k); cells.push([Math.floor(k / 4) % W, Math.floor(Math.floor(k / 4) / W)]); }
+        while (k !== startKey) { k = came[k]; cells.push([Math.floor(k / 4) % W, Math.floor(Math.floor(k / 4) / W)]); }
         cells.reverse();
         const out = cells.filter((c, s) => s === 0 || c[0] !== cells[s - 1][0] || c[1] !== cells[s - 1][1]);
         return {cells: out, crossings: cr, cost};
@@ -227,22 +253,26 @@ export class GridRouter {
           const axis = nd % 2 === 0 ? 'h' : 'v';
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
           if (weights?.pinClear && this._pinWithin(ni2, nj, weights.pinClear)) continue;   // a crossing next to a pin reads as a connection
-          const cross = weights?.kind && o.kind ? crossingCost(weights.kind, o.kind) * 10 * (weights.crossScale ?? 1) : CROSS;
+          let cross = weights?.kind && o.kind ? crossingCost(weights.kind, o.kind) * 10 : CROSS;
+          if (weights?.flatCross && Number.isFinite(cross)) cross = weights.flatCross;   // forbidden crossings stay forbidden
           if (!Number.isFinite(cross)) continue;
           step += cross; ncr++;
         }
         if (this.hug[nidx] && (this.hug[nidx] === 1) === (nd % 2 === 0)) step += BAR_HUG;   // moving along the bar, beside it
         if (near[nidx]) step += NEAR;
-        if (weights?.kind) {
-          const adjacent=nd%2===0?[[ni2,nj-1],[ni2,nj+1]]:[[ni2-1,nj],[ni2+1,nj]];
-          if(adjacent.some(([x,y])=>{const q=this.inside(x,y)&&occ.get(idx(x,y));return q&&q.net!==ni&&(nd%2===0?q.h:q.v);}))step+=NEAR;
+        if (weights?.kind && !weights.flatCross) {
+          const alongX = nd % 2 === 0;   // a foreign wire running beside this one
+          for (let side = -1; side <= 1; side += 2) {
+            const x = alongX ? ni2 : ni2 + side, y = alongX ? nj + side : nj, q = this.inside(x, y) ? occ.get(idx(x, y)) : undefined;
+            if (q && q.net !== ni && (alongX ? q.h : q.v)) { step += NEAR; break; }
+          }
         }
         if (nd !== d && !atStart) step += BEND;
         if (weights?.forward && nd === 0) step += 5; // search runs from consumer back to the driver
         const nk = nidx * 4 + nd, nc = cost + step;
-        if (dist.has(nk) && dist.get(nk) <= nc) continue;
+        if (stamp[nk] === search && dist[nk] <= nc) continue;
         if (occ.get(idx(i, j))?.net !== undefined && occ.get(idx(i, j)).net !== ni && nd !== d) continue;   // leaving a crossed cell: continue straight
-        dist.set(nk, nc); came.set(nk, sk);
+        dist[nk] = nc; came[nk] = sk; stamp[nk] = search;
         push([nc+h(ni2,nj), nk, ni2, nj, nd, ncr, nc]);
       }
     }
@@ -386,11 +416,12 @@ export function layoutMetricsByClass(state, registry) {
   return {classes: out, crossings, labels: labelCounts};
 }
 /** Hard constraints for newly generated wires, including fallback and post-processing. */
-export function assertDomainGeometry(state, registry, newIds = new Set(state.wires.map(w => w.id))) {
+export function assertDomainGeometry(state, registry, newIds = new Set(state.wires.map(w => w.id)), bentShafts = []) {
+  const bent = new Set(bentShafts);   // pins of shafts that cannot be straight (placed by the user, or more than two pins): drawn as power wires
   const byId = new Map(state.components.map(c => [c.id,c])), cls = new Map(), netOf = new Map();
   for (const n of computeNets(state, registry)) {
     const kinds = n.ports.map(p => componentPorts(registry, byId.get(p.componentId)).find(q => q.id === p.portId)).filter(p => p && p.kind !== 'any').map(portClass);
-    const k = kinds.sort((a,b) => CLASS_RANK[a]-CLASS_RANK[b])[0] ?? 'signal';
+    const k = n.ports.some(p => bent.has(refOf(p.componentId, p.portId))) ? 'power' : kinds.sort((a,b) => CLASS_RANK[a]-CLASS_RANK[b])[0] ?? 'signal';
     for (const id of n.wires) { cls.set(id,k); netOf.set(id,n.id); }
   }
   const segments = [];
@@ -489,6 +520,7 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
   return groups;
 }
 
+const FINALISTS = 3;   // candidates that get the local repair
 /** Lexicographic selection: never exchange an ambiguous electrical drawing for a shorter one. */
 export function compareLayoutQuality(a, b) {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
@@ -506,16 +538,20 @@ function measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,
   routingCost += stats.labelCost ?? 0;
   if (!domainPolicy) routingCost = (m.length + 60*m.bends + 300*m.crossings) / 10;
   const quality = analyzeWires(state, registry, {bodyOf: qualityBodyOf}), branch = branchReport(state, registry);
-  // Domain validity and connectivity already passed. Absolute geometric defects precede aesthetics.
-  Object.assign(stats,{routingCost, quality: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length,
-    quality.throughBody.length, quality.overlaps.length + branch.overlaps.length + branch.touches.length + branch.strayDots.length,
-    quality.crossingsNearPin.length, warnings.length, routingCost - m.length / G, m.length / G]});
+  // Domain validity and connectivity already passed. Defects that misread as another circuit come first, in order; the rest (a wire over a body,
+  // crossings, U-turns, bends, length, labels) is one weighted sum, so that no single measure is improved at any price.
+  const ambiguous = quality.overlaps.length + branch.overlaps.length + branch.touches.length + branch.strayDots.length;
+  const labels = Object.entries(stats.labelsAddedByClass ?? {}).reduce((sum, [k, n]) => sum + n * LEGIBILITY.label[k], 0);
+  const legibility = LEGIBILITY.throughBody * quality.throughBody.length + LEGIBILITY.nearPin * quality.crossingsNearPin.length + LEGIBILITY.crossing * quality.crossings.length
+    + LEGIBILITY.uTurn * quality.uTurns.length + LEGIBILITY.bend * quality.bends + LEGIBILITY.length * quality.length / G + labels + LEGIBILITY.nameLost * (stats.namesLost ?? 0);
+  Object.assign(stats, {routingCost, defects: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, quality.throughBody.length, ambiguous, quality.crossingsNearPin.length, warnings.length],
+    uTurns: quality.uTurns.length, quality: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, ambiguous, warnings.length, legibility]});
   Object.assign(stats, {wires: m.wires, junctions: m.junctions, crossings: m.crossings, length: m.length, bends: m.bends, pinsOnWire: m.pinsOnWire, shaftsOpen, warnings: warnings.length});
 }
 
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
  * remove a detour that is impossible to repair with both wire endpoints held fixed. */
-function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid}) {
+function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
   const report=s=>{const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
     return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};};
@@ -523,11 +559,11 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid}) {
   const original=partition(st);
   const before=report(st);
   const bad = new Set([...before.r.pinsOnWire.map(p=>p.wire),...before.b.touches.flatMap(p=>[p.wire,p.on]),
-    ...before.r.uTurns.map(p=>p.wire)]);
-  const implicated = new Set(before.r.pinsOnWire.map(p=>p.pin.split('.')[0]));
+    ...before.r.uTurns.map(p=>p.wire), ...before.r.throughBody.map(p=>p.wire), ...before.r.overlaps.flatMap(p=>p.wires), ...before.r.crossings.flatMap(p=>p.wires)]);
+  const implicated = new Set([...before.r.pinsOnWire.map(p=>p.pin.split('.')[0]), ...before.r.throughBody.map(p=>p.component)]);
   const leaves=st.wires.filter(w=>only.has(w.id)&&[w.from,w.to].some(e=>helpers.has(e.componentId)))
     .filter(w=>bad.has(w.id)||w.vertices.length>=2||[w.from,w.to].some(e=>implicated.has(e.componentId)))
-    .sort((a,b)=>Number([b.from,b.to].some(e=>implicated.has(e.componentId)))-Number([a.from,a.to].some(e=>implicated.has(e.componentId)))||Number(bad.has(b.id))-Number(bad.has(a.id))||b.vertices.length-a.vertices.length).slice(0,8);
+    .sort((a,b)=>Number([b.from,b.to].some(e=>implicated.has(e.componentId)))-Number([a.from,a.to].some(e=>implicated.has(e.componentId)))||Number(bad.has(b.id))-Number(bad.has(a.id))||b.vertices.length-a.vertices.length).slice(0,maxLeaves);
   for(const leaf of leaves) {
     const w=st.wires.find(x=>x.id===leaf.id);
     const end=[w.from,w.to].find(e=>helpers.has(e.componentId)), other=end===w.from?w.to:w.from;
@@ -546,7 +582,7 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid}) {
       const straight=ex.dir[0]===-d[0]&&ex.dir[1]===-d[1], perpendicular=ex.dir[0]*d[0]+ex.dir[1]*d[1]===0;
       if(!straight&&!perpendicular)continue;
       // A one-bend stub can move a crowded label sideways without moving the real component.
-      const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0]]:[[2,2],[3,2],[4,2],[2,3],[4,3]];
+      const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0],[10,0],[14,0],[18,0],[22,0]]:[[1,2],[2,2],[3,2],[4,2],[6,2],[2,3],[4,3]];
       for(const [n,m] of offsets) {
         const elbow={x:anchor.x+d[0]*n*grid,y:anchor.y+d[1]*n*grid};
         const at={x:elbow.x-ex.dir[0]*m*grid,y:elbow.y-ex.dir[1]*m*grid};
@@ -569,20 +605,21 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid}) {
 
 export function autoLayout(args) {
   const legacy = args.options?.priority === false;
-  const once = (orient, shaftSlack = 0, routingVariant = 0) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingVariant}});
+  const once = (orient, shaftSlack = 0, routingProfile = 'base') => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile}});
   const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
-  let winner, error;
-  const orientations = args.options?.orient === false ? [false] : [false,true];
-  const attempt = (orient, slack, variant) => {
-    try { return once(orient,slack,variant); }
+  // Orientation only concerns components that this call places.
+  const known = new Set([...(args.previous?.components ?? []).map(c => c.id), ...Object.keys(args.positions ?? {})]);
+  const places = args.netlist.components.some(c => !known.has(c.id));
+  const orientations = args.options?.orient === false ? [false] : legacy || places ? [false, true] : [true];
+  let error;
+  const attempt = (orient, slack, name) => {
+    try { return once(orient,slack,name); }
     catch (e) { error = e; return null; }
   };
   // Retain the original domain-aware result as the baseline, including its shaft-spacing retries.
-  const baseline = slack => {
-    const rs = orientations.map(orient => attempt(orient,slack,0)).filter(Boolean);
-    return rs.sort((a,b) => score(a)-score(b))[0];
-  };
-  winner = baseline(0);
+  const policyFirst = [];
+  const baseline = slack => { const rs = orientations.map(orient => attempt(orient,slack,'base')).filter(Boolean); policyFirst.push(...rs); return rs.sort((a,b) => score(a)-score(b))[0]; };
+  let winner = baseline(0);
   if (!winner || (orientations.length > 1 && winner.stats.pinsOnWire && !winner.stats.shaftsOpen)) {
     for (const slack of (legacy || !winner ? [20,60] : [20])) {
       const r = baseline(slack);
@@ -591,55 +628,55 @@ export function autoLayout(args) {
     }
   }
   if (legacy) { if(!winner) throw error; return winner; }
-  const better=(r,base)=>{
-    if(!r)return false;
-    if(!base)return true;
-    const a=r.stats.quality,b=base.stats.quality;
-    // No new geometric defect or fallback warning in exchange for improving another.
-    if(a.slice(0,7).some((v,i)=>v>b[i]))return false;
-    const hardBetter=compareLayoutQuality(a.slice(0,7),b.slice(0,7))<0;
-    if(!hardBetter&&(r.stats.crossings>base.stats.crossings||r.stats.bends>base.stats.bends))return false;
-    return compareLayoutQuality(a,b)<0;
+  // Local changes: no new geometric defect or fallback warning in exchange for improving another measure.
+  const better = (r, base) => {
+    if (!r) return false;
+    if (!base) return true;
+    const a = r.stats.defects, b = base.stats.defects;
+    if (a.some((v,i) => v > b[i])) return false;
+    if (compareLayoutQuality(a,b) >= 0 && (r.stats.crossings > base.stats.crossings || r.stats.bends > base.stats.bends)) return false;
+    return compareLayoutQuality(r.stats.quality, base.stats.quality) < 0;
   };
-  const consider=r=>{if(better(r,winner))winner=r;};
-  // A bounded independent reroute, with more terminal protection and constrained nets first.
-  if ((!winner || winner.stats.netsRouted) && (args.netlist.components.length <= 80 || !winner) && (!winner || winner.stats.quality.slice(0,7).some(Boolean) || winner.stats.bends > 0)) {
-    for (const orient of orientations) consider(attempt(orient,0,1));
-  }
-  if ((!winner || winner.stats.netsRouted) && args.options?.router !== 'pair' && args.netlist.components.length <= 24 &&
-      (!winner || winner.stats.crossings || winner.stats.quality.slice(0,7).some(Boolean) || winner.stats.bends > 12)) {
-    for (const orient of orientations) consider(attempt(orient,0,2));
-  }
-  // Topological templates are a single additional candidate, only for fresh automatically
-  // placed drawings. Explicit/user placements and the legacy comparator are never affected.
-  let topologyCandidate,topologyError;
+  const byQuality = (a, b) => compareLayoutQuality(a.stats.quality, b.stats.quality);
+  // Topological templates: only for fresh automatically placed drawings. Explicit/user placements and the legacy comparator are never affected.
   const bridges=args.options?.orient !== false && args.options?.topology !== false && !args.previous &&
       !Object.keys(args.positions??{}).length && args.netlist.components.length<=100 ? findPowerBridges(args.netlist.components) : [];
-  if(bridges.length) {
-    topologyCandidate=attempt(true,0,4);
-    if(!topologyCandidate)topologyError=error?.message;
+  let trial, topologyError;
+  if (bridges.length) {
+    const names = ['topology', ...(bridges.length > 1 && bridges.every(g => g.family === 'rectifier') ? ['topologyWide'] : [])];
     // Repair the candidate locally before rejecting it on remediable geometry.
-    if(topologyCandidate&&!better(topologyCandidate,winner)&&topologyCandidate.stats.quality.slice(0,7).some(Boolean))
-      topologyCandidate=refine(topologyCandidate);
-    consider(topologyCandidate);
-    if(winner!==topologyCandidate&&bridges.length>1&&bridges.every(g=>g.family==='rectifier')) {
-      const alternate=attempt(true,0,5);
-      if(alternate&&better(alternate,winner)){topologyCandidate=alternate;consider(alternate);}
-    }
+    const candidates = names.map(name => attempt(true,0,name)).filter(Boolean).map(refine).sort(byQuality);
+    if (!candidates.length) topologyError = error?.message;
+    trial = candidates[0];
   }
-  if(!winner)throw error;
-  if(bridges.length)winner.stats.topologyTrial=topologyCandidate?{groups:topologyCandidate.stats.bridgeGroups,bends:topologyCandidate.stats.bends,
-    crossings:topologyCandidate.stats.crossings,labels:topologyCandidate.stats.labelsAdded,quality:topologyCandidate.stats.quality,selected:winner===topologyCandidate}:{groups:bridges.length,selected:false,error:topologyError};
+  const selected = !!trial && better(trial, winner);
+  if (selected) winner = trial;
+  else if (!winner || winner.stats.netsRouted) {
+    // The wire-first baseline competes with bounded alternatives; the rungs of `legible` place the components farther apart, which opens channels.
+    const pool = [...policyFirst];
+    const add = name => { for (const orient of orientations) { const r = attempt(orient,0,name); if (r) pool.push(r); } };
+    const small = args.netlist.components.length <= 32;
+    if (small || !winner) add('guarded');
+    if (args.options?.router !== 'pair') for (const name of places ? ['legible','legibleWide','legibleWider'] : ['legible']) add(name);
+    if (!pool.length) {
+      // No candidate keeps the domain rules (components fixed by the user can enclose a pin): the circuit is still drawn, without them, and the result says so.
+      const r = autoLayout({...args, options: {...args.options, priority: false}});
+      return {...r, warnings: [...r.warnings, `sem traçado que respeite as prioridades por domínio (${error.message}); fios ortogonais simples`]};
+    }
+    winner = pool.sort(byQuality).slice(0, small ? pool.length : FINALISTS).map(refine).sort(byQuality)[0];
+  }
+  if(bridges.length)winner.stats.topologyTrial=trial?{groups:trial.stats.bridgeGroups,bends:trial.stats.bends,
+    crossings:trial.stats.crossings,labels:trial.stats.labelsAdded,quality:trial.stats.quality,selected}:{groups:bridges.length,selected:false,error:topologyError};
   // Local rip-up is cheaper than rebuilding the entire layout and also handles one remaining crossing
   // or excess bends in an otherwise clean schematic. Only newly generated wires are editable.
   function refine(winner) {
   const consider=r=>{if(better(r,winner))winner=r;};
-  if (winner.stats.netsRouted && (winner.stats.crossings || winner.stats.bends > 0 || winner.stats.quality.slice(0,7).some(Boolean))) {
+  if (winner.stats.netsRouted && (winner.stats.crossings || winner.stats.bends > 0 || winner.stats.defects.some(Boolean))) {
     const {registry,options={}}=args, G=options.grid??G_DEFAULT, sizeOf=options.sizeOf??defaultSize(registry);
     const previousIds=new Set((args.previous?.wires??[]).map(w=>w.id));
     const only=new Set(winner.document.wires.filter(w=>!previousIds.has(w.id)).map(w=>w.id));
     const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
-    const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
+    const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only,winner.stats.bentShafts);return true;}catch{return false;}};
     if (only.size) {
       const polished=clearPinsFromWires(winner.document,registry,{only,grid:G,bodyOf,hierarchical:true,extended:true,polish:true,rounds:2,maxWiresPerRound:8,acceptCandidate:valid});
       if(polished.moved && valid(polished.state)) {
@@ -662,7 +699,6 @@ export function autoLayout(args) {
   }
   return winner;
   }
-  winner=refine(winner);
   // Meters reserve their place in the physical graph; their final orientation and labels'
   // orientation/offset are decided against the completed route, never the user's drawing.
   if(!args.previous&&!Object.keys(args.positions??{}).length&&args.options?.orient!==false){
@@ -677,7 +713,7 @@ export function autoLayout(args) {
       const expected=partition(winner.document);
       const acceptCandidate=(candidate,previous)=>{
         try{
-          assertDomainGeometry(candidate,registry);
+          assertDomainGeometry(candidate,registry,undefined,winner.stats.bentShafts);
           fromJSON(candidate,registry);
           const a=report(candidate),b=report(previous);
           return partition(candidate)===expected&&hits(a)<hits(b)&&
@@ -701,12 +737,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const groundTypes = options.groundTypes ?? {};
   const groundSet = new Set(Object.values(groundTypes));
   const refNames = new Set(options.referenceNames ?? []);
-  const labelThreshold = options.labelThreshold ?? 420, maxCrossings = options.maxCrossings ?? 2;
   const routerKind = options.router ?? 'grid';
   const domainPolicy = options.priority !== false;
-  const variant = domainPolicy ? options.routingVariant ?? 0 : 0;
-  const classWeights = (kind, forward = false) => ({kind, bend: ROUTING_COST[kind].bend * 10 * (variant === 2 ? 2 : 1), crossScale: variant === 2 ? 3 : 1, near: ROUTING_COST[kind].near * 10, forward,
-    protectLeads: variant === 1 || variant === 2 || variant >= 4, pinClear: variant === 1 ? 2 : variant === 2 || variant === 5 ? 1 : 0});
+  const profile = (domainPolicy && PROFILES[options.routingProfile]) || PROFILES.base;
+  const {legible = false, repair = false} = profile;
+  const labelThreshold = (options.labelThreshold ?? 420) * (profile.reach ?? 1), maxCrossings = options.maxCrossings ?? 2;
+  const classWeights = (kind, forward = false) => ({kind, ...(legible ? {...LEGIBLE_WEIGHTS[kind], near: 3}
+    : {bend: ROUTING_COST[kind].bend * 10, near: ROUTING_COST[kind].near * 10, forward}),
+    protectLeads: !!profile.leads, pinClear: profile.pinClear ?? 0});
   const namedNets = new Set(options.namedNets ?? []);
   const warnings = [];
   let shaftsOpen = 0;                          // shafts (mechanical nets) that could not be drawn straight
@@ -799,7 +837,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const topologyLocked=new Set();
   if (todo.length) {
     if (!placement.size) {
-      if(variant>=4)bridgeGroups=placePowerTopology(todo,topologyLocked);
+      if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked);
       if(!bridgeGroups)fullPlacement(todo);
     } else incrementalPlacement(todo);
   }
@@ -872,7 +910,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const probe = {...h, position: {x: 0, y: 0}, rotation, mirror}, box0 = boxOf(probe, size);
       const q = portExit(registry, probe, hp, box0), face = {x: q.dir[0], y: q.dir[1]};
       const penalty = (rotation ? 3 : 0) + (mirror ? 1 : 0);   // a turned label (straight stub) beats a one-bend stub (cost >= 7): no U-shaped detour around the pin
-      for (const L of [20, 30, 40, 60, 80, 100, 120]) {
+      for (const L of repair ? [20, 30, 40, 60, 80, 100, 120, 140, 180, 220] : [20, 30, 40, 60, 80, 100, 120]) {
         // straight stub: helper pin at pin + e*L, helper facing back
         if (face.x === -e.x && face.y === -e.y) cands.push({rotation, mirror, at: {x: exit.pos.x + e.x * L, y: exit.pos.y + e.y * L}, cost: penalty + L / 10});
         // one-bend stub: helper pin at pin + e*L + s*perp*20, helper facing back along the perpendicular
@@ -896,7 +934,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
         if (occupied) continue;
       }
       const fit={position:probe.position,rotation:cand.rotation,mirror:cand.mirror};
-      if(variant > 0 && routerKind === 'grid') {
+      if(repair && routerKind === 'grid') {
         // A free helper body is not enough: its natural straight/L lead must also be free.
         // Keep the first body-only candidate as a fallback if all leads need detours.
         fallback ??= fit;
@@ -987,15 +1025,19 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // reference nets: a ground symbol per pin
   const poolByDomain = new Map();
   for (const g of groundPool) { const dom = d_of(g.type).ports[0].domain; if (!poolByDomain.has(dom)) poolByDomain.set(dom, []); poolByDomain.get(dom).push(g); }
+  const labelled = new Set();   // nets drawn with labels in this call
   const netList = [...nets.values()].filter((n) => n.pins.length || n.grounds.length);
   stats.nets = netList.filter((n) => n.reference || n.pins.length > 1).length;
   const refNets = netList.filter((n) => n.reference);
   const keptNetNames = new Set(keptNets.map((k) => k.net.name));
-  const routedShafts = new Set();
+  const routedShafts = new Set(), bentShafts = new Set(), placedNow = new Set(todo.map((c) => c.id));
+  stats.bentShafts = [];
   if (domainPolicy) for (const n of netList) {
     if (n.reference || n.pins.length < 2 || keptNetNames.has(n.name) || !n.pins.every(p => portClass(p.port) === 'mechanical')) continue;
     const tag = ++tagSeq, r = router.routeNet(tag,n.pins.map(p=>p.ref),classWeights('mechanical'));
     if (r.ok) { routedShafts.add(n.name); stats.netsRouted++; }
+    // only a placement of this call can be tried again; the user's components stay where they are and the shaft is drawn with corners
+    else if (n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) { bentShafts.add(n); stats.bentShafts.push(...n.pins.map((p) => p.ref)); }
   }
 
   for (const n of refNets) {
@@ -1016,7 +1058,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // priority classes (power > mechanical > thermal > signal): higher classes are routed first, in their order, and pay more for bends and crossings;
   // lower classes yield (accept a detour or a crossing of a higher class instead of pushing it aside). `options.priority === false` restores one class.
   const prioOn = options.priority !== false;
-  const netClass = (n) => (prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
+  const netClass = (n) => (bentShafts.has(n) ? 'power' : prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
   const weightsOf = (n) => prioOn ? classWeights(netClass(n), netClass(n) === 'signal' && n.pins.filter(p => p.port.kind === 'signal-out').length === 1) : null;
   const labelKind = n => netClass(n) === 'signal' && n.pins.some(p => portList(p.comp).some(q => isPhysical(q))) && n.pins.some(p => !portList(p.comp).some(q => isPhysical(q))) ? 'interface' : netClass(n);
   const difficulty = n => n.pins.reduce((sum,p) => {
@@ -1029,7 +1071,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     return sum + (9-free);
   },0);
-  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: variant>=4&&netClass(n)==='thermal'&&n.pins.length>2 ? -1 : CLASS_RANK[netClass(n)], difficulty: variant === 1 || variant === 2 ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: profile.topology&&netClass(n)==='thermal'&&n.pins.length>2 ? -1 : CLASS_RANK[netClass(n)], difficulty: profile.hardestFirst ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -1045,8 +1087,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   };
   function labelNet(n, maxWireCost = Infinity, singletons = false) {
     // Keep short local connections wired, using one label per cluster rather than one per pin.
-    if (!singletons && domainPolicy && routerKind === 'grid' && variant > 0 && n.pins.length >= 3) {
-      const groups = clusterLabelPins(n.pins, p => router.pinPos(p.ref), netClass(n) === 'power' ? 120 : 160);
+    if (!singletons && domainPolicy && routerKind === 'grid' && (profile.hybrid || (legible && netClass(n) === 'power')) && n.pins.length >= 3) {
+      const groups = clusterLabelPins(n.pins, p => router.pinPos(p.ref), netClass(n) === 'power' ? 120 * (profile.cluster ?? 1) : 160);
       if (groups.length > 1 && groups.length < n.pins.length && tryLabelNet(n,maxWireCost,groups)) return true;
     }
     return tryLabelNet(n,maxWireCost,n.pins.map(p=>[p]),singletons);
@@ -1074,7 +1116,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       for (const pl of plans) {
         const tag = ++tagSeq, r = router.routeNet(tag,[pl.pin.ref,...pl.group.filter(p=>p !== pl.pin).map(p=>p.ref),pinRefOfHelper(pl.h)],classWeights(netClass(n)));
         if (!r.ok) { ok=false; break; }
-        tags.push(tag); cost += r.cost / 10;
+        tags.push(tag);
+        if (hybrid && legible && r.uTurn) { ok=false; break; }   // a second label reads better than a wire that doubles back
+        cost += r.cost / 10;
       }
       if (!ok || !preferLabels(maxWireCost,labelCost(labelKind(n),plans.length,cost))) {
         for(const tag of tags.reverse()) router.undo(tag);
@@ -1092,6 +1136,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if (ok) for (const pl of plans) newHelpers.push(pl.h);
     } else for (const pl of plans) commitStub(pl);
     stats.labelsAdded += plans.length;
+    labelled.add(n.name);
     if (hybrid) stats.hybridNets = (stats.hybridNets ?? 0) + 1;
     (stats.labelsAddedByClass ??= {})[labelKind(n)] = (stats.labelsAddedByClass?.[labelKind(n)] ?? 0) + plans.length;
     stats.labelCost = (stats.labelCost ?? 0) + labelCost(labelKind(n), plans.length, 0);
@@ -1121,7 +1166,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     if (n.pins.length < 2) continue;
     // A shared heatsink across a bridge collects several thermal terminals in the
     // power lanes. Prefer separate label stubs here rather than cross the DC rails.
-    if(variant>=4&&netClass(n)==='thermal'&&cap&&n.pins.length>2&&labelNet(n,Infinity,true))continue;
+    if(profile.topology&&netClass(n)==='thermal'&&cap&&n.pins.length>2&&labelNet(n,Infinity,true))continue;
     const taps = tapGroups(n);
     if (taps) {
       for (const g of taps) {
@@ -1132,14 +1177,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       }
       continue;
     }
-    if (!domainPolicy && cap && (span > labelThreshold || backward(n))) { if (labelNet(n)) continue; }
+    if ((!domainPolicy || legible) && cap && (span > labelThreshold * (legible && netClass(n) === 'power' ? POWER_REACH : 1) || backward(n))) { if (labelNet(n)) continue; }
     const refs = n.pins.slice().sort((a,b) => Number(b.port.kind === 'signal-out') - Number(a.port.kind === 'signal-out')).map((p) => p.ref);
-    if (domainPolicy && variant !== 2 && cap && !isNamed(n) && preferLabels(span / G, labelCost(labelKind(n), refs.length))) { if (labelNet(n,span/G)) continue; }
+    if (domainPolicy && !legible && !profile.lateLabels && cap && !isNamed(n) && preferLabels(span / G, labelCost(labelKind(n), refs.length))) { if (labelNet(n,span/G)) continue; }
     if (routerKind === 'grid') {
       const tag = ++tagSeq, r = router.routeNet(tag, refs, weightsOf(n));
-      if (r.ok && !(cap && (domainPolicy ? preferLabels(r.cost / 10, labelCost(labelKind(n), refs.length,0)) : r.crossings > maxCrossings))) { stubNets.push(tag); continue; }
+      if (r.ok && !(cap && (domainPolicy && !legible ? preferLabels(r.cost / 10, labelCost(labelKind(n), refs.length,0)) : r.crossings > maxCrossings))) { stubNets.push(tag); continue; }
       if (r.ok) router.undo(tag);
-      if (cap && labelNet(n, domainPolicy && r.ok ? r.cost / 10 : Infinity)) continue;
+      if (cap && labelNet(n, domainPolicy && !legible && r.ok ? r.cost / 10 : Infinity)) continue;
       if (r.ok) { const again = router.routeNet(++tagSeq, refs, weightsOf(n)); if (again.ok) { stubNets.push(tagSeq); continue; } }
       warnings.push(`rede ${n.name}: sem rota livre; fios ortogonais simples (podem cruzar símbolos)`);
     }
@@ -1165,10 +1210,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   for (const w of documentJSON1.wires) if (!keptWireIds.has(w.id)) drawnNow.add(w.id);
   // a wire keeps one grid step from the pins it does not end at (see wire-clearance.js)
   const qualityBodyOf = c => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; };
-  let documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G, hierarchical: variant > 0, extended: variant > 0, rounds: variant > 0 ? 2 : 4, maxWiresPerRound: domainPolicy ? 8 : Infinity,
-    acceptCandidate: domainPolicy ? candidate => { try { assertDomainGeometry(candidate,registry,drawnNow); return true; } catch { return false; } } : null, bodyOf: qualityBodyOf}).state;
+  let documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G, hierarchical: repair, extended: repair, rounds: repair ? 2 : 4, maxWiresPerRound: domainPolicy ? 8 : Infinity,
+    acceptCandidate: domainPolicy ? candidate => { try { assertDomainGeometry(candidate,registry,drawnNow,stats.bentShafts); return true; } catch { return false; } } : null, bodyOf: qualityBodyOf}).state;
   if (domainPolicy) {
-    try { assertDomainGeometry(documentJSON, registry, drawnNow); }
+    try { assertDomainGeometry(documentJSON, registry, drawnNow, stats.bentShafts); }
     catch { documentJSON = documentJSON1; }
   }
   for (const c of documentJSON.components) {   // component counters follow the ids in use
@@ -1181,7 +1226,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   if (hasDiag) documentJSON.components.push(...(prev?.components ?? []).filter((c) => c.type === 'sep_region'));
   const {state} = fromJSON(documentJSON, registry);
   assertConnectivity(state, registry, nets, groundSet, refNames);
-  if (domainPolicy) assertDomainGeometry(state, registry, drawnNow);
+  if (domainPolicy) assertDomainGeometry(state, registry, drawnNow, stats.bentShafts);
+  stats.namesLost = netList.filter((n) => !n.reference && n.pins.length > 2 && !keptNetNames.has(n.name) && !labelled.has(n.name) && !AUTO_NET_NAME.test(n.name) && labelCapable(n)).length;
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
   return {document: documentJSON, stats, warnings};
 
@@ -1223,7 +1269,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const pitch=180,groupGap=420,geometry=[];
     // Series-connected rectifiers share a DC rail: stack the bridges instead of
     // stretching that common rail across both groups. Independent H bridges stay side by side.
-    const series=variant!==5&&groups.length===2&&groups.every(g=>g.family==='rectifier')&&groups.some(g=>groups.some(h=>g!==h&&g.bottom===h.top));
+    const series=!profile.sideBySide&&groups.length===2&&groups.every(g=>g.family==='rectifier')&&groups.some(g=>groups.some(h=>g!==h&&g.bottom===h.top));
     if(series)groups.sort((a,b)=>Number(groups.some(g=>g.bottom===a.top))-Number(groups.some(g=>g.bottom===b.top)));
     for(const [groupIndex,g] of groups.entries()) {
       const topY=160+(series?groupIndex*400:0),bottomY=topY+280;
@@ -1416,7 +1462,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const cols = [];
     for (const id of idsList) { const l = layer.get(id); (cols[l] ??= []).push(id); }
     const size = new Map(list.map((c) => [c.id, sizeOf(c)]));
-    const GAPX = variant === 2 ? 180 : 150, GAPY = variant === 2 ? 100 : 80;
+    const [GAPX, GAPY] = profile.gap ?? [150, 80];
     // pin offsets used to align neighbours: first pin of the connecting net
     const pinY = (c, ref) => { const pid = ref.split('.')[1]; const p = portList(c).find((q) => q.id === pid); return p ? p.offset.y : 0; };
     const y = new Map();
@@ -1565,7 +1611,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
         const box = boxOf(placedOf(cb, k.pl), sizeOf(cb));
         if (others.some((o) => box.x0 < o.x1 + 20 && o.x0 < box.x1 + 20 && box.y0 < o.y1 + 20 && o.y0 < box.y1 + 20)) continue;
         const sx0 = Math.min(k.a.x, k.bpos.x), sx1 = Math.max(k.a.x, k.bpos.x), sy0 = Math.min(k.a.y, k.bpos.y), sy1 = Math.max(k.a.y, k.bpos.y);
-        if (others.some((o) => o.x0 < sx1 && sx0 < o.x1 && o.y0 < sy1 && sy0 < o.y1)) continue;   // another body on the shaft
+        // another body on the shaft, or (domain policy) touching it: the router keeps the edge of a body blocked, so a shaft along one could not be drawn
+        const m = domainPolicy ? 5 : 0;
+        if ([...placement.entries()].some(([id, p]) => { if (id === cb.id || (m && id === ca.id)) return false; const o = boxOf(placedOf(comps.get(id), p), sizeOf(comps.get(id))); return o.x0 - m < sx1 && sx0 < o.x1 + m && o.y0 - m < sy1 && sy0 < o.y1 + m; })) continue;
         placement.set(cb.id, k.pl);
         return true;
       }

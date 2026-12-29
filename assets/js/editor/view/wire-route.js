@@ -258,14 +258,15 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
     const pts = simplifyPath(full(c));
     if (first && !(pts.length > 1 && dirOfSeg(pts[0], pts[1]).x === first.dir.x && dirOfSeg(pts[0], pts[1]).y === first.dir.y && Math.abs(pts[1].x - pts[0].x) + Math.abs(pts[1].y - pts[0].y) >= first.min)) continue;
     let ok = true, len = 0, ov = 0, extra = 0;
-    for (let i = 1; i < pts.length && ok; i++) {
+    for (let i = 1; i < pts.length; i++) len += Math.abs(pts[i - 1].x - pts[i].x) + Math.abs(pts[i - 1].y - pts[i].y);
+    if ((pts.length - 2) * bendCost + len >= bestScore) continue;   // every other term only adds: this candidate cannot win
+    for (let i = 1; i < pts.length && ok; i++) if (rects.some((r) => blockedBy(pts[i - 1], pts[i], r))) ok = false;
+    if (!ok) continue;
+    for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
-      if (rects.some((r) => blockedBy(a, b, r))) ok = false;
-      len += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
       for (const [p, q, cc] of wireSegs) { ov += overlapLen(a, b, p, q); if (cc && crossPoint(a, b, p, q)) extra += cc; }
       for (const bd of bodies) if (!((bd.skipFirst && i === 1) || (bd.skipLast && i === pts.length - 1)) && segmentInRect(a, b, bd.r)) extra += BODY_COST;
     }
-    if (!ok) continue;
     const firstH = pts.length > 1 && pts[0].y === pts[1].y && pts[0].x !== pts[1].x;
     const score = (pts.length - 2) * bendCost + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3) + touches(pts, avoidPoints, wireSegs) + extra;
     if (score < bestScore) { bestScore = score; best = pts; }

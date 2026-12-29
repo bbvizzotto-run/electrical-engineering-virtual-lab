@@ -21,17 +21,17 @@ export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid =
   let st = JSON.parse(JSON.stringify(state)), moved = 0;
   const hard = hardOf(extended);
   const report = (s) => analyzeWires(s, registry, {bodyOf});
-  let score = wireQualityScore(report(st));
+  let current = {report: report(st), branch: branchReport(st, registry)};   // of `st`: measured again only when a route is replaced
   const quality = (r,b) => [r.pinsOnWire.length, r.bodyOverlaps.length, r.throughBody.length,
     r.overlaps.length + b.overlaps.length + b.touches.length + b.strayDots.length, r.crossingsNearPin.length,
     r.crossings.length, r.uTurns.length, r.bends, r.length];
   const improves = (a,b) => { for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]<b[i]; return false; };
   for (let round = 0; round < rounds; round++) {
-    const rp = report(st), bad = [...new Set([...rp.pinsOnWire.map((x) => x.wire), ...(hierarchical ? branchReport(st,registry).touches.flatMap(x=>[x.on,x.wire]) : []), ...(extended ? [...rp.throughBody.map((x) => x.wire), ...rp.overlaps.flatMap((x) => x.wires), ...rp.crossingsNearPin.flatMap((x) => x.wires)] : []), ...(polish ? [...rp.crossings.flatMap(x=>x.wires), ...rp.uTurns.map(x=>x.wire), ...[...st.wires].sort((a,b)=>b.vertices.length-a.vertices.length).filter(w=>w.vertices.length>=2).map(w=>w.id)] : [])])].filter((id) => !only || only.has(id));
+    const rp = current.report, bad = [...new Set([...rp.pinsOnWire.map((x) => x.wire), ...(hierarchical ? current.branch.touches.flatMap(x=>[x.on,x.wire]) : []), ...(extended ? [...rp.throughBody.map((x) => x.wire), ...rp.overlaps.flatMap((x) => x.wires), ...rp.crossingsNearPin.flatMap((x) => x.wires)] : []), ...(polish ? [...rp.crossings.flatMap(x=>x.wires), ...rp.uTurns.map(x=>x.wire), ...[...st.wires].sort((a,b)=>b.vertices.length-a.vertices.length).filter(w=>w.vertices.length>=2).map(w=>w.id)] : [])])].filter((id) => !only || only.has(id));
     if (!bad.length) break;
     let progress = false;
     for (const id of bad.slice(0,maxWiresPerRound)) {
-      const w = st.wires.find((x) => x.id === id), before = report(st), beforeBranch = branchReport(st, registry);
+      const w = st.wires.find((x) => x.id === id), before = current.report, beforeBranch = current.branch, tried = new Set([JSON.stringify(w.vertices)]);
       const a = endpointPosition(st, registry, w.from), b = endpointPosition(st, registry, w.to);
       if (!a || !b) continue;
       const pins = [...pinsOf(st, registry).map((p) => p.pos), ...(hierarchical ? st.junctions.map(j=>j.position) : [])].filter((p) => !same(p, a) && !same(p, b));
@@ -50,11 +50,13 @@ export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid =
       for (const extra of tries) {
         const r = routeOrthogonal(a, b, {obstacles: [...boxes, ...pins.map((p) => ({x: p.x - 1, y: p.y - 1, width: 2, height: 2}))], existingWires: others, avoidPoints: pins, bodies, grid, crossCost: 40, ...extra});
         if (!r.routed) continue;
-        const cand = JSON.parse(JSON.stringify(st)), cw = cand.wires.find((x) => x.id === id);
-        cw.vertices = r.points.slice(1, -1).map((p) => ({x: p.x, y: p.y}));
-        const rep = report(cand), s = wireQualityScore(rep), nextBranch = hierarchical ? branchReport(cand,registry) : null;
+        const vertices = r.points.slice(1, -1).map((p) => ({x: p.x, y: p.y})), routeKey = JSON.stringify(vertices);
+        if (tried.has(routeKey)) continue;   // the options often agree on the route
+        tried.add(routeKey);
+        const cand = {...st, wires: st.wires.map((x) => (x.id === id ? {...x, vertices} : x))};
+        const rep = report(cand), nextBranch = hierarchical ? branchReport(cand,registry) : null;
         // fewer pins on wires, no other defect gained
-        if ((hierarchical ? improves(quality(rep,nextBranch),quality(before,beforeBranch)) : hard(rep) < hard(before)) && (!extended || ((rep.uTurns.length <= before.uTurns.length || (polish && rep.pinsOnWire.length < before.pinsOnWire.length && rep.uTurns.length <= before.uTurns.length+1)) && rep.crossings.length <= before.crossings.length)) && DEFECTS.every((k) => rep[k].length <= before[k].length) && rep.pinsOnWire.length <= before.pinsOnWire.length && (!polish || (rep.crossingsNearPin.length<=before.crossingsNearPin.length && nextBranch.touches.length<=beforeBranch.touches.length)) && branchOk(cand, beforeBranch, registry) && (!acceptCandidate || acceptCandidate(cand))) { st = cand; score = s; moved++; progress = true; break; }
+        if ((hierarchical ? improves(quality(rep,nextBranch),quality(before,beforeBranch)) : hard(rep) < hard(before)) && (!extended || ((rep.uTurns.length <= before.uTurns.length || (polish && rep.pinsOnWire.length < before.pinsOnWire.length && rep.uTurns.length <= before.uTurns.length+1)) && rep.crossings.length <= before.crossings.length)) && DEFECTS.every((k) => rep[k].length <= before[k].length) && rep.pinsOnWire.length <= before.pinsOnWire.length && (!polish || (rep.crossingsNearPin.length<=before.crossingsNearPin.length && nextBranch.touches.length<=beforeBranch.touches.length)) && branchOk(cand, beforeBranch, registry) && (!acceptCandidate || acceptCandidate(cand))) { st = cand; current = {report: rep, branch: nextBranch ?? branchReport(cand, registry)}; moved++; progress = true; break; }
       }
     }
     if (!progress) break;
