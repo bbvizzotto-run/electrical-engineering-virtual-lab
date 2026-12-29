@@ -447,7 +447,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const checkSignals = takeCheckSignals(sim, hidden);
   const { output, figureOps, figures, postVars, files, error } = await postStage(flat, init, sim, { loader, log, continuous, scenario, keep: keepResult });
   const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader, files: model.files, scenario }) : [];
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, ...(commands ? { inputLog: sim.inputLog, inputRefused: sim.inputRefused } : {}), figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}), ...(error ? { postError: error } : {}) };
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, ...(commands ? { inputLog: sim.inputLog, inputRefused: sim.inputRefused, inputDiscarded: sim.inputDiscarded } : {}), figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}), ...(error ? { postError: error } : {}) };
 }
 export { flattenModel };
 

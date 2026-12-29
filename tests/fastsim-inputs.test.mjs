@@ -67,3 +67,32 @@ test('the commands do not change the simulation step', async () => {
   assert.equal(cmd.stats.steps, plain.stats.steps);
   assert.deepEqual(Array.from(cmd.t), Array.from(plain.t));
 });
+
+test('edges taken in different effective steps of ONE grid step keep two log entries, and the replay is point to point (clock cuts)', async () => {
+  const m = model([{id: 'Z', type: 'zoh', params: {Ts: 1.5e-4}, ports: {u: 'y', y: 'z'}}, {id: 'PZ', type: 'probe', params: {name: 'z'}, ports: {u: 'z'}}]);
+  m.simulation = {tStop: 0.01, dt: 1e-4, decimation: 1, switchingEvents: true};
+  const live = createCommandQueue(); live.edge('IN1', 3); live.edge('IN1', 0);
+  const a = await runModel(m, {}, {loader, keepResult: true, commands: live});
+  const ev = a.inputLog;
+  assert.equal(ev.length, 2);
+  assert.ok(ev[1].step > ev[0].step, `steps ${ev[0].step}, ${ev[1].step}`);
+  const b = await runModel(m, {}, {loader, keepResult: true, commands: createReplay(ev)});
+  for (const k of ['y', 'z', 'x']) assert.deepEqual(Array.from(b.signals[k]), Array.from(a.signals[k]), k);
+  assert.deepEqual(b.inputLog.map(({seq, ...e}) => e), ev.map(({seq, ...e}) => e));
+});
+
+test('a full queue refuses presses (counted) but never a release, so a momentary button cannot stay held', () => {
+  const q = createCommandQueue({maxEdges: 2});
+  assert.ok(q.edge('B', 1) > 0); assert.ok(q.edge('B', 0) > 0);
+  assert.equal(q.edge('B', 1), 0, 'a third edge that is a press is refused');
+  assert.equal(q.refused, 1);
+  assert.ok(q.edge('B', 0) > 0, 'a release is kept');
+  assert.deepEqual(q.take(0).map((e) => e.value), [1]); assert.deepEqual(q.take(1).map((e) => e.value), [0]); assert.deepEqual(q.take(2).map((e) => e.value), [0]);
+});
+
+test('commands still waiting when the run ends are reported as discarded, never silently lost', async () => {
+  const q = createCommandQueue({maxEdges: 1000});
+  for (let i = 0; i < 150; i++) q.edge('IN1', i % 2 ? 0 : 1);   // one edge per step: a 100-step run cannot take them all
+  const r = await runModel(model(), {}, {loader, keepResult: true, commands: q});
+  assert.equal(r.inputLog.length, 101); assert.equal(r.inputDiscarded, 49);
+});

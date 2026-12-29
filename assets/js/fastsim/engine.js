@@ -854,7 +854,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(Number.isFinite(N) ? k / N : 0); }
     if (commands && (drainInputs || commands.pending?.())) {   // what arrived while the Worker was between slices; at most the edges the queue allows per step
       drainInputs = false;
-      for (const e of commands.take(k, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); inputLog.push({ ...e, step: k, t: c.t }); } else inputRefused++; }
+      for (const e of commands.take(tick, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); inputLog.push({ ...e, step: tick, t: c.t }); } else inputRefused++; }   // `tick` counts every effective step (also the ones cut by a clock or an event); `k` only the grid: two edges in one `k` must stay two steps
     }
     evalSignals();
     if (onChunk && (tick & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
@@ -1028,6 +1028,6 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, ...(commands ? { inputLog, inputRefused } : {}), stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
+  return { t, signals: signalsOut, times, rates, ...(commands ? { inputLog, inputRefused, inputDiscarded: commands.pending?.() ?? 0 } : {}), stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     diodeLocalization, eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

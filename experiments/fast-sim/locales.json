@@ -3039,7 +3039,8 @@
   "tip.scope": "Traça o sinal ligado, na janela de tempo escolhida. Não altera a simulação.",
   "opt.green": "Verde",
   "opt.red": "Vermelho",
-  "opt.blue": "Azul"
+  "opt.blue": "Azul",
+  "run.inputsLost": "Comandos não aplicados: {refused} recusados (fila cheia), {discarded} ainda na fila quando a execução terminou."
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -6081,7 +6082,8 @@
   "tip.scope": "Plots the connected signal over the chosen time window. It does not change the simulation.",
   "opt.green": "Green",
   "opt.red": "Red",
-  "opt.blue": "Blue"
+  "opt.blue": "Blue",
+  "run.inputsLost": "Commands not applied: {refused} refused (queue full), {discarded} still waiting when the run ended."
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -9123,6 +9125,7 @@
   "tip.scope": "Dibuja la señal conectada en la ventana de tiempo elegida. No altera la simulación.",
   "opt.green": "Verde",
   "opt.red": "Rojo",
-  "opt.blue": "Azul"
+  "opt.blue": "Azul",
+  "run.inputsLost": "Comandos no aplicados: {refused} rechazados (cola llena), {discarded} aún en cola al terminar la ejecución."
  }
 }
