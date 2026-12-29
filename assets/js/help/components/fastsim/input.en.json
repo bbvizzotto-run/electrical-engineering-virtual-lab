@@ -1,0 +1,36 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "input",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Command input",
+  "summary": "Engine block that carries the value commanded by a widget of the Canvas (slider, switch, button) into the simulation. Not in the palette: the command widgets are its faces. Before any command it holds the initial value; a command is applied at a step boundary and held until the next one.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Value of the command (real).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "Output equals the last applied command, or the initial value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "initial": {
+        "text": "Value held before the first command."
+      }
+    },
+    "notes": [
+      "The block id is the channel of the command. The step of the simulation never changes; the effective step and instant of each command are logged."
+    ]
+  }
+}

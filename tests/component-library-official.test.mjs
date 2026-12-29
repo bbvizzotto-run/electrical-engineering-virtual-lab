@@ -127,7 +127,7 @@ test('externas no índice: link fixado num commit, id fora de eevl.*, campos com
   for (const u of ['https://raw.githubusercontent.com/joana/bibs/main/mini.evlib', `https://raw.githubusercontent.com/joana/bibs/${'a'.repeat(40)}/../x.evlib`, `https://example.com/joana/bibs/${'a'.repeat(40)}/mini.evlib`, `https://cdn.jsdelivr.net/gh/joana/bibs@1.0/mini.evlib`])
     assert.equal(pinnedLink(u), false, u);
   const idx = libraryIndex(files, [extEntry()]);
-  assert.deepEqual(idx.libraries.map((e) => [e.source, e.id]), [['eevl', 'eevl.cc_cc'], ['eevl', 'eevl.hvdc'], ['external', 'joana.mini']]);
+  assert.deepEqual(idx.libraries.map((e) => [e.source, e.id]), [['eevl', 'eevl.cc_cc'], ['eevl', 'eevl.hvdc'], ['eevl', 'eevl.inversores'], ['external', 'joana.mini']]);
   assert.equal(validEntry(idx.libraries.at(-1)), true);
   assert.throws(() => libraryIndex(files, [extEntry({url: 'https://raw.githubusercontent.com/joana/bibs/main/mini.evlib'})]), /fixado/);
   assert.throws(() => libraryIndex(files, [extEntry({id: 'eevl.mini'})]), /eevl/);

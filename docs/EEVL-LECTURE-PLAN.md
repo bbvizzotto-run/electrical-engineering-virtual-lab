@@ -549,7 +549,7 @@ notas privadas antes de compartilhar o arquivo.
 | Download **leve** (dependências no site) | **[Proposta, decisão do autor]** HTML com o documento e os recursos da aula, que **carrega do site do EEVL** o runtime e os aplicativos (bibliotecas grandes como KaTeX/Plotly ficam fora). Aceito para não gerar HTML muito grande; exige conexão ou cache offline. |
 | Pacote portátil com recursos locais | **[Proposta]** Pasta ou ZIP com documento, recursos e o runtime necessário, servido estaticamente (qualquer servidor estático, ou o próprio site do EEVL). |
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
-| PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
+| **Exportação em PDF** | **[Proposta, decisão do autor de 29/12/2026]** Converter a aula inteira em PDF estático em dois modos: slides (uma página por slide) e leitura (texto corrido, A4). Reutilizar a impressão existente e completar a preparação dos instantâneos, a interface de exportação e os testes; ver 8.4 (L10a). |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
 | **Abrir no simulador completo** (aula baixada → site) | **[Feito nos quatro aplicativos com modo compacto](LESSON-VIEW.md#valores-no-endereço); proposta nos demais.** Botão discreto no quadro de um aplicativo que abre a página completa do EEVL **com o estado atual** (inclusive o que o aluno alterou em parâmetros), sem servidor. Depende do contrato `exportarEstado`/`restaurarEstado` (seção 7). Detalhes em 8.1. |
 | **Simulação embutida × do site** (escolha do professor, por quadro) | **[Feito nos quatro aplicativos com modo compacto](EEVL-LECTURE-L5.md#dentro-da-aula); proposta nos demais.** Pedido do autor em 25/12/2026. O professor escolhe, por quadro, entre **embutida** (versão simplificada dentro do HTML, funciona sem o site) e **do site** (iframe do simulador completo, HTML pequeno). Nos dois casos o botão leva a simulação, como está na aula, ao simulador completo. Detalhes em 8.2. |
@@ -679,6 +679,108 @@ Conclusões: (1) o código do aplicativo é pequeno; quem decide o tamanho é o 
 4. Registrar o que faltou e decidir entre ampliar o traçador próprio e manter a vista só na opção "do site".
 
 **Alternativas a medir no mesmo teste:** um pacote parcial do Plotly (só `scatter`, que mantém a aparência atual, mas pesa mais que o uPlot) e outras bibliotecas leves. A escolha final depende da medição, e não está decidida.
+
+### 8.4 Conversor de aulas para PDF: slides e leitura **[Proposta, pedido do autor em 29/12/2026]**
+
+O PDF é um material estático para estudo, impressão, distribuição e arquivamento (inclusive
+no Moodle), derivado do **mesmo HTML nativo**. Não substitui o HTML interativo nem se torna
+um segundo formato editável. O [modo leitura](EEVL-LECTURE-READING.md) já possui regras
+de impressão para A4 e o modo slides imprime uma página por slide; essa base deve ser
+reutilizada. A funcionalidade planejada é uma exportação explícita, previsível e testada,
+não apenas a existência de CSS de impressão.
+
+**Interface:** ação **Exportar PDF** no editor, com escolha explícita de **Slides** ou
+**Leitura**, independente do modo em que o professor está editando ou visualizando.
+Oferecer a mesma ação na aula distribuída quando o ambiente permitir imprimir; sem controles
+docentes. Exportar todos os slides na ordem do documento por padrão. Nome sugerido a partir
+do título/nome da aula, com sufixo do modo. Prévia e seleção de páginas/slides são melhorias
+opcionais; não obrigar um painel complexo para a primeira entrega. Textos da interface
+em pt-BR, en e es.
+
+| Modalidade | Regras para o PDF |
+|---|---|
+| **Slides** | Uma página por slide, tamanho/proporção do palco da aula (paisagem quando o slide assim for); preservar posições, tema, fontes, grupos, fundos, recortes, imagens, SVG, gráficos e equações. Mostrar todos os itens de revelação progressiva de cada slide no estado final, sem repetir páginas para cada clique ou marca de narração. Não incluir texto exclusivo da leitura nem notas privadas do apresentador. |
+| **Leitura** | A4 em retrato como padrão, texto corrido, margens de impressão e paginação natural (sem forçar nova página a cada slide); utilizar a semântica, a ordem, os grupos de desenhos e as regras de visibilidade do modo leitura existente, inclusive seu texto complementar. Preservar títulos, numeração de equações/figuras, referências, tabelas, código e links; aplicar quebras que evitem linhas órfãs, títulos isolados, figuras cortadas e tabelas ilegíveis. Não incluir objetos exclusivos dos slides ou notas privadas. |
+
+**Conteúdo interativo e fidelidade:**
+
+- Priorizar texto pesquisável e selecionável, fontes disponíveis localmente e conteúdo vetorial
+  (SVG/KaTeX/diagramas) quando o conversor preservar corretamente; não rasterizar páginas
+  inteiras como implementação padrão. Para canvas ou outros componentes que não geram vetor,
+  usar instantâneo raster com resolução suficiente, preservando proporção e recorte.
+- Preparar todos os slides, inclusive os fora da tela, e aguardar imagens, fontes, equações
+  e quadros prontos antes de imprimir. Usar o contrato de instantâneos dos aplicativos
+  incorporados (6.2, L5/L8), sem iniciar simulação adicional nem alterar estado de sessões.
+  **Decisão do autor: o PDF deve representar o estado atual da simulação no momento da
+  exportação**, incluindo parâmetros/controles alterados, circuito, resultados, gráficos,
+  leituras e demais elementos visíveis em cada quadro, sem interatividade. Capturar uma
+  versão coerente de cada sessão (inclusive se várias vistas estão em slides distintos),
+  sem continuar atualizando os instantâneos durante a conversão. Durante uma execução ao
+  vivo, congelar a representação no instante de captura (com indicação do instante quando
+  aplicável), sem interromper nem reiniciar a execução. O estado inicial do professor só
+  representa o atual se a sessão ainda não sofreu alterações. Para vistas não montadas,
+  obter instantâneo a partir da sessão existente sem disparar nova simulação; se não houver
+  estado/resultado disponível, mostrar a condição real de não executado ou indisponível,
+  nunca inventar resultados ou substituir silenciosamente pelo estado inicial. Avisar quais
+  quadros ficaram sem representação e oferecer alternativa estática identificada,
+  com link ao HTML/app se disponível; não deixar páginas vazias silenciosamente.
+- Exercícios em PDF têm enunciados e figuras estáticos, sem execução ou correção automática;
+  não revelar gabaritos protegidos, código do professor ou respostas individuais por padrão.
+  Narrativas em áudio, animações e controles interativos não são executáveis no PDF:
+  preservar apenas o texto destinado ao aluno no modo escolhido e, quando pertinente, links
+  para a aula interativa. Não exportar estado de UI, botões, barras, guias ou cursores do editor.
+- Preservar tema da aula por padrão; avaliar opção clara/econômica para impressão em papel
+  sem comprometer contraste. A escolha de tema de exportação não modifica o HTML original.
+
+**Estratégia técnica e limites:**
+
+1. Primeira entrega (L10a): documento/vista de impressão isolada ou equivalente, reutilizando
+   os renderizadores e estilos de impressão do Lecture, com preparação dos recursos e
+   instantâneos. Usar o diálogo nativo do navegador para escolher **Salvar como PDF**;
+   deixar claro que o navegador controla o destino e a confirmação, sem prometer download
+   automático ou acesso ao arquivo resultante via `window.print()`. Restaurar modo, foco
+   e posição de navegação ao sair, inclusive ao cancelar.
+2. Avaliar uma geração direta de arquivo PDF no cliente, sem diálogo, **somente se** oferecer
+   fidelidade, texto e vetores preservados, paginação, compatibilidade e tamanho aceitáveis
+   frente ao caminho nativo. Antes de incorporar biblioteca, inventariar soluções internas,
+   auditar licença, dependências e custos, e comparar resultados; não escolher biblioteca
+   agora. Se a geração direta não atender aos critérios, manter o diálogo nativo como
+   conversor oficial.
+3. Hospedagem estática e offline: não enviar a aula a serviço externo e não exigir servidor
+   de conversão, instalação de navegador headless pelo professor, Node ou Python em execução.
+   Manter CSP e isolamento de conteúdo importado; não executar código de usuário para
+   obter o PDF. O empacotamento dos recursos de exportação segue o offline modular existente.
+
+**Candidata à geração direta (indicada pelo autor): [bloodpdf](https://github.com/ilyasakin/bloodpdf).**
+**[Pendente de validação no EEVL]** O README do projeto declara motor MIT, SDK JavaScript
+para navegador e WebAssembly de aproximadamente 1 MB (sem imports do host), geração de
+PDF 1.7 em memória, paginação CSS, fontes TrueType, links e SVG vetorial. Os números de
+desempenho são resultados publicados pelo próprio projeto, não medições do EEVL. Não é
+um navegador completo: a equivalência com a saída do Lecture, sobretudo posicionamento
+absoluto e transformações do slide, máscaras/recortes SVG, CSS e fontes do KaTeX,
+precisa de verificação. O conversor receberia a **vista estática preparada** pelo Lecture,
+com os estilos e recursos necessários resolvidos/localizados e os instantâneos, não
+o HTML interativo bruto com scripts e iframes. As fontes também precisam de auditoria
+(as distribuídas pelo projeto declaram OFL). Avaliar a versão publicada, proveniência,
+licenças, compilação WASM sob a CSP atual (sem relaxá-la), uso offline, dependências,
+tempo, memória e tamanho dos arquivos em comparação com o PDF nativo do Chromium,
+em ambos os modos do Lecture. Só incorporar se passar pelos critérios de aceitação;
+nenhum código externo é incluído nesta etapa documental.
+
+**Aceitação e testes:** gerar PDFs reais de uma aula com texto longo, slides de proporções
+distintas (em aulas distintas), equações, tabelas, links, imagens recortadas, revelação,
+texto exclusivo de leitura, notas privadas, exercício e quadro de simulador com instantâneo.
+Conferir número de páginas, dimensões, sequência, visibilidade, texto extraível, links,
+numeração, nitidez e ausência de cortes/sobreposições. Verificar também aula longa,
+tema escuro, alteração de parâmetros e resultados antes da exportação (comparar com os
+quadros do PDF nos dois modos, inclusive uma sessão em execução ao vivo e vistas em slides
+distintos), recursos indisponíveis, cancelamento sem mudar estado, uso offline e abertura
+do PDF num leitor comum/Moodle. Automatizar em Chromium (modo de impressão/PDF de teste),
+com inspeção visual e de texto; validar no Firefox e Safari e documentar divergências
+antes de declarar suporte. Testar arquivo local e aula servida. A exportação estática
+básica pode começar sobre L3/L4/L4c e o modo leitura já existente, sem esperar todos os
+simuladores; a captura completa de aplicações depende dos respectivos contratos L5/L8.
+Não anunciar L10a como concluído somente porque a impressão já existe.
 
 ## 9. Experiência de autoria visual **[Proposta]**
 
@@ -863,6 +965,75 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 
 **9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado** (o destino é o HTML, 7.3): a conversão fica com as IAs (7.3).
 
+**9.1.7 Editor visual de texto de leitura e anotações do apresentador [Proposta, aprovada pelo autor em 29/12/2026].**
+
+No painel abaixo de cada slide, as abas **Texto de leitura** e **Anotações do apresentador**
+devem oferecer edição rica visual, como uma caixa de texto do slide, sem obrigar o usuário
+a escrever marcações. Continuam sendo textos independentes, não objetos posicionados
+no palco. A [documentação atual do modo leitura](EEVL-LECTURE-READING.md) descreve a
+visibilidade e a posição antes/depois do conteúdo do slide. Hoje, `notes-panel.js` utiliza
+um campo de texto com atalhos de marcação e `notes.js` converte a árvore HTML para Markdown;
+se a conversão não for fiel, o campo é somente leitura até o usuário autorizar a perda.
+A edição visual deve permitir trabalhar diretamente com a estrutura preservada.
+
+**Ferramentas iniciais (as mesmas nos dois campos):**
+
+- Parágrafo normal e estilos de título 1, 2 e 3; níveis semânticos coerentes com a
+  hierarquia da aula, sem criar novos slides ou seções de navegação involuntariamente.
+  Reaproveitar estilos do tema (sem exigir tamanho fixo de caixa).
+- Negrito, itálico, sublinhado; listas de marcadores e numeradas, com níveis de recuo,
+  continuação e saída de listas pelo teclado; hyperlinks.
+- Equações LaTeX em linha e em bloco, usando o editor/renderizador de equações das
+  caixas de texto e guardando o LaTeX original. Integrar a [numeração e referências
+  existentes](EEVL-LECTURE-NUMBERING.md): equações e citações do texto de leitura
+  seguem a ordem pública da aula e sua posição antes/depois do slide; as anotações
+  do apresentador não geram números públicos, nem alteram a bibliografia do aluno.
+  Permitir referências válidas do apresentador a alvos públicos sem mudar a sua contagem.
+- Barra de formatação contextual (ou a mesma barra do texto do slide, com ações
+  pertinentes), teclado, foco visível, colar texto com formatação sanitizada,
+  desfazer/refazer na história comum do documento e seleção preservada ao acionar
+  a barra. A narração continua em aba própria, fora desta mudança.
+
+**Implementação e interoperabilidade:**
+
+- Reutilizar o editor de texto rico, modelo de texto, renderização LaTeX, diálogos de
+  links/referências e comandos existentes no Lecture; se necessário, extrair apenas
+  a parte de edição independente do palco para um módulo comum aos três contextos
+  (caixa do slide, leitura e notas). Não criar três editores ou uma segunda
+  representação do conteúdo em JSON.
+- Manter o HTML nativo como fonte de verdade, o `aside[data-role="speaker-note"]`
+  e o objeto exclusivo de leitura (`data-show="reading"`), os IDs e as referências.
+  Auditar o subconjunto HTML permitido e evoluí-lo para títulos estruturados apenas
+  se necessário, atualizando formato, validador/sanitizador, serializador, guia para
+  IA e exemplos. A edição textual/Markdown pode permanecer como opção explícita,
+  desde que seja ida e volta fiel para as estruturas suportadas.
+- Abrir aulas existentes e HTML editado externamente sem descartar marcações,
+  equações, referências, listas ou estruturas que o editor ainda não suporte;
+  quando não houver edição fiel, manter o original e avisar. Nunca converter para
+  texto simples silenciosamente. Preservar a ordem antes/depois, a separação entre
+  abas, o estado de foco, o tamanho ajustável do painel e a navegação por slides.
+- Renderizar a formatação no modo leitura e na área de notas destinada ao professor
+  no Modo Apresentador, sem contaminar a tela projetada. O PDF de leitura inclui
+  somente o texto destinado ao aluno; o PDF de slides não inclui texto exclusivo
+  de leitura, e nenhum dos dois inclui anotações do apresentador por padrão.
+  Ocultação das notas na interface não é proteção criptográfica: o HTML que
+  contém as notas pode ser inspecionado, como já documentado.
+- Respeitar CSP, offline, sanitização, acessibilidade, i18n pt-BR/en/es e tokens
+  de tema. Não depender de servidor nem adotar biblioteca de edição adicional sem
+  demonstrar que o editor existente é insuficiente e auditar a alternativa.
+
+**Aceitação:** numa aula de referência, formatar ambos os textos visualmente
+com três níveis de títulos, parágrafos, negrito/itálico/sublinhado, listas aninhadas,
+links, LaTeX em linha e em bloco e referências. Salvar, reabrir e conferir a
+marcação e a aparência no editor, na leitura e na tela de notas do apresentador,
+sem vazamento para a projeção. Exportação em PDF respeita as visibilidades quando
+a etapa de PDF estiver implementada. Verificar numeração e referências públicas
+inalteradas por mudanças nas notas, ordenação do texto de leitura, duplicação
+e remoção de slides, undo/redo, teclado, toque, colagem, temas e arquivos antigos
+com conteúdo não representável em Markdown. Testes unitários de árvore HTML,
+ida e volta e isolamento de modos, mais verificação em navegador sob CSP.
+Não anunciar esta melhoria como implementada até validar o fluxo completo.
+
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
 
 Prioridade: **uma primeira versão funcional e simples** — uma aula com texto, LaTeX, imagem e
@@ -880,13 +1051,15 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização. Preservar marcação, referências e LaTeX após edição externa |
 | L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
+| L4d | **Editor visual rico para texto de leitura e notas do apresentador** (9.1.7): reutilizar editor das caixas de texto; títulos, formatação, listas, links, LaTeX e referências | L4, modo leitura e painel de notas existentes; L4b para editor visual avançado de equações | Editar visualmente ambos os campos, preservar HTML, formatação e visibilidade no aluno/professor; nenhuma mudança na numeração pública pelas notas | Perda na conversão, foco/undo, vazamento das notas na projeção | Ida e volta, compatibilidade de aulas existentes, numeração, sanitização, testes de navegador editor/leitura/apresentador |
 | L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos. Carregar o motor sob demanda e testar falha de rede |
 | L6 | **FastSim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do FastSim | Regressão do FastSim + teste de navegador |
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
 | L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador. Associar questões a medições da sessão atual |
 | L9 | **Reutilizar Modo Apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores. Confirmar ausência de ferramentas docentes no HTML do aluno |
 | L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição). Feito: [MP3 pronto, texto e tempos dos itens por slide](EEVL-LECTURE-NARRATION.md); falta gravar no editor e download leve | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
-| L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
+| L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
+| L10a | **Conversor de aulas para PDF** (Slides e Leitura; seção 8.4) | L3, L4, L4c, modo leitura; L5/L8 para instantâneos completos | Exportar a mesma aula inteira nos dois modos, com texto pesquisável, geometria ou paginação conforme o modo e instantâneos com fallback explícito; sem controles docentes nem mudança de estado | Paginação, fontes e SVG, iframes, impressão entre navegadores e arquivos grandes | PDFs reais de referência: páginas, dimensões, texto extraível, revisão visual, links, offline, recursos indisponíveis, cancelamento e compatibilidade |
 | L11 | **Atividades de fixação** (7.6; subetapas L11a a L11h em 7.6.7) | L2, L4 para questões locais; L10 para scripts no HTML da aula; L7 para o exercício com algoritmo; L8 para medições | Professor configura visualmente e aluno responde no navegador, offline | Gabarito visível, script do professor exposto, tamanho do runtime embutido e medição desatualizada | Testar variantes, tolerâncias, tentativas, mudança de parâmetros, senha errada e ida e volta das cópias cifradas |
 | L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação. Alternar edição manual da marcação e edição visual no mesmo HTML |
 | Futuro | Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
@@ -900,11 +1073,11 @@ prazo neste documento.
 | Marco | Etapas | Resultado verificável |
 |---|---|---|
 | **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; limites de reuso do Canvas registrados |
-| **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas |
+| **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c, L4d | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas; autoria rica do texto de leitura e das notas |
 | **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
-| **M5. Distribuição e avaliação** | L10, L11 | Download em HTML (completo e leve), offline, PDF estático, exercícios com verificação automática |
+| **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática |
 | **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; Canvas infinito, mestres, tabelas |
 
 Princípios de execução: cada etapa é uma PR pequena, com testes e critérios próprios; uma etapa

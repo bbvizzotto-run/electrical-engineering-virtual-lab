@@ -1,0 +1,122 @@
+// Visualization widgets in the FastSim (assets/js/editor/domains/fastsim-widgets.js): editor types, engine recording under the component id, no effect on the run.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {WIDGET_SINKS, BLOCKS} from '../assets/js/fastsim/blocks.js';
+import {fastsimDomain, FASTSIM_CATEGORIES, getSpec} from '../assets/js/editor/domains/fastsim.js';
+import {FASTSIM_WIDGET_TYPES, FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, contractTypeOf, fastSimWidgetSpec, contractParams, widgetParamsOf, isFastSimWidget} from '../assets/js/editor/domains/fastsim-widgets.js';
+import {WIDGET_TYPES, widgetSize} from '../assets/js/editor/widgets/contract.js';
+import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
+import {createRunState} from '../assets/js/editor/widgets/run-state.js';
+import {C, makeLoader} from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-fsw-'));
+const loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const model = (components, simulation) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components}, simulation: {tStop: 0.01, dt: 1e-4, decimation: 1, ...simulation}});
+const run = (m) => runModel(m, {}, {loader});
+
+test('the three visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
+  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope']);
+  assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);
+  assert.deepEqual([...FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types].sort(), [...FASTSIM_WIDGET_TYPES].sort());
+  for (const type of FASTSIM_SINK_TYPES) {
+    const d = fastsimDomain.types[type], s = getSpec(type), {w, h} = widgetSize(type);
+    assert.ok(d, type); assert.equal(s.W, w); assert.equal(s.H, h);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.domain, p.offset.x, p.offset.y]), [['u', 'signal-in', 'signal', 0, h / 2]]);
+    assert.equal(d.ports[0].offset.y % 10, 0);
+    assert.equal(BLOCKS[type], BLOCKS.probe, 'the engine block is the recording of a probe');
+    assert.ok(isFastSimWidget(type));
+  }
+  assert.equal(isFastSimWidget('probe'), false); assert.equal(isFastSimWidget('slider'), false);
+  assert.throws(() => fastSimWidgetSpec('slider'), RangeError);
+  assert.throws(() => fastSimWidgetSpec('switch'), RangeError, 'the power switch is not a widget');
+});
+test('the parameters are the ones of the shared contract, with `label` named `caption` (a name of a component is not a label)', () => {
+  for (const type of FASTSIM_WIDGET_TYPES) {
+    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[contractTypeOf(type)].params).filter((k) => !(type === 'cmd_slider' && k === 'orientation')).map((k) => (k === 'label' ? 'caption' : k)).sort();
+    assert.deepEqual(Object.keys(spec.params).sort(), contract, type);
+    assert.deepEqual(Object.keys(fastsimDomain.types[type].params).sort(), contract, type);
+  }
+  assert.deepEqual(contractParams({caption: 'y', unit: 'V', decimals: 2}), {label: 'y', unit: 'V', decimals: 2});
+  assert.equal(widgetParamsOf({type: 'display', params: {caption: 'y = 2x'}}).label, 'y = 2x'); assert.equal(widgetParamsOf({type: 'display', params: {}}).decimals, 3);
+});
+test('a run records the signal of each widget under its id, without changing the other signals', async () => {
+  const base = [C('K', 'constant', {y: 'x'}, {value: 3}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2})];
+  const plain = await run(model([...base, C('P', 'probe', {u: 'y'}, {name: 'p'})]));
+  const withW = await run(model([...base, C('P', 'probe', {u: 'y'}, {name: 'p'}), C('D1', 'display', {u: 'y'}, {caption: 'y', unit: 'V', decimals: 2}), C('L1', 'led', {u: 'y'}, {threshold: 5}), C('S1', 'scope', {u: 'y'}, {window: 0.01})]));
+  for (const id of ['D1', 'L1', 'S1']) { assert.ok(withW.signals[id], `${id} recorded`); assert.equal(lastFinite(withW.signals[id]), 6); assert.equal(withW.signals[id].length, withW.t.length); }
+  assert.deepEqual(withW.t, plain.t, 'same time base');
+  assert.deepEqual(withW.signals.p, plain.signals.p, 'the other signals are identical');
+  assert.deepEqual(withW.signals.y, plain.signals.y);
+  assert.equal(withW.stats.steps, plain.stats.steps, 'the widgets add no step');
+});
+test('a widget reads a boolean signal too, and an unconnected input is the usual model error', async () => {
+  const r = await run(model([C('K', 'constant', {y: 'x'}, {value: 1}), C('T', 'constant', {y: 'th'}, {value: 0.5}), C('C', 'compare', {a: 'x', b: 'th', y: 'b'}, {op: '>'}), C('L', 'led', {u: 'b'}, {})]));
+  assert.equal(lastFinite(r.signals.L), 1);
+  await assert.rejects(run(model([C('K', 'constant', {y: 'x'}, {value: 1}), C('D', 'display', {}, {})])), /não conectada/);
+});
+test('the state of a sink widget comes from the last finite sample; a scope also keeps the series; a missing series is not a number', () => {
+  assert.equal(lastFinite([1, 2, NaN]), 2); assert.ok(Number.isNaN(lastFinite([NaN]))); assert.ok(Number.isNaN(lastFinite(undefined)));
+  assert.deepEqual(sinkState('display', {t: [0, 1], y: [1, 5]}), {value: 5});
+  assert.deepEqual(sinkState('scope', {t: [0, 1], y: [1, 5]}), {value: 5, series: {t: [0, 1], y: [1, 5]}});
+  assert.ok(Number.isNaN(sinkState('led', null).value)); assert.equal(sinkState('scope', null).series, null);
+});
+test('the run state store tells its listeners once per update, forgets on clear and stops after unsubscribe', () => {
+  const st = createRunState(), seen = [];
+  const off = st.subscribe((ids) => seen.push(ids));
+  st.setMany({a: {value: 1}, b: {value: 2}}); st.setMany({}); assert.deepEqual(seen, [['a', 'b']]); assert.deepEqual(st.get('a'), {value: 1}); assert.equal(st.get('zz'), null);
+  st.clear(); assert.equal(st.size, 0); assert.deepEqual(seen.at(-1).sort(), ['a', 'b']);
+  off(); st.setMany({a: {}}); assert.equal(seen.length, 2);
+});
+
+test('the four command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
+  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button']);
+  assert.equal(contractTypeOf('cmd_switch'), 'switch'); assert.equal(contractTypeOf('display'), 'display');
+  for (const type of FASTSIM_SOURCE_TYPES) {
+    const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
+    assert.ok(d, type);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['y', 'signal-out', w, h / 2]]);
+    assert.equal(BLOCKS[type].isInput, true); assert.equal(BLOCKS[type].output, BLOCKS.input.output);
+    assert.ok(isFastSimWidget(type));
+  }
+  assert.ok(fastsimDomain.types.switch && !isFastSimWidget('switch'), 'the power switch is untouched');
+  // the initial value reaches the run, and the component id is the channel
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3, max: 10, step: 1}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
+  assert.ok(r.signals.D1.every((v) => v === 6));
+});
+
+test('the live buffer keeps the last RAW value, also past the decimation (a display or LED never shows a bucket extreme instead)', async () => {
+  const {createLiveBuffer} = await import('../assets/js/fastsim/live-buffer.js');
+  const buf = createLiveBuffer({maxPoints: 100, windowSec: 0});
+  const n = 5000, t = Float64Array.from({length: n}, (_, i) => i * 1e-3), y = Float64Array.from({length: n}, (_, i) => (i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 0.5));   // the last bucket is [0, 1, 0.5]
+  buf.append(t, {s: y});
+  assert.equal(buf.snapshot().series.s.length < n, true, 'it was decimated');
+  assert.equal(buf.lastValue('s'), y[n - 1]);
+  assert.ok(Number.isNaN(buf.lastValue('absent')));
+  buf.append(Float64Array.of(10), {s: Float64Array.of(NaN)});
+  assert.equal(buf.lastValue('s'), y[n - 1], 'a NaN does not replace the last finite value');
+  // a window that trims the old points does not lose it either
+  const w = createLiveBuffer({maxPoints: 100, windowSec: 0.5});
+  w.append(Float64Array.of(0, 10), {s: Float64Array.of(7, 9)});
+  assert.equal(w.lastValue('s'), 9);
+});
+
+
+test('before the first command the engine holds the value the face shows (snapped to min, max and step), in a normal run too', async () => {
+  const {initialCommandValue} = await import('../assets/js/editor/domains/fastsim-widgets.js');
+  const p = {min: 0, max: 1, step: 0.3, initial: 0.5};
+  assert.equal(initialCommandValue('cmd_slider', p), 0.6);
+  assert.equal(initialCommandValue('cmd_switch', {initial: true}), 1); assert.equal(initialCommandValue('cmd_button', {}), 0);
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, p), C('D1', 'display', {u: 'x'})]));
+  assert.ok(r.signals.D1.every((v) => Math.abs(v - 0.6) < 1e-12), 'the display sees 0.6, as the slider shows');
+});
+test('the vertical slider is not offered until the Canvas resizes the box and the pin: the box stays 160 x 40 and the parameter is not in the editor', () => {
+  assert.equal('orientation' in fastSimWidgetSpec('cmd_slider').params, false);
+  assert.equal('orientation' in fastsimDomain.types.cmd_slider.params, false);
+  assert.equal(widgetParamsOf({type: 'cmd_slider', params: {orientation: 'vertical'}}).orientation, 'horizontal');
+  const s = getSpec('cmd_slider'); assert.equal(s.W, 160); assert.equal(s.H, 40);
+});

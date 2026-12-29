@@ -1,0 +1,55 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "led",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "LED",
+  "summary": "Widget de visualização do Canvas: acende quando o sinal ligado à entrada u fica acima do limiar. Não tem saída e não altera a simulação; grava o sinal sob o id do componente.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a observar (real, inteiro ou lógico, escalar). Um sinal lógico vale 0 ou 1.",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Aceso quando o último valor é maior que o limiar; apagado caso contrário ou sem valor."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito sob o LED."
+      },
+      "threshold": {
+        "text": "O LED acende quando o sinal é estritamente maior que este valor. O padrão 0,5 serve a sinais lógicos."
+      },
+      "color": {
+        "text": "Cor do LED aceso: verde, vermelho ou azul."
+      }
+    },
+    "notes": [
+      "Com um sinal lógico, o limiar padrão (0,5) acende o LED quando o sinal vale 1."
+    ]
+  },
+  "examples": [
+    {
+      "title": "LED",
+      "text": "O comparador compara x com 0,5 e o LED acende quando x > 0,5.",
+      "code": "S1 = constant(y=x, value=1)\nS2 = constant(y=th, value=0.5)\nC1 = compare(a=x, b=th, y=b, op='>')\nL1 = led(u=b, caption='x > 0.5', color='green')"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}

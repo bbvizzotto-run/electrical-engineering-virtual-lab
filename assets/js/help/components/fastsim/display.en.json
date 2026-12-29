@@ -1,0 +1,56 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "display",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Numeric display",
+  "summary": "Visualization widget of the Canvas: shows the last value of the signal connected to input u. It has no output and does not change the simulation: it records the signal under the component id, like a Scope, but stays out of the default plots.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer or logic; scalar",
+      "unit": "that of the connected signal",
+      "text": "Signal to show (real, integer or logic, scalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Shows the last recorded value of the signal; with no value it shows “—”."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written above the display."
+      },
+      "unit": {
+        "text": "Unit written beside the value (text only: nothing is converted)."
+      },
+      "decimals": {
+        "text": "Decimal places shown, 0 to 9. Only the presentation changes: the recorded signal keeps its full precision."
+      }
+    },
+    "notes": [
+      "The signal is recorded in the Workspace under the component id (for example `DSP1`).",
+      "The widget updates during a live run and at the end of the simulation; it goes blank again when the results are cleared."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Numeric display",
+      "text": "The gain computes 3·2 = 6 and the display shows 6.00 V.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nD1 = display(u=y, caption='y', unit='V', decimals=2)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}

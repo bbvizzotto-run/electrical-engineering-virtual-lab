@@ -27,6 +27,7 @@ import {PU_FIELD_PARAMS} from '../region-conversions.js?v=1.1.183';
 import {parsePuField, regionOfMember} from '../region-pu-fields.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 import {CONTROLLED_STYLES, SWITCH_STYLES, timedSwitch, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
+import {FASTSIM_WIDGET_TYPES, fastSimWidgetSpec} from './fastsim-widgets.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
 import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, RMS_MEAN_CHOICES, rmsMeanOutputs, rmsMeanPortCarry, pllOutputs, pllInputPin, pllShownByDefault, PLL_OUTPUTS, showParam} from '../../fastsim/measure-pins.js';
@@ -1346,6 +1347,10 @@ dynBlock('nlss', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y',
   {prefix: 'NLS', cat: 'scripts', W: 120, params: {domain: {...MODE(['continuous', 'discrete'], 'continuous'), segmented: true}, nin: count(1, 1, MAXN), nout: count(1, 1, MAXN), x0: txt('[0 0]'), fn: txt('f'), gn: txt('g'), args: txt(''),
     feedthrough: MODE(['no', 'yes'], 'no'), method: {...MODE(['rk4', 'heun', 'rosenbrock', 'euler'], 'rk4'), ...NLSS_CONTINUOUS}, Ts: {...num('1e-3', 's'), ...NLSS_DISCRETE}, offset: {...OFFSET, ...NLSS_DISCRETE}}});
 block('probe', ['u'], [], {prefix: 'PRB', cat: 'io', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
+// Visualization widgets of the shared Canvas (assets/js/editor/widgets/, adapter fastsim-widgets.js): a sink of one signal that records it under its id.
+for (const type of FASTSIM_WIDGET_TYPES) { const w = fastSimWidgetSpec(type); def(type, {prefix: w.prefix, cat: w.cat, sym: w.sym, W: w.W, H: w.H, params: w.params, ports: w.ports.map((q) => port(q.dir, q.id, q.offset.x, q.offset.y))}); }
+// Channel of the commands of the widgets (W2): the engine block `input` reads, at each step, the value that a slider / switch / button commanded. Not in the palette: the command widgets (W3) are its editor faces.
+block('input', [], ['y'], {prefix: 'IN', cat: null, W: 60, params: {initial: num('0')}});
 // Signal files (assets/js/fastsim/signal-file.js): the table read is kept in the model (`fileData`, hidden; chosen with the button of the properties).
 const choice = (options) => ({type: 'enum', options, default: options[0]});
 block('from_file', [], ['y'], {prefix: 'FF', cat: 'io', W: 60, val: ['file', ''], params: {
@@ -1492,7 +1497,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'measures', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'machines', 'mechanical', 'thermal',
+  'electrical', 'measures', 'io', 'widgets', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'machines', 'mechanical', 'thermal',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**

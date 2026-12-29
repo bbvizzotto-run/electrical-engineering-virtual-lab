@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "scope",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Osciloscópio (widget)",
+  "summary": "Widget de visualização do Canvas: traça no próprio diagrama o sinal ligado à entrada u, na janela de tempo escolhida. Não tem saída e não altera a simulação; grava o sinal sob o id do componente. Não confundir com o Scope do grupo de entradas e saídas (probe), que só grava o sinal para os gráficos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a traçar (real ou inteiro, escalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Mostra os últimos $w$ segundos do sinal gravado, com decimação mín/máx (cada trecho guarda o mínimo e o máximo, para preservar picos e bordas de PWM)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito acima do gráfico."
+      },
+      "unit": {
+        "text": "Unidade escrita no rodapé."
+      },
+      "window": {
+        "text": "Largura da janela, em segundos, terminando no último instante gravado."
+      },
+      "autoscale": {
+        "text": "Com a escala automática, o eixo vertical segue os dados; desligada, usa o mínimo e o máximo abaixo."
+      },
+      "ymin": {
+        "text": "Mínimo do eixo vertical (só com a escala automática desligada)."
+      },
+      "ymax": {
+        "text": "Máximo do eixo vertical (só com a escala automática desligada)."
+      }
+    },
+    "notes": [
+      "Valores fora do eixo vertical fixo são cortados nas bordas do gráfico."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Osciloscópio (widget)",
+      "text": "O ganho calcula 3·2 = 6 e o osciloscópio traça o sinal constante em 6.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nO1 = scope(u=y, caption='y', unit='V', window=0.01)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}

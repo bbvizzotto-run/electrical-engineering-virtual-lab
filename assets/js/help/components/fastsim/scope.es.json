@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "scope",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Osciloscopio (widget)",
+  "summary": "Widget de visualización del Canvas: traza en el propio diagrama la señal conectada a la entrada u, en la ventana de tiempo elegida. No tiene salida y no altera la simulación; graba la señal con el id del componente. No confundir con el Scope del grupo de entradas y salidas (probe), que solo graba la señal para los gráficos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entera o lógica; escalar",
+      "unit": "la de la señal conectada",
+      "text": "Señal a trazar (real o entera, escalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Muestra los últimos $w$ segundos de la señal grabada, con decimación mín/máx (cada tramo conserva su mínimo y su máximo, para preservar picos y flancos de PWM)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito sobre el gráfico."
+      },
+      "unit": {
+        "text": "Unidad escrita al pie."
+      },
+      "window": {
+        "text": "Ancho de la ventana, en segundos, que termina en el último instante grabado."
+      },
+      "autoscale": {
+        "text": "Con escala automática, el eje vertical sigue los datos; desactivada, usa el mínimo y el máximo de abajo."
+      },
+      "ymin": {
+        "text": "Mínimo del eje vertical (solo con la escala automática desactivada)."
+      },
+      "ymax": {
+        "text": "Máximo del eje vertical (solo con la escala automática desactivada)."
+      }
+    },
+    "notes": [
+      "Los valores fuera de un eje vertical fijo se recortan en los bordes del gráfico."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Osciloscopio (widget)",
+      "text": "La ganancia calcula 3·2 = 6 y el osciloscopio traza la señal, constante en 6.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nO1 = scope(u=y, caption='y', unit='V', window=0.01)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}

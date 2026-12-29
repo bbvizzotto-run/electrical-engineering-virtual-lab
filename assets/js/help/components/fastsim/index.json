@@ -119,7 +119,15 @@
     "voltmeter",
     "vsine",
     "vsine3",
-    "zoh"
+    "zoh",
+    "display",
+    "led",
+    "scope",
+    "input",
+    "cmd_slider",
+    "cmd_numeric",
+    "cmd_switch",
+    "cmd_button"
   ],
   "referencesRequired": []
 }

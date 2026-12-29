@@ -1,0 +1,13 @@
+/* Widgets of the shared Canvas (assets/js/editor/widgets/). Theme tokens only (main.css); the SVG itself carries fallbacks for standalone export. */
+.eevl-widget{outline:none;-webkit-tap-highlight-color:transparent}
+.eevl-widget>rect:first-child{transition:fill .12s}
+.eevl-widget:focus-visible>rect:first-child{stroke:var(--blue);stroke-width:2;fill:var(--blue-soft);fill-opacity:.4;rx:4}
+.eevl-widget[data-selected]>rect:first-child{stroke:var(--blue);stroke-width:1.5;stroke-dasharray:4 3;fill:var(--blue-soft);fill-opacity:.25;rx:4}
+[data-mode=edit] .eevl-widget{cursor:grab}
+[data-mode=edit] .eevl-widget:active{cursor:grabbing}
+[data-mode=interact] .eevl-widget{cursor:default}
+[data-mode=interact] .eevl-widget-slider,[data-mode=interact] .eevl-widget-numeric,[data-mode=interact] .eevl-widget-switch,[data-mode=interact] .eevl-widget-button{cursor:pointer}
+[data-mode=interact] .eevl-widget[aria-disabled=true]{cursor:not-allowed}
+.eevl-widget-input{box-sizing:border-box;font:13px ui-monospace,Consolas,monospace;text-align:center;color:var(--ink);background:var(--paper);border:2px solid var(--blue);border-radius:4px;padding:0;min-width:3rem;z-index:3}
+.eevl-widget-input[aria-invalid=true]{border-color:var(--w-red,#c0392b)}
+@media(forced-colors:active){.eevl-widget:focus-visible>rect:first-child{stroke:Highlight}}

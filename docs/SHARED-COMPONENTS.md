@@ -552,6 +552,56 @@ No FastSim, esses widgets são sinks de sinal. No EEVL Spice, eles observam gran
 elétricas/resultados através de probes/adaptadores, sem transformar o circuito em uma
 rede de sinais abstratos.
 
+#### Estado dos widgets (infraestrutura geral, implementada: W0)
+
+A camada compartilhada, **sem motor e sem domínio**, está em `assets/js/editor/widgets/`; nenhum
+workspace a registra na W0. Desde a W1 o FastSim consome os widgets de visualização (ver "FastSim (W1)" abaixo).
+
+- **Primeiro conjunto:** comandos `slider`, `numeric` (entrada numérica), `switch` (chave) e `button` (botão momentâneo);
+  visualização `display` (mostrador numérico), `led` e `scope` (osciloscópio temporal). Os demais candidatos
+  acima ficam para depois de validar este conjunto.
+- **Módulos:** `contract.js` (catálogo, parâmetros com valores iniciais do Inspector, limites e passo,
+  portas `out`/`in` na grade de 10 px, tipos de sinal `real`/`int`/`bool` e regra de conexão: um `bool` alimenta `int` ou
+  `real`, um `int` alimenta `real`, nunca o contrário); `symbols.js` e `svg.js` (desenho vetorial como dados e SVG, com
+  variáveis de tema e valores de reserva, também para exportação); `trace.js` (decimação mín/máx do traço do osciloscópio);
+  `interaction.js` (regras puras de ponteiro, teclado e número digitado: uma marca decimal `.` ou `,`, sem separador de milhar);
+  `dom.js` (camada que liga ao DOM mouse, toque e teclado, e o botão **Editar/Interagir**); `command-queue.js` (fila de comandos);
+  `locales.json` (pt-BR, en, es).
+- **Editar × Interagir:** o botão pertence ao Canvas geral. Em *Editar*, arrastar (ou as setas) move o widget na grade;
+  em *Interagir*, arrastar opera o controle. O adaptador pode desabilitar os comandos (`enabled: false`), e o widget
+  explica por quê em vez de ignorar o gesto.
+- **Estado de execução × documento:** o valor comandado vive só no estado de execução. Os **valores iniciais vêm do
+  Inspector** e nunca são reescritos por um comando; `reset()` volta a eles.
+- **Comandos discretos:** a fila de comandos (`createCommandQueue`) guarda, para widgets de **nível**, só o último valor
+  por id e, para widgets de **evento** (botão), **todas** as transições em ordem, aplicando no máximo uma borda por id a
+  cada passo. Pressionar e soltar que chegam juntos viram dois passos seguidos (pulso de um passo, nunca zero); uma borda
+  além do limite da fila é recusada e contada, nunca descartada em silêncio. O registro guarda o passo e o instante
+  realmente aplicados, e `createReplay` os devolve nos mesmos passos. A fila não altera o passo da simulação.
+- **Ensaio:** `experiments/widgets-canvas/` exercita a camada com dados de teste, sem motor;
+  `tests/widgets-*.test.mjs` e `scripts/check-widgets-browser.mjs` (mouse, toque, teclado, desabilitado, reinício).
+
+**FastSim (W1).** `display`, `led` e `scope` são tipos do FastSim (categoria "Widgets de visualização"; adaptador em
+`assets/js/editor/domains/fastsim-widgets.js`). No motor são blocos que gravam o sinal de `u` sob o id do componente
+(alias de `probe`, em `WIDGET_SINKS`), sem alterar o passo de simulação nem entrar nos gráficos por padrão; os valores
+ficam no Workspace sob o id. A face é desenhada pelo símbolo compartilhado e redesenhada no lugar a partir de
+`widgetRunState` (`refreshWidgetFaces`), após a execução ou ao vivo. Ao limpar resultados, voltam a "—". Limitação:
+a face gira junto com o componente. Verificação: `scripts/check-fastsim-widgets-browser.mjs`.
+
+**Canal de entrada (W2).** O bloco de motor `input` (sem face na paleta; os widgets de comando da W3 serão suas faces) lê a cada passo o valor
+comandado e o mantém até o comando seguinte; antes disso vale `initial`. O Worker recebe `{type:'input', id, kind:'level'|'event', value}`
+entre fatias da execução e o motor aplica na fronteira de um passo (`commands` em `runSteps`): o último nível por id, no máximo uma
+transição por id e passo (aperto e soltura juntos viram dois passos consecutivos). Cada comando aplicado fica em `inputLog`
+(`{seq, step, t, id, kind, value}`) no resultado; um id que não é bloco `input` é recusado (`inputRefused`). `createReplay(inputLog)`
+reproduz a execução nos mesmos passos. O passo de simulação nunca muda. Testes: `tests/fastsim-inputs.test.mjs`.
+
+**Widgets de comando no FastSim (W3).** `cmd_slider`, `cmd_numeric`, `cmd_switch` e `cmd_button` (o prefixo existe porque `switch` e `button`
+já nomeiam componentes do FastSim) são faces do bloco `input`: o id do componente é o canal. O botão Editar/Interagir da barra do Canvas
+(`mountModeToggle`, infraestrutura geral) alterna o modo; em Interagir, `assets/js/editor/widgets/face-controller.js` (compartilhado,
+sem motor) transforma ponteiro, toque e teclado em comandos, com as mesmas regras de `interaction.js`. O FastSim os envia ao Worker
+(`{type:'input'}`) somente durante uma execução ao vivo e não pausada; fora disso os comandos ficam desabilitados e dizem por quê.
+A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Cada comando fica em `inputLog`
+com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
+
 ### 3.6 Formas de onda e fontes: vocabulário compartilhado
 
 DC/Constant, Step, Ramp, Sine, Pulse e outras formas de onda podem compartilhar

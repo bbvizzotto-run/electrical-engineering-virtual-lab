@@ -1,0 +1,104 @@
+// Symbols (vector data, SVG text), scope trace and interaction rules of the widgets (assets/js/editor/widgets/), with no DOM and no engine.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/widgets/contract.js';
+import {widgetSymbol, formatValue} from '../assets/js/editor/widgets/symbols.js';
+import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
+import {minMaxDecimate, scopeTrace} from '../assets/js/editor/widgets/trace.js';
+import {sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
+
+const inside = (s, q) => {
+  const pad = 0.01;
+  const pts = q.k === 'rect' ? [[q.x, q.y], [q.x + q.w, q.y + q.h]] : q.k === 'line' ? [[q.x1, q.y1], [q.x2, q.y2]] : q.k === 'circle' ? [[q.cx - q.r, q.cy - q.r], [q.cx + q.r, q.cy + q.r]] : q.k === 'polyline' ? q.pts : [[q.x, q.y]];
+  return pts.every(([x, y]) => x >= -pad && y >= -pad && x <= s.width + pad && y <= s.height + pad);
+};
+test('every widget draws inside its box, with the ports of the contract, in default and extreme states', () => {
+  for (const id of WIDGET_IDS) for (const params of [{}, {orientation: 'vertical'}]) for (const state of [{}, {value: 1e9}, {value: -1e9}, {value: NaN}, {pressed: true}, {enabled: false}]) {
+    const s = widgetSymbol(id, params, state);
+    assert.deepEqual(s.ports, widgetPorts(id, params));
+    for (const q of s.prims) if (q.k !== 'text') assert.ok(inside(s, q), `${id} ${JSON.stringify(params)} ${JSON.stringify(state)} ${JSON.stringify(q)}`);
+    for (const q of s.prims) if (q.k === 'text') assert.ok(q.x >= 0 && q.x <= s.width && q.y >= 0 && q.y <= s.height, `${id} text ${q.text}`);
+  }
+  assert.throws(() => widgetSymbol('nope'), RangeError);
+});
+test('a slider thumb follows the value; a vertical slider grows upward; disabled symbols are flagged', () => {
+  const at = (v, orientation) => widgetSymbol('slider', {min: 0, max: 10, initial: 0, orientation}, {value: v}).parts.thumb;
+  assert.ok(at(10, 'horizontal').x > at(5, 'horizontal').x && at(5, 'horizontal').x > at(0, 'horizontal').x);
+  assert.ok(at(10, 'vertical').y < at(5, 'vertical').y && at(5, 'vertical').y < at(0, 'vertical').y);
+  assert.equal(widgetSymbol('slider', {}, {enabled: false}).enabled, false); assert.equal(widgetSymbol('slider').enabled, true);
+});
+test('LED lights above its threshold, a switch shows its state, a button shows pressed, a display writes the value with fixed decimals', () => {
+  const tones = (s) => s.prims.filter((q) => q.k === 'circle').map((q) => q.fill);
+  assert.ok(tones(widgetSymbol('led', {color: 'red'}, {value: 1})).includes('red')); assert.ok(!tones(widgetSymbol('led', {color: 'red'}, {value: 0})).includes('red'));
+  assert.ok(!tones(widgetSymbol('led', {threshold: 2}, {value: 2})).includes('ok'), 'strictly above the threshold');
+  assert.ok(widgetSymbol('switch', {}, {value: 1}).prims.some((q) => q.k === 'rect' && q.fill === 'accent'));
+  assert.ok(widgetSymbol('button', {}, {pressed: true}).prims.some((q) => q.k === 'rect' && q.fill === 'accent'));
+  const txt = (s) => s.prims.filter((q) => q.k === 'text').map((q) => q.text);
+  assert.ok(txt(widgetSymbol('display', {decimals: 2, unit: 'V'}, {value: 2})).includes('2.00')); assert.ok(txt(widgetSymbol('display', {}, {value: NaN})).includes('—'));
+  for (const lang of ['pt-BR', 'es', 'en']) assert.equal(formatValue(1234.5, {decimals: 1}, lang), '1234.5', `decimal point in ${lang}`); assert.equal(formatValue(-0, {decimals: 1}), '0.0'); assert.equal(formatValue(Infinity), '∞');
+  assert.equal(formatValue(0.5, {step: 0.1}), '0.5'); assert.equal(formatValue(3, {integer: true}), '3');
+});
+test('SVG text is vector, themed with fallbacks, and escapes every text', () => {
+  const s = widgetSymbol('display', {label: '<b>"&"</b>', unit: 'V'}, {value: 1.5}), svg = widgetSvg(s, {x: 10, y: 20, attrs: {'data-widget-id': 'a"b', 'bad name': 'x'}});
+  assert.ok(!svg.includes('<b>')); assert.ok(svg.includes('&lt;b&gt;&quot;&amp;&quot;&lt;/b&gt;')); assert.ok(svg.includes('data-widget-id="a&quot;b"')); assert.ok(svg.includes('data-x="x"'));
+  assert.ok(svg.includes('transform="translate(10 20)"')); assert.ok(/var\(--ink,#/.test(svg)); assert.ok(!/NaN|undefined/.test(svg));
+  for (const id of WIDGET_IDS) { const doc = widgetSvgDocument(widgetSymbol(id)); assert.ok(doc.startsWith('<svg xmlns=') && doc.endsWith('</svg>') && !/NaN|undefined/.test(doc), id); }
+  assert.ok(widgetSvg(widgetSymbol('slider', {}, {enabled: false})).includes('opacity="0.45"'));
+});
+test('min/max decimation keeps peaks and edges; a scope trace shows the last window, with fixed or automatic limits', () => {
+  const n = 10000, t = Array.from({length: n}, (_, i) => i), y = t.map((i) => (i === 4321 ? 100 : i === 7777 ? -50 : 0));
+  const d = minMaxDecimate(t, y, 200);
+  assert.ok(d.t.length <= 200 && d.y.includes(100) && d.y.includes(-50));
+  assert.ok(d.t.every((v, i) => i === 0 || v >= d.t[i - 1]), 'time order');
+  assert.equal(minMaxDecimate([1, 2], [3, 4], 200).t.length, 2);
+  const box = {x: 0, y: 0, w: 100, h: 50};
+  const tr = scopeTrace({t: [0, 1, 2, 3, 4], y: [0, 1, 2, 3, 4]}, {window: 2, autoscale: false, ymin: 0, ymax: 4}, box);
+  assert.equal(tr.pts.length, 3); assert.deepEqual(tr.pts[0], [0, 25]); assert.deepEqual(tr.pts[2], [100, 0]);
+  const flat = scopeTrace({t: [0, 1], y: [5, 5]}, {window: 10, autoscale: true}, box);
+  assert.ok(flat.ymax > flat.ymin); assert.deepEqual(scopeTrace(null, {window: 1, autoscale: true}, box).pts, []);
+  const clipped = scopeTrace({t: [0, 1], y: [-100, 100]}, {window: 1, autoscale: false, ymin: 0, ymax: 1}, box);
+  assert.ok(clipped.pts.every(([, py]) => py >= 0 && py <= 50));
+  assert.ok(scopeTrace({t: [0, 1, 2], y: [0, NaN, 1]}, {window: 2, autoscale: true}, box).pts.every(([x, py]) => Number.isFinite(x) && Number.isFinite(py)));
+});
+test('a slider maps a point of its track to a value, clamped and snapped, horizontal and vertical', () => {
+  const p = {min: 0, max: 10, step: 1, initial: 0}, h = widgetSymbol('slider', p).parts.track, v = widgetSymbol('slider', {...p, orientation: 'vertical'}).parts.track;
+  assert.equal(sliderValueAt(p, h, {x: h.from, y: 0}), 0); assert.equal(sliderValueAt(p, h, {x: h.to, y: 0}), 10); assert.equal(sliderValueAt(p, h, {x: (h.from + h.to) / 2, y: 0}), 5);
+  assert.equal(sliderValueAt(p, h, {x: -500, y: 0}), 0); assert.equal(sliderValueAt(p, h, {x: 5000, y: 0}), 10);
+  assert.equal(sliderValueAt(p, v, {x: 0, y: v.from}), 0); assert.equal(sliderValueAt(p, v, {x: 0, y: v.to}), 10);
+});
+test('keyboard: arrows step, PageUp / PageDown take 10 steps, Home / End the limits, clamped; continuous widgets move 1 % of the range', () => {
+  const p = {min: 0, max: 10, step: 1};
+  const k = (key, value) => keyCommand('slider', p, value, key)?.value;
+  assert.equal(k('ArrowRight', 3), 4); assert.equal(k('ArrowUp', 3), 4); assert.equal(k('ArrowLeft', 3), 2); assert.equal(k('ArrowDown', 3), 2);
+  assert.equal(k('ArrowRight', 10), 10); assert.equal(k('ArrowLeft', 0), 0); assert.equal(k('PageUp', 3), 10); assert.equal(k('PageDown', 8), 0); assert.equal(k('Home', 5), 0); assert.equal(k('End', 5), 10);
+  assert.equal(keyCommand('slider', p, 3, 'a'), null); assert.equal(keyCommand('slider', p, 3, 'ArrowRight', {up: true}), null);
+  assert.equal(stepValue({min: 0, max: 1, step: 0}, 0.5, +1), 0.51);
+  assert.deepEqual(keyCommand('switch', {}, 0, ' '), {toggle: true}); assert.deepEqual(keyCommand('switch', {}, 0, 'Enter'), {toggle: true}); assert.equal(keyCommand('switch', {}, 0, ' ', {up: true}), null);
+  assert.deepEqual(keyCommand('button', {}, 0, ' '), {press: true}); assert.deepEqual(keyCommand('button', {}, 0, ' ', {up: true}), {release: true}); assert.equal(keyCommand('button', {}, 0, 'x'), null);
+  assert.equal(keyCommand('display', {}, 0, 'ArrowUp'), null, 'a sink takes no command');
+});
+test('typed numbers: one decimal mark (. or ,), no thousands separator, range is reported and not clamped', () => {
+  const p = {min: -10, max: 10, step: 0.5, initial: 0};
+  assert.deepEqual(parseTypedNumber('2,5', p), {ok: true, value: 2.5}); assert.deepEqual(parseTypedNumber(' 2.5 ', p), {ok: true, value: 2.5}); assert.deepEqual(parseTypedNumber('1e0', p), {ok: true, value: 1});
+  assert.deepEqual(parseTypedNumber('2.26', p), {ok: true, value: 2.5}, 'snapped to the step');
+  for (const bad of ['1,000.5', '1.000,5', '1 000', '--1', 'abc', '1,2,3', '0x10', 'Infinity']) assert.equal(parseTypedNumber(bad, p).reason, 'format', bad);
+  assert.equal(parseTypedNumber('', p).reason, 'empty'); assert.equal(parseTypedNumber('11', p).reason, 'range'); assert.equal(parseTypedNumber('-10.5', p).reason, 'range');
+  assert.equal(parseTypedNumber('2.5', {...p, integer: true, step: 1}).reason, 'format'); assert.deepEqual(parseTypedNumber('3', {...p, integer: true, step: 1}), {ok: true, value: 3});
+});
+test('drag snaps to the 10 px grid; hit testing finds the numeric parts; the mode toggles between edit and interact', () => {
+  assert.deepEqual(dragPosition({x: 40, y: 60}, 13, -6), {x: 50, y: 50}); assert.deepEqual(dragPosition({x: 40, y: 60}, 4, 4), {x: 40, y: 60});
+  const s = widgetSymbol('numeric');
+  assert.equal(hitPart(s, {x: 5, y: 30}), 'minus'); assert.equal(hitPart(s, {x: 95, y: 30}), 'plus'); assert.equal(hitPart(s, {x: 50, y: 30}), 'field'); assert.equal(hitPart(s, {x: 50, y: 2}), null);
+  assert.deepEqual(CANVAS_MODES, ['edit', 'interact']); assert.equal(nextMode('edit'), 'interact'); assert.equal(nextMode('interact'), 'edit');
+  assert.equal(resolveWidgetParams('slider', {}).orientation, 'horizontal');
+});
+
+test('a whole-number widget with step 0 still moves with + / − and the arrows; Home, End, drag and typing share one quantization', () => {
+  const p = {integer: true, min: 0, max: 10, step: 0, initial: 5};
+  assert.equal(stepValue(p, 5, +1), 6); assert.equal(stepValue(p, 5, -1), 4);
+  assert.equal(keyCommand('numeric', p, 5, 'ArrowUp').value, 6);
+  const q = {min: 0, max: 1, step: 0.3};
+  assert.equal(keyCommand('slider', q, 0.5, 'End').value, 0.9);
+  assert.equal(sliderValueAt(q, {axis: 'x', from: 0, to: 100}, {x: 100, y: 0}), 0.9, 'dragging to the end gives the same value');
+  assert.equal(keyCommand('slider', q, 0.5, 'Home').value, 0);
+});

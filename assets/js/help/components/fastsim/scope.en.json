@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "scope",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Scope (widget)",
+  "summary": "Visualization widget of the Canvas: plots, on the diagram itself, the signal connected to input u over the chosen time window. It has no output and does not change the simulation; it records the signal under the component id. Not to be confused with the Scope of the inputs and outputs group (probe), which only records the signal for the plots.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer or logic; scalar",
+      "unit": "that of the connected signal",
+      "text": "Signal to plot (real or integer, scalar).",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Shows the last $w$ seconds of the recorded signal, with min/max decimation (each stretch keeps its minimum and maximum, so peaks and PWM edges survive)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written above the plot."
+      },
+      "unit": {
+        "text": "Unit written at the foot."
+      },
+      "window": {
+        "text": "Width of the window, in seconds, ending at the last recorded instant."
+      },
+      "autoscale": {
+        "text": "With automatic scale, the vertical axis follows the data; when off, it uses the minimum and maximum below."
+      },
+      "ymin": {
+        "text": "Minimum of the vertical axis (only with automatic scale off)."
+      },
+      "ymax": {
+        "text": "Maximum of the vertical axis (only with automatic scale off)."
+      }
+    },
+    "notes": [
+      "Values outside a fixed vertical axis are clipped at the edges of the plot."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Scope (widget)",
+      "text": "The gain computes 3·2 = 6 and the scope plots the signal, constant at 6.",
+      "code": "S1 = constant(y=x, value=3)\nG1 = gain(u=x, y=y, K=2)\nO1 = scope(u=y, caption='y', unit='V', window=0.01)"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}
