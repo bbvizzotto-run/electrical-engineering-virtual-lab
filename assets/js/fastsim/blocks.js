@@ -47,6 +47,7 @@ import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod,
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 import { filterSS, filterCoefficients } from '../core/filters.js';
+import { PidError, tfToGains, continuousCoefficients, tustinCoefficients, discreteCoefficients, zTfCoefficients, discreteGains, defaultBackCalcGain, defaultPrewarpFrequency } from '../core/pid.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -111,7 +112,7 @@ export function dspOffset(p) {
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
@@ -1155,6 +1156,130 @@ BLOCKS.dfilter = {
     for (let e = 0; e < s.w; e++) {
       const y = s.feed ? s.hold[e] : s.yv[e], z = e * n, ue = u[u.length === 1 ? 0 : e];
       for (let i = 0; i < n; i++) s.z[z + i] = s.b[i + 1] * ue + (i + 1 < n ? s.z[z + i + 1] : 0) - s.a[i + 1] * y;
+    }
+  },
+};
+/**
+ * pid (componente Controlador PI / PID; docs/FAST-SIM.md, "Controlador PI / PID"; matemática em core/pid.js): forma paralela Kp + Ki/s + Kd·s/(Tf·s+1) com saturador de saída
+ * e anti-windup embutidos. `Ts` ausente ou 0: contínuo (integrador de Euler e filtro por ZOH exato, com o dt do simulador); `Ts` > 0: amostrado. Com `dmethod` (tustin | prewarp em `wc`) é o controlador contínuo discretizado; sem `dmethod` é o domínio discreto, com ganhos POR AMOSTRA
+ * (I = Ki/(1 − z⁻¹), D = Kd·(1 − z⁻¹)/(1 − pf·z⁻¹), Kb e `aw` por amostra, sem Ts nem Tustin) e num/den já em z.
+ * Entrada: `entry` = gains (Kp, Ki, Kd, Tf) | tf (num, den: o bloco acha os ganhos pelas frações parciais). Entradas: e (erro), ou r e m com `derivOn` = measurement (derivativo sobre −m);
+ * depois `aw` (se `awin`) e `h` (se `hold`).
+ * Anti-windup `awmode`: none | clamp (estado do integrador em [ilower, iupper], padrão os limites de saída) | backcalc (Kb·(usat − u) na entrada do integrador) | conditional
+ * (o integrador pausa quando sign(u − usat) = sign(Ki·e)). `aw` é subtraído na entrada do integrador (somado ao termo do back-calculation). `h` ≠ 0 congela os estados e segura a saída.
+ * As correções e o hold agem pelo estado (sem passagem direta, o hold vale a partir da amostra seguinte).
+ */
+const pidFlag = (v) => v === true || v === 'true' || v === 1;
+const pidOpt = (p, k, id) => (p[k] === undefined || p[k] === '' ? undefined : scalar(p[k], k, id));
+const PID_AW = Object.freeze(['none', 'clamp', 'backcalc', 'conditional']);
+/** Plano do bloco: ganhos, coeficientes (um passo fixo ou o contínuo por dt) e demais opções. */
+function pidPlan(p, id, warn) {
+  return pidErr(id, () => {
+    const kind = String(p.kind ?? 'pid').toLowerCase() === 'pi' ? 'pi' : 'pid', entry = String(p.entry ?? 'gains').toLowerCase();
+    const Ts = Number(p.Ts ?? 0), sampled = Ts > 0, meas = String(p.derivOn ?? 'error').toLowerCase() === 'measurement' && String(p.entry ?? 'gains').toLowerCase() !== 'tf', method = String(p.dmethod ?? '').toLowerCase();
+    const awmode = String(p.awmode ?? 'none').toLowerCase();
+    if (!PID_AW.includes(awmode)) throw new PidError(`awmode inválido: ${awmode} (use ${PID_AW.join(', ')})`);
+    if (entry !== 'gains' && entry !== 'tf') throw new PidError(`entry inválido: ${entry} (use gains ou tf)`);
+    let gains = null, zco = null;
+    const discrete = sampled && !method;   // domínio discreto: ganhos por amostra (I = Ki/(1 − z⁻¹), D = Kd(1 − z⁻¹)/(1 − p·z⁻¹)) ou num/den em z
+    if (entry === 'tf') {
+      const num = row(p.num ?? [1]), den = row(p.den ?? [1, 0]);
+      if (discrete) { zco = zTfCoefficients(num, den, kind); gains = discreteGains(zco); }
+      else gains = tfToGains(num, den, kind);
+    } else if (discrete) {
+      gains = { Kp: scalar(p.Kp ?? 1, 'Kp', id), Ki: scalar(p.Ki ?? 0, 'Ki', id), Kd: 0, p: 0 };
+      if (kind === 'pid') { gains.Kd = scalar(p.Kd ?? 0, 'Kd', id); gains.p = scalar(p.pf ?? 0.5, 'pf', id); }
+      if (![gains.Kp, gains.Ki, gains.Kd].every(Number.isFinite)) throw new PidError('os ganhos devem ser finitos');
+      zco = discreteCoefficients(gains);
+    } else {
+      gains = { Kp: scalar(p.Kp ?? 1, 'Kp', id), Ki: scalar(p.Ki ?? 0, 'Ki', id), Kd: 0, Tf: 0 };
+      if (kind === 'pid') {
+        gains.Kd = scalar(p.Kd ?? 0, 'Kd', id);
+        const Tf = pidOpt(p, 'Tf', id);
+        gains.Tf = Tf !== undefined ? Tf : gains.Kp > 0 ? gains.Kd / (10 * gains.Kp) : 0;   // padrão Tf = Kd/(Kp·N), N = 10
+      }
+      if (![gains.Kp, gains.Ki, gains.Kd, gains.Tf].every(Number.isFinite) || gains.Tf < 0) throw new PidError('os ganhos devem ser finitos e Tf ≥ 0');
+    }
+    let co = zco, wc, k;
+    if (!co && sampled) {   // discretizado: o controlador contínuo por Tustin ou prewarp
+      const m = method;
+      if (m !== 'tustin' && m !== 'prewarp') throw new PidError(`método de discretização inválido: ${m} (use tustin ou prewarp)`);
+      if (m === 'prewarp') {
+        wc = pidOpt(p, 'wc', id) ?? defaultPrewarpFrequency(gains) ?? undefined;
+        if (wc === undefined) { warn?.(`${id}: pre-warp sem ωc e sem zeros complexos: usando Tustin`); }
+      }
+      co = tustinCoefficients(gains, Ts, wc === undefined ? 'tustin' : 'prewarp', wc);
+    }
+    const lo = scalar(p.lower ?? -Infinity, 'lower', id), hi = scalar(p.upper ?? Infinity, 'upper', id);
+    if (!(lo < hi)) throw new PidError(`o controlador exige lower < upper (${lo} >= ${hi})`);
+    let ilo = scalar(p.ilower ?? -Infinity, 'ilower', id), ihi = scalar(p.iupper ?? Infinity, 'iupper', id);
+    if (!Number.isFinite(ilo) && !Number.isFinite(ihi)) { ilo = lo; ihi = hi; }
+    if (!(ilo < ihi)) throw new PidError(`o integrador exige ilower < iupper (${ilo} >= ${ihi})`);
+    let Kb = pidOpt(p, 'Kb', id);
+    if (Kb === undefined) Kb = gains ? defaultBackCalcGain(gains, kind) : 1;
+    if (!(Kb >= 0) || !Number.isFinite(Kb)) throw new PidError('Kb deve ser finito e ≥ 0');
+    const nIn = meas ? 2 : 1, awin = pidFlag(p.awin), hold = pidFlag(p.hold);
+    return { kind, sampled, Ts, gains, co, meas, awmode, lo, hi, ilo, ihi, Kb, awIdx: awin ? nIn : -1, hIdx: hold ? nIn + (awin ? 1 : 0) : -1, x0: scalar(p.x0 ?? 0, 'x0', id) };
+  });
+}
+const pidErr = (id, fn) => { try { return fn(); } catch (e) { throw e instanceof RangeError ? new Error(`fastsim: ${id}: ${e.message}`) : e; } };
+BLOCKS.pid = {
+  feedIns: (p) => (String(p.derivOn ?? 'error').toLowerCase() === 'measurement' && String(p.entry ?? 'gains').toLowerCase() !== 'tf' ? [0, 1] : [0]),
+  feedthrough: (p) => {
+    // a saída depende da entrada do mesmo passo? Em num/den em z a constante total fica repartida (kp, i0, dd) e pode se cancelar: só vale a soma
+    const q = pidPlan(p, 'pid'), co = q.co ?? continuousCoefficients(q.gains, 1);
+    // com o integrador limitado (clamp com limite finito) a parcela i0·e passa pelo limite e não cancela mais as outras: cada parcela conta
+    if (q.awmode === 'clamp' && (Number.isFinite(q.ilo) || Number.isFinite(q.ihi))) return co.kp !== 0 || co.dd !== 0 || co.i0 !== 0;
+    if (q.meas) return co.kp + co.i0 !== 0 || co.dd !== 0;
+    return Math.abs(co.kp + co.i0 + co.dd) > 1e-12 * (Math.abs(co.kp) + Math.abs(co.i0) + Math.abs(co.dd));
+  },
+  sampleTime: (p) => { const Ts = Number(p.Ts ?? 0); return Ts > 0 ? Ts : 0; }, extrap: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  types: () => ['real'],
+  init: (p, c) => {
+    const q = pidPlan(p, c.id, (m) => c.warn?.(m)), w = sigLength(c.inW[0], c.inT?.[0]);
+    const s = { q, w, co: q.co ?? pidErr(c.id, () => continuousCoefficients(q.gains, c.dt)), dt: c.dt, s: new Float64Array(w).fill(q.x0), v: new Float64Array(w), e: new Float64Array(w), ed: new Float64Array(w), ex: new Float64Array(w), hold: new Float64Array(w), gate: false, run: true, ...(q.sampled ? schedule(p, c.dt, c.id, c.clock) : { step: 1, k0: 0 }) };
+    s.due = (k) => (q.sampled ? hit(s, k) : true);
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    if (s.due(c.k)) {
+      s.run = !s.gate;   // o hold lido na amostra anterior vale a partir desta
+      if (s.run) {
+        const { q, co } = s, a = ins[0], m = q.meas ? ins[1] : null, clampI = q.awmode === 'clamp';
+        for (let i = 0; i < s.w; i++) {
+          const x = a[a.length === 1 ? 0 : i], mm = m ? m[m.length === 1 ? 0 : i] : 0, e = m ? x - mm : x, ed = m ? -mm : x;
+          let I = s.s[i] + co.i0 * e;
+          if (clampI) I = I < q.ilo ? q.ilo : I > q.ihi ? q.ihi : I;
+          const u = co.kp * e + co.dd * ed + I + s.v[i], y = u < q.lo ? q.lo : u > q.hi ? q.hi : u;
+          s.e[i] = e; s.ed[i] = ed; s.ex[i] = y - u; s.hold[i] = y;
+        }
+      }
+    }
+    outs[0].set(s.hold);
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || !s.due(c.k)) return;
+    const { q } = s, h = q.hIdx >= 0 ? ins[q.hIdx] : null;
+    const run = s.run;
+    s.gate = !!h && h[0] !== 0 && !Number.isNaN(h[0]);
+    if (!run) return;
+    let co = s.co;
+    if (!q.sampled && c.variable && c.dt !== s.dt) { co = pidErr('pid', () => continuousCoefficients(q.gains, c.dt)); s.co = co; s.dt = c.dt; }
+    const aw = q.awIdx >= 0 ? ins[q.awIdx] : null, a = ins[0], m = q.meas ? ins[1] : null;
+    for (let i = 0; i < s.w; i++) {
+      // as entradas do passo são as de agora (sem passagem direta o `output` pode ter rodado antes da fonte do erro): e e ed vêm de `ins`; ex (usat − u) é o do
+      // `output`, que só depende de e quando há passagem direta, caso em que as entradas já eram as de agora
+      const xin = a[a.length === 1 ? 0 : i], mm = m ? m[m.length === 1 ? 0 : i] : 0, e = m ? xin - mm : xin, ed = m ? -mm : xin, ex = s.ex[i];
+      let corr = aw ? -aw[aw.length === 1 ? 0 : i] : 0;
+      if (q.awmode === 'backcalc') corr += q.Kb * ex;
+      let x = s.s[i];
+      const stop = q.awmode === 'conditional' && ex !== 0 && Math.sign(ex) === -Math.sign(co.i1 * e);   // excesso u − usat = −ex
+      if (!stop) x += co.i1 * e + co.wT * corr;
+      if (q.awmode === 'clamp') x = x < q.ilo ? q.ilo : x > q.ihi ? q.ihi : x;
+      s.s[i] = x;
+      s.v[i] = co.p * s.v[i] + co.r2 * ed;
     }
   },
 };

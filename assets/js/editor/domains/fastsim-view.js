@@ -602,6 +602,16 @@ const BLOCK = {
     text(label, 'mid', 31, 8, {tex: rm(label)});
     if (hold) text('hold', 40, H - 16, 8, {tex: rm('hold')});
   },
+  // PI / PID: the name, a small saturation curve (the output limiter) and, under the box, the labels of the optional pins aw (external anti-windup) and hold
+  pid: ({path, text, p, W, H}) => {
+    const name = p.kind === 'pid' ? 'PID' : 'PI', on = (v) => v === true || v === 'true', aw = on(p.awin), hold = on(p.hold), bottom = aw || hold ? H - 10 : H - 5;
+    text(name, 'mid', 17, 14, {tex: rm(name)});
+    const y = bottom - 7;
+    path(`M28 ${y}H34L46 ${y - 8}H52`);
+    if (p.domain === 'discretized' || p.domain === 'discrete') text('z', W - 14, 15, 8, {tex: 'z'});
+    if (aw) text('aw', hold ? 30 : 40, bottom - 7, 8, {tex: rm('aw')});
+    if (hold) text('hold', aw ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
+  },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
   // circular buffer: ring of 6 cells (arcs), write pointer (arrow onto the ring) and N (the size) at the centre
@@ -1098,7 +1108,7 @@ function blockBody(ctx, spec, component) {
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
-  const cmd = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const cmd = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id !== 'u') : sym === 'pid' ? ins.filter((q) => q.id === 'aw' || q.id === 'h') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = (sym === 'integrator' || sym === 'filter') ? ins.filter((q) => q.id === 'u') : sym === 'pid' ? ins.filter((q) => q.id !== 'aw' && q.id !== 'h') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
   const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});

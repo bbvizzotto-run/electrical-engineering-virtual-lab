@@ -11742,6 +11742,317 @@
     }
    }
   },
+  "pid": {
+   "category": "linear",
+   "palette": true,
+   "prefix": "PID",
+   "name": {
+    "pt-BR": "Controlador PI / PID",
+    "en": "PI / PID controller",
+    "es": "Controlador PI / PID"
+   },
+   "ports": [
+    {
+     "id": "e",
+     "kind": "in"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "derivOn",
+    "awin",
+    "hold"
+   ],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "pi",
+     "choices": [
+      "pi",
+      "pid"
+     ],
+     "label": {
+      "pt-BR": "Tipo",
+      "en": "Type",
+      "es": "Tipo"
+     }
+    },
+    "entry": {
+     "kind": "choice",
+     "default": "gains",
+     "choices": [
+      "gains",
+      "tf"
+     ],
+     "label": {
+      "pt-BR": "Entrada dos dados",
+      "en": "Data entry",
+      "es": "Entrada de datos"
+     }
+    },
+    "Kp": {
+     "kind": "number",
+     "default": "1",
+     "when": {
+      "entry": [
+       "gains"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ganho proporcional Kp",
+      "en": "Proportional gain Kp",
+      "es": "Ganancia proporcional Kp"
+     }
+    },
+    "Ki": {
+     "kind": "number",
+     "default": "1",
+     "when": {
+      "entry": [
+       "gains"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ganho integral Ki",
+      "en": "Integral gain Ki",
+      "es": "Ganancia integral Ki"
+     }
+    },
+    "Kd": {
+     "kind": "number",
+     "default": "0.01",
+     "when": {
+      "entry": [
+       "gains"
+      ],
+      "kind": [
+       "pid"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ganho derivativo Kd",
+      "en": "Derivative gain Kd",
+      "es": "Ganancia derivativa Kd"
+     }
+    },
+    "Tf": {
+     "kind": "number",
+     "default": "",
+     "unit": "s",
+     "when": {
+      "entry": [
+       "gains"
+      ],
+      "kind": [
+       "pid"
+      ]
+     },
+     "label": {
+      "pt-BR": "Constante do filtro do derivativo Tf (vazio = Kd/(10·Kp))",
+      "en": "Derivative filter time constant Tf (empty = Kd/(10·Kp))",
+      "es": "Constante del filtro del derivativo Tf (vacío = Kd/(10·Kp))"
+     }
+    },
+    "pf": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "entry": [
+       "gains"
+      ],
+      "kind": [
+       "pid"
+      ]
+     },
+     "label": {
+      "pt-BR": "Polo do filtro do derivativo p (discreto, |p| < 1)",
+      "en": "Derivative filter pole p (discrete, |p| < 1)",
+      "es": "Polo del filtro del derivativo p (discreto, |p| < 1)"
+     }
+    },
+    "num": {
+     "kind": "number",
+     "default": "[1 1]",
+     "when": {
+      "entry": [
+       "tf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Numerador (num)",
+      "en": "Numerator (num)",
+      "es": "Numerador (num)"
+     }
+    },
+    "den": {
+     "kind": "number",
+     "default": "[1 0]",
+     "when": {
+      "entry": [
+       "tf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Denominador (den)",
+      "en": "Denominator (den)",
+      "es": "Denominador (den)"
+     }
+    },
+    "derivOn": {
+     "kind": "choice",
+     "default": "error",
+     "choices": [
+      "error",
+      "measurement"
+     ],
+     "when": {
+      "entry": [
+       "gains"
+      ]
+     },
+     "label": {
+      "pt-BR": "Derivativo sobre",
+      "en": "Derivative on",
+      "es": "Derivativo sobre"
+     }
+    },
+    "awmode": {
+     "kind": "choice",
+     "default": "backcalc",
+     "choices": [
+      "none",
+      "clamp",
+      "backcalc",
+      "conditional"
+     ],
+     "label": {
+      "pt-BR": "Anti-windup",
+      "en": "Anti-windup",
+      "es": "Anti-windup"
+     }
+    },
+    "lower": {
+     "kind": "number",
+     "default": "-inf",
+     "label": {
+      "pt-BR": "Saída mínima",
+      "en": "Minimum output",
+      "es": "Salida mínima"
+     }
+    },
+    "upper": {
+     "kind": "number",
+     "default": "inf",
+     "label": {
+      "pt-BR": "Saída máxima",
+      "en": "Maximum output",
+      "es": "Salida máxima"
+     }
+    },
+    "ilower": {
+     "kind": "number",
+     "default": "-inf",
+     "when": {
+      "awmode": [
+       "clamp"
+      ]
+     },
+     "label": {
+      "pt-BR": "Integrador mínimo (vazio = saída mínima)",
+      "en": "Minimum integrator (empty = minimum output)",
+      "es": "Integrador mínimo (vacío = salida mínima)"
+     }
+    },
+    "iupper": {
+     "kind": "number",
+     "default": "inf",
+     "when": {
+      "awmode": [
+       "clamp"
+      ]
+     },
+     "label": {
+      "pt-BR": "Integrador máximo (vazio = saída máxima)",
+      "en": "Maximum integrator (empty = maximum output)",
+      "es": "Integrador máximo (vacío = salida máxima)"
+     }
+    },
+    "Kb": {
+     "kind": "number",
+     "default": "",
+     "when": {
+      "awmode": [
+       "backcalc"
+      ]
+     },
+     "label": {
+      "pt-BR": "Ganho do back-calculation Kb (vazio = 1/Tt)",
+      "en": "Back-calculation gain Kb (empty = 1/Tt)",
+      "es": "Ganancia del back-calculation Kb (vacío = 1/Tt)"
+     }
+    },
+    "x0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Saída inicial do integrador",
+      "en": "Initial integrator output",
+      "es": "Salida inicial del integrador"
+     }
+    },
+    "awin": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Entrada aw (anti-windup externo)",
+      "en": "aw input (external anti-windup)",
+      "es": "Entrada aw (anti-windup externo)"
+     }
+    },
+    "hold": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Entrada hold",
+      "en": "hold input",
+      "es": "Entrada hold"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s"
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "hidden": true
+    },
+    "dmethod": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Método de discretização",
+      "en": "Discretization method",
+      "es": "Método de discretización"
+     }
+    },
+    "wc": {
+     "kind": "number",
+     "default": "",
+     "unit": "rad/s",
+     "label": {
+      "pt-BR": "Frequência de prewarp ωc (vazio = automática)",
+      "en": "Prewarp frequency ωc (empty = automatic)",
+      "es": "Frecuencia de prewarp ωc (vacío = automática)"
+     }
+    }
+   }
+  },
   "pll": {
    "category": "measures",
    "palette": true,
