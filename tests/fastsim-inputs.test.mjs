@@ -81,13 +81,16 @@ test('edges taken in different effective steps of ONE grid step keep two log ent
   assert.deepEqual(b.inputLog.map(({seq, ...e}) => e), ev.map(({seq, ...e}) => e));
 });
 
-test('a full queue refuses presses (counted) but never a release, so a momentary button cannot stay held', () => {
-  const q = createCommandQueue({maxEdges: 2});
-  assert.ok(q.edge('B', 1) > 0); assert.ok(q.edge('B', 0) > 0);
-  assert.equal(q.edge('B', 1), 0, 'a third edge that is a press is refused');
-  assert.equal(q.refused, 1);
-  assert.ok(q.edge('B', 0) > 0, 'a release is kept');
-  assert.deepEqual(q.take(0).map((e) => e.value), [1]); assert.deepEqual(q.take(1).map((e) => e.value), [0]); assert.deepEqual(q.take(2).map((e) => e.value), [0]);
+test('a full queue refuses a press that has no room for its release (counted), drops the release of a refused press, and stays bounded over many cycles', () => {
+  const q = createCommandQueue({maxEdges: 4});
+  assert.ok(q.edge('B', 1) > 0); assert.ok(q.edge('B', 0) > 0); assert.ok(q.edge('B', 1) > 0); assert.ok(q.edge('B', 0) > 0);
+  assert.equal(q.edge('B', 1), 0, 'full: the press is refused'); assert.equal(q.refused, 1);
+  assert.equal(q.edge('B', 0), 0, 'its release is dropped'); assert.equal(q.refused, 1, 'not counted twice');
+  assert.equal(q.pending(), 4);
+  for (let i = 0; i < 1000; i++) { q.edge('B', 1); q.edge('B', 0); }
+  assert.equal(q.pending(), 4, 'bounded by maxEdges');
+  assert.deepEqual([0, 1, 2, 3].map((s) => q.take(s)[0].value), [1, 0, 1, 0], 'the alternation is kept');
+  assert.ok(q.edge('B', 1) > 0 && q.edge('B', 0) > 0, 'room again');
 });
 
 test('commands still waiting when the run ends are reported as discarded, never silently lost', async () => {
