@@ -10,7 +10,9 @@ function render(){
  document.querySelector('#lab-metadata').textContent=`${simulator.authors.join(' · ') || t('authorUnspecified')} · ${simulator.version} · ${simulator.languages.map(languageLabel).join(' / ')}`;
  document.querySelector('#lab-references').textContent=simulator.references.map(r=>localized(r.title)).join(' · ');
 }
-if(new URLSearchParams(location.search).has('full'))document.body.classList.add('is-full');
+// The simulator, not its metadata page, is the default. Old ?full=1 links still work.
+// Retain the bibliographic/integration information at the explicit ?about=1 address.
+document.body.classList.toggle('is-full', !new URLSearchParams(location.search).has('about'));
 document.addEventListener('languagechange',render);
 try{
  await initialize();const responses=await Promise.all(['data/simulators.json','data/categories.json'].map(p=>fetch(new URL(p,siteRoot))));

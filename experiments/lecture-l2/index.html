@@ -134,6 +134,7 @@
             <button type="button" role="tab" id="tab-narration" aria-controls="narration-box" data-label="narration"></button>
           </div>
           <label class="notes-first" hidden><input type="checkbox" id="reading-first"><span data-label="reading-first"></span></label>
+          <button type="button" class="notes-markup" id="notes-markup" aria-pressed="false">Markdown</button>
         </div>
         <p class="hint" hidden><span data-label="notes-structure"></span> <button type="button" id="notes-convert" data-label="notes-convert"></button></p>
         <textarea id="notes-field" data-kind="box"></textarea>
@@ -250,7 +251,7 @@
   </dialog>
   <dialog id="app-setup" class="window" aria-labelledby="app-setup-title">
     <h2 id="app-setup-title"></h2>
-    <p class="hint" data-label="app-setup-hint"></p>
+    <p class="hint" id="app-setup-hint" data-label="app-setup-hint"></p>
     <div id="app-setup-place"></div>
     <fieldset id="app-setup-controls">
       <legend data-label="app-setup-controls"></legend>
@@ -465,6 +466,7 @@
 <link rel="modulepreload" href="../../assets/js/lecture/numbering.js">
 <link rel="modulepreload" href="../../assets/js/lecture/objects.js">
 <link rel="modulepreload" href="../../assets/js/lecture/page.js">
+<link rel="modulepreload" href="../../assets/js/lecture/paste-html.js">
 <link rel="modulepreload" href="../../assets/js/lecture/placement.js">
 <link rel="modulepreload" href="../../assets/js/lecture/player.js">
 <link rel="modulepreload" href="../../assets/js/lecture/question-algorithm.js">
@@ -546,7 +548,9 @@
 <link rel="modulepreload" href="insert-gallery.js">
 <link rel="modulepreload" href="layout-gallery.js">
 <link rel="modulepreload" href="lesson-check.js">
+<link rel="modulepreload" href="link-edit.js">
 <link rel="modulepreload" href="list-keys.js">
+<link rel="modulepreload" href="math-edit.js">
 <link rel="modulepreload" href="menus.js">
 <link rel="modulepreload" href="messages.js">
 <link rel="modulepreload" href="narration-panel.js">
@@ -555,6 +559,7 @@
 <link rel="modulepreload" href="offline-math.js">
 <link rel="modulepreload" href="presentation.js">
 <link rel="modulepreload" href="presenter-core.js">
+<link rel="modulepreload" href="presenter-notes.js">
 <link rel="modulepreload" href="presenter-stage.js">
 <link rel="modulepreload" href="presenter.js">
 <link rel="modulepreload" href="question-dialog.js">

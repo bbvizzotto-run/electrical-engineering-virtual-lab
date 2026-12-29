@@ -270,7 +270,7 @@ try {
   await wait(() => ev("document.querySelectorAll('.slide-choice').length === 4"), 'the lesson in the editor');
   const visible = selector => ev(`document.querySelector(${JSON.stringify(selector)}).getClientRects().length > 0`);
   await ev("document.querySelector('#show-narration').click()");
-  assert.deepEqual([await visible('#narration-field'), await visible('#notes-field'), await visible('#narration-listen'), await ev('document.activeElement.id')], [true, false, false, 'narration-field']);
+  assert.deepEqual([await visible('#narration-field'), await visible('#notes-rich'), await visible('#narration-listen'), await ev('document.activeElement.id')], [true, false, false, 'narration-field']);
   await cdp('Input.insertText', { text: 'O filtro limita a banda.' });
   // The caption is plain text: the shortcuts of the marks write nothing in it.
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66, modifiers: 2 });
@@ -296,7 +296,7 @@ try {
   await ev("document.querySelector('#narration-listen').click()");
   await wait(() => ev("document.querySelector('#narration-listen').textContent === 'Parar'"), 'the audio in the editor');
   await ev("document.querySelector('#tab-notes').click()");
-  assert.deepEqual([await visible('#narration-field'), await visible('#notes-field')], [false, true]);
+  assert.deepEqual([await visible('#narration-field'), await visible('#notes-rich')], [false, true]);
   await ev("document.querySelector('#tab-narration').click()");
   await wait(() => ev("document.querySelector('#narration-listen').textContent === 'Ouvir'"), 'silence behind another text');
 

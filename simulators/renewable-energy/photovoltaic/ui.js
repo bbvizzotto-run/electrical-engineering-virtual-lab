@@ -1,9 +1,10 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import {initialize} from '../../../assets/js/common.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language,t} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {defaults,validate,fitModule,simulate,simulateIEC,compareCatalog,referenceConditions,iecParameters,iecConstants} from './model.js';
 import {modulePresets,presetFields} from './presets.js';
-import {validateProject} from './project.js';
+import {validateProject,checkState} from './project.js';
 import {createProjectControls} from '../../../assets/js/project-controls.js';
 const $=id=>document.getElementById(id), form=$('parameters'), svgNS='http://www.w3.org/2000/svg';
 const plotArea={left:55,top:12,width:565,height:265};
@@ -124,8 +125,8 @@ $('modulePreset').addEventListener('change',event=>{
 });
 for(const key of ['irradiance','temperature']){const input=$(key),range=$(key+'Range');range.addEventListener('input',()=>{input.value=range.value;update(false);});input.addEventListener('input',()=>{range.value=input.value;update(false);});}
 form.addEventListener('input',e=>{if(e.target.id==='modulePreset')return;if(presetFields.includes(e.target.id)){$('modulePreset').value='custom';updatePresetInfo();}if(!['irradiance','temperature','irradianceRange','temperatureRange'].includes(e.target.id))update(true);});
-$('reset').addEventListener('click',()=>{$('modulePreset').value='example';updatePresetInfo();for(const [key,value] of Object.entries(defaults))$(key).value=value;$('irradianceRange').value=defaults.irradiance;$('temperatureRange').value=defaults.temperature;form.querySelector('[value="desoto"]').checked=true;fit=null;update(true);});
-let projects=null;
+$('reset').addEventListener('click',()=>{if(portable?.reset())return;$('modulePreset').value='example';updatePresetInfo();for(const [key,value] of Object.entries(defaults))$(key).value=value;$('irradianceRange').value=defaults.irradiance;$('temperatureRange').value=defaults.temperature;form.querySelector('[value="desoto"]').checked=true;fit=null;update(true);});
+let projects=null,portable=null;
 document.addEventListener('languagechange',()=>{if(dictionary.en){translate();projects?.retranslate();}});
 function projectState(){return {model:form.elements.model.value,preset:$('modulePreset').value,parameters:read()};}
 function projectSnapshot(){return JSON.stringify([form.elements.model.value,$('modulePreset').value,...Object.keys(defaults).map(key=>$(key).value)]);}
@@ -133,7 +134,7 @@ function restoreProject(data){
  for(const [key,value] of Object.entries(data.parameters))$(key).value=value;
  for(const key of ['irradiance','temperature'])$(key+'Range').value=data.parameters[key];
  form.querySelector(`input[name="model"][value="${data.model}"]`).checked=true;
- $('modulePreset').value=data.preset;updatePresetInfo();fit=null;signature='';inspectIndex=null;update(true);
+ $('modulePreset').value=data.preset;updatePresetInfo();fit=null;signature='';inspectIndex=null;update(true);portable?.changed();
 }
 try{
  const response=await fetch(new URL('./locales.json',import.meta.url));if(!response.ok)throw new Error('locales');dictionary=await response.json();await initialize();
@@ -142,4 +143,5 @@ try{
   input.addEventListener('input',projects.changed);input.addEventListener('change',projects.changed);
  }
  $('reset').addEventListener('click',projects.changed);translate();update();
+ portable=await registerPageState({id:'photovoltaic-curves',version:1,check:checkState,read:projectState,write:restoreProject},{translate:t});
 }catch(error){console.error(error);$('error').textContent='Unable to load.';}

@@ -47,7 +47,7 @@ test('Lecture L5: recusa aplicativo com outro endereço, conteúdo ou atributo',
   }
 });
 
-test('Lecture L5: valores, parte inicial e controles que o professor deixa, só no modo compacto', () => {
+test('Lecture L5: valores em qualquer modo; parte inicial e controles só no compacto', () => {
   const entropy = apps.find(app => app.id === 'entropy-coding');
   const withSetup = (attrs, view = 'compact') => {
     const content = lectureAppContent(entropy, 'pt-BR');
@@ -62,7 +62,8 @@ test('Lecture L5: valores, parte inicial e controles que o professor deixa, só 
   const html = serializeLecture(withSetup(all));
   assert.ok(html.includes('data-app-controls="message new-seed"') && html.includes('data-app-part="tree"'));
   assert.doesNotMatch(/<div data-app[^]*?<a /.exec(html)[0], /<b>/, 'os valores são texto');
-  for (const [name, value] of Object.entries(all)) assert.throws(() => validateLecture(withSetup({ [name]: value }, '')), { code: 'invalid-app' }, name);
+  validateLecture(withSetup({ 'data-app-values': values }, ''));
+  for (const [name, value] of Object.entries(all).filter(([name]) => name !== 'data-app-values')) assert.throws(() => validateLecture(withSetup({ [name]: value }, '')), { code: 'invalid-app' }, name);
   for (const attrs of [
     ...['', '{', '1', 'null', '[]', '{"version":1}', '{"version":"1","state":{}}', '{"version":1,"state":[]}', '{"version":1,"state":null}', '{"version":1,"state":{},"app":"x"}',
       // Short in the lesson and long in the address: 1e9 is written there as 1000000000.

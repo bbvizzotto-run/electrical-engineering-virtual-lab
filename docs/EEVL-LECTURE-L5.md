@@ -2,7 +2,9 @@
 
 O botão **Adicionar aplicativo ou link** abre os aplicativos do catálogo do EEVL, com busca. O escolhido entra no slide e funciona ao apresentar. Um endereço externo entra como link. O mesmo comando está no menu do slide e nas áreas vazias dos [layouts](EEVL-LECTURE-LAYOUTS.md).
 
-No editor, o aplicativo aparece como um quadro com o título e se move, gira, copia e troca de layout como os demais objetos. Enter, um duplo clique ou **Trocar aplicativo**, no menu e nas propriedades, abre de novo a escolha.
+No editor, o aplicativo aparece como um quadro com o título e se move, gira, copia e troca de layout como os demais objetos. Enter, um duplo clique ou **Simular aplicativo** (nas propriedades) abre uma janela interativa sem sair da edição. **Trocar aplicativo**, no menu e nas propriedades, abre de novo a escolha.
+
+Aplicativos sem modo compacto podem ser simulados nessa janela. Os que implementam o contrato de estado também podem guardar a configuração no slide; o editor descobre o suporte por mensagem do próprio aplicativo. Nos demais, ele informa a limitação e não oferece um botão de salvamento fictício. Os aplicativos com modo compacto usam a mesma janela para preparar valores, controles e limites. A janela é encerrada ao fechar, sem deixar uma simulação em segundo plano.
 
 ## Formato
 
@@ -15,7 +17,7 @@ No editor, o aplicativo aparece como um quadro com o título e se move, gira, co
 - `data-app` é o `id` do aplicativo em [`data/simulators.json`](../data/simulators.json).
 - `data-app-view="compact"` é opcional e pede o [modo compacto](LESSON-VIEW.md). Em um aplicativo que não o oferece, a aula abre a página inteira.
 - `data-app-from="lesson"` é opcional e pede o aplicativo [dentro do arquivo da aula](#dentro-da-aula). Exige o modo compacto.
-- `data-app-values`, `data-app-part`, `data-app-controls` e `data-app-limits` são opcionais e guardam [o que o professor preparou](#valores-e-controles). Exigem o modo compacto.
+- `data-app-values`, `data-app-part`, `data-app-controls` e `data-app-limits` são opcionais e guardam [o que o professor preparou](#valores-e-controles). Apenas parte inicial, controles e limites exigem o modo compacto; os valores também podem ser guardados na página completa.
 - O conteúdo é um único link, no site do EEVL, sem parâmetros nem fragmento. O texto do link é o título mostrado.
 - Posição e tamanho são opcionais. Sem eles, o aplicativo ocupa a largura do slide e 380 px de altura.
 - O editor avisa quando o `id` e o endereço não são do mesmo aplicativo do catálogo.

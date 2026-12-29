@@ -275,7 +275,7 @@ try {
   // With the text open, the properties answer to the first click.
   await mouse('[data-table="menu-row-below"]');
   assert.equal((await texts()).length, 5);
-  assert.equal(await count('.rich-edit:not([hidden]) p, .rich-layer:not([hidden])'), 0);
+  assert.equal(await count('.rich-layer:not([hidden])'), 0);
   await mouse('[data-table="menu-row-delete"]');
   assert.equal((await texts()).length, 4);
   await mouse('[data-field="table-heading"]');

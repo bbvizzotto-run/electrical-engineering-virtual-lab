@@ -29,7 +29,7 @@ const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'img', 'pre', 'table'];
 const CHILDREN = {
   a: INLINE, br: [],
   caption: INLINE, code: [], div: INLINE, em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
-  h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
+  h3: INLINE, h4: INLINE, h5: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
   pre: ['code'], s: INLINE, span: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
   table: ['caption', 'thead', 'tbody'], tbody: ['tr'], td: INLINE, th: INLINE,
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],

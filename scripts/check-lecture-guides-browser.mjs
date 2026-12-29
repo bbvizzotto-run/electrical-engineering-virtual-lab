@@ -167,7 +167,8 @@ try {
 
   // Menu of the right button on a guide, on a ruler and on the slide.
   const items = () => ev("[...document.querySelectorAll('.s-ctx [data-id]')].map(x => x.dataset.id)");
-  const choose = id => mouse(`.s-ctx [data-id="${id}"]`);
+  // A long menu rolls.
+  const choose = async id => { await ev(`document.querySelector('.s-ctx [data-id="${id}"]').scrollIntoView({ block: 'nearest' })`); await settle(); await mouse(`.s-ctx [data-id="${id}"]`); };
   await mouse(await spot(480, 500), { button: 'right' });
   assert.deepEqual(await items(), ['remove-guide', 'add-guide-x', 'add-guide-y', 'clear-guides', 'rulers', 'guides']);
   await page.shot('guias-menu');
@@ -258,6 +259,8 @@ try {
   assert.equal(await ev(`(() => { const s = document.querySelector('#sheet').getBoundingClientRect(), k = s.width / 960; return document.elementFromPoint(s.x + 333 * k, s.y + 80 * k).closest('[data-object]')?.dataset.object; })()`), '@title');
 
   // Notes: one field below the slide, for each slide, and one step of the history for each edit.
+  // These steps are of the text with marks. The one written as it looks has a check of its own (check-lecture-notes-browser.mjs).
+  await ev("document.querySelector('#notes-markup').click()");
   const note = () => ev("document.querySelector('#notes-field').value");
   assert.equal(await ev("document.querySelector('#notes-field').placeholder"), 'Clique para adicionar anotações do apresentador');
   const [sheet, field] = [await rect('#sheet'), await rect('#notes-field')];

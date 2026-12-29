@@ -1,11 +1,11 @@
 // Text boxes as Markdown, one block or item per line, and the editable texts of every other object.
-// "- a" is a bullet, "1. a" a number, "### a" a subheading and any other line a paragraph. The indentation gives the level.
+// "- a" is a bullet, "1. a" a number, "### a", "#### a" and "##### a" the headings 1, 2 and 3 and any other line a paragraph. The indentation gives the level.
 // A line that ends in \ continues in the next one (a line break inside of the block), and so does an open $$equation$$.
 // {align=center} at the end of a block, after a space, aligns it. Before one of those markers, \ shows it as text: "\- a".
 import { LECTURE_ALIGNMENTS } from './font.js';
 import { inlineOfUnits, richLinesOf, richTypeAt, setRichLines, toggleRichList, unitsOfInline } from './rich-text.js';
 import {
-  inlineToMarkdown, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, lectureTextBox, markdownToInline,
+  inlineToMarkdown, isLectureHeading, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_HEADINGS, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, lectureTextBox, markdownToInline,
 } from './text.js';
 
 const ITEM = /^([ \t]*)(?:([-*•])|\d{1,3}[.)])(?: |$)/;
@@ -18,7 +18,8 @@ function markerOf(line) {
   const item = ITEM.exec(line);
   if (item) return { type: item[2] ? 'ul' : 'ol', indent: item[1].replace(/\t/g, '  ').length, prefix: item[0].length };
   const heading = HEADING.exec(line);
-  if (heading) return { type: 'h3', indent: 0, prefix: heading[0].length };
+  // One or two signs are the first heading too, as in the files that already exist.
+  if (heading) return { type: LECTURE_HEADINGS[Math.min(Math.max(heading[0].trim().length, 3), 5) - 3], indent: 0, prefix: heading[0].length };
   return { type: 'p', indent: 0, prefix: 0, escaped: LITERAL_MARKER.test(line) && line.trimStart()[0] === '\\' };
 }
 const unescapeMarker = text => text.replace('\\', '');
@@ -95,7 +96,7 @@ function write(blocks) {
   const counts = [];
   return blocks.map(({ type, depth, align, text: content }) => {
     const text = content + suffixOf(align, content);
-    if (!isLectureList(type)) { counts.length = 0; return type === 'h3' ? `### ${text}` : escapeMarker(text); }
+    if (!isLectureList(type)) { counts.length = 0; return isLectureHeading(type) ? `${'#'.repeat(Number(type[1]))} ${text}` : escapeMarker(text); }
     counts.length = Math.min(counts.length, depth + 1);
     // Another type at the same level is another list.
     if (counts[depth]?.type !== type) counts[depth] = { type, number: 0 };

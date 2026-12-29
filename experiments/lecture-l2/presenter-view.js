@@ -4,10 +4,11 @@
 // Nothing here runs the lesson: the next slide is a passive mirror and each move is a request that the teacher's tab validates.
 import { createPresenterView } from '../../assets/js/presenter/view.js?v=1.1.107';
 import { followLectureTimer, lecturePresenterText, validLectureAction, validLectureState } from './presenter-core.js';
+import { paintLectureNotes } from './presenter-notes.js';
 
 const $ = id => document.getElementById(id);
 const session = new URLSearchParams(location.search).get('session') || '';
-let lang = 'pt-BR', slides = null, nextRevision = -1, preview = false;
+let lang = 'pt-BR', slides = null, nextRevision = -1, preview = false, paintedNotes = null;
 
 // The next slide uses the same passive mirror page as the projection.
 const nextFrame = $('lecture-next-frame');
@@ -47,9 +48,15 @@ function paint(state, { preview: annotating, lang: language }) {
   $('lecture-next-box').toggleAttribute('data-empty', !next);
   $('lecture-next-name').textContent = next ? nextTitle : lecturePresenterText(lang, 'end');
   const notesBox = $('lecture-notes');
-  notesBox.toggleAttribute('data-empty', !notes.trim());
-  const shown = notes.trim() ? notes : lecturePresenterText(lang, 'noNotes');
-  if (notesBox.textContent !== shown) notesBox.textContent = shown;
+  notesBox.toggleAttribute('data-empty', !notes.length);
+  // Written again only when they change: the teacher can have scrolled or selected them.
+  const written = JSON.stringify(notes.length ? notes : lang);
+  if (written !== paintedNotes) {
+    paintedNotes = written;
+    if (notes.length) paintLectureNotes(notesBox, notes);
+    else notesBox.textContent = lecturePresenterText(lang, 'noNotes');
+    notesBox.scrollTop = 0;
+  }
   if (next) sendNext(changedLanguage);
 }
 

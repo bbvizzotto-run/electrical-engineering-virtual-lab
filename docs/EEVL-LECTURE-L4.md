@@ -18,7 +18,7 @@ O texto de cada objeto é editado no inspetor em Markdown, com botões de format
 | ` {align=center}` no fim da linha | `data-align` do parágrafo ou item |
 | Nova linha | Outro bloco da caixa: `p` ou item da lista. Em célula, legenda ou rótulo, `br` |
 | `- texto`, `1. texto` | Item de `ul` ou `ol`; o recuo de dois espaços define o nível |
-| `### texto` | `h3` |
+| `### texto`, `#### texto`, `##### texto` | `h3`, `h4`, `h5`: títulos 1, 2 e 3 |
 | `\` no fim da linha | `br` dentro do mesmo parágrafo ou item |
 
 Uma barra invertida antes de um sinal mostra o próprio sinal. Entre duas marcas que seriam lidas como outra, o editor escreve `\|`, que não aparece no texto: `*\|**a** b*`. Valores como `R$ 5 e R$ 10` continuam sendo texto. Antes de um marcador, a barra também vale: `\- 5` é um parágrafo que começa com hífen. O Tipo de texto muda todas as linhas da caixa; os botões de lista, só as linhas do cursor ou da seleção.

@@ -356,3 +356,16 @@ export function evaluateTerm(t, omega) {
   else value = cx.fromPolar(t.value, t.phase);
   return cx.scale(value, t.sign);
 }
+
+
+/** Portable circuit configuration, validated before applying to the UI. */
+export function checkState(input) {
+  if (!input || typeof input.presetId !== 'string' || (input.presetId && !PRESETS.some(p => p.id === input.presetId))) throw new RangeError('preset');
+  const circuit = validateCircuit(input);
+  const ids = new Set();
+  for (const c of circuit.components) {
+    if (!/^[A-Z][0-9]{1,5}$/.test(c.id) || ids.has(c.id)) throw new RangeError('component id');
+    ids.add(c.id);
+  }
+  return {presetId:input.presetId, ...circuit};
+}

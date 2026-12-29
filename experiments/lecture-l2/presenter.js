@@ -8,7 +8,7 @@ import { createPresenterController } from '../../assets/js/presenter/controller.
 import { createMirrorCapture, snapshotElement } from '../../assets/js/presenter/mirror.js?v=1.1.90';
 import { presenterIcon } from '../../assets/js/presenter/icons.js?v=1.1.107';
 import { PRESENTER_HOST_MESSAGES } from '../../assets/js/presenter/messages.js?v=1.1.86';
-import { LECTURE_NOTES_LIMIT, lectureSlideIndex, validLectureAction, validLectureState } from './presenter-core.js';
+import { lectureSlideIndex, validLectureAction, validLectureState } from './presenter-core.js';
 import { createLectureStage } from './presenter-stage.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -110,7 +110,7 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
   function slides() {
     const on = view(), model = on.model;
     // The stage is still being written (equations are drawn first): nothing is presented yet.
-    if (!model) return { presenting: false, position: 0, total: deck.slides().filter(slide => !slide.skip).length, title: '', next: null, nextTitle: '', notes: '', screen: null, startedAt: null };
+    if (!model) return { presenting: false, position: 0, total: deck.slides().filter(slide => !slide.skip).length, title: '', next: null, nextTitle: '', notes: [], screen: null, startedAt: null };
     startedAt ??= Date.now();
     // Everything comes from the lesson on the screen, which can be behind the editor for a moment after a change.
     const lesson = model.slides, shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip);
@@ -118,7 +118,7 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     return { presenting: true, position: Math.max(1, shown.filter(at => at <= index).length), total: Math.max(1, shown.length),
       title: deck.title(index, model).slice(0, 500), next: nextPicture(lesson[following]?.id),
       nextTitle: following < 0 ? '' : deck.title(following, model).slice(0, 500),
-      notes: deck.notes(index, model).slice(0, LECTURE_NOTES_LIMIT), screen: on.screen, startedAt };
+      notes: deck.notes(index, model), screen: on.screen, startedAt };
   }
   const slideId = () => view().slideId;
 

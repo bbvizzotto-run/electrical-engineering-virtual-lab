@@ -210,6 +210,69 @@ try {
     assert.deepEqual(await run(usable), free);
   }
 
+  // A legacy miniapp without a state protocol can still be used in the editor.
+  if (runs('teacher')) {
+    await editor('pt-BR');
+    await add('buck-steady');
+    await click('[data-setup]');
+    const inner = `document.querySelector('#app-setup-place iframe')?.contentDocument?.querySelector('.legacy-frame')?.contentDocument`;
+    await page.wait(() => ev(`!!(${inner})?.querySelector('#vinn') && !!(${inner})?.querySelector('#metrics')?.textContent`), 'Simulador Buck interativo');
+    assert.equal(await ev(`${DIALOG}.contentDocument.body.classList.contains('is-full')`), true);
+    assert.equal(await ev("document.querySelector('#app-setup-use').hidden && document.querySelector('#app-setup-controls').hidden"), true);
+    const initial = await ev(`(${inner}).querySelector('#metrics').textContent`);
+    await ev(`(() => { const x = (${inner}).querySelector('#vinn'); x.value = '60'; x.dispatchEvent(new Event('change', {bubbles: true})); })()`);
+    await page.wait(() => ev(`(${inner}).querySelector('#metrics').textContent !== ${JSON.stringify(initial)}`), 'Buck recalculado');
+    await click('#app-setup-cancel');
+    await page.wait(() => ev("!document.querySelector('#app-setup-place').childElementCount"), 'Prévia fechada');
+    await save();
+    assert.deepEqual(await element(), { 'data-app': 'buck-steady' }, 'Não guardar estado sem protocolo');
+  }
+
+  // A full-page application discovers its state support through its own message;
+  // Lecture never needs to know its parameter names or numeric model.
+  if (runs('teacher')) {
+    await editor('pt-BR');
+    await add('transmission-line');
+    await prepare();
+    assert.equal(await ev("document.querySelector('#app-setup-controls').hidden"), true);
+    await inside(DIALOG, set('[name="lengthKm"]', '600'));
+    await inside(DIALOG, press('#show-pi'));
+    await click('#app-setup-use');
+    await save();
+    const attrs = await element();
+    assert.equal(attrs['data-app-view'], undefined);
+    const saved = JSON.parse(attrs['data-app-values']);
+    assert.equal(saved.version, 1);
+    assert.equal(saved.state.parameters.lengthKm, 600);
+    assert.equal(saved.state.representation, 'pi');
+    await prepare();
+    assert.equal(await inside(DIALOG, value('[name="lengthKm"]')), '600');
+    assert.equal(await inside(DIALOG, "document.querySelector('#show-pi').getAttribute('aria-pressed')"), 'true');
+    await inside(DIALOG, set('[name="lengthKm"]','200'));
+    await inside(DIALOG, press('#reset'));
+    assert.equal(await inside(DIALOG, value('[name="lengthKm"]')), '600');
+    await click('#app-setup-cancel');
+  }
+
+  // A circuit with an asynchronous solver restores both topology and parameters.
+  if (runs('teacher')) {
+    await editor('pt-BR');
+    await add('rc-rl-first-order');
+    await prepare();
+    await inside(DIALOG, press('[data-topology="rl"]'));
+    await inside(DIALOG, set('[name="resistance"]','150'));
+    await click('#app-setup-use');
+    await save();
+    const state = JSON.parse((await element())['data-app-values']).state;
+    assert.equal(state.parameters.topology, 'rl');
+    assert.equal(state.parameters.resistance, 150);
+    await prepare();
+    assert.equal(await inside(DIALOG, value('[name="resistance"]')), '150');
+    assert.equal(await inside(DIALOG, "document.querySelector('[data-topology=rl]').getAttribute('aria-pressed')"), 'true');
+    await page.wait(async()=>await inside(DIALOG, "!!document.querySelector('#metrics').textContent"), 'Circuito RL recalculado');
+    await click('#app-setup-cancel');
+  }
+
   if (runs('teacher')) for (const app of apps) {
     const use = CASES[app.id];
     await editor('pt-BR');
@@ -327,8 +390,10 @@ try {
   await save();
   assert.equal((await element())['data-app-controls'], '');
   assert.match(await ev("document.querySelector('.inspector').textContent"), /El alumno no cambia los controles\./);
+  const setupLabel = await ev("document.querySelector('[data-setup]').textContent");
   await click('[data-app-compact]');
-  await page.wait(() => ev("!document.querySelector('[data-setup]').getClientRects().length"), 'Página inteira');
+  // The button stays: the whole page can still be tried in the editor, but it no longer offers to set values.
+  await page.wait(() => ev(`document.querySelector('[data-setup]').textContent !== ${JSON.stringify(setupLabel)}`), 'Página inteira');
   await save();
   assert.deepEqual(await element(), { 'data-app': apps[0].id });
   await click('#undo');
