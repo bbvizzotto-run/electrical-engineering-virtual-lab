@@ -3197,6 +3197,7 @@
   "widget.err.typed.range": "O valor está fora dos limites.",
   "widget.disabled": "Este comando fica desabilitado enquanto a simulação não está ao vivo.",
   "tb.canvasMode": "Modo do Canvas",
+  "lesson.widgetStopped": "Os comandos funcionam durante a simulação. Aperte ▶ para começar.",
   "widget.blocked": "Os comandos funcionam no modo Interagir durante uma execução ao vivo e não pausada.",
   "run.inputsLost": "Comandos não aplicados: {refused} recusados (fila cheia), {discarded} ainda na fila quando a execução terminou.",
   "widget.blockedComponent": "Este componente está desabilitado no modelo: não participa da simulação e não recebe comandos."
@@ -6399,6 +6400,7 @@
   "widget.err.typed.range": "The value is outside the limits.",
   "widget.disabled": "This command is disabled while the simulation is not running live.",
   "tb.canvasMode": "Canvas mode",
+  "lesson.widgetStopped": "The commands work while the simulation runs. Press ▶ to start.",
   "widget.blocked": "Commands work in Interact mode during a live run that is not paused.",
   "run.inputsLost": "Commands not applied: {refused} refused (queue full), {discarded} still waiting when the run ended.",
   "widget.blockedComponent": "This component is disabled in the model: it is not part of the simulation and takes no commands."
@@ -9601,6 +9603,7 @@
   "widget.err.typed.range": "El valor está fuera de los límites.",
   "widget.disabled": "Este comando está deshabilitado mientras la simulación no se ejecuta en vivo.",
   "tb.canvasMode": "Modo del Canvas",
+  "lesson.widgetStopped": "Los comandos funcionan durante la simulación. Pulse ▶ para empezar.",
   "widget.blocked": "Los comandos funcionan en modo Interactuar durante una ejecución en vivo no pausada.",
   "run.inputsLost": "Comandos no aplicados: {refused} rechazados (cola llena), {discarded} aún en cola al terminar la ejecución.",
   "widget.blockedComponent": "Este componente está deshabilitado en el modelo: no participa en la simulación y no recibe comandos."

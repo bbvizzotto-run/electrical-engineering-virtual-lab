@@ -69,6 +69,14 @@ export function flowFromLesson(entries) {
   return Array.isArray(entries) && entries.length && entries.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string') ? new Map(entries) : null;
 }
 
+/** How a start runs, as plain data: live plot, continuous simulation (its window, s) and real time. */
+export const lessonRun = ({live = false, continuous = false, window = 1, realtime = false} = {}) => ({live: live === true, continuous: continuous === true, window: Number.isFinite(window) && window > 0 ? window : 1, realtime: realtime === true});
+/**
+ * How the parts of a slide run: as the teacher saved it (`state.run`); without that, live when the model has command widgets (`commands`), so that they answer, and
+ * at once when it has none. The choices of the reader in the application of the site do not count: the same lesson runs the same way for everyone.
+ */
+export const lessonRunOf = (state, commands = false) => lessonRun(state?.run && typeof state.run === 'object' ? state.run : {live: commands});
+
 /** A start that came from a lesson: an object with its version, or null. The application checks the rest when it opens it. */
 export function validLessonStart(state) {
   return !!state && typeof state === 'object' && !Array.isArray(state) && state.version === LESSON_START.version ? state : null;

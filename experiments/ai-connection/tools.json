@@ -160,7 +160,7 @@
       },
       "input": {
         "text": "the .evlm file as a string, max 524288 characters",
-        "parameters": "optional {name: number | vector | matrix | text | true/false}: the root parameters for this run. They go to the compiler, so validation, requirements, limits, the structural expansion (for N phases), the variants (a text choice) and the simulation all use these values. An unknown name, a wrong kind, a value outside its limits or a violated requirement answers ok false with the problem, and nothing runs.",
+        "parameters": "optional {name: number | vector | matrix | text | true/false}: the root parameters for this run. They go to the compiler, so validation, requirements, limits, the structural expansion (for N phases), the variants (a text choice) and the simulation all use these values. The name `scenario`, in a model with no parameter of that name, chooses a scenario of the text by its name or label: its values, run settings, disabled components and the recorded commands of its command widgets (slider, button, selector...). An unknown name, a wrong kind, a value outside its limits or a violated requirement answers ok false with the problem, and nothing runs.",
         "signals": "optional list of up to 64 recorded signal names to return (default: all)",
         "maxPoints": "optional 2 to 5000 (default 200): instants returned, spread over the run; checks always read every recorded sample",
         "lang": "optional \"en\" (default), \"pt-BR\" or \"es\" for messages and check lines"

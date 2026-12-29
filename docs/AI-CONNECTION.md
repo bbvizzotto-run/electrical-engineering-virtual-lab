@@ -39,6 +39,10 @@ including per-loop worker counts (default two) and cancellation of child Workers
 The numerical Node command reports unavailable parallel execution explicitly; it
 does not skip the loop. No new redundant tool or automatic parallelism is added.
 
+## Command widgets in an .evlm model
+
+The widgets of the Canvas need no tool of their own. An agent writes them as any component (`evlm.catalog` lists their pins and arguments) and runs them with `evlm.simulate`. A command widget keeps its initial value, unless `parameters.scenario` names a scenario of the text whose `commands` say what each control does and when ([.evlm](evlm/README.md)). The run is then repeatable: the same commands at the same instants. There is no tool to move a control of a live run on the screen: its result would depend on the moment of the call.
+
 ## Região SEP experimental do FastSim
 
 `fastsim.sep.run` executa o adaptador de região [SEP](SEP-REGION-ADAPTER.md) no navegador em Worker, com entrada JSON estruturada e saída canônica em pu, bases de barras e diagnóstico de convergência. É uma função especializada, não substitui a execução genérica do EEVL Scripts. Não lê arquivos, não usa texto executável nem cria um objeto de Canvas. O catálogo `tools.json` inclui um caso de duas barras e os limites de custo.

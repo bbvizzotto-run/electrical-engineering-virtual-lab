@@ -124,6 +124,11 @@ acrescenta campos e ações sem outra infraestrutura:
   do editor, mesmo os marcados para ir dentro do arquivo carregam do site, da mesma origem; o quadro isolado, sem origem,
   só existe na página do aluno, onde não há modo do apresentador.
 
+Os widgets do Canvas do FastSim não precisam de adaptador: são parte do SVG do diagrama, e o espelho os leva com os valores.
+O professor opera os comandos na própria janela, no modo Interagir, e a plateia vê cada valor. Com a Tela de anotações aberta,
+o ponteiro e a caneta desenham sobre o espelho e não chegam aos controles; feche-a para voltar a operá-los. Verificação:
+`node scripts/check-fastsim-widgets-lecture-browser.mjs`.
+
 ## Recursos e verificação
 
 As páginas estáticas comuns são `assets/presenter/view.html` e `mirror.html`.

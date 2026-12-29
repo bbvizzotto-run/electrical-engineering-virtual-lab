@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, lessonRun, lessonRunOf, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -139,6 +139,16 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   assert.equal(posted.filter(p => p.message.type === LESSON_MESSAGES.save).length, 1);
 });
 
+test('how a slide runs: as the teacher saved it, else live only when the model has commands', () => {
+  const off = {live: false, continuous: false, window: 1, realtime: false};
+  assert.deepEqual(lessonRun(), off);
+  assert.deepEqual(lessonRun({live: 1, continuous: 'yes', window: -2, realtime: null}), off, 'only true switches something on, and the window is a positive number');
+  const saved = {live: false, continuous: true, window: 2.5, realtime: true};
+  assert.deepEqual(lessonRunOf({run: saved}, true), saved, 'the choice of the teacher wins over the widgets');
+  assert.deepEqual(lessonRunOf({}, true), {...off, live: true});
+  for (const state of [{}, null, undefined, {run: 'live'}]) assert.deepEqual(lessonRunOf(state, false), off);
+});
+
 test('a page that is not in a frame talks to no one', () => {
   const listeners = [];
   const host = { addEventListener: (type, fn) => listeners.push(fn) };
@@ -171,6 +181,6 @@ test('FastSim in a slide: one part per frame, the language and theme of the less
   for (const done of ["'run.sweepDone', {ms}));\n      lessonRunEnded();", "tourEvent('sim:finished');\n      lessonRunEnded();\n    }", "syncRegionFlow(); tourEvent('sim:finished');\n      lessonRunEnded();"]) assert.ok(app.includes(done), done);
   for (const part of ['circuit', 'figure', 'workspace', 'params']) assert.match(css, new RegExp(`:root\\[data-lesson-part\\]\\[data-lesson-part=${part}\\]`), part);
   assert.match(css, /:root:hover \.fs-part-bar,\.fs-part-bar:focus-within,:root\.fs-part-shown \.fs-part-bar/);
-  for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun'])
+  for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun', 'lesson.widgetStopped'])
     assert.ok(locales[lang][key], `${lang} ${key}`);
 });

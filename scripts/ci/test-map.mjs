@@ -120,7 +120,7 @@ export const BROWSER = Object.freeze({
       'experiments/fast-sim/index.html', 'experiments/lecture-l2/index.html',
     ],
     scripts: [
-      'scripts/check-fastsim-lesson-browser.mjs', 'scripts/check-cite-reminder-browser.mjs',
+      'scripts/check-fastsim-lesson-browser.mjs', 'scripts/check-fastsim-widgets-lecture-browser.mjs', 'scripts/check-cite-reminder-browser.mjs',
       'scripts/check-papers-browser.mjs', 'scripts/check-fastsim-reader-browser.mjs',
       'scripts/check-fastsim-work-browser.mjs', 'scripts/check-sep-region-browser.mjs',
       'scripts/check-sep-context-browser.mjs', 'scripts/check-sep-custom-block-browser.mjs',
