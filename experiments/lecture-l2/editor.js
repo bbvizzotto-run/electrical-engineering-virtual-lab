@@ -1709,7 +1709,7 @@ get('pdf-export').addEventListener('click', () => {
   const button = get('pdf-export'), box = button.getBoundingClientRect();
   button.setAttribute('aria-expanded', 'true');
   openContextMenu({ x: box.right, y: box.top, label: label('pdf-export'), returnFocus: button, onClose: () => button.setAttribute('aria-expanded', 'false'),
-    items: [{ id: 'pdf-slides', label: label('pdf-slides'), onSelect: () => void exportPdf('slides') }, { id: 'pdf-reading', label: label('pdf-reading'), onSelect: () => void exportPdf('reading') }] });
+    items: [['slides', 'slides'], ['reading', 'reading']].map(([id, kind]) => ({ id: `pdf-${id}`, label: label(`pdf-${id}`), onSelect: () => { toolbar.closeMenus(); void exportPdf(kind); } })) });
 });
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
