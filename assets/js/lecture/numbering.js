@@ -129,12 +129,18 @@ export function resolveLectureNode(node, numbers) {
   return node.children.length ? { ...node, children: node.children.map(child => resolveLectureNode(child, numbers)) } : node;
 }
 
+/**
+ * The content of an object with its numbers written: those of the equations and references and, in a question, the number it shows
+ * (`data-question-number`). The editor shows it and the page for the students carries it; a file read again drops it and works it out from the order.
+ */
+export function resolveLectureObject(object, numbers) {
+  const content = resolveLectureNode(object.content, numbers);
+  const asked = numbers.questions.get(object.id);
+  return asked ? { ...content, attrs: { ...content.attrs, 'data-question-number': asked } } : content;
+}
+
 /** A slide to be shown: its content with the numbers written and its own `number`. Never part of the lesson. */
 export const resolveLectureSlide = (lesson, index, numbers) => ({
   ...lesson.slides[index], number: lectureSlideNumber(lesson, index),
-  objects: lesson.slides[index].objects.map(object => {
-    const content = resolveLectureNode(object.content, numbers);
-    const asked = numbers.questions.get(object.id);
-    return { ...object, content: asked ? { ...content, attrs: { ...content.attrs, 'data-question-number': asked } } : content };
-  }),
+  objects: lesson.slides[index].objects.map(object => ({ ...object, content: resolveLectureObject(object, numbers) })),
 });

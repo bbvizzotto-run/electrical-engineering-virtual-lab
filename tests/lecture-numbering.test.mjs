@@ -4,6 +4,7 @@ import { LectureFormatError, serializeLecture, validateLecture } from '../assets
 import { nextLectureId } from '../assets/js/lecture/editor-state.js';
 import { lectureIds, lectureNumbers, lectureReference, lectureSlideNumber } from '../assets/js/lecture/numbering.js';
 import { isLecturePlaceholder } from '../assets/js/lecture/layouts.js';
+import { buildLecturePage } from '../assets/js/lecture/page.js';
 import {
   addLectureSection, isReferencesSlide, moveLectureSection, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences,
 } from '../assets/js/lecture/numbering-edit.js';
@@ -274,5 +275,12 @@ test('questions: numbered only when asked, through the lesson or by section, in 
   assert.equal(setLectureNumbering(lessonOfFile, 'questions', null), undefined);
   assert.equal(lessonOfFile.numbering, undefined);
   assert.equal(serializeLecture(make({ questions: 'section' })).includes('data-number-questions="section"'), true);
-  assert.equal(serializeLecture(make({ questions: 'section' })).includes('data-question-number'), false, 'the number is only shown, never written in the content');
+  // The page of the students carries the number (the player does not count) with the rule that shows it; the model keeps nothing of it.
+  const file = serializeLecture(make({ questions: 'lesson' }));
+  assert.deepEqual([...file.matchAll(/data-question-number="([^"]+)"/g)].map(([, number]) => number), ['Q1', 'Q2', 'Q3', 'Q4']);
+  assert.equal(serializeLecture(make()).includes('data-question-number'), false);
+  const page = buildLecturePage(make({ questions: 'section' }));
+  assert.match(page, /data-question-number="Q2\.1"/);
+  assert.match(page, /\[data-question-number\]::before \{ content: attr\(data-question-number\)/);
+  assert.equal(make({ questions: 'lesson' }).slides[0].objects[0].content.attrs['data-question-number'], undefined);
 });
