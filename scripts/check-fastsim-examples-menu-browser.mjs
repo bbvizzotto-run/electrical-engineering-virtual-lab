@@ -27,6 +27,9 @@ try {
   assert.equal(await ev("document.querySelectorAll('.s-ctx-sub [role=menuitem]').length"), 12, 'Right reopens it');
   await ev("[...document.querySelectorAll('.s-ctx-sub [role=menuitem]')].find(b => /IEEE/.test(b.textContent)).click()");
   await wait(() => ev("document.querySelectorAll('.s-ctx').length === 0"), 'choosing an example closes everything');
+  // A fresh page: the example opened above finishes loading on its own time and could move the focus while the menu is open.
+  await page.navigate('/experiments/fast-sim/');
+  await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'FastSim ready again');
   // Focus after the pointer: hover, then Esc closes only the panel; the menu answers to the keys afterwards. No artificial .focus() here.
   const row = (i) => ev(`(() => { const r = document.querySelectorAll('.s-ctx:not(.s-ctx-sub) > [role=menuitem]')[${i}].getBoundingClientRect(); return {x: r.x + 40, y: r.y + r.height / 2}; })()`);
   const hover = async (i) => cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', ...(await row(i))});
@@ -34,7 +37,7 @@ try {
   await ev("document.querySelector('#examples-btn').click()");
   await hover(0);
   await wait(() => ev("document.querySelectorAll('.s-ctx-sub').length === 1"), 'hover opens a panel');
-  assert.equal(await inMenu(), true, 'the focus is inside the menu after hover');
+  assert.equal(await inMenu(), true, 'the focus is inside the menu after hover: ' + await ev("document.activeElement.tagName + '#' + document.activeElement.id + ' hasFocus=' + document.hasFocus()"));
   await key('Escape', 'Escape', 27);
   assert.equal(await ev("document.querySelectorAll('.s-ctx-sub').length"), 0, 'Esc after hover closes only the panel');
   assert.equal(await ev("document.querySelectorAll('.s-ctx').length"), 1, 'the menu stays open');
