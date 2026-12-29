@@ -412,6 +412,7 @@ function captureSim() {
     dom: {results: r?.dom.status ?? [], op: [...op.childNodes].map((n) => n.cloneNode(true))}};
 }
 function restoreSim(s) {
+  clearTimeout(commandTimer);   // a run asked by a widget of the tab that was left
   clearOperatingPoint();
   results.importState(s?.data.results ? {data: s.data.results, dom: {status: s.dom.results}} : null);
   figures.importState(s?.data.figures ?? null);
@@ -819,7 +820,7 @@ async function boot() {
     onWorkspace: (rows) => wsView.setResults(rows), onMessage: log, onRunStart: () => consolePanel?.clearWarnings(),
     onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone() && !commandRun) mobile.showPanel('op'); },   // a widget is operated on the canvas: stay there
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
-    looseNodes, showLooseNodes, onTransient: showWidgets,
+    looseNodes, showLooseNodes, onTransient: showWidgets, hasTransientReadings: () => doc.state.components.some((c) => SPICE_WIDGET_KINDS[c.type]),
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd', ...SPICE_SWEEP_TYPES].includes(c.type)).map((c) => c.id),
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});

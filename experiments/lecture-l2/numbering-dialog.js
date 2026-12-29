@@ -114,12 +114,13 @@ export function createNumberingDialog({ label, state, edit }) {
 
   function paint() {
     const { lesson, numbers } = state();
-    const { slides, cover, equations, references } = lesson.numbering ?? {};
+    const { slides, cover, equations, questions, references } = lesson.numbering ?? {};
     get('number-slides').checked = !!slides;
     get('number-format').value = slides ?? 'n';
     get('number-format').disabled = get('number-cover').disabled = !slides;
     get('number-cover').checked = !!cover;
     get('number-equations').value = equations ?? 'lesson';
+    get('number-questions').value = questions ?? 'none';
     get('section-list').replaceChildren(...numbers.sections.map(sectionRow));
     get('add-section').disabled = !freeSlide();
     get('show-references').checked = !references;
@@ -134,6 +135,7 @@ export function createNumberingDialog({ label, state, edit }) {
   get('number-format').addEventListener('change', event => set('slides', event.target.value));
   get('number-cover').addEventListener('change', event => set('cover', event.target.checked ? 'hidden' : null));
   get('number-equations').addEventListener('change', event => set('equations', event.target.value === 'section' ? 'section' : null));
+  get('number-questions').addEventListener('change', event => set('questions', event.target.value === 'none' ? null : event.target.value));
   get('show-references').addEventListener('change', event => set('references', event.target.checked ? null : 'hidden'));
   get('add-section').addEventListener('click', addSection);
 

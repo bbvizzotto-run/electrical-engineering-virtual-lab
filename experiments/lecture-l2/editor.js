@@ -19,6 +19,7 @@ import {
   editLectureTable, lectureArea, lectureCellPaths, lectureCellsIn, mergeLectureCells, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, splitLectureCells,
 } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
+import { openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
 import { alignLectureBoxes, canGroupLecture, groupLectureObjects, LECTURE_DISTRIBUTIONS, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
@@ -1703,8 +1704,13 @@ get('close-grid').addEventListener('click', () => get('slide-grid').close());
 get('save-lesson').addEventListener('click', save);
 get('present').addEventListener('click', () => void present());
 get('read').addEventListener('click', () => void present({ reading: true }));
-get('pdf-slides').addEventListener('click', () => void exportPdf('slides'));
-get('pdf-reading').addEventListener('click', () => void exportPdf('reading'));
+// One item with the two PDFs in a panel beside it (the menu of the page, with the item at its left edge).
+get('pdf-export').addEventListener('click', () => {
+  const button = get('pdf-export'), box = button.getBoundingClientRect();
+  button.setAttribute('aria-expanded', 'true');
+  openContextMenu({ x: box.right, y: box.top, label: label('pdf-export'), returnFocus: button, onClose: () => button.setAttribute('aria-expanded', 'false'),
+    items: [{ id: 'pdf-slides', label: label('pdf-slides'), onSelect: () => void exportPdf('slides') }, { id: 'pdf-reading', label: label('pdf-reading'), onSelect: () => void exportPdf('reading') }] });
+});
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });

@@ -48,7 +48,7 @@
         <button type="button" class="tool" id="add-shape" data-icon="shapes" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-shape"></span></button>
         <button type="button" class="tool" id="add-arrow" data-icon="arrow" aria-haspopup="menu" aria-expanded="false"><span class="tool-name" data-label="add-arrow"></span></button>
         <button type="button" class="tool" id="add-app" data-icon="app"><span class="tool-name" data-label="add-app"></span></button>
-        <button type="button" class="tool" id="add-question"><span class="tool-icon tool-glyph" aria-hidden="true">?</span><span class="tool-name" data-label="add-question"></span></button>
+        <button type="button" class="tool" id="add-question"><span class="tool-icon tool-glyph" aria-hidden="true">=?</span><span class="tool-name" data-label="add-question"></span></button>
         <button type="button" class="tool" data-text-tool id="add-list" data-icon="list-ul" aria-pressed="false" aria-keyshortcuts="Control+Shift+8" data-keys="Ctrl+Shift+8"><span class="tool-name" data-label="add-list"></span></button>
         <button type="button" class="tool" data-text-tool id="add-numbered" data-icon="list-ol" aria-pressed="false" aria-keyshortcuts="Control+Shift+7" data-keys="Ctrl+Shift+7"><span class="tool-name" data-label="add-numbered"></span></button>
         <button type="button" class="tool" data-text-tool id="add-symbols"><span class="tool-icon tool-glyph" aria-hidden="true">π</span><span class="tool-name" data-label="symbols"></span></button>
@@ -71,10 +71,9 @@
         <button type="button" class="tool" id="find" data-icon="search" aria-keyshortcuts="Control+H" data-keys="Ctrl+H"><span class="tool-name" data-label="find-title"></span></button>
         <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
         <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
-        <button type="button" class="tool" id="show-narration" data-icon="present"><span class="tool-name" data-label="narration"></span></button>
+        <button type="button" class="tool" id="show-narration" data-icon="mic"><span class="tool-name" data-label="narration"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
-        <button type="button" class="tool" id="pdf-slides" data-icon="present"><span class="tool-name" data-label="pdf-slides"></span></button>
-        <button type="button" class="tool" id="pdf-reading" data-icon="book"><span class="tool-name" data-label="pdf-reading"></span></button>
+        <button type="button" class="tool" id="pdf-export" aria-haspopup="menu" aria-expanded="false"><span class="tool-icon tool-glyph is-small" aria-hidden="true">PDF</span><span class="tool-name" data-label="pdf-export"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
         <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
         <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
@@ -357,6 +356,13 @@
         <option value="section" data-label="number-section"></option>
       </select></label>
       <p class="hint" data-label="equation-hint"></p>
+      <h3 data-label="questions"></h3>
+      <label><span data-label="number-questions"></span> <select id="number-questions">
+        <option value="none" data-label="number-none"></option>
+        <option value="lesson" data-label="number-questions-lesson"></option>
+        <option value="section" data-label="number-questions-section"></option>
+      </select></label>
+      <p class="hint" data-label="question-number-hint"></p>
     </div>
     <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" hidden>
       <p class="hint" id="source-empty" data-label="source-empty"></p>
