@@ -366,6 +366,16 @@ Instrumentos de observação devem ser não invasivos quando essa for a intenç�
 No Spice, um Scope ou display não deve criar carga elétrica apenas por estar conectado
 como observador; o adaptador deve usar semântica de probe/medição.
 
+#### Widgets de visualização no EEVL Spice
+
+`w_display`, `w_led`, `w_gauge` e `w_bar` (`assets/js/editor/domains/spice-widgets.js`) usam o contrato e o desenho dos widgets do Canvas comum. Cada um
+tem **um pino elétrico** e é um voltímetro referido à terra: o cartão é `R<id> nó 0 1t` e `* @kind <id> <tipo> chave=valor` guarda o que o cartão não diz
+(só o que difere do padrão; o texto vai codificado como em uma URL). Sem essa linha, o cartão é um resistor comum.
+
+- A leitura é a tensão do nó no **ponto de operação** ou no **último instante do transiente**; com `.step`, a do primeiro valor. Não é ao vivo: o transiente do Spice roda em lote.
+- Uma edição do diagrama apaga as leituras, como as dos medidores. Os widgets não criam curvas nas figuras.
+- Para mostrar uma corrente, ligue o widget à saída de sinal de um amperímetro (1 V por A).
+
 #### Voltímetro compartilhado (implementado)
 
 Um único componente `voltmeter` nos dois simuladores, com o desenho escolhido no Inspetor

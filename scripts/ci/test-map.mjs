@@ -67,7 +67,7 @@ export const BROWSER = Object.freeze({
     ],
     scripts: [
       'scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs',
-      'scripts/check-disabled-components-browser.mjs', 'scripts/check-spice-libraries-browser.mjs', 'scripts/check-widgets-browser.mjs',
+      'scripts/check-disabled-components-browser.mjs', 'scripts/check-spice-libraries-browser.mjs', 'scripts/check-widgets-browser.mjs', 'scripts/check-spice-widgets-browser.mjs',
     ],
     paths: [
       'assets/css/',
