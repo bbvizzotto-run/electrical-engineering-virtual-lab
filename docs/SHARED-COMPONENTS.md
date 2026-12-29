@@ -587,6 +587,13 @@ ficam no Workspace sob o id. A face é desenhada pelo símbolo compartilhado e r
 `widgetRunState` (`refreshWidgetFaces`), após a execução ou ao vivo. Ao limpar resultados, voltam a "—". Limitação:
 a face gira junto com o componente. Verificação: `scripts/check-fastsim-widgets-browser.mjs`.
 
+**Canal de entrada (W2).** O bloco de motor `input` (sem face na paleta; os widgets de comando da W3 serão suas faces) lê a cada passo o valor
+comandado e o mantém até o comando seguinte; antes disso vale `initial`. O Worker recebe `{type:'input', id, kind:'level'|'event', value}`
+entre fatias da execução e o motor aplica na fronteira de um passo (`commands` em `runSteps`): o último nível por id, no máximo uma
+transição por id e passo (aperto e soltura juntos viram dois passos consecutivos). Cada comando aplicado fica em `inputLog`
+(`{seq, step, t, id, kind, value}`) no resultado; um id que não é bloco `input` é recusado (`inputRefused`). `createReplay(inputLog)`
+reproduz a execução nos mesmos passos. O passo de simulação nunca muda. Testes: `tests/fastsim-inputs.test.mjs`.
+
 ### 3.6 Formas de onda e fontes: vocabulário compartilhado
 
 DC/Constant, Step, Ramp, Sine, Pulse e outras formas de onda podem compartilhar

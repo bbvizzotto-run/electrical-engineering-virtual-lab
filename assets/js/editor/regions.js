@@ -388,7 +388,7 @@ const representationsOf = (it, type) => it.variantRepresentations?.[type] ?? it.
  */
 export const SEP_NEUTRAL = Object.freeze({
   // tipo de variante, criado por ferramenta própria da região (o item do catálogo continua `ref: null` na paleta); sem restrição de contexto no tipo
-  annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe', 'display', 'led', 'scope'],
+  annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe', 'display', 'led', 'scope', 'input'],
   signal: ['constant', 'step', 'sine', 'ramp', 'carrier', 'pulse', 'points', 'random', 'gain', 'sum', 'product', 'saturation', 'tdelay', 'dynamic_saturation',
     'rate_limiter', 'deadzone', 'backlash', 'rms_mean', 'power_split', 'harmonic_meter', 'pll', 'abc2ab', 'ab2abc', 'abc2dq', 'dq2abc', 'ab2dq', 'dq2ab', 'tf', 'ss',
     'integrator', 'filter', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'deadtime', 'pwm', 'selector', 'logic',

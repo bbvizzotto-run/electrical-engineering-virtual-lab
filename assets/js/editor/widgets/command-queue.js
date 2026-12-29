@@ -12,7 +12,7 @@ export const COMMAND_KINDS = Object.freeze(['level', 'event']);
 /** Queue of pending commands. `maxEdges`: pending edges kept per id; past it an edge is REFUSED (counted in `refused`), never merged or dropped silently. */
 export function createCommandQueue({maxEdges = 1024} = {}) {
   let seq = 0, refused = 0;
-  const levels = new Map(), edges = new Map(), log = [];
+  const levels = new Map(), edges = new Map(), skipRelease = new Map(), log = [];
   const check = (id, value) => {
     if (typeof id !== 'string' || !id) throw new TypeError('Comando sem id.');
     if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`Valor inválido para ${id}.`);
@@ -20,11 +20,14 @@ export function createCommandQueue({maxEdges = 1024} = {}) {
   return {
     /** A new value of a level widget (replaces a pending one). Returns its sequence number. */
     level(id, value) { check(id, value); levels.set(id, {seq: ++seq, value}); return seq; },
-    /** A transition of an event widget, kept in order. Returns its sequence number, or 0 when the queue of that id is full. */
+    /** A transition of an event widget, kept in order. Returns its sequence number, or 0: a press that does not fit (counted in `refused`; room is kept for its release) or the release of a refused press (dropped, not counted again). */
     edge(id, value) {
       check(id, value);
       const q = edges.get(id) ?? [];
-      if (q.length >= maxEdges) { refused++; return 0; }
+      // A press is accepted only if the queue also has room for ITS release, so a release is never refused for lack of room and a momentary button cannot stay held.
+      // The release of a refused press is dropped (it would end a pulse that never began): the queue stays bounded by maxEdges and keeps its alternation.
+      if (value !== 0) { if (q.length + 2 > maxEdges) { refused++; skipRelease.set(id, (skipRelease.get(id) ?? 0) + 1); return 0; } }
+      else if (skipRelease.get(id) > 0) { skipRelease.set(id, skipRelease.get(id) - 1); return 0; }
       q.push({seq: ++seq, value}); edges.set(id, q);
       return seq;
     },
@@ -47,7 +50,7 @@ export function createCommandQueue({maxEdges = 1024} = {}) {
     log() { return log.map((c) => ({...c})); },
     get refused() { return refused; },
     /** Forget pending commands and the log (a restart). */
-    reset() { levels.clear(); edges.clear(); log.length = 0; seq = 0; refused = 0; },
+    reset() { levels.clear(); edges.clear(); skipRelease.clear(); log.length = 0; seq = 0; refused = 0; },
   };
 }
 
@@ -64,6 +67,8 @@ export function createReplay(log) {
       while (i < items.length && items[i].step === step) out.push({...items[i++]});
       return out;
     },
+    /** True while commands remain: the engine asks every step, so a replay applies each at the step it had. */
+    pending() { return i < items.length ? 1 : 0; },
     get done() { return i >= items.length; },
   };
 }

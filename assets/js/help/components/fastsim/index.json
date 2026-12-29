@@ -122,7 +122,8 @@
     "zoh",
     "display",
     "led",
-    "scope"
+    "scope",
+    "input"
   ],
   "referencesRequired": []
 }

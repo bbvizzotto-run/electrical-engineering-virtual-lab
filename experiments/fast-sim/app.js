@@ -2100,6 +2100,7 @@ async function runSimulation() {
       if (needsColdStartNotice(coldStart ?? {}, msg.stats)) { const m = tr('an.tranColdStart'); say(m); log(m, 'warn'); }   // the settings actually in effect: with a steady-state start applied there is no cold start
       coldStart = null;
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
+      if (msg.inputRefused || msg.inputDiscarded) log(tr('run.inputsLost', {refused: msg.inputRefused ?? 0, discarded: msg.inputDiscarded ?? 0}), 'warn');   // commands the run could not apply: never silent
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       lessonRunEnded();
       if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
