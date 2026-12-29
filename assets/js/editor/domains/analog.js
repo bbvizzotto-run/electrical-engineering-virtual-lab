@@ -15,6 +15,7 @@ import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
 import {powerControllerDescriptorSpec, powerControllerLines, isPowerControllerType} from './analog-power-controller.js?v=1.1.183';
 import {subcktBlockDescriptorSpec, subcktBlockLines, isSubcktBlockType} from './analog-subckt-block.js?v=1.1.183';
+import {spiceWidgetDescriptorSpecs} from './spice-widgets.js?v=1.1.183';
 import {genericIcSubckt} from '../../circuits/generic-ic-models.js';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourcePorts, isControlSignal, parseControlSignal, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {currentMeterOf} from '../../circuits/meter-signals.js';
@@ -447,6 +448,8 @@ const SIMULATABLE=[
       output:bool({when:{symbolStyle:AMMETER_PARAM_STYLES.output}}),
       name:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:AMMETER_PARAM_STYLES.name}}},   // optional for hall; the arrow requires it (check)
     check:(params)=>validateAmmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  // Widgets de visualizacao do Canvas comum (spice-widgets.js): um pino, leitura em relacao ao terra, cartao `R<nome> no 0 1t`.
+  ...spiceWidgetDescriptorSpecs({port,solver:sim(['dc','ac','tran'])}).map(descriptor),
   // Fontes controladas por sinal (docs/SHARED-COMPONENTS.md, 3.1; mesmo desenho do FastSim, editor/controlled-source-symbols.js): tensao
   // `vcontrolled` (V(p) - V(n) = gain * s) e corrente `icontrolled` (gain * s flui de p para n DENTRO da fonte). O sinal de controle s e sempre
   // uma tensao de no referida ao terra: o no do pino `u` (estilo `pin`) ou o sinal escrito dentro da fonte (estilo `name`: nome de medidor ou de
@@ -1345,7 +1348,7 @@ function contractType(d){
   if(d.link)out.link=d.link;
   if(d.annotation)out.annotation=true;
   if(d.modeGroups)out.modeGroups=d.modeGroups;         // waveform icons of the sources (inspector grid + sub-buttons)
-  if(d.netlist?.meter==='volt')out.across=true;        // voltmeter: a wire under it stays between its pins (joinPortsToWires)
+  if(d.netlist?.meter==='volt'&&!d.netlist.widget)out.across=true;        // voltmeter: a wire under it stays between its pins (joinPortsToWires)
   return out;
 }
 

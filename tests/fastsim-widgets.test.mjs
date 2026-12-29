@@ -86,14 +86,23 @@ test('the scope keeps its instrument in the model: the settings reach the acquis
   const check = fastsimDomain.types.scope.check;
   assert.equal(check({}), null); assert.equal(check({window: 1, depth: 0.5})?.param, 'depth'); assert.equal(check({window: 1, savePeriod: 1})?.param, 'savePeriod'); assert.equal(check({trigMode: 'auto', trigPos: 101})?.param, 'trigPos'); assert.equal(check({window: 1, depth: 0, savePeriod: 0.1}), null);
 });
+test('the XY scope reads x and y of the same step, records them under its id and refuses a vector', async () => {
+  const src = [C('A', 'sine', {y: 'a'}, {amp: 2, f: 50}), C('B', 'sine', {y: 'b'}, {amp: 1, f: 100, phase: 90})], m = model([...src, C('O', 'xyscope', {x: 'a', y: 'b'}, {window: 0.02, xlabel: 'i', ylabel: 'v'})], {tStop: 0.05, dt: 1e-5, decimation: 50});
+  const ins = createInstruments(scopeInstruments), r = await runModel(m, {}, {loader, instruments: ins}), {channels, stored} = ins.all().O, [x, y] = stored.y;
+  assert.deepEqual(channels, ['O.x', 'O.y']); assert.ok(r.signals['O.x'] && r.signals['O.y'] && !r.signals.O); assert.ok(stored.t.length >= 2000);
+  for (let i = 0; i < x.length; i++) assert.ok(Math.abs(y[i] - (1 - x[i] ** 2 / 2)) < 1e-9, 'a parabola: the pairs are of the same instant');
+  const {traces: [p, q]} = ins.report()[0].rolling; assert.deepEqual(p.t, q.t); assert.ok(p.t.length <= 1200 && p.y.every((v, i) => Math.abs(q.y[i] - (1 - v ** 2 / 2)) < 1e-9)); assert.ok(Math.abs(p.t.at(-1) - 0.05) < 1e-9);
+  const bad = model([...src, C('X', 'mux', {u1: 'a', u2: 'b', y: 'ab'}, {n: 2}), C('O', 'xyscope', {x: 'ab', y: 'b'}, {})]);
+  await assert.rejects(runModel(bad, {}, {loader, instruments: createInstruments(scopeInstruments)}), /XY O.*escalares/);
+});
 test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
-  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar']);
+  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar', 'xyscope']);
   assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);
   assert.deepEqual([...FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types].sort(), [...FASTSIM_WIDGET_TYPES].sort());
   for (const type of FASTSIM_SINK_TYPES) {
     const d = fastsimDomain.types[type], s = getSpec(type), {w, h} = widgetSize(type);
     assert.ok(d, type); assert.equal(s.W, w); assert.equal(s.H, h);
-    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.domain, p.offset.x, p.offset.y]), [['u', 'signal-in', 'signal', 0, h / 2]]);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.domain, p.offset.x, p.offset.y]), type === 'xyscope' ? [['x', 'signal-in', 'signal', 0, 40], ['y', 'signal-in', 'signal', 0, 120]] : [['u', 'signal-in', 'signal', 0, h / 2]]);
     assert.equal(d.ports[0].offset.y % 10, 0);
     assert.equal(BLOCKS[type], BLOCKS.probe, 'the engine block is the recording of a probe');
     assert.ok(isFastSimWidget(type));
@@ -221,4 +230,14 @@ test('an XY control gives its initial point, takes a command per axis at the sam
   assert.deepEqual([at('DA', 0.001), at('DB', 0.001), at('DA', 0.003), at('DB', 0.003), at('DA', 0.009), at('DB', 0.009)], [2, -3, 7, -3, 7, 8]);
   const draw = (id) => ({components: [{id, type: 'cmd_xy', position: {x: 0, y: 0}}]});
   assert.deepEqual(followNames([{name: 'a', values: {}, commands: rows.slice(0, 2)}], draw('XY1'), draw('PAD'))[0].commands, [[0.002, 'PAD.x', 7], [0.004, 'PAD.y', 8]]);
+});
+test('a scale that only has its values in the run is judged there: finite and in order when it is in use', async () => {
+  const S = C('A', 'sine', {y: 'a'}, {amp: 1, f: 50}), sim = {tStop: 1e-3, dt: 1e-5};
+  const go = (type, params, N) => runModel({...model([S, C('W', type, type === 'xyscope' ? {x: 'a', y: 'a'} : {u: 'a'}, params)], sim), scripts: {init: `N = ${N};`}}, {}, {loader});
+  const xy = {autoscale: false, xmin: 'N', xmax: '2', ymin: '-1', ymax: '1'};
+  assert.equal(fastsimDomain.types.xyscope.check(xy), null, 'not known in the Inspector');
+  await go('xyscope', xy, 1); await assert.rejects(go('xyscope', xy, 2), /W: xmax deve ser maior/); await assert.rejects(go('xyscope', xy, 3), /W: xmax/); await assert.rejects(go('xyscope', {...xy, xmin: '0', ymin: 'N'}, 1), /W: ymax/); await assert.rejects(go('xyscope', xy, 'Inf'), /W: xm/);
+  await go('xyscope', {...xy, autoscale: true}, 2);   // the fixed limits are not in use
+  await assert.rejects(go('scope', {autoscale: false, ymin: 'N', ymax: '1'}, 1), /W: ymax/); await go('scope', {autoscale: false, ymin: 'N', ymax: '1'}, 0);
+  for (const type of ['gauge', 'bar']) { await assert.rejects(go(type, {min: 'N', max: '1'}, 1), /W: max/); await go(type, {min: 'N', max: '1'}, 0); }
 });

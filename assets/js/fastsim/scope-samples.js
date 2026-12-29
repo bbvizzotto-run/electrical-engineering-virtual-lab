@@ -1,5 +1,6 @@
 // Raw samples of the oscilloscopes of a run, for a figure or a CSV: {channels, stored, capture, memory} of instruments.js. Pure: no DOM, no engine.
 import {signalCsv} from './signal-file.js?v=1.1.183';
+import {reducePath} from '../editor/widgets/trace.js?v=1.1.183';
 
 /** First index of the ascending `t` that is not before `v`. */
 const lower = (t, v) => { let a = 0, b = t.length; while (a < b) { const m = (a + b) >> 1; if (t[m] < v) a = m + 1; else b = m; } return a; };
@@ -33,3 +34,10 @@ export function screenCurves({channels, stored, capture = null} = {}, view = nul
 
 /** CSV of all the stored samples: the instant and one column per channel; null without samples. */
 export const samplesCsv = ({channels, stored} = {}) => (stored?.t.length ? signalCsv(stored.t, channels.map((label, i) => ({label, y: stored.y[i]}))) : null);
+
+/** The two channels of an XY screen as one curve {name, x, y}: matched pairs, chosen along the path past `maxPoints` (`decimated`: how many there were). A gap keeps one pair that is not finite, which breaks the line. */
+export function pathCurve([a, b], name, maxPoints = 20000) {
+  const at = reducePath(a.y, b.y, maxPoints), valid = (i) => Number.isFinite(a.y[i]) && Number.isFinite(b.y[i]);
+  let count = 0; for (let i = 0; i < a.y.length; i++) if (valid(i)) count++;
+  return {name, x: Float64Array.from(at, (i) => a.y[i]), y: Float64Array.from(at, (i) => b.y[i]), decimated: at.filter(valid).length < count ? count : 0};
+}

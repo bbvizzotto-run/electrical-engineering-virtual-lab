@@ -480,6 +480,8 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .rich-edit [data-raw] { padding: 0 2px; background: var(--lecture-surface); font: .86em/1.35 ui-monospace, monospace; }
 .tool-glyph { display: grid; place-items: center; font: 500 21px/1 Georgia, "Liberation Serif", serif; }
 .tool-glyph.is-small { font-size: 15px; font-weight: 600; letter-spacing: -.04em; }
+/* Letters as an icon (PDF): they fit the 24px of the others. */
+.tool-glyph.is-letters { font: 700 10.5px/1 system-ui, "Segoe UI", sans-serif; letter-spacing: 0; }
 .math-edit.is-lone { width: auto; }
 /* With text selected in the field, Chrome ignores a click on a label whose own text can be selected. */
 .math-number { user-select: none; -webkit-user-select: none; display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 14px; font-weight: 600; cursor: pointer; width: fit-content; }

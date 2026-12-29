@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {screenCurves, samplesCsv} from '../assets/js/fastsim/scope-samples.js';
+import {screenCurves, samplesCsv, pathCurve} from '../assets/js/fastsim/scope-samples.js';
 import {createAcquisition} from '../assets/js/editor/widgets/acquisition.js';
 import {curvesSpec} from '../assets/js/circuits/analysis-figures.js';
 
@@ -45,4 +45,16 @@ test('the CSV has all that is stored; the figure has one line per channel', () =
   assert.equal(samplesCsv(data({stored: rows(1, 2)})), 't,a,b\n1,2,-1\n2,4,-2\n');
   const spec = curvesSpec(screenCurves(data()).curves, {id: 4, labels: {x: 't (s)', y: 'V', title: 'S'}}); assert.equal(spec.id, 4); const [ax] = spec.axes;
   assert.deepEqual(ax.traces.map((t) => [t.kind, t.name, t.x.length]), [['line', 'a', 50], ['line', 'b', 50]]); assert.equal(ax.legend.show, true); assert.equal(ax.ylabel, 'V');
+});
+test('the figure of an XY screen is one curve of matched pairs, reduced only past the limit of a trace', () => {
+  const c = pathCurve(screenCurves(data()).curves, 'XY'); assert.equal(c.x.length, 50); assert.equal(c.decimated, 0); assert.ok(c.x.every((v, i) => c.y[i] === -v / 2));
+  const big = pathCurve(screenCurves(data({stored: rows(0, 30000)})).curves, 'XY'), [ax] = curvesSpec([big], {xunit: null, equal: true, labels: {x: 'i', y: 'v'}}).axes;
+  assert.equal(ax.traces[0].decimated, 30000); assert.ok(ax.traces[0].x.length <= 20000 && ax.traces[0].x.length > 10000); assert.equal(ax.equal, true); assert.equal(ax.legend.show, false);
+});
+test('XY: the figure breaks the line at a gap and the CSV keeps every row', () => {
+  const t = Float64Array.of(0, 1, 2, 3, 4), stored = {t, y: [Float64Array.of(0, 1, NaN, 2, 3), Float64Array.of(0, 1, 5, 2, NaN)]}, d = {channels: ['XY.x', 'XY.y'], stored, capture: null};
+  const c = pathCurve(screenCurves(d).curves, 'XY'), breaks = Array.from(c.x, (v, i) => !(Number.isFinite(v) && Number.isFinite(c.y[i])));
+  assert.deepEqual(breaks, [false, false, true, false, true]); assert.equal(c.decimated, 0);
+  const [line] = curvesSpec([c], {xunit: null}).axes[0].traces; assert.ok(Number.isNaN(line.x[2]) && Number.isNaN(line.y[4]));
+  assert.equal(samplesCsv(d).trim().split('\n').length, 6);
 });

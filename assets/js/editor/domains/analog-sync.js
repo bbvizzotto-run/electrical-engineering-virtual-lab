@@ -17,6 +17,7 @@ import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, FOLDER_MODEL, usesFolderModel, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
+import {SPICE_WIDGET_TYPES, isSpiceWidget, widgetKindText, widgetKindParams} from './spice-widgets.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, transformVector, localPortDir, validateState, TILTABLE} from '../document.js?v=1.1.183';
 import {BEHAVIORAL_SOURCE_TYPE, BEHAVIORAL_CURRENT_TYPE, isGenericBehavioralType, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBehavioralCurrentCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
@@ -44,7 +45,7 @@ const TOUCH = 3, CROSS_COST = 130;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor', 'switch', 'opamp_no_power', 'igbt', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor'];
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor', 'switch', 'opamp_no_power', 'igbt', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor', ...SPICE_WIDGET_TYPES];
 /** Components written as ONE `X` instance of an EEVL subcircuit (`* @kind <id> <type>` tells them apart): subcircuit name (lower case) -> {type, params of the instance, modelLevel}. */
 const SUBCKT_DEVICES = {
   eevl_igbt: {type: 'igbt', level: 'basic', keys: {vth: 'vth', kp: 'kp', bf: 'bf'}},
@@ -215,7 +216,7 @@ export function layoutLines(doc) {
     if (c.type === 'opamp_no_power' && opampKindText(c.params)) out.push(`* @kind ${c.id} opamp_no_power${opampKindText(c.params)}`);
     if (c.type === 'igbt' || (SUBCKT_DEVICE_TYPES.includes(c.type) && c.params.modelLevel === 'mos-level3')) out.push(`* @kind ${c.id} ${c.type}`);
     if (c.type === 'switch' && (c.params.control === 'pin' || c.params.control === 'name')) out.push(`* @kind ${c.id} switch${switchKindText(c.params)}`);
-    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}${d.netlist.controlled ? controlledKindText(c.params) : ''}`);
+    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}${d.netlist.controlled ? controlledKindText(c.params) : ''}${d.netlist.widget ? widgetKindText(c.type, c.params) : ''}`);
   }
   for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
     const d = getDescriptor(c.type);
@@ -246,7 +247,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter' || d.netlist.controlled) continue;   // the meters' and controlled sources' options travel in their `* @kind` line
+    if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter' || d.netlist.controlled || d.netlist.widget) continue;   // the meters' and controlled sources' options travel in their `* @kind` line
     const items = [];
     const folderModel = usesFolderModel(c.type, c.params) && c.type !== 'diode' ? FOLDER_MODEL[c.type] : null;   // BJT / MOSFET with a model of the folder: the values come from the file
     if (folderModel) items.push(`${folderModel.key}=${folderModel.level}`);
@@ -499,11 +500,11 @@ function parseDirectives(dirs, D, reg) {
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]), sw = args[1] === 'switch', op = args[1] === 'opamp_no_power', ig = SUBCKT_DEVICE_TYPES.includes(args[1]);
-        const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : sw ? switchKindParams(kv) : op ? opampKindParams(kv) : null;
+        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]), sw = args[1] === 'switch', op = args[1] === 'opamp_no_power', ig = SUBCKT_DEVICE_TYPES.includes(args[1]), wid = isSpiceWidget(args[1]);
+        const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : sw ? switchKindParams(kv) : op ? opampKindParams(kv) : wid ? widgetKindParams(args[1], kv) : null;
         if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} ${args[1]}: ${vm.error}.`);
         else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!vm && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
-        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : sw ? {type: 'switch', sw: vm.params, line} : op ? {type: 'opamp_no_power', id: args[0], op: vm.params, line} : ig ? {type: args[1], id: args[0], line} : {type: args[1], style: kv.style, line});
+        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : sw ? {type: 'switch', sw: vm.params, line} : op ? {type: 'opamp_no_power', id: args[0], op: vm.params, line} : ig ? {type: args[1], id: args[0], line} : wid ? {type: args[1], widget: vm.params, line} : {type: args[1], style: kv.style, line});
         break;
       }
       case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
@@ -853,7 +854,7 @@ function tidy(W, queue) {
 }
 
 /** Free-space search: best (lowest cost) non-overlapping placement of `type` around `center`. Returns {position,rotation} or null. */
-function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS, params = null}) {
+function searchSpot(W, type, {center, cost, rotations = isSpiceWidget(type) ? [0, 180] : [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS, params = null}) {
   const others = schematicComponents(W).filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
   let best = null, bestCost = Infinity;
   for (const rot of rotations) {
@@ -1282,7 +1283,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);
       else {
         rec.type = kd.type;
-        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : kd.meter ? {...kd.meter} : kd.amm ? {...kd.amm} : {};
+        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : kd.meter ? {...kd.meter} : kd.amm ? {...kd.amm} : kd.widget ? {...kd.widget} : {};
         if (kd.meter ? voltmeterTraits(kd.meter).grounded : to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
         if (kd.meter || kd.amm) rec.kindLine = kd.line;
       }

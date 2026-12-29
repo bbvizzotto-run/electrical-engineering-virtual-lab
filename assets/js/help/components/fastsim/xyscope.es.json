@@ -1,0 +1,97 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "xyscope",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Osciloscopio XY (widget)",
+  "summary": "Osciloscopio XY del Canvas: dibuja en el propio diagrama la señal y contra la señal x, sin el tiempo. Sirve para figuras de Lissajous, planos de fase, lazos de histéresis y vectores en αβ. Lee todos los pasos de la simulación y no la altera; no tiene salida.",
+  "ports": [
+    {
+      "id": "x",
+      "kind": "señal (entrada)",
+      "var": "real, entera o lógica; escalar",
+      "unit": "la de la señal conectada",
+      "text": "Señal del eje horizontal.",
+      "example": "x=a"
+    },
+    {
+      "id": "y",
+      "kind": "señal (entrada)",
+      "var": "real, entera o lógica; escalar",
+      "unit": "la de la señal conectada",
+      "text": "Señal del eje vertical.",
+      "example": "y=b"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "(x_j,\\,y_j) = \\bigl(x(t_j),\\,y(t_j)\\bigr)",
+      "text": "Cada punto usa $x$ e $y$ del mismo paso. La pantalla muestra la trayectoria de los últimos $w$ segundos, y el punto rojo es el valor actual."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito sobre el gráfico."
+      },
+      "xlabel": {
+        "text": "Nombre escrito bajo el eje horizontal."
+      },
+      "ylabel": {
+        "text": "Nombre escrito junto al eje vertical."
+      },
+      "window": {
+        "text": "Duración de la trayectoria mostrada, en segundos. Para una figura periódica, use al menos un período."
+      },
+      "autoscale": {
+        "text": "Con escalas automáticas, los dos ejes siguen los datos; desactivadas, usan los límites de abajo."
+      },
+      "xmin": {
+        "text": "Mínimo del eje horizontal (solo con las escalas automáticas desactivadas)."
+      },
+      "xmax": {
+        "text": "Máximo del eje horizontal (solo con las escalas automáticas desactivadas)."
+      },
+      "ymin": {
+        "text": "Mínimo del eje vertical (solo con las escalas automáticas desactivadas)."
+      },
+      "ymax": {
+        "text": "Máximo del eje vertical (solo con las escalas automáticas desactivadas)."
+      },
+      "equal": {
+        "text": "Una unidad ocupa el mismo espacio en los dos ejes: un círculo se ve como un círculo. El eje más estrecho se ensancha."
+      },
+      "depth": {
+        "text": "Tiempo de señal guardado en el búfer circular; lleno, descarta las muestras más antiguas. Con 0, guarda una ventana."
+      },
+      "savePeriod": {
+        "text": "Intervalo entre muestras guardadas. Con 0, guarda todos los pasos. Un intervalo grande deja la trayectoria con esquinas."
+      },
+      "maxSamples": {
+        "text": "Límite del búfer. Si se alcanza antes del tiempo guardado, los Avisos dicen cuánto tiempo cupo. La memoria también tiene un límite, de 64 MiB."
+      }
+    },
+    "notes": [
+      "Con límites fijos, la parte de la trayectoria fuera de la pantalla se corta en el borde.",
+      "No tiene disparo. Para señales en el tiempo, use el `scope`.",
+      "En el modo Interactuar, durante la ejecución, el botón de la esquina congela la pantalla y la suelta; la simulación y la adquisición continúan.",
+      "En el Inspector y en el menú contextual, \"Abrir como figura\" lleva la trayectoria de la pantalla a una figura con zoom, y \"Descargar CSV de las muestras\" guarda el tiempo, x e y de todo lo que conserva el búfer."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Osciloscopio XY (widget)",
+      "text": "Dos senos de 50 Hz y 100 Hz, el segundo adelantado 90°, forman una parábola: y = 1 − 2x².",
+      "code": "T1 = sine(y=a, amp=1, f=50)\nT2 = sine(y=b, amp=1, f=100, phase=90)\nO1 = xyscope(x=a, y=b, caption='1:2', window=0.02)"
+    }
+  ],
+  "seeAlso": [
+    "scope",
+    "abc2ab",
+    "sine",
+    "cmd_xy"
+  ],
+  "todo": []
+}

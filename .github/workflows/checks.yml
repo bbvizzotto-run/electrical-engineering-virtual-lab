@@ -128,6 +128,9 @@ jobs:
       - name: Verify Spice editor
         timeout-minutes: 15
         run: node scripts/check-circuit-editor-browser.mjs
+      - name: Widgets in the Spice editor
+        timeout-minutes: 5
+        run: node scripts/check-spice-widgets-browser.mjs
       - name: Verify shared canvas in Spice and FastSim
         timeout-minutes: 8
         run: node scripts/check-canvas-parity-browser.mjs
@@ -203,12 +206,15 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'canvas-fastsim-offline')
     runs-on: ubuntu-latest
-    timeout-minutes: 23
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
         with:
           browser: 'true'
+      - name: Verify cold FastSim startup and stalled translations
+        timeout-minutes: 7
+        run: node scripts/check-page-loading-browser.mjs
       - name: Verify FastSim help page
         timeout-minutes: 4
         run: node scripts/check-help-browser.mjs

@@ -67,7 +67,7 @@ export const BROWSER = Object.freeze({
     ],
     scripts: [
       'scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs',
-      'scripts/check-disabled-components-browser.mjs', 'scripts/check-spice-libraries-browser.mjs', 'scripts/check-widgets-browser.mjs',
+      'scripts/check-disabled-components-browser.mjs', 'scripts/check-spice-libraries-browser.mjs', 'scripts/check-widgets-browser.mjs', 'scripts/check-spice-widgets-browser.mjs',
     ],
     paths: [
       'assets/css/',
@@ -93,7 +93,7 @@ export const BROWSER = Object.freeze({
       'experiments/fast-sim/index.html', 'experiments/fast-sim/help.html',
     ],
     scripts: [
-      'scripts/check-help-browser.mjs', 'scripts/check-fastsim-offline-browser.mjs',
+      'scripts/check-help-browser.mjs', 'scripts/check-fastsim-offline-browser.mjs', 'scripts/check-page-loading-browser.mjs',
     ],
     paths: [
       'assets/css/', 'experiments/fast-sim/examples/',

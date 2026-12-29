@@ -366,6 +366,18 @@ Instrumentos de observação devem ser não invasivos quando essa for a intenç�
 No Spice, um Scope ou display não deve criar carga elétrica apenas por estar conectado
 como observador; o adaptador deve usar semântica de probe/medição.
 
+#### Widgets de visualização no EEVL Spice
+
+`w_display`, `w_led`, `w_gauge` e `w_bar` (`assets/js/editor/domains/spice-widgets.js`) usam o contrato e o desenho dos widgets do Canvas comum. Cada um
+tem **um pino elétrico** e é um voltímetro referido à terra: o cartão é `R<id> nó 0 1t` e `* @kind <id> <tipo> chave=valor` guarda o que o cartão não diz
+(só o que difere do padrão; o texto vai codificado como em uma URL). Sem essa linha, o cartão é um resistor comum.
+
+- A leitura é a tensão do nó no **ponto de operação** ou no **último instante do transiente**; com `.step`, a do primeiro valor. Não é ao vivo: o transiente do Spice roda em lote.
+- Uma edição do diagrama apaga as leituras, como as dos medidores. Os widgets não criam curvas nas figuras.
+- Para mostrar uma corrente, ligue o widget à saída de sinal de um amperímetro (1 V por A).
+- O transiente roda também quando só há widgets para ler, sem criar figura. AC e varredura DC continuam pedindo um sinal medido.
+- A carga de cada widget é de 1 TΩ, como a dos voltímetros: desprezível em circuitos usuais, mas não nula. Num nó de altíssima impedância ela altera a leitura.
+
 #### Voltímetro compartilhado (implementado)
 
 Um único componente `voltmeter` nos dois simuladores, com o desenho escolhido no Inspetor
@@ -632,7 +644,8 @@ amostras (`scopeSettings`). Com `scopes: true` na mensagem `run`, o Worker cria 
 (`screenLines`, `trace.js`). No modo Interagir, o botão da face (`parts.hold`, `onHold`) congela a tela ou arma um Single; a aquisição continua. As amostras brutas da execução terminada ficam
 na página, fora do resultado guardado para comparação. Ao parar, a página libera a interface e pede as amostras com `{type:'collect'}`; o Worker responde `{type:'collected', instruments}` e é encerrado
 (ou encerrado sem elas após 3 s, se estiver ocupado). `assets/js/fastsim/scope-samples.js` escolhe as amostras do intervalo da tela para a figura (`curvesSpec`, com o zoom e os cursores
-das Figuras) e gera o CSV de tudo o que o buffer guarda. Verificação: `scripts/check-fastsim-scope-browser.mjs`.
+das Figuras) e gera o CSV de tudo o que o buffer guarda. O `xyscope` usa a mesma aquisição, sem trigger, com dois canais escalares (`<id>.x` e `<id>.y`): `reducePath` escolhe os pontos pela distância
+percorrida e mantém os pares do mesmo instante; `xyScreen` corta na borda o que sai da tela e iguala as escalas quando pedido. Verificação: `scripts/check-fastsim-scope-browser.mjs`.
 
 **Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras
 da fila: vale o último nível de cada id e no máximo uma transição por id em cada passo. O FastSim guarda os comandos no cenário do `.evlm`

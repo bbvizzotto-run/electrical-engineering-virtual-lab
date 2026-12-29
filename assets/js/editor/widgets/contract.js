@@ -47,6 +47,9 @@ export const WIDGET_TYPES = Object.freeze({
     params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1, FIXED_SCALE), ymax: num(1, FIXED_SCALE),
       trigMode: enumOf(['free', 'auto', 'normal', 'single'], 'free'), trigEdge: {...enumOf(['rising', 'falling'], 'rising'), ...TRIGGERED}, trigLevel: num(0, TRIGGERED), trigChannel: {...int(1, 1, 16), ...TRIGGERED},
       trigPos: num(50, {min: 0, ...TRIGGERED}), holdoff: num(0, {min: 0, ...TRIGGERED}), depth: num(0, {min: 0}), savePeriod: num(0, {min: 0}), maxSamples: int(1000000, 100, 10000000)}},
+  xyscope: {role: 'sink', signal: 'real', w: 140, h: 160,   // two signals, x and y, always read at the same instant
+    params: {label: LABEL, xlabel: str('x', {max: 12}), ylabel: str('y', {max: 12}), window: num(1, {min: 1e-9}), autoscale: bool(true), xmin: num(-1, FIXED_SCALE), xmax: num(1, FIXED_SCALE), ymin: num(-1, FIXED_SCALE), ymax: num(1, FIXED_SCALE),
+      equal: bool(false), depth: num(0, {min: 0}), savePeriod: num(0, {min: 0}), maxSamples: int(1000000, 100, 10000000)}},
   knob: {role: 'source', channel: 'level', signal: 'real', w: 80, h: 80, params: {label: LABEL, unit: UNIT, ...RANGE}},
   selector: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 40, params: {label: LABEL, options: str('A=1, B=2, C=3', {max: 400}), initial: int(1, 1, 99)}},
   xy: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 120,   // two signals, the outputs x and y, commanded together
@@ -55,6 +58,8 @@ export const WIDGET_TYPES = Object.freeze({
   bar: {role: 'sink', signal: 'real', w: 160, h: 40, params: {label: LABEL, unit: UNIT, ...SCALE}},
 });
 export const WIDGET_IDS = Object.freeze(Object.keys(WIDGET_TYPES));
+/** The widgets fed by an acquisition of raw samples (acquisition.js), with a screen that can be held. */
+export const isScope = (id) => id === 'scope' || id === 'xyscope';
 export const widgetType = (id) => (Object.prototype.hasOwnProperty.call(WIDGET_TYPES, id) ? WIDGET_TYPES[id] : null);
 const must = (id) => { const t = widgetType(id); if (!t) throw new RangeError(`Tipo de widget desconhecido: ${id}`); return t; };
 
@@ -92,15 +97,16 @@ export function checkWidgetConnection(id, params, other) {
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const err = (param, key, message) => ({param, key, message});
-/** Ranges of a widget: the names of its limits and of the initial value inside them (the XY control has one per axis). */
-const rangesOf = (id) => (id === 'xy' ? ['x', 'y'].map((a) => [`${a}min`, `${a}max`, `${a}0`]) : 'max' in must(id).params ? [['min', 'max', 'initial']] : []);
+const SCREEN = {scope: [['ymin', 'ymax']], xyscope: [['xmin', 'xmax'], ['ymin', 'ymax']]};
+/** Ranges of a widget: the names of its limits and of the initial value inside them (the XY control has one per axis; a scope, its scales when they are fixed). */
+const rangesOf = (id, p) => (isScope(id) ? (p.autoscale ? [] : SCREEN[id]) : id === 'xy' ? ['x', 'y'].map((a) => [`${a}min`, `${a}max`, `${a}0`]) : 'max' in must(id).params ? [['min', 'max', 'initial']] : []);
 /**
  * What is wrong between the limits, the step and the initial value, or null: {param, rule: 'range' | 'step' | 'initial' | 'integerLimits', message}. NaN is a value
  * not known yet (an expression before the run): a rule that needs it is not judged.
  */
 export function rangeProblem(id, params = {}) {
   const has = must(id).params, p = resolveWidgetParams(id, params), bad = (param, rule, message) => ({param, rule, message});
-  for (const [lo, hi, first] of rangesOf(id)) {
+  for (const [lo, hi, first] of rangesOf(id, p)) {
     if (p[lo] >= p[hi] || [p[lo], p[hi]].some((v) => Math.abs(v) === Infinity)) return bad(hi, 'range', `${hi} must be greater than ${lo}, both finite.`);
     if ('step' in has && (p.step < 0 || p.step > p[hi] - p[lo])) return bad('step', 'step', `step must be between 0 and the range (${lo} to ${hi}).`);
     if (first in has && (p[first] < p[lo] || p[first] > p[hi])) return bad(first, 'initial', `${first} must be inside [${lo}, ${hi}].`);
@@ -130,9 +136,8 @@ export function checkWidgetParams(id, params = {}) {
     if (e?.param === 'options') return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
     if (e) return err('initial', 'widget.err.option', 'The initial option must be the position of one of the options.');
   }
-  if (id === 'scope') {
-    if (!p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
-    if (p.trigMode !== 'free' && p.trigPos > 100) return err('trigPos', 'widget.err.percent', 'The position of the trigger goes from 0 to 100 %.');
+  if (isScope(id)) {
+    if (id === 'scope' && p.trigMode !== 'free' && p.trigPos > 100) return err('trigPos', 'widget.err.percent', 'The position of the trigger goes from 0 to 100 %.');
     const e = acquisitionProblem({...scopeSettings(p), channels: 16});
     if (e) return e.param === 'depth' ? err('depth', 'widget.err.depth', 'The stored time must be 0 (one window) or at least the window.') : err(e.param, 'widget.err.save', 'The saving period must be shorter than the window.');
   }
@@ -169,10 +174,11 @@ export function widgetSize(id, params = {}) {
   const t = must(id), p = resolveWidgetParams(id, params);
   return id === 'slider' && p.orientation === 'vertical' ? {w: t.h, h: t.w} : {w: t.w, h: t.h};
 }
-/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. The XY control has two outputs, `x` and `y`. */
+/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. The XY control has two outputs, `x` and `y`; the XY scope, two inputs with these names. */
 export function widgetPorts(id, params = {}) {
   const t = must(id), signal = widgetSignalType(id, params), {w, h} = widgetSize(id, params);
   if (id === 'xy') return [['x', 40], ['y', 80]].map(([q, y]) => ({id: q, kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y}}));
+  if (id === 'xyscope') return [['x', 40], ['y', 120]].map(([q, y]) => ({id: q, kind: 'signal-in', direction: 'in', signal, side: 'l', offset: {x: 0, y}}));
   return t.role === 'source'
     ? [{id: 'out', kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y: h / 2}}]
     : [{id: 'in', kind: 'signal-in', direction: 'in', signal, side: 'l', offset: {x: 0, y: h / 2}}];
@@ -181,10 +187,10 @@ export function widgetPorts(id, params = {}) {
 /** Limits and step of one axis (`x` or `y`) of the XY control, as snapValue takes them. */
 export const axisOf = (p, a) => ({min: p[`${a}min`], max: p[`${a}max`], step: p.step});
 /**
- * Command channels of a widget: its id, or `<id>.x` and `<id>.y` for the XY control, whose value is {x, y}. The host sends the channels of one gesture together,
+ * Command channels of a widget: its id, or `<id>.x` and `<id>.y` for the XY control, whose value is {x, y} (and the names of the signals of the XY scope). The host sends the channels of one gesture together,
  * so that both reach the same step.
  */
-export const widgetChannels = (type, id) => (type === 'xy' ? [`${id}.x`, `${id}.y`] : [id]);
+export const widgetChannels = (type, id) => (type === 'xy' || type === 'xyscope' ? [`${id}.x`, `${id}.y`] : [id]);
 /** [{id: channel, value}] of the axes of an XY value that changed. */
 export const changedChannels = (id, before, after) => ['x', 'y'].filter((a) => before?.[a] !== after[a]).map((a) => ({id: `${id}.${a}`, value: after[a]}));
 /** The widget and the axis of a channel: {id, axis: 'x' | 'y' | null}. */
@@ -207,8 +213,8 @@ export function initialValue(id, params = {}) {
  * Settings of the acquisition (acquisition.js) from the parameters of a scope: a stored time of 0 is one window, the position of the trigger is in % of the window.
  * In free run the parameters of the trigger are hidden and unused: they stay in the model as they were chosen, but are left out here, so they cannot stop a run.
  */
-export const scopeSettings = (p) => ({window: p.window, depth: p.depth > 0 ? p.depth : p.window, savePeriod: p.savePeriod, maxSamples: p.maxSamples, mode: p.trigMode,
-  ...(p.trigMode === 'free' ? {} : {edge: p.trigEdge, level: p.trigLevel, position: p.trigPos / 100, holdoff: p.holdoff, source: p.trigChannel - 1})});
+export const scopeSettings = (p) => ({window: p.window, depth: p.depth > 0 ? p.depth : p.window, savePeriod: p.savePeriod, maxSamples: p.maxSamples, mode: p.trigMode ?? 'free',   // the XY scope has no trigger
+  ...((p.trigMode ?? 'free') === 'free' ? {} : {edge: p.trigEdge, level: p.trigLevel, position: p.trigPos / 100, holdoff: p.holdoff, source: p.trigChannel - 1})});
 /** Clamp `v` into [min, max] and round it to the step (counted from min); 0 step = continuous. Non-finite -> the lower limit. */
 export function snapValue(p, v) {
   const min = p.min, max = p.max;

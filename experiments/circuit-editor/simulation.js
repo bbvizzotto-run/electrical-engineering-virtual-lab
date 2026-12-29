@@ -114,7 +114,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, onTransient = () => {}, hasTransientReadings = () => false, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -284,7 +284,8 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     const card = analysisLines({[kind]: value}).join('\n') || null;
     clear();
     const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
-    if (circuit && !meters().length && !hasMeas) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
+    const widgetsRead = kind === 'tran' && hasTransientReadings();   // the widgets of the diagram read the end of a transient: enough reason to run it, without a figure
+    if (circuit && !meters().length && !hasMeas && !widgetsRead) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
     if (!circuit || !card) { message(tr('opNoNetlist'), 'ce-err'); return; }
     const loose = circuit ? looseNodes() : null;   // a node without a DC path to ground: refuse, as ngspice does, instead of plotting ~1e9 V
     if (loose) { message(tr('anNoDcPath', {nodes: loose.nodes.join(', ')}), 'ce-err'); showLooseNodes(loose); return; }
@@ -342,6 +343,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
       last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: stepSignalsMismatch || !outs.length ? null : sig};
       if (mine.signal.aborted) return;
+      if (kind === 'tran') onTransient(netlist, {tran: r});   // the widgets of the diagram show the end of the run (of the first value, with `.step`)
       for (const o of outs) showFigure(o.spec);
       // the measured signals and the .meas values are variables of the Workspace table (name, size, class), as in MATLAB
       const signalRows = !outs.length || stepSignalsMismatch ? [] : Object.entries(sig).map(([k, v]) => { const cols = v?.columns ? v.columns.length : 1, n = v?.columns ? v.columns[0].length : v.length; return variableRow({name: shownAs[k] ?? k, text: `matrix ${n}x${cols}`}); });
@@ -351,7 +353,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       if (stepSignalsMismatch) message(tr('anStepAxesMismatch'), 'ce-warn');
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
-      if (!outs.length) message(tr('anMeasuresOnly'));
+      if (!outs.length) message(tr(widgetsRead && !hasMeas ? 'anWidgetsOnly' : 'anMeasuresOnly'));
       if (diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation')) {
         const warning = document.createElement('p'); warning.className = 'ce-warn'; warning.dataset.code = 'behavioral-b-resistor-approximation';
         warning.textContent = tr('irApproxWarning'); status.append(warning);
