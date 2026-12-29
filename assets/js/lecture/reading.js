@@ -1,11 +1,21 @@
 // Reading mode: the lesson as continuous text, beside the slides. No DOM here.
 // object.show = 'slides': only on the slides. object.show = 'reading': the reading text of a slide, a text box without a place on it.
 
+import { isLecturePlaceholder } from './layouts.js';
+
 export const LECTURE_APPEARS = Object.freeze(['object', 'items']);
 export const LECTURE_SHOW = Object.freeze(['slides', 'reading']);
 export const isLectureReadingText = ({ show }) => show === 'reading';
 /** Notes and the reading text have a field of their own below the slide. */
 export const isLectureOnSlide = object => object.content.tag !== 'aside' && !isLectureReadingText(object);
+
+const isFull = node => typeof node === 'string' ? !!node.trim() : node.tag === 'img' || node.children.some(isFull);
+/** What waits for a click in a slide, in the order in which it appears: the nodes of the model. The same rule as in the player (stage.steps). */
+export const lectureSteps = ({ objects }) => objects.filter(object => object.appear && isLectureOnSlide(object) && !isLecturePlaceholder(object)).flatMap(({ appear, content }) => {
+  const lines = appear !== 'items' ? [] : content.children.flatMap(child => ['ul', 'ol'].includes(child.tag) ? child.children : ['p', 'h3'].includes(child.tag) ? [child] : [])
+    .filter(line => isFull(line) || line.children.some(child => typeof child !== 'string'));
+  return lines.length ? lines : [content];
+});
 
 /**
  * Order in which the objects of a slide are read: from top to bottom and, side by side, from left to right. Returns indexes.

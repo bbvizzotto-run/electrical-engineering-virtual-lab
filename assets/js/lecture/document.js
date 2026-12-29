@@ -452,8 +452,8 @@ function serializeNode(node, object, depth, part = isLectureQuestion(node), cove
 /** The narration comes last in the slide. It has no id: nothing refers to it. */
 function serializeNarration({ narration }) {
   if (!narration) return [];
-  const { text, audio } = narration;
-  return ['    <aside data-role="narration" hidden>', ...(text ? text.split('\n').map(line => `      <p>${normalizedText(line)}</p>`) : []),
+  const { text, audio, cues } = narration;
+  return [`    <aside${cues ? ` data-cues="${cues.join(' ')}"` : ''} data-role="narration" hidden>`, ...(text ? text.split('\n').map(line => `      <p>${normalizedText(line)}</p>`) : []),
     ...(audio ? [`      <audio preload="none" src="${audio}"></audio>`] : []), '    </aside>'];
 }
 

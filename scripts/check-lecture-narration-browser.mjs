@@ -159,6 +159,55 @@ try {
   await press('[data-narration]', frame, corner);
   await wait(async () => (await frame.ev(STATE)).slide === 'slide-2', 'the second slide in the frame');
 
+  // The items appear with the speech. The order is the one of the file, also with an arrow, whose drawing the reading keeps together.
+  await page.navigate('/experiments/lecture-l1/sistemas-arquivos.html');
+  await wait(() => ev("location.protocol === 'http:' && !!document.querySelector('main')"), 'the site again');
+  const at = (x, y) => ` data-layout-x="${x}" data-layout-y="${y}" data-layout-width="200" data-layout-height="90" data-layout-layer="1"`;
+  const paced = speech(['Um, dois, três.'], 3.6).replace('<aside ', '<aside data-cues="0.6 1.5 2.4" ');
+  const items = '<div data-role="text" id="itens" data-appear="items"><ul><li>Primeiro</li><li>Segundo<ul><li>dentro</li></ul></li></ul></div>';
+  const timed = await build(`<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8"><title>Tempos</title></head><body><main data-eevl-lecture-version="1" lang="pt-BR"><h1>Tempos</h1>
+    <section id="slide-1"><h2>Itens</h2>${items}<p></p>${paced}</section>
+    <section id="slide-2"><h2>Desenho</h2><div data-shape="box" data-appear="object" id="caixa-b"${at(400, 100)}>B</div>${items.replace('itens', 'depois')}<div data-shape="box" data-appear="object" id="caixa-a"${at(50, 100)}>A</div><div data-shape="arrow" id="seta" data-appear="object" data-layout-x="250" data-layout-y="145" data-layout-width="150" data-layout-height="1" data-layout-layer="2"></div></section></main></body></html>`.replace('<p></p>', '<div data-role="text" id="fim" data-appear="object"><p>Terceiro</p></div>'));
+  assert.equal(timed.same, true, 'the times are kept in the file');
+  await open(save('timed.html', timed.html));
+  const waiting = () => ev("document.querySelectorAll('main > section:not([hidden]) [data-lecture-waiting]').length");
+  const place = () => ev("Number(document.querySelector('.narration-row input').value)");
+  assert.equal(await waiting(), 3);
+  // When each item arrives, by the clock of the page.
+  await ev(`(() => { window.arrivals = []; let left = 3, started = null; const look = () => {
+    const now = document.querySelectorAll('#slide-1 [data-lecture-waiting]').length, audio = Number(document.querySelector('.narration-row input').value);
+    if (started === null && document.querySelector('.narration-time').textContent && audio > 0) started = performance.now() - audio * 1000;
+    if (now < left) { left = now; window.arrivals.push((performance.now() - started) / 1000); }
+    if (window.arrivals.length < 3) requestAnimationFrame(look); }; look(); })()`);
+  await press('[data-narration]');
+  await wait(() => ev('window.arrivals.length === 3'), 'the three items', 8000);
+  const arrivals = await ev('window.arrivals');
+  assert.ok(arrivals.every((time, index) => Math.abs(time - [.6, 1.5, 2.4][index]) < .2), `items at ${arrivals}`);
+  // Going back in the audio hides what was not said yet, and by hand the audio goes to the item.
+  await press('[data-narration]');
+  const move = seconds => ev(`(() => { const place = document.querySelector('.narration-row input'); place.value = ${seconds}; for (const type of ['input', 'change']) place.dispatchEvent(new Event(type)); })()`);
+  await move(1);
+  await wait(async () => await waiting() === 2, 'only the first item');
+  await ev('document.activeElement.blur()');
+  await next();
+  await wait(async () => Math.abs(await place() - 1.5) < .05, 'the audio at the second item');
+  assert.equal(await waiting(), 1);
+  await back();
+  await back();
+  await wait(async () => await place() < .05, 'the audio at the start');
+  assert.deepEqual([await waiting(), await ev("document.querySelector('main > section:not([hidden])').id")], [3, 'slide-1']);
+  await press('[data-narration]');
+  await wait(async () => await ev("document.querySelector('main > section:not([hidden])').id") === 'slide-2', 'the next slide after the speech', 8000);
+  const order = [];
+  await ev('document.activeElement.blur()');
+  for (let left = await waiting(); left; left = await waiting()) {
+    const before = await ev("[...document.querySelectorAll('#slide-2 [data-lecture-waiting]')].map(item => item.textContent.trim() || 'seta')");
+    await next();
+    const after = await ev("[...document.querySelectorAll('#slide-2 [data-lecture-waiting]')].map(item => item.textContent.trim() || 'seta')");
+    order.push(before.filter(text => !after.includes(text)).map(text => text.replace(/\s+/g, '')).join('+'));
+  }
+  assert.deepEqual(order, ['B', 'Primeiro', 'Segundodentro', 'A', 'seta']);
+
   await open(save('english.html', english.html));
   assert.equal(await ev("document.querySelector('[data-narration]').title"), 'Play the narration');
 
@@ -226,6 +275,47 @@ try {
     return parseLectureHtml(await window.savedFiles.at(-1).text()).slides.map(({ narration }) => narration ? [narration.text ?? null, narration.audio?.length ?? 0] : null); })()`);
   const long = seconds => 'data:audio/mpeg;base64,'.length + silence(seconds).length;
   assert.deepEqual(narrations, [['O filtro limita a banda.\nDepois vem a amostragem.', long(1)], null, [null, long(2)], null]);
+
+  // The times of the items, marked with the audio and changed by hand. Slide 1 has nothing that waits for a click.
+  await ev("document.querySelector('[data-slide=\"slide-1\"]').click()");
+  assert.deepEqual([await visible('#narration-mark'), /Um item por clique/.test(await ev("document.querySelector('#narration-cue-hint').textContent"))], [false, true]);
+  const stepped = plain.replace('id="caixa-1"', 'id="caixa-1" data-appear="items"').replace('<p>Dois</p></div>', `<p>Dois</p><p>Três</p></div>${speech(['Um, dois, três.'], 3)}`);
+  await ev('window.confirm = () => true');
+  await choose('#lesson-file', [write('stepped.html', stepped)]);
+  await wait(() => visible('#narration-mark'), 'the button of the times');
+  const marker = () => ev("document.querySelector('#narration-mark').textContent");
+  assert.equal(await marker(), 'Marcar tempos dos itens');
+  await ev("document.querySelector('#narration-mark').click()");
+  assert.equal(await marker(), 'Aparece agora: 1 de 3 · Um');
+  assert.deepEqual([await visible('#narration-listen'), await visible('#narration-cancel')], [false, true]);
+  await page.shot('narration-marking');
+  // Nothing changes when it is given up.
+  await sleep(300);
+  await ev("document.querySelector('#narration-mark').click()");
+  assert.equal(await marker(), 'Aparece agora: 2 de 3 · Dois');
+  await ev("document.querySelector('#narration-cancel').click()");
+  assert.deepEqual([await marker(), await ev("document.querySelector('#undo').disabled")], ['Marcar tempos dos itens', true]);
+  await ev("document.querySelector('#narration-mark').click()");
+  for (let index = 0; index < 3; index++) { await sleep(500); await ev("document.querySelector('#narration-mark').click()"); }
+  await wait(async () => /3 tempos marcados/.test(await status()), 'the times');
+  const times = () => ev("[...document.querySelectorAll('#narration-cue-list input')].map(input => input.valueAsNumber)");
+  const found = await times();
+  assert.ok(found.length === 3 && found[0] > .3 && found[1] - found[0] > .35 && found[2] - found[1] > .35 && found[2] < 2.6, `times ${found}`);
+  await page.shot('narration-times');
+  // An item stays between its neighbours.
+  const change = (index, value) => ev(`(() => { const input = document.querySelectorAll('#narration-cue-list input')[${index}]; input.value = '${value}'; input.dispatchEvent(new Event('change')); })()`);
+  await change(1, '0');
+  assert.equal((await times())[1], (await times())[0]);
+  await change(2, '2.5');
+  assert.equal((await times())[2], 2.5);
+  await ev("document.querySelector('#save-lesson').click()");
+  await wait(() => ev('window.savedFiles.length > 1'), 'the lesson with the times');
+  assert.match(await ev('window.savedFiles.at(-1).text()'), /<aside data-cues="[\d.]+ [\d.]+ 2\.5" data-role="narration" hidden>/);
+  await ev(`${undo}.click()`);
+  assert.notEqual((await times())[2], 2.5);
+  await ev("document.querySelector('#narration-clear').click()");
+  assert.deepEqual(await times(), []);
+
   await ev("document.querySelector('#narration-remove').click()");
   assert.equal(await visible('#narration-listen'), false);
 

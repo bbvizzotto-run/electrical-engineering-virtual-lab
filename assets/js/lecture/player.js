@@ -392,7 +392,12 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   // The next slide comes without the focus: a screen reader would talk over the narration.
   const speech = narrate?.(document, main.lang, slides, {
     advance: index => { if (!isReading && index === active) show(index + 1, { focus: false }); },
-    complete: index => { if (!isReading) appear(index, stages[index].steps.length); },
+    complete(index, count, paced) {
+      if (isReading) return;
+      const { shown, steps } = stages[index];
+      appear(index, count ?? steps.length);
+      if (paced && stages[index].shown > shown) steps[stages[index].shown - 1].scrollIntoView({ block: 'nearest' });
+    },
   });
   bar.append(name, ...(speech ? [speech.button] : []), previous, choice, position, next, ...(quiz ? [quiz.button] : []), mode, full, announcement);
   main.after(...(speech ? [speech.strip] : []), bar);
@@ -404,7 +409,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   // What appears one click at a time, slide by slide, in the order of the file.
   for (const stage of stages) {
     stage.shown = 0;
-    stage.steps = Array.from(stage.blocks.querySelectorAll('.stage-object:not(.object-ghost) > .object-content > [data-appear]')).flatMap(element => {
+    // The same rule as lectureSteps (reading.js), which the times of the narration follow.
+    stage.steps = stage.items.map(({ element }) => element).filter(element => element.hasAttribute('data-appear')).flatMap(element => {
       // A line without anything is no step. A list inside an item comes with it.
       const parts = element.dataset.appear !== 'items' ? []
         : Array.from(element.querySelectorAll(':scope > :is(p, h3), :scope > :is(ul, ol) > li')).filter(part => part.textContent.trim() || part.firstElementChild);
@@ -496,6 +502,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     if (!isReading && (way > 0 ? stage.shown < stage.steps.length : stage.shown > 0)) {
       appear(active, stage.shown + way);
       if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
+      speech?.step(stage.shown);
       return;
     }
     const index = Math.max(0, Math.min(stages.length - 1, active + way));
