@@ -109,7 +109,7 @@
         "example": "0.001"
       },
       "pf": {
-        "text": "Derivative filter pole $p$ in the discrete domain, $0 \\le p < 1$: $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. It plays the role of $T_f$ (the larger, the more filtered).",
+        "text": "Derivative filter pole $p$ in the discrete domain, $-1 < p < 1$ (usually $0 \\le p < 1$): $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. It plays the role of $T_f$ (the larger, the more filtered).",
         "example": "0.5"
       },
       "num": {

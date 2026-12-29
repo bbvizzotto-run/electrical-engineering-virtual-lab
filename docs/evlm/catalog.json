@@ -11810,7 +11810,6 @@
     "Ki": {
      "kind": "number",
      "default": "1",
-     "unit": "1/s",
      "when": {
       "entry": [
        "gains"
@@ -11825,7 +11824,6 @@
     "Kd": {
      "kind": "number",
      "default": "0.01",
-     "unit": "s",
      "when": {
       "entry": [
        "gains"
@@ -11870,9 +11868,9 @@
       ]
      },
      "label": {
-      "pt-BR": "Polo do filtro do derivativo p (discreto, 0 ≤ p < 1)",
-      "en": "Derivative filter pole p (discrete, 0 ≤ p < 1)",
-      "es": "Polo del filtro del derivativo p (discreto, 0 ≤ p < 1)"
+      "pt-BR": "Polo do filtro do derivativo p (discreto, |p| < 1)",
+      "en": "Derivative filter pole p (discrete, |p| < 1)",
+      "es": "Polo del filtro del derivativo p (discreto, |p| < 1)"
      }
     },
     "num": {
@@ -11985,7 +11983,6 @@
     "Kb": {
      "kind": "number",
      "default": "",
-     "unit": "1/s",
      "when": {
       "awmode": [
        "backcalc"

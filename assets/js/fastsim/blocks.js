@@ -1228,6 +1228,8 @@ BLOCKS.pid = {
   feedthrough: (p) => {
     // a saída depende da entrada do mesmo passo? Em num/den em z a constante total fica repartida (kp, i0, dd) e pode se cancelar: só vale a soma
     const q = pidPlan(p, 'pid'), co = q.co ?? continuousCoefficients(q.gains, 1);
+    // com o integrador limitado (clamp com limite finito) a parcela i0·e passa pelo limite e não cancela mais as outras: cada parcela conta
+    if (q.awmode === 'clamp' && (Number.isFinite(q.ilo) || Number.isFinite(q.ihi))) return co.kp !== 0 || co.dd !== 0 || co.i0 !== 0;
     if (q.meas) return co.kp + co.i0 !== 0 || co.dd !== 0;
     return Math.abs(co.kp + co.i0 + co.dd) > 1e-12 * (Math.abs(co.kp) + Math.abs(co.i0) + Math.abs(co.dd));
   },

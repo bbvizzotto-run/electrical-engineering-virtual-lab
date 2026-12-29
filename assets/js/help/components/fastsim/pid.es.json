@@ -109,7 +109,7 @@
         "example": "0.001"
       },
       "pf": {
-        "text": "Polo $p$ del filtro del derivativo en el dominio discreto, $0 \\le p < 1$: $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. Hace el papel de $T_f$ (cuanto mayor, más filtrado).",
+        "text": "Polo $p$ del filtro del derivativo en el dominio discreto, $-1 < p < 1$ (lo usual es $0 \\le p < 1$): $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. Hace el papel de $T_f$ (cuanto mayor, más filtrado).",
         "example": "0.5"
       },
       "num": {

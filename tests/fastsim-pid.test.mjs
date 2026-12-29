@@ -262,3 +262,33 @@ test('PID discreto (Kp + Ki/(1 − z⁻¹) + Kd(1 − z⁻¹)/(1 − p z⁻¹)):
 test('dmethod desconhecido é erro (não cai no Tustin)', async () => {
   await assert.rejects(run([konst(1), PID({ kind: 'pi', Ts: '0.01', dmethod: 'euler' })]), /método de discretização inválido/);
 });
+
+test('com clamp finito, cada parcela de passagem direta conta: sem dependência da ordem e laço algébrico detectado', async () => {
+  // C(z) = −1 + 1·z/(z−1) em z: kp = −1, i0 = 1 (cancelam no linear), com clamp do integrador em ±0,5 não cancelam
+  const base = { kind: 'pi', entry: 'tf', num: '[1]', den: '[1 -1]', Ts: '0.1', awmode: 'clamp', ilower: '-0.5', iupper: '0.5', lower: '-100', upper: '100' };
+  const src = C('S', 'step', { y: 'e' }, { before: 0, after: 2, t0: 0.2 });
+  const pid = PID(base);
+  const a = await run([src, pid], { tStop: 0.6, dt: 0.01 }), b = await run([pid, src], { tStop: 0.6, dt: 0.01 });
+  assert.deepEqual(Y(a), Y(b));
+  near(Y(a)[2], -1.5, 1e-12, 'u = −2 + 0,5 em t = 0,2: o integrador está limitado em 0,5');
+  // sem clamp (ou sem limite finito) a FT estritamente própria continua sem passagem direta
+  for (const extra of [{ awmode: 'none' }, { awmode: 'clamp', ilower: '-inf', iupper: 'inf' }]) {
+    const p2 = PID({ ...base, ...extra }), c = await run([src, p2], { tStop: 0.6, dt: 0.01 }), d = await run([p2, src], { tStop: 0.6, dt: 0.01 });
+    assert.deepEqual(Y(c), Y(d));
+  }
+  // em malha fechada com o clamp, o laço é algébrico e o simulador avisa
+  const loop = [C('R', 'constant', { y: 'r' }, { value: 1 }), C('E', 'sum', { u1: 'r', u2: 'y', y: 'e' }, { signs: '+-' }), PID(base)];
+  await assert.rejects(run(loop, { tStop: 0.5 }), /laço algébrico/);
+});
+
+test('pf negativo (−1 < pf < 0) é aceito no discreto; pf = −1 e pf = 1 são erro; dicas de Ki, Kd e Kb mudam com o domínio', async () => {
+  const d = await run([konst(1), PID({ kind: 'pid', Kp: '1', Ki: '0.1', Kd: '0.2', pf: '-0.5', Ts: '0.01' })], { tStop: 0.1 });
+  near(Y(d)[0], 1 + 0.1 + 0.2, 1e-12);
+  for (const pf of ['-1', '1']) await assert.rejects(run([konst(1), PID({ kind: 'pid', Kp: '1', Ki: '0.1', Kd: '0.2', pf, Ts: '0.01' })]), /polo p/);
+  const P = fastsimDomain.types.pid.params;
+  assert.equal(P.Ki.unit, undefined); assert.equal(P.Kd.unit, undefined); assert.equal(P.Kb.unit, undefined);
+  const hint = fastsimDomain.types.pid.fieldHint;
+  assert.match(hint('Ki', '1', { domain: 'continuous' }), /1\/s/); assert.doesNotMatch(hint('Ki', '1', { domain: 'discrete' }), /1\/s/);
+  assert.match(hint('Kd', '1', { domain: 'continuous' }), /s/); assert.match(hint('Kd', '1', { domain: 'discrete' }), /z/);
+  assert.match(hint('Kb', '1', { domain: 'discrete' }), /1\/n/);
+});

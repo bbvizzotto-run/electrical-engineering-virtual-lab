@@ -134,11 +134,11 @@ export function tustinCoefficients({ Kp, Ki, Kd = 0, Tf = 0 }, Ts, method = 'tus
 
 /**
  * Coeficientes do domínio discreto com ganhos (por amostra, sem Ts): I(z) = Ki/(1 − z⁻¹) = Ki + Ki/(z−1) (acumula e soma na mesma amostra), D(z) = Kd·(1 − z⁻¹)/(1 − p·z⁻¹) = Kd + Kd(p−1)/(z−p).
- * `p` (0 ≤ p < 1) é o polo do filtro do derivativo; o back-calculation e `aw` também entram por amostra (wT = 1).
+ * `p` (−1 < p < 1; o usual é 0 ≤ p < 1) é o polo do filtro do derivativo; o back-calculation e `aw` também entram por amostra (wT = 1).
  */
 export function discreteCoefficients({ Kp, Ki, Kd = 0, p = 0 }) {
   const D = Kd !== 0;
-  if (D && !(p >= 0 && p < 1)) throw new PidError(`o polo p do filtro do derivativo deve estar em [0, 1) (recebido ${p})`);
+  if (D && !(p > -1 && p < 1)) throw new PidError(`o polo p do filtro do derivativo deve estar em (−1, 1) (recebido ${p})`);
   return { kp: Kp, dd: D ? Kd : 0, i0: Ki, i1: Ki, wT: 1, p: D ? p : 0, r2: D ? Kd * (p - 1) : 0 };
 }
 
@@ -147,7 +147,7 @@ export function discreteCoefficients({ Kp, Ki, Kd = 0, p = 0 }) {
  *   C(z) = d + A/(z−1) + B/(z−p).
  * PI: den = a·(z−1); PID: den = a·(z−1)(z−p), com p real em (−1, 1) (o polo do filtro do derivativo). Realização igual à de discreteCoefficients, então o clamp e os demais
  * anti-windup agem como nos ganhos quando a FT é a do próprio domínio discreto: o integrador Ki/(1 − z⁻¹) leva A de passagem direta (i0 = A) e o filtro g·(z−1)/(z−p), g = B/(p−1),
- * leva g (dd); o resto da constante vai em kp. A soma kp + i0 + dd é a constante d de C(z): se d = 0 (FT estritamente própria) não há passagem direta.
+ * leva g (dd); o resto da constante vai em kp. A soma kp + i0 + dd é a constante d de C(z): se d = 0 (FT estritamente própria) não há passagem direta enquanto nada limita o integrador; com clamp finito a parcela i0·e passa pelo limite e cada parcela conta (BLOCKS.pid.feedthrough).
  * Erros: sem raiz em z = 1 (tolerância relativa: invariante à escala), ordem fora de 1 / 2, num de grau maior que den, p fora de (−1, 1).
  */
 export function zTfCoefficients(num, den, kind) {

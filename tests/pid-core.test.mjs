@@ -236,7 +236,8 @@ test('discreteCoefficients: I(z) = Ki/(1 − z⁻¹) e D(z) = Kd(1 − z⁻¹)/(
   for (const k of ['Kp', 'Ki', 'Kd', 'p']) close(eq[k], g[k], 1e-12);
   assert.deepEqual(discreteGains(discreteCoefficients({ Kp: 1, Ki: 2 })), { Kp: 1, Ki: 2, Kd: 0, p: 0 });
   assert.throws(() => discreteCoefficients({ Kp: 1, Ki: 1, Kd: 1, p: 1 }), PidError);
-  assert.throws(() => discreteCoefficients({ Kp: 1, Ki: 1, Kd: 1, p: -0.1 }), PidError);
+  assert.throws(() => discreteCoefficients({ Kp: 1, Ki: 1, Kd: 1, p: -1 }), PidError);
+  assert.equal(discreteCoefficients({ Kp: 1, Ki: 1, Kd: 1, p: -0.5 }).p, -0.5, 'polo negativo estável é aceito')
 });
 
 test('zTfCoefficients: a decomposição é a do domínio discreto (mesma realização dos ganhos), PI e PID, inclusive com polo negativo', () => {

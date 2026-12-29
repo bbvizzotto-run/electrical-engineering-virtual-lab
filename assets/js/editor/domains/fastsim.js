@@ -1131,6 +1131,14 @@ const FILTER_PARAMS = {
 /** Switching the filter kind away from the BSF takes a notch back to complex poles (the BPF has no notch). */
 const filterDerive = (params, changed) => (changed === 'kind' && params.kind !== 'bsf' && params.pole === 'notch' ? {set: {pole: 'complex'}} : {});
 /** "ω = … rad/s" under a frequency field (a constant): the inspector shows it small, as fs / ωs under Ts. */
+/** What Ki, Kd and Kb mean in the domain (the units differ: 1/s and s in continuous and discretized, per sample in discrete), shown small under the field. */
+function pidHint(name, raw, params) {
+  const z = params.domain === 'discrete';
+  if (name === 'Ki') return z ? 'Kᵢ/(1 − z⁻¹)' : 'Kᵢ/s  [1/s]';
+  if (name === 'Kd') return z ? 'K_d(1 − z⁻¹)/(1 − p·z⁻¹)' : 'K_d·s/(T_f·s + 1)  [s]';
+  if (name === 'Kb') return z ? 'K_b = 1/Tₜ  [1/n]' : 'K_b = 1/Tₜ  [1/s]';
+  return periodHint(name, raw, params);
+}
 function filterHint(name, raw, params) {
   if (!['fc', 'f0', 'f1', 'f2'].includes(name)) return periodHint(name, raw, params);
   const v = evalConstant(raw);
@@ -1165,15 +1173,15 @@ const PID_PARAMS = {
   kind: {type: 'enum', options: [...PID_KINDS], default: 'pi', since: true, pictures: true},
   domain: DOMAIN,
   entry: {type: 'enum', options: [...PID_ENTRIES], default: 'gains', since: true, segmented: true},
-  Kp: {...num('1'), since: true, when: G_}, Ki: {...num('1', '1/s'), since: true, when: G_},
-  Kd: {...num('0.01', 's'), since: true, when: GPID}, Tf: {...txt(''), unit: 's', since: true, when: {...GPID, domain: ['continuous', 'discretized']}},
+  Kp: {...num('1'), since: true, when: G_}, Ki: {...num('1'), since: true, when: G_},
+  Kd: {...num('0.01'), since: true, when: GPID}, Tf: {...txt(''), unit: 's', since: true, when: {...GPID, domain: ['continuous', 'discretized']}},
   pf: {...txt('0.5'), since: true, when: {...GPID, domain: ['discrete']}},
   num: {...txt(PID_NUMDEN.pi.num), since: true, when: TF_}, den: {...txt(PID_NUMDEN.pi.den), since: true, when: TF_},
   derivOn: {type: 'enum', options: ['error', 'measurement'], default: 'error', since: true, when: G_},
   awmode: {type: 'enum', options: [...PID_ANTIWINDUP], default: 'backcalc', since: true},
   lower: {...txt('-inf'), since: true}, upper: {...txt('inf'), since: true},
   ilower: {...txt('-inf'), since: true, when: {awmode: ['clamp']}}, iupper: {...txt('inf'), since: true, when: {awmode: ['clamp']}},
-  Kb: {...txt(''), unit: '1/s', since: true, when: {awmode: ['backcalc']}},
+  Kb: {...txt(''), since: true, when: {awmode: ['backcalc']}},
   x0: {...txt('0'), since: true},
   awin: {type: 'boolean', default: false, since: true}, hold: {type: 'boolean', default: false, since: true},
   Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: [...PID_DISCRETIZATION_METHODS]}, wc: {...txt(''), unit: 'rad/s', since: true, when: {domain: ['discretized'], dmethod: ['prewarp']}},
@@ -1698,7 +1706,7 @@ function descriptor(type, s) {
   return descriptorWithoutFit(type, s);
 }
 function descriptorWithoutFit(type, s) {
-  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : type === 'filter' ? filterHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : type === 'filter' ? filterHint : type === 'pid' ? pidHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(type === 'line' ? {nameHidden: (p) => p.view === 'uni' && p.lineModel === 'impedance'} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
