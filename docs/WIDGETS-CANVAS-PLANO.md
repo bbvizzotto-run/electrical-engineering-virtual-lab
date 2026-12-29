@@ -1,6 +1,6 @@
 # Plano — widgets no Canvas comum (FastSim e EEVL Spice)
 
-**Estado: em implementação; o andamento de cada etapa está no §10.** As seções 2 a 9 descrevem
+**Estado: etapas W0 a W7 concluídas; as PRs de cada uma estão no §10.** As seções 2 a 9 descrevem
 a auditoria e as decisões iniciais, não a situação atual do código. Este documento detalha a etapa 6
 ("compartilhar instrumentos e widgets progressivamente") de
 [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#8-direção-de-implementação) e não substitui as
@@ -278,4 +278,5 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | W5 | Concluída, em três partes; exemplos ao vivo (`buck-live`, `inverter-motor-live`, `pv-generator-live`): PR #990, mesclada; vetor espacial (`widgets-xy`) e passo do tour: PR #994, levada para a `main` pela PR #1000, mesclada. Parte 1, `gauge` e `bar`: PR #980, mesclada. Parte 2, `knob` e `selector`: PR #981, mesclada. Parte 3, `xy`: PR #982, mesclada. O `xyscope` vai junto com a W5a: precisa de pares de amostras do mesmo instante, que o buffer ao vivo atual não garante |
 | W5a | Concluída; inclui o `xyscope`. Partes: (1) núcleo puro de aquisição, com buffer circular, trigger e captura: PR #984, mesclada; (2) aquisição a cada passo no Worker do FastSim: PR #985, mesclada; (3) instrumento no Canvas e configuração no modelo: PR #988, mesclada; (4) amostras em figura, com zoom e cursores, e em CSV, também depois de Parar: PR #989, mesclada; (5) `xyscope`, e widgets legíveis em qualquer posição: PR #993, mesclada |
 | W6 | Concluída. Parte 1, visualizações (mostrador, LED, ponteiro e barra) como voltímetros aterrados, com a leitura do ponto de operação e do fim do transiente: PR #997, mesclada; parte 2, comandos (controle deslizante, botão giratório, entrada, chave e seletor) como fontes DC, que executam de novo a análise: PR #999, mesclada. Sem botão de pulso nem XY, porque a análise roda em lote. |
-| W7 | Em revisão: PR #1001. Aula: widgets operáveis num slide, que roda como o professor salvou. Modo Apresentador: o espelho já levava os widgets, sem código novo; agora há teste. Conexão com IA: sem ferramenta nova, porque `evlm.simulate` com `parameters: {scenario: nome}` repete os comandos gravados. |
+| W7 | Concluída: PR #1001, mesclada. Aula: widgets operáveis num slide, que roda como o professor salvou. Modo Apresentador: o espelho já levava os widgets, sem código novo; agora há teste. Conexão com IA: sem ferramenta nova, porque `evlm.simulate` com `parameters: {scenario: nome}` repete os comandos gravados. |
+| Depois do plano | Exemplos com comandos rodam ao vivo só com ▶: PR #1005, em revisão. |
