@@ -42,6 +42,14 @@ try {
   await ev(`${T}.libraries.remove('eevl.hvdc')`);
   await ev(`document.querySelector('#library-dialog').close();true`);
 
+  // closed and opened again before the browser tells about the closing (the `close` event comes later): the catalog that was opened stays
+  await ev(`(()=>{const d=document.querySelector('#library-dialog'),q=(s)=>document.querySelector(s);q('#palette-libraries').click();q('[data-act=official]').click();d.close();
+    q('#palette-libraries').click();window.__reopened=!q('.lib-official');q('[data-act=official]').click();return new Promise((r)=>d.addEventListener('close',()=>setTimeout(()=>r(true),0),{once:true}));})()`);
+  assert.equal(await ev('window.__reopened'), true, 'the window opens again without what was open before');
+  await sleep(300);   // the index answers and the window is drawn again
+  assert.equal(await ev(`!!document.querySelector('[data-official="eevl.hvdc"]')`), true, 'a late close event does not close the catalog');
+  await ev(`document.querySelector('#library-dialog').close();true`);
+
   // the catalog: only with the button; search; the summary; install
   await click('#tab-components'); await click('#palette-libraries');
   await wait(() => ev(`document.querySelector('#library-dialog').open`), 'manager open');
