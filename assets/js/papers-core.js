@@ -25,8 +25,14 @@ function nameParts(name) {
 }
 /** One word of a query against a given name, in order from the first: the initial ('v') or the whole name ('lucas'); never the initial of another name. */
 const givenFits = (words, given) => words.length > 0 && words.length <= given.length && words.every((w, i) => w === given[i] || (w.length === 1 && w === given[i][0]));
-/** A query with an initial in it (a one-letter word): `L. V. Bellinaso`, `Bellinaso, L.`, `bellinaso l`. It is a name, not a subject: see authorMatches. */
+/** A query with an initial (a one-letter word outside quotes): `L. V. Bellinaso`, `Bellinaso, L.`, `bellinaso l`. */
 export const hasInitial = (query) => nameWords(query.replace(/"[^"]*"/g, ' ')).some((w) => w.length === 1 && /\p{L}/u.test(w));
+/** The query is a name when it has an initial and the surname of one of the authors: 'Control of a solar converter', 'a' or a DOI are not, whatever their letters. */
+export function isNameQuery(papers, query) {
+  if (!hasInitial(query)) return false;
+  const text = ` ${nameWords(query.replace(/"[^"]*"/g, ' ')).join(' ')} `;
+  return papers.some((p) => p.model.authors.some((a) => { const {surname} = nameParts(a); return surname && text.includes(` ${surname} `); }));
+}
 /**
  * Is the query a name of one of the authors, written with initials or inverted? `Surname Initials` or `Initials Surname` (with or without dots and comma);
  * the initials follow the order of the given names, starting at the first: 'V. Bellinaso' is not 'Lucas V. Bellinaso'. A query of one word is left to the ordinary search.
@@ -49,13 +55,13 @@ export function searchText(paper, categories = []) {
 /**
  * Papers with every word (or phrase between quotes) of `query`, in any order, the topic and the access asked for. `author` and `venue` are exact: the papers
  * of that author (written in full, with initials or inverted) or published in that journal or conference, whatever the text of the paper says.
- * A query with an initial ('Bellinaso, L.') is read as a name only, unless it is between quotes (a phrase of the text). `sort`: 'newest' (added to the page), 'year' or 'title'.
+ * A query with an initial and the surname of an author ('Bellinaso, L.') is read as a name only; any other query, with or without one-letter words, is a search of the text. `sort`: 'newest' (added to the page), 'year' or 'title'.
  */
 export function filterPapers(papers, {query = '', topic = '', openOnly = false, sort = 'newest', author = '', venue = '', categories = []} = {}) {
-  const words = queryTerms(query), name = hasInitial(query);
+  const words = queryTerms(query), name = isNameQuery(papers, query);
   const title = (a, b) => a.model.title.localeCompare(b.model.title, 'en');
   const order = {title, year: (a, b) => Number(b.model.year) - Number(a.model.year) || title(a, b), newest: (a, b) => b.added.localeCompare(a.added) || title(a, b)};
   const found = (p) => (name ? authorMatches(p.model.authors, query) : words.every((w) => searchText(p, categories).includes(w)));
-  const by = (p) => !author || p.model.authors.some((a) => sameName(a, author) || authorMatches([a], author));
+  const by = (p) => !author || p.model.authors.some((a) => sameName(a, author) || authorMatches([a], author) || authorMatches([author], a));
   return papers.filter((p) => (!topic || p.topics.includes(topic)) && (!openOnly || p.access === 'open') && by(p) && (!venue || sameName(p.model.venue, venue)) && found(p)).sort(order[sort] ?? order.newest);
 }

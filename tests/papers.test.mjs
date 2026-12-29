@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildPapers, modelPart, papersJson} from '../scripts/build-papers.mjs';
-import {authorMatches, doiUrl, filterPapers, hasInitial, modelPath, sameName, venueDetails, venueLine} from '../assets/js/papers-core.js';
+import {authorMatches, doiUrl, filterPapers, hasInitial, isNameQuery, modelPath, sameName, venueDetails, venueLine} from '../assets/js/papers-core.js';
 import {EXAMPLES} from '../experiments/fast-sim/examples.js';
 
 const text = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), read = (path) => JSON.parse(text(path));
@@ -59,8 +59,15 @@ test('the search reads a name with an initial as a name, not as letters of the t
   assert.equal(find({query: 'Bellinaso'}), 'pq'); assert.equal(find({query: 'Bellinaso, L.'}), 'p'); assert.equal(find({query: 'L. V. Bellinaso'}), 'p'); assert.equal(find({query: 'L Bellinaso'}), 'p', 'the l of "solar" and of "Bellinaso" does not count');
   assert.equal(find({query: 'Bellinaso L'}), 'p'); assert.equal(find({query: 'Bellinaso M'}), 'q'); assert.equal(find({query: 'V Bellinaso'}), ''); assert.equal(find({query: 'solar'}), 'pq'); assert.equal(find({query: '"Congresso A"'}), 'pqr', 'a manual phrase is a text search');
 });
+test('a query of the text that has a one-letter word still searches the text; a DOI too', () => {
+  const texts = [paper('t', {summary: {en: 'Control of a solar converter', 'pt-BR': 'controle e energia'}}, {title: 'Control of a solar converter', authors: ['Maria Bellinaso'], doi: '10.1000/a.123'})];
+  const hit = (query) => filterPapers(texts, {query, categories}).length;
+  for (const q of ['Control of a solar converter', 'controle e energia', '10.1000/a.123', 'https://doi.org/10.1000/a.123', 'a', 'solar converter', 'energia e']) assert.equal(hit(q), 1, q);
+  assert.equal(hit('Bellinaso L'), 0); assert.equal(hit('Bellinaso M'), 1); assert.equal(hit('control of a wind'), 0);
+  assert.ok(!isNameQuery(texts, 'a') && !isNameQuery(texts, 'Control of a solar converter') && isNameQuery(texts, 'Bellinaso, L.') && !isNameQuery(texts, 'Bellinaso'));
+});
 test('the buttons of the card are exact: the author and the venue, not the text', () => {
-  assert.equal(find({author: 'Lucas V. Bellinaso'}), 'p', 'the paper that only quotes the name in the summary is not his'); assert.equal(find({author: 'Maria Bellinaso'}), 'q'); assert.equal(find({author: 'bellinaso, l.'}), 'p');
+  assert.equal(find({author: 'Lucas V. Bellinaso'}), 'p', 'the paper that only quotes the name in the summary is not his'); assert.equal(find({author: 'Maria Bellinaso'}), 'q'); assert.equal(find({author: 'bellinaso, l.'}), 'p'); assert.equal(filterPapers([paper('z', {}, {authors: ['L. V. Bellinaso']})], {author: 'Lucas V. Bellinaso', categories}).length, 1, 'full name selected, paper has initials');
   assert.equal(find({venue: 'Congresso A'}), 'pr', 'Congresso AB is another one'); assert.equal(find({venue: 'congresso ab'}), 'q'); assert.equal(find({author: 'Lucas V. Bellinaso', venue: 'Congresso A'}), 'p'); assert.equal(find({author: 'Lucas V. Bellinaso', venue: 'Congresso AB'}), '');
   assert.equal(find({author: 'Lucas V. Bellinaso', query: 'wind'}), ''); assert.ok(sameName('Congresso  A.', 'congresso a'));
 });
