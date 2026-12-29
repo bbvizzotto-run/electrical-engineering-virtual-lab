@@ -32,11 +32,11 @@ test('edges of different ids are applied in the same step, ordered by arrival; l
   assert.deepEqual(first.map((c) => `${c.id}:${c.kind}:${c.value}`), ['b1:event:1', 'x:level:4', 'b2:event:1']);
   assert.deepEqual(q.take(1, 0).map((c) => `${c.id}:${c.value}`), ['b1:0']);
 });
-test('the queue never merges or drops an edge silently: past its limit the edge is refused and counted', () => {
-  const q = createCommandQueue({maxEdges: 3});
-  assert.ok(q.edge('b', 1)); assert.ok(q.edge('b', 0)); assert.ok(q.edge('b', 1));
-  assert.equal(q.edge('b', 0), 0); assert.equal(q.refused, 1);
-  assert.equal(q.pending(), 3);
+test('the queue never merges or drops an edge silently: a press without room for its release is refused and counted', () => {
+  const q = createCommandQueue({maxEdges: 4});
+  assert.ok(q.edge('b', 1)); assert.ok(q.edge('b', 0)); assert.ok(q.edge('b', 1)); assert.ok(q.edge('b', 0));
+  assert.equal(q.edge('b', 1), 0); assert.equal(q.refused, 1);
+  assert.equal(q.pending(), 4);
   assert.ok(q.edge('other', 1));
 });
 test('invalid commands are refused with an error', () => {
