@@ -229,6 +229,21 @@ try {
   await ev("document.querySelector('#narration-remove').click()");
   assert.equal(await visible('#narration-listen'), false);
 
+  // What changes while a file is read: a text, and then the whole lesson, with slides of the same ids. No audio is placed in either.
+  await ev(`(() => { window.confirm = () => true; const read = FileReader.prototype.readAsDataURL; FileReader.prototype.readAsDataURL = function (file) { setTimeout(() => read.call(this, file), 1200); }; })()`);
+  await choose('#narration-file', [sounds[0]]);
+  await ev("(() => { const field = document.querySelector('#narration-field'); field.focus(); field.value = 'Outra fala.'; field.dispatchEvent(new Event('input')); })()");
+  await wait(async () => /A aula mudou enquanto/.test(await status()), 'the change during the reading');
+  assert.deepEqual([await visible('#narration-listen'), await ev("document.querySelector('#narration-field').value")], [false, 'Outra fala.']);
+  await choose('#narration-file', [sounds[0]]);
+  await choose('#lesson-file', [write('other.html', plain.replaceAll('Slide ', 'Outro '))]);
+  await wait(() => ev("document.querySelector('#slide-title').value === 'Outro 1'"), 'the other lesson');
+  assert.equal(await ev("document.querySelector('#narration-choose').disabled"), true, 'the file is still being read');
+  await wait(async () => /A aula mudou enquanto/.test(await status()), 'the other lesson during the reading');
+  assert.deepEqual([await visible('#narration-listen'), await ev("document.querySelector('#undo').disabled"), await ev("document.querySelector('#narration-choose').disabled"), await ev("document.querySelectorAll('.slide-choice').length")], [false, true, false, 4]);
+  await ev("document.querySelector('[data-slide=\"slide-3\"]').click()");
+  assert.equal(await visible('#narration-listen'), false);
+
   // On a phone the field and its buttons fit.
   await page.size(390, 780);
   assert.equal(await ev("[...document.querySelectorAll('.narration-tools > *, .notes-bar button')].every(item => { const { left, right } = item.getBoundingClientRect(); return left >= -1 && right <= innerWidth + 1; })"), true);

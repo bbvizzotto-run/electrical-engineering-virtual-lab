@@ -12,6 +12,7 @@ A aba **Narração** fica abaixo do slide, ao lado das anotações e do texto de
 - **Escolher MP3…:** um arquivo para o slide atual. Vários de uma vez vão para este slide e os seguintes, na ordem dos nomes (`fala 2` vem antes de `fala 10`), sem contar os slides ocultos. Havendo mais arquivos que slides, nada muda.
 - **Ouvir** toca o áudio no editor. **Tirar o áudio** mantém o texto.
 - A linha ao lado mostra a duração, o tamanho do MP3 e quanto todos os áudios ocupam no arquivo da aula. Acima de 5 MB num slide, ela fica em destaque; acima de 20 MB, o arquivo é recusado.
+- Se a aula muda enquanto os arquivos são lidos (outra aula aberta, um slide apagado ou um texto editado), nenhum áudio é colocado, e o editor pede para escolher de novo.
 
 "Conferir aula" avisa quando um áudio está sem o texto da fala e, numa aula com áudio, quando um slide não tem fala.
 
@@ -36,7 +37,7 @@ No fim do `section`, um único `aside`, sem `id`:
 ```
 
 - Os `p` têm só texto simples, até 20 000 caracteres no total. O `audio` é um só e pode faltar; sem ele, o texto aparece como legenda. Sem texto e sem áudio, não há narração.
-- O áudio é um MP3 em Base64, dentro do arquivo. Os outros formatos e os endereços são recusados.
+- O áudio é um MP3 em Base64, dentro do arquivo. Os outros formatos e os endereços são recusados. O limite de 20 MB por slide vale para qualquer arquivo aberto, e não só para o que o editor escolhe.
 - A aula com narração recebe `media-src blob: data:` na política de segurança: só toca o som que está no próprio arquivo. As demais aulas continuam sem permissão de áudio e sem o código da narração.
 
 ## Tamanho

@@ -14,9 +14,9 @@ const SLIDE = 150;
  * Notes of the presenter, reading text and narration (narration-panel.js), below the slide. The first two are written as any text of the lesson, with the same marks.
  * `keys(field)` are the shortcuts of the marks. What is typed until the field loses the focus is one step of the history.
  */
-export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, lesson, label, language, say, onShow }) {
+export function createNotesPanel({ stage, edit, endGroup, bindMarks, slide, lesson, revision, label, language, say, onShow }) {
   const [panel, field, splitter, convert, first] = ['notes-panel', 'notes-field', 'split-notes', 'notes-convert', 'reading-first'].map(get);
-  const narration = createNarrationPanel({ edit, endGroup, slide, lesson, label, language, say });
+  const narration = createNarrationPanel({ edit, endGroup, slide, lesson, revision, label, language, say });
   // Kept as text: "" is the choice of the program, which hides the notes when the window is too low for them.
   let choice = storage.get('eevl-lecture-notes') ?? '';
   let height = Number(storage.get('eevl-lecture-notes-height')) || null;

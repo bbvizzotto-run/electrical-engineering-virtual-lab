@@ -255,7 +255,7 @@ var finder = createFindPanel({
     else if (field === 'title') selectObject([]);
   },
 });
-const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, lesson: () => lesson, label, language: () => language, say, onShow: () => showView() });
+const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, lesson: () => lesson, revision: () => editor.revision, label, language: () => language, say, onShow: () => showView() });
 
 const SIDE_TEXTS = ['notes', 'reading', 'narration'];
 /** Shows or hides the rulers, the guides or a text below the slide. */

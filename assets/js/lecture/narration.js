@@ -5,22 +5,28 @@
 /** The only audio of the format: every browser plays it, and any recorder or voice program gives it. */
 export const LECTURE_AUDIO = 'data:audio/mpeg;base64,';
 const TEXT_LIMIT = 20000;
+/** The largest MP3 of a slide, in bytes: in the editor and in any file that is opened. */
+export const LECTURE_AUDIO_LIMIT = 20 * 1024 * 1024;
 /** Said to the teacher, not refused: an MP3 of voice at 48 kbit/s has about 0.35 MB per minute. */
 export const LECTURE_AUDIO_LARGE = 5 * 1024 * 1024;
 
 /** One paragraph per line, without empty ones and with single spaces, as it comes back from the file. */
 export const lectureNarrationText = value => value.split(/[\r\n]+/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 
-// The lesson is validated at every change, and an audio has megabytes: one that is already known is not read again.
-const known = new Set();
+// The lesson is validated at every change, and an audio has megabytes: the ones of the last valid lesson are not read again.
+// Only those are kept, so that an audio that was removed, or is of a lesson that was closed, does not stay in memory because of this.
+let known = new Set();
+export function keepLectureAudios({ slides }) {
+  known = new Set(slides.map(({ narration }) => narration?.audio).filter(Boolean));
+}
+/** How many audios are kept, for the tests. */
+export const keptLectureAudios = () => known.size;
 function isAudio(value) {
   if (typeof value !== 'string' || !value.startsWith(LECTURE_AUDIO)) return false;
   if (known.has(value)) return true;
   const data = value.slice(LECTURE_AUDIO.length);
   // What is not of the alphabet is searched for: matching megabytes in one go can exhaust the stack of the expression.
   if (!data || data.length % 4 || /[^A-Za-z0-9+/]/.test(data.replace(/={1,2}$/, '')) || !isLectureMp3(data)) return false;
-  if (known.size >= 200) known.clear();
-  known.add(value);
   return true;
 }
 
@@ -44,6 +50,8 @@ export function lectureNarrationProblem(narration) {
     if (typeof text !== 'string' || !text || text.includes('\0') || text !== lectureNarrationText(text)) return { name: 'text', message: 'O texto da fala tem um parágrafo por linha, sem linhas vazias.' };
     if (text.length > TEXT_LIMIT) return { name: 'text', message: `O texto da fala tem no máximo ${TEXT_LIMIT} caracteres.` };
   }
+  // The size comes first: nothing else reads an audio that is too large.
+  if (typeof audio === 'string' && lectureAudioSize(audio) > LECTURE_AUDIO_LIMIT) return { name: 'audio', message: 'O áudio da narração de um slide tem no máximo 20 MB.' };
   if (fields.includes('audio') && !isAudio(audio)) return { name: 'audio', message: 'O áudio da narração é um MP3 dentro da aula, em Base64: data:audio/mpeg;base64,….' };
   return null;
 }

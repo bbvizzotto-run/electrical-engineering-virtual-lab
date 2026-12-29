@@ -867,6 +867,7 @@ export const messages = {
   'narration-type': ['Este arquivo não é um MP3 que o navegador consiga abrir: {name}', 'This file is not an MP3 that the browser can open: {name}', 'Este archivo no es un MP3 que el navegador pueda abrir: {name}'],
   'narration-big': ['O áudio de um slide tem no máximo 20 MB: {name}', 'The audio of a slide has at most 20 MB: {name}', 'El audio de una diapositiva tiene como máximo 20 MB: {name}'],
   'narration-many': ['Foram escolhidos {files} arquivos, e há {slides} slides a partir deste. Nada mudou.', '{files} files were chosen, and there are {slides} slides from this one on. Nothing changed.', 'Se eligieron {files} archivos y hay {slides} diapositivas a partir de esta. Nada cambió.'],
+  'narration-changed': ['A aula mudou enquanto os arquivos eram lidos, e nenhum áudio foi colocado. Escolha de novo.', 'The lesson changed while the files were read, and no audio was placed. Choose them again.', 'La clase cambió mientras se leían los archivos y no se colocó ningún audio. Elíjalos de nuevo.'],
   'narration-spread': ['{files} áudios colocados, do slide {first} ao {last}.', '{files} audios placed, from slide {first} to {last}.', '{files} audios colocados, de la diapositiva {first} a la {last}.'],
   'reading-first': ['Antes do conteúdo do slide', 'Before the content of the slide', 'Antes del contenido de la diapositiva'],
   'read': ['Modo leitura', 'Reading mode', 'Modo lectura'],

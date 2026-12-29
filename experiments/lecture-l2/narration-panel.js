@@ -1,8 +1,7 @@
-import { isLectureMp3, LECTURE_AUDIO, LECTURE_AUDIO_LARGE, lectureAudioSize, setLectureNarration } from '../../assets/js/lecture/narration.js';
+import { isLectureMp3, LECTURE_AUDIO, LECTURE_AUDIO_LARGE, LECTURE_AUDIO_LIMIT, lectureAudioSize, setLectureNarration } from '../../assets/js/lecture/narration.js';
 
 const get = id => document.getElementById(id);
 const MEGABYTE = 1024 * 1024;
-const LIMIT = 20 * MEGABYTE;
 
 const failure = (code, file) => Object.assign(new Error(), { code, file: file.name });
 
@@ -26,7 +25,7 @@ function opens(address) {
 
 /** An MP3 of the computer as the text that the lesson has. The type of the file is told by its bytes: the system does not always know it. */
 export async function readLectureAudio(file) {
-  if (file.size > LIMIT) throw failure('narration-big', file);
+  if (file.size > LECTURE_AUDIO_LIMIT) throw failure('narration-big', file);
   const address = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
@@ -44,8 +43,9 @@ export async function readLectureAudio(file) {
 /**
  * Narration of the slide: what is said, which is also the caption, and an MP3 with it. Below the slide, beside the notes.
  * Several files at once go to this slide and the next ones, in the order of their names.
+ * `revision()` changes with every change of the lesson and with another lesson.
  */
-export function createNarrationPanel({ edit, endGroup, slide, lesson, label, language, say }) {
+export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, label, language, say }) {
   const [field, choose, listen, remove, info, input] = ['narration-field', 'narration-choose', 'narration-listen', 'narration-remove', 'narration-info', 'narration-file'].map(get);
   const player = new Audio();
   let address = null;
@@ -110,17 +110,16 @@ export function createNarrationPanel({ edit, endGroup, slide, lesson, label, lan
     // A hidden slide has no turn, unless it is the one being edited.
     const places = slides.map(({ id, skip }, index) => ({ id, skip, index })).filter(({ skip, index }) => index === from || (index > from && !skip));
     if (files.length > places.length) { say('narration-many', true, { files: files.length, slides: places.length }); return; }
+    const started = revision();
     busy = true;
     paint();
     try {
       const sounds = [];
       for (const file of files) sounds.push(await readLectureAudio(file));
+      // While the files were read, another lesson can have been opened, or a slide removed: the same id can then be of another slide.
+      if (revision() !== started) { say('narration-changed', true); return; }
       endGroup();
-      const changed = edit(draft => sounds.forEach((audio, at) => {
-        // The lesson can change while the files are read.
-        const target = draft.slides.find(({ id }) => id === places[at].id);
-        if (target) setLectureNarration(target, 'audio', audio);
-      }));
+      const changed = edit(draft => sounds.forEach((audio, at) => setLectureNarration(draft.slides.find(({ id }) => id === places[at].id), 'audio', audio)));
       if (changed && files.length > 1) say('narration-spread', false, { files: files.length, first: places[0].index + 1, last: places[files.length - 1].index + 1 });
     } catch (error) {
       say(error.code?.startsWith?.('narration-') ? error.code : 'narration-type', true, { name: error.file ?? '' });

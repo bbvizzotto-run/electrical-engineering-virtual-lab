@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { blankLecture, copyLecture, createLectureEditor } from '../assets/js/lecture/editor-state.js';
-import { hasLectureNarration, isLectureMp3, LECTURE_AUDIO, lectureAudioSize, lectureNarrationProblem, lectureNarrationText, setLectureNarration } from '../assets/js/lecture/narration.js';
+import { hasLectureNarration, isLectureMp3, keptLectureAudios, LECTURE_AUDIO, LECTURE_AUDIO_LIMIT, lectureAudioSize, lectureNarrationProblem, lectureNarrationText, setLectureNarration } from '../assets/js/lecture/narration.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 
 // Silence: frames of 24 bytes, MPEG-2 layer III, 8 kbit/s, 24 kHz, mono.
@@ -47,6 +47,31 @@ test('narração: um áudio de vários megabytes é conferido inteiro', () => {
   const body = 'SUQz' + 'A'.repeat(20 * 1024 * 1024);
   assert.equal(lectureNarrationProblem({ audio: LECTURE_AUDIO + body }), null);
   assert.equal(lectureNarrationProblem({ audio: `${LECTURE_AUDIO + body.slice(0, -4)}AA"A` })?.name, 'audio');
+});
+
+test('narração: o limite de 20 MB vale também para a aula aberta de um arquivo', () => {
+  const audio = bytes => LECTURE_AUDIO + Buffer.concat([Buffer.from('ID3'), Buffer.alloc(bytes - 3)]).toString('base64');
+  assert.equal(lectureNarrationProblem({ audio: audio(LECTURE_AUDIO_LIMIT) }), null);
+  assert.match(lectureNarrationProblem({ audio: audio(LECTURE_AUDIO_LIMIT + 1) }).message, /no máximo 20 MB/);
+  assert.throws(() => validateLecture(lesson({ audio: audio(22020099) })), { code: 'invalid-narration', path: 'aula.slides[0].narration.audio' });
+});
+
+test('narração: só os áudios da última aula válida ficam guardados para a validação', () => {
+  const many = blankLecture('pt-BR', 'Muitos', 'Início');
+  many.slides = Array.from({ length: 30 }, (_, index) => ({ id: `slide-${index + 1}`, title: 'T', objects: [], narration: { audio: silence(index + 1) } }));
+  validateLecture(many);
+  assert.equal(keptLectureAudios(), 30);
+  delete many.slides[0].narration;
+  validateLecture(many);
+  assert.equal(keptLectureAudios(), 29, 'o áudio tirado não fica');
+  for (let index = 1; index <= 10; index++) validateLecture(lesson({ audio: silence(100 + index) }));
+  assert.equal(keptLectureAudios(), 1, 'nem os das aulas anteriores');
+  // A lesson that is refused changes nothing, and a narration checked alone is not kept.
+  assert.throws(() => validateLecture({ ...many, title: '' }));
+  lectureNarrationProblem({ audio: silence(50) });
+  assert.equal(keptLectureAudios(), 1);
+  validateLecture(lesson());
+  assert.equal(keptLectureAudios(), 0);
 });
 
 test('narração: fica no fim do slide, escondida, com o texto protegido', () => {

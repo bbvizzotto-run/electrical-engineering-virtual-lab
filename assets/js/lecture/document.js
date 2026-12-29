@@ -4,7 +4,7 @@ import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, LECTURE_APP_SETUP, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { lectureFileProblem } from './files.js';
-import { lectureNarrationProblem } from './narration.js';
+import { keepLectureAudios, lectureNarrationProblem } from './narration.js';
 import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
@@ -404,6 +404,7 @@ export function validateLecture(document) {
   for (const { id, path } of drawings) requireValue(simulations.has(id), 'broken-reference', `${path}.${LECTURE_SIM_DRAWING}`, `Simulação não encontrada: ${id}.`);
   const lock = lectureLockProblem(document);
   if (lock) throw new LectureFormatError('invalid-lock', `aula.${lock.name}`, lock.message);
+  keepLectureAudios(document);
   return document;
 }
 
