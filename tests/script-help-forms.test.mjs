@@ -10,11 +10,19 @@ import { parse } from '../assets/js/script/parser.js';
 import { tokenize } from '../assets/js/script/lexer.js';
 import { HELP_FORMS, HELP_PRELUDE, HELP_OMITTED, CATEGORIES } from '../assets/js/script/runtime/help-forms.js';
 import { readFileSync } from 'node:fs';
-import { runEvlm, validateEvlm } from '../assets/js/evlm/run.js';
+import { runEvlm, validateEvlm, powerflowEvlm } from '../assets/js/evlm/run.js';
+import { resolveComponents } from '../assets/js/fastsim/runner.js';
+import { solveRegionFlow } from '../assets/js/fastsim/sep-flow.js';
+import { makeLoader } from './helpers/harness.mjs';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runModel } from '../assets/js/fastsim/runner.js';
 
 // simulate/validate: o .evlm das formas ('modelo.evlm') é um exemplo do repositório, e o pedido roda como na página (evlm/run.js)
 const MODEL_FILES = { 'modelo.evlm': readFileSync(new URL('../docs/evlm/examples/buck_interleaved.evlm', import.meta.url), 'utf8').replace('\n  parameters\n', "\n  scenarios\n    aula = scenario(label='Aula', values={D: 0.3})\n  end\n\n  parameters\n") };   // with a scenario, for the form that opens one
+MODEL_FILES['rede.evlm'] = readFileSync(new URL('../experiments/fast-sim/examples/ieee33-contingencias.evlm', import.meta.url), 'utf8');   // powerflow: a model with a SEP region
+const flowLoader = makeLoader(mkdtempSync(join(tmpdir(), 'help-forms-')));
 const loader = (code) => import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 const { lookup, functionNames } = runtime;
@@ -28,9 +36,10 @@ async function runScript(source) {
   const env = Object.create(null);
   const session = { format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => Object.keys(env) };
   const hooks = () => { runtime.setOutputSink(() => {}); runtime.setSession(session); runtime.setFileSession({ files: MODEL_FILES, folder: 'help' }); };
+  const flow = async (model, params, regions) => { const comps = await resolveComponents(model, params, { loader: flowLoader }); return { results: regions.map((r) => solveRegionFlow(comps, r)), ms: 0 }; };
   const evlm = async ({ op, text, values, lang }) => {
     // no Node o simulador roda no mesmo runtime e troca os ganchos do script; a página o roda em outro Worker
-    try { return op === 'validate' ? validateEvlm(text, { values, lang }) : await runEvlm(text, { values, lang, run: (m, p) => runModel(m, p, { loader }) }); }
+    try { if (op === 'powerflow') return await powerflowEvlm(text, { values, lang, flow }); return op === 'validate' ? validateEvlm(text, { values, lang }) : await runEvlm(text, { values, lang, run: (m, p) => runModel(m, p, { loader }) }); }
     finally { hooks(); }
   };
   const io = { env, decls: Object.create(null), format: 'short', lang: 'pt-BR', write() {}, display() {}, publish() {}, setFormat() {}, clc() {}, clearVars() {}, evlm };

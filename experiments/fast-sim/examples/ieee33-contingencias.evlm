@@ -1,0 +1,482 @@
+evlm 1
+model ieee33_contingencias
+  title = text(
+    en='IEEE 33-bus feeder: N-1 contingencies (SEP region)',
+    pt_BR='IEEE 33 barras: contingências N-1 (Região SEP)',
+    es='IEEE 33 barras: contingencias N-1 (Región SEP)',
+  )
+  description = text(
+    en='Baran–Wu radial feeder, 12.66 kV, 32 normally closed branches and five normally open ties. Select base or one of 32 independent line outages, then solve the power flow. Islands without a reference are de-energized, not a numerical failure.',
+    pt_BR='Alimentador radial de Baran–Wu, 12,66 kV, 32 linhas normalmente fechadas e cinco interligações normalmente abertas. Selecione o caso base ou uma das 32 aberturas independentes e execute o fluxo de potência. Ilhas sem referência ficam desenergizadas, não representam uma falha numérica.',
+    es='Alimentador radial de Baran–Wu, 12,66 kV, 32 líneas normalmente cerradas y cinco enlaces normalmente abiertos. Seleccione el caso base o una de las 32 aperturas independientes y ejecute el flujo de potencia. Las islas sin referencia quedan desenergizadas, no son un fallo numérico.',
+  )
+  references = works(
+    'Baran, M. E.; Wu, F. F. Network reconfiguration in distribution systems for loss reduction and load balancing. DOI: 10.1109/61.25627. Data: MATPOWER case33bw (BSD-3-Clause).',
+  )
+  scenarios
+    base = scenario(label='Base', values={}, disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29'])
+    n1_1_2 = scenario(
+      label='N-1: 1–2',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN1_2'],
+    )
+    n1_2_3 = scenario(
+      label='N-1: 2–3',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN2_3'],
+    )
+    n1_3_4 = scenario(
+      label='N-1: 3–4',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN3_4'],
+    )
+    n1_4_5 = scenario(
+      label='N-1: 4–5',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN4_5'],
+    )
+    n1_5_6 = scenario(
+      label='N-1: 5–6',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN5_6'],
+    )
+    n1_6_7 = scenario(
+      label='N-1: 6–7',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN6_7'],
+    )
+    n1_7_8 = scenario(
+      label='N-1: 7–8',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN7_8'],
+    )
+    n1_8_9 = scenario(
+      label='N-1: 8–9',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN8_9'],
+    )
+    n1_9_10 = scenario(
+      label='N-1: 9–10',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN9_10'],
+    )
+    n1_10_11 = scenario(
+      label='N-1: 10–11',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN10_11'],
+    )
+    n1_11_12 = scenario(
+      label='N-1: 11–12',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN11_12'],
+    )
+    n1_12_13 = scenario(
+      label='N-1: 12–13',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN12_13'],
+    )
+    n1_13_14 = scenario(
+      label='N-1: 13–14',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN13_14'],
+    )
+    n1_14_15 = scenario(
+      label='N-1: 14–15',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN14_15'],
+    )
+    n1_15_16 = scenario(
+      label='N-1: 15–16',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN15_16'],
+    )
+    n1_16_17 = scenario(
+      label='N-1: 16–17',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN16_17'],
+    )
+    n1_17_18 = scenario(
+      label='N-1: 17–18',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN17_18'],
+    )
+    n1_2_19 = scenario(
+      label='N-1: 2–19',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN2_19'],
+    )
+    n1_19_20 = scenario(
+      label='N-1: 19–20',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN19_20'],
+    )
+    n1_20_21 = scenario(
+      label='N-1: 20–21',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN20_21'],
+    )
+    n1_21_22 = scenario(
+      label='N-1: 21–22',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN21_22'],
+    )
+    n1_3_23 = scenario(
+      label='N-1: 3–23',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN3_23'],
+    )
+    n1_23_24 = scenario(
+      label='N-1: 23–24',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN23_24'],
+    )
+    n1_24_25 = scenario(
+      label='N-1: 24–25',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN24_25'],
+    )
+    n1_6_26 = scenario(
+      label='N-1: 6–26',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN6_26'],
+    )
+    n1_26_27 = scenario(
+      label='N-1: 26–27',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN26_27'],
+    )
+    n1_27_28 = scenario(
+      label='N-1: 27–28',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN27_28'],
+    )
+    n1_28_29 = scenario(
+      label='N-1: 28–29',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN28_29'],
+    )
+    n1_29_30 = scenario(
+      label='N-1: 29–30',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN29_30'],
+    )
+    n1_30_31 = scenario(
+      label='N-1: 30–31',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN30_31'],
+    )
+    n1_31_32 = scenario(
+      label='N-1: 31–32',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN31_32'],
+    )
+    n1_32_33 = scenario(
+      label='N-1: 32–33',
+      values={},
+      disabled=['LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'LN32_33'],
+    )
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, Sn=gnd, Vn=12660, Scc=600e6, xr=10, flowBus=slack, view=uni)
+    GN1 = ground(p=gnd)
+    LD2 = cpl_ac3(S=n2, view=uni, P=100000, Q=60000, Imax=1000, angle=int, Vn=12660)
+    LD3 = cpl_ac3(S=n3, view=uni, P=90000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LD4 = cpl_ac3(S=n4, view=uni, P=120000, Q=80000, Imax=1000, angle=int, Vn=12660)
+    LD5 = cpl_ac3(S=n5, view=uni, P=60000, Q=30000, Imax=1000, angle=int, Vn=12660)
+    LD6 = cpl_ac3(S=n6, view=uni, P=60000, Q=20000, Imax=1000, angle=int, Vn=12660)
+    LD7 = cpl_ac3(S=n7, view=uni, P=200000, Q=100000, Imax=1000, angle=int, Vn=12660)
+    LD8 = cpl_ac3(S=n8, view=uni, P=200000, Q=100000, Imax=1000, angle=int, Vn=12660)
+    LD9 = cpl_ac3(S=n9, view=uni, P=60000, Q=20000, Imax=1000, angle=int, Vn=12660)
+    LD10 = cpl_ac3(S=n10, view=uni, P=60000, Q=20000, Imax=1000, angle=int, Vn=12660)
+    LD11 = cpl_ac3(S=n11, view=uni, P=45000, Q=30000, Imax=1000, angle=int, Vn=12660)
+    LD12 = cpl_ac3(S=n12, view=uni, P=60000, Q=35000, Imax=1000, angle=int, Vn=12660)
+    LD13 = cpl_ac3(S=n13, view=uni, P=60000, Q=35000, Imax=1000, angle=int, Vn=12660)
+    LD14 = cpl_ac3(S=n14, view=uni, P=120000, Q=80000, Imax=1000, angle=int, Vn=12660)
+    LD15 = cpl_ac3(S=n15, view=uni, P=60000, Q=10000, Imax=1000, angle=int, Vn=12660)
+    LD16 = cpl_ac3(S=n16, view=uni, P=60000, Q=20000, Imax=1000, angle=int, Vn=12660)
+    LD17 = cpl_ac3(S=n17, view=uni, P=60000, Q=20000, Imax=1000, angle=int, Vn=12660)
+    LD18 = cpl_ac3(S=n18, view=uni, P=90000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LD19 = cpl_ac3(S=n19, view=uni, P=90000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LD20 = cpl_ac3(S=n20, view=uni, P=90000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LD21 = cpl_ac3(S=n21, view=uni, P=90000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LD22 = cpl_ac3(S=n22, view=uni, P=90000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LD23 = cpl_ac3(S=n23, view=uni, P=90000, Q=50000, Imax=1000, angle=int, Vn=12660)
+    LD24 = cpl_ac3(S=n24, view=uni, P=420000, Q=200000, Imax=1000, angle=int, Vn=12660)
+    LD25 = cpl_ac3(S=n25, view=uni, P=420000, Q=200000, Imax=1000, angle=int, Vn=12660)
+    LD26 = cpl_ac3(S=n26, view=uni, P=60000, Q=25000, Imax=1000, angle=int, Vn=12660)
+    LD27 = cpl_ac3(S=n27, view=uni, P=60000, Q=25000, Imax=1000, angle=int, Vn=12660)
+    LD28 = cpl_ac3(S=n28, view=uni, P=60000, Q=20000, Imax=1000, angle=int, Vn=12660)
+    LD29 = cpl_ac3(S=n29, view=uni, P=120000, Q=70000, Imax=1000, angle=int, Vn=12660)
+    LD30 = cpl_ac3(S=n30, view=uni, P=200000, Q=600000, Imax=1000, angle=int, Vn=12660)
+    LD31 = cpl_ac3(S=n31, view=uni, P=150000, Q=70000, Imax=1000, angle=int, Vn=12660)
+    LD32 = cpl_ac3(S=n32, view=uni, P=210000, Q=100000, Imax=1000, angle=int, Vn=12660)
+    LD33 = cpl_ac3(S=n33, view=uni, P=60000, Q=40000, Imax=1000, angle=int, Vn=12660)
+    LN1_2 = line(P=n1, Q=n2, lineModel=impedance, R1t=0.0922, X1t=0.047, view=uni)
+    LN2_3 = line(P=n2, Q=n3, lineModel=impedance, R1t=0.493, X1t=0.2511, view=uni)
+    LN3_4 = line(P=n3, Q=n4, lineModel=impedance, R1t=0.366, X1t=0.1864, view=uni)
+    LN4_5 = line(P=n4, Q=n5, lineModel=impedance, R1t=0.3811, X1t=0.1941, view=uni)
+    LN5_6 = line(P=n5, Q=n6, lineModel=impedance, R1t=0.819, X1t=0.707, view=uni)
+    LN6_7 = line(P=n6, Q=n7, lineModel=impedance, R1t=0.1872, X1t=0.6188, view=uni)
+    LN7_8 = line(P=n7, Q=n8, lineModel=impedance, R1t=0.7114, X1t=0.2351, view=uni)
+    LN8_9 = line(P=n8, Q=n9, lineModel=impedance, R1t=1.03, X1t=0.74, view=uni)
+    LN9_10 = line(P=n9, Q=n10, lineModel=impedance, R1t=1.044, X1t=0.74, view=uni)
+    LN10_11 = line(P=n10, Q=n11, lineModel=impedance, R1t=0.1966, X1t=0.065, view=uni)
+    LN11_12 = line(P=n11, Q=n12, lineModel=impedance, R1t=0.3744, X1t=0.1238, view=uni)
+    LN12_13 = line(P=n12, Q=n13, lineModel=impedance, R1t=1.468, X1t=1.155, view=uni)
+    LN13_14 = line(P=n13, Q=n14, lineModel=impedance, R1t=0.5416, X1t=0.7129, view=uni)
+    LN14_15 = line(P=n14, Q=n15, lineModel=impedance, R1t=0.591, X1t=0.526, view=uni)
+    LN15_16 = line(P=n15, Q=n16, lineModel=impedance, R1t=0.7463, X1t=0.545, view=uni)
+    LN16_17 = line(P=n16, Q=n17, lineModel=impedance, R1t=1.289, X1t=1.721, view=uni)
+    LN17_18 = line(P=n17, Q=n18, lineModel=impedance, R1t=0.732, X1t=0.574, view=uni)
+    LN2_19 = line(P=n2, Q=n19, lineModel=impedance, R1t=0.164, X1t=0.1565, view=uni)
+    LN19_20 = line(P=n19, Q=n20, lineModel=impedance, R1t=1.5042, X1t=1.3554, view=uni)
+    LN20_21 = line(P=n20, Q=n21, lineModel=impedance, R1t=0.4095, X1t=0.4784, view=uni)
+    LN21_22 = line(P=n21, Q=n22, lineModel=impedance, R1t=0.7089, X1t=0.9373, view=uni)
+    LN3_23 = line(P=n3, Q=n23, lineModel=impedance, R1t=0.4512, X1t=0.3083, view=uni)
+    LN23_24 = line(P=n23, Q=n24, lineModel=impedance, R1t=0.898, X1t=0.7091, view=uni)
+    LN24_25 = line(P=n24, Q=n25, lineModel=impedance, R1t=0.896, X1t=0.7011, view=uni)
+    LN6_26 = line(P=n6, Q=n26, lineModel=impedance, R1t=0.203, X1t=0.1034, view=uni)
+    LN26_27 = line(P=n26, Q=n27, lineModel=impedance, R1t=0.2842, X1t=0.1447, view=uni)
+    LN27_28 = line(P=n27, Q=n28, lineModel=impedance, R1t=1.059, X1t=0.9337, view=uni)
+    LN28_29 = line(P=n28, Q=n29, lineModel=impedance, R1t=0.8042, X1t=0.7006, view=uni)
+    LN29_30 = line(P=n29, Q=n30, lineModel=impedance, R1t=0.5075, X1t=0.2585, view=uni)
+    LN30_31 = line(P=n30, Q=n31, lineModel=impedance, R1t=0.9744, X1t=0.963, view=uni)
+    LN31_32 = line(P=n31, Q=n32, lineModel=impedance, R1t=0.3105, X1t=0.3619, view=uni)
+    LN32_33 = line(P=n32, Q=n33, lineModel=impedance, R1t=0.341, X1t=0.5302, view=uni)
+    LN21_8 = line(P=n21, Q=n8, lineModel=impedance, R1t=2, X1t=2, view=uni, disabled=true)
+    LN9_15 = line(P=n9, Q=n15, lineModel=impedance, R1t=2, X1t=2, view=uni, disabled=true)
+    LN12_22 = line(P=n12, Q=n22, lineModel=impedance, R1t=2, X1t=2, view=uni, disabled=true)
+    LN18_33 = line(P=n18, Q=n33, lineModel=impedance, R1t=0.5, X1t=0.5, view=uni, disabled=true)
+    LN25_29 = line(P=n25, Q=n29, lineModel=impedance, R1t=0.5, X1t=0.5, view=uni, disabled=true)
+  end
+  layout
+    EQ1 = place(x=340, y=1330)
+    GN1 = place(x=350, y=1450)
+    LD2 = place(x=970, y=1520, rot=270)
+    LD3 = place(x=1370, y=1520, rot=270)
+    LD4 = place(x=1770, y=1520, rot=270)
+    LD5 = place(x=2170, y=1520, rot=270)
+    LD6 = place(x=2570, y=1520, rot=270)
+    LD7 = place(x=2970, y=1520, rot=270)
+    LD8 = place(x=3370, y=1520, rot=270)
+    LD9 = place(x=3770, y=1520, rot=270)
+    LD10 = place(x=4170, y=1520, rot=270)
+    LD11 = place(x=4570, y=1520, rot=270)
+    LD12 = place(x=4970, y=1520, rot=270)
+    LD13 = place(x=5370, y=1520, rot=270)
+    LD14 = place(x=5770, y=1520, rot=270)
+    LD15 = place(x=6170, y=1520, rot=270)
+    LD16 = place(x=6570, y=1520, rot=270)
+    LD17 = place(x=6970, y=1520, rot=270)
+    LD18 = place(x=7370, y=1520, rot=270)
+    LD19 = place(x=1370, y=280, rot=90)
+    LD20 = place(x=1770, y=280, rot=90)
+    LD21 = place(x=2170, y=280, rot=90)
+    LD22 = place(x=2570, y=280, rot=90)
+    LD23 = place(x=1770, y=2420, rot=270)
+    LD24 = place(x=2170, y=2420, rot=270)
+    LD25 = place(x=2570, y=2420, rot=270)
+    LD26 = place(x=2970, y=2020, rot=270)
+    LD27 = place(x=3370, y=2020, rot=270)
+    LD28 = place(x=3770, y=2020, rot=270)
+    LD29 = place(x=4170, y=2020, rot=270)
+    LD30 = place(x=4570, y=2020, rot=270)
+    LD31 = place(x=4970, y=2020, rot=270)
+    LD32 = place(x=5370, y=2020, rot=270)
+    LD33 = place(x=5770, y=2020, rot=270)
+    LN1_2 = place(x=780, y=1350)
+    LN2_3 = place(x=1180, y=1350)
+    LN3_4 = place(x=1580, y=1350)
+    LN4_5 = place(x=1980, y=1350)
+    LN5_6 = place(x=2380, y=1350)
+    LN6_7 = place(x=2780, y=1350)
+    LN7_8 = place(x=3180, y=1350)
+    LN8_9 = place(x=3580, y=1350)
+    LN9_10 = place(x=3980, y=1350)
+    LN10_11 = place(x=4380, y=1350)
+    LN11_12 = place(x=4780, y=1350)
+    LN12_13 = place(x=5180, y=1350)
+    LN13_14 = place(x=5580, y=1350)
+    LN14_15 = place(x=5980, y=1350)
+    LN15_16 = place(x=6380, y=1350)
+    LN16_17 = place(x=6780, y=1350)
+    LN17_18 = place(x=7180, y=1350)
+    LN2_19 = place(x=1190, y=1210, rot=270)
+    LN19_20 = place(x=1580, y=450)
+    LN20_21 = place(x=1980, y=450)
+    LN21_22 = place(x=2380, y=450)
+    LN3_23 = place(x=1610, y=1510, rot=90)
+    LN23_24 = place(x=1980, y=2250)
+    LN24_25 = place(x=2380, y=2250)
+    LN6_26 = place(x=2810, y=1510, rot=90)
+    LN26_27 = place(x=3180, y=1850)
+    LN27_28 = place(x=3580, y=1850)
+    LN28_29 = place(x=3980, y=1850)
+    LN29_30 = place(x=4380, y=1850)
+    LN30_31 = place(x=4780, y=1850)
+    LN31_32 = place(x=5180, y=1850)
+    LN32_33 = place(x=5580, y=1850)
+    LN21_8 = place(x=2800, y=690)
+    LN9_15 = place(x=4800, y=1670)
+    LN12_22 = place(x=3800, y=610, rot=180)
+    LN18_33 = place(x=6600, y=1870, rot=180)
+    LN25_29 = place(x=3300, y=2250)
+  end
+  wires
+    BB1 = busbar(x=620, y=1300, rot=90)
+    BB2 = busbar(x=1020, y=1300, rot=90)
+    BB3 = busbar(x=1420, y=1300, rot=90)
+    BB4 = busbar(x=1820, y=1300, rot=90)
+    BB5 = busbar(x=2220, y=1300, rot=90)
+    BB6 = busbar(x=2620, y=1300, rot=90)
+    BB7 = busbar(x=3020, y=1300, rot=90)
+    BB8 = busbar(x=3420, y=1300, rot=90)
+    BB9 = busbar(x=3820, y=1300, rot=90)
+    BB10 = busbar(x=4220, y=1300, rot=90)
+    BB11 = busbar(x=4620, y=1300, rot=90)
+    BB12 = busbar(x=5020, y=1300, rot=90)
+    BB13 = busbar(x=5420, y=1300, rot=90)
+    BB14 = busbar(x=5820, y=1300, rot=90)
+    BB15 = busbar(x=6220, y=1300, rot=90)
+    BB16 = busbar(x=6620, y=1300, rot=90)
+    BB17 = busbar(x=7020, y=1300, rot=90)
+    BB18 = busbar(x=7420, y=1300, rot=90)
+    BB19 = busbar(x=1420, y=400, rot=90)
+    BB20 = busbar(x=1820, y=400, rot=90)
+    BB21 = busbar(x=2220, y=400, rot=90)
+    BB22 = busbar(x=2620, y=400, rot=90)
+    BB23 = busbar(x=1820, y=2200, rot=90)
+    BB24 = busbar(x=2220, y=2200, rot=90)
+    BB25 = busbar(x=2620, y=2200, rot=90)
+    BB26 = busbar(x=3020, y=1800, rot=90)
+    BB27 = busbar(x=3420, y=1800, rot=90)
+    BB28 = busbar(x=3820, y=1800, rot=90)
+    BB29 = busbar(x=4220, y=1800, rot=90)
+    BB30 = busbar(x=4620, y=1800, rot=90)
+    BB31 = busbar(x=5020, y=1800, rot=90)
+    BB32 = busbar(x=5420, y=1800, rot=90)
+    BB33 = busbar(x=5820, y=1800, rot=90)
+    W1 = wire(EQ1.S, BB1.U6t)
+    W2 = wire(EQ1.Sn, GN1.p)
+    W3 = wire(LD2.S, BB2.U11t, via=[970 1410])
+    W4 = wire(LD3.S, BB3.U11t, via=[1370 1410])
+    W5 = wire(LD4.S, BB4.U11t, via=[1770 1410])
+    W6 = wire(LD5.S, BB5.U11t, via=[2170 1410])
+    W7 = wire(LD6.S, BB6.U11t, via=[2570 1410])
+    W8 = wire(LD7.S, BB7.U11t, via=[2970 1410])
+    W9 = wire(LD8.S, BB8.U11t, via=[3370 1410])
+    W10 = wire(LD9.S, BB9.U11t, via=[3770 1410])
+    W11 = wire(LD10.S, BB10.U11t, via=[4170 1410])
+    W12 = wire(LD11.S, BB11.U11t, via=[4570 1410])
+    W13 = wire(LD12.S, BB12.U11t, via=[4970 1410])
+    W14 = wire(LD13.S, BB13.U11t, via=[5370 1410])
+    W15 = wire(LD14.S, BB14.U11t, via=[5770 1410])
+    W16 = wire(LD15.S, BB15.U11t, via=[6170 1410])
+    W17 = wire(LD16.S, BB16.U11t, via=[6570 1410])
+    W18 = wire(LD17.S, BB17.U11t, via=[6970 1410])
+    W19 = wire(LD18.S, BB18.U11t, via=[7370 1410])
+    W20 = wire(LD19.S, BB19.U1t, via=[1370 410])
+    W21 = wire(LD20.S, BB20.U1t, via=[1770 410])
+    W22 = wire(LD21.S, BB21.U1t, via=[2170 410])
+    W23 = wire(LD22.S, BB22.U1t, via=[2570 410])
+    W24 = wire(LD23.S, BB23.U11t, via=[1770 2310])
+    W25 = wire(LD24.S, BB24.U11t, via=[2170 2310])
+    W26 = wire(LD25.S, BB25.U11t, via=[2570 2310])
+    W27 = wire(LD26.S, BB26.U11t, via=[2970 1910])
+    W28 = wire(LD27.S, BB27.U11t, via=[3370 1910])
+    W29 = wire(LD28.S, BB28.U11t, via=[3770 1910])
+    W30 = wire(LD29.S, BB29.U11t, via=[4170 1910])
+    W31 = wire(LD30.S, BB30.U11t, via=[4570 1910])
+    W32 = wire(LD31.S, BB31.U11t, via=[4970 1910])
+    W33 = wire(LD32.S, BB32.U11t, via=[5370 1910])
+    W34 = wire(LD33.S, BB33.U11t, via=[5770 1910])
+    W35 = wire(LN1_2.P, BB1.U6b)
+    W36 = wire(LN1_2.Q, BB2.U6t)
+    W37 = wire(LN2_3.P, BB2.U6b)
+    W38 = wire(LN2_3.Q, BB3.U6t)
+    W39 = wire(LN3_4.P, BB3.U6b)
+    W40 = wire(LN3_4.Q, BB4.U6t)
+    W41 = wire(LN4_5.P, BB4.U6b)
+    W42 = wire(LN4_5.Q, BB5.U6t)
+    W43 = wire(LN5_6.P, BB5.U6b)
+    W44 = wire(LN5_6.Q, BB6.U6t)
+    W45 = wire(LN6_7.P, BB6.U6b)
+    W46 = wire(LN6_7.Q, BB7.U6t)
+    W47 = wire(LN7_8.P, BB7.U6b)
+    W48 = wire(LN7_8.Q, BB8.U6t)
+    W49 = wire(LN8_9.P, BB8.U6b)
+    W50 = wire(LN8_9.Q, BB9.U6t)
+    W51 = wire(LN9_10.P, BB9.U6b)
+    W52 = wire(LN9_10.Q, BB10.U6t)
+    W53 = wire(LN10_11.P, BB10.U6b)
+    W54 = wire(LN10_11.Q, BB11.U6t)
+    W55 = wire(LN11_12.P, BB11.U6b)
+    W56 = wire(LN11_12.Q, BB12.U6t)
+    W57 = wire(LN12_13.P, BB12.U6b)
+    W58 = wire(LN12_13.Q, BB13.U6t)
+    W59 = wire(LN13_14.P, BB13.U6b)
+    W60 = wire(LN13_14.Q, BB14.U6t)
+    W61 = wire(LN14_15.P, BB14.U6b)
+    W62 = wire(LN14_15.Q, BB15.U6t)
+    W63 = wire(LN15_16.P, BB15.U6b)
+    W64 = wire(LN15_16.Q, BB16.U6t)
+    W65 = wire(LN16_17.P, BB16.U6b)
+    W66 = wire(LN16_17.Q, BB17.U6t)
+    W67 = wire(LN17_18.P, BB17.U6b)
+    W68 = wire(LN17_18.Q, BB18.U6t)
+    W69 = wire(LN2_19.P, BB2.U1b, via=[1200 1310])
+    W70 = wire(LN2_19.Q, BB19.U6t, via=[1200 460])
+    W71 = wire(LN19_20.P, BB19.U6b)
+    W72 = wire(LN19_20.Q, BB20.U6t)
+    W73 = wire(LN20_21.P, BB20.U6b)
+    W74 = wire(LN20_21.Q, BB21.U6t)
+    W75 = wire(LN21_22.P, BB21.U6b)
+    W76 = wire(LN21_22.Q, BB22.U6t)
+    W77 = wire(LN3_23.P, BB3.U11b, via=[1600 1410])
+    W78 = wire(LN3_23.Q, BB23.U6t, via=[1600 2260])
+    W79 = wire(LN23_24.P, BB23.U6b)
+    W80 = wire(LN23_24.Q, BB24.U6t)
+    W81 = wire(LN24_25.P, BB24.U6b)
+    W82 = wire(LN24_25.Q, BB25.U6t)
+    W83 = wire(LN6_26.P, BB6.U11b, via=[2800 1410])
+    W84 = wire(LN6_26.Q, BB26.U6t, via=[2800 1860])
+    W85 = wire(LN26_27.P, BB26.U6b)
+    W86 = wire(LN26_27.Q, BB27.U6t)
+    W87 = wire(LN27_28.P, BB27.U6b)
+    W88 = wire(LN27_28.Q, BB28.U6t)
+    W89 = wire(LN28_29.P, BB28.U6b)
+    W90 = wire(LN28_29.Q, BB29.U6t)
+    W91 = wire(LN29_30.P, BB29.U6b)
+    W92 = wire(LN29_30.Q, BB30.U6t)
+    W93 = wire(LN30_31.P, BB30.U6b)
+    W94 = wire(LN30_31.Q, BB31.U6t)
+    W95 = wire(LN31_32.P, BB31.U6b)
+    W96 = wire(LN31_32.Q, BB32.U6t)
+    W97 = wire(LN32_33.P, BB32.U6b)
+    W98 = wire(LN32_33.Q, BB33.U6t)
+    W99 = wire(LN21_8.P, BB21.U11b, via=[2300 700; 2300 510])
+    W100 = wire(LN21_8.Q, BB8.U1b, via=[3500 700; 3500 1310])
+    W101 = wire(LN9_15.P, BB9.U11b, via=[3900 1680; 3900 1410])
+    W102 = wire(LN9_15.Q, BB15.U11b, via=[6300 1680; 6300 1410])
+    W103 = wire(LN12_22.P, BB12.U1b, via=[5100 600; 5100 1310])
+    W104 = wire(LN12_22.Q, BB22.U11b, via=[2700 600; 2700 510])
+    W105 = wire(LN18_33.P, BB18.U11b, via=[7500 1860; 7500 1410])
+    W106 = wire(LN18_33.Q, BB33.U6b)
+    W107 = wire(LN25_29.P, BB25.U6b)
+    W108 = wire(LN25_29.Q, BB29.U11b, via=[4300 2260; 4300 1910])
+  end
+  drawings
+    SEP1 = sep_region(
+      label='IEEE 33',
+      width=7400,
+      height=2380,
+      S_base=10000000,
+      V_base=12660,
+      show_flow=true,
+      members=['EQ1', 'GN1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8', 'LD9', 'LD10', 'LD11', 'LD12', 'LD13', 'LD14', 'LD15', 'LD16', 'LD17', 'LD18', 'LD19', 'LD20', 'LD21', 'LD22', 'LD23', 'LD24', 'LD25', 'LD26', 'LD27', 'LD28', 'LD29', 'LD30', 'LD31', 'LD32', 'LD33', 'LN1_2', 'LN2_3', 'LN3_4', 'LN4_5', 'LN5_6', 'LN6_7', 'LN7_8', 'LN8_9', 'LN9_10', 'LN10_11', 'LN11_12', 'LN12_13', 'LN13_14', 'LN14_15', 'LN15_16', 'LN16_17', 'LN17_18', 'LN2_19', 'LN19_20', 'LN20_21', 'LN21_22', 'LN3_23', 'LN23_24', 'LN24_25', 'LN6_26', 'LN26_27', 'LN27_28', 'LN28_29', 'LN29_30', 'LN30_31', 'LN31_32', 'LN32_33', 'LN21_8', 'LN9_15', 'LN12_22', 'LN18_33', 'LN25_29', 'BB1', 'BB2', 'BB3', 'BB4', 'BB5', 'BB6', 'BB7', 'BB8', 'BB9', 'BB10', 'BB11', 'BB12', 'BB13', 'BB14', 'BB15', 'BB16', 'BB17', 'BB18', 'BB19', 'BB20', 'BB21', 'BB22', 'BB23', 'BB24', 'BB25', 'BB26', 'BB27', 'BB28', 'BB29', 'BB30', 'BB31', 'BB32', 'BB33'],
+      anchor='EQ1.S',
+      x=220,
+      y=160,
+    )
+  end
+end

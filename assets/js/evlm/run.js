@@ -29,6 +29,9 @@ import { formatCheck } from './checks.js';
 import { buildSimpleC } from '../fastsim/simple-c-build.js';
 import { buildCFunction } from '../fastsim/c-function-build.js';
 import { resolveFolderSources } from '../fastsim/folder-sources.js';
+import { evlmView } from './fastsim-view.js';
+import { regionsOfState } from '../editor/region-component.js?v=1.1.183';
+import { isFlowRegion } from '../editor/region-flow-model.js?v=1.1.183';
 
 const problemOf = (p, where) => ({ where, severity: p.severity ?? 'error', code: p.code, ...(p.kind ? { kind: p.kind } : {}), line: p.line, col: p.col, ...(p.file ? { file: p.file, fileLine: p.fileLine } : {}), message: p.message });
 /** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the FastSim does not run yet. */
@@ -103,14 +106,57 @@ function applyScenario(c, { name }, problems, lang) {
   c.replay = { scenario: name, ...(commands.length ? { commands } : {}) };
 }
 
+/** The parameters a run gets: a text parameter runs as an expression in quotes, which the init evaluates to text. */
+function runParams(c, model, values) {
+  const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
+  return Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
+}
+
+const noView = (lang) => ({ 'pt-BR': 'Não foi possível montar o desenho do modelo para o fluxo de potência.', es: 'No se pudo construir el dibujo del modelo para el flujo de potencia.' }[lang] ?? 'The drawing of the model could not be built for the power flow.');
+const NO_REGION = {
+  'pt-BR': 'O desenho não tem Região SEP de fluxo de potência: powerflow resolve o ponto de operação algébrico das regiões.',
+  en: 'The drawing has no SEP power-flow region: powerflow solves the algebraic operating point of the regions.',
+  es: 'El dibujo no tiene Región SEP de flujo de potencia: powerflow resuelve el punto de operación algebraico de las regiones.',
+};
+/**
+ * The algebraic operating point (power flow) of the SEP regions of a model, as the page solves it for a scenario (`flow` message of the simulation Worker, sep-flow.js):
+ * the same compile, scenario and values as `runEvlm`, and no second solver. `flow(model, params, regions)` answers {results, ms}, one result per region
+ * (`solveRegionFlow`: ok, buses, totals, islands, diagnostics...). A flow that does not converge is a result with ok false, not an exception.
+ *   await powerflowEvlm(text, {values?, lang?, flow, files?, path?}) -> {ok: false, canSimulate, problems} | {ok: true, canSimulate: true, problems, results, ms}
+ */
+export async function powerflowEvlm(text, { values = {}, lang = 'en', flow, files = null, path = '' } = {}) {
+  const { compiled: c, problems } = validateEvlm(text, { values, lang, files, path });
+  const noRegion = () => ({ ok: false, canSimulate: false, problems: [...problems, { where: 'validation', severity: 'error', code: 'E-flow-region', line: 1, col: 1, message: NO_REGION[lang] ?? NO_REGION.en }] });
+  // An electrical island without reference (E110) is the expected result of an outage in a region of power flow: the flow reports it as a de-energized island, so it
+  // does not stop this run (it would stop a time simulation, which is what `canSimulate` says). Any other error does.
+  const only110 = problems.filter((p) => p.severity === 'error' && p.where !== 'engine').every((p) => p.code === 'E110');
+  if (!c.canSimulate && !(c.model && only110 && !problems.some((p) => p.where === 'engine'))) return { ok: false, canSimulate: false, problems };
+  if (typeof flow !== 'function') throw new Error('evlm: no flow runner');
+  // The regions are in the drawing of the document, not in the netlist the compile gives: the model of the page's operating point (`scenarioModel` of FastSim).
+  const chosen = Object.hasOwn(values, 'scenario') ? scenarioOf(text, values, { lang, files, path }) : null, own = chosen?.values ?? values;
+  const plain = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, bare(v)]));
+  // the same dependencies as the compile above (`files`, `path`): a drawing that reads component('sub/model.evlm') must not lose it here
+  const view = evlmView(text, { lang, values: plain, files, path });
+  // the view must be what was validated: any error here other than the island without reference would be a drawing that lost something on the way
+  const viewErrors = view.model ? problemsOf(view).filter((p) => p.severity === 'error' && p.where !== 'engine' && p.code !== 'E110') : [];
+  if (viewErrors.length) return { ok: false, canSimulate: false, problems: [...problems, ...viewErrors] };
+  if (!view.model) return { ok: false, canSimulate: false, problems: [...problems, { where: 'syntax', severity: 'error', code: 'E-flow-view', line: 1, col: 1, message: noView(lang) }] };
+  const model = structuredClone(view.model), drawn = model.diagram, regions = drawn ? regionsOfState(drawn).regions.filter(isFlowRegion) : [];
+  if (!regions.length) return noRegion();
+  if (chosen?.name) {
+    const mine = unfold(model.scenarios ?? [], partsOf(drawn, () => true, view.ids?.[view.root])).find((x) => x.name === chosen.name);
+    const off = new Map(Object.entries(mine?.values ?? {}).filter(([k]) => isOff(k)).map(([k, v]) => [offId(k), v]));
+    for (const comp of drawn.components ?? []) if (off.has(comp.id)) { if (off.get(comp.id)) comp.disabled = true; else delete comp.disabled; }
+  }
+  const r = await flow(model, runParams(c, model, values), regions);
+  return { ok: true, canSimulate: true, problems: problems.map((p) => (p.code === 'E110' ? { ...p, severity: 'warning' } : p)), results: r.results, ms: r.ms ?? null };
+}
+
 export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, files = null, path = '', folder = null } = {}) {
   const { compiled: c, problems } = validateEvlm(text, { values, lang, files, path });
   if (!c.canSimulate) return { ok: false, canSimulate: false, problems };
   if (typeof run !== 'function') throw new Error('evlm: no runner');
-  const model = structuredClone(c.model);
-  // a text parameter runs as an expression in quotes, which the init evaluates to text
-  const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
-  const params = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
+  const model = structuredClone(c.model), params = runParams(c, model, values);
   const noC = () => { throw new Error('this model has C blocks and no C compiler is available here'); };
   let folderModules = [];
   try { folderModules = (await resolveFolderSources(model, folderReader(folder, files))).modules; } catch (e) { return { ok: false, canSimulate: false, problems: [...problems, { where: 'folder', severity: 'error', code: 'folder-source', message: String(e?.message ?? e) }] }; }

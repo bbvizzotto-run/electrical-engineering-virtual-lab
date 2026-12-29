@@ -14,9 +14,9 @@
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 
-export const FILE_READ_FNS = Object.freeze({ readmatrix: 0, readtable: 0, csvread: 0, dlmread: 0, simulate: 0, validate: 0 }); // índice (0-based) do argumento do arquivo (simulate/validate: o .evlm)
+export const FILE_READ_FNS = Object.freeze({ readmatrix: 0, readtable: 0, csvread: 0, dlmread: 0, simulate: 0, validate: 0, powerflow: 0 }); // índice (0-based) do argumento do arquivo (simulate/validate: o .evlm)
 export const FILE_WRITE_FNS = Object.freeze({ writematrix: 1, writetable: 1, csvwrite: 0, dlmwrite: 0 });
-const QUICK = /readmatrix|readtable|csvread|dlmread|writematrix|writetable|csvwrite|dlmwrite|simulate|validate/;
+const QUICK = /readmatrix|readtable|csvread|dlmread|writematrix|writetable|csvwrite|dlmwrite|simulate|validate|powerflow/;
 export const NO_FILES = Object.freeze({ read: Object.freeze([]), write: Object.freeze([]), dynamic: false });
 
 /** Verificação barata do texto: o script pode usar alguma função de arquivo? */

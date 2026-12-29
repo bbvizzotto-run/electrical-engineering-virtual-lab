@@ -1,10 +1,10 @@
 import { ScriptError } from '../runtime/errors.js';
 // Numeric-only transport and atomic merge. No generated code or browser dependency.
 // waitsTimeoutMs: prazo de um bloco cuja região simula (.evlm no Worker da iteração, docs/SCRIPT-PARFOR.md); evlmFiles: arquivos .evlm por região
-export const PARFOR_LIMITS = Object.freeze({ iterations: 100000, bytes: 16 * 1024 * 1024, workers: 2, maxWorkers: 32, timeoutMs: 30000, waitsTimeoutMs: 600000, elements: 262144, evlmFiles: 64 });
+export const PARFOR_LIMITS = Object.freeze({ iterations: 100000, bytes: 16 * 1024 * 1024, workers: 2, timeoutMs: 30000, waitsTimeoutMs: 600000, elements: 262144, evlmFiles: 64 });
 export const parforError = detail => Object.assign(new ScriptError('parforFailed', { detail }), { message: detail });
 export function validateParforWorkers(workers) {
-  if (!Number.isSafeInteger(workers) || workers < 1 || workers > PARFOR_LIMITS.maxWorkers) throw parforError('workers must be an integer from 1 to 32');
+  if (!Number.isSafeInteger(workers) || workers < 1) throw parforError('workers must be a positive integer');
   return workers;
 }
 // tolerant (translate/parallel-objective.js): uma simulação que falha não encerra a região; a última saída da iteração vale 1, as demais Inf

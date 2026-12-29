@@ -125,6 +125,8 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       if (alive()) source.postMessage({ type: 'evlm-result', id: message.id, error: String(error?.message ?? error) });
     });
   }
+  const reducedShown = new Set();   // the warning of a reduced `workers` once for each configuration in a run, not at every generation of a swarm
+  const reducedOnce = (requested, used) => { const k = `${requested}:${used}`; if (reducedShown.has(k)) return false; reducedShown.add(k); return true; };
   function parallelRequest(source, message) {
     if (!parallel) parallel = createParforExecutor({ createWorker: () => {
       if (createWorker) return createWorker(absUrl);
@@ -144,7 +146,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       ? cHost.prepare({ files: message.evlm.files, lang: message.lang })
         .then(({ modules, errors }) => ({ ...message, evlm: { ...message.evlm, compiled: modules, compileErrors: errors } }))
       : Promise.resolve(message);
-    ready.then((m) => { if (!same()) throw Object.assign(new Error('cancelled'), { superseded: true }); return exec.run(m); }).then(values=>{
+    ready.then((m) => { if (!same()) throw Object.assign(new Error('cancelled'), { superseded: true }); return exec.run(m, { onReduced: ({ requested, used }) => reducedOnce(requested, used) && emit(absorbOut({ type: 'out', text: `${message.lang === 'en' ? `warning: parfor asked for ${requested} Workers; ${used} run at once (device threads minus one)` : message.lang === 'es' ? `aviso: parfor pidió ${requested} Workers; ${used} a la vez (hilos del equipo menos uno)` : `aviso: parfor pediu ${requested} Workers; ${used} ao mesmo tempo (threads do aparelho menos um)`}\n` })) }); }).then(values=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
     },error=>{   // um cancelamento é um DOMException, de `code` numérico
       if(error?.superseded||error?.disposed)return;   // a região foi cancelada durante a compilação: nada a responder
@@ -331,7 +333,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       if (disposed || running) return false;
       if (opts.format) format = opts.format;
       if (opts.lang) lang = opts.lang;
-      running = true;
+      running = true; reducedShown.clear();   // each run (also after Stop or a failure) shows the warning of a reduced `workers` again
       clearLong();
       if (onLongRun) longTimer = setT(() => { longTimer = null; if (running) onLongRun(LONG_RUN_SECONDS); }, LONG_RUN_SECONDS * 1000);
       // kind: 'script' (Run do editor: as declarações recomeçam) ou 'command' (linha de comando: mantém).

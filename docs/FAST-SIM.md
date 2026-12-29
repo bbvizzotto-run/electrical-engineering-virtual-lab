@@ -1142,6 +1142,8 @@ os números do PI da Tabela 5**. Testes: `tests/fastsim-example-pv-boost.test.mj
 
 **Exemplo `distribution-feeder.evlm` (Região SEP).** Rede de 13,8 kV, tronco trifásico, ramal da fase A com transformador de poste e ramal B–C, todos com a mesma matriz de impedâncias por km. Simular resolve o fluxo por fase; em Transitório, o mesmo desenho roda no tempo. Teste: `tests/fastsim-distribution-feeder.test.mjs`.
 
+**Exemplo `ieee33-contingencias.evlm` (Região SEP).** Alimentador radial de 33 barras, caso base e 32 aberturas de linha independentes. Relatório em lote via Node, resultados e limites em [SEP-IEEE33.md](SEP-IEEE33.md).
+
 **Exemplo `ieee30-gd-faltas.evlm` (Região SEP).** IEEE 30 barras (dados MATPOWER, BSD-3) adaptado do artigo ETASR 17081 (CC BY 4.0), com GD nas barras 12 e 18 e faltas por cenário. Validação e decisões em `docs/SEP-IEEE30.md`.
 **Exemplo `swer-line.evlm` (Região SEP).** Rede monofilar com retorno por terra (MRT) de 19,9 kV: transformador de isolamento entre as fases A e B, 22 km de linha calculada pelo condutor e pelo solo (`input` = geometry), dois consumidores e as resistências de aterramento. Ver [SEP-MRT.md](SEP-MRT.md). Teste: `tests/sep-mrt.test.mjs`.
 
@@ -1436,7 +1438,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Componentes dentro e fora da simulação** também variam: desabilite um grupo de componentes ou um componente e salve o cenário. No `.evlm`, `disabled=['MRAC', 'R3']` diz os nomes; o
   que algum cenário lista está na simulação nos cenários que não o listam. Um grupo inteiro é escrito pelo nome dele. Abrir um cenário é um passo de desfazer para os componentes.
 - Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
-- **Simular:** no alto da aba, **Simular selecionados** roda os cenários marcados ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca
+- **Simular:** no alto da aba, **Simular selecionados** roda os cenários marcados ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (sem teto fixo; menos quando o navegador informa pouca
   memória). O ▶ de um cenário simula só ele. Cada um tem o seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Um que falha não para os outros; o motivo aparece em Saída. Pausar e
   Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra em **Simular selecionados**.
 - **Cada cenário guarda o resultado dele.** Abrir um cenário simulado traz o circuito, os sinais no Workspace, as figuras, as estatísticas e as verificações dele, sem simular de novo. A marca verde diz **simulado**;
@@ -1459,6 +1461,8 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
   os comandos gravados» para comandar ao vivo. Com o mesmo passo e o mesmo modelo, o resultado é o da simulação gravada; com outro passo, cada comando vale no primeiro passo a partir do instante dele. Os valores
   iniciais do Inspetor não mudam.
 - **Fora da página:** `simulate('modelo.evlm', 'scenario', 'sombra')` no EEVL Scripts abre um cenário, com os comandos gravados ([SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md)).
+
+**Quantos Workers ao mesmo tempo.** Ao lado de «Simular selecionados» há o campo «Threads»: o padrão é o número de threads do aparelho menos um (um fica com o sistema operacional), sem teto fixo (um computador de 22 threads começa em 21) e menos só quando o navegador informa pouca memória (até 4 GB); a pessoa pode baixar até 1 ou subir até threads − 1. O número mostrado é o que roda (`threadsToUse`, `scenario-runs.js`): os cenários além dele esperam e começam, em série, quando outro termina. Em lote de fluxo de potência os Workers são reaproveitados (partir um custa muito mais que o cálculo) e um cenário que não responde em 120 s falha sem parar os outros.
 
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 

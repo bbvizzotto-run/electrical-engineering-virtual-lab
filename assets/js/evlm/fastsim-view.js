@@ -85,11 +85,11 @@ const sameValues = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
 /** A copy of the values of the run that the caller cannot change afterwards (vectors and matrices included). */
 export const snapshotValues = (v) => (v === undefined || v === null ? v : Object.freeze(structuredClone(v)));
 
-export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision, merge = true } = {}) {
+export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision, merge = true, files = null, path = '' } = {}) {   // files/path: the .evlm files `component('x.evlm')` reads, as in compileEvlm
   values = snapshotValues(values);
   const rev = revision ?? (previous ? (previous.text === text ? previous.revision : previous.revision + 1) : 1);
   const viewRev = previous ? (previous.text === text && sameValues(previous.values, values) ? previous.viewRevision : previous.viewRevision + 1) : 1;
-  const x = compileEvlm(text, { lang, values, engine: FASTSIM_ENGINE });
+  const x = compileEvlm(text, { lang, values, engine: FASTSIM_ENGINE, files, path });
   if (!x.ir) {
     const empty = { syntax: [], validation: [], engine: [] };
     return { ...(previous ?? { ir: null, model: null, sources: {}, ids: {}, mode: null, drawnRevision: null }), text, values, revision: rev, viewRevision: viewRev, drawnText: previous?.drawnText ?? null, stale: true, editable: false, ok: false,

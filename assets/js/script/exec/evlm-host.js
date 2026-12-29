@@ -3,7 +3,7 @@
 // do script não carrega o compilador do .evlm nem cria Workers (ele os desliga); a página é dona do Worker de simulação e o encerra
 // num Stop ou no fim da sessão.
 //
-//   const h = createEvlmHost({ createSimWorker? }); await h.handle({op: 'simulate' | 'validate', text, values, lang, files?, path?}); h.dispose();
+//   const h = createEvlmHost({ createSimWorker? }); await h.handle({op: 'simulate' | 'validate' | 'powerflow', text, values, lang, files?, path?}); h.dispose();
 //
 // `files` ({caminho: texto}) são os .evlm da pasta que component('x.evlm') pede, já lidos pelo Worker do script (a pré-passagem,
 // fn-evlm.js); `path` é o caminho do arquivo principal, de onde os caminhos relativos partem.
@@ -30,6 +30,19 @@ export function createEvlmHost({ createSimWorker } = {}) {
       w.postMessage({ type: 'run', model, params, ...extra });
     });
   }
+  function flow(model, params, regions) {
+    return new Promise((resolve, reject) => {
+      if (disposed) { reject(new Error('session closed')); return; }
+      const w = sim ??= (createSimWorker ? createSimWorker(SIM_URL) : new Worker(SIM_URL, { type: 'module' }));
+      w.onmessage = (e) => {
+        const m = e.data ?? {};
+        if (m.type === 'flowResult') resolve({ results: m.results, ms: m.ms });
+        else if (m.type === 'error') reject(new Error(m.message ?? 'power flow failed'));
+      };
+      w.onerror = (e) => { dropSim(); reject(new Error((e && e.message) || 'simulation Worker failed')); };
+      w.postMessage({ type: 'flow', model, params, regions });
+    });
+  }
   async function compileC(job) {
     const { createCCompiler } = await import('../../c-compiler/index.js');
     if (disposed) throw Object.assign(new Error('session closed'), { disposed: true });   // Stop during the import: no compiler is created for a host that was shut down
@@ -37,11 +50,12 @@ export function createEvlmHost({ createSimWorker } = {}) {
   }
   return {
     async handle({ op, text, values, lang, files, path }) {
-      const { validateEvlm, runEvlm } = await load();
+      const { validateEvlm, runEvlm, powerflowEvlm } = await load();
       if (op === 'validate') {
         const { ok, canSimulate, problems } = validateEvlm(String(text), { values: values ?? {}, lang, files: files ?? null, path: path ?? '' });
         return { ok, canSimulate, problems };
       }
+      if (op === 'powerflow') return powerflowEvlm(String(text), { values: values ?? {}, lang, flow, files: files ?? null, path: path ?? '' });
       if (op !== 'simulate') throw new Error(`unknown request ${op}`);
       return runEvlm(String(text), { values: values ?? {}, lang, run, compileC, files: files ?? null, path: path ?? '' });
     },

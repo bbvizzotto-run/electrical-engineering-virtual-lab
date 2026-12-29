@@ -1,0 +1,50 @@
+%% Contingências N-1 do alimentador IEEE 33 barras (Baran–Wu)
+% Coloque ieee33-contingencias.evlm (Exemplos > Sistemas elétricos de potência) na pasta aberta.
+% Cada caso parte do caso-base e abre UMA linha (cenários n1_f_t do modelo); nada é acumulado.
+% powerflow resolve o ponto de operação algébrico da Região SEP: o mesmo solver do FastSim.
+% Potência interrompida é potência (kW), não energia não suprida: não há duração aqui.
+arq = 'ieee33-contingencias.evlm';
+ramos = [1 2; 2 3; 3 4; 4 5; 5 6; 6 7; 7 8; 8 9; 9 10; 10 11; 11 12; 12 13; 13 14; 14 15; 15 16; 16 17; 17 18; ...
+         2 19; 19 20; 20 21; 21 22; 3 23; 23 24; 24 25; 6 26; 26 27; 27 28; 28 29; 29 30; 30 31; 31 32; 32 33];
+n = size(ramos, 1);
+
+base = powerflow(arq, 'scenario', 'base');
+Pbase = base.load.P / 1e3;
+fprintf('Base: %d barras, carga %.0f kW, perdas %.3f kW, Vmin %.4f pu\n', numel(base.Vpu), Pbase, base.loss.P/1e3, min(base.Vpu));
+
+Pint = NaN(n, 1);        % potência ativa interrompida (kW)
+Vmin = NaN(n, 1);        % só nas barras energizadas
+Perda = NaN(n, 1);
+fora = NaN(n, 1);        % barras desenergizadas
+for k = 1:n
+  nome = sprintf('n1_%d_%d', ramos(k, 1), ramos(k, 2));
+  r = powerflow(arq, 'scenario', nome);
+  if r.ok
+    Pint(k) = Pbase - r.load.P / 1e3;
+    fora(k) = sum(~r.live);
+    Perda(k) = r.loss.P / 1e3;
+    if any(r.live)
+      Vmin(k) = min(r.Vpu(r.live));
+    end
+  end
+end
+
+[~, ordem] = sort(Pint, 'descend');
+fprintf('\nRanking das linhas pela carga não atendida:\n');
+for j = 1:5
+  k = ordem(j);
+  fprintf('%2d-%2d  interrompida %7.1f kW  barras fora %2d\n', ramos(k, 1), ramos(k, 2), Pint(k), fora(k));
+end
+
+figure(1); clf;
+bar(Pint);
+xlabel('Linha aberta (ordem da tabela)'); ylabel('Potência interrompida (kW)');
+title('IEEE 33 barras: contingências N-1');
+
+caso = ordem(1);
+sel = powerflow(arq, 'scenario', sprintf('n1_%d_%d', ramos(caso, 1), ramos(caso, 2)));
+figure(2); clf;
+plot(base.Vpu, 'o--'); hold on;
+plot(sel.Vpu, 's-');      % barra desenergizada: NaN, a linha se interrompe
+xlabel('Barra'); ylabel('Tensão (pu)');
+legend('Base', sprintf('Aberta %d-%d', ramos(caso, 1), ramos(caso, 2)));

@@ -2,16 +2,18 @@ import { createSession } from '../../assets/js/script/exec/host.js';
 const checks = [], assert = (ok, message) => { if (!ok) throw Error(message); };
 const wait = async predicate => { const until=performance.now()+15000; while(!predicate()){if(performance.now()>until)throw Error('timeout');await new Promise(r=>setTimeout(r,10));} };
 async function check(name, run) { try { await run(); checks.push({name,passed:true}); } catch(error) { checks.push({name,passed:false,error:error.message}); } }
+// The host runs at most threads-1 Workers at once; these checks count the Workers a request creates, so the device is made big, and one check below makes it small.
+const threads=n=>Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>n,configurable:true});threads(64);
 function setup() {
-  const messages=[], workers=[];
+  const messages=[], workers=[], peak={n:0,from:0};
   const session=createSession({onMessage:message=>messages.push(message), createWorker:url=>{
     const blob=URL.createObjectURL(new Blob([`import ${JSON.stringify(url)};`],{type:'text/javascript'}));
-    const worker=new Worker(blob,{type:'module'}), record={worker,terminated:false};workers.push(record);
+    const worker=new Worker(blob,{type:'module'}), record={worker,terminated:false};workers.push(record);peak.n=Math.max(peak.n,workers.slice(peak.from).filter(w=>!w.terminated).length);
     worker.addEventListener('message',()=>URL.revokeObjectURL(blob),{once:true});
     const terminate=worker.terminate.bind(worker);worker.terminate=()=>{URL.revokeObjectURL(blob);record.terminated=true;terminate();};return worker;
   }});
   const run=async(source,mode='debug',extra={})=>{messages.length=0;session.run(source,{mode,lang:'en',...extra});await wait(()=>messages.some(m=>m.type==='done'));return {text:messages.filter(m=>m.type==='out').map(m=>m.text).join(''),error:messages.find(m=>m.type==='error')?.error,snapshot:messages.find(m=>m.type==='snapshot')};};
-  return {session,messages,workers,run};
+  return {session,messages,workers,peak,run};
 }
 await check('the Scripts Worker activates the WebAssembly kernels, although generated code cannot reach WebAssembly',async()=>{
  const base=new URL('../../assets/js/',location.href).href;
@@ -57,11 +59,28 @@ for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts,
     }
     for(const end of [0,2]){
       const before=fixture.workers.length;
-      const result=await fixture.run(`y=ones(1,2); parfor (i=1:${end}, workers=33); y(i)=i; end;`,mode);
+      const result=await fixture.run(`y=ones(1,2); parfor (i=1:${end}, workers=0); y(i)=i; end;`,mode);
       assert(result.error?.code==='parforFailed','invalid Worker count accepted');
       assert(fixture.workers.length-before===(mode==='fast'?1:0),'child created for invalid Worker count');
     }
   }finally{fixture.session.dispose();}
+});
+for(const mode of ['debug','fast'])await check(`${mode}: workers is a maximum: a device of 3 threads creates 2 Workers, with a warning once`,async()=>{
+  const fixture=setup();threads(3);try{
+    const before=fixture.workers.length;fixture.peak.from=before;const result=await fixture.run("y=zeros(1,32); parfor (i=1:32, workers=4); y(i)=i^2; end; disp(sum(y));",mode);
+    assert(!result.error,JSON.stringify(result.error));
+    assert(Number(result.text.trim().split('\n').pop())===32*33*65/6,'wrong slices: '+result.text);
+    assert(/parfor asked for 4 Workers; 2 run at once/.test(result.text),'no warning: '+result.text);
+    assert(fixture.workers.length-before===2+(mode==='fast'?1:0),'a Worker for each of the 2 blocks: '+(fixture.workers.length-before));
+    assert(fixture.peak.n<=2+(mode==='fast'?1:0),'more calculation Workers at once than threads-1: '+fixture.peak.n);
+    // the warning comes once in each run: again in the next one, and after a Stop
+    const again=await fixture.run("y=zeros(1,32); parfor (i=1:32, workers=4); y(i)=i^2; end; disp(sum(y));",mode);
+    assert((again.text.match(/parfor asked for 4 Workers/g)||[]).length===1,'no warning in the second run: '+again.text);
+    fixture.messages.length=0;fixture.session.run("y=zeros(1,8); parfor (i=1:8, workers=4); t=svd(eye(150)); y(i)=sum(t); end;",{mode,lang:'en'});
+    await new Promise(r=>setTimeout(r,300));fixture.session.stop();await new Promise(r=>setTimeout(r,800));
+    const afterStop=await fixture.run("y=zeros(1,32); parfor (i=1:32, workers=4); y(i)=i^2; end; disp(sum(y));",mode);
+    assert((afterStop.text.match(/parfor asked for 4 Workers/g)||[]).length===1,'no warning after Stop: '+afterStop.text);
+  }finally{threads(64);fixture.session.dispose();}
 });
 for(const mode of ['debug','fast'])await check(`${mode}: two real child Workers compute deterministic slices under inherited CSP`,async()=>{
   const fixture=setup();
