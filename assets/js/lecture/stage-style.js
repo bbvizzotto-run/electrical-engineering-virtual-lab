@@ -17,9 +17,11 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .stage-object[data-positioned] { position: absolute; }
 .object-content { padding: 3px 8px; overflow-wrap: anywhere; }
 .stage-object[data-positioned] > .object-content { height: 100%; overflow: auto; }
-.object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
-.object-content [data-role="text"] > :is(p, h3):empty::before { content: "\\200b"; }
-.object-content h3 { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
+.object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3, h4, h5) { margin: 0; }
+.object-content [data-role="text"] > :is(p, h3, h4, h5):empty::before { content: "\\200b"; }
+.object-content :is(h3, h4, h5) { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
+.object-content h4 { font-size: 1.07em; }
+.object-content h5 { color: inherit; font-size: 1em; }
 .object-content > [data-area="subtitle"] { color: var(--lecture-muted); font-size: 1.24em; text-align: center; }
 .object-content :is(ul, ol) { padding-inline-start: 1.4em; }
 .object-content ul { list-style-type: disc; }
@@ -78,7 +80,7 @@ ${LECTURE_CODE_STYLE}
 .object-content .shape-label { position: relative; min-width: 0; pointer-events: auto; }
 .object-content [data-shape] > div.shape-label { max-width: 100%; }
 .object-content [data-shape] > div.shape-label :is(ul, ol) { text-align: left; }
-.object-content [data-shape] > div.shape-label h3 { color: inherit; }
+.object-content [data-shape] > div.shape-label :is(h3, h4, h5) { color: inherit; }
 .object-content :is([data-shape="line"], [data-shape="arrow"]) > .shape-label { background: var(--lecture-background); padding: 0 6px; }
 .object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }
 .object-content [data-ref] { color: var(--lecture-accent); text-decoration: none; white-space: nowrap; }

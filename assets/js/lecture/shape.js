@@ -294,7 +294,7 @@ export function drawLectureShape(element, width, height, { arrowHead, outlineOf,
   else element.style.removeProperty('padding');
   let label = element.querySelector(':scope > .shape-label');
   // Paragraphs and lists make the label a block.
-  const blocks = !!element.querySelector(':scope > :is(p, h3, ul, ol)');
+  const blocks = !!element.querySelector(':scope > :is(p, h3, h4, h5, ul, ol)');
   if (!label && (blocks || element.textContent.trim())) {
     label = document.createElement(blocks ? 'div' : 'span');
     label.className = 'shape-label';

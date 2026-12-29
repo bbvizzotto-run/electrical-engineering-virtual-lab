@@ -144,7 +144,7 @@ main > h1, section { padding: 1.2em max(1em, calc((100% - 60rem) / 2)); margin: 
 section { border-top: 1px solid var(--lecture-line); overflow-wrap: anywhere; }
 section > * { margin: 0 0 var(--lecture-spacing); }
 section > div > * { margin: 0; }
-h1, h2, h3 { color: var(--lecture-heading); line-height: 1.2; }
+h1, h2, h3, h4, h5 { color: var(--lecture-heading); line-height: 1.2; }
 a { color: var(--lecture-accent); }
 pre, th { background: var(--lecture-surface); }
 pre { padding: .4em; border: 1px solid var(--lecture-line); white-space: pre-wrap; }

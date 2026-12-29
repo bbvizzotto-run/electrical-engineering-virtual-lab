@@ -9,16 +9,16 @@ const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const mirror = (extra = {}) => ({ width: 480, height: 270, revision: 1, context: 0, cursor: { x: 0, y: 0, visible: false }, sheets: [],
   root: { className: '', styles: {}, bodyStyles: {}, dataset: {}, rootDataset: { lecturePlayer: '' } },
   tree: [{ tag: 'figure', ns: 'html', attrs: {}, styles: {}, children: [{ tag: 'figcaption', ns: 'html', attrs: {}, styles: {}, children: [{ text: 'Figura 1' }] }] }], ...extra });
-const slides = (extra = {}) => ({ presenting: true, position: 2, total: 5, title: 'Mapa', next: mirror(), nextTitle: 'Referências', notes: 'Lembrar do NFS.', screen: null, startedAt: 1767000000000, ...extra });
+const slides = (extra = {}) => ({ presenting: true, position: 2, total: 5, title: 'Mapa', next: mirror(), nextTitle: 'Referências', notes: [{ tag: 'p', children: ['Lembrar do ', { tag: 'strong', children: ['NFS'] }] }], screen: null, startedAt: 1767000000000, ...extra });
 const state = (extra = {}) => ({ mirror: mirror(), lang: 'pt-BR', theme: 'light', options: { layout: 'mirror', showConsole: false, fontSize: 22 },
   ...createAnnotationSession({ context: 'slide:mapa' }).snapshot(), slides: slides(), ...extra });
 
 test('the presenter state of the Lecture is the shared one plus where the lesson is, the next slide and the notes', () => {
   assert.equal(validLectureState(state()), true);
-  assert.equal(validLectureState(state({ slides: slides({ presenting: false, position: 0, next: null, title: '', nextTitle: '', notes: '', startedAt: null }) })), true);
+  assert.equal(validLectureState(state({ slides: slides({ presenting: false, position: 0, next: null, title: '', nextTitle: '', notes: [], startedAt: null }) })), true);
   assert.equal(validLectureState(state({ slides: slides({ next: null, nextTitle: '' }) })), true, 'the last slide has no next one');
   for (const change of [s => delete s.slides, s => s.slides.extra = 1, s => s.slides.position = 6, s => s.slides.position = 0,
-    s => s.slides.notes = 'x'.repeat(20001), s => s.slides.next.tree[0].tag = 'script', s => s.slides.next.tree[0].attrs.onclick = 'x()',
+    s => s.slides.notes = ['x'.repeat(20001)], s => s.slides.notes = 'texto', s => s.slides.notes = [{ tag: 'script', children: [] }], s => s.slides.notes = [{ tag: 'a', href: 'javascript:x()', children: [] }], s => s.slides.next.tree[0].tag = 'script', s => s.slides.next.tree[0].attrs.onclick = 'x()',
     s => s.slides.presenting = 'yes', s => s.extra = 1, s => s.theme = 'other']) {
     const s = state(); change(s); assert.equal(validLectureState(s), false, String(change));
   }

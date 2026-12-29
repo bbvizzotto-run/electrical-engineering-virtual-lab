@@ -4,7 +4,7 @@
 import { LECTURE_FONT_KEYS, readLectureStyle, writeLectureStyle } from './font.js';
 import { isLectureReference, lectureReference } from './numbering.js';
 import {
-  inlineToMarkdown, isLectureBareLink, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, linkLectureAddresses, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
+  inlineToMarkdown, isLectureBareLink, isLectureHeading, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, linkLectureAddresses, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
 
 const ORDER = ['strong', 'em', 'u', 's', 'sub', 'sup'];
@@ -105,7 +105,7 @@ export const inlineOfUnits = units => linkLectureAddresses(build(closeRawUnits(u
 const aligned = ({ align: _, ...line }, align) => align ? { ...line, align } : line;
 /**
  * Lines of a text box or of a single text (cell, caption or label). In a box each block or item is a line, with its `type`:
- * 'p', 'h3', 'ul' or 'ol', and its `align`, if any. A single text is one line without a type. Returns null when the content has other structures.
+ * 'p', a heading ('h3', 'h4' or 'h5'), 'ul' or 'ol', and its `align`, if any. A single text is one line without a type. Returns null when the content has other structures.
  */
 export function richLinesOf(content) {
   if (!isLectureTextBox(content) && !isLectureShapeBlocks(content)) {
@@ -234,6 +234,24 @@ export function toggleRichMark(state, mark) {
   };
 }
 
+const linkOf = unit => unit?.marks.find(mark => mark.startsWith(LINK));
+/** The link of the caret or of the whole selection, with its place: { href, start, end }, or null. */
+export function richLinkAt({ lines, start, end }) {
+  if (start.line !== end.line) return null;
+  const { units } = lines[start.line];
+  const found = richPointOrder(start, end) ? linkOf(units[start.offset]) : linkOf(units[start.offset]) ?? linkOf(units[start.offset - 1]);
+  if (!found || !units.slice(start.offset, end.offset).every(unit => linkOf(unit) === found)) return null;
+  let [from, to] = [start.offset, end.offset];
+  while (linkOf(units[from - 1]) === found) from--;
+  while (linkOf(units[to]) === found) to++;
+  return { href: found.slice(LINK.length), start: { line: start.line, offset: from }, end: { line: start.line, offset: to } };
+}
+/** Gives an address to the chosen text, or takes it away with null. A numbered reference is a link already. */
+export const setRichLink = (state, href) => ({ ...state, lines: withUnits(state, unit => {
+  const marks = unit.marks.filter(mark => !mark.startsWith(LINK));
+  return { ...unit, marks: href && !isLectureBreak(unit) && !isLectureReference(unit.node) ? [LINK + href, ...marks] : marks };
+}) });
+
 export function deleteRichRange({ lines, start, end }) {
   const first = lines[start.line];
   const units = [...first.units.slice(0, start.offset), ...lines[end.line].units.slice(end.offset)];
@@ -357,8 +375,8 @@ export function splitRichLine(state) {
   if (!line.type) return insertRichBreak(base);
   if (isItem(line) && !line.units.length) return line.depth ? indentRichLines(base, -1) : setRichType(base, 'p');
   const rest = line.units.slice(start.offset);
-  // After a subheading comes ordinary text.
-  const type = line.type === 'h3' && !rest.length ? 'p' : line.type;
+  // After a heading comes ordinary text.
+  const type = isLectureHeading(line.type) && !rest.length ? 'p' : line.type;
   return caret([...lines.slice(0, start.line), { ...line, units: line.units.slice(0, start.offset) },
     { ...line, type, units: rest }, ...lines.slice(start.line + 1)], { line: start.line + 1, offset: 0 });
 }
@@ -393,7 +411,7 @@ export function indentRichLines(state, step) {
   return { ...state, lines: level(lines) };
 }
 
-/** Gives the chosen lines a type: 'p', 'h3', 'ul' or 'ol'. */
+/** Gives the chosen lines a type: 'p', a heading, 'ul' or 'ol'. */
 export function setRichType(state, type) {
   const [first, last] = chosenLines(state);
   return { ...state, lines: level(state.lines.map((line, index) => index >= first && index <= last ? { ...line, type } : line)) };

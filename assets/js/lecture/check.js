@@ -17,7 +17,7 @@ const line = text => text.replace(/\s+/g, ' ').trim();
 /** The first words of an object, to tell it from the others of the slide. */
 export function lectureExcerpt(content, size = 40) {
   // Without the blocks apart, the end of one would be joined to the start of the next.
-  const words = node => typeof node === 'string' ? node : node.children.map(words).join(/^(?:strong|em|u|s|sub|sup|a|code|p|h3|li|td|th)$/.test(node.tag) ? '' : ' ');
+  const words = node => typeof node === 'string' ? node : node.children.map(words).join(/^(?:strong|em|u|s|sub|sup|a|code|p|h[345]|li|td|th)$/.test(node.tag) ? '' : ' ');
   const text = line(words(content));
   return text.length > size ? `${text.slice(0, size - 1).trimEnd()}…` : text;
 }

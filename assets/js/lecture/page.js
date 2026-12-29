@@ -49,8 +49,8 @@ ${READING} .object-content${FREE} { height: auto; padding: 0; overflow: visible;
 ${READING} .stage-object${FREE} [data-size] { font-size: inherit !important; }
 ${READING} .object-content${FREE} > [data-area="subtitle"] { font-size: 1.15em; text-align: start; }
 ${READING} .object-content${FREE} > :is([data-role="text"], blockquote) > * + * { margin-top: .75em; }
-${READING} .object-content${FREE} > :is([data-role="text"], blockquote) > :is(p, h3):empty { display: none; }
-${READING} .object-content${FREE} > :is([data-role="text"], blockquote) > * + h3 { margin-top: 1.3em; }
+${READING} .object-content${FREE} > :is([data-role="text"], blockquote) > :is(p, h3, h4, h5):empty { display: none; }
+${READING} .object-content${FREE} > :is([data-role="text"], blockquote) > * + :is(h3, h4, h5) { margin-top: 1.3em; }
 ${READING} .object-content${FREE} li + li, ${READING} .object-content${FREE} li > :is(ul, ol) { margin-top: .25em; }
 ${READING} .object-content${FREE}:has(> table) { overflow-x: auto; overflow-wrap: break-word; }
 ${READING} .object-content${FREE} img { width: min(100%, var(--width, 100%)); height: auto; max-height: 85vh; margin-inline: auto; object-fit: contain; }

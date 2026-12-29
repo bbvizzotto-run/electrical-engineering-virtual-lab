@@ -5,7 +5,7 @@ import { lectureAnswers } from './question-answers.js';
 import { LECTURE_LOCK_ITERATIONS, LECTURE_LOCK_MOST_ITERATIONS, lectureBase64Size } from './script-lock.js';
 
 /** What the teacher writes in a statement, an option, a hint, a comment or a solution. */
-export const LECTURE_QUESTION_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol', 'pre', 'img', 'figure']);
+export const LECTURE_QUESTION_BLOCKS = Object.freeze(['p', 'h3', 'h4', 'h5', 'ul', 'ol', 'pre', 'img', 'figure']);
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 /** A number of the file that the computer can hold: 1e999 would be infinite, and 1e-999 zero. */

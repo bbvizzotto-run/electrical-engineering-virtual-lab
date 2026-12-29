@@ -31,7 +31,7 @@ export const LECTURE_STYLE_ATTRIBUTES = Object.freeze([...LECTURE_FONT_ATTRIBUTE
 /** A font of its own, for all the text inside: in an object, a cell, a caption or the title. `span` is for a part of a line. */
 const FONT_OWNERS = ['aside', 'blockquote', 'caption', 'div', 'figcaption', 'figure', 'h2', 'span', 'table', 'td', 'th'];
 /** The alignment is of each block or cell. In a `div` it is the label of a shape: a text box aligns its blocks. */
-const ALIGNED = ['caption', 'div', 'figcaption', 'h2', 'h3', 'li', 'p', 'td', 'th'];
+const ALIGNED = ['caption', 'div', 'figcaption', 'h2', 'h3', 'h4', 'h5', 'li', 'p', 'td', 'th'];
 /** Space between the lines, and where the text is in the height of its box: of a text box or of the text of a shape. */
 export const LECTURE_SPACINGS = Object.freeze(['1', '1.15', '1.5', '2']);
 export const LECTURE_VERTICAL_PLACES = Object.freeze(['top', 'middle', 'bottom']);
@@ -75,7 +75,7 @@ export const LECTURE_STYLE_RULES = [
   // Over a highlighter the text is dark, unless a color was chosen for it.
   ':is(.sheet, main) span[data-highlight]:not([data-color]) { color: #111111; }',
   ...LECTURE_ALIGNMENTS.map(align => `:is(.sheet, main) [data-align="${align}"] { text-align: ${align} !important; }`),
-  ...LECTURE_SPACINGS.map(value => `:is(.sheet, main) [data-spacing="${value}"], :is(.sheet, main) [data-spacing="${value}"] :is(p, li, h3) { line-height: ${value} !important; }`),
+  ...LECTURE_SPACINGS.map(value => `:is(.sheet, main) [data-spacing="${value}"], :is(.sheet, main) [data-spacing="${value}"] :is(p, li, h3, h4, h5) { line-height: ${value} !important; }`),
   // A box lower than its text keeps the start of it in view.
   '.object-content > [data-role="text"]:is([data-valign="middle"], [data-valign="bottom"]) { display: flex; flex-direction: column; height: 100%; justify-content: safe center; }',
   '.object-content > [data-role="text"][data-valign="bottom"] { justify-content: safe flex-end; }',
