@@ -17,7 +17,7 @@ const shown = (v) => { const t = valueText(v), m = /^'([\s\S]*)'$/.exec(t); retu
  * that no scenario sets], locked, inSub, errors, running}. `actions`: add(label, {commands}), open(name), show(name) (opens it and goes to its result), update(name), rename(name, label), remove(name), release(keys), save(name, on), replay(name, on), dropCommands(name), run(name), runSelected(names),
  * compare(names), saveResults(names, {parts, folder}), and `groups`: toggle(name, on),
  * select(name), rename(name, to), remove(name). In the state, `scenarios` are unfolded, `rows` is what varies (rowsOf) and `groups` the ones of the open level: [{name, ids, on}];
- * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `checks`: {name: {n, ok}}, `shown`: the scenario whose result is on screen, `recorded`: number of commands of the last live run, `byHand`: Set of the scenarios whose recorded commands are not repeated, `picker`: whether a folder can be chosen.
+ * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `checks`: {name: {n, ok}}, `shown`: the scenario whose result is on screen, `recorded`: number of commands of the last live run, `recordedMax`: how many a scenario keeps, `byHand`: Set of the scenarios whose recorded commands are not repeated, `picker`: whether a folder can be chosen.
  */
 export function createScenarioPanel({host, tr, getState, actions}) {
   let left = new Set();   // the scenarios taken out of the selection: a new one comes in it
@@ -129,8 +129,9 @@ export function createScenarioPanel({host, tr, getState, actions}) {
       const input = el('input', {type: 'text', id: 'scn-label', autocomplete: 'off', spellcheck: 'false', maxlength: 80}); input.value = draft ?? tr('scn.default', {n: n + 1});
       input.addEventListener('input', () => { draft = input.value; });
       const form = el('form', {class: 'fs-scn-new'}, el('label', {for: 'scn-label'}, tr('scn.name')), input, el('button', {type: 'submit', class: 'ce-btn', id: 'scn-add', disabled: st.running || st.errors}, tr('scn.add')));
-      if (st.recorded) form.querySelector('#scn-add').before(el('label', {class: 'fs-scn-save'}, box(keepCommands, (v) => { keepCommands = v; }, {id: 'scn-commands', disabled: st.running}), tr('scn.keepCommands', {n: st.recorded})));
-      form.addEventListener('submit', (e) => { e.preventDefault(); const label = input.value.trim() || tr('scn.default', {n: n + 1}); draft = null; leaving = null; const commands = st.recorded > 0 && keepCommands; keepCommands = false; actions.add(label, {commands}); });
+      if (st.recorded > st.recordedMax) form.querySelector('#scn-add').before(el('p', {class: 'ce-hint', 'data-act': 'commands-full'}, tr('scn.cmdTooMany', {n: st.recorded, max: st.recordedMax})));
+      else if (st.recorded) form.querySelector('#scn-add').before(el('label', {class: 'fs-scn-save'}, box(keepCommands, (v) => { keepCommands = v; }, {id: 'scn-commands', disabled: st.running}), tr('scn.keepCommands', {n: st.recorded})));
+      form.addEventListener('submit', (e) => { e.preventDefault(); const label = input.value.trim() || tr('scn.default', {n: n + 1}); draft = null; leaving = null; const commands = st.recorded > 0 && st.recorded <= st.recordedMax && keepCommands; keepCommands = false; actions.add(label, {commands}); });
       host.append(form);
       if (st.errors) host.append(el('p', {class: 'ce-hint', role: 'alert'}, tr('scn.errors')));
     };

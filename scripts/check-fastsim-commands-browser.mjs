@@ -118,24 +118,28 @@ try {
   assert.equal(await ev(`${T}.doc.getComponent('S1').params.initial`), 1, 'the Inspector keeps the initial value');
   await shot('03-scenario-with-commands');
 
+  // with «save results», the CSV named after the scenario is only for a run that repeats its commands
+  await ev(`(()=>{window.__csv=[];const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download)window.__csv.push(this.download);else c.call(this)};${T}.model.scenarios[0].save=true;return true})()`);
+  const csv = () => ev(`window.__csv.splice(0)`);
+
   // Simulate, with the scenario not chosen by its name: a live run, no commands
-  await ev(`${T}.runSimulation()`); await wait(running, 'run started'); assert.equal(await ev(`${T}.commandsOn`), true, 'the widgets command a run that repeats nothing');
-  await finished(); assert.deepEqual(await last(), []); assert.equal(await finalY(), 2);
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'run started: the widgets command a run that repeats nothing');
+  await finished(); assert.deepEqual(await last(), []); assert.equal(await finalY(), 2); assert.deepEqual(await csv(), [], 'no CSV for a run without the commands of the scenario');
 
   // its button repeats them, step by step, and takes no other commands
   await act('class', 'run'); await wait(running, 'replay started');
   await sleep(300); assert.equal(await ev(`${T}.commandsOn`), false, 'a replay takes no commands');
   await wait(async () => !(await running()) || (await texts('S1')).some((t) => t.startsWith(String(shown))), 'the slider shows the repeated command'); await shot('04-replay');
-  await finished(); assert.deepEqual(await last(), recordedRun, 'the same commands in the same steps'); assert.equal(await finalY(), liveEnd);
+  await finished(); assert.deepEqual(await last(), recordedRun, 'the same commands in the same steps'); assert.equal(await finalY(), liveEnd); assert.deepEqual(await csv(), ['commands_demo-class.csv']);
   assert.ok((await texts('S1')).some((t) => t.startsWith('1')), 'initial value after the replay');
 
   // the box turns the replay off; the file keeps the commands
-  await act('class', 'replay'); await act('class', 'run'); await wait(running, 'live again'); assert.equal(await ev(`${T}.commandsOn`), true);
-  await finished(); assert.deepEqual(await last(), []);
+  await act('class', 'replay'); await act('class', 'run'); await wait(() => ev(`${T}.commandsOn`), 'live again');
+  r = await rect('S1'); await click(r.x + r.w * 0.5, r.y + r.h * 0.65); await finished(); assert.equal((await last()).length, 1); assert.deepEqual(await csv(), [], 'no CSV for a run commanded by hand');
   const text = await ev(`${T}.modelEvlmText()`); assert.match(text, /commands=\[[\d.e-]+, 'S1', /);
   await ev(`${T}.openModelText(${J('TEXT')},'again.evlm')`.replace(J('TEXT'), J(text)));
   await wait(() => ev(`!!document.querySelector('.fs-scn[data-name="class"] [data-act=replay]:checked')`), 'the file opens with the commands');
-  await ev(`${T}.runSimulation()`); await wait(running, 'run of the opened file'); assert.equal(await ev(`${T}.commandsOn`), true, 'opening a file chooses nothing'); await finished(); assert.deepEqual(await last(), []);
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'run of the opened file: opening a file chooses nothing'); await finished(); assert.deepEqual(await last(), []);
 
   await act('class', 'drop-commands'); assert.equal(await ev(`'commands' in ${T}.model.scenarios[0]`), false);
 
@@ -150,6 +154,13 @@ try {
   await ev(`document.querySelector('#scn-commands').click()`); await type('#scn-label', 'Cont'); await ev(`document.querySelector('#scn-add').click()`);
   const cont = JSON.parse(await ev(`JSON.stringify([${T}.model.scenarios[0].commands,${T}.model.simulation.tStop])`));
   assert.ok(cont[0].length >= 1 && cont[0][0][1] === 'S1', J(cont)); assert.ok(cont[1] >= cont[0].at(-1)[0] && cont[1] !== 300, `stop time: ${cont[1]}`);
+
+  // past the limit the recording is refused, and says so: a part of it would pass for the whole
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'long run');
+  await ev(`(async()=>{for(let i=0;i<1300;i++){for(const t of ['keydown','keyup'])${face('B1')}.dispatchEvent(new KeyboardEvent(t,{key:' ',bubbles:true}));if(i%100===99)await new Promise(r=>setTimeout(r,120))}})()`);
+  await wait(() => ev(`${T}.recorded.n===2600`), 'every edge counted'); assert.equal(await ev(`${T}.recorded.rows.length`), 0);
+  await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
+  await wait(() => ev(`!!document.querySelector('[data-act=commands-full]')`), 'the form says why'); assert.equal(await ev(`!!document.querySelector('#scn-commands')`), false);
 
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Command widgets in the FastSim: passed.');
