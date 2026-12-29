@@ -35,9 +35,10 @@ Cada simulador vira um **retrato** do que mostra naquele momento, com o que o al
 - **Nada é executado.** Uma simulação ao vivo continua, e o PDF tem o instante do retrato. As partes de uma mesma simulação são retratadas juntas.
 - **Simulador que ainda não foi aberto:** abre só para o retrato, com o que o professor preparou ou com o que as outras partes da simulação mostram, e fecha depois. Uma figura sem resultado sai sem resultado.
 - **No editor**, os simuladores abrem com o que está guardado na aula.
-- Enquanto isso, uma tela avisa **Preparando os simuladores para o PDF…**, com **Cancelar** (ou Esc).
+- Enquanto isso, uma tela avisa **Preparando os simuladores para o PDF…**, com **Cancelar** (ou Esc). Cancelar também desiste do que ainda estava abrindo: uma resposta do site que chegue depois não abre nada. Um simulador que já mostrava o aviso de falha volta com ele.
 - **Sem internet**, os aplicativos do site saem só com o título e o endereço, e um aviso diz quais. Os que estão dentro do arquivo saem normalmente.
 - O retrato tem o tamanho do quadro no slide, nos dois modos. O que só aparece rolando o quadro não aparece no PDF.
+- Um campo de senha sai com pontos, como na tela.
 - Um aplicativo que abre com a página completa, sem o modo compacto, não sabe fazer o retrato: sai como o navegador o imprime.
 
 Esconder no PDF não protege o HTML: quem tem o arquivo da aula pode ler o que está nele.
@@ -47,7 +48,7 @@ Esconder no PDF não protege o HTML: quem tem o arquivo da aula pode ler o que e
 - [`player.js`](../assets/js/lecture/player.js): `exportPaper` espera imagens, fontes e as opções calculadas por script, por no máximo 10 s, troca o modo só para a impressão e desfaz a troca em `afterprint`. Se o navegador não avisa que começou a imprimir, o menu diz isso.
 - [`question-view.js`](../assets/js/lecture/question-view.js): `papers` dá uma cópia sem respostas de cada questão, que ocupa o lugar dela no papel.
 - [`page.js`](../assets/js/lecture/page.js): as regras do papel. São as mesmas da impressão comum.
-- [`lesson-picture.js`](../assets/js/lesson-picture.js): o retrato, feito pela própria aplicação, porque a aula não alcança a página de outro site. É um SVG com as caixas, os textos, os desenhos e as letras da página, sem script nem endereço externo. A aula pede por [mensagem](LESSON-VIEW.md#o-retrato-para-o-pdf) e o mostra num `<img>`, onde o navegador não executa nem carrega nada. Em `player.js`, `takePictures` põe todos os slides na janela, atrás da tela de aviso, porque um quadro fora da vista não tem tamanho e não desenha.
+- [`lesson-picture.js`](../assets/js/lesson-picture.js): o retrato, feito pela própria aplicação, porque a aula não alcança a página de outro site. É um SVG com as caixas, os textos, os desenhos e as letras da página, sem script nem endereço externo. A aula pede por [mensagem](LESSON-VIEW.md#o-retrato-para-o-pdf) e o mostra num `<img>`, onde o navegador não executa nem carrega nada. Em `player.js`, `takePictures` põe todos os slides na janela, atrás da tela de aviso, porque um quadro fora da vista não tem tamanho e não desenha. O que abriu só para isso fecha com `eevlCloseApp`, que cada quadro recebe ao abrir e que invalida a tentativa em andamento.
 - [`presentation.js`](../experiments/lecture-l2/presentation.js): `printLecture` põe a aula num quadro fora da vista, só enquanto a janela está aberta. Nenhum script da aula roda, e nada é enviado para fora.
 
 ## Limitações
@@ -64,4 +65,4 @@ node scripts/check-lecture-pdf-browser.mjs
 node scripts/check-lecture-pdf-apps-browser.mjs
 ```
 
-O segundo teste altera aplicativos e roda simulações do FastSim e do EEVL Scripts numa aula salva, gera os PDFs e confere o estado de cada retrato, a execução ao vivo, a falta do site, o cancelamento e o editor. O primeiro gera os PDFs no Chrome e confere páginas, tamanho do papel, textos privados, respostas, ordem da leitura e a volta da tela. Também foram gerados arquivos de verdade, pelo destino "Salvar como PDF" do Chrome e do Firefox 162, com uma aula de nove slides com equações, código, diagrama, tabela, questões e tema próprio.
+O segundo teste altera aplicativos e roda simulações do FastSim e do EEVL Scripts numa aula salva, gera os PDFs e confere o estado de cada retrato, a execução ao vivo, a falta do site, o cancelamento, também com a resposta do site segurada até depois dele, e o editor. Os textos dos simuladores são procurados no próprio arquivo PDF ([`pdf-text.mjs`](../scripts/lib/pdf-text.mjs)). O primeiro gera os PDFs no Chrome e confere páginas, tamanho do papel, textos privados, respostas, ordem da leitura e a volta da tela. Também foram gerados arquivos de verdade, pelo destino "Salvar como PDF" do Chrome e do Firefox 162, com uma aula de nove slides com equações, código, diagrama, tabela, questões e tema próprio.

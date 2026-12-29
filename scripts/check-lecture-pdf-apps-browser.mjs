@@ -9,6 +9,7 @@ import { lectureAppContent } from '../assets/js/lecture/app.js';
 import { serializeLecture } from '../assets/js/lecture/document.js';
 import { lectureSimPartContent, lectureSimulationStart } from '../assets/js/lecture/sim.js';
 import { launchPage } from './lib/browser-page.mjs';
+import { pdfTexts } from './lib/pdf-text.mjs';
 
 const catalog = JSON.parse(await readFile(new URL('../data/simulators.json', import.meta.url), 'utf8'));
 const model = await readFile(new URL('../experiments/fast-sim/examples/anti-windup.evlm', import.meta.url), 'utf8');
@@ -132,6 +133,9 @@ try {
     const pages = (written.match(/\/Type\s*\/Page\b/g) ?? []).length;
     if (index) assert.ok(pages >= 2 && pages <= 4, `${pages} páginas de leitura`);
     else assert.equal(pages, 6);
+    // The words of the applications can be found in the file itself: they are text of the PDF, and not a picture of it.
+    const found = pdfTexts(pdf).join(' ').replaceAll(' ', '');
+    for (const words of ['Sem simulador', 'ESTADO DO ALUNO ESTADO', 'Fator de qualidade', 'Anti-windup by conditional integration', 'disp(y)']) assert.ok(found.includes(words.replaceAll(' ', '')), `${name}: ${words}`);
     if (process.env.SHOTS) await writeFile(join(process.env.SHOTS, `simuladores-${name}.pdf`), pdf);
     await wait(async () => JSON.stringify(await ev(STATE)) === JSON.stringify(before), 'A tela de antes');
   }
@@ -160,6 +164,29 @@ try {
   await moving("document.querySelector('#lesson-stop').click()");
   console.log('OK: uma simulação ao vivo continua, com o instante do retrato no PDF.');
 
+  // Giving up while the site did not answer yet: its answer comes later, and opens nothing.
+  const held = [];
+  page.hold(held);
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*logoEEVL.svg*' }] });
+  await open(file);
+  const untouched = await ev(STATE);
+  assert.deepEqual([untouched.states, untouched.frames], [['', '', '', '', ''], 0]);
+  await choose(0);
+  // One application of the site and the first part of the simulations. The others of them wait for their turn.
+  await wait(() => held.length >= 2, 'Pedidos ao site');
+  await ev("document.querySelector('.lecture-curtain button').click()");
+  await wait(async () => JSON.stringify(await ev(STATE)) === JSON.stringify(untouched), 'Cancelado com o site em silêncio');
+  while (held.length) await cdp('Fetch.continueRequest', { requestId: held.shift() });
+  await page.sleep(3000);
+  assert.deepEqual(await ev(STATE), untouched, 'A resposta atrasada não abre nada');
+  assert.equal(held.length, 0, 'Nem as outras partes pedem a vez');
+  assert.equal(await ev('window.paper'), null);
+  await cdp('Fetch.disable');
+  // The slides still open their applications, one after the other.
+  await ev("(() => { const x = document.querySelector('.lecture-bar select'); x.value = x.options[3].value; x.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await wait(() => ev(`${APPS}[2].dataset.appState === 'open'`), 'O circuito abre depois', 60000);
+  console.log('OK: cancelar antes da resposta do site não deixa nada abrir depois.');
+
   // Without the site: what came in the file has its picture, and the others only their link, as the menu says.
   await cdp('Network.enable');
   await cdp('Network.setBlockedURLs', { urls: ['*logoEEVL.svg*'] });
@@ -169,7 +196,16 @@ try {
   assert.deepEqual((await ev('window.paper.pictures')).map(({ alt }) => alt), [titles[1]]);
   await wait(() => ev("!document.querySelector('.lecture-menu').hidden && !document.querySelector('.lecture-curtain')"), 'Aviso');
   assert.match(await ev("document.querySelector('.lecture-menu p').textContent"), /só com o link: Codificação de entropia.*FastSim.*Scripts/);
+  // One that had failed on the screen keeps its notice, and Try again still works.
+  await ev("document.querySelector('[data-more]').click(); document.querySelector('[data-next]').click()");
+  await wait(() => ev(`${APPS}[0].dataset.appState === 'failed'`), 'Aviso na tela', 30000);
+  const failed = await ev(STATE);
+  await choose(1);
+  await wait(() => ev('!!window.paper'), 'Papel sem o site', 90000);
+  await wait(async () => JSON.stringify(await ev(STATE)) === JSON.stringify(failed), 'O mesmo aviso');
   await cdp('Network.setBlockedURLs', { urls: [] });
+  await ev(`${APPS}[0].querySelector('.app-status button').click()`);
+  await wait(() => ev(`${APPS}[0].dataset.appState === 'open'`), 'Tentar de novo', 40000);
   console.log('OK: sem o site, o PDF tem o link, e o menu diz de quais.');
 
   // The editor: the applications open with what the teacher prepared, and close with the window.
@@ -180,6 +216,11 @@ try {
       const own = frame.contentWindow;
       own.print = () => { own.dispatchEvent(new Event('beforeprint')); window.paper = [...own.document.querySelectorAll('.app-picture')].map(x => decodeURIComponent(x.src)); own.dispatchEvent(new Event('afterprint')); };
     } }).observe(document.body, { childList: true }); })()`);
+  // A password is not readable in a picture either.
+  const hidden = await ev(`(async () => { const { pictureOf } = await import('/assets/js/lesson-picture.js'), frame = document.createElement('iframe'); document.body.append(frame);
+    frame.contentDocument.body.innerHTML = '<input type="password"><input type="text" value="visível">'; frame.contentDocument.querySelector('input').value = 'segredo';
+    const { svg } = await pictureOf(frame.contentWindow); frame.remove(); return svg; })()`);
+  assert.ok(!hidden.includes('segredo') && hidden.includes('"•••••••"') && hidden.includes('visível'));
   await writeFile(join(folder, 'editor.html'), serializeLecture(lesson));
   const { root } = await cdp('DOM.getDocument');
   const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#lesson-file' });

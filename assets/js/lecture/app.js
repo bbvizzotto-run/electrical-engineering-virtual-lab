@@ -89,12 +89,24 @@ export function findLectureApp(address, apps) {
  * Opens the application inside its element. The link stays below it, for paper and for when the site does not answer. An application
  * that came in the file of the lesson does not need the site.
  * `compact` is LECTURE_COMPACT_APPS: the compact view is only asked from who has it, whatever the lesson says.
+ * element.eevlCloseApp() takes the application away, also one that is still opening: nothing of it comes later.
  * Its source is embedded in the saved file: it must not use anything outside its own body.
  */
 export function mountLectureApp(element, canonical, site, compact) {
   if (element.dataset.appState === 'open' || element.dataset.appState === 'loading') return;
   const document = element.ownerDocument;
   const link = element.querySelector('a');
+  // Each opening is an attempt of its own: what an older one left running changes nothing.
+  const attempt = element.eevlAppAttempt = (element.eevlAppAttempt ?? 0) + 1;
+  const current = () => element.eevlAppAttempt === attempt;
+  let forget = () => {};
+  element.eevlCloseApp = () => {
+    if (!current()) return;
+    element.eevlAppAttempt += 1;
+    forget();
+    for (const child of element.querySelectorAll(':scope > :is(.app-frame, .app-status)')) child.remove();
+    delete element.dataset.appState;
+  };
   const path = link.getAttribute('href').slice(canonical.length);
   const isCompact = element.dataset.appView === 'compact' && compact[element.dataset.app] === path.replace(/index\.html$/, '');
   const lang = element.closest('[lang]')?.lang ?? '';
@@ -130,7 +142,7 @@ export function mountLectureApp(element, canonical, site, compact) {
     const address = (site + path + compactQuery()).replaceAll('&', '&amp;').replaceAll('"', '%22');
     frame.srcdoc = html.replace('data-lesson-page=""', () => `data-lesson-page="${address}"`)
       .replace('id="lesson-app-data">', all => all + JSON.stringify(data).replaceAll('<', '\\u003c'));
-    frame.addEventListener('load', () => { element.dataset.appState = 'open'; }, { once: true });
+    frame.addEventListener('load', () => { if (current()) element.dataset.appState = 'open'; }, { once: true });
     element.dataset.appState = 'loading';
     element.append(frame);
     return;
@@ -152,7 +164,7 @@ export function mountLectureApp(element, canonical, site, compact) {
   const probe = document.createElement('img');
   let settled = false;
   const fail = () => {
-    if (settled) return;
+    if (settled || !current()) return;
     settled = true;
     element.dataset.appState = 'failed';
     const again = document.createElement('button');
@@ -162,14 +174,16 @@ export function mountLectureApp(element, canonical, site, compact) {
     status.replaceChildren(failed, ' ', again);
   };
   const timer = document.defaultView.setTimeout(fail, 15000);
+  forget = () => document.defaultView.clearTimeout(timer);
   probe.addEventListener('error', () => { document.defaultView.clearTimeout(timer); fail(); });
   probe.addEventListener('load', () => {
     document.defaultView.clearTimeout(timer);
-    if (settled) return;
+    if (settled || !current()) return;
     settled = true;
     // The application cannot replace the lesson. It keeps its own storage, downloads and full screen.
     const frame = createFrame('allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox');
     frame.addEventListener('load', () => {
+      if (!current()) return;
       element.dataset.appState = 'open';
       status.remove();
     }, { once: true });

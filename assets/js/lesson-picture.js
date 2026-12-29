@@ -191,8 +191,10 @@ export async function pictureOf(source = window) {
     if (tag === 'input') {
       if (element.type === 'hidden') return '';
       const names = ['min', 'max', 'step', 'placeholder'].filter(name => element.hasAttribute(name)).map(name => ` ${name}="${quoted(element.getAttribute(name))}"`).join('');
-      const type = element.type === 'password' ? 'text' : element.type === 'file' ? 'text' : element.type;
-      return `<input type="${type}"${names} value="${quoted(element.type === 'file' ? '' : element.value)}"${element.checked ? ' checked="checked"' : ''}${element.disabled ? ' disabled="disabled"' : ''}${css}/>`;
+      // What is hidden on the screen stays hidden.
+      const type = ['password', 'file'].includes(element.type) ? 'text' : element.type;
+      const value = element.type === 'password' ? '•'.repeat(element.value.length) : element.type === 'file' ? '' : element.value;
+      return `<input type="${type}"${names} value="${quoted(value)}"${element.checked ? ' checked="checked"' : ''}${element.disabled ? ' disabled="disabled"' : ''}${css}/>`;
     }
     if (tag === 'select') {
       const options = element.size > 1 || element.multiple ? [...element.options] : [...element.selectedOptions];

@@ -843,8 +843,10 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       const value = Math.min(1, main.clientWidth / WIDTH, main.clientHeight / stage.sheet.offsetHeight) || 1;
       stage.sheet.style.setProperty('transform', `scale(${value})`);
     }
-    const opened = elements.filter(element => !element.dataset.appState);
-    for (const element of elements) if (element.dataset.appState !== 'open') mountApp(element);
+    // What opens here leaves in the end, and one that had failed keeps its notice.
+    const opened = elements.filter(element => !['open', 'loading'].includes(element.dataset.appState))
+      .map(element => ({ element, state: element.dataset.appState, status: element.querySelector(':scope > .app-status') }));
+    for (const { element } of opened) mountApp(element);
     const found = new Map();
     const ask = async element => {
       const from = Date.now();
@@ -880,11 +882,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     await Promise.race([Promise.all(elements.map(ask)), stopped]);
     if (!given) plain = elements.filter(element => !found.has(element) && element.dataset.appState !== 'open').map(element => element.querySelector('a')?.textContent ?? '');
     const undo = () => {
-      for (const element of opened) {
-        // One that the browser has to print stays until then.
-        element.querySelector(':scope > .app-frame')?.remove();
-        element.querySelector(':scope > .app-status')?.remove();
-        delete element.dataset.appState;
+      for (const { element, state, status } of opened) {
+        element.eevlCloseApp?.();
+        if (state !== 'failed') continue;
+        if (status) element.append(status);
+        element.dataset.appState = state;
       }
     };
     delete root.dataset.lectureStill;
