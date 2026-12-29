@@ -287,7 +287,8 @@ try {
       assert.equal(header.ids[3], 'canvas-settings');
       assert.equal(await ev("document.querySelector('#app-help-link').getAttribute('href')"),'help.html');
       await ev("document.querySelector('#examples-btn').click();true");
-      assert.ok(await ev("document.querySelector('.s-ctx [data-id=rl-pi]') || [...document.querySelectorAll('.s-ctx [role=menuitem]')].length>5"));
+      // Spice lists its examples; FastSim lists categories (five) that open the examples to the side.
+      assert.ok(await ev("document.querySelector('.s-ctx [data-id=rl-pi]') || [...document.querySelectorAll('.s-ctx [role=menuitem]')].length>=5"));
       assert.equal(await ev("document.querySelector('#examples-btn').getAttribute('aria-expanded')"),'true');
       await ev("document.querySelector('#apps-btn').click();true");
       assert.equal(await ev("document.querySelector('#examples-btn').getAttribute('aria-expanded')"),'false');
