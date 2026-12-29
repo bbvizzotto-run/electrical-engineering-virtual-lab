@@ -2593,7 +2593,7 @@ function openScenario(name) {
   scnBase = currentValues(); scnLast = scnPicked = name;
   if (changedFrom(before, scnBase).length) { invalidateSimulationResults(); if (!lock) projectTabs.markDirty(); }
   // the result goes with the scenario: its own, or none when the one on screen was of another scenario
-  const own = showScenarioResult(name); if (own) setWsTab('ws'); else if (scnShown && scnShown !== name) clearSimulationResults({silent: true});
+  const own = showScenarioResult(name); if (own) setWsTab('ws'); else if (scnShown && scnShown !== name) { clearSimulationResults({silent: true}); regionFlow.clear(); syncRegionFlow(); }
   say(tr(own ? 'scn.openedResult' : 'scn.opened', {name: s.label})); refreshScenarios();
   return true;
 }
@@ -2688,6 +2688,13 @@ function showScenarioResult(name, run = scnResults.get(name)) {
   const s = scenarioList().find((x) => x.name === name); if (!run?.msg || !s || running()) return false;
   const old = run.sign !== scenarioSign(s), at = shownFigs.indexOf(figures.exportState().active), {msg} = run;
   clearSimulationResults({silent: true});
+  if (msg.type === 'flowResult') {
+    // A stale algebraic solution must not be painted as the current network state.
+    regionFlow.clear();
+    if (!old) regionFlow.set(msg.results, regionFlow.signatures(flowRegions()));
+    syncRegionFlow(); $('#sep-flow').open = true; scnShown = name;
+    return !old;
+  }
   if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; view.refresh(); }
   showResults(old ? {...msg, figures: figureSpecs(msg).map(staleSpec)} : msg); simStale = old;
   if (shownFigs[at] !== undefined) figures.select(shownFigs[at]);
@@ -2707,35 +2714,47 @@ function runScenario(name) {
 async function runSelectedScenarios(names) {
   if (running() || scnBusy) return;
   const st = scenarioState(), list = st.scenarios.filter((s) => names.includes(s.name)); if (st.inSub || !list.length) return;
-  if (an.type !== 'tran' || contOn) { say(tr('scn.onlyTime')); return; }
-  if (rmsRegions().length) { say(tr('scn.noRms')); return; }   // Simulate sends it to another solver (runRegionRms)
+  if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
+  leaveAutoOp();
+  const flowBatch = an.type === 'op';
+  if ((!flowBatch && an.type !== 'tran') || (!flowBatch && contOn)) { say(tr('scn.onlyTime')); return; }
+  if (flowBatch && !flowRegions().length) { say(tr('an.opNeedsRegion')); return; }
+  if (!flowBatch && rmsRegions().length) { say(tr('scn.noRms')); return; }   // Simulate sends it to another solver (runRegionRms)
   if (st.modified && !lock) { say(tr('scn.saveFirst')); return; }
   if (st.errors || !simValid()) { say(tr('run.invalid', {message: tr(st.errors ? 'tab.model' : 'tab.sim')})); return; }
   const shown = list.some((s) => s.name === st.active) ? st.active : list[0].name;
   if (shown !== st.active && !openScenario(shown)) return;
   scnLast = scnPicked = shown;
   const failed = [], t0 = performance.now(); let ended = 0, onlyShown = null;   // onlyShown: the result of the open scenario when it is too big to keep
-  clearSimulationResults({silent: true}); consolePanel.clearWarnings(); scnBusy = true;
+  clearSimulationResults({silent: true}); if (flowBatch) { regionFlow.clear(); syncRegionFlow(); } consolePanel.clearWarnings(); scnBusy = true;
   const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); scnResults.set(s.name, {failed: true, sign: scenarioSign(s)}); refreshScenarios(); };
   try {
     const jobs = [], diagrams = new Map(), whole = prepareOpenModel(); if (!whole) return;   // what is pending goes into the text first, as in Simulate
     for (const s of list) {
       const r = scenarioModel(s, whole), check = r.error ? null : checkModel(r.model);
       if (r.error || !check.ok) { fail(s, tr('run.invalid', {message: r.error ?? check.message})); continue; }
-      if (!await compileSimpleCBlocks(r.model)) { fail(s, tr('scn.notCompiled')); continue; }   // the reason is already in the console
+      const regions = flowBatch ? regionsOfState(r.model.diagram).regions.filter(isFlowRegion) : [];
+      if (flowBatch && !regions.length) { fail(s, tr('an.opNeedsRegion')); continue; }
+      if (!flowBatch && !await compileSimpleCBlocks(r.model)) { fail(s, tr('scn.notCompiled')); continue; }   // the reason is already in the console
       diagrams.set(s.name, r.model.diagram.components ?? []);
-      jobs.push({scenario: s, origin: originOf(s), message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine(), ...(replayOn(s) ? {commands: replayOf(s, r.model)} : {})}});
+      jobs.push({scenario: s, origin: originOf(s), message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine(), ...(flowBatch ? {type: 'flow', regions} : replayOn(s) ? {commands: replayOf(s, r.model)} : {})}});
     }
     if (jobs.length) {
       runContinuous = false; liveRun = null; setRunning(true);
+      if (flowBatch) $('#pause-sim').hidden = true;
       const all = runScenarios(jobs, {
         makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: workerLimit(navigator),
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {
+          if (flowBatch) {
+            for (const r of msg.results) for (const x of regionFlow.messages(r)) log(`${s.label}: ${r.region}: ${x.text}`, x.severity === 'error' ? 'error' : 'warn');
+            if (msg.results.some(r => !r.ok)) { fail(s, tr('flow.doneFailed', {regions: msg.results.filter(r=>!r.ok).map(r=>r.region).join(', ')})); return; }
+          }
           if (msg.postError) log(`${s.label}: ${tr('run.postFailed', {message: msg.postError})}`, 'error');
           logChecks(msg.checks, `${s.label}: `);
           const run = {msg, sign: scenarioSign(s), origin: jobs.find((x) => x.scenario === s).origin}; ended++; if (!keepScenario(s.name, run) && s.name === shown) onlyShown = run; refreshScenarios();
+          if (flowBatch) return;
           saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.commands && !replayOn(s) ? '' : s.name); if (s.save && s.commands && !replayOn(s)) log(tr('scn.csvByHand', {name: s.label}), 'warn');
         },
         onError: (s, msg) => fail(s, engineError(msg)),
@@ -2754,6 +2773,7 @@ async function runSelectedScenarios(names) {
 /** Puts the results of these scenarios among the saved runs and opens Compare with them. Only when the person asks. */
 function compareScenarios(names) {
   const list = scenarioList().filter((s) => names.includes(s.name) && scnResults.get(s.name)?.msg), lost = []; if (list.length < 2 || running()) return;
+  if (list.some(s => scnResults.get(s.name).msg.type === 'flowResult')) { say(tr('scn.flowCompare')); return; }
   for (const s of list) { const {msg} = scnResults.get(s.name), saved = savedRuns.save({...runDataOf(msg), figures: figureSpecs(msg)}, s.label, {origin: `scenario:${s.name}`}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
   const mine = new Set(list.map((s) => `scenario:${s.name}`)); comparePanel.state.showCurrent = !list.some((s) => s.name === scnShown);
   for (const r of savedRuns.list()) if (r.origin?.startsWith('scenario:') && !mine.has(r.origin)) savedRuns.remove(r.id);
@@ -2781,6 +2801,11 @@ function originFile(s) {
 async function scenarioFiles(name, parts) {
   const {msg} = scnResults.get(name), text = (t) => new TextEncoder().encode(t), files = [];
   if (parts.includes('signals')) {
+    if (msg.type === 'flowResult') {
+      files.push({name: 'power-flow.json', data: text(JSON.stringify(msg.results, null, 2))});
+      const csv = ['region,bus,energized,V_V,V_pu,angle_deg', ...msg.results.flatMap(r => r.buses.map(b => [r.region,b.id,b.live,b.live?b.V:'',b.live?b.V/b.Vnom:'',b.live?b.angle:''].map(x => '"' + String(x).replaceAll('"','""') + '"').join(',')))].join('\n');
+      files.push({name: 'power-flow-buses.csv', data: text(csv+'\n')});
+    }
     const columns = signalColumns(msg, false); if (msg.t && columns.length) files.push({name: tr('scn.fileSignals') + '.csv', data: text(signalCsv(msg.t, columns))});
     for (const [file, t] of Object.entries(msg.files ?? {})) files.push({name: fileName(file.split('/').at(-1), 'file.csv'), data: text(t)});
   }

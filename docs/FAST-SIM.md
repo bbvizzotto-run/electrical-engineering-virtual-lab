@@ -1142,6 +1142,8 @@ os números do PI da Tabela 5**. Testes: `tests/fastsim-example-pv-boost.test.mj
 
 **Exemplo `distribution-feeder.evlm` (Região SEP).** Rede de 13,8 kV, tronco trifásico, ramal da fase A com transformador de poste e ramal B–C, todos com a mesma matriz de impedâncias por km. Simular resolve o fluxo por fase; em Transitório, o mesmo desenho roda no tempo. Teste: `tests/fastsim-distribution-feeder.test.mjs`.
 
+**Exemplo `ieee33-contingencias.evlm` (Região SEP).** Alimentador radial de 33 barras, caso base e 32 aberturas de linha independentes. Relatório em lote via Node, resultados e limites em [SEP-IEEE33.md](SEP-IEEE33.md).
+
 **Exemplo `ieee30-gd-faltas.evlm` (Região SEP).** IEEE 30 barras (dados MATPOWER, BSD-3) adaptado do artigo ETASR 17081 (CC BY 4.0), com GD nas barras 12 e 18 e faltas por cenário. Validação e decisões em `docs/SEP-IEEE30.md`.
 **Exemplo `swer-line.evlm` (Região SEP).** Rede monofilar com retorno por terra (MRT) de 19,9 kV: transformador de isolamento entre as fases A e B, 22 km de linha calculada pelo condutor e pelo solo (`input` = geometry), dois consumidores e as resistências de aterramento. Ver [SEP-MRT.md](SEP-MRT.md). Teste: `tests/sep-mrt.test.mjs`.
 

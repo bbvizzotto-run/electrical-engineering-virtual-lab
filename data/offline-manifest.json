@@ -4085,6 +4085,8 @@
         "experiments/fast-sim/examples/hvdc-elo-fluxo/index.html",
         "experiments/fast-sim/examples/ieee30-gd-faltas.evlm",
         "experiments/fast-sim/examples/ieee30-gd-faltas/index.html",
+        "experiments/fast-sim/examples/ieee33-contingencias.evlm",
+        "experiments/fast-sim/examples/ieee33-contingencias/index.html",
         "experiments/fast-sim/examples/inverter-motor-live.json",
         "experiments/fast-sim/examples/inverter-motor-live/index.html",
         "experiments/fast-sim/examples/inverter-motor.json",
