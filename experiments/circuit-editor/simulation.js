@@ -8,6 +8,7 @@ import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circ
 import {parseEngineeringNumber, formatEngineeringNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
+import {SPICE_SWEEP_TYPES} from '../../assets/js/editor/domains/spice-widgets.js?v=1.1.183';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
@@ -110,9 +111,9 @@ export function settingsToForm(kind, value) {
 }
 
 /**
- * @param {{doc:object, stack:object, tr:(k:string,p?:object)=>string, analysis:{submit:Function}, buildCircuit:()=>string|null,
- *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
- *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
+ * @param {{doc:object, stack:object, tr:(k:string,p?:object)=>string, analysis:{submit:Function}, buildCircuit:(kind:string,signal:AbortSignal)=>Promise<string|null>,
+ *   nodeLabel:(node:string)=>string, runOperatingPoint:(o:{signal:AbortSignal})=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
+ *   onResults?:(o:{quiet:boolean})=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
 export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, onTransient = () => {}, hasTransientReadings = () => false, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
@@ -130,7 +131,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     const field=(kind,key)=>{const e=input(kind,key);return e.getAttribute('aria-invalid')==='true'?'':e.value;};
     const kind=type(), source=field('dc','source');
     const component=doc.state.components.find(c=>c.id===source);
-    const unit=component?.type==='isource'?'A':['vsource','vgnd'].includes(component?.type)?'V':'';
+    const unit=component?.type==='isource'?'A':['vsource','vgnd',...SPICE_SWEEP_TYPES].includes(component?.type)?'V':'';
     const tstop=field('tran','tstop');
     let dt=''; if(kind==='tran'){   // output step; empty means total time / AUTO_STEPS (the engine's internal step is adaptive)
       dt=field('tran','tstep'); if(!dt&&tstop){try{dt=String(parseEngineeringQuantity(tstop,'s')/AUTO_STEPS);}catch{}}
@@ -276,13 +277,25 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     return r.value;
   }
 
-  async function run(kind) {
+  /** `quiet`: asked by a widget of the diagram, which stays on the screen (onResults gets it). */
+  async function run(kind, {quiet = false} = {}) {
+    if (kind === 'op') { clear(); await identified((signal) => runOperatingPoint({signal})); return; }
     onRunStart?.();   // the messages of an earlier run are not this run's (the app empties the Warnings list)
     const value = commit(kind);
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
-    let circuit; try { circuit = await buildCircuit(kind); } catch (e) { clear(); message(String(e?.message ?? e), 'ce-err'); return; }   // the initial script or a field expression failed
-    const card = analysisLines({[kind]: value}).join('\n') || null;
     clear();
+    await identified((signal) => analyse(kind, value, signal, quiet));
+  }
+  /** Gives a run its identity before the initial script runs: an edit, another run, Stop or another tab ends it also while the circuit is being prepared. */
+  async function identified(work) {
+    abort = new AbortController(); const mine = abort;
+    running = true; syncUi();
+    try { await work(mine.signal); } finally { if (abort === mine) { running = false; syncUi(); } }
+  }
+  async function analyse(kind, value, signal, quiet) {
+    let circuit; try { circuit = await buildCircuit(kind, signal); } catch (e) { if (!signal.aborted) message(String(e?.message ?? e), 'ce-err'); return; }   // the initial script or a field expression failed
+    if (signal.aborted) return;
+    const card = analysisLines({[kind]: value}).join('\n') || null;
     const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
     const widgetsRead = kind === 'tran' && hasTransientReadings();   // the widgets of the diagram read the end of a transient: enough reason to run it, without a figure
     if (circuit && !meters().length && !hasMeas && !widgetsRead) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
@@ -290,13 +303,11 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     const loose = circuit ? looseNodes() : null;   // a node without a DC path to ground: refuse, as ngspice does, instead of plotting ~1e9 V
     if (loose) { message(tr('anNoDcPath', {nodes: loose.nodes.join(', ')}), 'ce-err'); showLooseNodes(loose); return; }
     message(tr('opRunning'));
-    abort = new AbortController(); const mine = abort;
-    running = true; syncUi();
     try {
       // The card goes before .end; sources keep their waveform/AC specification.
       const netlist = circuit.replace(/\n\.end\s*$/i, `\n${[card, ...extra].join('\n')}\n.end\n`);
-      const {result: r, measures, steps, diagnostics = []} = await analysis.submit({kind, netlist}, {signal: mine.signal});
-      if (mine.signal.aborted) return;
+      const {result: r, measures, steps, diagnostics = []} = await analysis.submit({kind, netlist}, {signal});
+      if (signal.aborted) return;
       if (kind === 'tran' && !r.converged) { message(tr('anNotConverged', {reason: r.reason}), 'ce-err'); return; }
       if (kind === 'dc' && r.failed.length === r.sweep.length) { message(tr('anNotConverged', {reason: 'DC'}), 'ce-err'); return; }
       // A DC sweep plots like a transient with the swept source value on the x axis.
@@ -342,14 +353,14 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       } else outs.push(...build(r, '', sig));
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
       last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: stepSignalsMismatch || !outs.length ? null : sig};
-      if (mine.signal.aborted) return;
+      if (signal.aborted) return;
       if (kind === 'tran') onTransient(netlist, {tran: r});   // the widgets of the diagram show the end of the run (of the first value, with `.step`)
       for (const o of outs) showFigure(o.spec);
       // the measured signals and the .meas values are variables of the Workspace table (name, size, class), as in MATLAB
       const signalRows = !outs.length || stepSignalsMismatch ? [] : Object.entries(sig).map(([k, v]) => { const cols = v?.columns ? v.columns.length : 1, n = v?.columns ? v.columns[0].length : v.length; return variableRow({name: shownAs[k] ?? k, text: `matrix ${n}x${cols}`}); });
       const measRows = measureRows(steps ? steps.runs.map((run) => run.measures) : [measures], shortNum);
       if (outs.length || measRows.length) onWorkspace([...signalRows, ...measRows]);
-      if (outs.length) onResults();
+      if (outs.length) onResults({quiet});
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       if (stepSignalsMismatch) message(tr('anStepAxesMismatch'), 'ce-warn');
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
@@ -365,24 +376,21 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       if (steps) showStepMeasures(steps); else showMeasures(measures);
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : res.time.length});
     } catch (e) {
-      if (e?.name === 'AbortError') return;
+      if (signal.aborted || e?.name === 'AbortError') return;
       const code = e?.code;
       if (code === 'SIGNAL_NAME_COLLISION') { message(e.message, 'ce-err'); return; }
       if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
       if (code === 'DDT_CONTROLLED_UIC_UNSUPPORTED') { message(tr('ddtUicUnsupported'), 'ce-err'); return; }
       if (code === 'AC_BEHAVIORAL_NONDIFFERENTIABLE') { message(acNondifferentiableMessage(e), 'ce-err'); return; }
       message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');
-    } finally {
-      if (abort === mine) { running = false; syncUi(); }
     }
   }
   /** Play: the chosen type decides what runs (operating point = the table of node voltages). */
-  async function playNow() {
+  async function playNow(options) {
     if (running) return;
     const kind = type();
-    if (kind === 'op') { clear(); await runOperatingPoint(); return; }
-    clearOperatingPoint();
-    await run(kind);
+    if (kind !== 'op') clearOperatingPoint();
+    await run(kind, options);
   }
   function stopNow() { if (!running) return; abort?.abort(); running = false; syncUi(); message(tr('simStopped')); }
 
@@ -395,7 +403,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     e.addEventListener('change', () => { if (!running) { clear(); commit(kind); if (k === 'tsave') { const s = parseSaveStep(e.value); if (s > 0) e.value = saveStepText(s); } /* text typed by the user (with n, u, m, k, M, G) stays exactly as written */ } });
     e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
   }
-  play.addEventListener('click', playNow);
+  play.addEventListener('click', () => playNow());
   // The toolbar icon opens the setup; simulation runs from the toolbar.
   config.addEventListener('click', () => { if (!running && !dialog.open) dialog.showModal(); });
   for (const id of ['#sim-close', '#sim-done']) $(id).addEventListener('click', () => dialog.close());

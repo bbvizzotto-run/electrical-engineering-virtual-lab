@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/analysis-menu.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/widgets.css?v=1.1.183">
 </head>
 <body class="ce">
 <div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="Spice"><span class="eevl-loading-text">Carregando Spice…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
@@ -106,6 +107,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-example" data-m="example" data-m-tip="exampleTip" data-icon="example"></button>
     </div>
     <div id="doc-tabs"></div>
+    <div class="ce-canvas-tools" id="canvas-tools" hidden><button type="button" class="ce-btn" id="canvas-mode" aria-pressed="false" data-m-aria="canvasMode"></button></div>
     <div id="canvas" class="ce-canvas"></div>
     <div class="ce-nudge" id="nudge" role="group" data-m-aria="nudgeGroup" hidden>
       <button type="button" class="ce-btn ce-icon-btn" id="nudge-up" data-m="nudge_up" data-m-tip="nudgeTip" data-icon="chevron-up"></button>
@@ -316,6 +318,9 @@
 <link rel="modulepreload" href="../../assets/js/editor/view/wire-route.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/widgets/acquisition.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/widgets/contract.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/widgets/dom.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/widgets/face-controller.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/widgets/interaction.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/widgets/nodes.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/widgets/run-state.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/widgets/sink-feed.js?v=1.1.183">
