@@ -22,7 +22,7 @@ export function sliderValueAt(params, track, point) {
 }
 
 /** The step of a keyboard or button increment: the parameter, or 1 % of the range when the widget is continuous. */
-export const incrementOf = (p) => (p.step > 0 ? p.step : (p.max - p.min) / 100);
+export const incrementOf = (p) => (p.integer ? Math.max(1, Math.round(p.step > 0 ? p.step : 1)) : p.step > 0 ? p.step : (p.max - p.min) / 100);   // a whole-number widget always moves by at least 1: a 1 % step would round back to the same value
 
 /** New value after `direction` (+1 / -1) times `multiple` steps, clamped and snapped. */
 export function stepValue(params, value, direction, multiple = 1) {
@@ -46,8 +46,8 @@ export function keyCommand(type, params, value, key, {up = false} = {}) {
     case 'ArrowLeft': case 'ArrowDown': return {value: stepValue(p, value, -1)};
     case 'PageUp': return {value: stepValue(p, value, +1, 10)};
     case 'PageDown': return {value: stepValue(p, value, -1, 10)};
-    case 'Home': return {value: p.min};
-    case 'End': return {value: p.max};
+    case 'Home': return {value: snapValue(p, p.min)};
+    case 'End': return {value: snapValue(p, p.max)};   // the same quantization as dragging to the end: with step 0.3 in [0, 1] the largest value is 0.9
     default: return null;
   }
 }
