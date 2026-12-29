@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protótipo: editor visual de equações</title>
+</head>
+<body>
+<main>
+<h1>Editor visual de equações <small>protótipo do estudo L4b.0</small></h1>
+<div id="stage"></div>
+<p id="notice" role="status"></p>
+<div id="palette" role="group" aria-label="Estruturas"></div>
+<div id="tray" role="group" aria-label="Símbolos"></div>
+<label for="latex">LaTeX guardado na aula</label>
+<textarea id="latex" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<div class="line">
+<label for="examples">Exemplo</label>
+<select id="examples"></select>
+<button type="button" id="undo">Desfazer</button>
+<button type="button" id="redo">Refazer</button>
+<button type="button" id="clear">Limpar</button>
+</div>
+<p id="policy" role="status"></p>
+</main>
+</body>
+</html>
