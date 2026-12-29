@@ -73,6 +73,13 @@ for(const mode of ['debug','fast'])await check(`${mode}: workers is a maximum: a
     assert(/parfor asked for 4 Workers; 2 run at once/.test(result.text),'no warning: '+result.text);
     assert(fixture.workers.length-before===2+(mode==='fast'?1:0),'a Worker for each of the 2 blocks: '+(fixture.workers.length-before));
     assert(fixture.peak.n<=2+(mode==='fast'?1:0),'more calculation Workers at once than threads-1: '+fixture.peak.n);
+    // the warning comes once in each run: again in the next one, and after a Stop
+    const again=await fixture.run("y=zeros(1,32); parfor (i=1:32, workers=4); y(i)=i^2; end; disp(sum(y));",mode);
+    assert((again.text.match(/parfor asked for 4 Workers/g)||[]).length===1,'no warning in the second run: '+again.text);
+    fixture.messages.length=0;fixture.session.run("y=zeros(1,8); parfor (i=1:8, workers=4); t=svd(eye(150)); y(i)=sum(t); end;",{mode,lang:'en'});
+    await new Promise(r=>setTimeout(r,300));fixture.session.stop();await new Promise(r=>setTimeout(r,800));
+    const afterStop=await fixture.run("y=zeros(1,32); parfor (i=1:32, workers=4); y(i)=i^2; end; disp(sum(y));",mode);
+    assert((afterStop.text.match(/parfor asked for 4 Workers/g)||[]).length===1,'no warning after Stop: '+afterStop.text);
   }finally{threads(64);fixture.session.dispose();}
 });
 for(const mode of ['debug','fast'])await check(`${mode}: two real child Workers compute deterministic slices under inherited CSP`,async()=>{
