@@ -12,8 +12,8 @@ function lab() {
 }
 const jobs = (n) => Array.from({ length: n }, (_, i) => ({ scenario: { name: `s${i}` }, message: { type: 'run', i } }));
 
-test('as many Workers as cores, up to 8, fewer with little memory', () => {
-  assert.deepEqual([workerLimit({ hardwareConcurrency: 4 }), workerLimit({ hardwareConcurrency: 32 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 2 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 4 }), workerLimit({}), workerLimit({ hardwareConcurrency: 1 })], [4, 8, 2, 4, 2, 1]);
+test('as many Workers as threads minus one (it stays with the system), up to 8, fewer with little memory', () => {
+  assert.deepEqual([workerLimit({ hardwareConcurrency: 4 }), workerLimit({ hardwareConcurrency: 32 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 2 }), workerLimit({ hardwareConcurrency: 8, deviceMemory: 4 }), workerLimit({}), workerLimit({ hardwareConcurrency: 1 })], [3, 8, 2, 4, 1, 1]);
 });
 
 test('never more than the limit; a failure and a handler that throws leave the others going; each is answered once', async () => {
@@ -51,4 +51,17 @@ test('power flow workers finish on flowResult, preserving per-scenario outputs',
   await r.finished;
   assert.deepEqual(got,[['s1',[{ok:true}]],['s2',[{ok:true,buses:[]}]]]);
   assert.deepEqual(bad,['s0']); assert.equal(l.most,2);
+});
+
+test('with reuse a few Workers do all the jobs, one after the other, and are ended at the end', async () => {
+  const l = lab(), got = [], r = runScenarios(jobs(5), { makeWorker: l.makeWorker, limit: 2, reuse: true, onResult: (s) => got.push(s.name), onError: () => assert.fail('none') });
+  await tick(); assert.equal(l.all.length, 2);
+  for (let k = 0; k < 5; k++) { const w = l.all.find((x) => x.sent.length > (x.answered ?? 0) && !x.dead); w.answered = (w.answered ?? 0) + 1; w.say({ type: 'flowResult' }); }
+  await r.finished; assert.equal(l.all.length, 2); assert.equal(l.most, 2); assert.deepEqual(got.sort(), ['s0', 's1', 's2', 's3', 's4']); assert.ok(l.all.every((w) => w.dead));
+});
+
+test('a Worker that never answers fails after the time limit and the others go on', async () => {
+  const l = lab(), got = [], bad = [], r = runScenarios(jobs(2), { makeWorker: l.makeWorker, limit: 1, timeoutMs: 20, onResult: (s) => got.push(s.name), onError: (s, m) => bad.push([s.name, m.message]) });
+  await new Promise((x) => setTimeout(x, 40)); assert.equal(l.all[0].dead, true); assert.equal(l.all.length, 2); l.all[1].say({ type: 'result' }); await r.finished;
+  assert.deepEqual(got, ['s1']); assert.equal(bad[0][0], 's0'); assert.match(bad[0][1], /timeout/);
 });

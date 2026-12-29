@@ -2766,7 +2766,7 @@ async function runSelectedScenarios(names) {
       runContinuous = false; liveRun = null; setRunning(true);
       if (flowBatch) $('#pause-sim').hidden = true;
       const all = runScenarios(jobs, {
-        makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: workerLimit(navigator),
+        makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: workerLimit(navigator), reuse: flowBatch, timeoutMs: flowBatch ? 120000 : 0,
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {

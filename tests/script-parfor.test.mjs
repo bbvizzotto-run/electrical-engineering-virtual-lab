@@ -92,7 +92,7 @@ test('executor balances every iteration across requested lanes and validates cou
     }
     terminate() {}
   }
-  const executor=createParforExecutor({createWorker:()=>{created++;return new WorkerStub();}});
+  const executor=createParforExecutor({threads:64,createWorker:()=>{created++;return new WorkerStub();}});
   const text=JSON.stringify({index:'i',inputs:[],outputs:['y'],body:'y(i)=i;',line:1,bodyLine:1});
   try {
     for(const workers of [undefined,4,10,1,32,undefined]) {
@@ -206,4 +206,15 @@ test('parallel child plans reject linked script control-flow markers explicitly'
  const source='y=zeros(1,2); parfor i=1:2; y(i)=simular(i); end';
  const externalFiles={'simular.m':'function y=simular(x)\nsetup;\ny=x;\nend','setup.m':'x=x+1;\nreturn;'};
  assert.equal(translate(source,{externalFiles}).errors[0].code,'parforUnsupported');
+});
+
+test('executor never starts more Workers than the threads of the device minus one', async () => {
+  const { createParforExecutor } = await import('../assets/js/script/exec/parfor-executor.js');
+  let created = 0;
+  class W extends EventTarget { postMessage(m) { setTimeout(() => this.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'parfor-task-result', id: m.id, values: Float64Array.from({ length: m.end - m.start + 1 }, (_, i) => m.start + i) } })), 0); } terminate() {} }
+  const text = JSON.stringify({ index: 'i', inputs: [], outputs: ['y'], body: 'y(i)=i;', line: 1, bodyLine: 1 });
+  for (const [threads, workers, expected] of [[4, 32, 3], [2, 8, 1], [1, 4, 1], [16, 4, 4]]) {
+    const ex = createParforExecutor({ threads, createWorker: () => { created++; return new W(); } }), before = created;
+    try { const v = await ex.run({ text, bounds: [1, 1, 40], inputs: [], workers }); assert.equal(created - before, expected); assert.equal(v.length, 40); } finally { ex.dispose?.(); }
+  }
 });
