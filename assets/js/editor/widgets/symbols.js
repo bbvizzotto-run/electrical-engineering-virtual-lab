@@ -5,7 +5,7 @@
 import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue} from './contract.js?v=1.1.183';
 import {scopeTrace} from './trace.js?v=1.1.183';
 
-/** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. Locale `lang` only changes the decimal mark. */
+/** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. The decimal mark is the point in every language (docs/I18N.md, formatNumber): `lang` is kept for the callers and changes nothing. */
 export function formatValue(value, {decimals = null, step = 0, integer = false} = {}, lang = 'en') {
   if (typeof value !== 'number' || Number.isNaN(value)) return '—';
   if (!Number.isFinite(value)) return value > 0 ? '∞' : '−∞';
@@ -15,7 +15,7 @@ export function formatValue(value, {decimals = null, step = 0, integer = false} 
     else if (step > 0) { d = 0; while (d < 9 && Math.abs(Math.round(step * 10 ** d) / 10 ** d - step) > 1e-9 * Math.max(1, step)) d++; }
     else d = 3;
   }
-  return new Intl.NumberFormat(lang, {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false}).format(Object.is(value, -0) ? 0 : value);
+  return new Intl.NumberFormat('en-US', {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false}).format(Object.is(value, -0) ? 0 : value);
 }
 
 const text = (x, y, s, o = {}) => ({k: 'text', x, y, text: String(s), size: o.size ?? 10, anchor: o.anchor ?? 'start', fill: o.fill ?? 'ink', weight: o.weight ?? 400, mono: !!o.mono});
