@@ -594,6 +594,14 @@ transição por id e passo (aperto e soltura juntos viram dois passos consecutiv
 (`{seq, step, t, id, kind, value}`) no resultado; um id que não é bloco `input` é recusado (`inputRefused`). `createReplay(inputLog)`
 reproduz a execução nos mesmos passos. O passo de simulação nunca muda. Testes: `tests/fastsim-inputs.test.mjs`.
 
+**Widgets de comando no FastSim (W3).** `cmd_slider`, `cmd_numeric`, `cmd_switch` e `cmd_button` (o prefixo existe porque `switch` e `button`
+já nomeiam componentes do FastSim) são faces do bloco `input`: o id do componente é o canal. O botão Editar/Interagir da barra do Canvas
+(`mountModeToggle`, infraestrutura geral) alterna o modo; em Interagir, `assets/js/editor/widgets/face-controller.js` (compartilhado,
+sem motor) transforma ponteiro, toque e teclado em comandos, com as mesmas regras de `interaction.js`. O FastSim os envia ao Worker
+(`{type:'input'}`) somente durante uma execução ao vivo e não pausada; fora disso os comandos ficam desabilitados e dizem por quê.
+A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Cada comando fica em `inputLog`
+com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
+
 ### 3.6 Formas de onda e fontes: vocabulário compartilhado
 
 DC/Constant, Step, Ramp, Sine, Pulse e outras formas de onda podem compartilhar

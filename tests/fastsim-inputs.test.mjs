@@ -67,3 +67,11 @@ test('the commands do not change the simulation step', async () => {
   assert.equal(cmd.stats.steps, plain.stats.steps);
   assert.deepEqual(Array.from(cmd.t), Array.from(plain.t));
 });
+
+test('a command widget (`cmd_slider`) is an input channel under its component id', async () => {
+  const m = model(); m.netlist.components[0] = {id: 'S1', type: 'cmd_slider', params: {initial: 1}, ports: {y: 'x'}};
+  const q = first([['S1', 5]]);
+  const r = await runModel(m, {}, {loader, keepResult: true, commands: q});
+  assert.equal(r.inputLog.length, 1); assert.equal(r.inputLog[0].id, 'S1');
+  assert.equal(at(r, 0.005), 10);
+});

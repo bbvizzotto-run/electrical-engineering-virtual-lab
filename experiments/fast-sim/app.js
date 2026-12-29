@@ -28,7 +28,9 @@ import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.
 import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
-import {isFastSimWidget} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
+import {isFastSimWidget, isFastSimCommand, contractTypeOf, widgetParamsOf} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
+import {attachFaceController} from '../../assets/js/editor/widgets/face-controller.js?v=1.1.183';
+import {mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
 import {sinkState, seriesFromSnapshot, seriesFromResult} from '../../assets/js/editor/widgets/sink-feed.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -1884,9 +1886,25 @@ function syncSimIcon() {
   b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
 }
 /** Visualization widgets of the Canvas that take part in a run (a disabled component is not in the circuit that runs). */
-const widgetSinks = () => doc.state.components.filter((c) => isFastSimWidget(c.type) && c.disabled !== true);
+const widgetSinks = () => doc.state.components.filter((c) => isFastSimWidget(c.type) && !isFastSimCommand(c.type) && c.disabled !== true);
 /** The widgets show what the finished run recorded (the last value; the scope, the whole series: it draws the window it asks for). */
 function feedWidgets(result) { widgetRunState.setMany(Object.fromEntries(widgetSinks().map((c) => [c.id, sinkState(c.type, seriesFromResult(result, c.id))]))); }
+/* Commands of the widgets (W3): Interact mode of the shared Canvas; the commands go to the Worker of a LIVE run that is not paused (docs/WIDGETS-CANVAS-PLANO.md, 7). */
+let canvasMode = 'edit';
+const commandsOn = () => !!(worker && liveRun && !paused);
+const faceCtl = attachFaceController({
+  root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
+  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c)} : null; },
+  onCommand: (c) => worker?.postMessage({type: 'input', id: c.id, kind: c.kind, value: c.value}),
+  onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : 'widget.err.typed.format')),
+});
+mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
+/** Command widgets follow the run: enabled during a live run that is not paused (a pause freezes the value); a restart or the end of the run returns them to the Inspector's initial value. */
+function syncCommandWidgets() {
+  const cmds = doc.state.components.filter((c) => isFastSimCommand(c.type)), live = !!(worker && liveRun);
+  if (!live || paused) faceCtl.releaseAll();
+  widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: !paused} : {enabled: false}])));
+}
 widgetRunState.subscribe((ids) => { try { refreshWidgetFaces($('#canvas'), doc.state.components, ids); } catch (e) { console.error('widgets', e.message); } });
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
@@ -1946,7 +1964,7 @@ function showStats(stats, recs) {
 function setRunning(on) {
   refreshScenarios();
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
-  paused = false; syncPause(); syncSaveRun(); syncScriptRun();
+  paused = false; syncPause(); syncSaveRun(); syncScriptRun(); syncCommandWidgets();
   if (on) $('#run-progress').value = 0;
   if (lessonPartName) { if (on) { lessonRunRev = lessonRev; lessonRunModel = modelEvlmText(); } syncLessonBar(); }
 }
@@ -1956,7 +1974,7 @@ function syncPause() {
   b.setAttribute('aria-pressed', String(paused)); b.setAttribute('aria-label', name); b.title = name;
   b.replaceChildren(); b.append(strokeIcon(paused ? 'play' : 'pause', {className: 'ce-icon'}));
 }
-function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.requestPause(); else stallWatch?.resume(); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
+function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); if (paused) stallWatch?.requestPause(); else stallWatch?.resume(); syncPause(); syncCommandWidgets(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
 let stallWatch = null;   // heartbeat supervisor of the run's Worker (workers/heartbeat.js), only for models with code blocks
 const CODE_BLOCKS = ['simple_c', 'c_function', 'blackbox', 'sim_dsp'], STALL_MS = 5000;
 function endRun() { stallWatch?.stop(); stallWatch = null; liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
@@ -2114,6 +2132,7 @@ async function runSimulation() {
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
+  queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
   out.engine = kernelEngine();
   w.postMessage(out);
@@ -3338,7 +3357,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {scnResults, clearSimulationResults, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});

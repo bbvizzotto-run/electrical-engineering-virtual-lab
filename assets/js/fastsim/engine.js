@@ -293,7 +293,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt) : null;
   const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false, inputs: new Map() };
   /* commands of the widgets (`commands`: {take(step, t), pending?()}): applied at a step boundary, only to `input` blocks; the log keeps the step and instant really used */
-  const inputIds = new Set(plan.blocks.filter((b) => b.type === 'input').map((b) => String(b.id)));
+  const inputIds = new Set(plan.blocks.filter((b) => BLOCKS[b.type] === BLOCKS.input).map((b) => String(b.id)));
   const inputLog = []; let inputRefused = 0, drainInputs = true;
 
   /* blocos */

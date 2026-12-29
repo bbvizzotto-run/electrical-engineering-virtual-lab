@@ -36,7 +36,7 @@ import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './trans
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
-import { FASTSIM_WIDGET_TYPES } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
+import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
@@ -2771,8 +2771,10 @@ BLOCKS.input = {
 /** to_file: records its input like a probe; the app writes the CSV file after the run. */
 BLOCKS.to_file = BLOCKS.probe;
 /** Visualization widgets of the shared Canvas (editor/domains/fastsim-widgets.js): sinks of one signal, recorded under the component id; they change nothing in the run. */
-export const WIDGET_SINKS = new Set(FASTSIM_WIDGET_TYPES);
+export const WIDGET_SINKS = new Set(FASTSIM_SINK_TYPES);
 for (const t of WIDGET_SINKS) BLOCKS[t] = BLOCKS.probe;
+/** Command widgets: the same block as `input`; the component id is the channel the page commands. */
+for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = BLOCKS.input;
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

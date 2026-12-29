@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {WIDGET_SINKS, BLOCKS} from '../assets/js/fastsim/blocks.js';
 import {fastsimDomain, FASTSIM_CATEGORIES, getSpec} from '../assets/js/editor/domains/fastsim.js';
-import {FASTSIM_WIDGET_TYPES, fastSimWidgetSpec, contractParams, widgetParamsOf, isFastSimWidget} from '../assets/js/editor/domains/fastsim-widgets.js';
+import {FASTSIM_WIDGET_TYPES, FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, contractTypeOf, fastSimWidgetSpec, contractParams, widgetParamsOf, isFastSimWidget} from '../assets/js/editor/domains/fastsim-widgets.js';
 import {WIDGET_TYPES, widgetSize} from '../assets/js/editor/widgets/contract.js';
 import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
 import {createRunState} from '../assets/js/editor/widgets/run-state.js';
@@ -20,10 +20,10 @@ const model = (components, simulation) => ({format: 'eevl-fastsim-model', versio
 const run = (m) => runModel(m, {}, {loader});
 
 test('the three visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
-  assert.deepEqual([...FASTSIM_WIDGET_TYPES], ['display', 'led', 'scope']);
-  assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_WIDGET_TYPES]);
-  assert.deepEqual(FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types, ['display', 'led', 'scope']);
-  for (const type of FASTSIM_WIDGET_TYPES) {
+  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope']);
+  assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);
+  assert.deepEqual([...FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types].sort(), [...FASTSIM_WIDGET_TYPES].sort());
+  for (const type of FASTSIM_SINK_TYPES) {
     const d = fastsimDomain.types[type], s = getSpec(type), {w, h} = widgetSize(type);
     assert.ok(d, type); assert.equal(s.W, w); assert.equal(s.H, h);
     assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.domain, p.offset.x, p.offset.y]), [['u', 'signal-in', 'signal', 0, h / 2]]);
@@ -33,10 +33,11 @@ test('the three visualization widgets are FastSim types in their own palette cat
   }
   assert.equal(isFastSimWidget('probe'), false); assert.equal(isFastSimWidget('slider'), false);
   assert.throws(() => fastSimWidgetSpec('slider'), RangeError);
+  assert.throws(() => fastSimWidgetSpec('switch'), RangeError, 'the power switch is not a widget');
 });
 test('the parameters are the ones of the shared contract, with `label` named `caption` (a name of a component is not a label)', () => {
   for (const type of FASTSIM_WIDGET_TYPES) {
-    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[type].params).map((k) => (k === 'label' ? 'caption' : k)).sort();
+    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[contractTypeOf(type)].params).map((k) => (k === 'label' ? 'caption' : k)).sort();
     assert.deepEqual(Object.keys(spec.params).sort(), contract, type);
     assert.deepEqual(Object.keys(fastsimDomain.types[type].params).sort(), contract, type);
   }
@@ -70,4 +71,20 @@ test('the run state store tells its listeners once per update, forgets on clear 
   st.setMany({a: {value: 1}, b: {value: 2}}); st.setMany({}); assert.deepEqual(seen, [['a', 'b']]); assert.deepEqual(st.get('a'), {value: 1}); assert.equal(st.get('zz'), null);
   st.clear(); assert.equal(st.size, 0); assert.deepEqual(seen.at(-1).sort(), ['a', 'b']);
   off(); st.setMany({a: {}}); assert.equal(seen.length, 2);
+});
+
+test('the four command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
+  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button']);
+  assert.equal(contractTypeOf('cmd_switch'), 'switch'); assert.equal(contractTypeOf('display'), 'display');
+  for (const type of FASTSIM_SOURCE_TYPES) {
+    const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
+    assert.ok(d, type);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['y', 'signal-out', w, h / 2]]);
+    assert.equal(BLOCKS[type], BLOCKS.input);
+    assert.ok(isFastSimWidget(type));
+  }
+  assert.ok(fastsimDomain.types.switch && !isFastSimWidget('switch'), 'the power switch is untouched');
+  // the initial value reaches the run, and the component id is the channel
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
+  assert.ok(r.signals.D1.every((v) => v === 6));
 });

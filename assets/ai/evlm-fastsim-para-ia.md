@@ -154,6 +154,10 @@ to_file(u:in | file="signals.csv", save="on-run" {on-run|button})
 ### widgets
 
 ```
+cmd_button(y:out | caption)
+cmd_numeric(y:out | caption, unit, min=0, max=1, step=0.1, initial=0, integer=false)
+cmd_slider(y:out | caption, unit, min=0, max=1, step=0.1, initial=0, orientation="horizontal" {horizontal|vertical})
+cmd_switch(y:out | caption, initial=false)
 display(u:in | caption, unit, decimals=3)
 led(u:in | caption, threshold=0.5, color="green" {green|red|blue})
 scope(u:in | caption, unit, window=1, autoscale=true, ymin=-1, ymax=1)
