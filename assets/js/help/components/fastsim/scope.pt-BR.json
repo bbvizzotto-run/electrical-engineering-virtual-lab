@@ -74,7 +74,8 @@
     "notes": [
       "Valores fora do eixo vertical fixo são cortados nas bordas do gráfico.",
       "No modo Interagir, durante a execução, o botão do canto congela a tela e a solta; a simulação e a aquisição continuam. Depois de um Único, ele arma o trigger de novo.",
-      "O ponto ao lado do botão é verde quando a tela atualiza, cinza à espera do trigger e vermelho quando está parada."
+      "O ponto ao lado do botão é verde quando a tela atualiza, cinza à espera do trigger e vermelho quando está parada.",
+      "No Inspector e no menu de contexto do osciloscópio, \"Abrir como figura\" leva o intervalo da tela, com todas as amostras guardadas, para uma figura com zoom e cursores; \"Baixar CSV das amostras\" salva tudo o que o buffer guarda. Os dois funcionam durante a execução, no fim dela e depois de Parar."
     ]
   },
   "examples": [

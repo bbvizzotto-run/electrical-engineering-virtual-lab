@@ -9,11 +9,15 @@ import { minMaxDecimate } from '../editor/widgets/trace.js?v=1.1.183';
 /** Buffers of raw rows {t, y: [...]}, to transfer them to the page without a copy. */
 export const rowsBuffers = (rows) => (rows ? [rows.t.buffer, ...rows.y.map((a) => a.buffer)] : []);
 
+/** The same for what an instrument keeps, {stored, capture}. */
+export const keptBuffers = (kept) => (kept ? [...rowsBuffers(kept.stored), ...rowsBuffers(kept.capture)] : []);
+
 export function createInstruments(specs, { maxPoints = 1200 } = {}) {
   const list = new Map();
   /** What a screen draws: per channel its own decimated {t, y} (each bucket keeps its minimum and maximum). The raw rows are not touched. */
   const traces = (rows) => rows.y.map((y) => { const d = minMaxDecimate(rows.t, y, maxPoints); return { t: Float64Array.from(d.t), y: Float64Array.from(d.y) }; });
   const rawCapture = (c) => { const { n, t0, t1, trigger, partial, t, y } = c; return { n, t0, t1, trigger, partial, t: t.slice(), y: y.map((a) => a.slice()) }; };   // a copy: the buffers are transferred
+  const keep = (i) => ({ channels: i.channels, stored: i.q.stored(), capture: i.q.capture ? rawCapture(i.q.capture) : null, memory: i.q.memory });
   return {
     /** Finds the signals in the records of the compiled model and gives the taps of the engine. Throws when a signal is not there or is complex. */
     bind(records, widgets = []) {
@@ -46,7 +50,7 @@ export function createInstruments(specs, { maxPoints = 1200 } = {}) {
         return out;
       });
     },
-    /** A command of the page: 'arm', 'configure' (settings), 'stored' (all the raw rows kept) or 'capture' (the raw rows of the last capture). {ok} | {rows, channels} | {error}. */
+    /** A command of the page: 'arm', 'configure' (settings), 'stored' (all the raw rows kept), 'capture' (the raw rows of the last capture) or 'all' (`data`, as in all()). {ok} | {rows, channels} | {data} | {error}. */
     control(id, action, settings) {
       const i = list.get(id);
       if (!i) return { error: 'unknown-instrument' };
@@ -54,9 +58,10 @@ export function createInstruments(specs, { maxPoints = 1200 } = {}) {
       if (action === 'configure') { const e = i.q.configure(settings ?? {}); return e ? { error: 'settings', ...e } : { ok: true }; }
       if (action === 'stored') return { channels: i.channels, rows: i.q.stored() };
       if (action === 'capture') return { channels: i.channels, rows: i.q.capture ? rawCapture(i.q.capture) : null };
+      if (action === 'all') return { data: keep(i) };
       return { error: 'unknown-action' };
     },
     /** At the end of the run, the raw rows of every instrument: {id: {channels, stored, capture, memory}}. */
-    all() { return Object.fromEntries([...list].map(([id, i]) => [id, { channels: i.channels, stored: i.q.stored(), capture: i.q.capture ? rawCapture(i.q.capture) : null, memory: i.q.memory }])); },
+    all() { return Object.fromEntries([...list].map(([id, i]) => [id, keep(i)])); },
   };
 }
