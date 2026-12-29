@@ -52,7 +52,8 @@ test('R4: cruzar fio não liga e é permitido; junção ou dois fios num pino de
 
 test('exemplos com região SEP: nenhuma regra obrigatória violada no desenho guardado; cruzamentos e dobras só diminuem', () => {
   // teto dos itens só contados (não obrigatórios) por exemplo: cruzamentos entre redes diferentes (permitidos, a 90°, sem ponto) e fios em U
-  const SOFT = {'ieee30-gd-faltas.evlm': {crossings: 16, uTurns: 8}, 'inverter-pll-pq.evlm': {crossings: 2, uTurns: 2}};
+  const SOFT = {'ieee30-gd-faltas.evlm': {crossings: 16, uTurns: 8}, 'inverter-pll-pq.evlm': {crossings: 2, uTurns: 2},
+    'ieee33-contingencias.evlm': {crossings: 0, uTurns: 5}};   // IEEE 33: the five normally open ties leave and enter their buses on the same side (a C shape), in channels where nothing else runs
   let seen = 0;
   for (const f of readdirSync(EXAMPLES_DIR, {withFileTypes: true}).filter((e) => e.isFile() && e.name.endsWith('.evlm')).map((e) => e.name)) {
     if (!readFileSync(new URL(f, EXAMPLES_DIR), 'utf8').includes('sep_region(')) continue;

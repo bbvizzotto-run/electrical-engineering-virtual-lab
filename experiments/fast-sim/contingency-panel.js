@@ -99,6 +99,8 @@ export function createContingencyPanel({box, body, tr, lang, entries, download})
     body.replaceChildren(
       html('p', {class: 'fs-none'}, [document.createTextNode(tr('n1.note', {base: rows.find((r) => r.base)?.label ?? reference}))]),
       ...(study.regions.length > 1 ? [regionPick(study)] : []),
+      ...(study.referenceSolved ? [] : [html('p', {class: 'fs-none'}, [document.createTextNode(tr('n1.noBase', {base: rows[0] ? study.reference : ''}))])]),
+      ...(study.changedValues.length ? [html('p', {class: 'fs-none'}, [document.createTextNode(tr('n1.changed', {names: study.changedValues.join(', ')}))])] : []),
       ...(study.excluded.length ? [html('p', {class: 'fs-none'}, [document.createTextNode(tr('n1.excluded', {n: study.excluded.length, names: study.excluded.join(', ')}))])] : []),
       html('div', {class: 'fs-n1-actions'}, [csv, json]),
       html('div', {class: 'fs-n1-scroll', tabindex: 0, role: 'region', 'aria-label': tr('n1.table')}, [tbl]),

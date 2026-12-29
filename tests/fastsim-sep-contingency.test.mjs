@@ -65,3 +65,22 @@ test('studyOf: failed time-domain scenarios are not passed in; a failed flow sta
   assert.equal(rows.find((r) => r.name === 'o1').ok, false); assert.equal(rows.find((r) => r.name === 'o2').ok, false, 'the outage has no result in the chosen region: unavailable');
   assert.equal(studyOf([{name: 'base', open: [], results: [reg('R1', ok)]}, {name: 'o', open: ['L'], results: [reg('R1', ok)]}], 'nada').region, 'R1');
 });
+
+test('studyOf: the reference is the project\'s base even when it was not run; its interruptions are unavailable, and no outage becomes the reference', () => {
+  const all = flow([bus('B1', 1000), bus('B2', 950), bus('B3', 900)], 3000e3, 0, 1), cut1 = flow([bus('B1', 1000), bus('B2', null)], 0, 0, 0), cut2 = flow([bus('B1', 1000), bus('B2', 950), bus('B3', null)], 460e3, 0, 1);
+  const items = [{name: 'base', label: 'Base', open: [], results: null}, {name: 'o1', label: 'o1', open: ['L1'], results: [reg('R1', cut1)]}, {name: 'o2', label: 'o2', open: ['L2'], results: [reg('R1', cut2)]}];
+  const s = studyOf(items);
+  assert.equal(s.reference, 'base'); assert.equal(s.referenceSolved, false);
+  const rows = contingencyTable(s.entries, s.reference);
+  assert.deepEqual(rows.map((r) => r.name), ['o1', 'o2'], 'both outages stay, none is the reference'); assert.ok(rows.every((r) => !r.base && r.unservedP === null));
+  const withBase = studyOf([{...items[0], results: [reg('R1', all)]}, items[1], items[2]]), t = contingencyTable(withBase.entries, withBase.reference);
+  assert.equal(t.find((r) => r.name === 'o2').unservedP, 2540); assert.equal(t.find((r) => r.name === 'o1').unservedP, 3000);
+  assert.equal(studyOf([items[0], items[1]]), null, 'one outage alone and no base is nothing to compare');
+});
+test('studyOf: an outage that also changes values (the load) has its interruption unavailable, listed in the panel', () => {
+  const all = flow([bus('B1', 1000), bus('B2', 950)], 100e3, 0, 1), less = flow([bus('B1', 1000), bus('B2', null)], 40e3, 0, 0);
+  const s = studyOf([{name: 'base', label: 'Base', open: [], results: [reg('R1', all)]}, {name: 'o', label: 'o', open: ['L'], changed: true, results: [reg('R1', less)]}]);
+  assert.deepEqual(s.changedValues, ['o']);
+  const r = contingencyTable(s.entries, s.reference).find((x) => x.name === 'o');
+  assert.equal(r.unservedP, null); assert.equal(r.valuesChanged, true); assert.equal(r.servedP, 40);
+});

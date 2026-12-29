@@ -30,8 +30,8 @@ import { buildSimpleC } from '../fastsim/simple-c-build.js';
 import { buildCFunction } from '../fastsim/c-function-build.js';
 import { resolveFolderSources } from '../fastsim/folder-sources.js';
 import { evlmView } from './fastsim-view.js';
-import { regionsOfState } from '../editor/region-component.js';
-import { isFlowRegion } from '../editor/region-flow-model.js';
+import { regionsOfState } from '../editor/region-component.js?v=1.1.183';
+import { isFlowRegion } from '../editor/region-flow-model.js?v=1.1.183';
 
 const problemOf = (p, where) => ({ where, severity: p.severity ?? 'error', code: p.code, ...(p.kind ? { kind: p.kind } : {}), line: p.line, col: p.col, ...(p.file ? { file: p.file, fileLine: p.fileLine } : {}), message: p.message });
 /** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the FastSim does not run yet. */

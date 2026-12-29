@@ -908,8 +908,8 @@
    ]
   },
   "ieee33-contingencias": {
-   "version": 1,
-   "sha256": "e8be74d264bb1d729459bdcbcb3c61fa518f21b84e6f44c49f497fbb60b0a6cf",
+   "version": 2,
+   "sha256": "529d0eddba78e316be7be13daeb882ea7004d7c74704c9c604102a18c78768a8",
    "tolerance": 0.000001,
    "points": 33,
    "signals": {
@@ -926,6 +926,12 @@
      "date": "2026-12-29",
      "sha256": "e8be74d264bb1d729459bdcbcb3c61fa518f21b84e6f44c49f497fbb60b0a6cf",
      "reason": "New radial IEEE 33 bus baseline and independent N-1 scenarios"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-29",
+     "sha256": "529d0eddba78e316be7be13daeb882ea7004d7c74704c9c604102a18c78768a8",
+     "reason": "Redesenho unifilar do exemplo (layout e vias dos fios, sem cruzamentos, conforme as regras de desenho SEP); netlist, cenarios e resultados algebricos inalterados."
     }
    ]
   },

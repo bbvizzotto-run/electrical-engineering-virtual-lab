@@ -50,6 +50,7 @@ const FAST_CEILING = {
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
   'maquina-rede-falta-emt.evlm': { uTurns: 2, crossings: 3, crossingsNearPin: 3, throughBody: 1 }, 'maquina-rede-falta-rms.evlm': { uTurns: 1, crossings: 2, crossingsNearPin: 2 },   // sibling EMT/RMS examples; automatic rebuild only, the stored single-line drawing is hand arranged
   'motor-afundamento-emt.evlm': { uTurns: 2 }, 'motor-afundamento-rms.evlm': { uTurns: 1 },   // sibling EMT/RMS motor examples; automatic rebuild only, the stored single-line drawing is hand arranged
+  'ieee33-contingencias.evlm': { throughBody: 1, uTurns: 4, pinsOnWire: 1, overlaps: 1 },   // 106 parts, 33 buses; automatic rebuild only (the stored drawing is arranged by scripts/lib/ieee33-example.mjs and checked by tests/sep-drawing-rules.test.mjs)
   'ieee30-gd-faltas.evlm': { throughBody: 2, uTurns: 7, crossings: 5, crossingsNearPin: 4 },   // 92 parts; automatic rebuild only (the stored drawing is arranged by scripts/lib/ieee30-example.mjs)
   'distribution-feeder.evlm': { uTurns: 4 },   // automatic rebuild only; the stored single-line drawing is hand arranged (checked below)
   'voltage-regulator.evlm': { uTurns: 1 },   // idem
@@ -77,7 +78,7 @@ function fastCases() {
 const bends = (state, reg) => state.wires.reduce((n, w) => n + Math.max(0, [endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].length - 2), 0);
 // Wire ends resting on unrelated wires: same per-example ceilings as the original junction regression.
 // synchronous-generators.evlm: 0 (the straight shafts no longer leave a stub on a label pin).
-const TOUCH_CEILING = { 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'inverter-motor-live.json': 6, 'pendulum-observer.evlm': 1, 'inverter-pll-pq.evlm': 1 };
+const TOUCH_CEILING = { 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'inverter-motor-live.json': 6, 'pendulum-observer.evlm': 1, 'inverter-pll-pq.evlm': 1, 'ieee33-contingencias.evlm': 1 };
 
 test('metrics: U-turns, segments through a rect, proper crossings', () => {
   assert.ok(hasUTurn([{ x: 0, y: 0 }, { x: -10, y: 0 }, { x: -10, y: 50 }, { x: 0, y: 50 }]));
@@ -147,7 +148,7 @@ test('FastSim examples (rebuilt from their netlists): no overlaps or stray dots,
 test('FastSim clearance rule: a wire keeps a grid step from the pins it does not end at', () => {
   let total = 0;
   // synchronous-generators.evlm: shafts are drawn straight (no net labels, collinear pins), and the crowded pins of the three submodel instances leave one stub on a label pin (docs/FAST-SIM.md)
-  const FAST_TOLERANCE = { 'synchronous-generators.evlm': 1, 'inverter-pll-pq.evlm': 1 };   // inverter-pll-pq: automatic rebuild only; the stored drawing is hand arranged
+  const FAST_TOLERANCE = { 'synchronous-generators.evlm': 1, 'inverter-pll-pq.evlm': 1, 'ieee33-contingencias.evlm': 1 };   // inverter-pll-pq: automatic rebuild only; the stored drawing is hand arranged
   for (const c of fastCases()) total += Math.max(0, analyzeWires(c.state, c.reg, {}).pinsOnWire.length - (FAST_TOLERANCE[c.name] ?? 0));
   assert.equal(total, 0, `${total} pins on a wire`);
 });
@@ -165,6 +166,7 @@ test('FastSim auto-layout bends: regression ceilings (was 101; the clearance pas
     else if (c.name === 'pv-generator.evlm') assert.ok(count <= 9, 'PV generator bends ' + count);   // 14 elements with probes and a power product; auto-layout of the bare netlist
     else if (c.name === 'pv-boost-mrac.evlm') assert.ok(count <= 38, 'PV boost bends ' + count);   // two converters, switched and averaged, with their sources and energy measurement (24 with the switched ones only); auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name === 'inverter-pll-pq.evlm') assert.ok(count <= 36, 'inverter PLL example bends ' + count);   // PLL and P/Q control as submodels plus the region; auto-layout of the bare netlist (a hand arranged drawing is a later cleanup)
+    else if (c.name === 'ieee33-contingencias.evlm') assert.ok(count <= 70, 'IEEE 33 bus bends ' + count);   // 106 parts, 33 buses; auto-layout of the bare netlist (the stored drawing is arranged by the generator)
     else if (c.name === 'ieee30-gd-faltas.evlm') assert.ok(count <= 70, 'IEEE 30 bus bends ' + count);   // 92 parts, 30 buses; auto-layout of the bare netlist (the stored drawing is arranged by the generator)
     else if (c.name === 'widgets-xy.evlm') assert.ok(count <= 26, c.name + ' bends ' + count);   // widgets around an alpha-beta transform (25 parts); auto-layout of the bare netlist
     else if (c.name.startsWith('hvdc-elo-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 6 : 16), c.name + ' bends ' + count);   // sibling HVDC link examples (five parts and two grounds); auto-layout of the bare netlist
