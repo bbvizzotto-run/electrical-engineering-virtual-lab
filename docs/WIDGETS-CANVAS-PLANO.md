@@ -274,5 +274,5 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | W3a | Concluída: PR #973 mesclada (comandos ao vivo) |
 | W3b | Implementada: PR #976, aguarda revisão e merge (comandos num cenário do `.evlm`, reprodução só com o cenário escolhido). |
 | W4 | Implementada: PR #978 empilhada sobre a #976 (ensaio de aceitação no navegador e sem página; `simulate(arquivo, 'scenario', nome)` abre um cenário com os comandos gravados) |
-| W5 | Em andamento, em três partes. Parte 1, `gauge` e `bar`: PR #980, empilhada sobre a #978. Faltam `knob` e `selector` (parte 2), `xy` e `xyscope` (parte 3) |
+| W5 | Em andamento, em três partes. Parte 1, `gauge` e `bar`: PR #980, empilhada sobre a #978. Parte 2, `knob` e `selector`: PR #981, empilhada sobre a #980. Falta a parte 3, `xy` e `xyscope` |
 | W5a, W6, W7 | Não iniciadas (W5a planejada em 4.1, antes da W6) |
