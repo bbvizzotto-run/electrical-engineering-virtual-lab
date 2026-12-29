@@ -6,6 +6,11 @@ export function workerLimit({hardwareConcurrency = 2, deviceMemory = 8} = {}) {
   return Math.max(1, Math.min(Math.max(1, (hardwareConcurrency || 2) - 1), 8, deviceMemory <= 2 ? 2 : deviceMemory <= 4 ? 4 : 8));
 }
 
+/** The most Workers a person may ask for: the threads of the machine minus one. */
+export const maxThreads = ({hardwareConcurrency = 2} = {}) => Math.max(1, (hardwareConcurrency || 2) - 1);
+/** What runs: `chosen` (the number in the Scenarios tab) within 1 and `maxThreads`; without a choice, `workerLimit` (which also takes the memory into account). */
+export const threadsToUse = (nav, chosen) => Number.isInteger(chosen) ? Math.min(Math.max(1, chosen), maxThreads(nav)) : workerLimit(nav);
+
 /**
  * `jobs`: [{scenario, message}]. onResult(scenario, msg), onError(scenario, {message, ...}), onLog(scenario, text), onProgress({done, fraction}).
  * -> {finished: Promise (all answered, or terminate()), terminate(), postMessage(msg)}

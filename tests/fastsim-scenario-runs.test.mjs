@@ -1,7 +1,7 @@
 // Scenarios at the same time (experiments/fast-sim/scenario-runs.js): how many Workers, what is answered for each, stop and pause.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runScenarios, workerLimit } from '../experiments/fast-sim/scenario-runs.js';
+import { runScenarios, workerLimit, maxThreads, threadsToUse } from '../experiments/fast-sim/scenario-runs.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 /** Workers that answer when told to. */
@@ -64,4 +64,11 @@ test('a Worker that never answers fails after the time limit and the others go o
   const l = lab(), got = [], bad = [], r = runScenarios(jobs(2), { makeWorker: l.makeWorker, limit: 1, timeoutMs: 20, onResult: (s) => got.push(s.name), onError: (s, m) => bad.push([s.name, m.message]) });
   await new Promise((x) => setTimeout(x, 40)); assert.equal(l.all[0].dead, true); assert.equal(l.all.length, 2); l.all[1].say({ type: 'result' }); await r.finished;
   assert.deepEqual(got, ['s1']); assert.equal(bad[0][0], 's0'); assert.match(bad[0][1], /timeout/);
+});
+
+test('the number of threads a person may choose: 1 up to the threads of the device minus one; without a choice, what runs by default', () => {
+  const nav = { hardwareConcurrency: 8, deviceMemory: 4 };
+  assert.deepEqual([maxThreads({ hardwareConcurrency: 8 }), maxThreads({ hardwareConcurrency: 1 }), maxThreads({})], [7, 1, 1]);
+  assert.deepEqual([threadsToUse(nav, undefined), threadsToUse(nav, null), threadsToUse(nav, 2), threadsToUse(nav, 7), threadsToUse(nav, 20), threadsToUse(nav, 0), threadsToUse(nav, 2.5)], [4, 4, 2, 7, 7, 1, 4]);
+  assert.equal(threadsToUse({ hardwareConcurrency: 16, deviceMemory: 8 }, undefined), 8);
 });

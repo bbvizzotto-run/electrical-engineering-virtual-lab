@@ -1462,6 +1462,8 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
   iniciais do Inspetor não mudam.
 - **Fora da página:** `simulate('modelo.evlm', 'scenario', 'sombra')` no EEVL Scripts abre um cenário, com os comandos gravados ([SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md)).
 
+**Quantos Workers ao mesmo tempo.** Ao lado de «Simular selecionados» há o campo «Threads»: o padrão é o número de threads do aparelho menos um (um fica com o sistema operacional), no máximo 8 e menos com pouca memória; a pessoa pode baixar até 1 ou subir até threads − 1. O número mostrado é o que roda (`threadsToUse`, `scenario-runs.js`): os cenários além dele esperam e começam, em série, quando outro termina. Em lote de fluxo de potência os Workers são reaproveitados (partir um custa muito mais que o cálculo) e um cenário que não responde em 120 s falha sem parar os outros.
+
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 
 ## Grupos de componentes
