@@ -19,7 +19,7 @@ A aba **Narração** fica abaixo do slide, ao lado das anotações e do texto de
 Vale para o que espera um clique na apresentação ("Aparecer com um clique" ou "Aparecer um item por clique"), num slide com áudio.
 
 1. **Marcar tempos dos itens** toca o áudio desde o começo e mostra qual é o próximo item.
-2. O professor aperta o botão, Enter ou Espaço no momento em que o item deve aparecer. Depois do último, os tempos são gravados. **Cancelar** não muda nada. Se o áudio acaba antes, os itens que faltam aparecem junto com o último marcado.
+2. O professor aperta o botão, Enter ou Espaço no momento em que o item deve aparecer. Depois do último, os tempos são gravados. **Cancelar** não muda nada. Se o áudio acaba antes, os itens que faltam aparecem junto com o último marcado. Num slide com mais de 200 itens, não há marcação.
 3. Cada tempo pode ser corrigido em segundos. Um item não passa para antes do anterior nem para depois do seguinte.
 
 Os tempos seguem a **ordem** dos itens, e não o texto deles. Ao acrescentar ou tirar um item, a aba e "Conferir aula" avisam que os números não batem; ao trocar itens de lugar, é preciso conferir os tempos. Trocar o MP3 apaga os tempos do slide, e desfazer os traz de volta.
@@ -31,7 +31,8 @@ Os tempos seguem a **ordem** dos itens, e não o texto deles. Ao acrescentar ou 
 - Nada toca antes de um clique: os navegadores bloqueiam o som automático.
 - O botão ▶ pausa e continua. Acima da barra ficam a legenda, que pode ser escondida, e a posição na fala, que pode ser arrastada.
 - Avançar, voltar ou escolher outro slide leva o áudio para a fala dele. O que esperaria um clique para aparecer já aparece, ou então aparece no seu tempo, quando há [tempos marcados](#itens-no-ritmo-da-fala).
-- Com tempos, arrastar a posição mostra só o que já foi dito até ali, e mostrar ou esconder um item à mão leva o áudio até ele.
+- Com tempos, arrastar a posição mostra só o que já foi dito até ali, e mostrar ou esconder um item à mão leva o áudio até ele. Com o áudio pausado, fica o que o aluno escolheu.
+- Itens com o mesmo tempo (ou com menos de 0,03 s entre eles) aparecem e somem juntos, também à mão. Os do tempo zero estão no slide desde o começo: voltar a partir deles leva ao slide anterior.
 - Ao fim da fala, a aula vai para o próximo slide. Ela **espera o aluno** num slide com questão, aplicativo ou parte de simulação, e num slide sem áudio. A narração continua ligada e volta no próximo slide que a tem.
 - No modo leitura e no papel não há narração. O modo Apresentar do editor também não a toca, porque ali quem fala é o professor.
 

@@ -493,16 +493,22 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     previous.setAttribute('aria-disabled', String(index === 0 && !stage.shown));
     next.setAttribute('aria-disabled', String(index === stages.length - 1 && stage.shown === stage.steps.length));
   }
+  /** How many things of the slide are shown after one more step, or null when the step is to another slide. Things of the same time in the narration go together. */
+  function nearStep(way) {
+    const { shown, steps } = stages[active], paced = speech?.near(way, shown, steps.length);
+    if (paced !== undefined) return paced;
+    return (way > 0 ? shown < steps.length : shown > 0) ? shown + way : null;
+  }
   /**
    * One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete.
    * `options` go to `show` when the slide changes: a frame shown nowhere moves with `{ focus: false, hash: false }`.
    */
   function step(way, options = {}) {
-    const stage = stages[active];
-    if (!isReading && (way > 0 ? stage.shown < stage.steps.length : stage.shown > 0)) {
-      appear(active, stage.shown + way);
+    const stage = stages[active], count = isReading ? null : nearStep(way);
+    if (count !== null) {
+      appear(active, count);
       if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
-      speech?.step(stage.shown);
+      speech?.step(stage.shown, stage.steps.length);
       return;
     }
     const index = Math.max(0, Math.min(stages.length - 1, active + way));
@@ -688,9 +694,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       : key === 'PageUp' || key === 'ArrowUp' || key === 'Backspace' || letter === 'p' || key === ' ' ? -1 : 0;
     const section = slides[active];
     const way = page || (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0);
-    const { shown, steps } = stages[active];
     let index;
-    if (way && (way > 0 ? shown < steps.length : shown > 0)) {
+    if (way && nearStep(way) !== null) {
       event.preventDefault();
       step(way);
       return;

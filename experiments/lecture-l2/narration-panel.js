@@ -1,5 +1,5 @@
 import { lectureExcerpt } from '../../assets/js/lecture/check.js';
-import { isLectureMp3, LECTURE_AUDIO, LECTURE_AUDIO_LARGE, LECTURE_AUDIO_LIMIT, lectureAudioSize, setLectureNarration } from '../../assets/js/lecture/narration.js';
+import { isLectureMp3, LECTURE_AUDIO, LECTURE_AUDIO_LARGE, LECTURE_AUDIO_LIMIT, LECTURE_CUE_LIMIT, lectureAudioSize, setLectureNarration } from '../../assets/js/lecture/narration.js';
 import { lectureSteps } from '../../assets/js/lecture/reading.js';
 
 const get = id => document.getElementById(id);
@@ -102,13 +102,14 @@ export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, 
     if (marking && (marking.id !== slide().id || marking.audio !== current || marking.names.join('\n') !== names.join('\n'))) stopMarking();
     cueBox.hidden = !current;
     if (!current) return;
-    mark.hidden = !names.length;
+    const many = names.length > LECTURE_CUE_LIMIT;
+    mark.hidden = !names.length || many;
     mark.toggleAttribute('data-marking', !!marking);
     mark.textContent = marking ? words('narration-mark-now', { number: marking.cues.length + 1, total: names.length, name: names[marking.cues.length] })
       : label(cues.length ? 'narration-mark-again' : 'narration-mark');
     cancel.hidden = !marking;
     clear.hidden = !!marking || !cues.length;
-    hint.textContent = marking ? label('narration-mark-hint') : !names.length && !cues.length ? label('narration-no-steps')
+    hint.textContent = many ? words('narration-cue-many', { total: names.length, limit: LECTURE_CUE_LIMIT }) : marking ? label('narration-mark-hint') : !names.length && !cues.length ? label('narration-no-steps')
       : cues.length && cues.length !== names.length ? words('narration-cue-count', { cues: cues.length, total: names.length }) : cues.length ? label('narration-cue-units') : '';
     list.hidden = !!marking || !cues.length;
     // A field that is being written is not replaced.
@@ -153,7 +154,7 @@ export function createNarrationPanel({ edit, endGroup, slide, lesson, revision, 
     paint();
     paintCues();
     mark.focus();
-    if (cues.length) say('narration-marked', false, { cues: cues.length });
+    if (cues.length) say('narration-marked', false, { cues: cuesNow().length });
   }
   let marked = 0;
   mark.addEventListener('click', event => {

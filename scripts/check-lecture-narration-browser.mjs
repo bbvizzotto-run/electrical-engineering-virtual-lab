@@ -169,6 +169,13 @@ try {
     <section id="slide-1"><h2>Itens</h2>${items}<p></p>${paced}</section>
     <section id="slide-2"><h2>Desenho</h2><div data-shape="box" data-appear="object" id="caixa-b"${at(400, 100)}>B</div>${items.replace('itens', 'depois')}<div data-shape="box" data-appear="object" id="caixa-a"${at(50, 100)}>A</div><div data-shape="arrow" id="seta" data-appear="object" data-layout-x="250" data-layout-y="145" data-layout-width="150" data-layout-height="1" data-layout-layer="2"></div></section></main></body></html>`.replace('<p></p>', '<div data-role="text" id="fim" data-appear="object"><p>Terceiro</p></div>'));
   assert.equal(timed.same, true, 'the times are kept in the file');
+  // What still waits after each step by hand, and the second of the first one.
+  const stepLessons = [];
+  for (const [name, cues, left, first] of [['zero', '0 1.2', [1, 0], 1.2], ['same', '1 1 2.4', [3, 1, 0], 1], ['near', '1 1.02 2.4', [3, 1, 0], 1], ['short', '1', [3, 0], 1]]) {
+    const lines = Array.from({ length: name === 'zero' ? 2 : 3 }, (_, index) => `<p>Item ${index + 1}</p>`).join('');
+    const { html } = await build(`<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8"><title>Passos</title></head><body><main data-eevl-lecture-version="1" lang="pt-BR"><h1>Passos</h1><section id="slide-1"><h2>Antes</h2>${box('antes')}</section><section id="slide-2"><h2>Passos</h2><div data-role="text" id="itens" data-appear="items">${lines}</div>${speech(['Fala.'], 6).replace('<aside ', `<aside data-cues="${cues}" `)}</section><section id="slide-3"><h2>Depois</h2>${box('depois')}</section></main></body></html>`);
+    stepLessons.push({ name, left, first, html });
+  }
   await open(save('timed.html', timed.html));
   const waiting = () => ev("document.querySelectorAll('main > section:not([hidden]) [data-lecture-waiting]').length");
   const place = () => ev("Number(document.querySelector('.narration-row input').value)");
@@ -207,6 +214,41 @@ try {
     order.push(before.filter(text => !after.includes(text)).map(text => text.replace(/\s+/g, '')).join('+'));
   }
   assert.deepEqual(order, ['B', 'Primeiro', 'Segundodentro', 'A', 'seta']);
+
+  // By hand, things of the same time go together, the ones of the start stay, and nothing takes the step back: paused, and while it plays.
+  const shownNow = async () => [await ev("document.querySelector('main > section:not([hidden])').id"), await waiting()];
+  for (const { name, left, first, html } of stepLessons) {
+    await open(save(`${name}.html`, html));
+    await next();
+    await press('[data-narration]');
+    await wait(async () => /\/ 0:0[56]$/.test((await state()).time), 'the audio of the steps');
+    await press('[data-narration]');
+    await move(0);
+    await sleep(250);
+    await ev('document.activeElement.blur()');
+    const path = [];
+    for (const playing of [false, true]) {
+      if (playing) { await press('[data-narration]'); await ev('document.activeElement.blur()'); }
+      assert.deepEqual(await shownNow(), ['slide-2', left[0]], `${name}: the start`);
+      for (const expected of left.slice(1)) {
+        await next();
+        await sleep(350);
+        assert.deepEqual(await shownNow(), ['slide-2', expected], `${name}: forward${playing ? ', playing' : ''}`);
+        path.push(await place());
+      }
+      for (const expected of left.slice(0, -1).reverse()) {
+        await back();
+        await sleep(350);
+        assert.deepEqual(await shownNow(), ['slide-2', expected], `${name}: back${playing ? ', playing' : ''}`);
+      }
+    }
+    // The first forward step takes the audio to the time of what appeared.
+    assert.ok(Math.abs(path[0] - first) < .05, `${name}: ${path}`);
+    await press('[data-narration]');
+    await ev('document.activeElement.blur()');
+    await back();
+    assert.deepEqual((await shownNow())[0], 'slide-1', `${name}: before the first, the slide before`);
+  }
 
   await open(save('english.html', english.html));
   assert.equal(await ev("document.querySelector('[data-narration]').title"), 'Play the narration');
@@ -333,6 +375,14 @@ try {
   assert.deepEqual([await visible('#narration-listen'), await ev("document.querySelector('#undo').disabled"), await ev("document.querySelector('#narration-choose').disabled"), await ev("document.querySelectorAll('.slide-choice').length")], [false, true, false, 4]);
   await ev("document.querySelector('[data-slide=\"slide-3\"]').click()");
   assert.equal(await visible('#narration-listen'), false);
+
+  // More items than times: it is said before marking.
+  await ev("document.querySelector('#undo').click()");
+  await choose('#lesson-file', [write('many.html', stepped.replace('<p>Um</p>', '<p>Um</p>'.repeat(199)))]);
+  await wait(async () => /201 itens, e os tempos vão até 200/.test(await ev("document.querySelector('#narration-cue-hint').textContent")), 'the limit of the times');
+  assert.equal(await visible('#narration-mark'), false);
+  await choose('#lesson-file', [write('fits.html', stepped.replace('<p>Um</p>', '<p>Um</p>'.repeat(198)))]);
+  await wait(() => visible('#narration-mark'), 'the most times');
 
   // On a phone the field and its buttons fit.
   await page.size(390, 780);
