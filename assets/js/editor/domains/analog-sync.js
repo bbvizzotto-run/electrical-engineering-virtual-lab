@@ -27,6 +27,7 @@ import {isPowerControllerType, powerControllerLocalBox, matchPowerControllerInst
 import {isSubcktBlockType, subcktBlockLocalBox, matchSubcktBlockInstance} from './analog-subckt-block.js?v=1.1.183';
 import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
+import {ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass} from '../routing-policy.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
 import {splitSharedRuns} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
@@ -753,15 +754,17 @@ function addComponent(W, type, position, rotation, params = {}) {
   return c;
 }
 /** The route addWire would draw between two points (lead directions = pin axes, null for a pin that is already a node); extra: more obstacles. */
-function planRoute(W, a, b, startDir, endDir, extra = []) {
+const drawingClass = k => k === 'interface' ? 'signal' : k;
+const costToCross = (W,kind,w) => crossingCost(drawingClass(kind), drawingClass(W.routingClasses?.get(w.id) ?? 'power')) * 10;
+function planRoute(W, a, b, startDir, endDir, extra = [], kind = null) {
   // drawn bodies, grown by TOUCH px: a wire along the edge of a capacitor reads as attached to its plates (the inset boxes below let it by);
   // the lead segment of the component the wire starts / ends at is exempt
   const bodies = schematicComponents(W).map((c) => {
     const bx = symbolBodyBox(W.reg, c), ps = portsOf(W.reg, c).map((q) => q.position);
     return {r: {x0: bx.x - TOUCH, y0: bx.y - TOUCH, x1: bx.x + bx.w + TOUCH, y1: bx.y + bx.h + TOUCH}, skipFirst: ps.some((q) => samePoint(q, a)), skipLast: ps.some((q) => samePoint(q, b))};
   });
-  return routeOrthogonal(a, b, {obstacles: [...schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), ...extra], existingWires: W.wires.map((w) => wirePts(W, w)), startDir, endDir, leadSlack: 2,
-    bodies, crossCost: CROSS_COST,
+  return routeOrthogonal(a, b, {obstacles: [...schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), ...extra], existingWires: W.wires.map((w) => kind ? {points:wirePts(W,w),crossCost:costToCross(W,kind,w)} : wirePts(W, w)), startDir, endDir, leadSlack: 2,
+    bodies, crossCost: kind ? crossingCost(kind === 'interface' ? 'signal' : kind, 'power') * 10 : CROSS_COST, bendCost: kind ? ROUTING_COST[kind].bend * 10 : 100,
     avoidPoints: W.comps.flatMap((c) => portsOf(W.reg, c).map((q) => q.position)).filter((q) => !samePoint(q, a) && !samePoint(q, b))});
 }
 /** True when `pt` lies on a wire (ends included): a new pin there would read as joined to it, and coincident wire ends join nets. */
@@ -780,26 +783,27 @@ const bendsOf = (pts) => Math.max(0, pts.length - 2);
 function routeCost(W, pts, ctx = null) {
   const wires = ctx?.wires ?? W.wires.map((w) => wirePts(W, w)), pins = ctx?.pins ?? W.comps.flatMap((c) => portsOf(W.reg, c).map((q) => q.position));
   const bodies = ctx?.bodies ?? [];
-  let cost = bendsOf(pts) * 100;
+  let cost = bendsOf(pts) * (ctx?.bendCost ?? 100);
   for (let i = 1; i < pts.length; i++) {
     cost += dist(pts[i], pts[i - 1]);
     for (const b of bodies) if (!((i === 1 && b.ports.some((q) => samePoint(q, pts[0]))) || (i === pts.length - 1 && b.ports.some((q) => samePoint(q, pts.at(-1))))) && segmentInRect(pts[i - 1], pts[i], b.r)) cost += 1000;
-    for (const wp of wires) for (let j = 1; j < wp.length; j++) if (crossPoint(pts[i - 1], pts[i], wp[j - 1], wp[j])) cost += 70;
+    for (let w=0;w<wires.length;w++) { const wp=wires[w]; for(let j=1;j<wp.length;j++) if(crossPoint(pts[i-1],pts[i],wp[j-1],wp[j])) cost += ctx?.crossCosts?.[w] ?? 70; }
     for (const q of pins) if (!samePoint(q, pts[0]) && !samePoint(q, pts.at(-1)) && onSegment(q, pts[i - 1], pts[i])) cost += 700;
   }
   return cost;
 }
-function addWire(W, from, to) {
+function addWire(W, from, to, planned = null, kind = null) {
   const a = endpointPosition(stateOf(W), W.reg, from), b = endpointPosition(stateOf(W), W.reg, to);
   const pa = from.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === from.componentId)).find((p) => p.id === from.portId) : null;
   const pb = to.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === to.componentId)).find((p) => p.id === to.portId) : null;
   // A pin that already carries a wire is a node: the new branch may leave it along any axis. Forcing the pin axis made the branch
   // run along the first wire and step sideways, so the junction dot sat off the visible corner (Zener example: R1.b -> R2.a).
   const used = (e) => e.componentId !== undefined && W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === e.componentId && x.portId === e.portId));
-  const {points} = planRoute(W, a, b, used(from) ? null : pa?.dir, used(to) ? null : pb?.dir);
+  const {points} = planned ?? planRoute(W, a, b, used(from) ? null : pa?.dir, used(to) ? null : pb?.dir);
   const id = newId(W, 'wire', WIRE_PREFIX);
   (W.autoWires ??= new Set()).add(id);
   W.wires.push({id, from, to, vertices: points.slice(1, -1).map((p) => ({x: p.x, y: p.y}))});
+  if (kind) W.routingClasses?.set(id,kind);
   return id;
 }
 
@@ -1941,12 +1945,19 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     const port = portsOf(reg, W.comps.find((c) => c.id === p.c.id)).find((q) => q.id === p.portId);
     groups.get(g).push({key: p.key, wired: wiredKeys.has(p.key), root: cl.find(p.key), c: p.c, portId: p.portId, pos: port.position, dir: port.dir, kind: W.rec.get(p.c.id).kind});
   }
+  W.routingClasses = new Map();
+  for (const n of computeNets(stateOf(W),reg)) {
+    const ps=n.ports.map(p=>({c:W.comps.find(c=>c.id===p.componentId),portId:p.portId,kind:W.rec.get(p.componentId)?.kind}));
+    const k=spiceNetClass(ps);
+    for(const id of n.wires) W.routingClasses.set(id,k);
+  }
   const spelling = new Map();
   for (const r of live) r.nodes.forEach((n, i) => { if (!spelling.has(n)) spelling.set(n, r.spelling[i]); });
   // named meters (voltmeter name / signs, ammeter arrow / named hall): lower-case signal -> the meter's spelling; ids of those meters
   const namedSignal = new Map(), namedMeterIds = new Set();
   for (const r of live) if (typeof r.params?.name === 'string' && r.params.name && ((r.type === 'voltmeter' && voltmeterTraits(r.params).named) || (r.type === 'ammeter' && ammeterTraits(r.params).named))) { namedSignal.set(lc(r.params.name), r.params.name); namedMeterIds.add(r.id); }
-  for (const [g, ports] of [...groups].sort((a, b) => (a[0] === '0' ? -1 : b[0] === '0' ? 1 : 0))) {
+  for (const [g, ports] of [...groups].sort((a, b) => (a[0] === '0' ? -1 : b[0] === '0' ? 1 : Number(spiceNetClass(a[1]) !== 'power') - Number(spiceNetClass(b[1]) !== 'power')))) {
+    const netKind = spiceNetClass(ports);
     const byRoot = new Map();
     for (const p of ports) { if (!byRoot.has(p.root)) byRoot.set(p.root, []); byRoot.get(p.root).push(p); }
     if (g === '0') {
@@ -2027,7 +2038,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       const c0 = found ?? {position: {x: pin.pos.x + d0.x * 20, y: pin.pos.y + d0.y * 20}, rotation: rot0};
       const lc0 = addComponent(W, 'netlabel', c0.position, c0.rotation, {name: labelName});
       rebuilt.labelsAdded++;
-      addWire(W, {componentId: pin.c.id, portId: pin.portId}, {componentId: lc0.id, portId: 'p'}); rebuilt.wiresAdded++;
+      addWire(W, {componentId: pin.c.id, portId: pin.portId}, {componentId: lc0.id, portId: 'p'}, null, netKind); rebuilt.wiresAdded++;
       return true;
     };
     if (meterName) {
@@ -2047,7 +2058,17 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
         if (!best || dd < best.d) best = {d: dd, a: t, b, i};
       }
       const [cluster] = rest.splice(best.i, 1);
-      if (best.d <= WIRE_MAX_DISTANCE) { addWire(W, {componentId: best.a.c.id, portId: best.a.portId}, {componentId: best.b.c.id, portId: best.b.portId}); rebuilt.wiresAdded++; }
+      const a = best.a, b = best.b;
+      const used=pin=>W.wires.some(w=>[w.from,w.to].some(e=>e.componentId===pin.c.id&&e.portId===pin.portId));
+      const plan = planRoute(W, a.pos, b.pos, used(a) ? null : a.dir, used(b) ? null : b.dir, [], netKind==='power'?null:netKind);
+      const directCost = plan.routed ? routeCost(W,plan.points,{bendCost:ROUTING_COST[netKind].bend*10,crossCosts:W.wires.map(w=>costToCross(W,netKind,w))})/10 : Infinity;
+      const count = Number(!treeLabelled) + Number(!cluster.some(p => p.kind === 'label'));
+      let labelEstimate = labelCost(netKind,count);
+      if (count && preferLabels(directCost,labelEstimate)) {
+        const stub = (treeLabelled ? 0 : labelAt(a,true,true)/10) + (cluster.some(p=>p.kind==='label') ? 0 : labelAt(b,true,true)/10);
+        labelEstimate = labelCost(netKind,count,stub);
+      }
+      if (count === 0 || (plan.routed && !preferLabels(directCost, labelEstimate))) { addWire(W, {componentId: a.c.id, portId: a.portId}, {componentId: b.c.id, portId: b.portId}, plan, netKind); rebuilt.wiresAdded++; }
       else {
         if (!treeLabelled && !cluster.some((p) => p.kind === 'label')) { labelAt(best.a); treeLabelled = true; }
         if (!cluster.some((p) => p.kind === 'label')) labelAt(best.b);

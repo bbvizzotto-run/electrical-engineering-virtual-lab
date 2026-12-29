@@ -150,9 +150,9 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
       return { r, m: layoutMetrics(fromJSON(r.diagram, reg).state, reg) };
     };
     const a = run(true), b = run(false);
-    const score = (m) => m.length + 60 * m.bends + 300 * m.crossings;
-    assert.ok(score(a.m) <= score(b.m), `${name}: ${JSON.stringify(a.m)} vs ${JSON.stringify(b.m)}`);
-    if (score(a.m) < score(b.m)) better++;
+    const score = ({r,m}) => 10*r.stats.routingCost + 1000*r.warnings.length + 600*m.pinsOnWire + 8000*(r.stats.shaftsOpen ?? 0);
+    assert.ok(score(a) <= score(b), `${name}: ${score(a)} vs ${score(b)}`);
+    if (score(a) < score(b)) better++;
     const real = (r) => r.diagram.components.filter((c) => !/label|goto|from|ground/.test(c.type));
     assert.ok(real(b.r).every((c) => !c.mirror), `${name}: orient:false keeps mirror=false`);
     assert.deepEqual(bodyOverlaps(fromJSON(a.r.diagram, reg).state, reg, sizeOf, 0), []);
@@ -160,13 +160,16 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
   assert.ok(better >= 1, 'at least one example improves');
 });
 
-test('priority classes: power wires are routed first and never get worse than with a single class; power x signal crossings do not grow', () => {
+test('domain policy: mechanical shafts stay straight and power labels decrease relative to the legacy single-class router', () => {
   const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
   const reg = createFastSimRegistry(p.model.submodels);
   const run = (priority) => { const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority }); return layoutMetricsByClass(fromJSON(r.diagram, reg).state, reg); };
   const a = run(true), b = run(false);
-  assert.ok(a.classes.power.length + 30 * a.classes.power.bends <= b.classes.power.length + 30 * b.classes.power.bends, `${JSON.stringify(a.classes.power)} vs ${JSON.stringify(b.classes.power)}`);
-  assert.ok((a.crossings['power-signal'] ?? 0) <= (b.crossings['power-signal'] ?? 0));
+  assert.equal(a.classes.mechanical.bends, 0);
+  assert.equal(a.labels.mechanical ?? 0, 0);
+  assert.ok((a.labels.power ?? 0) < (b.labels.power ?? 0), JSON.stringify({new:a.labels, legacy:b.labels}));
+  for (const [pair,count] of Object.entries(a.crossings)) if (pair.includes('mechanical') || pair === 'power-thermal') assert.equal(count,0,pair);
+  log('domain comparison', JSON.stringify({new:a,legacy:b}));
   assert.equal(portClass({ kind: 'electrical', domain: 'electrical' }), 'power');
   assert.equal(portClass({ kind: 'electrical', domain: 'thermal' }), 'thermal');
   assert.equal(portClass({ kind: 'signal-in', domain: 'signal' }), 'signal');

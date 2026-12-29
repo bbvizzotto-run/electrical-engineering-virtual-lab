@@ -486,16 +486,26 @@ resultado é conferido com `computeNets`: a partição dos pinos tem de ser a da
 (fios, junções, comprimento, curvas, cruzamentos) e `bodyOverlaps`. O adaptador do FastSim é `assets/js/fastsim/netlist-diagram.js`
 ([FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 7).
 
-**Método.** Colocação: camadas da esquerda para a direita; arestas = redes de sinal (driver → consumidores) e, em cada grupo físico, a árvore de busca em largura a
-partir de uma fonte; ciclos (realimentação) são quebrados por DFS e a rede de volta recebe rótulos; colunas = caminho mais longo, linhas ordenadas e alinhadas pelos
-pinos dos vizinhos, tudo na grade de 10. Terra: um símbolo por pino. Rótulos (tipos com `netLabel`, achados no registro; no FastSim um só, `label`, com porta curinga `any`): redes de sinal para trás,
-mais longas que 420, ou que cruzariam mais de 2 fios; domínio sem rótulo (mecânico) sempre roteia. Incremental: componentes que existem em `previous` mantêm
-posição (`positions`, a seção `layout` do texto, vence), redes cujos pinos, posições e ligações não mudaram mantêm fios/junções/rótulos, só as demais são
-removidas e re-roteadas; componentes novos vão para o anel livre mais próximo dos vizinhos.
+**Método.** Colocação: camadas da esquerda para a direita; arestas = redes de sinal (driver → consumidores) e, em cada grupo físico, a árvore de busca em largura a partir de uma fonte. Ciclos são quebrados por DFS. Os componentes já posicionados e as redes inalteradas de `previous` são preservados. O roteador não altera o modelo físico para melhorar a geometria.
 
-**Orientação (`options.orient`, padrão ligado; `false` desliga).** Componentes sem posição imposta nem herdada de `previous` podem receber rotação/espelhamento (8 orientações, em torno do pivô) depois do posicionamento: custo = comprimento até o pino vizinho + retorno em U + cotovelo, sem sobrepor outros corpos e com pinos na grade. O resultado orientado só é usado se `comprimento + 60·curvas + 300·cruzamentos` não piorar em relação ao layout sem orientação (o auto-layout roda duas vezes; ~1,6× o tempo). Labels de rede giram quando isso evita um cotovelo (`placeStub`, penalidade 3). A rotação manual não muda. Só o FastSim chama o auto-layout hoje.
+**Política de custos compartilhada (`routing-policy.js`).** A unidade é uma célula (10 px por padrão). A prioridade de roteamento é eixo mecânico, potência, térmico, sinal; empates são ordenados pelo vão. Para o FastSim, os pesos são multiplicados por 10 no GridRouter, cujo custo base por célula é 10. No Spice a mesma política classifica os nós apenas para o desenho: os terminais de controle continuam nós de tensão com `kind: electrical`. O importador Spice mantém as heurísticas de traçado dos fios de potência e compara o custo do fio e dos rótulos; usa os custos de curva/cruzamento da política no traçado dos sinais conhecidos. Nós mistos/desconhecidos ficam na classe potência, de forma conservadora.
 
-**Prioridade por classe de rede (`options.priority`, padrão ligado).** Classes: potência (`electrical`) > mecânica > térmica > sinal (`portClass`). As redes são roteadas por classe (depois por vão) e o A* cobra mais curva/cruzamento das classes altas (cruzar: 80/50/30/25; curva: 30/24/16/14), então sinal cede: aceita desvio e cruza a potência já traçada. Antes só `seedPriority` existia (semente do posicionamento); o roteamento tratava todos os fios por igual. `layoutMetricsByClass` reporta comprimento/curvas por classe e cruzamentos por par de classes.
+| Custo por unidade | Mecânico | Potência | Térmico | Sinal | Interface física |
+|---|---:|---:|---:|---:|---:|
+| Comprimento | 1 | 1 | 1 | 1 | 1 |
+| Curva de 90° | proibida | 4 | 3 | 2 | 2 |
+| Retorno em U (avaliação global) | proibido | 12 | 8 | 5 | 5 |
+| Proximidade de corpo/fio paralelo | 3 | 2 | 1 | 1 | 1 |
+| Base de rede rotulada | proibida | 12 | 6 | 4 | 4 |
+| Cada rótulo | proibido | 36 | 13 | 8 | 4 |
+
+Cruzamentos: eixo com qualquer domínio e térmico com potência são proibidos; potência/potência = 12, potência/sinal = 8, térmico/térmico = 6, térmico/sinal = 5, sinal/sinal = 3. No GridRouter, a busca usa a classe dos segmentos já ocupados; eixos são reservados antes dos demais fios e não podem virar. O pós-processamento e a montagem final validam os novos fios; não modificam as redes manuais preservadas. Uma cadeia mecânica móvel que não couber na primeira disposição pode ser realocada em uma região livre; componentes explicitamente posicionados pelo usuário não são deslocados. Não se inserem engrenagens automaticamente.
+
+**Fio versus rótulo:** compara o custo de uma árvore de fios e a base + custo por ocorrência + custo das ligações dos rótulos. O rótulo só vence quando a economia excede 10% do próprio custo, com margem mínima de três células. No GridRouter, os rótulos candidatos têm suas ligações roteadas em uma transação antes da escolha; tentativas rejeitadas são desfeitas. Redes publicadas por nome continuam exigindo seu nome, e GND não é um rótulo opcional. Sinais com um driver claro penalizam retrocesso horizontal em 0,5 por célula durante a busca. No Spice já se preservam segmentos próximos de um mesmo nó e rotulam-se somente clusters distantes; no FastSim, a escolha híbrida por subárvore ainda é uma etapa posterior.
+
+**Orientação:** são comparados candidatos com e sem orientação geral, com custo por domínio, retornos em U e penalização dos rótulos; a orientação estritamente necessária para alinhar eixos tem prioridade mesmo sem a otimização geral. A busca automática possui limite de 20.000 expansões por ramo; alternativas/fallback são sujeitos à validação de cruzamento e alinhamento. `priority:false` preserva o comparador legado para benchmarks, não é o modo normal de uso. `layoutMetricsByClass` reporta comprimento, curvas, retornos em U, cruzamentos por par e rótulos por classe.
+
+**Limites e validação da proposta:** a política não refaz desenhos manuais nem altera o formato EEVL ou a netlist. Ainda requer calibrar as penalizações e a estratégia de posicionamento em diagramas complexos, em especial preservar as regras de legibilidade existentes (corpos, pinos, junções, número de curvas), validar visualmente no navegador e implementar divisão híbrida de uma rede FastSim. A nova política é candidata experimental; não se devem aumentar os limites dos testes de legibilidade simplesmente para aprovar o novo roteador.
 
 **Reuso (inventário e decisão).** `schematic/layout.js` (`layoutElectrical`, vendor `layoutSchematic`): só R/L/C/V/I/D de dois terminais, lança nos demais tipos;
 não serve a blocos de sinal nem multiportas. `schematic/routing.js` (`routePair`/`routeNets`): A* em grade de visibilidade, par a par, sem cruzar nenhum outro fio,
@@ -503,7 +513,7 @@ não serve a blocos de sinal nem multiportas. `schematic/routing.js` (`routePair
 exemplos (`scripts/build-fastsim-examples.mjs`: A* em células de 10 px, penalidades de curva/cruzamento/proximidade, uma árvore por rede, junções nas ramificações,
 cruzamentos só perpendiculares em fio simples) é o único que lida com redes multipino e produz junções; foi **movido** para `GridRouter` (o gerador o importa e os
 JSON dos exemplos ficam byte a byte idênticos, `--check`). Padrão `router:'grid'`; `router:'pair'` liga os pinos de cada rede par a par com `routeOrthogonal` (reuso do
-roteador do editor). Métricas (`tests/fastsim-autolayout.test.mjs`, exemplos reconstruídos só da netlist, sem layout):
+roteador do editor). Métricas históricas anteriores à política por domínio (exemplos reconstruídos só da netlist, sem layout):
 
 | caso | roteador | comp. total | curvas | cruzamentos | tempo |
 |---|---|---|---|---|---|

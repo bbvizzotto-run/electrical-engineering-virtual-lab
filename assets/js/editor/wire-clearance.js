@@ -17,7 +17,7 @@ const hardOf = (extended) => (r) => r.pinsOnWire.length + (extended ? r.crossing
 // no wires running together from one pin and no dot off its branch (wire-junctions.js) that the old route did not have
 const branchOk = (cand, b0, registry) => { const b = branchReport(cand, registry); return b.overlaps.length <= b0.overlaps.length && b.strayDots.length <= b0.strayDots.length; };
 const same = (a, b) => a.x === b.x && a.y === b.y;
-export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid = 10, rounds = 4, extended = false} = {}) {
+export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid = 10, rounds = 4, extended = false, acceptCandidate = null} = {}) {
   let st = JSON.parse(JSON.stringify(state)), moved = 0;
   const hard = hardOf(extended);
   const report = (s) => analyzeWires(s, registry, {bodyOf});
@@ -50,7 +50,7 @@ export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid =
         cw.vertices = r.points.slice(1, -1).map((p) => ({x: p.x, y: p.y}));
         const rep = report(cand), s = wireQualityScore(rep);
         // fewer pins on wires, no other defect gained
-        if (hard(rep) < hard(before) && (!extended || (rep.uTurns.length <= before.uTurns.length && rep.crossings.length <= before.crossings.length)) && DEFECTS.every((k) => rep[k].length <= before[k].length) && rep.pinsOnWire.length <= before.pinsOnWire.length && branchOk(cand, beforeBranch, registry)) { st = cand; score = s; moved++; progress = true; break; }
+        if (hard(rep) < hard(before) && (!extended || (rep.uTurns.length <= before.uTurns.length && rep.crossings.length <= before.crossings.length)) && DEFECTS.every((k) => rep[k].length <= before[k].length) && rep.pinsOnWire.length <= before.pinsOnWire.length && branchOk(cand, beforeBranch, registry) && (!acceptCandidate || acceptCandidate(cand))) { st = cand; score = s; moved++; progress = true; break; }
       }
     }
     if (!progress) break;

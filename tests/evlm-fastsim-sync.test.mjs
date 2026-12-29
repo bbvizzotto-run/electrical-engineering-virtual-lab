@@ -8,6 +8,7 @@ import { createEvlmDocument, EvlmEditError } from '../assets/js/evlm/edit.js';
 import { applyDiagram, diagramSteps, evlmSaveText, simulateBlock } from '../assets/js/evlm/fastsim-sync.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
 import { endpointPosition } from '../assets/js/editor/document.js';
+import { followEnds, orthogonalizePath } from '../assets/js/editor/wire-geometry.js';
 import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const read = (n) => readFileSync(new URL(`../docs/evlm/examples/${n}`, import.meta.url), 'utf8');
@@ -23,17 +24,26 @@ test('an untouched diagram writes nothing', () => {
 
 test('a move and a parameter changed in the editor become their lines, in one step of undo', () => {
   const text = read('buck_interleaved.evlm'), doc = createEvlmDocument(text), m = editorCopy(doc);
+  const before = structuredClone(m.diagram), reg = createFastSimRegistry(m.submodels ?? {});
   comp(m, 'C1').position.x += 1000;
   comp(m, 'C1').params.C = '2*C';
   const am = comp(m, 'AM_2').position; am.x += 1000;   // away from every other pin: a pin that touches another one connects
+  // Simulate the editor's elastic wire ends instead of assuming the old layout's
+  // particular horizontal terminal positions.
+  for(const w of m.diagram.wires) {
+    const old=before.wires.find(x=>x.id===w.id);
+    const pts=[endpointPosition(before,reg,old.from),...old.vertices,endpointPosition(before,reg,old.to)];
+    w.vertices=orthogonalizePath(followEnds(pts,endpointPosition(m.diagram,reg,w.from),endpointPosition(m.diagram,reg,w.to))).slice(1,-1);
+  }
   const r = applyDiagram(doc, m, doc.viewRevision);
   // the text had no layout: the first move fixes every component where the editor shows it, so reading it again draws the same
   assert.equal(r.steps.filter(([op]) => op === 'setParam').length, 1);
   assert.equal(r.steps.filter(([op]) => op === 'move').length, Object.keys(doc.view.sources[doc.view.root]).filter((k) => !k.includes(':')).length);
   assert.match(doc.text, /C1 = capacitor\(p=vo, n=gnd, C=2\*C\)/);
-  assert.match(doc.text, /C1 = place\(x=2130, y=820\)/);
-  assert.match(doc.text, new RegExp(`AM\\(2\\) = place\\(x=${am.x}, y=${am.y}\\)`));
-  assert.equal(comp(doc.view.model, 'C1').position.x, 2130);
+  const c1=comp(m,'C1');
+  assert.match(doc.text, new RegExp(`C1 = place\\(x=${c1.position.x}, y=${c1.position.y}(?:,|\\))`));
+  assert.match(doc.text, new RegExp(`AM\\(2\\) = place\\(x=${am.x}, y=${am.y}(?:,|\\))`));
+  assert.deepEqual(comp(doc.view.model, 'C1').position, c1.position);
   doc.undo();
   assert.equal(doc.text, text);
 });
@@ -55,7 +65,8 @@ test('a component added, removed or reconnected in the diagram becomes its netli
   m.diagram.wires.push(pinWire(m, ['R9', 'n'], ['C1', 'n']));
   applyDiagram(doc, m, doc.viewRevision);
   assert.match(doc.text, /\n {4}R9 = resistor\(p=vo, n=gnd, R=10\)\n/);
-  assert.match(doc.text, /R9 = place\(x=3000, y=800\)/);
+  assert.match(doc.text, /R9 = place\(x=3000, y=800(?:,|\))/);
+  assert.equal(comp(doc.view.model,'R9').rotation, comp(m,'R9').rotation);
   assert.ok(createEvlmDocument(doc.text).view.ok);
   doc.undo();
   assert.equal(doc.text, text, 'one undo');

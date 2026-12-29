@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GridRouter, assertDomainGeometry } from '../assets/js/editor/auto-layout.js';
+import { ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass } from '../assets/js/editor/routing-policy.js';
+import { createRegistry } from '../assets/js/editor/document.js';
+
+test('crossing matrix is symmetric; hard restrictions are never finite', () => {
+  for (const a of ['power','mechanical','thermal','signal']) for (const b of ['power','mechanical','thermal','signal']) {
+    assert.equal(crossingCost(a,b), crossingCost(b,a));
+    if (a === 'mechanical' || b === 'mechanical' || [a,b].includes('power') && [a,b].includes('thermal')) assert.equal(crossingCost(a,b), Infinity);
+  }
+  assert.equal(labelCost('mechanical',2), Infinity);
+  assert.equal(labelCost('power',2),88);
+  assert.equal(labelCost('thermal',2),36);
+  assert.equal(labelCost('signal',2),24);
+  assert.equal(labelCost('interface',2),16);
+  assert.equal(preferLabels(96,88),false);
+  assert.equal(preferLabels(46,36),true);
+  assert.equal(preferLabels(Infinity,36),true);
+});
+const pkg={id:'fixture',types:{}};
+for(const [kind,domain] of [['power','electrical'],['thermal','thermal'],['mechanical','mechanical'],['signal','signal']]) {
+  for(const [side,x] of [['right',20],['left',0]]) pkg.types[kind+'_'+side]={prefix:'P',ports:[{id:'p',kind:kind==='signal'?(side==='right'?'signal-out':'signal-in'):'electrical',domain,offset:{x,y:10}}]};
+}
+const reg=createRegistry([pkg]), sizeOf=()=>({W:20,H:20});
+const comp=(id,type,x,y)=>({id,type,domainId:'fixture',position:{x,y},rotation:0,mirror:false,params:{}});
+const weights=kind=>({kind,bend:10*ROUTING_COST[kind].bend,near:0});
+test('actual grid router detours thermal around electrical, refuses shaft crossing, and allows signal crossing', () => {
+  for (const kind of ['thermal','mechanical','signal']) {
+    const comps=[comp('A',kind+'_right',0,40),comp('B',kind+'_left',100,40)];
+    const r=new GridRouter(reg,comps,{sizeOf,grid:10,margin:30});
+    r.addFixed([[{x:60,y:20},{x:60,y:80}]],-1,'power');
+    const result=r.routeNet(1,['A.p','B.p'],weights(kind));
+    if(kind==='mechanical') { assert.equal(result.ok,false); assert.equal(r.nets.size,0); }
+    else {assert.equal(result.ok,true); if(kind==='thermal') assert.equal(result.crossings,0); r.undo(1); assert.equal(r.crossings,0);}
+  }
+});
+test('strict validation rejects forbidden intersections and bent shafts in fallback results', () => {
+  const comps=[comp('A','mechanical_right',0,40),comp('B','mechanical_left',100,40),comp('C','power_right',40,0),comp('D','power_left',60,100)];
+  const wire=(id,a,b,vertices=[])=>({id,from:{componentId:a,portId:'p'},to:{componentId:b,portId:'p'},vertices});
+  const state={components:comps,junctions:[],wires:[wire('W1','A','B'),wire('W2','C','D')]};
+  assert.throws(()=>assertDomainGeometry(state,reg),/cruzamento proibido/);
+  assert.doesNotThrow(()=>assertDomainGeometry(state,reg,new Set()),'old manual geometry is preserved');
+  state.wires=[wire('W1','A','B',[{x:40,y:50},{x:40,y:60},{x:100,y:60}])];
+  assert.throws(()=>assertDomainGeometry(state,reg),/eixo mecânico/);
+});
+test('Spice voltage nodes are classified only for drawing: control chain, interface, ordinary or mixed power', () => {
+  const p=(type,portId)=>({kind:'card',c:{type},portId});
+  assert.equal(spiceNetClass([p('math_gain','out'),p('logic_not','in1')]),'signal');
+  assert.equal(spiceNetClass([p('math_gain','out'),p('switch','cp')]),'interface');
+  assert.equal(spiceNetClass([p('resistor','p'),p('math_gain','in1')]),'power');
+  assert.equal(spiceNetClass([p('igbt','c'),p('igbt','e')]),'power');
+});

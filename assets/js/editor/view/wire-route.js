@@ -169,13 +169,13 @@ export function routeOrthogonal(start, end, opts = {}) {
   }
   return pick;
 }
-function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid, avoidPoints = [], bodies = [], crossCost = 0} = {}) {
+function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid, avoidPoints = [], bodies = [], crossCost = 0, bendCost = 100} = {}) {
   const S0 = {x: start.x, y: start.y}, E0 = {x: end.x, y: end.y};
   // Lead-axis preference: leave S0 along startDir and arrive at E0 along endDir (unit axis vectors = port.dir), with at least
   // `lead` of straight wire before the first turn. When no lead-respecting route exists the unconstrained route is returned.
   const sd = axisDir(startDir), ed = axisDir(endDir);
   if (sd || ed) {
-    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints, bodies, crossCost};
+    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints, bodies, crossCost, bendCost};
     // Facing pins (ed = -sd, e.g. a source pin above a ground pin): the plain L already leaves along sd, and forcing the
     // arrival along ed would only add a Z jog, so for them just the departure is constrained (fewer bends first).
     const facing = !!(sd && ed && sd.x === -ed.x && sd.y === -ed.y);
@@ -194,7 +194,7 @@ function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existing
       if (inner) return {points: inner, routed: true};
     }
   }
-  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints, bodies, crossCost});
+  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints, bodies, crossCost, bendCost});
 }
 /** Unit axis vector {x,y} or null (zero / diagonal / missing). */
 function axisDir(d) {
@@ -228,13 +228,13 @@ function touches(pts, avoidPoints, wireSegs) {
   }
   return n;
 }
-function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null, avoidPoints = [], bodies = [], crossCost = 0} = {}) {
+function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null, avoidPoints = [], bodies = [], crossCost = 0, bendCost = 100} = {}) {
   const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
   // With `wrap` the candidates are the middle of [S0, S, ..., E, E0]; the lead stubs take part in the obstacle/fold checks.
   const full = (c) => (wrap ? [wrap.S0, ...c, wrap.E0] : c);
   const rects = obstacles.map(asRect);
   const wireSegs = [];
-  for (const w of existingWires) { const pts = Array.isArray(w) ? w : w.points; for (let i = 1; i < pts.length; i++) wireSegs.push([pts[i - 1], pts[i]]); }
+  for (const w of existingWires) { const pts = Array.isArray(w) ? w : w.points; for (let i = 1; i < pts.length; i++) wireSegs.push([pts[i - 1], pts[i], Array.isArray(w) ? crossCost : (w.crossCost ?? crossCost)]); }
   const xs = new Set([S.x, E.x]), ys = new Set([S.y, E.y]);
   const lo = (a, b) => [Math.min(a, b), Math.max(a, b)];
   const [x0, x1] = lo(S.x, E.x), [y0, y1] = lo(S.y, E.y);
@@ -262,12 +262,12 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
       const a = pts[i - 1], b = pts[i];
       if (rects.some((r) => blockedBy(a, b, r))) ok = false;
       len += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-      for (const [p, q] of wireSegs) { ov += overlapLen(a, b, p, q); if (crossCost && crossPoint(a, b, p, q)) extra += crossCost; }
+      for (const [p, q, cc] of wireSegs) { ov += overlapLen(a, b, p, q); if (cc && crossPoint(a, b, p, q)) extra += cc; }
       for (const bd of bodies) if (!((bd.skipFirst && i === 1) || (bd.skipLast && i === pts.length - 1)) && segmentInRect(a, b, bd.r)) extra += BODY_COST;
     }
     if (!ok) continue;
     const firstH = pts.length > 1 && pts[0].y === pts[1].y && pts[0].x !== pts[1].x;
-    const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3) + touches(pts, avoidPoints, wireSegs) + extra;
+    const score = (pts.length - 2) * bendCost + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3) + touches(pts, avoidPoints, wireSegs) + extra;
     if (score < bestScore) { bestScore = score; best = pts; }
   }
   if (best) return wrap ? best : {points: best, routed: true};
