@@ -1131,6 +1131,14 @@ const FILTER_PARAMS = {
 /** Switching the filter kind away from the BSF takes a notch back to complex poles (the BPF has no notch). */
 const filterDerive = (params, changed) => (changed === 'kind' && params.kind !== 'bsf' && params.pole === 'notch' ? {set: {pole: 'complex'}} : {});
 /** "ω = … rad/s" under a frequency field (a constant): the inspector shows it small, as fs / ωs under Ts. */
+/** What Ki, Kd and Kb mean in the domain (the units differ: 1/s and s in continuous and discretized, per sample in discrete), shown small under the field. */
+function pidHint(name, raw, params) {
+  const z = params.domain === 'discrete';
+  if (name === 'Ki') return z ? 'Kᵢ/(1 − z⁻¹)' : 'Kᵢ/s  [1/s]';
+  if (name === 'Kd') return z ? 'K_d(1 − z⁻¹)/(1 − p·z⁻¹)' : 'K_d·s/(T_f·s + 1)  [s]';
+  if (name === 'Kb') return z ? 'K_b = 1/Tₜ  [1/n]' : 'K_b = 1/Tₜ  [1/s]';
+  return periodHint(name, raw, params);
+}
 function filterHint(name, raw, params) {
   if (!['fc', 'f0', 'f1', 'f2'].includes(name)) return periodHint(name, raw, params);
   const v = evalConstant(raw);
@@ -1146,6 +1154,55 @@ const filterPorts = (p) => {
   // engine-only discrete form (see boxToEngine): the same pins and parameters, with Ts / offset and `dmethod` (empty = designed with prewarp, "discrete" domain)
   def('dfilter', {prefix: 'DFLT', cat: '_engine', layout: filterPorts, W: first.W, H: first.H, ports: first.ports,
     params: {...Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain'].includes(k))), Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}}});
+}
+/**
+ * Controlador PI / PID (docs/FAST-SIM.md, "Controlador PI / PID"; math in core/pid.js): ONE editor block, PI or PID picked by icons; `domain` = continuous | discretized | discrete.
+ * Parallel form Kp + Ki/s + Kd·s/(Tf·s+1) (the filter acts only on the derivative) with an output saturator and anti-windup inside. In the discrete domain the gains are per sample
+ * (no Ts, no Tustin): I = Ki/(1 − z⁻¹), D = Kd(1 − z⁻¹)/(1 − pf·z⁻¹) with the filter pole `pf` in place of Tf, and Kb / aw per sample. `entry` = gains | tf (num / den: the gains
+ * come from the partial fractions; in z when the domain is discrete). Anti-windup (`awmode`): none, clamp (the integrator state is limited), backcalc (gain Kb, empty = 1/Tt) or conditional.
+ * Optional pins: `aw` (external anti-windup, subtracted at the integrator input, checkbox `awin`) and `h` (hold, checkbox `hold`), both below the box. `derivOn` = measurement
+ * replaces the error pin `e` by `r` and `m` (derivative on −m). Engine: the same type `pid`; Ts > 0 = sampled (Tustin, `dmethod` tustin | prewarp).
+ */
+export const PID_KINDS = Object.freeze(['pi', 'pid']);
+export const PID_ENTRIES = Object.freeze(['gains', 'tf']);
+export const PID_ANTIWINDUP = Object.freeze(['none', 'clamp', 'backcalc', 'conditional']);
+export const PID_DISCRETIZATION_METHODS = Object.freeze(['tustin', 'prewarp']);
+const G_ = {entry: ['gains']}, GPID = {entry: ['gains'], kind: ['pid']}, TF_ = {entry: ['tf']};
+const PID_NUMDEN = {pi: {num: '[1 1]', den: '[1 0]'}, pid: {num: '[1e-3 1 1]', den: '[1e-3 1 0]'}};
+const PID_PARAMS = {
+  kind: {type: 'enum', options: [...PID_KINDS], default: 'pi', since: true, pictures: true},
+  domain: DOMAIN,
+  entry: {type: 'enum', options: [...PID_ENTRIES], default: 'gains', since: true, segmented: true},
+  Kp: {...num('1'), since: true, when: G_}, Ki: {...num('1'), since: true, when: G_},
+  Kd: {...num('0.01'), since: true, when: GPID}, Tf: {...txt(''), unit: 's', since: true, when: {...GPID, domain: ['continuous', 'discretized']}},
+  pf: {...txt('0.5'), since: true, when: {...GPID, domain: ['discrete']}},
+  num: {...txt(PID_NUMDEN.pi.num), since: true, when: TF_}, den: {...txt(PID_NUMDEN.pi.den), since: true, when: TF_},
+  derivOn: {type: 'enum', options: ['error', 'measurement'], default: 'error', since: true, when: G_},
+  awmode: {type: 'enum', options: [...PID_ANTIWINDUP], default: 'backcalc', since: true},
+  lower: {...txt('-inf'), since: true}, upper: {...txt('inf'), since: true},
+  ilower: {...txt('-inf'), since: true, when: {awmode: ['clamp']}}, iupper: {...txt('inf'), since: true, when: {awmode: ['clamp']}},
+  Kb: {...txt(''), since: true, when: {awmode: ['backcalc']}},
+  x0: {...txt('0'), since: true},
+  awin: {type: 'boolean', default: false, since: true}, hold: {type: 'boolean', default: false, since: true},
+  Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: [...PID_DISCRETIZATION_METHODS]}, wc: {...txt(''), unit: 'rad/s', since: true, when: {domain: ['discretized'], dmethod: ['prewarp']}},
+};
+/** Switching PI <-> PID takes the default num / den of the other kind (only when they are still the default). */
+const pidDerive = (params, changed) => {
+  if (changed !== 'kind') return {};
+  const from = params.kind === 'pid' ? 'pi' : 'pid', to = params.kind === 'pid' ? 'pid' : 'pi', set = {};
+  if (String(params.num).trim() === PID_NUMDEN[from].num) set.num = PID_NUMDEN[to].num;
+  if (String(params.den).trim() === PID_NUMDEN[from].den) set.den = PID_NUMDEN[to].den;
+  return Object.keys(set).length ? {set} : {};
+};
+const pidOn = (v) => v === true || v === 'true';
+const pidPorts = (p) => {
+  const meas = p?.derivOn === 'measurement' && p?.entry !== 'tf', aw = pidOn(p?.awin), hold = pidOn(p?.hold), H = aw || hold ? 60 : 40;
+  return {W: 80, H, ports: [...(meas ? [port('in', 'r', 0, 12), port('in', 'm', 0, 28)] : [port('in', 'e', 0, 20)]),
+    ...(aw ? [port('in', 'aw', hold ? 30 : 40, H)] : []), ...(hold ? [port('in', 'h', aw ? 50 : 40, H)] : []), port('out', 'y', 80, 20)]};
+};
+{
+  const first = pidPorts({});
+  def('pid', {prefix: 'PID', cat: 'linear', layout: pidPorts, W: first.W, H: first.H, ports: first.ports, params: PID_PARAMS});
 }
 // Engine-only types (cat '_engine': not in the palette nor in the editor types): the discrete forms of tf / ss, as the engine and the text models know them.
 // `dmethod` (empty = the coefficients are already in z) makes num / den (A, B, C, D) the CONTINUOUS model, discretized by Ts with that method (`wc`: prewarp).
@@ -1387,13 +1444,14 @@ export const FASTSIM_ALIASES = Object.freeze({
   ...COUNT_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES,
 });
 /** Editor tf / ss / integrator -> engine type: `domain=discrete` is `dtf` / `dss` / `dintegrator` (keeps Ts, offset); `discretized` is the same with `dmethod` (and `wc` for prewarp); continuous drops the sampled-only params. `domain` never reaches the engine. */
-const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator', filter: 'dfilter'};
+const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator', filter: 'dfilter', pid: 'pid'};
 export const isUnifiedBox = (type) => type in DISCRETE_OF;
 const FORM_ENGINE = {zpk: 'zpk', parallel: 'rpk'};
 const FORM_FIELDS_ALL = ['num', 'den', 'z', 'zc', 'p', 'pc', 'k', 'r', 'rc', 'd', 'form', 'formSeen'];   // zc, pc, rc: older [re im] rows, not editor fields any more
 function boxToEngine(c) {
   if (!isUnifiedBox(c.type)) return c;
   const {domain, Ts, offset, dmethod, imethod, wc, ...rest} = c.params ?? {};
+  if (c.type === 'pid' && domain === undefined) return c;   // already the engine form (netlist, text model): Ts > 0 with dmethod = discretized, Ts > 0 alone = discrete
   const integ = c.type === 'integrator', form = c.type === 'tf' ? (c.params?.form ?? 'polynomial') : 'polynomial';
   let type = DISCRETE_OF[c.type], keep = rest;
   if (c.type === 'tf') {   // layout: polynomial keeps num / den; zpk and parallel are their own engine types (sections, no polynomials)
@@ -1595,19 +1653,19 @@ function plateDerive(p, changed) {
   const r = plateModelParams(p, fmtNum);   // the same conversion the model compiler applies to any plate-form component (transformer-nameplate.js)
   return r.ok ? {set: r.set} : {error: r.error};
 }
-const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : type === 'filter' ? filterDerive : undefined;
+const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : type === 'filter' ? filterDerive : type === 'pid' ? pidDerive : undefined;
 
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
@@ -1648,7 +1706,7 @@ function descriptor(type, s) {
   return descriptorWithoutFit(type, s);
 }
 function descriptorWithoutFit(type, s) {
-  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : type === 'filter' ? filterHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : type === 'filter' ? filterHint : type === 'pid' ? pidHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(type === 'line' ? {nameHidden: (p) => p.view === 'uni' && p.lineModel === 'impedance'} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
@@ -1732,6 +1790,7 @@ const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf']
   descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])])),
   integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator),
   filter: descriptor('filter', {...SPECS.filter, params: Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain', 'Ts', 'offset', 'dmethod'].includes(k)))}), dfilter: descriptor('dfilter', SPECS.dfilter),
+  pid: descriptor('pid', {...SPECS.pid, params: {...Object.fromEntries(Object.entries(PID_PARAMS).filter(([k]) => k !== 'domain').map(([k, s]) => [k, s.when?.domain ? {...s, when: Object.fromEntries(Object.entries(s.when).filter(([w]) => w !== 'domain'))} : s])), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...txt(''), unit: 'rad/s', since: true}}}),
   zpk: descriptor('zpk', SPECS.zpk), rpk: descriptor('rpk', SPECS.rpk)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});
 

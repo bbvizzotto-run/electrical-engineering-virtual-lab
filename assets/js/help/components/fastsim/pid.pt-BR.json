@@ -1,0 +1,183 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pid",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Controlador PI / PID",
+  "summary": "Controlador PI ou PID em forma paralela, com filtro de 1ª ordem só no derivativo, saturador de saída e anti-windup (saturação do integrador, back-calculation ou integração condicional) embutidos. Contínuo, contínuo discretizado ou discreto, com entrada por ganhos ou por num/den, hold e entrada externa de anti-windup.",
+  "ports": [
+    {
+      "id": "e",
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (um controlador por elemento)",
+      "unit": "a do erro",
+      "text": "Erro $e = r - y$. Só existe quando o derivativo é sobre o erro (padrão).",
+      "example": "e=erro"
+    },
+    {
+      "id": "r",
+      "kind": "sinal (entrada)",
+      "var": "real",
+      "unit": "a da referência",
+      "text": "Referência. Só com derivativo sobre a medida (entrada por ganhos): $e = r - m$, e o derivativo age sobre $-m$.",
+      "example": "r=ref"
+    },
+    {
+      "id": "m",
+      "kind": "sinal (entrada)",
+      "var": "real",
+      "unit": "a da medida",
+      "text": "Medida. Só com derivativo sobre a medida.",
+      "example": "m=medida"
+    },
+    {
+      "id": "aw",
+      "kind": "sinal (entrada)",
+      "var": "real",
+      "unit": "a do integrador por segundo",
+      "text": "Anti-windup externo, só com `awin` marcado. É subtraído na entrada do integrador (vale a partir do passo seguinte). Serve para back-calculation de outra malha ou de um saturador em outro ponto. Sem fio, vale 0.",
+      "example": "aw=correcao"
+    },
+    {
+      "id": "h",
+      "kind": "sinal (entrada)",
+      "var": "lógico por nível (real escalar; ≠ 0 congela)",
+      "unit": "adimensional",
+      "text": "Hold, só com `hold` marcado. Enquanto ≠ 0, os estados ficam congelados e a saída segurada; ao soltar, retoma de onde parou. Age pelo estado, sem passagem direta (vale a partir do passo ou da amostra seguinte). Sem fio, vale 0.",
+      "example": "h=pausa"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real, mesma largura da entrada",
+      "unit": "a de u",
+      "text": "Saída $u$ já saturada, limitada a [`lower`, `upper`].",
+      "example": "y=u"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "C(s) = K_p + \\frac{K_i}{s} + \\frac{K_d\\,s}{T_f\\,s+1}",
+      "text": "Forma paralela. PI: $K_d = 0$ (sem $T_f$). O filtro de 1ª ordem age só no derivativo."
+    },
+    {
+      "tex": "u = K_p e + I + D,\\quad \\dot I = K_i e + c,\\quad y = \\operatorname{sat}(u)",
+      "text": "Estrutura simulada: $I$ é o estado do integrador, $D$ o derivativo filtrado e $c$ a correção de anti-windup e externa. As correções agem pelo estado, sem passagem direta."
+    },
+    {
+      "tex": "c = \\begin{cases} K_b\\,(y-u) - aw & \\text{back-calculation}\\\\ -aw & \\text{otherwise}\\end{cases},\\qquad K_b = \\tfrac{1}{T_t}",
+      "text": "Back-calculation: $T_t = T_i = K_p/K_i$ no PI e $T_t = \\sqrt{T_i T_d}$ no PID ($K_b = K_i/K_p$ e $\\sqrt{K_i/K_d}$)."
+    },
+    {
+      "tex": "\\operatorname{sign}(u-y) = \\operatorname{sign}(K_i e)\\ \\Rightarrow\\ \\dot I = 0",
+      "text": "Integração condicional: o integrador pausa quando o erro empurra mais para dentro da saturação."
+    },
+    {
+      "tex": "s = \\frac{2}{T_s}\\,\\frac{z-1}{z+1},\\qquad s = \\frac{\\omega_c}{\\tan(\\omega_c T_s/2)}\\,\\frac{z-1}{z+1}",
+      "text": "Discretização por Tustin e por Tustin com prewarp em $\\omega_c$ (o ganho e a fase casam em $s = j\\omega_c$)."
+    },
+    {
+      "tex": "C(z) = K_p + \\frac{K_i}{1-z^{-1}} + K_d\\,\\frac{1-z^{-1}}{1-p\\,z^{-1}}",
+      "text": "Domínio discreto com ganhos por amostra (sem Ts nem Tustin); $p$ é o polo do filtro do derivativo."
+    },
+    {
+      "tex": "\\omega_c = \\sqrt{\\frac{K_i}{K_d + K_p T_f}}",
+      "text": "Valor padrão do prewarp: a frequência natural dos zeros do PID, quando são complexos conjugados."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "PI ou PID, escolhido por ícones.",
+      "domain": "Contínuo: integrador de Euler e filtro por ZOH exato, com o passo da simulação. Discretizado: o controlador contínuo discretizado com período $T_s$ por Tustin (ou prewarp); num/den em $s$. Discreto: sem Ts nem Tustin nas contas; os ganhos são por amostra, $I(z) = K_i/(1-z^{-1})$ e $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$, e num/den já em $z$.",
+      "entry": "Ganhos (Kp, Ki, Kd, Tf) ou função de transferência (num, den). Com num/den o bloco acha os ganhos por frações parciais; o anti-windup, o hold e a entrada aw agem sobre o integrador. Condições: den com exatamente um integrador (raiz em $s=0$ ou $z=1$), ordem 1 (PI) ou 2 (PID, com segundo polo real: o filtro do derivativo) e num de grau não maior que den. Se não cumprir, a simulação não inicia e a mensagem diz qual condição falhou.",
+      "Kp": {
+        "text": "Ganho proporcional.",
+        "example": "2"
+      },
+      "Ki": {
+        "text": "Ganho integral em 1/s ($K_i = K_p/T_i$). No domínio discreto, por amostra, sem unidade.",
+        "example": "5"
+      },
+      "Kd": {
+        "text": "Ganho derivativo em s (PID), $K_d = K_p T_d$. No domínio discreto, por amostra, sem unidade.",
+        "example": "0.1"
+      },
+      "Tf": {
+        "text": "Constante de tempo do filtro do derivativo, em s (PID). Vazio = $K_d/(10 K_p)$. Deve ser > 0 quando $K_d \\ne 0$. Só nos domínios contínuo e discretizado (no discreto vale `pf`).",
+        "example": "0.001"
+      },
+      "pf": {
+        "text": "Polo $p$ do filtro do derivativo no domínio discreto, $-1 < p < 1$ (o usual é $0 \\le p < 1$): $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. Faz o papel de $T_f$ (quanto maior, mais filtrado).",
+        "example": "0.5"
+      },
+      "num": {
+        "text": "Numerador de $C(s)$ (ou de $C(z)$ no domínio discreto), potências decrescentes.",
+        "example": "[0.01 2 3]"
+      },
+      "den": {
+        "text": "Denominador, com um integrador: `[1 0]` (PI) ou `[Tf 1 0]` (PID).",
+        "example": "[0.01 1 0]"
+      },
+      "derivOn": "Erro (padrão) ou medida: o derivativo sobre $-m$ evita o pico (derivative kick) quando a referência muda; troca o pino `e` pelos pinos `r` e `m`. Só com a entrada por ganhos.",
+      "awmode": "Nenhum; saturação do integrador (o estado fica em [`ilower`, `iupper`]); back-calculation (ganho `Kb`); ou integração condicional (o integrador pausa quando o excesso $u-y$ tem o mesmo sinal que $K_i e$).",
+      "lower": {
+        "text": "Saída mínima. `-inf` = sem limite. Precisa ser menor que `upper`.",
+        "example": "-10"
+      },
+      "upper": {
+        "text": "Saída máxima. `inf` = sem limite.",
+        "example": "10"
+      },
+      "ilower": {
+        "text": "Limite inferior do integrador (saturação do integrador). Vazio ou `-inf` nos dois limites usa os da saída.",
+        "example": "-5"
+      },
+      "iupper": {
+        "text": "Limite superior do integrador.",
+        "example": "5"
+      },
+      "Kb": {
+        "text": "Ganho do back-calculation em 1/s. Vazio = $1/T_t$ (veja as equações); editável. No domínio discreto, por amostra.",
+        "example": "10"
+      },
+      "x0": {
+        "text": "Valor inicial do integrador, na saída.",
+        "example": "0"
+      },
+      "awin": "Marcado, aparece o pino `aw` (anti-windup externo), subtraído na entrada do integrador.",
+      "hold": "Marcado, aparece o pino `h`: enquanto ≠ 0, os estados ficam congelados e a saída segurada.",
+      "Ts": "Período de amostragem (Discretizado e Discreto), em segundos; múltiplo inteiro do passo da simulação.",
+      "offset": "Instante da primeira amostra, em [0, `Ts`) (só no arquivo do modelo).",
+      "dmethod": "Só no domínio discretizado: Tustin (padrão) ou Tustin com prewarp. Em Euler/ZOH o integrador e o derivativo perderiam a fase; por isso só há esses dois.",
+      "wc": "Só no prewarp, em rad/s. Vazio = $\\sqrt{K_i/(K_d + K_p T_f)}$ se os zeros do PID são complexos (senão, Tustin simples, com aviso). Os zeros complexos discretos caem na frequência certa."
+    },
+    "equations": [],
+    "notes": [
+      "Estado inicial: integrador em `x0` e derivativo em repouso.",
+      "Entrada vetorial: um controlador por elemento, com os mesmos parâmetros, limites e hold. Sem sinais complexos.",
+      "Continuo: o integrador usa Euler com o passo da simulação; use um passo pequeno em relação a $T_i$. A saturação, o anti-windup e o hold agem pelo estado.",
+      "No domínio discretizado/discreto com num/den, o bloco acha os ganhos equivalentes (no discreto, $K_p$, $K_i$, $K_d$ e $p$)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "PI com anti-windup",
+      "text": "PI com saída limitada a ±10 e back-calculation.",
+      "code": "U1 = constant(y=e, value=1)\nC1 = pid(e=e, y=y, kind=pi, Kp=2, Ki=5, lower=-10, upper=10, awmode=backcalc)"
+    },
+    {
+      "title": "PID discreto com hold",
+      "text": "PID amostrado a 1 kHz (Tustin) com entrada de hold.",
+      "code": "U1 = constant(y=e, value=1)\nU2 = constant(y=h, value=0)\nC1 = pid(hold=true, e=e, h=h, y=y, kind=pid, Kp=2, Ki=5, Kd=0.1, Ts=0.001, dmethod=tustin)"
+    }
+  ],
+  "seeAlso": [
+    "filter",
+    "integrator",
+    "saturation",
+    "tf"
+  ],
+  "todo": []
+}

@@ -80,6 +80,7 @@
     "phase_order",
     "phase_select",
     "phase_tap",
+    "pid",
     "pll",
     "pmsm",
     "port",
