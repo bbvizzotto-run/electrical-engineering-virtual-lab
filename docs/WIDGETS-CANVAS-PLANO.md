@@ -248,4 +248,6 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | W0 | Implementada: PR #970 (aguarda revisão e merge) |
 | W1 | Implementada: PR empilhada sobre a #970 (merge depois da #970) |
 | W2 | Implementada: PR #972 empilhada sobre a #971 (merge depois da #971) |
-| W3 a W7 | Não iniciadas |
+| W3a | Implementada: PR #973 empilhada sobre a #972 (comandos ao vivo; sem persistência) |
+| W3b | Não iniciada (cenário no .evlm, reprodução opcional, reinício, modelo antigo) |
+| W4 a W7 | Não iniciadas |
