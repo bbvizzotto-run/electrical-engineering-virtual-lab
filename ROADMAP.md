@@ -246,10 +246,11 @@ Capacidades pretendidas, sem ordem de entrega:
   imagens, vídeos, hyperlinks, desenhos e anotações manuscritas; quadros interativos
   redimensionáveis e posicionáveis livremente.
   Equações com **editor visual** (tipo MathType, alternável para LaTeX) e guardadas como LaTeX,
-  de modo que pessoas e IAs editem o mesmo texto. Decisão do autor: editor próprio sobre o
-  KaTeX/SVG do EEVL, sem relaxar a CSP, reaproveitando e validando com o que for bom de outros
-  projetos; o MathLive (MIT) foi estudado e **não renderiza sob a CSP atual**
-  ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
+  de modo que pessoas e IAs editem o mesmo texto. Decisão do autor (29/12/2026): ensaiar
+  primeiro a adaptação do MathLive (MIT) à CSP do EEVL (L4b.0); se inviável, reaproveitar
+  seletivamente módulos MIT (avaliar também Guppy) e construir somente o restante.
+  KaTeX/SVG na exibição final, LaTeX no documento e **sem relaxar a CSP**; a integração
+  só será escolhida após validação ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
 - **Ferramentas de autoria:** visualização de slides (miniaturas e organizador), **ferramenta
   Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
   figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
