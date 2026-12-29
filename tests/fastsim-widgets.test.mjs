@@ -8,8 +8,9 @@ import {runModel} from '../assets/js/fastsim/runner.js';
 import {WIDGET_SINKS, BLOCKS} from '../assets/js/fastsim/blocks.js';
 import {fastsimDomain, FASTSIM_CATEGORIES, getSpec} from '../assets/js/editor/domains/fastsim.js';
 import {FASTSIM_WIDGET_TYPES, FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, contractTypeOf, fastSimWidgetSpec, contractParams, widgetParamsOf, isFastSimWidget} from '../assets/js/editor/domains/fastsim-widgets.js';
-import {WIDGET_TYPES, widgetSize} from '../assets/js/editor/widgets/contract.js';
+import {WIDGET_TYPES, widgetSize, initialValue} from '../assets/js/editor/widgets/contract.js';
 import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
+import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {createRunState} from '../assets/js/editor/widgets/run-state.js';
 import {C, makeLoader} from './helpers/harness.mjs';
 
@@ -19,6 +20,25 @@ test.after(() => rmSync(dir, {recursive: true, force: true}));
 const model = (components, simulation) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components}, simulation: {tStop: 0.01, dt: 1e-4, decimation: 1, ...simulation}});
 const run = (m) => runModel(m, {}, {loader});
 
+test('a run tells the values of the widget parameters before its first step, and a face takes them where the document has an expression', async () => {
+  const seen = [], m = {...model([C('S', 'cmd_selector', {y: 'a'}, {options: 'A=10, B=20, C=30', initial: 'K', caption: 'mode'}), C('L', 'cmd_slider', {y: 'b'}, {min: '0', max: '4*N', initial: 'N+4', step: 1}), C('D', 'display', {u: 'a'}, {}), C('E', 'gauge', {u: 'b'}, {max: '4*N'})]), parameters: {N: {value: 2}}, scripts: {init: 'K = N;'}};
+  const r = await runModel(m, {}, {loader, onWidgetParams: (p) => seen.push(p)});
+  assert.equal(seen.length, 1); assert.deepEqual(Object.keys(seen[0]).sort(), ['D', 'E', 'L', 'S']);
+  assert.deepEqual(seen[0].S, {initial: 2}, 'texts stay in the document'); assert.equal(seen[0].L.max, 8); assert.equal(seen[0].E.max, 8); assert.equal(r.inputLog?.length ?? 0, 0, 'not a command');
+  const [S, L] = m.netlist.components, st = createRunState(); let told = [];
+  st.subscribe((ids) => { told = ids; }); st.setParams(seen[0]); assert.deepEqual(told.sort(), ['D', 'E', 'L', 'S']);
+  assert.equal(initialValue('selector', widgetParamsOf(S, st.paramsOf('S'))), 20); assert.equal(lastFinite(r.signals.D), 20);
+  assert.equal(initialValue('slider', widgetParamsOf(L, st.paramsOf('L'))), 6); assert.equal(lastFinite(r.signals.E), 6);
+  assert.equal(widgetParamsOf({...L, params: {...L.params, max: '7'}}, st.paramsOf('L')).max, 7, 'a number in the document wins over an older run');
+  st.clear(); assert.equal(st.paramsOf('S'), null);
+  const q = widgetParamsOf({type: 'cmd_slider', params: {min: '5', max: 'N'}}); assert.ok(q.min === 5 && q.max > q.min, 'before a run the scale can still be drawn');
+});
+test('a numeric parameter of a widget may be an expression in the text of the model: the diagram is still drawn', () => {
+  for (const [c, k] of [['cmd_slider(y=x, max=4*K)', 'max'], ['cmd_knob(y=x, initial=K)', 'initial'], ['cmd_selector(y=x, initial=K)', 'initial']]) {
+    const v = createEvlmDocument(`evlm 1\nmodel a\n  netlist\n    S = ${c}\n    G = gauge(u=x, max=4*K)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\n  \`\`\`evls init\n  K = 2;\n  \`\`\`\nend\n`, {lang: 'en'}).view;
+    assert.equal(v.mode, 'generated', c); assert.match(String(v.model.diagram.components.find((x) => x.id === 'S').params[k]), /K/, c);
+  }
+});
 test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
   assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar']);
   assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);

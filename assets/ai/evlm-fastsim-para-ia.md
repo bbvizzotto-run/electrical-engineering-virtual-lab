@@ -154,18 +154,18 @@ to_file(u:in | file="signals.csv", save="on-run" {on-run|button})
 ### widgets
 
 ```
-bar(u:in | caption, unit, min=0, max=1, decimals=2)
+bar(u:in | caption, unit, min="0", max="1", decimals="2")
 cmd_button(y:out | caption)
-cmd_knob(y:out | caption, unit, min=0, max=1, step=0.1, initial=0)
-cmd_numeric(y:out | caption, unit, min=0, max=1, step=0.1, initial=0, integer=false)
-cmd_selector(y:out | caption, options="A=1, B=2, C=3", initial=1)
-cmd_slider(y:out | caption, unit, min=0, max=1, step=0.1, initial=0)
+cmd_knob(y:out | caption, unit, min="0", max="1", step="0.1", initial="0")
+cmd_numeric(y:out | caption, unit, min="0", max="1", step="0.1", initial="0", integer=false)
+cmd_selector(y:out | caption, options="A=1, B=2, C=3", initial="1")
+cmd_slider(y:out | caption, unit, min="0", max="1", step="0.1", initial="0")
 cmd_switch(y:out | caption, initial=false)
-cmd_xy(x:out, y:out | caption, xmin=-1, xmax=1, x0=0, ymin=-1, ymax=1, y0=0, step=0.1)
-display(u:in | caption, unit, decimals=3)
-gauge(u:in | caption, unit, min=0, max=1, decimals=2)
-led(u:in | caption, threshold=0.5, color="green" {green|red|blue})
-scope(u:in | caption, unit, window=1, autoscale=true, ymin=-1, ymax=1)
+cmd_xy(x:out, y:out | caption, xmin="-1", xmax="1", x0="0", ymin="-1", ymax="1", y0="0", step="0.1")
+display(u:in | caption, unit, decimals="3")
+gauge(u:in | caption, unit, min="0", max="1", decimals="2")
+led(u:in | caption, threshold="0.5", color="green" {green|red|blue})
+scope(u:in | caption, unit, window="1", autoscale=true, ymin="-1", ymax="1")
 ```
 
 ### math

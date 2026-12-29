@@ -609,7 +609,10 @@ já nomeiam componentes do FastSim) são faces do bloco `input`: o id do compone
 (`mountModeToggle`, infraestrutura geral) alterna o modo; em Interagir, `assets/js/editor/widgets/face-controller.js` (compartilhado,
 sem motor) transforma ponteiro, toque e teclado em comandos, com as mesmas regras de `interaction.js`. O FastSim os envia ao Worker
 (`{type:'input'}`) somente durante uma execução ao vivo e não pausada; fora disso os comandos ficam desabilitados e dizem por quê.
-A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Cada comando fica em `inputLog`
+A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Os campos numéricos aceitam
+expressões do modelo (`max=4*N`), como nos demais componentes. Antes do primeiro passo o Worker informa os valores usados (`{type:'widgets'}`,
+`onWidgetParams` de `runModel`), a face passa a mostrá-los e só então os comandos são habilitados; isso não é um comando e não entra no registro.
+Antes de uma execução, uma expressão ainda não tem valor e a face usa o padrão do contrato. Cada comando fica em `inputLog`
 com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
 
 **Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras
