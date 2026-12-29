@@ -86,6 +86,22 @@ export function checkWidgetConnection(id, params, other) {
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const err = (param, key, message) => ({param, key, message});
+/** Ranges of a widget: the names of its limits and of the initial value inside them (the XY control has one per axis). */
+const rangesOf = (id) => (id === 'xy' ? ['x', 'y'].map((a) => [`${a}min`, `${a}max`, `${a}0`]) : 'max' in must(id).params ? [['min', 'max', 'initial']] : []);
+/**
+ * What is wrong between the limits, the step and the initial value, or null: {param, rule: 'range' | 'step' | 'initial' | 'integerLimits', message}. NaN is a value
+ * not known yet (an expression before the run): a rule that needs it is not judged.
+ */
+export function rangeProblem(id, params = {}) {
+  const has = must(id).params, p = resolveWidgetParams(id, params), bad = (param, rule, message) => ({param, rule, message});
+  for (const [lo, hi, first] of rangesOf(id)) {
+    if (p[lo] >= p[hi] || [p[lo], p[hi]].some((v) => Math.abs(v) === Infinity)) return bad(hi, 'range', `${hi} must be greater than ${lo}, both finite.`);
+    if ('step' in has && (p.step < 0 || p.step > p[hi] - p[lo])) return bad('step', 'step', `step must be between 0 and the range (${lo} to ${hi}).`);
+    if (first in has && (p[first] < p[lo] || p[first] > p[hi])) return bad(first, 'initial', `${first} must be inside [${lo}, ${hi}].`);
+    if (p.integer === true && [p[lo], p[hi], p[first], p.step].some((v) => !Number.isNaN(v) && !Number.isInteger(v))) return bad('integer', 'integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
+  }
+  return null;
+}
 /**
  * Cross-field rule of the parameters (run before applying, like the `check` of the editor descriptors): null, or {param, key, message}.
  * Limits must be finite and ordered, the step non-negative and not larger than the range (0 = continuous), the initial value inside the range.
@@ -101,22 +117,12 @@ export function checkWidgetParams(id, params = {}) {
     if (s.type === 'string' && (typeof v !== 'string' || (s.max !== undefined && v.length > s.max))) return err(k, 'widget.err.badText', `${k} must be text of up to ${s.max ?? 'any'} characters.`);
     if (s.type === 'boolean' && typeof v !== 'boolean') return err(k, 'widget.err.notBoolean', `${k} must be true or false.`);
   }
-  if ('min' in t.params && 'max' in t.params) {
-    if (!(p.min < p.max)) return err('max', 'widget.err.range', 'max must be greater than min.');
-    if ('step' in t.params && p.step > p.max - p.min) return err('step', 'widget.err.step', 'step must not exceed the range.');
-    if ('initial' in t.params && (p.initial < p.min || p.initial > p.max)) return err('initial', 'widget.err.initial', 'The initial value must be inside [min, max].');
-    if (p.integer && (!Number.isInteger(p.min) || !Number.isInteger(p.max) || !Number.isInteger(p.initial) || (p.step !== 0 && !Number.isInteger(p.step)))) return err('integer', 'widget.err.integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
-  }
+  const r = rangeProblem(id, p);
+  if (r) return err(r.param, `widget.err.${r.rule}`, r.message);
   if (id === 'selector') {
     const e = selectorProblem(p);
     if (e?.param === 'options') return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
     if (e) return err('initial', 'widget.err.option', 'The initial option must be the position of one of the options.');
-  }
-  if (id === 'xy') for (const a of ['x', 'y']) {
-    const {min, max, step} = axisOf(p, a);
-    if (!(min < max)) return err(`${a}max`, 'widget.err.range', `${a}max must be greater than ${a}min.`);
-    if (step > max - min) return err('step', 'widget.err.step', 'step must not exceed the range.');
-    if (p[`${a}0`] < min || p[`${a}0`] > max) return err(`${a}0`, 'widget.err.initial', 'The initial value must be inside the limits.');
   }
   if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
   return null;

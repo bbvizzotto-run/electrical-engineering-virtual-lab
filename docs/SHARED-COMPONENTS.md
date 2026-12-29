@@ -612,6 +612,7 @@ sem motor) transforma ponteiro, toque e teclado em comandos, com as mesmas regra
 A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Os campos numéricos aceitam
 expressões do modelo (`max=4*N`), como nos demais componentes. Antes do primeiro passo o Worker informa os valores usados (`{type:'widgets'}`,
 `onWidgetParams` de `runModel`), a face passa a mostrá-los e só então os comandos são habilitados; isso não é um comando e não entra no registro.
+Limites, passo e valor inicial que não combinam são recusados no Inspector, no `.evlm` (E123) e na execução, também quando vêm de expressões (`rangeProblem`).
 Antes de uma execução, uma expressão ainda não tem valor e a face usa o padrão do contrato. Cada comando fica em `inputLog`
 com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
 

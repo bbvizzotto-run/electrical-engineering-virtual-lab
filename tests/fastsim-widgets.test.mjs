@@ -11,6 +11,7 @@ import {FASTSIM_WIDGET_TYPES, FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, contract
 import {WIDGET_TYPES, widgetSize, initialValue} from '../assets/js/editor/widgets/contract.js';
 import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
+import {validateEvlm} from '../assets/js/evlm/run.js';
 import {createRunState} from '../assets/js/editor/widgets/run-state.js';
 import {C, makeLoader} from './helpers/harness.mjs';
 
@@ -38,6 +39,27 @@ test('a numeric parameter of a widget may be an expression in the text of the mo
     const v = createEvlmDocument(`evlm 1\nmodel a\n  netlist\n    S = ${c}\n    G = gauge(u=x, max=4*K)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\n  \`\`\`evls init\n  K = 2;\n  \`\`\`\nend\n`, {lang: 'en'}).view;
     assert.equal(v.mode, 'generated', c); assert.match(String(v.model.diagram.components.find((x) => x.id === 'S').params[k]), /K/, c);
   }
+});
+test('limits, step and initial value that do not agree are refused by the Inspector, the .evlm and the engine, also when they come from expressions', async () => {
+  const cases = [
+    ['cmd_xy', {xmin: 5, xmax: 1, x0: 2}, /xmax/], ['cmd_xy', {ymin: 1, ymax: 1, y0: 1}, /ymax/], ['cmd_xy', {xmin: 0, xmax: 10, ymin: 0, ymax: 1, step: 2}, /step/], ['cmd_xy', {xmin: 0, xmax: 1, x0: 3}, /x0/], ['cmd_xy', {ymin: 0, ymax: 1, y0: -1}, /y0/], ['cmd_xy', {step: -1}, /step/],
+    ['cmd_slider', {min: 5, max: 1, initial: 2}, /max/], ['cmd_knob', {min: 0, max: 1, initial: 3}, /initial/], ['cmd_numeric', {min: 0, max: 1, step: 2}, /step/],
+  ];
+  const outs = (t) => (t === 'cmd_xy' ? {x: 'a', y: 'b'} : {y: 'a'}), sinks = (t) => (t === 'cmd_xy' ? [C('E', 'display', {u: 'b'}, {})] : []);
+  for (const [type, params, word] of cases) {
+    const m = (p, extra = {}) => ({...model([C('W', type, outs(type), p), C('D', 'display', {u: 'a'}, {}), ...sinks(type)]), ...extra}), names = Object.keys(params);
+    assert.match(fastsimDomain.types[type].check(params)?.param ?? '', word);
+    await assert.rejects(run(m(params)), (e) => /W/.test(e.message) && word.test(e.message), `${type} ${JSON.stringify(params)}`);
+    // the same values from the parameters of the model: known only after they are evaluated
+    await assert.rejects(run(m(Object.fromEntries(names.map((k) => [k, `P_${k}+0`])), {parameters: Object.fromEntries(names.map((k) => [`P_${k}`, {value: params[k]}]))})), (e) => /W/.test(e.message) && word.test(e.message), `${type} by expression`);
+    for (const lang of ['pt-BR', 'en', 'es']) {
+      const v = validateEvlm(`evlm 1\nmodel a\n  netlist\n    W = ${type}(${type === 'cmd_xy' ? 'x=a, y=b' : 'y=a'}, ${names.map((k) => `${k}=${params[k]}`).join(', ')})\n    D = display(u=a)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\nend\n`, {lang}), e = v.problems.find((q) => q.code === 'E123');
+      assert.match(e?.message ?? '', word); assert.equal(v.canSimulate, false);
+    }
+  }
+  // what is not known yet is not judged, and is never replaced by a default to judge the rest
+  assert.equal(fastsimDomain.types.cmd_slider.check({min: '5', max: 'N', initial: '6'}), null);
+  assert.equal(validateEvlm('evlm 1\nmodel a\n  netlist\n    W = cmd_slider(y=a, min=5, max=Top, initial=6)\n    D = display(u=a)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\n  ```evls init\n  Top = 9;\n  ```\nend\n', {lang: 'en'}).problems.some((q) => q.code === 'E123'), false);
 });
 test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
   assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar']);
@@ -144,7 +166,7 @@ test('the vertical slider is not offered until the Canvas resizes the box and th
 });
 
 test('a selector that is not valid never runs: the Inspector, the text and the run refuse it, a value known only at the init included', async () => {
-  const {validateEvlm, runEvlm} = await import('../assets/js/evlm/run.js');
+  const {runEvlm} = await import('../assets/js/evlm/run.js');
   const check = fastsimDomain.types.cmd_selector.check, sel = (p, extra = {}) => ({...model([C('M', 'cmd_selector', {y: 'm'}, p), C('D', 'display', {u: 'm'})]), ...extra});
   const text = (args, head = '') => `evlm 1\nmodel t\n${head}  netlist\n    M1 = cmd_selector(y=m, ${args})\n    D1 = display(u=m)\n  end\n  simulation = transient(tStop=0.001, dt=1e-4)\nend\n`;
   for (const [options, initial, param, word] of [['Modo=abc', 1, 'options', /Modo=abc/], ['Baixo=5, Alto=5', 2, 'options', /Alto=5/], ['A=1, B=2', 3, 'initial', /initial/], ['A=1, B=2', 0, 'initial', /initial/]]) {

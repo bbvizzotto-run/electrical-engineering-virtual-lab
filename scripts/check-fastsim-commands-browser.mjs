@@ -59,6 +59,7 @@ model commands_expr
     S1 = cmd_slider(y=x, min=0, max=Top, step=1, initial=N+4)
     P1 = cmd_xy(x=px, y=py, xmin=0, xmax=Top, x0=N+1, ymin=0, ymax=Top, y0=N, step=1)
     D3 = display(u=px, decimals=0)
+    D4 = display(u=py, decimals=0)
     D1 = display(u=m, decimals=0)
     D2 = display(u=x, decimals=0)
   end
@@ -68,6 +69,7 @@ model commands_expr
     S1 = place(x=40, y=180)
     P1 = place(x=40, y=280)
     D3 = place(x=420, y=300)
+    D4 = place(x=420, y=360)
     D1 = place(x=420, y=60)
     D2 = place(x=420, y=180)
   end
@@ -75,6 +77,7 @@ model commands_expr
     W1 = wire(M1.y, D1.u)
     W2 = wire(S1.y, D2.u)
     W3 = wire(P1.x, D3.u)
+    W4 = wire(P1.y, D4.u)
   end
   \`\`\`evls init
   Top = 4*N;
@@ -224,15 +227,15 @@ try {
   await wait(() => ev(`!!document.querySelector('[data-act=commands-full]')`), 'the form says why'); assert.equal(await ev(`!!document.querySelector('#scn-commands')`), false);
 
   // initial value and limits that are expressions of the model: the faces show what the engine uses, and the first command starts from it, not recorded as a command
-  await ev(`${T}.openModelText(${J(EXPR)},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 6, 'model with expressions');
+  await ev(`${T}.openModelText(${J(EXPR)},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 7, 'model with expressions');
   await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'commands enabled');
   assert.ok((await texts('M1')).includes('B'), `face of the selector: ${await texts('M1')}`); assert.ok((await texts('S1')).some((t) => t.startsWith('6')), `face of the slider: ${await texts('S1')}`);
   await wait(async () => (await texts('D1')).includes('20') && (await texts('D2')).includes('6'), 'the engine uses the same values'); assert.equal(await ev(`${T}.recorded.n`), 0);
   r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7);
   await wait(async () => (await texts('D1')).includes('30'), 'the first command is the next option'); assert.ok((await texts('M1')).includes('C'));
   r = await rect('S1'); await click(r.x + r.w - 4, r.y + r.h * 0.65); await wait(async () => (await texts('D2')).includes('8'), 'the limit is the one of the model');
-  assert.ok((await texts('D3')).includes('3'), 'the first point of the XY control');
-  await ev(`${face('P1')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await wait(async () => (await texts('D3')).includes('4'), 'one step from the point of the model');
+  assert.ok((await texts('D3')).includes('3') && (await texts('D4')).includes('2'), 'the first point of the XY control');
+  await ev(`${face('P1')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await wait(async () => (await texts('D3')).includes('4'), 'one step from the point of the model'); assert.ok((await texts('D4')).includes('2'), 'the other axis stays');
   await shot('05-expressions');
   assert.equal(await ev(`${T}.doc.getComponent('M1').params.initial`), 'N', 'the document keeps the expression');
   await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');

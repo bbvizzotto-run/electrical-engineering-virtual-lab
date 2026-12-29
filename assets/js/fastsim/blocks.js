@@ -2779,14 +2779,18 @@ for (const t of WIDGET_SINKS) BLOCKS[t] = BLOCKS.probe;
 /** Why a widget cannot run with these parameters (literal or already evaluated), or null. */
 export function widgetConfigText(type, p) {
   const e = widgetConfigProblem(type, p);
-  return !e ? null : e.param === 'options' ? `opção inválida ou com valor repetido em options: '${e.item}' (use nome=número, separadas por vírgula)` : `initial deve ser a posição de uma das ${e.count} opções`;
+  if (!e) return null;
+  return { options: `opção inválida ou com valor repetido em options: '${e.item}' (use nome=número, separadas por vírgula)`, option: `initial deve ser a posição de uma das ${e.count} opções`,
+    range: `${e.param} deve ser maior que o limite inferior, os dois finitos`, step: 'step deve estar entre 0 e a faixa dos limites', initial: `${e.param} deve estar dentro dos limites`,
+    integerLimits: 'com integer, os limites, o passo e o valor inicial devem ser inteiros' }[e.rule];
 }
+const commandInit = (t, p, c) => { const e = widgetConfigText(t, p); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return initialCommandValue(t, p); };
 /** Command widgets: the same block as `input`; the component id is the channel the page commands. */
-for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => { const e = widgetConfigText(t, p); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return { id: String(c.id), v: initialCommandValue(t, p) }; }};   // the value before the first command is the one the face shows (snapped to min / max / step)
+for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => ({ id: String(c.id), v: commandInit(t, p, c) })};   // the value before the first command is the one the face shows (snapped to min / max / step)
 /** XY control: two channels, `<id>.x` and `<id>.y`, one per output. */
 BLOCKS.cmd_xy = {
   ...BLOCKS.input, channels: (id) => widgetChannels('xy', id), widths: () => [1, 1],
-  init: (p, c) => { const v = initialCommandValue('cmd_xy', p); return { ids: widgetChannels('xy', String(c.id)), v: [v.x, v.y] }; },
+  init: (p, c) => { const v = commandInit('cmd_xy', p, c); return { ids: widgetChannels('xy', String(c.id)), v: [v.x, v.y] }; },
   output: (s, ins, outs, c) => { for (let i = 0; i < 2; i++) { const v = c.inputs?.get(s.ids[i]); outs[i][0] = v === undefined ? s.v[i] : v; } },
 };
 
