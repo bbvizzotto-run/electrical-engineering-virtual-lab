@@ -17,20 +17,24 @@ const hardOf = (extended) => (r) => r.pinsOnWire.length + (extended ? r.crossing
 // no wires running together from one pin and no dot off its branch (wire-junctions.js) that the old route did not have
 const branchOk = (cand, b0, registry) => { const b = branchReport(cand, registry); return b.overlaps.length <= b0.overlaps.length && b.strayDots.length <= b0.strayDots.length; };
 const same = (a, b) => a.x === b.x && a.y === b.y;
-export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid = 10, rounds = 4, extended = false, acceptCandidate = null} = {}) {
+export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid = 10, rounds = 4, extended = false, acceptCandidate = null, hierarchical = false, maxWiresPerRound = Infinity} = {}) {
   let st = JSON.parse(JSON.stringify(state)), moved = 0;
   const hard = hardOf(extended);
   const report = (s) => analyzeWires(s, registry, {bodyOf});
   let score = wireQualityScore(report(st));
+  const quality = (r,b) => [r.pinsOnWire.length, r.bodyOverlaps.length, r.throughBody.length,
+    r.overlaps.length + b.overlaps.length + b.touches.length + b.strayDots.length, r.crossingsNearPin.length,
+    r.crossings.length, r.uTurns.length, r.bends, r.length];
+  const improves = (a,b) => { for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]<b[i]; return false; };
   for (let round = 0; round < rounds; round++) {
-    const rp = report(st), bad = [...new Set([...rp.pinsOnWire.map((x) => x.wire), ...(extended ? [...rp.crossingsNearPin.flatMap((x) => x.wires), ...rp.throughBody.map((x) => x.wire), ...rp.overlaps.flatMap((x) => x.wires)] : [])])].filter((id) => !only || only.has(id));
+    const rp = report(st), bad = [...new Set([...rp.pinsOnWire.map((x) => x.wire), ...(extended ? [...rp.crossingsNearPin.flatMap((x) => x.wires), ...rp.throughBody.map((x) => x.wire), ...rp.overlaps.flatMap((x) => x.wires)] : []), ...(hierarchical ? branchReport(st,registry).touches.map(x=>x.on) : [])])].filter((id) => !only || only.has(id));
     if (!bad.length) break;
     let progress = false;
-    for (const id of bad) {
+    for (const id of bad.slice(0,maxWiresPerRound)) {
       const w = st.wires.find((x) => x.id === id), before = report(st), beforeBranch = branchReport(st, registry);
       const a = endpointPosition(st, registry, w.from), b = endpointPosition(st, registry, w.to);
       if (!a || !b) continue;
-      const pins = pinsOf(st, registry).map((p) => p.pos).filter((p) => !same(p, a) && !same(p, b));
+      const pins = [...pinsOf(st, registry).map((p) => p.pos), ...(hierarchical ? st.junctions.map(j=>j.position) : [])].filter((p) => !same(p, a) && !same(p, b));
       const others = st.wires.filter((x) => x !== w).map((x) => simplifyPath([endpointPosition(st, registry, x.from), ...x.vertices, endpointPosition(st, registry, x.to)]));
       const bodies = bodyOf ? st.components.map((c) => bodyOf(c)).filter((r) => r && r.w > 0 && r.h > 0).map((r) => ({r: {x0: r.x - 3, y0: r.y - 3, x1: r.x + r.w + 3, y1: r.y + r.h + 3}, skipFirst: true, skipLast: true})) : [];
       const inBox = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -50,7 +54,7 @@ export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid =
         cw.vertices = r.points.slice(1, -1).map((p) => ({x: p.x, y: p.y}));
         const rep = report(cand), s = wireQualityScore(rep);
         // fewer pins on wires, no other defect gained
-        if (hard(rep) < hard(before) && (!extended || (rep.uTurns.length <= before.uTurns.length && rep.crossings.length <= before.crossings.length)) && DEFECTS.every((k) => rep[k].length <= before[k].length) && rep.pinsOnWire.length <= before.pinsOnWire.length && branchOk(cand, beforeBranch, registry) && (!acceptCandidate || acceptCandidate(cand))) { st = cand; score = s; moved++; progress = true; break; }
+        if ((hierarchical ? improves(quality(rep,branchReport(cand,registry)),quality(before,beforeBranch)) : hard(rep) < hard(before)) && (!extended || (rep.uTurns.length <= before.uTurns.length && rep.crossings.length <= before.crossings.length)) && DEFECTS.every((k) => rep[k].length <= before[k].length) && rep.pinsOnWire.length <= before.pinsOnWire.length && branchOk(cand, beforeBranch, registry) && (!acceptCandidate || acceptCandidate(cand))) { st = cand; score = s; moved++; progress = true; break; }
       }
     }
     if (!progress) break;

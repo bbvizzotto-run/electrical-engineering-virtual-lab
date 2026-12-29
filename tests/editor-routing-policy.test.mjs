@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GridRouter, assertDomainGeometry } from '../assets/js/editor/auto-layout.js';
+import { GridRouter, assertDomainGeometry, compareLayoutQuality } from '../assets/js/editor/auto-layout.js';
 import { ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass } from '../assets/js/editor/routing-policy.js';
 import { createRegistry } from '../assets/js/editor/document.js';
 
@@ -50,4 +50,20 @@ test('Spice voltage nodes are classified only for drawing: control chain, interf
   assert.equal(spiceNetClass([p('math_gain','out'),p('switch','cp')]),'interface');
   assert.equal(spiceNetClass([p('resistor','p'),p('math_gain','in1')]),'power');
   assert.equal(spiceNetClass([p('igbt','c'),p('igbt','e')]),'power');
+});
+
+test('protected terminal corridor diverts a foreign route without blocking its own pin', () => {
+  const comps = [comp('A','power_right',0,40),comp('B','power_left',100,40),
+    {...comp('C','power_right',70,10),rotation:90}];
+  const r = new GridRouter(reg,comps,{sizeOf,grid:10,margin:50});
+  const [i,j]=r.toCell({x:60,y:50}); // second cell of C's downward exit
+  assert.ok(r.corridors.has(r.idx(i,j)));
+  assert.equal(r.routeNet(1,['A.p','B.p'],{...weights('power'),protectLeads:true}).ok,true);
+  assert.equal(r.occ.has(r.idx(i,j)),false);
+
+});
+
+test('hierarchical comparison cannot buy a geometrical defect with a shorter route', () => {
+  assert.ok(compareLayoutQuality([0,0,0,0,0,0,0,1000,1000], [0,1,0,0,0,0,0,0,0]) < 0);
+  assert.equal(compareLayoutQuality([0,1,2], [0,1,2]),0);
 });

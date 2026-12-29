@@ -17,9 +17,10 @@
 import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts as allPorts, transformPoint, transformVector, endpointPosition, placementAfter} from './document.js?v=1.1.183';
 /** Ports the automatic layout may use: the pins a busbar has only for wiring by hand (`manual`) are left out. */
 const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.manual);
-import {splitSharedRuns} from './wire-junctions.js?v=1.1.183';
+import {splitSharedRuns, branchReport} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
+import {analyzeWires} from './wire-quality.js?v=1.1.183';
 import {clearPinsFromWires} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
@@ -65,6 +66,7 @@ export class GridRouter {
     this.ox = X0; this.oy = Y0; this.W = Math.ceil((X1 - X0) / grid) + 1; this.H = Math.ceil((Y1 - Y0) / grid) + 1;
     this.blocked = new Uint8Array(this.W * this.H); this.near = new Uint8Array(this.W * this.H);
     this.hug = new Uint8Array(this.W * this.H);   // cells beside a bar (a body that is only a line): 1 = along a horizontal bar, 2 = along a vertical one; running parallel there costs BAR_HUG
+    this.corridors = new Map();          // cell -> pin-cell indices whose outward lead uses it
     this.pinCell = new Map();            // cell index -> {ref, dir, i, j, pos}
     this.pinRef = new Map();             // ref -> the same record (two pins of a busbar may share a cell)
     this.occ = new Map();                // cell index -> {net, h, v, node}
@@ -94,6 +96,12 @@ export class GridRouter {
       const rec = {ref: `${c.id}.${p.id}`, dir, i, j, pos};
       if (this.pinCell.has(this.idx(i, j))) (this.shared ??= new Map()).set(this.idx(i, j), [this.pinCell.get(this.idx(i, j)), rec]);
       this.pinCell.set(this.idx(i, j), rec); this.pinRef.set(rec.ref, rec);
+      for (let n = 1; n <= 2; n++) {
+        const x = i + n * dir[0], y = j + n * dir[1];
+        if (!this.inside(x, y)) break;
+        const k = this.idx(x, y);
+        this.corridors.set(k, [...(this.corridors.get(k) ?? []), this.idx(i, j)]);
+      }
     }
   }
   pinPos(ref) {
@@ -206,6 +214,8 @@ export class GridRouter {
         const nidx = idx(ni2, nj);
         let step = 10, ncr = cr;
         const pc = pinCell.get(nidx);
+        if (weights?.protectLeads && pc && !mine.has(nidx)) continue;
+        if (weights?.protectLeads && this.corridors.get(nidx)?.some(k => !mine.has(k))) step += 240;
         if (blocked[nidx]) {
           if (!(pc && mine.has(nidx))) continue;
           if (!(pc.dir[0] === -DIRS[nd][0] && pc.dir[1] === -DIRS[nd][1]) && !(this.shared?.get(nidx) ?? []).some((q) => q.dir[0] === -DIRS[nd][0] && q.dir[1] === -DIRS[nd][1])) continue;   // may enter a pin of this net only from its outward side
@@ -216,7 +226,7 @@ export class GridRouter {
           const axis = nd % 2 === 0 ? 'h' : 'v';
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
           if (weights?.pinClear && this._pinWithin(ni2, nj, weights.pinClear)) continue;   // a crossing next to a pin reads as a connection
-          const cross = weights?.kind && o.kind ? crossingCost(weights.kind, o.kind) * 10 : CROSS;
+          const cross = weights?.kind && o.kind ? crossingCost(weights.kind, o.kind) * 10 * (weights.crossScale ?? 1) : CROSS;
           if (!Number.isFinite(cross)) continue;
           step += cross; ncr++;
         }
@@ -463,25 +473,55 @@ export function completeParams(registry, type, given = {}) {
  *             elsewhere under that name, e.g. by a component without a pin); names that cannot take a label are routed normally}
  * stats:     {components, placed, kept, nets, netsKept, netsRouted, labelsAdded, wiresKept, wires, junctions, crossings, length, bends}
  */
+/** Lexicographic selection: never exchange an ambiguous electrical drawing for a shorter one. */
+export function compareLayoutQuality(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
 export function autoLayout(args) {
-  if (args.options?.orient === false) {
-    let error;
-    for(const shaftSlack of [0,20,60]) try { return autoLayoutOnce({...args,options:{...args.options,shaftSlack}}); } catch(e) { error=e; }
-    throw error;
-  }
-  const once = (orient, shaftSlack = 0) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack}});
-  // length + bends + crossings; a warning, a pin lying on a foreign wire or a shaft that could not be drawn straight count a lot more
-  const score = (r) => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
-  const best = (slack) => {
-    let plain, oriented, error;
-    try { plain = once(false, slack); } catch (e) { error = e; }
-    try { oriented = once(true, slack); } catch (e) { if (!plain) throw error ?? e; return plain; }
-    if (!plain) return oriented;
-    return score(oriented) < score(plain) ? oriented : plain;   // the oriented layout only when it is not worse than the plain one
+  const legacy = args.options?.priority === false;
+  const once = (orient, shaftSlack = 0, routingVariant = 0) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingVariant}});
+  const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
+  let winner, error;
+  const orientations = args.options?.orient === false ? [false] : [false,true];
+  const attempt = (orient, slack, variant) => {
+    try { return once(orient,slack,variant); }
+    catch (e) { error = e; return null; }
   };
-  let winner = best(0);
-  // a pin that ended on a foreign wire: more distance between the components of a shaft changes the room of the other wires and may clear it
-  if (winner.stats.pinsOnWire && winner.stats.shaftsOpen === 0) for (const slack of (args.options?.priority === false ? [20,60] : [20])) { try { const r = best(slack); if (score(r) < score(winner)) winner = r; } catch { /* an invalid candidate never replaces a valid one */ } if (!winner.stats.pinsOnWire) break; }
+  // Retain the original domain-aware result as the baseline, including its shaft-spacing retries.
+  const baseline = slack => {
+    const rs = orientations.map(orient => attempt(orient,slack,0)).filter(Boolean);
+    return rs.sort((a,b) => score(a)-score(b))[0];
+  };
+  winner = baseline(0);
+  if (!winner || (orientations.length > 1 && winner.stats.pinsOnWire && !winner.stats.shaftsOpen)) {
+    for (const slack of (legacy || !winner ? [20,60] : [20])) {
+      const r = baseline(slack);
+      if(r && (!winner || score(r)<score(winner))) winner=r;
+      if(winner && !winner.stats.pinsOnWire) break;
+    }
+  }
+  if (legacy) { if(!winner) throw error; return winner; }
+  const consider = r => {
+    if (!r) return;
+    if (!winner) { winner=r; return; }
+    const a=r.stats.quality,b=winner.stats.quality;
+    // No new geometric defect or fallback warning in exchange for improving another.
+    if (a.slice(0,7).some((v,i) => v>b[i])) return;
+    const hardBetter=compareLayoutQuality(a.slice(0,7),b.slice(0,7))<0;
+    if (!hardBetter && (r.stats.crossings>winner.stats.crossings || r.stats.bends>winner.stats.bends)) return;
+    if (compareLayoutQuality(a,b)<0) winner=r;
+  };
+  // A bounded independent reroute, with more terminal protection and constrained nets first.
+  if ((args.netlist.components.length <= 80 || !winner) && (!winner || winner.stats.quality.slice(0,7).some(Boolean) || winner.stats.bends > 0)) {
+    for (const orient of orientations) consider(attempt(orient,0,1));
+    if (winner && winner.stats.quality.slice(0,7).some(Boolean)) for (const orient of orientations) consider(attempt(orient,0,3));
+  }
+  if (args.options?.router !== 'pair' && args.netlist.components.length <= 24 &&
+      (!winner || winner.stats.crossings || winner.stats.quality.slice(0,7).some(Boolean) || winner.stats.bends > 12)) {
+    for (const orient of orientations) consider(attempt(orient,0,2));
+  }
+  if (!winner) throw error;
   return winner;
 }
 function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {
@@ -493,7 +533,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const labelThreshold = options.labelThreshold ?? 420, maxCrossings = options.maxCrossings ?? 2;
   const routerKind = options.router ?? 'grid';
   const domainPolicy = options.priority !== false;
-  const classWeights = (kind, forward = false) => ({kind, bend: ROUTING_COST[kind].bend * 10, near: ROUTING_COST[kind].near * 10, forward});
+  const variant = domainPolicy ? options.routingVariant ?? 0 : 0;
+  const classWeights = (kind, forward = false) => ({kind, bend: ROUTING_COST[kind].bend * 10 * (variant === 2 ? 2 : 1), crossScale: variant === 2 ? 3 : 1, near: ROUTING_COST[kind].near * 10, forward,
+    protectLeads: variant === 1 || variant === 2, pinClear: variant === 1 ? 2 : variant === 2 ? 1 : 0});
   const namedNets = new Set(options.namedNets ?? []);
   const warnings = [];
   let shaftsOpen = 0;                          // shafts (mechanical nets) that could not be drawn straight
@@ -776,7 +818,17 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const netClass = (n) => (prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
   const weightsOf = (n) => prioOn ? classWeights(netClass(n), netClass(n) === 'signal' && n.pins.filter(p => p.port.kind === 'signal-out').length === 1) : null;
   const labelKind = n => netClass(n) === 'signal' && n.pins.some(p => portList(p.comp).some(q => isPhysical(q))) && n.pins.some(p => !portList(p.comp).some(q => isPhysical(q))) ? 'interface' : netClass(n);
-  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: CLASS_RANK[netClass(n)]})).sort((a, b) => a.rank - b.rank || a.span - b.span);
+  const difficulty = n => n.pins.reduce((sum,p) => {
+    const pin = router.pinRef.get(p.ref);
+    // Narrow or blocked exits have fewer ways to reach the rest of the diagram.
+    let free = 0;
+    for (let d=1;d<=3;d++) for (let side=-1;side<=1;side++) {
+      const i=pin.i+pin.dir[0]*d-pin.dir[1]*side, j=pin.j+pin.dir[1]*d+pin.dir[0]*side;
+      if (router.inside(i,j) && !router.blocked[router.idx(i,j)]) free++;
+    }
+    return sum + (9-free);
+  },0);
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: CLASS_RANK[netClass(n)], difficulty: variant === 1 || variant === 2 ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -803,7 +855,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     if (domainPolicy && routerKind === 'grid') {
       // Trial labels and their actual stubs as one transaction; no fallback can commit a forbidden crossing.
       const saved = {blocked: router.blocked.slice(), near: router.near.slice(), hug: router.hug.slice(), byId: new Map(router.byId),
-        pinCell: new Map(router.pinCell), pinRef: new Map(router.pinRef), shared: router.shared ? new Map(router.shared) : undefined};
+        corridors: new Map(router.corridors), pinCell: new Map(router.pinCell), pinRef: new Map(router.pinRef), shared: router.shared ? new Map(router.shared) : undefined};
       const tags = [];
       let cost = 0, ok = true;
       for (const pl of plans) router.addBody(pl.h);
@@ -866,7 +918,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     if (!domainPolicy && cap && (span > labelThreshold || backward(n))) { if (labelNet(n)) continue; }
     const refs = n.pins.slice().sort((a,b) => Number(b.port.kind === 'signal-out') - Number(a.port.kind === 'signal-out')).map((p) => p.ref);
-    if (domainPolicy && cap && !isNamed(n) && preferLabels(span / G, labelCost(labelKind(n), refs.length))) { if (labelNet(n,span/G)) continue; }
+    if (domainPolicy && variant !== 2 && cap && !isNamed(n) && preferLabels(span / G, labelCost(labelKind(n), refs.length))) { if (labelNet(n,span/G)) continue; }
     if (routerKind === 'grid') {
       const tag = ++tagSeq, r = router.routeNet(tag, refs, weightsOf(n));
       if (r.ok && !(cap && (domainPolicy ? preferLabels(r.cost / 10, labelCost(labelKind(n), refs.length,0)) : r.crossings > maxCrossings))) { stubNets.push(tag); continue; }
@@ -896,8 +948,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const documentJSON1 = splitSharedRuns(documentJSON0, registry, {only: drawnNow}).state;
   for (const w of documentJSON1.wires) if (!keptWireIds.has(w.id)) drawnNow.add(w.id);
   // a wire keeps one grid step from the pins it does not end at (see wire-clearance.js)
-  let documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G,
-    acceptCandidate: domainPolicy ? candidate => { try { assertDomainGeometry(candidate,registry,drawnNow); return true; } catch { return false; } } : null, bodyOf: (c) => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; }}).state;
+  const qualityBodyOf = c => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; };
+  let documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G, hierarchical: variant > 0, extended: variant > 0, rounds: variant > 0 ? 2 : 4, maxWiresPerRound: domainPolicy ? 8 : Infinity,
+    acceptCandidate: domainPolicy ? candidate => { try { assertDomainGeometry(candidate,registry,drawnNow); return true; } catch { return false; } } : null, bodyOf: qualityBodyOf}).state;
   if (domainPolicy) {
     try { assertDomainGeometry(documentJSON, registry, drawnNow); }
     catch { documentJSON = documentJSON1; }
@@ -924,7 +977,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   if (domainPolicy) assertDomainGeometry(state, registry, drawnNow);
   routingCost += stats.labelCost ?? 0;
   if (!domainPolicy) routingCost = (m.length + 60*m.bends + 300*m.crossings) / 10;
-  Object.assign(stats,{routingCost});
+  const quality = analyzeWires(state, registry, {bodyOf: qualityBodyOf}), branch = branchReport(state, registry);
+  // Domain validity and connectivity already passed. Absolute geometric defects precede aesthetics.
+  Object.assign(stats,{routingCost, quality: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length,
+    quality.throughBody.length, quality.overlaps.length + branch.overlaps.length + branch.touches.length + branch.strayDots.length,
+    quality.crossingsNearPin.length, warnings.length, routingCost - m.length / G, m.length / G]});
   Object.assign(stats, {wires: m.wires, junctions: m.junctions, crossings: m.crossings, length: m.length, bends: m.bends, pinsOnWire: m.pinsOnWire, shaftsOpen, warnings: warnings.length});
   return {document: documentJSON, stats, warnings};
 
@@ -985,7 +1042,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const cols = [];
     for (const id of idsList) { const l = layer.get(id); (cols[l] ??= []).push(id); }
     const size = new Map(list.map((c) => [c.id, sizeOf(c)]));
-    const GAPX = 150, GAPY = 80;
+    const GAPX = variant === 2 ? 180 : 150, GAPY = variant === 2 ? 100 : 80;
     // pin offsets used to align neighbours: first pin of the connecting net
     const pinY = (c, ref) => { const pid = ref.split('.')[1]; const p = portList(c).find((q) => q.id === pid); return p ? p.offset.y : 0; };
     const y = new Map();

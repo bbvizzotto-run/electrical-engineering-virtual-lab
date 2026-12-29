@@ -29,7 +29,7 @@ import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass} from '../routing-policy.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
-import {splitSharedRuns} from '../wire-junctions.js?v=1.1.183';
+import {splitSharedRuns, branchReport} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from '../wire-clearance.js?v=1.1.183';
 import {segmentInRect, crossPoint, analyzeWires, wireQualityScore} from '../wire-quality.js?v=1.1.183';
@@ -1012,7 +1012,17 @@ const MAX_ADAPTIVE = 60;
 /** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
 function clearPins(reg, r, text, reorient = false) {
   if (!r.state || /^\s*\*\s*@wire\b/m.test(text)) return r;   // wires stored in the text are the user's drawing: left as they are
-  const bodyOf = (c) => symbolBodyBox(reg, c), cleared = clearPinsFromWires(r.state, reg, {bodyOf, extended: true}).state;
+  const bodyOf = (c) => symbolBodyBox(reg, c);
+  let cleared = clearPinsFromWires(r.state, reg, {bodyOf, extended: true}).state;
+  const before = analyzeWires(cleared, reg, {bodyOf}), branch = branchReport(cleared,reg);
+  if (hardKey(before)[0] || branch.touches.length) {
+    const trial = clearPinsFromWires(cleared,reg,{bodyOf,extended:true,hierarchical:true,rounds:2,maxWiresPerRound:8}).state;
+    const after = analyzeWires(trial,reg,{bodyOf}), next = branchReport(trial,reg);
+    const keys = ['pinsOnWire','throughBody','bodyOverlaps','overlaps','crossingsNearPin','crossings','uTurns'];
+    if (keys.every(k=>after[k].length<=before[k].length) && next.touches.length<=branch.touches.length &&
+        next.overlaps.length<=branch.overlaps.length && next.strayDots.length<=branch.strayDots.length &&
+        (hardKey(after)[0]<hardKey(before)[0] || next.touches.length<branch.touches.length)) cleared=trial;
+  }
   const out = {...r, state: reorient ? reorientRepair(cleared, reg, {bodyOf}).state : cleared};
   AUTO_PLACED.set(out, AUTO_PLACED.get(r) ?? 0);
   return out;
