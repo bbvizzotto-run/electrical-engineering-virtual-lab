@@ -1,6 +1,6 @@
 // "Contingências N-1" panel of FastSim (docs/SEP-IEEE33.md): table, ranking and charts of the scenarios solved as an operating point (power flow of SEP regions).
 // The numbers come from assets/js/fastsim/sep-contingency.js; this file only draws them. A value that does not exist is shown as "—", never as 0.
-import {contingencyTable, contingencyCsv, rankByUnserved, voltageProfile} from '../../assets/js/fastsim/sep-contingency.js';
+import {contingencyTable, contingencyCsv, rankByUnserved, voltageProfile, studyOf} from '../../assets/js/fastsim/sep-contingency.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, kids = []) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
@@ -63,21 +63,22 @@ function profileChart(base, chosen, {width = 520, height = 190, tr, fmt}) {
 }
 
 /**
- * createContingencyPanel({box, body, tr, lang, entries, download}): `box` is the <details>, `entries()` gives [{name, label, open, result, ms}] of the scenarios run
- * as operating point (result null when it failed or is outdated), `download(name, mime, text)` saves a file. `refresh()` redraws when the box is open.
+ * createContingencyPanel({box, body, tr, lang, entries, download}): `box` is the <details>, `entries()` gives [{name, label, open, failed, results, ms}] of the scenarios run
+ * as operating point (the flow of each region; see studyOf in sep-contingency.js for what counts as a contingency study), `download(name, mime, text)` saves a file. `refresh()` redraws when the box is open.
  */
 export function createContingencyPanel({box, body, tr, lang, entries, download}) {
-  let picked = null;
+  let picked = null, region = null;
   const fmtOf = () => { const l = lang(); return (v, d) => (v === null || v === undefined ? '—' : new Intl.NumberFormat(l, {minimumFractionDigits: d, maximumFractionDigits: d}).format(v)); };
   function data() {
-    const list = entries(), run = list.filter((e) => e.run);
-    if (run.length < 2) return null;
-    const reference = (list.find((e) => e.name === 'base') ?? list[0]).name, rows = contingencyTable(run, reference).map((r, i) => ({...r, run: true}));
-    return {rows, reference, byName: new Map(run.map((e) => [e.name, e]))};
+    const study = studyOf(entries(), region);
+    if (!study) return null;
+    region = study.region;
+    const rows = contingencyTable(study.entries, study.reference);
+    return {rows, reference: study.reference, study, byName: new Map(study.entries.map((e) => [e.name, e]))};
   }
   function refresh() {
     const d = data(); box.hidden = !d; if (!d || !box.open) return;
-    const fmt = fmtOf(), {rows, reference, byName} = d, ranked = rankByUnserved(rows), outages = rows.filter((r) => !r.base);
+    const fmt = fmtOf(), {rows, reference, byName, study} = d, ranked = rankByUnserved(rows), outages = rows.filter((r) => !r.base);
     if (!picked || !rows.some((r) => r.name === picked && !r.base)) picked = (ranked[0] ?? outages[0] ?? rows[0]).name;
     const pick = (name) => { picked = name; refresh(); };
     const tbl = html('table', {class: 'fs-n1-table'}, [html('thead', {}, [html('tr', {}, ['scenario', 'open', 'energized', 'P', 'Q', 'vmin', 'vmax', 'loss', 'ms'].map((k) => html('th', {scope: 'col'}, [document.createTextNode(tr('n1.col.' + k))])))]),
@@ -97,6 +98,8 @@ export function createContingencyPanel({box, body, tr, lang, entries, download})
     const fig = (title, node) => html('figure', {class: 'fs-n1-fig'}, [html('figcaption', {}, [document.createTextNode(title)]), node]);
     body.replaceChildren(
       html('p', {class: 'fs-none'}, [document.createTextNode(tr('n1.note', {base: rows.find((r) => r.base)?.label ?? reference}))]),
+      ...(study.regions.length > 1 ? [regionPick(study)] : []),
+      ...(study.excluded.length ? [html('p', {class: 'fs-none'}, [document.createTextNode(tr('n1.excluded', {n: study.excluded.length, names: study.excluded.join(', ')}))])] : []),
       html('div', {class: 'fs-n1-actions'}, [csv, json]),
       html('div', {class: 'fs-n1-scroll', tabindex: 0, role: 'region', 'aria-label': tr('n1.table')}, [tbl]),
       fig(tr('n1.chartInterrupted'), interruptedChart(outages, opts)),
@@ -104,6 +107,11 @@ export function createContingencyPanel({box, body, tr, lang, entries, download})
       html('label', {class: 'fs-n1-pick'}, [document.createTextNode(tr('n1.selectCase') + ' '), select]),
       fig(`${tr('n1.chartProfile')} (${tr('n1.baseDashed')}; ${tr('n1.selectedSolid')})`, profileChart(prof(reference), prof(picked), opts)),
     );
+  }
+  function regionPick(study) {
+    const sel = html('select', {'aria-label': tr('n1.region')}, study.regions.map((id) => { const o = html('option', {value: id}, [document.createTextNode(id)]); o.selected = id === study.region; return o; }));
+    sel.addEventListener('change', () => { region = sel.value; picked = null; refresh(); });
+    return html('label', {class: 'fs-n1-pick'}, [document.createTextNode(tr('n1.region') + ' '), sel]);
   }
   box.addEventListener('toggle', refresh);
   return {refresh};

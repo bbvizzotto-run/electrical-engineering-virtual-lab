@@ -17,6 +17,16 @@ export function openedBy(scenario, reference = null) {
 }
 
 /**
+ * Load not served = served in the reference case - served here, in kW. More served than the reference (a scenario that changes the load) is not an outage:
+ * the value is unavailable (null), not negative.
+ */
+function unserved(served, baselineW) {
+  if (served === null || !Number.isFinite(baselineW)) return null;
+  const d = baselineW / 1000 - served;
+  return d < -1e-6 * Math.max(1, Math.abs(baselineW / 1000)) ? null : Math.max(0, d);
+}
+
+/**
  * One row for one region result. `baseline`: {P, Q} in W and var, the load served in the reference case (null when there is none); what is not served
  * is `baseline - served`. Voltage in per unit of each bus's own nominal, among the energized buses only.
  */
@@ -28,7 +38,7 @@ export function summarizeFlow(result, baseline = null) {
   return {
     ok: true, converged: true, buses: buses.length, energized: live.length, deenergized: buses.length - live.length,
     servedP, servedQ,
-    unservedP: servedP === null || !baseline ? null : kW(baseline.P) - servedP, unservedQ: servedQ === null || !baseline ? null : kW(baseline.Q) - servedQ,
+    unservedP: unserved(servedP, baseline?.P), unservedQ: unserved(servedQ, baseline?.Q),
     vmin: pu.length ? Math.min(...pu) : null, vmax: pu.length ? Math.max(...pu) : null,
     lossP: kW(result.totals?.loss?.P), iterations: finite(result.iterations),
   };
@@ -43,6 +53,23 @@ export function contingencyTable(entries, reference = entries[0]?.name) {
   const base = entries.find((e) => e.name === reference), b = base?.result?.ok ? base.result.totals?.load : null;
   const baseline = b && Number.isFinite(b.P) && Number.isFinite(b.Q) ? { P: b.P, Q: b.Q } : null;
   return entries.map((e) => ({ name: e.name, label: e.label ?? e.name, open: e.open ?? [], base: e.name === reference, ms: finite(e.ms), ...summarizeFlow(e.result, baseline) }));
+}
+
+/**
+ * What the panel studies, from the scenarios that were solved as an operating point. `items`: [{name, label, open: ids the scenario takes out beyond the
+ * reference, failed (the flow of the scenario failed), results (the flow result of each region, or null), ms}]. A contingency study compares outages with the
+ * reference case: a scenario that opens nothing (a change of load, say) is left out (`excluded`), not ranked as an outage. With several regions the study
+ * is of one, `region` (the first when omitted); `regions` lists them all so that the choice can be shown.
+ *   -> null when fewer than two scenarios remain or none of them opens something, otherwise {regions, region, reference, excluded, entries} (entries for contingencyTable)
+ */
+export function studyOf(items, region = null) {
+  const solved = items.filter((i) => i.results || i.failed);
+  if (!solved.length) return null;
+  const reference = (solved.find((i) => i.name === 'base') ?? solved[0]).name, excluded = solved.filter((i) => i.name !== reference && !i.open?.length).map((i) => i.name);
+  const kept = solved.filter((i) => !excluded.includes(i.name)), regions = [...new Set(kept.flatMap((i) => (i.results ?? []).map((r) => r.region)))];
+  if (kept.length < 2) return null;
+  const chosen = regions.includes(region) ? region : regions[0] ?? null;
+  return {regions, region: chosen, reference, excluded, entries: kept.map((i) => ({ name: i.name, label: i.label, open: i.open ?? [], ms: i.ms ?? null, result: i.results?.find((r) => r.region === chosen) ?? null })) };
 }
 
 /** The outages (not the base case) by interrupted active power, largest first; the ones without a value go last, in the order they came. */

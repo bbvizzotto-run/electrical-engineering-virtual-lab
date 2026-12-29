@@ -77,3 +77,17 @@ test('o ranking impresso pelo script didático é o do módulo de contingências
     assert.equal(printed[i], want.trim());
   });
 });
+
+test('powerflow: a drawing that reads component(\'cargas/rl.evlm\') keeps the dependency in the view that generates the regions (files and path)', async () => {
+  const sub = 'evlm 1\nmodel rl\n  ports\n    p = electrical()\n    n = electrical()\n  end\n  netlist\n    R1 = resistor(p=p, n=n, R=1e6)\n  end\nend\n';
+  const text = MODEL.replace('  netlist\n', "  parameters\n    Aux = param(component('cargas/rl.evlm'))\n  end\n  netlist\n    ZX = Aux(p=aux, n=gnd)\n    VX = vdc(p=aux, n=gnd, V=5)\n");
+  let seen = null;
+  const run = (files) => powerflowEvlm(text, {files, path: 'rede.evlm', values: {scenario: 'n1_2_3'}, flow: async (model, params, regions) => {
+    seen = model; const comps = await resolveComponents(model, params, {loader}); return {results: regions.map((r) => solveRegionFlow(comps, r)), ms: 0};
+  }});
+  const ok = await run({'cargas/rl.evlm': sub});
+  assert.equal(ok.ok, true, JSON.stringify(ok.problems)); assert.equal(ok.results[0].ok, true);
+  assert.ok(JSON.stringify(seen).includes('ZX'), 'the generated drawing has the component read from the file');
+  const lost = await run(null);
+  assert.equal(lost.ok, false); assert.match(lost.problems.map((p) => p.message).join(' '), /cargas\/rl\.evlm/);
+});

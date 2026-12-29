@@ -2729,7 +2729,7 @@ async function runSelectedScenarios(names) {
   scnLast = scnPicked = shown;
   const failed = [], t0 = performance.now(); let ended = 0, onlyShown = null;   // onlyShown: the result of the open scenario when it is too big to keep
   clearSimulationResults({silent: true}); if (flowBatch) { regionFlow.clear(); syncRegionFlow(); } consolePanel.clearWarnings(); scnBusy = true;
-  const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); scnResults.set(s.name, {failed: true, sign: scenarioSign(s)}); refreshScenarios(); };
+  const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); scnResults.set(s.name, {failed: true, flow: flowBatch, sign: scenarioSign(s)}); refreshScenarios(); };
   try {
     const jobs = [], diagrams = new Map(), whole = prepareOpenModel(); if (!whole) return;   // what is pending goes into the text first, as in Simulate
     for (const s of list) {
@@ -2772,13 +2772,13 @@ async function runSelectedScenarios(names) {
   } catch (e) { const text = tr('run.error', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); if (running()) endRun(); }
   finally { scnBusy = false; refreshScenarios(); }
 }
-/** The scenarios of the open project for the N-1 panel: the first region of the power flow each one solved as an operating point; null when it failed or is outdated. */
+/** The scenarios of the open project for the N-1 panel: what each solved as an operating point (the flow of every region) or failed as one; the panel decides what is a contingency study (sep-contingency.js, studyOf). */
 function contingencyEntries() {
   if (path.length) return [];
   const st = scenarioState(), reference = st.scenarios.find((s) => s.name === 'base') ?? st.scenarios[0];
   return st.scenarios.map((s) => {
-    const run = scnResults.get(s.name), flow = run?.msg?.type === 'flowResult' && st.results[s.name] === 'done';
-    return {name: s.name, label: s.label, open: openedBy(s, reference), run: !!flow || st.results[s.name] === 'failed', result: flow ? run.msg.results[0] ?? null : null, ms: flow ? run.msg.ms : null};
+    const run = scnResults.get(s.name), kind = st.results[s.name], flow = run?.msg?.type === 'flowResult' && kind === 'done', failed = run?.failed && run.flow && kind === 'failed';
+    return {name: s.name, label: s.label, open: openedBy(s, reference), failed: !!failed, results: flow ? run.msg.results : null, ms: flow ? run.msg.ms : null};
   });
 }
 /** Puts the results of these scenarios among the saved runs and opens Compare with them. Only when the person asks. */

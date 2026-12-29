@@ -29,7 +29,7 @@ import { formatCheck } from './checks.js';
 import { buildSimpleC } from '../fastsim/simple-c-build.js';
 import { buildCFunction } from '../fastsim/c-function-build.js';
 import { resolveFolderSources } from '../fastsim/folder-sources.js';
-import { createEvlmDocument } from './edit.js';
+import { evlmView } from './fastsim-view.js';
 import { regionsOfState } from '../editor/region-component.js';
 import { isFlowRegion } from '../editor/region-flow-model.js';
 
@@ -112,6 +112,7 @@ function runParams(c, model, values) {
   return Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
 }
 
+const noView = (lang) => ({ 'pt-BR': 'Não foi possível montar o desenho do modelo para o fluxo de potência.', es: 'No se pudo construir el dibujo del modelo para el flujo de potencia.' }[lang] ?? 'The drawing of the model could not be built for the power flow.');
 const NO_REGION = {
   'pt-BR': 'O desenho não tem Região SEP de fluxo de potência: powerflow resolve o ponto de operação algébrico das regiões.',
   en: 'The drawing has no SEP power-flow region: powerflow solves the algebraic operating point of the regions.',
@@ -134,7 +135,13 @@ export async function powerflowEvlm(text, { values = {}, lang = 'en', flow, file
   // The regions are in the drawing of the document, not in the netlist the compile gives: the model of the page's operating point (`scenarioModel` of FastSim).
   const chosen = Object.hasOwn(values, 'scenario') ? scenarioOf(text, values, { lang, files, path }) : null, own = chosen?.values ?? values;
   const plain = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, bare(v)]));
-  const { view } = createEvlmDocument(text, { lang, values: plain }), model = structuredClone(view.model), drawn = model.diagram, regions = drawn ? regionsOfState(drawn).regions.filter(isFlowRegion) : [];
+  // the same dependencies as the compile above (`files`, `path`): a drawing that reads component('sub/model.evlm') must not lose it here
+  const view = evlmView(text, { lang, values: plain, files, path });
+  // the view must be what was validated: any error here other than the island without reference would be a drawing that lost something on the way
+  const viewErrors = view.model ? problemsOf(view).filter((p) => p.severity === 'error' && p.where !== 'engine' && p.code !== 'E110') : [];
+  if (viewErrors.length) return { ok: false, canSimulate: false, problems: [...problems, ...viewErrors] };
+  if (!view.model) return { ok: false, canSimulate: false, problems: [...problems, { where: 'syntax', severity: 'error', code: 'E-flow-view', line: 1, col: 1, message: noView(lang) }] };
+  const model = structuredClone(view.model), drawn = model.diagram, regions = drawn ? regionsOfState(drawn).regions.filter(isFlowRegion) : [];
   if (!regions.length) return noRegion();
   if (chosen?.name) {
     const mine = unfold(model.scenarios ?? [], partsOf(drawn, () => true, view.ids?.[view.root])).find((x) => x.name === chosen.name);
