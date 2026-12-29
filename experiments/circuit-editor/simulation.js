@@ -112,7 +112,7 @@ export function settingsToForm(kind, value) {
 
 /**
  * @param {{doc:object, stack:object, tr:(k:string,p?:object)=>string, analysis:{submit:Function}, buildCircuit:(kind:string,signal:AbortSignal)=>Promise<string|null>,
- *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
+ *   nodeLabel:(node:string)=>string, runOperatingPoint:(o:{signal:AbortSignal})=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:(o:{quiet:boolean})=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
 export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, onTransient = () => {}, hasTransientReadings = () => false, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
@@ -279,14 +279,18 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
 
   /** `quiet`: asked by a widget of the diagram, which stays on the screen (onResults gets it). */
   async function run(kind, {quiet = false} = {}) {
+    if (kind === 'op') { clear(); await identified((signal) => runOperatingPoint({signal})); return; }
     onRunStart?.();   // the messages of an earlier run are not this run's (the app empties the Warnings list)
     const value = commit(kind);
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
     clear();
-    // The run has its identity from here, before the initial script runs: an edit, another run, Stop or another tab ends it also while the circuit is being prepared.
+    await identified((signal) => analyse(kind, value, signal, quiet));
+  }
+  /** Gives a run its identity before the initial script runs: an edit, another run, Stop or another tab ends it also while the circuit is being prepared. */
+  async function identified(work) {
     abort = new AbortController(); const mine = abort;
     running = true; syncUi();
-    try { await analyse(kind, value, mine.signal, quiet); } finally { if (abort === mine) { running = false; syncUi(); } }
+    try { await work(mine.signal); } finally { if (abort === mine) { running = false; syncUi(); } }
   }
   async function analyse(kind, value, signal, quiet) {
     let circuit; try { circuit = await buildCircuit(kind, signal); } catch (e) { if (!signal.aborted) message(String(e?.message ?? e), 'ce-err'); return; }   // the initial script or a field expression failed
@@ -385,8 +389,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
   async function playNow(options) {
     if (running) return;
     const kind = type();
-    if (kind === 'op') { clear(); await runOperatingPoint(); return; }
-    clearOperatingPoint();
+    if (kind !== 'op') clearOperatingPoint();
     await run(kind, options);
   }
   function stopNow() { if (!running) return; abort?.abort(); running = false; syncUi(); message(tr('simStopped')); }

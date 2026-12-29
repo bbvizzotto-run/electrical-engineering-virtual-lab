@@ -48,10 +48,11 @@ export function createToolbar({ onLayout }) {
     if (open) button.nextElementSibling.querySelector('button:not(:disabled)')?.focus();
   });
   for (const menu of bar.querySelectorAll('.tool-items')) menu.addEventListener('click', event => {
-    if (event.target.closest('button')) closeMenus();
+    // An item with a panel beside it (data-keeps-menu) leaves the list open: the panel belongs to it.
+    if (event.target.closest('button') && !event.target.closest('[data-keeps-menu]')) closeMenus();
   });
-  document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.tool-menu')) closeMenus(); });
-  document.addEventListener('focusin', event => closeMenus(event.target.closest?.('.tool-menu')?.querySelector('[data-menu-button]')));
+  document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.tool-menu, .s-ctx')) closeMenus(); });
+  document.addEventListener('focusin', event => event.target.closest?.('.s-ctx') || closeMenus(event.target.closest?.('.tool-menu')?.querySelector('[data-menu-button]')));
   bar.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     const opened = bar.querySelector('[data-menu-button][aria-expanded="true"]');
@@ -87,5 +88,5 @@ export function createToolbar({ onLayout }) {
   for (const name of Object.keys(panels)) get(`toggle-${name}`).addEventListener('click', () => showPanel(name, panels[name].hidden));
   compact.addEventListener('change', arrange);
   arrange();
-  return { showPanel, get compact() { return compact.matches; } };
+  return { showPanel, closeMenus, get compact() { return compact.matches; } };
 }

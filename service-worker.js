@@ -1,5 +1,5 @@
 /* VERSION is stamped automatically from the content of every cached resource (scripts/update-sw-version.mjs, run by the Stamp service worker version workflow on push to main): do not edit it by hand. Paths are scope-relative. */
-const VERSION='eevl-7059bf1c1830';
+const VERSION='eevl-bcce6eb7d763';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
 // Immutable, independently versioned compiler assets survive ordinary site upgrades.
 const C_COMPILER_CACHE='eevl-c-compiler-v1';
@@ -66,15 +66,23 @@ self.addEventListener('activate',event=>{event.waitUntil((async()=>{
 // request keeps waiting for the network. The network response still refreshes the saved copy when it arrives.
 const WAIT=2500;let down=0;
 function networkFirst(event,key,store,saved){
- const network=fetch(event.request,{cache:'no-cache'}).then(async response=>{
-  down=0;if(response.ok){try{await (await caches.open(store)).put(key.href,response.clone());}catch{}}return response;
+ // Deliver the network response independently of Cache Storage. Cold startup can
+ // request hundreds of modules; waiting for cache writes (or a cache lookup)
+ // before serving each response couples the application's boot to disk I/O.
+ const network=fetch(event.request,{cache:'no-cache'}).then(response=>{
+  down=0;return response;
  },error=>{down=Date.now()+30000;throw error;});
- event.waitUntil(network.catch(()=>{}));
- return (async()=>{
-  const copy=await saved();
+ const refresh=network.then(async response=>{
+  if(response.ok){try{const copy=response.clone();await (await caches.open(store)).put(key.href,copy);}catch{}}
+ });
+ event.waitUntil(refresh.catch(()=>{}));
+ const fallback=(async()=>{
+  let copy;try{copy=await saved();}catch{}
   if(!copy)return network.catch(()=>offline());
   return Promise.race([network.catch(()=>copy),new Promise(resolve=>setTimeout(()=>resolve(copy),Date.now()<down?0:WAIT))]);
  })();
+ // A responsive network also wins if Cache Storage is slow or never answers.
+ return Promise.race([network.catch(()=>fallback),fallback]);
 }
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);

@@ -120,8 +120,10 @@ try {
   await click('VSLD1', 12 + 0.4 * 136, 28); await wait(async () => /2\.00/.test(await text('RDSP1')), 'transient run by the widget');
   // ---------- a run is one from the moment it is asked for: a slow initial script never lets an old run answer ----------
   // The answers of the Worker of the initial script wait in window.__held until the test frees them, in any order.
-  await ev(`(()=>{const W=window.Worker;window.__held=[];window.__hold=true;window.Worker=class extends W{constructor(u,o){super(u,o);this.slow=window.__hold&&String(u).includes('workspace-worker');}
-    set onmessage(f){super.onmessage=this.slow?(e)=>window.__held.push(()=>f(e)):f;}get onmessage(){return super.onmessage;}};return true})()`);
+  // __live counts the ones that were not terminated.
+  await ev(`(()=>{const W=window.Worker;window.__held=[];window.__live=0;window.__hold=true;window.Worker=class extends W{constructor(u,o){super(u,o);this.slow=window.__hold&&String(u).includes('workspace-worker');if(this.slow)window.__live++;}
+    set onmessage(f){super.onmessage=this.slow?(e)=>window.__held.push(()=>f(e)):f;}get onmessage(){return super.onmessage;}
+    terminate(){if(this.slow&&!this.over){this.over=true;window.__live--;}super.terminate();}};return true})()`);
   const held = (n) => wait(() => ev(`window.__held.length===${n}`), `${n} preparations waiting`), free = (i) => ev(`(window.__held[${i}](),true)`);
   const stopShown = () => ev(`!document.querySelector('#stop-sim').hidden`);
   const setType = (t) => ev(`(()=>{const s=document.querySelector('#sim-type');s.value='${t}';s.dispatchEvent(new Event('change'));return true})()`);
@@ -129,14 +131,20 @@ try {
   await ev(`${H}.view.setScriptText('init','Rl = 1000;');true`);
   for (const kind of ['tran', 'op']) {
     await setType(kind); await ev('(window.__held.length=0,true)');
-    await slide(2); await held(1); if (kind === 'tran') assert.equal(await stopShown(), true, 'a run being prepared can be stopped');
-    await slide(6); await held(2);
-    await free(0); await page.sleep(400); assert.match(await text('RDSP1'), /—/, `${kind}: the first command answers nothing after the second`); if (kind === 'tran') assert.equal(await stopShown(), true, 'the second run is still on');
+    await slide(2); await held(1); assert.equal(await stopShown(), true, `${kind}: a run being prepared can be stopped`);
+    await slide(6); await held(2); assert.equal(await ev('window.__live'), 1, `${kind}: the Worker of the first command ended`);
+    await free(0); await page.sleep(400); assert.match(await text('RDSP1'), /—/, `${kind}: the first command answers nothing after the second`); assert.equal(await stopShown(), true, `${kind}: the second run is still on`);
     await free(1); await wait(async () => /3\.00/.test(await text('RDSP1')), `${kind}: the second command`);
     // the other order: the late one changes nothing
     await ev('(window.__held.length=0,true)'); await slide(4); await held(1); await slide(8); await held(2);
     await free(1); await wait(async () => /4\.00/.test(await text('RDSP1')), `${kind}: the last command`);
     await free(0); await page.sleep(400); assert.match(await text('RDSP1'), /4\.00/, `${kind}: a late preparation covers nothing`);
+    // an edit, and Stop, end the Worker at once and give the ▶ back, without waiting for the script
+    for (const end of [`${H}.stack.setParam('R1','value',1100);${H}.stack.undo();`, `document.querySelector('#stop-sim').click();`]) {
+      await ev('(window.__held.length=0,true)'); await ev(`(document.querySelector('#run-op').click(),true)`); await held(1); assert.equal(await ev('window.__live'), 1);
+      await ev(`${end}true`); await wait(async () => (await ev('window.__live')) === 0 && !(await stopShown()) && !(await ev(`document.querySelector('#run-op').disabled`)), `${kind}: ended at once`);
+      await free(0); await page.sleep(200); assert.match(await text('RDSP1'), /—/, `${kind}: nothing shown after it ended`);
+    }
     // another tab while the run is being prepared
     await ev('(window.__held.length=0,true)'); await slide(3); await held(1);
     const tab = await ev(`${H}.projectTabs.activeId`);
