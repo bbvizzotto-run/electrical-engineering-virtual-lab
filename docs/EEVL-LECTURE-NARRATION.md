@@ -65,7 +65,7 @@ Numa aula de 10 slides com 3 min cada (14 MB), no Chrome de um computador: abriu
 - Não há marcas de tempo dentro do slide: os itens não aparecem no ritmo da fala, e a legenda mostra o texto inteiro.
 - Não há gravação no editor. Num quadro isolado, como o de uma plataforma de ensino, o Chrome e o Firefox recusaram o microfone nos testes.
 - O áudio vai sempre dentro da aula; não há versão com arquivos separados.
-- **[Pendente]** Safari, iPhone e Moodle não foram testados.
+- **[Pendente]** Safari e iPhone não foram testados.
 
 ## Reprodução
 
@@ -74,4 +74,4 @@ node --test tests/lecture-narration.test.mjs tests/lecture-check.test.mjs
 node scripts/check-lecture-narration-browser.mjs
 ```
 
-O segundo usa silêncio gerado no próprio teste, no Chrome. A reprodução da aula salva, aberta como arquivo e em quadro isolado, também foi conferida à mão no Firefox 162.
+O segundo usa silêncio gerado no próprio teste, no Chrome. A reprodução da aula salva, aberta como arquivo e em quadro isolado, também foi conferida à mão no Firefox 162. No Moodle, a aula de teste com narração foi conferida à mão e funcionou.
