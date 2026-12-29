@@ -275,7 +275,7 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Narração em áudio (proposta):** a aula poderá ter áudio gravado com marcas de tempo que conduzem os slides para o aluno (plano, seção 9.1.6); sem testes ainda.
 - **Destino e futuro:** o **HTML interativo** é o destino das aulas (com aplicações JavaScript
   dentro delas); não há importação nem exportação de PowerPoint/ODP planejada, e a migração de
-  aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). PDF estático também; autoria e edição de
+  aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). **Conversor de aulas para PDF estático** nos modos slides (uma página por slide) e leitura (A4, texto corrido), com instantâneos de simulações e exportação explícita ([L10a, plano 8.4](docs/EEVL-LECTURE-PLAN.md#84-conversor-de-aulas-para-pdf-slides-e-leitura-proposta-pedido-do-autor-em-29122026)); autoria e edição de
   aulas por inteligência artificial, com as mesmas exigências de inspeção e reprodutibilidade
   da seção de IA.
 
