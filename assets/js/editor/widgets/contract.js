@@ -203,8 +203,12 @@ export function initialValue(id, params = {}) {
   if (id === 'selector') { const list = selectorOptions(p); return list[Math.min(list.length, Math.max(1, Math.round(Number(p.initial)) || 1)) - 1].value; }
   return snapValue(p, p.initial);
 }
-/** Settings of the acquisition (acquisition.js) from the parameters of a scope: a stored time of 0 is one window, the position of the trigger is in % of the window. */
-export const scopeSettings = (p) => ({window: p.window, depth: p.depth > 0 ? p.depth : p.window, savePeriod: p.savePeriod, mode: p.trigMode, edge: p.trigEdge, level: p.trigLevel, position: p.trigPos / 100, holdoff: p.holdoff, source: p.trigChannel - 1, maxSamples: p.maxSamples});
+/**
+ * Settings of the acquisition (acquisition.js) from the parameters of a scope: a stored time of 0 is one window, the position of the trigger is in % of the window.
+ * In free run the parameters of the trigger are hidden and unused: they stay in the model as they were chosen, but are left out here, so they cannot stop a run.
+ */
+export const scopeSettings = (p) => ({window: p.window, depth: p.depth > 0 ? p.depth : p.window, savePeriod: p.savePeriod, maxSamples: p.maxSamples, mode: p.trigMode,
+  ...(p.trigMode === 'free' ? {} : {edge: p.trigEdge, level: p.trigLevel, position: p.trigPos / 100, holdoff: p.holdoff, source: p.trigChannel - 1})});
 /** Clamp `v` into [min, max] and round it to the step (counted from min); 0 step = continuous. Non-finite -> the lower limit. */
 export function snapValue(p, v) {
   const min = p.min, max = p.max;
