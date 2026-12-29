@@ -142,6 +142,31 @@ try {
   await wait(async () => (await last()) === null && (await row('circuit')) === null && number(await texts('circuit', 'S1')) === 1, 'Back to the start in every part');
   console.log('PASS  linked parts follow a continuous run and keep its last values when it stops');
 
+  // Digital control: the only signal of the plot is discrete, with more common instants than the plot draws. Stop leaves its own samples in the workspace of every part.
+  const sampled = `evlm 1
+model lecture_sampled
+  netlist
+    R = sine(y=x, amp=1, f=3)
+    Z = delay(u=x, y=y, Ts=0.01)
+    P1 = probe(u=y, name='y')
+  end
+  simulation = transient(tStop=1, dt=1e-5, decimation=1)
+end
+`;
+  for (const id of ['circuit', 'figure', 'rows']) await ev(`__lesson.start('${id}', {version: 1, app: 'fast-sim', model: ${J(sampled)}, run: {live: true, continuous: true, window: 0.5, realtime: true}})`);
+  await wait(() => inFrame('circuit', "d.querySelectorAll('#canvas [data-widget-face]').length === 0"), 'the sampled model');
+  await inFrame('circuit', "(d.getElementById('lesson-run').click(), true)");
+  await wait(() => inFrame('figure', "(f => (f?.spec.axes[0].traces[0].y.length ?? 0) >= 50)(t.figures.exportState().figures[0])"), 'the samples of a whole window in the other frame', 60000);
+  await inFrame('circuit', "(d.getElementById('lesson-stop').click(), true)");
+  const samples = (id) => inFrame(id, "(r => r ? [r.rows, r.min, r.max, r.last] : null)(t.wsPanel.rows().find((r) => r.name === 'y'))");
+  await wait(() => samples('rows'), 'the workspace of a discrete signal');
+  const [count, min, max, end] = await samples('rows');
+  assert.ok(count >= 50 && count <= 51, `${count} samples in 0.5 s with Ts = 0.01 s`);
+  assert.ok(min < -0.98 && max > 0.98, `${min} ${max}`);
+  assert.ok(Math.abs((await last()) - end) < 1e-5, 'the last sample in the figure (rounded in the exported state) and in the workspace');
+  for (const id of ['circuit', 'figure']) assert.deepEqual(await samples(id), [count, min, max, end], `${id}: the same samples`);
+  console.log('PASS  linked parts: Stop keeps the samples of a discrete signal, counted at its own instants');
+
   // Presenter Mode: the audience window shows the same Canvas while the teacher operates it.
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-fast-sim-live','1')}catch{}`});
   await size(1366, 850);

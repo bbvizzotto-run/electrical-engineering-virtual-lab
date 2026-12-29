@@ -3314,7 +3314,7 @@ function takeLessonLive({model: text, figures: shown}) {
 function lessonLiveStopped(L) {
   if (!lessonPartName) return;
   const a = liveSignals(L.buf), b = liveSignals(L.wbuf);
-  if (!a.t.length && !b.t.length) return;
+  if (!Object.keys(a.signals).length && !Object.keys(b.signals).length) return;   // not by the common `t`: a model with only discrete signals has none
   wsPanel.setRows([...wsPanel.rows().filter((r) => r.kind !== 'signal'), ...summarizeSignals(a.t, a.signals), ...summarizeSignals(b.t, b.signals)]);
   lessonRunEnded();
 }
