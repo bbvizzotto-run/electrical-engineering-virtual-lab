@@ -285,8 +285,8 @@
    ]
   },
   "buck-live": {
-   "version": 1,
-   "sha256": "0eff1ddff8fc0c9c26797cc6b9cc867e8567fcfdc7f78c57d2b24373419a5916",
+   "version": 2,
+   "sha256": "bb38ddd05432a8b21e8978f800680161835c549c146a57bd88d21b3de22cbefa",
    "tolerance": 0.000001,
    "points": 50001,
    "signals": {
@@ -306,12 +306,18 @@
      "date": "2026-12-29",
      "sha256": "0eff1ddff8fc0c9c26797cc6b9cc867e8567fcfdc7f78c57d2b24373419a5916",
      "reason": "Exemplo novo da categoria Widgets e simulação ao vivo"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-29",
+     "sha256": "bb38ddd05432a8b21e8978f800680161835c549c146a57bd88d21b3de22cbefa",
+     "reason": "Só a descrição: o exemplo aberto pelo menu roda ao vivo com ▶"
     }
    ]
   },
   "inverter-motor-live": {
-   "version": 2,
-   "sha256": "66da6dc18069c4f1819f52841eb9b38d96db50b863aa8fbfb98368f199e118c3",
+   "version": 3,
+   "sha256": "abda4734a946eef32506182266e164dd1f40dcf7c9252b7bb7666d265a58e940",
    "tolerance": 0.000001,
    "points": 61225,
    "signals": {
@@ -356,12 +362,18 @@
      "date": "2026-12-29",
      "sha256": "66da6dc18069c4f1819f52841eb9b38d96db50b863aa8fbfb98368f199e118c3",
      "reason": "Parâmetros novos do osciloscópio (disparo e memória), que o arquivo não tinha"
+    },
+    {
+     "version": 3,
+     "date": "2026-12-29",
+     "sha256": "abda4734a946eef32506182266e164dd1f40dcf7c9252b7bb7666d265a58e940",
+     "reason": "Limite da referência de velocidade em 1433 rpm (150 rad/s), a faixa toda do controle XY; antes parava em 1000 rpm. Descrição: roda ao vivo com ▶"
     }
    ]
   },
   "pv-generator-live": {
-   "version": 1,
-   "sha256": "877b8d990fcc7e1d7457224198b296d3b35d8c45880e359dcb067402c0946192",
+   "version": 2,
+   "sha256": "4431ebc82925b372aafbc5726366c3fdbb009f3a8a72ef9baacbb9f7e102279f",
    "tolerance": 0.000001,
    "points": 10001,
    "signals": {
@@ -382,12 +394,18 @@
      "date": "2026-12-29",
      "sha256": "877b8d990fcc7e1d7457224198b296d3b35d8c45880e359dcb067402c0946192",
      "reason": "Exemplo novo da categoria Widgets e simulação ao vivo"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-29",
+     "sha256": "4431ebc82925b372aafbc5726366c3fdbb009f3a8a72ef9baacbb9f7e102279f",
+     "reason": "Só a descrição: o exemplo aberto pelo menu roda ao vivo com ▶"
     }
    ]
   },
   "widgets-xy": {
-   "version": 1,
-   "sha256": "8632214076f5127fd0e46ace7a6a301a4a5ed46cad40cd46a595a6de385b6c90",
+   "version": 2,
+   "sha256": "784ad79ceaaa29b769c8ebf34095ca10e8465ddb0996d54459b96b219efb1a5c",
    "tolerance": 0.000001,
    "points": 4001,
    "signals": {
@@ -406,6 +424,12 @@
      "date": "2026-12-29",
      "sha256": "8632214076f5127fd0e46ace7a6a301a4a5ed46cad40cd46a595a6de385b6c90",
      "reason": "Exemplo novo: vetor espacial no osciloscópio XY"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-29",
+     "sha256": "784ad79ceaaa29b769c8ebf34095ca10e8465ddb0996d54459b96b219efb1a5c",
+     "reason": "Só a descrição: o exemplo aberto pelo menu roda ao vivo com ▶"
     }
    ]
   },

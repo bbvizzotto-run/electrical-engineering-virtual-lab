@@ -113,6 +113,8 @@ try {
       await wait(() => ev(`!!${T} && document.documentElement.dataset.ready==='1'`), `fastsim ready (${lang} ${width})`);
       await ev(`${T}.openExample(${JSON.stringify(id)});true`);
       await wait(() => ev(`${T}.doc.state.components.length>0`), `${id} open`);
+      // an example that runs live has no end (check-fastsim-live-examples-browser.mjs): here it runs up to its stop time, so the result can be read
+      if (EXAMPLES.find((e) => e.id === id).run?.continuous) await ev("document.getElementById('sim-continuous').click();true");
       const t0 = Date.now();
       await ev(`${T}.runSimulation();true`);
       const flow = POWER_FLOW.has(id), rms = RMS.has(id), done = flow ? `${buses}>0` : rms ? `${T}.figures.snapshot().figures.length>0` : '!!window.__fastSimLastResult';

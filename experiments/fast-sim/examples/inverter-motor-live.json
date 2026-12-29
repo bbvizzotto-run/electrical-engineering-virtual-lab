@@ -8,9 +8,9 @@
     "es": "Inversor + motor de inducción con control XY en vivo"
   },
   "description": {
-    "en": "The FOC inverter and induction motor example with an XY control in place of the speed ramp and the load-torque step. Press Live, switch the canvas to Interact mode and drag the point: horizontally the speed reference (0 to 150 rad/s, about 1432 rpm), vertically the load torque (0 to 20 N.m). The speed shows on the display and the scope. IGBT losses and the heatsink keep running, so the thermal results of the full example are still in the Workspace.",
-    "pt-BR": "O exemplo do inversor com controle FOC e motor de indução, com um controle XY no lugar da rampa de velocidade e do degrau de torque de carga. Aperte Ao vivo, passe o canvas para o modo Interagir e arraste o ponto: na horizontal, a referência de velocidade (0 a 150 rad/s, cerca de 1432 rpm); na vertical, o torque de carga (0 a 20 N.m). A velocidade aparece no mostrador e no osciloscópio. As perdas dos IGBTs e o dissipador continuam simulados, então os resultados térmicos do exemplo completo seguem no Workspace.",
-    "es": "El ejemplo del inversor con control FOC y motor de inducción, con un control XY en lugar de la rampa de velocidad y del escalón de par de carga. Pulse En vivo, pase el lienzo al modo Interactuar y arrastre el punto: en horizontal la referencia de velocidad (0 a 150 rad/s, unas 1432 rpm), en vertical el par de carga (0 a 20 N.m). La velocidad aparece en el indicador y en el osciloscopio. Las pérdidas de los IGBT y el disipador siguen simulándose."
+    "en": "The FOC inverter and induction motor example with an XY control in place of the speed ramp and the load-torque step. Press Run and drag the point: horizontally the speed reference (0 to 150 rad/s, about 1432 rpm), vertically the load torque (0 to 20 N.m). The speed shows on the display and the scope. IGBT losses and the heatsink keep running, so the thermal results of the full example are still in the Workspace. Opened from the Examples menu, it runs live; in a file of your own, turn on Continuous simulation and Real time in the simulation settings and use the Interact mode.",
+    "pt-BR": "O exemplo do inversor com controle FOC e motor de indução, com um controle XY no lugar da rampa de velocidade e do degrau de torque de carga. Aperte Executar e arraste o ponto: na horizontal, a referência de velocidade (0 a 150 rad/s, cerca de 1432 rpm); na vertical, o torque de carga (0 a 20 N.m). A velocidade aparece no mostrador e no osciloscópio. As perdas dos IGBTs e o dissipador continuam simulados, então os resultados térmicos do exemplo completo seguem no Workspace. Aberto pelo menu Exemplos, ele roda ao vivo; num arquivo seu, ligue Simulação contínua e Tempo real em Configurar simulação e use o modo Interagir.",
+    "es": "El ejemplo del inversor con control FOC y motor de inducción, con un control XY en lugar de la rampa de velocidad y del escalón de par de carga. Pulse Ejecutar y arrastre el punto: en horizontal la referencia de velocidad (0 a 150 rad/s, unas 1432 rpm), en vertical el par de carga (0 a 20 N.m). La velocidad aparece en el indicador y en el osciloscopio. Las pérdidas de los IGBT y el disipador siguen simulándose. Abierto desde el menú Ejemplos, funciona en vivo; en un archivo propio, active Simulación continua y Tiempo real en Configurar simulación y use el modo Interactuar."
   },
   "constants": {},
   "parameters": {
@@ -99,9 +99,9 @@
       "open": true
     },
     "n_ref": {
-      "value": 1000,
+      "value": 1433,
       "unit": "rpm",
-      "description": "Final speed reference",
+      "description": "Highest speed reference (the XY control goes up to 150 rad/s, about 1432 rpm)",
       "open": true
     },
     "Rth_jc": {

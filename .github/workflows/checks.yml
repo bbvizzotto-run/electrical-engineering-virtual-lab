@@ -170,6 +170,9 @@ jobs:
       - name: Verify command widgets in the FastSim
         timeout-minutes: 5
         run: node scripts/check-fastsim-commands-browser.mjs
+      - name: Verify the FastSim examples that run live with the Run button alone
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-live-examples-browser.mjs
       - name: Oscilloscope widget in the FastSim (trigger, hold, Single)
         timeout-minutes: 5
         run: node scripts/check-fastsim-scope-browser.mjs

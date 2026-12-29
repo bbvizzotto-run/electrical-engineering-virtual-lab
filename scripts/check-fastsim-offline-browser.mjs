@@ -129,6 +129,8 @@ try {
       await ev(`${T}.openExample(${JSON.stringify(ex.id)});true`);
       await wait(() => ev(`${T}.doc.state.components.length>0`), `${ex.id} open offline`);
       if (RMS_ONLY.has(ex.id)) { console.log(`ok    offline ${ex.id} [${lang}]: opens (RMS-only)`); continue; }
+      // an example that runs live has no end (check-fastsim-live-examples-browser.mjs): here it runs up to its stop time, so the result can be read
+      if (ex.run?.continuous) await ev("document.getElementById('sim-continuous').click();true");
       await ev(`${T}.runSimulation();true`);
       if (POWER_FLOW.has(ex.id)) {
         await wait(() => ev(`!document.querySelector('#run-sim').disabled && ${buses}>0`), `${ex.id} power flow offline`, 60000);
