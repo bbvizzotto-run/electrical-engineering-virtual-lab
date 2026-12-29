@@ -268,9 +268,9 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | Etapa | Estado |
 |---|---|
 | Decisões do §7 | Respondidas e incorporadas |
-| W0 | Implementada: PR #970 (aguarda revisão e merge) |
-| W1 | Implementada: PR empilhada sobre a #970 (merge depois da #970) |
-| W2 | Implementada: PR #972 empilhada sobre a #971 (merge depois da #971) |
-| W3a | Implementada: PR #973 empilhada sobre a #972 (comandos ao vivo; sem persistência) |
-| W3b | Não iniciada (cenário no .evlm, reprodução opcional, reinício, modelo antigo) |
+| W0 | Concluída: PR #970 mesclada |
+| W1 | Concluída: PR #971 mesclada |
+| W2 | Concluída: PR #972 mesclada |
+| W3a | Concluída: PR #973 mesclada (comandos ao vivo) |
+| W3b | Implementada: PR #976, aguarda revisão e merge (comandos num cenário do `.evlm`, reprodução só com o cenário escolhido). Fica de fora a função `simulate()` do EEVL Scripts, que ainda não abre cenários; sem Canvas, a reprodução é por `runModel` |
 | W4, W5, W5a, W6, W7 | Não iniciadas (W5a planejada em 4.1, depois da W4) |
