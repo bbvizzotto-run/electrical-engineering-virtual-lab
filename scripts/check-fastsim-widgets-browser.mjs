@@ -53,7 +53,7 @@ try {
   await open('en', 'light');
   // palette: its own category, three items
   const cats = await ev(`[...document.querySelectorAll('.fs-cat-name')].map(n=>n.textContent)`);
-  assert.ok(cats.includes('Visualization widgets'), `the category is in the palette: ${cats}`);
+  assert.ok(cats.includes('Widgets'), `the category is in the palette: ${cats}`);
   await load(MODEL());
   await wait(async () => (await faces()).length === 3, 'faces drawn');
   assert.deepEqual(await faces(), ['D1', 'L1', 'O1'], 'the three widgets are drawn on the Canvas');
