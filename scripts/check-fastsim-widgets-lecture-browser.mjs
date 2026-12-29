@@ -68,6 +68,8 @@ try {
   assert.equal(number(await texts('slide', 'S1')), 1, 'no command without a run');
   await wait(() => inFrame('slide', "d.documentElement.classList.contains('fs-part-shown')"), 'the bar with ▶ shown');
   assert.equal(await inFrame('slide', "d.querySelector('#run-status').textContent"), 'The commands work while the simulation runs. Press ▶ to start.');
+  assert.ok(await inFrame('slide', "(() => { const range = d.createRange(); range.selectNodeContents(d.querySelector('#run-status')); return range.getBoundingClientRect().left >= d.querySelector('#lesson-bar').getBoundingClientRect().right; })()"), 'the bar does not cover the hint');
+  await sleep(300);
   await shot('01-slide-stopped');
 
   // ▶ runs live, although the reader keeps the live plot off, and the control moves the display.

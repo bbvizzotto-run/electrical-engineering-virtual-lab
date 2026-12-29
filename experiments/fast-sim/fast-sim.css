@@ -311,4 +311,5 @@
 .fs-part-bar .fs-lesson-act{min-width:36px;min-height:36px;font-size:16px;justify-content:center}
 .fs-part-bar [hidden]{display:none!important}
 :root:hover .fs-part-bar,.fs-part-bar:focus-within,:root.fs-part-shown .fs-part-bar,.fs-part-bar.is-running{opacity:1;pointer-events:auto}
+:root[data-lesson-part] #run-status{padding-left:104px}   /* clear of ▶ and ↺, which stand over the corner */
 @media (prefers-reduced-motion:reduce){.fs-part-bar{transition:none}}
