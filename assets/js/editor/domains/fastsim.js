@@ -1147,6 +1147,53 @@ const filterPorts = (p) => {
   def('dfilter', {prefix: 'DFLT', cat: '_engine', layout: filterPorts, W: first.W, H: first.H, ports: first.ports,
     params: {...Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain'].includes(k))), Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}}});
 }
+/**
+ * Controlador PI / PID (docs/FAST-SIM.md, "Controlador PI / PID"; math in core/pid.js): ONE editor block, PI or PID picked by icons; `domain` = continuous | discretized | discrete.
+ * Parallel form Kp + Ki/s + Kd·s/(Tf·s+1) (the filter acts only on the derivative) with an output saturator and anti-windup inside. `entry` = gains | tf (num / den: the gains
+ * come from the partial fractions; in z when the domain is discrete). Anti-windup (`awmode`): none, clamp (the integrator state is limited), backcalc (gain Kb, empty = 1/Tt) or conditional.
+ * Optional pins: `aw` (external anti-windup, subtracted at the integrator input, checkbox `awin`) and `h` (hold, checkbox `hold`), both below the box. `derivOn` = measurement
+ * replaces the error pin `e` by `r` and `m` (derivative on −m). Engine: the same type `pid`; Ts > 0 = sampled (Tustin, `dmethod` tustin | prewarp).
+ */
+export const PID_KINDS = Object.freeze(['pi', 'pid']);
+export const PID_ENTRIES = Object.freeze(['gains', 'tf']);
+export const PID_ANTIWINDUP = Object.freeze(['none', 'clamp', 'backcalc', 'conditional']);
+export const PID_DISCRETIZATION_METHODS = Object.freeze(['tustin', 'prewarp']);
+const G_ = {entry: ['gains']}, GPID = {entry: ['gains'], kind: ['pid']}, TF_ = {entry: ['tf']};
+const PID_NUMDEN = {pi: {num: '[1 1]', den: '[1 0]'}, pid: {num: '[1e-3 1 1]', den: '[1e-3 1 0]'}};
+const PID_PARAMS = {
+  kind: {type: 'enum', options: [...PID_KINDS], default: 'pi', since: true, pictures: true},
+  domain: DOMAIN,
+  entry: {type: 'enum', options: [...PID_ENTRIES], default: 'gains', since: true, segmented: true},
+  Kp: {...num('1'), since: true, when: G_}, Ki: {...num('1', '1/s'), since: true, when: G_},
+  Kd: {...num('0.01', 's'), since: true, when: GPID}, Tf: {...txt(''), unit: 's', since: true, when: GPID},
+  num: {...txt(PID_NUMDEN.pi.num), since: true, when: TF_}, den: {...txt(PID_NUMDEN.pi.den), since: true, when: TF_},
+  derivOn: {type: 'enum', options: ['error', 'measurement'], default: 'error', since: true, when: G_},
+  awmode: {type: 'enum', options: [...PID_ANTIWINDUP], default: 'backcalc', since: true},
+  lower: {...txt('-inf'), since: true}, upper: {...txt('inf'), since: true},
+  ilower: {...txt('-inf'), since: true, when: {awmode: ['clamp']}}, iupper: {...txt('inf'), since: true, when: {awmode: ['clamp']}},
+  Kb: {...txt(''), unit: '1/s', since: true, when: {awmode: ['backcalc']}},
+  x0: {...txt('0'), since: true},
+  awin: {type: 'boolean', default: false, since: true}, hold: {type: 'boolean', default: false, since: true},
+  Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: [...PID_DISCRETIZATION_METHODS]}, wc: {...txt(''), unit: 'rad/s', since: true, when: {domain: ['discretized'], dmethod: ['prewarp']}},
+};
+/** Switching PI <-> PID takes the default num / den of the other kind (only when they are still the default). */
+const pidDerive = (params, changed) => {
+  if (changed !== 'kind') return {};
+  const from = params.kind === 'pid' ? 'pi' : 'pid', to = params.kind === 'pid' ? 'pid' : 'pi', set = {};
+  if (String(params.num).trim() === PID_NUMDEN[from].num) set.num = PID_NUMDEN[to].num;
+  if (String(params.den).trim() === PID_NUMDEN[from].den) set.den = PID_NUMDEN[to].den;
+  return Object.keys(set).length ? {set} : {};
+};
+const pidOn = (v) => v === true || v === 'true';
+const pidPorts = (p) => {
+  const meas = p?.derivOn === 'measurement' && p?.entry !== 'tf', aw = pidOn(p?.awin), hold = pidOn(p?.hold), H = aw || hold ? 60 : 40;
+  return {W: 80, H, ports: [...(meas ? [port('in', 'r', 0, 12), port('in', 'm', 0, 28)] : [port('in', 'e', 0, 20)]),
+    ...(aw ? [port('in', 'aw', hold ? 30 : 40, H)] : []), ...(hold ? [port('in', 'h', aw ? 50 : 40, H)] : []), port('out', 'y', 80, 20)]};
+};
+{
+  const first = pidPorts({});
+  def('pid', {prefix: 'PID', cat: 'linear', layout: pidPorts, W: first.W, H: first.H, ports: first.ports, params: PID_PARAMS});
+}
 // Engine-only types (cat '_engine': not in the palette nor in the editor types): the discrete forms of tf / ss, as the engine and the text models know them.
 // `dmethod` (empty = the coefficients are already in z) makes num / den (A, B, C, D) the CONTINUOUS model, discretized by Ts with that method (`wc`: prewarp).
 const ENGINE_DISC = {dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}};
@@ -1387,13 +1434,14 @@ export const FASTSIM_ALIASES = Object.freeze({
   ...COUNT_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES,
 });
 /** Editor tf / ss / integrator -> engine type: `domain=discrete` is `dtf` / `dss` / `dintegrator` (keeps Ts, offset); `discretized` is the same with `dmethod` (and `wc` for prewarp); continuous drops the sampled-only params. `domain` never reaches the engine. */
-const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator', filter: 'dfilter'};
+const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator', filter: 'dfilter', pid: 'pid'};
 export const isUnifiedBox = (type) => type in DISCRETE_OF;
 const FORM_ENGINE = {zpk: 'zpk', parallel: 'rpk'};
 const FORM_FIELDS_ALL = ['num', 'den', 'z', 'zc', 'p', 'pc', 'k', 'r', 'rc', 'd', 'form', 'formSeen'];   // zc, pc, rc: older [re im] rows, not editor fields any more
 function boxToEngine(c) {
   if (!isUnifiedBox(c.type)) return c;
   const {domain, Ts, offset, dmethod, imethod, wc, ...rest} = c.params ?? {};
+  if (c.type === 'pid' && domain === undefined) return c;   // already the engine form (netlist, text model): Ts > 0 with dmethod = discretized, Ts > 0 alone = discrete
   const integ = c.type === 'integrator', form = c.type === 'tf' ? (c.params?.form ?? 'polynomial') : 'polynomial';
   let type = DISCRETE_OF[c.type], keep = rest;
   if (c.type === 'tf') {   // layout: polynomial keeps num / den; zpk and parallel are their own engine types (sections, no polynomials)
@@ -1595,19 +1643,19 @@ function plateDerive(p, changed) {
   const r = plateModelParams(p, fmtNum);   // the same conversion the model compiler applies to any plate-form component (transformer-nameplate.js)
   return r.ok ? {set: r.set} : {error: r.error};
 }
-const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : type === 'filter' ? filterDerive : undefined;
+const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : type === 'filter' ? filterDerive : type === 'pid' ? pidDerive : undefined;
 
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
@@ -1732,6 +1780,7 @@ const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf']
   descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])])),
   integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator),
   filter: descriptor('filter', {...SPECS.filter, params: Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain', 'Ts', 'offset', 'dmethod'].includes(k)))}), dfilter: descriptor('dfilter', SPECS.dfilter),
+  pid: descriptor('pid', {...SPECS.pid, params: {...Object.fromEntries(Object.entries(PID_PARAMS).filter(([k]) => k !== 'domain')), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...txt(''), unit: 'rad/s', since: true}}}),
   zpk: descriptor('zpk', SPECS.zpk), rpk: descriptor('rpk', SPECS.rpk)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});
 

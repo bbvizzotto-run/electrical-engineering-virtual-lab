@@ -82,7 +82,7 @@ export function iconRowsOf(ids, groups = null) {
 export function inspectorParamOrder(type, names) {
   if (type === 'switch' || type === 'switch_nc') return [...names.filter((n) => n === 'poles'), ...names.filter((n) => n !== 'poles')];   // beside the contact type
   if (type === 'integrator') return ['layout', ...names.filter((n) => n !== 'layout')];   // the kind (icons) first
-  if (type === 'filter') return ['kind', 'domain', ...names.filter((n) => n !== 'kind' && n !== 'domain')];   // the kind (icons), then the time domain
+  if (type === 'filter' || type === 'pid') return ['kind', 'domain', ...names.filter((n) => n !== 'kind' && n !== 'domain')];   // the kind (icons), then the time domain
   if (names.includes('domain')) return ['domain', ...names.filter((n) => n !== 'domain')];   // the time domain (continuous / discrete) first, as in tf and ss
   if (type !== 'resistor') return names;
   const priority = ['value', 'R', 'symbolStyle', 'modelLevel', 'measure', 'measureV', 'measureI', 'showPolarity'];
