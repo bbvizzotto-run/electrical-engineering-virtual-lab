@@ -1,7 +1,7 @@
 // Example models of FastSim: JSON files in the eevl-fastsim-model format (docs/FAST-SIM.md section 3), loaded on demand.
 // Add an entry here (with its `category`) and the matching `example.name.<id>` key in locales.json.
 /** Categories of the Examples menu, in menu order; the label is the locale key `example.cat.<id>`. Each example names one in `category`. */
-export const EXAMPLE_CATEGORIES = Object.freeze(['power-electronics', 'power-systems', 'control', 'models', 'papers']);
+export const EXAMPLE_CATEGORIES = Object.freeze(['power-electronics', 'power-systems', 'control', 'models', 'widgets', 'papers']);
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', category: 'power-electronics', path: 'examples/inverter-motor.json'},
   {id: 'dab-battery', category: 'power-electronics', path: 'examples/dab-battery.json'},
@@ -29,6 +29,8 @@ export const EXAMPLES = Object.freeze([
   {id: 'voltage-regulator', category: 'power-systems', path: 'examples/voltage-regulator.evlm', format: 'text'},   // SEP region: unbalanced feeder with a step voltage regulator (one relay per phase, line drop compensation): taps of the power flow and the same relays in time (docs/SEP-VOLTAGE-REGULATOR.md)
   {id: 'hvdc-elo-emt', category: 'power-systems', path: 'examples/hvdc-elo-emt.evlm', format: 'text'},   // SEP region in EMT: point-to-point HVDC link (two VSC stations of the eevl.hvdc library and a DC line); sibling of the power flow example (docs/SEP-HVDC-ELO.md)
   {id: 'hvdc-elo-fluxo', category: 'power-systems', path: 'examples/hvdc-elo-fluxo.evlm', format: 'text'},   // the same link in the AC/DC power flow of the SEP region
+  {id: 'widgets-buck', category: 'widgets', path: 'examples/widgets-buck.evlm', format: 'text'},   // operator panel on the Canvas: buck converter commanded by a slider and a switch, read on a gauge, a bar, an indicator and a scope
+  {id: 'widgets-xy', category: 'widgets', path: 'examples/widgets-xy.evlm', format: 'text'},   // three-phase voltages in alpha-beta on the XY scope
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches one example: the parsed JSON model, or the source text for `format: 'text'`; rejects with an Error (message already readable) when it is missing or invalid JSON. */
