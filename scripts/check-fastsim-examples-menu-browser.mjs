@@ -27,6 +27,34 @@ try {
   assert.equal(await ev("document.querySelectorAll('.s-ctx-sub [role=menuitem]').length"), 12, 'Right reopens it');
   await ev("[...document.querySelectorAll('.s-ctx-sub [role=menuitem]')].find(b => /IEEE/.test(b.textContent)).click()");
   await wait(() => ev("document.querySelectorAll('.s-ctx').length === 0"), 'choosing an example closes everything');
+  // Focus after the pointer: hover, then Esc closes only the panel; the menu answers to the keys afterwards. No artificial .focus() here.
+  const row = (i) => ev(`(() => { const r = document.querySelectorAll('.s-ctx:not(.s-ctx-sub) > [role=menuitem]')[${i}].getBoundingClientRect(); return {x: r.x + 40, y: r.y + r.height / 2}; })()`);
+  const hover = async (i) => cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', ...(await row(i))});
+  const inMenu = () => ev("!!document.activeElement.closest('.s-ctx')");
+  await ev("document.querySelector('#examples-btn').click()");
+  await hover(0);
+  await wait(() => ev("document.querySelectorAll('.s-ctx-sub').length === 1"), 'hover opens a panel');
+  assert.equal(await inMenu(), true, 'the focus is inside the menu after hover');
+  await key('Escape', 'Escape', 27);
+  assert.equal(await ev("document.querySelectorAll('.s-ctx-sub').length"), 0, 'Esc after hover closes only the panel');
+  assert.equal(await ev("document.querySelectorAll('.s-ctx').length"), 1, 'the menu stays open');
+  await key('ArrowDown', 'ArrowDown', 40);
+  assert.equal(await inMenu(), true, 'the menu still answers to the keys');
+  // Open by keyboard, enter the panel, hover another category: the focus never falls to the page and the keys keep working.
+  await key('ArrowRight', 'ArrowRight', 39);
+  assert.ok(await ev("document.querySelectorAll('.s-ctx-sub [role=menuitem]').length > 0"), 'Right opens the panel of the focused category');
+  assert.equal(await ev("!!document.activeElement.closest('.s-ctx-sub')"), true, 'the focus is on a child of the panel');
+  await hover(3);
+  await wait(() => ev("document.querySelectorAll('.s-ctx-sub').length === 1 && document.querySelector('.s-ctx-sub').getAttribute('aria-label') === document.querySelectorAll('.s-ctx:not(.s-ctx-sub) > [role=menuitem]')[3].textContent.replace(/\\u25B8/, '')"), 'the panel of the other category');
+  assert.equal(await inMenu(), true, 'the focus did not fall to the page');
+  await key('ArrowDown', 'ArrowDown', 40);
+  assert.equal(await ev("document.querySelectorAll('.s-ctx-sub').length"), 0, 'moving by key leaves the old panel');
+  await key('ArrowRight', 'ArrowRight', 39);
+  await key('Escape', 'Escape', 27);
+  assert.equal(await ev("document.querySelectorAll('.s-ctx-sub').length"), 0, 'Esc closes the panel');
+  assert.equal(await ev("document.querySelectorAll('.s-ctx').length"), 1);
+  await key('Escape', 'Escape', 27);
+  assert.equal(await ev("document.querySelectorAll('.s-ctx').length"), 0, 'a second Esc closes the menu');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  Examples menu: categories open to the side');
 } finally { await page.close(); }

@@ -189,8 +189,9 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
   const state = { sub: null };
   const closeSub = ({ focusParent = false } = {}) => {
     const sub = state.sub; if (!sub) return;
+    const hadFocus = sub.el.contains(document.activeElement);
     state.sub = null; sub.el.remove(); sub.parent.setAttribute('aria-expanded', 'false');
-    if (focusParent) sub.parent.focus({ preventScroll: true });
+    if (focusParent || hadFocus) sub.parent.focus({ preventScroll: true });   // removing a panel never leaves the focus on the page
   };
   const openSub = (item, parentButton, focus) => {
     if (state.sub && state.sub.parent === parentButton) { if (focus) state.sub.buttons[0]?.focus(); return; }
@@ -222,6 +223,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
     if (e.pointerType === 'touch') return;
     const btn = e.target.closest && e.target.closest('[role^=menuitem]'); if (!btn || !el.contains(btn)) return;
     const row = rows.find((r) => r.button === btn);
+    if (!row?.item.disabled) btn.focus({ preventScroll: true });   // the focus follows the pointer, so the keys act on the row under it
     if (row?.item.submenu && !row.item.disabled) openSub(row.item, btn, false); else closeSub();
   });
 
@@ -245,12 +247,12 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
   const onKey = (e) => {
     const items = rows.map((r) => r.item);
     const idx = indexOfFocus();
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeContextMenu(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (state.sub) closeSub({ focusParent: true }); else closeContextMenu(); return; }
     if (e.key === 'Tab') { e.preventDefault(); closeContextMenu(); return; }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       e.preventDefault(); e.stopPropagation();
       const n = nextRowIndex(items, idx, e.key);
-      if (n >= 0) focusRow(n, idx >= 0 && rows[idx].buttons ? rows[idx].side : 'left');
+      if (n >= 0) { closeSub(); focusRow(n, idx >= 0 && rows[idx].buttons ? rows[idx].side : 'left'); }   // moving to another row leaves the panel of the old one
       return;
     }
     if (e.key === 'ArrowRight' && idx >= 0 && rows[idx].item.submenu && !rows[idx].item.disabled) { e.preventDefault(); e.stopPropagation(); openSub(rows[idx].item, rows[idx].button, true); return; }
