@@ -23,8 +23,8 @@ regras de [ARCHITECTURE.md](../ARCHITECTURE.md) nem de
 - Mesma identidade, símbolo e interação nos dois workspaces; adaptadores diferentes
   (SHARED-COMPONENTS.md §1 e §4).
 - A representação gráfica nunca altera a matemática; widgets saem como vetor na exportação SVG.
-- Sem compatibilidade com arquivos `.evlm` antigos (decisão do autor): o formato novo
-  não carrega código de legado.
+- Sem compatibilidade com arquivos `.evlm` antigos (decisão do autor), sem código de legado.
+  Isso vale para a linguagem `.evlm`, **não** para o `FORMAT_VERSION` do documento (§3.2).
 
 ## 2. Lacuna encontrada (o que falta de fato)
 
@@ -71,7 +71,14 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
   estilo). O **valor em execução não é salvo** no `.evlm`; o valor inicial é o do Inspector.
 - Portas: source tem uma saída de sinal; sink tem uma entrada. Widget de comando no FastSim
   usa `portKind` de sinal; no Spice, ver 3.4.
-- Formato: subir `FORMAT_VERSION` do documento e **não** escrever migração (decisão do autor).
+- **Versão do documento × linguagem `.evlm`.** São coisas distintas. `FORMAT_VERSION` (hoje 6, em
+  `assets/js/editor/document.js`) é do documento **compartilhado** dos dois domínios, e `fromJSON`
+  rejeita qualquer outra versão com `unsupported-version`. A decisão do autor de não manter legado
+  `.evlm` não autoriza, por si só, invalidar documentos v6 sem widgets. Regra: **manter a versão 6**
+  se o esquema permitir, o que é o caso esperado, pois widgets são componentes comuns com
+  parâmetros e a ausência deles não muda o formato. Só se a verificação mostrar quebra necessária,
+  explicitar o alcance (qual domínio, quais documentos) e testar separadamente: (a) abertura de um
+  documento v6 **sem widgets** em cada domínio, (b) abertura de um `.evlm`.
 
 ### 3.3 FastSim
 
@@ -81,16 +88,24 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
   normal, ao vivo e contínua.
 - **Source** (botão, slider, chave, knob, numérico, seletor): precisa de **canal de entrada em
   execução**:
-  - protocolo novo no Worker: `{type:'input', id, value, t?}`; o motor guarda o último valor
-    por id e o bloco de entrada correspondente o lê **no início de cada passo** (determinístico:
-    o valor só muda entre passos);
+  - protocolo novo no Worker: `{type:'input', id, kind, value, seq}`. O Worker recebe mensagens
+    entre fatias (`yieldMs: 30`), então várias podem chegar antes da próxima leitura. Por isso
+    há **dois canais por tipo de widget**: *nível* (slider, numérico, chave, seletor), em que só
+    o último valor por id importa e é lido **no início de cada passo**; e *evento discreto*
+    (botão momentâneo: pressionar e soltar), em que cada borda entra numa **fila ordenada por
+    `seq`** e **nenhuma é descartada**. Regra: o motor aplica no máximo uma borda por id a cada
+    passo, na ordem de chegada; pressionar e soltar na mesma fatia viram dois passos
+    consecutivos, de modo que o pulso mínimo dura **um passo** (nunca zero). O motor devolve, para
+    cada comando, o **instante e o passo efetivamente aplicados**;
   - sem execução em andamento (ou fora do modo ao vivo/contínuo) o source devolve o **valor
     inicial** do Inspector, então o modelo simula igual a um `constant`;
   - em execução normal (não ao vivo) o widget fica desabilitado visualmente, com dica,
     porque não haveria como o usuário agir; o resultado é reproduzível;
-  - **Reprodutibilidade:** os comandos do usuário podem ser registrados como uma tabela
-    `(t, id, valor)` e ligados a um cenário (ver `scenario-panel.js`), para repetir a
-    simulação e validar. Sem isso o resultado ao vivo não seria um registro científico.
+  - **Registro obrigatório** (não opcional): toda mudança aplicada vira uma linha
+    `(seq, t efetivo, passo, id, kind, valor)`, na ordem e no instante que o **motor** aplicou,
+    não os do clique. É esse registro que `simulate()` reproduz sem Canvas, inclusive o pulso do
+    botão. Sem ele o resultado ao vivo não seria um registro científico. **Onde persistir** (cenário
+    do `.evlm`, arquivo à parte ou só exportável) continua aberto (§7).
 - **Distinção visual:** a conexão de sinal de comando segue o padrão de cor/espessura de
   UI-CONVENTIONS.md; o valor comandado é mostrado separado do valor do Inspector.
 
@@ -149,6 +164,12 @@ consumidor, como no ROADMAP; o Spice só entra em W6.
   reabrir o arquivo e reproduzir a sequência por `simulate()`; comparar os sinais **com e sem**
   visualização (devem ser idênticos); testar também chave e LED, toque, teclado, limites
   inválidos e rejeição de conexão incompatível.
+- **Botão momentâneo:** pressionar e soltar na mesma fatia (mensagens `input` consecutivas antes
+  da próxima leitura) produz pulso de um passo, e o pulso observado ao vivo é idêntico ao
+  reproduzido por `simulate()` a partir do registro; duas bordas no mesmo passo seguem a regra da
+  fila (§3.3).
+- **Compatibilidade do documento:** documento v6 sem widgets abre igual em FastSim e Spice
+  depois de W0; um `.evlm` abre separadamente.
 - **Contrato:** registro, validação de parâmetros, portas, símbolo dentro do `bbox`, pinos na
   grade de 10 px nas 8 orientações (padrão dos medidores).
 - **Determinismo (W3/W4):** mesma sequência de comandos `(t, valor)` gera resultado idêntico
@@ -188,7 +209,7 @@ Continuam abertas:
 2. Modo de uso × modo de edição: alternância explícita (como o Presenter) ou widgets sempre
    ativos durante a execução? O ROADMAP exige distinguir arrastar o componente de operar o
    controle, mas não escolhe o mecanismo.
-3. Onde fica a sequência de comandos registrada: dentro de um cenário do `.evlm`, em arquivo
+3. Onde persistir a sequência de comandos registrada (o registro em si é obrigatório): dentro de um cenário do `.evlm`, em arquivo
    à parte ou só na sessão (exportável)?
 4. Execução normal (não ao vivo) com widgets de comando: desabilitar o widget (proposta) ou
    aplicar a sequência registrada automaticamente?
