@@ -1,5 +1,5 @@
 evlm 1
-% EEVL FastSim model in .evlm (docs/evlm/README.md): buck converter with command widgets and live displays. Use the Live button and the Interact mode.
+% EEVL FastSim model in .evlm (docs/evlm/README.md): buck converter with command widgets and live displays. To command it: Continuous simulation and Real time in the simulation settings, and the Interact mode.
 model buck_live
   title = text(
     en='Buck converter with live widgets',
@@ -7,9 +7,9 @@ model buck_live
     es='Convertidor buck en vivo (widgets)',
   )
   description = text(
-    en='Step-down converter (48 V, 50 kHz). Press Live, switch the canvas to Interact mode and turn the knob of the duty cycle or flip the extra-load switch: the output voltage and the inductor current answer on the displays, the gauge and the scopes. Without commands the knob stays at 50 %.',
-    pt_BR='Conversor abaixador (48 V, 50 kHz). Aperte Ao vivo, passe o canvas para o modo Interagir e gire o botão da razão cíclica ou ligue a chave da carga extra: a tensão de saída e a corrente no indutor respondem nos mostradores, no medidor e nos osciloscópios. Sem comandos, o botão fica em 50 %.',
-    es='Convertidor reductor (48 V, 50 kHz). Pulse En vivo, pase el lienzo al modo Interactuar y gire la perilla del ciclo de trabajo o accione el interruptor de la carga extra: la tensión de salida y la corriente del inductor responden en los indicadores, el medidor y los osciloscopios. Sin comandos, la perilla queda en 50 %.',
+    en='Step-down converter (48 V, 50 kHz). Press Run and turn the knob of the duty cycle or flip the extra-load switch: the output voltage and the inductor current answer on the displays, the gauge and the scopes. Without commands the knob stays at 50 %. Opened from the Examples menu, it runs live; in a file of your own, turn on Continuous simulation and Real time in the simulation settings and use the Interact mode.',
+    pt_BR='Conversor abaixador (48 V, 50 kHz). Aperte Executar e gire o botão da razão cíclica ou ligue a chave da carga extra: a tensão de saída e a corrente no indutor respondem nos mostradores, no medidor e nos osciloscópios. Sem comandos, o botão fica em 50 %. Aberto pelo menu Exemplos, ele roda ao vivo; num arquivo seu, ligue Simulação contínua e Tempo real em Configurar simulação e use o modo Interagir.',
+    es='Convertidor reductor (48 V, 50 kHz). Pulse Ejecutar y gire la perilla del ciclo de trabajo o accione el interruptor de la carga extra: la tensión de salida y la corriente del inductor responden en los indicadores, el medidor y los osciloscopios. Sin comandos, la perilla queda en 50 %. Abierto desde el menú Ejemplos, funciona en vivo; en un archivo propio, active Simulación continua y Tiempo real en Configurar simulación y use el modo Interactuar.',
   )
   parameters
     Vin = param(48, unit='V', label='input voltage', open=true)

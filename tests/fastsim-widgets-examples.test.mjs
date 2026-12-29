@@ -41,3 +41,19 @@ test('widgets-xy: a circle, an ellipse with phase b at half amplitude, and the r
   const [h0, h1] = range(radius(0.251, 0.4));
   near(h0, 0.8, 1e-3, '5th harmonic, smallest radius'); near(h1, 1.2, 1e-3, '5th harmonic, largest radius');
 });
+
+test('inverter-motor-live: the motor reaches the whole range of the XY control, and holds the speed with load torque', async () => {
+  const m = JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/inverter-motor-live.json', import.meta.url), 'utf8')), xy = m.diagram.components.find((c) => c.type === 'cmd_xy');
+  assert.equal(Number(xy.params.xmax), 150);
+  m.simulation = {...m.simulation, tStop: 1.6};
+  const r = await runModel(m, {}, {loader, commands: createTimedReplay([{t: 0.4, id: `${xy.id}.x`, value: 150}, {t: 1.1, id: `${xy.id}.y`, value: 10}])});
+  assert.equal(r.inputLog.length, 2); assert.equal(r.inputRefused ?? 0, 0);
+  const speed = (from, to) => [...r.signals['DSP1']].filter((_, k) => r.t[k] >= from && r.t[k] < to);
+  for (const [from, to, what] of [[1.0, 1.1, 'without load'], [1.5, 1.6, 'with 10 N.m']]) for (const w of speed(from, to)) near(w, 150, 1.5, `speed ${what}`);
+});
+
+test('the examples with command widgets are the ones that say they run live', () => {
+  const withCommands = EXAMPLES.filter((e) => /\bcmd_[a-z]+\b/.test(readFileSync(new URL(`../experiments/fast-sim/${e.path}`, import.meta.url), 'utf8'))).map((e) => e.id);
+  assert.deepEqual(EXAMPLES.filter((e) => e.run).map((e) => e.id), withCommands);
+  for (const e of EXAMPLES.filter((x) => x.run)) assert.ok(e.run.continuous && e.run.realtime && e.run.window > 0, e.id);
+});

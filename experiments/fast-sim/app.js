@@ -1018,13 +1018,13 @@ function showSimFields() {
   const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-exec'}); grp.append(el('legend', {}, tr('sim.run')));
   const check = (id, key, label, hint, get, set) => {
     const box = el('input', {id, type: 'checkbox', 'aria-describedby': id + '-hint'}); box.checked = get();
-    box.addEventListener('change', () => { set(box.checked); store.set(key, box.checked ? '1' : '0'); syncExec(); });
+    box.addEventListener('change', () => { set(box.checked); keepRun(key, box.checked ? '1' : '0'); syncExec(); });
     const row = el('div', {class: 'ce-sim-field fs-check'}); row.append(box, el('label', {for: id}, tr(label)), el('p', {class: 'ce-hint', id: id + '-hint'}, tr(hint))); grp.append(row);
   };
   check('sim-live', LIVE_KEY, 'sim.live', 'sim.liveHint', () => liveOn, (v) => { liveOn = v; });
   check('sim-continuous', CONT_KEY, 'sim.continuous', 'sim.continuousHint', () => contOn, (v) => { contOn = v; });
   const win = el('input', {id: 'sim-window', type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'sim-window-hint'}); win.value = String(windowSec);
-  win.addEventListener('input', () => { let v; try { v = parseEngineeringQuantity(win.value, 's'); } catch { v = NaN; } const ok = Number.isFinite(v) && v > 0; win.setAttribute('aria-invalid', String(!ok)); if (!ok) return; windowSec = v; store.set(WIN_KEY, String(v)); });
+  win.addEventListener('input', () => { let v; try { v = parseEngineeringQuantity(win.value, 's'); } catch { v = NaN; } const ok = Number.isFinite(v) && v > 0; win.setAttribute('aria-invalid', String(!ok)); if (!ok) return; windowSec = v; keepRun(WIN_KEY, String(v)); });
   const wrow = el('div', {class: 'ce-sim-field'}); wrow.append(el('label', {for: 'sim-window'}, tr('sim.window')), win, el('p', {class: 'ce-hint', id: 'sim-window-hint'}, tr('sim.windowHint'))); grp.append(wrow);
   check('sim-realtime', RT_KEY, 'sim.realtime', 'sim.realtimeHint', () => realtimeOn, (v) => { realtimeOn = v; });
   host.append(grp);
@@ -1634,7 +1634,11 @@ async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id, {kind: 'example'}); }
+  try {
+    const data = await fetchExample(ex), r = openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id, {kind: 'example'});
+    if (ex.run && r?.ok !== false) setTabRun(ex.run);
+    return r;
+  }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
 
@@ -1871,13 +1875,30 @@ function saveText() {
 // ---------- simulation (module Worker) ----------
 let worker = null, runId = 0, shownFigs = [], nextFig = 1;
 const LIVE_KEY = 'eevl-fast-sim-live', CONT_KEY = 'eevl-fast-sim-continuous', WIN_KEY = 'eevl-fast-sim-window', RT_KEY = 'eevl-fast-sim-realtime';
-let liveOn = store.get(LIVE_KEY) === '1', contOn = store.get(CONT_KEY) === '1', realtimeOn = store.get(RT_KEY) === '1', windowSec = Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1;
+/** How the reader last chose to see a run, kept in the browser. */
+const readerRun = () => ({live: store.get(LIVE_KEY) === '1', continuous: store.get(CONT_KEY) === '1', realtime: store.get(RT_KEY) === '1', window: Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1});
+let {live: liveOn, continuous: contOn, realtime: realtimeOn, window: windowSec} = readerRun();
+// An example with commands says how it runs (`run` in examples.js): this holds for its tab only, and what is changed there is not kept as the choice of the reader.
+let tabHasRun = false, readerAnalysis = 'tran';
+const keepRun = (key, value) => { if (!tabHasRun) store.set(key, value); };
+/** {live, continuous, realtime, window, mode, analysis} of this tab, or null: the choices of the reader again (and Edit, when the tab that was left had its own). */
+function setTabRun(run) {
+  if (!run && !tabHasRun) return;
+  if (!tabHasRun) readerAnalysis = an.type;
+  tabHasRun = !!run;
+  an.type = run ? run.analysis ?? 'tran' : readerAnalysis;
+  const r = {...readerRun(), ...run};
+  liveOn = r.live; contOn = r.continuous; realtimeOn = r.realtime; windowSec = r.window;
+  showSimFields(); syncSimIcon();
+  modeToggle.setMode(run ? run.mode ?? 'interact' : 'edit');
+}
+const captureTabRun = () => (tabHasRun ? {live: liveOn, continuous: contOn, realtime: realtimeOn, window: windowSec, mode: canvasMode, analysis: an.type} : null);
 let paused = false;
 /** Analysis type (same four as the circuit editor: op, dc, ac, tran) and the settings of the DC and AC sweeps; kept in the browser, not in the model. */
 const AN_KEY = 'eevl-fast-sim-analysis';
 const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11, out: ''}, ac: {input: '', amp: 0.01, out: '', fstart: 0.1, fstop: 10, points: 20, settle: 5, measure: 5}};
 let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
-const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
+const saveAn = () => store.set(AN_KEY, JSON.stringify(tabHasRun ? {...an, type: readerAnalysis} : an));
 const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
 /** Analyses disabled for now: parameter sweep and AC (future work: with PWM switching they must work on average values). Empty the set to re-enable them; engine code and tests stay.
  *  The operating point is the power flow of the SEP regions (docs/SEP-FLOW-CANVAS.md): it needs one in the diagram and is not kept for the next visit. */
@@ -3427,6 +3448,7 @@ async function boot() {
   document.documentElement.dataset.loadingPhase = 'interface';
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
+  projectTabs.registerState('run', {capture: captureTabRun, restore: setTabRun});
   projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), filterHost: $('#ws-filter'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');

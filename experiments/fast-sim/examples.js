@@ -2,6 +2,8 @@
 // Add an entry here (with its `category`) and the matching `example.name.<id>` key in locales.json.
 /** Categories of the Examples menu, in menu order; the label is the locale key `example.cat.<id>`. Each example names one in `category`. */
 export const EXAMPLE_CATEGORIES = Object.freeze(['power-electronics', 'power-systems', 'control', 'models', 'live', 'papers']);
+/** How an example with commands runs, in its own tab: `run` = {continuous, realtime, live, window (s) of the figure}. The canvas opens in Interact mode, so ▶ is enough. */
+const liveRun = (window) => Object.freeze({live: true, continuous: true, realtime: true, window});
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', category: 'power-electronics', path: 'examples/inverter-motor.json'},
   {id: 'dab-battery', category: 'power-electronics', path: 'examples/dab-battery.json'},
@@ -14,10 +16,10 @@ export const EXAMPLES = Object.freeze([
   {id: 'nlss-pendulum', category: 'models', path: 'examples/nlss-pendulum.evlm', format: 'text'},   // Non-linear state space block (S-Function style): f(x,u,t), g(x,u,t) in the functions script
   {id: 'nlss-van-der-pol', category: 'models', path: 'examples/nlss-van-der-pol.evlm', format: 'text'},
   {id: 'nlss-dc-motor-coulomb', category: 'models', path: 'examples/nlss-dc-motor-coulomb.evlm', format: 'text'},
-  {id: 'buck-live', category: 'live', path: 'examples/buck-live.evlm', format: 'text'},   // buck converter: duty-cycle knob, extra-load switch, displays, gauge and scopes (Live button, Interact mode)
-  {id: 'inverter-motor-live', category: 'live', path: 'examples/inverter-motor-live.json'},   // the FOC inverter + induction motor with an XY control: speed reference (x) and load torque (y)
-  {id: 'pv-generator-live', category: 'live', path: 'examples/pv-generator-live.evlm', format: 'text'},   // photovoltaic array with sliders of irradiance and cell temperature
-  {id: 'widgets-xy', category: 'live', path: 'examples/widgets-xy.evlm', format: 'text'},   // three-phase voltages in alpha-beta on the XY scope
+  {id: 'buck-live', category: 'live', path: 'examples/buck-live.evlm', format: 'text', run: liveRun(1)},   // buck converter: duty-cycle knob, extra-load switch, displays, gauge and scopes
+  {id: 'inverter-motor-live', category: 'live', path: 'examples/inverter-motor-live.json', run: liveRun(5)},   // the FOC inverter + induction motor with an XY control: speed reference (x) and load torque (y)
+  {id: 'pv-generator-live', category: 'live', path: 'examples/pv-generator-live.evlm', format: 'text', run: liveRun(5)},   // photovoltaic array with sliders of irradiance and cell temperature
+  {id: 'widgets-xy', category: 'live', path: 'examples/widgets-xy.evlm', format: 'text', run: liveRun(0.1)},   // three-phase voltages in alpha-beta on the XY scope
   {id: 'rl-pi', category: 'control', path: 'examples/rl-pi.evlm', format: 'text'},   // .evlm model (docs/FAST-SIM-TEXT.md), read client-side
   {id: 'pv-generator', category: 'models', path: 'examples/pv-generator.evlm', format: 'text'},   // photovoltaic generator with irradiance and temperature inputs (De Soto model of the photovoltaic app) under a step in irradiance
   {id: 'pv-boost-mrac', category: 'papers', path: 'examples/pv-boost-mrac.evlm', format: 'text'},   // companion of a published paper: PV boost with adaptive (MRAC) and PI voltage control, controller in C, citation on the canvas

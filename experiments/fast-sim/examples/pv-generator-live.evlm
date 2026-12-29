@@ -1,5 +1,5 @@
 evlm 1
-% EEVL FastSim model in .evlm (docs/evlm/README.md): photovoltaic array with sliders of irradiance and cell temperature. Use the Live button and the Interact mode.
+% EEVL FastSim model in .evlm (docs/evlm/README.md): photovoltaic array with sliders of irradiance and cell temperature. To command it: Continuous simulation and Real time in the simulation settings, and the Interact mode.
 model pv_generator_live
   title = text(
     en='Photovoltaic array with live sliders',
@@ -7,9 +7,9 @@ model pv_generator_live
     es='Arreglo fotovoltaico con controles en vivo',
   )
   description = text(
-    en='The photovoltaic module of the cloud example (one-diode De Soto model) feeds a resistor, now with two sliders: irradiance and cell temperature. Press Live, switch the canvas to Interact mode and drag them: the voltage, the current and the power follow the I-V curve of each condition on the displays and the scope.',
-    pt_BR='O módulo fotovoltaico do exemplo da nuvem (modelo de um diodo De Soto) alimenta um resistor, agora com dois controles deslizantes: irradiância e temperatura da célula. Aperte Ao vivo, passe o canvas para o modo Interagir e arraste-os: a tensão, a corrente e a potência seguem a curva I-V de cada condição nos mostradores e no osciloscópio.',
-    es='El módulo fotovoltaico del ejemplo de la nube (modelo de un diodo De Soto) alimenta una resistencia, ahora con dos controles deslizantes: irradiancia y temperatura de la célula. Pulse En vivo, pase el lienzo al modo Interactuar y arrástrelos: la tensión, la corriente y la potencia siguen la curva I-V de cada condición en los indicadores y el osciloscopio.',
+    en='The photovoltaic module of the cloud example (one-diode De Soto model) feeds a resistor, now with two sliders: irradiance and cell temperature. Press Run and drag them: the voltage, the current and the power follow the I-V curve of each condition on the displays and the scope. Opened from the Examples menu, it runs live; in a file of your own, turn on Continuous simulation and Real time in the simulation settings and use the Interact mode.',
+    pt_BR='O módulo fotovoltaico do exemplo da nuvem (modelo de um diodo De Soto) alimenta um resistor, agora com dois controles deslizantes: irradiância e temperatura da célula. Aperte Executar e arraste-os: a tensão, a corrente e a potência seguem a curva I-V de cada condição nos mostradores e no osciloscópio. Aberto pelo menu Exemplos, ele roda ao vivo; num arquivo seu, ligue Simulação contínua e Tempo real em Configurar simulação e use o modo Interagir.',
+    es='El módulo fotovoltaico del ejemplo de la nube (modelo de un diodo De Soto) alimenta una resistencia, ahora con dos controles deslizantes: irradiancia y temperatura de la célula. Pulse Ejecutar y arrástrelos: la tensión, la corriente y la potencia siguen la curva I-V de cada condición en los indicadores y el osciloscopio. Abierto desde el menú Ejemplos, funciona en vivo; en un archivo propio, active Simulación continua y Tiempo real en Configurar simulación y use el modo Interactuar.',
   )
   parameters
     Rload = param(3, unit='ohm', label='load resistance', open=true)
