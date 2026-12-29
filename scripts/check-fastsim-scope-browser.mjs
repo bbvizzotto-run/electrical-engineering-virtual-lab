@@ -94,10 +94,10 @@ try {
   const d = await ev(`(()=>{const q=${T}.scopeData.O1;return {ch:q.channels,n:q.stored.t.length,from:q.stored.t[0],to:q.stored.t[q.stored.t.length-1],inResult:'instruments' in window.__fastSimLastResult}})()`);
   assert.deepEqual(d.ch, ['O1(1)', 'O1(2)']); assert.ok(d.n >= 20000, `${d.n} raw samples`); assert.ok(Math.abs(d.to - 0.05) < 1e-9 && d.from <= 0.03 + 1e-6); assert.equal(d.inResult, false);
   assert.equal((await lines('O1')).length, 2); await shot('03-finished');
-  // Stop before the first report of the Worker (kept from the page here): the samples and the last screen come all the same
+  // Stop with the report that carries the first capture still on its way (kept from the page here): the samples and the last screen come all the same
   await ev(`${T}.openModelText(${J(model(900))},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'third model');
-  await ev(`(()=>{const W=window.Worker;window.Worker=class extends W{set onmessage(f){super.onmessage=(e)=>{if(e.data?.type==='instruments')return;if(e.data?.type==='progress'||e.data?.type==='chunk')window.__steps=true;f(e)}}};window.__restoreWorker=()=>{window.Worker=W}})()`);
-  await ev(`${T}.runSimulation()`); await wait(() => ev(`!!window.__steps`), 'the run has taken steps'); assert.equal(await state('O1'), undefined);
+  await ev(`(()=>{const W=window.Worker;window.Worker=class extends W{set onmessage(f){super.onmessage=(e)=>{if(e.data?.type==='instruments'){if(e.data.list.some((i)=>i.id==='O1'&&i.capture))window.__held=true;return}if(e.data?.type==='progress'||e.data?.type==='chunk')window.__steps=true;f(e)}}};window.__restoreWorker=()=>{window.Worker=W}})()`);
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`!!window.__steps&&!!window.__held`), 'the run has taken steps and sent a capture'); assert.equal(await state('O1'), undefined);
   await ev(`document.querySelector('#stop-sim').click()`); await wait(() => ev(`!!${T}.scopeData?.O1`), 'samples without any report'); assert.ok(await ev(`${T}.scopeData.O3.stored.t.length`) > 1000); assert.equal((await lines('O1')).length, 2, 'the last screen'); await ev(`window.__restoreWorker()`);
   await ev(`${T}.openModelText(${J(model(0.05))},'g.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'fourth model');
   await ev(`window.__fastSimLastResult=null;${T}.runSimulation()`); await wait(() => ev(`!!window.__fastSimLastResult`), 'finished again', 60000);

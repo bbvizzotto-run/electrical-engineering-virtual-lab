@@ -44,11 +44,12 @@ export function createInstruments(specs, { maxPoints = 1200 } = {}) {
     /**
      * State of every instrument for the page: {id, channels, state, memory, capture?, rolling?}. `capture` comes only when it is a new one; until the first one closes,
      * and always without a trigger (`free`), `rolling` has the last window of the buffer, so a slow window does not leave the screen empty.
+     * `last` gives the capture again even when it was sent: at Stop the page may not have read the report that carried it.
      */
-    report() {
+    report({ last = false } = {}) {
       return [...list].map(([id, i]) => {
         const c = i.q.capture, out = { id, channels: i.channels, state: i.q.state, memory: i.q.memory };
-        if (i.q.settings.mode !== 'free' && c && c.n !== i.sent) { i.sent = c.n; out.capture = { n: c.n, t0: c.t0, t1: c.t1, trigger: c.trigger, partial: c.partial, traces: i.draw(c) }; }
+        if (i.q.settings.mode !== 'free' && c && (last || c.n !== i.sent)) { i.sent = c.n; out.capture = { n: c.n, t0: c.t0, t1: c.t1, trigger: c.trigger, partial: c.partial, traces: i.draw(c) }; }
         else if (!c || i.q.settings.mode === 'free') { const w = i.q.latest(); out.rolling = { t0: i.q.memory.to - i.q.settings.window, t1: i.q.memory.to, traces: i.draw(w) }; }
         return out;
       });
