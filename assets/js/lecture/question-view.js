@@ -108,7 +108,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
   function versionOf(node, root = true) {
     if (typeof node === 'string') return node;
     const reference = Object.hasOwn(node.attrs, 'data-ref');
-    const attrs = Object.entries(node.attrs).filter(([key]) => key !== 'hidden' && key !== 'data-number' && !(reference && key !== 'data-ref')
+    const attrs = Object.entries(node.attrs).filter(([key]) => key !== 'hidden' && key !== 'data-number' && key !== 'data-question-number' && !(reference && key !== 'data-ref')
       && !(root && /^(?:id$|data-(?:layout-|area|column|group|show|appear|font|size|color|title))/.test(key))).sort(([a], [b]) => (a < b ? -1 : 1));
     return [node.tag, attrs, reference ? [] : node.children.map(child => versionOf(child, false))];
   }
@@ -814,6 +814,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
 
 /** Look of the questions, on the slides, in the reading and in the editor. */
 export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55em; align-content: start; }
+.object-content [data-role="question"][data-question-number]::before { content: attr(data-question-number); justify-self: start; font-size: .8em; font-weight: 700; color: var(--lecture-accent, var(--lecture-text)); }
 .object-content [data-role="question"] :is([data-part], .question-body, .question-solution, .question-comment, .question-items > li) > * + * { margin-top: .4em; }
 .object-content [data-role="question"] :is(button, input, select, textarea) { font: inherit; color: var(--lecture-text); }
 .object-content [data-role="question"] :is(input[type="text"], select, textarea) { box-sizing: border-box; min-width: 0; max-width: 100%; padding: .15em .4em; background: var(--lecture-background); border: 1px solid var(--lecture-muted); border-radius: 5px; }

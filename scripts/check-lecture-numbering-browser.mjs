@@ -1,6 +1,6 @@
 // Numbering of slides, sections and equations, cross references and bibliography, with the keyboard and the mouse of a person.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchPage } from './lib/browser-page.mjs';
@@ -381,6 +381,91 @@ try {
     assert.equal(await ev("document.querySelector('#slide-title').value"), 'A');
   }
   assert.equal(kept, 'Manual');
+  // Numbering of the questions: off by default; through the lesson (Q1, Q2) or by section (Q1.1); a change of numbering keeps the answers' version.
+  const questionNumbers = () => ev("[...document.querySelectorAll('#blocks [data-role=question]')].map(x => [x.dataset.questionNumber ?? null, getComputedStyle(x, '::before').content])");
+  for (let at = 0; at < 2; at++) {
+    await click('#add-question');
+    await choose('#question-kind', 'truefalse');
+    await ev("(() => { const x = document.querySelector('#question-fields [data-field=\"statement\"]'); x.focus(); x.select?.(); })()");
+    await page.cdp('Input.insertText', { text: 'O capacitor ideal dissipa energia.' });
+    await ev("(() => { const x = document.querySelector('#question-fields [data-field=\"answer-false\"]'); if (!x.checked) x.click(); })()");
+    await click('#question-use');
+    await page.sleep(300);
+  }
+  assert.deepEqual(await questionNumbers(), [[null, 'none'], [null, 'none']], 'questions have no number until asked');
+  await click('#numbering');
+  assert.equal(await ev("document.querySelector('#number-questions').value"), 'none');
+  await choose('#number-questions', 'lesson');
+  await click('#numbering-close');
+  assert.deepEqual(await questionNumbers(), [['Q1', '"Q1"'], ['Q2', '"Q2"']]);
+  await click('#numbering');
+  await choose('#number-questions', 'section');
+  await click('#numbering-close');
+  // These two sit before the first section: no prefix yet (the prefix by section is in tests/lecture-numbering.test.mjs).
+  assert.deepEqual((await questionNumbers()).map(([number]) => number), ['Q1', 'Q2']);
+  await click('#numbering');
+  await choose('#number-questions', 'none');
+  await click('#numbering-close');
+  assert.deepEqual(await questionNumbers(), [[null, 'none'], [null, 'none']], 'turned off again');
+  // The page that the students open carries the number too (and a file read again works it out, never keeps it).
+  await click('#numbering');
+  await choose('#number-questions', 'lesson');
+  await click('#numbering-close');
+  // The file takes the name of the lesson: whatever it is, it is the only one in the folder.
+  const saveLesson = async label => {
+    for (const name of await readdir(folder)) if (name.endsWith('.html')) await rm(join(folder, name));
+    await click('#save-lesson');
+    const name = await page.wait(async () => (await readdir(folder)).find(item => item.endsWith('.html')), label);
+    await page.sleep(150);
+    return { path: join(folder, name), text: await readFile(join(folder, name), 'utf8') };
+  };
+  const { path: withNumbers, text: savedQuestions } = await saveLesson('Aula com questões salva');
+  assert.match(savedQuestions, /data-number-questions="lesson"/);
+  assert.deepEqual([...savedQuestions.matchAll(/data-question-number="(Q\d+)"/g)].map(([, number]) => number), ['Q1', 'Q2']);
+  await page.cdp('Page.navigate', { url: 'about:blank' }).catch(() => {});
+  await page.cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+  await page.cdp('Page.navigate', { url: pathToFileURL(withNumbers).href });
+  await page.wait(() => ev("document.querySelector('.lecture-position')?.textContent"), 'Aula com questões no navegador');
+  assert.deepEqual(await ev("[...document.querySelectorAll('[data-role=question]')].map(x => getComputedStyle(x, '::before').content)"), ['"Q1"', '"Q2"'], 'the number shows to the students');
+  // The answer kept is of the question, not of its number: its version is the same with and without the number.
+  const answered = async () => {
+    await ev("(() => { const question = document.querySelector('[data-role=question]'); question.querySelectorAll('input')[1].click(); [...question.querySelectorAll('.question-tools > button')].find(button => !button.hidden && button.textContent === 'Conferir').click(); })()");
+    await page.sleep(200);
+    return ev("(() => { const key = Object.keys(localStorage).find(name => name.startsWith('eevl-lecture-answers/1/')); const all = JSON.parse(localStorage.getItem(key) ?? '{}'); return Object.values(all).map(item => item.hash); })()");
+  };
+  const versionsWithNumbers = await answered();
+  assert.equal(versionsWithNumbers.length, 1, 'the answer was kept');
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor');
+  const reopened = await page.cdp('DOM.querySelector', { nodeId: (await page.cdp('DOM.getDocument')).root.nodeId, selector: '#lesson-file' });
+  await page.cdp('DOM.setFileInputFiles', { nodeId: reopened.nodeId, files: [withNumbers] });
+  await page.wait(() => ev("document.querySelectorAll('#blocks [data-role=question]').length === 2"), 'Aula com questões reaberta');
+  assert.deepEqual((await questionNumbers()).map(([number]) => number), ['Q1', 'Q2'], 'the policy comes back with the file');
+  await click('#numbering');
+  await choose('#number-questions', 'none');
+  await click('#numbering-close');
+  const { text: withoutNumbers } = await saveLesson('Aula sem números salva');
+  assert.deepEqual(withoutNumbers.match(/data-question-number="[^"]*"|data-number-questions="[^"]*"/g) ?? [], []);
+  await page.cdp('Page.navigate', { url: 'about:blank' }).catch(() => {});
+  await page.cdp('Page.navigate', { url: pathToFileURL(join(folder, (await readdir(folder)).find(name => name.endsWith('.html')))).href });
+  await page.wait(() => ev("document.querySelector('.lecture-position')?.textContent"), 'Aula sem números no navegador');
+  assert.deepEqual(await ev("[...document.querySelectorAll('[data-role=question]')].map(x => getComputedStyle(x, '::before').content)"), ['none', 'none']);
+  // The same file name, so the same storage: the answer given with the numbers is still there, shown as given.
+  assert.deepEqual(await ev("(() => { const key = Object.keys(localStorage).find(name => name.startsWith('eevl-lecture-answers/1/')); return Object.values(JSON.parse(localStorage.getItem(key) ?? '{}')).map(item => item.hash); })()"), versionsWithNumbers);
+  assert.equal(await ev("[...document.querySelector('[data-role=question]').querySelectorAll('input')].every(input => input.disabled)"), true, 'changing the numbering keeps the answers: the question comes back answered');
+  await page.navigate('/experiments/lecture-l2/');
+  await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 1"), 'Editor de novo');
+  // The toolbar icons (PDF as letters, microphone for the narration, =? for a question) and one PDF item with a panel beside it.
+  assert.deepEqual(await ev("[document.querySelector('#add-question .tool-glyph').textContent, document.querySelector('#pdf-export .tool-glyph').textContent, !!document.querySelector('#show-narration svg.tool-icon')]"), ['=?', 'PDF', true]);
+  if (await ev("document.querySelector('#more-menu').getAttribute('aria-expanded') !== 'true'")) await click('#more-menu');
+  // The list of More closes with the click on the item, so its place is taken before.
+  const pdfRight = await ev("document.querySelector('#pdf-export').getBoundingClientRect().right");
+  await click('#pdf-export');
+  await page.sleep(200);
+  assert.deepEqual(await ev(`(() => { const menu = document.querySelector('.s-ctx'); return [[...menu.querySelectorAll('[role=menuitem]')].map(x => x.textContent.trim()).length, Math.abs(menu.getBoundingClientRect().left - ${pdfRight}) < 2]; })()`), [2, true], 'two PDFs, to the side of the item');
+  await press('Escape');
+  await page.sleep(150);
+  assert.equal(await count('.s-ctx'), 0);
   for (const code of ['en', 'es']) {
     await language(code);
     await click('#numbering');
