@@ -2,8 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildPapers, modelPart, papersJson} from '../scripts/build-papers.mjs';
-import {authorMatches, doiUrl, filterPapers, hasInitial, isNameQuery, modelPath, sameName, venueDetails, venueLine} from '../assets/js/papers-core.js';
+import {buildPapers, modelPart, papersJson, scriptPart} from '../scripts/build-papers.mjs';
+import {appOf, authorMatches, doiUrl, openPath, filterPapers, hasInitial, isNameQuery, modelPath, sameName, venueDetails, venueLine} from '../assets/js/papers-core.js';
+import {buildEvlmPack, buildScriptsPack, PACK, SCRIPTS_PACK} from '../scripts/build-ai-packs.mjs';
+import {createHash} from 'node:crypto';
 import {EXAMPLES} from '../experiments/fast-sim/examples.js';
 
 const text = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), read = (path) => JSON.parse(text(path));
@@ -15,6 +17,7 @@ test('each paper is complete, in the three languages, and its model is a referen
   const topics = new Set(categories.map((c) => c.id)), references = read('data/reference-examples.json').examples;
   assert.equal(new Set(papers.map((p) => p.id)).size, papers.length);
   for (const p of papers) {
+    if (p.app === 'scripts') { assert.equal(createHash('sha256').update(text(p.script)).digest('hex'), p.model.sha256, `${p.id}: the file of the script changed, run node scripts/build-papers.mjs`); continue; }
     assert.ok(EXAMPLES.some((e) => e.id === p.example), `${p.id}: example`); assert.ok(references[p.example], `${p.id}: reference`);
     assert.ok(p.topics.length && p.topics.every((id) => topics.has(id)), `${p.id}: topics`);
     assert.ok(['open', 'closed'].includes(p.access) && ['full', 'partial'].includes(p.reproduces), p.id); assert.match(p.added, /^\d{4}-\d\d-\d\d$/); assert.match(p.model.doi, /^10\.\d{4,9}\/\S+$/);
@@ -73,4 +76,43 @@ test('the buttons of the card are exact: the author and the venue, not the text'
 });
 test('the venue may be a conference and its details follow it', () => {
   assert.equal(venueDetails({volume: '7', pages: '1-2', year: '2026'}), 'vol. 7, pp. 1-2, 2026'); assert.equal(venueDetails({year: '2026'}), '2026'); assert.equal(venueLine({venue: 'Congresso Brasileiro', year: '2026'}), 'Congresso Brasileiro, 2026');
+});
+
+const SCRIPT = `% @title Tuning of a PI controller
+% @author Ana Souza; institution=UFSM
+% @license CC-BY-4.0
+% @publication authors=Ana Souza; Bia Lima; title=PI tuning; year=2027; venue=Congresso Brasileiro de Automatica; pages=1-8; doi=10.1234/cba.1
+% @reference A. Souza and B. Lima, "PI tuning," in Congresso Brasileiro de Automatica, 2027, pp. 1-8, doi: 10.1234/cba.1
+% @shows Fig. 3; Fig. 2; Table 1
+x = 1;
+`;
+test('a paper reproduced in EEVL Scripts: the data come from the header of the script', () => {
+  const m = scriptPart(SCRIPT, 'pi');
+  assert.deepEqual([m.title, m.authors, m.venue, m.year, m.doi, m.shows], ['PI tuning', ['Ana Souza', 'Bia Lima'], 'Congresso Brasileiro de Automatica', '2027', '10.1234/cba.1', ['Fig. 2', 'Fig. 3', 'Table 1']]);
+  assert.match(m.citation, /Souza and B\. Lima/); assert.equal(m.sha256, createHash('sha256').update(SCRIPT).digest('hex'));
+  assert.equal(scriptPart(SCRIPT, 'pi').sha256, m.sha256); assert.notEqual(scriptPart(`${SCRIPT}y = 2;\n`, 'pi').sha256, m.sha256);
+  assert.throws(() => scriptPart(SCRIPT.replace(/% @shows.*\n/, ''), 'pi'), /pi: missing @shows/);
+  assert.throws(() => scriptPart(SCRIPT.replace(/% @reference.*\n/, '').replace('doi=10.1234/cba.1', 'doi=10.1/x'), 'pi'), /@reference/);
+  assert.throws(() => scriptPart('x = 1;\n', 'pi'), /@publication: title, @publication: year, @publication: venue, @publication: doi, @publication: authors, @shows/);
+  assert.equal(scriptPart(`% @shows Fig. 1\n${SCRIPT.replace(/% @shows.*\n/, '')}`, 'pi').shows.join(), 'Fig. 1', 'the header may be in any order');
+  assert.equal(scriptPart(`${SCRIPT}% @shows Fig. 9\n`, 'pi').shows.length, 3, 'only the block of comments before the code is read');
+});
+test('the card opens a script in EEVL Scripts by link, pinned to its content, and a model in FastSim', () => {
+  const s = paper('pi', {app: 'scripts', script: 'data/paper-scripts/pi tuning.m', example: undefined}, {sha256: 'ab12'}), repo = 'https://github.com/lucasbellinaso/electrical-engineering-virtual-lab';
+  assert.equal(appOf(s), 'scripts'); assert.equal(appOf(paper('a', {}, {})), 'fastsim');
+  const url = new URL(openPath(s, repo), 'https://x.test/'), link = new URL(url.searchParams.get('script'));
+  assert.equal(url.pathname, '/experiments/scripts/index.html'); assert.equal(link.origin, 'https://raw.githubusercontent.com');
+  assert.equal(link.pathname, '/lucasbellinaso/electrical-engineering-virtual-lab/main/data/paper-scripts/pi%20tuning.m'); assert.equal(link.hash, '#sha256=ab12');
+  assert.match(openPath(paper('a', {}, {}), repo), /^experiments\/fast-sim\/index\.html\?example=a$/);
+  assert.equal(filterPapers([s, paper('b', {}, {})], {query: 'scripts', categories}).map((p) => p.id).join(), 'pi'); assert.equal(filterPapers([s, paper('b', {}, {})], {query: 'fastsim', categories}).map((p) => p.id).join(), 'b');
+});
+test('the files for the AI are up to date and ask for the file, not the paper', async () => {
+  assert.equal(text(PACK), buildEvlmPack(), 'run node scripts/build-ai-packs.mjs'); assert.equal(text(SCRIPTS_PACK), await buildScriptsPack(), 'run node scripts/build-ai-packs.mjs');
+  for (const [file, words] of [[PACK, ['evlm 1', 'shows=', 'NOT IN THE PAPER', 'node scripts/evlm.mjs check', 'resistor(', '## Grammar']], [SCRIPTS_PACK, ['@publication', '@shows', '@reference', 'NOT IN THE PAPER', 'node scripts/run-script.mjs', 'plot', 'statementAfterFunction']]]) {
+    const pack = text(file); for (const w of words) assert.ok(pack.includes(w), `${file}: ${w}`); assert.ok(!/@[A-Z]+@/.test(pack), `${file}: a placeholder is left`);
+  }
+  const html = text('papers.html'); for (const id of ['prompt-fastsim', 'prompt-scripts']) assert.ok(html.includes(`id="${id}"`));
+  for (const file of [PACK, SCRIPTS_PACK]) assert.ok(html.includes(`./${file}`), `${file} is linked`);
+  const keys = ['papersAiTitle', 'papersAiIntro', 'papersAiChoose', 'papersAiPromptFastsim', 'papersAiPromptScripts', 'papersAiCopy', 'papersAiCopied', 'papersAiDownload', 'papersAiAfter', 'papersOpenScript', 'papersShowsScript'];
+  for (const lang of LANGS) { const l = read(`locales/${lang}.json`); for (const k of keys) assert.ok(l[k], `${lang}: ${k}`); assert.match(l.papersAiPromptFastsim, /\.evlm/); assert.match(l.papersAiPromptScripts, /\.m\)/); }
 });
