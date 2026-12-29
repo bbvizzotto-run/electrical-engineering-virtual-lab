@@ -8,7 +8,7 @@
 // In Edit mode the controller does nothing (the workspace selects and moves the widget as any component). A face is `[data-widget-face="<id>"]`.
 import {widgetType, initialValue} from './contract.js?v=1.1.183';
 import {widgetSymbol} from './symbols.js?v=1.1.183';
-import {hitPart, sliderValueAt, stepValue, keyCommand, parseTypedNumber} from './interaction.js?v=1.1.183';
+import {hitPart, sliderValueAt, knobValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber} from './interaction.js?v=1.1.183';
 
 const identity = (key) => key;
 const FACE = '[data-widget-face]';
@@ -89,6 +89,8 @@ export function attachFaceController({root, container = null, runState, widgetOf
     if (!enabled()) { blocked(w, 'disabled'); return; }
     const s = symbolOf(w), pt = local(ev, w.face);
     if (w.type === 'slider') { drag = {id: w.id, slider: true, w}; root.setPointerCapture?.(ev.pointerId); level(w, sliderValueAt(w.params, s.parts.track, pt)); }
+    else if (w.type === 'knob') { drag = {id: w.id, knob: {...pt, value: valueOf(w)}, w}; root.setPointerCapture?.(ev.pointerId); }
+    else if (w.type === 'selector') { const v = selectorPress(w.params, valueOf(w), hitPart(s, pt)); if (v !== null) level(w, v); }
     else if (w.type === 'switch') level(w, valueOf(w) >= 0.5 ? 0 : 1);
     else if (w.type === 'button') { drag = {id: w.id, button: true, w}; root.setPointerCapture?.(ev.pointerId); press(w, true); }
     else if (w.type === 'numeric') {
@@ -99,9 +101,10 @@ export function attachFaceController({root, container = null, runState, widgetOf
     }
   }
   function onPointerMove(ev) {
-    if (!drag?.slider) return;
+    if (!drag?.slider && !drag?.knob) return;
     if (!enabled()) return;
     ev.stopPropagation();
+    if (drag.knob) { level(drag.w, knobValueAt(drag.w.params, drag.knob, local(ev, drag.w.face))); return; }
     level(drag.w, sliderValueAt(drag.w.params, symbolOf(drag.w).parts.track, local(ev, drag.w.face)));
   }
   function onPointerUp(ev) {

@@ -303,7 +303,7 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
  */
 /** `parts`: the components a scenario takes out of the circuit, as `outByScenario` reads them (validate.js). */
 export function compileEvlm(text, { lang = 'pt-BR', values, engine, files = null, path = '', parts = null } = {}) {
-  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts, symbolOf: engine.symbolOf, groupsOf: engine.groupsOf }, values, tolerant: true, files, path, parts });
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts, symbolOf: engine.symbolOf, groupsOf: engine.groupsOf, checkParams: engine.checkParams }, values, tolerant: true, files, path, parts });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
   const validation = x.issues.filter((i) => i.code !== 'E113');

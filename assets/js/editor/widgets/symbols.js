@@ -2,7 +2,7 @@
 // widgetSymbol(type, params, state) -> {width, height, ports, prims, parts}. `prims` are vector primitives (rect, line, circle, polyline, text) with
 // theme TONES instead of colors; svg.js turns them into SVG (also for the vector export). `parts` are the interactive regions in the same frame.
 // `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}.
-import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue} from './contract.js?v=1.1.183';
+import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 import {scopeTrace} from './trace.js?v=1.1.183';
 
 /** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. The decimal mark is the point in every language (docs/I18N.md, formatNumber): `lang` is kept for the callers and changes nothing. */
@@ -71,6 +71,26 @@ const DRAW = {
       text(13, 33, '−', {size: 14, anchor: 'middle', weight: 600}), text(w - 13, 33, '+', {size: 14, anchor: 'middle', weight: 600}),
       text(w / 2, 31, val, {size: 11, anchor: 'middle', mono: true}), ...(p.unit ? [text(w / 2, 22, p.unit, {size: 7, anchor: 'middle', fill: 'muted'})] : [])],
     parts: {minus: {x: 0, y: 14, w: 26, h: h - 14}, plus: {x: w - 26, y: 14, w: 26, h: h - 14}, field: {x: 26, y: 14, w: w - 52, h: h - 14}}};
+  },
+  knob(p, st, {w, h}, lang) {   // 270 degrees, min at the lower left
+    const cx = w / 2, cy = 40, r = 24, t = onScale(p, st.value).t ?? 0;
+    const at = (u, q) => { const a = Math.PI * (1.25 - 1.5 * u); return [cx + q * Math.cos(a), cy - q * Math.sin(a)]; };
+    const arc = (b) => { const n = Math.max(1, Math.ceil(30 * b)); return Array.from({length: n + 1}, (_, i) => at((b * i) / n, r)); };
+    const [x1, y1] = at(t, 7), [x2, y2] = at(t, 15);
+    const [lo, hi] = limitTexts(p), val = formatValue(st.value, {step: p.step}, lang) + (p.unit ? ` ${p.unit}` : '');
+    return {prims: [...labelText(p, w), polyline(arc(1), {stroke: 'line', sw: 4}), ...(t > 0 ? [polyline(arc(t), {stroke: 'accent', sw: 4})] : []),
+      circle(cx, cy, 17, {fill: 'surface', stroke: 'accent', sw: 2}), line(x1, y1, x2, y2, {stroke: 'accent', sw: 3, cap: 'round'}),
+      text(3, 66, lo, {size: fitSize(lo, 34, 7), fill: 'muted', mono: true}), text(w - 3, 66, hi, {size: fitSize(hi, 34, 7), anchor: 'end', fill: 'muted', mono: true}),
+      text(cx, h - 3, val, {size: fitSize(val, w - 4, 11), anchor: 'middle', mono: true})],
+    parts: {body: {x: cx - 28, y: cy - 28, w: 56, h: 56}}};
+  },
+  selector(p, st, {w, h}) {
+    const list = selectorOptions(p), i = selectorIndex(list, st.value), name = list[i].label, room = 11;
+    return {prims: [...labelText(p, w), rect(0.5, 14.5, w - 1, h - 15, {rx: 4, fill: 'surface', stroke: 'line'}),
+      rect(1, 15, 24, h - 16, {rx: 3, fill: 'soft'}), rect(w - 25, 15, 24, h - 16, {rx: 3, fill: 'soft'}),
+      polyline([[15, 21], [10, 27], [15, 33]], {stroke: i > 0 ? 'ink' : 'line'}), polyline([[w - 15, 21], [w - 10, 27], [w - 15, 33]], {stroke: i < list.length - 1 ? 'ink' : 'line'}),
+      text(w / 2, 30, name.length > room ? `${name.slice(0, room - 1)}…` : name, {size: 10, anchor: 'middle', weight: 600})],
+    parts: {prev: {x: 0, y: 14, w: 26, h: h - 14}, next: {x: w - 26, y: 14, w: 26, h: h - 14}, field: {x: 26, y: 14, w: w - 52, h: h - 14}}};
   },
   switch(p, st, {w, h}) {
     const on = st.value >= 0.5, x0 = (w - 36) / 2;

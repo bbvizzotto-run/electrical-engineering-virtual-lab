@@ -3,6 +3,7 @@
  * its port rules, its literals and the names it gives submodel types. The compiler itself knows nothing of the engine or of the page.
  * @module evlm/fastsim-engine
  */
+import { widgetConfigProblem } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { portSpecs, optionalPorts, parseLiteral, MODEL_FORMAT, STRING_PARAMS } from '../fastsim/model.js';
 import { symbolFromExternal } from './symbol-drawings.js';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
@@ -67,6 +68,7 @@ function runRegions(comps, drawings, idOf) { return puFieldsOf(comps).length ? r
 
 export const FASTSIM_ENGINE = Object.freeze({
   name: 'fastsim', format: MODEL_FORMAT, types: FASTSIM_MODEL_TYPES, stringParams: STRING_PARAMS,
+  checkParams: widgetConfigProblem,   // what makes the literal parameters of a type not run
   portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions, checkBases, runRegions,
   /** Group ports of a component in the unifilar profile (`view='uni'`): [{group, set, pins}] (U5: `S=bus` is one pin per conductor, `bus.A` ...). */
   groupsOf,

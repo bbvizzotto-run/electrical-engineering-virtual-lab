@@ -181,3 +181,15 @@ test('registry.nodeLabel (editor "name node" hook) gives every net the single la
   assert.deepEqual(reg.nodeLabel(of('R', 'n'), { getComponent: (id) => doc.state.components.find((c) => c.id === id) }), { type: 'label', prefix: 'N' });
   assert.deepEqual(reg.nodeLabel(of('T', 'p') ?? { ports: [{ componentId: 'T', portId: 'p' }] }, { getComponent: (id) => doc.state.components.find((c) => c.id === id) }), { type: 'label', prefix: 'T' });
 });
+test('a parameter of a submodel may have the name of a text parameter of a component (`options`, `color`): it is an expression, also when its instance goes into another submodel', async () => {
+  const inner = rcSub(); inner.parameters = { options: { value: 1000 } }; inner.diagram.components.find((c) => c.id === 'R1').params.R = 'options';
+  const reg = createFastSimRegistry({ rc: inner }), parent = { constants: {}, parameters: { Rv: { value: 2000 } }, states: {} };
+  const diag = diagram(reg, [['V1', 'vdc', 0, 0, { V: '5' }], ['X9', 'sub.rc', 300, 0, { options: 'Rv' }], ['GND1', 'ground', 0, 500], ['VM1', 'voltmeter', 800, 0, { symbolStyle: 'differential', output: true }], ['PR1', 'probe', 1000, 0, { name: 'vo' }]],
+    [['V1.p', 'X9.in'], ['X9.out', 'VM1.p'], ['GND1.p', 'V1.n', 'VM1.n'], ['VM1.v', 'PR1.u']]);
+  const before = { format: 'eevl-fastsim-model', version: 1, name: 'b', ...parent, diagram: diag, submodels: { rc: inner }, simulation: { tStop: 5e-3, dt: 1e-5, decimation: 1 } };
+  const r = extractSubmodel({ diagram: diag, selection: ['X9'], key: 'outer', parent, submodels: before.submodels });
+  assert.deepEqual(r.autoParams, ['Rv']);
+  const after = { ...before, diagram: r.diagram, submodels: { rc: inner, outer: r.submodel } }, [rb, ra] = [await run(before), await run(after)];
+  assert.ok(Math.abs(rb.signals.vo[200] - 5 * (1 - Math.exp(-1))) < 0.05, `RC of 2 ms: ${rb.signals.vo[200]}`);
+  for (const k of [10, 100, 500]) assert.ok(Math.abs(rb.signals.vo[k] - ra.signals.vo[k]) < 1e-9);
+});

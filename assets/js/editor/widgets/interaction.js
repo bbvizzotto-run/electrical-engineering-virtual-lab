@@ -1,6 +1,6 @@
 // Interaction rules of the widgets, as pure functions (no DOM, no engine): what a point, a key or a typed text means for a command widget.
 // dom.js binds them to pointer, touch and keyboard events; the tests call them directly.
-import {resolveWidgetParams, snapValue, widgetType} from './contract.js?v=1.1.183';
+import {resolveWidgetParams, snapValue, widgetType, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 
 /** Modes of the Canvas (button Edit / Interact, docs/WIDGETS-CANVAS-PLANO.md 7.1): Edit moves and configures the widgets; Interact operates the controls. */
 export const CANVAS_MODES = Object.freeze(['edit', 'interact']);
@@ -21,6 +21,21 @@ export function sliderValueAt(params, track, point) {
   return snapValue(p, p.min + t * (p.max - p.min));
 }
 
+/** Drag of a knob, in px of the symbol, that covers its whole range. */
+export const KNOB_TRAVEL = 150;
+/** Value of a knob dragged from `start` ({x, y, value}) to `point`: up or right increases. Measured from the start, so small moves add up past the step. */
+export function knobValueAt(params, start, point) {
+  const p = resolveWidgetParams('knob', params);
+  return snapValue(p, start.value + (((point.x - start.x) + (start.y - point.y)) / KNOB_TRAVEL) * (p.max - p.min));
+}
+/** Value of the option `direction` places from the one with `value`; stops at the ends, or goes around with `wrap`. */
+export function selectorStep(params, value, direction, wrap = false) {
+  const list = selectorOptions(resolveWidgetParams('selector', params)), n = list.length, i = selectorIndex(list, value) + direction;
+  return list[wrap ? ((i % n) + n) % n : Math.min(n - 1, Math.max(0, i))].value;
+}
+/** What a press on a part of a selector chooses: the arrows step and stop at the ends, the name goes to the next one and around. null outside the parts. */
+export const selectorPress = (params, value, part) => (part === 'prev' ? selectorStep(params, value, -1) : part === 'next' ? selectorStep(params, value, +1) : part === 'field' ? selectorStep(params, value, +1, true) : null);
+
 /** The step of a keyboard or button increment: the parameter, or 1 % of the range when the widget is continuous. */
 export const incrementOf = (p) => (p.integer ? Math.max(1, Math.round(p.step > 0 ? p.step : 1)) : p.step > 0 ? p.step : (p.max - p.min) / 100);   // a whole-number widget always moves by at least 1: a 1 % step would round back to the same value
 
@@ -32,7 +47,8 @@ export function stepValue(params, value, direction, multiple = 1) {
 
 /**
  * What a key does to a command widget. Returns null (ignored) or {value} (a level), {toggle: true} (a switch) or {press: true} / {release: true} (a button).
- * Slider and numeric input: arrows ±step, PageUp / PageDown ±10 steps, Home / End the limits. Switch: Space or Enter. Button: Space or Enter (press on key down, release on key up).
+ * Selector: arrows to the neighbor, Home / End the first and the last, Space or Enter the next one and around.
+ * Slider, knob and numeric input: arrows ±step, PageUp / PageDown ±10 steps, Home / End the limits. Switch: Space or Enter. Button: Space or Enter (press on key down, release on key up).
  */
 export function keyCommand(type, params, value, key, {up = false} = {}) {
   const t = widgetType(type);
@@ -40,6 +56,11 @@ export function keyCommand(type, params, value, key, {up = false} = {}) {
   if (type === 'switch') return !up && (key === ' ' || key === 'Enter') ? {toggle: true} : null;
   if (type === 'button') return key === ' ' || key === 'Enter' ? (up ? {release: true} : {press: true}) : null;
   if (up) return null;
+  if (type === 'selector') {
+    const d = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -Infinity, End: Infinity}[key];
+    if (key === ' ' || key === 'Enter') return {value: selectorStep(params, value, +1, true)};
+    return d === undefined ? null : {value: selectorStep(params, value, d)};
+  }
   const p = resolveWidgetParams(type, params);
   switch (key) {
     case 'ArrowRight': case 'ArrowUp': return {value: stepValue(p, value, +1)};

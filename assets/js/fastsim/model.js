@@ -18,7 +18,7 @@ import { controlledStyle, timedSwitch, validateControlledParams } from '../edito
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import { createNetwork } from './network.js';
 import { INTERNAL_CURRENT, PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
@@ -1023,6 +1023,7 @@ export function validateFlat(flat, { flow = false } = {}) {
     if (!flow && c.type === 'converter_station') { errors.push(`${c.id}: a estação conversora só existe no fluxo de potência da Região SEP (não tem modelo no tempo); em EMT, use a vsc_station da biblioteca eevl.hvdc`); continue; }
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
+    { const e = widgetConfigText(c.type, c.params); if (e) errors.push(`${c.id}: ${e}`); }
     const optional = optionalPorts(c.type, c.params, specs);
     for (const p of specs) {
       const net = c.ports[p.id];

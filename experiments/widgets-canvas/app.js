@@ -5,7 +5,7 @@ import {initialize} from '../../assets/js/common.js';
 import {language as initialLanguage} from '../../assets/js/i18n.js';
 import {mountWidgetLayer, mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {createCommandQueue} from '../../assets/js/editor/widgets/command-queue.js?v=1.1.183';
-import {initialValue, widgetPorts, resolveWidgetParams} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
+import {initialValue, widgetPorts, widgetType, resolveWidgetParams} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
 
 const $ = (id) => document.getElementById(id);
 const [page, shared] = await Promise.all(['locales.json', '../../assets/js/editor/widgets/locales.json'].map(async (u) => (await fetch(u)).json()));
@@ -23,6 +23,8 @@ const WIDGETS = [
   {id: 'dn', type: 'display', x: 220, y: 150, params: {label: 'n', decimals: 0}},
   {id: 'l1', type: 'led', x: 220, y: 240, params: {label: 'sw', color: 'green'}},
   {id: 'l2', type: 'led', x: 220, y: 310, params: {label: 'btn', color: 'red'}},
+  {id: 'kn', type: 'knob', x: 600, y: 240, params: {label: 'k', min: 0, max: 10, step: 0.5, initial: 5}},
+  {id: 'se', type: 'selector', x: 500, y: 60, params: {label: 'mode', options: 'Low=0, Mid=0.5, High=1', initial: 2}},
   {id: 'ga', type: 'gauge', x: 400, y: 240, params: {label: 'y', unit: 'V', min: 0, max: 8, decimals: 1}},
   {id: 'ba', type: 'bar', x: 400, y: 340, params: {label: 'n', min: -10, max: 10, decimals: 0}},
   {id: 'v', type: 'slider', x: 640, y: 60, params: {label: 'v', min: -1, max: 1, step: 0.1, initial: 0, orientation: 'vertical'}},
@@ -61,10 +63,10 @@ function drawWires() {
 
 const sourcesEnabled = () => running;
 function pushStates() {
-  for (const w of WIDGETS) if (['slider', 'numeric', 'switch', 'button'].includes(w.type)) layer.setState(w.id, {enabled: sourcesEnabled()});
+  for (const w of WIDGETS) if (widgetType(w.type).role === 'source') layer.setState(w.id, {enabled: sourcesEnabled()});
 }
 const current = {};   // value of each command, as the "engine" holds it
-for (const w of WIDGETS) if (['slider', 'numeric', 'switch', 'button'].includes(w.type)) current[w.id] = initialValue(w.type, w.params);
+for (const w of WIDGETS) if (widgetType(w.type).role === 'source') current[w.id] = initialValue(w.type, w.params);
 
 function logLine(c) {
   const li = document.createElement('li');
@@ -85,7 +87,7 @@ function tick() {
   layer.setState('ba', {value: current.n});
   layer.setState('l1', {value: current.sw});
   layer.setState('l2', {value: current.btn});
-  for (const id of ['x', 'n', 'sw', 'v']) layer.setState(id, {value: current[id] ?? initialValue(WIDGETS.find((q) => q.id === id).type, WIDGETS.find((q) => q.id === id).params)});
+  for (const id of ['x', 'n', 'sw', 'v', 'kn', 'se']) layer.setState(id, {value: current[id] ?? initialValue(WIDGETS.find((q) => q.id === id).type, WIDGETS.find((q) => q.id === id).params)});
   step++; t += DT;
 }
 let timer = null;

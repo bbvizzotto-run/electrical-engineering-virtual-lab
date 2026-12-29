@@ -3,14 +3,17 @@
 // widgets (a run, a test) writes it and asks the view to refresh the live nodes. Nothing here is saved with the model.
 
 export function createRunState() {
-  const states = new Map(), listeners = new Set();
+  const states = new Map(), params = new Map(), listeners = new Set();
   const notify = (ids) => { for (const fn of listeners) fn(ids); };
   return {
     get: (id) => states.get(id) ?? null,
     /** Set the state of several widgets at once: {id: state}. Listeners are told once with the ids. */
     setMany(map) { const ids = Object.keys(map); for (const id of ids) states.set(id, map[id]); if (ids.length) notify(ids); },
+    /** Values the last run used for the parameters, {id: {...}}: the document may hold expressions, such as `initial = N`. Forgotten by clear(). */
+    setParams(map) { const ids = Object.keys(map); for (const id of ids) params.set(id, map[id]); if (ids.length) notify(ids); },
+    paramsOf: (id) => params.get(id) ?? null,
     /** Forget every state (a new run, a restart): the widgets go back to what their parameters say. */
-    clear() { const ids = [...states.keys()]; states.clear(); if (ids.length) notify(ids); },
+    clear() { const ids = [...new Set([...states.keys(), ...params.keys()])]; states.clear(); params.clear(); if (ids.length) notify(ids); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get size() { return states.size; },
   };

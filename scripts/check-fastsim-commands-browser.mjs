@@ -12,6 +12,10 @@ model commands_demo
   netlist
     S1 = cmd_slider(y=x, caption='gain', min=0, max=10, step=1, initial=1)
     B1 = cmd_button(y=b, caption='go')
+    K1 = cmd_knob(y=k, caption='knob', min=0, max=10, step=1, initial=2)
+    M1 = cmd_selector(y=m, caption='mode', options='Low=10, High=20', initial=1)
+    D3 = display(u=k, decimals=0)
+    D4 = display(u=m, decimals=0)
     G = gain(u=x, y=y, K=2)
     D1 = display(u=y, caption='y = 2x', decimals=0)
     D2 = display(u=b, caption='b', decimals=0)
@@ -21,6 +25,10 @@ model commands_demo
     S1 = place(x=40, y=60)
     B1 = place(x=40, y=160)
     G = place(x=260, y=60)
+    K1 = place(x=40, y=220)
+    M1 = place(x=40, y=330)
+    D3 = place(x=420, y=240)
+    D4 = place(x=420, y=330)
     D1 = place(x=420, y=60)
     D2 = place(x=420, y=160)
   end
@@ -28,7 +36,36 @@ model commands_demo
     W1 = wire(S1.y, G.u)
     W2 = wire(G.y, D1.u)
     W3 = wire(B1.y, D2.u)
+    W4 = wire(K1.y, D3.u)
+    W5 = wire(M1.y, D4.u)
   end
+end
+`;
+const EXPR = `evlm 1
+model commands_expr
+  parameters
+    N = param(2)
+  end
+  netlist
+    M1 = cmd_selector(y=m, options='A=10, B=20, C=30', initial=N)
+    S1 = cmd_slider(y=x, min=0, max=Top, step=1, initial=N+4)
+    D1 = display(u=m, decimals=0)
+    D2 = display(u=x, decimals=0)
+  end
+  simulation = transient(tStop=3000, dt=1e-5, decimation=30000)
+  layout
+    M1 = place(x=40, y=60)
+    S1 = place(x=40, y=180)
+    D1 = place(x=420, y=60)
+    D2 = place(x=420, y=180)
+  end
+  wires
+    W1 = wire(M1.y, D1.u)
+    W2 = wire(S1.y, D2.u)
+  end
+  \`\`\`evls init
+  Top = 4*N;
+  \`\`\`
 end
 `;
 const face = (id) => `document.querySelector('#canvas [data-widget-face=${J(id)}]')`;
@@ -45,7 +82,7 @@ try {
   await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'ready');
   assert.equal(await ev(`document.documentElement.dataset.error||''`), '');
   await ev(`${T}.openModelText(${J(MODEL)},'c.evlm')`);
-  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'four widgets drawn');
+  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 8, 'eight widgets drawn');
   const types = await ev(`${T}.doc.state.components.map(c=>c.type).join()`);
   assert.match(types, /cmd_slider,cmd_button/, types);
 
@@ -64,13 +101,18 @@ try {
 
   // a live run (real time): the slider commands the gain
   await ev(`${T}.runSimulation()`);
-  await wait(running, 'run started');
-  await sleep(700);
+  await wait(() => ev(`${T}.commandsOn`), 'commands enabled');   // the run told the values of the widgets
   r = await rect('S1');
   await click(r.x + r.w * 0.8, r.y + r.h * 0.65);
   await wait(async () => { const t = await texts('S1'); return t.some((x) => /^[5-9]/.test(x) && Number(x.replace(/[^\d.]/g, '')) >= 5); }, 'slider shows the new value');
   const shown = Number((await texts('S1')).find((x) => /^\d/.test(x)).replace(/[^\d.]/g, ''));
   await wait(async () => (await texts('D1')).some((x) => Number(x) === 2 * shown), `display follows: 2 x ${shown}`);
+  // the knob by dragging, the selector by its arrow
+  r = await rect('K1');
+  { const x = r.x + r.w / 2, y = r.y + r.h / 2; await mouse('mouseMoved', x, y, {buttons: 0}); await mouse('mousePressed', x, y); await mouse('mouseMoved', x, y - 40); await mouse('mouseMoved', x, y - 400); await mouse('mouseReleased', x, y - 400); }
+  await wait(async () => (await texts('D3')).includes('10'), 'the knob reaches its limit');
+  r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7); await wait(async () => (await texts('D4')).includes('20'), 'the selector sends the number of the option');
+  assert.ok((await texts('M1')).includes('High'));
   await shot('02-live-command');
 
   // a button: press and release are two events, the display sees the 1 while it is held
@@ -115,7 +157,7 @@ try {
   await type('#scn-label', 'Class'); await ev(`document.querySelector('#scn-add').click()`);
   await wait(() => ev(`!!document.querySelector('.fs-scn[data-name="class"] [data-act=replay]')`), 'the scenario has commands');
   assert.deepEqual(await ev(`${T}.model.scenarios[0].commands`), recordedRun.map(([, t, id, v]) => [t, id, v]));
-  assert.equal(await ev(`${T}.doc.getComponent('S1').params.initial`), 1, 'the Inspector keeps the initial value');
+  assert.equal(await ev(`${T}.doc.getComponent('S1').params.initial`), '1', 'the Inspector keeps the initial value');
   await shot('03-scenario-with-commands');
 
   // with «save results», the CSV named after the scenario is only for a run that repeats its commands
@@ -157,10 +199,22 @@ try {
 
   // past the limit the recording is refused, and says so: a part of it would pass for the whole
   await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'long run');
-  await ev(`(async()=>{for(let i=0;i<1300;i++){for(const t of ['keydown','keyup'])${face('B1')}.dispatchEvent(new KeyboardEvent(t,{key:' ',bubbles:true}));if(i%100===99)await new Promise(r=>setTimeout(r,120))}})()`);
+  await ev(`(async()=>{for(let i=0;i<1300;i++){for(const t of ['keydown','keyup'])${face('B1')}.dispatchEvent(new KeyboardEvent(t,{key:' ',bubbles:true}));if(i%100===99)for(let k=0;k<200&&${T}.recorded.n<2*(i+1);k++)await new Promise(r=>setTimeout(r,25))}})()`);   // each batch waits for the engine to apply it: the queue has a limit
   await wait(() => ev(`${T}.recorded.n===2600`), 'every edge counted'); assert.equal(await ev(`${T}.recorded.rows.length`), 0);
   await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
   await wait(() => ev(`!!document.querySelector('[data-act=commands-full]')`), 'the form says why'); assert.equal(await ev(`!!document.querySelector('#scn-commands')`), false);
+
+  // initial value and limits that are expressions of the model: the faces show what the engine uses, and the first command starts from it, not recorded as a command
+  await ev(`${T}.openModelText(${J(EXPR)},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'model with expressions');
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'commands enabled');
+  assert.ok((await texts('M1')).includes('B'), `face of the selector: ${await texts('M1')}`); assert.ok((await texts('S1')).some((t) => t.startsWith('6')), `face of the slider: ${await texts('S1')}`);
+  await wait(async () => (await texts('D1')).includes('20') && (await texts('D2')).includes('6'), 'the engine uses the same values'); assert.equal(await ev(`${T}.recorded.n`), 0);
+  r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7);
+  await wait(async () => (await texts('D1')).includes('30'), 'the first command is the next option'); assert.ok((await texts('M1')).includes('C'));
+  r = await rect('S1'); await click(r.x + r.w - 4, r.y + r.h * 0.65); await wait(async () => (await texts('D2')).includes('8'), 'the limit is the one of the model');
+  await shot('05-expressions');
+  assert.equal(await ev(`${T}.doc.getComponent('M1').params.initial`), 'N', 'the document keeps the expression');
+  await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
 
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Command widgets in the FastSim: passed.');

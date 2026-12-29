@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WIDGET_TYPES, WIDGET_IDS, widgetType, resolveWidgetParams, widgetSignalType, signalCompatible, checkWidgetConnection, checkWidgetParams, widgetPorts, widgetSize, initialValue, snapValue} from '../assets/js/editor/widgets/contract.js';
+import {WIDGET_TYPES, WIDGET_IDS, widgetType, resolveWidgetParams, widgetSignalType, signalCompatible, checkWidgetConnection, checkWidgetParams, widgetPorts, widgetSize, initialValue, snapValue, selectorOptions} from '../assets/js/editor/widgets/contract.js';
 
-test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales', () => {
+test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales, a knob and a selector', () => {
   const first = WIDGET_IDS.filter((i) => WIDGET_TYPES[i].first), sources = first.filter((i) => WIDGET_TYPES[i].role === 'source'), sinks = first.filter((i) => WIDGET_TYPES[i].role === 'sink');
-  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge']);
+  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge', 'knob', 'selector']);
   assert.deepEqual(sources.sort(), ['button', 'numeric', 'slider', 'switch']);
   assert.deepEqual(sinks.sort(), ['display', 'led', 'scope']);
   assert.equal(widgetType('nope'), null);
@@ -57,6 +57,15 @@ test('parameters: defaults fill in, unknown names are dropped, invalid limits ar
   assert.equal(checkWidgetParams('scope', {autoscale: true, ymin: 1, ymax: 1}), null);
   assert.equal(checkWidgetParams('switch', {initial: 1})?.param, 'initial');
   for (const id of ['gauge', 'bar']) { assert.equal(checkWidgetParams(id), null); assert.equal(checkWidgetParams(id, {min: 5, max: 5})?.param, 'max'); assert.equal(checkWidgetParams(id, {min: -5, max: 5}), null); }
+});
+test('a selector reads name=number, a bare number or a bare name; invalid and repeated items are left out and refused by the check', () => {
+  const opt = (options) => selectorOptions({options}).map((o) => [o.label, o.value]);
+  assert.deepEqual(opt('Low=0, Mid = 0.5,High=1e1'), [['Low', 0], ['Mid', 0.5], ['High', 10]]); assert.deepEqual(opt('5, -2'), [['5', 5], ['-2', -2]]); assert.deepEqual(opt('A, B'), [['A', 1], ['B', 2]]);
+  assert.deepEqual(opt('a=1, b=1, c=x, d=, e=2,'), [['a', 1], ['e', 2]]); assert.deepEqual(opt(' , '), [['—', 0]]); assert.deepEqual(opt('=3'), [['3', 3]]);
+  assert.equal(checkWidgetParams('selector'), null); assert.equal(checkWidgetParams('selector', {options: 'a=1, b=1'})?.param, 'options'); assert.equal(checkWidgetParams('selector', {options: ''})?.param, 'options'); assert.equal(checkWidgetParams('selector', {initial: 4})?.param, 'initial');
+  for (const options of ['Modo=abc', 'a=1, b=1', 'x=', '', ' , ']) assert.equal(checkWidgetParams('selector', {options, initial: 1})?.param, 'options', `"${options}"`);
+  assert.equal(initialValue('selector', {options: 'a=7, b=9', initial: 2}), 9); assert.equal(initialValue('selector', {options: 'a=7, b=9', initial: 50}), 9);
+  assert.equal(initialValue('knob', {min: 0, max: 5, step: 0.5, initial: 1.3}), 1.5);
 });
 test('initial values come from the Inspector parameters only: quantized, clamped, and a button starts at 0', () => {
   assert.equal(initialValue('slider', {min: 0, max: 5, step: 0.1, initial: 1.04}), 1);

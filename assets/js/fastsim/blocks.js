@@ -36,7 +36,7 @@ import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './trans
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
-import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
+import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue, widgetConfigProblem } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
@@ -2774,8 +2774,13 @@ BLOCKS.to_file = BLOCKS.probe;
 /** Visualization widgets of the shared Canvas (editor/domains/fastsim-widgets.js): sinks of one signal, recorded under the component id; they change nothing in the run. */
 export const WIDGET_SINKS = new Set(FASTSIM_SINK_TYPES);
 for (const t of WIDGET_SINKS) BLOCKS[t] = BLOCKS.probe;
+/** Why a widget cannot run with these parameters (literal or already evaluated), or null. */
+export function widgetConfigText(type, p) {
+  const e = widgetConfigProblem(type, p);
+  return !e ? null : e.param === 'options' ? `opção inválida ou com valor repetido em options: '${e.item}' (use nome=número, separadas por vírgula)` : `initial deve ser a posição de uma das ${e.count} opções`;
+}
 /** Command widgets: the same block as `input`; the component id is the channel the page commands. */
-for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => ({ id: String(c.id), v: initialCommandValue(t, p) })};   // the value before the first command is the one the face shows (snapped to min / max / step)
+for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => { const e = widgetConfigText(t, p); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return { id: String(c.id), v: initialCommandValue(t, p) }; }};   // the value before the first command is the one the face shows (snapped to min / max / step)
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

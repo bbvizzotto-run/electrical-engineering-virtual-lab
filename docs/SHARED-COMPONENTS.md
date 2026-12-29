@@ -590,6 +590,10 @@ a face gira junto com o componente. Verificação: `scripts/check-fastsim-widget
 **Medidor de ponteiro e barra (W5).** `gauge` e `bar` seguem o mesmo adaptador e gravam do mesmo modo. A escala vai de `min` a `max`; a parte
 colorida parte do zero, se ele está dentro da escala. Fora da escala a indicação para no limite e fica vermelha, e o número continua sendo o real.
 
+**Botão giratório e seletor (W5).** `cmd_knob` tem os parâmetros do controle deslizante e responde ao arraste relativo (para cima ou para a direita
+aumenta; `knobValueAt`). `cmd_selector` envia o número da opção escolhida; `selectorOptions` lê o texto `nome=número, ...`. Um item inválido, um valor repetido
+ou uma posição inicial fora da lista são recusados no Inspector, na validação do `.evlm` (E123) e na execução (`widgetConfigProblem`), nunca ajustados em silêncio. Os dois são canais de nível, como o controle deslizante.
+
 **Canal de entrada (W2).** O bloco de motor `input` (sem face na paleta; os widgets de comando da W3 serão suas faces) lê a cada passo o valor
 comandado e o mantém até o comando seguinte; antes disso vale `initial`. O Worker recebe `{type:'input', id, kind:'level'|'event', value}`
 entre fatias da execução e o motor aplica na fronteira de um passo (`commands` em `runSteps`): o último nível por id, no máximo uma
@@ -602,7 +606,10 @@ já nomeiam componentes do FastSim) são faces do bloco `input`: o id do compone
 (`mountModeToggle`, infraestrutura geral) alterna o modo; em Interagir, `assets/js/editor/widgets/face-controller.js` (compartilhado,
 sem motor) transforma ponteiro, toque e teclado em comandos, com as mesmas regras de `interaction.js`. O FastSim os envia ao Worker
 (`{type:'input'}`) somente durante uma execução ao vivo e não pausada; fora disso os comandos ficam desabilitados e dizem por quê.
-A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Cada comando fica em `inputLog`
+A pausa congela o valor; o fim ou o reinício da execução devolve o widget ao valor inicial do Inspetor. Os campos numéricos aceitam
+expressões do modelo (`max=4*N`), como nos demais componentes. Antes do primeiro passo o Worker informa os valores usados (`{type:'widgets'}`,
+`onWidgetParams` de `runModel`), a face passa a mostrá-los e só então os comandos são habilitados; isso não é um comando e não entra no registro.
+Antes de uma execução, uma expressão ainda não tem valor e a face usa o padrão do contrato. Cada comando fica em `inputLog`
 com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
 
 **Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras

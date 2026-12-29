@@ -8,6 +8,7 @@ import { signalTable, withFiles } from './signal-file.js?v=1.1.183';
 import { compileScript, loadModule, createScriptContext, runMain, copyVar, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
+import { runWidgetParams, isFastSimWidget } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { injectSine, flattenModel, validateModel, compileModel, resolvedParams, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
 /** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
 const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c', 'c_function', 'blackbox', 'sim_dsp']);
@@ -407,8 +408,9 @@ async function runChecks(flat, init, sim, extra, { loader, files = {}, scenario 
  * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
  *   `keepResult`: a script final que falha não derruba a simulação: o resultado volta com a mensagem em `postError`
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
+ *   `onWidgetParams({id: {min, max, initial, ...}})`: values of the numeric parameters of the widgets in this run, told once, before the first step
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false, commands = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false, commands = null, onWidgetParams = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   if (Array.isArray(commands)) commands = createTimedReplay(commands);   // recorded commands, [{t, id, kind, value}]
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(withFiles(model, params));
@@ -435,6 +437,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
 
   /* 3) compilar e simular */
   const plan = compileModel(flat, resolved, { scriptHost });
+  onWidgetParams?.(runWidgetParams(flat.components.filter((c) => isFastSimWidget(c.type)).map((c) => ({ ...c, params: resolvedParams(c, resolved) }))));
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
   const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;

@@ -1,0 +1,65 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_knob",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Perilla (comando)",
+  "summary": "Widget de comando del Canvas: una perilla que envía un valor real a la simulación. Funciona en el modo Interactuar durante una ejecución en vivo; antes y después vale el valor inicial.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor ordenado (real; interruptor y botón dan 0 o 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "La salida es el último comando aplicado, o el valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito en el widget."
+      },
+      "unit": {
+        "text": "Unidad mostrada con el valor."
+      },
+      "min": {
+        "text": "Valor menor."
+      },
+      "max": {
+        "text": "Valor mayor."
+      },
+      "step": {
+        "text": "Paso del valor (teclado y − / +)."
+      },
+      "initial": {
+        "text": "Valor antes del primer comando y tras reiniciar."
+      }
+    },
+    "notes": [
+      "Arrastre hacia arriba o a la derecha para aumentar; 150 px (sin zoom) recorren todo el rango. Con el teclado, las flechas dan un paso, PageUp y PageDown dan diez, Home y End van a los límites.",
+      "El id del componente es el canal del comando. El paso de la simulación nunca cambia."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Perilla (comando)",
+      "text": "La referencia ordenada pasa por una ganancia.",
+      "code": "K1 = cmd_knob(y=ref, caption='ref', unit='V', min=0, max=10, step=0.5, initial=5)\nG1 = gain(u=ref, y=y, K=2)\nD1 = display(u=y)"
+    }
+  ],
+  "seeAlso": [
+    "cmd_slider",
+    "cmd_selector",
+    "input"
+  ],
+  "todo": []
+}

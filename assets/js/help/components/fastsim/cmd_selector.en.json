@@ -1,0 +1,56 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_selector",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Selector (command)",
+  "summary": "Command widget of the Canvas: picks one of several named options and sends the number of the chosen one to the simulation. It works in Interact mode during a live run; before and after it, the initial option holds.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Value commanded (real; switch and button give 0 or 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "Output equals the last applied command, or the initial value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written on the widget."
+      },
+      "options": {
+        "text": "Options separated by commas. Each one is name=number, a number (which is its own name) or just a name (its value is the position, from 1). An option that is not valid or repeats a value stops the simulation from running, and the error says which one."
+      },
+      "initial": {
+        "text": "Position, from 1, of the option before the first command and after a restart."
+      }
+    },
+    "notes": [
+      "The arrows of the widget go to the neighboring option and stop at the ends; a click on the name goes to the next one and around. On the keyboard: arrows, Home, End, Space and Enter.",
+      "The component id is the channel of the command. The simulation step never changes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Selector (command)",
+      "text": "The chosen mode (0, 0.5 or 1) multiplies the reference.",
+      "code": "R1 = constant(y=r, value=10)\nM1 = cmd_selector(y=m, options='A=0, B=0.5, C=1', initial=2)\nX1 = product(u1=r, u2=m, y=ref)\nD1 = display(u=ref)"
+    }
+  ],
+  "seeAlso": [
+    "cmd_slider",
+    "cmd_numeric",
+    "input"
+  ],
+  "todo": []
+}

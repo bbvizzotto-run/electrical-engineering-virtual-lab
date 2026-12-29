@@ -114,6 +114,7 @@ self.onmessage = async (ev) => {
         if (msg.realtime) { const ahead = t / (msg.speed || 1) * 1000 - (Date.now() - wall0); if (ahead > 2) await sleep(Math.min(ahead, 100)); else await sleep(0); } else await sleep(0);
       },
       onProgress: (f) => { const t = Date.now(); if (t - lastProgress >= 50 || f >= 1) { lastProgress = t; self.postMessage({ type: 'progress', fraction: f }); } },
+      onWidgetParams: (params) => self.postMessage({ type: 'widgets', params }),   // the page enables the commands after this: the faces then show what the engine uses
       onLog: (text) => self.postMessage({ type: 'log', text }),
     });
     const seen = new Set();   // buffers transferidos (sem cópia); sinais compartilhados entre nomes entram uma vez
