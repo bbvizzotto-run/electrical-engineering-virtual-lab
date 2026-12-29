@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {integrateLegacyState} from './helpers/legacy-state-reference.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
@@ -99,8 +100,8 @@ test('the solution stays finite and satisfies KCL over the whole slider range', 
   }
 });
 
-test('the integrated app is byte-identical, has no external runtime dependency and is available offline', async () => {
-  assert.equal(app, await read('.github/sources/bjt-lab/TBJs.html'));
+test('the integrated app differs from the original only by the state adapter, has no external runtime dependency and is available offline', async () => {
+  assert.equal(app, await integrateLegacyState('bjt-lab', await read('.github/sources/bjt-lab/TBJs.html')));
   assert.equal(/https?:\/\/(?!www\.w3\.org\/)/i.test(app), false, 'app.html must not reference external URLs');
   assert.equal(/googleapis|gstatic|LMSInitialize/i.test(app), false);
   const catalog = JSON.parse(await read('data/simulators.json'));

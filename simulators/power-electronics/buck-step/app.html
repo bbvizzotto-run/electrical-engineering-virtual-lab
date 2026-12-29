@@ -16,4 +16,17 @@ for(let k=0;k*T<ts-1e-12;k++)cycle(D1,k*T,ts,record);data.push({t:ts*1000,d:D1*1
 function run(){let sw=$('mode').value==='sw',a=simulate(p,sw);let m=[['Tensão inicial ideal (CCM)',(p.vin*p.d1/100).toFixed(2)+' V'],['Tensão final ideal (CCM)',(p.vin*p.d2/100).toFixed(2)+' V'],['Máxima tensão após degrau',a.maxV.toFixed(3)+' V'],['Mínima tensão após degrau',a.minV.toFixed(3)+' V'],['Frequência natural LC',a.fn.toFixed(1)+' Hz'],['Amortecimento ζ',a.z.toFixed(4)],['Corrente mínima após degrau',a.minI.toFixed(3)+' A'],['Condição inicial',a.conv?'Regime permanente':'Convergência não confirmada']];$('metrics').innerHTML=m.map(([k,v])=>`<div class="metric"><small>${k}</small><b>${v}</b></div>`).join('');$('note').textContent=sw?'RK4 com bloqueio aproximado de corrente negativa. O degrau reinicia a fase do PWM. A redução de pontos pode ocultar ondulações nos gráficos.':'Modelo médio linear CCM; corrente negativa indica possível violação da hipótese de CCM.';for(const [k,,color] of plots)draw($('plot'+k),a,k,color)}
 function draw(c,a,k,color){let w=c.clientWidth||320,h=190,r=Math.min(2,devicePixelRatio||1);c.width=w*r;c.height=h*r;let g=c.getContext('2d');g.scale(r,r);let x0=54,x1=w-12,y0=10,y1=h-32,lo=Infinity,hi=-Infinity;for(let q of a.data){lo=Math.min(lo,q[k]);hi=Math.max(hi,q[k])}if(k==='d'){lo=0;hi=100}else{let pad=Math.max((hi-lo)*.12,.05);lo-=pad;hi+=pad}let X=t=>x0+t/a.tf*(x1-x0),Y=v=>y1-(v-lo)/(hi-lo)*(y1-y0);g.font='11px system-ui';g.fillStyle='#526479';g.strokeStyle='#dce3eb';for(let j=0;j<=4;j++){let y=y0+j*(y1-y0)/4;g.beginPath();g.moveTo(x0,y);g.lineTo(x1,y);g.stroke();g.textAlign='right';g.fillText((hi-j*(hi-lo)/4).toFixed(2),x0-5,y+3)}for(let j=0;j<=5;j++){let x=x0+j*(x1-x0)/5;g.beginPath();g.moveTo(x,y0);g.lineTo(x,y1);g.stroke();g.textAlign='center';g.fillText((a.tf*j/5).toFixed(1),x,y1+14)}g.fillText('Tempo (ms)',(x0+x1)/2,h-3);g.setLineDash([4,4]);g.strokeStyle='#c54b4b';g.beginPath();g.moveTo(X(a.ts),y0);g.lineTo(X(a.ts),y1);g.stroke();g.setLineDash([]);g.strokeStyle=color;g.lineWidth=1.5;g.beginPath();a.data.forEach((q,j)=>{if(j)g.lineTo(X(q.t),Y(q[k]));else g.moveTo(X(q.t),Y(q[k]))});g.stroke()}
 run();window.addEventListener('resize',schedule);
+
+/* EEVL portable state adapter */
+window.eevlLegacyState = {
+  schema: {parameters:Object.fromEntries(defs.map(([k,,,min,max]) => [k,{range:[min,max]}])), mode:['sw','avg']},
+  read: () => ({parameters:{...p},mode:$('mode').value}),
+  write: s => {
+    Object.assign(p,s.parameters);
+    for (const [k] of defs) $(k+'s').value=$(k+'n').value=p[k];
+    $('mode').value=s.mode;
+    schedule();
+  },
+  reset:'#reset',
+};
 </script></html>

@@ -1,5 +1,7 @@
 import {initialize,siteRoot} from './common.js';
 import {t,localized,languageLabel} from './i18n.js';
+import {connectLegacyState} from './legacy-app-state.js';
+connectLegacyState(document.querySelector('.legacy-frame'), document.body.dataset.simulator, t);
 let simulator,category;
 function render(){
  if(!simulator)return;

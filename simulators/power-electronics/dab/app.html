@@ -11,4 +11,21 @@ function draw(k,data,keys,step){let c=$('plot'+k),w=c.clientWidth||320,h=220,dpr
 function render(){if(!result)return;let raw=$('view').value==='raw',data=raw?result.raw:result.avg;for(let [k] of charts){let keys=k==='d1'?['d1','d2']:k==='power'?['pin','pbat','pt','pb']:k==='bridge'?['v1','v2']:[k];let visible=data.length&&keys.every(x=>x in data[0]);$('wrap'+k).hidden=!visible;if(visible)draw(k,data,keys,result.step)}if(!data.length)$('status').textContent+='\nJanela fora da simulação.'}
 function run(){try{let p={};for(let [k,l,v,min,max] of defs){p[k]=Number($(k).value);if(!$(k).value||!Number.isFinite(p[k])||p[k]<min||p[k]>max)throw Error('Valor inválido: '+l)}p.center=Number($('center').value);p.width=Math.max(1,Math.min(50,Number($('width').value)||6));result=simulate(p);let a=result.avg.at(-1),b=result.initial,err=Math.max(...result.avg.map(x=>Math.abs(x.res)));$('metrics').innerHTML=[['Ibat inicial',b[1],'A'],['Ibat último período',a.ib,'A'],['Vc último período',a.v,'V'],['Potência química',a.pbat,'W'],['Perdas transformador',a.pt,'W'],['Perdas bateria',a.pb,'W'],['Corrente RMS Lσ',a.i,'A'],['Pico Lσ último período',a.peak,'A']].map(([l,v,u])=>`<div class="metric">${l}<b>${v.toFixed(3)} ${u}</b></div>`).join('');$('status').textContent=`Degrau efetivo: ${result.step.toFixed(4)} ms. Resíduo do ponto fixo: ${result.err.toExponential(2)}. Maior resíduo do balanço de potência por período: ${err.toExponential(2)} W. Último período não implica regime permanente.`;render()}catch(e){result=null;$('status').textContent=e.message;$('metrics').innerHTML='';for(let [k] of charts)$('wrap'+k).hidden=true}}
 $('run').onclick=run;$('reset').onclick=()=>{defs.forEach(([k,l,v])=>$(k).value=v);$('center').value=2;$('width').value=6;run()};$('view').onchange=render;$('center').onchange=run;$('width').onchange=run;window.addEventListener('resize',render);$('csv').onclick=()=>{if(!result)return;let d=$('view').value==='raw'?result.raw:result.avg;if(!d.length)return;let k=Object.keys(d[0]),blob=new Blob([k.join(',')+'\n'+d.map(x=>k.map(y=>x[y]).join(',')).join('\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dab_'+$('view').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};run();
+
+/* EEVL portable state adapter */
+window.eevlLegacyState = {
+  schema: {parameters:Object.fromEntries(defs.map(([k,,,min,max])=>[k,{range:[min,max]}])),
+    center:{range:[-1000,1000]},width:{range:[1,50]},view:['avg','raw']},
+  read: () => ({
+    parameters:Object.fromEntries(defs.map(([k])=>[k,$(k).value.trim()===''?null:Number($(k).value)])),
+    center:Number($('center').value), width:Math.max(1,Math.min(50,Number($('width').value)||6)),
+    view:$('view').value,
+  }),
+  write: s => {
+    for (const [k] of defs) $(k).value=s.parameters[k];
+    $('center').value=s.center; $('width').value=s.width; $('view').value=s.view;
+    run();
+  },
+  reset:'#reset',
+};
 </script></html>
