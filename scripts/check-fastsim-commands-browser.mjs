@@ -101,6 +101,56 @@ try {
   assert.ok(edges[1].step > edges[0].step, 'press and release at different steps');
   assert.ok((await texts('S1')).some((t) => t.startsWith('1')), `initial value after the run: ${await texts('S1')}`);
 
+  // a scenario keeps the commands only when asked, writes them in the .evlm, and repeats them only when it is chosen
+  const act = (name, a) => ev(`(()=>{const b=document.querySelector('.fs-scn[data-name="${name}"] [data-act="${a}"]');if(!b||b.disabled)throw new Error('no ${a} of ${name}');b.click();return true})()`);
+  const type = (sel, v) => ev(`(()=>{const i=document.querySelector(${J(sel)});i.value=${J(v)};i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  const finished = () => wait(async () => !(await running()), 'run finished', 60000);
+  const last = () => ev(`JSON.stringify((window.__fastSimLastResult?.inputLog??[]).map(e=>[e.step,e.t,e.id,e.value]))`).then(JSON.parse);
+  const finalY = () => ev(`(()=>{const s=window.__fastSimLastResult.signals.D1;return s[s.length-1]})()`);
+  const recordedRun = entries.map((e) => [e.step, e.t, e.id, e.value]), liveEnd = await finalY();
+  await ev(`document.querySelector('#tab-scenarios').click()`);
+  await wait(() => ev(`!!document.querySelector('#scn-commands')`), 'the form offers the recorded commands');
+  assert.equal(await ev(`document.querySelector('#scn-commands').checked`), false, 'not kept unless asked');
+  await ev(`document.querySelector('#scn-commands').click()`);
+  await type('#scn-label', 'Class'); await ev(`document.querySelector('#scn-add').click()`);
+  await wait(() => ev(`!!document.querySelector('.fs-scn[data-name="class"] [data-act=replay]')`), 'the scenario has commands');
+  assert.deepEqual(await ev(`${T}.model.scenarios[0].commands`), recordedRun.map(([, t, id, v]) => [t, id, v]));
+  assert.equal(await ev(`${T}.doc.getComponent('S1').params.initial`), 1, 'the Inspector keeps the initial value');
+  await shot('03-scenario-with-commands');
+
+  // Simulate, with the scenario not chosen by its name: a live run, no commands
+  await ev(`${T}.runSimulation()`); await wait(running, 'run started'); assert.equal(await ev(`${T}.commandsOn`), true, 'the widgets command a run that repeats nothing');
+  await finished(); assert.deepEqual(await last(), []); assert.equal(await finalY(), 2);
+
+  // its button repeats them, step by step, and takes no other commands
+  await act('class', 'run'); await wait(running, 'replay started');
+  await sleep(300); assert.equal(await ev(`${T}.commandsOn`), false, 'a replay takes no commands');
+  await wait(async () => !(await running()) || (await texts('S1')).some((t) => t.startsWith(String(shown))), 'the slider shows the repeated command'); await shot('04-replay');
+  await finished(); assert.deepEqual(await last(), recordedRun, 'the same commands in the same steps'); assert.equal(await finalY(), liveEnd);
+  assert.ok((await texts('S1')).some((t) => t.startsWith('1')), 'initial value after the replay');
+
+  // the box turns the replay off; the file keeps the commands
+  await act('class', 'replay'); await act('class', 'run'); await wait(running, 'live again'); assert.equal(await ev(`${T}.commandsOn`), true);
+  await finished(); assert.deepEqual(await last(), []);
+  const text = await ev(`${T}.modelEvlmText()`); assert.match(text, /commands=\[[\d.e-]+, 'S1', /);
+  await ev(`${T}.openModelText(${J('TEXT')},'again.evlm')`.replace(J('TEXT'), J(text)));
+  await wait(() => ev(`!!document.querySelector('.fs-scn[data-name="class"] [data-act=replay]:checked')`), 'the file opens with the commands');
+  await ev(`${T}.runSimulation()`); await wait(running, 'run of the opened file'); assert.equal(await ev(`${T}.commandsOn`), true, 'opening a file chooses nothing'); await finished(); assert.deepEqual(await last(), []);
+
+  await act('class', 'drop-commands'); assert.equal(await ev(`'commands' in ${T}.model.scenarios[0]`), false);
+
+  // a continuous run, stopped by hand, records too: the scenario ends where it was stopped
+  await ev(`localStorage.setItem('eevl-fast-sim-continuous','1')`); await page.navigate('/experiments/fast-sim/index.html?test=1&again');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready again');
+  await ev(`${T}.openModelText(${J(MODEL)},'c.evlm')`); await ev(`document.querySelector('#canvas-mode').click()`);
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'continuous run'); await sleep(600);
+  r = await rect('S1'); await click(r.x + r.w * 0.8, r.y + r.h * 0.65); await sleep(1200);
+  await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
+  await ev(`document.querySelector('#tab-scenarios').click()`); await wait(() => ev(`!!document.querySelector('#scn-commands')`), 'the stopped run left its commands');
+  await ev(`document.querySelector('#scn-commands').click()`); await type('#scn-label', 'Cont'); await ev(`document.querySelector('#scn-add').click()`);
+  const cont = JSON.parse(await ev(`JSON.stringify([${T}.model.scenarios[0].commands,${T}.model.simulation.tStop])`));
+  assert.ok(cont[0].length >= 1 && cont[0][0][1] === 'S1', J(cont)); assert.ok(cont[1] >= cont[0].at(-1)[0] && cont[1] !== 300, `stop time: ${cont[1]}`);
+
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Command widgets in the FastSim: passed.');
 } finally { await page.close(); }

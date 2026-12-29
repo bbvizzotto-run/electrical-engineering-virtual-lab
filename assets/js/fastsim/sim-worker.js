@@ -5,7 +5,7 @@ import { changesByRun, resolveComponents, runModel, runReaderScript, runScriptRo
 import { withReferenceFigures } from './reference-figures.js';
 import { summarizeVars, workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
-import { createCommandQueue } from '../editor/widgets/command-queue.js?v=1.1.183';
+import { createCommandQueue, createTimedReplay } from '../editor/widgets/command-queue.js?v=1.1.183';
 
 let lastProgress = 0;
 let commandQueue = null;   // commands of the widgets of the run in progress: {type:'input', id, kind:'level'|'event', value, seq} arrive between slices and are applied at a step boundary
@@ -79,7 +79,10 @@ self.onmessage = async (ev) => {
   }
   if (msg.type !== 'run') return;
   paused = false;
-  commandQueue = createCommandQueue();
+  // `msg.commands` = [{t, id, kind, value}]: the recorded commands of a scenario are replayed, and the run takes no others
+  const replay = Array.isArray(msg.commands) ? createTimedReplay(msg.commands) : null;
+  commandQueue = replay ? null : createCommandQueue();
+  let sentInputs = 0;
   try {
     const ks = await ensureKernels(msg.engine);
     if (ks !== loggedStatus) { loggedStatus = ks; self.postMessage({ type: 'log', text: engineLog(ks) }); }
@@ -91,18 +94,19 @@ self.onmessage = async (ev) => {
       self.postMessage({ type: 'live', names });
       return names;
     };
+    const newInputs = () => { const log = (replay ?? commandQueue).log(sentInputs); sentInputs += log.length; return log.length ? { inputs: log } : {}; };   // the commands applied since the last chunk: a continuous run is stopped without a result
     const sendChunk = (c) => {
       const seen = new Set(), tr = [];
       const add = (a) => { if (a.buffer.byteLength && !seen.has(a.buffer)) { seen.add(a.buffer); tr.push(a.buffer); } };
       add(c.t);
       for (const v of Object.values(c.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
       for (const v of Object.values(c.times ?? {})) add(v);
-      self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, times: c.times ?? {}, final: c.final }, tr);
+      self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, times: c.times ?? {}, final: c.final, ...newInputs() }, tr);
     };
     const r = await runModel(msg.model, msg.params ?? {}, {
       scenario: msg.scenario ?? '', keepResult: true,
       ...(live ? { onChunk: sendChunk, chunkSignals: pickNames, chunkMs: live.chunkMs ?? 100 } : {}),
-      continuous: !!msg.continuous, yieldMs: 30, commands: commandQueue,
+      continuous: !!msg.continuous, yieldMs: 30, commands: replay ?? commandQueue,
       onYield: async ({t}) => {   // lets pause / resume messages in; `realtime` paces the simulated time to the wall clock
         const p0 = Date.now();
         if (paused) self.postMessage({ type: 'pausedWait' });   // the page may now stop watching for a stall: the Worker is really idle

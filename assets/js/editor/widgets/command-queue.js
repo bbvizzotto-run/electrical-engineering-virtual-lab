@@ -46,8 +46,8 @@ export function createCommandQueue({maxEdges = 1024} = {}) {
     },
     /** Commands still waiting (levels and edges). */
     pending() { let n = levels.size; for (const q of edges.values()) n += q.length; return n; },
-    /** Applied commands, in order (a copy). */
-    log() { return log.map((c) => ({...c})); },
+    /** Applied commands, in order (a copy), from the `from`-th on. */
+    log(from = 0) { return log.slice(from).map((c) => ({...c})); },
     get refused() { return refused; },
     /** Forget pending commands and the log (a restart). */
     reset() { levels.clear(); edges.clear(); skipRelease.clear(); log.length = 0; seq = 0; refused = 0; },
@@ -70,5 +70,24 @@ export function createReplay(log) {
     /** True while commands remain: the engine asks every step, so a replay applies each at the step it had. */
     pending() { return i < items.length ? 1 : 0; },
     get done() { return i >= items.length; },
+  };
+}
+
+/**
+ * Replay of recorded commands [{t, id, kind, value}] by INSTANT (what a saved scenario holds): each one is applied at the first step whose instant is not before
+ * `t`. With the time step of the recording that is the very step it had; with another step, the first one after it, and the queue rules still hold (the latest
+ * level of an id wins; at most one edge per id in each step, in order). Same interface as the queue for the engine.
+ */
+export function createTimedReplay(commands) {
+  const items = commands.map((c, i) => ({...c, i})).sort((a, b) => a.t - b.t || a.i - b.i), queue = createCommandQueue({maxEdges: Infinity});
+  let next = 0;
+  return {
+    take(step, t) {
+      const until = t + 4 * Number.EPSILON * Math.abs(t);
+      while (next < items.length && items[next].t <= until) { const c = items[next++]; if (c.kind === 'event') queue.edge(c.id, c.value); else queue.level(c.id, c.value); }
+      return queue.take(step, t);
+    },
+    pending() { return items.length - next + queue.pending(); },
+    log: queue.log,
   };
 }

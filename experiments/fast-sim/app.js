@@ -28,7 +28,7 @@ import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.
 import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
-import {isFastSimWidget, isFastSimCommand, contractTypeOf, widgetParamsOf} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
+import {isFastSimWidget, isFastSimCommand, contractTypeOf, scenarioCommands, widgetParamsOf} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
 import {attachFaceController} from '../../assets/js/editor/widgets/face-controller.js?v=1.1.183';
 import {mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
@@ -78,7 +78,7 @@ import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {createOfficialLibraries} from '../../assets/js/component-library/official.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink, besideFixed, besideLink, linkPath} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf, valueText} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_COMMANDS, MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, sameValue, setCommands, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf, valueText} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
 import {circuitSign, createScenarioResults, fileName, resultsBudget, uniqueNames, valuesSign, writeFolders} from './scenario-results.js';
@@ -1890,8 +1890,11 @@ const widgetSinks = () => doc.state.components.filter((c) => isFastSimWidget(c.t
 /** The widgets show what the finished run recorded (the last value; the scope, the whole series: it draws the window it asks for). */
 function feedWidgets(result) { widgetRunState.setMany(Object.fromEntries(widgetSinks().map((c) => [c.id, sinkState(c.type, seriesFromResult(result, c.id))]))); }
 /* Commands of the widgets (W3): Interact mode of the shared Canvas; the commands go to the Worker of a LIVE run that is not paused (docs/WIDGETS-CANVAS-PLANO.md, 7). */
-let canvasMode = 'edit';
-const commandsOn = () => !!(worker && liveRun && !paused);
+let canvasMode = 'edit', replaying = false;   // replaying: the run repeats the commands recorded in a scenario, and takes no others
+/** The commands of the last live run, for a scenario to keep: {rows: [[t, id, value]], end, continuous}. A run stopped by hand has the ones of its chunks. */
+let recorded = null;
+const recordedRows = (log) => log.map((e) => [e.t, e.id, e.value]);
+const commandsOn = () => !!(worker && liveRun && !paused && !replaying);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
   widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c), disabled: c.disabled === true} : null; },
@@ -1901,7 +1904,7 @@ const faceCtl = attachFaceController({
 mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
 /** Command widgets follow the run: enabled during a live run that is not paused (a pause freezes the value); a restart or the end of the run returns them to the Inspector's initial value. */
 function syncCommandWidgets() {
-  const cmds = doc.state.components.filter((c) => isFastSimCommand(c.type)), live = !!(worker && liveRun);
+  const cmds = doc.state.components.filter((c) => isFastSimCommand(c.type)), live = !!(worker && liveRun) && !replaying;
   if (!live || paused) faceCtl.releaseAll();
   widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: !paused && c.disabled !== true} : {enabled: false}])));
 }
@@ -2101,13 +2104,19 @@ async function runSimulation() {
     }
     else if (msg.type === 'pausedWait') { if (paused) stallWatch?.confirmPause(); }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names.filter((n) => !liveRun.widgetIds.has(n)); }
-    else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
+    else if (msg.type === 'chunk') {
+      if (liveRun) liveRun.push(msg);
+      if (msg.inputs && replaying) widgetRunState.setMany(Object.fromEntries(msg.inputs.map((e) => [e.id, {value: e.value, pressed: e.kind === 'event' && e.value !== 0, enabled: false}])));   // the faces show the commands being repeated
+      else if (msg.inputs && recorded) recorded.rows.push(...recordedRows(msg.inputs));
+      if (recorded && !replaying && msg.t?.length) recorded.end = msg.t[msg.t.length - 1];
+    }
     else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
     else if (msg.type === 'result') {
       endRun();
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
+      if (L && !replay && recorded) recorded.rows = recordedRows(msg.inputLog ?? []);
       feedWidgets(msg);
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
@@ -2124,17 +2133,20 @@ async function runSimulation() {
       if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
       showChecks(msg.checks); logChecks(msg.checks);
       window.__fastSimLastResult = msg;
-      if (ranScenario && tranRun && !runContinuous && msg.t) { keepScenario(ranScenario, {msg, recs, sign: ranSign, origin: ranOrigin}); scnShown = ranScenario; }
+      const byHand = !replay && (msg.inputLog?.length || (ran?.commands && replayOn(ran)));   // commands given by hand, or the ones of the scenario left out: not the result of the scenario
+      if (ranScenario && tranRun && !runContinuous && msg.t && !byHand) { keepScenario(ranScenario, {msg, recs, sign: ranSign, origin: ranOrigin}); scnShown = ranScenario; }
       refreshScenarios();
       if (msg.postError) { const text = tr('run.postFailed', {message: msg.postError}); say(text); log(text, 'error'); }
       runReader();
     }
   };
-  const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', ranSign = ran ? scenarioSign(ran) : '', ranOrigin = ran ? originOf(ran) : null;
-  const out = runMessage(m, m.diagram); out.scenario = ranScenario;
   const tranRun = an.type === 'tran';
+  const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', replay = tranRun && ran && scnPicked === ran.name && replayOn(ran) ? replayOf(ran, m) : null, ranSign = ran ? scenarioSign(ran) : '', ranOrigin = ran ? originOf(ran) : null;
+  const out = runMessage(m, m.diagram); out.scenario = ranScenario;
+  replaying = !!replay; if (replay) out.commands = replay;
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
+  if (liveRun && !replay) recorded = {rows: [], end: 0, continuous: contOn};
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
@@ -2268,7 +2280,7 @@ async function runSweep(m) {
   const out0 = runMessage(m, m.diagram);
   w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params, engine: kernelEngine()});
 }
-function stopSimulation() { if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
+function stopSimulation() { queueMicrotask(refreshScenarios); if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
   runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
 // ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
@@ -2419,6 +2431,15 @@ function wireInfo(wireId) {
 // ---------- scenarios (assets/js/fastsim/scenarios.js, docs/FAST-SIM.md "Cenários"): sets of values of the root parameters, kept in the model ----------
 // `scnBase`: the values when a scenario was last opened or saved (or the model was opened): what changed since then; `scnLast`: the scenario last opened.
 let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0, scnShown = null;
+/** Recorded commands are repeated only in a scenario the person chose (opened or simulated by its name), never because the values happen to match; and not in the ones of `scnByHand`. */
+let scnPicked = null, scnByHand = new Set();
+const replayOn = (s) => !!s.commands?.length && !scnByHand.has(s.name);
+function replayOf(s, m) {
+  const {commands, missing} = scenarioCommands(s.commands, [...(m.diagram?.components ?? []), ...(m.netlist?.components ?? [])]);
+  log(tr('scn.replaying', {name: s.label, n: commands.length}));
+  if (missing.length) log(tr('scn.cmdMissing', {name: s.label, names: missing.join(', ')}), 'warn');
+  return commands;
+}
 /** The result of each scenario, and `scnShown`: the one whose result is on screen. */
 const scnResults = createScenarioResults({budget: resultsBudget(navigator)});
 const reservedWord = (n) => /^(end|for|if|while|function|case|variant|variants|model|true|false|inf|pi|none|inherit|continuous|auto|gnd)$/.test(n);
@@ -2428,13 +2449,13 @@ const rootParts = (diagram = path.length ? model.diagram : doc.state) => partsOf
 const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation}, rootParts());
 const scenarioList = () => unfold(model.scenarios, rootParts());
 /** A model came from a file or from the Text tab: what a scenario leaves out is the value in the model as written. */
-function startScenarios() { scnResults.clear(); scnShown = null; scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
+function startScenarios() { scnPicked = null; scnByHand = new Set(); recorded = null; scnResults.clear(); scnShown = null; scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
 function refreshScenarios() { syncLockSoon(); if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
 function scenarioState() {
   const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), shared = scnResults.size && !path.length ? modelSign() : '', active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
   return {scenarios, parts, rows: rowsOf(scenarios, parts), groups: groupState(), unknown: [...new Set(scenarios.flatMap((s) => s.unknown ?? []))], active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
     locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy,
-    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder(),
+    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder(), recorded: recorded?.rows.length ?? 0, byHand: scnByHand,
     checks: Object.fromEntries(scenarios.map((s) => { const c = scnResults.get(s.name)?.msg?.checks ?? []; return [s.name, {n: c.length, ok: c.filter((x) => x.passed).length}]; }))};
 }
 /**
@@ -2457,7 +2478,7 @@ function openScenario(name) {
   catch (e) { say(tr('scn.notOpened', {name: s.label, message: String(e?.message ?? e)})); return false; }
   modelPanel.setValues(values); Object.assign(model.parameters, modelPanel.getTables(model).parameters);
   if (Object.keys(settings).length) { model.simulation = {...model.simulation, ...settings}; showSimFields(); }
-  scnBase = currentValues(); scnLast = name;
+  scnBase = currentValues(); scnLast = scnPicked = name;
   if (changedFrom(before, scnBase).length) { invalidateSimulationResults(); if (!lock) projectTabs.markDirty(); }
   // the result goes with the scenario: its own, or none when the one on screen was of another scenario
   const own = showScenarioResult(name); if (own) setWsTab('ws'); else if (scnShown && scnShown !== name) clearSimulationResults({silent: true});
@@ -2496,10 +2517,13 @@ function groupMenu(ids) {
   ]}];
 }
 const scenarioActions = {
-  add(label) {
+  add(label, {commands = false} = {}) {
     if (refuseLocked() || modelPanel.hasErrors()) return;
     if ((model.scenarios?.length ?? 0) >= MAX_SCENARIOS) { say(tr('scn.tooMany', {max: MAX_SCENARIOS})); return; }
-    const r = addScenario(scenarioList(), {label, current: currentValues(), base: scnBase, reserved: reservedWord}), same = twin(r.scenarios, r.scenarios.at(-1));
+    const rows = commands && recorded ? recorded.rows : [];
+    if (rows.length > MAX_COMMANDS) { say(tr('scn.cmdTooMany', {n: rows.length, max: MAX_COMMANDS})); return; }
+    if (rows.length && recorded.continuous && recorded.end > 0) { model.simulation = {...model.simulation, tStop: Math.max(Number(recorded.end.toPrecision(6)), rows.at(-1)[0])}; showSimFields(); invalidateSimulationResults(); }   // a continuous run has no stop time: the scenario ends where it was stopped
+    const r = addScenario(scenarioList(), {label, current: currentValues(), base: scnBase, reserved: reservedWord}); r.scenarios = setCommands(r.scenarios, r.name, rows); const same = twin(r.scenarios, r.scenarios.at(-1));
     scnLast = r.name; setScenarios(r.scenarios, tr('scn.added', {name: label.trim()}) + (same ? ' ' + tr('scn.twin', {name: same.label}) : ''), {took: true});
   },
   open: openScenario,
@@ -2507,6 +2531,8 @@ const scenarioActions = {
   rename(name, label) { if (!refuseLocked()) setScenarios(renameScenario(scenarioList(), name, label)); },
   remove(name) { if (refuseLocked()) return; scnResults.remove(name); setScenarios(removeScenario(scenarioList(), name)); },
   release(key) { if (!refuseLocked()) setScenarios(releaseKey(scenarioList(), key)); },
+  replay(name, on) { if (on) scnByHand.delete(name); else scnByHand.add(name); refreshScenarios(); },
+  dropCommands(name) { if (!refuseLocked()) setScenarios(setCommands(scenarioList(), name, [])); },
   save(name, on) { if (!refuseLocked()) setScenarios(setSave(scenarioList(), name, on)); },
   show(name) { if (openScenario(name) && mobile?.isPhone()) mobile.showPanel('ws'); }, run: runScenario, runSelected: runSelectedScenarios, compare: compareScenarios, saveResults: saveScenarioResults, groups: groupActions,
 };
@@ -2538,7 +2564,7 @@ function modelSign() {
   const {tStop, dt, decimation, open, ...simulation} = model.simulation ?? {}; void tStop; void dt; void decimation; void open;
   return JSON.stringify([scnRev, simulation, model.constants, Object.keys(model.parameters ?? {}), model.states, model.scripts, model.files, model.submodels]);
 }
-const scenarioSign = (s, shared = modelSign(), current = currentValues()) => shared + valuesSign({...current, ...valuesOf(s)});
+const scenarioSign = (s, shared = modelSign(), current = currentValues()) => shared + valuesSign({...current, ...valuesOf(s)}) + (replayOn(s) ? JSON.stringify(s.commands) : '');
 /** Keeps the result of a scenario; what left for lack of room is said, and so is a result that does not fit at all (false). */
 function keepScenario(name, run) {
   const {out, kept} = scnResults.set(name, run), label = (names) => scenarioList().filter((s) => names.includes(s.name)).map((s) => s.label).join(', ');
@@ -2561,7 +2587,7 @@ function showScenarioResult(name, run = scnResults.get(name)) {
 function runScenario(name) {
   if (running() || scnBusy) return;
   if (scenarioState().active !== name && !openScenario(name)) return;
-  scnLast = name; runSimulation();
+  scnLast = scnPicked = name; runSimulation();
 }
 /**
  * Runs the scenarios `names` at the same time, one Worker each (scenario-runs.js), and keeps the result of each: opening a scenario shows its own. The model stays
@@ -2576,7 +2602,7 @@ async function runSelectedScenarios(names) {
   if (st.errors || !simValid()) { say(tr('run.invalid', {message: tr(st.errors ? 'tab.model' : 'tab.sim')})); return; }
   const shown = list.some((s) => s.name === st.active) ? st.active : list[0].name;
   if (shown !== st.active && !openScenario(shown)) return;
-  scnLast = shown;
+  scnLast = scnPicked = shown;
   const failed = [], t0 = performance.now(); let ended = 0, onlyShown = null;   // onlyShown: the result of the open scenario when it is too big to keep
   clearSimulationResults({silent: true}); consolePanel.clearWarnings(); scnBusy = true;
   const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); scnResults.set(s.name, {failed: true, sign: scenarioSign(s)}); refreshScenarios(); };
@@ -2587,7 +2613,7 @@ async function runSelectedScenarios(names) {
       if (r.error || !check.ok) { fail(s, tr('run.invalid', {message: r.error ?? check.message})); continue; }
       if (!await compileSimpleCBlocks(r.model)) { fail(s, tr('scn.notCompiled')); continue; }   // the reason is already in the console
       diagrams.set(s.name, r.model.diagram.components ?? []);
-      jobs.push({scenario: s, origin: originOf(s), message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine()}});
+      jobs.push({scenario: s, origin: originOf(s), message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine(), ...(replayOn(s) ? {commands: replayOf(s, r.model)} : {})}});
     }
     if (jobs.length) {
       runContinuous = false; liveRun = null; setRunning(true);
@@ -3310,7 +3336,7 @@ async function boot() {
   for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
-  projectTabs.registerState('scenarios', {capture: () => ({base: scnBase, last: scnLast}), restore: (st) => { if (st) { scnBase = st.base; scnLast = st.last; scenarioPanel?.reset(); refreshScenarios(); } else startScenarios(); }});
+  projectTabs.registerState('scenarios', {capture: () => ({base: scnBase, last: scnLast, picked: scnPicked, byHand: scnByHand, recorded}), restore: (st) => { if (st) { scnBase = st.base; scnLast = st.last; scnPicked = st.picked ?? null; scnByHand = new Set(st.byHand ?? []); recorded = st.recorded ?? null; scenarioPanel?.reset(); refreshScenarios(); } else startScenarios(); }});
   projectTabs.registerState('scenarioResults', {capture: () => { const s = scnResults.exportState(); return s && {...s, shown: scnShown, rev: scnRev}; }, restore: (st) => { scnResults.importState(st); scnShown = st?.shown ?? null; if (st) scnRev = st.rev; refreshScenarios(); },
     clone: (v) => ({...v}), size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});   // a result is never written on: a copy of the project shares them
   projectTabs.registerState('reader', {capture: () => (readerCode ? {code: readerCode} : null), restore: (st) => { readerCode = st?.code ?? ''; syncReaderTab(); if (script === 'reader') codeEditor?.setText(readerCode); runReader(); }});
