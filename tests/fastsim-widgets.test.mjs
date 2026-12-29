@@ -11,6 +11,7 @@ import {FASTSIM_WIDGET_TYPES, FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, contract
 import {WIDGET_TYPES, widgetSize, initialValue} from '../assets/js/editor/widgets/contract.js';
 import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
+import {validateEvlm} from '../assets/js/evlm/run.js';
 import {createRunState} from '../assets/js/editor/widgets/run-state.js';
 import {C, makeLoader} from './helpers/harness.mjs';
 
@@ -37,6 +38,36 @@ test('a numeric parameter of a widget may be an expression in the text of the mo
   for (const [c, k] of [['cmd_slider(y=x, max=4*K)', 'max'], ['cmd_knob(y=x, initial=K)', 'initial'], ['cmd_selector(y=x, initial=K)', 'initial']]) {
     const v = createEvlmDocument(`evlm 1\nmodel a\n  netlist\n    S = ${c}\n    G = gauge(u=x, max=4*K)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\n  \`\`\`evls init\n  K = 2;\n  \`\`\`\nend\n`, {lang: 'en'}).view;
     assert.equal(v.mode, 'generated', c); assert.match(String(v.model.diagram.components.find((x) => x.id === 'S').params[k]), /K/, c);
+  }
+});
+test('limits, step and initial value that do not agree are refused by the Inspector, the .evlm and the engine, also when they come from expressions', async () => {
+  const cases = [
+    ['cmd_xy', {xmin: 5, xmax: 1, x0: 2}, /xmax/], ['cmd_xy', {ymin: 1, ymax: 1, y0: 1}, /ymax/], ['cmd_xy', {xmin: 0, xmax: 10, ymin: 0, ymax: 1, step: 2}, /step/], ['cmd_xy', {xmin: 0, xmax: 1, x0: 3}, /x0/], ['cmd_xy', {ymin: 0, ymax: 1, y0: -1}, /y0/], ['cmd_xy', {step: -1}, /step/],
+    ['cmd_slider', {min: 5, max: 1, initial: 2}, /max/], ['cmd_knob', {min: 0, max: 1, initial: 3}, /initial/], ['cmd_numeric', {min: 0, max: 1, step: 2}, /step/],
+  ];
+  const outs = (t) => (t === 'cmd_xy' ? {x: 'a', y: 'b'} : {y: 'a'}), sinks = (t) => (t === 'cmd_xy' ? [C('E', 'display', {u: 'b'}, {})] : []);
+  for (const [type, params, word] of cases) {
+    const m = (p, extra = {}) => ({...model([C('W', type, outs(type), p), C('D', 'display', {u: 'a'}, {}), ...sinks(type)]), ...extra}), names = Object.keys(params);
+    assert.match(fastsimDomain.types[type].check(params)?.param ?? '', word);
+    await assert.rejects(run(m(params)), (e) => /W/.test(e.message) && word.test(e.message), `${type} ${JSON.stringify(params)}`);
+    // the same values from the parameters of the model: known only after they are evaluated
+    await assert.rejects(run(m(Object.fromEntries(names.map((k) => [k, `P_${k}+0`])), {parameters: Object.fromEntries(names.map((k) => [`P_${k}`, {value: params[k]}]))})), (e) => /W/.test(e.message) && word.test(e.message), `${type} by expression`);
+    for (const lang of ['pt-BR', 'en', 'es']) {
+      const v = validateEvlm(`evlm 1\nmodel a\n  netlist\n    W = ${type}(${type === 'cmd_xy' ? 'x=a, y=b' : 'y=a'}, ${names.map((k) => `${k}=${params[k]}`).join(', ')})\n    D = display(u=a)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\nend\n`, {lang}), e = v.problems.find((q) => q.code === 'E123');
+      assert.match(e?.message ?? '', word); assert.equal(v.canSimulate, false);
+    }
+  }
+  // what is not known yet is not judged, and is never replaced by a default to judge the rest
+  assert.equal(fastsimDomain.types.cmd_slider.check({min: '5', max: 'N', initial: '6'}), null);
+  assert.equal(validateEvlm('evlm 1\nmodel a\n  netlist\n    W = cmd_slider(y=a, min=5, max=Top, initial=6)\n    D = display(u=a)\n  end\n  simulation = transient(tStop=1, dt=1e-3)\n  ```evls init\n  Top = 9;\n  ```\nend\n', {lang: 'en'}).problems.some((q) => q.code === 'E123'), false);
+});
+test('a parameter evaluated to something that is not a finite real number is refused, while an expression not evaluated yet is not', async () => {
+  const fields = {cmd_slider: ['min', 'max', 'step', 'initial'], cmd_knob: ['min', 'max', 'step', 'initial'], cmd_numeric: ['min', 'max', 'step', 'initial'], cmd_selector: ['initial'], cmd_xy: ['xmin', 'xmax', 'x0', 'ymin', 'ymax', 'y0', 'step']};
+  for (const [type, names] of Object.entries(fields)) for (const k of names) {
+    const xy = type === 'cmd_xy';
+    for (const bad of [NaN, Infinity, [1, 2]]) assert.throws(() => BLOCKS[type].init({[k]: bad}, {id: 'W'}), new RegExp(`W: ${k} `), `${type}.${k} = ${bad}`);
+    const m = {...model([C('W', type, xy ? {x: 'a', y: 'b'} : {y: 'a'}, {[k]: 'Bad'}), C('D', 'display', {u: 'a'}, {}), ...(xy ? [C('E', 'display', {u: 'b'}, {})] : [])]), scripts: {init: 'Bad = 0/0;'}};
+    assert.equal(fastsimDomain.types[type].check({[k]: 'Bad'}), null); await assert.rejects(run(m), new RegExp(`W.*${k}`), `${type}.${k} by expression`);
   }
 });
 test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
@@ -94,13 +125,13 @@ test('the run state store tells its listeners once per update, forgets on clear 
 });
 
 test('the command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
-  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector']);
+  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector', 'cmd_xy']);
   assert.equal(contractTypeOf('cmd_switch'), 'switch'); assert.equal(contractTypeOf('display'), 'display');
   for (const type of FASTSIM_SOURCE_TYPES) {
     const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
     assert.ok(d, type);
-    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['y', 'signal-out', w, h / 2]]);
-    assert.equal(BLOCKS[type].isInput, true); assert.equal(BLOCKS[type].output, BLOCKS.input.output);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), type === 'cmd_xy' ? [['x', 'signal-out', w, 40], ['y', 'signal-out', w, 80]] : [['y', 'signal-out', w, h / 2]]);
+    assert.equal(BLOCKS[type].isInput, true); if (type !== 'cmd_xy') assert.equal(BLOCKS[type].output, BLOCKS.input.output);
     assert.ok(isFastSimWidget(type));
   }
   assert.ok(fastsimDomain.types.switch && !isFastSimWidget('switch'), 'the power switch is untouched');
@@ -144,7 +175,7 @@ test('the vertical slider is not offered until the Canvas resizes the box and th
 });
 
 test('a selector that is not valid never runs: the Inspector, the text and the run refuse it, a value known only at the init included', async () => {
-  const {validateEvlm, runEvlm} = await import('../assets/js/evlm/run.js');
+  const {runEvlm} = await import('../assets/js/evlm/run.js');
   const check = fastsimDomain.types.cmd_selector.check, sel = (p, extra = {}) => ({...model([C('M', 'cmd_selector', {y: 'm'}, p), C('D', 'display', {u: 'm'})]), ...extra});
   const text = (args, head = '') => `evlm 1\nmodel t\n${head}  netlist\n    M1 = cmd_selector(y=m, ${args})\n    D1 = display(u=m)\n  end\n  simulation = transient(tStop=0.001, dt=1e-4)\nend\n`;
   for (const [options, initial, param, word] of [['Modo=abc', 1, 'options', /Modo=abc/], ['Baixo=5, Alto=5', 2, 'options', /Alto=5/], ['A=1, B=2', 3, 'initial', /initial/], ['A=1, B=2', 0, 'initial', /initial/]]) {
@@ -161,4 +192,17 @@ test('a selector that is not valid never runs: the Inspector, the text and the r
   const other = (t, p) => fastsimDomain.types[t].check(p);
   assert.equal(other('cmd_slider', {min: '5', max: '1', step: '1', initial: '1'})?.param, 'max'); assert.equal(other('cmd_slider', {min: '0', max: 'Vmax', step: '1', initial: '9'}), null); assert.equal(other('scope', {autoscale: '1', window: '0.1'}), null); assert.equal(other('gauge', {min: 0, max: 0})?.param, 'max');
   for (const t of FASTSIM_WIDGET_TYPES) assert.equal(other(t, Object.fromEntries(Object.entries(getSpec(t).params).map(([k, q]) => [k, q.default]))), null, `${t}: its defaults are valid`);
+});
+
+test('an XY control gives its initial point, takes a command per axis at the same step, and is replayed and renamed by its two channels', async () => {
+  const {createCommandQueue} = await import('../assets/js/editor/widgets/command-queue.js'), {scenarioCommands} = await import('../assets/js/editor/domains/fastsim-widgets.js'), {followNames} = await import('../assets/js/fastsim/scenarios.js');
+  const m = model([C('XY1', 'cmd_xy', {x: 'a', y: 'b'}, {xmin: -10, xmax: 10, x0: 2, ymin: -10, ymax: 10, y0: -3, step: 1}), C('DA', 'display', {u: 'a'}), C('DB', 'display', {u: 'b'})]);
+  const plain = await run(m); assert.ok(plain.signals.DA.every((v) => v === 2) && plain.signals.DB.every((v) => v === -3));
+  const queue = createCommandQueue(); queue.level('XY1.x', 5); queue.level('XY1.y', 6);
+  const live = await runModel(m, {}, {loader, commands: queue}); assert.deepEqual(live.inputLog.map((e) => [e.id, e.value]), [['XY1.x', 5], ['XY1.y', 6]]); assert.equal(live.inputLog[0].step, live.inputLog[1].step); assert.equal(live.inputRefused, 0);
+  const rows = [[0.002, 'XY1.x', 7], [0.004, 'XY1.y', 8], [0.005, 'XY1', 1]], {commands, missing} = scenarioCommands(rows, m.netlist.components); assert.deepEqual(missing, ['XY1']);
+  const again = await runModel(m, {}, {loader, commands}), at = (s, t) => again.signals[s][again.t.findIndex((q) => q >= t - 1e-9)];
+  assert.deepEqual([at('DA', 0.001), at('DB', 0.001), at('DA', 0.003), at('DB', 0.003), at('DA', 0.009), at('DB', 0.009)], [2, -3, 7, -3, 7, 8]);
+  const draw = (id) => ({components: [{id, type: 'cmd_xy', position: {x: 0, y: 0}}]});
+  assert.deepEqual(followNames([{name: 'a', values: {}, commands: rows.slice(0, 2)}], draw('XY1'), draw('PAD'))[0].commands, [[0.002, 'PAD.x', 7], [0.004, 'PAD.y', 8]]);
 });

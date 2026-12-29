@@ -16,6 +16,7 @@
  * `current` and `base` below are what `snapshot(model)` gives; `base` is the model when a scenario was last opened or saved.
  * @module fastsim/scenarios
  */
+import { channelOf } from '../editor/widgets/contract.js?v=1.1.183';
 export const STOP_TIME = '@tStop';   // a run setting among the parameters: not a name a parameter can have
 /** The run settings a scenario can have of its own, and their names among the values: a long test needs another step. Nothing inherited: a parameter may be named `constructor`. */
 export const RUN_SETTINGS = Object.freeze({ __proto__: null, [STOP_TIME]: 'tStop', '@dt': 'dt', '@decimation': 'decimation' });
@@ -86,8 +87,9 @@ export function followNames(scenarios, before, after) {
     const to = [...now][0];
     swap.set(name, now.size === 1 && to && !ga.has(to) ? [to] : kept);
   }
-  if (!swap.size || !scenarios.some((s) => s.disabled?.some((n) => swap.has(n)) || s.commands?.some(([, id]) => renamed.has(id)))) return null;
-  return scenarios.map((s) => ({ ...s, ...(s.disabled ? { disabled: [...new Set(s.disabled.flatMap((n) => swap.get(n) ?? [n]))] } : {}), ...(s.commands ? { commands: s.commands.map(([t, id, v]) => [t, renamed.get(id) ?? id, v]) } : {}) }));
+  const channel = (id) => { const { id: own, axis } = channelOf(id); return renamed.get(id) ?? (axis && renamed.has(own) ? `${renamed.get(own)}.${axis}` : id); };
+  if (!swap.size || !scenarios.some((s) => s.disabled?.some((n) => swap.has(n)) || s.commands?.some(([, id]) => channel(id) !== id))) return null;
+  return scenarios.map((s) => ({ ...s, ...(s.disabled ? { disabled: [...new Set(s.disabled.flatMap((n) => swap.get(n) ?? [n]))] } : {}), ...(s.commands ? { commands: s.commands.map(([t, id, v]) => [t, channel(id), v]) } : {}) }));
 }
 
 /** {parameter: value, '@tStop': seconds, '@off:R3': true | false} of the root model as it is. */

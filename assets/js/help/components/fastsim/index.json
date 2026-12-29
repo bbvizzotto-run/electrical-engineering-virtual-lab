@@ -19,6 +19,7 @@
     "cmd_selector",
     "cmd_slider",
     "cmd_switch",
+    "cmd_xy",
     "compare",
     "constant",
     "converter_station",
