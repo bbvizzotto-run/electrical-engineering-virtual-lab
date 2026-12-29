@@ -51,3 +51,10 @@ test('the figure of an XY screen is one curve of matched pairs, reduced only pas
   const big = pathCurve(screenCurves(data({stored: rows(0, 30000)})).curves, 'XY'), [ax] = curvesSpec([big], {xunit: null, equal: true, labels: {x: 'i', y: 'v'}}).axes;
   assert.equal(ax.traces[0].decimated, 30000); assert.ok(ax.traces[0].x.length <= 20000 && ax.traces[0].x.length > 10000); assert.equal(ax.equal, true); assert.equal(ax.legend.show, false);
 });
+test('XY: the figure breaks the line at a gap and the CSV keeps every row', () => {
+  const t = Float64Array.of(0, 1, 2, 3, 4), stored = {t, y: [Float64Array.of(0, 1, NaN, 2, 3), Float64Array.of(0, 1, 5, 2, NaN)]}, d = {channels: ['XY.x', 'XY.y'], stored, capture: null};
+  const c = pathCurve(screenCurves(d).curves, 'XY'), breaks = Array.from(c.x, (v, i) => !(Number.isFinite(v) && Number.isFinite(c.y[i])));
+  assert.deepEqual(breaks, [false, false, true, false, true]); assert.equal(c.decimated, 0);
+  const [line] = curvesSpec([c], {xunit: null}).axes[0].traces; assert.ok(Number.isNaN(line.x[2]) && Number.isNaN(line.y[4]));
+  assert.equal(samplesCsv(d).trim().split('\n').length, 6);
+});

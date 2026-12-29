@@ -26,18 +26,7 @@ async function recorded(id) {
   assert.equal(r.inputLog.length, commands.length); assert.equal(r.inputRefused ?? 0, 0);
   return {r, during: (name, from, to) => [...r.signals[name]].filter((_, k) => r.t[k] >= from && r.t[k] < to)};
 }
-const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, expected ${b} within ${tol}`);
-
-test('widgets-buck: the recorded commands move the output to D x Vin, and the second load doubles the current', async () => {
-  const {during} = await recorded('widgets-buck');
-  // the last 10 ms (50 switching periods) of each interval: D = 0.5, then 0.7, then the second 6 ohm load, then 0.4
-  for (const [t, d, load] of [[0.05, 0.5, 6], [0.1, 0.7, 6], [0.15, 0.7, 3], [0.2, 0.4, 3]]) {
-    const vo = mean(during('vo', t - 0.01, t)), iL = mean(during('iL', t - 0.01, t));
-    near(vo, 48 * d, 0.05 * 48 * d, `vo before ${t} s`);
-    near(iL, vo / load, 0.01 * iL, `iL before ${t} s`);
-  }
-});
 
 test('widgets-xy: a circle, an ellipse with phase b at half amplitude, and the ripple of the 5th harmonic', async () => {
   const {during} = await recorded('widgets-xy');

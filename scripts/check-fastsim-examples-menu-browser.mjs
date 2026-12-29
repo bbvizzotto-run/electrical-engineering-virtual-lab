@@ -1,4 +1,4 @@
-// Real-browser check of the FastSim Examples menu: five categories, each opening its examples in a panel to the side (hover, keyboard, click).
+// Real-browser check of the FastSim Examples menu: six categories, each opening its examples in a panel to the side (hover, keyboard, click).
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-examples-menu-browser.mjs
 import assert from 'node:assert/strict';
 import {launchPage} from './lib/browser-page.mjs';

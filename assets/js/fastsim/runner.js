@@ -13,6 +13,7 @@ import { injectSine, flattenModel, validateModel, compileModel, resolvedParams, 
 /** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
 const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c', 'c_function', 'blackbox', 'sim_dsp']);
 import { simulate, simulateSteps } from './engine.js';
+import { widgetConfigText } from './blocks.js';
 import { evaluateChecks, checkSignalNames, CHECK_NUMBERS } from '../evlm/checks.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -439,6 +440,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   /* 3) compilar e simular */
   const plan = compileModel(flat, resolved, { scriptHost });
   const widgets = flat.components.filter((c) => isFastSimWidget(c.type)).map((c) => ({ ...c, params: resolvedParams(c, resolved) }));
+  for (const w of widgets) { const e = widgetConfigText(w.type, w.params, true); if (e) throw new Error(`fastsim: ${w.id}: ${e}`); }   // the limits may be expressions: only here they have their values
   onWidgetParams?.(runWidgetParams(widgets));
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);

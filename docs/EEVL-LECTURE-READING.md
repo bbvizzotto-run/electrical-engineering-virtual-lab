@@ -26,7 +26,7 @@ Ao [importar HTML](EEVL-LECTURE-L1B.md#respostas-fechadas), as respostas que a p
 - **Aparência.** Um slide com tema próprio aparece como uma faixa com as suas cores. A imagem de fundo sai, a menos que o texto dependa dela para ser lido.
 - **Aplicativos.** Abrem quando chegam perto da tela e continuam como estavam ao trocar de modo.
 - **Navegação.** As setas da barra e a lista vão ao slide, e a posição acompanha a rolagem. Uma referência leva ao alvo. Se ele só existe no outro modo, leva ao slide dele.
-- **Impressão.** No modo leitura, o papel é A4 e o texto continua de um slide para o outro. No modo slides, nada muda: uma página por slide.
+- **Impressão.** No modo leitura, o papel é A4 e o texto continua de um slide para o outro. No modo slides, nada muda: uma página por slide. O botão ⋯ da barra [exporta um PDF](EEVL-LECTURE-PDF.md) de qualquer um dos dois.
 
 `aula.html?mode=reading` abre direto na leitura, o que serve para um link no Moodle. Sem JavaScript, o arquivo é uma página corrida com o conteúdo dos dois modos.
 

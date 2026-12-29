@@ -231,3 +231,13 @@ test('an XY control gives its initial point, takes a command per axis at the sam
   const draw = (id) => ({components: [{id, type: 'cmd_xy', position: {x: 0, y: 0}}]});
   assert.deepEqual(followNames([{name: 'a', values: {}, commands: rows.slice(0, 2)}], draw('XY1'), draw('PAD'))[0].commands, [[0.002, 'PAD.x', 7], [0.004, 'PAD.y', 8]]);
 });
+test('a scale that only has its values in the run is judged there: finite and in order when it is in use', async () => {
+  const S = C('A', 'sine', {y: 'a'}, {amp: 1, f: 50}), sim = {tStop: 1e-3, dt: 1e-5};
+  const go = (type, params, N) => runModel({...model([S, C('W', type, type === 'xyscope' ? {x: 'a', y: 'a'} : {u: 'a'}, params)], sim), scripts: {init: `N = ${N};`}}, {}, {loader});
+  const xy = {autoscale: false, xmin: 'N', xmax: '2', ymin: '-1', ymax: '1'};
+  assert.equal(fastsimDomain.types.xyscope.check(xy), null, 'not known in the Inspector');
+  await go('xyscope', xy, 1); await assert.rejects(go('xyscope', xy, 2), /W: xmax deve ser maior/); await assert.rejects(go('xyscope', xy, 3), /W: xmax/); await assert.rejects(go('xyscope', {...xy, xmin: '0', ymin: 'N'}, 1), /W: ymax/); await assert.rejects(go('xyscope', xy, 'Inf'), /W: xm/);
+  await go('xyscope', {...xy, autoscale: true}, 2);   // the fixed limits are not in use
+  await assert.rejects(go('scope', {autoscale: false, ymin: 'N', ymax: '1'}, 1), /W: ymax/); await go('scope', {autoscale: false, ymin: 'N', ymax: '1'}, 0);
+  for (const type of ['gauge', 'bar']) { await assert.rejects(go(type, {min: 'N', max: '1'}, 1), /W: max/); await go(type, {min: 'N', max: '1'}, 0); }
+});

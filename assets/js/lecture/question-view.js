@@ -777,7 +777,21 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     render();
     // The options, and the marks and the key of what was already answered.
     if (scripted && !still && (type === 'calculated-choice' || state.checked || (state.done && !algorithmic))) calculate();
-    const question = { id, restart, get started() { return state.tries > 0 || state.done || (algorithmic ? typed() : state.answer !== null && type !== 'calculated-choice' && rules.check(data, state.answer).state !== 'empty'); } };
+    /** The question as nobody answered it, for paper: a copy, with the values that the student has. */
+    function paper() {
+      const kept = [state, problem];
+      state = { ...state, tries: 0, answer: null, checked: false, done: false };
+      problem = null;
+      control.set(null);
+      render();
+      const copy = element.cloneNode(true);
+      [state, problem] = kept;
+      control.set(state.answer);
+      render();
+      for (const item of [copy, ...copy.querySelectorAll('[id], [name]')]) for (const attribute of ['id', 'name', 'aria-labelledby', 'aria-busy']) if (!item.closest('svg')) item.removeAttribute(attribute);
+      return copy;
+    }
+    const question = { id, element, paper, restart, get started() { return state.tries > 0 || state.done || (algorithmic ? typed() : state.answer !== null && type !== 'calculated-choice' && rules.check(data, state.answer).state !== 'empty'); } };
     mounted.push(question);
     refresh();
     return question;
@@ -787,8 +801,15 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
   bar.setAttribute('aria-label', texts.all);
   sure(bar, () => true, () => { for (const question of mounted) question.restart(); });
   refresh();
-  /** `button` starts all the questions again, and is hidden while none was answered. */
-  return { prepare, mount, button: bar };
+  return {
+    prepare, mount,
+    /** Starts all the questions again. It is hidden while none was answered. */
+    button: bar,
+    /** [question, copy without answers] of each one. */
+    papers: () => mounted.map(({ element, paper }) => [element, paper()]),
+    /** When the options that depend on a script are there. */
+    settled: () => line,
+  };
 }
 
 /** Look of the questions, on the slides, in the reading and in the editor. */

@@ -81,20 +81,36 @@ export function screenLines(traces, {t0, t1}, {autoscale, ymin, ymax}, box, maxP
 
 /**
  * Positions of the pairs (x, y) that draw a path with at most `maxPoints` points: a pair stays when it is far enough from the last one kept (a fixed part of the
- * length of the path, in units of its size). The pairs are never split, so each point drawn is one the two signals had at the same instant. The first and the last stay; the ones that are not
- * finite are left out. The length walked, and not the time, chooses the points: a slow stretch, or a path that stops, costs few.
+ * length of the path, in units of its size). The pairs are never split, so each point drawn is one the two signals had at the same instant. The first and the last of each
+ * stretch stay. The length walked, and not the time, chooses the points: a slow stretch, or a path that stops, costs few.
+ * A pair that is not finite is a gap: ONE of them stays between two stretches, and after the last one, so whoever draws knows not to join them. When the gaps alone
+ * would not fit, points alone between two gaps (they draw no line) go first, then the shortest stretches.
  */
 export function reducePath(x, y, maxPoints) {
   const n = Math.min(x.length, y.length), ok = (i) => Number.isFinite(x[i]) && Number.isFinite(y[i]), out = [];
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, first = -1, last = -1, count = 0;
-  for (let i = 0; i < n; i++) if (ok(i)) { if (first < 0) first = i; last = i; count++; x0 = Math.min(x0, x[i]); x1 = Math.max(x1, x[i]); y0 = Math.min(y0, y[i]); y1 = Math.max(y1, y[i]); }
-  if (count <= maxPoints) { for (let i = 0; i < n; i++) if (ok(i)) out.push(i); return out; }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, count = 0, parts = [];   // parts: the stretches without a gap, {a, b, length}
+  for (let i = 0; i < n; i++) if (ok(i)) {
+    if (i && parts.length && parts[parts.length - 1].b === i - 1) parts[parts.length - 1].b = i; else parts.push({a: i, b: i, length: 0});
+    count++; x0 = Math.min(x0, x[i]); x1 = Math.max(x1, x[i]); y0 = Math.min(y0, y[i]); y1 = Math.max(y1, y[i]);
+  }
+  if (!count) return out;
+  const end = parts[parts.length - 1], tail = end.b < n - 1 ? 1 : 0;
+  if (count + parts.length - 1 + tail <= maxPoints) { parts.forEach((p, k) => { if (k) out.push(p.a - 1); for (let i = p.a; i <= p.b; i++) out.push(i); }); if (tail) out.push(n - 1); return out; }
   const kx = x1 > x0 ? 1 / (x1 - x0) : 0, ky = y1 > y0 ? 1 / (y1 - y0) : 0, far = (i, j) => Math.hypot((x[i] - x[j]) * kx, (y[i] - y[j]) * ky);
-  let length = 0; for (let i = first + 1, j = first; i <= last; i++) if (ok(i)) { length += far(i, j); j = i; }
-  const step = length > 0 ? length / Math.max(1, maxPoints - 2) : Infinity;   // the points kept are at least `step` of path apart, so they fit
-  out.push(first);
-  for (let i = first + 1, j = first; i < last; i++) if (ok(i) && far(i, j) >= step) { out.push(i); j = i; }
-  out.push(last);
+  for (const p of parts) for (let i = p.a + 1; i <= p.b; i++) p.length += far(i, i - 1);
+  const most = Math.max(1, Math.floor(maxPoints / 6));   // stretches that leave half of the points for their insides
+  if (parts.length > most) {
+    const rest = parts.slice(0, -1).filter((p) => p.b > p.a).sort((p, q) => q.length - p.length).slice(0, most - 1);
+    parts = [...rest, end].sort((p, q) => p.a - q.a);
+  }
+  const length = parts.reduce((s, p) => s + p.length, 0), step = length > 0 ? length / Math.max(1, maxPoints - 3 * parts.length + 1 - tail) : Infinity;   // the points kept are at least `step` of path apart, so they fit
+  parts.forEach((p, k) => {
+    if (k) out.push(p.a - 1);
+    out.push(p.a);
+    for (let i = p.a + 1, j = p.a; i < p.b; i++) if (far(i, j) >= step) { out.push(i); j = i; }
+    if (p.b > p.a) out.push(p.b);
+  });
+  if (tail) out.push(n - 1);
   return out;
 }
 /** The part of the segment a-b inside the box [x0, x1] x [y0, y1], or null (Liang-Barsky). */
@@ -107,10 +123,11 @@ function clipSegment([ax, ay], [bx, by], x0, y0, x1, y1) {
 }
 /**
  * Lines of an XY screen in a plot box, from matched pairs: fixed limits, or the ones of the data with a margin (`equal`: the same units per pixel in both axes, the
- * narrower one is widened). What leaves the box is cut at its side, so a path has one line per stretch inside. Returns {lines, last: [x, y] | null, xmin, xmax, ymin, ymax}.
+ * narrower one is widened). What leaves the box is cut at its side, so a path has one line per stretch inside. A pair that is not finite is a gap: the points beside it are not joined, and
+ * there is no present point (`last`) while the newest pair is one. Returns {lines, last: [x, y] | null, xmin, xmax, ymin, ymax}.
  */
 export function xyScreen(x, y, {autoscale, equal, ...p}, box) {
-  const n = Math.min(x.length, y.length), pairs = []; for (let i = 0; i < n; i++) if (Number.isFinite(x[i]) && Number.isFinite(y[i])) pairs.push([x[i], y[i]]);
+  const n = Math.min(x.length, y.length), seq = Array.from({length: n}, (_, i) => (Number.isFinite(x[i]) && Number.isFinite(y[i]) ? [x[i], y[i]] : null)), pairs = seq.filter(Boolean);
   const range = (k, lo, hi) => {
     if (!autoscale) return [lo, hi];
     lo = Infinity; hi = -Infinity; for (const q of pairs) { if (q[k] < lo) lo = q[k]; if (q[k] > hi) hi = q[k]; }
@@ -122,11 +139,14 @@ export function xyScreen(x, y, {autoscale, equal, ...p}, box) {
     const unit = Math.max((xmax - xmin) / box.w, (ymax - ymin) / box.h), wide = (lo, hi, px) => { const c = (lo + hi) / 2, h = unit * px / 2; return [c - h, c + h]; };
     [xmin, xmax] = wide(xmin, xmax, box.w); [ymin, ymax] = wide(ymin, ymax, box.h);
   }
-  const at = ([a, b]) => [box.x + ((a - xmin) / (xmax - xmin)) * box.w, box.y + box.h - ((b - ymin) / (ymax - ymin)) * box.h], pts = pairs.map(at), lines = [];
+  const at = ([a, b]) => [box.x + ((a - xmin) / (xmax - xmin)) * box.w, box.y + box.h - ((b - ymin) / (ymax - ymin)) * box.h], pts = seq.map((q) => q && at(q)), lines = [];
   const X = box.x + box.w, Y = box.y + box.h, same = (a, b) => a && a[0] === b[0] && a[1] === b[1];
+  let joined = false;   // no gap since the last line
   for (let i = 1; i < pts.length; i++) {
+    if (!pts[i - 1] || !pts[i]) { joined = false; continue; }
     const s = clipSegment(pts[i - 1], pts[i], box.x, box.y, X, Y); if (!s) continue;
-    if (same(lines.at(-1)?.at(-1), s[0])) lines.at(-1).push(s[1]); else lines.push(s);
+    if (joined && same(lines.at(-1).at(-1), s[0])) lines.at(-1).push(s[1]); else lines.push(s);
+    joined = true;
   }
   const end = pts.at(-1), last = end && end[0] >= box.x - 1e-9 && end[0] <= X + 1e-9 && end[1] >= box.y - 1e-9 && end[1] <= Y + 1e-9 ? end : null;
   return {lines, last, xmin, xmax, ymin, ymax};

@@ -1,7 +1,7 @@
 // Example models of FastSim: JSON files in the eevl-fastsim-model format (docs/FAST-SIM.md section 3), loaded on demand.
 // Add an entry here (with its `category`) and the matching `example.name.<id>` key in locales.json.
 /** Categories of the Examples menu, in menu order; the label is the locale key `example.cat.<id>`. Each example names one in `category`. */
-export const EXAMPLE_CATEGORIES = Object.freeze(['power-electronics', 'power-systems', 'control', 'models', 'widgets', 'papers']);
+export const EXAMPLE_CATEGORIES = Object.freeze(['power-electronics', 'power-systems', 'control', 'models', 'live', 'papers']);
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', category: 'power-electronics', path: 'examples/inverter-motor.json'},
   {id: 'dab-battery', category: 'power-electronics', path: 'examples/dab-battery.json'},
@@ -14,6 +14,10 @@ export const EXAMPLES = Object.freeze([
   {id: 'nlss-pendulum', category: 'models', path: 'examples/nlss-pendulum.evlm', format: 'text'},   // Non-linear state space block (S-Function style): f(x,u,t), g(x,u,t) in the functions script
   {id: 'nlss-van-der-pol', category: 'models', path: 'examples/nlss-van-der-pol.evlm', format: 'text'},
   {id: 'nlss-dc-motor-coulomb', category: 'models', path: 'examples/nlss-dc-motor-coulomb.evlm', format: 'text'},
+  {id: 'buck-live', category: 'live', path: 'examples/buck-live.evlm', format: 'text'},   // buck converter: duty-cycle knob, extra-load switch, displays, gauge and scopes (Live button, Interact mode)
+  {id: 'inverter-motor-live', category: 'live', path: 'examples/inverter-motor-live.json'},   // the FOC inverter + induction motor with an XY control: speed reference (x) and load torque (y)
+  {id: 'pv-generator-live', category: 'live', path: 'examples/pv-generator-live.evlm', format: 'text'},   // photovoltaic array with sliders of irradiance and cell temperature
+  {id: 'widgets-xy', category: 'live', path: 'examples/widgets-xy.evlm', format: 'text'},   // three-phase voltages in alpha-beta on the XY scope
   {id: 'rl-pi', category: 'control', path: 'examples/rl-pi.evlm', format: 'text'},   // .evlm model (docs/FAST-SIM-TEXT.md), read client-side
   {id: 'pv-generator', category: 'models', path: 'examples/pv-generator.evlm', format: 'text'},   // photovoltaic generator with irradiance and temperature inputs (De Soto model of the photovoltaic app) under a step in irradiance
   {id: 'pv-boost-mrac', category: 'papers', path: 'examples/pv-boost-mrac.evlm', format: 'text'},   // companion of a published paper: PV boost with adaptive (MRAC) and PI voltage control, controller in C, citation on the canvas
@@ -29,8 +33,6 @@ export const EXAMPLES = Object.freeze([
   {id: 'voltage-regulator', category: 'power-systems', path: 'examples/voltage-regulator.evlm', format: 'text'},   // SEP region: unbalanced feeder with a step voltage regulator (one relay per phase, line drop compensation): taps of the power flow and the same relays in time (docs/SEP-VOLTAGE-REGULATOR.md)
   {id: 'hvdc-elo-emt', category: 'power-systems', path: 'examples/hvdc-elo-emt.evlm', format: 'text'},   // SEP region in EMT: point-to-point HVDC link (two VSC stations of the eevl.hvdc library and a DC line); sibling of the power flow example (docs/SEP-HVDC-ELO.md)
   {id: 'hvdc-elo-fluxo', category: 'power-systems', path: 'examples/hvdc-elo-fluxo.evlm', format: 'text'},   // the same link in the AC/DC power flow of the SEP region
-  {id: 'widgets-buck', category: 'widgets', path: 'examples/widgets-buck.evlm', format: 'text'},   // operator panel on the Canvas: buck converter commanded by a slider and a switch, read on a gauge, a bar, an indicator and a scope
-  {id: 'widgets-xy', category: 'widgets', path: 'examples/widgets-xy.evlm', format: 'text'},   // three-phase voltages in alpha-beta on the XY scope
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches one example: the parsed JSON model, or the source text for `format: 'text'`; rejects with an Error (message already readable) when it is missing or invalid JSON. */
