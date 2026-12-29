@@ -71,14 +71,13 @@ test('Tf vazio = Kd/(10·Kp); Tf = 0 com Kd ≠ 0 é erro', async () => {
   await assert.rejects(run([konst(1), PID({ kind: 'pid', Kp: '2', Ki: '1', Kd: '0.2', Tf: '0' })]), /Tf deve ser > 0/);
 });
 
-test('Tustin: PI discretizado dá Ki·Ts·(n + 1/2) no integrador; discreto e discretizado coincidem; prewarp casa em ωc', async () => {
+test('Tustin (discretizado): PI dá Ki·Ts·(n + 1/2) no integrador; prewarp casa em ωc; discreto acumula Ki/(1 − z⁻¹) por amostra', async () => {
   const Ts = 1e-2, Kp = 2, Ki = 3;
   const a = await run([konst(1), PID({ kind: 'pi', Kp: String(Kp), Ki: String(Ki), Ts: String(Ts), dmethod: 'tustin' })], { tStop: 0.5 });
-  const b = await run([konst(1), PID({ kind: 'pi', Kp: String(Kp), Ki: String(Ki), Ts: String(Ts) })], { tStop: 0.5 });
-  for (const n of [0, 1, 10, 49]) {
-    const want = Kp + Ki * Ts * (n + 0.5);
-    near(Y(a)[n], want, 1e-9, `n=${n}`); near(Y(b)[n], want, 1e-9, `discreto n=${n}`);   // o sinal discreto guarda só as amostras
-  }
+  for (const n of [0, 1, 10, 49]) near(Y(a)[n], Kp + Ki * Ts * (n + 0.5), 1e-9, `n=${n}`);   // o sinal discreto guarda só as amostras
+  // discreto: Ki por amostra, sem Ts: I[n] = I[n−1] + Ki·e[n]
+  const b = await run([konst(1), PID({ kind: 'pi', Kp: String(Kp), Ki: '0.03', Ts: String(Ts) })], { tStop: 0.5 });
+  for (const n of [0, 1, 10, 49]) near(Y(b)[n], Kp + 0.03 * (n + 1), 1e-12, `discreto n=${n}`);
   // prewarp: o integrador 1/s casa em ωc, ou seja o ganho de Ki·Teff/2·(z+1)/(z−1) em z = e^{jωc·Ts} vale Ki/(jωc); resposta a e = cos(ωc t)
   const wc = 100, e = C('S', 'sine', { y: 'e' }, { amp: 1, f: wc / (2 * Math.PI), phase: 0, offset: 0 });
   const d = await run([e, PID({ kind: 'pi', Kp: '0', Ki: '1', Ts: String(Ts), dmethod: 'prewarp', wc: String(wc) })], { tStop: 2 });
@@ -136,10 +135,10 @@ test('entrada aw é subtraída na entrada do integrador; hold congela os estados
 
 test('hold no discreto só age nas amostras', async () => {
   const h = C('H', 'step', { y: 'h' }, { before: 0, after: 1, t0: 0.205 });
-  const d = await run([konst(1), h, PID({ kind: 'pi', Kp: '1', Ki: '2', Ts: '0.01', hold: true }, { e: 'e', h: 'h', y: 'y' })]);
+  const d = await run([konst(1), h, PID({ kind: 'pi', Kp: '1', Ki: '0.02', Ts: '0.01', hold: true }, { e: 'e', h: 'h', y: 'y' })]);
   const y = Y(d), held = y[21];   // amostras a cada 10 ms: o hold lido na amostra 21 (t = 0,21) vale a partir da 22
   for (let n = 22; n < y.length; n++) near(y[n], held, 1e-12, `n=${n}`);
-  near(held, 1 + 2 * 0.01 * 21.5, 1e-9);
+  near(held, 1 + 0.02 * 22, 1e-12);   // Ki por amostra: I[21] = 22·Ki
   assert.ok(y[20] < held);
 });
 
@@ -197,4 +196,69 @@ test('símbolo: desenha todas as combinações; PI e PID têm miniaturas diferen
   for (const kind of ['pi', 'pid']) for (const domain of ['continuous', 'discretized', 'discrete']) for (const awin of [false, true]) for (const hold of [false, true]) for (const derivOn of ['error', 'measurement'])
     assert.ok(svg({ kind, domain, awin, hold, derivOn }).length > 100, `${kind}/${domain}/${awin}/${hold}/${derivOn}`);
   assert.notEqual(svg({ kind: 'pi' }), svg({ kind: 'pid' }));
+});
+
+// ---- revisão do PR: ordem dos componentes, equivalência não linear de num/den em z, dmethod inválido ----
+test('PI puramente integrativo (sem passagem direta) não depende da ordem dos componentes', async () => {
+  const src = C('S', 'step', { y: 'e' }, { before: 0, after: 1, t0: 0.002 });
+  for (const params of [{}, { Ts: '0.001' }]) {
+    const pid = PID({ kind: 'pi', Kp: '0', Ki: '1', ...params });
+    const a = await run([src, pid], { tStop: 0.01 }), b = await run([pid, src], { tStop: 0.01 });
+    assert.deepEqual(Y(a), Y(b), `Ts=${params.Ts ?? 0}`);
+    if (!params.Ts) near(at(a, 0.003), 0.001, 1e-12, 'y(0,003)');
+  }
+});
+
+test('malha fechada com integrador puro: mesma resposta em qualquer ordem, contínua e discreta', async () => {
+  const comps = () => [C('R', 'constant', { y: 'r' }, { value: 1 }), C('E', 'sum', { u1: 'r', u2: 'y', y: 'e' }, { signs: '+-' }), PID({ kind: 'pi', Kp: '0', Ki: '1' })];
+  const [a, b, c] = comps();
+  const ref = Y(await run([a, b, c], { tStop: 1 }));
+  for (const order of [[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) assert.deepEqual(Y(await run(order, { tStop: 1 })), ref);
+  near(ref.at(-1), 1 - Math.exp(-1), 2e-3, 'y(1) = 1 − e⁻¹');
+  // discreto estritamente próprio (num/den em z, sem constante): sem passagem direta, também em qualquer ordem e igual ao laço com atraso de uma amostra
+  const d = () => [C('R', 'constant', { y: 'r' }, { value: 1 }), C('E', 'sum', { u1: 'r', u2: 'y', y: 'e' }, { signs: '+-' }), PID({ kind: 'pi', entry: 'tf', num: '[0.01]', den: '[1 -1]', Ts: '0.01' })];
+  const [da, db, dc] = d();
+  const dref = Y(await run([da, db, dc], { tStop: 1 }));
+  for (const order of [[dc, da, db], [db, dc, da], [dc, db, da]]) assert.deepEqual(Y(await run(order, { tStop: 1 })), dref);
+  // y[k+1] = y[k] + 0,01·(1 − y[k]) (integrador A/(z−1) em malha fechada)
+  let yk = 0; for (let k = 0; k < 5; k++) { yk = yk + 0.01 * (1 - yk); near(dref[k + 1], yk, 1e-12, `k=${k}`); }
+});
+
+test('num/den em z é equivalente aos ganhos também com saturação: clamp, back-calculation, condicional e nenhum, com reversão do erro', async () => {
+  const Kp = 0.5, Ki = 0.4, Ts = 0.1;
+  const num = `[${Kp + Ki} ${-Kp}]`, den = '[1 -1]';   // C(z) = Kp + Ki/(1 − z⁻¹) = ((Kp + Ki)·z − Kp)/(z − 1)
+  const src = C('S', 'step', { y: 'e' }, { before: 1, after: -1, t0: 1.5 });
+  const lim = { lower: '-1.5', upper: '1.5' };
+  for (const extra of [{ awmode: 'clamp', ilower: '-1', iupper: '1', lower: '-100', upper: '100' }, { awmode: 'clamp', ...lim }, { awmode: 'backcalc', Kb: '0.8', ...lim }, { awmode: 'conditional', ...lim }, { awmode: 'none', ...lim }]) {
+    const g = await run([src, PID({ kind: 'pi', Kp: String(Kp), Ki: String(Ki), Ts: String(Ts), ...extra })], { tStop: 4, dt: 0.01 });
+    const f = await run([src, PID({ kind: 'pi', entry: 'tf', num, den, Ts: String(Ts), ...extra })], { tStop: 4, dt: 0.01 });
+    const yg = Y(g), yf = Y(f);
+    assert.equal(yg.length, yf.length);
+    for (let i = 0; i < yg.length; i++) near(yf[i], yg[i], 1e-9, `${extra.awmode} i=${i}`);
+  }
+  // o caso do relatório: integrador puro com clamp em ±1 e entrada 1: nunca passa de 1
+  const only = { kind: 'pi', Kp: '0', Ki: '2', Ts: '0.1', awmode: 'clamp', ilower: '-1', iupper: '1', lower: '-100', upper: '100' };
+  const viaGains = await run([konst(1), PID(only)], { tStop: 0.4, dt: 0.1 }), viaTf = await run([konst(1), PID({ ...only, entry: 'tf', num: '[2 0]', den: '[1 -1]' })], { tStop: 0.4, dt: 0.1 });
+  assert.deepEqual(Y(viaTf), Y(viaGains));
+  assert.ok(Y(viaTf).every((v) => v <= 1 + 1e-12));
+});
+
+test('PID discreto (Kp + Ki/(1 − z⁻¹) + Kd(1 − z⁻¹)/(1 − p z⁻¹)): degrau contra a recursão; num/den em z equivale, também com polo negativo', async () => {
+  const Kp = 2, Ki = 0.3, Kd = 0.1;
+  for (const p of [0.6, 0]) {
+    const a = await run([konst(1), PID({ kind: 'pid', Kp: String(Kp), Ki: String(Ki), Kd: String(Kd), pf: String(p), Ts: '0.01' })], { tStop: 0.2 });
+    let D = 0; const ya = Y(a);
+    for (let n = 0; n < ya.length; n++) { D = n === 0 ? Kd : p * D; near(ya[n], Kp + Ki * (n + 1) + D, 1e-12, `p=${p} n=${n}`); }   // D[n] = Kd(e[n] − e[n−1]) + p·D[n−1], e constante desde 0
+  }
+  for (const p of [0.6, -2 / 3]) {
+    const num = [Kp + Ki + Kd, -Kp * (1 + p) - Ki * p - 2 * Kd, Kp * p + Kd], den = [1, -(1 + p), p];
+    const f = await run([konst(1), PID({ kind: 'pid', entry: 'tf', Ts: '0.01', num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]` })], { tStop: 0.2 });
+    let D = 0; const yf = Y(f);
+    for (let n = 0; n < yf.length; n++) { D = n === 0 ? Kd : p * D; near(yf[n], Kp + Ki * (n + 1) + D, 1e-9, `tf p=${p} n=${n}`); }
+  }
+  await assert.rejects(run([konst(1), PID({ kind: 'pid', Kp: '1', Ki: '1', Kd: '1', pf: '1', Ts: '0.01' })]), /polo p/);
+});
+
+test('dmethod desconhecido é erro (não cai no Tustin)', async () => {
+  await assert.rejects(run([konst(1), PID({ kind: 'pi', Ts: '0.01', dmethod: 'euler' })]), /método de discretização inválido/);
 });

@@ -14,7 +14,8 @@
  * Coeficientes {kp, dd, i0, i1, wT, p, r2}:
  *   - contínuo (passo dt, o do simulador): Euler no integrador (i0 = 0, i1 = Ki·dt) e ZOH exato no filtro (p = e^(−dt/Tf));
  *   - discreto por Tustin: s = k·(z−1)/(z+1), com k = 2/Ts; com pre-warp em ωc, k = ωc/tan(ωc·Ts/2) (Tustin casa a resposta em s = jωc);
- *   - função de transferência em z (num/den): frações parciais de C(z) = d + A/(z−1) + B/(z−p).
+ *   - domínio discreto com ganhos (sem Ts nem Tustin): I(z) = Ki/(1 − z⁻¹), D(z) = Kd·(1 − z⁻¹)/(1 − p·z⁻¹), Ki e Kd por amostra e `p` o polo do filtro, 0 ≤ p < 1;
+ *   - função de transferência em z (num/den): frações parciais de C(z) = d + A/(z−1) + B/(z−p), com a mesma realização do domínio discreto.
  * @module core/pid
  */
 
@@ -132,37 +133,42 @@ export function tustinCoefficients({ Kp, Ki, Kd = 0, Tf = 0 }, Ts, method = 'tus
 }
 
 /**
- * Função de transferência em z (num, den; potências decrescentes de z) -> coeficientes, por frações parciais
- *   C(z) = d + A/(z−1) + B/(z−p).
- * PI: den = a·(z−1); PID: den = a·(z−1)(z−p), com p real em [0, 1) (o filtro do derivativo). Devolve também Tustin inverso (`gains`, para mostrar) quando existir.
- * Erros: sem raiz em z = 1, ordem fora de 1 / 2, num de grau maior que den, p fora de [0, 1).
+ * Coeficientes do domínio discreto com ganhos (por amostra, sem Ts): I(z) = Ki/(1 − z⁻¹) = Ki + Ki/(z−1) (acumula e soma na mesma amostra), D(z) = Kd·(1 − z⁻¹)/(1 − p·z⁻¹) = Kd + Kd(p−1)/(z−p).
+ * `p` (0 ≤ p < 1) é o polo do filtro do derivativo; o back-calculation e `aw` também entram por amostra (wT = 1).
  */
-export function zTfCoefficients(num, den, kind, Ts) {
-  if (!(Ts > 0) || !finite(Ts)) throw new PidError('Ts deve ser finito e > 0');
-  const { n, d, order } = checkTf(num, den, kind, 'z');
-  const a = d[0];
-  if (!near(polyAt(d, 1), 0)) throw new PidError('sem integrador: den precisa de uma raiz em z = 1; para uma função sem integrador use o bloco tf');
-  const nn = [...Array(order + 1 - n.length).fill(0), ...n];
-  if (order === 1) {
-    const dd0 = nn[0] / a, A = polyAt(nn, 1) / a;
-    return { kp: dd0, dd: 0, i0: 0, i1: A, wT: Ts, p: 0, r2: 0 };
-  }
-  // den = a (z−1)(z−p)  ->  a z² + (−a(1+p)) z + a p
-  const p = d[2] / a;   // termo constante / a = p
-  if (!(p >= 0 && p < 1)) throw new PidError(`o segundo polo de den (z = ${Number(p.toPrecision(6))}) deve ser real em [0, 1): é o polo do filtro do derivativo`);
-  if (!near(d[1] / a, -(1 + p))) throw new PidError('den deve ter a forma (z − 1)(z − p)');
-  const d0 = nn[0] / a, A = polyAt(nn, 1) / (a * (1 - p)), B = polyAt(nn, p) / (a * (p - 1));
-  return { kp: d0, dd: 0, i0: 0, i1: A, wT: Ts, p, r2: B };
+export function discreteCoefficients({ Kp, Ki, Kd = 0, p = 0 }) {
+  const D = Kd !== 0;
+  if (D && !(p >= 0 && p < 1)) throw new PidError(`o polo p do filtro do derivativo deve estar em [0, 1) (recebido ${p})`);
+  return { kp: Kp, dd: D ? Kd : 0, i0: Ki, i1: Ki, wT: 1, p: D ? p : 0, r2: D ? Kd * (p - 1) : 0 };
 }
 
 /**
- * Ganhos equivalentes (Tustin, `k` = 2/Ts ou o do pre-warp) dos coeficientes de zTfCoefficients: só para mostrar na interface.
- * Devolve {Kp, Ki, Kd, Tf} ou null se o derivativo não existe com sentido (Tf < 0).
+ * Função de transferência em z (num, den; potências decrescentes de z) -> coeficientes, por frações parciais
+ *   C(z) = d + A/(z−1) + B/(z−p).
+ * PI: den = a·(z−1); PID: den = a·(z−1)(z−p), com p real em (−1, 1) (o polo do filtro do derivativo). Realização igual à de discreteCoefficients, então o clamp e os demais
+ * anti-windup agem como nos ganhos quando a FT é a do próprio domínio discreto: o integrador Ki/(1 − z⁻¹) leva A de passagem direta (i0 = A) e o filtro g·(z−1)/(z−p), g = B/(p−1),
+ * leva g (dd); o resto da constante vai em kp. A soma kp + i0 + dd é a constante d de C(z): se d = 0 (FT estritamente própria) não há passagem direta.
+ * Erros: sem raiz em z = 1 (tolerância relativa: invariante à escala), ordem fora de 1 / 2, num de grau maior que den, p fora de (−1, 1).
  */
-export function equivalentGainsTustin(co, Ts, k = 2 / Ts) {
-  const Teff = 2 / k, Ki = co.i1 / Teff, c = co.kp + co.dd + co.i0;   // c: a constante total de C(z)
-  if (co.r2 === 0) return { Kp: c - Ki * Teff / 2, Ki, Kd: 0, Tf: 0 };
-  const g = co.r2 / (co.p - 1), Tf = (1 + co.p) / (k * (1 - co.p));
-  if (!(Tf >= 0)) return null;
-  return { Kp: c - Ki * Teff / 2 - g, Ki, Kd: g * (Tf * k + 1) / k, Tf };
+export function zTfCoefficients(num, den, kind) {
+  const { n, d, order } = checkTf(num, den, kind, 'z');
+  const a = d[0];
+  if (Math.abs(polyAt(d, 1)) > 1e-9 * d.reduce((s, v) => s + Math.abs(v), 0)) throw new PidError('sem integrador: den precisa de uma raiz em z = 1; para uma função sem integrador use o bloco tf');
+  const nn = [...Array(order + 1 - n.length).fill(0), ...n];
+  if (order === 1) {
+    const d0 = nn[0] / a, A = polyAt(nn, 1) / a;
+    return { kp: d0 - A, dd: 0, i0: A, i1: A, wT: 1, p: 0, r2: 0 };
+  }
+  // den = a (z−1)(z−p)  ->  a z² + (−a(1+p)) z + a p
+  const p = d[2] / a;   // termo constante / a = p
+  if (!(p > -1 && p < 1)) throw new PidError(`o segundo polo de den (z = ${Number(p.toPrecision(6))}) deve ser real em (−1, 1): é o polo do filtro do derivativo`);
+  if (!near(d[1] / a, -(1 + p))) throw new PidError('den deve ter a forma (z − 1)(z − p)');
+  const d0 = nn[0] / a, A = polyAt(nn, 1) / (a * (1 - p)), B = polyAt(nn, p) / (a * (p - 1)), g = B / (p - 1);
+  return { kp: d0 - A - g, dd: g, i0: A, i1: A, wT: 1, p, r2: B };
+}
+
+/** Ganhos equivalentes (Kp, Ki, Kd, p) de uma realização do domínio discreto (discreteCoefficients, zTfCoefficients): só para mostrar na interface. */
+export function discreteGains(co) {
+  const Kd = co.r2 === 0 ? 0 : co.r2 / (co.p - 1);
+  return { Kp: co.kp + co.i0 + co.dd - co.i1 - Kd, Ki: co.i1, Kd, p: co.p };
 }

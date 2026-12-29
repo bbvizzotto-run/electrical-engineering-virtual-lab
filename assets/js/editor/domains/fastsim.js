@@ -1149,7 +1149,8 @@ const filterPorts = (p) => {
 }
 /**
  * Controlador PI / PID (docs/FAST-SIM.md, "Controlador PI / PID"; math in core/pid.js): ONE editor block, PI or PID picked by icons; `domain` = continuous | discretized | discrete.
- * Parallel form Kp + Ki/s + Kd·s/(Tf·s+1) (the filter acts only on the derivative) with an output saturator and anti-windup inside. `entry` = gains | tf (num / den: the gains
+ * Parallel form Kp + Ki/s + Kd·s/(Tf·s+1) (the filter acts only on the derivative) with an output saturator and anti-windup inside. In the discrete domain the gains are per sample
+ * (no Ts, no Tustin): I = Ki/(1 − z⁻¹), D = Kd(1 − z⁻¹)/(1 − pf·z⁻¹) with the filter pole `pf` in place of Tf, and Kb / aw per sample. `entry` = gains | tf (num / den: the gains
  * come from the partial fractions; in z when the domain is discrete). Anti-windup (`awmode`): none, clamp (the integrator state is limited), backcalc (gain Kb, empty = 1/Tt) or conditional.
  * Optional pins: `aw` (external anti-windup, subtracted at the integrator input, checkbox `awin`) and `h` (hold, checkbox `hold`), both below the box. `derivOn` = measurement
  * replaces the error pin `e` by `r` and `m` (derivative on −m). Engine: the same type `pid`; Ts > 0 = sampled (Tustin, `dmethod` tustin | prewarp).
@@ -1165,7 +1166,8 @@ const PID_PARAMS = {
   domain: DOMAIN,
   entry: {type: 'enum', options: [...PID_ENTRIES], default: 'gains', since: true, segmented: true},
   Kp: {...num('1'), since: true, when: G_}, Ki: {...num('1', '1/s'), since: true, when: G_},
-  Kd: {...num('0.01', 's'), since: true, when: GPID}, Tf: {...txt(''), unit: 's', since: true, when: GPID},
+  Kd: {...num('0.01', 's'), since: true, when: GPID}, Tf: {...txt(''), unit: 's', since: true, when: {...GPID, domain: ['continuous', 'discretized']}},
+  pf: {...txt('0.5'), since: true, when: {...GPID, domain: ['discrete']}},
   num: {...txt(PID_NUMDEN.pi.num), since: true, when: TF_}, den: {...txt(PID_NUMDEN.pi.den), since: true, when: TF_},
   derivOn: {type: 'enum', options: ['error', 'measurement'], default: 'error', since: true, when: G_},
   awmode: {type: 'enum', options: [...PID_ANTIWINDUP], default: 'backcalc', since: true},
@@ -1780,7 +1782,7 @@ const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf']
   descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])])),
   integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator),
   filter: descriptor('filter', {...SPECS.filter, params: Object.fromEntries(Object.entries(FILTER_PARAMS).filter(([k]) => !['domain', 'Ts', 'offset', 'dmethod'].includes(k)))}), dfilter: descriptor('dfilter', SPECS.dfilter),
-  pid: descriptor('pid', {...SPECS.pid, params: {...Object.fromEntries(Object.entries(PID_PARAMS).filter(([k]) => k !== 'domain')), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...txt(''), unit: 'rad/s', since: true}}}),
+  pid: descriptor('pid', {...SPECS.pid, params: {...Object.fromEntries(Object.entries(PID_PARAMS).filter(([k]) => k !== 'domain').map(([k, s]) => [k, s.when?.domain ? {...s, when: Object.fromEntries(Object.entries(s.when).filter(([w]) => w !== 'domain'))} : s])), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...txt(''), unit: 'rad/s', since: true}}}),
   zpk: descriptor('zpk', SPECS.zpk), rpk: descriptor('rpk', SPECS.rpk)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});
 

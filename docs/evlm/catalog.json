@@ -11858,6 +11858,23 @@
       "es": "Constante del filtro del derivativo Tf (vacío = Kd/(10·Kp))"
      }
     },
+    "pf": {
+     "kind": "number",
+     "default": "0.5",
+     "when": {
+      "entry": [
+       "gains"
+      ],
+      "kind": [
+       "pid"
+      ]
+     },
+     "label": {
+      "pt-BR": "Polo do filtro do derivativo p (discreto, 0 ≤ p < 1)",
+      "en": "Derivative filter pole p (discrete, 0 ≤ p < 1)",
+      "es": "Polo del filtro del derivativo p (discreto, 0 ≤ p < 1)"
+     }
+    },
     "num": {
      "kind": "number",
      "default": "[1 1]",

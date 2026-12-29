@@ -78,6 +78,10 @@
       "text": "Discretização por Tustin e por Tustin com prewarp em $\\omega_c$ (o ganho e a fase casam em $s = j\\omega_c$)."
     },
     {
+      "tex": "C(z) = K_p + \\frac{K_i}{1-z^{-1}} + K_d\\,\\frac{1-z^{-1}}{1-p\\,z^{-1}}",
+      "text": "Domínio discreto com ganhos por amostra (sem Ts nem Tustin); $p$ é o polo do filtro do derivativo."
+    },
+    {
       "tex": "\\omega_c = \\sqrt{\\frac{K_i}{K_d + K_p T_f}}",
       "text": "Valor padrão do prewarp: a frequência natural dos zeros do PID, quando são complexos conjugados."
     }
@@ -86,23 +90,27 @@
   "common": {
     "params": {
       "kind": "PI ou PID, escolhido por ícones.",
-      "domain": "Contínuo: integrador de Euler e filtro por ZOH exato, com o passo da simulação. Discretizado: o controlador contínuo discretizado com período $T_s$ por Tustin (ou prewarp); num/den em $s$. Discreto: as mesmas equações a diferenças por Tustin, e num/den já em $z$.",
+      "domain": "Contínuo: integrador de Euler e filtro por ZOH exato, com o passo da simulação. Discretizado: o controlador contínuo discretizado com período $T_s$ por Tustin (ou prewarp); num/den em $s$. Discreto: sem Ts nem Tustin nas contas; os ganhos são por amostra, $I(z) = K_i/(1-z^{-1})$ e $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$, e num/den já em $z$.",
       "entry": "Ganhos (Kp, Ki, Kd, Tf) ou função de transferência (num, den). Com num/den o bloco acha os ganhos por frações parciais; o anti-windup, o hold e a entrada aw agem sobre o integrador. Condições: den com exatamente um integrador (raiz em $s=0$ ou $z=1$), ordem 1 (PI) ou 2 (PID, com segundo polo real: o filtro do derivativo) e num de grau não maior que den. Se não cumprir, a simulação não inicia e a mensagem diz qual condição falhou.",
       "Kp": {
         "text": "Ganho proporcional.",
         "example": "2"
       },
       "Ki": {
-        "text": "Ganho integral em 1/s ($K_i = K_p/T_i$).",
+        "text": "Ganho integral em 1/s ($K_i = K_p/T_i$). No domínio discreto, por amostra, sem unidade.",
         "example": "5"
       },
       "Kd": {
-        "text": "Ganho derivativo em s (PID), $K_d = K_p T_d$.",
+        "text": "Ganho derivativo em s (PID), $K_d = K_p T_d$. No domínio discreto, por amostra, sem unidade.",
         "example": "0.1"
       },
       "Tf": {
-        "text": "Constante de tempo do filtro do derivativo, em s (PID). Vazio = $K_d/(10 K_p)$. Deve ser > 0 quando $K_d \\ne 0$.",
+        "text": "Constante de tempo do filtro do derivativo, em s (PID). Vazio = $K_d/(10 K_p)$. Deve ser > 0 quando $K_d \\ne 0$. Só nos domínios contínuo e discretizado (no discreto vale `pf`).",
         "example": "0.001"
+      },
+      "pf": {
+        "text": "Polo $p$ do filtro do derivativo no domínio discreto, $0 \\le p < 1$: $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. Faz o papel de $T_f$ (quanto maior, mais filtrado).",
+        "example": "0.5"
       },
       "num": {
         "text": "Numerador de $C(s)$ (ou de $C(z)$ no domínio discreto), potências decrescentes.",
@@ -131,7 +139,7 @@
         "example": "5"
       },
       "Kb": {
-        "text": "Ganho do back-calculation em 1/s. Vazio = $1/T_t$ (veja as equações); editável.",
+        "text": "Ganho do back-calculation em 1/s. Vazio = $1/T_t$ (veja as equações); editável. No domínio discreto, por amostra.",
         "example": "10"
       },
       "x0": {
@@ -150,7 +158,7 @@
       "Estado inicial: integrador em `x0` e derivativo em repouso.",
       "Entrada vetorial: um controlador por elemento, com os mesmos parâmetros, limites e hold. Sem sinais complexos.",
       "Continuo: o integrador usa Euler com o passo da simulação; use um passo pequeno em relação a $T_i$. A saturação, o anti-windup e o hold agem pelo estado.",
-      "No domínio discretizado/discreto com num/den, o inspetor mostra os ganhos equivalentes."
+      "No domínio discretizado/discreto com num/den, o bloco acha os ganhos equivalentes (no discreto, $K_p$, $K_i$, $K_d$ e $p$)."
     ]
   },
   "examples": [

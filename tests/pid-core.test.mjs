@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   tfToGains, gainsToTf, tustinCoefficients, continuousCoefficients, zTfCoefficients,
-  equivalentGainsTustin, defaultBackCalcGain, defaultPrewarpFrequency, pidZeros, PidError
+  discreteCoefficients, discreteGains, defaultBackCalcGain, defaultPrewarpFrequency, pidZeros, PidError
 } from '../assets/js/core/pid.js';
 
 // ---------- referências independentes (complexos e polinômios escritos aqui, sem código do módulo) ----------
@@ -138,11 +138,11 @@ test('continuousCoefficients: PI (sem derivativo) e erro com Tf = 0', () => {
   assert.throws(() => continuousCoefficients({Kp: 1, Ki: 1, Kd: 0.1, Tf: 0}, 1e-3), PidError);
 });
 
-// ---------- 4. zTfCoefficients / equivalentGainsTustin ----------
+// ---------- 4. zTfCoefficients / discreteCoefficients / discreteGains ----------
 test('zTfCoefficients (PI): kp + i1/(z−1) reproduz num(z)/den(z)', () => {
   const Ts = 0.01;
   for (const [num, den] of [[[2.5, -1.3], [1, -1]], [[5, -3], [2, -2]]]) {
-    const co = zTfCoefficients(num, den, 'pi', Ts);
+    const co = zTfCoefficients(num, den, 'pi');
     for (const w of [0.5, 3, 40]) {
       const z = cexpj(w * Ts);
       cclose(Cz(co, z), cdiv(cpoly(num, z), cpoly(den, z)), 1e-9);
@@ -154,7 +154,7 @@ test('zTfCoefficients (PID): kp + i1/(z−1) + r2/(z−p) reproduz num(z)/den(z)
   const Ts = 0.01, p = 0.8;
   const num = [3, -2, 0.5];
   const den = [1, -(1 + p), p];                 // (z−1)(z−p) expandido aqui à mão
-  const co = zTfCoefficients(num, den, 'pid', Ts);
+  const co = zTfCoefficients(num, den, 'pid');
   close(co.p, p);
   for (const w of [0.5, 3, 40, 150]) {
     const z = cexpj(w * Ts);
@@ -166,41 +166,13 @@ test('zTfCoefficients (PID): kp + i1/(z−1) + r2/(z−p) reproduz num(z)/den(z)
 
 test('zTfCoefficients: erros (PidError)', () => {
   const Ts = 0.01;
-  assert.throws(() => zTfCoefficients([1, 0], [1, -0.5], 'pi', Ts), PidError);                   // sem raiz em z = 1
-  assert.throws(() => zTfCoefficients([1, 0, 0], [1, -2.2, 1.2], 'pid', Ts), PidError);          // p = 1.2 (fora de [0,1))
-  assert.throws(() => zTfCoefficients([1, 0, 0], [1, -0.5, -0.5], 'pid', Ts), PidError);         // p = −0.5
-  assert.throws(() => zTfCoefficients([1, 0, 0], [1, -2, 1], 'pid', Ts), PidError);              // p = 1 (polo duplo em z = 1)
-  assert.throws(() => zTfCoefficients([1, 0], [0, 0], 'pi', Ts), PidError);                      // den nulo
-  assert.throws(() => zTfCoefficients([1], [1, -3, 3, -1], 'pid', Ts), PidError);                // ordem 3
-  assert.throws(() => zTfCoefficients([1, 0], [1, -1], 'pid', Ts), PidError);                    // ordem 1 com kind 'pid'
-});
-
-test('equivalentGainsTustin: na convenção de zTfCoefficients (kp = constante total) devolve os ganhos de tustinCoefficients', () => {
-  const g = {Kp: 2, Ki: 3, Kd: 0.1, Tf: 0.01};
-  const Ts = 0.01;
-  const co = tustinCoefficients(g, Ts);
-  // constante total de C(z) = kp + dd + i0; o restante é igual
-  const total = {kp: co.kp + co.dd + co.i0, dd: 0, i0: 0, i1: co.i1, r2: co.r2, p: co.p};
-  const r = equivalentGainsTustin(total, Ts, co.k);
-  close(r.Kp, g.Kp); close(r.Ki, g.Ki); close(r.Kd, g.Kd); close(r.Tf, g.Tf);
-});
-
-test('equivalentGainsTustin: coeficientes de tustinCoefficients diretamente (kp = Kp, sem a constante total)', () => {
-  // Pedido original: devolver os ganhos originais a partir de tustinCoefficients.
-  // A função espera a constante total de C(z) em kp (convenção de zTfCoefficients); aqui kp = Kp.
-  const g = {Kp: 2, Ki: 3, Kd: 0.1, Tf: 0.01};
-  const Ts = 0.01;
-  const co = tustinCoefficients(g, Ts);
-  const r = equivalentGainsTustin(co, Ts, co.k);
-  close(r.Ki, g.Ki); close(r.Kd, g.Kd); close(r.Tf, g.Tf); close(r.Kp, g.Kp);
-});
-
-test('equivalentGainsTustin: PI (sem derivativo) e a partir de zTfCoefficients', () => {
-  const Ts = 0.01;
-  const g = {Kp: 1.5, Ki: 4};
-  const co = tustinCoefficients(g, Ts);
-  const r = equivalentGainsTustin({kp: co.kp + co.i0, dd: 0, i0: 0, i1: co.i1, r2: 0, p: 0}, Ts, co.k);
-  close(r.Kp, g.Kp); close(r.Ki, g.Ki); assert.equal(r.Kd, 0); assert.equal(r.Tf, 0);
+  assert.throws(() => zTfCoefficients([1, 0], [1, -0.5], 'pi'), PidError);                   // sem raiz em z = 1
+  assert.throws(() => zTfCoefficients([1, 0, 0], [1, -2.2, 1.2], 'pid'), PidError);          // p = 1.2 (fora de (−1, 1))
+  assert.throws(() => zTfCoefficients([1, 0, 0], [1, 0, -1], 'pid'), PidError);              // p = −1 (no limite da estabilidade)
+  assert.throws(() => zTfCoefficients([1, 0, 0], [1, -2, 1], 'pid'), PidError);              // p = 1 (polo duplo em z = 1)
+  assert.throws(() => zTfCoefficients([1, 0], [0, 0], 'pi'), PidError);                      // den nulo
+  assert.throws(() => zTfCoefficients([1], [1, -3, 3, -1], 'pid'), PidError);                // ordem 3
+  assert.throws(() => zTfCoefficients([1, 0], [1, -1], 'pid'), PidError);                    // ordem 1 com kind 'pid'
 });
 
 // ---------- 5. ganhos padrão, pré-warp e zeros ----------
@@ -242,4 +214,50 @@ test('pidZeros: PI tem zero real em −Ki/Kp', () => {
   const z = pidZeros({Kp: 2, Ki: 4});
   assert.equal(z.length, 1);
   close(z[0].re, -2); assert.equal(z[0].im, 0);
+});
+
+test('zTfCoefficients: a raiz em z = 1 é testada sem depender da escala dos coeficientes', () => {
+  for (const s of [1e-12, 1, 1e9]) {
+    assert.throws(() => zTfCoefficients([s], [s, -0.5 * s], 'pi'), PidError, `escala ${s}: polo 0,5 não é integrador`);
+    const co = zTfCoefficients([s, 0.2 * s], [s, -s], 'pi');
+    assert.ok(Math.abs(co.i1 - 1.2) < 1e-9, `escala ${s}: A = ${co.i1}`);
+  }
+});
+
+test('discreteCoefficients: I(z) = Ki/(1 − z⁻¹) e D(z) = Kd(1 − z⁻¹)/(1 − p·z⁻¹), sem Ts', () => {
+  const g = { Kp: 2, Ki: 0.3, Kd: 0.4, p: 0.6 }, co = discreteCoefficients(g);
+  for (const w of [0.05, 0.3, 1.2, 3]) {
+    const z = cexpj(w), zi = cdiv(C(1), z);
+    const ref = cadd(cadd(C(g.Kp), cdiv(C(g.Ki), csub(C(1), zi))), cdiv(cscale(g.Kd, csub(C(1), zi)), csub(C(1), cscale(g.p, zi))));
+    cclose(Cz(co, z), ref, 1e-12);
+  }
+  assert.equal(co.wT, 1);
+  const eq = discreteGains(co);
+  for (const k of ['Kp', 'Ki', 'Kd', 'p']) close(eq[k], g[k], 1e-12);
+  assert.deepEqual(discreteGains(discreteCoefficients({ Kp: 1, Ki: 2 })), { Kp: 1, Ki: 2, Kd: 0, p: 0 });
+  assert.throws(() => discreteCoefficients({ Kp: 1, Ki: 1, Kd: 1, p: 1 }), PidError);
+  assert.throws(() => discreteCoefficients({ Kp: 1, Ki: 1, Kd: 1, p: -0.1 }), PidError);
+});
+
+test('zTfCoefficients: a decomposição é a do domínio discreto (mesma realização dos ganhos), PI e PID, inclusive com polo negativo', () => {
+  for (const g of [{ Kp: 2, Ki: 0.3 }, { Kp: 2, Ki: 0.3, Kd: 0.4, p: 0.6 }, { Kp: 2, Ki: 3, Kd: 0.1, p: -2 / 3 }]) {
+    const co = { kp: g.Kp, dd: g.Kd ?? 0, i0: g.Ki, i1: g.Ki, wT: 1, p: g.p ?? 0, r2: (g.Kd ?? 0) * ((g.p ?? 0) - 1) };   // a realização, escrita aqui (discreteCoefficients só aceita p ≥ 0)
+    // C(z) dos ganhos montado aqui: (Kp + Ki·z/(z−1) + Kd(z−1)/(z−p)) sobre o denominador (z−1)(z−p)
+    const p = g.p ?? 0, Kd = g.Kd ?? 0;
+    const den = Kd !== 0 ? [1, -(1 + p), p] : [1, -1];
+    const num = Kd !== 0 ? [g.Kp + g.Ki + Kd, -g.Kp * (1 + p) - g.Ki * p - 2 * Kd, g.Kp * p + Kd] : [g.Kp + g.Ki, -g.Kp];
+    const r = zTfCoefficients(num, den, Kd !== 0 ? 'pid' : 'pi');
+    for (const k of ['kp', 'dd', 'i0', 'i1', 'p', 'r2', 'wT']) close(r[k], co[k], 1e-9);
+    const eq = discreteGains(r);
+    for (const k of ['Kp', 'Ki', 'Kd']) close(eq[k], { Kp: g.Kp, Ki: g.Ki, Kd }[k], 1e-9);
+  }
+  assert.throws(() => zTfCoefficients([1, 0, 0], [1, 0, 1], 'pid'), PidError, 'p = −1: no limite');
+});
+
+test('zTfCoefficients: a raiz em z = 1 é testada sem depender da escala dos coeficientes', () => {
+  for (const s of [1e-12, 1, 1e9]) {
+    assert.throws(() => zTfCoefficients([s], [s, -0.5 * s], 'pi'), PidError, `escala ${s}: polo 0,5 não é integrador`);
+    const co = zTfCoefficients([s, 0.2 * s], [s, -s], 'pi');
+    assert.ok(Math.abs(co.i1 - 1.2) < 1e-9, `escala ${s}: A = ${co.i1}`);
+  }
 });

@@ -47,7 +47,7 @@ import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod,
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 import { filterSS, filterCoefficients } from '../core/filters.js';
-import { PidError, tfToGains, continuousCoefficients, tustinCoefficients, zTfCoefficients, equivalentGainsTustin, defaultBackCalcGain, defaultPrewarpFrequency } from '../core/pid.js';
+import { PidError, tfToGains, continuousCoefficients, tustinCoefficients, discreteCoefficients, zTfCoefficients, discreteGains, defaultBackCalcGain, defaultPrewarpFrequency } from '../core/pid.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -1161,8 +1161,8 @@ BLOCKS.dfilter = {
 };
 /**
  * pid (componente Controlador PI / PID; docs/FAST-SIM.md, "Controlador PI / PID"; matemática em core/pid.js): forma paralela Kp + Ki/s + Kd·s/(Tf·s+1) com saturador de saída
- * e anti-windup embutidos. `Ts` ausente ou 0: contínuo (integrador de Euler e filtro por ZOH exato, com o dt do simulador); `Ts` > 0: amostrado, por Tustin (`dmethod` tustin | prewarp
- * em `wc`; sem `dmethod` é o domínio discreto, em que num/den já estão em z).
+ * e anti-windup embutidos. `Ts` ausente ou 0: contínuo (integrador de Euler e filtro por ZOH exato, com o dt do simulador); `Ts` > 0: amostrado. Com `dmethod` (tustin | prewarp em `wc`) é o controlador contínuo discretizado; sem `dmethod` é o domínio discreto, com ganhos POR AMOSTRA
+ * (I = Ki/(1 − z⁻¹), D = Kd·(1 − z⁻¹)/(1 − pf·z⁻¹), Kb e `aw` por amostra, sem Ts nem Tustin) e num/den já em z.
  * Entrada: `entry` = gains (Kp, Ki, Kd, Tf) | tf (num, den: o bloco acha os ganhos pelas frações parciais). Entradas: e (erro), ou r e m com `derivOn` = measurement (derivativo sobre −m);
  * depois `aw` (se `awin`) e `h` (se `hold`).
  * Anti-windup `awmode`: none | clamp (estado do integrador em [ilower, iupper], padrão os limites de saída) | backcalc (Kb·(usat − u) na entrada do integrador) | conditional
@@ -1181,10 +1181,16 @@ function pidPlan(p, id, warn) {
     if (!PID_AW.includes(awmode)) throw new PidError(`awmode inválido: ${awmode} (use ${PID_AW.join(', ')})`);
     if (entry !== 'gains' && entry !== 'tf') throw new PidError(`entry inválido: ${entry} (use gains ou tf)`);
     let gains = null, zco = null;
+    const discrete = sampled && !method;   // domínio discreto: ganhos por amostra (I = Ki/(1 − z⁻¹), D = Kd(1 − z⁻¹)/(1 − p·z⁻¹)) ou num/den em z
     if (entry === 'tf') {
       const num = row(p.num ?? [1]), den = row(p.den ?? [1, 0]);
-      if (sampled && !method) { zco = zTfCoefficients(num, den, kind, Ts); gains = equivalentGainsTustin(zco, Ts); }
+      if (discrete) { zco = zTfCoefficients(num, den, kind); gains = discreteGains(zco); }
       else gains = tfToGains(num, den, kind);
+    } else if (discrete) {
+      gains = { Kp: scalar(p.Kp ?? 1, 'Kp', id), Ki: scalar(p.Ki ?? 0, 'Ki', id), Kd: 0, p: 0 };
+      if (kind === 'pid') { gains.Kd = scalar(p.Kd ?? 0, 'Kd', id); gains.p = scalar(p.pf ?? 0.5, 'pf', id); }
+      if (![gains.Kp, gains.Ki, gains.Kd].every(Number.isFinite)) throw new PidError('os ganhos devem ser finitos');
+      zco = discreteCoefficients(gains);
     } else {
       gains = { Kp: scalar(p.Kp ?? 1, 'Kp', id), Ki: scalar(p.Ki ?? 0, 'Ki', id), Kd: 0, Tf: 0 };
       if (kind === 'pid') {
@@ -1195,8 +1201,9 @@ function pidPlan(p, id, warn) {
       if (![gains.Kp, gains.Ki, gains.Kd, gains.Tf].every(Number.isFinite) || gains.Tf < 0) throw new PidError('os ganhos devem ser finitos e Tf ≥ 0');
     }
     let co = zco, wc, k;
-    if (!co && sampled) {
-      const m = method || 'tustin';
+    if (!co && sampled) {   // discretizado: o controlador contínuo por Tustin ou prewarp
+      const m = method;
+      if (m !== 'tustin' && m !== 'prewarp') throw new PidError(`método de discretização inválido: ${m} (use tustin ou prewarp)`);
       if (m === 'prewarp') {
         wc = pidOpt(p, 'wc', id) ?? defaultPrewarpFrequency(gains) ?? undefined;
         if (wc === undefined) { warn?.(`${id}: pre-warp sem ωc e sem zeros complexos: usando Tustin`); }
@@ -1218,7 +1225,12 @@ function pidPlan(p, id, warn) {
 const pidErr = (id, fn) => { try { return fn(); } catch (e) { throw e instanceof RangeError ? new Error(`fastsim: ${id}: ${e.message}`) : e; } };
 BLOCKS.pid = {
   feedIns: (p) => (String(p.derivOn ?? 'error').toLowerCase() === 'measurement' && String(p.entry ?? 'gains').toLowerCase() !== 'tf' ? [0, 1] : [0]),
-  feedthrough: (p) => { const q = pidPlan(p, 'pid'), co = q.co ?? continuousCoefficients(q.gains, 1); return co.kp !== 0 || co.dd !== 0 || co.i0 !== 0; },
+  feedthrough: (p) => {
+    // a saída depende da entrada do mesmo passo? Em num/den em z a constante total fica repartida (kp, i0, dd) e pode se cancelar: só vale a soma
+    const q = pidPlan(p, 'pid'), co = q.co ?? continuousCoefficients(q.gains, 1);
+    if (q.meas) return co.kp + co.i0 !== 0 || co.dd !== 0;
+    return Math.abs(co.kp + co.i0 + co.dd) > 1e-12 * (Math.abs(co.kp) + Math.abs(co.i0) + Math.abs(co.dd));
+  },
   sampleTime: (p) => { const Ts = Number(p.Ts ?? 0); return Ts > 0 ? Ts : 0; }, extrap: true,
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
@@ -1253,9 +1265,11 @@ BLOCKS.pid = {
     if (!run) return;
     let co = s.co;
     if (!q.sampled && c.variable && c.dt !== s.dt) { co = pidErr('pid', () => continuousCoefficients(q.gains, c.dt)); s.co = co; s.dt = c.dt; }
-    const aw = q.awIdx >= 0 ? ins[q.awIdx] : null;
+    const aw = q.awIdx >= 0 ? ins[q.awIdx] : null, a = ins[0], m = q.meas ? ins[1] : null;
     for (let i = 0; i < s.w; i++) {
-      const e = s.e[i], ed = s.ed[i], ex = s.ex[i];
+      // as entradas do passo são as de agora (sem passagem direta o `output` pode ter rodado antes da fonte do erro): e e ed vêm de `ins`; ex (usat − u) é o do
+      // `output`, que só depende de e quando há passagem direta, caso em que as entradas já eram as de agora
+      const xin = a[a.length === 1 ? 0 : i], mm = m ? m[m.length === 1 ? 0 : i] : 0, e = m ? xin - mm : xin, ed = m ? -mm : xin, ex = s.ex[i];
       let corr = aw ? -aw[aw.length === 1 ? 0 : i] : 0;
       if (q.awmode === 'backcalc') corr += q.Kb * ex;
       let x = s.s[i];

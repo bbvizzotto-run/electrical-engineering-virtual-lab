@@ -78,6 +78,10 @@
       "text": "Tustin and Tustin with prewarp at $\\omega_c$ (gain and phase match at $s = j\\omega_c$)."
     },
     {
+      "tex": "C(z) = K_p + \\frac{K_i}{1-z^{-1}} + K_d\\,\\frac{1-z^{-1}}{1-p\\,z^{-1}}",
+      "text": "Discrete domain with per-sample gains (no Ts, no Tustin); $p$ is the derivative filter pole."
+    },
+    {
       "tex": "\\omega_c = \\sqrt{\\frac{K_i}{K_d + K_p T_f}}",
       "text": "Default prewarp value: the natural frequency of the PID zeros, when they are complex conjugates."
     }
@@ -86,23 +90,27 @@
   "common": {
     "params": {
       "kind": "PI or PID, chosen by icons.",
-      "domain": "Continuous: Euler integrator and exact ZOH filter, with the simulation step. Discretized: the continuous controller discretized with period $T_s$ by Tustin (or prewarp); num/den in $s$. Discrete: the same difference equations by Tustin, with num/den already in $z$.",
+      "domain": "Continuous: Euler integrator and exact ZOH filter, with the simulation step. Discretized: the continuous controller discretized with period $T_s$ by Tustin (or prewarp); num/den in $s$. Discrete: no Ts and no Tustin in the math; the gains are per sample, $I(z) = K_i/(1-z^{-1})$ and $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$, with num/den already in $z$.",
       "entry": "Gains (Kp, Ki, Kd, Tf) or transfer function (num, den). With num/den the block finds the gains by partial fractions; anti-windup, hold and the aw input act on the integrator. Conditions: den with exactly one integrator (root at $s=0$ or $z=1$), order 1 (PI) or 2 (PID, with a real second pole: the derivative filter) and num of degree no greater than den. Otherwise the simulation does not start and the message names the failed condition.",
       "Kp": {
         "text": "Proportional gain.",
         "example": "2"
       },
       "Ki": {
-        "text": "Integral gain in 1/s ($K_i = K_p/T_i$).",
+        "text": "Integral gain in 1/s ($K_i = K_p/T_i$). In the discrete domain, per sample, dimensionless.",
         "example": "5"
       },
       "Kd": {
-        "text": "Derivative gain in s (PID), $K_d = K_p T_d$.",
+        "text": "Derivative gain in s (PID), $K_d = K_p T_d$. In the discrete domain, per sample, dimensionless.",
         "example": "0.1"
       },
       "Tf": {
-        "text": "Derivative filter time constant, in s (PID). Empty = $K_d/(10 K_p)$. Must be > 0 when $K_d \\ne 0$.",
+        "text": "Derivative filter time constant, in s (PID). Empty = $K_d/(10 K_p)$. Must be > 0 when $K_d \\ne 0$. Continuous and discretized domains only (the discrete one uses `pf`).",
         "example": "0.001"
+      },
+      "pf": {
+        "text": "Derivative filter pole $p$ in the discrete domain, $0 \\le p < 1$: $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. It plays the role of $T_f$ (the larger, the more filtered).",
+        "example": "0.5"
       },
       "num": {
         "text": "Numerator of $C(s)$ (or $C(z)$ in the discrete domain), descending powers.",
@@ -131,7 +139,7 @@
         "example": "5"
       },
       "Kb": {
-        "text": "Back-calculation gain in 1/s. Empty = $1/T_t$ (see the equations); editable.",
+        "text": "Back-calculation gain in 1/s. Empty = $1/T_t$ (see the equations); editable. In the discrete domain, per sample.",
         "example": "10"
       },
       "x0": {
@@ -150,7 +158,7 @@
       "Initial state: integrator at `x0` and derivative at rest.",
       "Vector input: one controller per element, with the same parameters, limits and hold. No complex signals.",
       "Continuous: the integrator uses Euler with the simulation step; keep the step small relative to $T_i$. Saturation, anti-windup and hold act through the state.",
-      "In the discretized/discrete domains with num/den the inspector shows the equivalent gains."
+      "In the discretized/discrete domains with num/den the block finds the equivalent gains (in the discrete one, $K_p$, $K_i$, $K_d$ and $p$)."
     ]
   },
   "examples": [

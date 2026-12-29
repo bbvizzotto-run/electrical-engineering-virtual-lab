@@ -78,6 +78,10 @@
       "text": "Discretización por Tustin y por Tustin con prewarp en $\\omega_c$ (la ganancia y la fase coinciden en $s = j\\omega_c$)."
     },
     {
+      "tex": "C(z) = K_p + \\frac{K_i}{1-z^{-1}} + K_d\\,\\frac{1-z^{-1}}{1-p\\,z^{-1}}",
+      "text": "Dominio discreto con ganancias por muestra (sin Ts ni Tustin); $p$ es el polo del filtro del derivativo."
+    },
+    {
       "tex": "\\omega_c = \\sqrt{\\frac{K_i}{K_d + K_p T_f}}",
       "text": "Valor por defecto del prewarp: la frecuencia natural de los ceros del PID, cuando son complejos conjugados."
     }
@@ -86,23 +90,27 @@
   "common": {
     "params": {
       "kind": "PI o PID, elegido por iconos.",
-      "domain": "Continuo: integrador de Euler y filtro por ZOH exacto, con el paso de la simulación. Discretizado: el controlador continuo discretizado con período $T_s$ por Tustin (o prewarp); num/den en $s$. Discreto: las mismas ecuaciones en diferencias por Tustin, y num/den ya en $z$.",
+      "domain": "Continuo: integrador de Euler y filtro por ZOH exacto, con el paso de la simulación. Discretizado: el controlador continuo discretizado con período $T_s$ por Tustin (o prewarp); num/den en $s$. Discreto: sin Ts ni Tustin en las cuentas; las ganancias son por muestra, $I(z) = K_i/(1-z^{-1})$ y $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$, y num/den ya en $z$.",
       "entry": "Ganancias (Kp, Ki, Kd, Tf) o función de transferencia (num, den). Con num/den el bloque halla las ganancias por fracciones parciales; el anti-windup, el hold y la entrada aw actúan sobre el integrador. Condiciones: den con exactamente un integrador (raíz en $s=0$ o $z=1$), orden 1 (PI) o 2 (PID, con segundo polo real: el filtro del derivativo) y num de grado no mayor que den. Si no se cumple, la simulación no inicia y el mensaje dice qué condición falló.",
       "Kp": {
         "text": "Ganancia proporcional.",
         "example": "2"
       },
       "Ki": {
-        "text": "Ganancia integral en 1/s ($K_i = K_p/T_i$).",
+        "text": "Ganancia integral en 1/s ($K_i = K_p/T_i$). En el dominio discreto, por muestra, sin unidad.",
         "example": "5"
       },
       "Kd": {
-        "text": "Ganancia derivativa en s (PID), $K_d = K_p T_d$.",
+        "text": "Ganancia derivativa en s (PID), $K_d = K_p T_d$. En el dominio discreto, por muestra, sin unidad.",
         "example": "0.1"
       },
       "Tf": {
-        "text": "Constante de tiempo del filtro del derivativo, en s (PID). Vacío = $K_d/(10 K_p)$. Debe ser > 0 cuando $K_d \\ne 0$.",
+        "text": "Constante de tiempo del filtro del derivativo, en s (PID). Vacío = $K_d/(10 K_p)$. Debe ser > 0 cuando $K_d \\ne 0$. Solo en los dominios continuo y discretizado (el discreto usa `pf`).",
         "example": "0.001"
+      },
+      "pf": {
+        "text": "Polo $p$ del filtro del derivativo en el dominio discreto, $0 \\le p < 1$: $D(z) = K_d(1-z^{-1})/(1-p\\,z^{-1})$. Hace el papel de $T_f$ (cuanto mayor, más filtrado).",
+        "example": "0.5"
       },
       "num": {
         "text": "Numerador de $C(s)$ (o de $C(z)$ en el dominio discreto), potencias decrecientes.",
@@ -131,7 +139,7 @@
         "example": "5"
       },
       "Kb": {
-        "text": "Ganancia del back-calculation en 1/s. Vacío = $1/T_t$ (vea las ecuaciones); editable.",
+        "text": "Ganancia del back-calculation en 1/s. Vacío = $1/T_t$ (vea las ecuaciones); editable. En el dominio discreto, por muestra.",
         "example": "10"
       },
       "x0": {
@@ -150,7 +158,7 @@
       "Estado inicial: integrador en `x0` y derivativo en reposo.",
       "Entrada vectorial: un controlador por elemento, con los mismos parámetros, límites y hold. Sin señales complejas.",
       "Continuo: el integrador usa Euler con el paso de la simulación; mantenga el paso pequeño frente a $T_i$. La saturación, el anti-windup y el hold actúan por el estado.",
-      "En los dominios discretizado/discreto con num/den el inspector muestra las ganancias equivalentes."
+      "En los dominios discretizado/discreto con num/den el bloque halla las ganancias equivalentes (en el discreto, $K_p$, $K_i$, $K_d$ y $p$)."
     ]
   },
   "examples": [
