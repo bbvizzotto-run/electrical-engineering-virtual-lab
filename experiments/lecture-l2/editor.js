@@ -1197,6 +1197,8 @@ function edit(operation, options = {}) {
     return false;
   }
   get('status').textContent = '';
+// Tells the shared loading bar (assets/js/ui/page-loading.js) that the editor is ready.
+document.documentElement.dataset.ready = '1';
   render(options);
   if (numbers.broken.length > missing) say('ref-lost', true);
   return true;

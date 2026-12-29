@@ -71,13 +71,13 @@ test('page loading: a page without the bar markup is left alone', () => {
   assert.equal(initPageLoading({doc: {getElementById: () => null}, win: {}}), null);
 });
 
-const APPS = {'experiments/fast-sim/index.html': 'FastSim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts'};
+const APPS = {'experiments/fast-sim/index.html': 'FastSim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts', 'experiments/lecture-l2/index.html': 'EEVL Lecture'};
 for (const [file, app] of Object.entries(APPS)) {
   test(`${app} page uses the shared loading bar before its app module`, async () => {
     const html = await readFile(new URL('../' + file, import.meta.url), 'utf8');
     assert.match(html, new RegExp(`<div class="eevl-loading" id="eevl-loading"[^>]*data-app="${app}"`));
     assert.match(html, /assets\/css\/page-loading\.css/);
-    assert.ok(html.indexOf('page-loading.js') < html.search(/<script type="module" src="app\.js/));
+    assert.ok(html.indexOf('page-loading.js') < html.search(/<script type="module" src="(?:\.\/)?(?:app|editor)\.js/));
     assert.match(html, /<script type="module" src="[^"]*page-loading\.js[^"]*" data-loader>/);
   });
 }
