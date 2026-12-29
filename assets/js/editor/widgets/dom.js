@@ -6,7 +6,7 @@
 //
 // Edit mode: dragging a widget moves it (10 px grid; arrow keys move it too). Interact mode: dragging operates the control. onCommand receives
 // {id, type, kind: 'level' | 'event', value}; a button sends {kind: 'event', value: 1} on press and {kind: 'event', value: 0} on release, each exactly once.
-import {resolveWidgetParams, widgetType, initialValue, hasValue, sameValue, changedChannels, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
+import {isScope, resolveWidgetParams, widgetType, initialValue, hasValue, sameValue, changedChannels, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 import {widgetSymbol} from './symbols.js?v=1.1.183';
 import {widgetSvg} from './svg.js?v=1.1.183';
 import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, knobValueAt, xyValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js?v=1.1.183';
@@ -43,7 +43,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     if (w.type === 'selector') { const list = selectorOptions(p); return `${name}: ${list[selectorIndex(list, valueOf(w))].label}`; }
     if (w.type === 'xy') { const v = valueOf(w); return `${name}: x ${v.x}, y ${v.y}`; }
     const v = Number.isFinite(st.value) ? String(Math.round(st.value * 1e6) / 1e6) : '—';
-    return w.type === 'scope' ? name : `${name}: ${v}${p.unit ? ` ${p.unit}` : ''}`;
+    return isScope(w.type) ? name : `${name}: ${v}${p.unit ? ` ${p.unit}` : ''}`;
   }
   function attrsOf(w, s) {
     const p = resolveWidgetParams(w.type, w.params), st = stateOf(w), a = {'data-widget-id': w.id, tabindex: '0', 'aria-label': labelOf(w, s)};

@@ -18,6 +18,7 @@ import { controlledStyle, timedSwitch, validateControlledParams } from '../edito
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
+import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import { createNetwork } from './network.js';
@@ -1496,7 +1497,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     if (b.type === 'to_file') record([String(b.comp.params.file || b.id).replace(/\.csv$/i, '')], b.inSig[0]);
-    if (WIDGET_SINKS.has(b.type)) record([String(b.id)], b.inSig[0]);   // a visualization widget of the Canvas records its signal under its id
+    if (WIDGET_SINKS.has(b.type)) widgetSignalNames({type: b.type, id: String(b.id)}).forEach((name, i) => record([name], b.inSig[i]));   // a visualization widget of the Canvas records its signals under its id
     b.params = b.comp.params;
     if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;

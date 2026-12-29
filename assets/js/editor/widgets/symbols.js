@@ -4,7 +4,7 @@
 // `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}; of a scope during
 // or after a run with acquisition, also {scope: {traces, t0, t1, trigger, state}, live, frozen}.
 import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue, axisOf, hasValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
-import {scopeTrace, screenLines} from './trace.js?v=1.1.183';
+import {scopeTrace, screenLines, xyScreen} from './trace.js?v=1.1.183';
 
 /** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. The decimal mark is the point in every language (docs/I18N.md, formatNumber): `lang` is kept for the callers and changes nothing. */
 export function formatValue(value, {decimals = null, step = 0, integer = false} = {}, lang = 'en') {
@@ -48,6 +48,14 @@ export function limitTexts({min, max}) {
 /** The value with its unit, as a scale writes it. */
 const readout = (p, st, lang) => formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : '');
 
+/** During a run, the lower right corner of a scope: a dot with the state (green: showing; muted: waiting for the trigger; red: still) and the button that holds the screen or lets it go on. */
+function holdButton(p, st, w, h) {
+  const out = [], still = st.frozen || st.scope?.state === 'stopped', bx = w - 26, by = h - 18;
+  out.push(circle(bx - 8, by + 8, 3, {fill: still ? 'red' : p.trigMode !== 'free' && st.scope?.state === 'waiting' ? 'muted' : 'ok'}), rect(bx + 0.5, by + 0.5, 21, 15, {rx: 3, fill: 'soft', stroke: 'line'}));
+  if (still) out.push(polyline([[bx + 8, by + 4], [bx + 15, by + 8], [bx + 8, by + 12], [bx + 8, by + 4]], {stroke: 'ink'})); else out.push(line(bx + 8.5, by + 4, bx + 8.5, by + 12, {sw: 2}), line(bx + 13.5, by + 4, bx + 13.5, by + 12, {sw: 2}));
+  return out;
+}
+const holdPart = (w, h) => ({x: w - 50, y: h - 30, w: 50, h: 30});
 /** Colors of the channels of a scope, in order. */
 const CHANNEL_TONES = ['accent', 'red', 'ok', 'ink', 'muted'];
 /** A window of time with 3 significant digits, however short. */
@@ -170,11 +178,17 @@ const DRAW = {
     prims.push(text(box.x - 3, box.y + 7, f(tr.ymax), {size: 7, anchor: 'end', fill: 'muted', mono: true}), text(box.x - 3, box.y + box.h, f(tr.ymin), {size: 7, anchor: 'end', fill: 'muted', mono: true}),
       text(box.x, h - 5, `${windowText(p.window)} s${p.unit ? ` · ${p.unit}` : ''}`, {size: 7, fill: 'muted'}));
     if (!st.live) return {prims, parts: {}};
-    // during a run: a dot with the state (green: showing; muted: waiting for the trigger; red: still) and the button that holds the screen or lets it go on
-    const still = st.frozen || seen?.state === 'stopped', bx = w - 26, by = h - 18;
-    prims.push(circle(bx - 8, by + 8, 3, {fill: still ? 'red' : p.trigMode !== 'free' && seen?.state === 'waiting' ? 'muted' : 'ok'}), rect(bx + 0.5, by + 0.5, 21, 15, {rx: 3, fill: 'soft', stroke: 'line'}));
-    if (still) prims.push(polyline([[bx + 8, by + 4], [bx + 15, by + 8], [bx + 8, by + 12], [bx + 8, by + 4]], {stroke: 'ink'})); else prims.push(line(bx + 8.5, by + 4, bx + 8.5, by + 12, {sw: 2}), line(bx + 13.5, by + 4, bx + 13.5, by + 12, {sw: 2}));
-    return {prims, parts: {hold: {x: w - 50, y: h - 30, w: 50, h: 30}}};
+    return {prims: [...prims, ...holdButton(p, st, w, h)], parts: {hold: holdPart(w, h)}};
+  },
+  xyscope(p, st, {w, h}, lang) {
+    const box = {x: 32, y: 14, w: 100, h: 100}, T = st.scope?.traces, tr = xyScreen(T?.[0]?.y ?? [], T?.[1]?.y ?? [], p, box), prims = [...labelText(p, w), rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, {fill: 'surface', stroke: 'line'})];
+    for (let i = 1; i < 4; i++) prims.push(line(box.x + 25 * i, box.y, box.x + 25 * i, box.y + box.h, {stroke: 'line', sw: 0.5, dash: '2 3'}), line(box.x, box.y + 25 * i, box.x + box.w, box.y + 25 * i, {stroke: 'line', sw: 0.5, dash: '2 3'}));
+    for (const pts of tr.lines) prims.push(polyline(pts));
+    if (tr.last) prims.push(circle(tr.last[0], tr.last[1], 2.5, {fill: 'red'}));   // where the path is now
+    const [x0, x1] = limitTexts({min: tr.xmin, max: tr.xmax}), [y0, y1] = limitTexts({min: tr.ymin, max: tr.ymax}), end = (x, y, s) => text(x, y, s, {size: fitSize(s, box.x - 4, 7), anchor: 'end', fill: 'muted', mono: true}), name = (x, y, s, anchor) => title(x, y, s, 28, {anchor, size: fitSize(s, 28, 8), fill: 'ink'});
+    prims.push(end(box.x - 3, box.y + 7, y1), end(box.x - 3, box.y + box.h, y0), text(box.x, 123, x0, {size: fitSize(x0, 34, 7), fill: 'muted', mono: true}), text(box.x + box.w, 123, x1, {size: fitSize(x1, 34, 7), anchor: 'end', fill: 'muted', mono: true}),
+      name(box.x + box.w / 2, 123, p.xlabel, 'middle'), name(box.x - 3, box.y + box.h / 2 + 3, p.ylabel, 'end'), text(box.x, h - 7, `${windowText(p.window)} s`, {size: 7, fill: 'muted'}));
+    return st.live ? {prims: [...prims, ...holdButton({trigMode: 'free'}, st, w, h)], parts: {hold: holdPart(w, h)}} : {prims, parts: {}};
   },
 };
 

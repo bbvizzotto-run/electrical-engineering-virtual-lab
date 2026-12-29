@@ -132,6 +132,7 @@
     "voltmeter",
     "vsine",
     "vsine3",
+    "xyscope",
     "zoh"
   ],
   "referencesRequired": []

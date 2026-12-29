@@ -20,6 +20,7 @@ export const PALETTE_ALIASES = Object.freeze({
   cmd_knob: ['potenciômetro', 'potentiometer', 'potenciómetro', 'botão rotativo', 'dial', 'perilla'],
   cmd_xy: ['joystick', 'pad', 'xy', 'plano', 'plane', 'touchpad'],
   cmd_selector: ['lista', 'menu', 'opções', 'options', 'opciones', 'chave seletora', 'dropdown'],
+  xyscope: ['osciloscópio xy', 'lissajous', 'plano de fase', 'phase plane', 'plano de estados', 'trajetória', 'trajectory', 'trayectoria', 'alfa beta', 'histerese', 'hysteresis', 'histéresis'],
   gauge: ['medidor', 'ponteiro', 'manômetro', 'velocímetro', 'meter', 'needle', 'dial', 'aguja', 'manómetro'],
   bar: ['barra', 'bargraph', 'nível', 'level', 'nivel', 'termômetro', 'thermometer', 'termómetro'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],

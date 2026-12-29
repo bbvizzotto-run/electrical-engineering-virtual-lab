@@ -18,6 +18,15 @@ export function uprightTransform(component, cx, cy) {
   return `translate(${cx} ${cy}) matrix(${uprightMatrix(component).join(' ')} 0 0)`;
 }
 
+/**
+ * SVG `transform` that keeps a whole drawing of W x H readable inside the box of a placed component, or null when it already is: never mirrored nor upside down; with the
+ * component turned by a quarter, the box is too, so the drawing reads from the bottom up. For an instrument, whose axes and texts have a meaning (widgets of the Canvas).
+ */
+export function uprightBoxTransform(component, W, H) {
+  const [a, b, c, d] = uprightMatrix(component), m = ((component.rotation ?? 0) % 180 === 0 ? [a, b, c, d] : [-c, -d, a, b]).map(clean);
+  return m.join() === '1,0,0,1' ? null : `translate(${W / 2} ${H / 2}) matrix(${m.join(' ')} 0 0) translate(${-W / 2} ${-H / 2})`;
+}
+
 /** Local direction vectors of the named preferences ('center' = no offset: the text is centred on its point). */
 const PREFER = Object.freeze({center: [0, 0], up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0], 'up-right': [1, -1], 'up-left': [-1, -1], 'down-right': [1, 1], 'down-left': [-1, 1]});
 /**

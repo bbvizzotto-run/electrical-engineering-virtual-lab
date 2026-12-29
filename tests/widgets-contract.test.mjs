@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WIDGET_TYPES, WIDGET_IDS, widgetType, resolveWidgetParams, widgetSignalType, signalCompatible, checkWidgetConnection, checkWidgetParams, widgetPorts, widgetSize, initialValue, snapValue, selectorOptions, widgetChannels, channelOf, changedChannels} from '../assets/js/editor/widgets/contract.js';
 
-test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales, a knob, a selector and an XY control', () => {
+test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales, a knob, a selector, an XY control and an XY scope', () => {
   const first = WIDGET_IDS.filter((i) => WIDGET_TYPES[i].first), sources = first.filter((i) => WIDGET_TYPES[i].role === 'source'), sinks = first.filter((i) => WIDGET_TYPES[i].role === 'sink');
-  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge', 'knob', 'selector', 'xy']);
+  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge', 'knob', 'selector', 'xy', 'xyscope']);
   assert.deepEqual(sources.sort(), ['button', 'numeric', 'slider', 'switch']);
   assert.deepEqual(sinks.sort(), ['display', 'led', 'scope']);
   assert.equal(widgetType('nope'), null);
@@ -55,6 +55,8 @@ test('parameters: defaults fill in, unknown names are dropped, invalid limits ar
   assert.equal(checkWidgetParams('scope', {window: 0})?.param, 'window');
   assert.equal(checkWidgetParams('scope', {autoscale: false, ymin: 1, ymax: 1})?.param, 'ymax');
   assert.equal(checkWidgetParams('scope', {autoscale: true, ymin: 1, ymax: 1}), null);
+  assert.equal(checkWidgetParams('xyscope'), null); assert.equal(checkWidgetParams('xyscope', {xmin: 2}), null); assert.equal(checkWidgetParams('xyscope', {autoscale: false, xmin: 2})?.param, 'xmax'); assert.equal(checkWidgetParams('xyscope', {autoscale: false, ymax: -1})?.param, 'ymax'); assert.equal(checkWidgetParams('xyscope', {window: 1, depth: 0.5})?.param, 'depth');
+  assert.deepEqual(widgetPorts('xyscope').map((p) => [p.id, p.kind, p.offset.y]), [['x', 'signal-in', 40], ['y', 'signal-in', 120]]);
   assert.equal(checkWidgetParams('switch', {initial: 1})?.param, 'initial');
   for (const id of ['gauge', 'bar']) { assert.equal(checkWidgetParams(id), null); assert.equal(checkWidgetParams(id, {min: 5, max: 5})?.param, 'max'); assert.equal(checkWidgetParams(id, {min: -5, max: 5}), null); }
 });

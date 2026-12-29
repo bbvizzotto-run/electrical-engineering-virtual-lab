@@ -22,6 +22,18 @@ model scope_demo
   simulation = transient(tStop=${tStop}, dt=1e-6, decimation=1000)
 end
 `;
+const XY = `evlm 1
+model xy_demo
+  netlist
+    A = sine(y=a, amp=1, f=50)
+    B = sine(y=b, amp=1, f=100, phase=90)
+    C = sine(y=c, amp=2, f=50, phase=90)
+    O1 = xyscope(x=a, y=b, caption='1:2', window=0.02, xlabel='i', ylabel='v')
+    O2 = xyscope(x=a, y=c, caption='equal', window=0.02, equal=true)
+  end
+  simulation = transient(tStop=500, dt=1e-5, decimation=100)
+end
+`;
 const face = (id) => `document.querySelector('#canvas [data-widget-face=${J(id)}]')`;
 const lines = (id) => ev(`[...${face(id)}.querySelectorAll('polyline')].map(p=>p.getAttribute('points'))`);
 const dot = (id) => ev(`${face(id)}.querySelector('circle')?.getAttribute('fill')||''`);
@@ -82,10 +94,10 @@ try {
   const d = await ev(`(()=>{const q=${T}.scopeData.O1;return {ch:q.channels,n:q.stored.t.length,from:q.stored.t[0],to:q.stored.t[q.stored.t.length-1],inResult:'instruments' in window.__fastSimLastResult}})()`);
   assert.deepEqual(d.ch, ['O1(1)', 'O1(2)']); assert.ok(d.n >= 20000, `${d.n} raw samples`); assert.ok(Math.abs(d.to - 0.05) < 1e-9 && d.from <= 0.03 + 1e-6); assert.equal(d.inResult, false);
   assert.equal((await lines('O1')).length, 2); await shot('03-finished');
-  // Stop before the first report of the Worker (kept from the page here): the samples and the last screen come all the same
+  // Stop with the report that carries the first capture still on its way (kept from the page here): the samples and the last screen come all the same
   await ev(`${T}.openModelText(${J(model(900))},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'third model');
-  await ev(`(()=>{const W=window.Worker;window.Worker=class extends W{set onmessage(f){super.onmessage=(e)=>{if(e.data?.type==='instruments')return;if(e.data?.type==='progress'||e.data?.type==='chunk')window.__steps=true;f(e)}}};window.__restoreWorker=()=>{window.Worker=W}})()`);
-  await ev(`${T}.runSimulation()`); await wait(() => ev(`!!window.__steps`), 'the run has taken steps'); assert.equal(await state('O1'), undefined);
+  await ev(`(()=>{const W=window.Worker;window.Worker=class extends W{set onmessage(f){super.onmessage=(e)=>{if(e.data?.type==='instruments'){if(e.data.list.some((i)=>i.id==='O1'&&i.capture))window.__held=true;return}if(e.data?.type==='progress'||e.data?.type==='chunk')window.__steps=true;f(e)}}};window.__restoreWorker=()=>{window.Worker=W}})()`);
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`!!window.__steps&&!!window.__held`), 'the run has taken steps and sent a capture'); assert.equal(await state('O1'), undefined);
   await ev(`document.querySelector('#stop-sim').click()`); await wait(() => ev(`!!${T}.scopeData?.O1`), 'samples without any report'); assert.ok(await ev(`${T}.scopeData.O3.stored.t.length`) > 1000); assert.equal((await lines('O1')).length, 2, 'the last screen'); await ev(`window.__restoreWorker()`);
   await ev(`${T}.openModelText(${J(model(0.05))},'g.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'fourth model');
   await ev(`window.__fastSimLastResult=null;${T}.runSimulation()`); await wait(() => ev(`!!window.__fastSimLastResult`), 'finished again', 60000);
@@ -95,6 +107,19 @@ try {
   await ev(`(()=>{const make=URL.createObjectURL;window.__csv=null;URL.createObjectURL=(b)=>{b.text().then(t=>{window.__csv=t});return make.call(URL,b)}})()`);
   await act('O1', 'scope-csv'); await wait(() => ev(`!!window.__csv`), 'CSV'); const csv = await ev(`(()=>{const l=window.__csv.trim().split('\\n');return {head:l[0],n:l.length-1}})()`);
   assert.equal(csv.head, 't,O1(1),O1(2)'); assert.equal(csv.n, d.n); await shot('04-figure');
+  // XY scope: the path during the run, held, and as a figure of matched pairs
+  await ev(`${T}.view.inspector.hide()`);   // it lies over the Canvas
+  await ev(`${T}.openModelText(${J(XY)},'xy.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 2, 'XY model');
+  await ev(`${T}.runSimulation()`); await wait(async () => (await state('O1'))?.t1 > 0.05, 'the path is live'); const path1 = await lines('O1'); assert.ok(path1.length >= 1 && path1[0].split(' ').length > 100);
+  // whatever the placement, the instrument reads the right way up: the opening of the parabola is down, and the title above it
+  const upright = () => ev(`(()=>{const f=${face('O1')},l=f.querySelector('polyline'),m=l.getScreenCTM(),t=[...f.querySelectorAll('text')].find(e=>e.textContent==='1:2').getBoundingClientRect(),b=l.getBoundingClientRect();return {m:[m.a,m.b,m.c,m.d].map(v=>Math.sign(Math.round(v*100))).join(),above:t.bottom<=b.top+2}})()`);
+  const O1 = `${T}.doc.getComponent('O1')`; assert.deepEqual(await upright(), {m: '1,0,0,1', above: true}, `placement: ${await ev(`${O1}.rotation+' '+${O1}.mirror`)}`);
+  await press('O1'); assert.equal((await state('O1')).frozen, true); const still = await lines('O1'); await sleep(400); assert.deepEqual(await lines('O1'), still); await shot('05-xy-running');
+  await press('O1'); assert.equal((await state('O1')).frozen, false);
+  await ev(`document.querySelector('#stop-sim').click()`); await wait(() => ev(`!!${T}.scopeData?.O1`), 'the samples of the XY scope');
+  await act('O1', 'scope-figure'); await wait(async () => (await figs()).some((f) => f.title === '1:2'), 'XY figure');
+  const err = await ev(`(()=>{const f=${T}.figures.exportState().figures.map(f=>f.spec??f).find(s=>s.axes[0].title==='1:2').axes[0],t=f.traces[0];return {n:t.x.length,e:Math.max(...t.x.map((v,i)=>Math.abs(t.y[i]-(1-2*v*v)))),x:f.xlabel}})()`);
+  assert.ok(err.n > 1000 && err.e < 1e-9, J(err)); assert.match(err.x, /^i/); await shot('06-xy-figure');
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Oscilloscope in the FastSim: passed.');
 } finally { await page.close(); }

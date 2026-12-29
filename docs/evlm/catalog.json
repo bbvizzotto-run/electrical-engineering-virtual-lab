@@ -20902,6 +20902,171 @@
     }
    }
   },
+  "xyscope": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "XYS",
+   "name": {
+    "pt-BR": "Osciloscópio XY (widget)",
+    "en": "XY scope (widget)",
+    "es": "Osciloscopio XY (widget)"
+   },
+   "ports": [
+    {
+     "id": "x",
+     "kind": "in"
+    },
+    {
+     "id": "y",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "xlabel": {
+     "kind": "text",
+     "default": "x",
+     "max": 12,
+     "label": {
+      "pt-BR": "Nome do eixo horizontal",
+      "en": "Name of the horizontal axis",
+      "es": "Nombre del eje horizontal"
+     }
+    },
+    "ylabel": {
+     "kind": "text",
+     "default": "y",
+     "max": 12,
+     "label": {
+      "pt-BR": "Nome do eixo vertical",
+      "en": "Name of the vertical axis",
+      "es": "Nombre del eje vertical"
+     }
+    },
+    "window": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Tempo de trajetória mostrado (s)",
+      "en": "Time of path shown, in s",
+      "es": "Tiempo de trayectoria mostrado (s)"
+     }
+    },
+    "autoscale": {
+     "kind": "bool",
+     "default": true,
+     "label": {
+      "pt-BR": "Escalas automáticas",
+      "en": "Automatic scales",
+      "es": "Escalas automáticas"
+     }
+    },
+    "xmin": {
+     "kind": "number",
+     "default": "-1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Mínimo do eixo horizontal",
+      "en": "Horizontal axis minimum",
+      "es": "Mínimo del eje horizontal"
+     }
+    },
+    "xmax": {
+     "kind": "number",
+     "default": "1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Máximo do eixo horizontal",
+      "en": "Horizontal axis maximum",
+      "es": "Máximo del eje horizontal"
+     }
+    },
+    "ymin": {
+     "kind": "number",
+     "default": "-1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Mínimo do eixo vertical",
+      "en": "Vertical axis minimum",
+      "es": "Mínimo del eje vertical"
+     }
+    },
+    "ymax": {
+     "kind": "number",
+     "default": "1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Máximo do eixo vertical",
+      "en": "Vertical axis maximum",
+      "es": "Máximo del eje vertical"
+     }
+    },
+    "equal": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Mesma escala nos dois eixos",
+      "en": "Same scale on both axes",
+      "es": "Misma escala en los dos ejes"
+     }
+    },
+    "depth": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Tempo guardado (s; 0 = uma janela)",
+      "en": "Stored time (s; 0 = one window)",
+      "es": "Tiempo guardado (s; 0 = una ventana)"
+     }
+    },
+    "savePeriod": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Período de salvamento (s; 0 = todo passo)",
+      "en": "Saving period (s; 0 = every step)",
+      "es": "Período de guardado (s; 0 = cada paso)"
+     }
+    },
+    "maxSamples": {
+     "kind": "integer",
+     "default": "1000000",
+     "min": 100,
+     "max": 10000000,
+     "label": {
+      "pt-BR": "Máximo de amostras guardadas",
+      "en": "Maximum stored samples",
+      "es": "Máximo de muestras guardadas"
+     }
+    }
+   }
+  },
   "zoh": {
    "category": "discrete",
    "palette": true,
