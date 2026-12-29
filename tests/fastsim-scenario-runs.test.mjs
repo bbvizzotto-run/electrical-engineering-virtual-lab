@@ -7,7 +7,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 /** Workers that answer when told to. */
 function lab() {
   const all = []; let most = 0;
-  const makeWorker = () => { const w = { sent: [], dead: false, postMessage(m) { this.sent.push(m); }, terminate() { this.dead = true; }, say(data) { this.onmessage({ data }); } }; all.push(w); most = Math.max(most, all.filter((x) => !x.dead).length); return w; };
+  const makeWorker = () => { const w = { sent: [], dead: false, postMessage(m) { this.sent.push(m); }, terminate() { this.dead = true; }, say(data) { this.onmessage?.({ data }); } }; all.push(w); most = Math.max(most, all.filter((x) => !x.dead).length); return w; };
   return { all, makeWorker, get most() { return most; } };
 }
 const jobs = (n) => Array.from({ length: n }, (_, i) => ({ scenario: { name: `s${i}` }, message: { type: 'run', i } }));
@@ -71,4 +71,21 @@ test('the number of threads a person may choose: 1 up to the threads of the devi
   assert.deepEqual([maxThreads({ hardwareConcurrency: 8 }), maxThreads({ hardwareConcurrency: 1 }), maxThreads({})], [7, 1, 1]);
   assert.deepEqual([threadsToUse(nav, undefined), threadsToUse(nav, null), threadsToUse(nav, 2), threadsToUse(nav, 7), threadsToUse(nav, 20), threadsToUse(nav, 0), threadsToUse(nav, 2.5)], [4, 4, 2, 7, 7, 1, 4]);
   assert.equal(threadsToUse({ hardwareConcurrency: 16, deviceMemory: 8 }, undefined), 8);
+});
+
+test('Stop clears every time limit and drops what waits; a new batch afterwards starts clean; a message that cannot be sent fails the job at once', async () => {
+  const live = new Set(), real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  globalThis.setTimeout = (fn, ms, ...a) => { const t = real.set(fn, ms, ...a); if (ms >= 1000) live.add(t); return t; };
+  globalThis.clearTimeout = (t) => { live.delete(t); return real.clear(t); };
+  try {
+    const l = lab(), got = [];
+    const r = runScenarios(jobs(5), { makeWorker: l.makeWorker, limit: 2, reuse: true, timeoutMs: 120000, onResult: (s) => got.push(s.name), onError: () => assert.fail('none') });
+    await tick(); assert.equal(live.size, 2);
+    r.terminate(); await r.finished; assert.equal(live.size, 0); assert.equal(l.all.length, 2); assert.ok(l.all.every((w) => w.dead && w.onmessage === null));
+    const l2 = lab(), r2 = runScenarios(jobs(2), { makeWorker: l2.makeWorker, limit: 1, reuse: true, timeoutMs: 120000, onResult: (s) => got.push(s.name), onError: () => assert.fail('none') });
+    await tick(); l2.all[0].say({ type: 'flowResult' }); assert.equal(live.size, 1); l2.all[0].say({ type: 'flowResult' });   // the second answer of the same job is ignored
+    assert.equal(l2.all.length, 1); l2.all[0].say({ type: 'flowResult' }); await r2.finished; assert.equal(live.size, 0); assert.deepEqual(got, ['s0', 's1']);
+    const bad = [], l3 = lab(), r3 = runScenarios(jobs(1), { makeWorker: () => { const w = l3.makeWorker(); w.postMessage = () => { throw new Error('clone'); }; return w; }, limit: 1, timeoutMs: 120000, onResult: () => assert.fail('none'), onError: (s, m) => bad.push(m.message) });
+    await r3.finished; assert.deepEqual(bad, ['clone']); assert.equal(live.size, 0);
+  } finally { globalThis.setTimeout = real.set; globalThis.clearTimeout = real.clear; }
 });

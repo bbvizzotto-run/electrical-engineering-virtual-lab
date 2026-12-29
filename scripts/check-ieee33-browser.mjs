@@ -21,6 +21,12 @@ try{
   await ev("(()=>{const f=document.querySelector('#scn-threads');f.value='2';f.dispatchEvent(new Event('change',{bubbles:true}))})()");
   await ev("document.querySelector('#scn-run').click()");
   await wait(()=>ev(`!${T}.scenarioState().running && ${T}.scnResults.size===33`),'batch with 2 threads',60000);
+  // Stop in the middle and run again: the second batch ends with every scenario (no time limit or Worker of the first is left)
+  await ev(`${T}.scnResults.clear?.()`);
+  await ev("document.querySelector('#scn-run').click()");await wait(()=>ev("!document.querySelector('#stop-sim').hidden"),'running');
+  await ev("document.querySelector('#stop-sim').click()");await wait(()=>ev(`!${T}.scenarioState().running`),'stopped');
+  await ev("document.querySelector('#scn-run').click()");
+  await wait(()=>ev(`!${T}.scenarioState().running && ${T}.scnResults.size===33`),'batch after Stop',60000);
   await ev(`${T}.scnResults.clear?.()`);
   await ev(`${T}.scenarioActions.runSelected(${T}.scenarioState().scenarios.map(s=>s.name));true`);
   await wait(()=>ev(`!${T}.scenarioState().running && ${T}.scnResults.size===33`),'batch finished',60000);
