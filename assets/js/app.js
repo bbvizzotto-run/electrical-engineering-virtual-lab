@@ -27,7 +27,9 @@ function renderCategories() {
 // Todo aplicativo aberto pela página principal abre em nova aba (pedido do autor, 19/12/2026): a página principal fica aberta.
 function card(s) {
   const available = s.status === 'available' && safePath(s.path);
-  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryNames(s))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p>${authorsLine(s)}<div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}" target="_blank" rel="noopener">${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
+  const image = `<img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230">`;
+  const artwork = available ? `<a class="card-image-link" href="${available}" target="_blank" rel="noopener" aria-label="${escape(localized(s.title))}">${image}</a>` : image;
+  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art">${artwork}<span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryNames(s))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p>${authorsLine(s)}<div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}" target="_blank" rel="noopener">${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
 }
 function render() {
   renderCategories();
@@ -55,6 +57,8 @@ function setupFeatured() {
     categoryLabel.textContent = 'EEVL / ' + categoryName(slide.category).toLocaleUpperCase(language);
     $('#featured-image').src = safePath(slide.id === 'siso-design' ? 'assets/images/control-lab.svg' : slide.thumbnail);
     $('#featured-link').href = safePath(slide.path);
+    $('#featured-image-link').href = safePath(slide.path);
+    $('#featured-image-link').setAttribute('aria-label', localized(slide.title));
     pause.textContent = paused ? '▶' : 'Ⅱ';
     pause.setAttribute('aria-pressed', String(paused));
     pause.setAttribute('aria-label', t(paused ? 'featuredResume' : 'featuredPause'));

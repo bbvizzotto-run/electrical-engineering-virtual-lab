@@ -357,3 +357,7 @@ En Buck PID, los límites acumulados de tensión y corriente se expanden con nue
 extremos sin contraerse al salir los datos de la ventana. Reiniciar borra la escala;
 los cuerpos de las funciones numéricas y el archivo fuente original se conservan.
 La clasificación experimental y las limitaciones científicas no cambian.
+
+### Abertura direta
+
+Os wrappers legados abrem diretamente o simulador traduzido, sem a página intermediária de descrição. Os endereços antigos com `?full=1` continuam funcionando; `?about=1` permite consultar a descrição, os créditos e as referências. O catálogo abre tanto a imagem quanto o botão do aplicativo em nova guia. O arquivo original e a sobreposição de tradução não mudam.

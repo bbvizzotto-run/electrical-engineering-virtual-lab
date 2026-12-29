@@ -2,7 +2,9 @@
 
 O botão **Adicionar aplicativo ou link** abre os aplicativos do catálogo do EEVL, com busca. O escolhido entra no slide e funciona ao apresentar. Um endereço externo entra como link. O mesmo comando está no menu do slide e nas áreas vazias dos [layouts](EEVL-LECTURE-LAYOUTS.md).
 
-No editor, o aplicativo aparece como um quadro com o título e se move, gira, copia e troca de layout como os demais objetos. Enter, um duplo clique ou **Trocar aplicativo**, no menu e nas propriedades, abre de novo a escolha.
+No editor, o aplicativo aparece como um quadro com o título e se move, gira, copia e troca de layout como os demais objetos. Enter, um duplo clique ou **Simular aplicativo** (nas propriedades) abre uma janela interativa sem sair da edição. **Trocar aplicativo**, no menu e nas propriedades, abre de novo a escolha.
+
+Aplicativos sem modo compacto podem ser simulados nessa janela, mas ainda não têm um protocolo para guardar o estado no slide; o editor informa isso e não oferece um botão de salvamento fictício. Os aplicativos com modo compacto usam a mesma janela para preparar valores, controles e limites. A janela é encerrada ao fechar, sem deixar uma simulação em segundo plano.
 
 ## Formato
 

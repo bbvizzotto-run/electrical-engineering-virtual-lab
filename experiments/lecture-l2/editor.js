@@ -500,7 +500,7 @@ function editText(id, cell) {
   if (id !== TITLE && currentSlide().objects.find(item => item.id === id)?.generated) { openSources(); return; }
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
-  if (object && isLectureApp(object.content)) { changeApp(object); return; }
+  if (object && isLectureApp(object.content)) { setupApp(object); return; }
   if (object && isLectureQuestion(object.content)) { changeQuestion(object); return; }
   // A part of a simulation has its choices in the properties.
   if (object && isLectureSimPart(object.content)) { showProperties(); return; }
@@ -645,11 +645,11 @@ function appPanel(panel, object) {
   button.type = 'button';
   button.dataset.change = '';
   button.addEventListener('click', () => changeApp(object));
-  const setup = makeElement('button', '', label('app-setup'));
+  const setup = makeElement('button', '', label('app-preview'));
   setup.type = 'button';
   setup.dataset.setup = '';
   setup.addEventListener('click', () => setupApp(object));
-  setup.hidden = object.content.attrs['data-app-view'] !== 'compact';
+  if (object.content.attrs['data-app-view'] === 'compact') setup.textContent = label('app-setup');
   const actions = makeElement('div', 'theme-actions');
   actions.append(setup, button);
   const { 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls, 'data-app-limits': limits } = object.content.attrs;
@@ -691,7 +691,7 @@ function appPanel(panel, object) {
     compact.hidden = !app?.lessonView && !box.checked;
     // Written outside of the editor: the lesson opens the whole page, and the mark can be taken away.
     if (app && !app.lessonView && box.checked) compact.append(makeElement('span', 'math-error', label('app-compact-none')));
-    setup.hidden = !(app?.lessonView && box.checked);
+    setup.textContent = label(app?.lessonView && box.checked ? 'app-setup' : 'app-preview');
     inside.hidden = !keep.checked && !(app?.lessonFile && box.checked);
     if (inside.hidden) return;
     if (!app?.lessonFile) { inside.append(makeElement('span', 'math-error', label('app-inside-none'))); return; }

@@ -6,12 +6,13 @@ const root=new URL('../',import.meta.url);
 const read=path=>readFile(new URL(path,root),'utf8');
 const catalog=JSON.parse(await read('data/simulators.json'));
 // O SISO roda direto na própria página desde 19/12/2026 (sem iframe), com a tradução sobreposta no próprio documento.
-const legacy=catalog.filter(item=>item.version?.startsWith('original-'));
+const legacy=(await Promise.all(catalog.filter(item=>item.status === 'available').map(async item=>({item, html:await read(item.path)})))).filter(({html})=>html.includes('class="legacy-frame"')).map(({item})=>item);
 
-test('Legacy full-page button opens the translated wrapper mode, not the raw original',async()=>{
- assert.equal(legacy.length,5);
+test('All legacy wrappers open their translated simulator directly, not the raw original',async()=>{
+ assert.equal(legacy.length,9);
  for(const item of legacy){
   const html=await read(item.path);
+  assert.match(html,/<body class="is-full" data-simulator=/,item.id);
   assert.match(html,/<a class="button primary" href="\?full=1" data-i18n="fullscreen">/,item.id);
   assert.doesNotMatch(html,/<a [^>]*href="\.\/app\.html"/,item.id);
   assert.match(html,/<iframe class="legacy-frame" src="\.\/app\.html(?:\?[^"<>]*)?"/,item.id);
@@ -19,10 +20,10 @@ test('Legacy full-page button opens the translated wrapper mode, not the raw ori
  }
 });
 
-test('Full-page mode is driven by the full query parameter and stretches the frame',async()=>{
+test('Full-page mode is the default and stretches the frame; metadata is opt-in',async()=>{
  const lab=await read('assets/js/lab.js');
- assert.match(lab,/URLSearchParams\(location\.search\)\.has\('full'\)/);
- assert.match(lab,/classList\.add\('is-full'\)/);
+ assert.match(lab,/!new URLSearchParams\(location\.search\)\.has\('about'\)/);
+ assert.match(lab,/classList\.toggle\('is-full',/);
  const css=await read('assets/css/main.css');
  assert.match(css,/body\.is-full \.sim-wrapper>:not\(\.legacy-frame\)\{display:none\}/);
  assert.match(css,/body\.is-full \.legacy-frame\{[^}]*height:auto/);

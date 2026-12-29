@@ -210,6 +210,24 @@ try {
     assert.deepEqual(await run(usable), free);
   }
 
+  // A legacy miniapp without a state protocol can still be used in the editor.
+  if (runs('teacher')) {
+    await editor('pt-BR');
+    await add('buck-steady');
+    await click('[data-setup]');
+    const inner = `document.querySelector('#app-setup-place iframe')?.contentDocument?.querySelector('.legacy-frame')?.contentDocument`;
+    await page.wait(() => ev(`!!(${inner})?.querySelector('#vinn')`), 'Simulador Buck interativo');
+    assert.equal(await ev(`${DIALOG}.contentDocument.body.classList.contains('is-full')`), true);
+    assert.equal(await ev("document.querySelector('#app-setup-use').hidden && document.querySelector('#app-setup-controls').hidden"), true);
+    const initial = await ev(`(${inner}).querySelector('#metrics').textContent`);
+    await ev(`(() => { const x = (${inner}).querySelector('#vinn'); x.value = '60'; x.dispatchEvent(new Event('input', {bubbles: true})); })()`);
+    await page.wait(() => ev(`(${inner}).querySelector('#metrics').textContent !== ${JSON.stringify(initial)}`), 'Buck recalculado');
+    await click('#app-setup-cancel');
+    await page.wait(() => ev("!document.querySelector('#app-setup-place').childElementCount"), 'Prévia fechada');
+    await save();
+    assert.deepEqual(await element(), { 'data-app': 'buck-steady' }, 'Não guardar estado sem protocolo');
+  }
+
   if (runs('teacher')) for (const app of apps) {
     const use = CASES[app.id];
     await editor('pt-BR');
