@@ -116,3 +116,14 @@ export function contourSegments(grid,level){
  }
  return segments;
 }
+
+
+export function checkState(input){
+ if(!input||!input.parameters||!input.view||!input.probe||!Object.hasOwn(presets,input.preset))throw new RangeError('parameters');
+ const p=validate(input.parameters),v=input.view,b=input.probe;
+ if(![2,4,6,10].includes(p.extent)||!['auto','cart','cyl','sph'].includes(v.coordinates)||
+    ![7,9,11,13,15,17,19].includes(v.density)||!['vectors','heat','lines','equip'].every(key=>typeof v[key]==='boolean')||
+    !['x','y'].every(key=>typeof b[key]==='number'&&Number.isFinite(b[key])&&Math.abs(b[key])<=1e6))throw new RangeError('parameters');
+ return {parameters:{...Object.fromEntries(Object.keys(createDefaults()).map(key=>[key,p[key]])),charges:p.charges.map(({x,y,q})=>({x,y,q}))},
+   probe:{x:b.x,y:b.y},preset:input.preset,view:{coordinates:v.coordinates,density:v.density,vectors:v.vectors,heat:v.heat,lines:v.lines,equip:v.equip}};
+}

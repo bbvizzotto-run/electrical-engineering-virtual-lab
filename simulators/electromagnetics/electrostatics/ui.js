@@ -1,10 +1,12 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import {initialize} from '../../../assets/js/common.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language,t} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import {createDefaults,presets,validate,fieldAt,coordinates,seeds,traceLine,logRange,equipotentialLevels,contourSegments,MAX_CHARGES} from './model.js';
+import {createDefaults,presets,validate,fieldAt,coordinates,seeds,traceLine,logRange,equipotentialLevels,contourSegments,MAX_CHARGES,checkState} from './model.js';
 import {blocks} from './equations.js';
 
 const $=id=>document.getElementById(id),canvas=$('plot'),ctx=canvas.getContext('2d');
+let portable=null;
 let dictionaries={},s=createDefaults(),loaded=false,W=800,H=571,dirty=true,dragging=null,range={low:0,high:2};
 const probe={x:0,y:.6};
 const tr=(key,values={})=>Object.entries(values).reduce((text,[name,value])=>text.replaceAll('{'+name+'}',String(value)),dictionaries[language]?.[key]??dictionaries.en?.[key]??key);
@@ -18,9 +20,9 @@ function chargeList(){
   const row=document.createElement('div');row.className='chargeitem';
   const dot=document.createElement('span');dot.className='dot'+(c.q<0?' neg':'');dot.textContent=c.q<0?'−':'+';
   const input=document.createElement('input');input.type='number';input.min=-20;input.max=20;input.step='any';input.value=c.q;input.setAttribute('aria-label',tr('chargeAria',{n:i+1}));
-  input.onchange=()=>{const q=input.valueAsNumber;if(!Number.isFinite(q)||Math.abs(q)>20){input.value=c.q;return;}c.q=q;chargeList();dirty=true;};
+  input.onchange=()=>{const q=input.valueAsNumber;if(!Number.isFinite(q)||Math.abs(q)>20){input.value=c.q;return;}c.q=q;chargeList();dirty=true;portable?.changed();};
   const del=document.createElement('button');del.type='button';del.textContent='×';del.setAttribute('aria-label',tr('removeCharge',{n:i+1}));
-  del.onclick=()=>{s.charges.splice(i,1);chargeList();dirty=true;};
+  del.onclick=()=>{s.charges.splice(i,1);chargeList();dirty=true;portable?.changed();};
   row.append(dot,input,del);el.append(row);
  });
  for(const id of ['add-positive','add-negative'])$(id).disabled=s.charges.length>=MAX_CHARGES;
@@ -153,7 +155,7 @@ function render(){
 function setProbe(x,y){probe.x=x;probe.y=y;$('probe-x').value=Number(x.toFixed(3));$('probe-y').value=Number(y.toFixed(3));dirty=true;}
 function move(e){
  const box=canvas.getBoundingClientRect(),p=xy((e.clientX-box.left)*W/box.width,(e.clientY-box.top)*H/box.height);
- if(dragging!==null){s.charges[dragging].x=p.x;s.charges[dragging].y=p.y;dirty=true;}else setProbe(p.x,p.y);
+ if(dragging!==null){s.charges[dragging].x=p.x;s.charges[dragging].y=p.y;dirty=true;}else setProbe(p.x,p.y);portable?.changed();
 }
 canvas.onpointerdown=e=>{
  dragging=null;
@@ -165,7 +167,7 @@ canvas.onpointerup=canvas.onpointercancel=e=>{if(canvas.hasPointerCapture(e.poin
 canvas.onkeydown=e=>{
  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();
  const h=s.extent/100*(e.shiftKey?5:1);
- setProbe(probe.x+(e.key==='ArrowRight'?h:e.key==='ArrowLeft'?-h:0),probe.y+(e.key==='ArrowUp'?h:e.key==='ArrowDown'?-h:0));
+ setProbe(probe.x+(e.key==='ArrowRight'?h:e.key==='ArrowLeft'?-h:0),probe.y+(e.key==='ArrowUp'?h:e.key==='ArrowDown'?-h:0));portable?.changed();
 };
 $('mode').onchange=()=>{controls();math();dirty=true;};
 $('preset').onchange=preset;
@@ -178,10 +180,11 @@ $('rref').onchange=()=>{const v=$('rref').valueAsNumber;if(v>=.01&&v<=100){s.rre
 $('probe-form').onsubmit=e=>{
  e.preventDefault();const x=$('probe-x').valueAsNumber,y=$('probe-y').valueAsNumber;
  if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1e6||Math.abs(y)>1e6){$('notice').textContent=tr('invalid');return;}
- probe.x=x;probe.y=y;dirty=true;
+ probe.x=x;probe.y=y;dirty=true;portable?.changed();
 };
 for(const [id,q] of [['add-positive',1],['add-negative',-1]])$(id).onclick=()=>{if(s.charges.length>=MAX_CHARGES)return;s.charges.push({x:(s.charges.length%4-1.5)*.55,y:.9,q});chargeList();dirty=true;};
 $('reset').onclick=()=>{
+ if(portable?.reset())return;
  const mode=$('mode').value;Object.assign(s,{...createDefaults(),mode,extent:+$('extent').value});
  for(const id of ['strength','radius','separation','rref','material'])$(id).value=s[id];
  setProbe(0,.6);preset();controls();math();
@@ -196,6 +199,14 @@ try{
  const response=await fetch(new URL('./locales.json',import.meta.url));if(!response.ok)throw Error();
  dictionaries=await response.json();await initialize();loaded=true;
  validate(s);preset();translate();render();
+ portable=await registerPageState({id:'electrostatics',version:1,check:checkState,
+   read:()=>({parameters:s,probe,preset:$('preset').value,view:{coordinates:$('coord-system').value,density:Number($('density').value),...Object.fromEntries(['vectors','heat','lines','equip'].map(id=>[id,$(id).checked]))}}),
+   write:state=>{s=state.parameters;$('preset').value=state.preset;
+     for(const id of ['mode','strength','radius','separation','rref','material','extent'])$(id).value=s[id];
+     $('coord-system').value=state.view.coordinates;$('density').value=state.view.density;
+     for(const id of ['vectors','heat','lines','equip'])$(id).checked=state.view[id];
+     setProbe(state.probe.x,state.probe.y);chargeList();controls();math();dirty=true;
+   }},{translate:t});
 }catch(error){
  console.error(error);$('notice').textContent=tr('error_load')==='error_load'?'Unable to load / Falha ao carregar / Error al cargar. Use HTTP/HTTPS.':tr('error_load');
 }

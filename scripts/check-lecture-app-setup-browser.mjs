@@ -228,6 +228,32 @@ try {
     assert.deepEqual(await element(), { 'data-app': 'buck-steady' }, 'Não guardar estado sem protocolo');
   }
 
+  // A full-page application discovers its state support through its own message;
+  // Lecture never needs to know its parameter names or numeric model.
+  if (runs('teacher')) {
+    await editor('pt-BR');
+    await add('transmission-line');
+    await prepare();
+    assert.equal(await ev("document.querySelector('#app-setup-controls').hidden"), true);
+    await inside(DIALOG, set('[name="lengthKm"]', '600'));
+    await inside(DIALOG, press('#show-pi'));
+    await click('#app-setup-use');
+    await save();
+    const attrs = await element();
+    assert.equal(attrs['data-app-view'], undefined);
+    const saved = JSON.parse(attrs['data-app-values']);
+    assert.equal(saved.version, 1);
+    assert.equal(saved.state.parameters.lengthKm, 600);
+    assert.equal(saved.state.representation, 'pi');
+    await prepare();
+    assert.equal(await inside(DIALOG, value('[name="lengthKm"]')), '600');
+    assert.equal(await inside(DIALOG, "document.querySelector('#show-pi').getAttribute('aria-pressed')"), 'true');
+    await inside(DIALOG, set('[name="lengthKm"]','200'));
+    await inside(DIALOG, press('#reset'));
+    assert.equal(await inside(DIALOG, value('[name="lengthKm"]')), '600');
+    await click('#app-setup-cancel');
+  }
+
   if (runs('teacher')) for (const app of apps) {
     const use = CASES[app.id];
     await editor('pt-BR');

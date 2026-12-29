@@ -1,11 +1,13 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import {initialize} from '../../../assets/js/common.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language,t} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import * as c from '../../../assets/js/core/complex.js';
-import {defaults, presets, solve} from './model.js';
+import {defaults, presets, solve, checkState} from './model.js';
 import {steps} from './equations.js';
 
 const $ = id => document.getElementById(id), form = $('parameters');
+let portable = null;
 let dictionary = {}, result, selectedTerm = 'av', representation = 'twoport', experiment = 'lesson', errorCode = '';
 const tr = (key, values = {}) => Object.entries(values).reduce((s, [k, v]) => s.replaceAll('{'+k+'}', String(v)), dictionary[language]?.[key] ?? dictionary.en?.[key] ?? key);
 const number = (x, digits = 5) => new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: digits, notation: x !== 0 && (Math.abs(x) < .001 || Math.abs(x) > 1e6) ? 'scientific' : 'standard'}).format(Object.is(x, -0) ? 0 : x);
@@ -168,7 +170,7 @@ form.addEventListener('input', event => {
 });
 $('length-slider').addEventListener('input', event => {form.elements.lengthKm.value = event.target.value;run();});
 $('lossless').addEventListener('click', () => {form.elements.resistanceOhmKm.value=0;run();});
-$('reset').addEventListener('click', () => selectExperiment('lesson'));
+$('reset').addEventListener('click', () => { if (!portable?.reset()) selectExperiment('lesson'); });
 function selectExperiment(name) {
   experiment = name; fill(presets[name]);
   document.querySelectorAll('[data-preset]').forEach(button => {button.classList.toggle('active',button.dataset.preset===name);button.setAttribute('aria-pressed',String(button.dataset.preset===name));});
@@ -187,6 +189,16 @@ try {
   const response = await fetch(new URL('./locales.json',import.meta.url));
   if (!response.ok) throw new Error('locales'); dictionary = await response.json();
   await initialize(); selectExperiment('lesson');
+  portable = await registerPageState({id:'transmission-line',version:1,check:checkState,
+    read:()=>({parameters:read(),experiment,term:selectedTerm,representation,quantity:$('quantity').value,probe:Number($('probe').value)}),
+    write:state=>{
+      experiment=state.experiment;selectedTerm=state.term;representation=state.representation;
+      fill(state.parameters);$('quantity').value=state.quantity;$('probe').value=state.probe;
+      document.querySelectorAll('[data-preset]').forEach(button=>{button.classList.toggle('active',button.dataset.preset===experiment);button.setAttribute('aria-pressed',String(button.dataset.preset===experiment));});
+      $('show-twoport').setAttribute('aria-pressed',String(representation==='twoport'));
+      $('show-pi').setAttribute('aria-pressed',String(representation==='pi'));
+      run();translate();
+    }}, {translate:t});
 } catch (error) {
   console.error(error); $('results').hidden=true;$('error').hidden=false;
   text('error',tr('loadError'));

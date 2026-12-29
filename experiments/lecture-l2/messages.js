@@ -453,6 +453,7 @@ export const messages = {
   'app-inside-missing': ['Aula salva, mas sem guardar nela: {apps}. No arquivo, abre do site, com internet.', 'Lesson saved, but without keeping in it: {apps}. In the file it opens from the site, with internet.', 'Clase guardada, pero sin guardar en ella: {apps}. En el archivo se abre desde el sitio, con internet.'],
   'app-preview': ['Simular aplicativo', 'Run application', 'Simular aplicación'],
   'app-preview-hint': ['Experimente o aplicativo sem sair da edição. Este aplicativo ainda não oferece salvamento do estado no slide.', 'Try the application without leaving the editor. This application does not yet support saving its state in the slide.', 'Pruebe la aplicación sin salir del editor. Esta aplicación aún no permite guardar su estado en la diapositiva.'],
+  'app-state-hint': ['Configure e simule. Usar na aula guarda os parâmetros e a visualização atual.', 'Configure and simulate. Use in the lesson saves the parameters and current view.', 'Configure y simule. Usar en la clase guarda los parámetros y la vista actual.'],
   'app-preview-close': ['Fechar', 'Close', 'Cerrar'],
   'app-setup': ['Definir valores e controles', 'Set values and controls', 'Definir valores y controles'],
   'app-setup-title': ['Valores e controles', 'Values and controls', 'Valores y controles'],

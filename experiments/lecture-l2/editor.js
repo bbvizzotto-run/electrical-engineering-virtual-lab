@@ -669,8 +669,8 @@ function appPanel(panel, object) {
   box.addEventListener('change', () => edit(draft => {
     const { attrs } = changeObject(draft, object.id).content;
     if (box.checked) attrs['data-app-view'] = 'compact';
-    // Only the compact view goes in the file of the lesson and follows what the teacher prepared.
-    else for (const name of ['data-app-view', 'data-app-from', ...LECTURE_APP_SETUP]) delete attrs[name];
+    // Only compact mode supports an embedded file, part selection and control restrictions. Parameters are independent.
+    else for (const name of ['data-app-view', 'data-app-from', ...LECTURE_APP_SETUP.filter(name => name !== 'data-app-values')]) delete attrs[name];
   }));
   compact.append(box, label('app-compact'));
   compact.hidden = true;

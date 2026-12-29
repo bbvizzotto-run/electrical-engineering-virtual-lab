@@ -100,3 +100,15 @@ export function solve(input = defaults) {
     losses, integratedLosses, determinantResidual: c.abs(c.sub(determinant, one())), errorPercent,
     contributions: {av: c.mul(exact.A, vr), bi: c.mul(exact.B, ir), cv: c.mul(exact.C, vr), di: c.mul(exact.D, ir)}};
 }
+
+
+// Portable configuration, without the computed profile or phasors.
+export function checkState(input) {
+  if (!input || !Object.hasOwn(presets, input.experiment) ||
+      !['av','bi','cv','di'].includes(input.term) ||
+      !['twoport','pi'].includes(input.representation) ||
+      !['voltage','current'].includes(input.quantity) ||
+      !Number.isInteger(input.probe) || input.probe < 0 || input.probe > 400) fail('invalid');
+  return {parameters: validate(input.parameters), experiment: input.experiment, term: input.term,
+    representation: input.representation, quantity: input.quantity, probe: input.probe};
+}
