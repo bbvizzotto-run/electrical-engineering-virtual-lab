@@ -1,0 +1,100 @@
+evlm 1
+% EEVL FastSim model in .evlm (docs/evlm/README.md): photovoltaic array with sliders of irradiance and cell temperature. Use the Live button and the Interact mode.
+model pv_generator_live
+  title = text(
+    en='Photovoltaic array with live sliders',
+    pt_BR='Arranjo fotovoltaico com controles ao vivo',
+    es='Arreglo fotovoltaico con controles en vivo',
+  )
+  description = text(
+    en='The photovoltaic module of the cloud example (one-diode De Soto model) feeds a resistor, now with two sliders: irradiance and cell temperature. Press Live, switch the canvas to Interact mode and drag them: the voltage, the current and the power follow the I-V curve of each condition on the displays and the scope.',
+    pt_BR='O módulo fotovoltaico do exemplo da nuvem (modelo de um diodo De Soto) alimenta um resistor, agora com dois controles deslizantes: irradiância e temperatura da célula. Aperte Ao vivo, passe o canvas para o modo Interagir e arraste-os: a tensão, a corrente e a potência seguem a curva I-V de cada condição nos mostradores e no osciloscópio.',
+    es='El módulo fotovoltaico del ejemplo de la nube (modelo de un diodo De Soto) alimenta una resistencia, ahora con dos controles deslizantes: irradiancia y temperatura de la célula. Pulse En vivo, pase el lienzo al modo Interactuar y arrástrelos: la tensión, la corriente y la potencia siguen la curva I-V de cada condición en los indicadores y el osciloscopio.',
+  )
+  parameters
+    Rload = param(3, unit='ohm', label='load resistance', open=true)
+  end
+  netlist
+    PV1 = pv_generatorc(p=a, n=gnd, G=g, T=temp)
+    AM1 = ammeter(p=a, n=n1, i=ipv)
+    R1 = resistor(p=n1, n=gnd, R=Rload)
+    SG = cmd_slider(y=g, caption='Irradiance', unit='W/m2', max=1200, step=10, initial=1000)
+    ST = cmd_slider(y=temp, caption='Cell temperature', unit='degC', max=80, step=1, initial=45)
+    VM1 = voltmeter(p=a, v=n2, grounded=1)
+    PW = product(u1=n2, u2=ipv, y=ppv)
+    DV = display(u=n2, caption='Voltage', unit='V', decimals=2)
+    DI = display(u=ipv, caption='Current', unit='A', decimals=2)
+    DP = display(u=ppv, caption='Power', unit='W', decimals=1)
+    SCP = scope(u=ppv, caption='Power', unit='W', window=0.5)
+    P1 = probe(u=n2, name='v')
+    P2 = probe(u=ipv, name='i')
+    P3 = probe(u=ppv, name='p')
+    P4 = probe(u=g, name='G')
+    GND1 = ground(p=gnd)
+    GND2 = ground(p=gnd)
+  end
+  simulation = transient(tStop=2, dt=0.00001, decimation=20)
+  layout
+    PV1 = place(x=580, y=230)
+    AM1 = place(x=360, y=670)
+    R1 = place(x=90, y=660)
+    SG = place(x=40, y=60)
+    ST = place(x=40, y=180)
+    VM1 = place(x=570, y=680)
+    PW = place(x=800, y=930)
+    DV = place(x=790, y=690)
+    DI = place(x=560, y=820)
+    DP = place(x=1060, y=1090)
+    SCP = place(x=1020, y=910)
+    P1 = place(x=800, y=810)
+    P2 = place(x=570, y=940)
+    P3 = place(x=1070, y=1210)
+    P4 = place(x=350, y=60)
+    GND1 = place(x=580, y=330)
+    GND2 = place(x=170, y=700, rot=270)
+  end
+  wires
+    NL1 = net_label('a', x=590, y=210, rot=270)
+    NL2 = net_label('a', x=340, y=670, mirror=true)
+    NL3 = net_label('a', x=580, y=660, rot=270)
+    NL4 = net_label('temp', x=560, y=280, mirror=true)
+    NL5 = net_label('temp', x=220, y=190)
+    NL6 = net_label('ppv', x=880, y=950)
+    NL7 = net_label('ppv', x=1040, y=1100, mirror=true)
+    NL8 = net_label('ppv', x=1010, y=980, rot=90)
+    NL9 = net_label('ppv', x=1050, y=1220, mirror=true)
+    NL10 = net_label('g', x=480, y=260, mirror=true)
+    NL11 = net_label('g', x=220, y=70)
+    NL12 = net_label('g', x=340, y=100, rot=90)
+    NL13 = net_label('ipv', x=390, y=720, rot=90)
+    NL14 = net_label('ipv', x=840, y=1010, rot=90)
+    NL15 = net_label('ipv', x=540, y=830, mirror=true)
+    NL16 = net_label('ipv', x=550, y=950, mirror=true)
+    J1 = junction(x=770, y=710)
+    J2 = junction(x=780, y=830)
+    W1 = wire(PV1.n, GND1.p)
+    W2 = wire(R1.n, GND2.p)
+    W3 = wire(AM1.n, R1.p, via=[410 680; 410 640; 80 640; 80 680])
+    W4 = wire(PV1.p, NL1.p)
+    W5 = wire(AM1.p, NL2.p)
+    W6 = wire(VM1.p, NL3.p)
+    W7 = wire(VM1.v, J1)
+    W8 = wire(PW.u1, J2, via=[780 960])
+    W9 = wire(DV.u, J1)
+    W10 = wire(P1.u, J2)
+    W11 = wire(J1, J2, via=[770 830])
+    W12 = wire(PV1.T, NL4.p)
+    W13 = wire(ST.y, NL5.p)
+    W14 = wire(PW.y, NL6.p)
+    W15 = wire(DP.u, NL7.p)
+    W16 = wire(SCP.u, NL8.p, via=[1000 960])
+    W17 = wire(P3.u, NL9.p)
+    W18 = wire(PV1.G, NL10.p)
+    W19 = wire(SG.y, NL11.p)
+    W20 = wire(P4.u, NL12.p, via=[330 80])
+    W21 = wire(AM1.i, NL13.p)
+    W22 = wire(PW.u2, NL14.p)
+    W23 = wire(DI.u, NL15.p)
+    W24 = wire(P2.u, NL16.p)
+  end
+end

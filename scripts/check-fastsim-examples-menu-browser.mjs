@@ -1,4 +1,4 @@
-// Real-browser check of the FastSim Examples menu: five categories, each opening its examples in a panel to the side (hover, keyboard, click).
+// Real-browser check of the FastSim Examples menu: six categories, each opening its examples in a panel to the side (hover, keyboard, click).
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-examples-menu-browser.mjs
 import assert from 'node:assert/strict';
 import {launchPage} from './lib/browser-page.mjs';
@@ -11,7 +11,7 @@ try {
   await page.navigate('/experiments/fast-sim/');
   await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'FastSim ready');
   await ev("document.querySelector('#examples-btn').click()");
-  assert.equal(await ev("document.querySelectorAll('.s-ctx > [role=menuitem]').length"), 5, 'five categories');
+  assert.equal(await ev("document.querySelectorAll('.s-ctx > [role=menuitem]').length"), 6, 'six categories');
   assert.equal(await ev("[...document.querySelectorAll('.s-ctx > [role=menuitem]')].every(b => b.getAttribute('aria-haspopup') === 'menu')"), true);
   const at = await ev("(() => { const r = document.querySelectorAll('.s-ctx > [role=menuitem]')[1].getBoundingClientRect(); return {x: r.x + 40, y: r.y + r.height / 2}; })()");
   await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', ...at});
