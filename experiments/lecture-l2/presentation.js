@@ -43,15 +43,19 @@ function nameApps(sources, elements) {
 }
 
 // `kept`: applications that are not opened, because a running frame is about to be moved into them.
-function startPlayer(page, index, focus, kept = new Set()) {
+function startPlayer(page, index, focus, kept = new Set(), apps = true) {
   const open = element => {
-    if (kept.has(element)) return;
+    if (!apps || kept.has(element)) return;
     if (element.hasAttribute('data-sim')) mountLectureSimulation(element, previewSite, LECTURE_SIM_APPS);
     else mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS);
   };
   const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading, null,
     // What the teacher answers here is only a test: it is not kept.
     (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false, scripts: lectureScripts }));
+  // The browser names the file of a print after the page at the top, that is the editor, and not after the lesson in the frame.
+  const own = document.title, view = page.defaultView;
+  view.addEventListener('beforeprint', () => { document.title = page.title; });
+  view.addEventListener('afterprint', () => { document.title = own; });
   // A frame shown nowhere (the stage of the presenter mode) takes neither the focus nor the address of the editor.
   if (focus) player.show(player.placeOf(index + 1));
   else player.show(player.placeOf(index + 1), { focus: false, hash: false });
@@ -67,10 +71,10 @@ function startPlayer(page, index, focus, kept = new Set()) {
 
 /**
  * Writes the presented lesson into an empty frame of this page and starts the player on the slide at `index` (`html` is the page of
- * the lesson when the caller has it already). The page of the
+ * the lesson when the caller has it already; without `apps` the applications stay closed). The page of the
  * student is parsed as inert data: no script of it runs, and the engine is the editor's. The frame must be in the document.
  */
-export function renderLecturePresentation(frame, model, equations, index, { html = buildLecturePage(model, { equations }), focus = true } = {}) {
+export function renderLecturePresentation(frame, model, equations, index, { html = buildLecturePage(model, { equations }), focus = true, apps = true } = {}) {
   const page = frame.contentDocument;
   // An empty frame has no doctype, and tables would ignore the colors of the slide.
   page.open();
@@ -79,7 +83,7 @@ export function renderLecturePresentation(frame, model, equations, index, { html
   const sources = readLesson(frame, model, html), elements = sources.map(element => page.importNode(element, true));
   nameApps(sources, elements);
   page.body.replaceChildren(...elements);
-  return startPlayer(page, index, focus);
+  return startPlayer(page, index, focus, new Set(), apps);
 }
 
 /**
@@ -115,6 +119,23 @@ export function updateLecturePresentation(frame, player, model, equations, index
   }
   for (const node of before) node.remove();
   return started;
+}
+
+/**
+ * The lesson being edited as a PDF, `slides` or `reading`, by the print window of the browser, without saving or opening it: a frame out of
+ * sight has it for as long as the window is open. False when the browser does not print.
+ */
+export async function printLecture(model, equations, kind) {
+  const frame = document.createElement('iframe');
+  frame.className = 'paper-frame';
+  frame.tabIndex = -1;
+  frame.setAttribute('aria-hidden', 'true');
+  document.body.append(frame);
+  try {
+    return await renderLecturePresentation(frame, model, equations, 0, { focus: false, apps: false }).exportPaper(kind);
+  } finally {
+    frame.remove();
+  }
 }
 
 // A key as the teacher would press it in the presentation: the player handles black and white screens and slide numbers itself.
