@@ -1077,7 +1077,6 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
         // The preview always uses the site: the copy inside the file shows in the saved lesson.
         for (const [name, value] of Object.entries(content.attrs)) if (name.startsWith('data-app') && name !== 'data-app-from') element.setAttribute(name, value);
         element.lang ||= lessonLanguage || document.documentElement.lang || 'en';
-        delete element.dataset.hint;
         // The link of the slide is a span for the editor. The frame needs the address, in a link that nobody sees.
         const link = content.children.find(child => child.tag === 'a');
         const address = makeElement('a', '', link.children.join(''));
