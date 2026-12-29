@@ -451,7 +451,16 @@ export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) 
  * `{code, kind, severity:'error'|'warning', line, col, params, message}`; `requirements` with `{name, line, ok: true|false|null, message}`
  * (null when the condition needs a value only the simulation knows).
  */
-export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '' } = {}) {
+/**
+ * Whether a component of the root model is out of the circuit by a scenario: `parts` = {varies, out}, the names (component, array or group) that some scenario
+ * takes out and the ones this scenario does. undefined: no scenario speaks of it, and what its line says holds.
+ */
+export function outByScenario(parts, name, array, group) {
+  if (!parts) return undefined;
+  const names = [name, String(name).replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+$/, ''), array, group].filter(Boolean);   // R(1) is also R_1, its name in the editor
+  return names.some((n) => parts.out.includes(n)) ? true : names.some((n) => parts.varies.includes(n)) ? false : undefined;
+}
+export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '', parts = null } = {}) {
   const tree = parseEvlm(text, { lang });
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
   const requirements = [];
@@ -475,15 +484,15 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {},
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
     elaborateModels(tree, { values, add, engine, files, path, evaluate: (n, env) => { try { return tryEval(n, env); } catch { return undefined; } } });
     findCycles(tree, add);
-    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
+    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values, parts }).run();
   }
   issues.sort((a, b) => a.line - b.line || a.col - b.col);
   return { ok: !issues.some((i) => i.severity === 'error'), issues, requirements, tree };
 }
 
 class ModelCheck {
-  constructor(model, { add, engine, requirements, parents, top, lang, values = {} }) {
-    Object.assign(this, { model, add, engine, requirements, parents, top, lang, values: top ? values : {} });
+  constructor(model, { add, engine, requirements, parents, top, lang, values = {}, parts = null }) {
+    Object.assign(this, { model, add, engine, requirements, parents, top, lang, values: top ? values : {}, parts: top ? parts : null });
     this.signalRefs = [];
     this.sections = [];          // [{node, name, variant}] including the sections inside variant cases
     this.fences = [];
@@ -986,7 +995,6 @@ class ModelCheck {
     if (call.unresolved) return null;        // o modelo escolhido não existe: o erro já saiu na elaboração
     const once = (fn) => { if (first) fn(); };
     const kwv = (n) => call.kwargs.find((k) => k.name === n)?.value;
-    const disabled = plain(kwv('disabled')) === 'true';
     const endpoints = [];
     const pin = (k, kind, extra = {}) => {
       const r = this.netName(k.value, env);
@@ -1008,6 +1016,8 @@ class ModelCheck {
     if (call.args.length) once(() => this.add('positionalPin', call.args[0], { type: call.callee }));
     const ownGroup = !!this.submodels.get(call.callee)?.items.some((i) => i.type === 'section' && i.name === 'parameters' && callsOf(i.statements).some((p) => p.name === 'group'));   // a submodel's parameter of that name comes first
     { const g = kwv('group'); if (!ownGroup && g?.type === 'string' && g.value.trim()) { (this.groups ??= new Set()).add(g.value.trim()); (this.groupNodes ??= new Map()).has(g.value.trim()) || this.groupNodes.set(g.value.trim(), g); } }
+    const groupName = !ownGroup && kwv('group')?.type === 'string' ? kwv('group').value.trim() : '';
+    const disabled = outByScenario(this.parts, name, s.name, groupName) ?? plain(kwv('disabled')) === 'true';
     const universal = (k) => { if (k.name === 'group') { if (ownGroup) return false; once(() => { if (k.value.type !== 'string') this.add('groupText', k.value); }); return true; } if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
     const lang = NETLIST_LANGUAGE_COMPONENTS[call.callee];
     const cat = component(call.callee), sub = this.submodels.get(call.callee);

@@ -68,3 +68,33 @@ test('a scenario: by name or label, other values over its own, its stop time, an
   const v = validateEvlm(text(), {values: {scenario: 'outro'}, lang: 'pt-BR'}); assert.equal(v.ok, false); assert.equal(v.canSimulate, false); assert.match(v.problems.at(-1).message, /cenário 'outro' \(tem: aula, longo\)/);
   const own = text().replace('K = param(5)', "K = param(5)\n    scenario = param(1)"); assert.equal((await sim(own, {scenario: 4})).parameters.scenario, 4, 'a parameter with that name comes first');
 });
+
+test('the circuit that is checked and run is the one the scenario leaves, with components, groups and arrays', async () => {
+  const two = `evlm 1
+model topo
+  scenarios
+    a = scenario(label='A', values={}, disabled=['S2'])
+    b = scenario(label='B', values={}, disabled=['GR'])
+    none = scenario(label='None', values={}, disabled=['GR', 'S2'])
+    both = scenario(label='Both', values={})
+  end
+  netlist
+    S1 = cmd_slider(y=x, min=0, max=10, step=1, initial=3, group='GR')
+    S2 = constant(y=x, value=7)
+    P = probe(u=x, name='x')
+  end
+  simulation = transient(tStop=0.001, dt=1e-4, decimation=1)
+end
+`;
+  const check = (t, scenario) => validateEvlm(t, {values: scenario ? {scenario} : {}, lang: 'en'}), codes = (r) => r.problems.filter((p) => p.severity === 'error').map((p) => p.kind);
+  assert.equal(check(two).canSimulate, false, 'two sources in one net'); const clash = codes(check(two)); assert.equal(clash.length > 0, true);
+  assert.equal((await sim(two, {scenario: 'a'})).signals.x.at(-1), 3); assert.equal((await sim(two, {scenario: 'b'})).signals.x.at(-1), 7, 'a group');
+  assert.deepEqual(codes(check(two, 'both')), clash); assert.equal((await runEvlm(two, {values: {scenario: 'both'}, run})).canSimulate, false);
+  const none = check(two, 'none'); assert.equal(none.canSimulate, false, 'no source left'); assert.ok(none.problems.some((p) => p.severity === 'error' && p.line > 0)); assert.equal((await runEvlm(two, {values: {scenario: 'none'}, run})).canSimulate, false);
+  // out in the text, and in by a scenario that does not name it
+  const off = two.replace('value=7)', 'value=7, disabled=true)'); assert.equal((await sim(off)).signals.x.at(-1), 3); assert.equal((await sim(off, {scenario: 'b'})).signals.x.at(-1), 7);
+  // one of an array, by its name in the text or in the editor, and all of it
+  const many = (names) => two.replace("disabled=['S2'])", `disabled=[${names}])`).replace("    S2 = constant(y=x, value=7)\n", "    for k = 1:2\n      C(k) = constant(y=x, value=k)\n    end\n");
+  for (const n of ["'S1', 'C(2)'", "'S1', 'C_2'"]) assert.equal((await sim(many(n), {scenario: 'a'})).signals.x.at(-1), 1, n);
+  assert.equal((await sim(many("'C'"), {scenario: 'a'})).signals.x.at(-1), 3);
+});
