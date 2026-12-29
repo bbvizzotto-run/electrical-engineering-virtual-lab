@@ -5,6 +5,7 @@
 //   application -> lesson  {type: 'eevl-lesson-picture', id}                       it can, and is working on it
 //   application -> lesson  {type: 'eevl-lesson-picture', id, svg, width, height}   svg is null when it could not
 
+import { pictureFonts } from './lesson-picture-fonts.js';
 import { PICTURE_MESSAGE } from './lesson-picture-message.js';
 
 /** Characters of a picture. A larger one is refused: the browser prints the frame itself. */
@@ -222,35 +223,6 @@ export async function pictureOf(source = window) {
     return `<${name}${spans}${css}>${content}</${name}>`;
   }
 
-  /** The letters that the page loaded, among the ones that it uses. */
-  async function fonts() {
-    const used = [...families].join(',').replace(/["']/g, '').toLowerCase().split(',').map(name => name.trim());
-    const clean = name => name.replace(/["']/g, '').toLowerCase();
-    const loaded = [...document.fonts ?? []].filter(face => face.status === 'loaded' && used.includes(clean(face.family)));
-    if (!loaded.length) return '';
-    const rules = [];
-    const visit = (list, base) => { for (const rule of list) {
-      if (rule.cssRules) visit(rule.cssRules, base);
-      else if (rule.style?.src !== undefined || rule.style?.getPropertyValue?.('src')) rules.push({ style: rule.style, base });
-      else if (rule.styleSheet) { try { visit(rule.styleSheet.cssRules, rule.styleSheet.href ?? base); } catch { /* another site */ } }
-    } };
-    for (const sheet of document.styleSheets) { try { visit(sheet.cssRules, sheet.href ?? document.baseURI); } catch { /* another site */ } }
-    const weight = value => ({ normal: '400', bold: '700' })[value || 'normal'] ?? value;
-    const parts = await Promise.all(loaded.map(async face => {
-      const rule = rules.find(({ style }) => clean(style.getPropertyValue('font-family')) === clean(face.family) && weight(style.getPropertyValue('font-weight')) === weight(face.weight)
-        && (style.getPropertyValue('font-style') || 'normal') === face.style && (style.getPropertyValue('unicode-range') || 'U+0-10FFFF').toUpperCase() === face.unicodeRange.toUpperCase());
-      const address = rule && /url\((["']?)([^"')]+)\1\)/.exec(rule.style.getPropertyValue('src'))?.[2];
-      if (!address) return '';
-      try {
-        const bytes = new Uint8Array(await (await fetch(new URL(address, rule.base))).arrayBuffer());
-        let characters = '';
-        for (let at = 0; at < bytes.length; at += 8192) characters += String.fromCharCode(...bytes.subarray(at, at + 8192));
-        return `@font-face{font-family:"${clean(face.family) && face.family.replace(/["']/g, '')}";font-weight:${face.weight};font-style:${face.style};${face.unicodeRange && face.unicodeRange !== 'U+0-10FFFF' ? `unicode-range:${face.unicodeRange};` : ''}src:url(data:font/woff2;base64,${btoa(characters)})}`;
-      } catch { return ''; }
-    }));
-    return parts.join('');
-  }
-
   const page = box(document.documentElement, null);
   const [html, body] = [document.documentElement, document.body].map(element => look(element).backgroundColor);
   const background = [html, body].find(color => color !== 'rgba(0, 0, 0, 0)') ?? '#fff';
@@ -262,7 +234,7 @@ export async function pictureOf(source = window) {
     if (element?.namespaceURI === SVG) { marks.add(id); shared += drawn(element, null); }
   }
   apart.sort(([one], [other]) => one - other);
-  const letters = await fonts();
+  const letters = await pictureFonts(document, families);
   const svg = `<svg xmlns="${SVG}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${letters ? `<style>${text(letters)}</style>` : ''}${shared ? `<defs>${shared}</defs>` : ''
   }<foreignObject width="${width}" height="${height}"><div xmlns="${XHTML}"${looks(`position:relative;width:${width}px;height:${height}px;overflow:hidden;background:${background}`)}>${page}${apart.map(([, part]) => part).join('')}</div></foreignObject></svg>`;
   return { svg, width, height };

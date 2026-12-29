@@ -23,6 +23,7 @@ const REPLACED = {
   'assets/js/common.js': 'assets/js/lecture/embedded/common.js',
   'assets/js/i18n.js': 'assets/js/lecture/embedded/i18n.js',
   'assets/vendor/katex/katex.mjs': 'assets/js/lecture/embedded/katex.js',
+  'assets/js/lesson-picture-fonts.js': 'assets/js/lecture/embedded/fonts.js',
 };
 /** Texts of the site that the compact view shows. */
 const MESSAGES = ['fullSimulator', 'fixedValues', 'stateVersion', 'stateInvalid'];
