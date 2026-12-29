@@ -94,7 +94,7 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
 - **Distinção visual:** a conexão de sinal de comando segue o padrão de cor/espessura de
   UI-CONVENTIONS.md; o valor comandado é mostrado separado do valor do Inspector.
 
-### 3.4 EEVL Spice
+### 3.4 EEVL Spice (etapa futura, W6)
 
 - **Sink:** probe/adaptador de V e I existente (`meter-signals.js`, medidores com nome).
   Mostra resultados de OP e, no transiente, o último ponto ou o ponto sob o cursor/tempo
@@ -130,19 +130,25 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
 
 | PR | Conteúdo | Dependências |
 |---|---|---|
-| **W0** | Contrato, registro e símbolos de 2 sinks (`display`, `led`), testes puros; sem motor. | nenhuma |
-| **W1** | Sinks no FastSim: leitura de resultado final + ao vivo, atualização por rAF, Inspector, i18n, exportação SVG. | W0 |
-| **W2** | Sinks no Spice: OP/transiente por probe, nome compartilhado com medidores. | W0 |
-| **W3** | Canal de entrada no Worker do FastSim (`input`), bloco de entrada, valor inicial, testes de determinismo. | W1 |
-| **W4** | Sources no FastSim: `slider`, `switch`, `button`, `numeric`; registro opcional de comandos num cenário. | W3 |
-| **W5** | Source no Spice como fonte independente explícita; round-trip de texto. | W0 |
-| **W6** | Demais widgets (`knob`, `gauge`, `bar`, `selector`, `xy`), ajuda de componente, exemplos, tour. | W4/W2 |
-| **W7** | Presenter Mode, EEVL Lecture e AI Connection (se houver ferramenta relevante e não redundante). | W6 |
+| **W0** | Contrato, registro, símbolos e interação (mouse, toque, teclado) do primeiro conjunto do ROADMAP: comandos `slider`, `numeric`, `switch`, `button` e visualização `display`, `led`, `scope`. Página de ensaio no Canvas com **dados de teste, sem motor**; validação de limites e rejeição de conexão incompatível. | nenhuma |
+| **W1** | Visualização no FastSim: `display`, `led` e `scope` leem sinais pelo buffer ao vivo e pela aquisição do `probe` existente, sem alterar o passo do solver; atualização por rAF; Inspector, i18n, exportação SVG. | W0 |
+| **W2** | Canal de entrada no Worker do FastSim (`input`), bloco de entrada, valor inicial, registro `(t, id, valor)` com o instante efetivo; testes de determinismo. | W1 |
+| **W3** | Comandos no FastSim: `slider`, `numeric`, `switch`, `button` (estado mantido × eventos pressionar/soltar), ligação a porta de **Controle externo**; persistência no `.evlm`; repetição da sequência por `simulate()` sem Canvas; comportamento ao pausar, reiniciar e abrir modelo anterior. | W2 |
+| **W4** | **Ensaio de aceitação** do ROADMAP automatizado (seção 5), com os casos de chave, LED, toque, teclado, limites e conexão incompatível. | W3 |
+| **W5** | Expansão após validar o primeiro conjunto: `knob`, `selector`, `xy`, `gauge`, `bar`, `xyscope`; ajuda de componente, exemplos, tour. | W4 |
+| **W6** | EEVL Spice (**futuro**, depois do FastSim): sinks por probe e source como fonte elétrica explícita; round-trip de texto. | W4 |
+| **W7** | Presenter Mode, EEVL Lecture e AI Connection (se houver ferramenta relevante e não redundante). | W5 |
 
-W1 e W2 podem andar em paralelo; W0 é o único bloqueio inicial.
+W1 e a primeira parte de W2 podem andar em paralelo depois de W0. O FastSim é o primeiro
+consumidor, como no ROADMAP; o Spice só entra em W6.
 
 ## 5. Testes e validação
 
+- **Ensaio de aceitação (ROADMAP.md, PR #968):** controle deslizante → ganho 2 → mostrador e
+  escopo; mudar a entrada de 1 para 3 e conferir a saída de 2 para 6 **no instante registrado**;
+  reabrir o arquivo e reproduzir a sequência por `simulate()`; comparar os sinais **com e sem**
+  visualização (devem ser idênticos); testar também chave e LED, toque, teclado, limites
+  inválidos e rejeição de conexão incompatível.
 - **Contrato:** registro, validação de parâmetros, portas, símbolo dentro do `bbox`, pinos na
   grade de 10 px nas 8 orientações (padrão dos medidores).
 - **Determinismo (W3/W4):** mesma sequência de comandos `(t, valor)` gera resultado idêntico
@@ -171,16 +177,44 @@ W1 e W2 podem andar em paralelo; W0 é o único bloqueio inicial.
 
 ## 7. Decisões abertas (para o Lucas)
 
+Resolvidas pelo ROADMAP (PR #968) e já refletidas acima: o conjunto mínimo é slider, entrada
+numérica, chave e botão momentâneo mais mostrador numérico, LED e escopo temporal (o escopo é
+widget de Canvas, aproveitando a aquisição do `probe`); as alterações são **registradas** com o
+instante efetivo e repetíveis por Scripts; o FastSim vem primeiro e o Spice é etapa futura.
+
+Continuam abertas:
+
 1. A leitura de "widgets" (comando e visualização no Canvas) está correta?
 2. Modo de uso × modo de edição: alternância explícita (como o Presenter) ou widgets sempre
-   ativos durante a execução?
-3. Os comandos do usuário em execução ao vivo devem ser **gravados num cenário** por padrão?
-4. No Spice, aceitar a primeira versão **sem** comando ao vivo (só re-análise)?
-5. Qual o conjunto mínimo de widgets da primeira entrega? Sugestão: `display`, `led`,
-   `slider`, `switch`, `button`.
-6. Mini-scope e XY como widgets de Canvas ou continuam só na janela de gráficos?
+   ativos durante a execução? O ROADMAP exige distinguir arrastar o componente de operar o
+   controle, mas não escolhe o mecanismo.
+3. Onde fica a sequência de comandos registrada: dentro de um cenário do `.evlm`, em arquivo
+   à parte ou só na sessão (exportável)?
+4. Execução normal (não ao vivo) com widgets de comando: desabilitar o widget (proposta) ou
+   aplicar a sequência registrada automaticamente?
+5. Comportamento ao pausar, reiniciar e abrir um modelo anterior (o ROADMAP pede para definir):
+   proposta — pausar congela o valor; reiniciar volta ao valor inicial do Inspector; modelo
+   sem widgets abre como hoje.
 
 ## 8. Fora de escopo
 
 Supervisório em página separada, HMI com várias telas, comunicação com hardware (Modbus,
 OPC UA etc.) e animações de processo. Podem voltar como outro plano, reutilizando este contrato.
+
+## 9. Alinhamento com o ROADMAP (PR #968)
+
+A PR #968 propõe a seção "Widgets do Canvas compartilhado" (P1, horizonte curto). Comparação:
+
+| Tema | ROADMAP | Este plano |
+|---|---|---|
+| Escopo | Infraestrutura geral; adaptador por aplicativo; FastSim primeiro, Spice depois | Igual (W0 a W5 FastSim, W6 Spice) |
+| Critério de reutilização | Exercitar controle e mostrador com dados de teste, sem motor | W0 com página de ensaio sem motor |
+| Primeiro conjunto | Slider, numérico, chave, botão; display, LED, escopo | Igual (antes o escopo estava em aberto) |
+| Ordem | Comandos, depois visualização, depois interação/reprodução, depois expansão | Visualização antes dos comandos (W1 antes de W2/W3), porque comando exige o canal de entrada que não existe; mesma lista de itens |
+| Reprodução | Registrar com o instante efetivo, salvar no `.evlm`, repetir por `simulate()` | W2 e W3 |
+| Aceitação | Slider → ganho 2 → mostrador e escopo, 1 para 3, 2 para 6, com e sem visualização | W4 e seção 5 |
+
+**Divergência que importa:** só a ordem (visualização primeiro). Ela não muda nenhuma decisão
+do Lucas, apenas o PR em que os comandos chegam (W3). Se preferir seguir a ordem do ROADMAP
+literalmente, os comandos poderiam vir primeiro com um mostrador provisório de teste, ao custo
+de testar o canal de entrada sem um leitor real; não recomendo.
