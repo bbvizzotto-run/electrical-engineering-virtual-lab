@@ -54,9 +54,8 @@ async function start() {
   await initialize();
   const title = () => { document.title = `${t('papersTitle')} — EEVL`; };
   title(); document.addEventListener('languagechange', title);
-  const [list, fields, config] = await Promise.all(['data/papers.json', 'data/categories.json', 'data/config.json'].map(async (path) => {
-    const response = await fetch(new URL(path, siteRoot)); if (!response.ok) throw new Error(`${path} unavailable`); return response.json();
-  }));
+  const load = async (path) => { const response = await fetch(new URL(path, siteRoot)); if (!response.ok) throw new Error(`${path} unavailable`); return response.json(); };
+  const [list, fields, config] = await Promise.all([load('data/papers.json'), load('data/categories.json'), load('data/config.json').catch(() => ({}))]);   // without the configuration, the scripts come from the default repository (papers-core.js)
   papers = list.papers; categories = fields; repositoryUrl = config.repositoryUrl ?? '';
   const params = new URLSearchParams(location.search);
   $('#search').value = params.get('q') ?? ''; author = params.get('author') ?? ''; venue = params.get('venue') ?? '';   // papers.html?q=…&author=…&venue=…: a search that can be shared

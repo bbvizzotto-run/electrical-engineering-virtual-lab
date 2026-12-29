@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Runs an EEVL Scripts file (.m or .evls) in Node with the real translator and runtime, as Fast Run does, and prints what the Command Window would show.
 //   node scripts/run-script.mjs <file.m> [--debug]      exit 0 when it runs; 1 with the error (code, message and line) when it does not
-// Figures are not drawn: calls to plot and the like run, so errors in them show. Trusted scripts only (they run on this machine). Files the script
-// reads are read from the folder of the script.
+// Only SELF-CONTAINED scripts: reading a file (readmatrix, load…) fails with "No folder is open", as in the page without a folder, because no file is given to the run. Figures are not
+// drawn: calls to plot and the like run, so errors in them show. Trusted scripts only (they run on this machine).
 import {readFileSync, existsSync} from 'node:fs';
 import {runScript} from '../tests/helpers/run-script.mjs';
 

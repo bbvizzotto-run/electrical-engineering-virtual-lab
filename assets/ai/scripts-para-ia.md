@@ -88,7 +88,7 @@ node scripts/run-script.mjs script.m            # runs it as Fast Run does; prin
 node scripts/run-script.mjs script.m --debug    # same, as the Run button does (shows the value of statements without a semicolon)
 ```
 
-Figures are not drawn on the command line, but the plotting calls run, so errors in them show. Read the printed numbers and your `OK`/`FAIL` lines. A script that runs without error is not yet
+The command line runs **self-contained scripts only**: reading a file (`readmatrix`, `load`…) fails there with "No folder is open", so put the data of the paper inside the script (as arrays). Figures are not drawn on the command line, but the plotting calls run, so errors in them show. Read the printed numbers and your `OK`/`FAIL` lines. A script that runs without error is not yet
 a reproduction: compare the numbers with the paper.
 
 **B. You cannot run code.** Ask the author to test, and give these steps:

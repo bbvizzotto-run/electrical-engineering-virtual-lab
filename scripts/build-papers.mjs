@@ -10,6 +10,8 @@ import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {workCitations} from '../assets/js/citation.js';
 import {readHeader} from '../assets/js/script-header.js';
 
+/** The scripts of papers live here, one file per paper: `data/paper-scripts/<id>.m`. */
+export const SCRIPT_DIR = 'data/paper-scripts';
 const at = (path) => new URL(`../${path}`, import.meta.url), FILE = at('data/papers.json');
 /** The part of an entry that comes from the text of the model. Throws, with what is missing, when the model cannot be on the page. */
 export function modelPart(text, id = 'model') {
@@ -30,12 +32,20 @@ export function scriptPart(text, id = 'script') {
   const shows = [...new Set(header.flatMap((l) => /^\s*%+\s*@shows\b[ \t]*(.*)$/i.exec(l)?.[1].split(';') ?? []).map((x) => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en', {numeric: true}));
   const authors = String(p.authors ?? '').split(';').map((a) => a.trim()).filter(Boolean);
   const citation = references.find((r) => p.doi && r.toLowerCase().includes(p.doi.toLowerCase()));
-  const missing = [...['title', 'year', 'venue', 'doi'].filter((k) => !p[k]).map((k) => `@publication: ${k}`), ...(authors.length ? [] : ['@publication: authors']), ...(shows.length ? [] : ['@shows']), ...(citation ? [] : ['@reference with the citation of the paper (it must contain the DOI)'])];
+  const missing = [...['title', 'year', 'venue', 'doi'].filter((k) => !p[k]).map((k) => `@publication: ${k}`), ...(authors.length ? [] : ['@publication: authors']), ...(shows.length ? [] : ['@shows']), ...(citation ? [] : ['@reference with the citation of the paper (it must contain the DOI)']),
+    ...(work?.authors?.length ? [] : ['@author (who wrote the script)']), ...(work?.license ? [] : ['@license'])];
   if (missing.length) throw new Error(`${id}: missing ${missing.join(', ')}`);
+  const wrong = [...(/^\d{4}$/.test(String(p.year)) ? [] : [`@publication year "${p.year}" is not a year`]), ...(/^10\.\d{4,9}\/\S+$/.test(p.doi) ? [] : [`@publication doi "${p.doi}" is not a DOI (10.xxxx/…)`])];
+  if (wrong.length) throw new Error(`${id}: ${wrong.join('; ')}`);
   return {title: p.title, authors, venue: p.venue, volume: p.volume, number: p.number, pages: p.pages, year: String(p.year), doi: p.doi, citation, shows, sha256: createHash('sha256').update(text).digest('hex')};
 }
+/** The file of the script of an entry: only `data/paper-scripts/<id>.m`, so that an entry cannot point elsewhere in the repository. */
+export function scriptFile(entry) {
+  if (entry.script !== `${SCRIPT_DIR}/${entry.id}.m`) throw new Error(`${entry.id}: "script" must be ${SCRIPT_DIR}/${entry.id}.m`);
+  return entry.script;
+}
 export function buildPapers(data = JSON.parse(readFileSync(FILE, 'utf8'))) {
-  const part = (entry) => entry.app === 'scripts' ? scriptPart(readFileSync(at(entry.script), 'utf8'), entry.id) : modelPart(readFileSync(at(`experiments/fast-sim/examples/${entry.example}.evlm`), 'utf8'), entry.id);
+  const part = (entry) => entry.app === 'scripts' ? scriptPart(readFileSync(at(scriptFile(entry)), 'utf8'), entry.id) : modelPart(readFileSync(at(`experiments/fast-sim/examples/${entry.example}.evlm`), 'utf8'), entry.id);
   return {...data, papers: data.papers.map(({model, ...entry}) => ({...entry, model: part(entry)}))};
 }
 /** Lists of texts stay on one line. */

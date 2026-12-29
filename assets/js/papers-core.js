@@ -11,14 +11,17 @@ export const doiUrl = (doi) => `https://doi.org/${doi.split('/').map(encodeURICo
 export const appOf = (paper) => (paper.app === 'scripts' ? 'scripts' : 'fastsim');
 /** Address of the model in FastSim, relative to the root of the site. */
 export const modelPath = (paper) => `experiments/fast-sim/index.html?example=${encodeURIComponent(paper.example)}`;
+/** Where the scripts of the papers are published when the configuration (`repositoryUrl` of data/config.json) cannot be read. */
+export const DEFAULT_REPOSITORY = 'https://github.com/lucasbellinaso/electrical-engineering-virtual-lab';
 /**
  * Address, relative to the root of the site, that opens the paper in its application: the example in FastSim, or the script in EEVL Scripts by link
- * (`?script=`, docs/SCRIPT-STUDIO.md "Scripts por link"): the file of the repository on `main`, with its `#sha256=` so that only that content opens.
+ * (`?script=`, docs/SCRIPT-STUDIO.md "Scripts por link"): the file of the repository, with its `#sha256=` so that only that content opens. The revision is `main`, or
+ * the commit in `scriptRef` of the entry (a script that must stay available as it was, even if the file is later changed or removed).
  */
 export function openPath(paper, repositoryUrl = '') {
   if (appOf(paper) !== 'scripts') return modelPath(paper);
-  const [, owner, repo] = /^https:\/\/github\.com\/([^/]+)\/([^/]+?)\/?$/.exec(repositoryUrl) ?? [];
-  const raw = `https://raw.githubusercontent.com/${owner}/${repo}/main/${paper.script.split('/').map(encodeURIComponent).join('/')}#sha256=${paper.model.sha256}`;
+  const [, owner, repo] = /^https:\/\/github\.com\/([^/]+)\/([^/]+?)\/?$/.exec(repositoryUrl) ?? /^https:\/\/github\.com\/([^/]+)\/([^/]+?)\/?$/.exec(DEFAULT_REPOSITORY);
+  const raw = `https://raw.githubusercontent.com/${owner}/${repo}/${paper.scriptRef ?? 'main'}/${paper.script.split('/').map(encodeURIComponent).join('/')}#sha256=${paper.model.sha256}`;
   return `experiments/scripts/index.html?script=${encodeURIComponent(raw)}`;
 }
 /** What follows the name of the journal or conference: 'vol. 7, pp. 547-562, 2026'. */

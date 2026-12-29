@@ -2,10 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildPapers, modelPart, papersJson, scriptPart} from '../scripts/build-papers.mjs';
+import {buildPapers, modelPart, papersJson, scriptFile, scriptPart} from '../scripts/build-papers.mjs';
 import {appOf, authorMatches, doiUrl, openPath, filterPapers, hasInitial, isNameQuery, modelPath, sameName, venueDetails, venueLine} from '../assets/js/papers-core.js';
 import {buildEvlmPack, buildScriptsPack, PACK, SCRIPTS_PACK} from '../scripts/build-ai-packs.mjs';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {runScript} from './helpers/run-script.mjs';
 import {EXAMPLES} from '../experiments/fast-sim/examples.js';
 
 const text = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), read = (path) => JSON.parse(text(path));
@@ -13,15 +18,19 @@ const {papers} = read('data/papers.json'), categories = read('data/categories.js
 
 test('what comes from the models is up to date', () => assert.equal(text('data/papers.json'), papersJson(buildPapers()), 'run node scripts/build-papers.mjs'));
 
-test('each paper is complete, in the three languages, and its model is a reference example that opens protected', () => {
+test('each paper is complete, in the three languages, and its model is a reference example that opens protected, or its script runs', async () => {
   const topics = new Set(categories.map((c) => c.id)), references = read('data/reference-examples.json').examples;
   assert.equal(new Set(papers.map((p) => p.id)).size, papers.length);
   for (const p of papers) {
-    if (p.app === 'scripts') { assert.equal(createHash('sha256').update(text(p.script)).digest('hex'), p.model.sha256, `${p.id}: the file of the script changed, run node scripts/build-papers.mjs`); continue; }
-    assert.ok(EXAMPLES.some((e) => e.id === p.example), `${p.id}: example`); assert.ok(references[p.example], `${p.id}: reference`);
     assert.ok(p.topics.length && p.topics.every((id) => topics.has(id)), `${p.id}: topics`);
     assert.ok(['open', 'closed'].includes(p.access) && ['full', 'partial'].includes(p.reproduces), p.id); assert.match(p.added, /^\d{4}-\d\d-\d\d$/); assert.match(p.model.doi, /^10\.\d{4,9}\/\S+$/);
     for (const field of ['summary', 'keywords', ...(p.reproduces === 'partial' || p.differences ? ['differences'] : [])]) { assert.deepEqual(Object.keys(p[field]).sort(), LANGS, `${p.id}: ${field}`); assert.ok(Object.values(p[field]).every((v) => v.length)); }
+    assert.match(p.model.year, /^\d{4}$/);
+    if (p.app === 'scripts') {
+      const source = text(scriptFile(p)); assert.equal(createHash('sha256').update(source).digest('hex'), p.model.sha256, `${p.id}: the file of the script changed, run node scripts/build-papers.mjs`);
+      const r = await runScript(source, {mode: 'fast', format: 'short', lang: 'en'});   // the reference of a script: it runs, and its checks against the numbers of the paper print FAIL when they fail
+      assert.ok(r.ok, `${p.id}: ${r.error?.code} ${r.error?.message} (line ${r.error?.line})`); assert.ok(!/\bFAIL\b/.test(r.text), `${p.id}: a check of the script fails:\n${r.text}`);
+    } else { assert.ok(EXAMPLES.some((e) => e.id === p.example), `${p.id}: example`); assert.ok(references[p.example], `${p.id}: reference`); }
   }
 });
 
@@ -93,7 +102,12 @@ test('a paper reproduced in EEVL Scripts: the data come from the header of the s
   assert.equal(scriptPart(SCRIPT, 'pi').sha256, m.sha256); assert.notEqual(scriptPart(`${SCRIPT}y = 2;\n`, 'pi').sha256, m.sha256);
   assert.throws(() => scriptPart(SCRIPT.replace(/% @shows.*\n/, ''), 'pi'), /pi: missing @shows/);
   assert.throws(() => scriptPart(SCRIPT.replace(/% @reference.*\n/, '').replace('doi=10.1234/cba.1', 'doi=10.1/x'), 'pi'), /@reference/);
-  assert.throws(() => scriptPart('x = 1;\n', 'pi'), /@publication: title, @publication: year, @publication: venue, @publication: doi, @publication: authors, @shows/);
+  assert.throws(() => scriptPart('x = 1;\n', 'pi'), /@publication: title, @publication: year, @publication: venue, @publication: doi, @publication: authors, @shows, @reference.*@author.*@license/);
+  assert.throws(() => scriptPart(SCRIPT.replace(/% @author.*\n/, ''), 'pi'), /missing @author/); assert.throws(() => scriptPart(SCRIPT.replace(/% @license.*\n/, ''), 'pi'), /missing @license/);
+  assert.throws(() => scriptPart(SCRIPT.replace('year=2027', 'year=nope'), 'pi'), /year "nope" is not a year/);
+  const bad = SCRIPT.replace('doi=10.1234/cba.1', 'doi=NOT-A-DOI').replace('doi: 10.1234/cba.1', 'doi: NOT-A-DOI'); assert.throws(() => scriptPart(bad, 'pi'), /doi "NOT-A-DOI" is not a DOI/);
+  assert.equal(scriptFile({id: 'pi', script: 'data/paper-scripts/pi.m'}), 'data/paper-scripts/pi.m');
+  for (const script of ['data/paper-scripts/other.m', '../x.m', 'assets/js/papers.js', 'data/paper-scripts/pi.m/../pi.m']) assert.throws(() => scriptFile({id: 'pi', script}), /"script" must be data\/paper-scripts\/pi\.m/);
   assert.equal(scriptPart(`% @shows Fig. 1\n${SCRIPT.replace(/% @shows.*\n/, '')}`, 'pi').shows.join(), 'Fig. 1', 'the header may be in any order');
   assert.equal(scriptPart(`${SCRIPT}% @shows Fig. 9\n`, 'pi').shows.length, 3, 'only the block of comments before the code is read');
 });
@@ -103,6 +117,8 @@ test('the card opens a script in EEVL Scripts by link, pinned to its content, an
   const url = new URL(openPath(s, repo), 'https://x.test/'), link = new URL(url.searchParams.get('script'));
   assert.equal(url.pathname, '/experiments/scripts/index.html'); assert.equal(link.origin, 'https://raw.githubusercontent.com');
   assert.equal(link.pathname, '/lucasbellinaso/electrical-engineering-virtual-lab/main/data/paper-scripts/pi%20tuning.m'); assert.equal(link.hash, '#sha256=ab12');
+  for (const repository of ['', undefined, 'https://example.org/x', 'not a url']) assert.equal(new URL(new URL(openPath(s, repository), 'https://x.test/').searchParams.get('script')).pathname, '/lucasbellinaso/electrical-engineering-virtual-lab/main/data/paper-scripts/pi%20tuning.m', 'without a usable configuration: the default repository, never "undefined"');
+  assert.equal(new URL(new URL(openPath({...s, scriptRef: 'a'.repeat(40)}, 'https://github.com/ana/lab'), 'https://x.test/').searchParams.get('script')).pathname, `/ana/lab/${'a'.repeat(40)}/data/paper-scripts/pi%20tuning.m`, 'a pinned commit');
   assert.match(openPath(paper('a', {}, {}), repo), /^experiments\/fast-sim\/index\.html\?example=a$/);
   assert.equal(filterPapers([s, paper('b', {}, {})], {query: 'scripts', categories}).map((p) => p.id).join(), 'pi'); assert.equal(filterPapers([s, paper('b', {}, {})], {query: 'fastsim', categories}).map((p) => p.id).join(), 'b');
 });
@@ -115,4 +131,13 @@ test('the files for the AI are up to date and ask for the file, not the paper', 
   for (const file of [PACK, SCRIPTS_PACK]) assert.ok(html.includes(`./${file}`), `${file} is linked`);
   const keys = ['papersAiTitle', 'papersAiIntro', 'papersAiChoose', 'papersAiPromptFastsim', 'papersAiPromptScripts', 'papersAiCopy', 'papersAiCopied', 'papersAiDownload', 'papersAiAfter', 'papersOpenScript', 'papersShowsScript'];
   for (const lang of LANGS) { const l = read(`locales/${lang}.json`); for (const k of keys) assert.ok(l[k], `${lang}: ${k}`); assert.match(l.papersAiPromptFastsim, /\.evlm/); assert.match(l.papersAiPromptScripts, /\.m\)/); }
+});
+
+test('the command line runs a self-contained script and says the line of an error', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'run-script-')), run = (name, code) => { writeFileSync(join(dir, name), code); return spawnSync(process.execPath, [new URL('../scripts/run-script.mjs', import.meta.url).pathname, join(dir, name)], {encoding: 'utf8'}); };
+  const ok = run('ok.m', 'x = 6*7;\ndisp(x)\n'); assert.equal(ok.status, 0); assert.match(ok.stdout, /42/);
+  const syntax = run('syntax.m', 'x = 1;\ny = (2 +;\n'); assert.equal(syntax.status, 1); assert.match(syntax.stderr, /syntax\.m:2:/);
+  const runtime = run('runtime.m', 'a = 1;\nb = naofunc(a);\n'); assert.equal(runtime.status, 1); assert.match(runtime.stderr, /runtime\.m:2: undefinedFunction/);
+  writeFileSync(join(dir, 'a.csv'), '1,2\n3,4\n'); const files = run('files.m', "A = readmatrix('a.csv');\ndisp(A)\n"); assert.equal(files.status, 1, 'a file next to the script is not read: the command line is for self-contained scripts'); assert.match(files.stderr, /files\.m:1:/);
+  assert.equal(spawnSync(process.execPath, [new URL('../scripts/run-script.mjs', import.meta.url).pathname], {encoding: 'utf8'}).status, 2);
 });

@@ -34,9 +34,9 @@ O script é um `.m` com o cabeçalho de [Dados do trabalho](SCRIPT-STUDIO.md#scr
 Ele fica em `data/paper-scripts/<id>.m` e a entrada de `data/papers.json` ganha `"app": "scripts"` e `"script": "data/paper-scripts/<id>.m"` no lugar de `example`. `node scripts/build-papers.mjs` escreve `model`
 (título, autores, revista ou congresso, DOI, citação e figuras, lidos do cabeçalho) e o `sha256` do arquivo; recusa um cabeçalho incompleto, dizendo o que falta. O botão do cartão abre o script no EEVL Scripts por link
 (`?script=`, protegido), a partir da `main` do repositório e com o `#sha256=` do arquivo: se o arquivo mudar sem rodar o `build-papers`, o teste reprova. O script roda só no navegador do leitor (Run no original ou Minha análise).
-Os demais campos da entrada (`topics`, `access`, `reproduces`, `keywords`, `summary`, `differences`) são os mesmos do FastSim. Um script de um artigo só entra no repositório com a autorização de quem o escreveu: ele fica público.
+`@author` (quem escreveu o script) e `@license` são obrigatórios na entrada publicada (um rascunho da IA pode deixá-los pendentes, mas não o arquivo aprovado); `year` e `doi` são conferidos; `script` só pode ser `data/paper-scripts/<id>.m`. O teste roda o script (Fast Run, no Node) e reprova se der erro ou se imprimir `FAIL`: por isso o script deve ser autocontido (os dados do artigo dentro dele) e terminar com checks contra os números do artigo. Por padrão o link aponta para a `main`; para fixar um commit (o script continua disponível como estava, mesmo que o arquivo mude depois), escreva `"scriptRef": "<commit>"` na entrada. Os demais campos da entrada (`topics`, `access`, `reproduces`, `keywords`, `summary`, `differences`) são os mesmos do FastSim. Um script de um artigo só entra no repositório com a autorização de quem o escreveu: ele fica público.
 
-## Como incluir
+## Como incluir (modelo do FastSim)
 
 1. Ponha o arquivo em `experiments/fast-sim/examples/` e registre-o em `experiments/fast-sim/examples.js`, com o nome nos três idiomas em `experiments/fast-sim/locales.json`.
 2. Rode `npm run examples:build` e `node scripts/reference-examples.mjs --update <id> --reason "artigo novo"`.
@@ -55,5 +55,7 @@ Os demais campos da entrada (`topics`, `access`, `reproduces`, `keywords`, `summ
 5. Rode `npm run offline:manifest` e `npm test`.
 
 A busca vê título, autores, revista ou congresso, ano, DOI, figuras, palavras-chave, resumo e área nos três idiomas, sem diferenciar acentos. Um nome também acha o autor escrito com iniciais ou invertido (`L. V. Bellinaso`, `Bellinaso, L.`), e o que vem entre aspas é buscado como frase. No cartão, cada autor e a revista ou congresso são botões que fazem essa busca. `papers.html?q=mrac` abre a página já com a busca.
+
+Para um **script**: ponha o `.m` em `data/paper-scripts/<id>.m`, acrescente a entrada em `data/papers.json` com `"app": "scripts"`, `"script"` e os campos da tabela acima (sem `example`), rode `node scripts/build-papers.mjs` (escreve `model` e o `sha256`), `npm run offline:manifest` e `npm test`. Teste antes com `node scripts/run-script.mjs data/paper-scripts/<id>.m`.
 
 Código: `assets/js/papers-core.js` (busca e filtros), `assets/js/papers.js` (página), `scripts/build-papers.mjs`. Testes: `tests/papers.test.mjs` e `scripts/check-papers-browser.mjs`.
