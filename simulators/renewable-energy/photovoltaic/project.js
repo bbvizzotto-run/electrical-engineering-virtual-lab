@@ -12,3 +12,9 @@ export function validateProject(data){
  const preset=data.preset==='example'?defaults:modulePresets[data.preset];
  return !preset||presetFields.every(key=>p[key]===preset[key]);
 }
+
+
+export function checkState(data) {
+ if(!validateProject(data))throw new RangeError('invalid');
+ return {model:data.model,preset:data.preset,parameters:Object.fromEntries(Object.keys(defaults).map(key=>[key,data.parameters[key]]))};
+}

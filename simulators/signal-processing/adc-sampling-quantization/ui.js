@@ -1,9 +1,10 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import { initialize } from '../../../assets/js/common.js';
 import { escapeHtml } from '../../../assets/js/util.js';
-import { language } from '../../../assets/js/i18n.js';
+import { language,t } from '../../../assets/js/i18n.js';
 import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import { defaults, presets, simulate } from './model.js';
+import { defaults, presets, simulate, checkState } from './model.js';
 import { steps } from './equations.js';
 
 const $ = id => document.getElementById(id);
@@ -12,7 +13,7 @@ const form = $('parameters');
 const DEFAULT_TIME_Y_RANGE = [-4.2, 4.2];
 const DEFAULT_SPEC_Y_RANGE = [-110, 5];
 
-let dictionary = {};
+let dictionary = {}, portable = null;
 let currentPreset = 'nyquist';
 let secTab = 'error';
 let timeYRange = [...DEFAULT_TIME_Y_RANGE];
@@ -592,6 +593,7 @@ $('reset-scale-btn').addEventListener('click', () => {
 });
 
 $('reset-btn').addEventListener('click', () => {
+  if (portable?.reset()) return;
   currentPreset = 'nyquist';
   document.querySelectorAll('.experiments button').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-preset') === 'nyquist')));
   writeParams(defaults);
@@ -620,3 +622,14 @@ writeParams(presets[currentPreset]);
 document.querySelector('.experiments button[data-preset="nyquist"]')?.setAttribute('aria-pressed', 'true');
 applyTranslations();
 runSimulation();
+
+
+portable = await registerPageState({id:'adc-sampling-quantization',version:1,check:checkState,
+  read:()=>({parameters:readParams(),preset:currentPreset,tab:secTab,timeRange:timeYRange}),
+  write:state=>{
+    currentPreset=state.preset;secTab=state.tab;timeYRange=[...state.timeRange];
+    writeParams(state.parameters);
+    document.querySelectorAll('.experiments button[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===currentPreset)));
+    document.querySelectorAll('.tab-btn[data-sec-tab]').forEach(b=>b.classList.toggle('active',b.dataset.secTab===secTab));
+    updatePrediction();runSimulation();
+  }},{translate:t});

@@ -191,7 +191,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .ruler-guide[data-guide="x"]::before { inset: 10px 2px 0 3px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .ruler-guide[data-guide="y"]::before { inset: 3px 0 2px 10px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 /* The guide is seen over the objects, but only the free parts of the slide and its margins take the pointer: an object stays at hand. */
-.slide-guide, .slide-guide-line { position: absolute; --out: calc(14 * var(--pixel, 1px)); }
+.slide-guide, .slide-guide-line { position: absolute; --out: calc(8 * var(--pixel, 1px)); }
 .slide-guide { z-index: -1; touch-action: none; }
 .slide-guide-line { z-index: 997; pointer-events: none; background: #d9480f; }
 .slide-guide[data-guide="x"] { top: calc(-1 * var(--out)); bottom: calc(-1 * var(--out)); width: calc(9 * var(--pixel, 1px)); margin-left: calc(-4 * var(--pixel, 1px)); cursor: ew-resize; }
@@ -227,6 +227,37 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .notes-first[hidden] { display: none; }
 .notes-first > input { width: 1rem; height: 1rem; min-height: 0; margin: 0; }
 #notes-field { flex: 1 1 0; width: 100%; min-height: 0; padding: .35rem .85rem .5rem; border: 0; border-radius: 0; resize: none; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
+/* The text as it looks, on the paper of the panel and not on the background of the slide. */
+.notes-panel { position: relative; }
+/* After the rules of the slide, which has the same class of content. */
+.notes-panel > .notes-rich { --lecture-heading: #123f66; --lecture-accent: #1569a8; --lecture-muted: #51657c; --lecture-line: #c4d1df; --lecture-surface: #eef3f8; --lecture-background: #fff; --lecture-font: inherit; flex: 1 1 0; min-height: 0; padding: .35rem .85rem .5rem; overflow: auto; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
+.notes-panel > .notes-rich[hidden] { display: none; }
+.notes-panel > .notes-rich > * + * { margin-top: .3em; }
+.notes-panel > .notes-rich > * + :is(h3, h4, h5) { margin-top: .6em; }
+.notes-panel > .notes-rich :is(h3, h4, h5) { font-weight: 700; }
+.notes-panel > .notes-rich h3 { font-size: 1.3em; }
+.notes-panel > .notes-rich h4 { font-size: 1.14em; }
+.notes-panel > .notes-rich:focus-visible { outline: 2px solid #1569a8; outline-offset: -3px; }
+.notes-panel > .notes-rich[data-empty]::before { content: attr(data-placeholder); position: absolute; color: var(--muted); pointer-events: none; }
+.notes-panel > .rich-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; left: .5rem; bottom: calc(100% + 10px); max-width: calc(100% - 1rem); z-index: 1001; }
+.notes-panel > .rich-bar > * { flex: none; }
+.notes-panel > .rich-bar select { width: auto; max-width: 7.5rem; }
+.notes-markup { min-height: 28px; margin-inline-start: auto; padding: 0 .5rem; border-color: transparent; background: none; color: var(--muted); font-size: .78rem; font-weight: 500; }
+.notes-markup[aria-pressed="true"] { background: #dcebfa; border-color: #1569a8; color: #0d5388; }
+/* In a narrow window the names stay in one row, cut if they must be, and the room is for the text. */
+@media (max-width: 640px) {
+  .notes-bar .tabs { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
+  .notes-bar .tabs button { min-width: 0; padding-inline: .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notes-bar .tabs button:last-child { flex: none; }
+  .notes-bar .tabs button[data-written]::after { content: none; }
+  .notes-bar .tabs button[data-written]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 4px 2px 0; border-radius: 50%; background: #1569a8; }
+  .notes-panel[data-kind="reading"] .notes-bar .tabs { flex-basis: 100%; }
+}
+.notes-first + .notes-markup { margin-inline-start: 0; }
+.notes-first[hidden] + .notes-markup { margin-inline-start: auto; }
+/* The fields of an equation and of a link beside a text that is not on the slide. */
+.math-edit.is-loose { --lecture-background: #fff; --lecture-text: #1e2c40; position: fixed; max-width: calc(100vw - 12px); }
+.link-edit > .inline-edit { min-height: 40px; }
 #notes-field::placeholder { color: var(--muted); opacity: 1; }
 #notes-field:focus-visible { outline-offset: -3px; }
 .notes-panel[data-kind="narration"] { flex-basis: var(--notes-height, 210px); }
@@ -286,6 +317,12 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
 .object-content :is([data-app], [data-sim])::after { content: attr(data-hint); color: var(--lecture-muted); font-size: .8em; }
+/* The application runs on the slide. Its frame does not take the mouse: selecting, dragging and the double click belong to the object. */
+.object-content > [data-app][data-app-state] { position: relative; height: 100%; min-height: 12rem; }
+.object-content > [data-app][data-app-state] > a { visibility: hidden; position: absolute; }
+.object-content > [data-app][data-app-state]::after { display: none; }
+.object-content > [data-app][data-app-state] > .app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; pointer-events: none; }
+.object-content > [data-app][data-app-state] > .app-status { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--lecture-muted); }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }
 .selection { position: absolute; z-index: 999; pointer-events: none; }
 /* The outline is thin, but a wider band around it drags the object. */
@@ -629,6 +666,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--line); background: #f8fafd; font-size: .83rem; color: #40566d; }
 #status[data-error="true"] { color: #9d2934; }
 .paper-frame { position: fixed; left: -20000px; top: 0; width: 1280px; height: 720px; border: 0; }
+.paper-frame[data-apps] { inset: 0; width: 100%; height: 100%; z-index: 2147483000; background: #102a49; }
 .presentation { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #102a49; }
 .presentation > iframe { display: block; width: 100%; height: 100%; border: 0; }
 
@@ -805,3 +843,7 @@ body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar 
 /* Where the end of an arrow can hold on to an object. */
 .anchor-dot { position: absolute; z-index: 2147483000; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid #2b65a7; border-radius: 50%; background: #fff; pointer-events: none; }
 .anchor-dot[data-taken] { background: #2b65a7; box-shadow: 0 0 0 4px rgb(43 101 167 / .3); }
+
+#app-setup.app-preview-only { width: min(90rem, calc(100% - 2rem)); }
+#app-setup.app-preview-only #app-setup-place { height: 70vh; }
+#app-setup [hidden] { display: none !important; }

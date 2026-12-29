@@ -101,6 +101,8 @@ try {
   const type = (selector, value) => ev(`(() => { const x = document.querySelector(${JSON.stringify(selector)}); x.focus(); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await type('#slide-title', 'Lei de Ohm');
   assert.deepEqual(await ev("['tab-notes', 'tab-reading'].map(id => document.getElementById(id).getAttribute('aria-selected'))"), ['true', 'false']);
+  // These steps are of the text with marks. The one written as it looks has a check of its own (check-lecture-notes-browser.mjs).
+  await click('#notes-markup');
   await type('#notes-field', 'Falar devagar');
   await ev("document.querySelector('#tab-notes').focus()");
   await press('ArrowRight');

@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
 import {integrateBuckPid} from './helpers/buck-pid-reference.mjs';
 import {integrateFetLab} from './helpers/fet-lab-reference.mjs';
+import {integrateLegacyState} from './helpers/legacy-state-reference.mjs';
 const root=new URL('../',import.meta.url),read=p=>readFile(new URL(p,root));const hash=b=>createHash('sha256').update(b).digest('hex');
 // Exact source transforms bound Buck plot-only changes. The SISO is an adaptation since
 // 2026-12-19: its supplied source is checked below; the integrated app evolves (docs/SISO.md).
@@ -8,10 +9,9 @@ test('Source hashes are preserved and integrated files match only documented tra
  const provenance=JSON.parse(await read('docs/provenance.json'));
  for(const file of provenance.files){
   const original=await read(file.source),integrated=await read(file.integrated);assert.equal(hash(original),file.sourceSha256,file.source);
-  let expected=original;if(file.id==='buck-pid')expected=Buffer.from(integrateBuckPid(original.toString()));if(file.id==='fet-lab')expected=Buffer.from(integrateFetLab(original.toString()));assert.equal(hash(integrated),file.integratedSha256,file.integrated);
+  let expected=original;if(file.id==='buck-pid')expected=Buffer.from(integrateBuckPid(original.toString()));if(file.id==='fet-lab')expected=Buffer.from(integrateFetLab(original.toString()));expected=Buffer.from(await integrateLegacyState(file.id,expected.toString()));assert.equal(hash(integrated),file.integratedSha256,file.integrated);
   const inline=text=>[...text.toString('utf8').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);assert.deepEqual(inline(integrated),inline(expected),`Numerical scripts: ${file.id}`);
-  if(file.id==='buck-pid'||file.id==='fet-lab')assert.deepEqual(integrated,expected);
-  else assert.deepEqual(integrated,original);
+  assert.deepEqual(integrated,expected);
  }
  assert.equal(hash(await read(provenance.logoSource)),provenance.logoSourceSha256);
  assert.equal(hash(await read('assets/vendor/plotly-2.35.2.min.js')),provenance.plotlySha256);

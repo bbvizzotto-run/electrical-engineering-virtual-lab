@@ -35,19 +35,15 @@ export async function initialize() {
 }
 export async function registerPWA() {
   if (!('serviceWorker' in navigator)) return;
-  // An update takes over a page the old version controlled: reload, so page and cache are of the same version. On the first visit the worker
-  // takes over a page that is already the current version; reloading it would only throw away what the person started to do.
-  let controlled = Boolean(navigator.serviceWorker.controller), reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!navigator.serviceWorker.controller || reloading) return;
-    if (!controlled) { controlled = true; return; }
-    reloading = true; location.reload();
-  });
+  // A page inside another one (an application in a slide of the Lecture) leaves the worker to the page that holds it.
+  if (globalThis.top && globalThis.top !== globalThis) return;
+  // The pages come from the network first, so a new worker has nothing to teach the page that is open: it takes over by itself, and no
+  // page is ever reloaded behind the person's back, which would lose the work in it (also in the frames of the legacy simulators, where
+  // the page cannot see what is done). The next visit uses the new version.
   try {
     const registration = await navigator.serviceWorker.register(new URL('service-worker.js', siteRoot), {scope: siteRoot.pathname});
-    const offer = () => { const bar = document.querySelector('#update'); if (bar) bar.hidden = false; };
-    if (registration.waiting && navigator.serviceWorker.controller) offer();
-    registration.addEventListener('updatefound', () => { registration.installing?.addEventListener('statechange', e => { if (e.target.state === 'installed' && navigator.serviceWorker.controller) offer(); }); });
-    document.querySelector('#update-button')?.addEventListener('click', () => registration.waiting?.postMessage({type:'SKIP_WAITING'}));
+    const takeOver = () => registration.waiting?.postMessage({type: 'SKIP_WAITING'});
+    if (registration.waiting && navigator.serviceWorker.controller) takeOver();
+    registration.addEventListener('updatefound', () => { registration.installing?.addEventListener('statechange', e => { if (e.target.state === 'installed' && navigator.serviceWorker.controller) takeOver(); }); });
   } catch (error) { console.warn('PWA:',error); }
 }

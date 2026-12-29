@@ -2,7 +2,9 @@
 
 O botão **Adicionar aplicativo ou link** abre os aplicativos do catálogo do EEVL, com busca. O escolhido entra no slide e funciona ao apresentar. Um endereço externo entra como link. O mesmo comando está no menu do slide e nas áreas vazias dos [layouts](EEVL-LECTURE-LAYOUTS.md).
 
-No editor, o aplicativo aparece como um quadro com o título e se move, gira, copia e troca de layout como os demais objetos. Enter, um duplo clique ou **Trocar aplicativo**, no menu e nas propriedades, abre de novo a escolha.
+No editor, o aplicativo aparece como um quadro com o título e se move, gira, copia e troca de layout como os demais objetos. Enter, um duplo clique ou **Simular aplicativo** (nas propriedades) abre uma janela interativa sem sair da edição. **Trocar aplicativo**, no menu e nas propriedades, abre de novo a escolha.
+
+Aplicativos sem modo compacto podem ser simulados nessa janela. Os que implementam o contrato de estado também podem guardar a configuração no slide; o editor descobre o suporte por mensagem do próprio aplicativo. Nos demais, ele informa a limitação e não oferece um botão de salvamento fictício. Os aplicativos com modo compacto usam a mesma janela para preparar valores, controles e limites. A janela é encerrada ao fechar, sem deixar uma simulação em segundo plano.
 
 ## Formato
 
@@ -15,7 +17,7 @@ No editor, o aplicativo aparece como um quadro com o título e se move, gira, co
 - `data-app` é o `id` do aplicativo em [`data/simulators.json`](../data/simulators.json).
 - `data-app-view="compact"` é opcional e pede o [modo compacto](LESSON-VIEW.md). Em um aplicativo que não o oferece, a aula abre a página inteira.
 - `data-app-from="lesson"` é opcional e pede o aplicativo [dentro do arquivo da aula](#dentro-da-aula). Exige o modo compacto.
-- `data-app-values`, `data-app-part`, `data-app-controls` e `data-app-limits` são opcionais e guardam [o que o professor preparou](#valores-e-controles). Exigem o modo compacto.
+- `data-app-values`, `data-app-part`, `data-app-controls` e `data-app-limits` são opcionais e guardam [o que o professor preparou](#valores-e-controles). Apenas parte inicial, controles e limites exigem o modo compacto; os valores também podem ser guardados na página completa.
 - O conteúdo é um único link, no site do EEVL, sem parâmetros nem fragmento. O texto do link é o título mostrado.
 - Posição e tamanho são opcionais. Sem eles, o aplicativo ocupa a largura do slide e 380 px de altura.
 - O editor avisa quando o `id` e o endereço não são do mesmo aplicativo do catálogo.
@@ -75,7 +77,8 @@ Para oferecer outro aplicativo, veja [LESSON-VIEW.md](LESSON-VIEW.md#dentro-do-a
 
 - O aplicativo abre na primeira visita ao slide e continua montado. Ao voltar, está como foi deixado.
 - Antes de abrir, a aula confere se o site responde. Sem internet, mostra o link, um aviso e **Tentar de novo**.
-- Na impressão e no PDF, um aplicativo já aberto aparece no estado em que está, com texto e gráficos nítidos. Um que ainda não foi aberto aparece com o título e o endereço: antes de gerar o PDF, passe pelos slides. As cores de fundo só são garantidas no modo compacto; na página inteira, o navegador pode omiti-las.
+- **Exportar PDF** faz um [retrato](EEVL-LECTURE-PDF.md#simuladores) de cada aplicativo no estado em que está, também dos slides que não foram abertos.
+- Na impressão comum do navegador (Ctrl+P), um aplicativo já aberto aparece no estado em que está. Um que ainda não foi aberto aparece com o título e o endereço. As cores de fundo só são garantidas no modo compacto; na página inteira, o navegador pode omiti-las.
 - O aplicativo roda em um quadro com `sandbox`, na origem do site. Ele não lê a aula nem a troca por outra página quando a aula está em outra origem, como no computador do aluno ou no Moodle. Uma aula publicada no próprio site do EEVL, e a prévia do editor, têm a mesma origem do aplicativo e não têm essa separação.
 - A CSP da aula só libera o endereço do EEVL, e só quando há aplicativo nela.
 

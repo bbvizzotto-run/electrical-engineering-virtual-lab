@@ -11,7 +11,8 @@ import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../
 import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
-import { isLectureApp, isLectureAppInside } from '../../assets/js/lecture/app.js';
+import { EEVL_SITE, isLectureApp, isLectureAppInside, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/js/lecture/app.js';
+import { previewSite } from './presentation.js';
 import { isLectureSimPart } from '../../assets/js/lecture/sim.js';
 import { isLectureLine, lectureShapeGrips, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_BOX_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
@@ -1062,6 +1063,36 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     return view;
   }
 
+  // The applications run on the slide, as they will in the presentation. Every edit builds the views again and a frame that is moved
+  // starts over, so they open a moment after the last render, not at each one.
+  let appTimer = 0;
+  function showApps(objects) {
+    clearTimeout(appTimer);
+    const apps = objects.filter(({ content }) => isLectureApp(content));
+    if (!apps.length) return;
+    appTimer = setTimeout(() => {
+      for (const { id, content } of apps) {
+        const element = views.get(id)?.element.querySelector('.object-content > [data-app]');
+        if (!element?.isConnected || element.dataset.appState || element.querySelector('a')) continue;
+        // The preview always uses the site: the copy inside the file shows in the saved lesson.
+        for (const [name, value] of Object.entries(content.attrs)) if (name.startsWith('data-app') && name !== 'data-app-from') element.setAttribute(name, value);
+        element.lang ||= lessonLanguage || document.documentElement.lang || 'en';
+        // The link of the slide is a span for the editor. The frame needs the address, in a link that nobody sees.
+        const link = content.children.find(child => child.tag === 'a');
+        const address = makeElement('a', '', link.children.join(''));
+        address.href = link.attrs.href;
+        address.hidden = true;
+        element.append(address);
+        mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS);
+        // The preview is not interactive: the frame takes neither the mouse nor the Tab key, so nothing can change in it by mistake.
+        const frame = element.querySelector('iframe');
+        const lock = frame => { frame.tabIndex = -1; frame.inert = true; };
+        if (frame) lock(frame);
+        else new MutationObserver((_records, watch) => { const added = element.querySelector('iframe'); if (added) { lock(added); watch.disconnect(); } }).observe(element, { childList: true });
+      }
+    }, 400);
+  }
+
   // Equations arrive later on the first use. The copies that keep the space of moved objects need them too.
   function drawMath() {
     for (const element of blocks.querySelectorAll('code[data-math]:not([data-drawn], [data-math-error])')) {
@@ -1150,6 +1181,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       select(ids, path, end);
       extent();
       fit();
+      showApps(objects);
     },
     focus(id, where = 'object') {
       if (where === 'object') views.get(id)?.element.focus({ preventScroll: true });

@@ -20,7 +20,7 @@
       "kind": "signal (input)",
       "var": "level logic (real scalar; ≠ 0 pauses)",
       "unit": "dimensionless",
-      "text": "Pause, low-pass only. While active, the state is frozen and the output held; on release it resumes where it stopped. It acts through the state, without feedthrough (from the next step or sample). Unconnected = 0.",
+      "text": "External pause, low-pass only and only when `hold` is checked (the pin appears). While active, the state is frozen and the output held; on release it resumes where it stopped. It acts through the state, without feedthrough (from the next step or sample). Unconnected = 0.",
       "example": "h=block"
     },
     {
@@ -57,7 +57,7 @@
   "variations": {},
   "common": {
     "params": {
-      "kind": "Type, chosen by icons: low-pass (LPF), high-pass (HPF), band-pass (BPF) and band-stop (BSF). Only the LPF has the pause input `h`.",
+      "kind": "Type, chosen by icons: low-pass (LPF), high-pass (HPF), band-pass (BPF) and band-stop (BSF). Only the LPF can have the pause input `h`, by checking `hold`.",
       "domain": "Chosen on the Continuous | Discretized | Discrete bar. «Continuous»: the filter in $s$, discretized exactly (ZOH) with the simulation step. «Discretized»: the same continuous filter runs in discrete time with period `Ts`, converted by `dmethod`. «Discrete»: a digital filter of period `Ts` designed with prewarp at $f_c$ (or $f_0$), so the characteristic frequency is exact. Changing the domain does not convert fields.",
       "order": {
         "text": "1st or 2nd order (LPF and HPF).",
@@ -70,6 +70,10 @@
       "zeta": {
         "text": "Damping $\\zeta \\ge 0$ of the 2nd order (LPF and HPF). 0.707 = Butterworth; lower values give a resonance peak $1/(2\\zeta)$.",
         "example": "0.707"
+      },
+      "hold": {
+        "text": "External hold (LPF only). Off by default: the filter has no pause input. When checked, the `h` pin appears: while ≠ 0 the state is frozen and the output held.",
+        "example": "true"
       },
       "pole": "Poles of the band-pass and band-stop: real (two frequencies $f_1 < f_2$), complex (center frequency and damping) or, band-stop only, notch (independent width and depth).",
       "f0": {

@@ -101,7 +101,7 @@ function portSpecsOf(type, params = {}) {
     case 'pwm': { const ch = pwmChannels(params); return [...ch.map((x) => I(x.m)), ...(params.carrier === 'triangle' || params.carrier === 'sawtooth' ? [] : [I('c')]), ...ch.flatMap((x) => [O(x.g), O(x.gn)])]; }
     case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'integrator': case 'dintegrator': return [I('u'), ...(['reset', 'reset-pause'].includes(params.layout) ? [I('r')] : []), ...(['reset-pause', 'wrap-pause'].includes(params.layout) ? [I('h')] : []), O('y')];   // r: reset, h: pausa (hold)
-    case 'filter': case 'dfilter': return [I('u'), ...(String(params.kind ?? 'lpf') === 'lpf' ? [I('h')] : []), O('y')];   // h: pausa (hold), só no passa-baixas
+    case 'filter': case 'dfilter': return [I('u'), ...(String(params.kind ?? 'lpf') === 'lpf' && (params.hold === true || params.hold === 'true') ? [I('h')] : []), O('y')];   // h: pausa (hold) externa, opcional (hold=true), só no passa-baixas
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];

@@ -1,11 +1,11 @@
 // Texts that go with a slide without being on it: the notes of the presenter, an `aside` with data-role="speaker-note", and the
-// reading text, a text box with data-show="reading" (reading.js). At most one of each in a slide, written as Markdown, one block per
-// line, like any other text box (text-box.js). The notes are never presented. No DOM here.
+// reading text, a text box with data-show="reading" (reading.js). At most one of each in a slide, written as it looks, by the lines of
+// rich-text.js, or as Markdown, one block per line, like any other text box (text-box.js). The notes are never presented. No DOM here.
 import { nextLectureId } from './editor-state.js';
 import { visitLecture } from './numbering.js';
 import { isLectureOnSlide, isLectureReadingText } from './reading.js';
-import { unitsOfInline } from './rich-text.js';
-import { lectureTextBox } from './text.js';
+import { richLinesOf, setRichLines, unitsOfInline } from './rich-text.js';
+import { LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
 import { boxToMarkdown, linesToMarkdown, setBoxMarkdown } from './text-box.js';
 
 export const isLectureNote = ({ content }) => content.tag === 'aside';
@@ -17,7 +17,7 @@ const KINDS = {
 export const lectureNote = (slide, kind = 'notes') => slide.objects.find(KINDS[kind].is);
 
 const plain = node => typeof node === 'string' ? node : node.tag === 'br' ? '\n' : node.children.map(plain).join('');
-const BLOCKS = new Set(['p', 'h3', 'ul', 'ol', 'li']);
+const BLOCKS = new Set([...LECTURE_TEXT_BLOCKS, 'li']);
 /** The text of each block in a line of its own, with what is directly in an item before the blocks inside of it. */
 function plainLines(node) {
   const text = node.children.filter(child => !BLOCKS.has(child.tag)).map(plain).join('');
@@ -32,6 +32,12 @@ export function readLectureNote(slide, kind = 'notes') {
   return { text: linesToMarkdown(plainLines(note.content).map(line => ({ type: 'p', depth: 0, units: unitsOfInline([line]) }))) ?? '', faithful: false };
 }
 
+/** The same text as lines of rich-text.js, for editing it as it looks, or null when its structure has more than they can say. */
+export function readLectureNoteLines(slide, kind = 'notes') {
+  const note = lectureNote(slide, kind);
+  return note?.content.children.length ? richLinesOf(note.content) : [{ depth: 0, type: 'p', units: [] }];
+}
+
 /** Is there a link to it? The reference would be broken without the note. */
 const isTarget = (lesson, id) => lesson.slides.some(({ objects }) => objects.some(({ content }) => {
   let found = false;
@@ -39,16 +45,22 @@ const isTarget = (lesson, id) => lesson.slides.some(({ objects }) => objects.som
   return found;
 }));
 
-export function writeLectureNote(lesson, slideId, source, kind = 'notes') {
+function writeNote(lesson, slideId, kind, empty, write) {
   const slide = lesson.slides.find(({ id }) => id === slideId);
   let note = lectureNote(slide, kind);
-  if (!source.trim() && !(note && isTarget(lesson, note.id))) {
+  if (empty && !(note && isTarget(lesson, note.id))) {
     slide.objects = slide.objects.filter(object => object !== note);
     return;
   }
   if (!note) slide.objects.push(note = { id: nextLectureId(lesson, KINDS[kind].prefix), ...KINDS[kind].create() });
-  setBoxMarkdown(note.content, source);
+  write(note.content);
 }
+export const writeLectureNote = (lesson, slideId, source, kind = 'notes') =>
+  writeNote(lesson, slideId, kind, !source.trim(), content => setBoxMarkdown(content, source));
+/** Lines without any text are no text: the object goes away with the last letter. */
+export const isEmptyLectureNote = lines => lines.every(({ units }) => units.every(({ node, text }) => node ? node.tag === 'br' : !text.trim()));
+export const writeLectureNoteLines = (lesson, slideId, lines, kind = 'notes') =>
+  writeNote(lesson, slideId, kind, isEmptyLectureNote(lines), content => setRichLines(content, lines));
 
 /** True when the reading text comes before what is on the slide. Its place in the file says it. */
 export function isLectureReadingFirst({ objects }) {

@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {messages, patterns} from '../assets/js/legacy-locales/fet-lab.js';
 import {translateText} from '../assets/js/legacy-i18n.js';
+import {integrateLegacyState} from './helpers/legacy-state-reference.mjs';
 import {integrateFetLab} from './helpers/fet-lab-reference.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -207,11 +208,11 @@ test('p-channel captions name holes as carriers and keep the absolute-value bars
   assert.match(translateText('= 0 o canal parte com a largura máxima. As lacunas apenas se agitam termicamente: sem campo longitudinal não há deriva e I', 'en'), /Holes only move thermally/);
 });
 
-test('the site copy differs from the supplied file only by the SCORM completion script', async () => {
+test('the site copy differs from the supplied file only by the SCORM completion script and the state adapter', async () => {
   const source = await read('.github/sources/fet-lab/laboratorio_fets.html');
   assert.match(source, /LMSInitialize/, 'the supplied file keeps its SCORM snippet');
   assert.equal(/LMS|SCORM/.test(app), false, 'app.html has no LMS calls');
-  assert.equal(app, integrateFetLab(source));
+  assert.equal(app, await integrateLegacyState('fet-lab', integrateFetLab(source)));
 });
 
 test('the wrapper keeps the contributed-app notice and declares the three catalog languages', async () => {

@@ -1,10 +1,12 @@
 'use strict';
+import {registerPageState} from '../../../assets/js/app-state-page.js';
+import {t} from '../../../assets/js/i18n.js';
 import { padd, pscale, plead, pprod, roots, matchRoots } from '../../../assets/js/core/polynomial.js';
 import { tf2ss, makeFR, margins } from '../../../assets/js/core/control.js';
 import { logspace } from '../../../assets/js/core/numeric.js';
 import { ptrim, fmt, fmtN, fmtC, closedLoopSS, simulate, parseList, computePlant, factorPoly,
-  SISO_APPLICATION, FACTOR_TYPES, DIST_TYPE_KEYS, DIST_INPUTS, normalizeConfig, validateConfig, mergeConfig,
-  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly, pidParallel,
+  SISO_APPLICATION, FACTOR_TYPES, DIST_TYPE_KEYS, DIST_INPUTS, normalizeConfig, validateConfig, mergeConfig, checkState,
+  serializeConfig, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly, pidParallel,
   DEFAULT_PARAMS, normalizeParams, nominalValues, constValue, familySamples, FAMILY_MODES, PARAM_NAME, RESERVED_NAMES } from './model.js?v=2.0.0';
 import { createProjectControls } from '../../../assets/js/project-controls.js';
 import { putScriptsHandoff } from '../../../assets/js/scripts-handoff.js';
@@ -1223,9 +1225,10 @@ function setGainDb(kdb, sync = true) {
 
 /* ------------------------- ciclo de atualização ------------------------- */
 let pending = 0, raf = 0;
+let portable = null;
 let projects = null;   // controles de arquivo (setupProjects)
 const LV_GAIN = 1, LV_CTRL = 2, LV_PLANT = 3;
-function schedule(level) { pending = Math.max(pending, level); if (!raf) raf = requestAnimationFrame(run); projects?.changed(); }
+function schedule(level) { pending = Math.max(pending, level); if (!raf) raf = requestAnimationFrame(run); projects?.changed(); portable?.changed(); }
 const lastMsgs = { plantMsg: '', ctrlMsg: '', distMsg: '', banner: '' };   // lidos pela API
 function setMsg(id, text, cls = 'error') { lastMsgs[id] = text; const el = document.getElementById(id); el.textContent = text; el.className = 'msg ' + (text ? cls : ''); }
 function banner(text) { lastMsgs.banner = text; const b = document.getElementById('banner'); b.style.display = text ? 'block' : 'none'; b.textContent = text; }
@@ -1408,11 +1411,10 @@ function bindGlobalUI() {
   fuSel.value = state.funit;
   fuSel.addEventListener('change', () => { state.funit = fuSel.value; renderRows(); schedule(LV_PLANT); });
   document.getElementById('btnLink').addEventListener('click', async () => {
-    let cfg;
-    try { cfg = serializeConfig(state); } catch (e) { flash('btnLink', 'Configuração inválida'); return; }
-    const url = location.href.split('#')[0] + '#' + encodeConfigHash(cfg);
-    history.replaceState(null, '', url);
-    try { await navigator.clipboard.writeText(url); flash('btnLink', 'Link copiado!'); } catch { prompt('Copie o link:', url); }
+    let url;
+    try { url = await portable?.shareURL(); if (!url) throw Error(); } catch { flash('btnLink', 'Configuração inválida'); return; }
+    if (window.parent === window) history.replaceState(null, '', url);
+    try { await navigator.clipboard.writeText(url.href); flash('btnLink', 'Link copiado!'); } catch { prompt('Copie o link:', url.href); }
   });
   const copy = (id, btn) => document.getElementById(btn).addEventListener('click', async () => { try { await navigator.clipboard.writeText(document.getElementById(id).textContent); flash(btn, 'Copiado!'); } catch {} });
   copy('codeS', 'copyS');
@@ -1454,7 +1456,7 @@ function refreshInputs() {
   syncGainUI();
   renderParams(); syncFamilyUI();
 }
-function applyConfig(cfg) { replaceConfig(cfg); refreshInputs(); flush(LV_PLANT); }
+function applyConfig(cfg) { replaceConfig(cfg); refreshInputs(); flush(LV_PLANT); portable?.changed(); }
 
 // Textos dos controles de arquivo compartilhados (assets/js/project-controls.js). A sobreposição
 // de idiomas do SISO traduz o DOM; o diálogo de confirmação é traduzido aqui.
@@ -1599,3 +1601,12 @@ bindExamplesUI(); bindNyquistUI(); bindSplitter();
 exampleFromQuery();
 setupProjects();
 schedule(LV_PLANT);
+
+
+portable = await registerPageState({id:'siso-design',version:1,check:checkState,
+  read:()=>({config:serializeConfig(state),tab:document.querySelector('#tabs button.active').dataset.tab}),
+  write:saved=>{
+    applyConfig(saved.config);
+    document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===saved.tab));
+    document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab.id==='tab-'+saved.tab));
+  }},{translate:t});

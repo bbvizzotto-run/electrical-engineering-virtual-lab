@@ -20,12 +20,12 @@ import {
 } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
-import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
+import { lectureNumbers, resolveLectureNode, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
 import { alignLectureBoxes, canGroupLecture, groupLectureObjects, LECTURE_DISTRIBUTIONS, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
-import { joinLectureNotes, readLectureNote, settleLectureReading } from '../../assets/js/lecture/notes.js';
+import { joinLectureNotes, lectureNote, settleLectureReading } from '../../assets/js/lecture/notes.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { copyLecture, createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { validateLecture } from '../../assets/js/lecture/document.js';
@@ -82,6 +82,7 @@ import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation, printLecture } from './presentation.js';
 import { createLecturePresenter } from './presenter.js';
+import { lectureNoteParts } from './presenter-notes.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
 import { createSlideSelection } from './slide-selection.js';
@@ -194,7 +195,7 @@ const canvas = createLectureCanvas({
     button.textContent = `${Math.round(scale * 100)}%`;
     button.setAttribute('aria-pressed', String(fitting));
     // What follows the slide on the screen is placed again; at the start there is nothing yet.
-    queueMicrotask(() => { rulers?.render(); inlineEdit?.place(); });
+    queueMicrotask(() => { rulers?.update(); inlineEdit?.place(); });
   },
   onSelect(ids, cell, end = null) {
     // A click beside the objects keeps the theme open.
@@ -257,29 +258,6 @@ var finder = createFindPanel({
     else if (field === 'title') selectObject([]);
   },
 });
-const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, lesson: () => lesson, revision: () => editor.revision, label, language: () => language, say, onShow: () => showView() });
-
-const SIDE_TEXTS = ['notes', 'reading', 'narration'];
-/** Shows or hides the rulers, the guides or a text below the slide. */
-function toggleView(name, visible = SIDE_TEXTS.includes(name) ? notes.visible !== name : !view[name]) {
-  if (SIDE_TEXTS.includes(name)) { notes.show(visible); if (visible) notes.focus(name); }
-  else {
-    storage.set(`eevl-lecture-${name}`, visible ? 'on' : 'off');
-    if (name === 'guides') view.guides = visible;
-    else view.rulerChoice = visible ? 'on' : 'off';
-  }
-  showView();
-}
-function showView() {
-  rulers.show({ rulers: view.rulers, guides: view.guides });
-  for (const [name, on] of [['rulers', view.rulers], ['guides', view.guides], ...SIDE_TEXTS.map(name => [name, notes.visible === name])]) get(`show-${name}`).setAttribute('aria-pressed', String(on));
-  get('clear-guides').disabled = !rulers.any;
-}
-for (const name of ['rulers', 'guides', ...SIDE_TEXTS]) get(`show-${name}`).addEventListener('click', () => toggleView(name));
-for (const axis of ['x', 'y']) get(`add-guide-${axis}`).addEventListener('click', () => rulers.add(axis));
-get('clear-guides').addEventListener('click', () => rulers.clear());
-showView();
-
 const symbols = createSymbols({ label, language: () => SUPPORTED_LANGUAGES.indexOf(language), insert: insertSymbol });
 symbols.bind(get('add-symbols'));
 const references = {
@@ -302,6 +280,33 @@ const references = {
     return richLinesOf(adoptLectureContent(lesson, box, id => known.has(id) ? id : null, { foreign: data.origin !== origin }));
   },
 };
+const notes = createNotesPanel({
+  math, references, bindSymbols: symbols.bind,
+  travel(name) { editor[name](); render(); numbering.refresh(); },
+  stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, lesson: () => lesson, revision: () => editor.revision, label, language: () => language, say, onShow: () => showView(),
+});
+
+const SIDE_TEXTS = ['notes', 'reading', 'narration'];
+/** Shows or hides the rulers, the guides or a text below the slide. */
+function toggleView(name, visible = SIDE_TEXTS.includes(name) ? notes.visible !== name : !view[name]) {
+  if (SIDE_TEXTS.includes(name)) { notes.show(visible); if (visible) notes.focus(name); }
+  else {
+    storage.set(`eevl-lecture-${name}`, visible ? 'on' : 'off');
+    if (name === 'guides') view.guides = visible;
+    else view.rulerChoice = visible ? 'on' : 'off';
+  }
+  showView();
+}
+function showView() {
+  rulers.show({ rulers: view.rulers, guides: view.guides });
+  for (const [name, on] of [['rulers', view.rulers], ['guides', view.guides], ...SIDE_TEXTS.map(name => [name, notes.visible === name])]) get(`show-${name}`).setAttribute('aria-pressed', String(on));
+  get('clear-guides').disabled = !rulers.any;
+}
+for (const name of ['rulers', 'guides', ...SIDE_TEXTS]) get(`show-${name}`).addEventListener('click', () => toggleView(name));
+for (const axis of ['x', 'y']) get(`add-guide-${axis}`).addEventListener('click', () => rulers.add(axis));
+get('clear-guides').addEventListener('click', () => rulers.clear());
+showView();
+
 const inlineEdit = createInlineEdit({
   references,
   bindSymbols: symbols.bind,
@@ -459,7 +464,7 @@ function showLists() {
 }
 
 // Fields beside the slide that take what the bar writes. The names, numbers and addresses of the properties do not.
-const SYMBOL_FIELDS = '.inspector textarea, #notes-field:not([readonly]), #slide-title, #lesson-title, .inspector input[data-field="alt"]';
+const SYMBOL_FIELDS = '.inspector textarea, #notes-rich, #notes-field:not([readonly]), #slide-title, #lesson-title, .inspector input[data-field="alt"]';
 /**
  * The toolbar offers only what acts where the cursor is: everything in a text box, without the lists in another text of the slide,
  * and symbols (with references, where they can be read) in a field.
@@ -500,7 +505,7 @@ function editText(id, cell) {
   if (id !== TITLE && currentSlide().objects.find(item => item.id === id)?.generated) { openSources(); return; }
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
-  if (object && isLectureApp(object.content)) { changeApp(object); return; }
+  if (object && isLectureApp(object.content)) { setupApp(object); return; }
   if (object && isLectureQuestion(object.content)) { changeQuestion(object); return; }
   // A part of a simulation has its choices in the properties.
   if (object && isLectureSimPart(object.content)) { showProperties(); return; }
@@ -645,11 +650,11 @@ function appPanel(panel, object) {
   button.type = 'button';
   button.dataset.change = '';
   button.addEventListener('click', () => changeApp(object));
-  const setup = makeElement('button', '', label('app-setup'));
+  const setup = makeElement('button', '', label('app-preview'));
   setup.type = 'button';
   setup.dataset.setup = '';
   setup.addEventListener('click', () => setupApp(object));
-  setup.hidden = object.content.attrs['data-app-view'] !== 'compact';
+  if (object.content.attrs['data-app-view'] === 'compact') setup.textContent = label('app-setup');
   const actions = makeElement('div', 'theme-actions');
   actions.append(setup, button);
   const { 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls, 'data-app-limits': limits } = object.content.attrs;
@@ -664,8 +669,8 @@ function appPanel(panel, object) {
   box.addEventListener('change', () => edit(draft => {
     const { attrs } = changeObject(draft, object.id).content;
     if (box.checked) attrs['data-app-view'] = 'compact';
-    // Only the compact view goes in the file of the lesson and follows what the teacher prepared.
-    else for (const name of ['data-app-view', 'data-app-from', ...LECTURE_APP_SETUP]) delete attrs[name];
+    // Only compact mode supports an embedded file, part selection and control restrictions. Parameters are independent.
+    else for (const name of ['data-app-view', 'data-app-from', ...LECTURE_APP_SETUP.filter(name => name !== 'data-app-values')]) delete attrs[name];
   }));
   compact.append(box, label('app-compact'));
   compact.hidden = true;
@@ -691,7 +696,7 @@ function appPanel(panel, object) {
     compact.hidden = !app?.lessonView && !box.checked;
     // Written outside of the editor: the lesson opens the whole page, and the mark can be taken away.
     if (app && !app.lessonView && box.checked) compact.append(makeElement('span', 'math-error', label('app-compact-none')));
-    setup.hidden = !(app?.lessonView && box.checked);
+    setup.textContent = label(app?.lessonView && box.checked ? 'app-setup' : 'app-preview');
     inside.hidden = !keep.checked && !(app?.lessonFile && box.checked);
     if (inside.hidden) return;
     if (!app?.lessonFile) { inside.append(makeElement('span', 'math-error', label('app-inside-none'))); return; }
@@ -1359,8 +1364,8 @@ async function exportPdf(kind) {
   say('pdf-preparing');
   try {
     const equations = await math.all(model);
-    const printed = await printLecture(model, equations, kind);
-    if (version === loadVersion) say(printed ? 'pdf-done' : 'pdf-blocked', !printed);
+    const { printed, plain } = await printLecture(model, equations, kind);
+    if (version === loadVersion) say(printed === null ? 'pdf-cancelled' : !printed ? 'pdf-blocked' : plain.length ? 'pdf-plain' : 'pdf-done', !printed && printed !== null, { names: plain.join(', ') });
   } catch (error) {
     if (version === loadVersion) say('error-pdf', error);
   } finally {
@@ -1453,6 +1458,7 @@ function writeInArea(list = null) {
 /** A special character goes to the caret of the text or of the field in use, to the end of the selected text or to a new box. */
 function insertSymbol(text, place) {
   if (inlineEdit.open) { inlineEdit.insert(text); return; }
+  if (notes.insert(text, place)) return;
   if (place?.matches?.('.inspector textarea, #notes-field:not([readonly]), #slide-title, #lesson-title, .inspector input[data-field="alt"]')) { typeInField(place, text); return; }
   const object = currentObject();
   if (object?.id === TITLE) { edit(draft => setLectureTitle(changeSlide(draft), currentSlide().title + text)); return; }
@@ -1499,9 +1505,11 @@ function openReferences(current = null) {
   const field = document.activeElement?.closest?.('.inspector textarea, #notes-field:not([readonly])');
   const inField = field && ['box', 'inline'].includes(field.dataset.kind) ? field : null;
   inlineEdit.hold();
+  const noted = notes.hold();
   picker.open(current, (id, kind) => {
     const word = kind === 'section' || kind === 'slide' ? lectureWords(lesson.lang)[kind] : '';
     if (inlineEdit.reference(id, current ? '' : word)) return;
+    if (noted) { notes.reference(id, current ? '' : word); return; }
     if (inField?.isConnected) {
       const before = inField.value.slice(0, inField.selectionStart).split('\n').at(-1);
       inField.focus();
@@ -1523,7 +1531,7 @@ function openReferences(current = null) {
       if (!box) slide.objects.push(box = { id: target, content: lectureTextBox([paragraph()]) });
       appendLectureReference(box.content, id, word);
     })) { selectObject(target); canvas.focus(target); }
-  }, () => inlineEdit.resume());
+  }, () => { inlineEdit.resume(); if (noted) notes.resume(); });
 }
 // The open text keeps the focus and the selection.
 get('add-reference').addEventListener('mousedown', event => event.preventDefault());
@@ -2230,6 +2238,17 @@ if (location.protocol.startsWith('http')) {
 // follows the changes made here; the annotation screen adds the next slide and the notes. It needs the windows of a served page; the
 // single-file editor (file://) hides the button.
 const miniature = { lesson: null, index: -1, thumb: null };
+/** The notes with their numbers and drawings. Asked on every update too: kept while the lesson is the same and has all its equations. */
+const noted = { model: null, index: -1, parts: [] };
+function noteParts(index, model = lesson) {
+  if (!model.slides[index]) return [];
+  if (noted.model !== model || noted.index !== index) {
+    const note = lectureNote(model.slides[index]);
+    const parts = note ? lectureNoteParts(resolveLectureNode(note.content, model === lesson ? numbers : lectureNumbers(model)), math.get) : [];
+    Object.assign(noted, { model: JSON.stringify(parts).includes('"svg":null') ? null : model, index, parts });
+  }
+  return noted.parts;
+}
 const presenter = location.protocol.startsWith('http') ? createLecturePresenter({
   button: get('presenter-btn'), presentation, announce: text => { get('status').textContent = text; },
   deck: {
@@ -2240,7 +2259,7 @@ const presenter = location.protocol.startsWith('http') ? createLecturePresenter(
     slides: () => lesson.slides,
     // Of the lesson on the projection, which can be behind the editor for a moment after a change.
     title: (index, model = lesson) => model.slides[index]?.title || `${label('slide')} ${index + 1}`,
-    notes: (index, model = lesson) => model.slides[index] ? readLectureNote(model.slides[index]).text : '',
+    notes: noteParts,
     // Asked on every update of the projection: the same miniature while the lesson does not change.
     miniature(index) {
       if (miniature.lesson !== lesson || miniature.index !== index) {

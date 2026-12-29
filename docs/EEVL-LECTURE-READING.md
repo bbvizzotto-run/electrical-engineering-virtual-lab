@@ -11,7 +11,7 @@ Um slide costuma ter tópicos curtos, que não bastam para estudar. O campo abai
 | Anotações do apresentador | Só quem edita |
 | Texto de leitura | O aluno, no modo leitura |
 
-As duas usam as mesmas marcas, com listas, equações numeradas e referências. Um ponto na aba indica que há texto. O texto de leitura fica depois do conteúdo do slide, ou antes dele com **Antes do conteúdo do slide**.
+As duas são escritas como vão aparecer, com títulos, listas, links, equações e referências, na [barra do texto](EEVL-LECTURE-UI.md#anotações-do-apresentador). Os títulos 1, 2 e 3 ficam abaixo do título do slide e não criam slides nem seções. Um ponto na aba indica que há texto. O texto de leitura fica depois do conteúdo do slide, ou antes dele com **Antes do conteúdo do slide**.
 
 **Mostrar na leitura**, nas propriedades e no botão direito, vale para um objeto, um grupo ou vários selecionados, e começa marcado. Desmarque o que é só para a fala, como os tópicos que o texto já explica. Esconder em um modo não protege a informação: quem recebe o arquivo pode ler tudo.
 
@@ -50,7 +50,6 @@ O editor mantém um texto de leitura por slide. Se um arquivo escrito fora dele 
 
 - Em um slide sem posições definidas, uma forma faz do slide inteiro um só desenho. No celular, a letra dele fica pequena.
 - Se uma imagem atrasada pedir que dois aplicativos já abertos fiquem no mesmo desenho, os desenhos do slide continuam como estavam.
-- O campo do texto de leitura mostra as marcas (`**negrito**`, `$$x$$`), como o das anotações.
 - O leitor de tela segue a ordem do arquivo, como nos slides.
 - Uma aula com tema escuro é impressa com fundo escuro.
 - Componentes incorporados pelo motor (`views`) aparecem como instantâneo.

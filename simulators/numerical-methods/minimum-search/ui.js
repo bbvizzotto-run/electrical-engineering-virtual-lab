@@ -1,11 +1,13 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import {initialize} from '../../../assets/js/common.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language,t} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import {functions,solve,gradientArrow} from './model.js';
+import {functions,solve,gradientArrow,checkProject,checkState} from './model.js';
 import {encodeProject,decodeProject,saveProject,createProjectSaveGuard} from '../../../assets/js/project-files.js';
 import {createSessionStore} from '../../../assets/js/project-sessions.js';
 import {newRecoveryKey,packRecovery,listRecoveries} from '../../../assets/js/project-recovery.js';
 const $=id=>document.getElementById(id), plot=$('plot');
+let portable=null;
 let dictionary={},result=null,index=0,view='2d',timer=null;
 let projectHandle=null,projectSaved=null;
 const saveGuard=createProjectSaveGuard();
@@ -17,7 +19,7 @@ function translate(){document.querySelectorAll('[data-m]').forEach(e=>e.textCont
 function stop(){if(timer){clearInterval(timer);timer=null;}$('play').textContent=tr('play');}
 function run(){stop();const id=$('function').value,spec=functions[id],initial=spec.dimension===1?[Number($('x0').value)]:[Number($('x0').value),Number($('y0').value)];try{if([$('x0'),...(spec.dimension===2?[$('y0')]:[]),$('tol'),$('maxIter'),$('maxEval')].some(e=>!e.checkValidity()||e.value.trim()===''))throw Error('invalid');result=solve(id,initial,{tol:Number($('tol').value),maxIter:Number($('maxIter').value),maxEval:Number($('maxEval').value)});index=0;$('error').textContent='';render();}catch(e){console.error(e);$('error').textContent=tr('invalid');}}
 function choose(id){const spec=functions[id];$('x0').value=spec.initial[0];$('y0').value=spec.initial[1]??0;$('y-label').hidden=spec.dimension===1;$('view3d').disabled=spec.dimension===1;if(spec.dimension===1)view='2d';run();}
-function render(){if(!result)return;const spec=functions[$('function').value],h=result.history,indexSafe=Math.min(index,h.length-1);index=indexSafe;const item=h[index];$('summary').textContent=`${tr('iteration')} ${index} / ${h.length-1} \u00b7 ${tr(result.status)} \u00b7 ${tr('evaluations')}: ${result.evaluations}`;$('next').disabled=index>=h.length-1; $('view2d').setAttribute('aria-pressed',view==='2d');$('view3d').setAttribute('aria-pressed',view==='3d');latex($('equation'),spec.latex,true);$('global-minimum').textContent=tr('globalMinima')+': '+spec.minima.map(point=>'('+point.map(num).join(', ')+')').join('  |  ')+(spec===functions.himmelblau?' - '+tr('himmelblauMinima'):'');$('local-minima').hidden=!spec.localMinima;$('local-minima').textContent=spec.localMinima?tr('localMinima'):'';const d=$('step-detail');d.replaceChildren();const title=document.createElement('h3');title.textContent=tr('selected')+' '+index;d.append(title);const detail=document.createElement('div');d.append(detail);const val=v=>Number.isFinite(v)?Number(v.toPrecision(5)).toString():'\\text{--}';latex(detail,String.raw`\mathbf{x}=${item.x.map(val).join(',\;')},\quad f=${val(item.fun)},\quad \|\nabla f\|_\infty=${val(Math.max(...(item.gradient??[NaN]).map(Math.abs)))}` ,true);
+function render(){if(!result)return;const spec=functions[$('function').value],h=result.history,indexSafe=Math.min(index,h.length-1);index=indexSafe;portable?.changed();const item=h[index];$('summary').textContent=`${tr('iteration')} ${index} / ${h.length-1} \u00b7 ${tr(result.status)} \u00b7 ${tr('evaluations')}: ${result.evaluations}`;$('next').disabled=index>=h.length-1; $('view2d').setAttribute('aria-pressed',view==='2d');$('view3d').setAttribute('aria-pressed',view==='3d');latex($('equation'),spec.latex,true);$('global-minimum').textContent=tr('globalMinima')+': '+spec.minima.map(point=>'('+point.map(num).join(', ')+')').join('  |  ')+(spec===functions.himmelblau?' - '+tr('himmelblauMinima'):'');$('local-minima').hidden=!spec.localMinima;$('local-minima').textContent=spec.localMinima?tr('localMinima'):'';const d=$('step-detail');d.replaceChildren();const title=document.createElement('h3');title.textContent=tr('selected')+' '+index;d.append(title);const detail=document.createElement('div');d.append(detail);const val=v=>Number.isFinite(v)?Number(v.toPrecision(5)).toString():'\\text{--}';latex(detail,String.raw`\mathbf{x}=${item.x.map(val).join(',\;')},\quad f=${val(item.fun)},\quad \|\nabla f\|_\infty=${val(Math.max(...(item.gradient??[NaN]).map(Math.abs)))}` ,true);
  if(item.gradient){const gradDetail=document.createElement('div');d.append(gradDetail);latex(gradDetail,String.raw`\nabla f(\mathbf{x}_{${index}})=(${item.gradient.map(val).join(',\;')})`,true);}
  if(item.direction){const extra=document.createElement('div');d.append(extra);latex(extra,String.raw`\mathbf{p}_{${index-1}}=(${item.direction.map(val).join(',\;')}),\quad \alpha_{${index-1}}=${val(item.stepSize)}`,true);}
  const body=$('history');body.replaceChildren();h.forEach((step,i)=>{const row=document.createElement('tr');if(i===index)row.className='selected';row.tabIndex=0;row.setAttribute('aria-label',`${tr('iteration')} ${i}`);const vals=[i,step.x.map(num).join(', '),num(step.fun),step.gradient?num(Math.max(...step.gradient.map(Math.abs))):'\u2014',step.stepSize==null?'\u2014':num(step.stepSize),step.evaluations];for(const v of vals){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}row.addEventListener('click',()=>{stop();index=i;render();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click();}});body.append(row);});draw(spec,h.slice(0,index+1));}
@@ -41,7 +43,7 @@ let store=null,recoveries=[],recoveryPending=true,storageFailed=false,sessionTim
 const sessionKey='minimum-search',ownKey=newRecoveryKey(sessionKey);
 const projectFields=['function','x0','y0','tol','maxIter','maxEval'];
 const projectData=()=>Object.fromEntries(projectFields.map(id=>[id,id==='function'?$(id).value:Number($(id).value)]));
-const validProject=data=>Object.keys(data).length===projectFields.length&&projectFields.every(id=>Object.hasOwn(data,id))&&Object.hasOwn(functions,data.function)&&['x0','y0','tol','maxIter','maxEval'].every(id=>typeof data[id]==='number'&&Number.isFinite(data[id]))&&data.tol>=1e-14&&data.tol<=1&&Number.isInteger(data.maxIter)&&data.maxIter>=1&&data.maxIter<=1000&&Number.isInteger(data.maxEval)&&data.maxEval>=1&&data.maxEval<=10000;
+const validProject=data=>{try{checkProject(data);return true;}catch{return false;}};
 const projectSnapshot=()=>JSON.stringify(projectFields.map(id=>$(id).value));
 const projectDirty=()=>projectSaved!==null&&projectSnapshot()!==projectSaved;
 function queueSession(action){sessionQueue=sessionQueue.then(action).catch(()=>{storageFailed=true;storageStatus.textContent=tr('projectStorageError');});return sessionQueue;}
@@ -91,4 +93,7 @@ async function initializeRecovery(){
   recoveryPending=false;scheduleSession();
  }catch(error){recoveryPending=false;storageFailed=true;storageStatus.textContent=tr('projectStorageError');console.warn('Session recovery:',error);}
 }
-try{const response=await fetch(new URL('./locales.json',import.meta.url));if(!response.ok)throw Error('locales');dictionary=await response.json();await initialize();$('function').value='rosenbrock';translate();choose('rosenbrock');projectSaved=projectSnapshot();initializeRecovery();}catch(error){console.error(error);$('error').textContent='Unable to load / N\u00e3o foi poss\u00edvel carregar.';}
+try{const response=await fetch(new URL('./locales.json',import.meta.url));if(!response.ok)throw Error('locales');dictionary=await response.json();await initialize();$('function').value='rosenbrock';translate();choose('rosenbrock');portable=await registerPageState({id:'minimum-search',version:1,check:checkState,
+ read:()=>({parameters:projectData(),index,view}),
+ write:saved=>{stop();$('function').value=saved.parameters.function;choose(saved.parameters.function);for(const id of projectFields)$(id).value=saved.parameters[id];view=saved.view;run();index=saved.index;render();}
+ },{translate:t});projectSaved=projectSnapshot();initializeRecovery();}catch(error){console.error(error);$('error').textContent='Unable to load / N\u00e3o foi poss\u00edvel carregar.';}

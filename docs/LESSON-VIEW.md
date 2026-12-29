@@ -96,6 +96,18 @@ reset.addEventListener('click', () => { if (!resetAppState(state)) selectPreset(
   - Se a mudança for inevitável, o aplicativo precisa converter o estado da versão anterior. Hoje `readAppState` recusa qualquer outra versão antes de chamar `check`, então a conversão começa por ali.
 - O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos quatro atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
+## O retrato para o PDF
+
+Quando a aula vira [PDF](EEVL-LECTURE-PDF.md#simuladores), ela pede a cada quadro um retrato do que ele mostra. Vale no modo compacto e nas [partes de uma simulação](LESSON-START.md), e a aplicação não precisa fazer nada: `lesson-view.js` e `lesson-start.js` já respondem, com [`lesson-picture.js`](../assets/js/lesson-picture.js).
+
+| De | Para | Mensagem |
+| --- | --- | --- |
+| Aula | Aplicativo | `{type: 'eevl-lesson-picture', id}` |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id}`: sabe fazer, e vai responder. Sem isto em 3 s, a aula deixa o quadro para a impressão do navegador |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id, svg, width, height}`: o retrato, com até 16 milhões de caracteres. `svg` é `null` quando não deu certo |
+
+Só a janela que contém o quadro, ou uma em volta dela, é atendida, e só num slide (`lesson=1`), onde a página mostra o que a aula entregou e nada do navegador do leitor. O retrato espera a página parar de mudar, por no máximo 2 s, e só lê a página. Um elemento com `data-picture="none"` fica de fora, como a barra de botões de um gráfico do Plotly.
+
 ## Reprodução
 
 ```sh
@@ -106,3 +118,43 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-app-setup-browser.mjs
 ```
 
 O roteiro percorre todas as partes de cada aplicativo que declara o modo, em 874 × 420 e em largura de celular. Verificado em Chrome. Firefox e Safari ainda requerem teste.
+
+
+## Estado na página completa, sem modo compacto
+
+O contrato de estado é independente da apresentação. Os aplicativos que usam a página completa registram o mesmo contrato `{id, version, check, read, write}` em `assets/js/app-state-page.js`, depois de inicializar seus próprios controles. Não é preciso declarar as partes da página, alterar o HTML do Lecture nem implementar um adaptador no Lecture para cada aplicativo.
+
+```js
+const portable = await registerPageState({
+  id: 'id-do-aplicativo',
+  version: 1,
+  check: checkState,       // valida e retorna uma cópia, sem DOM
+  read: readConfiguration,
+  write: applyConfiguration, // restaura controles e recalcula
+}, {translate: t});
+// No reset: if (!portable.reset()) restoreDefaults();
+// Quando uma mudança não gera um evento DOM: portable.changed();
+// Para compartilhar: const url = await portable.shareURL();
+```
+
+O registro restaura `#lecture-state=…` na abertura e responde à configuração no editor com a mensagem `eevlLessonApp` de modo `state`. A aula registra `data-app-values` mesmo sem `data-app-view="compact"`. Parâmetros são dados; resultados e arquivos pessoais não fazem parte do estado. O formato dos quatro aplicativos compactos permanece inalterado.
+
+Nesta etapa foram integrados SISO, Linha de transmissão, Campos eletrostático e magnetostático, ADC e Fotovoltaico. Os demais miniaplicativos devem implementar o mesmo contrato junto ao seu modelo, validando suas entradas e opções de visualização. Configurações antigas de SISO (`#c=`) e magnetostática (parâmetros na consulta) continuam legíveis.
+
+
+A segunda etapa inclui Análise nodal CC e CA, RC/RL e RLC, Busca de mínimos, MRAC Design e DFT. São 17 dos 26 miniaplicativos do catálogo. Os simuladores de circuitos usam suas próprias validações elétricas; o estado transitório guarda a topologia, parâmetros, curvas selecionadas e escalas, e não as amostras. A Busca de mínimos guarda iteração e vista 2D/3D; MRAC guarda parâmetros e intervalo de tempo; DFT guarda o sinal sintético, semente e visualização. O modo DFT que importa amostras de um arquivo não é gravado pelo Lecture, para evitar incorporar arquivos no estado. Os nove wrappers legados ainda exigem adaptação própria, mantendo as cópias protegidas dos originais.
+
+
+Os nove aplicativos legados (Buck, Buck degrau, DAB, amp-op, Buck PID,
+laboratórios FET/TBJ e amplificadores FET/TBJ) também expõem seu estado,
+no próprio escopo do modelo. A página que contém o iframe interno usa
+`assets/js/legacy-app-state.js` para validar o esquema e registrar o
+contrato acima. Os arquivos de origem arquivados permanecem intactos;
+a transformação por inserção é verificada pelo teste de preservação.
+O estado inclui a configuração e as opções de visualização/execução, não
+as amostras calculadas, o tempo acumulado ou os estados internos dos
+integradores. Assim, Buck PID restaura a configuração e reinicia a simulação.
+Os controles nativos de restauração retornam à configuração do professor
+quando disponível; a página legada também fornece um botão de restauração
+para os aplicativos que não tinham esse controle. Não há lógica por aplicativo
+no Lecture.

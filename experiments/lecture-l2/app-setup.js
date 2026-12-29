@@ -1,4 +1,4 @@
-import { EEVL_SITE, LECTURE_APP_SETUP, LECTURE_COMPACT_APPS, lectureAppLink, mountLectureApp } from '../../assets/js/lecture/app.js';
+import { EEVL_SITE, LECTURE_APP_SETUP, LECTURE_COMPACT_APPS, lectureAppProblem, lectureAppLink, mountLectureApp } from '../../assets/js/lecture/app.js';
 import { fitLimit, formatLimits, limitWithin, parseLimits } from '../../assets/js/lesson-limits.js';
 import { makeElement } from './canvas.js';
 import { previewSite } from './presentation.js';
@@ -22,6 +22,8 @@ export function createAppSetup({ label, lessonLanguage }) {
   let free = null;
   /** The limits that the lesson has, by control. */
   let limits = {};
+  let canPrepare = false;
+  let compact = false;
 
   const finish = attrs => {
     const callback = done;
@@ -32,6 +34,11 @@ export function createAppSetup({ label, lessonLanguage }) {
 
   function load(attrs) {
     told = original = null;
+    valid = false;
+    canPrepare = compact;
+    use.hidden = get('app-setup-original').hidden = !compact;
+    choice.hidden = !compact;
+    if (!compact) { get('app-setup-hint').textContent = label('app-preview-hint'); get('app-setup-cancel').textContent = label('app-preview-close'); }
     use.disabled = choice.disabled = true;
     list.replaceChildren();
     rows.replaceChildren();
@@ -122,6 +129,26 @@ export function createAppSetup({ label, lessonLanguage }) {
   window.addEventListener('message', ({ source, data }) => {
     const frame = place.querySelector('iframe');
     if (!frame || source !== frame.contentWindow || !data?.eevlLessonApp) return;
+    const message = data.eevlLessonApp;
+    if (!compact) {
+      if (message.mode !== 'state' || message.app !== content.attrs['data-app']) return;
+      canPrepare = true;
+      use.hidden = get('app-setup-original').hidden = false;
+      get('app-setup-hint').textContent = label('app-state-hint');
+      get('app-setup-cancel').textContent = label('crop-cancel');
+      valid = false;
+      if (message.values) {
+        try {
+          const candidate = { ...content, attrs: { ...content.attrs, 'data-app-values': JSON.stringify(message.values) } };
+          valid = !lectureAppProblem(candidate);
+        } catch { /* malformed state */ }
+      }
+      use.disabled = !valid;
+      refused.textContent = valid ? '' : label('app-setup-refused');
+      if (!valid) return;
+      told = message;
+      return;
+    }
     // What is on the screen is not what would go in the lesson: the teacher corrects it first.
     valid = Boolean(data.eevlLessonApp.values);
     if (!valid) use.disabled = true;
@@ -137,8 +164,10 @@ export function createAppSetup({ label, lessonLanguage }) {
   });
 
   use.addEventListener('click', () => {
-    const boxes = [...list.querySelectorAll('input')];
+    if (!canPrepare || !valid || !told) return;
     const values = JSON.stringify(told.values);
+    if (!compact) { finish({'data-app-values': values}); return; }
+    const boxes = [...list.querySelectorAll('input')];
     const { found, problem } = readRanges();
     if (problem) return;
     finish({
@@ -165,7 +194,15 @@ export function createAppSetup({ label, lessonLanguage }) {
       done = callback;
       free = application.attrs['data-app-controls']?.split(' ').filter(Boolean) ?? null;
       limits = parseLimits(application.attrs['data-app-limits'] ?? '') ?? {};
-      get('app-setup-title').textContent = `${label('app-setup-title')} · ${lectureAppLink(application).children.join('')}`;
+      // Only the explicit compact protocol can serialize and restore a simulation.
+      const appPath = lectureAppLink(application).attrs.href.slice(EEVL_SITE.length).replace(/index\.html$/, '');
+      compact = application.attrs['data-app-view'] === 'compact' && LECTURE_COMPACT_APPS[application.attrs['data-app']] === appPath;
+      canPrepare = compact;
+      dialog.classList.toggle('app-preview-only', !compact);
+      choice.hidden = use.hidden = get('app-setup-original').hidden = !canPrepare;
+      get('app-setup-hint').textContent = label(canPrepare ? 'app-setup-hint' : 'app-preview-hint');
+      get('app-setup-cancel').textContent = label(canPrepare ? 'crop-cancel' : 'app-preview-close');
+      get('app-setup-title').textContent = `${label(canPrepare ? 'app-setup-title' : 'app-preview')} · ${lectureAppLink(application).children.join('')}`;
       dialog.showModal();
       load(application.attrs);
     },

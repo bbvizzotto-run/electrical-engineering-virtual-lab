@@ -2,7 +2,7 @@
 //   <div data-app="entropy-coding"><a href="https://…/simulators/…/index.html">Codificação de entropia</a></div>
 // data-app-view="compact" asks for the view without header, in the language of the lesson. The file keeps an ordinary link. The presentation shows the application in its place when the site answers.
 // data-app-from="lesson" asks for the application inside the file, to work without the site: see embedded-app.js. It has the compact view.
-// In the compact view the teacher also leaves the values (data-app-values, JSON), the part that opens first (data-app-part) and the
+// Any state-capable application can keep values (data-app-values, JSON). In compact view the teacher also sets the part (data-app-part) and the
 // controls that the student changes (data-app-controls, all of them when it is missing), with limits (data-app-limits, lesson-limits.js). See docs/EEVL-LECTURE-L5.md.
 
 import { parseLimits } from '../lesson-limits.js';
@@ -16,7 +16,7 @@ const PART = new RegExp(`^${NAME}$`);
 const CONTROLS = new RegExp(`^(?:${NAME}(?: ${NAME})*)?$`);
 /** Bytes of data-app-values, as written and as they go in the address with the name of the application: they fit in STATE_LIMIT of app-state.js. */
 export const LECTURE_APP_VALUES_LIMIT = 14000;
-/** What the teacher prepares in an application. It goes away with the compact view. */
+/** What the teacher prepares in an application. Only values can stay without the compact view. */
 export const LECTURE_APP_SETUP = Object.freeze(['data-app-values', 'data-app-part', 'data-app-controls', 'data-app-limits']);
 
 export const isLectureApp = node => typeof node === 'object' && Object.hasOwn(node.attrs, 'data-app');
@@ -53,8 +53,8 @@ export function lectureAppProblem({ attrs, children }) {
   const { 'data-app': _id, 'data-app-view': view, 'data-app-from': from, 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls, 'data-app-limits': limits, ...others } = attrs;
   if (view !== undefined && view !== 'compact') return { name: 'data-app-view', message: 'A apresentação do aplicativo aceita apenas compact.' };
   if (from !== undefined && (from !== 'lesson' || view !== 'compact')) return { name: 'data-app-from', message: 'A origem do aplicativo aceita apenas lesson, com o modo compacto.' };
-  const prepared = LECTURE_APP_SETUP.find(name => attrs[name] !== undefined);
-  if (prepared && view !== 'compact') return { name: prepared, message: 'Os valores, a parte inicial, os controles e os limites de um aplicativo exigem o modo compacto.' };
+  const prepared = LECTURE_APP_SETUP.find(name => name !== 'data-app-values' && attrs[name] !== undefined);
+  if (prepared && view !== 'compact') return { name: prepared, message: 'A parte inicial, os controles e os limites de um aplicativo exigem o modo compacto.' };
   if (values !== undefined && !acceptsValues(values, attrs['data-app'])) return { name: 'data-app-values', message: `Os valores do aplicativo são um JSON com version e state, de até ${LECTURE_APP_VALUES_LIMIT} bytes.` };
   if (part !== undefined && !PART.test(part)) return { name: 'data-app-part', message: 'A parte inicial do aplicativo é um nome, em minúsculas.' };
   if (controls !== undefined && !CONTROLS.test(controls)) return { name: 'data-app-controls', message: 'Os controles do aplicativo são nomes em minúsculas, separados por um espaço.' };
@@ -89,28 +89,41 @@ export function findLectureApp(address, apps) {
  * Opens the application inside its element. The link stays below it, for paper and for when the site does not answer. An application
  * that came in the file of the lesson does not need the site.
  * `compact` is LECTURE_COMPACT_APPS: the compact view is only asked from who has it, whatever the lesson says.
+ * element.eevlCloseApp() takes the application away, also one that is still opening: nothing of it comes later.
  * Its source is embedded in the saved file: it must not use anything outside its own body.
  */
 export function mountLectureApp(element, canonical, site, compact) {
   if (element.dataset.appState === 'open' || element.dataset.appState === 'loading') return;
   const document = element.ownerDocument;
   const link = element.querySelector('a');
+  // Each opening is an attempt of its own: what an older one left running changes nothing.
+  const attempt = element.eevlAppAttempt = (element.eevlAppAttempt ?? 0) + 1;
+  const current = () => element.eevlAppAttempt === attempt;
+  let forget = () => {};
+  element.eevlCloseApp = () => {
+    if (!current()) return;
+    element.eevlAppAttempt += 1;
+    forget();
+    for (const child of element.querySelectorAll(':scope > :is(.app-frame, .app-status)')) child.remove();
+    delete element.dataset.appState;
+  };
   const path = link.getAttribute('href').slice(canonical.length);
   const isCompact = element.dataset.appView === 'compact' && compact[element.dataset.app] === path.replace(/index\.html$/, '');
   const lang = element.closest('[lang]')?.lang ?? '';
+  /** The same hash in compact and complete applications. */
+  const stateHash = () => {
+    try {
+      const bytes = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(element.dataset.appValues), app: element.dataset.app }));
+      return `#lecture-state=0.${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+    } catch { return ''; }
+  };
   /** What the compact view needs to know, and what the teacher prepared. */
   const compactQuery = () => {
     const [red, green, blue] = document.defaultView.getComputedStyle(element).backgroundColor.match(/[\d.]+/g).map(Number);
     const theme = red * .3 + green * .59 + blue * .11 < 128 ? 'dark' : 'light';
-    const { appPart: part, appControls: controls, appLimits: limits, appValues: values, appSetup: setup } = element.dataset;
-    let hash = '';
-    // The same address as app-state.js, not compressed. Values that cannot be read leave the ones of the application.
-    try {
-      const bytes = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(values), app: element.dataset.app }));
-      hash = `#lecture-state=0.${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
-    } catch { /* Without values. */ }
+    const { appPart: part, appControls: controls, appLimits: limits, appSetup: setup } = element.dataset;
     return `?lesson=1&lang=${encodeURIComponent(lang)}&theme=${theme}${part ? `&part=${encodeURIComponent(part)}` : ''
-    }${controls === undefined ? '' : `&controls=${encodeURIComponent(controls.trim().replace(/\s+/g, ','))}`}${limits ? `&limits=${encodeURIComponent(limits.trim().replace(/\s+/g, ','))}` : ''}${setup === undefined ? '' : '&setup=1'}${hash}`;
+    }${controls === undefined ? '' : `&controls=${encodeURIComponent(controls.trim().replace(/\s+/g, ','))}`}${limits ? `&limits=${encodeURIComponent(limits.trim().replace(/\s+/g, ','))}` : ''}${setup === undefined ? '' : '&setup=1'}${stateHash()}`;
   };
   const createFrame = sandbox => {
     const frame = document.createElement('iframe');
@@ -129,7 +142,7 @@ export function mountLectureApp(element, canonical, site, compact) {
     const address = (site + path + compactQuery()).replaceAll('&', '&amp;').replaceAll('"', '%22');
     frame.srcdoc = html.replace('data-lesson-page=""', () => `data-lesson-page="${address}"`)
       .replace('id="lesson-app-data">', all => all + JSON.stringify(data).replaceAll('<', '\\u003c'));
-    frame.addEventListener('load', () => { element.dataset.appState = 'open'; }, { once: true });
+    frame.addEventListener('load', () => { if (current()) element.dataset.appState = 'open'; }, { once: true });
     element.dataset.appState = 'loading';
     element.append(frame);
     return;
@@ -151,7 +164,7 @@ export function mountLectureApp(element, canonical, site, compact) {
   const probe = document.createElement('img');
   let settled = false;
   const fail = () => {
-    if (settled) return;
+    if (settled || !current()) return;
     settled = true;
     element.dataset.appState = 'failed';
     const again = document.createElement('button');
@@ -161,18 +174,20 @@ export function mountLectureApp(element, canonical, site, compact) {
     status.replaceChildren(failed, ' ', again);
   };
   const timer = document.defaultView.setTimeout(fail, 15000);
+  forget = () => document.defaultView.clearTimeout(timer);
   probe.addEventListener('error', () => { document.defaultView.clearTimeout(timer); fail(); });
   probe.addEventListener('load', () => {
     document.defaultView.clearTimeout(timer);
-    if (settled) return;
+    if (settled || !current()) return;
     settled = true;
     // The application cannot replace the lesson. It keeps its own storage, downloads and full screen.
     const frame = createFrame('allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox');
     frame.addEventListener('load', () => {
+      if (!current()) return;
       element.dataset.appState = 'open';
       status.remove();
     }, { once: true });
-    frame.src = site + path + (isCompact ? compactQuery() : '');
+    frame.src = site + path + (isCompact ? compactQuery() : (element.dataset.appSetup === undefined ? '' : '?setup=1') + stateHash());
     element.append(frame);
   });
   probe.src = `${site}logoEEVL.svg?lecture=${Date.now()}`;

@@ -1,11 +1,12 @@
 import {
   closeRawUnits, closeTypedDollar, closeTypedLiteral, deleteRichEdge, deleteRichRange, fontMarks, indentRichLines, insertRichBreak, insertRichLines, insertRichMath, insertRichReference, insertRichText, insertRichUnits, isLectureBreak,
-  lectureUnits, openRichNode, richFontAt, richMarksAt, richPlainText, richPointOrder, richSelection, richTypeAt, richWordAt, setRichAlign, setRichFont, setRichMath, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
+  lectureUnits, openRichNode, richFontAt, richMarksAt, richPlainText, richPointOrder, richSelection, richLinkAt, richTypeAt, richWordAt, setRichAlign, setRichFont, setRichLink, setRichMath, setRichType, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
 } from '../../assets/js/lecture/rich-text.js';
 import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
-import { isLectureList } from '../../assets/js/lecture/text.js';
+import { linesOfHtml } from '../../assets/js/lecture/paste-html.js';
+import { isLectureList, LECTURE_HEADINGS } from '../../assets/js/lecture/text.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
 import { alignOfKey, createAlignChoice, createColorChoice, createFontChoice } from './font-choice.js';
@@ -32,13 +33,22 @@ export function listOfKey(event) {
   return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey ? { Digit7: 'ol', Digit8: 'ul' }[event.code] ?? null : null;
 }
 
+/** Shortcut of a heading, as in Google Docs: Ctrl+Alt+1, 2 and 3, and 0 for a paragraph. AltGr writes a sign on many keyboards. */
+export function headingOfKey(event) {
+  if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.getModifierState?.('AltGraph')) return null;
+  return { Digit0: 'p', Digit1: 'h3', Digit2: 'h4', Digit3: 'h5' }[event.code] ?? null;
+}
+
 /**
  * Editable text that already looks formatted. The page only types and moves the caret: marks, lines, deletion and paste
  * change the units of rich-text.js, which are shown again here. Nothing is read as HTML.
  * `references` is the numbering of the lesson: read(id), the text and state of a reference; number(id), of an equation; open(id), to choose
  * a target; newId(), for an equation; pack(lines) and unpack(text), for the clipboard.
+ * `flow` is of a text that is not on the slide, as the reading text: its bar has headings and links instead of the looks of a box, and
+ * what is pasted keeps its structure. link(opened) opens the field of the address (link-edit.js), and history(name, own) is the 'undo' or
+ * the 'redo' of the lesson, where the steps of this text continue; with `own`, it takes away the step of what was written here.
  */
-export function createRichEdit({ label, math, references, onChange: write, onMove, onState, onMath, bindSymbols }) {
+export function createRichEdit({ label, math, references, onChange: write, onMove, onState, onMath, bindSymbols, flow = null }) {
   const host = makeElement('div', 'rich-edit');
   host.contentEditable = 'true';
   host.setAttribute('role', 'textbox');
@@ -171,7 +181,7 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
 
   // From the page to units and points.
   const lineElements = () => {
-    const lines = [...host.querySelectorAll('p, h3, li')];
+    const lines = [...host.querySelectorAll('p, h3, h4, h5, li')];
     return lines.length ? lines : [host];
   };
   function leavesOf(line) {
@@ -271,9 +281,12 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
       button.setAttribute('aria-pressed', String(richTypeAt(state) === button.dataset.list));
     }
     const styles = Object.fromEntries(LECTURE_FONT_KEYS.map(key => [key, richFontAt(state, key, pending)]));
-    fonts.show(styles);
-    inks.show(styles);
-    aligns.show(alignNow());
+    fonts?.show(styles);
+    inks?.show(styles);
+    aligns?.show(alignNow());
+    const type = richTypeAt(state);
+    if (styleChoice) styleChoice.value = type && !isLectureList(type) ? type : '';
+    bar.querySelector('[data-link-insert]')?.setAttribute('aria-pressed', String(!!richLinkAt(state)));
     onState();
     const elements = lineElements();
     for (const atom of host.querySelectorAll('[data-atom]')) {
@@ -306,12 +319,17 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     refresh();
   }
   function travel(from, to) {
-    if (!from.length) return;
+    const name = from === undo ? 'undo' : 'redo';
+    if (!from.length) { flow?.history(name); return; }
     to.push(state);
     state = from.pop();
     lastKind = null;
     pending = null;
-    show();
+    if (!flow || name === 'redo' || from.length) { show(); return; }
+    // Everything written here is one step of the lesson: without any of it, that step goes away too.
+    render();
+    restore();
+    flow.history(name, true);
   }
   const isCaret = () => richPointOrder(state.start, state.end) === 0;
 
@@ -334,6 +352,47 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
   let fonts = null;
   let aligns = null;
   let inks = null;
+  let styleChoice = null;
+  function heading(type) {
+    sync();
+    apply(setRichType(state, type));
+    host.focus({ preventScroll: true });
+    restore();
+  }
+  /** Opens the address of the chosen text: of the link where the caret is, of the word or, without one, of a text that is the address. */
+  function link() {
+    sync();
+    if (rawAt(state.start)) closeRaw(true);
+    const found = richLinkAt(state);
+    const before = state;
+    if (found) state = { ...state, start: found.start, end: found.end };
+    else if (isCaret()) { const word = richWordAt(state, state.start); if (word) state = { ...state, ...word }; }
+    restore();
+    held = state;
+    flow.link({ href: found?.href ?? '', box: () => boxOf(held), change(href) {
+      state = held;
+      held = null;
+      host.focus({ preventScroll: true });
+      if (href && isCaret()) apply(insertRichUnits(state, lectureUnits(href, richMarksAt(state))));
+      else apply(setRichLink(state, href));
+      state = { ...state, start: state.end };
+      restore();
+    }, close(focus) {
+      state = before;
+      held = null;
+      if (!focus) return;
+      host.focus({ preventScroll: true });
+      restore();
+    } });
+  }
+  /** Where a selection is in the window, to put something beside it. A caret in an empty line has no box: the line has. */
+  function boxOf({ start, end }) {
+    const range = document.createRange();
+    range.setStart(...placeOf(start));
+    range.setEnd(...placeOf(end));
+    const box = range.getBoundingClientRect();
+    return box.height ? box : lineElements()[start.line].getBoundingClientRect();
+  }
   function align(value) {
     sync();
     apply(setRichAlign(state, value));
@@ -535,6 +594,10 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     const own = event.clipboardData.getData(TYPE);
     const lines = own && !rawAt(state.start) ? references.unpack(own) : null;
     if (lines) { apply(insertRichLines(state, lines)); return; }
+    const html = flow && !own && !rawAt(state.start) ? event.clipboardData.getData('text/html') : '';
+    const formatted = html ? linesOfHtml(html) : [];
+    if (formatted.length === 1 && formatted[0].type === 'p') { apply(insertRichUnits(state, formatted[0].units)); return; }
+    if (formatted.length) { apply(insertRichLines(state, formatted)); return; }
     const text = event.clipboardData.getData('text/plain');
     if (text) apply(insertRichText(state, text, richMarksAt(state), extraAt()));
   });
@@ -557,11 +620,14 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     // The shortcut of an equation in Word and in PowerPoint.
     if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === '=' || event.code === 'Equal')) { addMath(); return true; }
     const side = alignOfKey(event);
-    if (side) { align(side); return true; }
+    if (side && aligns) { align(side); return true; }
+    const title = flow && headingOfKey(event);
+    if (title) { heading(title); return true; }
     const wanted = listOfKey(event);
     if (wanted && state.lines[0].type) { list(wanted); return true; }
     const command = (event.ctrlKey || event.metaKey) && !event.altKey;
     const letter = event.key.toLowerCase();
+    if (flow && command && !event.shiftKey && letter === 'k') { link(); return true; }
     if (command && (letter === 'z' || letter === 'y')) {
       if (letter === 'y' || event.shiftKey) travel(redo, undo);
       else travel(undo, redo);
@@ -640,12 +706,27 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     if (boxed) for (const [action, icon] of LIST_ACTIONS) {
       add(() => list(action), { list: action }, `list-${action}`).append(strokeIcon(icon, { className: 'tool-icon' }));
     }
+    if (flow) add(link, { linkInsert: '' }, 'format-link').append(strokeIcon('link', { className: 'tool-icon' }));
     const symbols = add(() => {}, {}, 'symbols');
     symbols.append(makeElement('span', 'tool-glyph', 'π'));
     bindSymbols(symbols);
     add(addMath, { mathInsert: '' }, 'insert-math').append(strokeIcon('sigma', { className: 'tool-icon' }));
     add(() => references.open(null), { referenceInsert: '' }, 'insert-reference').append(makeElement('span', 'tool-glyph is-small', '[1]'));
     bar.setAttribute('aria-label', label('format'));
+    if (flow) {
+      styleChoice = makeElement('select');
+      styleChoice.dataset.styleChoice = '';
+      styleChoice.title = label('text-style');
+      styleChoice.setAttribute('aria-label', styleChoice.title);
+      // Shown for a list and for lines of different types.
+      const other = new Option('—', '');
+      other.hidden = true;
+      styleChoice.add(other);
+      for (const type of ['p', ...LECTURE_HEADINGS]) styleChoice.add(new Option(label(`kind-${type}`), type));
+      styleChoice.addEventListener('change', () => { if (styleChoice.value) heading(styleChoice.value); });
+      bar.replaceChildren(styleChoice, ...buttons);
+      return;
+    }
     fonts = createFontChoice({ label, onChoose: font });
     aligns = createAlignChoice({ label, onChoose: align });
     inks = createColorChoice({ label, onChoose: font, onToggle: () => onMove() });
@@ -680,6 +761,20 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     },
     /** The numbers changed somewhere else in the lesson. */
     renumber,
+    /** The lines as they are now. */
+    get lines() { return state?.lines ?? null; },
+    /** Gives the focus to the text, where the caret was. */
+    focus() { host.focus({ preventScroll: true }); restore(); },
+    /** What comes next is another edit: the undo of this text starts here. */
+    settle() { [undo, redo, lastKind] = [[], [], null]; },
+    /** Puts other lines in the place of these ones, which changed outside. The caret stays as near as it can. */
+    replace(lines) {
+      const near = ({ line, offset }) => { const at = Math.min(line, lines.length - 1); return { line: at, offset: Math.min(offset, lines[at].units.length) }; };
+      state = { ...state, lines, start: near(state.start), end: near(state.end) };
+      [undo, redo, pending, lastKind, held] = [[], [], null, null, null];
+      render();
+      if (document.activeElement === host) restore();
+    },
     /** Opens the equation that is selected, if there is one. */
     openEquation: () => { if (state.lines[state.start.line].units[state.start.offset]?.node?.attrs['data-math']) openAtom(); },
     /** Type of the chosen lines: null for lines of different types, undefined for a text that is not in a box. */
@@ -707,6 +802,6 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
       state = { ...state, start: next.start, end: next.end };
       restore();
     },
-    close() { closeMath(false); state = null; host.replaceChildren(); },
+    close() { closeMath(false); state = null; styleChoice = null; host.replaceChildren(); },
   };
 }

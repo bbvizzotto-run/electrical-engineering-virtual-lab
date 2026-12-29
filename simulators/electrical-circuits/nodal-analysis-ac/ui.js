@@ -1,7 +1,8 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import { initialize } from '../../../assets/js/common.js';
-import { language } from '../../../assets/js/i18n.js';
+import { language,t } from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import { LIMITS, PRESETS, polar, omegaOf, solvePhasorCircuit, symbolicTerms } from './model.js';
+import { LIMITS, PRESETS, polar, omegaOf, solvePhasorCircuit, symbolicTerms, checkState } from './model.js';
 import { symbolicSystemLatex, numericSystemLatex, kclRowsLatex } from './latex.js';
 import { svgEl, makeFmt, nextId as nextComponentId, fillNodeCountSelect, buildNodeSelect as buildNodeSelectFor, download, exportSvgFile, exportPngFile } from '../shared/nodal-ui.js';
 
@@ -250,7 +251,7 @@ const TEXT = {
 const $ = selector => document.querySelector(selector);
 
 let state = freshState(PRESETS[0]);
-let lastSolution = null;
+let lastSolution = null, portable = null;
 let solveTimer = 0;
 
 function freshState(preset) {
@@ -287,6 +288,7 @@ const isSource = type => type === 'I' || type === 'V';
 
 /* ------------------------------------------------------------------ editor */
 function scheduleSolve() {
+  portable?.changed();
   clearTimeout(solveTimer);
   solveTimer = setTimeout(solveAndRender, 200);
 }
@@ -742,6 +744,7 @@ function renderResults(solution) {
 }
 
 function solveAndRender() {
+  portable?.changed();
   clearTimeout(solveTimer);
   const errEl = $('#error');
   try {
@@ -774,13 +777,6 @@ function renderAll() {
 }
 
 /* ------------------------------------------------------------------ share / export */
-function encodeShareUrl() {
-  const payload = { n: state.nodeCount, f: state.frequency, c: state.components.map(c => [c.id, c.type, c.from, c.to, c.value, c.phase ?? 0]) };
-  const params = new URLSearchParams();
-  params.set('circuit', JSON.stringify(payload));
-  return `${location.origin}${location.pathname}?${params.toString()}`;
-}
-
 function loadFromUrl() {
   const raw = new URLSearchParams(location.search).get('circuit');
   if (!raw) return true;
@@ -856,12 +852,13 @@ function bindEvents() {
   for (const type of ['R', 'L', 'C', 'I', 'V']) $('#add-' + type.toLowerCase()).addEventListener('click', () => addComponent(type));
 
   $('#solve-btn').addEventListener('click', solveAndRender);
-  $('#reset-btn').addEventListener('click', () => { state = freshState(PRESETS[0]); renderAll(); solveAndRender(); });
+  $('#reset-btn').addEventListener('click', () => { if (portable?.reset()) return; state = freshState(PRESETS[0]); renderAll(); solveAndRender(); });
   $('#export-csv').addEventListener('click', exportCsv);
   $('#export-svg').addEventListener('click', exportSvg);
   $('#export-png').addEventListener('click', exportPng);
   $('#share-btn').addEventListener('click', async () => {
-    const url = encodeShareUrl();
+    let url;
+    try { const address=await portable.shareURL(); if(!address)throw Error(); address.searchParams.delete('circuit');url=address.href; } catch { return; }
     const field = $('#share-url');
     try {
       await navigator.clipboard.writeText(url);
@@ -884,6 +881,7 @@ async function boot() {
   renderAll();
   bindEvents();
   solveAndRender();
+  portable = await registerPageState({id:'nodal-analysis-ac',version:1,check:checkState,read:()=>state,write:saved=>{clearTimeout(solveTimer);state=saved;renderAll();solveAndRender();}},{translate:t});
   if (!urlOk) $('#status-msg').textContent = tr().queryError;
 }
 

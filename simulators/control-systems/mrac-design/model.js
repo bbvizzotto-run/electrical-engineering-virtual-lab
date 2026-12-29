@@ -212,3 +212,17 @@ export function simulateMRAC(parameters = DEFAULT_PARAMETERS) {
     ],
   };
 }
+
+
+export function checkState(input) {
+ const source=input?.parameters;
+ if(!source||!Object.keys(DEFAULT_PARAMETERS).every(key=>Object.hasOwn(source,key)))throw new RangeError('parameters');
+ const p=Object.fromEntries(Object.keys(DEFAULT_PARAMETERS).map(key=>[key,source[key]]));
+ const N=validate(p);
+ for(const key of ['pn','pd','mn','md','theta'])if(!isVector(p[key])||p[key].length>64)throw new RangeError('vector');
+ const plant=discretize(p.pn,p.pd,p.ts,'plant',3);discretize(p.mn,p.md,p.ts,'model',2);
+ if(p.theta.length!==(p.F===0&&p.q===0?2:4))throw new RangeError('theta');
+ const view=input.view;
+ if(view!==null&&(!Array.isArray(view)||view.length!==2||!view.every(Number.isFinite)||view[0]<0||view[1]<=view[0]||view[1]>Math.max(0,(N-2-plant.n)*p.ts)+1e-12))throw new RangeError('view');
+ return {parameters:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,Array.isArray(v)?[...v]:v])),view:view&&[...view]};
+}
