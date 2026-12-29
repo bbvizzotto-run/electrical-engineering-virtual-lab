@@ -91,6 +91,7 @@ import { messages } from './messages.js';
 import { registerPWA } from '../../assets/js/common.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 
+document.documentElement.dataset.loadingPhase = 'interface';
 guardReload();
 
 const get = id => document.getElementById(id);
