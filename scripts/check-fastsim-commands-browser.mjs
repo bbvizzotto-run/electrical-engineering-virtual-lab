@@ -41,6 +41,33 @@ model commands_demo
   end
 end
 `;
+const EXPR = `evlm 1
+model commands_expr
+  parameters
+    N = param(2)
+  end
+  netlist
+    M1 = cmd_selector(y=m, options='A=10, B=20, C=30', initial=N)
+    S1 = cmd_slider(y=x, min=0, max=Top, step=1, initial=N+4)
+    D1 = display(u=m, decimals=0)
+    D2 = display(u=x, decimals=0)
+  end
+  simulation = transient(tStop=3000, dt=1e-5, decimation=30000)
+  layout
+    M1 = place(x=40, y=60)
+    S1 = place(x=40, y=180)
+    D1 = place(x=420, y=60)
+    D2 = place(x=420, y=180)
+  end
+  wires
+    W1 = wire(M1.y, D1.u)
+    W2 = wire(S1.y, D2.u)
+  end
+  \`\`\`evls init
+  Top = 4*N;
+  \`\`\`
+end
+`;
 const face = (id) => `document.querySelector('#canvas [data-widget-face=${J(id)}]')`;
 const texts = (id) => ev(`[...${face(id)}.querySelectorAll('text')].map(t=>t.textContent)`);
 const rect = (id) => ev(`(()=>{const r=${face(id)}.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}})()`);
@@ -74,8 +101,7 @@ try {
 
   // a live run (real time): the slider commands the gain
   await ev(`${T}.runSimulation()`);
-  await wait(running, 'run started');
-  await sleep(700);
+  await wait(() => ev(`${T}.commandsOn`), 'commands enabled');   // the run told the values of the widgets
   r = await rect('S1');
   await click(r.x + r.w * 0.8, r.y + r.h * 0.65);
   await wait(async () => { const t = await texts('S1'); return t.some((x) => /^[5-9]/.test(x) && Number(x.replace(/[^\d.]/g, '')) >= 5); }, 'slider shows the new value');
@@ -131,7 +157,7 @@ try {
   await type('#scn-label', 'Class'); await ev(`document.querySelector('#scn-add').click()`);
   await wait(() => ev(`!!document.querySelector('.fs-scn[data-name="class"] [data-act=replay]')`), 'the scenario has commands');
   assert.deepEqual(await ev(`${T}.model.scenarios[0].commands`), recordedRun.map(([, t, id, v]) => [t, id, v]));
-  assert.equal(await ev(`${T}.doc.getComponent('S1').params.initial`), 1, 'the Inspector keeps the initial value');
+  assert.equal(await ev(`${T}.doc.getComponent('S1').params.initial`), '1', 'the Inspector keeps the initial value');
   await shot('03-scenario-with-commands');
 
   // with «save results», the CSV named after the scenario is only for a run that repeats its commands
@@ -177,6 +203,18 @@ try {
   await wait(() => ev(`${T}.recorded.n===2600`), 'every edge counted'); assert.equal(await ev(`${T}.recorded.rows.length`), 0);
   await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
   await wait(() => ev(`!!document.querySelector('[data-act=commands-full]')`), 'the form says why'); assert.equal(await ev(`!!document.querySelector('#scn-commands')`), false);
+
+  // initial value and limits that are expressions of the model: the faces show what the engine uses, and the first command starts from it, not recorded as a command
+  await ev(`${T}.openModelText(${J(EXPR)},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'model with expressions');
+  await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'commands enabled');
+  assert.ok((await texts('M1')).includes('B'), `face of the selector: ${await texts('M1')}`); assert.ok((await texts('S1')).some((t) => t.startsWith('6')), `face of the slider: ${await texts('S1')}`);
+  await wait(async () => (await texts('D1')).includes('20') && (await texts('D2')).includes('6'), 'the engine uses the same values'); assert.equal(await ev(`${T}.recorded.n`), 0);
+  r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7);
+  await wait(async () => (await texts('D1')).includes('30'), 'the first command is the next option'); assert.ok((await texts('M1')).includes('C'));
+  r = await rect('S1'); await click(r.x + r.w - 4, r.y + r.h * 0.65); await wait(async () => (await texts('D2')).includes('8'), 'the limit is the one of the model');
+  await shot('05-expressions');
+  assert.equal(await ev(`${T}.doc.getComponent('M1').params.initial`), 'N', 'the document keeps the expression');
+  await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
 
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Command widgets in the FastSim: passed.');

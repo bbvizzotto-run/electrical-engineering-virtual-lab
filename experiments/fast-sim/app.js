@@ -1901,10 +1901,11 @@ function record(inputs) {
   recorded.rows = [];
   if (before <= MAX_COMMANDS) { const m = tr('scn.cmdFull', {max: MAX_COMMANDS}); say(m); log(m, 'warn'); }
 }
-const commandsOn = () => !!(worker && liveRun && !paused && !replaying);
+let commandsKnown = false;   // the Worker already told the values the run uses for the parameters of the widgets: before that a face could show, and step from, another initial value
+const commandsOn = () => !!(worker && liveRun && commandsKnown && !paused && !replaying);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
-  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c), disabled: c.disabled === true} : null; },
+  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
   onCommand: (c) => worker?.postMessage({type: 'input', id: c.id, kind: c.kind, value: c.value}),
   onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')),
 });
@@ -1913,8 +1914,9 @@ document.addEventListener('languagechange', modeToggle.repaint);   // also after
 /** Command widgets follow the run: enabled during a live run that is not paused (a pause freezes the value); a restart or the end of the run returns them to the Inspector's initial value. */
 function syncCommandWidgets() {
   const cmds = doc.state.components.filter((c) => isFastSimCommand(c.type)), live = !!(worker && liveRun) && !replaying;
+  if (!worker) commandsKnown = false;
   if (!live || paused) faceCtl.releaseAll();
-  widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: !paused && c.disabled !== true} : {enabled: false}])));
+  widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: commandsOn() && c.disabled !== true} : {enabled: false}])));
 }
 widgetRunState.subscribe((ids) => { try { refreshWidgetFaces($('#canvas'), doc.state.components, ids); } catch (e) { console.error('widgets', e.message); } });
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
@@ -2110,6 +2112,7 @@ async function runSimulation() {
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
       if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing, a steady-state start that was not applied and a machine that may diverge are said in Warnings
     }
+    else if (msg.type === 'widgets') { widgetRunState.setParams(msg.params); commandsKnown = true; syncCommandWidgets(); }
     else if (msg.type === 'pausedWait') { if (paused) stallWatch?.confirmPause(); }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names.filter((n) => !liveRun.widgetIds.has(n)); }
     else if (msg.type === 'chunk') {

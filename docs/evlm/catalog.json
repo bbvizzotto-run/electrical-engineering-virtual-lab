@@ -546,7 +546,7 @@
     },
     "min": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Mínimo da escala",
       "en": "Scale minimum",
@@ -555,7 +555,7 @@
     },
     "max": {
      "kind": "number",
-     "default": 1,
+     "default": "1",
      "label": {
       "pt-BR": "Máximo da escala",
       "en": "Scale maximum",
@@ -564,7 +564,7 @@
     },
     "decimals": {
      "kind": "integer",
-     "default": 2,
+     "default": "2",
      "min": 0,
      "max": 9,
      "label": {
@@ -1703,7 +1703,7 @@
     },
     "min": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Mínimo",
       "en": "Minimum",
@@ -1712,7 +1712,7 @@
     },
     "max": {
      "kind": "number",
-     "default": 1,
+     "default": "1",
      "label": {
       "pt-BR": "Máximo",
       "en": "Maximum",
@@ -1721,8 +1721,7 @@
     },
     "step": {
      "kind": "number",
-     "default": 0.1,
-     "min": 0,
+     "default": "0.1",
      "label": {
       "pt-BR": "Passo",
       "en": "Step",
@@ -1731,7 +1730,7 @@
     },
     "initial": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Valor inicial",
       "en": "Initial value",
@@ -1779,7 +1778,7 @@
     },
     "min": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Mínimo",
       "en": "Minimum",
@@ -1788,7 +1787,7 @@
     },
     "max": {
      "kind": "number",
-     "default": 1,
+     "default": "1",
      "label": {
       "pt-BR": "Máximo",
       "en": "Maximum",
@@ -1797,8 +1796,7 @@
     },
     "step": {
      "kind": "number",
-     "default": 0.1,
-     "min": 0,
+     "default": "0.1",
      "label": {
       "pt-BR": "Passo",
       "en": "Step",
@@ -1807,7 +1805,7 @@
     },
     "initial": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Valor inicial",
       "en": "Initial value",
@@ -1864,7 +1862,7 @@
     },
     "initial": {
      "kind": "integer",
-     "default": 1,
+     "default": "1",
      "min": 1,
      "max": 99,
      "label": {
@@ -1914,7 +1912,7 @@
     },
     "min": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Mínimo",
       "en": "Minimum",
@@ -1923,7 +1921,7 @@
     },
     "max": {
      "kind": "number",
-     "default": 1,
+     "default": "1",
      "label": {
       "pt-BR": "Máximo",
       "en": "Maximum",
@@ -1932,8 +1930,7 @@
     },
     "step": {
      "kind": "number",
-     "default": 0.1,
-     "min": 0,
+     "default": "0.1",
      "label": {
       "pt-BR": "Passo",
       "en": "Step",
@@ -1942,7 +1939,7 @@
     },
     "initial": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Valor inicial",
       "en": "Initial value",
@@ -5283,7 +5280,7 @@
     },
     "decimals": {
      "kind": "integer",
-     "default": 3,
+     "default": "3",
      "min": 0,
      "max": 9,
      "label": {
@@ -7074,7 +7071,7 @@
     },
     "min": {
      "kind": "number",
-     "default": 0,
+     "default": "0",
      "label": {
       "pt-BR": "Mínimo da escala",
       "en": "Scale minimum",
@@ -7083,7 +7080,7 @@
     },
     "max": {
      "kind": "number",
-     "default": 1,
+     "default": "1",
      "label": {
       "pt-BR": "Máximo da escala",
       "en": "Scale maximum",
@@ -7092,7 +7089,7 @@
     },
     "decimals": {
      "kind": "integer",
-     "default": 2,
+     "default": "2",
      "min": 0,
      "max": 9,
      "label": {
@@ -9437,7 +9434,7 @@
     },
     "threshold": {
      "kind": "number",
-     "default": 0.5,
+     "default": "0.5",
      "label": {
       "pt-BR": "Limiar (acende acima)",
       "en": "Threshold (lights above)",
@@ -14769,8 +14766,7 @@
     },
     "window": {
      "kind": "number",
-     "default": 1,
-     "min": 1e-9,
+     "default": "1",
      "label": {
       "pt-BR": "Janela de tempo (s)",
       "en": "Time window, in s",
@@ -14788,7 +14784,7 @@
     },
     "ymin": {
      "kind": "number",
-     "default": -1,
+     "default": "-1",
      "label": {
       "pt-BR": "Mínimo do eixo vertical",
       "en": "Vertical axis minimum",
@@ -14797,7 +14793,7 @@
     },
     "ymax": {
      "kind": "number",
-     "default": 1,
+     "default": "1",
      "label": {
       "pt-BR": "Máximo do eixo vertical",
       "en": "Vertical axis maximum",

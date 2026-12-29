@@ -17,6 +17,9 @@ const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch:
 /** FastSim names the text of a widget `caption` (the contract calls it `label`): `label` would be read as the name of a component. */
 const TO_FASTSIM = Object.freeze({label: 'caption'});
 const toFastSim = (k) => TO_FASTSIM[k] ?? k;
+const isNumeric = (s) => s?.type === 'number' || s?.type === 'integer';
+/** A numeric field of a FastSim component is text: a number or an expression of the model, evaluated when it runs (domains/fastsim.js). */
+const fieldOf = (s) => (isNumeric(s) ? {type: 'string', default: String(s.default), ...(s.type === 'integer' ? {integer: true, min: s.min, max: s.max} : {})} : {...s});
 /** Parameters of the contract that FastSim does not offer yet: a vertical slider is 40 x 160 and would need the dynamic geometry of the Canvas (box and pin). */
 const UNSUPPORTED = new Set(['cmd_slider.orientation']);
 
@@ -25,7 +28,7 @@ export function fastSimWidgetSpec(type) {
   const t = WIDGET_TYPES[contractTypeOf(type)];
   if (!t || !isFastSimWidget(type)) throw new RangeError(`Widget sem adaptador no FastSim: ${type}`);
   const {w, h} = widgetSize(contractTypeOf(type));
-  const params = Object.fromEntries(Object.entries(t.params).filter(([k]) => !UNSUPPORTED.has(`${type}.${k}`)).map(([k, s]) => [toFastSim(k), {...s}]));
+  const params = Object.fromEntries(Object.entries(t.params).filter(([k]) => !UNSUPPORTED.has(`${type}.${k}`)).map(([k, s]) => [toFastSim(k), fieldOf(s)]));
   return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: isFastSimCommand(type) ? [{id: 'y', dir: 'out', offset: {x: w, y: h / 2}}] : [{id: 'u', dir: 'in', offset: {x: 0, y: h / 2}}]};
 }
 /** Parameters of the shared contract from the parameters of a FastSim component (`caption` is the `label`). */
@@ -34,9 +37,18 @@ export function contractParams(params = {}) {
   for (const [k, v] of Object.entries(params)) out[Object.entries(TO_FASTSIM).find(([, f]) => f === k)?.[0] ?? k] = v;
   return out;
 }
-/** Resolved contract parameters of a FastSim widget component (defaults filled in). */
-export const widgetParamsOf = (component) => {
-  const p = resolveWidgetParams(contractTypeOf(component.type), contractParams(component.params));
+/**
+ * Contract parameters of a FastSim widget component, to draw and operate its face. A numeric field may hold an expression of the model (`4*N`): its value is the one
+ * of `run` (runWidgetParams of the last run) and, before a run, the default of the contract.
+ */
+export const widgetParamsOf = (component, run = null) => {
+  const type = contractTypeOf(component.type), p = resolveWidgetParams(type, contractParams(component.params)), spec = WIDGET_TYPES[type].params;
+  let open = false;
+  for (const k of Object.keys(p)) if (isNumeric(spec[k]) && typeof p[k] !== 'number') {
+    const n = String(p[k]).trim() ? Number(p[k]) : NaN;
+    if (Number.isFinite(n)) p[k] = n; else { p[k] = run?.[k] ?? spec[k].default; open ||= run?.[k] === undefined; }
+  }
+  if (open) for (const [lo, hi] of [['min', 'max'], ['ymin', 'ymax']]) if (p[hi] <= p[lo]) p[hi] = p[lo] + 1;   // a default beside a given limit: still a scale that can be drawn
   if (UNSUPPORTED.has(`${component.type}.orientation`)) p.orientation = 'horizontal';   // a file written with another value still draws and connects in the box the editor has
   return p;
 };
@@ -68,6 +80,11 @@ export function widgetConfigProblem(type, params = {}) {
 }
 /** Value of a command before its first command (and after a restart): the one the face shows, from the contract (`initialValue`: snapped to min, max and step). */
 export const initialCommandValue = (type, params = {}) => initialValue(contractTypeOf(type), contractParams(params));
+/** Values a run uses for the numeric parameters of its widgets, {id: {min, max, initial, ...}}, from components with resolved parameters. */
+export const runWidgetParams = (components) => Object.fromEntries(components.filter((c) => isFastSimWidget(c.type)).map((c) => {
+  const spec = WIDGET_TYPES[contractTypeOf(c.type)].params;
+  return [c.id, Object.fromEntries(Object.entries(contractParams(c.params)).filter(([k, v]) => isNumeric(spec[k]) && Number.isFinite(v)))];
+}));
 /** Name a run records the signal of a widget under: its component id. */
 export const widgetSignalName = (component) => component.id;
 /** The channel of a command widget in the engine is its component id (block `input`). */

@@ -904,7 +904,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), hidePorts, ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /** Symbol of a visualization widget with the run state the page last gave it (widgetRunState), in the language of the page. */
-const widgetFace = (component, doc) => widgetSymbol(contractTypeOf(component.type), widgetParamsOf(component), {...(isFastSimCommand(component.type) ? {enabled: false} : {}), ...(widgetRunState.get(component.id) ?? {})}, doc.documentElement?.lang || 'en');
+const widgetFace = (component, doc) => widgetSymbol(contractTypeOf(component.type), widgetParamsOf(component, widgetRunState.paramsOf(component.id)), {...(isFastSimCommand(component.type) ? {enabled: false} : {}), ...(widgetRunState.get(component.id) ?? {})}, doc.documentElement?.lang || 'en');
 /**
  * Redraw, in place, the face of the visualization widgets that are on the Canvas (`root`): called after a run changed the run state of some of them.
  * `components` are the components of the document (to read each one's parameters); `ids` limits the redraw to those ids (default: every widget).
