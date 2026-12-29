@@ -272,5 +272,6 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | W1 | Concluída: PR #971 mesclada |
 | W2 | Concluída: PR #972 mesclada |
 | W3a | Concluída: PR #973 mesclada (comandos ao vivo) |
-| W3b | Implementada: PR #976, aguarda revisão e merge (comandos num cenário do `.evlm`, reprodução só com o cenário escolhido). Fica de fora a função `simulate()` do EEVL Scripts, que ainda não abre cenários; sem Canvas, a reprodução é por `runModel` |
-| W4, W5, W5a, W6, W7 | Não iniciadas (W5a planejada em 4.1, depois da W4) |
+| W3b | Implementada: PR #976, aguarda revisão e merge (comandos num cenário do `.evlm`, reprodução só com o cenário escolhido). |
+| W4 | Implementada: PR #978 empilhada sobre a #976 (ensaio de aceitação no navegador e sem página; `simulate(arquivo, 'scenario', nome)` abre um cenário com os comandos gravados) |
+| W5, W5a, W6, W7 | Não iniciadas (W5a planejada em 4.1, antes da W6) |
