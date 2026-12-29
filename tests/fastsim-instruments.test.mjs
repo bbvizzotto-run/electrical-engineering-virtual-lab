@@ -44,6 +44,7 @@ test('the report has reduced traces and only new captures; the raw rows are give
   const [s, w] = ins.report(); assert.ok(s.capture.traces[0].t.length <= 200); assert.equal(s.rolling, undefined);
   assert.equal(w.capture, undefined); assert.equal(w.state, 'waiting'); assert.ok(w.rolling.traces[0].t.length > 100, 'no trigger yet: the last window is shown');
   assert.equal(ins.report()[0].capture, undefined, 'already sent');
+  assert.deepEqual(ins.report({last: true})[0].capture, s.capture, 'at Stop it comes again');
   const raw = ins.control('S', 'capture').rows; assert.ok(raw.t.length >= 5000); const lo = Math.min(...raw.y[0]), hi = Math.max(...raw.y[0]);
   assert.equal(Math.min(...s.capture.traces[0].y), lo); assert.equal(Math.max(...s.capture.traces[0].y), hi);
   assert.deepEqual(ins.control('S', 'configure', {window: -1}), {error: 'settings', param: 'window', rule: 'range'}); assert.deepEqual(ins.control('S', 'arm'), {ok: true});
