@@ -1197,8 +1197,6 @@ function edit(operation, options = {}) {
     return false;
   }
   get('status').textContent = '';
-// Tells the shared loading bar (assets/js/ui/page-loading.js) that the editor is ready.
-document.documentElement.dataset.ready = '1';
   render(options);
   if (numbers.broken.length > missing) say('ref-lost', true);
   return true;
@@ -2228,6 +2226,8 @@ if (!presenter) get('presenter-btn').hidden = true;
 // Same name as in FastSim, for the browser checks.
 window.__presenterHost = presenter;
 get('status').textContent = '';
+// Tells the shared loading bar (assets/js/ui/page-loading.js) that the editor is ready.
+document.documentElement.dataset.ready = '1';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();
 
