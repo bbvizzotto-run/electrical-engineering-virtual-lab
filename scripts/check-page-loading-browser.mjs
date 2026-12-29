@@ -26,7 +26,7 @@ try {
   await cdp('Network.enable');
   await cdp('Network.clearBrowserCache');
   await cdp('Network.setCacheDisabled', {cacheDisabled: true});
-  await cdp('Network.emulateNetworkConditions', {offline: false, latency: 80, downloadThroughput: 500000, uploadThroughput: 250000});
+  page.slow({latency: 80, bytesPerSecond: 500000});
   const paused = [];
   page.hold(paused);
   await cdp('Fetch.enable', {patterns: [{urlPattern: '*/experiments/fast-sim/locales.json*'}]});
