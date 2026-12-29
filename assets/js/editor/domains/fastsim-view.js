@@ -29,9 +29,9 @@ import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 import {renderSepRegion} from '../view/region-view.js?v=1.1.183';
 import {contextualSymbol} from '../regions.js?v=1.1.183';
 import {appendUnifilar, unifilarGeometry} from '../view/unifilar-symbol.js?v=1.1.183';
-import {widgetSymbol} from '../widgets/symbols.js';
-import {drawWidgetInto} from '../widgets/nodes.js';
-import {widgetRunState} from '../widgets/run-state.js';
+import {widgetSymbol} from '../widgets/symbols.js?v=1.1.183';
+import {drawWidgetInto} from '../widgets/nodes.js?v=1.1.183';
+import {widgetRunState} from '../widgets/run-state.js?v=1.1.183';
 import {isFastSimWidget, widgetParamsOf} from './fastsim-widgets.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */

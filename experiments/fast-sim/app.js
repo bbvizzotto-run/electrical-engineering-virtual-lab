@@ -29,8 +29,8 @@ import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183'
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {isFastSimWidget} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
-import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js';
-import {sinkState, seriesFromSnapshot, seriesFromResult} from '../../assets/js/editor/widgets/sink-feed.js';
+import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
+import {sinkState, seriesFromSnapshot, seriesFromResult} from '../../assets/js/editor/widgets/sink-feed.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';

@@ -65,6 +65,7 @@ try {
   await ev(`${T}.runSimulation()`); await finished();
   const y = await lastOf('D1');
   assert.equal(y, await lastOf('y'), 'the display records the same signal as the probe');
+  await wait(async () => (await texts('D1')).includes(y.toFixed(2)), 'display updated').catch(() => {});
   assert.ok((await texts('D1')).includes(y.toFixed(2)), `display shows ${y.toFixed(2)}: ${await texts('D1')}`);
   const ledOn = await ev(`[...document.querySelectorAll('[data-widget-face="L1"] circle')].some(c=>/--green/.test(c.getAttribute('fill')))`);
   assert.equal(ledOn, y > 4, `LED is ${y > 4 ? 'lit' : 'off'} for y = ${y}`);

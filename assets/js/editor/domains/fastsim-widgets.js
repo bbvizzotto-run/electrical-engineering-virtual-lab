@@ -2,7 +2,7 @@
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
-import {WIDGET_TYPES, resolveWidgetParams, widgetSize} from '../widgets/contract.js';
+import {WIDGET_TYPES, resolveWidgetParams, widgetSize} from '../widgets/contract.js?v=1.1.183';
 
 /** Visualization widgets that FastSim offers (commands come in a later step: they need the run input channel). */
 export const FASTSIM_WIDGET_TYPES = Object.freeze(['display', 'led', 'scope']);

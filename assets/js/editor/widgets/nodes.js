@@ -1,6 +1,6 @@
 // DOM nodes of a widget symbol (createElementNS, textContent: never innerHTML), for the editors that draw symbols as nodes (the symbol renderer of a
 // workspace) and need to redraw one when its run state changes. Same primitives and tones as svg.js. Needs a DOM `doc`, nothing else.
-import {tone} from './svg.js';
+import {tone} from './svg.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
 const n = (v) => String(Math.round(v * 100) / 100);

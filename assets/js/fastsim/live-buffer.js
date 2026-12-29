@@ -2,7 +2,7 @@
 // gives a snapshot reduced to at most `maxPoints` points per series with min/max decimation (each bucket keeps its minimum and maximum, in time
 // order, so peaks and PWM edges survive). Past `hardLimit` stored points the buffer compacts itself the same way.
 import {signalSeries} from './workspace-summary.js';
-import {minMaxDecimate} from '../editor/widgets/trace.js';
+import {minMaxDecimate} from '../editor/widgets/trace.js?v=1.1.183';
 
 // Min/max decimation of (t, y): shared with the scope widget of the Canvas (editor/widgets/trace.js).
 export {minMaxDecimate};
