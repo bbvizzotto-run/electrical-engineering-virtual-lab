@@ -66,6 +66,8 @@ export const ICON_PATHS = {
   play: 'M7 4l13 8-13 8Z',
   // Present a lesson: a projection screen on its stand. Not the play triangle, which runs a simulation.
   present: 'M3 3h18M4 3v13h16V3M12 16v3m0 0-4 3m4-3 4 3',
+  // Microphone (narration): capsule, pickup arc and stand.
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
   lock: 'M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   probe: 'M5 20l7-7M11 14l-2-2 5-5 3 3-5 5ZM15 6l3-3 3 3-3 3',
   check: 'm5 12.5 4.5 4.5L19 7',

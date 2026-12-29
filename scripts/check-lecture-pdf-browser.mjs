@@ -167,8 +167,10 @@ try {
   await wait(() => ev("document.querySelectorAll('.slide-choice').length === 7"), 'the lesson in the editor');
   await ev("document.querySelector('#more-menu').click()");
   await page.shot('pdf-editor');
-  for (const kind of ['slides', 'reading']) {
-    await ev(`document.querySelector('#pdf-${kind}').click()`);
+  for (const [at, kind] of ['slides', 'reading'].entries()) {
+    // One item, Export PDF, with the two PDFs in a panel beside it.
+    await ev("(() => { if (document.querySelector('#more-menu').getAttribute('aria-expanded') !== 'true') document.querySelector('#more-menu').click(); document.querySelector('#pdf-export').click(); })()");
+    await ev(`document.querySelectorAll('.s-ctx [role=menuitem]')[${at}].click()`);
     await wait(() => ev("/Janela de impressão fechada/.test(document.querySelector('#status').textContent)"), kind);
     await ev("document.querySelector('#status').textContent = ''");
   }
