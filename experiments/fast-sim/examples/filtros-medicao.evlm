@@ -24,7 +24,7 @@ model filtros_medicao
     H1 = step(y=n5, t0=0.6)
     H2 = step(y=n6, t0=0.8)
     HS = sum(u1=n5, u2=n6, y=hold)
-    LP = filter(u=n4, h=hold, y=n7, order='2', fc=20)
+    LP = filter(u=n4, h=hold, y=n7, order='2', fc=20, hold=true)
     P1 = probe(u=n3, name='measurement')
     P2 = probe(u=n4, name='after_notch')
     P3 = probe(u=n7, name='filtered')

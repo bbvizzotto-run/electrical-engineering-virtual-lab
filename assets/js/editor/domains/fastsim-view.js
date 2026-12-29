@@ -588,7 +588,7 @@ const BLOCK = {
   },
   // Filters: a sketch of the gain curve |H| (low-pass, high-pass, band-pass, band-stop; the band ones differ by their poles) and the characteristic frequency under it.
   filter: ({path, text, p, W, H}) => {
-    const kind = p.kind ?? 'lpf', pole = p.pole ?? 'complex', hold = kind === 'lpf';
+    const kind = p.kind ?? 'lpf', pole = p.pole ?? 'complex', hold = kind === 'lpf' && (p.hold === true || p.hold === 'true');
     const curve = {
       lpf: 'M16 11H26C38 11 40 23 52 23H64',
       hpf: 'M16 23H28C40 23 42 11 54 11H64',

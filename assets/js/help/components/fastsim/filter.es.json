@@ -20,7 +20,7 @@
       "kind": "señal (entrada)",
       "var": "lógico por nivel (real escalar; ≠ 0 pausa)",
       "unit": "adimensional",
-      "text": "Pausa, solo en el pasa-bajos. Mientras está activa, el estado queda congelado y la salida retenida; al soltar, continúa donde se detuvo. Actúa por el estado, sin paso directo (vale desde el paso o la muestra siguiente). Sin cable, vale 0.",
+      "text": "Pausa externa, solo en el pasa-bajos y solo cuando `hold` está marcado (aparece el pin). Mientras está activa, el estado queda congelado y la salida retenida; al soltar, continúa donde se detuvo. Actúa por el estado, sin paso directo (vale desde el paso o la muestra siguiente). Sin cable, vale 0.",
       "example": "h=bloqueo"
     },
     {
@@ -57,7 +57,7 @@
   "variations": {},
   "common": {
     "params": {
-      "kind": "Tipo, elegido por íconos: pasa-bajos (LPF), pasa-altos (HPF), pasa-banda (BPF) y rechaza-banda (BSF). Solo el LPF tiene la entrada de pausa `h`.",
+      "kind": "Tipo, elegido por íconos: pasa-bajos (LPF), pasa-altos (HPF), pasa-banda (BPF) y rechaza-banda (BSF). Solo el LPF puede tener la entrada de pausa `h`, al marcar `hold`.",
       "domain": "Se elige en la barra Continuo | Discretizado | Discreto. «Continuo»: el filtro en $s$, discretizado exactamente (ZOH) con el paso de la simulación. «Discretizado»: el mismo filtro continuo corre en tiempo discreto con período `Ts`, convertido por `dmethod`. «Discreto»: filtro digital de período `Ts` diseñado con prewarp en $f_c$ (o $f_0$): la frecuencia característica sale exacta. Cambiar el dominio no convierte campos.",
       "order": {
         "text": "1.er o 2.º orden (LPF y HPF).",
@@ -70,6 +70,10 @@
       "zeta": {
         "text": "Amortiguamiento $\\zeta \\ge 0$ del 2.º orden (LPF y HPF). 0,707 = Butterworth; menor da un pico de resonancia $1/(2\\zeta)$.",
         "example": "0.707"
+      },
+      "hold": {
+        "text": "Hold externo (solo en el LPF). Desmarcado por defecto: el filtro no tiene entrada de pausa. Al marcarlo aparece el pin `h`: mientras ≠ 0, el estado queda congelado y la salida retenida.",
+        "example": "true"
       },
       "pole": "Polos del pasa-banda y del rechaza-banda: reales (dos frecuencias $f_1 < f_2$), complejos (frecuencia central y amortiguamiento) o, solo en el rechaza-banda, notch (ancho y profundidad independientes).",
       "f0": {

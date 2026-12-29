@@ -188,7 +188,7 @@ unwrap(u:in, y:out | mode="unwrap" {unwrap|wrap}, period="2*pi")
 ### linear
 
 ```
-filter(u:in, h?:in, y:out | kind="lpf" {lpf|hpf|bpf|bsf}, order="1" {1|2}, fc="100" Hz, zeta="0.707", pole="complex" {real|complex|notch}, f0="100" Hz, zetaB="0.1", f1="20" Hz, f2="500" Hz, zetaP="0.5", zetaZ="0", lower="-inf", upper="inf")
+filter(u:in, y:out | kind="lpf" {lpf|hpf|bpf|bsf}, order="1" {1|2}, fc="100" Hz, zeta="0.707", pole="complex" {real|complex|notch}, f0="100" Hz, zetaB="0.1", f1="20" Hz, f2="500" Hz, zetaP="0.5", zetaZ="0", hold=false, lower="-inf", upper="inf")
 gain(u:in, y:out | K="1", symbolStyle="triangle" {triangle|square}, cols=3, rows=2)
 integrator(u:in, y:out | ki="1", x0="0", lower="-inf", upper="inf", layout="normal" {normal|reset|reset-pause|wrap-pause})
 ss(u:in, y:out | A="[0 1; -100 -2]", B="[0; 1]", C="[1 0]", D="0", x0="0", cols=8, rows=3)
