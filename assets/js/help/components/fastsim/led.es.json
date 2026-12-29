@@ -1,0 +1,55 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "led",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "LED",
+  "summary": "Widget de visualización del Canvas: se enciende cuando la señal conectada a la entrada u supera el umbral. No tiene salida y no altera la simulación; graba la señal con el id del componente.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entera o lógica; escalar",
+      "unit": "la de la señal conectada",
+      "text": "Señal a observar (real, entera o lógica, escalar). Una señal lógica vale 0 o 1.",
+      "example": "u=y"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j)",
+      "text": "Encendido cuando el último valor es mayor que el umbral; apagado en caso contrario o sin valor."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito bajo el LED."
+      },
+      "threshold": {
+        "text": "El LED se enciende cuando la señal es estrictamente mayor que este valor. El valor por defecto 0,5 sirve para señales lógicas."
+      },
+      "color": {
+        "text": "Color del LED encendido: verde, rojo o azul."
+      }
+    },
+    "notes": [
+      "Con una señal lógica, el umbral por defecto (0,5) enciende el LED cuando la señal vale 1."
+    ]
+  },
+  "examples": [
+    {
+      "title": "LED",
+      "text": "El comparador compara x con 0,5 y el LED se enciende cuando x > 0,5.",
+      "code": "S1 = constant(y=x, value=1)\nS2 = constant(y=th, value=0.5)\nC1 = compare(a=x, b=th, y=b, op='>')\nL1 = led(u=b, caption='x > 0.5', color='green')"
+    }
+  ],
+  "seeAlso": [
+    "probe",
+    "gain",
+    "constant"
+  ],
+  "todo": []
+}

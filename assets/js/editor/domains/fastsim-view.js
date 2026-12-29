@@ -29,6 +29,10 @@ import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 import {renderSepRegion} from '../view/region-view.js?v=1.1.183';
 import {contextualSymbol} from '../regions.js?v=1.1.183';
 import {appendUnifilar, unifilarGeometry} from '../view/unifilar-symbol.js?v=1.1.183';
+import {widgetSymbol} from '../widgets/symbols.js?v=1.1.183';
+import {drawWidgetInto} from '../widgets/nodes.js?v=1.1.183';
+import {widgetRunState} from '../widgets/run-state.js?v=1.1.183';
+import {isFastSimWidget, widgetParamsOf} from './fastsim-widgets.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
 /** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
@@ -863,6 +867,11 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   if (spec.netLabel) return labelSymbol(component, spec, doc);
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
   const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
+  if (isFastSimWidget(component.type)) {   // visualization widget of the shared Canvas: the face is redrawn in place while a run feeds it (refreshWidgetFaces)
+    const face = add('g', {'data-widget-face': component.id});
+    drawWidgetInto(face, widgetFace(component, doc), doc); pinDots(add, spec, W);
+    return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: ''};
+  }
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
@@ -893,6 +902,19 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   pinDots(add, spec, W);
   measureArrow(add, spec, p);
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), hidePorts, ...(run ? {labelSides: ['bottom', 'top'], labelHit: true} : {}), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+}
+/** Symbol of a visualization widget with the run state the page last gave it (widgetRunState), in the language of the page. */
+const widgetFace = (component, doc) => widgetSymbol(component.type, widgetParamsOf(component), widgetRunState.get(component.id) ?? {}, doc.documentElement?.lang || 'en');
+/**
+ * Redraw, in place, the face of the visualization widgets that are on the Canvas (`root`): called after a run changed the run state of some of them.
+ * `components` are the components of the document (to read each one's parameters); `ids` limits the redraw to those ids (default: every widget).
+ */
+export function refreshWidgetFaces(root, components, ids = null, doc = root.ownerDocument) {
+  const byId = new Map(components.filter((c) => isFastSimWidget(c.type)).map((c) => [c.id, c]));
+  for (const face of root.querySelectorAll('[data-widget-face]')) {
+    const id = face.getAttribute('data-widget-face'), c = byId.get(id);
+    if (c && (!ids || ids.includes(id))) drawWidgetInto(face, widgetFace(c, doc), doc);
+  }
 }
 /**
  * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,

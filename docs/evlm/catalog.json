@@ -23,6 +23,7 @@
   "electrical",
   "measures",
   "io",
+  "widgets",
   "math",
   "linear",
   "discrete",
@@ -4821,6 +4822,56 @@
     }
    }
   },
+  "display": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "DSP",
+   "name": {
+    "pt-BR": "Mostrador numérico",
+    "en": "Numeric display",
+    "es": "Indicador numérico"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "decimals": {
+     "kind": "integer",
+     "default": 3,
+     "min": 0,
+     "max": 9,
+     "label": {
+      "pt-BR": "Casas decimais",
+      "en": "Decimal places",
+      "es": "Decimales"
+     }
+    }
+   }
+  },
   "divide": {
    "category": "math",
    "palette": true,
@@ -8845,6 +8896,58 @@
       "pt-BR": "Estado inicial de Q",
       "en": "Initial state of Q",
       "es": "Estado inicial de Q"
+     }
+    }
+   }
+  },
+  "led": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "LED",
+   "name": {
+    "pt-BR": "LED",
+    "en": "LED",
+    "es": "LED"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "threshold": {
+     "kind": "number",
+     "default": 0.5,
+     "label": {
+      "pt-BR": "Limiar (acende acima)",
+      "en": "Threshold (lights above)",
+      "es": "Umbral (se enciende por encima)"
+     }
+    },
+    "color": {
+     "kind": "choice",
+     "default": "green",
+     "choices": [
+      "green",
+      "red",
+      "blue"
+     ],
+     "label": {
+      "pt-BR": "Cor",
+      "en": "Color",
+      "es": "Color"
      }
     }
    }
@@ -14116,6 +14219,82 @@
     "upper": {
      "kind": "number",
      "default": "1"
+    }
+   }
+  },
+  "scope": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "SCP",
+   "name": {
+    "pt-BR": "Osciloscópio (widget)",
+    "en": "Scope (widget)",
+    "es": "Osciloscopio (widget)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "window": {
+     "kind": "number",
+     "default": 1,
+     "min": 1e-9,
+     "label": {
+      "pt-BR": "Janela de tempo (s)",
+      "en": "Time window, in s",
+      "es": "Ventana de tiempo (s)"
+     }
+    },
+    "autoscale": {
+     "kind": "bool",
+     "default": true,
+     "label": {
+      "pt-BR": "Escala vertical automática",
+      "en": "Automatic vertical scale",
+      "es": "Escala vertical automática"
+     }
+    },
+    "ymin": {
+     "kind": "number",
+     "default": -1,
+     "label": {
+      "pt-BR": "Mínimo do eixo vertical",
+      "en": "Vertical axis minimum",
+      "es": "Mínimo del eje vertical"
+     }
+    },
+    "ymax": {
+     "kind": "number",
+     "default": 1,
+     "label": {
+      "pt-BR": "Máximo do eixo vertical",
+      "en": "Vertical axis maximum",
+      "es": "Máximo del eje vertical"
+     }
     }
    }
   },

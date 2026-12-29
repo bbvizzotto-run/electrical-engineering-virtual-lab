@@ -158,6 +158,9 @@ jobs:
       - name: Verify FastSim component libraries
         timeout-minutes: 5
         run: node scripts/check-fastsim-libraries-browser.mjs
+      - name: Verify visualization widgets in the FastSim
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-widgets-browser.mjs
       - name: Verify the EEVL libraries (index, install, SEP region)
         timeout-minutes: 4
         run: node scripts/check-eevl-libraries-browser.mjs

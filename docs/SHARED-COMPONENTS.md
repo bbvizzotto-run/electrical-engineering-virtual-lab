@@ -555,7 +555,7 @@ rede de sinais abstratos.
 #### Estado dos widgets (infraestrutura geral, implementada: W0)
 
 A camada compartilhada, **sem motor e sem domínio**, está em `assets/js/editor/widgets/`; nenhum
-workspace a registra ainda (o FastSim é o primeiro consumidor, em etapa seguinte).
+workspace a registra na W0. Desde a W1 o FastSim consome os widgets de visualização (ver "FastSim (W1)" abaixo).
 
 - **Primeiro conjunto:** comandos `slider`, `numeric` (entrada numérica), `switch` (chave) e `button` (botão momentâneo);
   visualização `display` (mostrador numérico), `led` e `scope` (osciloscópio temporal). Os demais candidatos
@@ -579,6 +579,13 @@ workspace a registra ainda (o FastSim é o primeiro consumidor, em etapa seguint
   realmente aplicados, e `createReplay` os devolve nos mesmos passos. A fila não altera o passo da simulação.
 - **Ensaio:** `experiments/widgets-canvas/` exercita a camada com dados de teste, sem motor;
   `tests/widgets-*.test.mjs` e `scripts/check-widgets-browser.mjs` (mouse, toque, teclado, desabilitado, reinício).
+
+**FastSim (W1).** `display`, `led` e `scope` são tipos do FastSim (categoria "Widgets de visualização"; adaptador em
+`assets/js/editor/domains/fastsim-widgets.js`). No motor são blocos que gravam o sinal de `u` sob o id do componente
+(alias de `probe`, em `WIDGET_SINKS`), sem alterar o passo de simulação nem entrar nos gráficos por padrão; os valores
+ficam no Workspace sob o id. A face é desenhada pelo símbolo compartilhado e redesenhada no lugar a partir de
+`widgetRunState` (`refreshWidgetFaces`), após a execução ou ao vivo. Ao limpar resultados, voltam a "—". Limitação:
+a face gira junto com o componente. Verificação: `scripts/check-fastsim-widgets-browser.mjs`.
 
 ### 3.6 Formas de onda e fontes: vocabulário compartilhado
 
