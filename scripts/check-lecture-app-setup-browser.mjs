@@ -345,8 +345,10 @@ try {
   await save();
   assert.equal((await element())['data-app-controls'], '');
   assert.match(await ev("document.querySelector('.inspector').textContent"), /El alumno no cambia los controles\./);
+  const setupLabel = await ev("document.querySelector('[data-setup]').textContent");
   await click('[data-app-compact]');
-  await page.wait(() => ev("!document.querySelector('[data-setup]').getClientRects().length"), 'Página inteira');
+  // The button stays: the whole page can still be tried in the editor, but it no longer offers to set values.
+  await page.wait(() => ev(`document.querySelector('[data-setup]').textContent !== ${JSON.stringify(setupLabel)}`), 'Página inteira');
   await save();
   assert.deepEqual(await element(), { 'data-app': apps[0].id });
   await click('#undo');
