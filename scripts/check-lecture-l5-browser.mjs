@@ -90,7 +90,10 @@ try {
   await page.shot('l5-galeria');
   await click('[data-id="entropy-coding"]');
   assert.equal(await text('[data-object="aplicativo-1"] [data-app] [data-link]'), entropy.title['pt-BR']);
-  assert.equal(await ev("document.querySelector('#blocks iframe')"), null);
+  // The application runs on the slide itself, and its frame leaves the mouse to the object.
+  await page.wait(() => ev("document.querySelector('[data-object=\"aplicativo-1\"] iframe.app-frame')?.src.includes('entropy-coding')"), 'Aplicativo no slide');
+  assert.equal(await ev("getComputedStyle(document.querySelector('#blocks iframe')).pointerEvents"), 'none');
+  await page.sleep(1500);
   await page.shot('l5-editor');
   // The compact view is a choice.
   await page.wait(() => ev("document.querySelector('[data-app-compact]')?.closest('label').hidden === false"), 'Opção do modo compacto');
