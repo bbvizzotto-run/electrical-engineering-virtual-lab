@@ -99,13 +99,13 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
     cada comando, o **instante e o passo efetivamente aplicados**;
   - sem execução em andamento (ou fora do modo ao vivo/contínuo) o source devolve o **valor
     inicial** do Inspector, então o modelo simula igual a um `constant`;
-  - em execução normal (não ao vivo) o widget fica desabilitado visualmente, com dica,
-    porque não haveria como o usuário agir; o resultado é reproduzível;
+  - em execução normal (não ao vivo) o widget fica desabilitado visualmente, com dica
+    (decisão §7.3); só a seleção explícita de um cenário reproduz comandos registrados;
   - **Registro obrigatório** (não opcional): toda mudança aplicada vira uma linha
     `(seq, t efetivo, passo, id, kind, valor)`, na ordem e no instante que o **motor** aplicou,
     não os do clique. É esse registro que `simulate()` reproduz sem Canvas, inclusive o pulso do
-    botão. Sem ele o resultado ao vivo não seria um registro científico. **Onde persistir** (cenário
-    do `.evlm`, arquivo à parte ou só exportável) continua aberto (§7).
+    botão. Sem ele o resultado ao vivo não seria um registro científico. **Onde persistir:** num cenário do
+    `.evlm` (decisão §7.2).
 - **Distinção visual:** a conexão de sinal de comando segue o padrão de cor/espessura de
   UI-CONVENTIONS.md; o valor comandado é mostrado separado do valor do Inspector.
 
@@ -128,9 +128,9 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
 
 - Alvo de toque ≥ 44 px, foco visível, operação por teclado (setas, Home/End, Enter/Espaço),
   `aria-live` educado para displays, nomes traduzidos (pt-BR, en, es).
-- Conflito de gestos no Canvas: no modo de edição, arrastar move o widget; no modo de
-  execução, arrastar **age sobre o controle**. Proposta: o estado de execução liga o "modo
-  de uso", como o Presenter, e mostra isso na barra. Decisão aberta (ver §7).
+- Conflito de gestos no Canvas: o botão **Editar/Interagir** da infraestrutura geral do Canvas
+  alterna os modos (§7.1). Em Editar, arrastar move o widget; em Interagir, arrastar age sobre o
+  controle. O modo é do Canvas e independe do motor.
 - Cores e tema: apenas tokens de tema; legível em claro/escuro e em monocromia.
 
 ### 3.6 Exportação e incorporação
@@ -145,7 +145,7 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
 
 | PR | Conteúdo | Dependências |
 |---|---|---|
-| **W0** | Contrato, registro, símbolos e interação (mouse, toque, teclado) do primeiro conjunto do ROADMAP: comandos `slider`, `numeric`, `switch`, `button` e visualização `display`, `led`, `scope`. Página de ensaio no Canvas com **dados de teste, sem motor**; validação de limites e rejeição de conexão incompatível. | nenhuma |
+| **W0** | Contrato, registro, símbolos e interação (mouse, toque, teclado), botão Editar/Interagir e fila de comandos discretos (pura) do primeiro conjunto do ROADMAP: comandos `slider`, `numeric`, `switch`, `button` e visualização `display`, `led`, `scope`. Página de ensaio no Canvas com **dados de teste, sem motor**; validação de limites e rejeição de conexão incompatível. | nenhuma |
 | **W1** | Visualização no FastSim: `display`, `led` e `scope` leem sinais pelo buffer ao vivo e pela aquisição do `probe` existente, sem alterar o passo do solver; atualização por rAF; Inspector, i18n, exportação SVG. | W0 |
 | **W2** | Canal de entrada no Worker do FastSim (`input`), bloco de entrada, valor inicial, registro `(t, id, valor)` com o instante efetivo; testes de determinismo. | W1 |
 | **W3** | Comandos no FastSim: `slider`, `numeric`, `switch`, `button` (estado mantido × eventos pressionar/soltar), ligação a porta de **Controle externo**; persistência no `.evlm`; repetição da sequência por `simulate()` sem Canvas; comportamento ao pausar, reiniciar e abrir modelo anterior. | W2 |
@@ -196,26 +196,26 @@ consumidor, como no ROADMAP; o Spice só entra em W6.
 - **Pessoas lendo o resultado ao vivo como resultado científico:** o rótulo e a exportação
   devem distinguir execução interativa de execução reproduzível.
 
-## 7. Decisões abertas (para o Lucas)
+## 7. Decisões do Lucas (29/12/2026)
 
-Resolvidas pelo ROADMAP (PR #968) e já refletidas acima: o conjunto mínimo é slider, entrada
-numérica, chave e botão momentâneo mais mostrador numérico, LED e escopo temporal (o escopo é
-widget de Canvas, aproveitando a aquisição do `probe`); as alterações são **registradas** com o
-instante efetivo e repetíveis por Scripts; o FastSim vem primeiro e o Spice é etapa futura.
+Todas as decisões abertas foram respondidas e valem como regra deste plano:
 
-Continuam abertas:
+1. **Editar × Interagir:** um botão **Editar/Interagir** alterna os dois modos. Ele pertence à
+   **infraestrutura geral do Canvas**, não a um motor. Em *Editar*, arrastar move o widget; em
+   *Interagir*, arrastar opera o controle. O modo vale para os dois workspaces.
+2. **Onde guardar os comandos registrados:** num **cenário do `.evlm`**, que vai junto com o modelo.
+   A **reprodução é opcional e exige a seleção explícita de um cenário**; nada é reproduzido por padrão.
+3. **Execução normal (não ao vivo):** os widgets de comando ficam **desabilitados**, com dica. A
+   sequência registrada só é aplicada quando o cenário é escolhido explicitamente (item 2).
+4. **Pausar e reiniciar:** pausar **congela** o valor; reiniciar **volta ao valor inicial**.
+5. **Valores iniciais do Inspector:** são preservados **independentemente** dos valores comandados
+   durante a execução. Comandar nunca reescreve o Inspector nem o documento; o valor comandado
+   vive só no estado de execução (§3.2) e no registro.
+6. **Ordem:** visualização antes dos comandos (W1 antes de W2/W3), como no plano.
+7. **Leitura de "widgets":** confirmada (comando e visualização no próprio Canvas).
 
-1. A leitura de "widgets" (comando e visualização no Canvas) está correta?
-2. Modo de uso × modo de edição: alternância explícita (como o Presenter) ou widgets sempre
-   ativos durante a execução? O ROADMAP exige distinguir arrastar o componente de operar o
-   controle, mas não escolhe o mecanismo.
-3. Onde persistir a sequência de comandos registrada (o registro em si é obrigatório): dentro de um cenário do `.evlm`, em arquivo
-   à parte ou só na sessão (exportável)?
-4. Execução normal (não ao vivo) com widgets de comando: desabilitar o widget (proposta) ou
-   aplicar a sequência registrada automaticamente?
-5. Comportamento ao pausar, reiniciar e abrir um modelo anterior (o ROADMAP pede para definir):
-   proposta — pausar congela o valor; reiniciar volta ao valor inicial do Inspector; modelo
-   sem widgets abre como hoje.
+Modelo sem widgets abre como hoje; um documento antigo com widgets abre com os valores iniciais
+do Inspector.
 
 ## 8. Fora de escopo
 
@@ -239,3 +239,11 @@ A PR #968 propõe a seção "Widgets do Canvas compartilhado" (P1, horizonte cur
 do Lucas, apenas o PR em que os comandos chegam (W3). Se preferir seguir a ordem do ROADMAP
 literalmente, os comandos poderiam vir primeiro com um mostrador provisório de teste, ao custo
 de testar o canal de entrada sem um leitor real; não recomendo.
+
+## 10. Andamento
+
+| Etapa | Estado |
+|---|---|
+| Decisões do §7 | Respondidas e incorporadas |
+| W0 | Em andamento |
+| W1 a W7 | Não iniciadas |
