@@ -25,7 +25,11 @@ const circle = (cx, cy, r, o = {}) => ({k: 'circle', cx, cy, r, fill: o.fill ?? 
 const polyline = (pts, o = {}) => ({k: 'polyline', pts, stroke: o.stroke ?? 'accent', sw: o.sw ?? 1.5});
 /** Pieces of the run state with their defaults, so that a symbol can always be drawn. */
 const runState = (type, p, st = {}) => ({value: st.value ?? initialValue(type, p), pressed: !!st.pressed, enabled: st.enabled !== false, series: st.series ?? null});
-const labelText = (p, w) => (p.label ? [text(w / 2, 9, p.label, {size: 9, anchor: 'middle', fill: 'muted'})] : []);
+/** Font size that makes a text fit in `room` px, by the usual width of a character (0.6 of the size): a value is made smaller, never cut. */
+const fitSize = (s, room, size) => Math.min(size, room / (0.6 * Math.max(1, String(s).length)));
+/** A title in `room` px: smaller down to 7 px, then cut with an ellipsis. */
+const title = (x, y, s, room, o = {}) => { const size = Math.max(7, fitSize(s, room, 9)), n = Math.floor(room / (0.6 * size) + 1e-9); return text(x, y, s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s, {size, fill: 'muted', ...o}); };
+const labelText = (p, w) => (p.label ? [title(w / 2, 9, p.label, w, {anchor: 'middle'})] : []);
 
 /** Place of a value on the scale [min, max]: `t` in 0..1 (null when it is not a number or the scale is not valid) and whether it lies outside. */
 function onScale(p, v) {
@@ -33,8 +37,15 @@ function onScale(p, v) {
   if (Number.isNaN(v) || !(span > 0)) return {t: null, out: false};
   return {t: Math.min(1, Math.max(0, (v - p.min) / span)), out: v < p.min || v > p.max};
 }
-/** Limits of a scale: the shortest text, up to 3 decimals. */
-const limitText = (v) => (Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-3) ? Number(v).toExponential(1) : String(Math.round(v * 1000) / 1000));
+/** Texts of the limits of a scale: the fewest digits (3 or more) that keep each one within 1 % of the range, so two different limits never read the same. */
+export function limitTexts({min, max}) {
+  const at = (v, d) => Number(Number(v).toPrecision(d)), tol = Math.abs(max - min) / 100;
+  let d = 3; while (d < 15 && (Math.abs(at(min, d) - min) > tol || Math.abs(at(max, d) - max) > tol)) d++;
+  return [String(at(min, d)), String(at(max, d))];
+}
+
+/** The value with its unit, as a scale writes it. */
+const readout = (p, st, lang) => formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : '');
 
 const DRAW = {
   slider(p, st, {w, h}, lang) {
@@ -66,10 +77,11 @@ const DRAW = {
     const at = (u, q) => { const a = Math.PI * (1.25 - 1.5 * u); return [cx + q * Math.cos(a), cy - q * Math.sin(a)]; };
     const arc = (b) => { const n = Math.max(1, Math.ceil(30 * b)); return Array.from({length: n + 1}, (_, i) => at((b * i) / n, r)); };
     const [x1, y1] = at(t, 7), [x2, y2] = at(t, 15);
+    const [lo, hi] = limitTexts(p), val = formatValue(st.value, {step: p.step}, lang) + (p.unit ? ` ${p.unit}` : '');
     return {prims: [...labelText(p, w), polyline(arc(1), {stroke: 'line', sw: 4}), ...(t > 0 ? [polyline(arc(t), {stroke: 'accent', sw: 4})] : []),
       circle(cx, cy, 17, {fill: 'surface', stroke: 'accent', sw: 2}), line(x1, y1, x2, y2, {stroke: 'accent', sw: 3, cap: 'round'}),
-      text(4, 66, limitText(p.min), {size: 7, fill: 'muted', mono: true}), text(w - 4, 66, limitText(p.max), {size: 7, anchor: 'end', fill: 'muted', mono: true}),
-      text(cx, h - 3, formatValue(st.value, {step: p.step}, lang) + (p.unit ? ` ${p.unit}` : ''), {size: 11, anchor: 'middle', mono: true})],
+      text(3, 66, lo, {size: fitSize(lo, 34, 7), fill: 'muted', mono: true}), text(w - 3, 66, hi, {size: fitSize(hi, 34, 7), anchor: 'end', fill: 'muted', mono: true}),
+      text(cx, h - 3, val, {size: fitSize(val, w - 4, 11), anchor: 'middle', mono: true})],
     parts: {body: {x: cx - 28, y: cy - 28, w: 56, h: 56}}};
   },
   selector(p, st, {w, h}) {
@@ -104,23 +116,25 @@ const DRAW = {
   },
   gauge(p, st, {w, h}, lang) {   // semicircle, min on the left; past a limit the needle stays at the end and turns red, and the text keeps the real value
     const cx = w / 2, cy = 56, r = 38, {t, out} = onScale(p, st.value), tone = out ? 'red' : 'accent';
+    const [lo, hi] = limitTexts(p), val = readout(p, st, lang);
     const at = (u, q) => [cx - q * Math.cos(Math.PI * u), cy - q * Math.sin(Math.PI * u)];
     const arc = (a, b) => { const n = Math.max(1, Math.ceil(24 * Math.abs(b - a))); return Array.from({length: n + 1}, (_, i) => at(a + ((b - a) * i) / n, r)); };
     const zero = onScale(p, 0).t ?? 0, prims = [...labelText(p, w), polyline(arc(0, 1), {stroke: 'line', sw: 5})];
     if (t !== null && t !== zero) prims.push(polyline(arc(zero, t), {stroke: tone, sw: 5}));
     for (let i = 0; i <= 4; i++) { const [x1, y1] = at(i / 4, r - 9), [x2, y2] = at(i / 4, r - 5); prims.push(line(x1, y1, x2, y2, {stroke: 'muted', sw: 1})); }
     if (t !== null) { const [x, y] = at(t, r - 7); prims.push(line(cx, cy, x, y, {stroke: out ? 'red' : 'ink', sw: 2, cap: 'round'})); }
-    prims.push(circle(cx, cy, 3, {fill: 'ink'}), text(cx - r, 66, limitText(p.min), {size: 7, anchor: 'middle', fill: 'muted', mono: true}), text(cx + r, 66, limitText(p.max), {size: 7, anchor: 'middle', fill: 'muted', mono: true}),
-      text(cx, h - 4, formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : ''), {size: 11, anchor: 'middle', mono: true, fill: out ? 'red' : 'ink'}));
+    prims.push(circle(cx, cy, 3, {fill: 'ink'}), text(3, 66, lo, {size: fitSize(lo, 44, 7), fill: 'muted', mono: true}), text(w - 3, 66, hi, {size: fitSize(hi, 44, 7), anchor: 'end', fill: 'muted', mono: true}),
+      text(cx, h - 4, val, {size: fitSize(val, w - 4, 11), anchor: 'middle', mono: true, fill: out ? 'red' : 'ink'}));
     return {prims, parts: {}};
   },
   bar(p, st, {w}, lang) {   // fills from zero when zero is inside the scale, else from the nearest limit
     const x0 = 6, bw = w - 12, y = 15, bh = 11, {t, out} = onScale(p, st.value), zero = onScale(p, 0).t ?? 0, xz = x0 + zero * bw;
-    const prims = [text(x0, 10, p.label, {size: 9, fill: 'muted'}), text(w - 6, 10, formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : ''), {size: 10, anchor: 'end', mono: true, fill: out ? 'red' : 'ink'}),
+    const [lo, hi] = limitTexts(p), val = readout(p, st, lang), size = fitSize(val, p.label ? bw * 0.65 : bw, 10), room = bw - 0.6 * size * val.length - 4;   // the title takes what the value leaves
+    const prims = [...(p.label ? [title(x0, 10, p.label, room)] : []), text(w - 6, 10, val, {size, anchor: 'end', mono: true, fill: out ? 'red' : 'ink'}),
       rect(x0, y, bw, bh, {rx: 2, fill: 'soft', stroke: 'line'})];
     if (t !== null && t !== zero) prims.push(rect(x0 + Math.min(zero, t) * bw, y, Math.abs(t - zero) * bw, bh, {fill: out ? 'red' : 'accent'}));
-    if (zero > 0 && zero < 1) prims.push(line(xz, y - 2, xz, y + bh + 2, {stroke: 'ink', sw: 1}), text(xz, 36, '0', {size: 7, anchor: 'middle', fill: 'muted', mono: true}));
-    prims.push(text(x0, 36, limitText(p.min), {size: 7, fill: 'muted', mono: true}), text(w - 6, 36, limitText(p.max), {size: 7, anchor: 'end', fill: 'muted', mono: true}));
+    if (zero > 0 && zero < 1) prims.push(line(xz, y - 2, xz, y + bh + 2, {stroke: 'ink', sw: 1}), ...(xz - x0 > 4.2 * lo.length + 6 && x0 + bw - xz > 4.2 * hi.length + 6 ? [text(xz, 36, '0', {size: 7, anchor: 'middle', fill: 'muted', mono: true})] : []));
+    prims.push(text(x0, 36, lo, {size: 7, fill: 'muted', mono: true}), text(w - 6, 36, hi, {size: 7, anchor: 'end', fill: 'muted', mono: true}));
     return {prims, parts: {}};
   },
   scope(p, st, {w, h}, lang) {
