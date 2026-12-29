@@ -3895,6 +3895,7 @@
         "assets/js/virtual-files.js",
         "assets/js/workers/heartbeat.js",
         "assets/js/workers/task-manager.js",
+        "assets/js/workers/thread-budget.js",
         "assets/js/zip-store.js",
         "assets/presenter/mirror.html",
         "assets/presenter/view.html",

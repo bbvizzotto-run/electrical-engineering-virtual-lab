@@ -1,14 +1,12 @@
 // Runs many models at the same time, one module Worker each (assets/js/fastsim/sim-worker.js), at most `limit` at once. No DOM and no texts: the page gives the
 // messages and receives what each one answers. What comes back looks like one Worker to the page: `terminate()` and `postMessage()` (pause, resume) reach them all.
 
-/** How many Workers at once: the threads of the machine minus one (it stays with the operating system and the page), and fewer only when the browser says there is little memory (`deviceMemory` is at most 8 and 8 means 8 GB or more: a computer with many threads is not reduced). */
-export function workerLimit({hardwareConcurrency = 2, deviceMemory = 8} = {}) {
-  return Math.max(1, Math.min(Math.max(1, (hardwareConcurrency || 2) - 1), deviceMemory <= 2 ? 2 : deviceMemory <= 4 ? 4 : Infinity));
-}
+import {maxThreads, defaultThreads} from '../../assets/js/workers/thread-budget.js';
+export {maxThreads};
 
-/** The most Workers a person may ask for: the threads of the machine minus one. */
-export const maxThreads = ({hardwareConcurrency = 2} = {}) => Math.max(1, (hardwareConcurrency || 2) - 1);
-/** What runs: `chosen` (the number in the Scenarios tab) within 1 and `maxThreads`; without a choice, `workerLimit` (which also takes the memory into account). */
+/** How many Workers at once by default: the threads of the machine minus one, less only with little memory (assets/js/workers/thread-budget.js, also the policy of parfor). */
+export const workerLimit = defaultThreads;
+/** What runs: `chosen` (the number in the Scenarios tab) within 1 and `maxThreads`; without a choice, `workerLimit`. */
 export const threadsToUse = (nav, chosen) => Number.isInteger(chosen) ? Math.min(Math.max(1, chosen), maxThreads(nav)) : workerLimit(nav);
 
 /**
