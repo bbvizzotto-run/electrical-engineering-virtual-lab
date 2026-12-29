@@ -431,7 +431,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     stage.steps = stage.items.map(({ element }) => element).filter(element => element.hasAttribute('data-appear')).flatMap(element => {
       // A line without anything is no step. A list inside an item comes with it.
       const parts = element.dataset.appear !== 'items' ? []
-        : Array.from(element.querySelectorAll(':scope > :is(p, h3), :scope > :is(ul, ol) > li')).filter(part => part.textContent.trim() || part.firstElementChild);
+        : Array.from(element.querySelectorAll(':scope > :is(p, h3, h4, h5), :scope > :is(ul, ol) > li')).filter(part => part.textContent.trim() || part.firstElementChild);
       // What has no lines comes whole.
       return parts.length ? parts : [element.closest('.stage-object')];
     });

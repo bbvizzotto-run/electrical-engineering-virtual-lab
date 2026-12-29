@@ -4,10 +4,10 @@
 // can only ask to move, to go to a slide by its number, or to cover or uncover the screen.
 import { validPlainData, validPresentationAction, validPresentationState } from '../../assets/js/presenter/schema.js?v=1.1.90';
 import { validMirror } from '../../assets/js/presenter/mirror-schema.js?v=1.1.90';
+import { validLectureNotes } from './presenter-notes.js';
 
 export const LECTURE_PRESENTER_COMMANDS = Object.freeze(['next', 'previous', 'black', 'white', 'show', 'go']);
 export const LECTURE_SCREENS = Object.freeze(['black', 'white']);
-export const LECTURE_NOTES_LIMIT = 20000;
 const SLIDE_KEYS = ['presenting', 'position', 'total', 'title', 'next', 'nextTitle', 'notes', 'screen', 'startedAt'];
 const text = (value, limit) => typeof value === 'string' && value.length <= limit;
 const count = value => Number.isSafeInteger(value) && value >= 0 && value <= 10000;
@@ -21,7 +21,7 @@ export function validLectureSlides(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== SLIDE_KEYS.length || !SLIDE_KEYS.every(key => Object.hasOwn(value, key))) return false;
   const { presenting, position, total, title, next, nextTitle, notes, screen, startedAt } = value;
   return (presenting ? Number.isSafeInteger(startedAt) && startedAt > 0 : startedAt === null) && (screen === null || (presenting && LECTURE_SCREENS.includes(screen))) && typeof presenting === 'boolean' && count(position) && count(total) && position <= total && (presenting ? position >= 1 : position === 0) &&
-    text(title, 500) && text(nextTitle, 500) && text(notes, LECTURE_NOTES_LIMIT) && (next === null || validMirror(next)) && validPlainData(value);
+    text(title, 500) && text(nextTitle, 500) && validLectureNotes(notes) && (next === null || validMirror(next)) && validPlainData(value);
 }
 
 /** Index in the lesson of the slide at `position`, counted from 1 among the slides that are presented (hidden ones are skipped). */

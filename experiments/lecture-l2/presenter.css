@@ -16,7 +16,18 @@
 .lecture-side :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .lecture-position { font-variant-numeric: tabular-nums; text-align: center; }
 .lecture-side-notes { flex: 1; min-height: 6rem; display: flex; flex-direction: column; }
-.lecture-notes { flex: 1; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.lecture-notes { flex: 1; overflow: auto; overflow-wrap: anywhere; line-height: 1.45; }
+.lecture-notes > * { margin: 0; }
+.lecture-notes > * + * { margin-top: .4em; }
+.lecture-notes :is(h3, h4, h5) { margin-bottom: 0; line-height: 1.25; font-weight: 700; }
+.lecture-notes > * + :is(h3, h4, h5) { margin-top: .8em; }
+.lecture-notes h3 { font-size: 1.25em; }
+.lecture-notes h4 { font-size: 1.12em; }
+.lecture-notes h5 { font-size: 1em; }
+.lecture-notes > p:empty { min-height: 1.45em; }
+.lecture-notes :is(ul, ol) { margin-block: 0; padding-inline-start: 1.4em; }
+.lecture-note-math.is-display { display: flex; align-items: center; justify-content: center; gap: 1em; margin: .35em 0; overflow-x: auto; }
+.lecture-note-math.is-display[data-number]::after { content: attr(data-number); font-size: .9em; }
 .lecture-notes[data-empty] { color: var(--muted); font-style: italic; }
 /* Lesson time and clock, black or white screen, a slide by its number: on the annotation screen only. */
 .lecture-side-time { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .75rem; }

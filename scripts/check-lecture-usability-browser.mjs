@@ -53,11 +53,11 @@ try {
   const textTools = ['add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference'];
   const inNotes = ['add-symbols', 'add-reference'];
   for (const id of textTools) assert.equal(await visible(`#${id}`), false, id);
-  await doubleClick('#notes-field');
+  await doubleClick('#notes-rich');
   // The notes are not on the slide: only what writes in the field.
   for (const id of textTools) assert.equal(await visible(`#${id}`), inNotes.includes(id), id);
   assert.ok((await rect('.toolbar')).height <= 56, 'A barra continua em uma linha');
-  await ev("document.querySelector('#notes-field').blur(); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+  await ev("document.querySelector('#notes-rich').blur(); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
   await page.wait(async () => !await visible('#add-list'), 'Ferramentas de texto recolhidas');
   for (const language of ['en', 'es', 'pt-BR']) {
     await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);

@@ -259,6 +259,8 @@ try {
   assert.equal(await ev(`(() => { const s = document.querySelector('#sheet').getBoundingClientRect(), k = s.width / 960; return document.elementFromPoint(s.x + 333 * k, s.y + 80 * k).closest('[data-object]')?.dataset.object; })()`), '@title');
 
   // Notes: one field below the slide, for each slide, and one step of the history for each edit.
+  // These steps are of the text with marks. The one written as it looks has a check of its own (check-lecture-notes-browser.mjs).
+  await ev("document.querySelector('#notes-markup').click()");
   const note = () => ev("document.querySelector('#notes-field').value");
   assert.equal(await ev("document.querySelector('#notes-field').placeholder"), 'Clique para adicionar anotações do apresentador');
   const [sheet, field] = [await rect('#sheet'), await rect('#notes-field')];

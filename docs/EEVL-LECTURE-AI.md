@@ -171,7 +171,7 @@ Não invente dados, endereços, autores nem referências. Se faltar um endereço
 
 | Objeto | Como escrever |
 | --- | --- |
-| Texto | `<div data-role="text" id="…">` com um ou mais blocos: `p`, `h3`, `ul` ou `ol`. **Nunca ponha `p`, `h3` ou listas direto no `section`** |
+| Texto | `<div data-role="text" id="…">` com um ou mais blocos: `p`, `h3`, `ul` ou `ol`. Um texto de leitura longo pode ter `h4` e `h5` abaixo do `h3`. **Nunca ponha `p`, `h3` ou listas direto no `section`** |
 | Destaque | `<blockquote id="…">` com os mesmos blocos. Serve para avisos, definições e citações |
 | Texto de leitura | Caixa de texto com `data-show="reading"`, uma por slide e **sem posição**. Fica depois dos outros objetos ou, se apresenta o que vem no slide, antes deles |
 | Nota do apresentador | `<aside id="…" data-role="speaker-note" hidden>` com os mesmos blocos, uma por slide |
@@ -365,7 +365,7 @@ end</code></pre>
 
 | Regra | Como escrever |
 | --- | --- |
-| Textos | Enunciado, alternativas, pares, comentários, pistas e solução contêm blocos: `p`, `h3`, `ul`, `ol`, `pre`, `img` ou `figure`. **Nunca texto solto** |
+| Textos | Enunciado, alternativas, pares, comentários, pistas e solução contêm blocos: `p`, `h3`, `h4`, `h5`, `ul`, `ol`, `pre`, `img` ou `figure`. **Nunca texto solto** |
 | Alternativas | De 2 a 20. A certa tem `data-grade="100"`. Para marcar várias, use `data-multiple="true"` e porcentagens que somem 100 |
 | Ordem | `data-shuffle="true"` embaralha. Não use se uma alternativa cita outra, como "todas as anteriores" |
 | Números | Ponto decimal e sem unidade em `data-value`. Dê sempre uma tolerância: `data-tolerance` (na unidade da resposta) ou `data-relative-tolerance` (`0.02` é 2%) |

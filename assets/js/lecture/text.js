@@ -12,7 +12,7 @@ const ESCAPED = /[\\`*$[\]~^+]/;
 const MARKS = [['**', 'strong'], ['*', 'em'], ['~~', 's'], ['~', 'sub'], ['++', 'u'], ['^', 'sup']];
 const wholeLine = line => [0, line.length];
 export const LECTURE_MARK_SIGNS = Object.freeze(Object.fromEntries(MARKS.map(([sign, tag]) => [tag, sign])));
-export const LECTURE_INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
+export const LECTURE_INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'h4', 'h5', 'li', 'td', 'th', 'caption', 'figcaption']);
 const INLINE = new Set(['a', 'br', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u']);
 const LINK = /^\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/;
 // "]{font=arial size=24 color=red highlight=yellow}": any of them, in this order.
@@ -39,6 +39,14 @@ function addressAt(source, at) {
   while (/[.,;:!?'|\\]$/.test(text) || unopened()) text = text.slice(0, -1);
   const href = hrefOf(text);
   return /^(?:https?:\/\/|www\.)[\p{L}\p{N}[]/iu.test(text) && URL.canParse(href) ? { text, href } : null;
+}
+
+/** The address of a link as a person writes it, "eevl.org/x" too, or null. `#id` is a slide or an object of the lesson. */
+export function lectureHref(text) {
+  const address = text.trim();
+  if (/^#[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(address)) return address;
+  const href = /^https?:\/\//i.test(address) ? address : /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?::\d+)?(?:[/?#]|$)/u.test(address) ? `https://${address}` : '';
+  return href && !/\s/.test(href) && URL.canParse(href) ? href : null;
 }
 
 /** A link that shows its own address, which is written and edited as plain text. */
@@ -328,7 +336,10 @@ export const isLectureInline = children => children.every(child => typeof child 
 export const isLectureList = name => name === 'ul' || name === 'ol';
 export const LECTURE_LIST_LEVELS = 9;
 /** Blocks of a text box, in any order and mixture. A quotation and a teacher note are boxes too. */
-export const LECTURE_TEXT_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol']);
+/** Headings 1, 2 and 3 of a text. The title of the slide is the `h2` above them, and none of them makes a slide or a section. */
+export const LECTURE_HEADINGS = Object.freeze(['h3', 'h4', 'h5']);
+export const isLectureHeading = name => LECTURE_HEADINGS.includes(name);
+export const LECTURE_TEXT_BLOCKS = Object.freeze(['p', ...LECTURE_HEADINGS, 'ul', 'ol']);
 export const lectureTextBox = blocks => node('div', blocks, { 'data-role': 'text' });
 export const isPlainTextBox = content => content.tag === 'div' && content.attrs['data-role'] === 'text';
 /** A shape whose text is made of blocks (paragraphs, lists), like a text box. A shape with plain text keeps the text as its own children. */

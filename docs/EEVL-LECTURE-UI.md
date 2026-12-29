@@ -192,11 +192,25 @@ O [módulo de guias](../assets/js/lecture/guides.js) não usa DOM; as [réguas](
 
 ## Anotações do apresentador
 
-O [campo abaixo do slide](../experiments/lecture-l2/notes-panel.js) guarda as anotações do slide atual, com as [marcas](EEVL-LECTURE-L4.md#marcas) do painel lateral: listas, equações, negrito e referências. A borda de cima ajusta a altura, também com as setas; dois cliques voltam à altura inicial. "Anotações do apresentador", no menu Mais, mostra ou oculta o campo. Em janelas com menos de 540 px de altura, ele começa oculto.
+O [campo abaixo do slide](../experiments/lecture-l2/notes-panel.js) guarda as anotações do slide atual. A borda de cima ajusta a altura, também com as setas; dois cliques voltam à altura inicial. "Anotações do apresentador", no menu Mais, mostra ou oculta o campo. Em janelas com menos de 540 px de altura, ele começa oculto.
 
-O que se escreve até sair do campo é um passo do histórico. Duplicar o slide copia as anotações. Elas não aparecem no slide, nas miniaturas, na apresentação nem no PDF.
+O texto é escrito como vai aparecer, com o [mesmo editor](../experiments/lecture-l2/rich-edit.js) das caixas do slide. A barra aparece acima do campo enquanto se escreve: parágrafo e títulos 1, 2 e 3, negrito, itálico, sublinhado, tachado, listas em níveis, link, símbolos, equação e referência. Valem as teclas do texto do slide e mais estas:
 
-**As anotações vão no arquivo da aula**, ocultas. Quem recebe o HTML pode lê-las no código da página. O Lecture ainda não tem modo apresentador; quando tiver, as anotações serão mostradas nele.
+| Teclas | Ação |
+| --- | --- |
+| Ctrl+Alt+1, 2 ou 3 | Título 1, 2 ou 3 |
+| Ctrl+Alt+0 | Parágrafo |
+| Ctrl+K | Link: na seleção, na palavra do cursor ou no link em que ele está |
+| Esc | Sai do texto para as abas |
+
+- **Colar** mantém títulos, marcas, listas, links e equações do KaTeX ou MathML com o LaTeX anotado. Estilos, imagens e scripts [ficam de fora](../assets/js/lecture/paste-html.js). Ctrl+Shift+V cola só o texto.
+- **Desfazer.** Dentro do campo, cada ação é um passo. O que se escreve até sair dele é um passo do histórico da aula, e Ctrl+Z continua por ele quando acabam os do campo.
+- **Markdown**, à direita das abas, mostra as [marcas](EEVL-LECTURE-L4.md#marcas) no lugar do texto formatado. O navegador guarda a escolha.
+- Um arquivo escrito fora do editor pode ter uma estrutura que o campo não edita, como dois parágrafos no mesmo item. Ela fica como está, e o campo oferece a conversão em texto simples, que pode ser desfeita.
+
+Duplicar o slide copia as anotações. Elas não aparecem no slide, nas miniaturas, na apresentação nem no PDF. A tela de anotações do modo do apresentador as mostra com a formatação e as equações, e a projeção não.
+
+**As anotações vão no arquivo da aula**, ocultas. Quem recebe o HTML pode lê-las no código da página.
 
 As outras abas do campo guardam o texto do [modo leitura](EEVL-LECTURE-READING.md) e a [narração](EEVL-LECTURE-NARRATION.md) do slide.
 

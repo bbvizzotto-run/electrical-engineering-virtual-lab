@@ -33,7 +33,7 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `solution` | Resposta comentada | Uma. Obrigatória na dissertativa |
 
 - **`hidden`** está em toda parte que o aluno não vê de início, só no elemento mais externo. Assim, sem JavaScript, o arquivo mostra o enunciado e as alternativas, sem o gabarito. O serializador escreve o atributo, e o leitor aceita a falta dele.
-- **Blocos.** Enunciado, alternativas, pares, pistas, comentários e solução aceitam `p`, `h3`, `ul`, `ol`, `pre`, `img` e `figure`, com as marcas de texto, as equações e as regras de imagem do [formato](EEVL-LECTURE-FORMAT.md#objetos-e-marcação). Texto solto é recusado, como na caixa de texto. Uma tabela de dados fica em outro objeto do slide. Só o enunciado tem equação com `id`: o aluno veria um salto na numeração.
+- **Blocos.** Enunciado, alternativas, pares, pistas, comentários e solução aceitam `p`, `h3`, `h4`, `h5`, `ul`, `ol`, `pre`, `img` e `figure`, com as marcas de texto, as equações e as regras de imagem do [formato](EEVL-LECTURE-FORMAT.md#objetos-e-marcação). Texto solto é recusado, como na caixa de texto. Uma tabela de dados fica em outro objeto do slide. Só o enunciado tem equação com `id`: o aluno veria um salto na numeração.
 - **Objeto.** Valem `id`, posição, `data-area`, `data-group`, `data-show`, `data-appear="object"`, fonte e tamanho, como nas caixas de texto.
 - **Nome opcional.** `data-title` identifica a questão no editor e na exportação. O aluno não o vê.
 

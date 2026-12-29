@@ -56,7 +56,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 
 ## Objetos e marcação
 
-- **Caixa de texto.** Todo texto comum fica em `<div data-role="text" id="…">`, com ao menos um bloco: `p`, `h3` (subtítulo), `ul` ou `ol`, em qualquer ordem e quantidade. Uma lista não é um objeto: ela fica dentro da caixa, junto dos parágrafos. `blockquote` (citação) e a nota do professor têm os mesmos blocos.
+- **Caixa de texto.** Todo texto comum fica em `<div data-role="text" id="…">`, com ao menos um bloco: `p`, `h3`, `h4` e `h5` (títulos 1, 2 e 3 do texto, abaixo do `h2` do slide), `ul` ou `ol`, em qualquer ordem e quantidade. Uma lista não é um objeto: ela fica dentro da caixa, junto dos parágrafos. `blockquote` (citação) e a nota do professor têm os mesmos blocos.
 - **Marcas no texto.** Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro dos blocos. O link aceita HTTP, HTTPS ou `#id` local. Uma [referência numerada](EEVL-LECTURE-NUMBERING.md) usa `data-ref`.
 - **Fonte, tamanho e alinhamento.** Só valores das listas do [módulo de fonte](../assets/js/lecture/font.js), sem CSS no arquivo. Sem o atributo, o texto segue o tema.
   - `data-font`: `sans`, `serif`, `mono`, `arial`, `calibri`, `verdana`, `trebuchet-ms`, `times-new-roman`, `georgia`, `cambria` ou `courier-new`. São fontes do computador, cada uma com alternativas livres de medidas próximas.
@@ -64,7 +64,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   - Os dois valem no objeto inteiro (caixa, citação, nota, forma, tabela, figura), em `td`, `th`, `caption`, `figcaption` e no `h2` do slide, ou em parte do texto, com `<span data-font="georgia" data-size="40">`.
 - **Cor do texto e marca-texto**: `data-color` (`accent`, `heading`, `muted`, `red`, `orange`, `green`, `teal`, `blue`, `purple`, `gray`, `black`, `white`), no objeto inteiro ou em parte do texto; `data-highlight` (`yellow`, `green`, `cyan`, `pink`, `orange`, `gray`), só em `span`. No campo de texto do painel: `[texto]{color=red highlight=yellow}`.
 - **Espaço entre linhas e posição na altura**: `data-spacing` (`1`, `1.15`, `1.5`, `2`) e `data-valign` (`top`, `middle`, `bottom`) na caixa de texto ou no `div` de texto de uma forma. Sem eles valem o espaço do tema, o topo na caixa de texto e o meio na forma.
-  - `data-align`: `left`, `center`, `right` ou `justify`, em `p`, `h3`, `li`, células, legendas, formas e no `h2`. Um subitem sem o atributo segue o item que o contém.
+  - `data-align`: `left`, `center`, `right` ou `justify`, em `p`, `h3`, `h4`, `h5`, `li`, células, legendas, formas e no `h2`. Um subitem sem o atributo segue o item que o contém.
 - **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados, até 9 níveis. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). Depois de um parágrafo, a numeração recomeça em 1.
 - **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
 - **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`. A aparência usa só listas fechadas, sem CSS no arquivo:
