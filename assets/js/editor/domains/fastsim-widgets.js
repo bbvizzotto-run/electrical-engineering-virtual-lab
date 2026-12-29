@@ -1,11 +1,11 @@
-// FastSim adapter of the visualization widgets of the shared Canvas (assets/js/editor/widgets/): the editor types `display`, `led` and `scope`.
+// FastSim adapter of the visualization widgets of the shared Canvas (assets/js/editor/widgets/): the editor types of FASTSIM_SINK_TYPES.
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
 import {WIDGET_TYPES, resolveWidgetParams, widgetSize, initialValue} from '../widgets/contract.js?v=1.1.183';
 
 /** Widgets that FastSim offers: visualization (sinks of a signal) and commands (sources: the engine block `input` carries what they command). */
-export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope']);
+export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope', 'gauge', 'bar']);
 /** Editor types of the command widgets: `switch` and `button` already name FastSim components, so the commands are `cmd_<widget>`. */
 export const FASTSIM_SOURCE_TYPES = Object.freeze(['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button']);
 /** Type of the shared contract of an editor type (`cmd_slider` -> `slider`; the visualization widgets keep their names). */
@@ -13,7 +13,7 @@ export const contractTypeOf = (type) => (type.startsWith('cmd_') ? type.slice(4)
 export const FASTSIM_WIDGET_TYPES = Object.freeze([...FASTSIM_SOURCE_TYPES, ...FASTSIM_SINK_TYPES]);
 export const isFastSimWidget = (type) => FASTSIM_WIDGET_TYPES.includes(type);
 export const isFastSimCommand = (type) => FASTSIM_SOURCE_TYPES.includes(type);
-const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', display: 'DSP', led: 'LED', scope: 'SCP'});
+const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', display: 'DSP', led: 'LED', scope: 'SCP', gauge: 'GAU', bar: 'BAR'});
 /** FastSim names the text of a widget `caption` (the contract calls it `label`): `label` would be read as the name of a component. */
 const TO_FASTSIM = Object.freeze({label: 'caption'});
 const toFastSim = (k) => TO_FASTSIM[k] ?? k;

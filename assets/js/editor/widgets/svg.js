@@ -16,7 +16,7 @@ function prim(q) {
     case 'line': return `<line x1="${n(q.x1)}" y1="${n(q.y1)}" x2="${n(q.x2)}" y2="${n(q.y2)}" stroke="${tone(q.stroke)}" stroke-width="${n(q.sw)}"${q.dash ? ` stroke-dasharray="${esc(q.dash)}"` : ''}${q.cap ? ` stroke-linecap="${esc(q.cap)}"` : ''}/>`;
     case 'circle': return `<circle cx="${n(q.cx)}" cy="${n(q.cy)}" r="${n(q.r)}" fill="${tone(q.fill)}" stroke="${tone(q.stroke)}" stroke-width="${n(q.sw)}"/>`;
     case 'polyline': return `<polyline points="${q.pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" fill="none" stroke="${tone(q.stroke)}" stroke-width="${n(q.sw)}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    case 'text': return q.text === '' ? '' : `<text x="${n(q.x)}" y="${n(q.y)}" font-size="${n(q.size)}" text-anchor="${q.anchor}" fill="${tone(q.fill)}"${q.weight !== 400 ? ` font-weight="${q.weight}"` : ''} font-family="${q.mono ? 'ui-monospace,Consolas,monospace' : 'inherit'}">${esc(q.text)}</text>`;
+    case 'text': return q.text === '' ? '' : `<text x="${n(q.x)}" y="${n(q.y)}" font-size="${n(q.size)}" text-anchor="${q.anchor}" fill="${tone(q.fill)}" stroke="none"${q.weight !== 400 ? ` font-weight="${q.weight}"` : ''} font-family="${q.mono ? 'ui-monospace,Consolas,monospace' : 'inherit'}">${esc(q.text)}</text>`;
     default: throw new RangeError(`Primitiva desconhecida: ${q.k}`);
   }
 }

@@ -19,8 +19,8 @@ test.after(() => rmSync(dir, {recursive: true, force: true}));
 const model = (components, simulation) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components}, simulation: {tStop: 0.01, dt: 1e-4, decimation: 1, ...simulation}});
 const run = (m) => runModel(m, {}, {loader});
 
-test('the three visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
-  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope']);
+test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
+  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar']);
   assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);
   assert.deepEqual([...FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types].sort(), [...FASTSIM_WIDGET_TYPES].sort());
   for (const type of FASTSIM_SINK_TYPES) {
@@ -47,8 +47,8 @@ test('the parameters are the ones of the shared contract, with `label` named `ca
 test('a run records the signal of each widget under its id, without changing the other signals', async () => {
   const base = [C('K', 'constant', {y: 'x'}, {value: 3}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2})];
   const plain = await run(model([...base, C('P', 'probe', {u: 'y'}, {name: 'p'})]));
-  const withW = await run(model([...base, C('P', 'probe', {u: 'y'}, {name: 'p'}), C('D1', 'display', {u: 'y'}, {caption: 'y', unit: 'V', decimals: 2}), C('L1', 'led', {u: 'y'}, {threshold: 5}), C('S1', 'scope', {u: 'y'}, {window: 0.01})]));
-  for (const id of ['D1', 'L1', 'S1']) { assert.ok(withW.signals[id], `${id} recorded`); assert.equal(lastFinite(withW.signals[id]), 6); assert.equal(withW.signals[id].length, withW.t.length); }
+  const withW = await run(model([...base, C('P', 'probe', {u: 'y'}, {name: 'p'}), C('D1', 'display', {u: 'y'}, {caption: 'y', unit: 'V', decimals: 2}), C('L1', 'led', {u: 'y'}, {threshold: 5}), C('S1', 'scope', {u: 'y'}, {window: 0.01}), C('GA', 'gauge', {u: 'y'}, {max: 10}), C('BA', 'bar', {u: 'y'}, {max: 10})]));
+  for (const id of ['D1', 'L1', 'S1', 'GA', 'BA']) { assert.ok(withW.signals[id], `${id} recorded`); assert.equal(lastFinite(withW.signals[id]), 6); assert.equal(withW.signals[id].length, withW.t.length); }
   assert.deepEqual(withW.t, plain.t, 'same time base');
   assert.deepEqual(withW.signals.p, plain.signals.p, 'the other signals are identical');
   assert.deepEqual(withW.signals.y, plain.signals.y);

@@ -587,6 +587,9 @@ ficam no Workspace sob o id. A face é desenhada pelo símbolo compartilhado e r
 `widgetRunState` (`refreshWidgetFaces`), após a execução ou ao vivo. Ao limpar resultados, voltam a "—". Limitação:
 a face gira junto com o componente. Verificação: `scripts/check-fastsim-widgets-browser.mjs`.
 
+**Medidor de ponteiro e barra (W5).** `gauge` e `bar` seguem o mesmo adaptador e gravam do mesmo modo. A escala vai de `min` a `max`; a parte
+colorida parte do zero, se ele está dentro da escala. Fora da escala a indicação para no limite e fica vermelha, e o número continua sendo o real.
+
 **Canal de entrada (W2).** O bloco de motor `input` (sem face na paleta; os widgets de comando da W3 serão suas faces) lê a cada passo o valor
 comandado e o mantém até o comando seguinte; antes disso vale `initial`. O Worker recebe `{type:'input', id, kind:'level'|'event', value}`
 entre fatias da execução e o motor aplica na fronteira de um passo (`commands` em `runSteps`): o último nível por id, no máximo uma

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WIDGET_TYPES, WIDGET_IDS, widgetType, resolveWidgetParams, widgetSignalType, signalCompatible, checkWidgetConnection, checkWidgetParams, widgetPorts, widgetSize, initialValue, snapValue} from '../assets/js/editor/widgets/contract.js';
 
-test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations', () => {
-  const sources = WIDGET_IDS.filter((i) => WIDGET_TYPES[i].role === 'source'), sinks = WIDGET_IDS.filter((i) => WIDGET_TYPES[i].role === 'sink');
+test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales', () => {
+  const first = WIDGET_IDS.filter((i) => WIDGET_TYPES[i].first), sources = first.filter((i) => WIDGET_TYPES[i].role === 'source'), sinks = first.filter((i) => WIDGET_TYPES[i].role === 'sink');
+  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge']);
   assert.deepEqual(sources.sort(), ['button', 'numeric', 'slider', 'switch']);
   assert.deepEqual(sinks.sort(), ['display', 'led', 'scope']);
   assert.equal(widgetType('nope'), null);
@@ -55,6 +56,7 @@ test('parameters: defaults fill in, unknown names are dropped, invalid limits ar
   assert.equal(checkWidgetParams('scope', {autoscale: false, ymin: 1, ymax: 1})?.param, 'ymax');
   assert.equal(checkWidgetParams('scope', {autoscale: true, ymin: 1, ymax: 1}), null);
   assert.equal(checkWidgetParams('switch', {initial: 1})?.param, 'initial');
+  for (const id of ['gauge', 'bar']) { assert.equal(checkWidgetParams(id), null); assert.equal(checkWidgetParams(id, {min: 5, max: 5})?.param, 'max'); assert.equal(checkWidgetParams(id, {min: -5, max: 5}), null); }
 });
 test('initial values come from the Inspector parameters only: quantized, clamped, and a button starts at 0', () => {
   assert.equal(initialValue('slider', {min: 0, max: 5, step: 0.1, initial: 1.04}), 1);

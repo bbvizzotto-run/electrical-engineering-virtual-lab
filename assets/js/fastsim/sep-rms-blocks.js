@@ -11,7 +11,7 @@ import { validateModel, compileModel, MODEL_FORMAT } from './model.js';
 import { BLOCKS, sigLength } from './blocks.js';
 
 /** Blocos que nunca rodam aqui: não são só sinais do controle (PWM e tempo de comutação, arquivos, scripts e código C pedem o motor completo). */
-export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'gatedelay', 'carrier', 'acgen', 'to_file', 'from_file', 'script', 'nlss', 'simple_c', 'c_function', 'sim_dsp', 'cpl_ac3_core', 'cpl_ac1_core', 'probe', 'scope', 'display', 'led', 'cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'blackbox']));
+export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'gatedelay', 'carrier', 'acgen', 'to_file', 'from_file', 'script', 'nlss', 'simple_c', 'c_function', 'sim_dsp', 'cpl_ac3_core', 'cpl_ac1_core', 'probe', 'scope', 'display', 'led', 'gauge', 'bar', 'cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'blackbox']));
 /** Bloco de sinal do FastSim que o motor deste módulo executa. */
 /** `scripts`: há um host de funções (scripts.functions), então o bloco `script` também roda aqui. */
 export const isEngineBlock = (type, scripts = false) => !!BLOCKS[type] && (!ENGINE_DENY.has(type) || (scripts && type === 'script'));

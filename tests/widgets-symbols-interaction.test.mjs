@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/widgets/contract.js';
-import {widgetSymbol, formatValue} from '../assets/js/editor/widgets/symbols.js';
+import {widgetSymbol, formatValue, limitTexts} from '../assets/js/editor/widgets/symbols.js';
 import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
 import {minMaxDecimate, scopeTrace} from '../assets/js/editor/widgets/trace.js';
 import {sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
@@ -37,6 +37,30 @@ test('LED lights above its threshold, a switch shows its state, a button shows p
   assert.ok(txt(widgetSymbol('display', {decimals: 2, unit: 'V'}, {value: 2})).includes('2.00')); assert.ok(txt(widgetSymbol('display', {}, {value: NaN})).includes('—'));
   for (const lang of ['pt-BR', 'es', 'en']) assert.equal(formatValue(1234.5, {decimals: 1}, lang), '1234.5', `decimal point in ${lang}`); assert.equal(formatValue(-0, {decimals: 1}), '0.0'); assert.equal(formatValue(Infinity), '∞');
   assert.equal(formatValue(0.5, {step: 0.1}), '0.5'); assert.equal(formatValue(3, {integer: true}), '3');
+});
+test('a gauge and a bar place the value on the scale, start at zero, and turn red past a limit with the real number', () => {
+  const P = {min: -10, max: 10, decimals: 1, unit: 'V'}, needle = (v) => widgetSymbol('gauge', P, {value: v}).prims.filter((q) => q.k === 'line').at(-1);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ~ ${b}`);
+  near(needle(0).x2, needle(0).x1); assert.ok(needle(0).y2 < needle(0).y1); assert.ok(needle(-10).x2 < needle(0).x2 && needle(10).x2 > needle(0).x2);
+  const fill = (v, p = P) => widgetSymbol('bar', p, {value: v}).prims.filter((q) => q.k === 'rect')[1];
+  assert.equal(fill(0), undefined, 'nothing at zero'); near(fill(5).x, 80); near(fill(5).w, 37); near(fill(-5).x, 43); near(fill(-5).w, 37); near(fill(15, {min: 10, max: 20}).x, 6);
+  for (const type of ['gauge', 'bar']) {
+    const s = (v) => widgetSymbol(type, P, {value: v}), txt = (v) => s(v).prims.filter((q) => q.k === 'text').map((q) => q.text), red = (v) => s(v).prims.some((q) => q.fill === 'red' || q.stroke === 'red');
+    assert.ok(txt(25).includes('25.0 V')); assert.equal(red(25), true); assert.equal(red(10), false); assert.equal(red(-10.1), true); assert.ok(txt(NaN).includes('— V')); assert.equal(red(NaN), false); assert.ok(txt(1).includes('-10') && txt(1).includes('10'));
+    assert.ok(widgetSymbol(type, P).prims.some((q) => q.text === '— V'), 'no number before a run');
+    assert.ok(!/NaN|undefined/.test(widgetSvg(widgetSymbol(type, {min: 5, max: 5}, {value: 5}))), 'a scale without length still draws');
+  }
+});
+test('limits of a scale never read the same, and long texts stay inside the gauge and do not overlap in the bar', () => {
+  for (const [min, max, want] of [[0, 1, ['0', '1']], [0.0011, 0.0012, ['0.0011', '0.0012']], [100000, 100001, ['100000', '100001']], [-4, 8, ['-4', '8']], [0, 1 / 3, ['0', '0.333']]]) assert.deepEqual(limitTexts({min, max}), want);
+  const box = (q) => { const w = 0.6 * q.size * q.text.length; return q.anchor === 'end' ? [q.x - w, q.x] : q.anchor === 'middle' ? [q.x - w / 2, q.x + w / 2] : [q.x, q.x + w]; };
+  const long = {label: 'a title of the widget with forty letters', unit: 'abcdefghijkl', decimals: 9, min: 100000, max: 100001};
+  for (const type of ['gauge', 'bar']) for (const p of [long, {...long, label: 'y'}, {}, {min: -1, max: 1e6}]) {
+    const s = widgetSymbol(type, p, {value: -1234.5}), t = s.prims.filter((q) => q.k === 'text' && q.text);
+    for (const q of t) { const [a, b] = box(q); assert.ok(a >= -0.01 && b <= s.width + 0.01, `${type} ${q.text}: ${a}..${b}`); }
+    for (const q of t) for (const r of t) if (q !== r && q.y === r.y && q.x <= r.x) assert.ok(box(q)[1] <= box(r)[0] + 0.01, `${type}: "${q.text}" over "${r.text}"`);
+    assert.ok(t.some((q) => q.text.startsWith('-1234.5')), 'the value is never cut');
+  }
 });
 test('SVG text is vector, themed with fallbacks, and escapes every text', () => {
   const s = widgetSymbol('display', {label: '<b>"&"</b>', unit: 'V'}, {value: 1.5}), svg = widgetSvg(s, {x: 10, y: 20, attrs: {'data-widget-id': 'a"b', 'bad name': 'x'}});
