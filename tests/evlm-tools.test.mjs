@@ -339,3 +339,26 @@ test('evlm.catalog: os tipos com perfil unifilar trazem as portas de grupo e a n
   const names = Object.keys(sim.signals), peak = Math.max(...names.flatMap((n) => Array.from(sim.signals[n], Math.abs)));
   assert.ok(Number.isFinite(peak) && peak > 300 && peak < 330, `tensão de pico ${peak}`);
 });
+
+test('a scenario with recorded commands runs through evlm.simulate: no tool of its own for the widgets', async () => {
+  const text = `evlm 1
+model gravado
+  scenarios
+    aula = scenario(label='Aula 1', commands=[0.0037, 'S1', 3])
+  end
+  netlist
+    S1 = cmd_slider(y=x, min=0, max=10, step=1, initial=1)
+    G = gain(u=x, y=y, K=2)
+    P = probe(u=y, name='y')
+  end
+  simulation = transient(tStop=0.01, dt=1e-4, decimation=1)
+end
+`, replay = (model, params, extra) => runModel(model, params, { loader, ...extra }), last = (r) => r.signals.y.at(-1);
+  assert.equal(last(await evlmSimulate({ text }, { run: replay })), 2, 'the initial value of the slider');
+  for (const scenario of ['aula', 'Aula 1']) {
+    const r = await evlmSimulate({ text, parameters: { scenario }, maxPoints: 5000 }, { run: replay });
+    assert.equal(r.ok, true, JSON.stringify(r.problems)); assert.equal(r.signals.y[0], 2); assert.equal(last(r), 6);
+    assert.equal(r.t[r.signals.y.findIndex((v) => v === 6)], 37 * 1e-4, 'at the recorded instant');
+  }
+  assert.equal((await evlmSimulate({ text, parameters: { scenario: 'outra' } }, { run: replay })).ok, false, 'a scenario the model does not have');
+});

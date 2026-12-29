@@ -28,7 +28,7 @@ test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no s
     // dynamic blocks (E … LAPLACE in the Spice): integrator 1/s; filtered derivative s/(1+s/ωf) and H(s) as the continuous `tf` block
     math_integrator: 'integrator', math_derivative: 'tf', math_transfer_function: 'tf', math_delay: 'tf',   // Delay: rational H(s) (lag1 / Padé)
     logic_comparator: 'compare', logic_and: 'logic', logic_nand: 'logic', logic_or: 'logic', logic_nor: 'logic', logic_xor: 'logic', logic_xnor: 'logic', logic_not: 'not',
-    w_display: 'display', w_led: 'led', w_gauge: 'gauge', w_bar: 'bar',   // visualization widgets of the shared Canvas
+    w_slider: 'cmd_slider', w_knob: 'cmd_knob', w_numeric: 'cmd_numeric', w_switch: 'cmd_switch', w_selector: 'cmd_selector', w_display: 'display', w_led: 'led', w_gauge: 'gauge', w_bar: 'bar',   // visualization widgets of the shared Canvas
   };
   // Without a FastSim block yet (shared-component work still pending): the generic behavioral expression source.
   // Latch / Flip-flop: discrete-state blocks updated at clock edges are the natural FastSim form; not implemented yet (proposal in docs/FAST-SIM.md).

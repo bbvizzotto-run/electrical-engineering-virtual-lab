@@ -117,7 +117,7 @@ import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.j
 import {PROBE_VARS, passiveProbeVars, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, probePin, freeName} from './probe-layer.js?v=1.1.183';
 import {createLineImpedance} from './line-impedance.js?v=1.1.183';
-import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
+import {createLiveBuffer, liveSignals} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, EXAMPLE_CATEGORIES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
 import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
@@ -146,7 +146,7 @@ import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {parseRecord, serializeRecord, reduceRecord, inviteKind, parseTourLocation} from '../../assets/js/ui/guided-tour-core.js?v=1.1.138';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
-import {connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.183';
+import {connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, lessonRun, lessonRunOf, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 // In a slide of EEVL Lecture (?lesson=1): the lean view, which the lesson starts from the model and the figures it keeps (lesson-start.js).
@@ -1994,7 +1994,7 @@ const faceCtl = attachFaceController({
   widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && (isFastSimCommand(c.type) || isScope(c.type)) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
   onCommand: (c) => worker?.postMessage({type: 'input', kind: c.kind, channels: c.channels ?? [{id: c.id, value: c.value}]}),
   onHold: ({id}) => holdScope(id),
-  onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')),
+  onBlocked: (b) => { if (lessonPartName && b.reason === 'disabled') { say(tr('lesson.widgetStopped')); showLessonBar(); } else say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')); },
 });
 const modeToggle = mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
 document.addEventListener('languagechange', modeToggle.repaint);   // also after the first load of the texts
@@ -2008,10 +2008,13 @@ function syncCommandWidgets() {
 widgetRunState.subscribe((ids) => { try { refreshWidgetFaces($('#canvas'), doc.state.components, ids); } catch (e) { console.error('widgets', e.message); } });
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
-  const names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
+  const sinks = widgetSinks();
+  let names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
+  // Without a choice the Worker picks the first recorded signals, but it takes the widgets of the diagram for one: then the Probe blocks are asked for by name.
+  if (!names.length && sinks.length && !path.length) names = [...new Set(doc.state.components.filter((c) => c.type === 'probe' && c.disabled !== true).map((c) => String(c.params?.name || c.id)))].slice(0, 4);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
-  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: widgetSinks(), wbuf: null, wraf: 0};
+  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: sinks, wbuf: null, wraf: 0};
   // the widgets' own buffer is independent of the figure's window: it keeps what the widest scope asks for (a display or LED reads the last raw value)
   const scopeWindow = Math.max(0, ...L.widgets.filter((c) => c.type === 'scope').map((c) => Number(widgetParamsOf(c).window) || 0));
   L.wbuf = createLiveBuffer({maxPoints: 2000, windowSec: contOn ? (scopeWindow || 1) : 0});
@@ -2022,6 +2025,7 @@ function startLive(selected) {
     if (!nodes.length) return;
     const {spec} = tranWaveformSpec({nodes, time: snap.time, nodeVoltages: snap.series, nodeTimes: snap.times}, {id: fig, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.liveTitle', {names: L.names.join(', ')})}});
     figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...spec, id: fig}}], current: fig});
+    shareLessonLive();
   };
   // the visualization widgets of the Canvas read their own buffer (their signals are not curves of the figure) and are redrawn at most once per animation frame
   L.drawWidgets = () => {
@@ -2035,6 +2039,8 @@ function startLive(selected) {
     if (L.widgets.length) { L.wbuf.append(msg.t, pick(msg.signals, true), pick(msg.times, true)); if (!L.wraf) L.wraf = requestAnimationFrame(L.drawWidgets); }
   };
   L.stop = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; } if (L.wraf) { cancelAnimationFrame(L.wraf); L.wraf = 0; } };
+  /** Draws what came since the last frame: the last thing before a run that is stopped ends. */
+  L.flush = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.draw(); } if (L.wraf) { cancelAnimationFrame(L.wraf); L.drawWidgets(); } };
   return L;
 }
 const running = () => worker !== null;
@@ -2069,7 +2075,7 @@ function setRunning(on) {
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
   paused = false; syncPause(); syncSaveRun(); syncScriptRun(); syncCommandWidgets();
   if (on) $('#run-progress').value = 0;
-  if (lessonPartName) { if (on) { lessonRunRev = lessonRev; lessonRunModel = modelEvlmText(); } syncLessonBar(); }
+  if (lessonPartName) { if (on) { lessonRunRev = lessonRev; lessonRunModel = modelEvlmText(); } syncLessonBar(on); }
 }
 let liveRun = null, runContinuous = false;
 function syncPause() {
@@ -2385,8 +2391,9 @@ async function runSweep(m) {
 }
 function stopSimulation() { queueMicrotask(refreshScenarios); if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
   runId++;
+  const L = running() ? liveRun : null; L?.flush();
   if (worker && worker === acquiring) { collectScopes(worker); worker = null; }   // endRun does not end it: collectScopes does
-  endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
+  endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); if (L) lessonLiveStopped(L); }
 
 // ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
 const tabLists = {};
@@ -3136,7 +3143,7 @@ function setupLessonStart() {
       const text = modelEvlmText();
       if (text === null) return null;
       // The part of the diagram on the screen of the editor of the lesson is the one that the slide shows.
-      return {app: 'fast-sim', model: text, figures: lessonFigures(figures.exportState()), workspace: wsPanel.rows(), flow: lessonFlow(regionFlow?.capture()), ...(lessonStart.setup ? {view: view.getViewBox()} : {})};
+      return {app: 'fast-sim', model: text, figures: lessonFigures(figures.exportState()), workspace: wsPanel.rows(), flow: lessonFlow(regionFlow?.capture()), run: lessonRun({live: liveOn, continuous: contOn, window: windowSec, realtime: realtimeOn}), ...(lessonStart.setup ? {view: view.getViewBox()} : {})};
     },
   });
   const restore = document.createElement('button');
@@ -3162,12 +3169,8 @@ function setupLessonStart() {
     const act = (id, text, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ce-btn fs-lesson-act'; b.id = id; b.textContent = text; b.addEventListener('click', onClick); return b; };
     bar.append(act('lesson-run', '▶', () => { if (!running()) $('#run-sim').click(); }), act('lesson-stop', '■', () => stopSimulation()), restore);
     document.body.append(bar);
-    let timer = 0;
-    addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      root.classList.add('fs-part-shown'); clearTimeout(timer);
-      timer = setTimeout(() => root.classList.remove('fs-part-shown'), 4000);
-    }, {capture: true});
+    addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') showLessonBar(); }, {capture: true});
+    modeToggle.setMode('interact');   // a slide is for operating the widgets: the button that edits the drawing stays in the editor of the lesson
     lessonGroup = joinLessonGroup(lessonStart.group, (message) => {
       if (message.type === 'ask') { answerLessonAsk(message.id); return; }
       // Back to the start wins over an edit being typed here.
@@ -3182,6 +3185,7 @@ function setupLessonStart() {
       if (lessonEditPending && flushLessonEdit()) return;
       if (message.type === 'state' && message.state && typeof message.state === 'object') { if (running()) stopSimulation(); applyLessonState(message.state); }
       else if (message.type === 'model') takeLessonModel(message.model);
+      else if (message.type === 'live') takeLessonLive(message);
     });
     addEventListener('resize', fitLessonView);
   }
@@ -3198,6 +3202,20 @@ function answerLessonAsk(id) {
     if (state) lessonGroup.send({type: 'state', state, to: id});
   }, Math.random() * 200);
 }
+let lessonBarTimer = 0;
+/** Shows ▶, ■ and ↺ for a while. */
+function showLessonBar() {
+  const root = document.documentElement;
+  root.classList.add('fs-part-shown'); clearTimeout(lessonBarTimer);
+  lessonBarTimer = setTimeout(() => root.classList.remove('fs-part-shown'), 4000);
+}
+/** The slide runs as the teacher saved it (lessonRunOf), not as the reader last chose in FastSim; nothing is kept in the browser. The editor of the lesson keeps the teacher's choices until a start brings its own. */
+function applyLessonRun(state) {
+  if (!lessonPartName && !state?.run) return;
+  const r = lessonRunOf(state, doc.state.components.some((c) => isFastSimCommand(c.type) && c.disabled !== true));
+  liveOn = r.live; contOn = r.continuous; windowSec = r.window; realtimeOn = r.realtime;
+  showSimFields();   // the fields were drawn with the model, before these choices
+}
 /** Opens a start of the slide, or what another part of the same simulation shows after its run. */
 function applyLessonState(state) {
   lessonRev++; clearTimeout(lessonShareTimer);
@@ -3213,6 +3231,7 @@ function applyLessonState(state) {
     // The power flow or short circuit of the regions, over the diagram.
     regionFlow?.restore(flowFromLesson(state.flow)); syncRegionFlow();
   } finally { lessonQuiet = false; }
+  applyLessonRun(state.run ? state : lesson?.start);
   lessonModel = modelEvlmText();
   lessonChanged = true;   // the start and Back to the start set it back (connectLesson's apply)
   showLessonFigure(); syncLessonBar(); fitLessonView();
@@ -3231,6 +3250,7 @@ function takeLessonModel(text) {
     nextFig = Math.max(nextFig, ...shownFigs.map((id) => id + 1)); wsFig = 0;
     wsPanel.setRows(rows);
     regionFlow?.restore(flow); syncRegionFlow();
+    applyLessonRun(lesson?.start);
     lessonModel = modelEvlmText() ?? text;
     lessonChanged = true;
     invalidateSimulationResults();
@@ -3273,6 +3293,31 @@ function lessonRunEnded() {
     lessonGroup.send({type: 'state', state});
   }, 300);
 }
+let lessonLiveAt = 0;
+/** During a live run the other parts show its figures, a few times per second; the workspace and the widgets stay with the part that runs. */
+function shareLessonLive() {
+  if (!lessonGroup || performance.now() - lessonLiveAt < 250) return;
+  lessonLiveAt = performance.now();
+  lessonGroup.send({type: 'live', model: lessonRunModel, figures: lessonFigures(figures.exportState())});
+}
+/** The figures of a run in progress in another part. Only the figures change: the model is the same here (with an edit made meanwhile it is not, and they are left out). */
+function takeLessonLive({model: text, figures: shown}) {
+  if (running() || text !== lessonModel || !Array.isArray(shown?.figures)) return;
+  clearTimeout(lessonShareTimer);
+  figures.importState(shown);
+  shownFigs = shown.figures.map((f) => f.id).filter(Number.isFinite);
+  nextFig = Math.max(nextFig, ...shownFigs.map((id) => id + 1)); wsFig = 0; simStale = false;
+  lessonChanged = true;
+  showLessonFigure();
+}
+/** A live run stopped by the person has no result (a continuous one never has): what it recorded until then, as the figure shows it, goes to the workspace and to the other parts. */
+function lessonLiveStopped(L) {
+  if (!lessonPartName) return;
+  const a = liveSignals(L.buf), b = liveSignals(L.wbuf);
+  if (!Object.keys(a.signals).length && !Object.keys(b.signals).length) return;   // not by the common `t`: a model with only discrete signals has none
+  wsPanel.setRows([...wsPanel.rows().filter((r) => r.kind !== 'signal'), ...summarizeSignals(a.t, a.signals), ...summarizeSignals(b.t, b.signals)]);
+  lessonRunEnded();
+}
 /** The figure part shows the figure of its number (figure=2: the second), whatever its number on the screen after a run. */
 function showLessonFigure() {
   if (lessonPartName !== 'figure') return;
@@ -3293,12 +3338,13 @@ function fitLessonView() {
     } catch { /* the drawing fits at the next change */ }
   });
 }
-function syncLessonBar() {
+/** `on`: a run is on. setRunning passes it, because a run starts before its Worker exists. */
+function syncLessonBar(on = running()) {
   const restore = $('#lesson-restore'), save = $('#lesson-save'), run = $('#lesson-run'), stop = $('#lesson-stop');
   if (restore) { restore.textContent = '↺'; restore.title = tr('lesson.restoreTip'); restore.setAttribute('aria-label', tr('lesson.restore')); restore.disabled = !lesson?.start; }
   if (lessonStart?.setup && restore) restore.textContent = '↺ ' + tr('lesson.restore');
   if (save) { save.textContent = tr('lesson.save'); save.title = tr('lesson.saveTip'); }
-  if (run) { const on = running(); run.hidden = on; stop.hidden = !on; run.title = tr('tb.run'); run.setAttribute('aria-label', tr('tb.run')); stop.title = tr('tb.stop'); stop.setAttribute('aria-label', tr('tb.stop')); $('#lesson-bar').classList.toggle('is-running', on); }
+  if (run) { run.hidden = on; stop.hidden = !on; run.title = tr('tb.run'); run.setAttribute('aria-label', tr('tb.run')); stop.title = tr('tb.stop'); stop.setAttribute('aria-label', tr('tb.stop')); $('#lesson-bar').classList.toggle('is-running', on); }
 }
 
 // ---------- boot ----------

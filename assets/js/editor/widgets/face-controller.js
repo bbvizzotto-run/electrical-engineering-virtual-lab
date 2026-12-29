@@ -4,6 +4,9 @@
 // `channels`, [{id, value}] of the axes that changed, to be sent together). The same rules as the standalone layer (dom.js,
 // interaction.js): a button sends one event on press and one on release, exactly once each; a level is sent only when the value changes.
 //
+// `onCommit({id, type, value})` comes once at the end of a gesture that changed a level (the release of a drag; at once for a press, a key or a typed number): for a
+// host that only applies the final value, such as an analysis that runs in batch.
+//
 //   const ctl = attachFaceController({root, container, runState, widgetOf, mode, enabled, onCommand, onBlocked, tr, lang});
 //
 // In Edit mode the controller does nothing (the workspace selects and moves the widget as any component). A face is `[data-widget-face="<id>"]`.
@@ -14,7 +17,7 @@ import {hitPart, sliderValueAt, knobValueAt, xyValueAt, selectorPress, stepValue
 const identity = (key) => key;
 const FACE = '[data-widget-face]';
 
-export function attachFaceController({root, container = null, runState, widgetOf, mode = () => 'edit', enabled = () => false, onCommand = () => {}, onBlocked = () => {}, onHold = () => {}, tr = identity, lang = () => 'en'}) {
+export function attachFaceController({root, container = null, runState, widgetOf, mode = () => 'edit', enabled = () => false, onCommand = () => {}, onCommit = () => {}, onBlocked = () => {}, onHold = () => {}, tr = identity, lang = () => 'en'}) {
   let drag = null, input = null;
   const faceOf = (target) => target?.closest?.(FACE) ?? null;
   /** The face under a pointer: by target, else by geometry (a workspace may draw hit areas above the symbols, so the target is its overlay). The last drawn wins. */
@@ -52,6 +55,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
     const channels = w.type === 'xy' ? {channels: changedChannels(w.id, stateOf(w).value, value)} : {};
     merge(w, {value});
     onCommand({id: w.id, type: w.type, kind: 'level', value, ...channels});
+    if (drag) drag.changed = true; else onCommit({id: w.id, type: w.type, value});
   }
   function press(w, down) {
     if (!!stateOf(w).pressed === down) return;
@@ -125,6 +129,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
     const d = drag; drag = null;
     if (d.button) press(d.w, false);   // a button is always released, even if the commands were disabled in the meantime
     root.releasePointerCapture?.(ev.pointerId);
+    if (d.changed) onCommit({id: d.id, type: d.w.type, value: valueOf(d.w)});
   }
   function onKeyDown(ev) {
     if (!interactive() || ev.target.closest?.('input')) return;

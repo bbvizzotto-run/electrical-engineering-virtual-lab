@@ -26,6 +26,12 @@ Na parte `circuit`, o diagrama mostra o trecho que estava na tela do editor da a
 
 **▶ Executar** (ou **■ Parar**, durante a simulação) e **↺ Voltar ao início** ficam sobre cada parte, no canto de baixo, e aparecem quando o ponteiro passa sobre ela, como num vídeo. No toque, aparecem por alguns segundos. Durante a simulação, a barra fica visível.
 
+## Widgets de comando num slide
+
+Na parte `circuit`, os widgets do diagrama já abrem no modo Interagir, sem o botão Editar/Interagir. O aluno aperta ▶ e opera os controles; mostradores e osciloscópios acompanham. Antes de ▶, tocar num controle mostra a barra e um aviso.
+
+Os comandos só têm efeito numa execução ao vivo. Por isso a simulação do slide roda como o professor salvou (`run`), e não como o leitor deixou o FastSim no próprio navegador. Um início sem `run` (o `.evlm` que entrou na aula e ainda não foi preparado) roda ao vivo se o modelo tem widgets de comando, e direto se não tem. Para o aluno ter tempo de agir, o professor deve escolher **Simulação contínua** e **Tempo real** em Preparar início do slide: ao vivo, sem elas, a simulação termina no tempo final do modelo. Os valores comandados no slide não chegam à aula.
+
 ## As mensagens com a aula
 
 O início é grande demais para o endereço, então a aula e o aplicativo conversam por `postMessage`:
@@ -46,6 +52,7 @@ O `state` tem `version: 1` e o aplicativo (`app`):
 | `figures` | O estado do painel de figuras (`exportState` de `assets/js/ui/figures/figures.js`), com cada curva reduzida a no máximo 4.000 pontos (mantendo o envelope) e 6 algarismos significativos, em arrays comuns (`lessonFigures`) |
 | `workspace` | As linhas da workspace. No FastSim: nome, tipo, tamanho, mínimo, máximo e último valor (os valores inteiros só nas variáveis de até 6 elementos). No Scripts, veja [abaixo](#no-eevl-scripts) |
 | `view` | Só no FastSim: o trecho do diagrama na tela do editor, `{x, y, w, h}` |
+| `run` | Só no FastSim: como a simulação roda, `{live, continuous, window, realtime}` (ao vivo, contínua, janela em segundos, tempo real), com as escolhas do professor ao salvar |
 | `flow` | Só no FastSim: o fluxo de potência ou o curto-circuito das regiões do SEP, desenhado sobre o diagrama, como lista `[região, resultado]` |
 
 ## As partes entre si
@@ -55,7 +62,8 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 | Mensagem | Quando |
 | --- | --- |
 | `{type: 'model', model}` | Alguém mudou o modelo numa parte, como um parâmetro. As outras passam a usar esse modelo, e os gráficos delas mostram que são anteriores à edição |
-| `{type: 'state', state}` | Uma simulação terminou numa parte: transitória (e a análise depois dela), varredura CC ou CA, dinâmica RMS ou fluxo de potência das regiões. As outras mostram o resultado, sem simular |
+| `{type: 'state', state}` | Uma simulação terminou numa parte: transitória (e a análise depois dela), varredura CC ou CA, dinâmica RMS ou fluxo de potência das regiões. As outras mostram o resultado, sem simular. Uma simulação ao vivo que alguém para (a contínua só termina assim) manda o que gravou até ali: as figuras e o resumo dos sinais ao vivo na workspace |
+| `{type: 'live', model, figures}` | Uma simulação ao vivo está em andamento numa parte: as figuras dela, até quatro vezes por segundo. As outras só trocam as figuras, se estiverem com o mesmo modelo; a workspace delas muda quando a simulação termina ou é parada |
 | `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
 | `{type: 'ask', id}` | Uma parte abriu depois das outras, por exemplo num slide adiante: pede o que elas mostram agora. Uma parte que já mudou desde o início responde com `{type: 'state', state, to: id}`, e só a que perguntou aplica a primeira resposta |
 

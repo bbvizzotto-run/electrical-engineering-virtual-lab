@@ -15,7 +15,7 @@ import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
 import {powerControllerDescriptorSpec, powerControllerLines, isPowerControllerType} from './analog-power-controller.js?v=1.1.183';
 import {subcktBlockDescriptorSpec, subcktBlockLines, isSubcktBlockType} from './analog-subckt-block.js?v=1.1.183';
-import {spiceWidgetDescriptorSpecs} from './spice-widgets.js?v=1.1.183';
+import {spiceWidgetDescriptorSpecs,spiceCommandVolts} from './spice-widgets.js?v=1.1.183';
 import {genericIcSubckt} from '../../circuits/generic-ic-models.js';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourcePorts, isControlSignal, parseControlSignal, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {currentMeterOf} from '../../circuits/meter-signals.js';
@@ -448,7 +448,7 @@ const SIMULATABLE=[
       output:bool({when:{symbolStyle:AMMETER_PARAM_STYLES.output}}),
       name:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:AMMETER_PARAM_STYLES.name}}},   // optional for hall; the arrow requires it (check)
     check:(params)=>validateAmmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
-  // Widgets de visualizacao do Canvas comum (spice-widgets.js): um pino, leitura em relacao ao terra, cartao `R<nome> no 0 1t`.
+  // Widgets do Canvas comum (spice-widgets.js), de um pino: comando = fonte DC aterrada `V<nome> no 0 DC <valor>`; visualizacao = leitura em relacao ao terra, `R<nome> no 0 1t`.
   ...spiceWidgetDescriptorSpecs({port,solver:sim(['dc','ac','tran'])}).map(descriptor),
   // Fontes controladas por sinal (docs/SHARED-COMPONENTS.md, 3.1; mesmo desenho do FastSim, editor/controlled-source-symbols.js): tensao
   // `vcontrolled` (V(p) - V(n) = gain * s) e corrente `icontrolled` (gain * s flui de p para n DENTRO da fonte). O sinal de controle s e sempre
@@ -842,6 +842,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
     case 'C':case 'L':return [`${head} ${f(v.value)}`+(v.ic!==undefined?` IC=${f(v.ic)}`:'')];
     case 'V':case 'I':
       if(d.netlist.meter)return [`${head} DC 0`];
+      if(d.netlist.command)return [`${head} DC ${f(spiceCommandVolts(d.id,v))}`];
       if(analysis==='op')return [`${head} DC ${f(sourceValueAtZero(v))}`];
       if(v.mode==='dc')return [`${head} DC ${f(v.dc)}`];
       if(v.mode==='ac')return [`${head} DC ${f(v.dc)} AC ${f(v.acMag)} ${f(v.acPhase)}`];
