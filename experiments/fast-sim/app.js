@@ -84,7 +84,7 @@ import {MAX_COMMANDS, MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, 
 import {createScenarioPanel} from './scenario-panel.js';
 import {createContingencyPanel} from './contingency-panel.js';
 import {openedBy} from '../../assets/js/fastsim/sep-contingency.js';
-import {runScenarios, workerLimit} from './scenario-runs.js';
+import {runScenarios, threadsToUse} from './scenario-runs.js';
 import {circuitSign, createScenarioResults, fileName, resultsBudget, uniqueNames, valuesSign, writeFolders} from './scenario-results.js';
 import {zipStore} from '../../assets/js/zip-store.js';
 import {EEVL_VERSION, localDay, otherVersion, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
@@ -2734,7 +2734,7 @@ function runScenario(name) {
  * Runs the scenarios `names` at the same time, one Worker each (scenario-runs.js), and keeps the result of each: opening a scenario shows its own. The model stays
  * in the scenario it was, when that is one of them; else the first one opens. A scenario that fails does not stop the others.
  */
-async function runSelectedScenarios(names) {
+async function runSelectedScenarios(names, {threads} = {}) {
   if (running() || scnBusy) return;
   const st = scenarioState(), list = st.scenarios.filter((s) => names.includes(s.name)); if (st.inSub || !list.length) return;
   if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
@@ -2766,7 +2766,7 @@ async function runSelectedScenarios(names) {
       runContinuous = false; liveRun = null; setRunning(true);
       if (flowBatch) $('#pause-sim').hidden = true;
       const all = runScenarios(jobs, {
-        makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: workerLimit(navigator),
+        makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: threadsToUse(navigator, threads), reuse: flowBatch, timeoutMs: flowBatch ? 120000 : 0,
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {

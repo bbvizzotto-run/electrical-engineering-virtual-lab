@@ -2,6 +2,7 @@
 // the model and does what `actions` say. No innerHTML.
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {bindRowMenu, openContextMenu} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {maxThreads, threadsToUse} from './scenario-runs.js';
 import {RUN_SETTINGS, isOff, offId, shortNames, valueText, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -20,6 +21,7 @@ const shown = (v) => { const t = valueText(v), m = /^'([\s\S]*)'$/.exec(t); retu
  * `results`: {name: 'done' | 'old' (the model changed since) | 'failed' | ''}, `checks`: {name: {n, ok}}, `shown`: the scenario whose result is on screen, `recorded`: number of commands of the last live run, `recordedMax`: how many a scenario keeps, `byHand`: Set of the scenarios whose recorded commands are not repeated, `picker`: whether a folder can be chosen.
  */
 export function createScenarioPanel({host, tr, getState, actions}) {
+  let threads = null;   // what the person chose for the Workers at once; null: the default of the device (threadsToUse)
   let left = new Set();   // the scenarios taken out of the selection: a new one comes in it
   let keepCommands = false, draft = null, renaming = null, removing = null, leaving = null, naming = null;
   const nameOf = (k) => (RUN_SETTINGS[k] ? tr('scn.set.' + RUN_SETTINGS[k]) : k);
@@ -59,9 +61,12 @@ export function createScenarioPanel({host, tr, getState, actions}) {
   function bar(st) {
     const names = chosen(st), n = names.length, all = st.scenarios.length, ready = names.filter((x) => hasResult(st, x));
     const every = box(n === all, (on) => { left = new Set(on ? [] : st.scenarios.map((s) => s.name)); render(); }, {'data-act': 'all', disabled: st.running}); every.indeterminate = n > 0 && n < all;
-    const run = button('run-selected', '', () => actions.runSelected(names), {id: 'scn-run', class: 'ce-btn fs-scn-run', title: tr('scn.runTip'), disabled: st.running || !n});
+    const run = button('run-selected', '', () => actions.runSelected(names, {threads: threadsToUse(navigator, threads)}), {id: 'scn-run', class: 'ce-btn fs-scn-run', title: tr('scn.runTip'), disabled: st.running || !n});
     run.append(strokeIcon('play', {className: 'ce-icon'}), el('span', {}, tr('scn.run', {n})));
-    return el('div', {class: 'fs-scn-bar'}, run, el('label', {class: 'fs-scn-save'}, every, tr('scn.all')),
+    const top = maxThreads(navigator), field = el('input', {type: 'number', min: 1, max: top, step: 1, inputmode: 'numeric', id: 'scn-threads', class: 'fs-scn-threads-input', value: threadsToUse(navigator, threads), disabled: st.running});
+    field.addEventListener('change', () => { const v = Math.round(Number(field.value)); threads = Number.isFinite(v) ? Math.min(Math.max(1, v), top) : null; render(); });
+    const how = el('label', {class: 'fs-scn-threads', title: tr('scn.threadsTip', {max: top})}, el('span', {}, tr('scn.threads')), field, el('span', {class: 'ce-hint'}, tr('scn.threadsMax', {max: top})));
+    return el('div', {class: 'fs-scn-bar'}, run, how, el('label', {class: 'fs-scn-save'}, every, tr('scn.all')),
       ...(ready.length ? [el('div', {class: 'fs-scn-tools'}, ...(ready.length > 1 ? [button('compare', tr('scn.compare', {n: ready.length}), () => actions.compare(ready), {title: tr('scn.compareTip'), disabled: st.running})] : []),
         button('save-results', tr(st.picker ? 'scn.saveFolder' : 'scn.saveZip', {n: ready.length}), () => actions.saveResults(ready, {folder: st.picker}), {title: tr('scn.saveTip'), disabled: st.running}))] : []));
   }
