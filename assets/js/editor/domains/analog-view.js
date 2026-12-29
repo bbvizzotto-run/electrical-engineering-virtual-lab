@@ -6,7 +6,11 @@ import {transformerWindingPath} from '../transformer-symbol.js?v=1.1.183';
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {uprightTransform, uprightMatrix} from '../upright-text.js?v=1.1.183';
+import {uprightTransform, uprightMatrix, uprightBoxTransform} from '../upright-text.js?v=1.1.183';
+import {widgetSymbol} from '../widgets/symbols.js?v=1.1.183';
+import {drawWidgetInto} from '../widgets/nodes.js?v=1.1.183';
+import {widgetRunState} from '../widgets/run-state.js?v=1.1.183';
+import {WIDGET_LEAD, spiceWidgetOf, spiceWidgetParams} from './spice-widgets.js?v=1.1.183';
 import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 import {readExprs, writeExprs, looksLikeExpression, EXPRS_PARAM, getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
 import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
@@ -83,6 +87,12 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     const geo = ammeterSymbol({...defaultParams(component.type), ...component.params});
     appendMeterDrawing(g, component, geo, doc);
     return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
+  }
+  if (d.symbol.renderer === 'widget') {   // widget of the shared Canvas, with what the last analysis gave it (widgetRunState)
+    const {width: w, height: h} = d.symbol, turned = uprightBoxTransform(component, w, h), face = g.appendChild(mkSvg(doc, 'g', {'data-widget-face': component.id, ...(turned ? {transform: turned} : {})}));
+    drawWidgetInto(face, widgetSymbol(spiceWidgetOf(component.type), spiceWidgetParams(component), widgetRunState.get(component.id) ?? {}, doc.documentElement?.lang || 'en'), doc);
+    if (WIDGET_LEAD[component.type]) g.append(mkSvg(doc, 'path', {d: `M0 ${h / 2}H${WIDGET_LEAD[component.type]}`}));
+    return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: ''};
   }
   if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and FastSim (controlled-source-symbols.js)
     const geo = controlledSourceSymbol(component.type, {...defaultParams(component.type), ...component.params});

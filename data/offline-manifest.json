@@ -4727,6 +4727,7 @@
         "assets/js/editor/domains/fastsim-widgets.js",
         "assets/js/editor/domains/fastsim.js",
         "assets/js/editor/domains/ltspice-asc.js",
+        "assets/js/editor/domains/spice-widgets.js",
         "assets/js/editor/drawing.js",
         "assets/js/editor/grid-equivalent.js",
         "assets/js/editor/line-geometry.js",

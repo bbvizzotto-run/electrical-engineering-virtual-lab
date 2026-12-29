@@ -16,14 +16,15 @@ const lc = (s) => String(s).toLowerCase();
 
 /**
  * Meters of a document: [{id, type, kind:'volt'|'amp', plus, minus, signal?}] (`signal`: the name of a named meter) with the node names (lower case) read from the netlist cards.
+ * `kinds`: the types that are meters (the widgets of the Canvas give theirs, editor/domains/spice-widgets.js).
  * `components` = doc.state.components, `netlistText` = the netlist built from the same document.
  */
-export function metersOf(components, netlistText) {
+export function metersOf(components, netlistText, kinds = METER_KIND) {
   const cards = new Map();
   for (const line of String(netlistText).split('\n')) { const t = line.trim().split(/\s+/); if (t.length >= 3 && !/^[*.;]/.test(t[0])) cards.set(lc(t[0]), t); }
   const out = [];
   for (const c of components) {
-    const kind = METER_KIND[c.type], t = kind && cards.get(lc(c.id));
+    const kind = kinds[c.type], t = kind && cards.get(lc(c.id));
     const signal = t && signalOf(c);
     if (t) out.push({id: c.id, type: c.type, kind, plus: lc(t[1]), minus: lc(t[2]), ...(signal ? {signal} : {})});
   }
