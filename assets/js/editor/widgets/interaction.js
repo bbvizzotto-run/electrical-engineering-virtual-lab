@@ -1,6 +1,6 @@
 // Interaction rules of the widgets, as pure functions (no DOM, no engine): what a point, a key or a typed text means for a command widget.
 // dom.js binds them to pointer, touch and keyboard events; the tests call them directly.
-import {resolveWidgetParams, snapValue, widgetType} from './contract.js';
+import {resolveWidgetParams, snapValue, widgetType} from './contract.js?v=1.1.183';
 
 /** Modes of the Canvas (button Edit / Interact, docs/WIDGETS-CANVAS-PLANO.md 7.1): Edit moves and configures the widgets; Interact operates the controls. */
 export const CANVAS_MODES = Object.freeze(['edit', 'interact']);

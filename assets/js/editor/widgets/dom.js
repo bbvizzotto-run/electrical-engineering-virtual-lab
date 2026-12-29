@@ -6,10 +6,10 @@
 //
 // Edit mode: dragging a widget moves it (10 px grid; arrow keys move it too). Interact mode: dragging operates the control. onCommand receives
 // {id, type, kind: 'level' | 'event', value}; a button sends {kind: 'event', value: 1} on press and {kind: 'event', value: 0} on release, each exactly once.
-import {resolveWidgetParams, widgetType, initialValue} from './contract.js';
-import {widgetSymbol} from './symbols.js';
-import {widgetSvg} from './svg.js';
-import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js';
+import {resolveWidgetParams, widgetType, initialValue} from './contract.js?v=1.1.183';
+import {widgetSymbol} from './symbols.js?v=1.1.183';
+import {widgetSvg} from './svg.js?v=1.1.183';
+import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js?v=1.1.183';
 
 const identity = (key) => key;
 

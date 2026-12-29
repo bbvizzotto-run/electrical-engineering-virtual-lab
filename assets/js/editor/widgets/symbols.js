@@ -2,8 +2,8 @@
 // widgetSymbol(type, params, state) -> {width, height, ports, prims, parts}. `prims` are vector primitives (rect, line, circle, polyline, text) with
 // theme TONES instead of colors; svg.js turns them into SVG (also for the vector export). `parts` are the interactive regions in the same frame.
 // `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}.
-import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue} from './contract.js';
-import {scopeTrace} from './trace.js';
+import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue} from './contract.js?v=1.1.183';
+import {scopeTrace} from './trace.js?v=1.1.183';
 
 /** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. Locale `lang` only changes the decimal mark. */
 export function formatValue(value, {decimals = null, step = 0, integer = false} = {}, lang = 'en') {
