@@ -49,6 +49,15 @@ test('the report has reduced traces and only new captures; the raw rows are give
   assert.deepEqual(ins.control('S', 'configure', {window: -1}), {error: 'settings', param: 'window', rule: 'range'}); assert.deepEqual(ins.control('S', 'arm'), {ok: true});
   assert.equal(ins.control('X', 'arm').error, 'unknown-instrument'); assert.equal(ins.control('S', 'x').error, 'unknown-action');
 });
+test('the reduced traces reach both ends of the raw capture: constant signal, PWM and a window whose sides fall between steps', async () => {
+  const m = model(); m.netlist.components.push(C('K', 'constant', {y: 'k'}, {value: 1}), C('PK', 'probe', {u: 'k'}, {name: 'k'}));
+  const at = {window: 5.0000007e-3, mode: 'normal', level: 0.5, position: 0.3333, source: 0}, ins = createInstruments([{id: 'S', signals: ['gate', 'k', 'vc'], settings: at}], {maxPoints: 200}); await run(m, {instruments: ins});
+  const c = ins.report()[0].capture, raw = ins.control('S', 'capture').rows; assert.ok(raw.t.length > 2000);
+  for (const [j, tr] of c.traces.entries()) {
+    assert.ok(tr.t.length <= 200); assert.equal(tr.t[0], raw.t[0]); assert.equal(tr.t.at(-1), raw.t.at(-1)); assert.equal(tr.t[1], raw.t[1]); assert.equal(tr.t.at(-2), raw.t.at(-2)); assert.equal(tr.y.at(-1), raw.y[j].at(-1));
+    assert.ok(tr.t[0] <= c.t0 + 1e-12 && tr.t.at(-1) >= c.t1 - 1e-12, `the window is covered: ${tr.t[0]} ${c.t0} ${tr.t.at(-1)} ${c.t1}`);
+  }
+});
 test('a vector signal gives one channel per element; an external trigger is not a channel; a wrong signal or setting is refused with the instrument named', async () => {
   const m = model({tStop: 5e-3}); m.netlist.components.push(C('M', 'mux', {u1: 'vc', u2: 'g', y: 'mx'}, {n: 2}), C('PM', 'probe', {u: 'mx'}, {name: 'mx'}));
   const ins = createInstruments([{id: 'S', signals: ['mx'], ext: 'gate', settings: {window: 1e-3, source: 'ext', level: 0.5, mode: 'normal'}}]); await run(m, {instruments: ins});

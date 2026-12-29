@@ -79,6 +79,10 @@ test('the scope keeps its instrument in the model: the settings reach the acquis
   const r = ins.all().O; assert.deepEqual(r.channels, ['O(1)', 'O(2)']); assert.ok(Math.abs(r.capture.trigger - r.capture.t0 - 0.5e-3) < 1e-9); assert.ok(r.stored.t.at(-1) - r.stored.t[0] >= 4e-3 - 2e-6);
   const k = r.capture.t.findIndex((t) => t >= r.capture.trigger - 1e-12); assert.ok(r.capture.y[0][k - 1] === 5 && r.capture.y[0][k] === 0, 'falling edge');
   await assert.rejects(runModel(scoped({window: 2e-3, trigMode: 'normal', trigChannel: 3}), {}, {loader, instruments: createInstruments(scopeInstruments)}), /O.*source/);
+  // free run: a channel (or a position) of the hidden trigger that no longer fits the signal does not stop the run, and the model keeps it for when the trigger is back
+  const hidden = {window: 2e-3, trigChannel: 3, trigPos: 150, trigMode: 'free'}, free = createInstruments(scopeInstruments); await runModel(scoped(hidden), {}, {loader, instruments: free});
+  assert.ok(free.report()[0].rolling.traces.length >= 1); assert.equal(contractParams(hidden).trigChannel, 3);
+  assert.equal(scopeInstruments([{id: 'O', type: 'scope', params: {...hidden, trigMode: 'auto'}}])[0].settings.source, 2);
   const check = fastsimDomain.types.scope.check;
   assert.equal(check({}), null); assert.equal(check({window: 1, depth: 0.5})?.param, 'depth'); assert.equal(check({window: 1, savePeriod: 1})?.param, 'savePeriod'); assert.equal(check({trigMode: 'auto', trigPos: 101})?.param, 'trigPos'); assert.equal(check({window: 1, depth: 0, savePeriod: 0.1}), null);
 });

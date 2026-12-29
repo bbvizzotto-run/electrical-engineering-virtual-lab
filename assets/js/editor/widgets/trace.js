@@ -1,20 +1,24 @@
 // Trace of a scope widget: the points of a (t, y) series that fit in the widget, with min/max decimation (each bucket keeps its minimum and
 // maximum, in time order, so peaks and PWM edges survive). Pure, without DOM. (Same algorithm as the live buffer of the FastSim; W1 makes that one use this.)
 
-/** Decimate (t, y) to at most `maxPoints` points. Returns {t, y}: the inputs when they are already small. */
+/**
+ * Decimate (t, y) to at most `maxPoints` points. Returns {t, y}: the inputs when they are already small. The first two and the last two points stay as they are:
+ * the trace covers the whole interval, and a side of a window that falls between two samples can still be interpolated from its neighbours.
+ */
 export function minMaxDecimate(t, y, maxPoints) {
   const n = t.length;
   if (n <= maxPoints || maxPoints < 4) return {t, y};
-  const buckets = Math.floor(maxPoints / 2), size = n / buckets, tt = [], yy = [];
+  const ends = maxPoints < 8 ? 1 : 2, m = n - 2 * ends, buckets = Math.floor((maxPoints - 2 * ends) / 2), size = m / buckets, tt = [], yy = [];
+  const put = (i) => { tt.push(t[i]); yy.push(y[i]); };
+  for (let i = 0; i < ends; i++) put(i);
   for (let b = 0; b < buckets; b++) {
-    const a = Math.floor(b * size), e = Math.min(n, Math.floor((b + 1) * size));
+    const a = ends + Math.floor(b * size), e = ends + Math.min(m, Math.floor((b + 1) * size));
     if (e <= a) continue;
     let imin = a, imax = a;
     for (let i = a + 1; i < e; i++) { if (y[i] < y[imin]) imin = i; if (y[i] > y[imax]) imax = i; }
-    const [i1, i2] = imin <= imax ? [imin, imax] : [imax, imin];
-    tt.push(t[i1]); yy.push(y[i1]);
-    if (i2 !== i1) { tt.push(t[i2]); yy.push(y[i2]); }
+    put(Math.min(imin, imax)); if (imin !== imax) put(Math.max(imin, imax));
   }
+  for (let i = n - ends; i < n; i++) put(i);
   return {t: tt, y: yy};
 }
 
