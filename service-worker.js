@@ -1,5 +1,5 @@
 /* VERSION is stamped automatically from the content of every cached resource (scripts/update-sw-version.mjs, run by the Stamp service worker version workflow on push to main): do not edit it by hand. Paths are scope-relative. */
-const VERSION='eevl-978d0a1d18a8';
+const VERSION='eevl-8d7502eff11a';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
 // Immutable, independently versioned compiler assets survive ordinary site upgrades.
 const C_COMPILER_CACHE='eevl-c-compiler-v1';
