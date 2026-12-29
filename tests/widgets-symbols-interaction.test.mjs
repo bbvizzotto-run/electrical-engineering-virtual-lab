@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/widgets/contract.js';
 import {widgetSymbol, formatValue, limitTexts} from '../assets/js/editor/widgets/symbols.js';
 import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
-import {minMaxDecimate, scopeTrace} from '../assets/js/editor/widgets/trace.js';
+import {minMaxDecimate, scopeTrace, screenLines} from '../assets/js/editor/widgets/trace.js';
 import {xyValueAt, knobValueAt, selectorPress, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
 
 const inside = (s, q) => {
@@ -83,6 +83,15 @@ test('SVG text is vector, themed with fallbacks, and escapes every text', () => 
   assert.ok(svg.includes('transform="translate(10 20)"')); assert.ok(/var\(--ink,#/.test(svg)); assert.ok(!/NaN|undefined/.test(svg));
   for (const id of WIDGET_IDS) { const doc = widgetSvgDocument(widgetSymbol(id)); assert.ok(doc.startsWith('<svg xmlns=') && doc.endsWith('</svg>') && !/NaN|undefined/.test(doc), id); }
   assert.ok(widgetSvg(widgetSymbol('slider', {}, {enabled: false})).includes('opacity="0.45"'));
+});
+test('the screen of a scope cuts the lines at the sides of the window, marks the trigger and has its button only during a run', () => {
+  const box = {x: 0, y: 0, w: 100, h: 50}, seen = {t0: 1, t1: 3, trigger: 2, state: 'waiting', traces: [{t: [0, 2, 4], y: [0, 2, 4]}, {t: [0, 2, 4], y: [1, 1, 1]}]};
+  const s = screenLines(seen.traces, seen, {autoscale: false, ymin: 0, ymax: 4}, box);
+  assert.deepEqual(s.lines[0], [[0, 37.5], [50, 25], [100, 12.5]]); assert.equal(s.at(2), 50); assert.deepEqual(screenLines([{t: [], y: []}], seen, {autoscale: true}, box).lines, [[]]);
+  const p = {window: 2, trigMode: 'normal', trigLevel: 1}, run = widgetSymbol('scope', p, {scope: seen, live: true}), idle = widgetSymbol('scope', p, {scope: seen});
+  assert.equal(run.prims.filter((q) => q.k === 'polyline').length, 2); assert.ok(run.parts.hold); assert.deepEqual(idle.parts, {});
+  assert.equal(run.prims.find((q) => q.k === 'circle').fill, 'muted'); assert.equal(widgetSymbol('scope', p, {scope: seen, live: true, frozen: true}).prims.find((q) => q.k === 'circle').fill, 'red');
+  assert.ok(run.parts.hold.x + run.parts.hold.w <= run.width && run.parts.hold.y + run.parts.hold.h <= run.height);
 });
 test('min/max decimation keeps peaks and edges; a scope trace shows the last window, with fixed or automatic limits', () => {
   const n = 10000, t = Array.from({length: n}, (_, i) => i), y = t.map((i) => (i === 4321 ? 100 : i === 7777 ? -50 : 0));

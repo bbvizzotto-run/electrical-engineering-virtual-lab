@@ -625,7 +625,12 @@ do salvamento, e o instante é interpolado. A captura é uma cópia; `partial` a
 **Aquisição no FastSim (W5a, motor).** `assets/js/fastsim/instruments.js` liga esse núcleo aos sinais gravados do modelo. O motor chama `taps` a cada passo efetivo, só para leitura,
 e o resultado é igual ao de uma execução sem instrumentos. A mensagem `run` do Worker aceita `instruments: [{id, signals, ext?, settings}]`; durante a execução saem
 `{type:'instruments', list}` (traços reduzidos por min/max, para a tela) e, ao pedir `{type:'instrument', id, action}` (`arm`, `configure`, `stored`, `capture`), `{type:'instrumentReply', ...}`
-com as amostras brutas, também em pausa. No fim, elas vão em `result.instruments`. Nenhuma página pede instrumentos ainda.
+com as amostras brutas, também em pausa. No fim, elas vão em `result.instruments`. 
+
+**Osciloscópio no Canvas (W5a, instrumento).** O widget `scope` guarda no modelo o modo, a borda, o nível, a posição e o holdoff do trigger, o tempo guardado, o período de salvamento e o máximo de
+amostras (`scopeSettings`). Com `scopes: true` na mensagem `run`, o Worker cria um instrumento por `scope`, com os parâmetros já avaliados. A tela usa só `{type:'instruments'}`
+(`screenLines`, `trace.js`). No modo Interagir, o botão da face (`parts.hold`, `onHold`) congela a tela ou arma um Single; a aquisição continua. As amostras brutas da execução terminada ficam
+na página, fora do resultado guardado para comparação. Verificação: `scripts/check-fastsim-scope-browser.mjs`.
 
 **Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras
 da fila: vale o último nível de cada id e no máximo uma transição por id em cada passo. O FastSim guarda os comandos no cenário do `.evlm`

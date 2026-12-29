@@ -2,7 +2,7 @@
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
-import {WIDGET_TYPES, resolveWidgetParams, widgetSize, widgetPorts, widgetChannels, initialValue, checkWidgetParams, rangeProblem, selectorProblem} from '../widgets/contract.js?v=1.1.183';
+import {WIDGET_TYPES, resolveWidgetParams, widgetSize, widgetPorts, widgetChannels, initialValue, checkWidgetParams, rangeProblem, scopeSettings, selectorProblem} from '../widgets/contract.js?v=1.1.183';
 
 /** Widgets that FastSim offers: visualization (sinks of a signal) and commands (sources: the engine block `input` carries what they command). */
 export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope', 'gauge', 'bar']);
@@ -19,7 +19,7 @@ const TO_FASTSIM = Object.freeze({label: 'caption'});
 const toFastSim = (k) => TO_FASTSIM[k] ?? k;
 const isNumeric = (s) => s?.type === 'number' || s?.type === 'integer';
 /** A numeric field of a FastSim component is text: a number or an expression of the model, evaluated when it runs (domains/fastsim.js). */
-const fieldOf = (s) => (isNumeric(s) ? {type: 'string', default: String(s.default), ...(s.type === 'integer' ? {integer: true, min: s.min, max: s.max} : {})} : {...s});
+const fieldOf = (s) => (isNumeric(s) ? {type: 'string', default: String(s.default), ...(s.type === 'integer' ? {integer: true, min: s.min, max: s.max} : {}), ...(s.when ? {when: s.when} : {})} : {...s});
 /** Parameters of the contract that FastSim does not offer yet: a vertical slider is 40 x 160 and would need the dynamic geometry of the Canvas (box and pin). */
 const UNSUPPORTED = new Set(['cmd_slider.orientation']);
 
@@ -94,6 +94,8 @@ export const runWidgetParams = (components) => Object.fromEntries(components.fil
   const spec = WIDGET_TYPES[contractTypeOf(c.type)].params;
   return [c.id, Object.fromEntries(Object.entries(contractParams(c.params)).filter(([k, v]) => isNumeric(spec[k]) && Number.isFinite(v)))];
 }));
+/** Oscilloscopes of a run (fastsim/instruments.js) from the components with resolved parameters: each scope reads its own recorded signal, at every step. */
+export const scopeInstruments = (components) => components.filter((c) => c.type === 'scope').map((c) => ({id: c.id, signals: [widgetSignalName(c)], settings: scopeSettings(resolveWidgetParams('scope', c.params))}));
 /** Name a run records the signal of a widget under: its component id. */
 export const widgetSignalName = (component) => component.id;
 /** The channels of a command widget in the engine: its component id (block `input`), or `<id>.x` and `<id>.y` for the XY control. */

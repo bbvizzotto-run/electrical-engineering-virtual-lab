@@ -438,11 +438,12 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
 
   /* 3) compilar e simular */
   const plan = compileModel(flat, resolved, { scriptHost });
-  onWidgetParams?.(runWidgetParams(flat.components.filter((c) => isFastSimWidget(c.type)).map((c) => ({ ...c, params: resolvedParams(c, resolved) }))));
+  const widgets = flat.components.filter((c) => isFastSimWidget(c.type)).map((c) => ({ ...c, params: resolvedParams(c, resolved) }));
+  onWidgetParams?.(runWidgetParams(widgets));
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
   const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
-  const taps = instruments ? instruments.bind(plan.records) : [];
+  const taps = instruments ? instruments.bind(plan.records, widgets) : [];
   const it = simulateSteps(plan, { taps, scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), commands, yieldMs: onYield ? (yieldMs || 30) : 0 });
   let step = it.next();
   while (!step.done) { await onYield?.(step.value); step = it.next(); }

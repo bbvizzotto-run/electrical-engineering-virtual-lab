@@ -13,6 +13,8 @@ import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {validateEvlm} from '../assets/js/evlm/run.js';
 import {createRunState} from '../assets/js/editor/widgets/run-state.js';
+import {createInstruments} from '../assets/js/fastsim/instruments.js';
+import {scopeInstruments} from '../assets/js/editor/domains/fastsim-widgets.js';
 import {C, makeLoader} from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsw-'));
@@ -69,6 +71,16 @@ test('a parameter evaluated to something that is not a finite real number is ref
     const m = {...model([C('W', type, xy ? {x: 'a', y: 'b'} : {y: 'a'}, {[k]: 'Bad'}), C('D', 'display', {u: 'a'}, {}), ...(xy ? [C('E', 'display', {u: 'b'}, {})] : [])]), scripts: {init: 'Bad = 0/0;'}};
     assert.equal(fastsimDomain.types[type].check({[k]: 'Bad'}), null); await assert.rejects(run(m), new RegExp(`W.*${k}`), `${type}.${k} by expression`);
   }
+});
+test('the scope keeps its instrument in the model: the settings reach the acquisition evaluated, and settings that do not agree are refused', async () => {
+  const pwm = [C('M', 'constant', {y: 'm'}, {value: 0.3}), C('CR', 'carrier', {y: 'c'}, {f: 1000, min: 0, max: 1, phase: 0}), C('PW', 'pwm', {m: 'm', c: 'c', g: 'g', gn: 'gn'}, {deadTime: 0}), C('G', 'gain', {u: 'g', y: 'v'}, {K: 5}), C('X', 'mux', {u1: 'v', u2: 'g', y: 'x'}, {n: 2})];
+  const scoped = (p) => ({...model([...pwm, C('O', 'scope', {u: 'x'}, p)], {tStop: 0.02, dt: 1e-6, decimation: 100}), parameters: {Lv: {value: 2.5}}});
+  const ins = createInstruments(scopeInstruments); await runModel(scoped({window: 2e-3, trigMode: 'normal', trigLevel: 'Lv', trigPos: 25, depth: '4e-3', trigEdge: 'falling'}), {}, {loader, instruments: ins});
+  const r = ins.all().O; assert.deepEqual(r.channels, ['O(1)', 'O(2)']); assert.ok(Math.abs(r.capture.trigger - r.capture.t0 - 0.5e-3) < 1e-9); assert.ok(r.stored.t.at(-1) - r.stored.t[0] >= 4e-3 - 2e-6);
+  const k = r.capture.t.findIndex((t) => t >= r.capture.trigger - 1e-12); assert.ok(r.capture.y[0][k - 1] === 5 && r.capture.y[0][k] === 0, 'falling edge');
+  await assert.rejects(runModel(scoped({window: 2e-3, trigMode: 'normal', trigChannel: 3}), {}, {loader, instruments: createInstruments(scopeInstruments)}), /O.*source/);
+  const check = fastsimDomain.types.scope.check;
+  assert.equal(check({}), null); assert.equal(check({window: 1, depth: 0.5})?.param, 'depth'); assert.equal(check({window: 1, savePeriod: 1})?.param, 'savePeriod'); assert.equal(check({trigMode: 'auto', trigPos: 101})?.param, 'trigPos'); assert.equal(check({window: 1, depth: 0, savePeriod: 0.1}), null);
 });
 test('the visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
   assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope', 'gauge', 'bar']);
