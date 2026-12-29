@@ -2,23 +2,10 @@
 // gives a snapshot reduced to at most `maxPoints` points per series with min/max decimation (each bucket keeps its minimum and maximum, in time
 // order, so peaks and PWM edges survive). Past `hardLimit` stored points the buffer compacts itself the same way.
 import {signalSeries} from './workspace-summary.js';
+import {minMaxDecimate} from '../editor/widgets/trace.js';
 
-/** Min/max decimation of (t, y) to <= maxPoints points. Returns {t, y} (plain arrays when reduced; the inputs when already small). */
-export function minMaxDecimate(t, y, maxPoints) {
-  const n = t.length;
-  if (n <= maxPoints || maxPoints < 4) return {t, y};
-  const buckets = Math.floor(maxPoints / 2), size = n / buckets, tt = [], yy = [];
-  for (let b = 0; b < buckets; b++) {
-    const a = Math.floor(b * size), e = Math.min(n, Math.floor((b + 1) * size));
-    if (e <= a) continue;
-    let imin = a, imax = a;
-    for (let i = a + 1; i < e; i++) { if (y[i] < y[imin]) imin = i; if (y[i] > y[imax]) imax = i; }
-    const [i1, i2] = imin <= imax ? [imin, imax] : [imax, imin];
-    tt.push(t[i1]); yy.push(y[i1]);
-    if (i2 !== i1) { tt.push(t[i2]); yy.push(y[i2]); }
-  }
-  return {t: tt, y: yy};
-}
+// Min/max decimation of (t, y): shared with the scope widget of the Canvas (editor/widgets/trace.js).
+export {minMaxDecimate};
 
 export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSec = 0} = {}) {   // windowSec > 0: scope window, points older than the last time minus windowSec are dropped
   let t = [];

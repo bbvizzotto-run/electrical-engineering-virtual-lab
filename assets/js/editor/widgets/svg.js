@@ -2,13 +2,13 @@
 // and in a standalone export. Pure string building, without DOM; every text and number is escaped / formatted here.
 
 /** Tone -> CSS custom property of the page theme (assets/css/main.css) with a light-theme fallback for a standalone file. */
-const TONES = Object.freeze({
+export const TONES = Object.freeze({
   ink: 'var(--ink,#16324a)', muted: 'var(--muted,#5b7183)', line: 'var(--line,#c4d3de)', surface: 'var(--paper,#ffffff)', soft: 'var(--soft,#eef4f8)',
   accent: 'var(--blue,#1d6fb8)', ok: 'var(--green,#1f9d6b)', red: 'var(--w-red,#c0392b)', none: 'none',
 });
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (v) => String(Math.round(v * 100) / 100);
-const tone = (t) => TONES[t] ?? TONES.ink;
+export const tone = (t) => TONES[t] ?? TONES.ink;
 
 function prim(q) {
   switch (q.k) {

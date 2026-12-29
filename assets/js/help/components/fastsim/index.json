@@ -119,7 +119,10 @@
     "voltmeter",
     "vsine",
     "vsine3",
-    "zoh"
+    "zoh",
+    "display",
+    "led",
+    "scope"
   ],
   "referencesRequired": []
 }

@@ -27,7 +27,10 @@ import {planRmsFigures} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183
 import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.1.183';
 import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
-import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
+import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
+import {isFastSimWidget} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
+import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js';
+import {sinkState, seriesFromSnapshot, seriesFromResult} from '../../assets/js/editor/widgets/sink-feed.js';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
@@ -217,6 +220,7 @@ function clearSimulationResults({silent = false} = {}) {
   if (worker || $('#run-sim').disabled) endRun();
   liveRun = null;
   lastResult = null; lastPlotNames = [];
+  widgetRunState.clear();   // the visualization widgets go back to blank
   window.__fastSimLastResult = null;
   syncSaveRun(); syncScriptRun();
   sigInfo = {};
@@ -1879,12 +1883,18 @@ function syncSimIcon() {
   const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
   b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
 }
+/** Visualization widgets of the Canvas that take part in a run (a disabled component is not in the circuit that runs). */
+const widgetSinks = () => doc.state.components.filter((c) => isFastSimWidget(c.type) && c.disabled !== true);
+/** The widgets show what the finished run recorded (the last value; the scope, the whole series: it draws the window it asks for). */
+function feedWidgets(result) { widgetRunState.setMany(Object.fromEntries(widgetSinks().map((c) => [c.id, sinkState(c.type, seriesFromResult(result, c.id))]))); }
+widgetRunState.subscribe((ids) => { try { refreshWidgetFaces($('#canvas'), doc.state.components, ids); } catch (e) { console.error('widgets', e.message); } });
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
   const names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
-  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0};
+  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: widgetSinks(), wbuf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), wraf: 0};
+  L.widgetIds = new Set(L.widgets.map((c) => c.id));
   L.draw = () => {
     L.raf = 0;
     const snap = L.buf.snapshot(), nodes = Object.keys(snap.series);
@@ -1892,8 +1902,18 @@ function startLive(selected) {
     const {spec} = tranWaveformSpec({nodes, time: snap.time, nodeVoltages: snap.series, nodeTimes: snap.times}, {id: fig, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.liveTitle', {names: L.names.join(', ')})}});
     figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...spec, id: fig}}], current: fig});
   };
-  L.push = (msg) => { L.buf.append(msg.t, msg.signals, msg.times); if (!L.raf) L.raf = requestAnimationFrame(L.draw); };
-  L.stop = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; } };
+  // the visualization widgets of the Canvas read their own buffer (their signals are not curves of the figure) and are redrawn at most once per animation frame
+  L.drawWidgets = () => {
+    L.wraf = 0;
+    const snap = L.wbuf.snapshot();
+    widgetRunState.setMany(Object.fromEntries(L.widgets.map((c) => [c.id, sinkState(c.type, seriesFromSnapshot(snap, c.id))])));
+  };
+  const pick = (obj, inside) => Object.fromEntries(Object.entries(obj ?? {}).filter(([k]) => L.widgetIds.has(k) === inside));
+  L.push = (msg) => {
+    L.buf.append(msg.t, pick(msg.signals, false), pick(msg.times, false)); if (!L.raf) L.raf = requestAnimationFrame(L.draw);
+    if (L.widgets.length) { L.wbuf.append(msg.t, pick(msg.signals, true), pick(msg.times, true)); if (!L.wraf) L.wraf = requestAnimationFrame(L.drawWidgets); }
+  };
+  L.stop = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; } if (L.wraf) { cancelAnimationFrame(L.wraf); L.wraf = 0; } };
   return L;
 }
 const running = () => worker !== null;
@@ -2059,7 +2079,7 @@ async function runSimulation() {
       if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing, a steady-state start that was not applied and a machine that may diverge are said in Warnings
     }
     else if (msg.type === 'pausedWait') { if (paused) stallWatch?.confirmPause(); }
-    else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
+    else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names.filter((n) => !liveRun.widgetIds.has(n)); }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
     else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
     else if (msg.type === 'result') {
@@ -2067,6 +2087,7 @@ async function runSimulation() {
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
+      feedWidgets(msg);
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
@@ -2092,7 +2113,7 @@ async function runSimulation() {
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
-  if (liveRun) out.live = {names: liveRun.names, chunkMs: 100};
+  if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
   out.engine = kernelEngine();
   w.postMessage(out);
@@ -3317,7 +3338,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {scnResults, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {scnResults, clearSimulationResults, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
