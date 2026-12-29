@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRegistry, createDocument, fromJSON, FORMAT} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
-import {analogDomain, buildNetlist, getDescriptor, netlistLines, validateParams} from '../assets/js/editor/domains/analog.js';
+import {analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, netlistLines, validateParams} from '../assets/js/editor/domains/analog.js';
 import {SPICE_COMMAND_TYPES, SPICE_SINK_TYPES, SPICE_WIDGET_KINDS, SPICE_WIDGET_TYPES, commandCardParams, isSpiceWidget, spiceCommandParam, spiceCommandValue, spiceWidgetOf, spiceWidgetParams, widgetKindParams, widgetKindText} from '../assets/js/editor/domains/spice-widgets.js';
 import {WIDGET_TYPES} from '../assets/js/editor/widgets/contract.js';
 import {metersOf, meterValues} from '../assets/js/circuits/meter-signals.js';
@@ -103,4 +103,25 @@ test('the face works with the value and the document keeps the parameter', () =>
   assert.equal(spiceCommandParam({type: 'w_switch', params: {}}, 1), true); assert.equal(spiceCommandParam({type: 'w_selector', params: VOLTS.w_selector[0]}, 5), 3); assert.equal(spiceCommandParam({type: 'w_knob', params: {}}, 0.2), 0.2);
   assert.deepEqual(commandCardParams('w_switch', {high: 15}, 15), {params: {high: 15, value: true}}); assert.ok(commandCardParams('w_selector', {}, 9).error);
   assert.equal(getDescriptor('w_slider').check({min: 0, max: 1, step: 0.1, value: 2}).param, 'value'); assert.equal(getDescriptor('w_switch').check({high: 0}).key, 'widget.err.high');
+});
+
+test('the card is the truth: a selector or a switch never moves to a voltage near the one written', () => {
+  const sel = (options, dc) => `t\nVSEL1 a 0 DC ${dc}\nR1 a 0 1k\n* @kind VSEL1 w_selector options=${encodeURIComponent(options)}\n.end\n`;
+  const read = (text) => { const {doc, r} = open(text); return {doc, c: doc.getComponent(text.match(/^(V\S+)/m)[1]), warned: r.diagnostics.some((d) => d.severity === 'warning')}; };
+  // two close options, each one back from its own card
+  for (const [dc, value] of [['1', 1], ['1.0000000005', 2], ['1.00000000001', 3]]) {
+    const {doc, c, warned} = read(sel('A=1,B=1.0000000005,C=1.00000000001', dc));
+    assert.deepEqual([c.type, c.params.value, warned], ['w_selector', value, false], dc);
+    const text = buildNetlist(doc, {layout: true}).text, again = open(text).doc.getComponent('VSEL1');
+    assert.equal(Number(text.match(/^VSEL1 \S+ \S+ DC (\S+)/m)[1]), Number(dc)); assert.equal(again.params.value, value);
+  }
+  // a voltage between options, or only near one: an ordinary source with the voltage as written, and a warning
+  for (const [text, dc] of [[sel('A=1,B=1.0000000005', '1.0000000002'), 1.0000000002], [sel('A=1,B=5', '1.000000001'), 1.000000001], ['t\nVSWT1 a 0 DC 5.000000001\nR1 a 0 1k\n* @kind VSWT1 w_switch high=5\n.end\n', 5.000000001]]) {
+    const {doc, c, warned} = read(text); assert.deepEqual([c.type, warned], ['vsource', true], text);
+    assert.equal(Number(buildNetlist(doc).text.match(/^V\S+ \S+ \S+ DC (\S+)/m)[1]), dc);
+  }
+  // options that one card cannot tell apart are refused, in the text and in the Inspector; a number that needs every digit is not
+  assert.equal(getDescriptor('w_selector').check({options: 'A=1,B=1.000000000000001', value: 1}).key, 'widget.err.sameVolts');
+  assert.deepEqual([read(sel('A=1,B=1.000000000000001', '1')).c.type, read(sel('A=1,B=1.000000000000001', '1')).warned], ['vsource', true]);
+  for (const v of [1 / 3, 0.1 + 0.2, -2.2e-7 / 3, 1e6 / 7]) { const r = read(sel(`A=0,B=${v}`, formatSpiceNumber(v))); assert.deepEqual([r.c.type, r.c.params.value], ['w_selector', 2], String(v)); }
 });

@@ -1,5 +1,5 @@
 // Real-browser check of the widgets in the EEVL Spice editor: palette, drawing, readings of the operating point and of the end of a transient, results cleared
-// by an edit, configuration in the Inspector and in the netlist text; commands by mouse and keyboard in Interact mode, which change the DC of the card and run the analysis again.
+// by an edit, configuration in the Inspector and in the netlist text; commands by mouse and keyboard in Interact mode, which change the DC of the card and run the analysis again; a run that another command or another tab replaced shows nothing.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-spice-widgets-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
 import {launchPage} from './lib/browser-page.mjs';
@@ -118,6 +118,34 @@ try {
   // the transient is run again too
   await ev(`(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));${H}.stack.setParam('R2','measureV',true);return true})()`);
   await click('VSLD1', 12 + 0.4 * 136, 28); await wait(async () => /2\.00/.test(await text('RDSP1')), 'transient run by the widget');
+  // ---------- a run is one from the moment it is asked for: a slow initial script never lets an old run answer ----------
+  // The answers of the Worker of the initial script wait in window.__held until the test frees them, in any order.
+  await ev(`(()=>{const W=window.Worker;window.__held=[];window.__hold=true;window.Worker=class extends W{constructor(u,o){super(u,o);this.slow=window.__hold&&String(u).includes('workspace-worker');}
+    set onmessage(f){super.onmessage=this.slow?(e)=>window.__held.push(()=>f(e)):f;}get onmessage(){return super.onmessage;}};return true})()`);
+  const held = (n) => wait(() => ev(`window.__held.length===${n}`), `${n} preparations waiting`), free = (i) => ev(`(window.__held[${i}](),true)`);
+  const stopShown = () => ev(`!document.querySelector('#stop-sim').hidden`);
+  const setType = (t) => ev(`(()=>{const s=document.querySelector('#sim-type');s.value='${t}';s.dispatchEvent(new Event('change'));return true})()`);
+  const slide = async (v) => { await click('VSLD1', 12 + (v / 10) * 136, 28); assert.equal(await dc('VSLD1'), String(v)); };
+  await ev(`${H}.view.setScriptText('init','Rl = 1000;');true`);
+  for (const kind of ['tran', 'op']) {
+    await setType(kind); await ev('(window.__held.length=0,true)');
+    await slide(2); await held(1); if (kind === 'tran') assert.equal(await stopShown(), true, 'a run being prepared can be stopped');
+    await slide(6); await held(2);
+    await free(0); await page.sleep(400); assert.match(await text('RDSP1'), /—/, `${kind}: the first command answers nothing after the second`); if (kind === 'tran') assert.equal(await stopShown(), true, 'the second run is still on');
+    await free(1); await wait(async () => /3\.00/.test(await text('RDSP1')), `${kind}: the second command`);
+    // the other order: the late one changes nothing
+    await ev('(window.__held.length=0,true)'); await slide(4); await held(1); await slide(8); await held(2);
+    await free(1); await wait(async () => /4\.00/.test(await text('RDSP1')), `${kind}: the last command`);
+    await free(0); await page.sleep(400); assert.match(await text('RDSP1'), /4\.00/, `${kind}: a late preparation covers nothing`);
+    // another tab while the run is being prepared
+    await ev('(window.__held.length=0,true)'); await slide(3); await held(1);
+    const tab = await ev(`${H}.projectTabs.activeId`);
+    await ev(`${H}.openNetlistText(${J(CMD.replace('VSLD1 in 0 DC 2', 'VSLD1 in 0 DC 5'))},'other-${kind}.cir')`);
+    await free(0); await page.sleep(400);
+    assert.match(await text('RDSP1'), /—/, `${kind}: the run of the tab that was left shows nothing here`); assert.equal(await stopShown(), false);
+    await ev(`${H}.projectTabs.switchTo(${J(tab)})`); await wait(async () => (await dc('VSLD1')) === '3', 'back to the first tab'); await ev(`(()=>{const b=document.querySelector('#canvas-mode');if(b.dataset.mode==='edit')b.click();return true})()`);   // a tab opens in Edit mode
+  }
+  await ev(`(window.__hold=false,true)`); await setType('tran');
   // on a phone the canvas stays in view after a command, and the button is large enough
   await size(390, 844, true); await ev(`${H}.mobile.showPanel('canvas');${H}.view.fitInitial?.();true`); await page.sleep(300); await click('VSEL1', 107, 27); await wait(async () => (await dc('VSEL1')) === '5' && !/—/.test(await text('RDSP1')), 'command on the phone');
   assert.equal(await ev(`document.querySelector('#canvas').getBoundingClientRect().width>0`), true, 'the canvas is still shown'); await shot('05-phone');
