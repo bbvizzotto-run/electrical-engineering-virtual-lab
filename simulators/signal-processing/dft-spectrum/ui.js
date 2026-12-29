@@ -1,13 +1,15 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import {initialize} from '../../../assets/js/common.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language,t} from '../../../assets/js/i18n.js';
 import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {proseParts} from '../../electrical-circuits/shared/presentation.js';
-import {MAX_COMPONENTS, simulate, analyze, evaluateCosines, evaluateSines, parseSamples, halfLength, sampleTimes, displayAmplitude} from './model.js';
+import {MAX_COMPONENTS, simulate, analyze, evaluateCosines, evaluateSines, parseSamples, halfLength, sampleTimes, displayAmplitude,checkState} from './model.js';
 import {presets, defaultPreset} from './presets.js';
 
 const $ = id => document.getElementById(id), form = $('parameters'), svgNS = 'http://www.w3.org/2000/svg';
 const area = {left: 58, top: 10, width: 566, height: 0};
+let portable=null;
 let selectFirstComponent = false, dictionary = {}, mode = 'synthetic', data = null, result = null, selectedK = 1, hoverK = null, scheduled = false;
 const scales = {time: {ref: null, cur: null}, amp: {ref: null, cur: null}};
 
@@ -125,6 +127,7 @@ function update(rescale = false) {
     $('error').textContent = tr(error.message === 'noData' ? 'noData' : 'inputError');
     document.querySelector('.results').classList.add('stale');
   }
+  portable?.changed();
 }
 
 function render() {
@@ -272,7 +275,7 @@ amp.addEventListener('keydown', e => {
 });
 $('detected').addEventListener('click', e => { const row = e.target.closest('tr[data-k]'); if (row) selectBin(Number(row.dataset.k)); });
 $('detected').addEventListener('keydown', e => { const row = e.target.closest('tr[data-k]'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectBin(Number(row.dataset.k)); } });
-function selectBin(k) { selectedK = k; hoverK = null; renderAmplitude(); }
+function selectBin(k) { selectedK = k; hoverK = null; renderAmplitude(); portable?.changed(); }
 
 const syntheticIds = ['samples', 'noise', 'seed', ...Array.from({length: MAX_COMPONENTS}, (_, i) => ['a', 'f', 'p'].map(s => s + (i + 1))).flat()];
 form.addEventListener('input', e => {
@@ -289,7 +292,7 @@ $('maxFrequency').addEventListener('input', () => { if (result && $('maxFrequenc
 $('preset').addEventListener('change', e => { if (e.target.value !== 'custom') applyPreset(e.target.value); else presetNote(); });
 // Showing/hiding a curve only redraws; the Y range is kept (docs/UI-CONVENTIONS.md).
 $('showSamples').addEventListener('change', () => { if (result) renderTime(); });
-$('reset').addEventListener('click', () => applyPreset(defaultPreset));
+$('reset').addEventListener('click', () => {if (!portable?.reset()) applyPreset(defaultPreset);});
 document.querySelectorAll('[data-fit]').forEach(b => b.addEventListener('click', () => {
   if (!result) return;
   const key = b.dataset.fit; scales[key].cur = key === 'time' ? timeRange(result) : ampRange(result); render();
@@ -377,6 +380,20 @@ try {
   await initialize();
   translate();
   applyPreset(defaultPreset);
+  update(true);
+  portable=await registerPageState({id:'dft-spectrum',version:1,
+    check:checkState,
+    read:()=>({mode,parameters:readSynthetic(),view:view(),showSamples:$('showSamples').checked,maxFrequency:number('maxFrequency'),preset:$('preset').value,selectedK,scales}),
+    write:saved=>{
+      const p=saved.parameters;mode='synthetic';form.querySelector('input[name=source][value=synthetic]').checked=true;$('syntheticFields').hidden=false;$('dataFields').hidden=true;
+      for(const key of ['samples','duration','noise','seed','threshold'])$(key).value=p[key];
+      for(let i=0;i<MAX_COMPONENTS;i++){const c=p.components[i]??{amplitude:0,frequency:0,phase:0};$('a'+(i+1)).value=c.amplitude;$('f'+(i+1)).value=c.frequency;$('p'+(i+1)).value=c.phase;}
+      $('preset').value=saved.preset;presetNote();$('maxFrequency').value=saved.maxFrequency;$('showSamples').checked=saved.showSamples;
+      form.querySelector(`input[name=view][value=${saved.view}]`).checked=true;
+      selectFirstComponent=false;selectedK=saved.selectedK;scheduleUpdate.rescale=false;update(true);
+      for(const key of ['time','amp'])Object.assign(scales[key],saved.scales[key]);
+      $('thresholdRange').max=scales.amp.ref[1];$('thresholdRange').step=scales.amp.ref[1]/1000;$('thresholdRange').value=p.threshold;render();
+    }},{translate:t});
 } catch (error) {
   console.error(error);
   $('error').textContent = 'Unable to load the application.';
