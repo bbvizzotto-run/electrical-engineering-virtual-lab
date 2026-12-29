@@ -216,11 +216,11 @@ try {
     await add('buck-steady');
     await click('[data-setup]');
     const inner = `document.querySelector('#app-setup-place iframe')?.contentDocument?.querySelector('.legacy-frame')?.contentDocument`;
-    await page.wait(() => ev(`!!(${inner})?.querySelector('#vinn')`), 'Simulador Buck interativo');
+    await page.wait(() => ev(`!!(${inner})?.querySelector('#vinn') && !!(${inner})?.querySelector('#metrics')?.textContent`), 'Simulador Buck interativo');
     assert.equal(await ev(`${DIALOG}.contentDocument.body.classList.contains('is-full')`), true);
     assert.equal(await ev("document.querySelector('#app-setup-use').hidden && document.querySelector('#app-setup-controls').hidden"), true);
     const initial = await ev(`(${inner}).querySelector('#metrics').textContent`);
-    await ev(`(() => { const x = (${inner}).querySelector('#vinn'); x.value = '60'; x.dispatchEvent(new Event('input', {bubbles: true})); })()`);
+    await ev(`(() => { const x = (${inner}).querySelector('#vinn'); x.value = '60'; x.dispatchEvent(new Event('change', {bubbles: true})); })()`);
     await page.wait(() => ev(`(${inner}).querySelector('#metrics').textContent !== ${JSON.stringify(initial)}`), 'Buck recalculado');
     await click('#app-setup-cancel');
     await page.wait(() => ev("!document.querySelector('#app-setup-place').childElementCount"), 'Prévia fechada');
