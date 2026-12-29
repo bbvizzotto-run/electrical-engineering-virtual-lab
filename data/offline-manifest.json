@@ -2239,6 +2239,7 @@
         "assets/js/fastsim/reference.js",
         "assets/js/fastsim/runner.js",
         "assets/js/fastsim/sample-rate.js",
+        "assets/js/fastsim/scenarios.js",
         "assets/js/fastsim/sep-flow-abc.js",
         "assets/js/fastsim/sep-flow-network.js",
         "assets/js/fastsim/sep-flow.js",

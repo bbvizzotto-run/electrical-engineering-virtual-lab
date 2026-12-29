@@ -1457,7 +1457,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
   cenário pelo nome (abrir, ▶ ou **Simular selecionados**), nunca só porque os valores coincidem ou o arquivo foi aberto. Na reprodução os widgets mostram os comandos e não aceitam outros; desmarque «Reproduzir
   os comandos gravados» para comandar ao vivo. Com o mesmo passo e o mesmo modelo, o resultado é o da simulação gravada; com outro passo, cada comando vale no primeiro passo a partir do instante dele. Os valores
   iniciais do Inspetor não mudam.
-- **Ainda não há:** cenários na linha de comando e no EEVL Scripts.
+- **Fora da página:** `simulate('modelo.evlm', 'scenario', 'sombra')` no EEVL Scripts abre um cenário, com os comandos gravados ([SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md)).
 
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 

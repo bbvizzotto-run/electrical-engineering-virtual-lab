@@ -164,6 +164,9 @@ jobs:
       - name: Verify command widgets in the FastSim
         timeout-minutes: 5
         run: node scripts/check-fastsim-commands-browser.mjs
+      - name: Acceptance trial of the widgets in the FastSim
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-acceptance-browser.mjs
       - name: Verify the EEVL libraries (index, install, SEP region)
         timeout-minutes: 4
         run: node scripts/check-eevl-libraries-browser.mjs

@@ -17,7 +17,7 @@ export function createEvlmHost({ createSimWorker } = {}) {
   let core = null, sim = null, compiler = null, disposed = false;
   const load = () => (core ??= import('../../evlm/run.js'));
   function dropSim() { if (sim) { sim.onmessage = null; sim.onerror = null; sim.terminate(); sim = null; } }
-  function run(model, params) {
+  function run(model, params, extra = {}) {
     return new Promise((resolve, reject) => {
       if (disposed) { reject(new Error('session closed')); return; }
       const w = sim ??= (createSimWorker ? createSimWorker(SIM_URL) : new Worker(SIM_URL, { type: 'module' }));
@@ -27,7 +27,7 @@ export function createEvlmHost({ createSimWorker } = {}) {
         else if (m.type === 'error') reject(new Error(m.message ?? 'simulation failed'));
       };
       w.onerror = (e) => { dropSim(); reject(new Error((e && e.message) || 'simulation Worker failed')); };
-      w.postMessage({ type: 'run', model, params });
+      w.postMessage({ type: 'run', model, params, ...extra });
     });
   }
   async function compileC(job) {

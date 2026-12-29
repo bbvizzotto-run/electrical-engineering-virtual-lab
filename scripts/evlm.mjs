@@ -29,7 +29,7 @@ async function compileC(job) {
   }
   return compiler(job);
 }
-const run = (model, params) => runModel(model, params, { loader });
+const run = (model, params, extra) => runModel(model, params, { loader, ...extra });
 
 /** --param values: a number, a MATLAB-like vector or matrix, true or false, or a text ('srf' in quotes, or a bare word: srf). */
 function value(text) {

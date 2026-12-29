@@ -451,7 +451,12 @@ export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) 
  * `{code, kind, severity:'error'|'warning', line, col, params, message}`; `requirements` with `{name, line, ok: true|false|null, message}`
  * (null when the condition needs a value only the simulation knows).
  */
-export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '' } = {}) {
+/**
+ * Whether a component of the root model is out of the circuit by a scenario: `parts` = {varies, out}, sets of names of the text (`R1`, `S(2)`): the components that some
+ * scenario takes out and the ones this scenario does. Who builds them resolved the groups, the arrays and the editor ids (run.js). undefined: what its line says holds.
+ */
+export const outByScenario = (parts, name) => (!parts ? undefined : parts.out.has(name) ? true : parts.varies.has(name) ? false : undefined);
+export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '', parts = null } = {}) {
   const tree = parseEvlm(text, { lang });
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
   const requirements = [];
@@ -475,15 +480,15 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {},
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
     elaborateModels(tree, { values, add, engine, files, path, evaluate: (n, env) => { try { return tryEval(n, env); } catch { return undefined; } } });
     findCycles(tree, add);
-    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
+    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values, parts }).run();
   }
   issues.sort((a, b) => a.line - b.line || a.col - b.col);
   return { ok: !issues.some((i) => i.severity === 'error'), issues, requirements, tree };
 }
 
 class ModelCheck {
-  constructor(model, { add, engine, requirements, parents, top, lang, values = {} }) {
-    Object.assign(this, { model, add, engine, requirements, parents, top, lang, values: top ? values : {} });
+  constructor(model, { add, engine, requirements, parents, top, lang, values = {}, parts = null }) {
+    Object.assign(this, { model, add, engine, requirements, parents, top, lang, values: top ? values : {}, parts: top ? parts : null });
     this.signalRefs = [];
     this.sections = [];          // [{node, name, variant}] including the sections inside variant cases
     this.fences = [];
@@ -986,7 +991,6 @@ class ModelCheck {
     if (call.unresolved) return null;        // o modelo escolhido não existe: o erro já saiu na elaboração
     const once = (fn) => { if (first) fn(); };
     const kwv = (n) => call.kwargs.find((k) => k.name === n)?.value;
-    const disabled = plain(kwv('disabled')) === 'true';
     const endpoints = [];
     const pin = (k, kind, extra = {}) => {
       const r = this.netName(k.value, env);
@@ -1008,6 +1012,7 @@ class ModelCheck {
     if (call.args.length) once(() => this.add('positionalPin', call.args[0], { type: call.callee }));
     const ownGroup = !!this.submodels.get(call.callee)?.items.some((i) => i.type === 'section' && i.name === 'parameters' && callsOf(i.statements).some((p) => p.name === 'group'));   // a submodel's parameter of that name comes first
     { const g = kwv('group'); if (!ownGroup && g?.type === 'string' && g.value.trim()) { (this.groups ??= new Set()).add(g.value.trim()); (this.groupNodes ??= new Map()).has(g.value.trim()) || this.groupNodes.set(g.value.trim(), g); } }
+    const disabled = outByScenario(this.parts, name) ?? plain(kwv('disabled')) === 'true';
     const universal = (k) => { if (k.name === 'group') { if (ownGroup) return false; once(() => { if (k.value.type !== 'string') this.add('groupText', k.value); }); return true; } if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
     const lang = NETLIST_LANGUAGE_COMPONENTS[call.callee];
     const cat = component(call.callee), sub = this.submodels.get(call.callee);
@@ -1383,7 +1388,7 @@ class ModelCheck {
       if (!textList(n)) { this.add('checkScenario', n, {}); continue; }
       for (const x of n.type === 'list' ? n.rows.flat() : [n]) if (!this.scenarioNames.has(x.value)) this.add('unknownScenario', x, { value: x.value, did: closest(x.value, [...this.scenarioNames]) ?? undefined });
     }
-    for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
+    for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param) && !this.editorName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
     for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
     const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {
@@ -1405,6 +1410,8 @@ class ModelCheck {
     }
   }
   expandedName(name) { const m = /^([A-Za-z_]\w*)\(/.exec(name); return m && this.components.has(m[1]); }
+  /** S_2, the editor id of the instance S(2) of an array (compile-fastsim.js, `eid`). */
+  editorName(name) { const m = /^([A-Za-z]\w*?)(?:_\d+)+_*$/.exec(name); return !!m && this.components.has(m[1]); }
   probeComponentName(name) {
     return [...this.components.values()].some((s) => s.value.callee === 'probe' && s.value.kwargs.some((k) => k.name === 'name' && k.value.type === 'string' && k.value.value === name));
   }

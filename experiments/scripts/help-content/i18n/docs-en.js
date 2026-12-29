@@ -400,7 +400,7 @@ export const DOCS = {
 };
 
 export const FORMS = {
- "simulate": ["simulates the .evlm model from the open folder with the values in the text; r has t, signals, time, checks, passed, params and info", "parameters as name, value pairs: the compiler checks kind, limits and requirements before simulating", "the parameters in a structure, one field per parameter", "true if every check passed ([] if the model has no checks)"],
+ "simulate": ["simulates the .evlm model from the open folder with the values in the text; r has t, signals, time, checks, passed, params and info", "parameters as name, value pairs: the compiler checks kind, limits and requirements before simulating", "the parameters in a structure, one field per parameter", "opens the scenario of the model, with its values, times and the widget commands recorded in it; other pairs change the values of the scenario", "true if every check passed ([] if the model has no checks)"],
  "validate": ["checks the model with these values without simulating: true if there is no error and the FastSim simulates it", "problemas: structure array with where, severity, code, line, col and message"],
  "component": ["descriptor of a catalog model, with internal parameters as name, value pairs", "a submodel of the .evlm file itself (# at the start)", "the main model of a .evlm file in the open folder (rl.evlm#sub: one of its submodels)", "connects the interface ports to model ports with different names", "in simulate(file, name, Q) the descriptor goes as the value of the model parameter; it comes back in r.params"],
  "ismodel": ["true if the value is a model descriptor, as component builds it"],
