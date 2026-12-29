@@ -116,9 +116,11 @@ try {
   await click('[data-official="eevl.cc_cc"] [data-act=official-view]');
   await wait(() => ev(`!!document.querySelector('.lib-file')`), 'DC-DC summary');
   // the dialog is closed, and the catalog opened again, before the installation ends: its end must not close what was opened meanwhile
+  // the end is noted when it is written: opening the catalog clears the status line, so an installation that ends just before that leaves nothing to read later
+  await ev(`(()=>{window.__installEnded=false;const s=document.querySelector('.lib-status');new MutationObserver(()=>{if(/instalada/.test(s.textContent))window.__installEnded=true}).observe(s,{childList:true,characterData:true,subtree:true});return true})()`);
   await ev(`(()=>{document.querySelector('[data-act=file-install]').click();const d=document.querySelector('#library-dialog');return new Promise((r)=>{d.addEventListener('close',()=>{document.querySelector('#palette-libraries').click();document.querySelector('[data-act=official]').click();r(true)},{once:true});d.close()})})()`);
   for (const name of ['buck', 'boost', 'buck_boost', 'bidirectional', 'h_bridge']) await wait(() => ev(`!!document.querySelector('.ce-pal[data-library="eevl.cc_cc"][data-component="${name}"]')`), `${name} in the palette`);
-  await wait(() => ev(`/instalada/.test(document.querySelector('.lib-status').textContent)`), 'installation ended');
+  await wait(() => ev(`window.__installEnded`), 'installation ended');
 
   // the inverter library: installed from the catalog, its two inverters enter the palette
   await wait(() => ev(`!!document.querySelector('[data-official="eevl.inversores"]')`), 'inverter library in the catalog');
