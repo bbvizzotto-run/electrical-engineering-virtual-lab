@@ -41,10 +41,18 @@ function fieldOf(s) {
 const specsOf = (type) => [...Object.entries(WIDGET_TYPES[WIDGETS[type]].params).filter(([k]) => !UNSUPPORTED.has(k)).map(([k, s]) => [toSpice(k), s]), ...Object.entries(EXTRA[type] ?? {})];
 /** Contract parameters of a component, with the defaults, to draw its face. */
 export const spiceWidgetParams = (component) => resolveWidgetParams(WIDGETS[component.type], contractParams(component.params));
+/** A card holds a number to a relative 1e-14 (SPICE_FORMAT_RELTOL of domains/analog.js): two voltages closer than twice that may read as one. The bounds leave room for the rounding of the comparison. */
+const CARD_TOL = 1.01e-14;
+const within = (a, b, tol) => a === b || Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b));
 /** Rules of a widget between its parameters: null or {param, key, message}. */
 function checkSpiceWidget(type, params) {
   if (type === 'w_switch' && !(Number.isFinite(params.high ?? 1) && (params.high ?? 1) !== 0)) return {param: 'high', key: 'widget.err.high', message: 'high must be a finite voltage different from 0.'};
   const e = checkWidgetParams(WIDGETS[type], contractParams(params));
+  if (!e && type === 'w_selector') {
+    // The card is what says which option is chosen, so it must tell them apart.
+    const list = readSelectorOptions(contractParams(params)).options.map((o) => o.value).sort((a, b) => a - b), i = list.findIndex((v, k) => k > 0 && within(v, list[k - 1], 2.1 * CARD_TOL));
+    if (i > 0) return {param: 'options', key: 'widget.err.sameVolts', message: `the options of ${list[i - 1]} V and ${list[i]} V are too close: the card cannot tell them apart.`};
+  }
   return e && {...e, param: toSpice(e.param)};
 }
 /** Value of a command as its face works with it (state.value of the symbol): the number, the value of the option, 1 or 0 for a switch. It is the exact one, also when it is off the step. */
@@ -60,9 +68,12 @@ export function spiceCommandParam(component, value) {
 }
 /** Voltage of a command widget, V: the DC of its card. */
 export const spiceCommandVolts = (type, params) => { const v = spiceCommandValue({type, params}); return type === 'w_switch' ? v * (params.high ?? 1) : v; };
-/** Parameters of a command widget with the voltage of its card: {params} or {error} when the widget cannot be at that voltage. */
+/**
+ * Parameters of a command widget with the voltage of its card: {params} or {error} when the widget cannot be at that voltage. The card is the truth: a switch or a selector
+ * takes only a voltage it can write back (the precision of the number in the card), and never the nearest one. The rules of the selector keep its options apart, so one at most fits.
+ */
 export function commandCardParams(type, params, volts) {
-  const near = (a) => Math.abs(a - volts) <= 1e-9 * Math.max(Math.abs(a), Math.abs(volts)), high = params.high ?? 1;
+  const near = (a) => within(a, volts, CARD_TOL), high = params.high ?? 1;
   let value = volts;
   if (type === 'w_switch') { if (!near(0) && !near(high)) return {error: `a switch is at 0 or ${high} V`}; value = near(high); }
   else if (type === 'w_selector') { value = readSelectorOptions(spiceWidgetParams({type, params})).options.findIndex((o) => near(o.value)) + 1; if (!value) return {error: `no option is ${volts} V`}; }

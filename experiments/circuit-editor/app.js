@@ -366,7 +366,7 @@ function showWidgets(netlist, {op = null, tran = null}) {
   view.refresh();
 }
 // ---------- command widgets (assets/js/editor/domains/spice-widgets.js): in Interact mode a gesture changes the DC of the card and runs the chosen analysis again ----------
-let canvasMode = 'edit', modeToggle = null, commandTimer = 0, commandRun = false;   // commandRun: the run in progress was asked by a widget
+let canvasMode = 'edit', modeToggle = null, commandTimer = 0;
 const commandLive = new Map();   // value of each widget in the middle of a gesture; the document changes only at its end
 const commandOf = (id) => doc.state.components.find((c) => c.id === id && isSpiceCommand(c.type));
 const commandFace = (id) => document.querySelector(`#canvas [data-widget-face="${CSS.escape(id)}"]`);
@@ -397,8 +397,7 @@ function syncCommandWidgets() {
 }
 async function runCommanded() {
   if (results.running) results.stop();
-  commandRun = true;
-  try { await results.play(); } finally { commandRun = false; }
+  await results.play({quiet: true});   // the canvas stays on the screen
 }
 const widgetStates = () => doc.state.components.flatMap((c) => { const s = widgetRunState.get(c.id); return s ? [[c.id, s]] : []; });
 // ---------- simulation state of a project tab (doc-tabs registerState): results, Workspace rows, figures, operating point, meter readings ----------
@@ -440,9 +439,11 @@ function resolveParamName(name) {
 }
 const paramOrigin = (comp, name, raw) => describeOrigin(raw, resolveParamName);
 /** Runs the initial script and the field expressions (see expressions.js); the Workspace shows the variables and what each expression gave.
- *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show. */
-async function simulationValues() {
+ *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show.
+ *  A run that ended meanwhile (`signal`) shows nothing: the Workspace belongs to another run, or to another tab. */
+async function simulationValues(signal) {
   const r = await resolveExpressions({components: doc.state.components, run: runInitScript});
+  signal?.throwIfAborted();
   if (!r) return undefined;
   rememberInitVars(r.variables);
   wsView.setScript([...r.variables.map(variableRow), ...r.expressions.map((e) => variableRow({name: e.key, text: formatSpiceNumber(e.value)}))]);
@@ -462,7 +463,7 @@ async function runOperatingPoint() {
   opAbort?.abort(); const abort = opAbort = new AbortController();
   try {
     // DC netlist: waveform sources contribute their t=0 value, as in SPICE.
-    const values = await simulationValues();
+    const values = await simulationValues(abort.signal);
     if (abort.signal.aborted) return;
     const dirs = directives(), base = buildNetlist(doc, {analysis: 'op', values}).text;
     const netlist = dirs.length ? base.replace(/\n\.end\s*$/i, `\n${dirs.join('\n')}\n.end\n`) : base;   // .nodeset seeds the solve, .step repeats it
@@ -496,7 +497,7 @@ async function runOperatingPoint() {
     if (ms.length && r.converged) { setMeterReadings([...meterValues(r, ms)].map(([id, v]) => [id, readingText(v, ms.find((m) => m.id === id).kind, formatSpiceNumber)])); view.refresh(); }
     if (r.converged) showWidgets(netlist, {op: r});
   } catch (e) {
-    if (e?.name === 'AbortError') return;
+    if (abort.signal.aborted || e?.name === 'AbortError') return;
     const m = e?.code === 'SIGNAL_NAME_COLLISION' ? e.message : tr('opError', {message: String(e?.message ?? e)});
     out.replaceChildren(el('p', {class: 'ce-err'}, m)); log(m, 'error');
   }
@@ -818,11 +819,11 @@ async function boot() {
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onWorkspace: (rows) => wsView.setResults(rows), onMessage: log, onRunStart: () => consolePanel?.clearWarnings(),
-    onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone() && !commandRun) mobile.showPanel('op'); },   // a widget is operated on the canvas: stay there
+    onResults: ({quiet}) => { scriptsPanel?.sync(); if (mobile.isPhone() && !quiet) mobile.showPanel('op'); },   // a widget is operated on the canvas: stay there
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes, onTransient: showWidgets, hasTransientReadings: () => doc.state.components.some((c) => SPICE_WIDGET_KINDS[c.type]),
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd', ...SPICE_SWEEP_TYPES].includes(c.type)).map((c) => c.id),
-    buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
+    buildCircuit: async (kind, signal) => { const values = await simulationValues(signal); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
   projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, clone: cloneSim, size: (s) => estimateBytes(s.data), budget: SIM_STATE_BUDGET, onEvict: (name) => saying(tr('simEvicted', {name}))});
