@@ -207,3 +207,24 @@ test('parallel child plans reject linked script control-flow markers explicitly'
  const externalFiles={'simular.m':'function y=simular(x)\nsetup;\ny=x;\nend','setup.m':'x=x+1;\nreturn;'};
  assert.equal(translate(source,{externalFiles}).errors[0].code,'parforUnsupported');
 });
+
+test('workers is a maximum: threads minus one Workers at once, the other blocks follow in series, and the reduction is reported', async () => {
+  const { createParforExecutor, parallelThreads } = await import('../assets/js/script/exec/parfor-executor.js');
+  assert.deepEqual([parallelThreads(4), parallelThreads(2), parallelThreads(1), parallelThreads(0), parallelThreads(undefined)].slice(0, 4), [3, 1, 1, 1]);
+  const text = JSON.stringify({ index: 'i', inputs: [], outputs: ['y'], body: 'y(i)=i;', line: 1, bodyLine: 1 });
+  for (const [threads, workers, alive, reported] of [[4, 8, 3, true], [2, 4, 1, true], [16, 4, 4, false], [4, 3, 3, false]]) {
+    let live = 0, peak = 0, created = 0; const notes = [];
+    class W extends EventTarget {
+      constructor() { super(); created++; live++; peak = Math.max(peak, live); }
+      postMessage(m) { setTimeout(() => this.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'parfor-task-result', id: m.id, values: Float64Array.from({ length: m.end - m.start + 1 }, (_, i) => m.start + i) } })), 1); }
+      terminate() { live--; }
+    }
+    const ex = createParforExecutor({ threads, createWorker: () => new W() });
+    try {
+      const v = await ex.run({ text, bounds: [1, 1, 40], inputs: [], workers }, { onReduced: (n) => notes.push(n) });
+      assert.deepEqual([...v], Array.from({ length: 40 }, (_, i) => i + 1));
+      assert.equal(peak, alive); assert.equal(created, workers); assert.equal(notes.length, reported ? 1 : 0);
+      if (reported) assert.deepEqual(notes[0], { requested: workers, used: alive, blocks: workers });
+    } finally { ex.dispose(); }
+  }
+});

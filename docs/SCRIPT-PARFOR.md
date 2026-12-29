@@ -234,7 +234,10 @@ end
 ```
 
 A segunda forma segue a sintaxe MATLAB; `workers = 4` é uma extensão explícita do
-EEVL. O rótulo não atribui uma variável no workspace. O argumento pode ser uma
+EEVL e é um **máximo**: o trabalho é dividido nesse número de blocos, mas rodam ao
+mesmo tempo no máximo os threads do aparelho menos um (um fica com o sistema operacional).
+Os blocos restantes começam, em série, quando outros terminam, e a saída traz um aviso
+quando o número pedido foi reduzido. O rótulo não atribui uma variável no workspace. O argumento pode ser uma
 expressão escalar numérica (por exemplo `k+1`), avaliada uma vez antes da região,
 e deve resultar em inteiro de 1 a 32. Valores inválidos dão erro, inclusive em
 intervalos vazios, antes de criar auxiliares. Zero não é aceito: diferentemente
@@ -243,7 +246,7 @@ do MATLAB, não existe modo sequencial de `parfor`; para isso, use `for`.
 O valor vale só para aquele laço; o próximo sem opção volta a dois. A quantidade
 real é o mínimo entre o pedido e o número de iterações; intervalos vazios não
 criam Workers. O host distribui blocos contíguos com tamanhos que diferem em no
-máximo uma iteração. Não há ajuste por `hardwareConcurrency`, pool persistente
+máximo uma iteração. O ajuste por `hardwareConcurrency` (threads − 1) vale para quantos Workers rodam juntos, não para quantos blocos há. Não há pool persistente
 nem garantia de que o sistema execute todos fisicamente ao mesmo tempo. Mais
 Workers podem aumentar tempo e memória, mesmo em uma máquina com muitos núcleos.
 
