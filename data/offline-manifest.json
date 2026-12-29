@@ -2184,6 +2184,8 @@
         "assets/js/editor/region-pu-fields.js",
         "assets/js/editor/region-rms-text.js",
         "assets/js/editor/regions.js",
+        "assets/js/editor/routing-policy.js",
+        "assets/js/editor/routing-topology.js",
         "assets/js/editor/sep-diagonal.js",
         "assets/js/editor/shunt-equivalents.js",
         "assets/js/editor/transformer-nameplate.js",
