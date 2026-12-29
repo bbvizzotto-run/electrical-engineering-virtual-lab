@@ -407,7 +407,7 @@ async function runChecks(flat, init, sim, extra, { loader, files = {}, scenario 
  *   `keepResult`: a script final que falha não derruba a simulação: o resultado volta com a mensagem em `postError`
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false, commands = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
@@ -436,7 +436,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
   const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
-  const it = simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), yieldMs: onYield ? (yieldMs || 30) : 0 });
+  const it = simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), commands, yieldMs: onYield ? (yieldMs || 30) : 0 });
   let step = it.next();
   while (!step.done) { await onYield?.(step.value); step = it.next(); }
   const sim = step.value;
@@ -447,7 +447,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const checkSignals = takeCheckSignals(sim, hidden);
   const { output, figureOps, figures, postVars, files, error } = await postStage(flat, init, sim, { loader, log, continuous, scenario, keep: keepResult });
   const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader, files: model.files, scenario }) : [];
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}), ...(error ? { postError: error } : {}) };
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, ...(commands ? { inputLog: sim.inputLog, inputRefused: sim.inputRefused } : {}), figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}), ...(error ? { postError: error } : {}) };
 }
 export { flattenModel };
 

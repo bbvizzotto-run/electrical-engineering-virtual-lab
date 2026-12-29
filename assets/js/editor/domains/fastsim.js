@@ -1349,6 +1349,8 @@ dynBlock('nlss', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y',
 block('probe', ['u'], [], {prefix: 'PRB', cat: 'io', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
 // Visualization widgets of the shared Canvas (assets/js/editor/widgets/, adapter fastsim-widgets.js): a sink of one signal that records it under its id.
 for (const type of FASTSIM_WIDGET_TYPES) { const w = fastSimWidgetSpec(type); def(type, {prefix: w.prefix, cat: w.cat, sym: w.sym, W: w.W, H: w.H, params: w.params, ports: w.ports.map((q) => port('in', q.id, q.offset.x, q.offset.y))}); }
+// Channel of the commands of the widgets (W2): the engine block `input` reads, at each step, the value that a slider / switch / button commanded. Not in the palette: the command widgets (W3) are its editor faces.
+block('input', [], ['y'], {prefix: 'IN', cat: null, W: 60, params: {initial: num('0')}});
 // Signal files (assets/js/fastsim/signal-file.js): the table read is kept in the model (`fileData`, hidden; chosen with the button of the properties).
 const choice = (options) => ({type: 'enum', options, default: options[0]});
 block('from_file', [], ['y'], {prefix: 'FF', cat: 'io', W: 60, val: ['file', ''], params: {

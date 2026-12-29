@@ -2757,6 +2757,17 @@ BLOCKS.probe = {
   output: () => {},
 };
 
+/**
+ * input: the value of a command of the shared Canvas (slider, switch, button...), read at each step. The command is applied by the engine at a step
+ * boundary (`c.inputs`, see `commands` in engine.js) and held until the next one; before any command it holds `initial`. The block id is the channel.
+ */
+BLOCKS.input = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: () => [1],
+  init: (p, c) => ({ id: String(c.id), v: Number(p.initial) || 0 }),
+  output: (s, ins, outs, c) => { const v = c.inputs?.get(s.id); outs[0][0] = v === undefined ? s.v : v; },
+};
+
 /** to_file: records its input like a probe; the app writes the CSV file after the run. */
 BLOCKS.to_file = BLOCKS.probe;
 /** Visualization widgets of the shared Canvas (editor/domains/fastsim-widgets.js): sinks of one signal, recorded under the component id; they change nothing in the run. */

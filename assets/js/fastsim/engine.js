@@ -268,7 +268,7 @@ export function* simulateSteps(plan, opts = {}) {
   const steppers = [];
   try { return yield* runSteps(plan, opts, steppers); } finally { for (const s of steppers) s.dispose(); }   // fim, erro, interrupção ou `return()` do gerador
 }
-function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [] }, steppers) {
+function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [], commands = null }, steppers) {
   const t0 = now();
   const { sim } = plan;
   const dt = sim.dt, baseStep = dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
@@ -291,7 +291,10 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   if (plan.therm) thDec = tuneDecimation(plan.therm.net, 'thermal', thDec);
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
   const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt) : null;
-  const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false };
+  const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false, inputs: new Map() };
+  /* commands of the widgets (`commands`: {take(step, t), pending?()}): applied at a step boundary, only to `input` blocks; the log keeps the step and instant really used */
+  const inputIds = new Set(plan.blocks.filter((b) => b.type === 'input').map((b) => String(b.id)));
+  const inputLog = []; let inputRefused = 0, drainInputs = true;
 
   /* blocos */
   const inst = plan.blocks.map((b) => {
@@ -847,8 +850,12 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     const dt = c.dt = grid && closesGrid ? baseDt : Math.min(baseDt, next - c.t);
     if (!closesGrid) clockCuts++;
     if (tick % 1024 === 0 && signal && signal.aborted) throw abortErr();
-    if (yieldMs > 0 && (tick & 255) === 0 && now() - lastYield >= yieldMs) { yield { k, t: c.t }; lastYield = now(); }
+    if (yieldMs > 0 && (tick & 255) === 0 && now() - lastYield >= yieldMs) { yield { k, t: c.t }; lastYield = now(); drainInputs = true; }
     if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(Number.isFinite(N) ? k / N : 0); }
+    if (commands && (drainInputs || commands.pending?.())) {   // what arrived while the Worker was between slices; at most the edges the queue allows per step
+      drainInputs = false;
+      for (const e of commands.take(k, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); inputLog.push({ ...e, step: k, t: c.t }); } else inputRefused++; }
+    }
     evalSignals();
     if (onChunk && (tick & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
     if (grid && k % dec === 0) {
@@ -1021,6 +1028,6 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
+  return { t, signals: signalsOut, times, rates, ...(commands ? { inputLog, inputRefused } : {}), stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     diodeLocalization, eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

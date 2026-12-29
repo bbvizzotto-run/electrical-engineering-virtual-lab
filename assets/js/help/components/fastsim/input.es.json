@@ -1,0 +1,36 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "input",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Entrada de comando",
+  "summary": "Bloque del motor que lleva a la simulación el valor ordenado por un widget del Canvas (slider, interruptor, botón). No está en la paleta: los widgets de comando son sus caras. Antes de cualquier comando vale el valor inicial; un comando se aplica en el límite de un paso y se mantiene hasta el siguiente.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor del comando (real).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "La salida es el último comando aplicado, o el valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "initial": {
+        "text": "Valor mantenido antes del primer comando."
+      }
+    },
+    "notes": [
+      "El id del bloque es el canal del comando. El paso de la simulación nunca cambia; el paso y el instante efectivos de cada comando quedan registrados."
+    ]
+  }
+}

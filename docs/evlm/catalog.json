@@ -8258,6 +8258,24 @@
     }
    }
   },
+  "input": {
+   "category": null,
+   "palette": false,
+   "prefix": "IN",
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "initial": {
+     "kind": "number",
+     "default": "0"
+    }
+   }
+  },
   "integrator": {
    "category": "linear",
    "palette": true,

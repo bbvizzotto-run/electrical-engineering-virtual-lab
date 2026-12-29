@@ -64,6 +64,8 @@ export function createReplay(log) {
       while (i < items.length && items[i].step === step) out.push({...items[i++]});
       return out;
     },
+    /** True while commands remain: the engine asks every step, so a replay applies each at the step it had. */
+    pending() { return i < items.length ? 1 : 0; },
     get done() { return i >= items.length; },
   };
 }
