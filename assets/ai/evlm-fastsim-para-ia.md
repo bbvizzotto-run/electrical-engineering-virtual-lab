@@ -151,6 +151,14 @@ probe(u:in | name="sig1")
 to_file(u:in | file="signals.csv", save="on-run" {on-run|button})
 ```
 
+### widgets
+
+```
+display(u:in | caption, unit, decimals=3)
+led(u:in | caption, threshold=0.5, color="green" {green|red|blue})
+scope(u:in | caption, unit, window=1, autoscale=true, ymin=-1, ymax=1)
+```
+
 ### math
 
 ```
