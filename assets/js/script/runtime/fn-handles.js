@@ -485,7 +485,7 @@ function* particleswarmGen(args) {
   };
   const lb = bound(args[2], 'lb'), ub = bound(args[3], 'ub');
   const { UseParallel, Workers, ...opts } = parseOptions(args.slice(4), name, PSO_OPTS);
-  if (Workers !== undefined && !(Number.isInteger(Workers) && Workers >= 1)) bad(name, 'Workers deve ser um inteiro positivo.');
+  if (Workers !== undefined && !(Number.isSafeInteger(Workers) && Workers >= 1)) bad(name, 'Workers deve ser um inteiro positivo.');
   checkSwarm(name, n, lb, ub, opts);
   let parallel = UseParallel === true;
   const row = (x) => (n === 1 ? x[0] : canon(makeMatrix(1, n, Float64Array.from(x))));

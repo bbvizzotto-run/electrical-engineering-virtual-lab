@@ -65,13 +65,13 @@ for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts,
     }
   }finally{fixture.session.dispose();}
 });
-for(const mode of ['debug','fast'])await check(`${mode}: workers is a maximum: a device of 3 threads runs 2 Workers at once, the other blocks follow, with a warning`,async()=>{
+for(const mode of ['debug','fast'])await check(`${mode}: workers is a maximum: a device of 3 threads creates 2 Workers, with a warning once`,async()=>{
   const fixture=setup();threads(3);try{
     const before=fixture.workers.length;fixture.peak.from=before;const result=await fixture.run("y=zeros(1,32); parfor (i=1:32, workers=4); y(i)=i^2; end; disp(sum(y));",mode);
     assert(!result.error,JSON.stringify(result.error));
     assert(Number(result.text.trim().split('\n').pop())===32*33*65/6,'wrong slices: '+result.text);
     assert(/parfor asked for 4 Workers; 2 run at once/.test(result.text),'no warning: '+result.text);
-    assert(fixture.workers.length-before===4+(mode==='fast'?1:0),'a Worker for each block: '+(fixture.workers.length-before));
+    assert(fixture.workers.length-before===2+(mode==='fast'?1:0),'a Worker for each of the 2 blocks: '+(fixture.workers.length-before));
     assert(fixture.peak.n<=2+(mode==='fast'?1:0),'more calculation Workers at once than threads-1: '+fixture.peak.n);
   }finally{threads(64);fixture.session.dispose();}
 });

@@ -125,6 +125,8 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       if (alive()) source.postMessage({ type: 'evlm-result', id: message.id, error: String(error?.message ?? error) });
     });
   }
+  const reducedShown = new Set();   // the warning of a reduced `workers` once for each configuration in a run, not at every generation of a swarm
+  const reducedOnce = (requested, used) => { const k = `${requested}:${used}`; if (reducedShown.has(k)) return false; reducedShown.add(k); return true; };
   function parallelRequest(source, message) {
     if (!parallel) parallel = createParforExecutor({ createWorker: () => {
       if (createWorker) return createWorker(absUrl);
@@ -144,7 +146,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       ? cHost.prepare({ files: message.evlm.files, lang: message.lang })
         .then(({ modules, errors }) => ({ ...message, evlm: { ...message.evlm, compiled: modules, compileErrors: errors } }))
       : Promise.resolve(message);
-    ready.then((m) => { if (!same()) throw Object.assign(new Error('cancelled'), { superseded: true }); return exec.run(m, { onReduced: ({ requested, used }) => emit(absorbOut({ type: 'out', text: `${message.lang === 'en' ? `warning: parfor asked for ${requested} Workers; ${used} run at once (device threads minus one), the other blocks follow` : message.lang === 'es' ? `aviso: parfor pidió ${requested} Workers; ${used} a la vez (hilos del equipo menos uno), los otros bloques siguen` : `aviso: parfor pediu ${requested} Workers; ${used} ao mesmo tempo (threads do aparelho menos um), os outros blocos seguem`}\n` })) }); }).then(values=>{
+    ready.then((m) => { if (!same()) throw Object.assign(new Error('cancelled'), { superseded: true }); return exec.run(m, { onReduced: ({ requested, used }) => reducedOnce(requested, used) && emit(absorbOut({ type: 'out', text: `${message.lang === 'en' ? `warning: parfor asked for ${requested} Workers; ${used} run at once (device threads minus one), the other blocks follow` : message.lang === 'es' ? `aviso: parfor pidió ${requested} Workers; ${used} a la vez (hilos del equipo menos uno), los otros bloques siguen` : `aviso: parfor pediu ${requested} Workers; ${used} ao mesmo tempo (threads do aparelho menos um), os outros blocos seguem`}\n` })) }); }).then(values=>{
       if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
     },error=>{   // um cancelamento é um DOMException, de `code` numérico
       if(error?.superseded||error?.disposed)return;   // a região foi cancelada durante a compilação: nada a responder
@@ -181,7 +183,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleWorkerMessage(gen, m) {
     if (gen !== generation || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(worker, m); return; }
-    if (m.type === 'done') parallel?.release();
+    if (m.type === 'done') { parallel?.release(); reducedShown.clear(); }
     if (m.type === 'evlm') { evlmRequest(worker, m); return; }
     if (m.type === 'ready') {
       ready = true;

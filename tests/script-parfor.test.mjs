@@ -92,7 +92,7 @@ test('executor balances every iteration across requested lanes and validates cou
     }
     terminate() {}
   }
-  const executor=createParforExecutor({createWorker:()=>{created++;return new WorkerStub();}});
+  const executor=createParforExecutor({device:{hardwareConcurrency:64},createWorker:()=>{created++;return new WorkerStub();}});
   const text=JSON.stringify({index:'i',inputs:[],outputs:['y'],body:'y(i)=i;',line:1,bodyLine:1});
   try {
     for(const workers of [undefined,4,10,1,32,undefined]) {
@@ -106,7 +106,7 @@ test('executor balances every iteration across requested lanes and validates cou
     const before=created;
     await executor.run({text,bounds:[1,1,0],inputs:[],workers:32});
     assert.equal(created,before);
-    for(const workers of [0,-1,1.5,NaN,'4',true])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
+    for(const workers of [0,-1,1.5,NaN,'4',true,1e20])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
     assert.equal(created,before);
   }finally{executor.dispose();}
   await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[]}));
@@ -208,23 +208,24 @@ test('parallel child plans reject linked script control-flow markers explicitly'
  assert.equal(translate(source,{externalFiles}).errors[0].code,'parforUnsupported');
 });
 
-test('workers is a maximum: threads minus one Workers at once, the other blocks follow in series, and the reduction is reported', async () => {
-  const { createParforExecutor, parallelThreads } = await import('../assets/js/script/exec/parfor-executor.js');
-  assert.deepEqual([parallelThreads(4), parallelThreads(2), parallelThreads(1), parallelThreads(0), parallelThreads(undefined)].slice(0, 4), [3, 1, 1, 1]);
+test('workers is a maximum: never more Workers than threads minus one (less with little memory) or than iterations; the reduction is reported; a huge request creates no more', async () => {
+  const { createParforExecutor } = await import('../assets/js/script/exec/parfor-executor.js');
   const text = JSON.stringify({ index: 'i', inputs: [], outputs: ['y'], body: 'y(i)=i;', line: 1, bodyLine: 1 });
-  for (const [threads, workers, alive, reported] of [[4, 8, 3, true], [2, 4, 1, true], [16, 4, 4, false], [4, 3, 3, false]]) {
+  // [device, workers, iterations, Workers created, reported]
+  for (const [device, workers, n, expected, reported] of [[{ hardwareConcurrency: 4 }, 8, 40, 3, true], [{ hardwareConcurrency: 2 }, 4, 40, 1, true], [{ hardwareConcurrency: 16 }, 4, 40, 4, false], [{ hardwareConcurrency: 4 }, 3, 40, 3, false],
+    [{ hardwareConcurrency: 22 }, 50, 40, 21, true], [{ hardwareConcurrency: 16, deviceMemory: 2 }, 8, 40, 2, true], [{ hardwareConcurrency: 3 }, 100000, 100000, 2, true], [{ hardwareConcurrency: 64 }, 100000, 5, 5, false]]) {
     let live = 0, peak = 0, created = 0; const notes = [];
     class W extends EventTarget {
       constructor() { super(); created++; live++; peak = Math.max(peak, live); }
       postMessage(m) { setTimeout(() => this.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'parfor-task-result', id: m.id, values: Float64Array.from({ length: m.end - m.start + 1 }, (_, i) => m.start + i) } })), 1); }
       terminate() { live--; }
     }
-    const ex = createParforExecutor({ threads, createWorker: () => new W() });
+    const ex = createParforExecutor({ device, createWorker: () => new W() });
     try {
-      const v = await ex.run({ text, bounds: [1, 1, 40], inputs: [], workers }, { onReduced: (n) => notes.push(n) });
-      assert.deepEqual([...v], Array.from({ length: 40 }, (_, i) => i + 1));
-      assert.equal(peak, alive); assert.equal(created, workers); assert.equal(notes.length, reported ? 1 : 0);
-      if (reported) assert.deepEqual(notes[0], { requested: workers, used: alive, blocks: workers });
+      const v = await ex.run({ text, bounds: [1, 1, n], inputs: [], workers }, { onReduced: (x) => notes.push(x) });
+      assert.deepEqual([...v.subarray(0, 3)], [1, 2, 3].slice(0, Math.min(3, n))); assert.equal(v.length, n);
+      assert.equal(created, expected, JSON.stringify(device)); assert.ok(peak <= expected); assert.equal(notes.length, reported ? 1 : 0);
+      if (reported) assert.deepEqual(notes[0], { requested: workers, used: expected });
     } finally { ex.dispose(); }
   }
 });

@@ -2,9 +2,8 @@ import { createWorkerTaskManager } from '../../workers/task-manager.js';
 import { PARFOR_LIMITS, readPlan, inputBytes, parforError, validateParforWorkers, resultWidths, readEvlmPayload } from './parfor-data.js';
 
 // Host-side ownership makes Stop/dispose terminate all calculation Workers explicitly.
-/** How many Workers may run at once: the threads of the device minus one, which stays with the operating system. */
-export const parallelThreads = (threads = globalThis.navigator?.hardwareConcurrency) => Math.max(1, (Number.isSafeInteger(threads) && threads > 0 ? threads : 2) - 1);
-export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers, threads } = {}) {
+import { defaultThreads } from '../../workers/thread-budget.js';
+export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers, device = globalThis.navigator } = {}) {
   validateParforWorkers(workers);
   // uma região que simula (.evlm na iteração) tem prazo maior por bloco, em Workers próprios
   // `plan.tolerant` (particleswarm, uma região por iteração da busca) mantém os Workers entre regiões, até release()
@@ -31,19 +30,17 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
       const waits = plan.waits === true, keep = plan.tolerant === true, lanes = pools[`${waits ? 'waits' : 'plain'}${keep ? 'Kept' : ''}`];
       busy = true;
       try {
-        // `workers` is a maximum: the work is split into that many blocks, but only threads-1 Workers run at once; the other blocks follow, in series, as these end
-        const activeWorkers = Math.min(requestedWorkers, count), used = Math.min(activeWorkers, parallelThreads(threads)), chunks = [], tails = [];
-        if (used < activeWorkers) onReduced?.({ requested: requestedWorkers, used, blocks: activeWorkers });
-        for (let block = 0; block < activeWorkers; block++) {
-          const lane = block % used;
-          const start = bounds[0] + Math.floor(block * count / activeWorkers);
-          const end = bounds[0] + Math.floor((block + 1) * count / activeWorkers) - 1;
+        // `workers` is a maximum: never more blocks (a Worker each) than the iterations, nor than the device runs at once (thread-budget.js: threads minus one, less with little memory)
+        const activeWorkers = Math.min(requestedWorkers, count, defaultThreads(device)), chunks = [];
+        if (activeWorkers < Math.min(requestedWorkers, count)) onReduced?.({ requested: requestedWorkers, used: activeWorkers });
+        for (let lane = 0; lane < activeWorkers; lane++) {
+          const start = bounds[0] + Math.floor(lane * count / activeWorkers);
+          const end = bounds[0] + Math.floor((lane + 1) * count / activeWorkers) - 1;
           if (!lanes[lane]) lanes[lane] = createLane(waits ? PARFOR_LIMITS.waitsTimeoutMs : PARFOR_LIMITS.timeoutMs, keep);
-          const run = () => lanes[lane].submit({ text, start, end, inputs, lang, widths, ...(evlm ? { evlm } : {}) }).then(values => {
+          chunks.push(lanes[lane].submit({ text, start, end, inputs, lang, widths, ...(evlm ? { evlm } : {}) }).then(values => {
             if (values.length !== (end - start + 1) * stride) throw parforError('chunk size');
             return values;
-          });
-          chunks.push(tails[lane] = tails[lane] ? tails[lane].then(run) : run());
+          }));
         }
         const result = new Float64Array(count * stride); let offset = 0;
         for (const values of await Promise.all(chunks)) { result.set(values, offset); offset += values.length; }
