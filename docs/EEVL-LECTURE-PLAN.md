@@ -39,11 +39,13 @@ O primeiro incremento prioriza leitura, navegação acessível e escala. Transi�
 avançadas e efeitos ficam para depois da validação das sessões e dos controles interativos.
 
 **Editor de equações:** o professor deve poder escrever equações de forma visual, sem saber
-LaTeX, e editar o LaTeX quando quiser. O MathLive (MIT) foi estudado (seção 7.2 da investigação técnica): funciona e
-preserva o LaTeX, mas **não renderiza sob a CSP atual do EEVL**. **Decisão do autor
-(19/12/2026): construir um editor próprio sobre o KaTeX/SVG do EEVL**, reaproveitando de outros
-projetos o que for bom (ideias e, após auditoria de licença, código MIT) e usando-os para
-validar o resultado. A CSP não é relaxada.
+LaTeX, e editar o LaTeX quando quiser. **Decisão do autor, revista em 29/12/2026:** investigar
+primeiro a adaptação do MathLive (MIT) à CSP do EEVL; se a integração completa não for
+viável, reaproveitar seletivamente seu código ou o de outras bibliotecas MIT (Guppy),
+e construir somente as partes necessárias sobre o KaTeX/SVG existente. O MathLive
+sem adaptação falhou nos ensaios anteriores. O documento continua guardando LaTeX,
+e o KaTeX continua responsável pela exibição final na aula. **A CSP não é relaxada**.
+Ver 7.2 e a investigação técnica.
 
 **Decisões que dependem do autor:** seção 12.1.
 
@@ -259,33 +261,68 @@ formato textual da seção 7) cobre equações sem um formato à parte.
 **Meta:** um editor visual tipo MathType, em que o professor escolhe frações, raízes, somatórios,
 matrizes e símbolos, vê o resultado enquanto escreve e pode alternar para o LaTeX bruto.
 
-**Decisão do autor (19/12/2026)** — desenvolver um editor próprio sobre o KaTeX/SVG do EEVL,
-**reaproveitando o que for bom de outros projetos para poder validar**. Consequências
-[Proposta, a detalhar na etapa L4b]:
+**Decisão do autor (29/12/2026, atualiza a decisão de 19/12/2026):** evitar escrever
+um editor inteiramente do zero antes de medir o esforço de reaproveitamento. O MathLive
+é a primeira candidata de integração e referência funcional; Guppy (MIT) é alternativa
+de arquitetura/algoritmos. MathQuill (MPL-2.0) pode servir de referência funcional,
+não é candidato preferencial à incorporação de código. A [investigação técnica §7.2](EEVL-LECTURE-RESEARCH.md#72-avaliação-do-mathlive)
+registra evidências e hipóteses. Nenhuma biblioteca externa é aprovada para execução ainda.
 
-- **A CSP atual do EEVL é mantida**; nenhuma exceção `unsafe-inline` é criada para o editor.
-- **O MathLive não é dependência de execução.** Serve de referência: comportamento de edição
-  (navegação por teclado, campos a preencher, estruturas como fração e raiz, seleção), mapa de
-  atalhos e comandos LaTeX comuns, e como **referência de validação em desenvolvimento**: um
-  corpus de equações de Engenharia Elétrica é carregado, editado e relido nos dois, e as
-  divergências são analisadas. A comparação exige o MathLive só no ambiente de teste, e o
-  AGENTS.md pede que ferramentas de desenvolvimento não sejam requisitos de execução.
-- **Código de terceiros só com auditoria.** Antes de copiar qualquer trecho (MathLive ou outro
-  MIT), seguem-se as regras de AGENTS.md: licença por arquivo, proveniência, atribuição e
-  adaptador em vez de modificar o original. Sem auditoria, só ideias e comportamentos, não código.
-- **Renderização única:** a edição e a exibição usam o mesmo KaTeX/`latex-svg` do EEVL, o que
-  elimina as diferenças visuais entre editor e slide que seriam esperadas com o MathLive. O
-  editor precisa lidar com a CSP no que desenha (SVG e CSSOM, sem atributos `style` inline).
-- **Escopo inicial enxuto [Proposta]:** paleta de estruturas (fração, raiz, índices, somatório,
-  integral, matrizes, símbolos gregos e operadores), campos preenchíveis, navegação por teclado,
-  alternância visual ⇄ LaTeX, macros do EEVL. Funções avançadas (reconhecimento por caligrafia,
-  fala) ficam fora.
-- **Riscos [Hipótese]:** o custo de um editor de equações com cursor e seleção é alto (é o
-  motivo de projetos como o MathLive terem anos de desenvolvimento); acessibilidade e toque
-  exigem trabalho próprio; o escopo precisa ser contido por testes de ida e volta.
-- **Validação:** corpus de equações reais das aulas, ida e volta LaTeX → estrutura → LaTeX
-  idêntica (forma canônica própria), renderização sob a CSP sem violações, edição só por
-  teclado, comparação com o MathLive como referência de desenvolvimento.
+**L4b.0 — ensaio técnico de decisão (sem refatorar o Lecture):**
+
+1. Reproduzir a falha original, fixando versão/hash e a CSP real das páginas do EEVL. Testar
+   a versão estável disponível da biblioteca, não supor que o problema persiste por mera
+   referência histórica. Usar um campo visual e a renderização com a CSP estrita como requisito.
+2. Investigar a menor adaptação no ponto de renderização: `Box.toMarkup()` gera atributos
+   `style`, inclusive em SVG, e o editor os insere via `innerHTML` (auditoria de fonte na
+   investigação). Ensaiar construção de DOM, CSSOM (`style.setProperty`) para a geometria
+   calculada e folhas de estilo locais/estáticas. Como transição, avaliar parsing inerte de
+   marcação gerada pelo próprio renderizador, retirando atributos de estilo antes da montagem
+   no DOM vivo e aplicando somente propriedades/valores validados via CSSOM. **Hipótese, não solução comprovada.**
+   Não transformar HTML/CSS arbitrário do usuário em estilos confiáveis, não usar regex
+   genérica para alterar o HTML nem enfraquecer sanitização, validação ou Trusted Types.
+   Auditar também inicialização, SVG, caret, seleção, menu, teclado virtual e folha de estilo.
+3. Se a adaptação for pequena, robusta e mantida por um ponto controlado, preferir integração
+   local via adaptador, com vendor original preservado, fonte/tag/hash e patch reproduzível
+   separado (quando necessário); avaliar contribuição upstream. Usar apenas os componentes
+   realmente necessários, carregar sob demanda no editor e evitar a duplicação de fontes.
+   A aula distribuída não precisa carregar a biblioteca de edição para exibir equações.
+4. Em paralelo no ensaio, verificar Guppy: árvore de edição e navegação, licença MIT,
+   dependências, estado de manutenção, CSP, cobertura de LaTeX e round-trip. Seu formato
+   interno XML/semântico não substitui o LaTeX do EEVL; só adotar se houver conversão fiel.
+   Se MathLive exigir mudanças extensas no renderer ou não cumprir os critérios, comparar
+   reaproveitamento **seletivo** de parser, árvore, cursor, seleção e comandos com uma
+   implementação enxuta sobre KaTeX/SVG. Não copiar partes sem auditoria por arquivo,
+   licença transitiva, proveniência, atribuição e testes. Registrar a decisão com evidência
+   antes de incorporar código; não manter dois editores de produção.
+
+**Restrições e contrato final:**
+
+- A CSP atual permanece, sem `unsafe-inline`, `unsafe-eval` nem exceção em iframe de
+  edição; zero violações em todos os fluxos, incluindo fonte local e teclado virtual.
+  Não executar código do usuário. Offline e hospedagem estática.
+- Guardar LaTeX em todos os consumidores (caixas de texto, equações independentes, notas,
+  leitura e futuramente exercícios e aplicativos). Editor e renderizador separados por
+  contrato compartilhado, sem dependência do palco do Lecture. Renderização final
+  com KaTeX/`latex-svg` existente; se o candidato usar tipografia própria durante a
+  edição, comparar visualmente e preservar o LaTeX, mesmo para comandos não suportados
+  pelo editor visual. Não destruir macros ou expressões ao abrir/salvar sem editar.
+- Paleta de frações, raízes, índices/expoentes, somatórios, integrais, matrizes,
+  letras gregas, operadores, vetores e casos; campos preenchíveis, seleção, movimento
+  2D do cursor, teclado físico, toque, undo/redo e alternância visual ⇄ LaTeX.
+  Reconhecimento manuscrito e fala fora da primeira entrega.
+
+**Critérios da investigação e implementação:** corpus real (frações aninhadas, raízes,
+matrizes, casos, integrais, derivadas, fasores, transformações, macros do EEVL, símbolos
+gregos e comandos não reconhecidos); ida e volta e preservação de comandos/semântica,
+seleção e navegação teclado/toque, caracteres especiais e entrada hostil, zero eventos
+`securitypolicyviolation`, visualização em palco escalado e no texto corrido. Comparar
+com MathLive não modificado apenas no ambiente controlado de referência; medir tamanho
+bruto/comprimido, custo de inicialização, memória, latência p50/p95 de teclado, dependências
+e esforço de manutenção (patchs e pontos de adaptação). Comparar Chromium e Firefox,
+avaliar Safari/telefone; documentar ambiente, versão e limitações. O ensaio não prova
+viabilidade até executar esses testes. A escolha de integração/adaptação vs. extração
+seletiva vs. editor próprio depende dos resultados, não de promessa do fornecedor.
 
 Em qualquer caso, o LaTeX é o formato guardado.
 
@@ -796,7 +833,7 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 | Posicionar livremente, redimensionar, girar | **Extração** de geometria e gestos do editor existente |
 | Alinhar, distribuir, agrupar, camadas, guias e encaixe | **Nova** (encaixe/grade parcialmente existente em `geometry.js`) |
 | Texto formatado, Markdown, LaTeX | **Novo** (rich text); LaTeX **reutilizável** (KaTeX/latex-svg) para exibir |
-| **Equações com editor visual** (alternável para LaTeX), macros de engenharia | **Novo**; editor próprio sobre o KaTeX/SVG (decisão do autor), com o MathLive como referência de validação (seção 7.2); o documento guarda LaTeX |
+| **Equações com editor visual** (alternável para LaTeX), macros de engenharia | **Novo**; primeiro ensaiar MathLive adaptado à CSP; fallback de reaproveitamento seletivo e editor sobre KaTeX/SVG (7.2); o documento guarda LaTeX |
 | Imagens, SVG, vídeos, hyperlinks | Imagem já tratada em `drawing.js` (limite 10 MB); vídeo e hyperlink **novos** |
 | **Recorte** de imagens, figuras e quadros, retangular e por forma geométrica | **Novo**; ver 9.1.3 |
 | **Inserir simulador** (integral ou parte, nível de interação, sessão) | **Novo**; ver 9.1.2 |
@@ -1049,7 +1086,8 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
 | L3 | **Motor próprio de apresentação** em HTML, CSS e JavaScript, com navegação, tela cheia, foco e escala | L0, L1, L2 | Abrir a aula de L2 sem o editor e atender à seção 6.4 com sessões simuladas | Foco, toque e acessibilidade | Testar HTML local, teclado, toque, escala e CSP sem Reveal.js |
 | L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização. Preservar marcação, referências e LaTeX após edição externa |
-| L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
+| L4b.0 | **Investigação de viabilidade da adaptação à CSP**: MathLive, Guppy e infraestrutura existente (7.2), prova de conceito e decisão documentada | L4 | Zero violações, corpus de equações, round-trip, comparação de tamanho/latência e esforço; licença/proveniência avaliadas antes de incorporar | Incompatibilidade do renderer ou manutenção da adaptação | Ensaios isolados, corpus real de EE, navegador com CSP, comparação de alternativas |
+| L4b | **Editor visual de equações reutilizável**: integração MathLive adaptada se validada, ou reaproveitamento seletivo e editor próprio sobre KaTeX/SVG; cursor/seleção, estruturas, alternância LaTeX, teclado/toque, macros do EEVL, carga sob demanda | L4b.0 | Equações do corpus de EE editáveis por teclado e mouse; guardar LaTeX sem perda, inclusive comandos não suportados; zero violações de CSP, palco escalado e texto corrido | Fidelidade, acessibilidade e custo de manutenção | Round-trip, edição, CSP, regressão dos consumidores, comparação visual e teclado/toque |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
 | L4d | **Editor visual rico para texto de leitura e notas do apresentador** (9.1.7): reutilizar editor das caixas de texto; títulos, formatação, listas, links, LaTeX e referências | L4, modo leitura e painel de notas existentes; L4b para editor visual avançado de equações | Editar visualmente ambos os campos, preservar HTML, formatação e visibilidade no aluno/professor; nenhuma mudança na numeração pública pelas notas | Perda na conversão, foco/undo, vazamento das notas na projeção | Ida e volta, compatibilidade de aulas existentes, numeração, sanitização, testes de navegador editor/leitura/apresentador |
 | L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos. Carregar o motor sob demanda e testar falha de rede |
@@ -1074,7 +1112,7 @@ prazo neste documento.
 |---|---|---|
 | **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; limites de reuso do Canvas registrados |
 | **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c, L4d | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas; autoria rica do texto de leitura e das notas |
-| **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
+| **M2. Equações** | L4b.0, L4b | Escolha técnica validada e editor visual reutilizável, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
 | **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática |
@@ -1125,7 +1163,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
 7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.
 8. Quais aplicativos serão **os primeiros** a oferecer o modo de montagem (sugestão: FastSim, por já ter núcleo e Worker).
-9. **Editor de equações: decidido** em 19/12/2026 — editor próprio sobre o KaTeX/SVG, reaproveitando e validando com o que for bom de outros (seção 7.2). Resta definir o escopo inicial e se haverá toque e teclado virtual na primeira versão.
+9. **Editor de equações: decisão revista em 29/12/2026** — investigar MathLive adaptado à CSP antes de escolher integração ou reaproveitamento seletivo/implementação própria; estudar Guppy como alternativa. KaTeX na exibição final e LaTeX armazenado; teclado e toque previstos. A escolha técnica depende do ensaio L4b.0 (7.2).
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
 12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
