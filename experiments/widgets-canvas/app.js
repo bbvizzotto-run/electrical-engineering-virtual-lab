@@ -3,9 +3,9 @@
 // Nothing here is a model of anything: it only exercises controls and readouts, the Edit / Interact toggle and the order of the commands.
 import {initialize} from '../../assets/js/common.js';
 import {language as initialLanguage} from '../../assets/js/i18n.js';
-import {mountWidgetLayer, mountModeToggle} from '../../assets/js/editor/widgets/dom.js';
-import {createCommandQueue} from '../../assets/js/editor/widgets/command-queue.js';
-import {initialValue, widgetPorts, resolveWidgetParams} from '../../assets/js/editor/widgets/contract.js';
+import {mountWidgetLayer, mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
+import {createCommandQueue} from '../../assets/js/editor/widgets/command-queue.js?v=1.1.183';
+import {initialValue, widgetPorts, resolveWidgetParams} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
 
 const $ = (id) => document.getElementById(id);
 const [page, shared] = await Promise.all(['locales.json', '../../assets/js/editor/widgets/locales.json'].map(async (u) => (await fetch(u)).json()));
