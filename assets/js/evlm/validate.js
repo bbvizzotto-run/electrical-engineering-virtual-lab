@@ -452,14 +452,10 @@ export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) 
  * (null when the condition needs a value only the simulation knows).
  */
 /**
- * Whether a component of the root model is out of the circuit by a scenario: `parts` = {varies, out}, the names (component, array or group) that some scenario
- * takes out and the ones this scenario does. undefined: no scenario speaks of it, and what its line says holds.
+ * Whether a component of the root model is out of the circuit by a scenario: `parts` = {varies, out}, sets of names of the text (`R1`, `S(2)`): the components that some
+ * scenario takes out and the ones this scenario does. Who builds them resolved the groups, the arrays and the editor ids (run.js). undefined: what its line says holds.
  */
-export function outByScenario(parts, name, array, group) {
-  if (!parts) return undefined;
-  const names = [name, String(name).replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+$/, ''), array, group].filter(Boolean);   // R(1) is also R_1, its name in the editor
-  return names.some((n) => parts.out.includes(n)) ? true : names.some((n) => parts.varies.includes(n)) ? false : undefined;
-}
+export const outByScenario = (parts, name) => (!parts ? undefined : parts.out.has(name) ? true : parts.varies.has(name) ? false : undefined);
 export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '', parts = null } = {}) {
   const tree = parseEvlm(text, { lang });
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
@@ -1016,8 +1012,7 @@ class ModelCheck {
     if (call.args.length) once(() => this.add('positionalPin', call.args[0], { type: call.callee }));
     const ownGroup = !!this.submodels.get(call.callee)?.items.some((i) => i.type === 'section' && i.name === 'parameters' && callsOf(i.statements).some((p) => p.name === 'group'));   // a submodel's parameter of that name comes first
     { const g = kwv('group'); if (!ownGroup && g?.type === 'string' && g.value.trim()) { (this.groups ??= new Set()).add(g.value.trim()); (this.groupNodes ??= new Map()).has(g.value.trim()) || this.groupNodes.set(g.value.trim(), g); } }
-    const groupName = !ownGroup && kwv('group')?.type === 'string' ? kwv('group').value.trim() : '';
-    const disabled = outByScenario(this.parts, name, s.name, groupName) ?? plain(kwv('disabled')) === 'true';
+    const disabled = outByScenario(this.parts, name) ?? plain(kwv('disabled')) === 'true';
     const universal = (k) => { if (k.name === 'group') { if (ownGroup) return false; once(() => { if (k.value.type !== 'string') this.add('groupText', k.value); }); return true; } if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
     const lang = NETLIST_LANGUAGE_COMPONENTS[call.callee];
     const cat = component(call.callee), sub = this.submodels.get(call.callee);
@@ -1393,7 +1388,7 @@ class ModelCheck {
       if (!textList(n)) { this.add('checkScenario', n, {}); continue; }
       for (const x of n.type === 'list' ? n.rows.flat() : [n]) if (!this.scenarioNames.has(x.value)) this.add('unknownScenario', x, { value: x.value, did: closest(x.value, [...this.scenarioNames]) ?? undefined });
     }
-    for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
+    for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param) && !this.editorName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
     for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
     const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {
@@ -1415,6 +1410,8 @@ class ModelCheck {
     }
   }
   expandedName(name) { const m = /^([A-Za-z_]\w*)\(/.exec(name); return m && this.components.has(m[1]); }
+  /** S_2, the editor id of the instance S(2) of an array (compile-fastsim.js, `eid`). */
+  editorName(name) { const m = /^([A-Za-z]\w*?)(?:_\d+)+_*$/.exec(name); return !!m && this.components.has(m[1]); }
   probeComponentName(name) {
     return [...this.components.values()].some((s) => s.value.callee === 'probe' && s.value.kwargs.some((k) => k.name === 'name' && k.value.type === 'string' && k.value.value === name));
   }

@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {makeLoader} from './helpers/harness.mjs';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {runEvlm, validateEvlm} from '../assets/js/evlm/run.js';
+import {isOff, offId, partsOf, unfold} from '../assets/js/fastsim/scenarios.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsa-')), loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
@@ -97,4 +98,42 @@ end
   const many = (names) => two.replace("disabled=['S2'])", `disabled=[${names}])`).replace("    S2 = constant(y=x, value=7)\n", "    for k = 1:2\n      C(k) = constant(y=x, value=k)\n    end\n");
   for (const n of ["'S1', 'C(2)'", "'S1', 'C_2'"]) assert.equal((await sim(many(n), {scenario: 'a'})).signals.x.at(-1), 1, n);
   assert.equal((await sim(many("'C'"), {scenario: 'a'})).signals.x.at(-1), 3);
+});
+
+test('a name of `disabled` is the same component in the Canvas and in simulate, also when the editor id of an instance collides with a component', async () => {
+  const text = (names, n = 2) => `evlm 1
+model clash
+  parameters
+    N = param(${n}, min=1, max=9, structural=true)
+  end
+  scenarios
+    a = scenario(label='A', values={}, disabled=[${names}])
+    more = scenario(label='More', values={N: 3}, disabled=['C_3', 'C_2'])
+  end
+  netlist
+    for k = 1:N
+      C(k) = constant(y=x(k), value=k)
+    end
+    C_2 = constant(y=z, value=9)
+    D1 = display(u=x(2))
+    D2 = display(u=z)
+  end
+  simulation = transient(tStop=0.001, dt=1e-4, decimation=1)
+end
+`;
+  const off = (t, scenario) => { const c = validateEvlm(t, {values: {scenario}, lang: 'en'}).compiled; return [...(c.model.diagram?.components ?? c.model.netlist.components)].filter((x) => x.disabled).map((x) => c.ids[c.ir.root]?.[x.id] ?? x.id); };
+  const canvas = (t, name) => {   // what the page does with the open model
+    const c = validateEvlm(t).compiled, names = c.ids[c.ir.root], p = partsOf(c.model.diagram ?? c.model.netlist, () => true, names), v = unfold(c.model.scenarios, p).find((s) => s.name === name).values;
+    return Object.keys(v).filter((k) => isOff(k) && v[k]).map((k) => names[offId(k)] ?? offId(k));
+  };
+  for (const [names, want] of [["'C_2'", ['C_2']], ["'C_2_'", ['C(2)']], ["'C(2)'", ['C(2)']], ["'C'", ['C(1)', 'C(2)']]]) {
+    assert.deepEqual(off(text(names), 'a'), want, names); assert.deepEqual(canvas(text(names), 'a'), want, `Canvas ${names}`);
+  }
+  for (const [n, warns] of [['C_2_', false], ['C_1', false], ['Q_1', true]]) assert.equal(validateEvlm(text(`'${n}'`), {values: {scenario: 'a'}}).problems.some((q) => q.kind === 'scenarioOff' && q.message.includes(n)), warns, `warning about ${n}`);
+  // the reader of the component taken out has no source: refused at the check; the other one still would run alone
+  const kinds = (names) => validateEvlm(text(names), {values: {scenario: 'a'}, lang: 'en'}).problems.filter((p) => p.severity === 'error').map((p) => p.message).join();
+  assert.match(kinds("'C_2'"), /\bz\b/); assert.doesNotMatch(kinds("'C_2'"), /x\(2\)/); assert.match(kinds("'C_2_'"), /x\(2\)/); assert.doesNotMatch(kinds("'C_2_'"), /\bz\b/);
+  const alone = (names, gone) => text(names).replace(gone, ''); assert.equal((await sim(alone("'C_2'", '    D2 = display(u=z)\n'), {scenario: 'a'})).signals.D1.at(-1), 2); assert.equal((await sim(alone("'C_2_'", '    D1 = display(u=x(2))\n'), {scenario: 'a'})).signals.D2.at(-1), 9);
+  // the instances are the ones the values of the scenario give
+  assert.deepEqual(off(text("'C'"), 'more'), ['C(3)', 'C_2']);
 });

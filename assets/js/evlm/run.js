@@ -22,7 +22,7 @@
  * @module evlm/run
  */
 import { compileEvlm } from './compile-fastsim.js';
-import { settingsIn, valuesOf } from '../fastsim/scenarios.js';
+import { isOff, offId, partsOf, settingsIn, unfold, valuesOf } from '../fastsim/scenarios.js';
 import { scenarioCommands } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { formatCheck } from './checks.js';
@@ -75,6 +75,14 @@ const SAY = {
   es: { none: (n, all) => `El modelo no tiene el escenario '${n}'${all ? ` (tiene: ${all})` : ''}.`, lost: (n) => `Comandos de ${n} ignorados: el circuito no tiene ese widget de comando activo.` },
 };
 const bare = (v) => (typeof v === 'string' && /^'[\s\S]*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v);
+/** What the scenarios take out of the root model, by the names of the text: {varies, out} sets. The names of `disabled` are read as the Canvas reads them (scenarios.js),
+ *  over the components and editor ids of the model compiled with the scenario's values, which may change how many instances an array has. */
+function partsFor(c, name) {
+  if (!c.model) return null;
+  const names = c.ids?.[c.ir.root] ?? {}, parts = partsOf({ components: [...(c.model.diagram?.components ?? []), ...(c.model.netlist?.components ?? [])] }, () => true, names);
+  const own = Object.entries(valuesOf(unfold(c.model.scenarios ?? [], parts).find((s) => s.name === name))).filter(([k]) => isOff(k)).map(([k, off]) => [names[offId(k)] ?? offId(k), off]);
+  return { varies: new Set(own.map(([n]) => n)), out: new Set(own.filter(([, off]) => off).map(([n]) => n)) };
+}
 /** The scenario `values.scenario` names: {name, scenario, values: what the compiler gets} or {problem}. null: the model has a parameter with that name, or does not compile. */
 function scenarioOf(text, values, { lang, files, path }) {
   const { scenario, ...others } = values, c = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, files, path }), root = c.ir?.models?.[c.ir.root];
@@ -82,7 +90,8 @@ function scenarioOf(text, values, { lang, files, path }) {
   const list = root.scenarios ?? [], name = String(bare(scenario)), found = list.find((s) => s.name === name) ?? list.find((s) => s.label === name);
   if (!found) return { values: others, problem: { where: 'validation', severity: 'error', code: 'E106', kind: 'unknownScenario', line: 1, col: 1, message: (SAY[lang] ?? SAY.en).none(name, list.map((s) => s.name).join(', ')) } };
   const known = root.parameters ?? {}, own = Object.fromEntries(Object.entries(found.values ?? {}).filter(([k]) => Object.hasOwn(known, k)).map(([k, v]) => [k, bare(v)]));
-  return { name: found.name, values: { ...own, ...others }, parts: { varies: list.flatMap((s) => s.disabled ?? []), out: found.disabled ?? [] } };
+  const chosen = { ...own, ...others };
+  return { name: found.name, values: chosen, parts: list.some((s) => s.disabled?.length) ? partsFor(compileEvlm(text, { engine: FASTSIM_ENGINE, lang, values: chosen, files, path }), found.name) : null };
 }
 /** The run settings of the scenario and its commands (`compiled.replay`); its values and the components it takes out are already in what was compiled. */
 function applyScenario(c, { name }, problems, lang) {

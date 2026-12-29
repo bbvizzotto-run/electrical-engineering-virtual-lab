@@ -324,7 +324,7 @@ class ModelExpander {
     return out;
   }
   component(name, call, base) {
-    const c = this.componentLine(name, call, base), out = this.top ? outByScenario(this.parts, name, base, c.group) : undefined;
+    const c = this.componentLine(name, call, base), out = this.top ? outByScenario(this.parts, name) : undefined;
     if (out === true) c.disabled = true; else if (out === false) delete c.disabled;
     return c;
   }
