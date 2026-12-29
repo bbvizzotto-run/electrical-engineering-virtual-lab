@@ -1,3 +1,5 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
+import {checkCircuitState} from './state.js';
 import {initialize} from '../../../assets/js/common.js';
 import {t,language} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
@@ -12,6 +14,7 @@ const tc=key=>t(`circuit_${key}`);
 const $=s=>document.querySelector(s),form=$('#parameters'),family=document.body.dataset.family;
 const allowed=family==='first'?['rc','rl']:['series','parallel'];
 const execution=createCircuitExecution();
+let portable=null;
 let topology=allowed[0],result=null,sequence=0,busy=false,dirty=false,initialized=false;
 let visible={voltage:new Set(),current:new Set()},geometry={},sampleIndex=0,lastError='',scales={};
 const fmt=(n,digits=5)=>new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:digits}).format(n);
@@ -99,7 +102,7 @@ function inspect(index){
  if(!result)return;sampleIndex=Math.max(0,Math.min(result.samples.length-1,Math.round(index)));const s=result.samples[sampleIndex];$('#inspect').value=sampleIndex;
  const v=topology==='rl'?s.vL:s.vc,i=topology==='rc'?s.iC:s.il;
  mathText($('#sample-value'),`t=${num(s.time*1000)}\\,\\mathrm{ms},\\quad ${topology==='rl'?String.raw`v_L`:String.raw`v_C`}=${num(v)}\\,\\mathrm{V},\\quad ${topology==='rc'?String.raw`i_C`:String.raw`i_L`}=${num(i*1000)}\\,\\mathrm{mA},\\quad E=${num(s.energy*1e6)}\\,\\mu\\mathrm{J}`);
- for(const q of ['voltage','current'])if(geometry[q])probe($('#'+q+'-plot'),geometry[q],s);
+ for(const q of ['voltage','current'])if(geometry[q])probe($('#'+q+'-plot'),geometry[q],s);portable?.changed();
 }
 async function run(){
  if(!form.reportValidity())return;
@@ -108,7 +111,7 @@ async function run(){
  try{
   const next=await execution.submit(p);
   if(id!==sequence)return;
-  busy=false;result=next;render();
+  busy=false;result=next;render();portable?.changed();
  }catch(failure){
   if(id!==sequence||failure.name==='AbortError')return;
   busy=false;dirty=true;error(['parameters','resolution','nonfinite'].includes(failure.code)?failure.code:'worker');status();
@@ -135,7 +138,7 @@ form.addEventListener('submit',e=>{e.preventDefault();run();});
 form.addEventListener('input',()=>{dirty=true;status();});
 form.elements.excitation.addEventListener('change',controls);
 document.querySelectorAll('[data-topology]').forEach(b=>b.addEventListener('click',()=>select(b.dataset.topology)));
-$('#reset').addEventListener('click',()=>{history.replaceState(null,'',location.pathname);select(topology,true);});
+$('#reset').addEventListener('click',()=>{if(portable?.reset())return;history.replaceState(null,'',location.pathname);select(topology,true);});
 $('#auto-duration').addEventListener('click',()=>{try{form.elements.duration.value=recommendedDuration(validate(read()));run();}catch(e){error(e.code||'parameters');}});
 $('#analytical').addEventListener('change',draw);$('#inspect').addEventListener('input',e=>inspect(Number(e.target.value)));
 for(const q of ['voltage','current'])$('#'+q+'-plot').addEventListener('pointermove',e=>{if(!result)return;const bounds=e.currentTarget.getBoundingClientRect(),x=(e.clientX-bounds.left)/bounds.width*840;inspect((x-64)/746*(result.samples.length-1));});
@@ -146,13 +149,20 @@ $('#csv').addEventListener('click',()=>{
 });
 $('#svg').addEventListener('click',()=>download(svgBlob(),exportName('svg')));
 $('#png').addEventListener('click',async()=>{const url=URL.createObjectURL(svgBlob());try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas');canvas.width=1680;canvas.height=1320;canvas.getContext('2d').drawImage(img,0,0);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();download(blob,exportName('png'));}catch{$('#message').textContent=t('exportError');}finally{URL.revokeObjectURL(url);}});
-$('#share').addEventListener('click',async()=>{if(!result)return;const url=new URL(location.href);url.search=new URLSearchParams(result.parameters).toString();history.replaceState(null,'',url);try{await navigator.clipboard.writeText(url.href);$('#message').textContent=t('copied');}catch{$('#share-url').hidden=false;$('#share-url').value=url.href;$('#share-url').select();$('#message').textContent=t('copyFallback');}});
+$('#share').addEventListener('click',async()=>{if(!result)return;let url;try{url=await portable.shareURL();if(!url)throw Error();}catch{return;}url.search='';if(window.parent===window)history.replaceState(null,'',url);try{await navigator.clipboard.writeText(url.href);$('#message').textContent=t('copied');}catch{$('#share-url').hidden=false;$('#share-url').value=url.href;$('#share-url').select();$('#message').textContent=t('copyFallback');}});
 document.addEventListener('languagechange',()=>{if(initialized){controls();render();}});
 try{
  await initialize();initialized=true;
  const query=new URLSearchParams(location.search),candidate=query.get('topology')||topology;let invalid=!allowed.includes(candidate),p={...presets[invalid?topology:candidate]};
  if(!invalid){for(const key of Object.keys(p))if(query.has(key))p[key]=['topology','excitation'].includes(key)?query.get(key):query.get(key).trim()===''?NaN:Number(query.get(key));try{validate(p);}catch{invalid=true;}}
  if(invalid)p={...presets[topology]};fill(p);resetVisibility();controls();run();if(invalid)$('#message').textContent=t('queryError');
+ portable=await registerPageState({id:family==='first'?'rc-rl-first-order':'rlc-second-order',version:1,
+  check:input=>checkCircuitState(input,allowed),
+  read:()=>({parameters:read(),analytical:$('#analytical').checked,sampleIndex,visible:{voltage:[...visible.voltage],current:[...visible.current]},scales}),
+  write:saved=>{execution.cancelAll();++sequence;result=null;geometry={};fill(saved.parameters);
+   visible={voltage:new Set(saved.visible.voltage),current:new Set(saved.visible.current)};scales=saved.scales;
+   sampleIndex=saved.sampleIndex;$('#analytical').checked=saved.analytical;controls();run();
+  }},{translate:t});
 }catch(e){console.error(e);error('load');}
 
 window.addEventListener('pagehide',()=>{++sequence;execution.cancelAll();if(busy){busy=false;dirty=true;status();}});

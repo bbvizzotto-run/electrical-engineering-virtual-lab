@@ -1,8 +1,9 @@
+import {registerPageState} from '../../../assets/js/app-state-page.js';
 import {initialize} from '../../../assets/js/common.js';
-import {formatNumber, language} from '../../../assets/js/i18n.js';
+import {formatNumber, language,t} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {numberLatex, proseParts} from '../../electrical-circuits/shared/presentation.js';
-import {DEFAULT_PARAMETERS} from './model.js';
+import {DEFAULT_PARAMETERS,checkState} from './model.js';
 import {createPlots} from './plots.js';
 
 const $ = id => document.getElementById(id);
@@ -36,6 +37,7 @@ const normalizers = [
 ];
 const csvHeader = 'time,r,theta1,theta2,thetay,thetar,y,ym,e1,u,p11,p22,p33,p44,w1,w2,normtheta,M0,2M0,m,E1';
 
+let portable=null, viewState=null;
 let dictionary, result, worker, error, exporting = false, windowError = false, initialized = false;
 
 function tr(key, values = {}) {
@@ -194,6 +196,7 @@ function finishRun(message) {
     result = message.result;
     windowError = false;
     plots.show(result);
+    if(viewState&&viewState[1]<=result.time[result.N-1]+1e-12)plots.view(viewState);else viewState=null;
     renderCoefficients();
   } else {
     result = undefined;
@@ -201,7 +204,7 @@ function finishRun(message) {
     plots.clear();
     $('coefficients').hidden = true;
   }
-  renderState();
+  renderState();portable?.changed();
   if (error?.details?.id && $(error.details.id)) $(error.details.id).focus();
 }
 
@@ -264,8 +267,9 @@ async function exportCsv() {
   }
 }
 
-$('settings').addEventListener('submit', event => { event.preventDefault(); run(); });
-$('reset').addEventListener('click', resetFields);
+$('settings').addEventListener('input',()=>{viewState=null;});
+$('settings').addEventListener('submit', event => { event.preventDefault(); viewState=null; run(); });
+$('reset').addEventListener('click',()=>{if(!portable?.reset()){viewState=null;resetFields();}});
 $('csv').addEventListener('click', exportCsv);
 $('window').addEventListener('submit', event => {
   event.preventDefault();
@@ -273,11 +277,11 @@ $('window').addEventListener('submit', event => {
   const lo = $('lo').valueAsNumber, hi = $('hi').valueAsNumber;
   const end = result.time[result.N - 1];
   windowError = !(lo >= 0 && hi > lo && hi <= end + 1e-12);
-  if (!windowError) plots.view([lo, hi]);
+  if (!windowError){viewState=[lo,hi];plots.view(viewState);portable?.changed();}
   renderState();
 });
 $('full').addEventListener('click', () => {
-  windowError = false;
+  windowError = false;viewState=null;
   plots.view([0, result.time[result.N - 1] || result.ts]);
   renderState();
 });
@@ -291,7 +295,12 @@ try {
   resetFields();
   await initialize();
   initialized = true;
-  run();
+  portable=await registerPageState({id:'mrac-design',version:1,check:checkState,
+    read:()=>({parameters:readParameters(),view:viewState}),
+    write:saved=>{worker?.terminate();worker=null;resetFields();for(const [key,value] of Object.entries(saved.parameters))controls[key].value=Array.isArray(value)?`[${value.join(' ')}]`:value;
+      viewState=saved.view;if(viewState){$('lo').value=viewState[0];$('hi').value=viewState[1];}run();
+    }},{translate:t});
+  if(!worker)run();
 } catch (failure) {
   console.error(failure);
   $('error').textContent = dictionary ? tr('loadError') : 'Unable to load MRAC Design.';

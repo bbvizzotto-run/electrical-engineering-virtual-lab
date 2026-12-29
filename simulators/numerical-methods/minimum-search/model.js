@@ -20,3 +20,19 @@ export function gradientArrow(gradient, range) {
  const length=(range[1]-range[0])*0.08;
  return gradient.map(value=>value/magnitude*length);
 }
+
+
+export function checkProject(data) {
+ const fields=['function','x0','y0','tol','maxIter','maxEval'];
+ if(!data||typeof data!=='object'||Object.keys(data).length!==fields.length||!fields.every(id=>Object.hasOwn(data,id))||
+ !Object.hasOwn(functions,data.function)||!fields.slice(1).every(id=>Number.isFinite(data[id]))||
+ data.tol<1e-14||data.tol>1||!Number.isInteger(data.maxIter)||data.maxIter<1||data.maxIter>1000||
+ !Number.isInteger(data.maxEval)||data.maxEval<1||data.maxEval>10000)throw new RangeError('parameters');
+ return Object.fromEntries(fields.map(key=>[key,data[key]]));
+}
+export function checkState(input) {
+ const parameters=checkProject(input?.parameters);
+ if(!['2d','3d'].includes(input.view)||(input.view==='3d'&&functions[parameters.function].dimension!==2)||
+ !Number.isInteger(input.index)||input.index<0||input.index>parameters.maxIter)throw new RangeError('view');
+ return {parameters,view:input.view,index:input.index};
+}

@@ -254,6 +254,25 @@ try {
     await click('#app-setup-cancel');
   }
 
+  // A circuit with an asynchronous solver restores both topology and parameters.
+  if (runs('teacher')) {
+    await editor('pt-BR');
+    await add('rc-rl-first-order');
+    await prepare();
+    await inside(DIALOG, press('[data-topology="rl"]'));
+    await inside(DIALOG, set('[name="resistance"]','150'));
+    await click('#app-setup-use');
+    await save();
+    const state = JSON.parse((await element())['data-app-values']).state;
+    assert.equal(state.parameters.topology, 'rl');
+    assert.equal(state.parameters.resistance, 150);
+    await prepare();
+    assert.equal(await inside(DIALOG, value('[name="resistance"]')), '150');
+    assert.equal(await inside(DIALOG, "document.querySelector('[data-topology=rl]').getAttribute('aria-pressed')"), 'true');
+    await page.wait(async()=>await inside(DIALOG, "!!document.querySelector('#metrics').textContent"), 'Circuito RL recalculado');
+    await click('#app-setup-cancel');
+  }
+
   if (runs('teacher')) for (const app of apps) {
     const use = CASES[app.id];
     await editor('pt-BR');

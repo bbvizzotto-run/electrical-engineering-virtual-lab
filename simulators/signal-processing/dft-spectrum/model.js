@@ -218,3 +218,24 @@ export function parseSamples(text) {
 }
 
 export const internals = Object.freeze({degrees, radians});
+
+
+import {presets} from './presets.js';
+
+export function checkState(input) {
+ if(!input||input.mode!=='synthetic'||!['half','full'].includes(input.view)||typeof input.showSamples!=='boolean'||
+ !Number.isFinite(input.maxFrequency)||input.maxFrequency<.001||input.maxFrequency>1e6||
+ (typeof input.preset!=='string'||(input.preset!=='custom'&&!Object.hasOwn(presets,input.preset)))||!Number.isInteger(input.selectedK))throw new RangeError('state');
+ const p=validate(input.parameters);
+ if(input.selectedK<0||input.selectedK>=p.samples)throw new RangeError('bin');
+ const scales={};
+ for(const key of ['time','amp']){
+  scales[key]={};
+  for(const kind of ['ref','cur']){
+   const range=input.scales?.[key]?.[kind];
+   if(!Array.isArray(range)||range.length!==2||!range.every(Number.isFinite)||range[1]<=range[0])throw new RangeError('scale');
+   scales[key][kind]=[...range];
+  }
+ }
+ return {mode:'synthetic',parameters:p,view:input.view,showSamples:input.showSamples,maxFrequency:input.maxFrequency,preset:input.preset,selectedK:input.selectedK,scales};
+}
