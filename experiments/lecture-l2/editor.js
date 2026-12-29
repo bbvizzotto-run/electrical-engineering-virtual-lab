@@ -79,7 +79,7 @@ import { createRulers } from './rulers.js';
 import { readCircuitDrawing, readLectureImage } from './image-file.js';
 import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
-import { createPresentation } from './presentation.js';
+import { createPresentation, printLecture } from './presentation.js';
 import { createLecturePresenter } from './presenter.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
@@ -1346,6 +1346,28 @@ async function present({ fromStart = false, reading = false } = {}) {
   } catch (error) { say('error-present', error); }
 }
 
+/** `kind`: slides or reading, whatever is being shown. The lesson stays as it is. */
+async function exportPdf(kind) {
+  if (busy) return;
+  document.activeElement?.blur();
+  const { model } = editor;
+  const version = loadVersion;
+  busy = true;
+  status();
+  say('pdf-preparing');
+  try {
+    const equations = await math.all(model);
+    const printed = await printLecture(model, equations, kind);
+    if (version === loadVersion) say(printed ? 'pdf-done' : 'pdf-blocked', !printed);
+  } catch (error) {
+    if (version === loadVersion) say('error-pdf', error);
+  } finally {
+    busy = false;
+    status();
+    get('more-menu').focus();
+  }
+}
+
 /**
  * A new object goes to the end of the flow. When all the others have a place, as in an imported slide with a diagram, the flow does not know
  * where there is room: a new one that would cover another goes below all of them, in the same step of the history.
@@ -1680,6 +1702,8 @@ get('close-grid').addEventListener('click', () => get('slide-grid').close());
 get('save-lesson').addEventListener('click', save);
 get('present').addEventListener('click', () => void present());
 get('read').addEventListener('click', () => void present({ reading: true }));
+get('pdf-slides').addEventListener('click', () => void exportPdf('slides'));
+get('pdf-reading').addEventListener('click', () => void exportPdf('reading'));
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });
