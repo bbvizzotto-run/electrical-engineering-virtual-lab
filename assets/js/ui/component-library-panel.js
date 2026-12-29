@@ -297,6 +297,8 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     body.scrollTop = scroll;
     if (focusKey) { const k = focusKey; focusKey = null; const n = k.startsWith('#') ? dlg.querySelector(k) : dlg.querySelector(`[data-key="${CSS.escape(k)}"]`); (n?.disabled ? n.parentElement.querySelector('button:not(:disabled)') : n)?.focus(); if (n?.type === 'search') n.setSelectionRange(n.value.length, n.value.length); else n?.select?.(); }   // a busca continua de onde parou
   }
+  /** Forgets what was open in the window. */
+  const reset = () => { editing = confirming = pendingFile = null; officialAsk++; };
   function build() {
     const input = mk('input', {type: 'file', accept: LIBRARY_EXTENSION, hidden: true, id: 'lib-file'});
     input.addEventListener('change', async () => { const f = input.files?.[0]; input.value = ''; if (f) await readFile(f); });
@@ -308,7 +310,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
       mk('p', {class: 'lib-status ce-hint', role: 'status', hidden: true}), mk('div', {class: 'lib-list'}));
     dlg.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); });
     dlg.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); readFile(f); } });
-    dlg.addEventListener('close', () => { editing = confirming = pendingFile = null; officialAsk++; });
+    dlg.addEventListener('close', () => { if (!dlg.open) reset(); });   // the event comes after the closing: the window may be open again, with something else in it
     document.body.append(dlg);
   }
   async function readFile(f) {
@@ -378,7 +380,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
   }
   catalog.subscribe(() => { if (dlg?.open && !editing && !confirming) render(); });
   return {
-    open() { if (!dlg) build(); status(''); if (catalog.entries.length) loadIndex({fresh: true}); render(); if (!dlg.open) dlg.showModal(); },   // com bibliotecas instaladas, o catálogo é consultado para avisar de versão nova
+    open() { if (!dlg) build(); if (!dlg.open) reset(); status(''); if (catalog.entries.length) loadIndex({fresh: true}); render(); if (!dlg.open) dlg.showModal(); },   // com bibliotecas instaladas, o catálogo é consultado para avisar de versão nova
     offer, openAdd, problemText,
     refreshLabels() { if (dlg?.open) render(); },
   };
