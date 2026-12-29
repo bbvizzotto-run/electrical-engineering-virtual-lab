@@ -60,7 +60,7 @@ A região pode chamar funções locais numéricas com dependências estáticas, 
 Branch `codex/studio-parfor`, base `1eb6954` (PR #129), VERSION 1.1.93.
 Run/Fast Run aceitam regiões numéricas independentes com saídas y(i) prealocadas,
 sem converter for ou modelos em paralelo. Host usa dois Workers filhos por padrão;
-`parfor (i=1:n, workers=4)` ou `parfor (i=1:n, 4)` escolhem de 1 a 32 por laço;
+`parfor (i=1:n, workers=4)` ou `parfor (i=1:n, 4)` escolhem um máximo de Workers por laço (inteiro positivo; rodam no máximo threads − 1 por vez);
 Stop cancela todos. Capturas reais, temporários por iteração e confirmação atômica.
 [Contrato, sintaxe e limites](SCRIPT-PARFOR.md). parfor ainda não é compatibilidade
 integral MATLAB/Octave; funções locais, reduções, controle de fluxo, arquivos e figuras

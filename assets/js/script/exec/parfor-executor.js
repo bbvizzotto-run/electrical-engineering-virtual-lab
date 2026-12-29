@@ -2,7 +2,8 @@ import { createWorkerTaskManager } from '../../workers/task-manager.js';
 import { PARFOR_LIMITS, readPlan, inputBytes, parforError, validateParforWorkers, resultWidths, readEvlmPayload } from './parfor-data.js';
 
 // Host-side ownership makes Stop/dispose terminate all calculation Workers explicitly.
-export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers } = {}) {
+import { defaultThreads } from '../../workers/thread-budget.js';
+export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers, device = globalThis.navigator } = {}) {
   validateParforWorkers(workers);
   // uma região que simula (.evlm na iteração) tem prazo maior por bloco, em Workers próprios
   // `plan.tolerant` (particleswarm, uma região por iteração da busca) mantém os Workers entre regiões, até release()
@@ -18,7 +19,7 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
   });
   let busy = false, disposed = false;
   return {
-    async run({ text, bounds, inputs, lang, widths: requestedWidths, workers: requestedWorkers = workers, evlm }) {
+    async run({ text, bounds, inputs, lang, widths: requestedWidths, workers: requestedWorkers = workers, evlm }, { onReduced } = {}) {
       if (disposed) throw parforError('parallel executor disposed');
       if (busy) throw parforError('parallel region already active');
       validateParforWorkers(requestedWorkers);
@@ -29,7 +30,9 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
       const waits = plan.waits === true, keep = plan.tolerant === true, lanes = pools[`${waits ? 'waits' : 'plain'}${keep ? 'Kept' : ''}`];
       busy = true;
       try {
-        const activeWorkers = Math.min(requestedWorkers, count), chunks = [];
+        // `workers` is a maximum: never more blocks (a Worker each) than the iterations, nor than the device runs at once (thread-budget.js: threads minus one, less with little memory)
+        const activeWorkers = Math.min(requestedWorkers, count, defaultThreads(device)), chunks = [];
+        if (activeWorkers < Math.min(requestedWorkers, count)) onReduced?.({ requested: requestedWorkers, used: activeWorkers });
         for (let lane = 0; lane < activeWorkers; lane++) {
           const start = bounds[0] + Math.floor(lane * count / activeWorkers);
           const end = bounds[0] + Math.floor((lane + 1) * count / activeWorkers) - 1;

@@ -30,7 +30,7 @@ for (const mode of ['debug', 'fast']) {
     assert.equal(result.ok,true); assert.equal(Object.hasOwn(result.env,'workers'),false);
   });
   test(`parfor ${mode}: invalid worker counts fail even for an empty region and preserve outputs`, async () => {
-    for (const count of ['0','-1','1.5','33','Inf','NaN','true','[2 4]',"'4'"]) {
+    for (const count of ['0','-1','1.5','Inf','NaN','true','[2 4]',"'4'"]) {
       for (const end of [0,2]) {
         const result = await runScript(`y=ones(1,2); parfor (i=1:${end}, workers=${count}); y(i)=i; end`,{mode,parfor});
         assert.equal(result.ok,false,count); assert.equal(result.error.code,'parforFailed',count);
@@ -92,7 +92,7 @@ test('executor balances every iteration across requested lanes and validates cou
     }
     terminate() {}
   }
-  const executor=createParforExecutor({createWorker:()=>{created++;return new WorkerStub();}});
+  const executor=createParforExecutor({device:{hardwareConcurrency:64},createWorker:()=>{created++;return new WorkerStub();}});
   const text=JSON.stringify({index:'i',inputs:[],outputs:['y'],body:'y(i)=i;',line:1,bodyLine:1});
   try {
     for(const workers of [undefined,4,10,1,32,undefined]) {
@@ -106,7 +106,7 @@ test('executor balances every iteration across requested lanes and validates cou
     const before=created;
     await executor.run({text,bounds:[1,1,0],inputs:[],workers:32});
     assert.equal(created,before);
-    for(const workers of [0,33,NaN,'4',true])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
+    for(const workers of [0,-1,1.5,NaN,'4',true,1e20])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
     assert.equal(created,before);
   }finally{executor.dispose();}
   await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[]}));
@@ -206,4 +206,26 @@ test('parallel child plans reject linked script control-flow markers explicitly'
  const source='y=zeros(1,2); parfor i=1:2; y(i)=simular(i); end';
  const externalFiles={'simular.m':'function y=simular(x)\nsetup;\ny=x;\nend','setup.m':'x=x+1;\nreturn;'};
  assert.equal(translate(source,{externalFiles}).errors[0].code,'parforUnsupported');
+});
+
+test('workers is a maximum: never more Workers than threads minus one (less with little memory) or than iterations; the reduction is reported; a huge request creates no more', async () => {
+  const { createParforExecutor } = await import('../assets/js/script/exec/parfor-executor.js');
+  const text = JSON.stringify({ index: 'i', inputs: [], outputs: ['y'], body: 'y(i)=i;', line: 1, bodyLine: 1 });
+  // [device, workers, iterations, Workers created, reported]
+  for (const [device, workers, n, expected, reported] of [[{ hardwareConcurrency: 4 }, 8, 40, 3, true], [{ hardwareConcurrency: 2 }, 4, 40, 1, true], [{ hardwareConcurrency: 16 }, 4, 40, 4, false], [{ hardwareConcurrency: 4 }, 3, 40, 3, false],
+    [{ hardwareConcurrency: 22 }, 50, 40, 21, true], [{ hardwareConcurrency: 16, deviceMemory: 2 }, 8, 40, 2, true], [{ hardwareConcurrency: 3 }, 100000, 100000, 2, true], [{ hardwareConcurrency: 64 }, 100000, 5, 5, false]]) {
+    let live = 0, peak = 0, created = 0; const notes = [];
+    class W extends EventTarget {
+      constructor() { super(); created++; live++; peak = Math.max(peak, live); }
+      postMessage(m) { setTimeout(() => this.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'parfor-task-result', id: m.id, values: Float64Array.from({ length: m.end - m.start + 1 }, (_, i) => m.start + i) } })), 1); }
+      terminate() { live--; }
+    }
+    const ex = createParforExecutor({ device, createWorker: () => new W() });
+    try {
+      const v = await ex.run({ text, bounds: [1, 1, n], inputs: [], workers }, { onReduced: (x) => notes.push(x) });
+      assert.deepEqual([...v.subarray(0, 3)], [1, 2, 3].slice(0, Math.min(3, n))); assert.equal(v.length, n);
+      assert.equal(created, expected, JSON.stringify(device)); assert.ok(peak <= expected); assert.equal(notes.length, reported ? 1 : 0);
+      if (reported) assert.deepEqual(notes[0], { requested: workers, used: expected });
+    } finally { ex.dispose(); }
+  }
 });

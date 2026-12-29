@@ -234,23 +234,23 @@ end
 ```
 
 A segunda forma segue a sintaxe MATLAB; `workers = 4` é uma extensão explícita do
-EEVL. O rótulo não atribui uma variável no workspace. O argumento pode ser uma
+EEVL e é um **máximo**: nunca há mais Workers (um por bloco de iterações) do que as iterações, nem do que o aparelho roda ao mesmo tempo, que são os threads menos um (um fica com o sistema operacional) e, com pouca memória informada pelo navegador (até 4 GB), no máximo 4 ou 2 (`assets/js/workers/thread-budget.js`, a mesma política dos cenários do FastSim). Quando o número pedido é reduzido, a saída traz um aviso, uma vez por configuração em cada execução. O rótulo não atribui uma variável no workspace. O argumento pode ser uma
 expressão escalar numérica (por exemplo `k+1`), avaliada uma vez antes da região,
-e deve resultar em inteiro de 1 a 32. Valores inválidos dão erro, inclusive em
+e deve resultar em inteiro positivo, sem teto fixo. Valores inválidos dão erro, inclusive em
 intervalos vazios, antes de criar auxiliares. Zero não é aceito: diferentemente
 do MATLAB, não existe modo sequencial de `parfor`; para isso, use `for`.
 
 O valor vale só para aquele laço; o próximo sem opção volta a dois. A quantidade
 real é o mínimo entre o pedido e o número de iterações; intervalos vazios não
 criam Workers. O host distribui blocos contíguos com tamanhos que diferem em no
-máximo uma iteração. Não há ajuste por `hardwareConcurrency`, pool persistente
+máximo uma iteração. Não há pool persistente
 nem garantia de que o sistema execute todos fisicamente ao mesmo tempo. Mais
 Workers podem aumentar tempo e memória, mesmo em uma máquina com muitos núcleos.
 
 ## Execução, segurança e limites
 
 O runtime suspende a região e pede trabalho ao host. Por padrão dois Workers auxiliares
-executam blocos contíguos de iterações independentes, com opção de 1 a 32 por laço.
+executam blocos contíguos de iterações independentes, com opção de um máximo por laço, sem teto fixo.
 Há um Worker novo por bloco. O host reutiliza o gerenciador compartilhado
 de tarefas, guarda todas as referências e termina os auxiliares em Stop/dispose.
 Falha em um bloco cancela os demais. O Worker da sessão continua responsável por
@@ -267,7 +267,7 @@ Limites de `exec/parfor-data.js`:
 |---|---:|
 | Iterações por região | 100.000 |
 | Dados numéricos capturados + saídas existentes + resultado estimado | 16 MiB |
-| Workers auxiliares por região | padrão 2; opção de 1 a 32, limitada às iterações |
+| Workers auxiliares por região | padrão 2; opção de um máximo, limitada às iterações |
 | Prazo real por bloco, incluindo carga/tradução | 30 s; 10 min se a região simula |
 | Elementos por nova matriz dentro de uma iteração | 262.144 |
 | Texto do plano validado | 65.536 unidades UTF-16 |
