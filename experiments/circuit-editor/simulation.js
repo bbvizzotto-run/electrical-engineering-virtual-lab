@@ -114,7 +114,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, onTransient = () => {}, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -342,6 +342,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
       last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: stepSignalsMismatch || !outs.length ? null : sig};
       if (mine.signal.aborted) return;
+      if (kind === 'tran') onTransient(netlist, {tran: r});   // the widgets of the diagram show the end of the run (of the first value, with `.step`)
       for (const o of outs) showFigure(o.spec);
       // the measured signals and the .meas values are variables of the Workspace table (name, size, class), as in MATLAB
       const signalRows = !outs.length || stepSignalsMismatch ? [] : Object.entries(sig).map(([k, v]) => { const cols = v?.columns ? v.columns.length : 1, n = v?.columns ? v.columns[0].length : v.length; return variableRow({name: shownAs[k] ?? k, text: `matrix ${n}x${cols}`}); });

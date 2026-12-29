@@ -18,7 +18,10 @@ import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
 import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
-import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
+import {metersOf, meterValues, tranSignals, readingText} from '../../assets/js/circuits/meter-signals.js';
+import {SPICE_WIDGET_KINDS} from '../../assets/js/editor/domains/spice-widgets.js?v=1.1.183';
+import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
+import {lastFinite} from '../../assets/js/editor/widgets/sink-feed.js?v=1.1.183';
 import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {visibleNodes} from '../../assets/js/circuits/internal-nodes.js';
@@ -124,7 +127,7 @@ function trackVgndStyle() {
   knownVgndStyles = now;
 }
 // Palette groups after the plain list of circuit components (docs/SHARED-COMPONENTS.md, sections 3.2 and 3.3).
-const PALETTE_GROUPS = ['math', 'logic', 'power'];
+const PALETTE_GROUPS = ['widgets', 'math', 'logic', 'power'];
 const CAT_KEY = 'eevl-circuit-editor-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category (basic) is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
@@ -154,6 +157,7 @@ function buildPalette() {
     const id = PALETTE_GROUPS.includes(d.category) ? d.category : 'basic', {grid, count} = cats[id];
     const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
     const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), 'data-group': id});
+    if (tr('tip.' + name) !== 'tip.' + name) b.title = tr('tip.' + name);
     try {
       b.append(previewSvg(name, params, pv?.rotation ?? 0));
     } catch { /* no preview */ }
@@ -347,18 +351,27 @@ function looseNodes() { try { return buildNetlist(doc).diagnostics.find((d) => d
 let opSignals = null;
 function clearOperatingPoint() {
   opAbort?.abort(); opSignals = null;
-  if (meterReadings().size) { setMeterReadings(null); view?.refresh(); }
+  if (meterReadings().size || widgetRunState.size) { setMeterReadings(null); widgetRunState.clear(); view?.refresh(); }
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
   wsView?.clearResults();
 }
+/** What the widgets of the diagram show, {id: {value}}: the voltage of their node at the operating point `op`, or at the last instant of the transient `tran`. */
+function showWidgets(netlist, {op = null, tran = null}) {
+  const ms = metersOf(doc.state.components, netlist, SPICE_WIDGET_KINDS);
+  if (!ms.length) return;
+  const read = tran ? tranSignals(tran, ms, 'volt').nodeVoltages : Object.fromEntries(meterValues(op, ms));
+  widgetRunState.setMany(Object.fromEntries(ms.map((m) => [m.id, {value: tran ? lastFinite(read[m.id]) : read[m.id]}])));
+  view.refresh();
+}
+const widgetStates = () => doc.state.components.flatMap((c) => { const s = widgetRunState.get(c.id); return s ? [[c.id, s]] : []; });
 // ---------- simulation state of a project tab (doc-tabs registerState): results, Workspace rows, figures, operating point, meter readings ----------
 // {data: structured-clonable values, dom: nodes of the status lines}. A run in progress is not captured (switching tabs cancels it).
 function captureSim() {
   if (!figures || !results || results.running) return null;
   const r = results.exportState(), fig = figures.exportState(), op = $('#op-result');
   const hasWs = wsView.rows().some((x) => x.group !== 'script') || wsView.exportState().script.length > 0;
-  if (!r && !fig.figures.length && !opSignals && !op.childNodes.length && !meterReadings().size && !hasWs) return null;
-  return {data: {results: r?.data ?? null, figures: fig, ws: wsView.exportState(), opSignals, opResult: op.dataset.result ?? null, meters: [...meterReadings()]},
+  if (!r && !fig.figures.length && !opSignals && !op.childNodes.length && !meterReadings().size && !widgetRunState.size && !hasWs) return null;
+  return {data: {results: r?.data ?? null, figures: fig, ws: wsView.exportState(), opSignals, opResult: op.dataset.result ?? null, meters: [...meterReadings()], widgets: widgetStates()},
     dom: {results: r?.dom.status ?? [], op: [...op.childNodes].map((n) => n.cloneNode(true))}};
 }
 function restoreSim(s) {
@@ -371,6 +384,7 @@ function restoreSim(s) {
     const op = $('#op-result'); op.replaceChildren(...s.dom.op.map((n) => n.cloneNode(true)));
     if (s.data.opResult) op.dataset.result = s.data.opResult;
     if (s.data.meters.length) setMeterReadings(s.data.meters);
+    widgetRunState.setMany(Object.fromEntries(s.data.widgets));
   }
   view.refresh(); scriptsPanel?.sync();
 }
@@ -442,6 +456,7 @@ async function runOperatingPoint() {
     // The meters show what they read, beside their symbol.
     const ms = metersOf(doc.state.components, netlist);
     if (ms.length && r.converged) { setMeterReadings([...meterValues(r, ms)].map(([id, v]) => [id, readingText(v, ms.find((m) => m.id === id).kind, formatSpiceNumber)])); view.refresh(); }
+    if (r.converged) showWidgets(netlist, {op: r});
   } catch (e) {
     if (e?.name === 'AbortError') return;
     const m = e?.code === 'SIGNAL_NAME_COLLISION' ? e.message : tr('opError', {message: String(e?.message ?? e)});
@@ -767,7 +782,7 @@ async function boot() {
     onWorkspace: (rows) => wsView.setResults(rows), onMessage: log, onRunStart: () => consolePanel?.clearWarnings(),
     onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
-    looseNodes, showLooseNodes,
+    looseNodes, showLooseNodes, onTransient: showWidgets,
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
