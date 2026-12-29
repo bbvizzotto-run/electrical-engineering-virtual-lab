@@ -151,11 +151,34 @@ com o adaptador correspondente, como já fazem com os blocos Math/Logic.
 | **W3** | Comandos no FastSim: `slider`, `numeric`, `switch`, `button` (estado mantido × eventos pressionar/soltar), ligação a porta de **Controle externo**; persistência no `.evlm`; repetição da sequência por `simulate()` sem Canvas; comportamento ao pausar, reiniciar e abrir modelo anterior. | W2 |
 | **W4** | **Ensaio de aceitação** do ROADMAP automatizado (seção 5), com os casos de chave, LED, toque, teclado, limites e conexão incompatível. | W3 |
 | **W5** | Expansão após validar o primeiro conjunto: `knob`, `selector`, `xy`, `gauge`, `bar`, `xyscope`; ajuda de componente, exemplos, tour. | W4 |
-| **W6** | EEVL Spice (**futuro**, depois do FastSim): sinks por probe e source como fonte elétrica explícita; round-trip de texto. | W4 |
+| **W5a** | **Osciloscópio interativo completo** (seção 4.1): janelas de visualização, aquisição e salvamento separadas; buffer circular de amostras brutas; trigger; captura estável; congelar, cursores, CSV; configuração no modelo. Antes de levar a funcionalidade ao Spice; não bloqueia W0 a W4. | W4 |
+| **W6** | EEVL Spice (**futuro**, depois do FastSim e da W5a): sinks por probe e source como fonte elétrica explícita; round-trip de texto. | W4, W5a |
 | **W7** | Presenter Mode, EEVL Lecture e AI Connection (se houver ferramenta relevante e não redundante). | W5 |
 
 W1 e a primeira parte de W2 podem andar em paralelo depois de W0. O FastSim é o primeiro
 consumidor, como no ROADMAP; o Spice só entra em W6.
+
+### 4.1 W5a: osciloscópio interativo completo (complemento de 29/12/2026)
+
+Objetivo confirmado por Lucas: **simulação ao vivo interativa**, não necessariamente sincronizada com o relógio real (não confundir
+relógio real com tempo simulado), e uso de **buffer circular** para as amostras. Esta seção só planeja; nada disto entra nas PRs de W0 a W4.
+
+- **Três coisas separadas:** a janela de visualização (`time/div` ou duração), a janela de aquisição e armazenamento (duração configurável)
+  e o passo de salvamento, independente do passo do solver. A decimação gráfica nunca substitui a amostra guardada.
+- **Buffer circular** limitado por tempo, número de amostras e memória, com os instantes efetivos do motor e todos os canais; serve à execução
+  contínua indefinida. Cheio, substitui as amostras mais antigas e mantém a ordem cronológica na leitura e na exportação. Não guarda só traços decimados para a tela.
+- **Trigger:** fonte (canal ou entrada externa opcional), nível, borda de subida ou descida, posição / % de pré-trigger e holdoff; modos
+  Free Run, Auto, Normal e Single. O cruzamento é detectado antes da decimação gráfica e, de preferência, antes da decimação de salvamento, com os instantes efetivos
+  do motor. Single congela o **instrumento**, não a simulação.
+- **Captura estável:** o buffer circular fornece o pré-trigger e o pós-trigger se completa; a captura fica separada da aquisição, que continua.
+  Vários canais e sua base temporal, inclusive sinais discretos, sem exigir mudança na integração.
+- **Análise e saída:** congelar, zoom e cursores, salvar captura ou resultado, exportar CSV das amostras armazenadas. A configuração do instrumento
+  é persistida no modelo; a **captura salva** é distinta do **cenário de comandos reproduzível** (§7).
+- **Memória:** capacidade padrão e limites concretos ficam para a implementação; a política de memória aparece no Inspector.
+- **Testes:** wrap-around, capacidade e memória limitada, ordem depois do wrap, trigger perto do wrap e entre fatias, PWM, pré e pós-trigger,
+  vários canais, pausa e Single, execução prolongada, e igualdade numérica dos resultados com e sem aquisição.
+- **Base já existente:** o `scope` da W1 usa o buffer ao vivo e a decimação min/max (`live-buffer.js`, `trace.js`); a W5a o substitui, para o instrumento completo,
+  por aquisição própria, sem alterar o passo do solver.
 
 ## 5. Testes e validação
 
@@ -250,4 +273,4 @@ de testar o canal de entrada sem um leitor real; não recomendo.
 | W2 | Implementada: PR #972 empilhada sobre a #971 (merge depois da #971) |
 | W3a | Implementada: PR #973 empilhada sobre a #972 (comandos ao vivo; sem persistência) |
 | W3b | Não iniciada (cenário no .evlm, reprodução opcional, reinício, modelo antigo) |
-| W4 a W7 | Não iniciadas |
+| W4, W5, W5a, W6, W7 | Não iniciadas (W5a planejada em 4.1, depois da W4) |
