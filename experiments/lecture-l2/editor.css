@@ -317,6 +317,12 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
 .object-content :is([data-app], [data-sim])::after { content: attr(data-hint); color: var(--lecture-muted); font-size: .8em; }
+/* The application runs on the slide. Its frame does not take the mouse: selecting, dragging and the double click belong to the object. */
+.object-content > [data-app][data-app-state] { position: relative; height: 100%; min-height: 12rem; }
+.object-content > [data-app][data-app-state] > a { visibility: hidden; position: absolute; }
+.object-content > [data-app][data-app-state]::after { display: none; }
+.object-content > [data-app][data-app-state] > .app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; pointer-events: none; }
+.object-content > [data-app][data-app-state] > .app-status { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--lecture-muted); }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }
 .selection { position: absolute; z-index: 999; pointer-events: none; }
 /* The outline is thin, but a wider band around it drags the object. */
