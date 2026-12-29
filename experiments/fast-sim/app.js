@@ -1879,18 +1879,18 @@ const LIVE_KEY = 'eevl-fast-sim-live', CONT_KEY = 'eevl-fast-sim-continuous', WI
 const readerRun = () => ({live: store.get(LIVE_KEY) === '1', continuous: store.get(CONT_KEY) === '1', realtime: store.get(RT_KEY) === '1', window: Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1});
 let {live: liveOn, continuous: contOn, realtime: realtimeOn, window: windowSec} = readerRun();
 // An example with commands says how it runs (`run` in examples.js): this holds for its tab only, and what is changed there is not kept as the choice of the reader.
-let tabHasRun = false, readerAnalysis = 'tran';
+let tabHasRun = false, readerAnalysis = 'tran', readerMode = 'edit';
 const keepRun = (key, value) => { if (!tabHasRun) store.set(key, value); };
-/** {live, continuous, realtime, window, mode, analysis} of this tab, or null: the choices of the reader again (and Edit, when the tab that was left had its own). */
+/** {live, continuous, realtime, window, mode, analysis} of this tab, or null: the choices of the reader again, as they were before the first tab with its own. */
 function setTabRun(run) {
   if (!run && !tabHasRun) return;
-  if (!tabHasRun) readerAnalysis = an.type;
+  if (!tabHasRun) { readerAnalysis = an.type; readerMode = canvasMode; }
   tabHasRun = !!run;
   an.type = run ? run.analysis ?? 'tran' : readerAnalysis;
   const r = {...readerRun(), ...run};
   liveOn = r.live; contOn = r.continuous; realtimeOn = r.realtime; windowSec = r.window;
   showSimFields(); syncSimIcon();
-  modeToggle.setMode(run ? run.mode ?? 'interact' : 'edit');
+  modeToggle.setMode(run ? run.mode ?? 'interact' : readerMode);
 }
 const captureTabRun = () => (tabHasRun ? {live: liveOn, continuous: contOn, realtime: realtimeOn, window: windowSec, mode: canvasMode, analysis: an.type} : null);
 let paused = false;

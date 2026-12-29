@@ -94,6 +94,16 @@ end
   await tab(1); assert.deepEqual(await settings(), READER);
   await tab(0); assert.deepEqual(await settings(), {...LIVE, realtime: false}, 'what was changed in the tab of the example stays there');
   assert.deepEqual(await kept(), [null, null, null, null]);
+  // Edit or Interact, too: what the reader chose in the other model is there after a visit to an example, open already or opened now.
+  await tab(1); await ev("(document.getElementById('canvas-mode').click(), true)");
+  assert.equal((await settings()).mode, 'interact');
+  await tab(0); await ev("(document.getElementById('canvas-mode').click(), true)"); assert.equal((await settings()).mode, 'edit', 'the example in Edit');
+  await tab(1); assert.deepEqual(await settings(), {...READER, mode: 'interact'}, 'the other model still in Interact');
+  await tab(0); assert.equal((await settings()).mode, 'edit', 'and the example still in Edit'); await tab(1);
+  await ev(`(${T}.openExample('widgets-xy'), true)`);
+  await wait(() => ev(`!!${face('XY')}`), 'another example from the model in Interact'); assert.deepEqual(await settings(), LIVE);
+  await tab(1); assert.deepEqual(await settings(), {...READER, mode: 'interact'}, 'the mode of the reader after an example opened from it');
+  await ev("(document.getElementById('canvas-mode').click(), true)");
   // The analysis chosen in another model does not reach the example, and comes back with that model.
   await tab(1); await ev("((s) => { s.value = 'op'; s.dispatchEvent(new Event('change', {bubbles: true})); return true; })(document.getElementById('sim-type'))");
   const analysis = () => ev("document.getElementById('sim-type').value");
