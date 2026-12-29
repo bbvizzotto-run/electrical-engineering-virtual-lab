@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GridRouter, assertDomainGeometry, compareLayoutQuality } from '../assets/js/editor/auto-layout.js';
+import { GridRouter, assertDomainGeometry, compareLayoutQuality, clusterLabelPins } from '../assets/js/editor/auto-layout.js';
 import { ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass } from '../assets/js/editor/routing-policy.js';
 import { createRegistry } from '../assets/js/editor/document.js';
 
@@ -66,4 +66,11 @@ test('protected terminal corridor diverts a foreign route without blocking its o
 test('hierarchical comparison cannot buy a geometrical defect with a shorter route', () => {
   assert.ok(compareLayoutQuality([0,0,0,0,0,0,0,1000,1000], [0,1,0,0,0,0,0,0,0]) < 0);
   assert.equal(compareLayoutQuality([0,1,2], [0,1,2]),0);
+});
+
+test('hybrid labels cluster nearby terminals without joining distant clusters via a chain', () => {
+  const pins = [0,80,160,300].map((x,i)=>({x,port:{kind:i===0?'signal-out':'signal-in'}}));
+  const groups=clusterLabelPins(pins,p=>({x:p.x,y:0}),120);
+  assert.deepEqual(groups.map(g=>g.map(p=>p.x)),[[0,80],[160],[300]]);
+  assert.deepEqual(pins.map(p=>p.x),[0,80,160,300]);
 });

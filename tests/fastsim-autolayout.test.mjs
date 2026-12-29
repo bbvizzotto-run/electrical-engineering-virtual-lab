@@ -174,3 +174,19 @@ test('domain policy: mechanical shafts stay straight and power labels decrease r
   assert.equal(portClass({ kind: 'electrical', domain: 'thermal' }), 'thermal');
   assert.equal(portClass({ kind: 'signal-in', domain: 'signal' }), 'signal');
 });
+
+test('buck-live uses a shared local label cluster, keeps topology and meets the bend ceiling', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring;
+  const subs=model.submodels??{},reg=createFastSimRegistry(subs);
+  const r=buildDiagram({model,subs});
+  assert.ok(r.stats.hybridNets>=1,'at least one net uses a local wired cluster');
+  assert.ok(r.stats.labelsAdded<=12);
+  assert.ok(r.stats.bends<=14);
+  assert.equal(r.stats.crossings,0);
+  assert.equal(r.stats.pinsOnWire,0);
+  // The adapter canonicalizes structural defaults on widget models. Compare both
+  // reconstructed netlists, so the check isolates the routing policy from normalization.
+  const legacy=buildDiagram({model,subs,priority:false});
+  assert.ok(sameTopology(toNetlist({diagram:r.diagram},reg),toNetlist({diagram:legacy.diagram},reg)));
+});
