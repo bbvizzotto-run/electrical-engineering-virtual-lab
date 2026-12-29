@@ -37,6 +37,9 @@ const FAST_CEILING = {
   'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
+  'inverter-motor-live.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },   // the same drawing as inverter-motor.json with an XY control and a speed display in place of the ramp and the torque step
+  'pv-generator-live.evlm': { uTurns: 1 },   // automatic rebuild of the bare netlist (two sliders and the instruments around the module)
+  'buck-live.evlm': { uTurns: 1 },   // automatic rebuild of the bare netlist (knob, switch and instruments around a buck); the stored layout is the editor's
   'hvdc-elo-emt.evlm': { uTurns: 1 }, 'hvdc-elo-fluxo.evlm': { throughBody: 4, uTurns: 3 },   // the native station has symbol pins off the grid; stored drawing checked by tests/sep-drawing-rules.test.mjs
     // point-to-point HVDC link (two VSC stations from the library and a DC line); automatic rebuild only, the stored single-line drawing has no U-turn
   'pv-generator.evlm': { uTurns: 1 },   // automatic rebuild only; the stored layout of the example is hand arranged
@@ -73,7 +76,7 @@ function fastCases() {
 const bends = (state, reg) => state.wires.reduce((n, w) => n + Math.max(0, [endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].length - 2), 0);
 // Wire ends resting on unrelated wires: same per-example ceilings as the original junction regression.
 // synchronous-generators.evlm: 0 (the straight shafts no longer leave a stub on a label pin).
-const TOUCH_CEILING = { 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'pendulum-observer.evlm': 1, 'inverter-pll-pq.evlm': 1 };
+const TOUCH_CEILING = { 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'inverter-motor-live.json': 6, 'pendulum-observer.evlm': 1, 'inverter-pll-pq.evlm': 1 };
 
 test('metrics: U-turns, segments through a rect, proper crossings', () => {
   assert.ok(hasUTurn([{ x: 0, y: 0 }, { x: -10, y: 0 }, { x: -10, y: 50 }, { x: 0, y: 50 }]));
@@ -155,6 +158,9 @@ test('FastSim auto-layout bends: regression ceilings (was 101; the clearance pas
     if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
     else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
     else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 65, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right; 65 with the straight shafts, 59 before them)
+    else if (c.name === 'inverter-motor-live.json') assert.ok(count <= 50, 'live inverter bends ' + count);   // inverter-motor.json plus the XY control and the speed instruments
+    else if (c.name === 'buck-live.evlm') assert.ok(count <= 14, 'live buck bends ' + count);   // 19 parts with knob, switch and instruments; auto-layout of the bare netlist
+    else if (c.name === 'pv-generator-live.evlm') assert.ok(count <= 10, 'live PV generator bends ' + count);   // PV generator with two sliders and displays; auto-layout of the bare netlist
     else if (c.name === 'pv-generator.evlm') assert.ok(count <= 9, 'PV generator bends ' + count);   // 14 elements with probes and a power product; auto-layout of the bare netlist
     else if (c.name === 'pv-boost-mrac.evlm') assert.ok(count <= 38, 'PV boost bends ' + count);   // two converters, switched and averaged, with their sources and energy measurement (24 with the switched ones only); auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name === 'inverter-pll-pq.evlm') assert.ok(count <= 36, 'inverter PLL example bends ' + count);   // PLL and P/Q control as submodels plus the region; auto-layout of the bare netlist (a hand arranged drawing is a later cleanup)
