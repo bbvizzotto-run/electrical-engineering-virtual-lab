@@ -310,7 +310,7 @@ export const DETAILS = [
   ["FunctionTolerance deve ser um número não negativo.", "FunctionTolerance must be a non-negative number.", "FunctionTolerance debe ser un número no negativo."],
   ["{1} deve ser um número finito.", "{1} must be a finite number.", "{1} debe ser un número finito."],
   ["MinNeighborsFraction deve ser um número entre 0 e 1.", "MinNeighborsFraction must be a number between 0 and 1.", "MinNeighborsFraction debe ser un número entre 0 y 1."],
-  ["Workers deve ser um inteiro entre 1 e 32.", "Workers must be an integer between 1 and 32.", "Workers debe ser un entero entre 1 y 32."],
+  ["Workers deve ser um inteiro positivo.", "Workers must be a positive integer.", "Workers debe ser un entero positivo."],
   ["SwarmSize × nvars não pode passar de {1}.", "SwarmSize × nvars cannot exceed {1}.", "SwarmSize × nvars no puede pasar de {1}."],
   ["MaxTime deve ser um número positivo.", "MaxTime must be a positive number.", "MaxTime debe ser un número positivo."],
   ["MaxIterations deve ser um inteiro não negativo.", "MaxIterations must be a non-negative integer.", "MaxIterations debe ser un entero no negativo."],

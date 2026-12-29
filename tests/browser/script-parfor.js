@@ -59,7 +59,7 @@ for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts,
     }
     for(const end of [0,2]){
       const before=fixture.workers.length;
-      const result=await fixture.run(`y=ones(1,2); parfor (i=1:${end}, workers=33); y(i)=i; end;`,mode);
+      const result=await fixture.run(`y=ones(1,2); parfor (i=1:${end}, workers=0); y(i)=i; end;`,mode);
       assert(result.error?.code==='parforFailed','invalid Worker count accepted');
       assert(fixture.workers.length-before===(mode==='fast'?1:0),'child created for invalid Worker count');
     }

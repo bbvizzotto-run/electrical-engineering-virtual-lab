@@ -30,7 +30,7 @@ for (const mode of ['debug', 'fast']) {
     assert.equal(result.ok,true); assert.equal(Object.hasOwn(result.env,'workers'),false);
   });
   test(`parfor ${mode}: invalid worker counts fail even for an empty region and preserve outputs`, async () => {
-    for (const count of ['0','-1','1.5','33','Inf','NaN','true','[2 4]',"'4'"]) {
+    for (const count of ['0','-1','1.5','Inf','NaN','true','[2 4]',"'4'"]) {
       for (const end of [0,2]) {
         const result = await runScript(`y=ones(1,2); parfor (i=1:${end}, workers=${count}); y(i)=i; end`,{mode,parfor});
         assert.equal(result.ok,false,count); assert.equal(result.error.code,'parforFailed',count);
@@ -106,7 +106,7 @@ test('executor balances every iteration across requested lanes and validates cou
     const before=created;
     await executor.run({text,bounds:[1,1,0],inputs:[],workers:32});
     assert.equal(created,before);
-    for(const workers of [0,33,NaN,'4',true])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
+    for(const workers of [0,-1,1.5,NaN,'4',true])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
     assert.equal(created,before);
   }finally{executor.dispose();}
   await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[]}));

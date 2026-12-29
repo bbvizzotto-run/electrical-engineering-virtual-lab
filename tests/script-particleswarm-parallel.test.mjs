@@ -115,7 +115,7 @@ test('sem executor de parfor, roda em série com aviso; sem UseParallel o códig
   assert.deepEqual(a.env.x, b.env.x);
   assert.match(a.text, /em série/);
   assert.doesNotMatch(translate(serial(src), { mode: 'fast' }).code, /withParallel|await/);
-  assert.equal((await run("x = particleswarm(@(x) x^2, 1, 0, 1, 'Workers', 99);", 'fast')).error?.code, 'badArgument');
+  assert.equal((await run("x = particleswarm(@(x) x^2, 1, 0, 1, 'Workers', 0);", 'fast')).error?.code, 'badArgument');
   assert.match(localizeWarning('EEVL:particleswarm:serial', { line: 4 }, 'x', 'en'), /in parallel \(line 4\); the particles/);
   assert.match(localizeWarning('EEVL:particleswarm:serial', { detail: 'z' }, 'x', 'es'), /en paralelo: z; las/);
 });
