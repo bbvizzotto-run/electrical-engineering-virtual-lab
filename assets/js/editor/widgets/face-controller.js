@@ -14,7 +14,7 @@ import {hitPart, sliderValueAt, knobValueAt, xyValueAt, selectorPress, stepValue
 const identity = (key) => key;
 const FACE = '[data-widget-face]';
 
-export function attachFaceController({root, container = null, runState, widgetOf, mode = () => 'edit', enabled = () => false, onCommand = () => {}, onBlocked = () => {}, tr = identity, lang = () => 'en'}) {
+export function attachFaceController({root, container = null, runState, widgetOf, mode = () => 'edit', enabled = () => false, onCommand = () => {}, onBlocked = () => {}, onHold = () => {}, tr = identity, lang = () => 'en'}) {
   let drag = null, input = null;
   const faceOf = (target) => target?.closest?.(FACE) ?? null;
   /** The face under a pointer: by target, else by geometry (a workspace may draw hit areas above the symbols, so the target is its overlay). The last drawn wins. */
@@ -31,6 +31,8 @@ export function attachFaceController({root, container = null, runState, widgetOf
     const id = face.getAttribute('data-widget-face'), w = widgetOf(id);
     return w && widgetType(w.type)?.role === 'source' ? {id, type: w.type, params: w.params, disabled: !!w.disabled, face} : null;
   };
+  /** The scope of a face, when it is in a run: its only control is the button that holds the screen (`onHold`), which works also with the run paused. */
+  const scopeOf = (face) => { const id = face?.getAttribute('data-widget-face'), w = id && widgetOf(id); return w?.type === 'scope' && runState.get(id)?.live ? {id, type: w.type, params: w.params} : null; };
   const interactive = () => mode() === 'interact';
   const stateOf = (w) => runState.get(w.id) ?? {};
   const valueOf = (w) => { const v = stateOf(w).value; return hasValue(w.type, v) ? v : initialValue(w.type, w.params); };
@@ -86,7 +88,9 @@ export function attachFaceController({root, container = null, runState, widgetOf
 
   function onPointerDown(ev) {
     if (!interactive()) return;
-    const w = cmdOf(faceAt(ev));
+    const at = faceAt(ev), sc = scopeOf(at);
+    if (sc && hitPart(symbolOf(sc), local(ev, at)) === 'hold') { ev.stopPropagation(); ev.preventDefault(); onHold({id: sc.id}); return; }
+    const w = cmdOf(at);
     if (!w) return;
     ev.stopPropagation(); ev.preventDefault();   // the workspace does not select, move or wire the widget while it is operated
     if (w.disabled) { blocked(w, 'component-disabled'); return; }
@@ -124,6 +128,8 @@ export function attachFaceController({root, container = null, runState, widgetOf
   }
   function onKeyDown(ev) {
     if (!interactive() || ev.target.closest?.('input')) return;
+    const sc = scopeOf(faceOf(ev.target));
+    if (sc && (ev.key === 'Enter' || ev.key === ' ')) { ev.stopPropagation(); ev.preventDefault(); if (!ev.repeat) onHold({id: sc.id}); return; }
     const w = cmdOf(faceOf(ev.target));
     if (!w) return;
     if (w.disabled || !enabled()) { if (ev.key === 'Enter' || ev.key === ' ') { ev.stopPropagation(); blocked(w, w.disabled ? 'component-disabled' : 'disabled'); } return; }

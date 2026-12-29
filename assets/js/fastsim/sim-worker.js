@@ -6,6 +6,7 @@ import { withReferenceFigures } from './reference-figures.js';
 import { summarizeVars, workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
 import { createInstruments, rowsBuffers } from './instruments.js';
+import { scopeInstruments } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { createCommandQueue, createTimedReplay } from '../editor/widgets/command-queue.js?v=1.1.183';
 
 let lastProgress = 0;
@@ -116,7 +117,7 @@ self.onmessage = async (ev) => {
       lastReport = Date.now();
       const list = instruments.report(); if (list.length) self.postMessage({ type: 'instruments', list });
     };
-    if (msg.instruments?.length) instruments = createInstruments(msg.instruments);
+    if (msg.scopes || msg.instruments?.length) instruments = createInstruments(msg.scopes ? scopeInstruments : msg.instruments);   // `scopes`: the scope widgets of the model
     const r = await runModel(msg.model, msg.params ?? {}, {
       instruments,
       scenario: msg.scenario ?? '', keepResult: true,

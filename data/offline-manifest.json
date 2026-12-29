@@ -4756,6 +4756,7 @@
         "assets/js/editor/view/region-view.js",
         "assets/js/editor/view/unifilar-symbol.js",
         "assets/js/editor/view/wire-route.js",
+        "assets/js/editor/widgets/acquisition.js",
         "assets/js/editor/widgets/contract.js",
         "assets/js/editor/widgets/nodes.js",
         "assets/js/editor/widgets/run-state.js",

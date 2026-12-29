@@ -49,3 +49,32 @@ export function scopeTrace(series, {window, autoscale, ymin, ymax}, box, maxPoin
   }
   return {pts, ymin: lo, ymax: hi, t0, t1};
 }
+
+/** The part of a trace inside [t0, t1]: a segment that crosses a side is cut there, by interpolation. Points without a value are left out. */
+function clipTime(t, y, t0, t1) {
+  const out = {t: [], y: []}, add = (a, b) => { out.t.push(a); out.y.push(b); };
+  for (let i = 0; i < t.length; i++) {
+    const cut = (x) => y[i - 1] + (y[i] - y[i - 1]) * (x - t[i - 1]) / (t[i] - t[i - 1]);
+    if (!Number.isFinite(y[i])) continue;
+    if (i && Number.isFinite(y[i - 1]) && t[i] > t[i - 1]) { if (t[i - 1] < t0 && t[i] > t0) add(t0, cut(t0)); if (t[i - 1] < t1 && t[i] > t1) add(t1, cut(t1)); }
+    if (t[i] >= t0 && t[i] <= t1) add(t[i], y[i]);
+  }
+  return out;
+}
+/**
+ * Lines of an oscilloscope screen in a plot box: `traces` = [{t, y}] of the interval [t0, t1], one scale for all (fixed limits or from the data, with a margin).
+ * Returns {lines: [[[x, y]...]...], ymin, ymax, at(t), yOf(v)}; values outside a fixed scale stay at the side of the box.
+ */
+export function screenLines(traces, {t0, t1}, {autoscale, ymin, ymax}, box, maxPoints = Math.max(4, Math.floor(box.w * 2))) {
+  const cut = traces.map(({t, y}) => clipTime(t, y, t0, t1));
+  let lo = ymin, hi = ymax;
+  if (autoscale) {
+    lo = Infinity; hi = -Infinity;
+    for (const c of cut) for (const v of c.y) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (!Number.isFinite(lo)) { lo = -1; hi = 1; }
+    else if (hi - lo < 1e-12) { lo -= 0.5; hi += 0.5; }
+    else { const m = (hi - lo) * 0.08; lo -= m; hi += m; }
+  }
+  const at = (t) => box.x + ((t - t0) / (t1 - t0)) * box.w, yOf = (v) => box.y + box.h - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * box.h;
+  return {lines: cut.map((c) => { const d = minMaxDecimate(c.t, c.y, maxPoints); return Array.from(d.t, (t, i) => [at(t), yOf(d.y[i])]); }), ymin: lo, ymax: hi, at, yOf};
+}

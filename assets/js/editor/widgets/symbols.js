@@ -1,9 +1,10 @@
 // Symbols of the widgets of the shared Canvas: geometry and drawing as DATA (no DOM, no engine), in px, y down, local frame of the widget, grid of 10 px.
 // widgetSymbol(type, params, state) -> {width, height, ports, prims, parts}. `prims` are vector primitives (rect, line, circle, polyline, text) with
 // theme TONES instead of colors; svg.js turns them into SVG (also for the vector export). `parts` are the interactive regions in the same frame.
-// `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}.
+// `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}; of a scope during
+// or after a run with acquisition, also {scope: {traces, t0, t1, trigger, state}, live, frozen}.
 import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue, axisOf, hasValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
-import {scopeTrace} from './trace.js?v=1.1.183';
+import {scopeTrace, screenLines} from './trace.js?v=1.1.183';
 
 /** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. The decimal mark is the point in every language (docs/I18N.md, formatNumber): `lang` is kept for the callers and changes nothing. */
 export function formatValue(value, {decimals = null, step = 0, integer = false} = {}, lang = 'en') {
@@ -24,7 +25,7 @@ const line = (x1, y1, x2, y2, o = {}) => ({k: 'line', x1, y1, x2, y2, stroke: o.
 const circle = (cx, cy, r, o = {}) => ({k: 'circle', cx, cy, r, fill: o.fill ?? 'none', stroke: o.stroke ?? 'none', sw: o.sw ?? 1});
 const polyline = (pts, o = {}) => ({k: 'polyline', pts, stroke: o.stroke ?? 'accent', sw: o.sw ?? 1.5});
 /** Pieces of the run state with their defaults, so that a symbol can always be drawn. */
-const runState = (type, p, st = {}) => ({value: st.value ?? initialValue(type, p), pressed: !!st.pressed, enabled: st.enabled !== false, series: st.series ?? null});
+const runState = (type, p, st = {}) => ({value: st.value ?? initialValue(type, p), pressed: !!st.pressed, enabled: st.enabled !== false, series: st.series ?? null, scope: st.scope ?? null, live: !!st.live, frozen: !!st.frozen});
 /** Font size that makes a text fit in `room` px, by the usual width of a character (0.6 of the size): a value is made smaller, never cut. */
 const fitSize = (s, room, size) => Math.min(size, room / (0.6 * Math.max(1, String(s).length)));
 /** A title in `room` px: smaller down to 7 px, then cut with an ellipsis. */
@@ -46,6 +47,11 @@ export function limitTexts({min, max}) {
 
 /** The value with its unit, as a scale writes it. */
 const readout = (p, st, lang) => formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : '');
+
+/** Colors of the channels of a scope, in order. */
+const CHANNEL_TONES = ['accent', 'red', 'ok', 'ink', 'muted'];
+/** A window of time with 3 significant digits, however short. */
+const windowText = (v) => String(Number(Number(v).toPrecision(3)));
 
 const DRAW = {
   slider(p, st, {w, h}, lang) {
@@ -150,14 +156,25 @@ const DRAW = {
     return {prims, parts: {}};
   },
   scope(p, st, {w, h}, lang) {
-    const box = {x: 30, y: 16, w: w - 38, h: h - 36}, tr = scopeTrace(st.series, p, box), prims = [...labelText(p, w), rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, {fill: 'surface', stroke: 'line'})];
+    const box = {x: 30, y: 16, w: w - 38, h: h - 36}, seen = st.scope, tr = seen ? screenLines(seen.traces, seen, p, box) : scopeTrace(st.series, p, box), prims = [...labelText(p, w), rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, {fill: 'surface', stroke: 'line'})];
     for (let i = 1; i < 4; i++) prims.push(line(box.x + (box.w * i) / 4, box.y, box.x + (box.w * i) / 4, box.y + box.h, {stroke: 'line', sw: 0.5, dash: '2 3'}));
     for (let i = 1; i < 2; i++) prims.push(line(box.x, box.y + (box.h * i) / 2, box.x + box.w, box.y + (box.h * i) / 2, {stroke: 'line', sw: 0.5, dash: '2 3'}));
-    if (tr.pts.length) prims.push(polyline(tr.pts));
+    if (seen) {
+      if (p.trigMode !== 'free') {   // the level on the left side; the instant of the trigger, when this window has one
+        const y = tr.yOf(p.trigLevel); prims.push(line(box.x, y, box.x + 6, y, {stroke: 'red', sw: 2}));
+        if (Number.isFinite(seen.trigger)) { const x = tr.at(seen.trigger); prims.push(line(x, box.y, x, box.y + 6, {stroke: 'red', sw: 2})); }
+      }
+      tr.lines.forEach((pts, i) => { if (pts.length) prims.push(polyline(pts, {stroke: CHANNEL_TONES[i % CHANNEL_TONES.length]})); });
+    } else if (tr.pts.length) prims.push(polyline(tr.pts));
     const f = (v) => formatValue(v, {decimals: Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2}, lang);
     prims.push(text(box.x - 3, box.y + 7, f(tr.ymax), {size: 7, anchor: 'end', fill: 'muted', mono: true}), text(box.x - 3, box.y + box.h, f(tr.ymin), {size: 7, anchor: 'end', fill: 'muted', mono: true}),
-      text(box.x, h - 5, `${formatValue(p.window, {decimals: p.window < 1 ? 3 : 1}, lang)} s${p.unit ? ` · ${p.unit}` : ''}`, {size: 7, fill: 'muted'}));
-    return {prims, parts: {}};
+      text(box.x, h - 5, `${windowText(p.window)} s${p.unit ? ` · ${p.unit}` : ''}`, {size: 7, fill: 'muted'}));
+    if (!st.live) return {prims, parts: {}};
+    // during a run: a dot with the state (green: showing; muted: waiting for the trigger; red: still) and the button that holds the screen or lets it go on
+    const still = st.frozen || seen?.state === 'stopped', bx = w - 26, by = h - 18;
+    prims.push(circle(bx - 8, by + 8, 3, {fill: still ? 'red' : p.trigMode !== 'free' && seen?.state === 'waiting' ? 'muted' : 'ok'}), rect(bx + 0.5, by + 0.5, 21, 15, {rx: 3, fill: 'soft', stroke: 'line'}));
+    if (still) prims.push(polyline([[bx + 8, by + 4], [bx + 15, by + 8], [bx + 8, by + 12], [bx + 8, by + 4]], {stroke: 'ink'})); else prims.push(line(bx + 8.5, by + 4, bx + 8.5, by + 12, {sw: 2}), line(bx + 13.5, by + 4, bx + 13.5, by + 12, {sw: 2}));
+    return {prims, parts: {hold: {x: w - 50, y: h - 30, w: 50, h: 30}}};
   },
 };
 

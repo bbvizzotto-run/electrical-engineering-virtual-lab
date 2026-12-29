@@ -6,6 +6,8 @@
 //   - `event`: the widget emits transitions (momentary button: press and release); none may be lost (see command-queue.js).
 // Geometry is on the 10 px editor grid: every pin is a multiple of 10 (heights are multiples of 20, so the middle pin is too).
 
+import {acquisitionProblem} from './acquisition.js?v=1.1.183';
+
 export const WIDGET_GRID = 10;
 /** Signal types a widget can supply or read (typed signals of the FastSim; the SPICE adapter maps them to voltages). */
 export const SIGNAL_TYPES = Object.freeze(['real', 'int', 'bool']);
@@ -19,6 +21,8 @@ const LABEL = str('', {max: 40}), UNIT = str('', {max: 12});
 /** Range parameters shared by the widgets that pick a number. */
 const RANGE = {min: num(0), max: num(1), step: num(0.1, {min: 0}), initial: num(0)};
 
+/** Fields that only matter with a fixed vertical scale, or with a trigger (`when`: the values of another parameter that show this one). */
+const FIXED_SCALE = {when: {autoscale: [false]}}, TRIGGERED = {when: {trigMode: ['auto', 'normal', 'single']}};
 /** Parameters of the visualizations that place a number on a scale (gauge, bar). */
 const SCALE = {min: num(0), max: num(1), decimals: int(2, 0, 9)};
 
@@ -40,7 +44,9 @@ export const WIDGET_TYPES = Object.freeze({
   led: {role: 'sink', signal: 'bool', w: 40, h: 40, first: true,
     params: {label: LABEL, threshold: num(0.5), color: enumOf(['green', 'red', 'blue'], 'green')}},
   scope: {role: 'sink', signal: 'real', w: 160, h: 100, first: true,
-    params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1), ymax: num(1)}},
+    params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1, FIXED_SCALE), ymax: num(1, FIXED_SCALE),
+      trigMode: enumOf(['free', 'auto', 'normal', 'single'], 'free'), trigEdge: {...enumOf(['rising', 'falling'], 'rising'), ...TRIGGERED}, trigLevel: num(0, TRIGGERED), trigChannel: {...int(1, 1, 16), ...TRIGGERED},
+      trigPos: num(50, {min: 0, ...TRIGGERED}), holdoff: num(0, {min: 0, ...TRIGGERED}), depth: num(0, {min: 0}), savePeriod: num(0, {min: 0}), maxSamples: int(1000000, 100, 10000000)}},
   knob: {role: 'source', channel: 'level', signal: 'real', w: 80, h: 80, params: {label: LABEL, unit: UNIT, ...RANGE}},
   selector: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 40, params: {label: LABEL, options: str('A=1, B=2, C=3', {max: 400}), initial: int(1, 1, 99)}},
   xy: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 120,   // two signals, the outputs x and y, commanded together
@@ -124,7 +130,12 @@ export function checkWidgetParams(id, params = {}) {
     if (e?.param === 'options') return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
     if (e) return err('initial', 'widget.err.option', 'The initial option must be the position of one of the options.');
   }
-  if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
+  if (id === 'scope') {
+    if (!p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
+    if (p.trigMode !== 'free' && p.trigPos > 100) return err('trigPos', 'widget.err.percent', 'The position of the trigger goes from 0 to 100 %.');
+    const e = acquisitionProblem({...scopeSettings(p), channels: 16});
+    if (e) return e.param === 'depth' ? err('depth', 'widget.err.depth', 'The stored time must be 0 (one window) or at least the window.') : err(e.param, 'widget.err.save', 'The saving period must be shorter than the window.');
+  }
   return null;
 }
 
@@ -192,6 +203,12 @@ export function initialValue(id, params = {}) {
   if (id === 'selector') { const list = selectorOptions(p); return list[Math.min(list.length, Math.max(1, Math.round(Number(p.initial)) || 1)) - 1].value; }
   return snapValue(p, p.initial);
 }
+/**
+ * Settings of the acquisition (acquisition.js) from the parameters of a scope: a stored time of 0 is one window, the position of the trigger is in % of the window.
+ * In free run the parameters of the trigger are hidden and unused: they stay in the model as they were chosen, but are left out here, so they cannot stop a run.
+ */
+export const scopeSettings = (p) => ({window: p.window, depth: p.depth > 0 ? p.depth : p.window, savePeriod: p.savePeriod, maxSamples: p.maxSamples, mode: p.trigMode,
+  ...(p.trigMode === 'free' ? {} : {edge: p.trigEdge, level: p.trigLevel, position: p.trigPos / 100, holdoff: p.holdoff, source: p.trigChannel - 1})});
 /** Clamp `v` into [min, max] and round it to the step (counted from min); 0 step = continuous. Non-finite -> the lower limit. */
 export function snapValue(p, v) {
   const min = p.min, max = p.max;

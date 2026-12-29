@@ -223,7 +223,7 @@ function clearSimulationResults({silent = false} = {}) {
   if (worker || $('#run-sim').disabled) endRun();
   liveRun = null;
   lastResult = null; lastPlotNames = [];
-  widgetRunState.clear();   // the visualization widgets go back to blank
+  scopes.clear(); scopeData = null; widgetRunState.clear();   // the visualization widgets go back to blank
   window.__fastSimLastResult = null;
   syncSaveRun(); syncScriptRun();
   sigInfo = {};
@@ -1889,7 +1889,7 @@ function syncSimIcon() {
 /** Visualization widgets of the Canvas that take part in a run (a disabled component is not in the circuit that runs). */
 const widgetSinks = () => doc.state.components.filter((c) => isFastSimWidget(c.type) && !isFastSimCommand(c.type) && c.disabled !== true);
 /** The widgets show what the finished run recorded (the last value; the scope, the whole series: it draws the window it asks for). */
-function feedWidgets(result) { widgetRunState.setMany(Object.fromEntries(widgetSinks().map((c) => [c.id, sinkState(c.type, seriesFromResult(result, c.id))]))); }
+function feedWidgets(result) { widgetRunState.setMany(Object.fromEntries(widgetSinks().filter((c) => !scopes.has(c.id)).map((c) => [c.id, sinkState(c.type, seriesFromResult(result, c.id))]))); }
 /* Commands of the widgets (W3): Interact mode of the shared Canvas; the commands go to the Worker of a LIVE run that is not paused (docs/WIDGETS-CANVAS-PLANO.md, 7). */
 let canvasMode = 'edit', replaying = false;   // replaying: the run repeats the commands recorded in a scenario, and takes no others
 /** The commands of the last live run, for a scenario to keep: {rows: [[t, id, value]], n, end, continuous}. A run stopped by hand has the ones of its chunks.
@@ -1911,12 +1911,34 @@ function showReplayed(inputs) {
   }
   widgetRunState.setMany(next);
 }
+/** Oscilloscopes of the run (W5a): the Worker samples at every step and sends what each screen shows; a held screen keeps its picture while the acquisition goes on. */
+const scopes = new Map();   // id -> {view: the last {traces, t0, t1, trigger} received, state, frozen, warned}
+let scopeData = null;   // the raw samples of the finished run, {id: {channels, stored, capture, memory}}
+const showScopes = (ids) => widgetRunState.setMany(Object.fromEntries(ids.map((id) => { const s = scopes.get(id); return [id, {scope: s.frozen ? s.still : s.view && {...s.view, state: s.state}, frozen: s.frozen, live: !!worker}]; })));
+function onInstruments(list) {
+  for (const i of list) {
+    const s = scopes.get(i.id) ?? {frozen: false}; scopes.set(i.id, s);
+    s.view = i.capture ?? i.rolling ?? s.view; s.state = i.state;
+    if (i.memory.limitedBy && !s.warned) { s.warned = true; log(tr(`scope.limit.${i.memory.limitedBy}`, {name: i.id, n: i.memory.maxRows, time: Number((i.memory.to - i.memory.from).toPrecision(3))}), 'warn'); }
+  }
+  showScopes(list.map((i) => i.id).filter((id) => !scopes.get(id).frozen));
+}
+/** The button of a scope: arms a stopped Single again, else holds the screen or lets it go on. */
+function holdScope(id) {
+  const s = scopes.get(id);
+  if (!s || !worker) return;
+  if (s.frozen) s.frozen = false;
+  else if (s.state === 'stopped') { worker.postMessage({type: 'instrument', id, action: 'arm'}); s.state = 'waiting'; }
+  else { s.frozen = true; s.still = s.view && {...s.view, state: s.state}; }
+  showScopes([id]);
+}
 let commandsKnown = false;   // the Worker already told the values the run uses for the parameters of the widgets: before that a face could show, and step from, another initial value
 const commandsOn = () => !!(worker && liveRun && commandsKnown && !paused && !replaying);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
-  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
+  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && (isFastSimCommand(c.type) || c.type === 'scope') ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
   onCommand: (c) => worker?.postMessage({type: 'input', kind: c.kind, channels: c.channels ?? [{id: c.id, value: c.value}]}),
+  onHold: ({id}) => holdScope(id),
   onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')),
 });
 const modeToggle = mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
@@ -1924,7 +1946,7 @@ document.addEventListener('languagechange', modeToggle.repaint);   // also after
 /** Command widgets follow the run: enabled during a live run that is not paused (a pause freezes the value); a restart or the end of the run returns them to the Inspector's initial value. */
 function syncCommandWidgets() {
   const cmds = doc.state.components.filter((c) => isFastSimCommand(c.type)), live = !!(worker && liveRun) && !replaying;
-  if (!worker) commandsKnown = false;
+  if (!worker) { commandsKnown = false; if (scopes.size) showScopes([...scopes.keys()]); }   // the run ended: the pictures stay, without the button
   if (!live || paused) faceCtl.releaseAll();
   widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: commandsOn() && c.disabled !== true} : {enabled: false}])));
 }
@@ -1950,7 +1972,7 @@ function startLive(selected) {
   L.drawWidgets = () => {
     L.wraf = 0;
     const snap = L.wbuf.snapshot();
-    widgetRunState.setMany(Object.fromEntries(L.widgets.map((c) => { const st = sinkState(c.type, seriesFromSnapshot(snap, c.id)), v = L.wbuf.lastValue(c.id); return [c.id, Number.isFinite(v) ? {...st, value: v} : st]; })));
+    widgetRunState.setMany(Object.fromEntries(L.widgets.filter((c) => c.type !== 'scope').map((c) => { const st = sinkState(c.type, seriesFromSnapshot(snap, c.id)), v = L.wbuf.lastValue(c.id); return [c.id, Number.isFinite(v) ? {...st, value: v} : st]; })));
   };
   const pick = (obj, inside) => Object.fromEntries(Object.entries(obj ?? {}).filter(([k]) => L.widgetIds.has(k) === inside));
   L.push = (msg) => {
@@ -2123,6 +2145,7 @@ async function runSimulation() {
       if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing, a steady-state start that was not applied and a machine that may diverge are said in Warnings
     }
     else if (msg.type === 'widgets') { widgetRunState.setParams(msg.params); commandsKnown = true; syncCommandWidgets(); }
+    else if (msg.type === 'instruments') onInstruments(msg.list);
     else if (msg.type === 'pausedWait') { if (paused) stallWatch?.confirmPause(); }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names.filter((n) => !liveRun.widgetIds.has(n)); }
     else if (msg.type === 'chunk') {
@@ -2133,6 +2156,7 @@ async function runSimulation() {
     }
     else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
     else if (msg.type === 'result') {
+      scopeData = msg.instruments ?? null; delete msg.instruments;   // apart from the result: a scenario kept for comparison does not carry the raw buffers
       endRun();
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
@@ -2172,6 +2196,7 @@ async function runSimulation() {
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
+  if (tranRun && widgetSinks().some((c) => c.type === 'scope')) out.scopes = true;
   out.engine = kernelEngine();
   w.postMessage(out);
 }
@@ -3414,7 +3439,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {get scopes() { return scopes; }, get scopeData() { return scopeData; }, get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});

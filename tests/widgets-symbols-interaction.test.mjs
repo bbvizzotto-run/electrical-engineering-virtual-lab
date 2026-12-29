@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/widgets/contract.js';
 import {widgetSymbol, formatValue, limitTexts} from '../assets/js/editor/widgets/symbols.js';
 import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
-import {minMaxDecimate, scopeTrace} from '../assets/js/editor/widgets/trace.js';
+import {minMaxDecimate, scopeTrace, screenLines} from '../assets/js/editor/widgets/trace.js';
 import {xyValueAt, knobValueAt, selectorPress, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
 
 const inside = (s, q) => {
@@ -84,6 +84,15 @@ test('SVG text is vector, themed with fallbacks, and escapes every text', () => 
   for (const id of WIDGET_IDS) { const doc = widgetSvgDocument(widgetSymbol(id)); assert.ok(doc.startsWith('<svg xmlns=') && doc.endsWith('</svg>') && !/NaN|undefined/.test(doc), id); }
   assert.ok(widgetSvg(widgetSymbol('slider', {}, {enabled: false})).includes('opacity="0.45"'));
 });
+test('the screen of a scope cuts the lines at the sides of the window, marks the trigger and has its button only during a run', () => {
+  const box = {x: 0, y: 0, w: 100, h: 50}, seen = {t0: 1, t1: 3, trigger: 2, state: 'waiting', traces: [{t: [0, 2, 4], y: [0, 2, 4]}, {t: [0, 2, 4], y: [1, 1, 1]}]};
+  const s = screenLines(seen.traces, seen, {autoscale: false, ymin: 0, ymax: 4}, box);
+  assert.deepEqual(s.lines[0], [[0, 37.5], [50, 25], [100, 12.5]]); assert.equal(s.at(2), 50); assert.deepEqual(screenLines([{t: [], y: []}], seen, {autoscale: true}, box).lines, [[]]);
+  const p = {window: 2, trigMode: 'normal', trigLevel: 1}, run = widgetSymbol('scope', p, {scope: seen, live: true}), idle = widgetSymbol('scope', p, {scope: seen});
+  assert.equal(run.prims.filter((q) => q.k === 'polyline').length, 2); assert.ok(run.parts.hold); assert.deepEqual(idle.parts, {});
+  assert.equal(run.prims.find((q) => q.k === 'circle').fill, 'muted'); assert.equal(widgetSymbol('scope', p, {scope: seen, live: true, frozen: true}).prims.find((q) => q.k === 'circle').fill, 'red');
+  assert.ok(run.parts.hold.x + run.parts.hold.w <= run.width && run.parts.hold.y + run.parts.hold.h <= run.height);
+});
 test('min/max decimation keeps peaks and edges; a scope trace shows the last window, with fixed or automatic limits', () => {
   const n = 10000, t = Array.from({length: n}, (_, i) => i), y = t.map((i) => (i === 4321 ? 100 : i === 7777 ? -50 : 0));
   const d = minMaxDecimate(t, y, 200);
@@ -106,6 +115,13 @@ test('the reduced trace covers the whole interval: the ends and their neighbours
     assert.equal(d.t[0], 0); assert.equal(d.t.at(-1), 1); assert.equal(d.y.at(-1), y.at(-1)); assert.ok(d.t.every((v, i) => i === 0 || v > d.t[i - 1]), 'each instant once, in order');
     assert.equal(Math.max(...d.y), Math.max(...y)); assert.equal(Math.min(...d.y), Math.min(...y));
     if (max >= 8) { assert.deepEqual(d.t.slice(0, 2), t.slice(0, 2)); assert.deepEqual(d.t.slice(-2), t.slice(-2)); }
+  }
+});
+test('the oscilloscope screen is filled from side to side after both reductions, with a constant and with sides between two samples', () => {
+  const n = 12000, box = {x: 0, y: 0, w: 100, h: 50}, t = Array.from({length: n}, (_, i) => i / (n - 1)), h = t[1];
+  for (const f of [() => 1, (x) => ((x * 37) % 1 < 0.3 ? 1 : 0)]) for (const seen of [{t0: 0, t1: 1}, {t0: h * 0.4, t1: 1 - h * 0.3}]) {
+    const [pts] = screenLines([minMaxDecimate(t, t.map(f), 1200)], seen, {autoscale: true}, box).lines;
+    assert.ok(Math.abs(pts[0][0]) < 1e-9 && Math.abs(pts.at(-1)[0] - 100) < 1e-9, `${pts[0][0]} ${pts.at(-1)[0]}`); assert.ok(pts.length <= 200);
   }
 });
 test('a slider maps a point of its track to a value, clamped and snapped, horizontal and vertical', () => {

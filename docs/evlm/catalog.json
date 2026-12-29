@@ -14881,6 +14881,11 @@
     "ymin": {
      "kind": "number",
      "default": "-1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
      "label": {
       "pt-BR": "Mínimo do eixo vertical",
       "en": "Vertical axis minimum",
@@ -14890,10 +14895,145 @@
     "ymax": {
      "kind": "number",
      "default": "1",
+     "when": {
+      "autoscale": [
+       false
+      ]
+     },
      "label": {
       "pt-BR": "Máximo do eixo vertical",
       "en": "Vertical axis maximum",
       "es": "Máximo del eje vertical"
+     }
+    },
+    "trigMode": {
+     "kind": "choice",
+     "default": "free",
+     "choices": [
+      "free",
+      "auto",
+      "normal",
+      "single"
+     ],
+     "label": {
+      "pt-BR": "Modo do trigger",
+      "en": "Trigger mode",
+      "es": "Modo del disparo"
+     }
+    },
+    "trigEdge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling"
+     ],
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Borda do trigger",
+      "en": "Trigger edge",
+      "es": "Flanco del disparo"
+     }
+    },
+    "trigLevel": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Nível do trigger",
+      "en": "Trigger level",
+      "es": "Nivel del disparo"
+     }
+    },
+    "trigChannel": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 16,
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Canal do trigger",
+      "en": "Trigger channel",
+      "es": "Canal del disparo"
+     }
+    },
+    "trigPos": {
+     "kind": "number",
+     "default": "50",
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Posição do trigger (% da janela)",
+      "en": "Trigger position (% of the window)",
+      "es": "Posición del disparo (% de la ventana)"
+     }
+    },
+    "holdoff": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "trigMode": [
+       "auto",
+       "normal",
+       "single"
+      ]
+     },
+     "label": {
+      "pt-BR": "Holdoff (s)",
+      "en": "Holdoff (s)",
+      "es": "Holdoff (s)"
+     }
+    },
+    "depth": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Tempo guardado (s; 0 = uma janela)",
+      "en": "Stored time (s; 0 = one window)",
+      "es": "Tiempo guardado (s; 0 = una ventana)"
+     }
+    },
+    "savePeriod": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Período de salvamento (s; 0 = todo passo)",
+      "en": "Saving period (s; 0 = every step)",
+      "es": "Período de guardado (s; 0 = cada paso)"
+     }
+    },
+    "maxSamples": {
+     "kind": "integer",
+     "default": "1000000",
+     "min": 100,
+     "max": 10000000,
+     "label": {
+      "pt-BR": "Máximo de amostras guardadas",
+      "en": "Maximum stored samples",
+      "es": "Máximo de muestras guardadas"
      }
     }
    }
