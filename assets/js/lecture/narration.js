@@ -333,6 +333,8 @@ export function lectureNarration(document, lang, slides, { advance, complete }) 
       button.hidden = value;
       if (value) strip.hidden = true;
     },
+    /** Paper takes the page over: the voice waits. */
+    rest() { if (playing) pause(); },
     destroy() {
       playing = false;
       unload();
