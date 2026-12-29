@@ -1706,6 +1706,7 @@ try {
     const pos0 = (await nlText()).match(new RegExp('^\\* @pos ' + RA + ' .*$', 'm'))[0];
     const line = await nlLine(rx(RB));
     await wait(() => ev(`(()=>{const d=${NL}.editor.view.scrollDOM; return d.scrollHeight - d.clientHeight > 40})()`), 'the text editor has measured its content (it can scroll)');   // CodeMirror measures after layout: on a slow runner scrollTop would still clamp to 0
+    await ev('new Promise((r)=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');   // the text that resetExample() refreshed puts its own scroll back in the next frame (netlist-editor.js, setText): a scroll set before that frame is undone after it was read
     // CodeMirror may re-measure and clamp scrollTop to 0 right after it is set (slow runner): set it again until it sticks, and only then read it
     // read the position in the same evaluation that confirms it stuck: a later separate read can still see a re-measure clamp it to 0
     let sc0 = 0;

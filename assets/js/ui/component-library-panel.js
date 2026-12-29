@@ -56,7 +56,8 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
   };
   const status = (text, bad = false) => { const s = dlg?.querySelector('.lib-status'); if (!s) return; s.textContent = text ?? ''; s.hidden = !text; s.classList.toggle('fs-err', bad); s.setAttribute('role', bad ? 'alert' : 'status'); };
   /** Uma ação do gerenciador: grava, redesenha e diz o resultado; um erro fica na janela e nada muda. */
-  const run = async (fn, done = '') => { try { await fn(); editing = confirming = null; render(); status(done); if (done) say(done); } catch (e) { render(); status(errorText(e), true); } };
+  /** Ends the form that asked for the operation, and only it: what the person opened while it ran (the catalog, another form) stays open. */
+  const run = async (fn, done = '') => { const form = editing, asked = confirming; try { await fn(); if (editing === form) editing = null; if (confirming === asked) confirming = null; render(); status(done); if (done) say(done); } catch (e) { render(); status(errorText(e), true); } };
 
   /** Um campo de nome no lugar do texto (renomear): Enter confirma, Esc desiste. */
   function nameForm(value, onSave, id) {
