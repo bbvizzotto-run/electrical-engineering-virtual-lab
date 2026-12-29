@@ -6,10 +6,10 @@
 //
 // Edit mode: dragging a widget moves it (10 px grid; arrow keys move it too). Interact mode: dragging operates the control. onCommand receives
 // {id, type, kind: 'level' | 'event', value}; a button sends {kind: 'event', value: 1} on press and {kind: 'event', value: 0} on release, each exactly once.
-import {resolveWidgetParams, widgetType, initialValue} from './contract.js?v=1.1.183';
+import {resolveWidgetParams, widgetType, initialValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 import {widgetSymbol} from './symbols.js?v=1.1.183';
 import {widgetSvg} from './svg.js?v=1.1.183';
-import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js?v=1.1.183';
+import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, knobValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js?v=1.1.183';
 
 const identity = (key) => key;
 
@@ -40,6 +40,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
 
   function labelOf(w, s) {
     const p = resolveWidgetParams(w.type, w.params), st = stateOf(w), name = p.label || tr(`widget.type.${w.type}`);
+    if (w.type === 'selector') { const list = selectorOptions(p); return `${name}: ${list[selectorIndex(list, valueOf(w))].label}`; }
     const v = Number.isFinite(st.value) ? String(Math.round(st.value * 1e6) / 1e6) : '—';
     return w.type === 'scope' ? name : `${name}: ${v}${p.unit ? ` ${p.unit}` : ''}`;
   }
@@ -49,6 +50,8 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     if (dis) a['aria-disabled'] = 'true';
     if (w.id === selected && mode === 'edit') a['data-selected'] = 'true';
     switch (w.type) {
+      case 'knob': Object.assign(a, {role: 'slider', 'aria-valuemin': p.min, 'aria-valuemax': p.max, 'aria-valuenow': valueOf(w)}); break;
+      case 'selector': { const list = selectorOptions(p), i = selectorIndex(list, valueOf(w)); Object.assign(a, {role: 'spinbutton', 'aria-valuemin': 1, 'aria-valuemax': list.length, 'aria-valuenow': i + 1, 'aria-valuetext': list[i].label}); break; }
       case 'slider': Object.assign(a, {role: 'slider', 'aria-valuemin': p.min, 'aria-valuemax': p.max, 'aria-valuenow': st.value, 'aria-orientation': p.orientation}); break;
       case 'numeric': Object.assign(a, {role: 'spinbutton', 'aria-valuemin': p.min, 'aria-valuemax': p.max, 'aria-valuenow': st.value}); break;
       case 'switch': Object.assign(a, {role: 'switch', 'aria-checked': st.value >= 0.5 ? 'true' : 'false'}); break;
@@ -127,6 +130,8 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     if (!enabledOf(w)) { onBlocked({id: w.id, reason: 'disabled'}); return; }
     const s = cache.get(w.id) ?? symbolOf(w), pt = local(ev, w);
     if (w.type === 'slider') { drag = {id: w.id, slider: true}; group.setPointerCapture?.(ev.pointerId); level(w, sliderValueAt(w.params, s.parts.track, pt)); ev.preventDefault(); }
+    else if (w.type === 'knob') { drag = {id: w.id, knob: {...pt, value: valueOf(w)}}; group.setPointerCapture?.(ev.pointerId); ev.preventDefault(); }
+    else if (w.type === 'selector') { const v = selectorPress(w.params, valueOf(w), hitPart(s, pt)); if (v !== null) level(w, v); ev.preventDefault(); }
     else if (w.type === 'switch') { level(w, valueOf(w) >= 0.5 ? 0 : 1); ev.preventDefault(); }
     else if (w.type === 'button') { drag = {id: w.id, button: true}; group.setPointerCapture?.(ev.pointerId); press(w, true); ev.preventDefault(); }
     else if (w.type === 'numeric') {
@@ -141,6 +146,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     if (!drag) return;
     const w = find(drag.id); if (!w) return;
     if (drag.slider) { level(w, sliderValueAt(w.params, (cache.get(w.id) ?? symbolOf(w)).parts.track, local(ev, w))); return; }
+    if (drag.knob) { level(w, knobValueAt(w.params, drag.knob, local(ev, w))); return; }
     if (drag.button) return;
     const dx = (ev.clientX - drag.sx) / drag.scale, dy = (ev.clientY - drag.sy) / drag.scale, pos = dragPosition(drag.start, dx, dy);
     if (pos.x !== w.x || pos.y !== w.y) { w.x = pos.x; w.y = pos.y; drag.moved = true; onMove(w.id, pos.x, pos.y); render(); }

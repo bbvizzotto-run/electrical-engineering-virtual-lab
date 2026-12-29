@@ -12,6 +12,10 @@ model commands_demo
   netlist
     S1 = cmd_slider(y=x, caption='gain', min=0, max=10, step=1, initial=1)
     B1 = cmd_button(y=b, caption='go')
+    K1 = cmd_knob(y=k, caption='knob', min=0, max=10, step=1, initial=2)
+    M1 = cmd_selector(y=m, caption='mode', options='Low=10, High=20', initial=1)
+    D3 = display(u=k, decimals=0)
+    D4 = display(u=m, decimals=0)
     G = gain(u=x, y=y, K=2)
     D1 = display(u=y, caption='y = 2x', decimals=0)
     D2 = display(u=b, caption='b', decimals=0)
@@ -21,6 +25,10 @@ model commands_demo
     S1 = place(x=40, y=60)
     B1 = place(x=40, y=160)
     G = place(x=260, y=60)
+    K1 = place(x=40, y=220)
+    M1 = place(x=40, y=330)
+    D3 = place(x=420, y=240)
+    D4 = place(x=420, y=330)
     D1 = place(x=420, y=60)
     D2 = place(x=420, y=160)
   end
@@ -28,6 +36,8 @@ model commands_demo
     W1 = wire(S1.y, G.u)
     W2 = wire(G.y, D1.u)
     W3 = wire(B1.y, D2.u)
+    W4 = wire(K1.y, D3.u)
+    W5 = wire(M1.y, D4.u)
   end
 end
 `;
@@ -45,7 +55,7 @@ try {
   await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'ready');
   assert.equal(await ev(`document.documentElement.dataset.error||''`), '');
   await ev(`${T}.openModelText(${J(MODEL)},'c.evlm')`);
-  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'four widgets drawn');
+  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 8, 'eight widgets drawn');
   const types = await ev(`${T}.doc.state.components.map(c=>c.type).join()`);
   assert.match(types, /cmd_slider,cmd_button/, types);
 
@@ -71,6 +81,12 @@ try {
   await wait(async () => { const t = await texts('S1'); return t.some((x) => /^[5-9]/.test(x) && Number(x.replace(/[^\d.]/g, '')) >= 5); }, 'slider shows the new value');
   const shown = Number((await texts('S1')).find((x) => /^\d/.test(x)).replace(/[^\d.]/g, ''));
   await wait(async () => (await texts('D1')).some((x) => Number(x) === 2 * shown), `display follows: 2 x ${shown}`);
+  // the knob by dragging, the selector by its arrow
+  r = await rect('K1');
+  { const x = r.x + r.w / 2, y = r.y + r.h / 2; await mouse('mouseMoved', x, y, {buttons: 0}); await mouse('mousePressed', x, y); await mouse('mouseMoved', x, y - 40); await mouse('mouseMoved', x, y - 400); await mouse('mouseReleased', x, y - 400); }
+  await wait(async () => (await texts('D3')).includes('10'), 'the knob reaches its limit');
+  r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7); await wait(async () => (await texts('D4')).includes('20'), 'the selector sends the number of the option');
+  assert.ok((await texts('M1')).includes('High'));
   await shot('02-live-command');
 
   // a button: press and release are two events, the display sees the 1 while it is held
@@ -157,7 +173,7 @@ try {
 
   // past the limit the recording is refused, and says so: a part of it would pass for the whole
   await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'long run');
-  await ev(`(async()=>{for(let i=0;i<1300;i++){for(const t of ['keydown','keyup'])${face('B1')}.dispatchEvent(new KeyboardEvent(t,{key:' ',bubbles:true}));if(i%100===99)await new Promise(r=>setTimeout(r,120))}})()`);
+  await ev(`(async()=>{for(let i=0;i<1300;i++){for(const t of ['keydown','keyup'])${face('B1')}.dispatchEvent(new KeyboardEvent(t,{key:' ',bubbles:true}));if(i%100===99)for(let k=0;k<200&&${T}.recorded.n<2*(i+1);k++)await new Promise(r=>setTimeout(r,25))}})()`);   // each batch waits for the engine to apply it: the queue has a limit
   await wait(() => ev(`${T}.recorded.n===2600`), 'every edge counted'); assert.equal(await ev(`${T}.recorded.rows.length`), 0);
   await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
   await wait(() => ev(`!!document.querySelector('[data-act=commands-full]')`), 'the form says why'); assert.equal(await ev(`!!document.querySelector('#scn-commands')`), false);

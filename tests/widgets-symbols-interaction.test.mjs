@@ -5,7 +5,7 @@ import {WIDGET_IDS, widgetPorts, resolveWidgetParams} from '../assets/js/editor/
 import {widgetSymbol, formatValue} from '../assets/js/editor/widgets/symbols.js';
 import {widgetSvg, widgetSvgDocument} from '../assets/js/editor/widgets/svg.js';
 import {minMaxDecimate, scopeTrace} from '../assets/js/editor/widgets/trace.js';
-import {sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
+import {knobValueAt, selectorPress, sliderValueAt, stepValue, keyCommand, parseTypedNumber, dragPosition, hitPart, nextMode, CANVAS_MODES} from '../assets/js/editor/widgets/interaction.js';
 
 const inside = (s, q) => {
   const pad = 0.01;
@@ -50,6 +50,15 @@ test('a gauge and a bar place the value on the scale, start at zero, and turn re
     assert.ok(widgetSymbol(type, P).prims.some((q) => q.text === '— V'), 'no number before a run');
     assert.ok(!/NaN|undefined/.test(widgetSvg(widgetSymbol(type, {min: 5, max: 5}, {value: 5}))), 'a scale without length still draws');
   }
+});
+test('a knob is dragged from where it is, up or right, without losing small moves; a selector steps, stops at the ends and goes around by its name', () => {
+  const P = {min: 0, max: 10, step: 1, initial: 5}, from = {x: 40, y: 40, value: 5}, at = (x, y) => knobValueAt(P, from, {x, y});
+  assert.equal(at(40, 40), 5); assert.equal(at(40, 25), 6); assert.equal(at(55, 40), 6); assert.equal(at(40, 55), 4); assert.equal(at(40, 36), 5); assert.equal(at(40, -500), 10); assert.equal(at(-500, 40), 0);
+  assert.deepEqual(keyCommand('knob', P, 5, 'ArrowUp'), {value: 6}); assert.deepEqual(keyCommand('knob', P, 5, 'End'), {value: 10});
+  const Q = {options: 'Low=0, Mid=0.5, High=1'};
+  assert.equal(selectorPress(Q, 0, 'next'), 0.5); assert.equal(selectorPress(Q, 1, 'next'), 1); assert.equal(selectorPress(Q, 0, 'prev'), 0); assert.equal(selectorPress(Q, 1, 'field'), 0); assert.equal(selectorPress(Q, 1, null), null);
+  assert.deepEqual(['ArrowRight', 'ArrowLeft', 'Home', 'End', ' '].map((k) => keyCommand('selector', Q, 0.5, k).value), [1, 0, 0, 1, 1]); assert.equal(keyCommand('selector', Q, 0.5, 'a'), null);
+  assert.ok(widgetSymbol('selector', Q, {value: 0.5}).prims.some((q) => q.text === 'Mid')); assert.ok(widgetSymbol('selector', {options: 'a very long option name=1'}).prims.some((q) => q.text === 'a very lon…'));
 });
 test('SVG text is vector, themed with fallbacks, and escapes every text', () => {
   const s = widgetSymbol('display', {label: '<b>"&"</b>', unit: 'V'}, {value: 1.5}), svg = widgetSvg(s, {x: 10, y: 20, attrs: {'data-widget-id': 'a"b', 'bad name': 'x'}});

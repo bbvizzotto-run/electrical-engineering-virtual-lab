@@ -81,7 +81,7 @@ try {
   // ---- desktop, light, English
   await open('light', 'en', 1366, 900);
   assert.equal(await ev("document.getElementById('mode').dataset.mode"), 'edit', 'starts in Edit mode');
-  assert.equal(await ev("document.querySelectorAll('[data-widget-id]').length"), 12);
+  assert.equal(await ev("document.querySelectorAll('[data-widget-id]').length"), 14);
   // the theme custom properties reach the SVG presentation attributes
   assert.equal(await ev("getComputedStyle(document.querySelector('[data-widget-id=\"x\"] line:nth-of-type(2)')).stroke"), await ev("(()=>{const e=document.createElement('i');e.style.color=getComputedStyle(document.documentElement).getPropertyValue('--blue');document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c})()"), 'theme colour applied to the SVG');
   await shot('01-desktop-edit-light.png');
@@ -136,6 +136,16 @@ try {
   assert.equal(await ev("document.querySelector('.eevl-widget-input')?.getAttribute('aria-invalid')"), 'true', 'a decimal is refused for an integer widget');
   await ev("document.querySelector('.eevl-widget-input').value='7'"); await key('Enter', 'Enter'); await step();
   assert.equal(await ev("!!document.querySelector('.eevl-widget-input')"), false); assert.equal(await S('current.n'), 7);
+
+  // knob: a press alone commands nothing; dragging 75 px up is half of the range, and it stops at the limit
+  const k0 = await centre('kn', 40, 40), k1 = await centre('kn', 40, -35);
+  await mouse('mouseMoved', k0.x, k0.y); await mouse('mousePressed', k0.x, k0.y); await step(); assert.equal(await S('current.kn'), 5);
+  await mouse('mouseMoved', k0.x, (k0.y + k1.y) / 2); await step(); assert.equal(await S('current.kn'), 7.5); await mouse('mouseMoved', k1.x, k1.y - 60); await mouse('mouseReleased', k1.x, k1.y - 60); await step(); assert.equal(await S('current.kn'), 10);
+  await ev("document.querySelector('[data-widget-id=\"kn\"]').focus()"); await key('ArrowDown', 'ArrowDown'); await step(); assert.equal(await S('current.kn'), 9.5);
+  // selector: the arrows stop at the ends, the name goes around
+  const next = await centre('se', 107, 27), name = await centre('se', 60, 27);
+  await click(next.x, next.y); await step(); assert.equal(await S('current.se'), 1); assert.match(await text('se'), /High/); await click(next.x, next.y); await step(); assert.equal(await S('current.se'), 1);
+  await click(name.x, name.y); await step(); assert.equal(await S('current.se'), 0); assert.equal(await ev("document.querySelector('[data-widget-id=\"se\"]').getAttribute('aria-valuetext')"), 'Low');
 
   // button: press and release in the same instant become TWO consecutive steps (1 then 0)
   const b = await centre('btn', 30, 20);

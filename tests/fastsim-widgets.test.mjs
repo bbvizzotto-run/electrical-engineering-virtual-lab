@@ -73,8 +73,8 @@ test('the run state store tells its listeners once per update, forgets on clear 
   off(); st.setMany({a: {}}); assert.equal(seen.length, 2);
 });
 
-test('the four command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
-  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button']);
+test('the command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
+  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector']);
   assert.equal(contractTypeOf('cmd_switch'), 'switch'); assert.equal(contractTypeOf('display'), 'display');
   for (const type of FASTSIM_SOURCE_TYPES) {
     const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
@@ -87,6 +87,8 @@ test('the four command widgets are `cmd_*` types with one signal output on the g
   // the initial value reaches the run, and the component id is the channel
   const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3, max: 10, step: 1}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
   assert.ok(r.signals.D1.every((v) => v === 6));
+  const q = await run(model([C('K1', 'cmd_knob', {y: 'k'}, {initial: 4, max: 10, step: 1}), C('M1', 'cmd_selector', {y: 'm'}, {options: 'Low=0.5, High=2', initial: 2}), C('X', 'product', {u1: 'k', u2: 'm', y: 'y'}), C('D1', 'display', {u: 'y'})]));
+  assert.ok(q.signals.D1.every((v) => v === 8));
 });
 
 test('the live buffer keeps the last RAW value, also past the decimation (a display or LED never shows a bucket extreme instead)', async () => {

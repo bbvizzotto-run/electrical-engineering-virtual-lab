@@ -41,6 +41,8 @@ export const WIDGET_TYPES = Object.freeze({
     params: {label: LABEL, threshold: num(0.5), color: enumOf(['green', 'red', 'blue'], 'green')}},
   scope: {role: 'sink', signal: 'real', w: 160, h: 100, first: true,
     params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1), ymax: num(1)}},
+  knob: {role: 'source', channel: 'level', signal: 'real', w: 80, h: 80, params: {label: LABEL, unit: UNIT, ...RANGE}},
+  selector: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 40, params: {label: LABEL, options: str('A=1, B=2, C=3', {max: 400}), initial: int(1, 1, 99)}},
   gauge: {role: 'sink', signal: 'real', w: 100, h: 80, params: {label: LABEL, unit: UNIT, ...SCALE}},
   bar: {role: 'sink', signal: 'real', w: 160, h: 40, params: {label: LABEL, unit: UNIT, ...SCALE}},
 });
@@ -103,9 +105,31 @@ export function checkWidgetParams(id, params = {}) {
     if ('initial' in t.params && (p.initial < p.min || p.initial > p.max)) return err('initial', 'widget.err.initial', 'The initial value must be inside [min, max].');
     if (p.integer && (!Number.isInteger(p.min) || !Number.isInteger(p.max) || !Number.isInteger(p.initial) || (p.step !== 0 && !Number.isInteger(p.step)))) return err('integer', 'widget.err.integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
   }
+  if (id === 'selector') {
+    const n = selectorOptions(p).length;
+    if (n !== p.options.split(',').filter((s) => s.trim()).length) return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
+    if (p.initial > n) return err('initial', 'widget.err.initial', 'The initial position must be one of the options.');
+  }
   if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
   return null;
 }
+
+/**
+ * Options of a selector, [{label, value}], from its text: items separated by commas, each `name=number`, a bare number (its own name) or a bare name (its value is its
+ * position, from 1). An item that is not valid or repeats a value is left out: the value is what tells the options apart. Never empty.
+ */
+export function selectorOptions(params = {}) {
+  const out = [];
+  String(params.options ?? '').split(',').forEach((item, i) => {
+    const s = item.trim(), k = s.lastIndexOf('='), label = (k >= 0 ? s.slice(0, k) : s).trim(), tail = k >= 0 ? s.slice(k + 1).trim() : s;
+    if (!s) return;
+    const value = tail !== '' && Number.isFinite(Number(tail)) ? Number(tail) : k >= 0 ? NaN : i + 1;
+    if (Number.isFinite(value) && !out.some((o) => o.value === value)) out.push({label: label || tail, value});
+  });
+  return out.length ? out : [{label: '—', value: 0}];
+}
+/** Position (from 0) of the option with a value; the first one when no option has it. */
+export const selectorIndex = (options, value) => Math.max(0, options.findIndex((o) => o.value === value));
 
 /** Size of the symbol in px: the catalog size; a vertical slider swaps width and height (its middle pin stays on the grid). */
 export function widgetSize(id, params = {}) {
@@ -126,6 +150,7 @@ export function initialValue(id, params = {}) {
   if (t.role === 'sink') return NaN;   // a visualization has no value before a run
   if (t.channel === 'event') return 0;
   if (id === 'switch') return p.initial ? 1 : 0;
+  if (id === 'selector') { const list = selectorOptions(p); return list[Math.min(list.length, Math.max(1, Math.round(Number(p.initial)) || 1)) - 1].value; }
   return snapValue(p, p.initial);
 }
 /** Clamp `v` into [min, max] and round it to the step (counted from min); 0 step = continuous. Non-finite -> the lower limit. */

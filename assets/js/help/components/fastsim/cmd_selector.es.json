@@ -1,0 +1,56 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_selector",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Selector (comando)",
+  "summary": "Widget de comando del Canvas: elige una de varias opciones con nombre y envía a la simulación el número de la opción elegida. Funciona en el modo Interactuar durante una ejecución en vivo; antes y después vale la opción inicial.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor ordenado (real; interruptor y botón dan 0 o 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "La salida es el último comando aplicado, o el valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito en el widget."
+      },
+      "options": {
+        "text": "Opciones separadas por comas. Cada una es `nombre=número`, un número (que es su propio nombre) o solo un nombre (el valor es la posición, desde 1). Una opción no válida o con valor repetido se ignora."
+      },
+      "initial": {
+        "text": "Posición, desde 1, de la opción antes del primer comando y tras reiniciar."
+      }
+    },
+    "notes": [
+      "Las flechas del widget van a la opción vecina y se detienen en los extremos; un clic en el nombre pasa a la siguiente y vuelve a la primera. Con el teclado: flechas, Home, End, espacio y Enter.",
+      "El id del componente es el canal del comando. El paso de la simulación nunca cambia."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Selector (comando)",
+      "text": "El modo elegido (0, 0.5 o 1) multiplica la referencia.",
+      "code": "R1 = constant(y=r, value=10)\nM1 = cmd_selector(y=m, options='Bajo=0, Medio=0.5, Alto=1', initial=2)\nX1 = product(u1=r, u2=m, y=ref)\nD1 = display(u=ref)"
+    }
+  ],
+  "seeAlso": [
+    "cmd_slider",
+    "cmd_numeric",
+    "input"
+  ],
+  "todo": []
+}

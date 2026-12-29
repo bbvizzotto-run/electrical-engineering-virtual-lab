@@ -1664,6 +1664,82 @@
     }
    }
   },
+  "cmd_knob": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "KNB",
+   "name": {
+    "pt-BR": "Botão giratório (comando)",
+    "en": "Knob (command)",
+    "es": "Perilla (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": 0,
+     "label": {
+      "pt-BR": "Mínimo",
+      "en": "Minimum",
+      "es": "Mínimo"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": 1,
+     "label": {
+      "pt-BR": "Máximo",
+      "en": "Maximum",
+      "es": "Máximo"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": 0.1,
+     "min": 0,
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
+    },
+    "initial": {
+     "kind": "number",
+     "default": 0,
+     "label": {
+      "pt-BR": "Valor inicial",
+      "en": "Initial value",
+      "es": "Valor inicial"
+     }
+    }
+   }
+  },
   "cmd_numeric": {
    "category": "widgets",
    "palette": true,
@@ -1745,6 +1821,56 @@
       "pt-BR": "Só números inteiros",
       "en": "Whole numbers only",
       "es": "Solo números enteros"
+     }
+    }
+   }
+  },
+  "cmd_selector": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "SEL",
+   "name": {
+    "pt-BR": "Seletor (comando)",
+    "en": "Selector (command)",
+    "es": "Selector (comando)"
+   },
+   "ports": [
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "options": {
+     "kind": "text",
+     "default": "A=1, B=2, C=3",
+     "max": 400,
+     "label": {
+      "pt-BR": "Opções (nome=valor, ...)",
+      "en": "Options (name=value, ...)",
+      "es": "Opciones (nombre=valor, ...)"
+     }
+    },
+    "initial": {
+     "kind": "integer",
+     "default": 1,
+     "min": 1,
+     "max": 99,
+     "label": {
+      "pt-BR": "Opção inicial (posição, a partir de 1)",
+      "en": "Initial option (position, from 1)",
+      "es": "Opción inicial (posición, desde 1)"
      }
     }
    }

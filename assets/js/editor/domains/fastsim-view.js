@@ -868,7 +868,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document, regi
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
   const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
   if (isFastSimWidget(component.type)) {   // visualization widget of the shared Canvas: the face is redrawn in place while a run feeds it (refreshWidgetFaces)
-    const face = add('g', {'data-widget-face': component.id, ...(isFastSimCommand(component.type) ? {tabindex: '0', role: {cmd_slider: 'slider', cmd_numeric: 'spinbutton', cmd_switch: 'switch', cmd_button: 'button'}[component.type]} : {})});
+    const face = add('g', {'data-widget-face': component.id, ...(isFastSimCommand(component.type) ? {tabindex: '0', role: {cmd_slider: 'slider', cmd_numeric: 'spinbutton', cmd_switch: 'switch', cmd_button: 'button', cmd_knob: 'slider', cmd_selector: 'spinbutton'}[component.type]} : {})});
     drawWidgetInto(face, widgetFace(component, doc), doc); pinDots(add, spec, W);
     return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: ''};
   }
