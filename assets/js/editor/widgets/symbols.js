@@ -27,6 +27,15 @@ const polyline = (pts, o = {}) => ({k: 'polyline', pts, stroke: o.stroke ?? 'acc
 const runState = (type, p, st = {}) => ({value: st.value ?? initialValue(type, p), pressed: !!st.pressed, enabled: st.enabled !== false, series: st.series ?? null});
 const labelText = (p, w) => (p.label ? [text(w / 2, 9, p.label, {size: 9, anchor: 'middle', fill: 'muted'})] : []);
 
+/** Place of a value on the scale [min, max]: `t` in 0..1 (null when it is not a number or the scale is not valid) and whether it lies outside. */
+function onScale(p, v) {
+  const span = p.max - p.min;
+  if (Number.isNaN(v) || !(span > 0)) return {t: null, out: false};
+  return {t: Math.min(1, Math.max(0, (v - p.min) / span)), out: v < p.min || v > p.max};
+}
+/** Limits of a scale: the shortest text, up to 3 decimals. */
+const limitText = (v) => (Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-3) ? Number(v).toExponential(1) : String(Math.round(v * 1000) / 1000));
+
 const DRAW = {
   slider(p, st, {w, h}, lang) {
     const vertical = p.orientation === 'vertical', prims = [], span = p.max - p.min, t = span > 0 && Number.isFinite(st.value) ? Math.min(1, Math.max(0, (st.value - p.min) / span)) : 0;   // a value outside the range (or NaN) is drawn at the end of the track
@@ -73,6 +82,27 @@ const DRAW = {
     const on = Number.isFinite(st.value) && st.value > p.threshold, tone = p.color === 'red' ? 'red' : p.color === 'blue' ? 'accent' : 'ok';
     return {prims: [circle(w / 2, 16, 10, {fill: on ? tone : 'soft', stroke: on ? tone : 'line', sw: 1.5}), ...(on ? [circle(w / 2 - 3, 12, 2.5, {fill: 'surface'})] : []),
       ...(p.label ? [text(w / 2, 36, p.label, {size: 8, anchor: 'middle', fill: 'muted'})] : [])], parts: {}};
+  },
+  gauge(p, st, {w, h}, lang) {   // semicircle, min on the left; past a limit the needle stays at the end and turns red, and the text keeps the real value
+    const cx = w / 2, cy = 56, r = 38, {t, out} = onScale(p, st.value), tone = out ? 'red' : 'accent';
+    const at = (u, q) => [cx - q * Math.cos(Math.PI * u), cy - q * Math.sin(Math.PI * u)];
+    const arc = (a, b) => { const n = Math.max(1, Math.ceil(24 * Math.abs(b - a))); return Array.from({length: n + 1}, (_, i) => at(a + ((b - a) * i) / n, r)); };
+    const zero = onScale(p, 0).t ?? 0, prims = [...labelText(p, w), polyline(arc(0, 1), {stroke: 'line', sw: 5})];
+    if (t !== null && t !== zero) prims.push(polyline(arc(zero, t), {stroke: tone, sw: 5}));
+    for (let i = 0; i <= 4; i++) { const [x1, y1] = at(i / 4, r - 9), [x2, y2] = at(i / 4, r - 5); prims.push(line(x1, y1, x2, y2, {stroke: 'muted', sw: 1})); }
+    if (t !== null) { const [x, y] = at(t, r - 7); prims.push(line(cx, cy, x, y, {stroke: out ? 'red' : 'ink', sw: 2, cap: 'round'})); }
+    prims.push(circle(cx, cy, 3, {fill: 'ink'}), text(cx - r, 66, limitText(p.min), {size: 7, anchor: 'middle', fill: 'muted', mono: true}), text(cx + r, 66, limitText(p.max), {size: 7, anchor: 'middle', fill: 'muted', mono: true}),
+      text(cx, h - 4, formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : ''), {size: 11, anchor: 'middle', mono: true, fill: out ? 'red' : 'ink'}));
+    return {prims, parts: {}};
+  },
+  bar(p, st, {w}, lang) {   // fills from zero when zero is inside the scale, else from the nearest limit
+    const x0 = 6, bw = w - 12, y = 15, bh = 11, {t, out} = onScale(p, st.value), zero = onScale(p, 0).t ?? 0, xz = x0 + zero * bw;
+    const prims = [text(x0, 10, p.label, {size: 9, fill: 'muted'}), text(w - 6, 10, formatValue(st.value, {decimals: p.decimals}, lang) + (p.unit ? ` ${p.unit}` : ''), {size: 10, anchor: 'end', mono: true, fill: out ? 'red' : 'ink'}),
+      rect(x0, y, bw, bh, {rx: 2, fill: 'soft', stroke: 'line'})];
+    if (t !== null && t !== zero) prims.push(rect(x0 + Math.min(zero, t) * bw, y, Math.abs(t - zero) * bw, bh, {fill: out ? 'red' : 'accent'}));
+    if (zero > 0 && zero < 1) prims.push(line(xz, y - 2, xz, y + bh + 2, {stroke: 'ink', sw: 1}), text(xz, 36, '0', {size: 7, anchor: 'middle', fill: 'muted', mono: true}));
+    prims.push(text(x0, 36, limitText(p.min), {size: 7, fill: 'muted', mono: true}), text(w - 6, 36, limitText(p.max), {size: 7, anchor: 'end', fill: 'muted', mono: true}));
+    return {prims, parts: {}};
   },
   scope(p, st, {w, h}, lang) {
     const box = {x: 30, y: 16, w: w - 38, h: h - 36}, tr = scopeTrace(st.series, p, box), prims = [...labelText(p, w), rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, {fill: 'surface', stroke: 'line'})];

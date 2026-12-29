@@ -17,7 +17,7 @@ function primNode(doc, q) {
     case 'polyline': return mk(doc, 'polyline', {points: q.pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' '), fill: 'none', stroke: tone(q.stroke), 'stroke-width': n(q.sw), 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
     case 'text': {
       if (q.text === '') return null;
-      const t = mk(doc, 'text', {x: n(q.x), y: n(q.y), 'font-size': n(q.size), 'text-anchor': q.anchor, fill: tone(q.fill), 'font-family': q.mono ? 'ui-monospace,Consolas,monospace' : 'inherit', ...(q.weight !== 400 ? {'font-weight': q.weight} : {})});
+      const t = mk(doc, 'text', {x: n(q.x), y: n(q.y), 'font-size': n(q.size), 'text-anchor': q.anchor, fill: tone(q.fill), stroke: 'none', 'font-family': q.mono ? 'ui-monospace,Consolas,monospace' : 'inherit', ...(q.weight !== 400 ? {'font-weight': q.weight} : {})});
       t.textContent = q.text;
       return t;
     }

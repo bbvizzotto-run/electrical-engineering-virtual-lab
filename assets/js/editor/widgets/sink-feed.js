@@ -1,4 +1,4 @@
-// Run state of a visualization widget (display, LED, scope) from the series a run recorded under its name. Pure, no DOM, no engine:
+// Run state of a visualization widget (display, LED, gauge, bar, scope) from the series a run recorded under its name. Pure, no DOM, no engine:
 // `series` is {t: number[], y: number[]} (the recording of the signal, or its live snapshot). The value is the LAST finite sample.
 
 /** Last finite value of a series, or NaN when there is none. */
@@ -6,7 +6,7 @@ export function lastFinite(y) {
   for (let i = (y?.length ?? 0) - 1; i >= 0; i--) if (Number.isFinite(y[i])) return y[i];
   return NaN;
 }
-/** State of a sink widget given the series of its signal: {value} for display and LED, {value, series} for the scope. A missing series gives NaN (drawn as "—"). */
+/** State of a sink widget given the series of its signal: {value} for the ones that show one number, {value, series} for the scope. A missing series gives NaN (drawn as "—"). */
 export function sinkState(type, series) {
   const value = lastFinite(series?.y);
   return type === 'scope' ? {value, series: series && series.t ? {t: series.t, y: series.y} : null} : {value};

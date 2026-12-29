@@ -13,7 +13,7 @@ import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, stepValue, keyCommand, p
 
 const identity = (key) => key;
 
-/** The toggle button Edit / Interact of the Canvas. `button` is an HTML button; `onChange(mode)` is called after each press. Returns {setMode, mode}. */
+/** The toggle button Edit / Interact of the Canvas. `button` is an HTML button; `onChange(mode)` is called after each press. Returns {setMode, mode, repaint} (`repaint` after a change of language). */
 export function mountModeToggle(button, {mode = 'edit', tr = identity, onChange = () => {}} = {}) {
   let current = CANVAS_MODES.includes(mode) ? mode : 'edit';
   const paint = () => {
@@ -24,7 +24,7 @@ export function mountModeToggle(button, {mode = 'edit', tr = identity, onChange 
   };
   button.addEventListener('click', () => { current = nextMode(current); paint(); onChange(current); });
   paint();
-  return {get mode() { return current; }, setMode(m) { if (CANVAS_MODES.includes(m) && m !== current) { current = m; paint(); onChange(current); } }};
+  return {repaint: paint, get mode() { return current; }, setMode(m) { if (CANVAS_MODES.includes(m) && m !== current) { current = m; paint(); onChange(current); } }};
 }
 
 export function mountWidgetLayer({svg, group, container, tr = identity, lang = 'en', onCommand = () => {}, onMove = () => {}, onSelect = () => {}, onBlocked = () => {}}) {

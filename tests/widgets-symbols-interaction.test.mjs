@@ -38,6 +38,19 @@ test('LED lights above its threshold, a switch shows its state, a button shows p
   for (const lang of ['pt-BR', 'es', 'en']) assert.equal(formatValue(1234.5, {decimals: 1}, lang), '1234.5', `decimal point in ${lang}`); assert.equal(formatValue(-0, {decimals: 1}), '0.0'); assert.equal(formatValue(Infinity), '∞');
   assert.equal(formatValue(0.5, {step: 0.1}), '0.5'); assert.equal(formatValue(3, {integer: true}), '3');
 });
+test('a gauge and a bar place the value on the scale, start at zero, and turn red past a limit with the real number', () => {
+  const P = {min: -10, max: 10, decimals: 1, unit: 'V'}, needle = (v) => widgetSymbol('gauge', P, {value: v}).prims.filter((q) => q.k === 'line').at(-1);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ~ ${b}`);
+  near(needle(0).x2, needle(0).x1); assert.ok(needle(0).y2 < needle(0).y1); assert.ok(needle(-10).x2 < needle(0).x2 && needle(10).x2 > needle(0).x2);
+  const fill = (v, p = P) => widgetSymbol('bar', p, {value: v}).prims.filter((q) => q.k === 'rect')[1];
+  assert.equal(fill(0), undefined, 'nothing at zero'); near(fill(5).x, 80); near(fill(5).w, 37); near(fill(-5).x, 43); near(fill(-5).w, 37); near(fill(15, {min: 10, max: 20}).x, 6);
+  for (const type of ['gauge', 'bar']) {
+    const s = (v) => widgetSymbol(type, P, {value: v}), txt = (v) => s(v).prims.filter((q) => q.k === 'text').map((q) => q.text), red = (v) => s(v).prims.some((q) => q.fill === 'red' || q.stroke === 'red');
+    assert.ok(txt(25).includes('25.0 V')); assert.equal(red(25), true); assert.equal(red(10), false); assert.equal(red(-10.1), true); assert.ok(txt(NaN).includes('— V')); assert.equal(red(NaN), false); assert.ok(txt(1).includes('-10') && txt(1).includes('10'));
+    assert.ok(widgetSymbol(type, P).prims.some((q) => q.text === '— V'), 'no number before a run');
+    assert.ok(!/NaN|undefined/.test(widgetSvg(widgetSymbol(type, {min: 5, max: 5}, {value: 5}))), 'a scale without length still draws');
+  }
+});
 test('SVG text is vector, themed with fallbacks, and escapes every text', () => {
   const s = widgetSymbol('display', {label: '<b>"&"</b>', unit: 'V'}, {value: 1.5}), svg = widgetSvg(s, {x: 10, y: 20, attrs: {'data-widget-id': 'a"b', 'bad name': 'x'}});
   assert.ok(!svg.includes('<b>')); assert.ok(svg.includes('&lt;b&gt;&quot;&amp;&quot;&lt;/b&gt;')); assert.ok(svg.includes('data-widget-id="a&quot;b"')); assert.ok(svg.includes('data-x="x"'));

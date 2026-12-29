@@ -81,7 +81,7 @@ try {
   // ---- desktop, light, English
   await open('light', 'en', 1366, 900);
   assert.equal(await ev("document.getElementById('mode').dataset.mode"), 'edit', 'starts in Edit mode');
-  assert.equal(await ev("document.querySelectorAll('[data-widget-id]').length"), 10);
+  assert.equal(await ev("document.querySelectorAll('[data-widget-id]').length"), 12);
   // the theme custom properties reach the SVG presentation attributes
   assert.equal(await ev("getComputedStyle(document.querySelector('[data-widget-id=\"x\"] line:nth-of-type(2)')).stroke"), await ev("(()=>{const e=document.createElement('i');e.style.color=getComputedStyle(document.documentElement).getPropertyValue('--blue');document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c})()"), 'theme colour applied to the SVG');
   await shot('01-desktop-edit-light.png');

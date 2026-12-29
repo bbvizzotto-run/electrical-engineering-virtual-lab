@@ -19,6 +19,9 @@ const LABEL = str('', {max: 40}), UNIT = str('', {max: 12});
 /** Range parameters shared by the widgets that pick a number. */
 const RANGE = {min: num(0), max: num(1), step: num(0.1, {min: 0}), initial: num(0)};
 
+/** Parameters of the visualizations that place a number on a scale (gauge, bar). */
+const SCALE = {min: num(0), max: num(1), decimals: int(2, 0, 9)};
+
 /**
  * Widget catalog. `role`: source | sink; `channel` (sources): level | event; `signal` (type of the signal the widget supplies or reads; a
  * function of the parameters when it depends on them); `w`/`h` in px; `first`: part of the first set of the ROADMAP (docs/WIDGETS-CANVAS-PLANO.md).
@@ -38,6 +41,8 @@ export const WIDGET_TYPES = Object.freeze({
     params: {label: LABEL, threshold: num(0.5), color: enumOf(['green', 'red', 'blue'], 'green')}},
   scope: {role: 'sink', signal: 'real', w: 160, h: 100, first: true,
     params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1), ymax: num(1)}},
+  gauge: {role: 'sink', signal: 'real', w: 100, h: 80, params: {label: LABEL, unit: UNIT, ...SCALE}},
+  bar: {role: 'sink', signal: 'real', w: 160, h: 40, params: {label: LABEL, unit: UNIT, ...SCALE}},
 });
 export const WIDGET_IDS = Object.freeze(Object.keys(WIDGET_TYPES));
 export const widgetType = (id) => (Object.prototype.hasOwnProperty.call(WIDGET_TYPES, id) ? WIDGET_TYPES[id] : null);
@@ -94,8 +99,8 @@ export function checkWidgetParams(id, params = {}) {
   }
   if ('min' in t.params && 'max' in t.params) {
     if (!(p.min < p.max)) return err('max', 'widget.err.range', 'max must be greater than min.');
-    if (p.step > p.max - p.min) return err('step', 'widget.err.step', 'step must not exceed the range.');
-    if (p.initial < p.min || p.initial > p.max) return err('initial', 'widget.err.initial', 'The initial value must be inside [min, max].');
+    if ('step' in t.params && p.step > p.max - p.min) return err('step', 'widget.err.step', 'step must not exceed the range.');
+    if ('initial' in t.params && (p.initial < p.min || p.initial > p.max)) return err('initial', 'widget.err.initial', 'The initial value must be inside [min, max].');
     if (p.integer && (!Number.isInteger(p.min) || !Number.isInteger(p.max) || !Number.isInteger(p.initial) || (p.step !== 0 && !Number.isInteger(p.step)))) return err('integer', 'widget.err.integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
   }
   if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
@@ -118,6 +123,7 @@ export function widgetPorts(id, params = {}) {
 /** Value a level widget supplies before the first command: the initial value (`switch`: 1 or 0), quantized and clamped into the range. */
 export function initialValue(id, params = {}) {
   const t = must(id), p = resolveWidgetParams(id, params);
+  if (t.role === 'sink') return NaN;   // a visualization has no value before a run
   if (t.channel === 'event') return 0;
   if (id === 'switch') return p.initial ? 1 : 0;
   return snapValue(p, p.initial);

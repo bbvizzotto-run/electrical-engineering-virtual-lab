@@ -1,4 +1,4 @@
-// Real-browser check of the visualization widgets (display, LED, scope) in the FastSim editor: they are in the palette, are drawn on the Canvas, show what a
+// Real-browser check of the visualization widgets (display, LED, scope, gauge, bar) in the FastSim editor: they are in the palette, are drawn on the Canvas, show what a
 // run recorded (after it and while it runs live), go blank when the results are cleared, follow the language, and change nothing in the run.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-widgets-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
@@ -17,6 +17,8 @@ model widgets_demo
     D1 = display(u=y, caption='y = 2x', unit='V', decimals=2)
     O1 = scope(u=y, caption='y(t)', unit='V', window=0.02, autoscale=1)
     L1 = led(u=y, caption='y > 4', threshold=4, color='green')
+    M1 = gauge(u=y, caption='y', unit='V', min=-4, max=8, decimals=1)
+    B1 = bar(u=y, caption='y', unit='V', min=-1, max=1, decimals=1)
   end
   simulation = transient(tStop=${tStop}, dt=1e-5, decimation=10)
   layout
@@ -26,6 +28,8 @@ model widgets_demo
     D1 = place(x=320, y=100)
     O1 = place(x=320, y=170)
     L1 = place(x=320, y=300)
+    M1 = place(x=520, y=60)
+    B1 = place(x=520, y=180)
   end
   wires
     W1 = wire(S.y, G.u)
@@ -33,6 +37,8 @@ model widgets_demo
     W3 = wire(G.y, D1.u, via=[290 80; 290 120])
     W4 = wire(G.y, O1.u, via=[290 80; 290 220])
     W5 = wire(G.y, L1.u, via=[290 80; 290 320])
+    W6 = wire(G.y, M1.u, via=[290 80; 290 90; 500 90; 500 100])
+    W7 = wire(G.y, B1.u, via=[290 80; 290 90; 500 90; 500 200])
   end
 end
 `;
@@ -55,8 +61,8 @@ try {
   const cats = await ev(`[...document.querySelectorAll('.fs-cat-name')].map(n=>n.textContent)`);
   assert.ok(cats.includes('Widgets'), `the category is in the palette: ${cats}`);
   await load(MODEL());
-  await wait(async () => (await faces()).length === 3, 'faces drawn');
-  assert.deepEqual(await faces(), ['D1', 'L1', 'O1'], 'the three widgets are drawn on the Canvas');
+  await wait(async () => (await faces()).length === 5, 'faces drawn');
+  assert.deepEqual(await faces(), ['B1', 'D1', 'L1', 'M1', 'O1'], 'the five widgets are drawn on the Canvas');
   assert.deepEqual(await texts('D1'), ['y = 2x', '—', 'V'].filter(Boolean).length ? await texts('D1') : [], 'blank before a run');
   assert.ok((await texts('D1')).includes('—'), 'a display shows “—” before any run');
   await shot('01-before-run');
@@ -67,6 +73,12 @@ try {
   assert.equal(y, await lastOf('y'), 'the display records the same signal as the probe');
   await wait(async () => (await texts('D1')).includes(y.toFixed(2)), 'display updated').catch(() => {});
   assert.ok((await texts('D1')).includes(y.toFixed(2)), `display shows ${y.toFixed(2)}: ${await texts('D1')}`);
+  assert.equal(await ev(`document.querySelector('#canvas-mode').textContent`), 'Edit', 'the mode button is written in the language of the page');
+  assert.equal(await ev(`getComputedStyle(document.querySelector('[data-widget-face="D1"] text')).stroke`), 'none', 'the text has no outline of the symbol');
+  // y ends at 2: inside the scale of the gauge, past the one of the bar, which turns red and still writes the real number
+  for (const id of ['M1', 'B1']) assert.ok((await texts(id)).includes(`${y.toFixed(1)} V`), `${id} shows the value: ${await texts(id)}`);
+  const red = (id) => ev(`[...document.querySelectorAll('[data-widget-face="${id}"] *')].some(c=>/--w-red/.test((c.getAttribute('fill')||'')+(c.getAttribute('stroke')||'')))`);
+  assert.equal(await red('M1'), false); assert.equal(await red('B1'), y > 1);
   const ledOn = await ev(`[...document.querySelectorAll('[data-widget-face="L1"] circle')].some(c=>/--green/.test(c.getAttribute('fill')))`);
   assert.equal(ledOn, y > 4, `LED is ${y > 4 ? 'lit' : 'off'} for y = ${y}`);
   const pts = await ev(`(document.querySelector('#canvas [data-widget-face="O1"] polyline')?.getAttribute('points')||'').split(' ').filter(Boolean).length`);
@@ -76,6 +88,7 @@ try {
 
   // language: a Portuguese page still writes the decimal point (docs/I18N.md)
   await ev(`(()=>{const s=document.querySelector('#language');s.value='pt-BR';s.dispatchEvent(new Event('change'));return true})()`); await sleep(200);
+  assert.equal(await ev(`document.querySelector('#canvas-mode').textContent`), 'Editar');
   await ev(`${T}.view.refresh()`);
   assert.ok((await texts('D1')).some((t) => t === y.toFixed(2)), `decimal point in pt-BR too (docs/I18N.md): ${await texts('D1')}`);
   await ev(`(()=>{const s=document.querySelector('#language');s.value='en';s.dispatchEvent(new Event('change'));return true})()`); await sleep(200);

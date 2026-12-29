@@ -23,9 +23,11 @@ const WIDGETS = [
   {id: 'dn', type: 'display', x: 220, y: 150, params: {label: 'n', decimals: 0}},
   {id: 'l1', type: 'led', x: 220, y: 240, params: {label: 'sw', color: 'green'}},
   {id: 'l2', type: 'led', x: 220, y: 310, params: {label: 'btn', color: 'red'}},
+  {id: 'ga', type: 'gauge', x: 400, y: 240, params: {label: 'y', unit: 'V', min: 0, max: 8, decimals: 1}},
+  {id: 'ba', type: 'bar', x: 400, y: 340, params: {label: 'n', min: -10, max: 10, decimals: 0}},
   {id: 'v', type: 'slider', x: 640, y: 60, params: {label: 'v', min: -1, max: 1, step: 0.1, initial: 0, orientation: 'vertical'}},
 ];
-const WIRES = [['x', 'gain'], ['gain', 'dy'], ['gain', 'scope'], ['n', 'dn'], ['sw', 'l1'], ['btn', 'l2']];
+const WIRES = [['x', 'gain'], ['gain', 'dy'], ['gain', 'scope'], ['n', 'dn'], ['sw', 'l1'], ['btn', 'l2'], ['gain', 'ga'], ['n', 'ba']];
 
 const svg = $('canvas'), group = $('widgets');
 let running = false, step = 0, t = 0, seq = 0;
@@ -52,7 +54,7 @@ function drawWires() {
   const d = [];
   d.push(`M${pin('x').x},${pin('x').y}H${gx}`);
   const gout = {x: gx + 60, y: gy};
-  d.push(path(gout, pin('dy')), path(gout, pin('scope')), path(pin('n'), pin('dn')), path(pin('sw'), pin('l1')), path(pin('btn'), pin('l2')));
+  d.push(path(gout, pin('dy')), path(gout, pin('scope')), path(pin('n'), pin('dn')), path(pin('sw'), pin('l1')), path(pin('btn'), pin('l2')), path(gout, pin('ga')), path(pin('n'), pin('ba')));
   $('wires').innerHTML = `<path class="wc-wire" d="${d.join(' ')}"/><path class="wc-wire" fill="var(--paper)" d="M${gx},${gy - 20}L${gx + 60},${gy}L${gx},${gy + 20}Z"/><text x="${gx + 14}" y="${gy + 4}" font-size="12" fill="var(--ink)">2</text>`;
   return nodes;
 }
@@ -78,7 +80,9 @@ function tick() {
   if (series.t.length > 4000) { series.t.splice(0, 1000); series.y.splice(0, 1000); }
   layer.setState('dy', {value: y});
   layer.setState('scope', {series});
+  layer.setState('ga', {value: y});
   layer.setState('dn', {value: current.n});
+  layer.setState('ba', {value: current.n});
   layer.setState('l1', {value: current.sw});
   layer.setState('l2', {value: current.btn});
   for (const id of ['x', 'n', 'sw', 'v']) layer.setState(id, {value: current[id] ?? initialValue(WIDGETS.find((q) => q.id === id).type, WIDGETS.find((q) => q.id === id).params)});
@@ -99,7 +103,7 @@ function reset() {
   queue.reset(); step = 0; t = 0; series.t.length = 0; series.y.length = 0; $('log').replaceChildren();
   for (const k of Object.keys(current)) { const w = WIDGETS.find((q) => q.id === k); current[k] = initialValue(w.type, w.params); }
   layer.reset();
-  for (const w of WIDGETS) if (['display', 'led'].includes(w.type)) layer.setState(w.id, {value: w.type === 'display' ? NaN : 0});
+  for (const w of WIDGETS) if (['display', 'led', 'gauge', 'bar'].includes(w.type)) layer.setState(w.id, {value: w.type === 'led' ? 0 : NaN});
   layer.setState('scope', {series});
   pushStates();
   setStatus('restarted');
@@ -108,7 +112,7 @@ function applyLanguage() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-local]').forEach((n) => { n.textContent = tr(n.dataset.local); });
   $('run').textContent = tr(running ? 'pause' : 'run');
-  mode.setMode(mode.mode); layer.render();
+  mode.repaint(); layer.render();
 }
 
 await initialize();

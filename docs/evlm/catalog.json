@@ -507,6 +507,74 @@
     }
    }
   },
+  "bar": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "BAR",
+   "name": {
+    "pt-BR": "Barra de nível (widget)",
+    "en": "Bar indicator (widget)",
+    "es": "Barra de nivel (widget)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": 0,
+     "label": {
+      "pt-BR": "Mínimo da escala",
+      "en": "Scale minimum",
+      "es": "Mínimo de la escala"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": 1,
+     "label": {
+      "pt-BR": "Máximo da escala",
+      "en": "Scale maximum",
+      "es": "Máximo de la escala"
+     }
+    },
+    "decimals": {
+     "kind": "integer",
+     "default": 2,
+     "min": 0,
+     "max": 9,
+     "label": {
+      "pt-BR": "Casas decimais",
+      "en": "Decimal places",
+      "es": "Cifras decimales"
+     }
+    }
+   }
+  },
   "bearing": {
    "category": "mechanical",
    "palette": true,
@@ -6837,6 +6905,74 @@
       "symbolStyle": [
        "square"
       ]
+     }
+    }
+   }
+  },
+  "gauge": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "GAU",
+   "name": {
+    "pt-BR": "Medidor de ponteiro (widget)",
+    "en": "Gauge (widget)",
+    "es": "Medidor de aguja (widget)"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "unit": {
+     "kind": "text",
+     "default": "",
+     "max": 12,
+     "label": {
+      "pt-BR": "Unidade",
+      "en": "Unit",
+      "es": "Unidad"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": 0,
+     "label": {
+      "pt-BR": "Mínimo da escala",
+      "en": "Scale minimum",
+      "es": "Mínimo de la escala"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": 1,
+     "label": {
+      "pt-BR": "Máximo da escala",
+      "en": "Scale maximum",
+      "es": "Máximo de la escala"
+     }
+    },
+    "decimals": {
+     "kind": "integer",
+     "default": 2,
+     "min": 0,
+     "max": 9,
+     "label": {
+      "pt-BR": "Casas decimais",
+      "en": "Decimal places",
+      "es": "Cifras decimales"
      }
     }
    }
