@@ -66,6 +66,7 @@ try {
     await ev("(document.getElementById('run-sim').click(), true)");
     await wait(() => ev(`${T}.commandsOn`), `${id}: ▶ starts a live run`, 60000);
     await cases[id]();
+    await wait(() => ev(`(${T}.figures.exportState()?.figures?.[0]?.spec.axes[0].traces[0].y.length ?? 0) > 1`), `${id}: the live figure`);
     await shot(id);
     await ev("(document.getElementById('stop-sim').click(), true)");
     await wait(() => ev(`!${T}.commandsOn`), `${id}: stopped`);
