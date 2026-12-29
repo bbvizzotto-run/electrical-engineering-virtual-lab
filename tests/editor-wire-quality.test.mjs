@@ -35,7 +35,11 @@ const SPICE_SOFT_CEILING = {
 const FAST_CEILING = {
   'widgets-xy.evlm': { crossings: 1, crossingsNearPin: 1 },   // automatic rebuild only; the stored drawing is hand arranged (checked below)
   'inverter-pll-pq.evlm': { throughBody: 7, uTurns: 3, crossings: 1, crossingsNearPin: 1, pinsOnWire: 1 },   // automatic rebuild only (PLL and P/Q control in submodels); the stored drawing is hand arranged and checked in the browser
-  'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
+  // The three bridge examples are drawn with the usual drawing of their circuit, decided by the author of the 12-pulse example (PR #1008): no net labels on
+  // the power circuit, and the crossings that this drawing always has, with hops, away from any pin. Each number is what that drawing needs, no more.
+  // Dual active bridge: in each H bridge the wire from the transformer to the far leg crosses the vertical wire of the near leg: 1 x 2 bridges.
+  // The two U-turns are in the control section (a probe above / below the label of its net), none in the power circuit.
+  'dab-battery.json': { uTurns: 2, crossings: 2 },
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
   'inverter-motor-live.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },   // the same drawing as inverter-motor.json with an XY control and a speed display in place of the ramp and the torque step
@@ -45,8 +49,10 @@ const FAST_CEILING = {
     // point-to-point HVDC link (two VSC stations from the library and a DC line); automatic rebuild only, the stored single-line drawing has no U-turn
   'pv-generator.evlm': { uTurns: 1 },   // automatic rebuild only; the stored layout of the example is hand arranged
   'pv-boost-mrac.evlm': { throughBody: 6, uTurns: 1, crossings: 5, crossingsNearPin: 4 },   // automatic rebuild only, measured again when the averaged converters and the energy measurement came in (twice the blocks); the stored drawing, hand arranged, has none of these (test below)
-  'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
-  'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
+  // Two stacked three-phase bridges, phases entering from the left: the second phase crosses the first leg and the third phase crosses the first two,
+  // 1 + 2 = 3 per bridge, 6 in all (the drawing arranged by hand has the same 6). Without labels one bridge cannot have zero: it contains K3,3.
+  'rectifier-12-pulse.json': { crossings: 6 },
+  'rectifier-12-pulse-scr.json': { crossings: 6 },   // the same two bridges with thyristors: 3 per bridge; the gates keep their labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
   'maquina-rede-falta-emt.evlm': { uTurns: 2, crossings: 3, crossingsNearPin: 3, throughBody: 1 }, 'maquina-rede-falta-rms.evlm': { uTurns: 1, crossings: 2, crossingsNearPin: 2 },   // sibling EMT/RMS examples; automatic rebuild only, the stored single-line drawing is hand arranged
   'motor-afundamento-emt.evlm': { uTurns: 2 }, 'motor-afundamento-rms.evlm': { uTurns: 1 },   // sibling EMT/RMS motor examples; automatic rebuild only, the stored single-line drawing is hand arranged
@@ -157,8 +163,8 @@ test('FastSim auto-layout bends: regression ceilings (was 101; the clearance pas
   let fast = 0;
   for (const c of fastCases()) {
     const count = bends(c.state, c.reg);
-    if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
-    else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
+    if (c.name === 'dab-battery.json') assert.ok(count <= 29, 'DAB bends ' + count);   // it was 39: 16 in the power circuit (one per snubber end, the ends of the rails and the steps at the transformer) and 13 in the control
+    else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 20, 'SCR bridge bends ' + count);   // it was 40: 2 for each of the 6 phases, 4 at the source, 1 at the end of each half of the DC rail, 2 in the control
     else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 65, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right; 65 with the straight shafts, 59 before them)
     else if (c.name === 'inverter-motor-live.json') assert.ok(count <= 50, 'live inverter bends ' + count);   // inverter-motor.json plus the XY control and the speed instruments
     else if (c.name === 'buck-live.evlm') assert.ok(count <= 14, 'live buck bends ' + count);   // 19 parts with knob, switch and instruments; auto-layout of the bare netlist

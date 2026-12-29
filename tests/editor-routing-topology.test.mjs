@@ -25,9 +25,9 @@ test('bridge detection is by ordered rail connectivity, not component name, and 
   assert.deepEqual(findPowerBridges(parts.filter(c=>c.id!=='third')),[]);
 });
 for(const [name,bends,crossings,labels] of [
-  ['dab-battery.json',48,5,0],
-  ['rectifier-12-pulse-scr.json',38,9,0],
-  ['rectifier-12-pulse.json',43,15,0]
+  ['dab-battery.json',29,2,0],
+  ['rectifier-12-pulse-scr.json',20,6,0],
+  ['rectifier-12-pulse.json',18,6,0]
 ])test('FastSim topology candidate improves '+name+' without changing the circuit',()=>{
   const model=parseExample(name).model,subs=model.submodels??{};
   delete model.layout;delete model.wiring;
@@ -38,6 +38,7 @@ for(const [name,bends,crossings,labels] of [
   assert.ok(r.stats.crossings<=crossings,JSON.stringify(r.stats));
   assert.ok((r.stats.labelsAddedByClass?.power??0)<=labels);
   assert.equal(r.stats.pinsOnWire,0);
+  assert.ok(r.stats.defects.every(v=>v===0),'no wire over a pin or a body, no crossing next to a pin: '+r.stats.defects);
   assert.deepEqual(r.warnings,[]);
   // Compare component types and pin partition; the editor fills in structural defaults
   // (for example the script's display dimensions) which are absent in the source fixture.
@@ -93,5 +94,25 @@ test('late label and meter repair moves or rotates the obstacle instead of the m
     assert.equal(hit(r.state),0,type);
     assert.deepEqual(r.state.components.filter(c=>c.id!==id),original.components.filter(c=>c.id!==id));
     assert.deepEqual(r.state.wires,original.wires);
+  }
+});
+
+test('the usual bridge drawing does not depend on the order of the parts or of the terminals',()=>{
+  const load=name=>JSON.parse(JSON.stringify(parseExample(name).model.netlist)),part=(nl,id)=>nl.components.find(c=>c.id===id);
+  const swap=(name,id,a,b)=>{const nl=load(name),p=part(nl,id).ports;[p[a],p[b]]=[p[b],p[a]];return nl;};
+  const reversed=name=>{const nl=load(name);nl.components.reverse();return nl;};
+  const without=(name,...ids)=>{const nl=load(name);nl.components=nl.components.filter(c=>!ids.includes(c.id));return nl;};
+  const mirrored=()=>{const nl=load('dab-battery.json'),p=part(nl,'TR1').ports;[p.p1,p.s1]=[p.s1,p.p1];[p.p2,p.s2]=[p.s2,p.p2];return nl;};
+  const D='dab-battery.json',R='rectifier-12-pulse.json';
+  for(const [what,netlist,crossings] of [
+    ['DAB, primary terminals swapped',swap(D,'TR1','p1','p2'),2],['DAB, secondary terminals swapped',swap(D,'TR1','s1','s2'),2],
+    ['DAB, transformer turned round',mirrored(),2],['DAB, reversed list',reversed(D),2],['DAB without voltage sensors',without(D,'VM1','VM2'),2],
+    ['12 pulses, reversed list',reversed(R),6],['12 pulses, two phases swapped',swap(R,'TR2','a','c'),6],['12 pulses without load',without(R,'C1','R1','VM1'),6]
+  ]){
+    const r=buildDiagram({model:{netlist}});
+    assert.equal(r.stats.topologyTrial.selected,true,what);
+    assert.equal(r.stats.crossings,crossings,what);
+    assert.deepEqual(r.stats.defects,[0,0,0,0,0,0,0],what);
+    assert.equal(r.stats.labelsAddedByClass?.power??0,0,what);
   }
 });

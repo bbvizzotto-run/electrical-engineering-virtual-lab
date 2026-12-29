@@ -74,3 +74,15 @@ test('hybrid labels cluster nearby terminals without joining distant clusters vi
   assert.deepEqual(groups.map(g=>g.map(p=>p.x)),[[0,80],[160],[300]]);
   assert.deepEqual(pins.map(p=>p.x),[0,80,160,300]);
 });
+
+test('a net may start from wires of a template: the other pins are routed to them, and a blocked template changes nothing', () => {
+  const comps = [comp('A','power_right',0,40),comp('B','power_left',200,40),comp('C','power_left',200,140)];
+  const seed = [[{x:20,y:50},{x:200,y:50}]];
+  const r = new GridRouter(reg,comps,{sizeOf,grid:10,margin:50});
+  assert.equal(r.routeNet(1,['A.p','B.p','C.p'],weights('power'),seed).ok,true);
+  assert.equal(r.build().junctions.length,1);
+  const blocked = new GridRouter(reg,[...comps,comp('D','power_right',100,40)],{sizeOf,grid:10,margin:50});
+  assert.equal(blocked.routeNet(1,['A.p','B.p','C.p'],weights('power'),seed).ok,false);
+  assert.equal(blocked.occ.size,0); assert.equal(blocked.nets.size,0);
+  assert.equal(blocked.routeNet(1,['A.p','B.p','C.p'],weights('power')).ok,true);
+});

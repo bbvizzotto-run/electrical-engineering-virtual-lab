@@ -17,7 +17,7 @@ const hardOf = (extended) => (r) => r.pinsOnWire.length + (extended ? r.crossing
 // no wires running together from one pin and no dot off its branch (wire-junctions.js) that the old route did not have
 const branchOk = (cand, b0, registry) => { const b = branchReport(cand, registry); return b.overlaps.length <= b0.overlaps.length && b.strayDots.length <= b0.strayDots.length; };
 const same = (a, b) => a.x === b.x && a.y === b.y;
-export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid = 10, rounds = 4, extended = false, acceptCandidate = null, hierarchical = false, maxWiresPerRound = Infinity, polish = false} = {}) {
+export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid = 10, rounds = 4, extended = false, acceptCandidate = null, hierarchical = false, maxWiresPerRound = Infinity, polish = false, keepLeads = false} = {}) {
   let st = JSON.parse(JSON.stringify(state)), moved = 0;
   const hard = hardOf(extended);
   const report = (s) => analyzeWires(s, registry, {bodyOf});
@@ -46,6 +46,10 @@ export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid =
       };
       const sd = leadOf(w.from), ed = leadOf(w.to);
       const ring = [...pins, ...st.junctions.map((j) => j.position).filter((p) => !same(p, a) && !same(p, b))].flatMap((p) => NEAR.map((d) => ({x: p.x + d.x, y: p.y + d.y})));
+      // `keepLeads`: no bend is saved by turning at the pin itself (the wire would run along the edge of the body)
+      const along = (d, p, q) => !d || (Math.sign(q.x - p.x) === d.x && Math.sign(q.y - p.y) === d.y);
+      const drawn = simplifyPath([a, ...w.vertices, b]), leads = (pts) => [along(sd, pts[0], pts[1]), along(ed, pts.at(-1), pts.at(-2))], had = leads(drawn);
+      const keepsLeads = (pts) => leads(pts).every((ok, i) => ok || !had[i]);
       const tries = [{startDir: sd, endDir: ed}, {}, {preferFirst: 'v'}, ...(extended ? [{startDir: sd, endDir: ed, avoidPoints: [...pins, ...ring]}, {avoidPoints: [...pins, ...ring]}, {preferFirst: 'v', avoidPoints: [...pins, ...ring]}] : []), ...(polish ? [{crossCost:1000,bendCost:100}, {crossCost:1000,bendCost:100,preferFirst:'v'}, {crossCost:250,bendCost:350}, {crossCost:250,bendCost:350,preferFirst:'v'}] : [])];
       for (const extra of tries) {
         const r = routeOrthogonal(a, b, {obstacles: [...boxes, ...pins.map((p) => ({x: p.x - 1, y: p.y - 1, width: 2, height: 2}))], existingWires: others, avoidPoints: pins, bodies, grid, crossCost: 40, ...extra});
@@ -53,6 +57,7 @@ export function clearPinsFromWires(state, registry, {bodyOf, only = null, grid =
         const vertices = r.points.slice(1, -1).map((p) => ({x: p.x, y: p.y})), routeKey = JSON.stringify(vertices);
         if (tried.has(routeKey)) continue;   // the options often agree on the route
         tried.add(routeKey);
+        if (keepLeads && !keepsLeads(r.points)) continue;
         const cand = {...st, wires: st.wires.map((x) => (x.id === id ? {...x, vertices} : x))};
         const rep = report(cand), nextBranch = hierarchical ? branchReport(cand,registry) : null;
         // fewer pins on wires, no other defect gained

@@ -159,8 +159,9 @@ export class GridRouter {
     }
   }
   /** Cells index -> set of occupied flags are restored by `undo`; `routeNet` returns {ok, crossings, failed?}. */
-  routeNet(ni, refs, weights = null) {
-    const {W, H} = this, idx = (i, j) => this.idx(i, j), occ = this.occ, pinCell = this.pinCell;
+  // `seed`: polylines (absolute points) already decided for this net by a placement template; the remaining pins are routed to them. A seed that is not free fails the net.
+  routeNet(ni, refs, weights = null, seed = null) {
+    const idx = (i, j) => this.idx(i, j), {occ, pinCell, blocked} = this;
     const pins = refs.map((ref) => ({ref, ...this.pinRef.get(ref)}));
     if (pins.some((p) => p.i === undefined)) throw new Error(`net ${ni}: pino não encontrado`);
     const mine = new Set(pins.map((p) => idx(p.i, p.j)));
@@ -175,8 +176,26 @@ export class GridRouter {
     };
     const fail = (pin) => { for (let n = journal.length - 1; n >= 0; n--) { const [k, old] = journal[n]; if (old) occ.set(k, old); else occ.delete(k); } return {ok: false, failed: pin}; };
     let crossings = 0, cost = 0, uTurn = false;
-    mark(pins[0].i, pins[0].j, null, true);
-    const todo = pins.slice(1).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
+    for (const pts of seed ?? []) {
+      const cells = pts.map((p) => this.toCell(p));
+      for (let s = 1; s < cells.length; s++) {
+        const [i0, j0] = cells[s - 1], [i1, j1] = cells[s], dx = Math.sign(i1 - i0), dy = Math.sign(j1 - j0), axis = dx ? 'h' : 'v';
+        if (dx && dy) return fail(null);
+        for (let i = i0, j = j0; ; i += dx, j += dy) {
+          const k = idx(i, j), o = occ.get(k), end = (i === i0 && j === j0) || (i === i1 && j === j1);
+          if (!this.inside(i, j) || ((blocked[k] || pinCell.has(k)) && !mine.has(k))) return fail(null);
+          if (o && o.net !== ni) {
+            if (end || o.node || o[axis] || (weights?.kind && o.kind && !Number.isFinite(crossingCost(weights.kind, o.kind)))) return fail(null);
+            crossings++;
+          }
+          mark(i, j, axis, end);
+          if (i === i1 && j === j1) break;
+          edges.add(edgeKey(i, j, i + dx, j + dy)); cost += 10;
+        }
+      }
+    }
+    if (!tree.size) mark(pins[0].i, pins[0].j, null, true);
+    const todo = (seed ? pins.filter((p) => !tree.has(idx(p.i, p.j))) : pins.slice(1)).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
     for (const pin of todo) {
       const path = this._search(pin, mine, tree, ni, weights);
       if (!path) return fail(pin);
@@ -678,7 +697,7 @@ export function autoLayout(args) {
     const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
     const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only,winner.stats.bentShafts);return true;}catch{return false;}};
     if (only.size) {
-      const polished=clearPinsFromWires(winner.document,registry,{only,grid:G,bodyOf,hierarchical:true,extended:true,polish:true,rounds:2,maxWiresPerRound:8,acceptCandidate:valid});
+      const polished=clearPinsFromWires(winner.document,registry,{only,grid:G,bodyOf,hierarchical:true,extended:true,polish:true,keepLeads:!!winner.stats.bridgeGroups,rounds:2,maxWiresPerRound:8,acceptCandidate:valid});
       if(polished.moved && valid(polished.state)) {
         // Endpoint identities and the component list are unchanged, so the net partition is unchanged.
         const stats={...winner.stats};
@@ -834,10 +853,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   /* ---------- 4. placement of components without a known position ---------- */
   const todo = [...comps.values()].filter((c) => !placement.has(c.id));
   let bridgeGroups=0;
-  const topologyLocked=new Set();
+  const topologyLocked=new Set(), topologyWires=new Map();   // net name -> polylines that the bridge template draws
   if (todo.length) {
     if (!placement.size) {
-      if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked);
+      if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked,topologyWires);
       if(!bridgeGroups)fullPlacement(todo);
     } else incrementalPlacement(todo);
   }
@@ -1030,16 +1049,22 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   stats.nets = netList.filter((n) => n.reference || n.pins.length > 1).length;
   const refNets = netList.filter((n) => n.reference);
   const keptNetNames = new Set(keptNets.map((k) => k.net.name));
-  const routedShafts = new Set(), bentShafts = new Set(), placedNow = new Set(todo.map((c) => c.id));
+  const routedFirst = new Set(), bentShafts = new Set(), placedNow = new Set(todo.map((c) => c.id));
   stats.bentShafts = [];
   if (domainPolicy) for (const n of netList) {
     if (n.reference || n.pins.length < 2 || keptNetNames.has(n.name) || !n.pins.every(p => portClass(p.port) === 'mechanical')) continue;
     const tag = ++tagSeq, r = router.routeNet(tag,n.pins.map(p=>p.ref),classWeights('mechanical'));
-    if (r.ok) { routedShafts.add(n.name); stats.netsRouted++; }
+    if (r.ok) { routedFirst.add(n.name); stats.netsRouted++; }
     // only a placement of this call can be tried again; the user's components stay where they are and the shaft is drawn with corners
     else if (n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) { bentShafts.add(n); stats.bentShafts.push(...n.pins.map((p) => p.ref)); }
   }
 
+  // The wires of a bridge drawing are part of its template (phase lanes, rails); a net whose template is not free is routed as any other.
+  for (const [name, seed] of topologyWires) {
+    const n = nets.get(name);
+    if (!n || n.reference || keptNetNames.has(name) || namedNets.has(name)) continue;
+    if (router.routeNet(++tagSeq, n.pins.map((p) => p.ref), classWeights('power'), seed).ok) { routedFirst.add(name); stats.netsRouted++; }
+  }
   for (const n of refNets) {
     let touched = false;
     for (const pin of n.pins) {
@@ -1071,7 +1096,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     return sum + (9-free);
   },0);
-  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedShafts.has(n.name)).map((n) => ({n, span: spanOf(n), rank: profile.topology&&netClass(n)==='thermal'&&n.pins.length>2 ? -1 : CLASS_RANK[netClass(n)], difficulty: profile.hardestFirst ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedFirst.has(n.name)).map((n) => ({n, span: spanOf(n), rank: profile.topology&&netClass(n)==='thermal'&&n.pins.length>2 ? -1 : CLASS_RANK[netClass(n)], difficulty: profile.hardestFirst ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -1235,7 +1260,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   /** Layered placement of every component of `list` (no component has a known position). */
   /** Bridge-aware placement candidate. The netlist is unchanged; all coordinates are
    * local to this candidate. Power and control are separated before routing. */
-  function placePowerTopology(list, locked) {
+  function placePowerTopology(list, locked, wires, linked = true) {
     const groups=findPowerBridges(real);
     if(!groups.length)return 0;
     const rawById=new Map(real.map(c=>[c.id,c]));
@@ -1250,6 +1275,82 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       return ![...placedBoxes.values(),...(keepCorridors?reserved:[])].some(o=>b.x0<o.x1+m&&o.x0<b.x1+m&&b.y0<o.y1+m&&o.y0<b.y1+m);
     };
     const commit=(c,p)=>{placement.set(c.id,p);placedBoxes.set(c.id,boxOf(placed(c,p),sizeOf(c)));locked.add(c.id);};
+    /** Stacked rectifiers: phases enter from the left, one lane each in the gap of the legs, first phase on the first leg; common rail between the bridges. */
+    function stackedPhases() {
+      const [a,b]=geometry,n=a.xs.length;
+      const pinsY=(gm,k,upper)=>{const l=gm.g.legs[k];return upper?pinAt(comps.get(l.upper),l.upperPorts[1]).y:pinAt(comps.get(l.lower),l.lowerPorts[0]).y;};
+      const railY=snapTo((a.bottomY+b.topY)/2,G);
+      wire(a.g.bottom,...[a.xs[0],a.xs.at(-1)].map(x=>({x,y:railY})));
+      for(const gm of [a,b])gm.g.legs.forEach(l=>{const p=gm===a?pinAt(comps.get(l.lower),l.lowerPorts[1]):pinAt(comps.get(l.upper),l.upperPorts[0]);wire(a.g.bottom,p,{x:p.x,y:railY});});
+      const tr=transformers.find(c=>c.type==='transformer3ph');
+      if(!tr||transformers.length!==1)return;
+      const feeds=geometry.map(gm=>gm.g.legs.map(l=>powerPorts(tr).find(p=>netAt(tr,p.id).name===l.mid)?.id));
+      if(feeds.flat().some(p=>!p))return;
+      const size=sizeOf(tr),x=a.xs[0]-(gated(a.g)?150:50)-20*(n+1)-size.W,ys=powerPorts(tr).filter(p=>feeds.flat().includes(p.id)).map(p=>p.offset.y);
+      const q={x:snapTo(x,G),y:snapTo(railY-(Math.min(...ys)+Math.max(...ys))/2,G),rotation:0,mirror:false};
+      if(!fits(tr,q))return;
+      commit(tr,q);
+      geometry.forEach((gm,gi)=>gm.g.legs.forEach((l,k)=>{
+        const lane=snapTo((pinsY(gm,k,true)+pinsY(gm,k,false))/2+(k-(n-1)/2)*30,G),pin=pinAt(tr,feeds[gi][k]);
+        // nested corners: the wire that goes farthest up (or down) turns first
+        const turn=pin.x+20*(lane<pin.y?k+1:n-k);
+        wire(l.mid,pin,{x:turn,y:pin.y},{x:turn,y:lane},{x:gm.xs[k],y:lane});
+      }));
+      sourceSide(tr,feeds.flat());
+    }
+    /** The other terminals of the transformer: series parts in line with them, then the source with its terminals in the same order. */
+    function sourceSide(tr,used) {
+      const ends=[];
+      for(const p of powerPorts(tr)){
+        const net=netAt(tr,p.id),pin=pinAt(tr,p.id);
+        if(used.includes(p.id)||net.reference||net.pins.length!==2||pin.x!==placement.get(tr.id).x)continue;
+        const part=seriesPart(net,tr),q=part&&!part.net.reference&&inline(part.c,part.far,part.near,pin.x-30,pin.y,true);
+        if(!q){ends.push({net,pin});continue;}
+        commit(part.c,q);wire(net.name,pin,pinAt(part.c,part.near));
+        ends.push({net:part.net,pin:pinAt(part.c,part.far)});
+      }
+      if(ends.length<2||ends.some(e=>e.net.pins.length!==2))return;
+      ends.sort((a,b)=>a.pin.y-b.pin.y);
+      const src=ends[0].net.pins.map(p=>p.comp).find(c=>free(c)),ports=src&&ends.map(e=>e.net.pins.find(p=>p.comp.id===src.id)?.port.id);
+      if(!ports||ports.some(p=>!p))return;
+      const middle=Math.floor(ends.length/2),x=Math.min(...ends.map(e=>e.pin.x))-60;
+      const order=[ports[middle],...ports.filter((_,i)=>i!==middle)],rank=order.map(p=>ports.indexOf(p));
+      const q=facing(src,order[0],[1,0],x,ends[middle].pin.y,{others:order.slice(1).map(p=>[p,[1,0]]),accept:pos=>rank.every((a,i)=>rank.every((b,j)=>a>=b||pos[i].y<pos[j].y))});
+      if(!q)return;
+      commit(src,q);
+      ends.forEach((e,i)=>{const a=pinAt(src,ports[i]);wire(e.net.name,a,{x:x+30,y:a.y},{x:x+30,y:e.pin.y},e.pin);});
+    }
+    /** The upper DC rail goes on to the right: parts to the reference hang from it and one series part at a time continues it. */
+    function outputRail({g,topY}) {
+      const railY=topY-20;
+      let net=nets.get(g.top),start=null,cursor=Math.max(...[...placedBoxes.values()].filter(b=>b.y0<topY+100&&b.y1>topY).map(b=>b.x1));
+      if(!net||net.reference)return;
+      for(let step=0;step<6&&net;step++){
+        const tops=start?[]:net.pins.filter(p=>placement.has(p.comp.id)).map(p=>pinAt(p.comp,p.port.id));
+        if(tops.some(p=>p.y!==topY))return;
+        const waiting=[...new Set(net.pins.map(p=>p.comp))].filter(free),near=c=>net.pins.find(p=>p.comp===c).port;
+        const far=c=>powerPorts(c).filter(p=>netAt(c,p.id)!==net);
+        const hanging=waiting.filter(c=>far(c).every(p=>netAt(c,p.id).reference)&&far(c).length<2);
+        const onward=waiting.filter(c=>!hanging.includes(c)&&far(c).length===1);
+        for(const c of hanging.sort((a,b)=>far(b).length-far(a).length||list.indexOf(a)-list.indexOf(b))){
+          const others=far(c).map(p=>[p.id,[0,1]]),x=snapTo(cursor+60,G),q=facing(c,near(c).id,[0,-1],x,topY,{others,accept:pos=>pos.every(p=>p.x===pos[0].x),margin:10});
+          if(!q)continue;
+          commit(c,q);tops.push(pinAt(c,near(c).id));
+          cursor=placedBoxes.get(c.id).x1+(portList(c).some(p=>portClass(p)==='signal')?90:0);
+        }
+        let next=null;
+        if(onward.length===1&&waiting.every(c=>c===onward[0]||placement.has(c.id))){
+          const c=onward[0],left=near(c).id,right=far(c)[0].id,q=inline(c,left,right,snapTo(cursor+50,G),railY);
+          if(q&&clearOf(c,q,10)){commit(c,q);next={net:netAt(c,right),start:pinAt(c,right),end:pinAt(c,left)};cursor=placedBoxes.get(c.id).x1;}
+        }
+        const xsOn=[...tops.map(p=>p.x),...(start?[start.x]:[]),...(next?[next.end.x]:[])];
+        if(xsOn.length>1){
+          wire(net.name,{x:Math.min(...xsOn),y:railY},{x:Math.max(...xsOn),y:railY});
+          for(const p of tops)wire(net.name,p,{x:p.x,y:railY});
+        }
+        net=next?.net;start=next?.start??null;
+      }
+    }
     // Return an orientation that puts the two power terminals on one vertical axis.
     const vertical=(c,terminals,x,y,anchorBottom=false)=>{
       const ps=portList(c), a=ps.find(p=>p.id===terminals[0]), b=ps.find(p=>p.id===terminals[1]);
@@ -1265,14 +1366,116 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       }
       return candidates.sort((a,b)=>a.penalty-b.penalty).map(k=>k.p).find(p=>fits(c,p,false))??null;
     };
+    // ---- wires of the template (polylines per net, absolute points) and the helpers that place a part on them
+    const pinAt=(c,id)=>{const p=placement.get(c.id);return transformPoint(portList(c).find(q=>q.id===id).offset,p.rotation,p.mirror,{x:p.x,y:p.y});};
+    const wire=(name,...pts)=>{const q=pts.filter((a,i)=>!i||a.x!==pts[i-1].x||a.y!==pts[i-1].y);if(q.length>1)wires.set(name,[...(wires.get(name)??[]),q]);};
+    const powerPorts=c=>portList(c).filter(p=>portClass(p)==='power'&&pinInfo.has(refOf(c.id,p.id)));
+    const netAt=(c,id)=>pinInfo.get(refOf(c.id,id));
+    const free=c=>!placement.has(c.id)&&portList(c).every(p=>['power','signal'].includes(portClass(p)));
+    const clearOf=(c,p,m)=>{const b=boxOf(placed(c,p),sizeOf(c));return ![...placedBoxes.values()].some(o=>b.x0<o.x1+m&&o.x0<b.x1+m&&b.y0<o.y1+m&&o.y0<b.y1+m);};
+    // Orientation (the plainest one) in which the given ports leave towards `dir`, with port `id` at (x,y); null when there is none or the place is taken.
+    const facing=(c,id,dir,x,y,{others=[],margin=0,accept=()=>true}={})=>{
+      for(const mirror of [false,true])for(const rotation of [0,90,180,270]){
+        const probe=placed(c,{x:0,y:0,rotation,mirror}),box=boxOf(probe,sizeOf(c));
+        const ex=[id,...others.map(o=>o[0])].map(q=>portExit(registry,probe,portList(c).find(p=>p.id===q),box));
+        if(![dir,...others.map(o=>o[1])].every((d,i)=>ex[i].dir[0]===d[0]&&ex[i].dir[1]===d[1])||!accept(ex.map(e=>e.pos)))continue;
+        const q={x:x-ex[0].pos.x,y:y-ex[0].pos.y,rotation,mirror};
+        if(clearOf(c,q,margin))return q;
+      }
+      return null;
+    };
+    /** Two power terminals in line on a horizontal wire: `left` leaves to the left and the other one to the right, at the same height. */
+    const inline=(c,left,right,x,y,anchorRight=false)=>facing(c,anchorRight?right:left,anchorRight?[1,0]:[-1,0],x,y,{others:[[anchorRight?left:right,anchorRight?[-1,0]:[1,0]]],accept:([a,b])=>a.y===b.y});
+    /** The only part between two nets of the drawing, when `net` has just that part besides `from`. */
+    const seriesPart=(net,from)=>{
+      const next=net.pins.filter(p=>p.comp.id!==from.id&&free(p.comp)&&powerPorts(p.comp).length===2);
+      if(next.length!==1)return null;
+      const c=next[0].comp,far=powerPorts(c).find(p=>p.id!==next[0].port.id);
+      return {c,near:next[0].port.id,far:far.id,net:netAt(c,far.id)};
+    };
+    const gated=g=>g.legs.some(l=>portList(comps.get(l.upper)).some(p=>portClass(p)==='signal'));
+    const snubs=(a,b)=>list.filter(c=>['capacitor','resistor'].includes(c.type)&&
+      [String(rawById.get(c.id)?.ports?.p),String(rawById.get(c.id)?.ports?.n)].sort().join('|')===[a,b].sort().join('|'));
+    const hasSnubs=g=>g.legs.some(l=>snubs(g.top,l.mid).length||snubs(l.mid,g.bottom).length);
+    /**
+     * Two H bridges joined by a transformer (dual active bridge). Each side of the transformer has two terminals; each one reaches the midpoint of a leg
+     * directly or through one series part (a current sensor), and a part across both terminals (a voltage sensor) stands between the two lanes.
+     */
+    const planLink=()=>{
+      if(!linked||profile.sideBySide||groups.length!==2||groups.some(g=>g.family!=='switch'||g.legs.length!==2))return null;
+      const ts=list.filter(c=>c.type==='transformer');
+      if(ts.length!==1)return null;
+      const tr=ts[0],ps=powerPorts(tr),width=Math.max(...ps.map(p=>p.offset.x)),sides=[0,width].map(x=>ps.filter(p=>p.offset.x===x).sort((a,b)=>a.offset.y-b.offset.y));
+      if(!width||sides.some(q=>q.length!==2))return null;
+      const plan=sides.map(q=>{
+        const ends=q.map(p=>{
+          const net=netAt(tr,p.id);
+          for(const g of groups){const leg=g.legs.findIndex(l=>l.mid===net.name);if(leg>=0)return {pin:p.id,net,g,leg};}
+          const part=net.pins.map(k=>k.comp).filter((c,i,a)=>a.indexOf(c)===i).map(c=>{
+            if(c.id===tr.id||!free(c))return null;
+            const ps=powerPorts(c),near=ps.find(k=>netAt(c,k.id)===net),far=ps.find(k=>k!==near);
+            if(ps.length!==2||!near||!far)return null;
+            for(const g of groups){const leg=g.legs.findIndex(l=>l.mid===netAt(c,far.id).name);if(leg>=0&&!q.some(k=>netAt(tr,k.id)===netAt(c,far.id)))return {c,near:near.id,far:far.id,g,leg,mid:netAt(c,far.id)};}
+            return null;
+          }).filter(Boolean);
+          return part.length===1?{pin:p.id,net,g:part[0].g,leg:part[0].leg,part:part[0]}:null;
+        });
+        if(ends.some(e=>!e)||ends[0].g!==ends[1].g||ends[0].leg===ends[1].leg)return null;
+        const across=list.find(c=>c.id!==tr.id&&free(c)&&!ends.some(e=>e.part?.c===c)&&powerPorts(c).length===2&&
+          powerPorts(c).every(p=>ends.some(e=>e.net===netAt(c,p.id)))&&netAt(c,powerPorts(c)[0].id)!==netAt(c,powerPorts(c)[1].id));
+        return {g:ends[0].g,ends,across};
+      });
+      if(!plan.every(Boolean)||plan[0].g===plan[1].g)return null;
+      // the bridge with the source goes to the left (the transformer is mirrored when its terminals ask for it)
+      const fed=g=>list.some(c=>c.type==='vdc'&&[g.top,g.bottom].every(n=>Object.values(rawById.get(c.id)?.ports??{}).map(String).includes(n)));
+      if(fed(plan[1].g)&&!fed(plan[0].g))plan.reverse();
+      return {tr,sides:plan};
+    };
+    const link=planLink();
+    if(link)groups.sort((a,b)=>Number(a===link.sides[1].g)-Number(b===link.sides[1].g));
+    const LANE=[120,200];   // phase lanes of an H bridge below its upper rail: far from the snubber lanes and with room for a sensor between them
+    /** Places the transformer and the parts of one side; returns the abscissa of the next free column. `dir` = 1: the bridge is on the left. */
+    const placeLinkSide=(side,x,y,dir)=>{
+      side.y=LANE.map(v=>y+v);
+      let cursor=x;
+      const parts=side.ends.map((e,i)=>e.part&&{e,i});
+      if(dir<0){cursor+=side.across?70:40;side.column=cursor;if(side.across)cursor+=40;}
+      let end=cursor;
+      for(const k of parts)if(k){
+        const {c,near,far}=k.e.part,q=dir>0?inline(c,far,near,cursor+30,side.y[k.i]):inline(c,near,far,cursor+30,side.y[k.i]);
+        if(!q)return null;
+        commit(c,q);end=Math.max(end,Math.max(pinAt(c,near).x,pinAt(c,far).x)+20);
+      }
+      cursor=end;
+      if(dir>0){side.column=cursor+(side.across?30:0);cursor=side.column+(side.across?70:30);
+        const [[a,b],[c,d]]=link.sides.map(s=>s.ends.map(e=>e.pin));
+        const q=facing(link.tr,a,[-1,0],cursor,side.y[0],{others:[[b,[-1,0]],[c,[1,0]],[d,[1,0]]],accept:([a,b,c,d])=>a.y<b.y&&c.y<d.y&&a.y===c.y});
+        if(!q)return null;
+        commit(link.tr,q);cursor=placedBoxes.get(link.tr.id).x1;}
+      if(side.across){
+        const ps=powerPorts(side.across),top=ps.find(p=>netAt(side.across,p.id)===side.ends[0].net),bottom=ps.find(p=>p!==top);
+        const q=facing(side.across,top.id,[0,-1],side.column,side.y[0]+10,{others:[[bottom.id,[0,1]]],accept:([a,b])=>a.x===b.x&&b.y>a.y&&b.y-a.y<LANE[1]-LANE[0]});
+        if(!q)return null;
+        commit(side.across,q);
+      }
+      return cursor;
+    };
+    const wireLinkSide=(side,xs,dir)=>{
+      side.ends.forEach((e,i)=>{
+        const y=side.y[i],pin=pinAt(link.tr,e.pin),jog=pin.x-dir*20,toPin=[{x:jog,y},{x:jog,y:pin.y},pin],leg={x:xs[e.leg],y};
+        if(e.part){wire(e.part.mid.name,leg,pinAt(e.part.c,e.part.far));wire(e.net.name,pinAt(e.part.c,e.part.near),...toPin);}
+        else wire(e.net.name,leg,...toPin);
+        if(side.across){const p=powerPorts(side.across).find(p=>netAt(side.across,p.id)===e.net);wire(e.net.name,{x:side.column,y},pinAt(side.across,p.id));}
+      });
+    };
     let gx=240;
-    const pitch=180,groupGap=420,geometry=[];
+    const groupGap=420,geometry=[];
     // Series-connected rectifiers share a DC rail: stack the bridges instead of
     // stretching that common rail across both groups. Independent H bridges stay side by side.
     const series=!profile.sideBySide&&groups.length===2&&groups.every(g=>g.family==='rectifier')&&groups.some(g=>groups.some(h=>g!==h&&g.bottom===h.top));
     if(series)groups.sort((a,b)=>Number(groups.some(g=>g.bottom===a.top))-Number(groups.some(g=>g.bottom===b.top)));
     for(const [groupIndex,g] of groups.entries()) {
-      const topY=160+(series?groupIndex*400:0),bottomY=topY+280;
+      const topY=160+(series?groupIndex*400:0),bottomY=topY+(link?320:280),pitch=link&&gated(g)&&hasSnubs(g)?240:180;
       if(series)gx=240;
       const xs=[];
       for(let index=0;index<g.legs.length;index++) {
@@ -1280,14 +1483,18 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
         const up=upper&&vertical(upper,l.upperPorts,x,topY),lo=lower&&vertical(lower,l.lowerPorts,x,bottomY,true);
         if(!up||!lo){placement.clear();locked.clear();return 0;}
         commit(upper,up);commit(lower,lo);xs.push(x);
+        if(link||series)wire(l.mid,pinAt(upper,l.upperPorts[1]),pinAt(lower,l.lowerPorts[0]));
         // A capacitor (or resistor) across a semiconductor is drawn beside it, not in a distant layer.
         for(const [a,b,yy,anchorBottom] of [[g.top,l.mid,topY,false],[l.mid,g.bottom,bottomY,true]]) {
-          const parallel=list.filter(c=>!placement.has(c.id)&&['capacitor','resistor'].includes(c.type)&&
-            [String(rawById.get(c.id)?.ports?.p),String(rawById.get(c.id)?.ports?.n)].sort().join('|')===[a,b].sort().join('|'));
+          const parallel=snubs(a,b).filter(c=>!placement.has(c.id));
           for(const [j,c] of parallel.entries()){
             const p=rawById.get(c.id).ports,terms=String(p.p)===a?['p','n']:['n','p'];
             const q=vertical(c,terms,x+80+j*70,yy,anchorBottom);
             if(q)commit(c,q);
+            if(q&&(link||series)){   // joined to the leg next to its own device, clear of the phase lanes
+              const pin=pinAt(c,terms[anchorBottom?0:1]),lane=pin.y+(anchorBottom?-20:20);
+              wire(l.mid,pin,{x:pin.x,y:lane},{x,y:lane});
+            }
           }
         }
       }
@@ -1297,7 +1504,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       reserved.push({x0:xs[0]-35,x1:xs.at(-1)+35,y0:topY-50,y1:topY-20},
         {x0:xs[0]-35,x1:xs.at(-1)+35,y0:bottomY+20,y1:bottomY+50});
       gx=xs.at(-1)+groupGap;
+      if(link&&groupIndex===0){
+        const x=placeLinkSide(link.sides[0],Math.max(...[...placedBoxes.values()].map(b=>b.x1)),topY,1);
+        const next=x===null?null:placeLinkSide(link.sides[1],x,topY,-1);
+        if(next===null){placement.clear();locked.clear();wires.clear();return placePowerTopology(list,locked,wires,false);}
+        gx=next+(gated(groups[1])?130:50);
+      }
     }
+    if(link){wireLinkSide(link.sides[0],geometry[0].xs,1);wireLinkSide(link.sides[1],geometry[1].xs,-1);}
     // Cut at the bridge boundary, then follow the load side through filters, meters and
     // mechanical shafts. Never use the ground/reference or a gate/thermal net to merge islands.
     // A single active bridge has a conventional AC output; rectifiers have a DC output.
@@ -1330,14 +1544,16 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const terms=a===g.top?['p','n']:['n','p'],isSource=c.type==='vdc';
       for(const distance of [120,200,280]) {
         const x=outputParts.has(c.id)?Math.max(xs.at(-1)+distance,outputEdge+distance-80):isSource?xs[0]-distance:xs.at(-1)+distance;
-        const q=vertical(c,terms,x,topY+80);
+        const q=vertical(c,terms,link&&isSource&&gated(g)?x-80:x,link?topY:topY+80);
         if(q&&fits(c,q)){commit(c,q);break;}
       }
     }
     // A transformer must face the bridges, not point vertically into their rail corridor.
     // This candidate is limited to one clearly related transformer; other magnetics use the generic placement.
     const transformers=list.filter(c=>!placement.has(c.id)&&['transformer','transformer3ph'].includes(c.type));
-    const relatedTransformer=transformers.length===1&&groups.every(g=>g.legs.some(l=>
+    if(series)stackedPhases();
+    if(link||series)outputRail(geometry[link?1:0]);
+    const relatedTransformer=!transformers.some(c=>placement.has(c.id))&&transformers.length===1&&groups.every(g=>g.legs.some(l=>
       Object.values(rawById.get(transformers[0].id)?.ports??{}).map(String).includes(l.mid)));
     if(relatedTransformer&&geometry.length===2&&(series||groups[0].family==='switch')){
       const c=transformers[0],sz=sizeOf(c),a=geometry[0],b=geometry[1];
