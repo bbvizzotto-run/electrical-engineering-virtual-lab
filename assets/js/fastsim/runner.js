@@ -409,8 +409,9 @@ async function runChecks(flat, init, sim, extra, { loader, files = {}, scenario 
  *   `keepResult`: a script final que falha não derruba a simulação: o resultado volta com a mensagem em `postError`
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  *   `onWidgetParams({id: {min, max, initial, ...}})`: values of the numeric parameters of the widgets in this run, told once, before the first step
+ *   `instruments`: oscilloscopes of the run (createInstruments, instruments.js): they read every step and change nothing in it
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false, commands = null, onWidgetParams = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false, commands = null, onWidgetParams = null, instruments = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   if (Array.isArray(commands)) commands = createTimedReplay(commands);   // recorded commands, [{t, id, kind, value}]
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(withFiles(model, params));
@@ -441,7 +442,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
   const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
-  const it = simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), commands, yieldMs: onYield ? (yieldMs || 30) : 0 });
+  const taps = instruments ? instruments.bind(plan.records) : [];
+  const it = simulateSteps(plan, { taps, scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), commands, yieldMs: onYield ? (yieldMs || 30) : 0 });
   let step = it.next();
   while (!step.done) { await onYield?.(step.value); step = it.next(); }
   const sim = step.value;

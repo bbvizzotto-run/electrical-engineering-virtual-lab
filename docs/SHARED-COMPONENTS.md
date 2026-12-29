@@ -612,11 +612,16 @@ expressões do modelo (`max=4*N`), como nos demais componentes. Antes do primeir
 Antes de uma execução, uma expressão ainda não tem valor e a face usa o padrão do contrato. Cada comando fica em `inputLog`
 com o passo e o instante efetivos. Verificação: `scripts/check-fastsim-commands-browser.mjs`.
 
-**Aquisição do osciloscópio (W5a, núcleo).** `assets/js/editor/widgets/acquisition.js` (puro, sem motor nem DOM; ainda sem uso nas páginas) recebe todos os passos
+**Aquisição do osciloscópio (W5a, núcleo).** `assets/js/editor/widgets/acquisition.js` (puro, sem motor nem DOM) recebe todos os passos
 (`createAcquisition(...).step(t, valores)`) e mantém separados a janela mostrada (`window`), o que se guarda (`depth`) e o período de salvamento (`savePeriod`). Cada linha do
 buffer circular tem o instante e o valor de todos os canais. O trigger (borda, nível, posição, holdoff; modos `free`, `auto`, `normal`, `single`) olha todos os passos, antes
 do salvamento, e o instante é interpolado. A captura é uma cópia; `partial` avisa quando o começo da janela não existe no buffer, e `memory.limitedBy`, qual limite
 (amostras ou memória) já descartou amostras. `single` para o instrumento, não a aquisição.
+
+**Aquisição no FastSim (W5a, motor).** `assets/js/fastsim/instruments.js` liga esse núcleo aos sinais gravados do modelo. O motor chama `taps` a cada passo efetivo, só para leitura,
+e o resultado é igual ao de uma execução sem instrumentos. A mensagem `run` do Worker aceita `instruments: [{id, signals, ext?, settings}]`; durante a execução saem
+`{type:'instruments', list}` (traços reduzidos por min/max, para a tela) e, ao pedir `{type:'instrument', id, action}` (`arm`, `configure`, `stored`, `capture`), `{type:'instrumentReply', ...}`
+com as amostras brutas, também em pausa. No fim, elas vão em `result.instruments`. Nenhuma página pede instrumentos ainda.
 
 **Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras
 da fila: vale o último nível de cada id e no máximo uma transição por id em cada passo. O FastSim guarda os comandos no cenário do `.evlm`

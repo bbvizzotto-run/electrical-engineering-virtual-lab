@@ -118,13 +118,14 @@ export function acquisitionProblem(o = {}) {
  * after the start of the run, or a limit of samples or memory below one window).
  */
 export function createAcquisition(options) {
-  const o = {channels: 1, savePeriod: 0, position: 0.5, mode: 'auto', edge: 'rising', level: 0, holdoff: 0, source: 0, maxSamples: DEFAULT_MAX_SAMPLES, maxBytes: DEFAULT_MAX_BYTES, ...options};
+  let o = {channels: 1, savePeriod: 0, position: 0.5, mode: 'auto', edge: 'rising', level: 0, holdoff: 0, source: 0, maxSamples: DEFAULT_MAX_SAMPLES, maxBytes: DEFAULT_MAX_BYTES, ...options};
   o.depth ??= o.window;
   const bad = acquisitionProblem(o);
   if (bad) throw new RangeError(`acquisition: ${bad.param} (${bad.rule})`);
-  const {channels, window, savePeriod, mode, source} = o, before = o.position * window, limit = bufferLimit(o);
-  const ring = createRing({channels, rows: limit.rows}), trig = createTrigger(o);
-  const tiny = savePeriod * 1e-6;
+  const {channels} = o, limit = bufferLimit(o), ring = createRing({channels, rows: limit.rows});
+  let window, savePeriod, mode, source, before, trig;
+  const use = (next) => { o = next; ({window, savePeriod, mode, source} = o); before = o.position * window; trig = createTrigger(o); };
+  use(o);
   let last = -Infinity, nextSave = -Infinity, start = NaN, waiting = NaN, pending = null, capture = null, count = 0, armed = true;
   const close = () => {
     const {t0, t1, at} = pending, rows = ring.read(t0, t1, {beside: true});
@@ -139,7 +140,7 @@ export function createAcquisition(options) {
       if (!finite(start)) { start = t; waiting = t; }
       const oldest = last - o.depth;   // from the PREVIOUS step: a window may end, or a trigger may be, anywhere between it and this one
       last = t;
-      if (t >= nextSave - tiny) {
+      if (t >= nextSave - savePeriod * 1e-6) {
         ring.push(t, values, oldest);
         if (savePeriod > 0) nextSave = start + (Math.floor((t - start) / savePeriod + 1e-6) + 1) * savePeriod;
       }
@@ -154,6 +155,19 @@ export function createAcquisition(options) {
       }
       return closed;
     },
+    /**
+     * New settings during the run (window, depth, saving, trigger): the samples already kept stay, a window being filled is given up and a stopped `single` is armed
+     * again. Returns what is wrong, {param, rule}, with nothing changed, or null. The channels and the limits of the buffer are fixed.
+     */
+    configure(next) {
+      for (const k of ['channels', 'maxSamples', 'maxBytes']) if (next[k] !== undefined && next[k] !== o[k]) return problem(k, 'fixed');
+      const all = {...o, ...next}, wrong = acquisitionProblem(all);
+      if (wrong) return wrong;
+      use(all); nextSave = -Infinity; armed = true; pending = null; if (finite(last)) waiting = last;
+      return null;
+    },
+    /** The settings in use. */
+    get settings() { return {...o}; },
     /** Waits for a new trigger (after a `single`); the last capture stays until the next one closes. */
     arm() { armed = true; pending = null; if (finite(last)) waiting = last; },
     /** The last `duration` seconds of the buffer (default: one window), raw and in time order. */
