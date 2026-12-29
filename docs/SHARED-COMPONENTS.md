@@ -375,6 +375,8 @@ tem **um pino elétrico** e é um voltímetro referido à terra: o cartão é `R
 - A leitura é a tensão do nó no **ponto de operação** ou no **último instante do transiente**; com `.step`, a do primeiro valor. Não é ao vivo: o transiente do Spice roda em lote.
 - Uma edição do diagrama apaga as leituras, como as dos medidores. Os widgets não criam curvas nas figuras.
 - Para mostrar uma corrente, ligue o widget à saída de sinal de um amperímetro (1 V por A).
+- O transiente roda também quando só há widgets para ler, sem criar figura. AC e varredura DC continuam pedindo um sinal medido.
+- A carga de cada widget é de 1 TΩ, como a dos voltímetros: desprezível em circuitos usuais, mas não nula. Num nó de altíssima impedância ela altera a leitura.
 
 #### Voltímetro compartilhado (implementado)
 

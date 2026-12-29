@@ -782,7 +782,7 @@ async function boot() {
     onWorkspace: (rows) => wsView.setResults(rows), onMessage: log, onRunStart: () => consolePanel?.clearWarnings(),
     onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
-    looseNodes, showLooseNodes, onTransient: showWidgets,
+    looseNodes, showLooseNodes, onTransient: showWidgets, hasTransientReadings: () => doc.state.components.some((c) => SPICE_WIDGET_KINDS[c.type]),
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});

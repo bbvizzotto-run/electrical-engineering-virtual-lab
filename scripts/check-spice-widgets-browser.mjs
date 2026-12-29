@@ -52,6 +52,12 @@ try {
   assert.match(await text('RDSP1'), /—/, 'an edit clears the readings'); assert.match(await ev(`${H}.getNetlist()`), /^\* @kind RGAU1 w_gauge .*max=20/m);
   await ev(`${H}.view.selectComponents(['RLED1']);${H}.view.inspector.show('RLED1');true`);
   assert.match(await ev(`document.querySelector('.eev-inspector')?.textContent??document.body.textContent`), /Threshold[\s\S]*Color/); await shot('03-inspector');
+  // a widget alone is enough reason to run a transient: no meter, no .meas, no figure
+  await ev(`${H}.openNetlistText(${J('one\nV1 in 0 PULSE(0 10 0 1n 1n 1 2)\nR1 in out 1k\nC1 out 0 1u\nRDSP1 out 0 1t\n.tran 10u 1m\n* @kind RDSP1 w_display decimals=2\n.end\n')},'one.cir')`);
+  await wait(async () => /—/.test((await text('RDSP1')) ?? ''), 'only a display');
+  await ev(`(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();return true})()`);
+  await wait(async () => /6\.32/.test(await text('RDSP1')), 'transient with only a display');
+  assert.match(await ev(`document.querySelector('#an-status').textContent`), /widgets of the diagram/); assert.equal(await ev(`${H}.figures.exportState().figures.length`), 0, 'no figure');
   assert.deepEqual(runtimeErrors, []);
   console.log('Widgets in the EEVL Spice: passed.');
 } finally { await page.close(); }
