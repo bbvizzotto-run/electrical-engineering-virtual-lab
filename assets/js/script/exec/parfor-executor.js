@@ -2,7 +2,7 @@ import { createWorkerTaskManager } from '../../workers/task-manager.js';
 import { PARFOR_LIMITS, readPlan, inputBytes, parforError, validateParforWorkers, resultWidths, readEvlmPayload } from './parfor-data.js';
 
 // Host-side ownership makes Stop/dispose terminate all calculation Workers explicitly.
-export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers, threads = globalThis.navigator?.hardwareConcurrency } = {}) {
+export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers } = {}) {
   validateParforWorkers(workers);
   // uma região que simula (.evlm na iteração) tem prazo maior por bloco, em Workers próprios
   // `plan.tolerant` (particleswarm, uma região por iteração da busca) mantém os Workers entre regiões, até release()
@@ -29,8 +29,7 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
       const waits = plan.waits === true, keep = plan.tolerant === true, lanes = pools[`${waits ? 'waits' : 'plain'}${keep ? 'Kept' : ''}`];
       busy = true;
       try {
-        // never more Workers at once than the threads of the device minus one, which stays with the operating system (a request for more only splits the work, it does not start more Workers)
-        const activeWorkers = Math.min(requestedWorkers, count, Math.max(1, (threads || requestedWorkers + 1) - 1)), chunks = [];
+        const activeWorkers = Math.min(requestedWorkers, count), chunks = [];
         for (let lane = 0; lane < activeWorkers; lane++) {
           const start = bounds[0] + Math.floor(lane * count / activeWorkers);
           const end = bounds[0] + Math.floor((lane + 1) * count / activeWorkers) - 1;
