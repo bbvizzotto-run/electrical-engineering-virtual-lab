@@ -249,6 +249,7 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
  * @param {{scriptHost?:{call:Function}, onProgress?:(f:number)=>void, signal?:{aborted:boolean}, onLog?:(s:string)=>void,
  *   onChunk?:(c:{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, times:Record<string, Float64Array>, final:boolean})=>void, chunkSignals?:string[], chunkMs?:number}} [opts]
  *   `onChunk` (modo ao vivo): a cada ~`chunkMs` ms de relógio recebe as amostras gravadas novas dos sinais reais `chunkSignals` (verificação a cada 256 passos); a última chamada tem `final: true`. Um sinal discreto vem só com as amostras novas e os seus instantes em `times[nome]`.
+ *   `taps`: [(t, signals) => void], called at every effective step once the outputs are known, with the live arrays of the signals (only to read; instruments.js).
  * @returns {{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, times:Record<string, Float64Array>, rates:Record<string, {Ts:number, offset:number}>, stats:object}}
  *   `signals` de sinais discretos (taxa {Ts, offset} em `rates`) guardam só as amostras, nos instantes `times[nome]`; os demais seguem `t`.
  */
@@ -268,7 +269,7 @@ export function* simulateSteps(plan, opts = {}) {
   const steppers = [];
   try { return yield* runSteps(plan, opts, steppers); } finally { for (const s of steppers) s.dispose(); }   // fim, erro, interrupção ou `return()` do gerador
 }
-function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [], commands = null }, steppers) {
+function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [], commands = null, taps = [] }, steppers) {
   const t0 = now();
   const { sim } = plan;
   const dt = sim.dt, baseStep = dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
@@ -857,6 +858,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       for (const e of commands.take(tick, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); if (!continuous) inputLog.push({ ...e, step: tick, t: c.t }); } else inputRefused++; }   // `tick` counts every effective step (also the ones cut by a clock or an event); `k` only the grid: two edges in one `k` must stay two steps
     }
     evalSignals();
+    for (let i = 0; i < taps.length; i++) taps[i](c.t, sigs);   // the instruments look at every step, before any decimation; they only read
     if (onChunk && (tick & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
     if (grid && k % dec === 0) {
       tOut[nr] = c.t;

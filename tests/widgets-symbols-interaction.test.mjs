@@ -99,6 +99,15 @@ test('min/max decimation keeps peaks and edges; a scope trace shows the last win
   assert.ok(clipped.pts.every(([, py]) => py >= 0 && py <= 50));
   assert.ok(scopeTrace({t: [0, 1, 2], y: [0, NaN, 1]}, {window: 2, autoscale: true}, box).pts.every(([x, py]) => Number.isFinite(x) && Number.isFinite(py)));
 });
+test('the reduced trace covers the whole interval: the ends and their neighbours stay, within the budget', () => {
+  const n = 12000, t = Array.from({length: n}, (_, i) => i / (n - 1));
+  for (const f of [() => 1, (x) => ((x * 37) % 1 < 0.3 ? 1 : 0), (x) => x]) for (const max of [4, 5, 7, 8, 9, 200, 1200]) {
+    const y = t.map(f), d = minMaxDecimate(t, y, max); assert.ok(d.t.length <= max, `${d.t.length} of ${max}`);
+    assert.equal(d.t[0], 0); assert.equal(d.t.at(-1), 1); assert.equal(d.y.at(-1), y.at(-1)); assert.ok(d.t.every((v, i) => i === 0 || v > d.t[i - 1]), 'each instant once, in order');
+    assert.equal(Math.max(...d.y), Math.max(...y)); assert.equal(Math.min(...d.y), Math.min(...y));
+    if (max >= 8) { assert.deepEqual(d.t.slice(0, 2), t.slice(0, 2)); assert.deepEqual(d.t.slice(-2), t.slice(-2)); }
+  }
+});
 test('a slider maps a point of its track to a value, clamped and snapped, horizontal and vertical', () => {
   const p = {min: 0, max: 10, step: 1, initial: 0}, h = widgetSymbol('slider', p).parts.track, v = widgetSymbol('slider', {...p, orientation: 'vertical'}).parts.track;
   assert.equal(sliderValueAt(p, h, {x: h.from, y: 0}), 0); assert.equal(sliderValueAt(p, h, {x: h.to, y: 0}), 10); assert.equal(sliderValueAt(p, h, {x: (h.from + h.to) / 2, y: 0}), 5);
