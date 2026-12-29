@@ -684,6 +684,17 @@ function wrapLimits(lo, hi) {
  * `integratorLimits(s, ins)` returns [lo, hi] (arrays, indexed as the others) — the fixed ones when the layout is not `ext-limits`.
  */
 export const integratorLimits = (s, ins) => (s.ext ? [ins[1], ins[2]] : [s.lo, s.hi]);
+/** External limits: y = min(upper, max(lower, v)). Upper wins if lower > upper (as the modulus limit of complex signals); a NaN limit does not limit that side. */
+const limitExt = (v, lo, hi) => { const r = v < lo ? lo : v; return r > hi ? hi : r; };
+export const limitBy = (s, v, lo, hi) => (s.ext ? limitExt(v, lo, hi) : limitTo(v, lo, hi, s.wrap));
+/** `lo` / `hi` of the `ext-limits` layout: real, scalar or exactly as wide as the output (w elements); anything else is an error when the simulation starts. */
+export function checkExtLimits(c, w) {
+  [['lo', 1], ['hi', 2]].forEach(([name, k]) => {
+    const n = c.inW?.[k];
+    if (n !== undefined && n !== 1 && n !== w) throw new Error(`fastsim: ${c.id}: o limite ${name} tem largura ${n}; deve ser escalar ou ter a largura da saída (${w})`);
+    if (isCx(c.inT?.[k])) throw new Error(`fastsim: ${c.id}: o limite ${name} não pode ser complexo (é um valor real)`);
+  });
+}
 export { limitTo };
 /** Quantas entradas tem o integrador (u, reset, pausa) segundo o layout. */
 export const integratorLayout = (p) => { const l = String(p.layout ?? 'normal').toLowerCase(); return l === 'reset-pause' || l === 'ext-limits' ? 3 : l === 'reset' || l === 'wrap-pause' ? 2 : 1; };
@@ -699,6 +710,7 @@ BLOCKS.integrator = {
     const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0);
     const wrap = String(p.layout ?? '').toLowerCase() === 'wrap-pause', ext = String(p.layout ?? '').toLowerCase() === 'ext-limits';
     if (wrap && cx) throw new Error(`fastsim: ${c.id}: o layout wrap-pause não vale para sinais complexos`);
+    if (ext) checkExtLimits(c, w);
     const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
     const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
     if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
@@ -713,7 +725,7 @@ BLOCKS.integrator = {
     const u = ins[0], y = s.y, h = (c.variable ? c.prevDt : s.dt) / 2, [lo, hi] = integratorLimits(s, ins);
     for (let i = 0; i < y.length; i++) {
       let v = c.k === 0 ? s.x0[i] : s.hold ? s.x[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : s.u1[i] + (c.variable ? c.prevDt / s.lastDt : 1) * (s.u1[i] - s.u2[i]))) : s.x[i] + h * s.gain * u[u.length === 1 ? 0 : i];
-      y[i] = limitTo(v, lo[lo.length === 1 ? 0 : i], hi[hi.length === 1 ? 0 : i], s.wrap);
+      y[i] = limitBy(s, v, lo[lo.length === 1 ? 0 : i], hi[hi.length === 1 ? 0 : i]);
     }
     outs[0].set(y);
   },
@@ -744,7 +756,7 @@ BLOCKS.integrator = {
     }
     for (let i = 0; i < x.length; i++) {
       let v = x[i] + (c?.variable ? c.dt : s.dt) * s.gain * u[u.length === 1 ? 0 : i];
-      x[i] = limitTo(v, lo[lo.length === 1 ? 0 : i], hi[hi.length === 1 ? 0 : i], s.wrap);
+      x[i] = limitBy(s, v, lo[lo.length === 1 ? 0 : i], hi[hi.length === 1 ? 0 : i]);
     }
   },
 };
@@ -769,11 +781,14 @@ export function dintegratorCoefficients(p, id = 'integrator') {
 }
 /** dintegrator: integrador de tempo discreto (Ts, offset); o editor o usa para `domain` = discretized | discrete. Reset e pausa como no integrator (nível, valor x0), agindo nos instantes de amostragem. */
 BLOCKS.dintegrator = {
-  feedthrough: (p) => dintegratorCoefficients(p).b0 !== 0, feedIns: () => [0], sampleTime: (p) => Number(p.Ts),
+  // ext-limits: lo / hi saturate the output at the sampling instant, so they always have a direct path; u only when b0 != 0
+  feedthrough: (p) => String(p.layout ?? '').toLowerCase() === 'ext-limits' || dintegratorCoefficients(p).b0 !== 0,
+  feedIns: (p) => (String(p.layout ?? '').toLowerCase() === 'ext-limits' ? (dintegratorCoefficients(p).b0 !== 0 ? [0, 1, 2] : [1, 2]) : [0]), sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   init: (p, c) => {
     const w = c.outW[0], x0 = toVec(p.x0 ?? 0), { b0, b1 } = dintegratorCoefficients(p, c.id), wrap = String(p.layout ?? '').toLowerCase() === 'wrap-pause', ext = String(p.layout ?? '').toLowerCase() === 'ext-limits';
+    if (ext) checkExtLimits(c, w);
     const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
     const s = { w, b0, b1, wrap, ext, lo, hi, x: new Float64Array(w), xi: new Float64Array(w), y: new Float64Array(w), hold: new Float64Array(w), flag: false, ...schedule(p, c.dt, c.id, c.clock) };
     for (let i = 0; i < w; i++) s.x[i] = x0[x0.length === 1 ? 0 : i];
@@ -785,7 +800,7 @@ BLOCKS.dintegrator = {
       const u = ins[0], [lo, hi] = integratorLimits(s, ins);
       for (let i = 0; i < s.w; i++) {
         let v = s.flag ? s.x[i] : s.x[i] + s.b0 * u[u.length === 1 ? 0 : i];
-        s.y[i] = limitTo(v, lo[lo.length === 1 ? 0 : i], hi[hi.length === 1 ? 0 : i], s.wrap);
+        s.y[i] = limitBy(s, v, lo[lo.length === 1 ? 0 : i], hi[hi.length === 1 ? 0 : i]);
       }
       s.hold.set(s.y);
     }

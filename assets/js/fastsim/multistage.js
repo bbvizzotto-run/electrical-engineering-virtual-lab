@@ -7,7 +7,7 @@
  * (STAGE_UNSAFE); a `script` with Ts = 0 is called once per evaluation, so it must not keep `persistent` state if it sits in the loop.
  * @module fastsim/multistage
  */
-import { BLOCKS, integratorGate, integratorLimits, limitTo } from './blocks.js';
+import { BLOCKS, integratorGate, integratorLimits, limitBy } from './blocks.js';
 
 /** Types whose `output` has side effects (latches, events, internal state): never re-run inside a step. */
 const STAGE_UNSAFE = new Set(['pwm', 'deadtime', 'compare', 'relay', 'gatedelay', 'backlash', 'rate_limiter', 'dynamic_saturation', 'zoh', 'sampler', 'delay', 'delayn', 'quantizer_s', 'circbuf', 'dtf', 'dss', 'dfilter', 'probe', 'to_file']);
@@ -99,7 +99,7 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
       if (g.type === 'nlss') { for (let j = 0; j < widths[i]; j++) st.x[j] = xn[off[i] + j]; return; }
       for (let j = 0; j < widths[i]; j++) {
         const [lo, hi] = integratorLimits(st, g.ins);
-        st.x[j] = limitTo(xn[off[i] + j], lo[lo.length === 1 ? 0 : j], hi[hi.length === 1 ? 0 : j], st.wrap);
+        st.x[j] = limitBy(st, xn[off[i] + j], lo[lo.length === 1 ? 0 : j], hi[hi.length === 1 ? 0 : j]);
       }
     });
     touched.forEach((a, i) => a.set(saved[i]));
