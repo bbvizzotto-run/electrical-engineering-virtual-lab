@@ -289,7 +289,7 @@
 .fs-lesson-act{white-space:nowrap;font-size:13px}
 /* In the slide each frame shows one part of the simulation (part=circuit|figure|workspace|params), at any size of the frame and over
    the phone layout, with ▶ ■ ↺ over it while the pointer is on it (a touch shows them for a while). */
-:root[data-lesson-part] :is(.ce-top,.ce-foot,.ce-nav,.ce-split,.ce-toolbar,#panel-console,.ce-dock-head,.fs-dock-head,#doc-tabs,#lock-bar,#tour-banner,#crumb,#propbar,#pu-issues,.ce-placebar,.ce-selbar,.ce-nudge){display:none!important}
+:root[data-lesson-part] :is(.fs-canvas-tools,.ce-top,.ce-foot,.ce-nav,.ce-split,.ce-toolbar,#panel-console,.ce-dock-head,.fs-dock-head,#doc-tabs,#lock-bar,#tour-banner,#crumb,#propbar,#pu-issues,.ce-placebar,.ce-selbar,.ce-nudge){display:none!important}
 :root[data-lesson-part] .ce-main{position:relative!important;display:flex!important;flex-direction:column!important;flex:1 1 auto;gap:0!important;padding:0!important;margin:0!important;overflow:hidden;min-height:0}
 :root[data-lesson-part] :is(#dock-left,#col-center,#dock-right){display:none!important}
 :root[data-lesson-part][data-lesson-part=circuit] #col-center{display:flex!important;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
@@ -311,4 +311,5 @@
 .fs-part-bar .fs-lesson-act{min-width:36px;min-height:36px;font-size:16px;justify-content:center}
 .fs-part-bar [hidden]{display:none!important}
 :root:hover .fs-part-bar,.fs-part-bar:focus-within,:root.fs-part-shown .fs-part-bar,.fs-part-bar.is-running{opacity:1;pointer-events:auto}
+:root[data-lesson-part] #run-status{padding-left:104px}   /* clear of ▶ and ↺, which stand over the corner */
 @media (prefers-reduced-motion:reduce){.fs-part-bar{transition:none}}

@@ -69,6 +69,14 @@ export function flowFromLesson(entries) {
   return Array.isArray(entries) && entries.length && entries.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string') ? new Map(entries) : null;
 }
 
+/** How a start runs, as plain data: live plot, continuous simulation (its window, s) and real time. */
+export const lessonRun = ({live = false, continuous = false, window = 1, realtime = false} = {}) => ({live: live === true, continuous: continuous === true, window: Number.isFinite(window) && window > 0 ? window : 1, realtime: realtime === true});
+/**
+ * How the parts of a slide run: as the teacher saved it (`state.run`); without that, live when the model has command widgets (`commands`), so that they answer, and
+ * at once when it has none. The choices of the reader in the application of the site do not count: the same lesson runs the same way for everyone.
+ */
+export const lessonRunOf = (state, commands = false) => lessonRun(state?.run && typeof state.run === 'object' ? state.run : {live: commands});
+
 /** A start that came from a lesson: an object with its version, or null. The application checks the rest when it opens it. */
 export function validLessonStart(state) {
   return !!state && typeof state === 'object' && !Array.isArray(state) && state.version === LESSON_START.version ? state : null;
@@ -120,6 +128,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
  * The frames of one simulation in a lesson talk among themselves (same site, so by a BroadcastChannel of the group): each part is a
  * frame of its own, and a run, an edit of the model or Back to the start in one of them reaches the others. Messages:
  *   {type: 'state', state}  a run ended: the start-like state (model, figures, workspace) to show
+ *   {type: 'live', model, figures}  the figures of a live run in progress, a few times per second, and the model that runs
  *   {type: 'model', model}  the model changed (a parameter, a component): the graph on the screen is now older than the model
  *   {type: 'restore'}       Back to the start of the slide
  *   {type: 'ask', id}       a part that opens later (on another slide) asks for what the others show; one answers with
@@ -134,7 +143,7 @@ export function joinLessonGroup(group, onMessage, {Channel = globalThis.Broadcas
   // sent or heard here, is left out, so that a late result never covers an edit or a Back to the start that came after it.
   let latest = -Infinity;
   channel.onmessage = ({data}) => {
-    if (!data || !['state', 'model', 'restore', 'ask'].includes(data.type) || !(data.at >= latest)) return;
+    if (!data || !['state', 'live', 'model', 'restore', 'ask'].includes(data.type) || !(data.at >= latest)) return;
     latest = data.at;
     onMessage(data);
   };

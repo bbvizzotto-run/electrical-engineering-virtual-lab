@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, lessonRun, lessonRunOf, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { summarizeSignals } from '../assets/js/fastsim/workspace-summary.js';
+import { createLiveBuffer, liveSignals } from '../assets/js/fastsim/live-buffer.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -57,11 +59,13 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
   clock += 5; b.touch();
   channels[1].onmessage({ data: { type: 'state', state: {}, at: sentBefore } });
   assert.equal(got.b.length, 1, 'a result sent before the edit is left out');
+  a.send({ type: 'live', model: 'evlm m', figures: { figures: [] } });
+  assert.equal(got.b.at(-1).type, 'live', 'the figures of a run in progress');
   // A part opened later asks; the answer goes to the group like any state, with the part it is for.
   a.send({ type: 'ask', id: 'x1' });
   assert.deepEqual(got.b.at(-1), { type: 'ask', id: 'x1', at: clock });
   b.close(); a.send({ type: 'restore' });
-  assert.equal(got.b.length, 2);
+  assert.equal(got.b.length, 3);
 });
 
 test('the power flow of the regions goes in a lesson as JSON and comes back as the map of region-flow.js', () => {
@@ -139,6 +143,16 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   assert.equal(posted.filter(p => p.message.type === LESSON_MESSAGES.save).length, 1);
 });
 
+test('how a slide runs: as the teacher saved it, else live only when the model has commands', () => {
+  const off = {live: false, continuous: false, window: 1, realtime: false};
+  assert.deepEqual(lessonRun(), off);
+  assert.deepEqual(lessonRun({live: 1, continuous: 'yes', window: -2, realtime: null}), off, 'only true switches something on, and the window is a positive number');
+  const saved = {live: false, continuous: true, window: 2.5, realtime: true};
+  assert.deepEqual(lessonRunOf({run: saved}, true), saved, 'the choice of the teacher wins over the widgets');
+  assert.deepEqual(lessonRunOf({}, true), {...off, live: true});
+  for (const state of [{}, null, undefined, {run: 'live'}]) assert.deepEqual(lessonRunOf(state, false), off);
+});
+
 test('a page that is not in a frame talks to no one', () => {
   const listeners = [];
   const host = { addEventListener: (type, fn) => listeners.push(fn) };
@@ -166,11 +180,42 @@ test('FastSim in a slide: one part per frame, the language and theme of the less
   assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
   assert.match(app, /workspace: wsPanel\.rows\(\), flow: lessonFlow\(regionFlow\?\.capture\(\)\)/);
   assert.match(app, /regionFlow\?\.restore\(flowFromLesson\(state\.flow\)\)/);
-  // Every analysis shares its result with the other parts: the transient run, its analysis, the sweeps, the RMS dynamics and the flow.
-  assert.equal(app.match(/\n\s*lessonRunEnded\(\);/g).length, 5);
+  // Every analysis shares its result with the other parts: the transient run (also a live one that is stopped), its analysis, the sweeps, the RMS dynamics and the flow.
+  assert.equal(app.match(/\n\s*lessonRunEnded\(\);/g).length, 6);
   for (const done of ["'run.sweepDone', {ms}));\n      lessonRunEnded();", "tourEvent('sim:finished');\n      lessonRunEnded();\n    }", "syncRegionFlow(); tourEvent('sim:finished');\n      lessonRunEnded();"]) assert.ok(app.includes(done), done);
   for (const part of ['circuit', 'figure', 'workspace', 'params']) assert.match(css, new RegExp(`:root\\[data-lesson-part\\]\\[data-lesson-part=${part}\\]`), part);
   assert.match(css, /:root:hover \.fs-part-bar,\.fs-part-bar:focus-within,:root\.fs-part-shown \.fs-part-bar/);
-  for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun'])
+  for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun', 'lesson.widgetStopped'])
     assert.ok(locales[lang][key], `${lang} ${key}`);
+});
+
+test('a live run that was stopped, as signals: vectors together again, and the counts and values of the samples held', () => {
+  const b = createLiveBuffer({maxPoints: 20}), t = Array.from({length: 1000}, (_, i) => i);
+  b.append(t, {y: Float64Array.from(t, (v) => (v === 999 ? 0.5 : v % 2)), v: [Float64Array.from(t), Float64Array.from(t, (x) => -x)], d: Float64Array.of(7, 8)}, {d: [100, 900]});
+  const s = liveSignals(b);
+  assert.equal(s.t.length, 1000); assert.ok(Object.entries(s.signals).every(([k, y]) => [y].flat().every((c) => c.length === (s.times[k] ?? s.t).length)), 'every column follows its instants'); assert.deepEqual(Object.keys(s.signals).sort(), ['d', 'v', 'y']);
+  assert.equal(s.signals.y.at(-1), 0.5); assert.deepEqual([s.signals.v.length, s.signals.v[0].at(-1), s.signals.v[1].at(-1)], [2, 999, -999]);
+  assert.deepEqual([[...s.signals.d], [...s.times.d]], [[7, 8], [100, 900]]);
+  assert.deepEqual(liveSignals(createLiveBuffer()), {t: new Float64Array(0), signals: {}, times: {}});
+});
+
+test('a live run that was stopped: the workspace counts the samples of each signal', () => {
+  const rows = (b) => { const s = liveSignals(b); return summarizeSignals(s.t, s.signals).map((r) => [r.name, r.rows, r.cols, r.min, r.max, r.last]); };
+  // Only discrete signals: the common time is empty in the plot, and the workspace is not.
+  const only = createLiveBuffer({maxPoints: 4});
+  only.append(Float64Array.from([0, 1, 2, 3, 4, 5, 6, 7]), {d: Float64Array.of(1, 2, 3)}, {d: Float64Array.of(0, 3, 6)});
+  assert.deepEqual(rows(only), [['d', 3, 1, 1, 3, 3]]);
+  // Continuous and discrete, a vector with columns of different extremes, more samples than the plot draws.
+  const mixed = createLiveBuffer({maxPoints: 4}), t = Array.from({length: 40}, (_, i) => i), td = t.filter((x) => x % 4 === 0);
+  mixed.append(t, {u: Float64Array.from(t), v: [Float64Array.from(td, (x) => Math.sin(x)), Float64Array.from(td)]}, {v: td});
+  assert.deepEqual(rows(mixed).map((r) => r.slice(0, 3)), [['u', 40, 1], ['v', 10, 2]]);
+  assert.deepEqual(rows(mixed)[1].slice(4), [36, 36]);
+  // A sampling period longer than the window: the plot has no point, and the last sample is still the value of the signal.
+  const slow = createLiveBuffer({windowSec: 1});
+  slow.append([0, 1, 2, 3], {d: Float64Array.of(5)}, {d: [0]});
+  assert.deepEqual(slow.snapshot().series.d, []); assert.deepEqual(rows(slow), [['d', 1, 1, 5, 5, 5]]);
+  // A buffer that compacts itself keeps the last instant.
+  const long = createLiveBuffer({hardLimit: 10});
+  long.append(t, {u: Float64Array.from(t)});
+  assert.equal(rows(long)[0].at(-1), 39); assert.equal(rows(long)[0][1], long.length);
 });
