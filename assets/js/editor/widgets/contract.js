@@ -1,0 +1,133 @@
+// Widgets of the shared Canvas (docs/WIDGETS-CANVAS-PLANO.md, W0). Pure data and rules, without DOM, simulation engine or domain:
+// a workspace adapter (FastSim, later EEVL Spice) turns a widget into its own ports and signals. Nothing here is evaluated by an engine.
+//
+// A widget is a COMMAND (`source`: it supplies a signal) or a VISUALIZATION (`sink`: it reads one). Command channels:
+//   - `level`: the widget holds a value (slider, numeric input, switch); only the latest value matters;
+//   - `event`: the widget emits transitions (momentary button: press and release); none may be lost (see command-queue.js).
+// Geometry is on the 10 px editor grid: every pin is a multiple of 10 (heights are multiples of 20, so the middle pin is too).
+
+export const WIDGET_GRID = 10;
+/** Signal types a widget can supply or read (typed signals of the FastSim; the SPICE adapter maps them to voltages). */
+export const SIGNAL_TYPES = Object.freeze(['real', 'int', 'bool']);
+
+const num = (def, extra = {}) => ({type: 'number', default: def, ...extra});
+const str = (def = '', extra = {}) => ({type: 'string', default: def, ...extra});
+const bool = (def) => ({type: 'boolean', default: def});
+const int = (def, min, max) => ({type: 'integer', default: def, min, max});
+const enumOf = (options, def) => ({type: 'enum', options, default: def});
+const LABEL = str('', {max: 40}), UNIT = str('', {max: 12});
+/** Range parameters shared by the widgets that pick a number. */
+const RANGE = {min: num(0), max: num(1), step: num(0.1, {min: 0}), initial: num(0)};
+
+/**
+ * Widget catalog. `role`: source | sink; `channel` (sources): level | event; `signal` (type of the signal the widget supplies or reads; a
+ * function of the parameters when it depends on them); `w`/`h` in px; `first`: part of the first set of the ROADMAP (docs/WIDGETS-CANVAS-PLANO.md).
+ */
+export const WIDGET_TYPES = Object.freeze({
+  slider: {role: 'source', channel: 'level', signal: 'real', w: 160, h: 40, first: true,
+    params: {label: LABEL, unit: UNIT, ...RANGE, orientation: enumOf(['horizontal', 'vertical'], 'horizontal')}},
+  numeric: {role: 'source', channel: 'level', signal: (p) => (p.integer ? 'int' : 'real'), w: 100, h: 40, first: true,
+    params: {label: LABEL, unit: UNIT, ...RANGE, integer: bool(false)}},
+  switch: {role: 'source', channel: 'level', signal: 'bool', w: 60, h: 40, first: true,
+    params: {label: LABEL, initial: bool(false)}},
+  button: {role: 'source', channel: 'event', signal: 'bool', w: 60, h: 40, first: true,
+    params: {label: LABEL}},
+  display: {role: 'sink', signal: 'real', w: 80, h: 40, first: true,
+    params: {label: LABEL, unit: UNIT, decimals: int(3, 0, 9)}},
+  led: {role: 'sink', signal: 'bool', w: 40, h: 40, first: true,
+    params: {label: LABEL, threshold: num(0.5), color: enumOf(['green', 'red', 'blue'], 'green')}},
+  scope: {role: 'sink', signal: 'real', w: 160, h: 100, first: true,
+    params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1), ymax: num(1)}},
+});
+export const WIDGET_IDS = Object.freeze(Object.keys(WIDGET_TYPES));
+export const widgetType = (id) => (Object.prototype.hasOwnProperty.call(WIDGET_TYPES, id) ? WIDGET_TYPES[id] : null);
+const must = (id) => { const t = widgetType(id); if (!t) throw new RangeError(`Tipo de widget desconhecido: ${id}`); return t; };
+
+/** The parameters of a widget with the defaults filled in; unknown names are dropped. Values are NOT judged here (see checkWidgetParams). */
+export function resolveWidgetParams(id, params = {}) {
+  const t = must(id), out = {};
+  for (const [k, s] of Object.entries(t.params)) out[k] = Object.prototype.hasOwnProperty.call(params ?? {}, k) && params[k] !== undefined ? params[k] : s.default;
+  return out;
+}
+/** Signal type the widget supplies (source) or reads (sink): `real`, `int` or `bool`. */
+export function widgetSignalType(id, params = {}) {
+  const s = must(id).signal;
+  return typeof s === 'function' ? s(resolveWidgetParams(id, params)) : s;
+}
+/** Does a signal of type `from` fit a port that takes `to`? Same type; a bool may feed an int or a real (0 / 1); an int may feed a real. A real never feeds a bool or an int. */
+export function signalCompatible(from, to) {
+  if (!SIGNAL_TYPES.includes(from) || !SIGNAL_TYPES.includes(to)) return false;
+  return from === to || (from === 'bool' && to !== 'bool') || (from === 'int' && to === 'real');
+}
+/**
+ * Connection rule of a widget with the other end of a wire: `other` is the signal type of the other port and its direction (`out` supplies, `in` reads).
+ * A source connects to a reading port, a sink to a supplying port; the signal types must fit. Returns {ok, reason?}.
+ */
+export function checkWidgetConnection(id, params, other) {
+  const t = must(id), mine = widgetSignalType(id, params);
+  if (!other || !SIGNAL_TYPES.includes(other.signal) || !['in', 'out'].includes(other.direction)) return {ok: false, reason: 'invalid-port'};
+  if (t.role === 'source') {
+    if (other.direction !== 'in') return {ok: false, reason: 'direction'};
+    return signalCompatible(mine, other.signal) ? {ok: true} : {ok: false, reason: 'signal-type'};
+  }
+  if (other.direction !== 'out') return {ok: false, reason: 'direction'};
+  // a sink reads every type: bool and int as 0 / 1 / the integer, so the other port only has to be a signal
+  return {ok: true};
+}
+
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+const err = (param, key, message) => ({param, key, message});
+/**
+ * Cross-field rule of the parameters (run before applying, like the `check` of the editor descriptors): null, or {param, key, message}.
+ * Limits must be finite and ordered, the step non-negative and not larger than the range (0 = continuous), the initial value inside the range.
+ */
+export function checkWidgetParams(id, params = {}) {
+  const t = must(id), p = resolveWidgetParams(id, params);
+  for (const [k, s] of Object.entries(t.params)) {
+    const v = p[k];
+    if (s.type === 'number' && !finite(v)) return err(k, 'widget.err.notNumber', `${k} must be a finite number.`);
+    if (s.type === 'number' && s.min !== undefined && v < s.min) return err(k, 'widget.err.belowMin', `${k} must be ≥ ${s.min}.`);
+    if (s.type === 'integer' && !(Number.isInteger(v) && v >= s.min && v <= s.max)) return err(k, 'widget.err.notInteger', `${k} must be an integer in ${s.min}..${s.max}.`);
+    if (s.type === 'enum' && !s.options.includes(v)) return err(k, 'widget.err.notOption', `${k} must be one of ${s.options.join(', ')}.`);
+    if (s.type === 'string' && (typeof v !== 'string' || (s.max !== undefined && v.length > s.max))) return err(k, 'widget.err.badText', `${k} must be text of up to ${s.max ?? 'any'} characters.`);
+    if (s.type === 'boolean' && typeof v !== 'boolean') return err(k, 'widget.err.notBoolean', `${k} must be true or false.`);
+  }
+  if ('min' in t.params && 'max' in t.params) {
+    if (!(p.min < p.max)) return err('max', 'widget.err.range', 'max must be greater than min.');
+    if (p.step > p.max - p.min) return err('step', 'widget.err.step', 'step must not exceed the range.');
+    if (p.initial < p.min || p.initial > p.max) return err('initial', 'widget.err.initial', 'The initial value must be inside [min, max].');
+    if (p.integer && (!Number.isInteger(p.min) || !Number.isInteger(p.max) || !Number.isInteger(p.initial) || (p.step !== 0 && !Number.isInteger(p.step)))) return err('integer', 'widget.err.integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
+  }
+  if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
+  return null;
+}
+
+/** Size of the symbol in px: the catalog size; a vertical slider swaps width and height (its middle pin stays on the grid). */
+export function widgetSize(id, params = {}) {
+  const t = must(id), p = resolveWidgetParams(id, params);
+  return id === 'slider' && p.orientation === 'vertical' ? {w: t.h, h: t.w} : {w: t.w, h: t.h};
+}
+/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. */
+export function widgetPorts(id, params = {}) {
+  const t = must(id), signal = widgetSignalType(id, params), {w, h} = widgetSize(id, params);
+  return t.role === 'source'
+    ? [{id: 'out', kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y: h / 2}}]
+    : [{id: 'in', kind: 'signal-in', direction: 'in', signal, side: 'l', offset: {x: 0, y: h / 2}}];
+}
+
+/** Value a level widget supplies before the first command: the initial value (`switch`: 1 or 0), quantized and clamped into the range. */
+export function initialValue(id, params = {}) {
+  const t = must(id), p = resolveWidgetParams(id, params);
+  if (t.channel === 'event') return 0;
+  if (id === 'switch') return p.initial ? 1 : 0;
+  return snapValue(p, p.initial);
+}
+/** Clamp `v` into [min, max] and round it to the step (counted from min); 0 step = continuous. Non-finite -> the lower limit. */
+export function snapValue(p, v) {
+  const min = p.min, max = p.max;
+  let x = Number(v);
+  if (!Number.isFinite(x)) return min;
+  x = Math.min(max, Math.max(min, x));
+  if (p.step > 0) { x = min + Math.round((x - min) / p.step) * p.step; x = Math.min(max, Math.max(min, x)); x = Number(x.toPrecision(12)); }
+  return p.integer ? Math.round(x) : x;
+}

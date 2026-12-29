@@ -137,6 +137,9 @@ jobs:
       - name: Verify EEVL Spice component libraries
         timeout-minutes: 5
         run: node scripts/check-spice-libraries-browser.mjs
+      - name: Verify widgets of the shared canvas
+        timeout-minutes: 4
+        run: node scripts/check-widgets-browser.mjs
 
   browser-canvas-fastsim-editor:
     name: FastSim editor and component libraries in Chromium
