@@ -106,28 +106,36 @@ export function checkWidgetParams(id, params = {}) {
     if (p.integer && (!Number.isInteger(p.min) || !Number.isInteger(p.max) || !Number.isInteger(p.initial) || (p.step !== 0 && !Number.isInteger(p.step)))) return err('integer', 'widget.err.integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
   }
   if (id === 'selector') {
-    const n = selectorOptions(p).length;
-    if (n !== p.options.split(',').filter((s) => s.trim()).length) return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
-    if (p.initial > n) return err('initial', 'widget.err.initial', 'The initial position must be one of the options.');
+    const e = selectorProblem(p);
+    if (e?.param === 'options') return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
+    if (e) return err('initial', 'widget.err.option', 'The initial option must be the position of one of the options.');
   }
   if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
   return null;
 }
 
 /**
- * Options of a selector, [{label, value}], from its text: items separated by commas, each `name=number`, a bare number (its own name) or a bare name (its value is its
- * position, from 1). An item that is not valid or repeats a value is left out: the value is what tells the options apart. Never empty.
+ * Reads the options of a selector from its text: items separated by commas, each `name=number`, a bare number (its own name) or a bare name (its value is its
+ * position, from 1). Returns {options: [{label, value}], bad: the texts of the items that are not valid or repeat a value} (the value tells the options apart).
  */
-export function selectorOptions(params = {}) {
-  const out = [];
+export function readSelectorOptions(params = {}) {
+  const options = [], bad = [];
   String(params.options ?? '').split(',').forEach((item, i) => {
     const s = item.trim(), k = s.lastIndexOf('='), label = (k >= 0 ? s.slice(0, k) : s).trim(), tail = k >= 0 ? s.slice(k + 1).trim() : s;
     if (!s) return;
     const value = tail !== '' && Number.isFinite(Number(tail)) ? Number(tail) : k >= 0 ? NaN : i + 1;
-    if (Number.isFinite(value) && !out.some((o) => o.value === value)) out.push({label: label || tail, value});
+    if (Number.isFinite(value) && !options.some((o) => o.value === value)) options.push({label: label || tail, value}); else bad.push(s);
   });
-  return out.length ? out : [{label: '—', value: 0}];
+  return {options, bad};
 }
+/** What is wrong with a selector, or null: {param: 'options', item} (an item, '' when there is none) or {param: 'initial', count}. A run is refused with it, never adjusted. */
+export function selectorProblem(params = {}) {
+  const {options, bad} = readSelectorOptions(params), initial = params.initial ?? 1;
+  if (bad.length || !options.length) return {param: 'options', item: bad[0] ?? ''};
+  return Number.isInteger(initial) && initial >= 1 && initial <= options.length ? null : {param: 'initial', count: options.length};
+}
+/** Options to DRAW a selector and operate it: a dash when its text has none, so the face always has something to show. */
+export const selectorOptions = (params) => { const {options} = readSelectorOptions(params); return options.length ? options : [{label: '—', value: 0}]; };
 /** Position (from 0) of the option with a value; the first one when no option has it. */
 export const selectorIndex = (options, value) => Math.max(0, options.findIndex((o) => o.value === value));
 

@@ -63,6 +63,7 @@ test('a selector reads name=number, a bare number or a bare name; invalid and re
   assert.deepEqual(opt('Low=0, Mid = 0.5,High=1e1'), [['Low', 0], ['Mid', 0.5], ['High', 10]]); assert.deepEqual(opt('5, -2'), [['5', 5], ['-2', -2]]); assert.deepEqual(opt('A, B'), [['A', 1], ['B', 2]]);
   assert.deepEqual(opt('a=1, b=1, c=x, d=, e=2,'), [['a', 1], ['e', 2]]); assert.deepEqual(opt(' , '), [['—', 0]]); assert.deepEqual(opt('=3'), [['3', 3]]);
   assert.equal(checkWidgetParams('selector'), null); assert.equal(checkWidgetParams('selector', {options: 'a=1, b=1'})?.param, 'options'); assert.equal(checkWidgetParams('selector', {options: ''})?.param, 'options'); assert.equal(checkWidgetParams('selector', {initial: 4})?.param, 'initial');
+  for (const options of ['Modo=abc', 'a=1, b=1', 'x=', '', ' , ']) assert.equal(checkWidgetParams('selector', {options, initial: 1})?.param, 'options', `"${options}"`);
   assert.equal(initialValue('selector', {options: 'a=7, b=9', initial: 2}), 9); assert.equal(initialValue('selector', {options: 'a=7, b=9', initial: 50}), 9);
   assert.equal(initialValue('knob', {min: 0, max: 5, step: 0.5, initial: 1.3}), 1.5);
 });

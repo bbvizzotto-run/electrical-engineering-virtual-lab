@@ -591,8 +591,8 @@ a face gira junto com o componente. Verificação: `scripts/check-fastsim-widget
 colorida parte do zero, se ele está dentro da escala. Fora da escala a indicação para no limite e fica vermelha, e o número continua sendo o real.
 
 **Botão giratório e seletor (W5).** `cmd_knob` tem os parâmetros do controle deslizante e responde ao arraste relativo (para cima ou para a direita
-aumenta; `knobValueAt`). `cmd_selector` envia o número da opção escolhida; `selectorOptions` lê o texto `nome=número, ...` e ignora itens inválidos ou
-de valor repetido. Os dois são canais de nível, como o controle deslizante.
+aumenta; `knobValueAt`). `cmd_selector` envia o número da opção escolhida; `selectorOptions` lê o texto `nome=número, ...`. Um item inválido, um valor repetido
+ou uma posição inicial fora da lista são recusados no Inspector, na validação do `.evlm` (E123) e na execução (`widgetConfigProblem`), nunca ajustados em silêncio. Os dois são canais de nível, como o controle deslizante.
 
 **Canal de entrada (W2).** O bloco de motor `input` (sem face na paleta; os widgets de comando da W3 serão suas faces) lê a cada passo o valor
 comandado e o mantém até o comando seguinte; antes disso vale `initial`. O Worker recebe `{type:'input', id, kind:'level'|'event', value}`

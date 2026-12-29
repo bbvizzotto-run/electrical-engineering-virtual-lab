@@ -2,7 +2,7 @@
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
-import {WIDGET_TYPES, resolveWidgetParams, widgetSize, initialValue} from '../widgets/contract.js?v=1.1.183';
+import {WIDGET_TYPES, resolveWidgetParams, widgetSize, initialValue, checkWidgetParams, selectorProblem} from '../widgets/contract.js?v=1.1.183';
 
 /** Widgets that FastSim offers: visualization (sinks of a signal) and commands (sources: the engine block `input` carries what they command). */
 export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope', 'gauge', 'bar']);
@@ -40,6 +40,32 @@ export const widgetParamsOf = (component) => {
   if (UNSUPPORTED.has(`${component.type}.orientation`)) p.orientation = 'horizontal';   // a file written with another value still draws and connects in the box the editor has
   return p;
 };
+/**
+ * Cross-field rule of a widget in the Inspector (descriptor `check`): null or {param, key, message}. The fields hold numbers, their text or an expression of the model:
+ * with an expression in a numeric field, only what does not depend on it is judged (the options of a selector).
+ */
+export function checkFastSimWidget(type, params = {}) {
+  const id = contractTypeOf(type), given = contractParams(params), p = {};
+  let open = false;
+  for (const [k, s] of Object.entries(WIDGET_TYPES[id].params)) {
+    let v = given[k];
+    if (v === undefined || UNSUPPORTED.has(`${type}.${k}`)) continue;
+    if (s.type === 'number' || s.type === 'integer') { if (typeof v === 'string') { const n = Number(v); if (!v.trim() || !Number.isFinite(n)) { open = true; continue; } v = n; } }
+    else if (s.type === 'boolean') v = v === true || v === 1 || v === '1' || v === 'true';
+    p[k] = v;
+  }
+  const e = checkWidgetParams(id, open ? (id === 'selector' ? {options: p.options} : {}) : p);
+  return e && {...e, param: toFastSim(e.param)};
+}
+/**
+ * What makes the configuration of a widget not run, or null: {param, item?, count?}. Only a selector has such a rule: an option left out or a position moved would
+ * silently command another value. A numeric parameter that is still an expression is judged later, with its value (the init of the block, blocks.js).
+ */
+export function widgetConfigProblem(type, params = {}) {
+  if (type !== 'cmd_selector') return null;
+  const raw = params.initial ?? 1, n = typeof raw === 'string' ? (raw.trim() ? Number(raw) : NaN) : raw, e = selectorProblem({options: params.options ?? WIDGET_TYPES.selector.params.options.default, initial: n});
+  return e?.param === 'initial' && typeof raw === 'string' && !Number.isFinite(n) ? null : e;
+}
 /** Value of a command before its first command (and after a restart): the one the face shows, from the contract (`initialValue`: snapped to min, max and step). */
 export const initialCommandValue = (type, params = {}) => initialValue(contractTypeOf(type), contractParams(params));
 /** Name a run records the signal of a widget under: its component id. */

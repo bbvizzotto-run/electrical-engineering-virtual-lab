@@ -324,7 +324,7 @@ export function extractSubmodel({ diagram, selection, key, parent = {}, submodel
   const scan = (expr) => { if (typeof expr === 'string') for (const m of expr.match(IDENT_RE) ?? []) if (Object.hasOwn(pars, m) || Object.hasOwn(consts, m)) used.add(m); };
   for (const c of inComps.filter((c) => !isDrawingType(c.type))) for (const [k, v] of Object.entries(c.params)) {
     if (k === 'state' && typeof v === 'string' && Object.hasOwn(pstates, v)) { subStates[v] = pstates[v]; scan(pstates[v]); }
-    else if (!STRING_PARAMS.has(k)) scan(v);
+    else if (!STRING_PARAMS.has(k) || subKeyOf(c.type) !== null) scan(v);   // the names of the parameters of a submodel are the person's: `options` may be a number there
   }
   const subParams = {}, instParams = {};
   for (const m of [...used].sort()) {

@@ -29,7 +29,7 @@
         "text": "Título escrito en el widget."
       },
       "options": {
-        "text": "Opciones separadas por comas. Cada una es `nombre=número`, un número (que es su propio nombre) o solo un nombre (el valor es la posición, desde 1). Una opción no válida o con valor repetido se ignora."
+        "text": "Opciones separadas por comas. Cada una es nombre=número, un número (que es su propio nombre) o solo un nombre (el valor es la posición, desde 1). Una opción no válida o con valor repetido impide la simulación, y el error dice cuál es."
       },
       "initial": {
         "text": "Posición, desde 1, de la opción antes del primer comando y tras reiniciar."
@@ -44,7 +44,7 @@
     {
       "title": "Selector (comando)",
       "text": "El modo elegido (0, 0.5 o 1) multiplica la referencia.",
-      "code": "R1 = constant(y=r, value=10)\nM1 = cmd_selector(y=m, options='Bajo=0, Medio=0.5, Alto=1', initial=2)\nX1 = product(u1=r, u2=m, y=ref)\nD1 = display(u=ref)"
+      "code": "R1 = constant(y=r, value=10)\nM1 = cmd_selector(y=m, options='A=0, B=0.5, C=1', initial=2)\nX1 = product(u1=r, u2=m, y=ref)\nD1 = display(u=ref)"
     }
   ],
   "seeAlso": [

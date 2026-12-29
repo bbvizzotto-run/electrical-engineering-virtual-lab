@@ -122,3 +122,23 @@ test('the vertical slider is not offered until the Canvas resizes the box and th
   assert.equal(widgetParamsOf({type: 'cmd_slider', params: {orientation: 'vertical'}}).orientation, 'horizontal');
   const s = getSpec('cmd_slider'); assert.equal(s.W, 160); assert.equal(s.H, 40);
 });
+
+test('a selector that is not valid never runs: the Inspector, the text and the run refuse it, a value known only at the init included', async () => {
+  const {validateEvlm, runEvlm} = await import('../assets/js/evlm/run.js');
+  const check = fastsimDomain.types.cmd_selector.check, sel = (p, extra = {}) => ({...model([C('M', 'cmd_selector', {y: 'm'}, p), C('D', 'display', {u: 'm'})]), ...extra});
+  const text = (args, head = '') => `evlm 1\nmodel t\n${head}  netlist\n    M1 = cmd_selector(y=m, ${args})\n    D1 = display(u=m)\n  end\n  simulation = transient(tStop=0.001, dt=1e-4)\nend\n`;
+  for (const [options, initial, param, word] of [['Modo=abc', 1, 'options', /Modo=abc/], ['Baixo=5, Alto=5', 2, 'options', /Alto=5/], ['A=1, B=2', 3, 'initial', /initial/], ['A=1, B=2', 0, 'initial', /initial/]]) {
+    assert.equal(check({options, initial: String(initial)})?.param, param, options);
+    await assert.rejects(run(sel({options, initial})), word);
+    for (const lang of ['pt-BR', 'en', 'es']) { const v = validateEvlm(text(`options='${options}', initial=${initial}`), {lang}), e = v.problems.find((q) => q.code === 'E123'); assert.equal(v.canSimulate, false); assert.match(e?.message ?? '', word); assert.equal(e.line, 4); }
+    let ran = false; await runEvlm(text(`options='${options}', initial=${initial}`), {run: () => { ran = true; }}); assert.equal(ran, false, 'nothing ran');
+  }
+  // the position as an expression: valid in the Inspector, judged when its value is known
+  assert.equal(check({options: 'A=1, B=2', initial: 'N'}), null); assert.equal(check({options: 'A=x', initial: 'N'})?.param, 'options');
+  assert.equal(lastFinite((await run(sel({options: 'A=1, B=2', initial: 'N'}, {parameters: {N: {value: 2}}}))).signals.D), 2);
+  await assert.rejects(run(sel({options: 'A=1, B=2', initial: 'N'}, {parameters: {N: {value: 5}}})), /initial/);
+  // the other widgets: the same rule of the shared contract in the Inspector, with text, numbers or expressions
+  const other = (t, p) => fastsimDomain.types[t].check(p);
+  assert.equal(other('cmd_slider', {min: '5', max: '1', step: '1', initial: '1'})?.param, 'max'); assert.equal(other('cmd_slider', {min: '0', max: 'Vmax', step: '1', initial: '9'}), null); assert.equal(other('scope', {autoscale: '1', window: '0.1'}), null); assert.equal(other('gauge', {min: 0, max: 0})?.param, 'max');
+  for (const t of FASTSIM_WIDGET_TYPES) assert.equal(other(t, Object.fromEntries(Object.entries(getSpec(t).params).map(([k, q]) => [k, q.default]))), null, `${t}: its defaults are valid`);
+});
