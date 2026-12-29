@@ -66,6 +66,7 @@ ${LECTURE_CODE_STYLE}
 .object-content .app-status button { font: inherit; padding: 4px 12px; border: 1px solid var(--lecture-accent); border-radius: 6px; color: var(--lecture-accent); background: var(--lecture-background); cursor: pointer; }
 .object-content .app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 .object-content :is([data-app], [data-sim]):not([data-app-state="open"]) > .app-frame { visibility: hidden; }
+.object-content :is([data-app], [data-sim]) > .app-picture { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
 .crop-frame { display: block; position: relative; overflow: hidden; aspect-ratio: var(--crop-ratio, 1); width: min(100%, var(--crop-width, 100%), calc(440px * var(--crop-ratio, 1))); }
 .crop-frame > img { position: absolute; display: block; max-width: none !important; max-height: none !important; }
 .stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: size; display: grid; place-items: center; overflow: hidden; }

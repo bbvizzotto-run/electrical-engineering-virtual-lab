@@ -18,11 +18,14 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const NARROW = 640;
   const TEXTS = {
     pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides', 'Nenhum slide disponível',
-      'Mais opções', 'PDF dos slides', 'PDF da leitura', 'Na janela de impressão, escolha “Salvar como PDF”.', 'A impressão não abriu aqui. Abra o arquivo da aula direto no navegador e tente de novo.'],
+      'Mais opções', 'PDF dos slides', 'PDF da leitura', 'Na janela de impressão, escolha “Salvar como PDF”.', 'A impressão não abriu aqui. Abra o arquivo da aula direto no navegador e tente de novo.',
+      'Preparando os simuladores para o PDF…', 'Cancelar', 'Sem imagem no PDF, só com o link:'],
     en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides', 'No slide available',
-      'More options', 'PDF of the slides', 'PDF of the reading', 'In the print window, choose “Save as PDF”.', 'Printing did not open here. Open the file of the lesson directly in the browser and try again.'],
+      'More options', 'PDF of the slides', 'PDF of the reading', 'In the print window, choose “Save as PDF”.', 'Printing did not open here. Open the file of the lesson directly in the browser and try again.',
+      'Preparing the simulators for the PDF…', 'Cancel', 'Without a picture in the PDF, only the link:'],
     es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas', 'Ninguna diapositiva disponible',
-      'Más opciones', 'PDF de las diapositivas', 'PDF de la lectura', 'En la ventana de impresión, elija “Guardar como PDF”.', 'La impresión no se abrió aquí. Abra el archivo de la clase directamente en el navegador e inténtelo de nuevo.'],
+      'Más opciones', 'PDF de las diapositivas', 'PDF de la lectura', 'En la ventana de impresión, elija “Guardar como PDF”.', 'La impresión no se abrió aquí. Abra el archivo de la clase directamente en el navegador e inténtelo de nuevo.',
+      'Preparando los simuladores para el PDF…', 'Cancelar', 'Sin imagen en el PDF, solo con el enlace:'],
   };
   const window = document.defaultView;
   const root = document.documentElement;
@@ -70,7 +73,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const quiz = questions?.(document, main.lang, { id: main.dataset.lessonId ?? null });
   const asked = quiz ? Array.from(main.querySelectorAll('[data-role="question"]'), quiz.prepare) : [];
   for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
-  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle, , moreText, slidesPdf, readingPdf, paperText, noPaperText] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
+  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle, , moreText, slidesPdf, readingPdf, paperText, noPaperText, stillText, cancelText, plainText] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -790,19 +793,133 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
 
   /**
    * The lesson as a PDF, by the print window of the browser: `slides`, one page for each, or `reading`, running text in A4, whatever is on
-   * the screen. The questions come without answers. The screen comes back as it was. False when the place of the lesson does not let it print.
+   * the screen. The questions come without answers. The screen comes back as it was. False when the place of the lesson does not let it print, and null when the reader gives up.
    */
   let exporting = null;
+  let pictures = null;
+  let plain = [];
   const patience = time => new Promise(resolve => { window.setTimeout(resolve, time); });
+  /** What the reader sees until the print window closes: { stopped, a promise for Cancel or Escape; ready(), without Cancel; remove() }. */
+  function drawCurtain() {
+    const element = make('div', 'lecture-curtain'), note = make('p', '', stillText), stop = make('button', '', cancelText);
+    const before = document.activeElement;
+    note.setAttribute('role', 'status');
+    stop.type = 'button';
+    element.append(note, stop);
+    document.body.append(element);
+    stop.focus({ preventScroll: true });
+    return {
+      stopped: new Promise(resolve => {
+        stop.addEventListener('click', resolve);
+        // The keys do not move the lesson below.
+        element.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Escape') resolve(); });
+      }),
+      ready() { note.textContent = paperText; stop.remove(); },
+      remove() {
+        element.remove();
+        if (before?.isConnected) before.focus({ preventScroll: true });
+      },
+    };
+  }
+
+  /**
+   * A still picture of each application, as it is now, by asking the application in its frame (lesson-picture.js): Map of the element to
+   * its image. All the slides are laid out, one over the other, below a curtain, because a frame out of sight has no size and draws nothing.
+   * One that was never opened opens now, with what the teacher or the other parts of its simulation have, and closes in the end. The
+   * one that does not answer is printed by the browser, and without a frame only its link is. Null when the reader gives up.
+   */
+  async function takePictures(elements, curtain) {
+    let given = false;
+    const stopped = curtain.stopped.then(() => { given = true; return null; });
+    const flow = root.hasAttribute('data-lecture-flow'), read = isReading, hidden = slides.map(slide => slide.hidden);
+    const [top, offset] = [main.scrollTop, slides[active].scrollTop];
+    isReading = false;
+    root.removeAttribute('data-lecture-reading');
+    root.removeAttribute('data-lecture-flow');
+    root.dataset.lectureStill = '';
+    for (const stage of stages) {
+      stage.section.hidden = false;
+      makeRoom(stage);
+      const value = Math.min(1, main.clientWidth / WIDTH, main.clientHeight / stage.sheet.offsetHeight) || 1;
+      stage.sheet.style.setProperty('transform', `scale(${value})`);
+    }
+    const opened = elements.filter(element => !element.dataset.appState);
+    for (const element of elements) if (element.dataset.appState !== 'open') mountApp(element);
+    const found = new Map();
+    const ask = async element => {
+      const from = Date.now();
+      while (!given && element.dataset.appState === 'loading' && Date.now() - from < 60000) await patience(100);
+      const frame = element.querySelector(':scope > .app-frame');
+      if (given || element.dataset.appState !== 'open' || !frame) return;
+      const id = `p${Math.random().toString(36).slice(2)}`;
+      let listen = null;
+      const answer = await new Promise(resolve => {
+        let timer = window.setTimeout(() => resolve(null), 3000);
+        listen = ({ source, data }) => {
+          if (source !== frame.contentWindow || data?.type !== 'eevl-lesson-picture' || data.id !== id) return;
+          window.clearTimeout(timer);
+          if (data.svg === undefined) { timer = window.setTimeout(() => resolve(null), 20000); return; }
+          resolve(data);
+        };
+        window.addEventListener('message', listen);
+        void stopped.then(() => resolve(null));
+        frame.contentWindow.postMessage({ type: 'eevl-lesson-picture', id }, '*');
+      });
+      window.removeEventListener('message', listen);
+      const { svg, width, height } = answer ?? {};
+      if (given || typeof svg !== 'string' || !svg.startsWith('<svg') || svg.length > 16000000 || ![width, height].every(size => Number.isFinite(size) && size > 0 && size < 20000)) return;
+      const image = make('img', 'app-picture');
+      image.alt = element.querySelector('a')?.textContent ?? '';
+      image.width = Math.round(width);
+      image.height = Math.round(height);
+      // As an image, it runs nothing and loads nothing, whatever it has.
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      try { await image.decode(); } catch { return; }
+      if (image.naturalWidth) found.set(element, image);
+    };
+    await Promise.race([Promise.all(elements.map(ask)), stopped]);
+    if (!given) plain = elements.filter(element => !found.has(element) && element.dataset.appState !== 'open').map(element => element.querySelector('a')?.textContent ?? '');
+    const undo = () => {
+      for (const element of opened) {
+        // One that the browser has to print stays until then.
+        element.querySelector(':scope > .app-frame')?.remove();
+        element.querySelector(':scope > .app-status')?.remove();
+        delete element.dataset.appState;
+      }
+    };
+    delete root.dataset.lectureStill;
+    isReading = read;
+    root.toggleAttribute('data-lecture-reading', read);
+    root.toggleAttribute('data-lecture-flow', flow);
+    slides.forEach((slide, index) => { slide.hidden = hidden[index]; });
+    if (!read) { scale = 0; fit(); }
+    main.scrollTop = top;
+    slides[active].scrollTop = offset;
+    if (given) undo();
+    return given ? null : { found, undo };
+  }
+
   async function exportPaper(kind) {
     if (exporting) return false;
+    plain = [];
     const wanted = kind === 'reading' && !!reading;
     const task = exporting = { started: false, end: null, ended: null };
     task.ended = new Promise(resolve => { task.end = resolve; });
     speech?.rest();
+    const applications = mountApp ? Array.from(appsOf(main)).filter(element => element.closest('[data-show]')?.dataset.show !== (wanted ? 'slides' : 'reading')) : [];
+    const curtain = applications.length ? drawCurtain() : null;
     // What is not there yet: an image, a font, or the options that a script calculates. An image that does not come leaves its description.
     const images = Array.from(main.querySelectorAll('img')).filter(image => !image.complete);
     await Promise.race([Promise.all([quiz?.settled(), document.fonts?.ready, ...images.map(image => image.decode().catch(() => {}))]), patience(10000)]);
+    if (curtain) {
+      pictures = await takePictures(applications, curtain);
+      if (!pictures) {
+        curtain.remove();
+        exporting = null;
+        return null;
+      }
+      curtain.ready();
+    }
     const flow = root.hasAttribute('data-lecture-flow'), [was, top, title, offset] = [isReading, main.scrollTop, document.title, slides[active].scrollTop];
     const hidden = slides.map(slide => slide.hidden);
     const set = value => {
@@ -831,14 +948,18 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     }
     main.scrollTop = top;
     slides[active].scrollTop = offset;
+    pictures?.undo();
+    pictures = null;
+    curtain?.remove();
     exporting = null;
     return task.started;
   }
   for (const [item, kind] of [[slidesPaper, 'slides'], [readingPaper, 'reading']]) item.addEventListener('click', async () => {
     openMenu(false);
-    if (await exportPaper(kind)) return;
+    const printed = await exportPaper(kind);
+    if (printed === null || (printed && !plain.length)) return;
     openMenu(true);
-    paperNote.textContent = noPaperText;
+    paperNote.textContent = printed ? `${plainText} ${plain.join(', ')}` : noPaperText;
   });
 
   // The live view stays mounted while its snapshot is printed in its place.
@@ -850,6 +971,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     if (isReading) fitDrawings();
     for (const copy of copies) copy.remove();
     for (const element of main.querySelectorAll('[data-lecture-live]')) element.removeAttribute('data-lecture-live');
+    for (const element of main.querySelectorAll('[data-app-still]')) element.removeAttribute('data-app-still');
     if (focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     exporting?.end();
   }
@@ -866,6 +988,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
         question.dataset.lectureLive = '';
         question.after(copy);
         copies.push(copy);
+      }
+      for (const [element, image] of pictures?.found ?? []) {
+        element.dataset.appStill = '';
+        element.append(image);
+        copies.push(image);
       }
     }
     for (const id of Object.keys(views)) {
@@ -962,5 +1089,5 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     leave();
     speech?.destroy();
   }
-  return { show, step, placeOf, go, setReading, exportPaper, destroy, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
+  return { show, step, placeOf, go, setReading, exportPaper, destroy, /** Names of the applications that the last PDF has only as a link. */ get plain() { return plain; }, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }

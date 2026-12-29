@@ -9,6 +9,7 @@
 // What is changed in the slide during the class stays in the application: only the teacher's save reaches the lesson.
 // Used by EEVL FastSim and EEVL Scripts. See docs/LESSON-START.md.
 
+import {answerPictures, isAround} from './lesson-picture-ask.js';
 import {decimate} from './script/runtime/figures.js';
 
 export const LESSON_START = Object.freeze({version: 1, maxPoints: 4000, digits: 6});
@@ -90,13 +91,10 @@ export function validLessonStart(state) {
  */
 export function connectLesson({host = globalThis, apply, capture}) {
   const lesson = host.parent && host.parent !== host ? host.parent : null;
-  const around = (source) => {
-    for (let window = host, depth = 0; depth < 20 && window.parent && window.parent !== window; window = window.parent, depth++) if (window.parent === source) return true;
-    return false;
-  };
   let start = null;
+  if (lesson) answerPictures(host);
   host.addEventListener('message', (event) => {
-    if (!lesson || !event.source || !around(event.source) || event.data?.type !== LESSON_MESSAGES.start) return;
+    if (!lesson || !event.source || !isAround(event.source, host) || event.data?.type !== LESSON_MESSAGES.start) return;
     const state = validLessonStart(event.data.state);
     if (!state) return;
     start = state;

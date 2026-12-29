@@ -111,6 +111,15 @@ main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outl
 @media (max-width: 800px) { .lecture-name { display: none; } }
 :fullscreen .lecture-bar { position: fixed; inset: auto 0 0; opacity: 0; }
 :fullscreen .lecture-bar:is(:hover, :focus-within) { opacity: 1; }
+/* While the pictures of the applications are taken: every slide is laid out, below a curtain. */
+.lecture-curtain { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 20px; background: #102a49; color: #f3f8ff; font: 18px/1.4 system-ui, sans-serif; text-align: center; }
+.lecture-curtain p { margin: 0; }
+.lecture-curtain button { min-height: 44px; padding: 0 20px; font: inherit; color: #f3f8ff; background: #1d3f68; border: 1px solid #7494b6; border-radius: 6px; cursor: pointer; }
+[data-lecture-still] main { position: relative; overflow: hidden; }
+[data-lecture-still] main > section { position: absolute; inset: 0; display: block; overflow: hidden; }
+[data-lecture-still] .sheet-frame { width: auto !important; height: auto !important; }
+[data-lecture-still][data-lecture-player] [data-show="reading"]:has(> .object-content > :is([data-app], [data-sim])) { display: block !important; }
+[data-lecture-still][data-lecture-player] [data-lecture-waiting] { visibility: visible !important; }
 @page { size: 960px 540px; margin: 0; }
 @page reading { size: A4; margin: 16mm 18mm; }
 @media print {
@@ -122,6 +131,11 @@ ${SLIDES} main > section[data-lecture-page] { box-sizing: border-box; height: 53
 ${SLIDES} [data-lecture-page] .sheet { zoom: 1; min-height: calc(539px / var(--lecture-print, 1)); transform: scale(var(--lecture-print, 1)) !important; transform-origin: 50% 0 !important; }
 [data-lecture-player] main > section:last-of-type { break-after: auto; }
 [data-lecture-live], .app-status { display: none !important; }
+/* The picture of an application takes its place (exportPaper in player.js). */
+.object-content [data-app-still] > :not(.app-picture) { display: none !important; }
+.lecture-curtain { display: none !important; }
+${READING} .object-content${FREE} > [data-app-still] { height: auto !important; padding: 0; break-inside: avoid; }
+${READING} .object-content${FREE} > [data-app-still] > .app-picture { position: static; width: 100% !important; height: auto !important; max-height: 230mm; }
 /* An open application is printed as it is. The others leave their title and address. */
 .object-content [data-app-state="open"] > a { visibility: hidden; }
 .object-content :is([data-app], [data-sim]) > a::after { content: attr(href); display: block; font-size: .7em; font-weight: 400; overflow-wrap: anywhere; }

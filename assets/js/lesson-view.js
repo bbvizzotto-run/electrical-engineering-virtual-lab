@@ -5,6 +5,7 @@
 // data/simulators.json, marking its sections with data-part and calling setupLessonParts. See docs/LESSON-VIEW.md.
 
 import {fitLimit, limitWithin, parseLimits} from './lesson-limits.js';
+import {answerPictures} from './lesson-picture-ask.js';
 
 /** Request of the address: null for the ordinary page. */
 export function readLessonView(search = '') {
@@ -197,6 +198,7 @@ export function setupLessonParts({label, fullPage, stateHash, text, fixed}) {
 
 if (lessonView && globalThis.document) {
   document.documentElement.dataset.lessonView = '';
+  if (parent !== globalThis) answerPictures();
   if (!embedded) {
     const style = document.createElement('link');
     style.rel = 'stylesheet';
