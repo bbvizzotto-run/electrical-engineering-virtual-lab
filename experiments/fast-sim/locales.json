@@ -3095,7 +3095,8 @@
   "widget.err.typed.range": "O valor está fora dos limites.",
   "widget.disabled": "Este comando fica desabilitado enquanto a simulação não está ao vivo.",
   "tb.canvasMode": "Modo do Canvas",
-  "widget.blocked": "Os comandos funcionam no modo Interagir durante uma execução ao vivo e não pausada."
+  "widget.blocked": "Os comandos funcionam no modo Interagir durante uma execução ao vivo e não pausada.",
+  "run.inputsLost": "Comandos não aplicados: {refused} recusados (fila cheia), {discarded} ainda na fila quando a execução terminou."
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -6193,7 +6194,8 @@
   "widget.err.typed.range": "The value is outside the limits.",
   "widget.disabled": "This command is disabled while the simulation is not running live.",
   "tb.canvasMode": "Canvas mode",
-  "widget.blocked": "Commands work in Interact mode during a live run that is not paused."
+  "widget.blocked": "Commands work in Interact mode during a live run that is not paused.",
+  "run.inputsLost": "Commands not applied: {refused} refused (queue full), {discarded} still waiting when the run ended."
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -9291,6 +9293,7 @@
   "widget.err.typed.range": "El valor está fuera de los límites.",
   "widget.disabled": "Este comando está deshabilitado mientras la simulación no se ejecuta en vivo.",
   "tb.canvasMode": "Modo del Canvas",
-  "widget.blocked": "Los comandos funcionan en modo Interactuar durante una ejecución en vivo no pausada."
+  "widget.blocked": "Los comandos funcionan en modo Interactuar durante una ejecución en vivo no pausada.",
+  "run.inputsLost": "Comandos no aplicados: {refused} rechazados (cola llena), {discarded} aún en cola al terminar la ejecución."
  }
 }

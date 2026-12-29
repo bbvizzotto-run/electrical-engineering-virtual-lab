@@ -20,11 +20,12 @@ export function createCommandQueue({maxEdges = 1024} = {}) {
   return {
     /** A new value of a level widget (replaces a pending one). Returns its sequence number. */
     level(id, value) { check(id, value); levels.set(id, {seq: ++seq, value}); return seq; },
-    /** A transition of an event widget, kept in order. Returns its sequence number, or 0 when the queue of that id is full. */
+    /** A transition of an event widget, kept in order. Returns its sequence number, or 0 when the queue of that id is full (a press is refused and counted; a release is always kept). */
     edge(id, value) {
       check(id, value);
       const q = edges.get(id) ?? [];
-      if (q.length >= maxEdges) { refused++; return 0; }
+      // a RELEASE (value 0) is never refused: refusing it would leave a momentary button held at 1; the queue of an id still grows only with the user's own presses and releases
+      if (q.length >= maxEdges && value !== 0) { refused++; return 0; }
       q.push({seq: ++seq, value}); edges.set(id, q);
       return seq;
     },

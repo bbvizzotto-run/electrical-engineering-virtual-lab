@@ -23,7 +23,7 @@ self.onmessage = async (ev) => {
   const msg = ev.data ?? {};
   if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }
   if (msg.type === 'input') {
-    try { if (commandQueue) (msg.kind === 'event' ? commandQueue.edge : commandQueue.level)(String(msg.id), Number(msg.value)); } catch (e) { self.postMessage({ type: 'log', text: String(e?.message ?? e) }); }
+    try { if (commandQueue && (msg.kind === 'event' ? commandQueue.edge : commandQueue.level)(String(msg.id), Number(msg.value)) === 0) self.postMessage({ type: 'log', text: `input: command of ${msg.id} refused (queue full)` }); } catch (e) { self.postMessage({ type: 'log', text: String(e?.message ?? e) }); }
     return;
   }
   if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }
@@ -118,7 +118,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    self.postMessage({ type: 'result', inputLog: r.inputLog, inputRefused: r.inputRefused, t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: withReferenceFigures(r), ...(changesByRun(msg.model) ? { scriptVars: { init: r.initVars, post: r.postVars } } : {}), stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, ...(r.postError ? { postError: r.postError } : {}), workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
+    self.postMessage({ type: 'result', inputLog: r.inputLog, inputRefused: (r.inputRefused ?? 0) + (commandQueue?.refused ?? 0), inputDiscarded: r.inputDiscarded, t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: withReferenceFigures(r), ...(changesByRun(msg.model) ? { scriptVars: { init: r.initVars, post: r.postVars } } : {}), stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, ...(r.postError ? { postError: r.postError } : {}), workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }

@@ -88,3 +88,20 @@ test('the four command widgets are `cmd_*` types with one signal output on the g
   const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
   assert.ok(r.signals.D1.every((v) => v === 6));
 });
+
+test('the live buffer keeps the last RAW value, also past the decimation (a display or LED never shows a bucket extreme instead)', async () => {
+  const {createLiveBuffer} = await import('../assets/js/fastsim/live-buffer.js');
+  const buf = createLiveBuffer({maxPoints: 100, windowSec: 0});
+  const n = 5000, t = Float64Array.from({length: n}, (_, i) => i * 1e-3), y = Float64Array.from({length: n}, (_, i) => (i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 0.5));   // the last bucket is [0, 1, 0.5]
+  buf.append(t, {s: y});
+  assert.equal(buf.snapshot().series.s.length < n, true, 'it was decimated');
+  assert.equal(buf.lastValue('s'), y[n - 1]);
+  assert.ok(Number.isNaN(buf.lastValue('absent')));
+  buf.append(Float64Array.of(10), {s: Float64Array.of(NaN)});
+  assert.equal(buf.lastValue('s'), y[n - 1], 'a NaN does not replace the last finite value');
+  // a window that trims the old points does not lose it either
+  const w = createLiveBuffer({maxPoints: 100, windowSec: 0.5});
+  w.append(Float64Array.of(0, 10), {s: Float64Array.of(7, 9)});
+  assert.equal(w.lastValue('s'), 9);
+});
+
