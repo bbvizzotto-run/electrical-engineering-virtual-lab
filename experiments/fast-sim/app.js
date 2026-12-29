@@ -117,7 +117,7 @@ import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.j
 import {PROBE_VARS, passiveProbeVars, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, probePin, freeName} from './probe-layer.js?v=1.1.183';
 import {createLineImpedance} from './line-impedance.js?v=1.1.183';
-import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
+import {createLiveBuffer, liveSignals} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, EXAMPLE_CATEGORIES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
 import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
@@ -2008,10 +2008,13 @@ function syncCommandWidgets() {
 widgetRunState.subscribe((ids) => { try { refreshWidgetFaces($('#canvas'), doc.state.components, ids); } catch (e) { console.error('widgets', e.message); } });
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
-  const names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
+  const sinks = widgetSinks();
+  let names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
+  // Without a choice the Worker picks the first recorded signals, but it takes the widgets of the diagram for one: then the Probe blocks are asked for by name.
+  if (!names.length && sinks.length && !path.length) names = [...new Set(doc.state.components.filter((c) => c.type === 'probe' && c.disabled !== true).map((c) => String(c.params?.name || c.id)))].slice(0, 4);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
-  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: widgetSinks(), wbuf: null, wraf: 0};
+  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0, widgets: sinks, wbuf: null, wraf: 0};
   // the widgets' own buffer is independent of the figure's window: it keeps what the widest scope asks for (a display or LED reads the last raw value)
   const scopeWindow = Math.max(0, ...L.widgets.filter((c) => c.type === 'scope').map((c) => Number(widgetParamsOf(c).window) || 0));
   L.wbuf = createLiveBuffer({maxPoints: 2000, windowSec: contOn ? (scopeWindow || 1) : 0});
@@ -2022,6 +2025,7 @@ function startLive(selected) {
     if (!nodes.length) return;
     const {spec} = tranWaveformSpec({nodes, time: snap.time, nodeVoltages: snap.series, nodeTimes: snap.times}, {id: fig, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.liveTitle', {names: L.names.join(', ')})}});
     figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...spec, id: fig}}], current: fig});
+    shareLessonLive();
   };
   // the visualization widgets of the Canvas read their own buffer (their signals are not curves of the figure) and are redrawn at most once per animation frame
   L.drawWidgets = () => {
@@ -2035,6 +2039,8 @@ function startLive(selected) {
     if (L.widgets.length) { L.wbuf.append(msg.t, pick(msg.signals, true), pick(msg.times, true)); if (!L.wraf) L.wraf = requestAnimationFrame(L.drawWidgets); }
   };
   L.stop = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; } if (L.wraf) { cancelAnimationFrame(L.wraf); L.wraf = 0; } };
+  /** Draws what came since the last frame: the last thing before a run that is stopped ends. */
+  L.flush = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.draw(); } if (L.wraf) { cancelAnimationFrame(L.wraf); L.drawWidgets(); } };
   return L;
 }
 const running = () => worker !== null;
@@ -2385,8 +2391,9 @@ async function runSweep(m) {
 }
 function stopSimulation() { queueMicrotask(refreshScenarios); if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
   runId++;
+  const L = running() ? liveRun : null; L?.flush();
   if (worker && worker === acquiring) { collectScopes(worker); worker = null; }   // endRun does not end it: collectScopes does
-  endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
+  endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); if (L) lessonLiveStopped(L); }
 
 // ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
 const tabLists = {};
@@ -3178,6 +3185,7 @@ function setupLessonStart() {
       if (lessonEditPending && flushLessonEdit()) return;
       if (message.type === 'state' && message.state && typeof message.state === 'object') { if (running()) stopSimulation(); applyLessonState(message.state); }
       else if (message.type === 'model') takeLessonModel(message.model);
+      else if (message.type === 'live') takeLessonLive(message);
     });
     addEventListener('resize', fitLessonView);
   }
@@ -3206,6 +3214,7 @@ function applyLessonRun(state) {
   if (!lessonPartName && !state?.run) return;
   const r = lessonRunOf(state, doc.state.components.some((c) => isFastSimCommand(c.type) && c.disabled !== true));
   liveOn = r.live; contOn = r.continuous; windowSec = r.window; realtimeOn = r.realtime;
+  showSimFields();   // the fields were drawn with the model, before these choices
 }
 /** Opens a start of the slide, or what another part of the same simulation shows after its run. */
 function applyLessonState(state) {
@@ -3283,6 +3292,31 @@ function lessonRunEnded() {
     lessonModel = state.model;
     lessonGroup.send({type: 'state', state});
   }, 300);
+}
+let lessonLiveAt = 0;
+/** During a live run the other parts show its figures, a few times per second; the workspace and the widgets stay with the part that runs. */
+function shareLessonLive() {
+  if (!lessonGroup || performance.now() - lessonLiveAt < 250) return;
+  lessonLiveAt = performance.now();
+  lessonGroup.send({type: 'live', model: lessonRunModel, figures: lessonFigures(figures.exportState())});
+}
+/** The figures of a run in progress in another part. Only the figures change: the model is the same here (with an edit made meanwhile it is not, and they are left out). */
+function takeLessonLive({model: text, figures: shown}) {
+  if (running() || text !== lessonModel || !Array.isArray(shown?.figures)) return;
+  clearTimeout(lessonShareTimer);
+  figures.importState(shown);
+  shownFigs = shown.figures.map((f) => f.id).filter(Number.isFinite);
+  nextFig = Math.max(nextFig, ...shownFigs.map((id) => id + 1)); wsFig = 0; simStale = false;
+  lessonChanged = true;
+  showLessonFigure();
+}
+/** A live run stopped by the person has no result (a continuous one never has): what it recorded until then, as the figure shows it, goes to the workspace and to the other parts. */
+function lessonLiveStopped(L) {
+  if (!lessonPartName) return;
+  const a = liveSignals(L.buf), b = liveSignals(L.wbuf);
+  if (!a.t.length && !b.t.length) return;
+  wsPanel.setRows([...wsPanel.rows().filter((r) => r.kind !== 'signal'), ...summarizeSignals(a.t, a.signals), ...summarizeSignals(b.t, b.signals)]);
+  lessonRunEnded();
 }
 /** The figure part shows the figure of its number (figure=2: the second), whatever its number on the screen after a run. */
 function showLessonFigure() {

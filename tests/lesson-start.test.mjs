@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, lessonRun, lessonRunOf, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { createLiveBuffer, liveSignals } from '../assets/js/fastsim/live-buffer.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -57,11 +58,13 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
   clock += 5; b.touch();
   channels[1].onmessage({ data: { type: 'state', state: {}, at: sentBefore } });
   assert.equal(got.b.length, 1, 'a result sent before the edit is left out');
+  a.send({ type: 'live', model: 'evlm m', figures: { figures: [] } });
+  assert.equal(got.b.at(-1).type, 'live', 'the figures of a run in progress');
   // A part opened later asks; the answer goes to the group like any state, with the part it is for.
   a.send({ type: 'ask', id: 'x1' });
   assert.deepEqual(got.b.at(-1), { type: 'ask', id: 'x1', at: clock });
   b.close(); a.send({ type: 'restore' });
-  assert.equal(got.b.length, 2);
+  assert.equal(got.b.length, 3);
 });
 
 test('the power flow of the regions goes in a lesson as JSON and comes back as the map of region-flow.js', () => {
@@ -176,11 +179,21 @@ test('FastSim in a slide: one part per frame, the language and theme of the less
   assert.match(app, /lessonGroup = joinLessonGroup\(lessonStart\.group,/);
   assert.match(app, /workspace: wsPanel\.rows\(\), flow: lessonFlow\(regionFlow\?\.capture\(\)\)/);
   assert.match(app, /regionFlow\?\.restore\(flowFromLesson\(state\.flow\)\)/);
-  // Every analysis shares its result with the other parts: the transient run, its analysis, the sweeps, the RMS dynamics and the flow.
-  assert.equal(app.match(/\n\s*lessonRunEnded\(\);/g).length, 5);
+  // Every analysis shares its result with the other parts: the transient run (also a live one that is stopped), its analysis, the sweeps, the RMS dynamics and the flow.
+  assert.equal(app.match(/\n\s*lessonRunEnded\(\);/g).length, 6);
   for (const done of ["'run.sweepDone', {ms}));\n      lessonRunEnded();", "tourEvent('sim:finished');\n      lessonRunEnded();\n    }", "syncRegionFlow(); tourEvent('sim:finished');\n      lessonRunEnded();"]) assert.ok(app.includes(done), done);
   for (const part of ['circuit', 'figure', 'workspace', 'params']) assert.match(css, new RegExp(`:root\\[data-lesson-part\\]\\[data-lesson-part=${part}\\]`), part);
   assert.match(css, /:root:hover \.fs-part-bar,\.fs-part-bar:focus-within,:root\.fs-part-shown \.fs-part-bar/);
   for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['lesson.restore', 'lesson.restoreTip', 'lesson.save', 'lesson.saveTip', 'lesson.restored', 'lesson.noStart', 'lesson.saved', 'lesson.notSaved', 'lesson.waitRun', 'lesson.widgetStopped'])
     assert.ok(locales[lang][key], `${lang} ${key}`);
+});
+
+test('a live run that was stopped, as signals: vectors together again, and every series ends with its last raw value', () => {
+  const b = createLiveBuffer({maxPoints: 20}), t = Array.from({length: 1000}, (_, i) => i);
+  b.append(t, {y: Float64Array.from(t, (v) => (v === 999 ? 0.5 : v % 2)), v: [Float64Array.from(t), Float64Array.from(t, (x) => -x)], d: Float64Array.of(7, 8)}, {d: [100, 900]});
+  const s = liveSignals(b);
+  assert.ok(s.t.length <= 60 && s.t.length < 1000); assert.deepEqual(Object.keys(s.signals).sort(), ['d', 'v', 'y']);
+  assert.equal(s.signals.y.at(-1), 0.5); assert.deepEqual([s.signals.v.length, s.signals.v[0].at(-1), s.signals.v[1].at(-1)], [2, 999, -999]);
+  assert.deepEqual([...s.signals.d], [7, 8]);
+  assert.deepEqual(liveSignals(createLiveBuffer()), {t: new Float64Array(0), signals: {}});
 });

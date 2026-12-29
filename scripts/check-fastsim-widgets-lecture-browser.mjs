@@ -104,7 +104,43 @@ try {
   const saved = (await wait(() => ev("__lesson.said('setup', 'eevl-lesson-save')[0] ?? null"), 'start saved')).state;
   assert.deepEqual(saved.run, run, 'how the simulation runs is part of the start');
   assert.equal(await inFrame('setup', "d.querySelector('#canvas-mode').dataset.mode"), 'edit', 'the editor of the lesson opens for editing');
+  // The setup window shows these choices, although the browser keeps the opposite ones: when it opens, opened again and after Back to the start.
+  const fields = () => inFrame('setup', `(f => ({live: f('sim-live').checked, continuous: f('sim-continuous').checked, realtime: f('sim-realtime').checked, window: f('sim-window').value,
+    off: ['sim-window', 'sim-realtime', 'sim-tStop'].filter((id) => f(id).disabled)}))((id) => d.getElementById(id))`);
+  const asSaved = {live: true, continuous: true, realtime: true, window: '2.5', off: ['sim-tStop']};
+  assert.deepEqual(await fields(), asSaved, 'the fields of the start');
+  for (let i = 0; i < 2; i++) { await inFrame('setup', "(d.getElementById('sim-config').click(), true)"); assert.deepEqual(await fields(), asSaved, 'the window of the settings'); await inFrame('setup', "(d.getElementById('sim-dialog').close(), true)"); }
+  await inFrame('setup', "(d.getElementById('sim-continuous').click(), true)");
+  assert.deepEqual((await fields()).off, ['sim-window', 'sim-realtime'], 'changed by the teacher');
+  await inFrame('setup', "(d.getElementById('lesson-restore').click(), true)");
+  await wait(async () => (await fields()).continuous, 'Back to the start');
+  assert.deepEqual(await fields(), asSaved, 'the fields after Back to the start');
   console.log('PASS  a slide without commands runs as before; the start keeps how the simulation runs');
+
+  // Linked parts, continuous run: while the circuit runs, the figure of another frame follows; Stop leaves both, and the workspace, with the last values.
+  await ev("(['slide', 'plain', 'setup'].forEach((id) => __lesson.frame(id).remove()), true)");
+  for (const [id, part] of [['circuit', 'part=circuit'], ['figure', 'part=figure'], ['rows', 'part=workspace&vars=y']]) await open(id, `${part}&group=c`, 700, id === 'circuit' ? 380 : 260);
+  for (const id of ['circuit', 'figure', 'rows']) await ev(`__lesson.start('${id}', {version: 1, app: 'fast-sim', model: ${J(model(1))}, run: {live: true, continuous: true, window: 0.5, realtime: true}})`);
+  await wait(() => inFrame('circuit', "d.querySelectorAll('#canvas [data-widget-face]').length === 2"), 'the widgets of the circuit');
+  await sleep(300);
+  const last = () => inFrame('figure', "(f => f ? f.spec.axes[0].traces[0].y.at(-1) : null)(t.figures.exportState().figures[0])");
+  await inFrame('circuit', "(d.getElementById('lesson-run').click(), true)");
+  await wait(() => inFrame('circuit', 't.commandsOn'), 'a continuous run', 60000);
+  await wait(async () => (await last()) === 2, 'the figure of the other frame follows the run');
+  await click(...await at('circuit', 'S1', 0.8, 0.65));
+  await wait(async () => number(await texts('circuit', 'S1')) >= 5, 'the slider takes the command');
+  const now = 2 * number(await texts('circuit', 'S1'));
+  await wait(async () => (await last()) === now, 'the figure shows the command while the run goes on');
+  assert.equal(await inFrame('circuit', 't.commandsOn'), true, 'the updates do not stop the run'); assert.equal(await inFrame('figure', 't.liveOn'), false, 'only the circuit runs');
+  await shot('02b-linked-live');
+  await inFrame('circuit', "(d.getElementById('lesson-stop').click(), true)");
+  const row = (id) => inFrame(id, "(r => r ? [r.kind, r.max, r.last ?? null] : null)(t.wsPanel.rows().find((r) => r.name === 'y'))");
+  await wait(async () => (await row('rows'))?.[1] === now, 'the workspace of the other frame');
+  for (const id of ['circuit', 'figure']) assert.deepEqual(await row(id), await row('rows'), `${id}: the same summary`);
+  assert.equal(await last(), now, 'the figure after Stop');
+  await inFrame('rows', "(d.getElementById('lesson-restore').click(), true)");
+  await wait(async () => (await last()) === null && (await row('circuit')) === null && number(await texts('circuit', 'S1')) === 1, 'Back to the start in every part');
+  console.log('PASS  linked parts follow a continuous run and keep its last values when it stops');
 
   // Presenter Mode: the audience window shows the same Canvas while the teacher operates it.
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-fast-sim-live','1')}catch{}`});

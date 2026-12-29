@@ -93,3 +93,17 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
     clear() { t = []; series.clear(); samples.clear(); last.clear(); tLast = -Infinity; },
   };
 }
+
+/**
+ * What a live buffer holds, in the form of a result: {t, signals} with typed arrays, and the columns `name(1)`, `name(2)`... of a vector together again. Every series ends
+ * with its last raw value, which the decimation of the snapshot may leave out.
+ */
+export function liveSignals(buffer) {
+  const snap = buffer.snapshot(), signals = {};
+  for (const [label, y] of Object.entries(snap.series)) {
+    if (!y.length) continue;
+    const last = buffer.lastValue(label), column = Float64Array.from(Number.isFinite(last) && last !== y.at(-1) ? [...y, last] : y), m = /^(.+)\((\d+)\)$/.exec(label);
+    if (m) (signals[m[1]] ??= [])[Number(m[2]) - 1] = column; else signals[label] = column;
+  }
+  return {t: Float64Array.from(snap.time), signals};
+}

@@ -128,6 +128,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
  * The frames of one simulation in a lesson talk among themselves (same site, so by a BroadcastChannel of the group): each part is a
  * frame of its own, and a run, an edit of the model or Back to the start in one of them reaches the others. Messages:
  *   {type: 'state', state}  a run ended: the start-like state (model, figures, workspace) to show
+ *   {type: 'live', model, figures}  the figures of a live run in progress, a few times per second, and the model that runs
  *   {type: 'model', model}  the model changed (a parameter, a component): the graph on the screen is now older than the model
  *   {type: 'restore'}       Back to the start of the slide
  *   {type: 'ask', id}       a part that opens later (on another slide) asks for what the others show; one answers with
@@ -142,7 +143,7 @@ export function joinLessonGroup(group, onMessage, {Channel = globalThis.Broadcas
   // sent or heard here, is left out, so that a late result never covers an edit or a Back to the start that came after it.
   let latest = -Infinity;
   channel.onmessage = ({data}) => {
-    if (!data || !['state', 'model', 'restore', 'ask'].includes(data.type) || !(data.at >= latest)) return;
+    if (!data || !['state', 'live', 'model', 'restore', 'ask'].includes(data.type) || !(data.at >= latest)) return;
     latest = data.at;
     onMessage(data);
   };
