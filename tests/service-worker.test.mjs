@@ -1,13 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../service-worker.js',import.meta.url),'utf8');
 function harness(){
- const handlers={},stores=new Map(),requests=[];let online=true,hang=false,claimed=false,skipped=false;const timers=[];
+ const handlers={},stores=new Map(),requests=[];let online=true,hang=false,claimed=false,skipped=false;const timers=[],background=[];let cacheReadGate=null,cacheWriteGate=null;
  const root='https://example.test/electrical-engineering-virtual-lab/';
  const normalize=k=>typeof k==='string'?k:k.url;
- const caches={async open(name){if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);return {async addAll(urls){for(const url of urls)map.set(url,new Response('shell:'+url));},async put(k,v){map.set(normalize(k),v);},async match(k){return map.get(normalize(k))?.clone();},async keys(){return [...map.keys()].map(url=>new Request(url));}};},async keys(){return [...stores.keys()];},async delete(key){return stores.delete(key);}};
+ const caches={async open(name){if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);return {async addAll(urls){for(const url of urls)map.set(url,new Response('shell:'+url));},async put(k,v){if(cacheWriteGate)await cacheWriteGate;map.set(normalize(k),v);},async match(k){if(cacheReadGate)await cacheReadGate;return map.get(normalize(k))?.clone();},async keys(){return [...map.keys()].map(url=>new Request(url));}};},async keys(){return [...stores.keys()];},async delete(key){return stores.delete(key);}};
  const self={location:{href:root+'service-worker.js'},clients:{async claim(){claimed=true;}},skipWaiting(){skipped=true;},addEventListener(name,fn){handlers[name]=fn;}};
  vm.runInNewContext(source,{self,caches,URL,Response,setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},fetch:async(request,options)=>{requests.push({url:normalize(request),cache:options?.cache});if(hang)return new Promise(()=>{});if(!online)throw Error('offline');return new Response('network:'+normalize(request));}});
- return {root,stores,caches,requests,offline(){online=false;},hang(on=true){hang=on;},timers,flush(){while(timers.length)timers.shift().fn();},get claimed(){return claimed;},get skipped(){return skipped;},async lifecycle(name){let pending;handlers[name]({waitUntil(p){pending=p;}});await pending;},message(data){handlers.message({data});},async request(path,mode='navigate'){let response;handlers.fetch({request:{method:'GET',url:new URL(path,root).href,mode},waitUntil(){},respondWith(p){response=p;}});return await response;}};
+ return {root,stores,caches,requests,background,stallCache(kind,gate){if(kind==='read')cacheReadGate=gate;else cacheWriteGate=gate;},offline(){online=false;},hang(on=true){hang=on;},timers,flush(){while(timers.length)timers.shift().fn();},get claimed(){return claimed;},get skipped(){return skipped;},async lifecycle(name){let pending;handlers[name]({waitUntil(p){pending=p;}});await pending;},message(data){handlers.message({data});},async request(path,mode='navigate'){let response;handlers.fetch({request:{method:'GET',url:new URL(path,root).href,mode},waitUntil(p){background.push(p);},respondWith(p){response=p;}});return await response;}};
 }
 test('PWA shell supports subdirectories, installs no simulator and claims clients',async()=>{
  const h=harness();await h.lifecycle('install');assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>url.startsWith(h.root)&&!url.includes('/simulators/')&&!url.includes('/vendor/'))));
@@ -87,4 +87,20 @@ test('compiler assets are downloaded once and survive ordinary upgrades',async()
  await h.request(path,'cors');assert.equal(h.requests.filter(r=>r.url.endsWith(path)).length,1);
  await h.lifecycle('activate');h.offline();assert.equal((await h.request(path,'cors')).status,200);
  assert.equal(h.requests.filter(r=>r.url.endsWith(path)).length,1);
+});
+
+for(const kind of ['read','write'])test(`First FastSim visit: a pending cache ${kind} does not block an available translation response`,async()=>{
+ const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
+ let release;const gate=new Promise(resolve=>{release=resolve;});h.stallCache(kind,gate);
+ const path='experiments/fast-sim/locales.json';
+ const pending=h.request(path,'cors');
+ try{
+  const result=await Promise.race([pending,new Promise(resolve=>setImmediate(()=>resolve(null)))]);
+  assert.ok(result,'the online response must not wait for Cache Storage');
+  assert.equal(await result.text(),'network:'+h.root+path);
+ }finally{
+  release();await pending;await Promise.all(h.background);
+ }
+ h.offline();
+ assert.equal(await (await h.request(path,'cors')).text(),'network:'+h.root+path,'background write preserves offline access');
 });

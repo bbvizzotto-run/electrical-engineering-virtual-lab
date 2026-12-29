@@ -93,7 +93,7 @@ export const BROWSER = Object.freeze({
       'experiments/fast-sim/index.html', 'experiments/fast-sim/help.html',
     ],
     scripts: [
-      'scripts/check-help-browser.mjs', 'scripts/check-fastsim-offline-browser.mjs',
+      'scripts/check-help-browser.mjs', 'scripts/check-fastsim-offline-browser.mjs', 'scripts/check-page-loading-browser.mjs',
     ],
     paths: [
       'assets/css/', 'experiments/fast-sim/examples/',
