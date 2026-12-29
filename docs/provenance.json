@@ -5,35 +5,42 @@
       "source": "Power Electronics/simulador_buck.html",
       "sourceSha256": "449c2e2cc5a2039627a73f5c5a13b5246f53fc4dc9f6372813a529d31498c518",
       "integrated": "simulators/power-electronics/buck/app.html",
-      "integratedSha256": "449c2e2cc5a2039627a73f5c5a13b5246f53fc4dc9f6372813a529d31498c518",
-      "changes": []
+      "integratedSha256": "6800e9b85cce88cf204c9d671052485e514365d0d2b8b3462b3cabe458fc38ad",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     },
     {
       "id": "dab-battery",
       "source": "Power Electronics/dab_dinamico.html",
       "sourceSha256": "3917fc7b9e298609db7c31b69af8874ffa710a0c122594cc75bc31460b7611be",
       "integrated": "simulators/power-electronics/dab/app.html",
-      "integratedSha256": "3917fc7b9e298609db7c31b69af8874ffa710a0c122594cc75bc31460b7611be",
-      "changes": []
+      "integratedSha256": "d48ea9143fa202be8125b3bfba7d2d87681cfcd5e1018e09f6be2122e2a82296",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     },
     {
       "id": "opamp-lab",
       "source": "Fundamental Eletronics and Electrical Circuits/laboratorio_ampop.html",
       "sourceSha256": "b0a674238f2eb300b15059c3be0f4f7ac0143b70803b611373607f2f38964fba",
       "integrated": "simulators/analog-electronics/opamp/app.html",
-      "integratedSha256": "b0a674238f2eb300b15059c3be0f4f7ac0143b70803b611373607f2f38964fba",
-      "changes": []
+      "integratedSha256": "1b863c38e55697ef0f6b0f715fc4da6516eb22648fb620d019635cf019d8c517",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     },
     {
       "id": "buck-pid",
       "source": "Control Systems/Buck com PID.html",
       "sourceSha256": "a4bfd85bc22a6bcd8ae4dd5a045d21499324a1cdd878546ad93149d3e5d44608",
       "integrated": "simulators/control-systems/buck-pid/app.html",
-      "integratedSha256": "6e167afb3340ed453e5d26c552760f762439ffe62d0f90ee8b3ad403e153be61",
+      "integratedSha256": "2699d5c98a9881e4b495bf3fceab2f139053bf53f555f4e552d628aca5d4675b",
       "changes": [
         "Removed two external Google Fonts link tags; existing CSS font fallback applies.",
         "Added local cumulative Y-scale presentation helper. Observe the existing decimated samples after each period, use accumulated voltage/current bounds in draw, and clear those bounds on explicit/automatic simulation reset. PID, RK2, period, push and reset function bodies and the original source are unchanged. Exact allowed transforms are verified in tests/helpers/buck-pid-reference.mjs.",
-        "Added a translated visible cumulative-scale policy note beside the canvas. The wrapper uses a versioned iframe URL and laboratory cache fetches revalidate online to avoid stale preview code."
+        "Added a translated visible cumulative-scale policy note beside the canvas. The wrapper uses a versioned iframe URL and laboratory cache fetches revalidate online to avoid stale preview code.",
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
       ]
     },
     {
@@ -41,17 +48,20 @@
       "source": "Power Electronics/buck_degrau.html",
       "sourceSha256": "5fb7d02a558f318490bb6e57a5552a780370dcff94f519385345a3596ba976af",
       "integrated": "simulators/power-electronics/buck-step/app.html",
-      "integratedSha256": "5fb7d02a558f318490bb6e57a5552a780370dcff94f519385345a3596ba976af",
-      "changes": []
+      "integratedSha256": "162cc4609045422ab9cc738c1d47ca9ae6ff484e1486710f335d953fab22d6f3",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     },
     {
       "id": "fet-lab",
       "source": ".github/sources/fet-lab/laboratorio_fets.html",
       "sourceSha256": "e9f3ec953f4c7a1e214bd1d1deaeace8627083e73673dd5ec4be2f92d2ec9300",
       "integrated": "simulators/analog-electronics/fet-lab/app.html",
-      "integratedSha256": "e9748e0f081432dd86dc202ef57e48db4c8fff95a38b514d2e29a760703308a0",
+      "integratedSha256": "5bed740e0ef38b54e5fbf1898e6e33b4dc55bfbef6a97a2d12fc152fd263409f",
       "changes": [
-        "Removed the SCORM 1.2 completion script (only active inside a learning management system; it finds no API on the site and does nothing). Model, interface and the other scripts unchanged; the original is preserved in .github/sources/fet-lab/. Since the 2026-12-05 update the supplied file uses system fonts and has no external requests."
+        "Removed the SCORM 1.2 completion script (only active inside a learning management system; it finds no API on the site and does nothing). Model, interface and the other scripts unchanged; the original is preserved in .github/sources/fet-lab/. Since the 2026-12-05 update the supplied file uses system fonts and has no external requests.",
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
       ]
     },
     {
@@ -59,24 +69,30 @@
       "source": ".github/sources/bjt-amp/amplificador_tbj.html",
       "sourceSha256": "8a18995e8d02144e191c4b8bc0af590a30af000c560058d2ad8bad381ded6068",
       "integrated": "simulators/analog-electronics/bjt-amp/app.html",
-      "integratedSha256": "8a18995e8d02144e191c4b8bc0af590a30af000c560058d2ad8bad381ded6068",
-      "changes": []
+      "integratedSha256": "5cc54f3bc2b1b8f0366f933a1662fbacc58d5a39e441bb92a083dc676d490d00",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     },
     {
       "id": "bjt-lab",
       "source": ".github/sources/bjt-lab/TBJs.html",
       "sourceSha256": "500b55fb890eaac9978221e0f8814240aac044a73998f027eca0e64259767914",
       "integrated": "simulators/analog-electronics/bjt-lab/app.html",
-      "integratedSha256": "500b55fb890eaac9978221e0f8814240aac044a73998f027eca0e64259767914",
-      "changes": []
+      "integratedSha256": "b522b03d2c9fadcb2499783d53151745c94c0e07a5b1b8c0d87464ea714d0d4e",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     },
     {
       "id": "fet-amp",
       "source": ".github/sources/fet-amp/amplificador_fet.html",
       "sourceSha256": "fe1849921aa67f59640bbebb993b92818d89ffa4f4b5e3c66962e4163f83ae39",
       "integrated": "simulators/analog-electronics/fet-amp/app.html",
-      "integratedSha256": "fe1849921aa67f59640bbebb993b92818d89ffa4f4b5e3c66962e4163f83ae39",
-      "changes": []
+      "integratedSha256": "6e03bde9bdf65e45c5e141733e64397695af2ef5c451524eb1a9fc17badfce44",
+      "changes": [
+        "Appended an explicit portable simulation state adapter in the original script scope; original numerical code is unchanged. Verified by tests/helpers/legacy-state-reference.mjs."
+      ]
     }
   ],
   "adaptations": [

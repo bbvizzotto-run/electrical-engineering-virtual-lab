@@ -131,3 +131,18 @@ Nesta etapa foram integrados SISO, Linha de transmissão, Campos eletrostático 
 
 
 A segunda etapa inclui Análise nodal CC e CA, RC/RL e RLC, Busca de mínimos, MRAC Design e DFT. São 17 dos 26 miniaplicativos do catálogo. Os simuladores de circuitos usam suas próprias validações elétricas; o estado transitório guarda a topologia, parâmetros, curvas selecionadas e escalas, e não as amostras. A Busca de mínimos guarda iteração e vista 2D/3D; MRAC guarda parâmetros e intervalo de tempo; DFT guarda o sinal sintético, semente e visualização. O modo DFT que importa amostras de um arquivo não é gravado pelo Lecture, para evitar incorporar arquivos no estado. Os nove wrappers legados ainda exigem adaptação própria, mantendo as cópias protegidas dos originais.
+
+
+Os nove aplicativos legados (Buck, Buck degrau, DAB, amp-op, Buck PID,
+laboratórios FET/TBJ e amplificadores FET/TBJ) também expõem seu estado,
+no próprio escopo do modelo. A página que contém o iframe interno usa
+`assets/js/legacy-app-state.js` para validar o esquema e registrar o
+contrato acima. Os arquivos de origem arquivados permanecem intactos;
+a transformação por inserção é verificada pelo teste de preservação.
+O estado inclui a configuração e as opções de visualização/execução, não
+as amostras calculadas, o tempo acumulado ou os estados internos dos
+integradores. Assim, Buck PID restaura a configuração e reinicia a simulação.
+Os controles nativos de restauração retornam à configuração do professor
+quando disponível; a página legada também fornece um botão de restauração
+para os aplicativos que não tinham esse controle. Não há lógica por aplicativo
+no Lecture.

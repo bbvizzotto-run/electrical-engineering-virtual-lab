@@ -210,7 +210,7 @@ try {
     assert.deepEqual(await run(usable), free);
   }
 
-  // A legacy miniapp without a state protocol can still be used in the editor.
+  // A legacy miniapp registers through its wrapper, without Lecture-specific code.
   if (runs('teacher')) {
     await editor('pt-BR');
     await add('buck-steady');
@@ -218,14 +218,56 @@ try {
     const inner = `document.querySelector('#app-setup-place iframe')?.contentDocument?.querySelector('.legacy-frame')?.contentDocument`;
     await page.wait(() => ev(`!!(${inner})?.querySelector('#vinn') && !!(${inner})?.querySelector('#metrics')?.textContent`), 'Simulador Buck interativo');
     assert.equal(await ev(`${DIALOG}.contentDocument.body.classList.contains('is-full')`), true);
-    assert.equal(await ev("document.querySelector('#app-setup-use').hidden && document.querySelector('#app-setup-controls').hidden"), true);
+    await page.wait(() => ev("!document.querySelector('#app-setup-use').hidden && !document.querySelector('#app-setup-use').disabled"), 'Estado do Buck disponível');
+    assert.equal(await ev("document.querySelector('#app-setup-controls').hidden"), true);
     const initial = await ev(`(${inner}).querySelector('#metrics').textContent`);
     await ev(`(() => { const x = (${inner}).querySelector('#vinn'); x.value = '60'; x.dispatchEvent(new Event('change', {bubbles: true})); })()`);
     await page.wait(() => ev(`(${inner}).querySelector('#metrics').textContent !== ${JSON.stringify(initial)}`), 'Buck recalculado');
-    await click('#app-setup-cancel');
-    await page.wait(() => ev("!document.querySelector('#app-setup-place').childElementCount"), 'Prévia fechada');
+    await click('#app-setup-use');
     await save();
-    assert.deepEqual(await element(), { 'data-app': 'buck-steady' }, 'Não guardar estado sem protocolo');
+    assert.equal(JSON.parse((await element())['data-app-values']).state.parameters.vin,60);
+    await prepare();
+    await page.wait(() => ev(`(${inner})?.querySelector('#vinn')?.value === '60'`), 'Buck restaurado');
+    await ev(`(() => { const x = (${inner}).querySelector('#vinn'); x.value = '40'; x.dispatchEvent(new Event('change', {bubbles: true})); })()`);
+    await ev(`(${inner}).querySelector('#reset').click()`);
+    assert.equal(await ev(`(${inner}).querySelector('#vinn').value`),'60');
+    await click('#app-setup-cancel');
+  }
+
+  // The other eight legacy adapters must round-trip real controls, not just
+  // expose a protocol object. Read the restored internal model, too.
+  if (runs('teacher')) for (const [id,selector,newValue,event] of [
+    ['buck-step','#vinn','60','change'],
+    ['dab-battery','#V','420','change'],
+    ['opamp-lab','#top','1','change'],
+    ['buck-pid','#cOpen',null,'click'],
+    ['fet-lab','#sVds','4','input'],
+    ['bjt-lab','#sBeta','150','input'],
+    ['fet-amp','[data-v="dc"]',null,'click'],
+    ['bjt-amp','[data-v="dc"]',null,'click'],
+  ]) {
+    await editor('pt-BR');
+    await add(id);
+    await prepare();
+    const inner = `${DIALOG}?.contentDocument?.querySelector('.legacy-frame')?.contentWindow`;
+    await page.wait(() => ev(`!!(${inner})?.eevlLegacyState`), id+' adapter');
+    const before=await ev(`(${inner}).eevlLegacyState.read()`);
+    await ev(`(() => {
+      const w=(${inner}), x=w.document.querySelector(${JSON.stringify(selector)});
+      if (${JSON.stringify(event)}==='click') {if (x.getAttribute('aria-pressed')==='true' && x.dataset.v) w.document.querySelector('[data-v=ac]').click();else x.click();}
+      else {x.value=${JSON.stringify(newValue)};x.dispatchEvent(new w.Event(${JSON.stringify(event)},{bubbles:true}));}
+    })()`);
+    const expected=await ev(`(${inner}).eevlLegacyState.read()`);
+    assert.notDeepEqual(expected,before,id+' changed');
+    await click('#app-setup-use');
+    await save();
+    assert.deepEqual(JSON.parse((await element())['data-app-values']).state,expected,id+' saved');
+    await prepare();
+    await page.wait(async () => {
+      const actual=await ev(`(${inner})?.eevlLegacyState?.read()`);
+      return JSON.stringify(actual)===JSON.stringify(expected);
+    },id+' restored');
+    await click('#app-setup-cancel');
   }
 
   // A full-page application discovers its state support through its own message;
