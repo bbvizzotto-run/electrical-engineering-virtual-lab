@@ -17,6 +17,17 @@ try{
   assert.deepEqual(actual[0],['base','flowResult',33,3715000]);
   assert.deepEqual(actual[1],['n1_1_2','flowResult',1,0]);
   assert.ok(actual.every(a=>a[1]==='flowResult'));
+  // N-1 panel: table of the 33 cases, ranking and the three charts; unavailable values are not zeros
+  await ev("document.querySelector('#sep-n1').open=true");
+  await wait(()=>ev("!document.querySelector('#sep-n1').hidden && document.querySelectorAll('#sep-n1 tbody tr').length===33"),'N-1 table');
+  assert.equal(await ev("document.querySelectorAll('#sep-n1 svg.fs-n1-chart').length"),3);
+  assert.equal(await ev("document.querySelectorAll('#sep-n1 .fs-n1-rank rect').length"),32);
+  const first=await ev("[...document.querySelectorAll('#sep-n1 tbody tr')[1].children].map(td=>td.textContent)");
+  assert.match(first[1],/LN1_2/); assert.match(first[2],/^1\/33$/);
+  const rank=await ev("document.querySelector('#sep-n1 .fs-n1-rank text').textContent");
+  assert.match(rank,/1.2/,'the first line outage interrupts the most');
+  await ev("document.querySelector('#sep-n1 tbody tr:nth-child(5)').click()");
+  assert.equal(await ev("document.querySelector('#sep-n1 select').value"),'n1_4_5');
   await ev(`${T}.openScenario('n1_1_2')`);
   assert.equal(await ev(`${T}.scenarioState().shown`),'n1_1_2');
   await ev(`${T}.openScenario('base')`);

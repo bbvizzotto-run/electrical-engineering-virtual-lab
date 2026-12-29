@@ -395,7 +395,8 @@ export const REGISTRY_INDEX = Object.freeze({
     "component",
     "ismodel",
     "simulate",
-    "validate"
+    "validate",
+    "powerflow"
   ],
   "entries": {
     "table": {
@@ -3946,6 +3947,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 1,
       "maxIn": Infinity,
       "maxOut": 2
+    },
+    "powerflow": {
+      "name": "powerflow",
+      "aliases": [],
+      "doc": "Ponto de operação (fluxo de potência) das Regiões SEP de um modelo .evlm da pasta aberta: r = powerflow('modelo.evlm', 'scenario', 'n1_2_3') dá, por região, r.bus, r.Vpu, r.live, r.load, r.loss e r.ok.",
+      "example": "r = powerflow('modelo.evlm', 'scenario', 'base')",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
     }
   },
   "alias": {

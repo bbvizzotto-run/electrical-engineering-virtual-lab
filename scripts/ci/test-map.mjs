@@ -82,7 +82,7 @@ export const BROWSER = Object.freeze({
       'scripts/check-fastsim-symbol-browser.mjs', 'scripts/check-fastsim-symbol-edit-browser.mjs',
       'scripts/check-fastsim-parameters-browser.mjs', 'scripts/check-fastsim-scenarios-browser.mjs',
       'scripts/check-component-groups-browser.mjs', 'scripts/check-fastsim-link-browser.mjs',
-      'scripts/check-fastsim-protected-browser.mjs',
+      'scripts/check-fastsim-protected-browser.mjs', 'scripts/check-ieee33-browser.mjs',
     ],
     paths: [
       'assets/css/', 'assets/libraries/',

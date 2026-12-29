@@ -536,6 +536,10 @@ def('control', 'validate', [
   ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o FastSim o simula'],
   ["[ok, problemas] = validate('modelo.evlm', 'N', 0)", 'problemas: array de estruturas com where, severity, code, line, col e message'],
 ]);
+def('control', 'powerflow', [
+  ["r = powerflow('rede.evlm', 'scenario', 'n1_2_3')", 'ponto de operação (fluxo de potência) das Regiões SEP do cenário; r(k) é a região k: r.ok, r.bus, r.Vpu, r.live, r.load, r.loss'],
+  ["r = powerflow('rede.evlm'); v = r.Vpu; Vmin = min(v(r.live))", 'tensão mínima, em pu, só nas barras energizadas (uma barra desenergizada tem NaN, não zero)'],
+]);
 def('control', 'component', [
   ["Q = component('mosfet', 'Ron', 0.05)", 'descritor de um modelo do catálogo, com parâmetros internos em pares nome, valor'],
   ["L = component('#carga_rl', 'R', 2)", 'um submodelo do próprio arquivo .evlm (# no começo)'],

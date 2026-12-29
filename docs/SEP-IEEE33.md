@@ -22,19 +22,42 @@ não são energizadas; ausência de tensão (null) não é divergência numéric
 Selecione vários cenários e use Simular selecionados, com o tipo de análise
 Ponto de operação. O lote usa workers de fluxo de potência e mantém o resultado
 por cenário, com exportação JSON e CSV de barras. A comparação temporal não
-se aplica ao fluxo. Para gerar um relatório consolidado de contingências,
-use também a rotina Node, sem dependências adicionais:
+se aplica ao fluxo.
+
+### Painel «Contingências N-1»
+
+Quando pelo menos dois cenários foram resolvidos como ponto de operação, o painel
+**Contingências N-1** (abaixo do fluxo de potência da região) mostra:
+
+- a tabela por cenário: linha aberta, barras energizadas/total, P e Q interrompidas
+  (kW, kvar), V mín. e V máx. (pu, **só nas barras energizadas**), perdas ativas (kW) e o tempo do solver (ms);
+- o gráfico da potência ativa interrompida por contingência e o **ranking** das linhas pela carga não atendida;
+- o perfil de tensão por barra do caso base (tracejado) e do caso selecionado (clique numa linha da tabela, numa barra
+  dos gráficos ou use o seletor); a linha se interrompe nas barras desenergizadas;
+- **Exportar CSV** e **Exportar JSON** (tabela, ranking e tensões, sem arredondar).
+
+Valores indisponíveis (fluxo que falhou, caso base ausente, nenhuma barra energizada) aparecem como «—» e vão
+vazios ao CSV, nunca como zero. «Potência interrompida» é potência no instante da abertura: sem duração não há energia
+não suprida. O cálculo está em `assets/js/fastsim/sep-contingency.js` (puro, com `tests/fastsim-sep-contingency.test.mjs`);
+`experiments/fast-sim/contingency-panel.js` só desenha. Só a primeira região do desenho entra na tabela.
+
+### Script no EEVL Scripts e relatório em Node
+
+A função `powerflow` do EEVL Scripts resolve o mesmo ponto de operação por cenário
+([SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md)). O script didático
+[`docs/evlm/scripts/ieee33_n1.evls`](evlm/scripts/ieee33_n1.evls) percorre as 32 aberturas, imprime o ranking e faz os gráficos de
+potência interrompida e de perfil de tensão (copie-o e o modelo para a pasta aberta do EEVL Scripts). Para gerar o relatório sem navegador, com os
+mesmos números do painel, use a rotina Node, sem dependências adicionais:
 
 ```sh
 node scripts/ieee33-contingencies.mjs > ieee33.csv
 node scripts/ieee33-contingencies.mjs --json > ieee33.json
 ```
 
-O relatório contém cenário, trecho aberto, barras energizadas/desenergizadas,
-potência ativa e reativa atendida e interrompida, tensão mínima/máxima entre
-barras energizadas, perdas ativas; o JSON contém também as 33 tensões
-ordenadas pelo número da barra (null se desenergizada). A rotina termina
-com erro se o fluxo falhar, em vez de confundir falha com interrupção.
+O CSV tem as colunas `scenario, label, open, converged, buses, buses_energized, buses_deenergized, P_served_kW, Q_served_kvar,
+P_interrupted_kW, Q_interrupted_kvar, Vmin_pu, Vmax_pu, loss_kW, iterations, time_ms`; o JSON traz também o ranking e as 33 tensões por
+cenário (null se desenergizada). A rotina termina com erro se o fluxo falhar, em vez de confundir falha com interrupção. O tempo é
+o de cada cálculo no Node e varia entre execuções; não entra nas comparações de teste.
 
 ## Validação
 
@@ -63,8 +86,8 @@ partida EMT.
 Limites: comparação numérica com implementação independente, não execução
 do MATPOWER/OpenDSS nem validação experimental. Não foram atribuídos limites
 térmicos fictícios. Não há reconfiguração automática, GD ilhada, proteção
-dinâmica, duração de interrupção, energia não suprida ou integração do
-relatório consolidado com Script Studio/GUI nesta etapa.
+dinâmica, duração de interrupção nem energia não suprida. O estudo opcional de
+restauração (fechar uma interligação) não faz parte desta entrega.
 
 Regeneração: `node scripts/build-ieee33-example.mjs`; depois
 `npm run examples:build` e `npm run offline:manifest`. Mudanças deliberadas

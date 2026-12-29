@@ -234,6 +234,33 @@ export function simulateResult(raw, file) {
   ]);
 }
 
+const nan = (x) => (Number.isFinite(x) ? x : NaN);
+const busName = (b) => String(b.pins?.[0] ?? b.id).split('.')[0];
+/** One region of a power-flow answer (sep-flow.js) as a plain object for `scriptValue`: a quantity that does not exist is NaN (a de-energized bus has no voltage), never 0. */
+function flowRegion(r, ms) {
+  const buses = r.ok ? r.buses ?? [] : [], on = (b) => b.live && Number.isFinite(b.V), pu = (b) => (on(b) && b.Vnom > 0 ? b.V / b.Vnom : NaN), t = (x) => ({ P: nan(x?.P), Q: nan(x?.Q) });
+  return {
+    region: String(r.region ?? ''), ok: !!r.ok, iterations: nan(r.iterations), islands: Array.isArray(r.islands) ? r.islands.length : NaN, ms: nan(ms),
+    bus: buses.map((b) => ({ name: busName(b), live: !!b.live, V: on(b) ? b.V : NaN, Vpu: pu(b), angle: on(b) ? nan(b.angle) : NaN })),
+    V: buses.map((b) => (on(b) ? b.V : NaN)), Vpu: buses.map(pu), angle: buses.map((b) => (on(b) ? nan(b.angle) : NaN)), live: buses.map((b) => !!b.live),
+    load: t(r.ok ? r.totals?.load : null), loss: t(r.ok ? r.totals?.loss : null), source: t(r.ok ? r.totals?.source : null),
+    diagnostics: (r.diagnostics ?? []).map((d) => `${d.severity}: ${d.code}`).join('\n'),
+  };
+}
+
+/**
+ * r = powerflow(...): a 1×N array of structures, one per SEP region of the model (docs/SCRIPT-RUNTIME.md): `ok`, `iterations`, `islands`, `ms`,
+ * `bus` (name, live, V in volts line-to-line, Vpu, angle in degrees; NaN where the bus is de-energized), the same as vectors `V`, `Vpu`, `angle`, `live`,
+ * and `load`, `loss`, `source` ({P, Q} in W and var, of the energized part only).
+ */
+export function powerflowResult(raw, file) {
+  if (!raw.canSimulate) {
+    const errors = raw.problems.filter((p) => p.severity === 'error');
+    return fail('evlmInvalid', { file, detail: problemLines(errors.length ? errors : raw.problems).slice(0, 5).join('\n') });
+  }
+  return structArrayOf(raw.results.map((r) => flowRegion(r, raw.ms)), 0);
+}
+
 const PROBLEM_FIELDS = ['where', 'severity', 'code', 'line', 'col', 'message'];
 
 /** [ok, problemas] = validate(...): ok quando o modelo, com esses valores, não tem erro e o FastSim o simula. */
@@ -270,5 +297,10 @@ export const ENTRIES = [
     name: 'validate', fn: asyncOnly('validate'), waits: true, minIn: 1, maxIn: Infinity, maxOut: 2, onComplex: 'n/a', retKind: 'logical', pure: false,
     doc: "Confere um modelo .evlm da pasta aberta com os valores dados, sem simular: [ok, problemas] = validate('modelo.evlm', 'Kp', 2000).",
     example: "[ok, problemas] = validate('modelo.evlm', 'Kp', 2000)",
+  }),
+  entry({
+    name: 'powerflow', fn: asyncOnly('powerflow'), waits: true, minIn: 1, maxIn: Infinity, onComplex: 'n/a', retKind: 'struct', pure: false,
+    doc: "Ponto de operação (fluxo de potência) das Regiões SEP de um modelo .evlm da pasta aberta: r = powerflow('modelo.evlm', 'scenario', 'n1_2_3') dá, por região, r.bus, r.Vpu, r.live, r.load, r.loss e r.ok.",
+    example: "r = powerflow('modelo.evlm', 'scenario', 'base')",
   }),
 ];

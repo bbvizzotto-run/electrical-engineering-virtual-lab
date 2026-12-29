@@ -73,8 +73,8 @@ self.onmessage = async (ev) => {
     try {
       await ensureKernels(msg.engine);
       const { solveRegionFlow } = await import('./sep-flow.js');
-      const comps = await resolveComponents(msg.model, msg.params ?? {}, { onLog: (text) => self.postMessage({ type: 'log', text }) });
-      self.postMessage({ type: 'flowResult', results: msg.regions.map((r) => solveRegionFlow(comps, r)) });
+      const comps = await resolveComponents(msg.model, msg.params ?? {}, { onLog: (text) => self.postMessage({ type: 'log', text }) }), t0 = performance.now();
+      self.postMessage({ type: 'flowResult', results: msg.regions.map((r) => solveRegionFlow(comps, r)), ms: performance.now() - t0 });   // ms: the algebraic solution only, not the model build
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
     return;
   }

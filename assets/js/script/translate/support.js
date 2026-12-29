@@ -31,7 +31,7 @@ import { hasND, dispatchND } from '../runtime/nd.js';
 import { summaryText } from '../runtime/fn-table-ops.js';
 import { failedPoint } from '../runtime/fn-handles.js';
 import { writeOutput } from '../runtime/io.js';
-import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
+import { evlmRequest, simulateResult, validateResult, powerflowResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
 import { sysProperty as rtSysProperty } from '../runtime/sys.js';
 import { formatValue } from '../runtime/format.js';
@@ -508,7 +508,8 @@ export function callAsync(name, args, nargout, io) {
     .catch((e) => rtFail('evlmFailed', { file: req.file, detail: String(e?.message ?? e) }))
     .then((raw) => (name === 'simulate'
       ? [simulateResult(raw, req.file)]
-      : validateResult(raw, Number(nargout) || 0, writeOutput))));
+      : name === 'powerflow' ? [powerflowResult(raw, req.file)]
+        : validateResult(raw, Number(nargout) || 0, writeOutput))));
 }
 
 // ---- fminsearch, fminbnd, fzero e particleswarm esperando a função objetivo ----------------------------------------------------------

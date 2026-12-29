@@ -781,6 +781,16 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
   Worker do FastSim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
   espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
+- **`powerflow`:** `r = powerflow('rede.evlm', 'scenario', 'n1_2_3')` resolve o ponto de operação algébrico (fluxo de potência) das Regiões SEP do
+  modelo, com o mesmo solver, o mesmo cenário (incluindo as linhas que ele abre, sempre a partir do caso-base) e os mesmos parâmetros da página do
+  FastSim (`powerflowEvlm` em `assets/js/evlm/run.js`; o Worker de simulação atende a mensagem `flow`). `r` é um array 1×N de estruturas, uma por
+  região (N = 1 na maioria dos casos): `ok`, `iterations`, `islands`, `ms`, `bus` (array de estruturas com `name`, `live`, `V` em volts de linha, `Vpu`,
+  `angle` em graus), os mesmos valores como vetores `V`, `Vpu`, `angle` e `live`, e `load`, `loss`, `source` (`P` em W e `Q` em var, **só da parte energizada**).
+  Barra desenergizada (ilha sem referência) tem `live` falso e `NaN` em tensão e ângulo, nunca zero; isso não é falha numérica. Fluxo que não converge
+  dá `ok` falso e valores `NaN`, sem interromper o script (não há `try/catch`). Um erro de ilha sem referência do compilador (E110) não impede o
+  `powerflow`, porque a abertura de uma linha radial o produz por definição. Um modelo sem Região SEP de fluxo de potência e um cenário que não existe são erro.
+  Espera a resposta como `simulate`; não está disponível em `parfor`. Exemplo: [ieee33_n1.evls](evlm/scripts/ieee33_n1.evls), as 32 contingências
+  N-1 do IEEE 33 barras ([SEP-IEEE33.md](SEP-IEEE33.md)); `tests/script-powerflow.test.mjs`.
 - **Otimização:** a função objetivo de `fminsearch`, `fminbnd`, `fzero` e `particleswarm` pode simular; o otimizador espera cada simulação e avalia os
   mesmos pontos que com uma função comum.
 
