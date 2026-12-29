@@ -21,7 +21,7 @@ export function createIterationEvlm({ loader } = {}) {
     if (compiled) seedCFunctionCache(compiled, compileErrors);   // os módulos C que a página compilou: sem eles, o compilador C que não existe aqui seria chamado
     return runEvlm(String(text), {
       values: values ?? {}, lang, files: files ?? null, path: path ?? '',
-      run: (model, params) => runModel(model, params, loader ? { loader } : {}),
+      run: (model, params, extra) => runModel(model, params, { ...(loader ? { loader } : {}), ...extra }),
       // a iteração não tem compilador C: um simple_c não roda aqui; um bloco C cujo projeto a página não compilou antes da região (o código ou os pinos mudam com o parâmetro da iteração) também não
       compileC: (job) => { throw new Error(job?.files && 'eevl_glue.c' in job.files ? localizeError('parforPrograms', {}, lang || 'en', 'a C block was not compiled before the region') : localizeError('parforSimpleC', {}, lang || 'en', 'simple_c blocks do not run inside parfor')); },
     });

@@ -3,6 +3,7 @@
  * funções dos blocos de script -> compilação -> simulação -> post. Ver docs/FAST-SIM.md seções 3 a 6.
  * @module fastsim/runner
  */
+import { createTimedReplay } from '../editor/widgets/command-queue.js?v=1.1.183';
 import { signalTable, withFiles } from './signal-file.js?v=1.1.183';
 import { compileScript, loadModule, createScriptContext, runMain, copyVar, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
@@ -408,6 +409,7 @@ async function runChecks(flat, init, sim, extra, { loader, files = {}, scenario 
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
 export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '', keepResult = false, commands = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+  if (Array.isArray(commands)) commands = createTimedReplay(commands);   // recorded commands, [{t, id, kind, value}]
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);

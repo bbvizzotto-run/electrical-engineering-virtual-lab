@@ -14,7 +14,7 @@ import { runEvlm, validateEvlm } from '../assets/js/evlm/run.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 
 // simulate/validate: o .evlm das formas ('modelo.evlm') é um exemplo do repositório, e o pedido roda como na página (evlm/run.js)
-const MODEL_FILES = { 'modelo.evlm': readFileSync(new URL('../docs/evlm/examples/buck_interleaved.evlm', import.meta.url), 'utf8') };
+const MODEL_FILES = { 'modelo.evlm': readFileSync(new URL('../docs/evlm/examples/buck_interleaved.evlm', import.meta.url), 'utf8').replace('\n  parameters\n', "\n  scenarios\n    aula = scenario(label='Aula', values={D: 0.3})\n  end\n\n  parameters\n") };   // with a scenario, for the form that opens one
 const loader = (code) => import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 const { lookup, functionNames } = runtime;

@@ -1,0 +1,70 @@
+// Acceptance trial of the widgets (ROADMAP: slider -> gain 2 -> display and scope, from 1 to 3 and so 2 to 6 at the recorded instant), without a page:
+// a scenario opened by the core of `simulate()`, with and without visualization. The page part: scripts/check-fastsim-acceptance-browser.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {makeLoader} from './helpers/harness.mjs';
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {runEvlm, validateEvlm} from '../assets/js/evlm/run.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-fsa-')), loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const run = (m, p, extra) => runModel(m, p, {loader, ...extra});
+const T0 = 0.0037;
+const text = ({sinks = '', source = 'S1 = cmd_slider(y=x, min=0, max=10, step=1, initial=1)', scenarios = `aula = scenario(label='Aula 1', values={K: 2}, commands=[${T0}, 'S1', 3])`} = {}) => `evlm 1
+model trial
+  parameters
+    K = param(5)
+  end
+  scenarios
+    ${scenarios}
+    longo = scenario(label='Longo', values={K: 2}, tStop=0.02, disabled=['R9'])
+  end
+  netlist
+    ${source}
+    G = gain(u=x, y=y, K=K)
+    P = probe(u=y, name='y')
+    R9 = constant(y=q, value=1)
+    P9 = probe(u=y, name='y9')
+${sinks}
+  end
+  checks
+    fim = steady(y, min=5.9, max=6.1, after=0.005, scenario='aula')
+  end
+  simulation = transient(tStop=0.01, dt=1e-4, decimation=1)
+end
+`;
+const SINKS = "    D1 = display(u=y)\n    E1 = scope(u=y)";
+const sim = async (t, values = {}) => { const r = await runEvlm(t, {values, lang: 'en', run}); assert.ok(r.canSimulate, JSON.stringify(r.problems)); return r; };
+
+test('from 1 to 3 the output goes from 2 to 6 at the recorded instant', async () => {
+  const r = await sim(text({sinks: SINKS}), {scenario: 'aula'}), y = r.signals.y, k = r.t.findIndex((t) => t >= T0);
+  assert.equal(r.t[k], 37 * 1e-4); assert.equal(y[k - 1], 2); assert.equal(y[k], 6); assert.equal(y.at(-1), 6);
+  assert.deepEqual(r.signals.D1, y); assert.deepEqual(r.signals.E1, y);
+  assert.equal(r.passed, true, 'the checks of the scenario count');
+});
+
+test('the signals are the same with and without visualization, and in a second run', async () => {
+  const a = await sim(text({sinks: SINKS}), {scenario: 'aula'}), b = await sim(text(), {scenario: 'aula'}), c = await sim(text({sinks: SINKS}), {scenario: 'aula'});
+  assert.deepEqual(b.t, a.t); assert.deepEqual(b.signals.y, a.signals.y); assert.deepEqual(c.signals, a.signals);
+});
+
+test('without commands the slider is a constant with its initial value', async () => {
+  const a = await sim(text()), b = await sim(text({source: 'S1 = constant(y=x, value=1)'}));
+  assert.deepEqual(a.signals.y, b.signals.y); assert.equal(a.signals.y.at(-1), 5, 'no scenario asked for: the values of the text');
+});
+
+test('press and release in consecutive steps give a pulse of one step, not of zero', async () => {
+  const r = await sim(text({source: 'S1 = cmd_button(y=x)', scenarios: "aula = scenario(label='A', values={K: 2}, commands=[0.0037, 'S1', 1; 0.0037, 'S1', 0])"}), {scenario: 'aula'});
+  assert.deepEqual(Array.from(r.signals.y).flatMap((v, i) => (v ? [i] : [])), [37]);
+});
+
+test('a scenario: by name or label, other values over its own, its stop time, and an error when it does not exist', async () => {
+  assert.equal((await sim(text(), {scenario: 'Aula 1'})).signals.y.at(-1), 6);
+  assert.equal((await sim(text(), {scenario: 'aula', K: 10})).signals.y.at(-1), 30);
+  const long = await sim(text(), {scenario: 'longo'}); assert.ok(Math.abs(long.t.at(-1) - 0.02) < 1e-9); assert.equal(long.signals.y.at(-1), 2);
+  const v = validateEvlm(text(), {values: {scenario: 'outro'}, lang: 'pt-BR'}); assert.equal(v.ok, false); assert.equal(v.canSimulate, false); assert.match(v.problems.at(-1).message, /cenário 'outro' \(tem: aula, longo\)/);
+  const own = text().replace('K = param(5)', "K = param(5)\n    scenario = param(1)"); assert.equal((await sim(own, {scenario: 4})).parameters.scenario, 4, 'a parameter with that name comes first');
+});

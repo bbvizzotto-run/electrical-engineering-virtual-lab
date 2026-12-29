@@ -529,6 +529,7 @@ def('control', 'simulate', [
   ["r = simulate('modelo.evlm')", 'simula o modelo .evlm da pasta aberta com os valores do texto; r tem t, signals, time, checks, passed, params e info'],
   ["r = simulate('modelo.evlm', 'N', 3)", 'parâmetros em pares nome, valor: o compilador confere tipo, limites e requisitos antes de simular'],
   ["cfg.N = 3; r = simulate('modelo.evlm', cfg)", 'os parâmetros numa estrutura, um campo por parâmetro'],
+  ["r = simulate('modelo.evlm', 'scenario', 'aula')", 'abre o cenário do modelo, com os valores, o tempo e os comandos de widgets gravados nele; outros pares mudam os valores do cenário'],
   ["r = simulate('modelo.evlm'); ok = r.passed", 'verdadeiro se todos os checks passaram ([] se o modelo não tem checks)'],
 ]);
 def('control', 'validate', [

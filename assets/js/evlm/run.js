@@ -9,6 +9,8 @@
  *     {ok: false, canSimulate: false, problems} |
  *     {ok: true, canSimulate: true, problems, checks, passed, t, signals, times, parameters, output, stats}
  *
+ * `values.scenario`, in a model with no parameter of that name, chooses a scenario of the text by its name or label: its values (under the others asked for), its
+ * run settings, the components it takes out and the commands of the widgets recorded in it. `run` gets {scenario, commands?} as its third argument.
  * `values` ({name: number | matrix | text | true/false | model descriptor}) go to the compiler, which checks their kind, limits and requirements; the run
  * gets the same values (a text as an expression in quotes, which the init evaluates to text). `run(model, params)` answers what runModel
  * answers; `compileC(job)` compiles the C of simple_c blocks, only when the model has one. `passed` is null when there are no checks.
@@ -20,6 +22,8 @@
  * @module evlm/run
  */
 import { compileEvlm } from './compile-fastsim.js';
+import { complete, isOff, offId, partsOf, settingsIn, snapshot, unfold, valuesOf } from '../fastsim/scenarios.js';
+import { scenarioCommands } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { formatCheck } from './checks.js';
 import { buildSimpleC } from '../fastsim/simple-c-build.js';
@@ -35,8 +39,11 @@ export function problemsOf(c) {
 
 /** Compile only: the problems, whether the text is valid (`ok`: no error but the engine's) and whether the FastSim runs it. */
 export function validateEvlm(text, { values = {}, lang = 'en', files = null, path = '' } = {}) {
-  const compiled = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, values, files, path });
-  const problems = problemsOf(compiled);
+  const chosen = Object.hasOwn(values, 'scenario') ? scenarioOf(text, values, { lang, files, path }) : null;
+  const compiled = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, values: chosen?.values ?? values, files, path });
+  const problems = [...problemsOf(compiled), ...(chosen?.problem ? [chosen.problem] : [])];
+  if (chosen?.problem) compiled.canSimulate = false;
+  else if (chosen && compiled.canSimulate) applyScenario(compiled, chosen, problems, lang);
   return { ok: !problems.some((p) => p.severity === 'error' && p.where !== 'engine'), canSimulate: !!compiled.canSimulate, problems, compiled };
 }
 
@@ -62,6 +69,33 @@ function folderReader(folder, files) {
   };
 }
 
+const SAY = {
+  'pt-BR': { none: (n, all) => `O modelo não tem o cenário '${n}'${all ? ` (tem: ${all})` : ''}.`, lost: (n) => `Comandos de ${n} ignorados: não há esse widget de comando ativo no circuito.` },
+  en: { none: (n, all) => `The model has no scenario '${n}'${all ? ` (it has: ${all})` : ''}.`, lost: (n) => `Commands of ${n} ignored: the circuit has no such active command widget.` },
+  es: { none: (n, all) => `El modelo no tiene el escenario '${n}'${all ? ` (tiene: ${all})` : ''}.`, lost: (n) => `Comandos de ${n} ignorados: el circuito no tiene ese widget de comando activo.` },
+};
+const bare = (v) => (typeof v === 'string' && /^'[\s\S]*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v);
+const partsIn = (c) => partsOf({ components: [...(c.model.diagram?.components ?? []), ...(c.model.netlist?.components ?? [])] }, () => true, c.ids?.[c.ir?.root]);
+/** The scenario `values.scenario` names: {name, scenario, values: what the compiler gets} or {problem}. null: the model has a parameter with that name, or does not compile. */
+function scenarioOf(text, values, { lang, files, path }) {
+  const { scenario, ...others } = values, c = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, files, path }), root = c.ir?.models?.[c.ir.root];
+  if (!root || Object.hasOwn(root.parameters ?? {}, 'scenario')) return null;
+  const list = root.scenarios ?? [], name = String(bare(scenario)), found = list.find((s) => s.name === name) ?? list.find((s) => s.label === name);
+  if (!found) return { values: others, problem: { where: 'validation', severity: 'error', code: 'E106', kind: 'unknownScenario', line: 1, col: 1, message: (SAY[lang] ?? SAY.en).none(name, list.map((s) => s.name).join(', ')) } };
+  const known = root.parameters ?? {}, own = Object.fromEntries(Object.entries(found.values ?? {}).filter(([k]) => Object.hasOwn(known, k)).map(([k, v]) => [k, bare(v)]));
+  return { name: found.name, values: { ...own, ...others } };
+}
+/** The run settings of the scenario, what it takes out of the simulation, and its commands (`compiled.replay`). */
+function applyScenario(c, { name }, problems, lang) {
+  const parts = partsIn(c), all = complete(unfold(c.model.scenarios ?? [], parts), snapshot(c.model, parts)), s = all.find((x) => x.name === name), own = valuesOf(s);
+  c.model.simulation = { ...c.model.simulation, ...settingsIn(own) };
+  const comps = [...(c.model.diagram?.components ?? []), ...(c.model.netlist?.components ?? [])];
+  for (const x of comps) for (const [k, off] of Object.entries(own)) if (isOff(k) && offId(k) === x.id) { if (off) x.disabled = true; else delete x.disabled; }
+  const { commands, missing } = scenarioCommands(s.commands, comps);
+  if (missing.length) problems.push({ where: 'validation', severity: 'warning', code: 'W212', kind: 'scenarioCommands', line: 1, col: 1, message: (SAY[lang] ?? SAY.en).lost(missing.join(', ')) });
+  c.replay = { scenario: name, ...(commands.length ? { commands } : {}) };
+}
+
 export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, files = null, path = '', folder = null } = {}) {
   const { compiled: c, problems } = validateEvlm(text, { values, lang, files, path });
   if (!c.canSimulate) return { ok: false, canSimulate: false, problems };
@@ -75,7 +109,7 @@ export async function runEvlm(text, { values = {}, lang = 'en', run, compileC, f
   try { folderModules = (await resolveFolderSources(model, folderReader(folder, files))).modules; } catch (e) { return { ok: false, canSimulate: false, problems: [...problems, { where: 'folder', severity: 'error', code: 'folder-source', message: String(e?.message ?? e) }] }; }
   await buildSimpleC(model, compileC ?? noC);
   await buildCFunction(model, compileC ?? noC);
-  const r = await run(model, params);
+  const r = await run(model, params, c.replay ?? {});
   const checks = (r.checks ?? []).map((x) => ({ ...x, text: formatCheck(x, lang) }));
   return {
     ok: true, canSimulate: true, problems, checks, passed: checks.length ? checks.every((x) => x.passed) : null,
