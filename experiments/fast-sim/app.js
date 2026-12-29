@@ -1891,9 +1891,16 @@ const widgetSinks = () => doc.state.components.filter((c) => isFastSimWidget(c.t
 function feedWidgets(result) { widgetRunState.setMany(Object.fromEntries(widgetSinks().map((c) => [c.id, sinkState(c.type, seriesFromResult(result, c.id))]))); }
 /* Commands of the widgets (W3): Interact mode of the shared Canvas; the commands go to the Worker of a LIVE run that is not paused (docs/WIDGETS-CANVAS-PLANO.md, 7). */
 let canvasMode = 'edit', replaying = false;   // replaying: the run repeats the commands recorded in a scenario, and takes no others
-/** The commands of the last live run, for a scenario to keep: {rows: [[t, id, value]], end, continuous}. A run stopped by hand has the ones of its chunks. */
+/** The commands of the last live run, for a scenario to keep: {rows: [[t, id, value]], n, end, continuous}. A run stopped by hand has the ones of its chunks.
+ *  Past MAX_COMMANDS only the count `n` goes on: such a recording is not offered, for a part of it would pass for the whole. */
 let recorded = null;
 const recordedRows = (log) => log.map((e) => [e.t, e.id, e.value]);
+function record(inputs) {
+  const before = recorded.n; recorded.n += inputs.length;
+  if (recorded.n <= MAX_COMMANDS) { recorded.rows.push(...recordedRows(inputs)); return; }
+  recorded.rows = [];
+  if (before <= MAX_COMMANDS) { const m = tr('scn.cmdFull', {max: MAX_COMMANDS}); say(m); log(m, 'warn'); }
+}
 const commandsOn = () => !!(worker && liveRun && !paused && !replaying);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
@@ -2107,7 +2114,7 @@ async function runSimulation() {
     else if (msg.type === 'chunk') {
       if (liveRun) liveRun.push(msg);
       if (msg.inputs && replaying) widgetRunState.setMany(Object.fromEntries(msg.inputs.map((e) => [e.id, {value: e.value, pressed: e.kind === 'event' && e.value !== 0, enabled: false}])));   // the faces show the commands being repeated
-      else if (msg.inputs && recorded) recorded.rows.push(...recordedRows(msg.inputs));
+      else if (msg.inputs && recorded) record(msg.inputs);
       if (recorded && !replaying && msg.t?.length) recorded.end = msg.t[msg.t.length - 1];
     }
     else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
@@ -2116,7 +2123,7 @@ async function runSimulation() {
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
-      if (L && !replay && recorded) recorded.rows = recordedRows(msg.inputLog ?? []);
+      if (L && !replay && recorded && recorded.n <= MAX_COMMANDS) { recorded.rows = []; recorded.n = 0; record(msg.inputLog ?? []); }   // the whole log, with what came after the last chunk
       feedWidgets(msg);
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
@@ -2130,10 +2137,11 @@ async function runSimulation() {
       if (msg.inputRefused || msg.inputDiscarded) log(tr('run.inputsLost', {refused: msg.inputRefused ?? 0, discarded: msg.inputDiscarded ?? 0}), 'warn');   // commands the run could not apply: never silent
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       lessonRunEnded();
-      if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
       showChecks(msg.checks); logChecks(msg.checks);
       window.__fastSimLastResult = msg;
       const byHand = !replay && (msg.inputLog?.length || (ran?.commands && replayOn(ran)));   // commands given by hand, or the ones of the scenario left out: not the result of the scenario
+      const ofScenario = !byHand && !(ran?.commands && !replay);   // a file with the name of the scenario is only for a run that did all it says
+      if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ofScenario ? ranScenario : ''); if (ran?.save && !ofScenario) log(tr('scn.csvByHand', {name: ran.label}), 'warn'); }
       if (ranScenario && tranRun && !runContinuous && msg.t && !byHand) { keepScenario(ranScenario, {msg, recs, sign: ranSign, origin: ranOrigin}); scnShown = ranScenario; }
       refreshScenarios();
       if (msg.postError) { const text = tr('run.postFailed', {message: msg.postError}); say(text); log(text, 'error'); }
@@ -2146,7 +2154,7 @@ async function runSimulation() {
   replaying = !!replay; if (replay) out.commands = replay;
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
-  if (liveRun && !replay) recorded = {rows: [], end: 0, continuous: contOn};
+  if (liveRun && !replay) recorded = {rows: [], n: 0, end: 0, continuous: contOn};
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
@@ -2455,7 +2463,7 @@ function scenarioState() {
   const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), shared = scnResults.size && !path.length ? modelSign() : '', active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
   return {scenarios, parts, rows: rowsOf(scenarios, parts), groups: groupState(), unknown: [...new Set(scenarios.flatMap((s) => s.unknown ?? []))], active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
     locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy,
-    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder(), recorded: recorded?.rows.length ?? 0, byHand: scnByHand,
+    results: Object.fromEntries(scenarios.map((s) => [s.name, shared ? scnResults.kind(s.name, scenarioSign(s, shared, current)) : ''])), shown: scnShown, picker: canPickFolder(), recorded: recorded?.n ?? 0, recordedMax: MAX_COMMANDS, byHand: scnByHand,
     checks: Object.fromEntries(scenarios.map((s) => { const c = scnResults.get(s.name)?.msg?.checks ?? []; return [s.name, {n: c.length, ok: c.filter((x) => x.passed).length}]; }))};
 }
 /**
@@ -2521,7 +2529,6 @@ const scenarioActions = {
     if (refuseLocked() || modelPanel.hasErrors()) return;
     if ((model.scenarios?.length ?? 0) >= MAX_SCENARIOS) { say(tr('scn.tooMany', {max: MAX_SCENARIOS})); return; }
     const rows = commands && recorded ? recorded.rows : [];
-    if (rows.length > MAX_COMMANDS) { say(tr('scn.cmdTooMany', {n: rows.length, max: MAX_COMMANDS})); return; }
     if (rows.length && recorded.continuous && recorded.end > 0) { model.simulation = {...model.simulation, tStop: Math.max(Number(recorded.end.toPrecision(6)), rows.at(-1)[0])}; showSimFields(); invalidateSimulationResults(); }   // a continuous run has no stop time: the scenario ends where it was stopped
     const r = addScenario(scenarioList(), {label, current: currentValues(), base: scnBase, reserved: reservedWord}); r.scenarios = setCommands(r.scenarios, r.name, rows); const same = twin(r.scenarios, r.scenarios.at(-1));
     scnLast = r.name; setScenarios(r.scenarios, tr('scn.added', {name: label.trim()}) + (same ? ' ' + tr('scn.twin', {name: same.label}) : ''), {took: true});
@@ -2625,7 +2632,7 @@ async function runSelectedScenarios(names) {
           if (msg.postError) log(`${s.label}: ${tr('run.postFailed', {message: msg.postError})}`, 'error');
           logChecks(msg.checks, `${s.label}: `);
           const run = {msg, sign: scenarioSign(s), origin: jobs.find((x) => x.scenario === s).origin}; ended++; if (!keepScenario(s.name, run) && s.name === shown) onlyShown = run; refreshScenarios();
-          saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.name);
+          saveRunFiles(msg, diagrams.get(s.name) ?? [], s.name); saveScenarioFiles(msg, s.commands && !replayOn(s) ? '' : s.name); if (s.save && s.commands && !replayOn(s)) log(tr('scn.csvByHand', {name: s.label}), 'warn');
         },
         onError: (s, msg) => fail(s, engineError(msg)),
       });
@@ -3387,7 +3394,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});

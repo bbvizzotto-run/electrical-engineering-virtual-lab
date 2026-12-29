@@ -98,3 +98,10 @@ test('the rules: commands are not values, stay when the scenario is updated, tel
   assert.deepEqual(followNames(two, at('S1'), at('S9'))[1].commands.map((c) => c[1]), ['S9', 'B1', 'B1']);
   assert.equal(followNames(two, at('S1'), {components: []}), null);
 });
+
+test('the queue gives the applied commands once, and keeps none: a continuous run does not grow', () => {
+  const q = createCommandQueue(); let seen = 0;
+  for (let i = 0; i < 5000; i++) { q.level('S1', i); q.take(i, i); if (i % 100 === 99) seen += q.drainLog().length; }
+  assert.equal(seen, 5000); assert.deepEqual(q.drainLog(), []); assert.deepEqual(q.log(), []);
+  const r = createTimedReplay([{t: 0, id: 'S1', kind: 'level', value: 1}]); r.take(0, 0); assert.equal(r.drainLog().length, 1);
+});

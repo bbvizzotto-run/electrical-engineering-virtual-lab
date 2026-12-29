@@ -82,7 +82,6 @@ self.onmessage = async (ev) => {
   // `msg.commands` = [{t, id, kind, value}]: the recorded commands of a scenario are replayed, and the run takes no others
   const replay = Array.isArray(msg.commands) ? createTimedReplay(msg.commands) : null;
   commandQueue = replay ? null : createCommandQueue();
-  let sentInputs = 0;
   try {
     const ks = await ensureKernels(msg.engine);
     if (ks !== loggedStatus) { loggedStatus = ks; self.postMessage({ type: 'log', text: engineLog(ks) }); }
@@ -94,7 +93,7 @@ self.onmessage = async (ev) => {
       self.postMessage({ type: 'live', names });
       return names;
     };
-    const newInputs = () => { const log = (replay ?? commandQueue).log(sentInputs); sentInputs += log.length; return log.length ? { inputs: log } : {}; };   // the commands applied since the last chunk: a continuous run is stopped without a result
+    const newInputs = () => { const log = (replay ?? commandQueue).drainLog(); return log.length ? { inputs: log } : {}; };   // the commands applied since the last chunk: a continuous run is stopped without a result
     const sendChunk = (c) => {
       const seen = new Set(), tr = [];
       const add = (a) => { if (a.buffer.byteLength && !seen.has(a.buffer)) { seen.add(a.buffer); tr.push(a.buffer); } };

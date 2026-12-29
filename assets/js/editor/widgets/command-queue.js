@@ -46,8 +46,10 @@ export function createCommandQueue({maxEdges = 1024} = {}) {
     },
     /** Commands still waiting (levels and edges). */
     pending() { let n = levels.size; for (const q of edges.values()) n += q.length; return n; },
-    /** Applied commands, in order (a copy), from the `from`-th on. */
-    log(from = 0) { return log.slice(from).map((c) => ({...c})); },
+    /** Applied commands, in order (a copy). */
+    log() { return log.map((c) => ({...c})); },
+    /** The applied commands not taken yet, which leave the queue: a run that goes on for hours does not keep them. */
+    drainLog() { return log.splice(0); },
     get refused() { return refused; },
     /** Forget pending commands and the log (a restart). */
     reset() { levels.clear(); edges.clear(); skipRelease.clear(); log.length = 0; seq = 0; refused = 0; },
@@ -88,6 +90,6 @@ export function createTimedReplay(commands) {
       return queue.take(step, t);
     },
     pending() { return items.length - next + queue.pending(); },
-    log: queue.log,
+    log: queue.log, drainLog: queue.drainLog,
   };
 }
