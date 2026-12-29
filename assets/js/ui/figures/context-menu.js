@@ -23,6 +23,8 @@
 //   Item:       { id, label, hint?, icon?, image?, checked?, disabled?, disabledTip?, danger?, onSelect }
 //     checked (booleano) torna o item uma alternância: role="menuitemcheckbox", aria-checked e o sinal ✓ na coluna do ícone.
 //   Separador:  { separator: true }
+//   Submenu:    { id, label, submenu: [Item, …] }  o item abre, ao lado, um painel com os itens (um nível; sem separadores nem setas).
+//               Abre ao passar o ponteiro, ao tocar/clicar, com → ou Enter/Espaço; ← ou Esc fecha só o painel. Não ativa nada por si.
 //   Setas:      { arrows: { left: Item, right: Item } }  (uma linha com dois botões ← e →; ←/→ alternam entre eles)
 //     detail (opcional): segunda linha em texto menor sob o rótulo (ex.: resumo); tip: dica (title) do item.
 //     image (opcional): URL da miniatura decorativa, reutilizada do catálogo de aplicativos.
@@ -34,7 +36,7 @@
 //   Fecham também: clique fora, rolagem, redimensionamento e perda de foco da janela.
 //
 // Funções puras exportadas (testadas em node, tests/script-studio-context-menu.test.mjs):
-//   placeMenu, nextRowIndex, isRowEnabled, arrowSide, longPressStep, LONG_PRESS.
+//   placeMenu, placeSubmenu, nextRowIndex, isRowEnabled, arrowSide, longPressStep, LONG_PRESS.
 
 export const LONG_PRESS = { delay: 500, tolerance: 8 };
 const MARGIN = 8;
@@ -50,6 +52,16 @@ export function placeMenu({ x, y, w, h, vw, vh, margin = MARGIN, anchorRect = nu
   if (top + h > vh - margin) top = anchorRect ? anchorRect.top - h : y - h;
   left = Math.max(margin, Math.min(left, vw - margin - w));
   top = Math.max(margin, Math.min(top, vh - margin - h));
+  return { left, top };
+}
+
+// Posição do painel de submenu (largura w, altura h) ao lado do menu `parent` ({left,right}), alinhado ao topo da linha `row` ({top}).
+// Abre à direita do menu; se não couber, à esquerda; se não couber em nenhum lado, sobrepõe a borda. Depois limita às bordas.
+export function placeSubmenu({ parent, row, w, h, vw, vh, margin = MARGIN, overlap = 2 }) {
+  let left = parent.right - overlap;
+  if (left + w > vw - margin) left = parent.left + overlap - w;
+  left = Math.max(margin, Math.min(left, vw - margin - w));
+  const top = Math.max(margin, Math.min(row.top - 6, vh - margin - h));
   return { left, top };
 }
 
@@ -111,6 +123,7 @@ export function closeContextMenu({ restoreFocus = true } = {}) {
   if (!c) return;
   current = null;
   c.off();
+  c.state.sub?.el.remove();
   c.el.remove();
   if (c.onClose) { try { c.onClose(); } catch (e) { console.error(e); } }
   const f = c.returnFocus;
@@ -133,6 +146,7 @@ function makeButton(item, { arrow = false, defaultIcon = '' } = {}) {
   if (!arrow) { const l = document.createElement('span'); l.className = 's-ctx-label'; l.textContent = item.label || ''; b.append(l); }
   if (item.detail && !arrow) { const d = document.createElement('span'); d.className = 's-ctx-detail'; d.textContent = item.detail; b.append(d); b.classList.add('has-detail'); }
   if (item.hint) { const h = document.createElement('span'); h.className = 's-ctx-hint'; h.textContent = item.hint; b.append(h); }
+  if (item.submenu) { b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); b.classList.add('has-submenu'); if (!item.hint) { const h = document.createElement('span'); h.className = 's-ctx-hint s-ctx-caret'; h.setAttribute('aria-hidden', 'true'); h.textContent = '\u25B8'; b.append(h); } }
   if (item.tip && !item.disabled) b.title = item.tip;
   if (item.disabled) { b.setAttribute('aria-disabled', 'true'); b.classList.add('is-disabled'); }
   if (item.disabled && item.disabledTip) b.title = item.disabledTip;
@@ -171,6 +185,46 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
   const pos = placeMenu({ x, y, w: rect.width, h: rect.height, vw, vh, anchorRect: aRect });
   el.style.left = `${pos.left}px`; el.style.top = `${pos.top}px`; el.style.visibility = '';
 
+  // Painel de submenu: um por vez, ao lado do menu; vive no document, como o menu.
+  const state = { sub: null };
+  const closeSub = ({ focusParent = false } = {}) => {
+    const sub = state.sub; if (!sub) return;
+    state.sub = null; sub.el.remove(); sub.parent.setAttribute('aria-expanded', 'false');
+    if (focusParent) sub.parent.focus({ preventScroll: true });
+  };
+  const openSub = (item, parentButton, focus) => {
+    if (state.sub && state.sub.parent === parentButton) { if (focus) state.sub.buttons[0]?.focus(); return; }
+    closeSub();
+    const subItems = (item.submenu || []).filter((x) => x && !x.separator && !x.arrows);
+    if (!subItems.length) return;
+    const panel = document.createElement('div');
+    panel.className = 's-ctx s-ctx-sub'; panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', item.label || ''); panel.tabIndex = -1;
+    const buttons = subItems.map((it) => { const b = makeButton(it); panel.append(b); return b; });
+    panel.style.visibility = 'hidden'; document.body.append(panel);
+    const r = panel.getBoundingClientRect();
+    const at = placeSubmenu({ parent: el.getBoundingClientRect(), row: parentButton.getBoundingClientRect(), w: r.width, h: r.height, vw: document.documentElement.clientWidth || window.innerWidth, vh: document.documentElement.clientHeight || window.innerHeight });
+    panel.style.left = `${at.left}px`; panel.style.top = `${at.top}px`; panel.style.visibility = '';
+    parentButton.setAttribute('aria-expanded', 'true');
+    state.sub = { el: panel, parent: parentButton, items: subItems, buttons };
+    panel.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[role^=menuitem]'); if (b && panel.contains(b)) { e.preventDefault(); activate(subItems[buttons.indexOf(b)]); } });
+    panel.addEventListener('keydown', (e) => {
+      const i = buttons.indexOf(document.activeElement);
+      if (e.key === 'Escape' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); closeSub({ focusParent: true }); return; }
+      if (e.key === 'Tab') { e.preventDefault(); closeContextMenu(); return; }
+      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); const n = nextRowIndex(subItems, i, e.key); if (n >= 0) buttons[n].focus(); return; }
+      if ((e.key === 'Enter' || e.key === ' ') && i >= 0) { e.preventDefault(); e.stopPropagation(); activate(subItems[i]); }
+    });
+    panel.addEventListener('contextmenu', (e) => e.preventDefault());
+    if (focus) buttons[0]?.focus();
+  };
+  // Ao passar o ponteiro: a linha com submenu o abre; qualquer outra linha do menu o fecha.
+  el.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const btn = e.target.closest && e.target.closest('[role^=menuitem]'); if (!btn || !el.contains(btn)) return;
+    const row = rows.find((r) => r.button === btn);
+    if (row?.item.submenu && !row.item.disabled) openSub(row.item, btn, false); else closeSub();
+  });
+
   const focusRow = (i, side) => {
     const r = rows[i]; if (!r) return;
     if (r.buttons) { r.side = side || r.side; if (!buttonOn(r.item.arrows[r.side])) r.side = r.side === 'left' ? 'right' : 'left'; r.buttons[r.side].focus(); }
@@ -179,6 +233,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
   const indexOfFocus = () => rows.findIndex((r) => (r.button ? r.button === document.activeElement : r.buttons && (r.buttons.left === document.activeElement || r.buttons.right === document.activeElement)));
   const activate = (item) => {
     if (!item || item.disabled) return;
+    if (item.submenu) { const row = rows.find((r) => r.item === item); if (row?.button) openSub(item, row.button, true); return; }
     closeContextMenu();
     try { const p = item.onSelect && item.onSelect(); if (p && typeof p.catch === 'function') p.catch((e) => console.error(e)); } catch (e) { console.error(e); }
   };
@@ -198,6 +253,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
       if (n >= 0) focusRow(n, idx >= 0 && rows[idx].buttons ? rows[idx].side : 'left');
       return;
     }
+    if (e.key === 'ArrowRight' && idx >= 0 && rows[idx].item.submenu && !rows[idx].item.disabled) { e.preventDefault(); e.stopPropagation(); openSub(rows[idx].item, rows[idx].button, true); return; }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && idx >= 0 && rows[idx].buttons) {
       e.preventDefault(); e.stopPropagation();
       const r = rows[idx]; focusRow(idx, arrowSide(r.item, r.side, e.key)); return;
@@ -214,8 +270,9 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
   const onFocusIn = (e) => { // o último botão focado numa linha de setas vira o lado atual
     for (const r of rows) if (r.buttons) { if (e.target === r.buttons.left) r.side = 'left'; if (e.target === r.buttons.right) r.side = 'right'; }
   };
-  const onOutside = (e) => { if (!el.contains(e.target)) closeContextMenu({ restoreFocus: false }); };
-  const onScroll = (e) => { if (!el.contains(e.target)) closeContextMenu(); };
+  const inMenu = (t) => el.contains(t) || !!state.sub?.el.contains(t);
+  const onOutside = (e) => { if (!inMenu(e.target)) closeContextMenu({ restoreFocus: false }); };
+  const onScroll = (e) => { if (!inMenu(e.target)) closeContextMenu(); };
   const onClose = () => closeContextMenu();
   el.addEventListener('keydown', onKey);
   el.addEventListener('click', onClick);
@@ -233,7 +290,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
     window.removeEventListener('resize', onClose);
     window.removeEventListener('blur', onClose);
   };
-  current = { el, rows, returnFocus: origin, off, onClose: onCloseCb };
+  current = { el, rows, returnFocus: origin, off, onClose: onCloseCb, state };
   const first = nextRowIndex(list, -1, 'Home');
   if (focusFirst && first >= 0) focusRow(first, 'left'); else el.focus({ preventScroll: true });
   return { close: () => { if (current && current.el === el) closeContextMenu(); } };

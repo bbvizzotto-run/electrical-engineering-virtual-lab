@@ -1,0 +1,32 @@
+// Real-browser check of the FastSim Examples menu: five categories, each opening its examples in a panel to the side (hover, keyboard, click).
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-examples-menu-browser.mjs
+import assert from 'node:assert/strict';
+import {launchPage} from './lib/browser-page.mjs';
+
+const page = await launchPage();
+const {ev, wait, cdp, runtimeErrors} = page;
+const key = (k, code, vk) => cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk});
+try {
+  await page.size(1440, 900);
+  await page.navigate('/experiments/fast-sim/');
+  await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'FastSim ready');
+  await ev("document.querySelector('#examples-btn').click()");
+  assert.equal(await ev("document.querySelectorAll('.s-ctx > [role=menuitem]').length"), 5, 'five categories');
+  assert.equal(await ev("[...document.querySelectorAll('.s-ctx > [role=menuitem]')].every(b => b.getAttribute('aria-haspopup') === 'menu')"), true);
+  const at = await ev("(() => { const r = document.querySelectorAll('.s-ctx > [role=menuitem]')[1].getBoundingClientRect(); return {x: r.x + 40, y: r.y + r.height / 2}; })()");
+  await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', ...at});
+  await wait(() => ev("document.querySelectorAll('.s-ctx-sub [role=menuitem]').length === 12"), 'hover opens the Power Systems panel');
+  const geo = await ev("(() => { const m = document.querySelector('.s-ctx:not(.s-ctx-sub)').getBoundingClientRect(), s = document.querySelector('.s-ctx-sub').getBoundingClientRect(); return {gap: s.left - m.right, top: s.top, bottom: s.bottom}; })()");
+  assert.ok(geo.gap >= -4 && geo.gap <= 8, 'the panel opens beside the menu: ' + JSON.stringify(geo));
+  assert.ok(geo.top >= 0 && geo.bottom <= 900, 'the panel stays inside the window');
+  await ev("document.querySelector('.s-ctx-sub [role=menuitem]').focus()");
+  await key('ArrowLeft', 'ArrowLeft', 37);
+  assert.equal(await ev("document.querySelectorAll('.s-ctx-sub').length"), 0, 'Left closes only the panel');
+  assert.equal(await ev("document.querySelectorAll('.s-ctx').length"), 1);
+  await key('ArrowRight', 'ArrowRight', 39);
+  assert.equal(await ev("document.querySelectorAll('.s-ctx-sub [role=menuitem]').length"), 12, 'Right reopens it');
+  await ev("[...document.querySelectorAll('.s-ctx-sub [role=menuitem]')].find(b => /IEEE/.test(b.textContent)).click()");
+  await wait(() => ev("document.querySelectorAll('.s-ctx').length === 0"), 'choosing an example closes everything');
+  assert.deepEqual(runtimeErrors, []);
+  console.log('PASS  Examples menu: categories open to the side');
+} finally { await page.close(); }

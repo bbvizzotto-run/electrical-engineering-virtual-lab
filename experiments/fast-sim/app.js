@@ -116,7 +116,7 @@ import {PROBE_VARS, passiveProbeVars, probeSignalNames, probeDomainOfPort} from 
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, probePin, freeName} from './probe-layer.js?v=1.1.183';
 import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
-import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
+import {EXAMPLES, EXAMPLE_CATEGORIES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
 import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
@@ -3239,9 +3239,11 @@ async function boot() {
   // Same toolbar slot as EEVL Scripts: presenter mode, offline, then Settings (shared assets/js/presenter and assets/js/offline.js).
   const settingsSlot = document.querySelector('.canvas-settings');
   bindAppsMenu($('#apps-btn'), 'fast-sim', tr);
-  bindHeaderMenu($('#examples-btn'), () => EXAMPLES.map(e => ({
-    id: e.id, label: tr('example.name.' + e.id), onSelect: () => openExample(e.id)
-  })), () => tr('examplesMenu'));
+  // One entry per category; each opens, to the side, the examples of that category.
+  bindHeaderMenu($('#examples-btn'), () => EXAMPLE_CATEGORIES.map(cat => ({
+    id: 'cat-' + cat, label: tr('example.cat.' + cat),
+    submenu: EXAMPLES.filter(e => e.category === cat).map(e => ({id: e.id, label: tr('example.name.' + e.id), onSelect: () => openExample(e.id)})),
+  })).filter(c => c.submenu.length), () => tr('examplesMenu'));
   const sizeSelect = $('#font-size');
   const fontPicker = createFontPicker({button: $('#font-size-button'), select: sizeSelect, value: fontKey, tr});
   sizeSelect.addEventListener('change', () => {
