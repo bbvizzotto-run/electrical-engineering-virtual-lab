@@ -965,6 +965,75 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 
 **9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado** (o destino é o HTML, 7.3): a conversão fica com as IAs (7.3).
 
+**9.1.7 Editor visual de texto de leitura e anotações do apresentador [Proposta, aprovada pelo autor em 29/12/2026].**
+
+No painel abaixo de cada slide, as abas **Texto de leitura** e **Anotações do apresentador**
+devem oferecer edição rica visual, como uma caixa de texto do slide, sem obrigar o usuário
+a escrever marcações. Continuam sendo textos independentes, não objetos posicionados
+no palco. A [documentação atual do modo leitura](EEVL-LECTURE-READING.md) descreve a
+visibilidade e a posição antes/depois do conteúdo do slide. Hoje, `notes-panel.js` utiliza
+um campo de texto com atalhos de marcação e `notes.js` converte a árvore HTML para Markdown;
+se a conversão não for fiel, o campo é somente leitura até o usuário autorizar a perda.
+A edição visual deve permitir trabalhar diretamente com a estrutura preservada.
+
+**Ferramentas iniciais (as mesmas nos dois campos):**
+
+- Parágrafo normal e estilos de título 1, 2 e 3; níveis semânticos coerentes com a
+  hierarquia da aula, sem criar novos slides ou seções de navegação involuntariamente.
+  Reaproveitar estilos do tema (sem exigir tamanho fixo de caixa).
+- Negrito, itálico, sublinhado; listas de marcadores e numeradas, com níveis de recuo,
+  continuação e saída de listas pelo teclado; hyperlinks.
+- Equações LaTeX em linha e em bloco, usando o editor/renderizador de equações das
+  caixas de texto e guardando o LaTeX original. Integrar a [numeração e referências
+  existentes](EEVL-LECTURE-NUMBERING.md): equações e citações do texto de leitura
+  seguem a ordem pública da aula e sua posição antes/depois do slide; as anotações
+  do apresentador não geram números públicos, nem alteram a bibliografia do aluno.
+  Permitir referências válidas do apresentador a alvos públicos sem mudar a sua contagem.
+- Barra de formatação contextual (ou a mesma barra do texto do slide, com ações
+  pertinentes), teclado, foco visível, colar texto com formatação sanitizada,
+  desfazer/refazer na história comum do documento e seleção preservada ao acionar
+  a barra. A narração continua em aba própria, fora desta mudança.
+
+**Implementação e interoperabilidade:**
+
+- Reutilizar o editor de texto rico, modelo de texto, renderização LaTeX, diálogos de
+  links/referências e comandos existentes no Lecture; se necessário, extrair apenas
+  a parte de edição independente do palco para um módulo comum aos três contextos
+  (caixa do slide, leitura e notas). Não criar três editores ou uma segunda
+  representação do conteúdo em JSON.
+- Manter o HTML nativo como fonte de verdade, o `aside[data-role="speaker-note"]`
+  e o objeto exclusivo de leitura (`data-show="reading"`), os IDs e as referências.
+  Auditar o subconjunto HTML permitido e evoluí-lo para títulos estruturados apenas
+  se necessário, atualizando formato, validador/sanitizador, serializador, guia para
+  IA e exemplos. A edição textual/Markdown pode permanecer como opção explícita,
+  desde que seja ida e volta fiel para as estruturas suportadas.
+- Abrir aulas existentes e HTML editado externamente sem descartar marcações,
+  equações, referências, listas ou estruturas que o editor ainda não suporte;
+  quando não houver edição fiel, manter o original e avisar. Nunca converter para
+  texto simples silenciosamente. Preservar a ordem antes/depois, a separação entre
+  abas, o estado de foco, o tamanho ajustável do painel e a navegação por slides.
+- Renderizar a formatação no modo leitura e na área de notas destinada ao professor
+  no Modo Apresentador, sem contaminar a tela projetada. O PDF de leitura inclui
+  somente o texto destinado ao aluno; o PDF de slides não inclui texto exclusivo
+  de leitura, e nenhum dos dois inclui anotações do apresentador por padrão.
+  Ocultação das notas na interface não é proteção criptográfica: o HTML que
+  contém as notas pode ser inspecionado, como já documentado.
+- Respeitar CSP, offline, sanitização, acessibilidade, i18n pt-BR/en/es e tokens
+  de tema. Não depender de servidor nem adotar biblioteca de edição adicional sem
+  demonstrar que o editor existente é insuficiente e auditar a alternativa.
+
+**Aceitação:** numa aula de referência, formatar ambos os textos visualmente
+com três níveis de títulos, parágrafos, negrito/itálico/sublinhado, listas aninhadas,
+links, LaTeX em linha e em bloco e referências. Salvar, reabrir e conferir a
+marcação e a aparência no editor, na leitura e na tela de notas do apresentador,
+sem vazamento para a projeção. Exportação em PDF respeita as visibilidades quando
+a etapa de PDF estiver implementada. Verificar numeração e referências públicas
+inalteradas por mudanças nas notas, ordenação do texto de leitura, duplicação
+e remoção de slides, undo/redo, teclado, toque, colagem, temas e arquivos antigos
+com conteúdo não representável em Markdown. Testes unitários de árvore HTML,
+ida e volta e isolamento de modos, mais verificação em navegador sob CSP.
+Não anunciar esta melhoria como implementada até validar o fluxo completo.
+
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
 
 Prioridade: **uma primeira versão funcional e simples** — uma aula com texto, LaTeX, imagem e
@@ -982,6 +1051,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização. Preservar marcação, referências e LaTeX após edição externa |
 | L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
+| L4d | **Editor visual rico para texto de leitura e notas do apresentador** (9.1.7): reutilizar editor das caixas de texto; títulos, formatação, listas, links, LaTeX e referências | L4, modo leitura e painel de notas existentes; L4b para editor visual avançado de equações | Editar visualmente ambos os campos, preservar HTML, formatação e visibilidade no aluno/professor; nenhuma mudança na numeração pública pelas notas | Perda na conversão, foco/undo, vazamento das notas na projeção | Ida e volta, compatibilidade de aulas existentes, numeração, sanitização, testes de navegador editor/leitura/apresentador |
 | L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos. Carregar o motor sob demanda e testar falha de rede |
 | L6 | **FastSim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do FastSim | Regressão do FastSim + teste de navegador |
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
@@ -1003,7 +1073,7 @@ prazo neste documento.
 | Marco | Etapas | Resultado verificável |
 |---|---|---|
 | **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; limites de reuso do Canvas registrados |
-| **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas |
+| **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c, L4d | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas; autoria rica do texto de leitura e das notas |
 | **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
