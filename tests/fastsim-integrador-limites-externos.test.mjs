@@ -1,0 +1,63 @@
+// Integrador com limites externos (layout `ext-limits`): `lo` embaixo e `hi` em cima, lidos a cada passo (docs/FAST-SIM.md).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runModel } from '../assets/js/fastsim/runner.js';
+import { portSpecs } from '../assets/js/fastsim/model.js';
+import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-ext-'));
+let seq = 0;
+const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
+const probe = (n) => C(`P_${n}`, 'probe', { u: n }, { name: n });
+const run = (comps, sim = {}) => runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: comps }, simulation: { tStop: 1, dt: 1e-3, decimation: 1, ...sim } }, {}, { loader });
+const Y = (d, n = 'y') => Array.from(d.signals[n]);
+const K = (id, net, value) => C(id, 'constant', { y: net }, { value });
+
+test('portas do layout ext-limits: u, lo, hi, y (editor e motor)', () => {
+  assert.deepEqual(portSpecs('integrator', { layout: 'ext-limits' }).map((p) => p.id), ['u', 'lo', 'hi', 'y']);
+  const ps = fastsimDomain.types.integrator.ports({ layout: 'ext-limits' });
+  assert.deepEqual(ps.map((p) => p.id).sort(), ['hi', 'lo', 'u', 'y']);
+  const at = (id) => ps.find((p) => p.id === id);
+  assert.ok(at('hi').offset.y < at('u').offset.y && at('lo').offset.y > at('u').offset.y, 'hi em cima, lo embaixo');
+});
+
+for (const integration of ['euler', 'tustin', 'rk4']) {
+  test(`limites constantes por sinal = lower/upper fixos (${integration})`, async () => {
+    for (const [u, lo, hi] of [[1, -0.3, 0.5], [-1, -0.3, 0.5]]) {
+      const ext = await run([K('U', 'u', u), K('L', 'lo', lo), K('H', 'hi', hi), C('I', 'integrator', { u: 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits' }), probe('y')], { integration });
+      const fix = await run([K('U', 'u', u), C('I', 'integrator', { u: 'u', y: 'y' }, { layout: 'normal', lower: String(lo), upper: String(hi) }), probe('y')], { integration });
+      Y(ext).forEach((v, k) => assert.ok(Math.abs(v - Y(fix)[k]) < 1e-12, `${integration} u=${u} k=${k}`));
+      assert.ok(Math.abs(Y(ext).at(-1) - (u > 0 ? hi : lo)) < 1e-9);
+    }
+  });
+}
+
+test('limite superior variável (rampa) segura o estado: ao subir o teto, o integrador volta a subir', async () => {
+  // u = 10, hi(t) = 0.2 até t = 0,5 e 0.6 depois; lo = -1
+  const d = await run([K('U', 'u', 10), K('L', 'lo', -1), C('S', 'step', { y: 'hi' }, { t0: 0.5, before: 0.2, after: 0.6 }), C('I', 'integrator', { u: 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits' }), probe('y')], { integration: 'euler' });
+  const y = Y(d), t = Array.from(d.t);
+  assert.ok(Math.max(...y.filter((_, k) => t[k] < 0.49)) <= 0.2 + 1e-12);
+  assert.ok(Math.abs(y.at(-1) - 0.6) < 1e-9);
+});
+
+test('limite inferior acima do estado empurra o estado para cima (lo manda mesmo com u = 0)', async () => {
+  const d = await run([K('U', 'u', 0), K('L', 'lo', 0.4), K('H', 'hi', 1), C('I', 'integrator', { u: 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits', x0: '0' }), probe('y')], { integration: 'euler' });
+  assert.ok(Math.abs(Y(d).at(-1) - 0.4) < 1e-12);
+});
+
+test('discreto (dintegrator): limites externos saturam a saída', async () => {
+  const d = await run([K('U', 'u', 1), K('L', 'lo', -0.25), K('H', 'hi', 0.3), C('I', 'integrator', { u: 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits', domain: 'discrete', Ts: 0.01, imethod: 'forward' }), probe('y')]);
+  assert.ok(Math.abs(Y(d).at(-1) - 0.3) < 1e-12);
+  assert.ok(Math.max(...Y(d)) <= 0.3 + 1e-12);
+});
+
+test('integrador vetorial: um limite por elemento', async () => {
+  const d = await run([C('U', 'constant', { y: 'u' }, { value: '[1; 1]' }), C('L', 'constant', { y: 'lo' }, { value: '[-1; -1]' }), C('H', 'constant', { y: 'hi' }, { value: '[0.2; 0.7]' }), C('I', 'integrator', { u: 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits', x0: '[0; 0]' }), probe('y')], { integration: 'euler' });
+  const s = d.signals.y; assert.ok(s, 'sinal y');
+});

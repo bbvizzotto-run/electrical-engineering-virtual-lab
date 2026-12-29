@@ -4884,11 +4884,27 @@
     },
     "lower": {
      "kind": "number",
-     "default": "-inf"
+     "default": "-inf",
+     "when": {
+      "layout": [
+       "normal",
+       "reset",
+       "reset-pause",
+       "wrap-pause"
+      ]
+     }
     },
     "upper": {
      "kind": "number",
-     "default": "inf"
+     "default": "inf",
+     "when": {
+      "layout": [
+       "normal",
+       "reset",
+       "reset-pause",
+       "wrap-pause"
+      ]
+     }
     },
     "layout": {
      "kind": "choice",
@@ -4897,7 +4913,8 @@
       "normal",
       "reset",
       "reset-pause",
-      "wrap-pause"
+      "wrap-pause",
+      "ext-limits"
      ],
      "label": {
       "pt-BR": "Tipo",
@@ -8915,11 +8932,27 @@
     },
     "lower": {
      "kind": "number",
-     "default": "-inf"
+     "default": "-inf",
+     "when": {
+      "layout": [
+       "normal",
+       "reset",
+       "reset-pause",
+       "wrap-pause"
+      ]
+     }
     },
     "upper": {
      "kind": "number",
-     "default": "inf"
+     "default": "inf",
+     "when": {
+      "layout": [
+       "normal",
+       "reset",
+       "reset-pause",
+       "wrap-pause"
+      ]
+     }
     },
     "layout": {
      "kind": "choice",
@@ -8928,7 +8961,8 @@
       "normal",
       "reset",
       "reset-pause",
-      "wrap-pause"
+      "wrap-pause",
+      "ext-limits"
      ],
      "label": {
       "pt-BR": "Tipo",
