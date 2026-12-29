@@ -644,7 +644,9 @@ function loadExample() {
 
 // ---------- boot ----------
 async function boot() {
+  document.documentElement.dataset.loadingPhase = 'translations';
   try { locales = await (await fetch('locales.json', {cache: 'no-cache'})).json(); } catch { locales = {en: {}}; }
+  document.documentElement.dataset.loadingPhase = 'interface';
   lang = resolveLanguage();
   $('#language').value = lang;
   let theme = store.get('eevl-theme'); if (!['auto', 'light', 'dark'].includes(theme)) theme = 'auto';
@@ -735,6 +737,7 @@ async function boot() {
   });
   addEventListener('resize', () => { if (win.open) placeWin(); });
   buildPalette(); updateNetlist();
+  document.documentElement.dataset.loadingPhase = 'editors';
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
@@ -819,6 +822,7 @@ async function boot() {
     window.__editorTestHook = {libraries, get libraryPanel() { return libraryPanel; }, folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, get results() { return results; }};
   }
   exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => saying(tr(key))});
+  document.documentElement.dataset.loadingPhase = 'model';
   const linkedExample = requestedExample(location.href, [...EXAMPLES, {id: DIVIDER_ID}]);
   if (linkedExample) await openExample(linkedExample);
   document.documentElement.dataset.ready = '1';

@@ -3220,7 +3220,9 @@ function syncLessonBar() {
 
 // ---------- boot ----------
 async function boot() {
+  document.documentElement.dataset.loadingPhase = 'translations';
   try { locales = await (await fetch('locales.json', {cache: 'no-cache'})).json(); } catch { locales = {en: {}}; }
+  document.documentElement.dataset.loadingPhase = 'interface';
   // In a slide, the language and the theme of the lesson, without changing the ones that the reader chose on the site.
   const lessonLang = LANGS.find((l) => l.toLowerCase() === lessonStart?.lang.toLowerCase()) ?? LANGS.find((l) => l.split('-')[0] === lessonStart?.lang.split('-')[0]);
   lang = lessonLang ?? resolveLanguage(); $('#language').value = lang;
@@ -3318,6 +3320,7 @@ async function boot() {
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
+  document.documentElement.dataset.loadingPhase = 'editors';
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { keepScript(); if (script === 'reader') { projectTabs.markDirty(); return; } if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); if (script !== 'post') invalidateSimulationResults(); }});
   // "Análises ▾" (post script only): FFT, harmonics/THD, measures in a window, frequency; writes ready code at the cursor or at the end.
   analysisMenu = createAnalysisMenu({host: $('#analysis-host'), tr, hasEditorFocus: () => !!codeEditor?.hasFocus?.(),
@@ -3333,6 +3336,7 @@ async function boot() {
   showScript();
   $('#script-run').addEventListener('click', runScriptTab);
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
+  document.documentElement.dataset.loadingPhase = 'interface';
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
   projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});
@@ -3412,6 +3416,7 @@ async function boot() {
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
+  document.documentElement.dataset.loadingPhase = 'model';
   const linkedExample = requestedExample(location.href, EXAMPLES);
   if (lessonStart) setupLessonStart();
   else if (linkedExample) await openExample(linkedExample); else await openPageLink();
