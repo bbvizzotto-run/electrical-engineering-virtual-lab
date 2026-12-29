@@ -37,7 +37,7 @@ test('the three visualization widgets are FastSim types in their own palette cat
 });
 test('the parameters are the ones of the shared contract, with `label` named `caption` (a name of a component is not a label)', () => {
   for (const type of FASTSIM_WIDGET_TYPES) {
-    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[contractTypeOf(type)].params).map((k) => (k === 'label' ? 'caption' : k)).sort();
+    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[contractTypeOf(type)].params).filter((k) => !(type === 'cmd_slider' && k === 'orientation')).map((k) => (k === 'label' ? 'caption' : k)).sort();
     assert.deepEqual(Object.keys(spec.params).sort(), contract, type);
     assert.deepEqual(Object.keys(fastsimDomain.types[type].params).sort(), contract, type);
   }
@@ -80,12 +80,12 @@ test('the four command widgets are `cmd_*` types with one signal output on the g
     const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
     assert.ok(d, type);
     assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['y', 'signal-out', w, h / 2]]);
-    assert.equal(BLOCKS[type], BLOCKS.input);
+    assert.equal(BLOCKS[type].isInput, true); assert.equal(BLOCKS[type].output, BLOCKS.input.output);
     assert.ok(isFastSimWidget(type));
   }
   assert.ok(fastsimDomain.types.switch && !isFastSimWidget('switch'), 'the power switch is untouched');
   // the initial value reaches the run, and the component id is the channel
-  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3, max: 10, step: 1}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
   assert.ok(r.signals.D1.every((v) => v === 6));
 });
 
@@ -105,3 +105,18 @@ test('the live buffer keeps the last RAW value, also past the decimation (a disp
   assert.equal(w.lastValue('s'), 9);
 });
 
+
+test('before the first command the engine holds the value the face shows (snapped to min, max and step), in a normal run too', async () => {
+  const {initialCommandValue} = await import('../assets/js/editor/domains/fastsim-widgets.js');
+  const p = {min: 0, max: 1, step: 0.3, initial: 0.5};
+  assert.equal(initialCommandValue('cmd_slider', p), 0.6);
+  assert.equal(initialCommandValue('cmd_switch', {initial: true}), 1); assert.equal(initialCommandValue('cmd_button', {}), 0);
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, p), C('D1', 'display', {u: 'x'})]));
+  assert.ok(r.signals.D1.every((v) => Math.abs(v - 0.6) < 1e-12), 'the display sees 0.6, as the slider shows');
+});
+test('the vertical slider is not offered until the Canvas resizes the box and the pin: the box stays 160 x 40 and the parameter is not in the editor', () => {
+  assert.equal('orientation' in fastSimWidgetSpec('cmd_slider').params, false);
+  assert.equal('orientation' in fastsimDomain.types.cmd_slider.params, false);
+  assert.equal(widgetParamsOf({type: 'cmd_slider', params: {orientation: 'vertical'}}).orientation, 'horizontal');
+  const s = getSpec('cmd_slider'); assert.equal(s.W, 160); assert.equal(s.H, 40);
+});

@@ -28,7 +28,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
   const cmdOf = (face) => {
     if (!face) return null;
     const id = face.getAttribute('data-widget-face'), w = widgetOf(id);
-    return w && widgetType(w.type)?.role === 'source' ? {id, type: w.type, params: w.params, face} : null;
+    return w && widgetType(w.type)?.role === 'source' ? {id, type: w.type, params: w.params, disabled: !!w.disabled, face} : null;
   };
   const interactive = () => mode() === 'interact';
   const stateOf = (w) => runState.get(w.id) ?? {};
@@ -62,7 +62,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
     const tl = new DOMPoint(f.x, f.y).matrixTransform(m), br = new DOMPoint(f.x + f.w, f.y + f.h).matrixTransform(m);
     input = container.ownerDocument.createElement('input');
     input.className = 'eevl-widget-input';
-    input.type = 'text'; input.inputMode = 'decimal'; input.value = String(valueOf(w)).replace('.', lang().startsWith('en') ? '.' : ',');
+    input.type = 'text'; input.inputMode = 'decimal'; input.value = String(valueOf(w));   // decimal point in every language (docs/I18N.md); typing accepts . or ,
     input.setAttribute('aria-label', tr('widget.typeValue'));
     Object.assign(input.style, {position: 'absolute', left: `${Math.min(tl.x, br.x) - host.left + container.scrollLeft}px`, top: `${Math.min(tl.y, br.y) - host.top + container.scrollTop}px`,
       width: `${Math.abs(br.x - tl.x)}px`, height: `${Math.abs(br.y - tl.y)}px`});
@@ -85,6 +85,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
     const w = cmdOf(faceAt(ev));
     if (!w) return;
     ev.stopPropagation(); ev.preventDefault();   // the workspace does not select, move or wire the widget while it is operated
+    if (w.disabled) { blocked(w, 'component-disabled'); return; }
     if (!enabled()) { blocked(w, 'disabled'); return; }
     const s = symbolOf(w), pt = local(ev, w.face);
     if (w.type === 'slider') { drag = {id: w.id, slider: true, w}; root.setPointerCapture?.(ev.pointerId); level(w, sliderValueAt(w.params, s.parts.track, pt)); }
@@ -113,7 +114,7 @@ export function attachFaceController({root, container = null, runState, widgetOf
     if (!interactive() || ev.target.closest?.('input')) return;
     const w = cmdOf(faceOf(ev.target));
     if (!w) return;
-    if (!enabled()) { if (ev.key === 'Enter' || ev.key === ' ') { ev.stopPropagation(); blocked(w, 'disabled'); } return; }
+    if (w.disabled || !enabled()) { if (ev.key === 'Enter' || ev.key === ' ') { ev.stopPropagation(); blocked(w, w.disabled ? 'component-disabled' : 'disabled'); } return; }
     if (w.type === 'numeric' && ev.key === 'Enter') { ev.stopPropagation(); ev.preventDefault(); openInput(w); return; }
     if (ev.repeat && w.type === 'button') { ev.stopPropagation(); ev.preventDefault(); return; }
     const c = keyCommand(w.type, w.params, valueOf(w), ev.key);

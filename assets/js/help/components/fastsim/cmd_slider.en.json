@@ -42,9 +42,6 @@
       },
       "initial": {
         "text": "Value before the first command and after a restart."
-      },
-      "orientation": {
-        "text": "Horizontal or vertical."
       }
     },
     "notes": [

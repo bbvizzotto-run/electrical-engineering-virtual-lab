@@ -3056,7 +3056,6 @@
   "param.cmd_slider.max": "Máximo",
   "param.cmd_slider.step": "Passo",
   "param.cmd_slider.initial": "Valor inicial",
-  "param.cmd_slider.orientation": "Orientação",
   "param.cmd_numeric.caption": "Título",
   "param.cmd_numeric.unit": "Unidade",
   "param.cmd_numeric.min": "Mínimo",
@@ -3096,7 +3095,8 @@
   "widget.disabled": "Este comando fica desabilitado enquanto a simulação não está ao vivo.",
   "tb.canvasMode": "Modo do Canvas",
   "widget.blocked": "Os comandos funcionam no modo Interagir durante uma execução ao vivo e não pausada.",
-  "run.inputsLost": "Comandos não aplicados: {refused} recusados (fila cheia), {discarded} ainda na fila quando a execução terminou."
+  "run.inputsLost": "Comandos não aplicados: {refused} recusados (fila cheia), {discarded} ainda na fila quando a execução terminou.",
+  "widget.blockedComponent": "Este componente está desabilitado no modelo: não participa da simulação e não recebe comandos."
  },
  "en": {
   "lib.updateThere": "The library (version {version}) has another version of this component.",
@@ -6155,7 +6155,6 @@
   "param.cmd_slider.max": "Maximum",
   "param.cmd_slider.step": "Step",
   "param.cmd_slider.initial": "Initial value",
-  "param.cmd_slider.orientation": "Orientation",
   "param.cmd_numeric.caption": "Title",
   "param.cmd_numeric.unit": "Unit",
   "param.cmd_numeric.min": "Minimum",
@@ -6195,7 +6194,8 @@
   "widget.disabled": "This command is disabled while the simulation is not running live.",
   "tb.canvasMode": "Canvas mode",
   "widget.blocked": "Commands work in Interact mode during a live run that is not paused.",
-  "run.inputsLost": "Commands not applied: {refused} refused (queue full), {discarded} still waiting when the run ended."
+  "run.inputsLost": "Commands not applied: {refused} refused (queue full), {discarded} still waiting when the run ended.",
+  "widget.blockedComponent": "This component is disabled in the model: it is not part of the simulation and takes no commands."
  },
  "es": {
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
@@ -9254,7 +9254,6 @@
   "param.cmd_slider.max": "Máximo",
   "param.cmd_slider.step": "Paso",
   "param.cmd_slider.initial": "Valor inicial",
-  "param.cmd_slider.orientation": "Orientación",
   "param.cmd_numeric.caption": "Título",
   "param.cmd_numeric.unit": "Unidad",
   "param.cmd_numeric.min": "Mínimo",
@@ -9294,6 +9293,7 @@
   "widget.disabled": "Este comando está deshabilitado mientras la simulación no se ejecuta en vivo.",
   "tb.canvasMode": "Modo del Canvas",
   "widget.blocked": "Los comandos funcionan en modo Interactuar durante una ejecución en vivo no pausada.",
-  "run.inputsLost": "Comandos no aplicados: {refused} rechazados (cola llena), {discarded} aún en cola al terminar la ejecución."
+  "run.inputsLost": "Comandos no aplicados: {refused} rechazados (cola llena), {discarded} aún en cola al terminar la ejecución.",
+  "widget.blockedComponent": "Este componente está deshabilitado en el modelo: no participa en la simulación y no recibe comandos."
  }
 }

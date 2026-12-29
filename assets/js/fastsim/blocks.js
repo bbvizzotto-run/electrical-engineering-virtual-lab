@@ -36,7 +36,7 @@ import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './trans
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
-import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
+import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
@@ -2762,6 +2762,7 @@ BLOCKS.probe = {
  * boundary (`c.inputs`, see `commands` in engine.js) and held until the next one; before any command it holds `initial`. The block id is the channel.
  */
 BLOCKS.input = {
+  isInput: true,   // the engine recognizes the channels of the commands by this mark (the command widgets are aliases of the block)
   feedthrough: () => false, sampleTime: () => 0,
   widths: () => [1],
   init: (p, c) => ({ id: String(c.id), v: Number(p.initial) || 0 }),
@@ -2774,7 +2775,7 @@ BLOCKS.to_file = BLOCKS.probe;
 export const WIDGET_SINKS = new Set(FASTSIM_SINK_TYPES);
 for (const t of WIDGET_SINKS) BLOCKS[t] = BLOCKS.probe;
 /** Command widgets: the same block as `input`; the component id is the channel the page commands. */
-for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = BLOCKS.input;
+for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => ({ id: String(c.id), v: initialCommandValue(t, p) })};   // the value before the first command is the one the face shows (snapped to min / max / step)
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

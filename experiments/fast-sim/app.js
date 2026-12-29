@@ -1894,16 +1894,16 @@ let canvasMode = 'edit';
 const commandsOn = () => !!(worker && liveRun && !paused);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
-  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c)} : null; },
+  widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c), disabled: c.disabled === true} : null; },
   onCommand: (c) => worker?.postMessage({type: 'input', id: c.id, kind: c.kind, value: c.value}),
-  onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : 'widget.err.typed.format')),
+  onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')),
 });
 mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
 /** Command widgets follow the run: enabled during a live run that is not paused (a pause freezes the value); a restart or the end of the run returns them to the Inspector's initial value. */
 function syncCommandWidgets() {
   const cmds = doc.state.components.filter((c) => isFastSimCommand(c.type)), live = !!(worker && liveRun);
   if (!live || paused) faceCtl.releaseAll();
-  widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: !paused} : {enabled: false}])));
+  widgetRunState.setMany(Object.fromEntries(cmds.map((c) => [c.id, live ? {...(widgetRunState.get(c.id) ?? {}), enabled: !paused && c.disabled !== true} : {enabled: false}])));
 }
 widgetRunState.subscribe((ids) => { try { refreshWidgetFaces($('#canvas'), doc.state.components, ids); } catch (e) { console.error('widgets', e.message); } });
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */

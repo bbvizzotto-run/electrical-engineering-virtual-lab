@@ -1754,19 +1754,6 @@
       "en": "Initial value",
       "es": "Valor inicial"
      }
-    },
-    "orientation": {
-     "kind": "choice",
-     "default": "horizontal",
-     "choices": [
-      "horizontal",
-      "vertical"
-     ],
-     "label": {
-      "pt-BR": "Orientação",
-      "en": "Orientation",
-      "es": "Orientación"
-     }
     }
    }
   },
