@@ -40,3 +40,15 @@ test('no Worker at all: each job says why, and it ends', async () => {
   const bad = [], r = runScenarios(jobs(2), { makeWorker: () => { throw new Error('blocked'); }, limit: 2, onResult: () => {}, onError: (s, m) => bad.push(m.message) });
   await r.finished; assert.deepEqual(bad, ['blocked', 'blocked']);
 });
+
+test('power flow workers finish on flowResult, preserving per-scenario outputs', async () => {
+  const l = lab(), got = [], bad = [];
+  const r = runScenarios(jobs(3).map(j=>({...j,message:{...j.message,type:'flow'}})), {makeWorker:l.makeWorker,limit:2,onResult:(s,m)=>got.push([s.name,m.results]),onError:(s,m)=>bad.push(s.name)});
+  await tick();
+  l.all[1].say({type:'flowResult',results:[{ok:true}]});
+  l.all[0].say({type:'error',message:'failure'});
+  l.all[2].say({type:'flowResult',results:[{ok:true,buses:[]}]});
+  await r.finished;
+  assert.deepEqual(got,[['s1',[{ok:true}]],['s2',[{ok:true,buses:[]}]]]);
+  assert.deepEqual(bad,['s0']); assert.equal(l.most,2);
+});

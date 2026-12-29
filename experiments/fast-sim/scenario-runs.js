@@ -33,7 +33,7 @@ export function runScenarios(jobs, {makeWorker, limit = 2, onResult, onError, on
       if (data.type === 'progress') { part[i] = Math.min(1, data.fraction ?? 0); report(); }
       else if (data.type === 'log') onLog(scenario, String(data.text ?? ''));
       else if (data.type === 'error') end(() => onError(scenario, data));
-      else if (data.type === 'result') end(() => onResult(scenario, data));
+      else if (data.type === 'result' || data.type === 'flowResult') end(() => onResult(scenario, data));
     };
     w.postMessage(message);
     if (paused) w.postMessage({type: 'pause'});

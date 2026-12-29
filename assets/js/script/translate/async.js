@@ -29,7 +29,7 @@ import { makeCompileError } from './support.js';
 import { asksParallel } from './parallel-objective.js';
 
 /** Funções do registro que esperam (o código gerado as chama por rt.callAsync). */
-export const ASYNC_FUNCTIONS = Object.freeze(new Set(['simulate', 'validate']));
+export const ASYNC_FUNCTIONS = Object.freeze(new Set(['simulate', 'validate', 'powerflow']));
 /** Funções do registro que chamam uma função recebida e sabem esperar por ela (entradas com `steps`, runtime/fn-handles.js). */
 export const STEPPED_FUNCTIONS = Object.freeze(new Set(['fminsearch', 'fminbnd', 'fzero', 'particleswarm']));
 

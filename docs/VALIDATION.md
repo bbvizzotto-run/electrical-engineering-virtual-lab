@@ -27,6 +27,7 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 
 | Modelo | Relatório | Limite da evidência |
 |---|---|---|
+| FastSim SEP: IEEE 33 barras, contingências N-1 | [SEP-IEEE33.md](SEP-IEEE33.md) | 33 casos vs. sweep radial independente; sem ferramenta externa nem ensaio |
 | Template RC | seção abaixo | solução analítica de primeira ordem |
 | Tiristor RL e retificador de 12 pulsos | [evidências parciais](../scripts/validation/fastsim-rectifier-12-pulse/README.md) | solução analítica para um SCR RL; comparação externa completa do retificador pendente |
 | RC/RL/RLC | [linear-circuits.md](validation/linear-circuits.md) | comparação analítica, energia e convergência |

@@ -289,13 +289,13 @@ isstruct istable istimetable isvector j join kron kurtosis latexname legend leng
 logical loglog logm logspace lower lqe lqr lsim lu lyap mad mag2db margin mat2str max mean median mesh
 meshgrid min minreal mod mode movmean nchoosek ndims nichols nnz norm normcdf norminv normpdf nthroot null
 num2cell num2str numel nyquist obsv ode23 ode45 ones order orth pade parallel particleswarm periodogram
-permute pi pinv place plot plot3 polar polarplot pole poly polyder polyfit polyint polyval pow2db power pq
-prctile print prod pwelch pzmap qfunc qfuncinv qr quantile rand randi randn randperm range rank readmatrix
-readtable real realmax realmin rectpuls rem repmat reshape residue retime rlocus rmmissing rms rng roots round
-sawtooth scatter scatter3 semilogx semilogy series set sgtitle shading sigfreq sign simulate sin sinc sinh
-size skewness sort sortrows sprintf sqrt sqrtm square squeeze ss ssdata stairs std stem step stepinfo
-str2double strcat strcmp strcmpi strncmp strncmpi strrep strtrim struct struct2table subplot sum summary surf
-svd synchronize table table2struct table2timetable tail tan tanh text tf tfdata thd tic timetable
+permute pi pinv place plot plot3 polar polarplot pole poly polyder polyfit polyint polyval pow2db power
+powerflow pq prctile print prod pwelch pzmap qfunc qfuncinv qr quantile rand randi randn randperm range rank
+readmatrix readtable real realmax realmin rectpuls rem repmat reshape residue retime rlocus rmmissing rms rng
+roots round sawtooth scatter scatter3 semilogx semilogy series set sgtitle shading sigfreq sign simulate sin
+sinc sinh size skewness sort sortrows sprintf sqrt sqrtm square squeeze ss ssdata stairs std stem step
+stepinfo str2double strcat strcmp strcmpi strncmp strncmpi strrep strtrim struct struct2table subplot sum
+summary surf svd synchronize table table2struct table2timetable tail tan tanh text tf tfdata thd tic timetable
 timetable2table title toc trace trapz tril tripuls triu true unique unwrap upper upsample validate var vertcat
 view warning who width winstats writematrix writetable xcorr xlabel xlim xor ylabel ylim yyaxis zero zeros
 zlabel zlim zpk zpkdata zscore π
