@@ -74,7 +74,8 @@
     "notes": [
       "Los valores fuera del eje vertical fijo se cortan en los bordes del gráfico.",
       "En el modo Interactuar, durante la ejecución, el botón de la esquina congela la pantalla y la suelta; la simulación y la adquisición continúan. Después de un Único, vuelve a armar el disparo.",
-      "El punto junto al botón es verde cuando la pantalla se actualiza, gris a la espera del disparo y rojo cuando está detenida."
+      "El punto junto al botón es verde cuando la pantalla se actualiza, gris a la espera del disparo y rojo cuando está detenida.",
+      "En el Inspector y en el menú contextual del osciloscopio, \"Abrir como figura\" lleva el intervalo de la pantalla, con todas las muestras guardadas, a una figura con zoom y cursores; \"Descargar CSV de las muestras\" guarda todo lo que conserva el búfer. Los dos funcionan durante la ejecución, al final y después de Detener."
     ]
   },
   "examples": [

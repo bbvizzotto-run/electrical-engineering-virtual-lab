@@ -630,7 +630,9 @@ com as amostras brutas, também em pausa. No fim, elas vão em `result.instrumen
 **Osciloscópio no Canvas (W5a, instrumento).** O widget `scope` guarda no modelo o modo, a borda, o nível, a posição e o holdoff do trigger, o tempo guardado, o período de salvamento e o máximo de
 amostras (`scopeSettings`). Com `scopes: true` na mensagem `run`, o Worker cria um instrumento por `scope`, com os parâmetros já avaliados. A tela usa só `{type:'instruments'}`
 (`screenLines`, `trace.js`). No modo Interagir, o botão da face (`parts.hold`, `onHold`) congela a tela ou arma um Single; a aquisição continua. As amostras brutas da execução terminada ficam
-na página, fora do resultado guardado para comparação. Verificação: `scripts/check-fastsim-scope-browser.mjs`.
+na página, fora do resultado guardado para comparação. Ao parar, a página libera a interface e pede as amostras com `{type:'collect'}`; o Worker responde `{type:'collected', instruments}` e é encerrado
+(ou encerrado sem elas após 3 s, se estiver ocupado). `assets/js/fastsim/scope-samples.js` escolhe as amostras do intervalo da tela para a figura (`curvesSpec`, com o zoom e os cursores
+das Figuras) e gera o CSV de tudo o que o buffer guarda. Verificação: `scripts/check-fastsim-scope-browser.mjs`.
 
 **Comandos gravados num cenário (W3b).** `createTimedReplay` (`command-queue.js`, sem motor) repete `[{t, id, kind, value}]` pelo instante, com as regras
 da fila: vale o último nível de cada id e no máximo uma transição por id em cada passo. O FastSim guarda os comandos no cenário do `.evlm`

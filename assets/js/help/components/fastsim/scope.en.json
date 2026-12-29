@@ -74,7 +74,8 @@
     "notes": [
       "Values outside the fixed vertical axis are cut at the edges of the plot.",
       "In Interact mode, during the run, the button in the corner holds the screen and releases it; the simulation and the acquisition go on. After a Single, it arms the trigger again.",
-      "The dot beside the button is green while the screen updates, gray while it waits for the trigger and red when it is held."
+      "The dot beside the button is green while the screen updates, gray while it waits for the trigger and red when it is held.",
+      "In the Inspector and in the context menu of the scope, \"Open as a figure\" takes the interval on the screen, with every stored sample, to a figure with zoom and cursors; \"Download CSV of the samples\" saves all that the buffer keeps. Both work during the run, at its end and after Stop."
     ]
   },
   "examples": [

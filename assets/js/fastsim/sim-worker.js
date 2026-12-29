@@ -5,7 +5,7 @@ import { changesByRun, resolveComponents, runModel, runReaderScript, runScriptRo
 import { withReferenceFigures } from './reference-figures.js';
 import { summarizeVars, workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
-import { createInstruments, rowsBuffers } from './instruments.js';
+import { createInstruments, rowsBuffers, keptBuffers } from './instruments.js';
 import { scopeInstruments } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { createCommandQueue, createTimedReplay } from '../editor/widgets/command-queue.js?v=1.1.183';
 
@@ -31,7 +31,13 @@ self.onmessage = async (ev) => {
   }
   if (msg.type === 'instrument') {   // also while the run is paused: the buffer can be read and the trigger changed
     const r = instruments ? instruments.control(String(msg.id), msg.action, msg.settings) : { error: 'no-run' };
-    self.postMessage({ type: 'instrumentReply', id: msg.id, action: msg.action, request: msg.request, ...r }, rowsBuffers(r.rows));
+    self.postMessage({ type: 'instrumentReply', id: msg.id, action: msg.action, request: msg.request, ...r }, [...rowsBuffers(r.rows), ...keptBuffers(r.data)]);
+    return;
+  }
+  if (msg.type === 'collect') {   // the page is stopping the run: it waits (this Worker is ended next) and gives the raw samples that would be lost with it
+    paused = true;
+    const kept = instruments?.all() ?? {};
+    self.postMessage({ type: 'collected', instruments: kept }, Object.values(kept).flatMap(keptBuffers));
     return;
   }
   if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }
@@ -142,7 +148,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    for (const k of Object.values(kept ?? {})) for (const rows of [k.stored, k.capture]) for (const b of rowsBuffers(rows)) seen.add(b);
+    for (const k of Object.values(kept ?? {})) for (const b of keptBuffers(k)) seen.add(b);
     self.postMessage({ type: 'result', ...(kept ? { instruments: kept } : {}), inputLog: r.inputLog, inputRefused: (r.inputRefused ?? 0) + (commandQueue?.refused ?? 0), inputDiscarded: r.inputDiscarded, t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: withReferenceFigures(r), ...(changesByRun(msg.model) ? { scriptVars: { init: r.initVars, post: r.postVars } } : {}), stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, ...(r.postError ? { postError: r.postError } : {}), workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });

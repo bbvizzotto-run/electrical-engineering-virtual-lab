@@ -39,7 +39,7 @@ import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/vi
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
 import {componentHelpUrl} from '../../assets/js/help/component-help.js';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
-import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
+import {tranWaveformSpec, acBodeSpec, curvesSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
 import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
@@ -59,6 +59,7 @@ import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasPro
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
 import {estimateMinTs} from '../../assets/js/fastsim/min-ts.js';
+import {screenCurves, samplesCsv} from '../../assets/js/fastsim/scope-samples.js?v=1.1.183';
 import {parseSignalText, signalCsv, fileOf, tableName} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
@@ -223,7 +224,7 @@ function clearSimulationResults({silent = false} = {}) {
   if (worker || $('#run-sim').disabled) endRun();
   liveRun = null;
   lastResult = null; lastPlotNames = [];
-  scopes.clear(); scopeData = null; widgetRunState.clear();   // the visualization widgets go back to blank
+  endCollect(); scopes.clear(); scopeData = null; widgetRunState.clear();   // the visualization widgets go back to blank
   window.__fastSimLastResult = null;
   syncSaveRun(); syncScriptRun();
   sigInfo = {};
@@ -1932,6 +1933,56 @@ function holdScope(id) {
   else { s.frozen = true; s.still = s.view && {...s.view, state: s.state}; }
   showScopes([id]);
 }
+let collecting = null;   // {worker, timer}: a stopped run whose Worker still has to hand over its raw samples
+const COLLECT_MS = 3000, ASK_MS = 5000;
+function endCollect() { if (!collecting) return; clearTimeout(collecting.timer); collecting.worker.terminate(); collecting.done(); collecting = null; }
+/** Stop: the page is free at once, and the Worker `w` ends as soon as it gives the samples of the oscilloscopes (or after COLLECT_MS, when it is busy). */
+function collectScopes(w) {
+  let done; const ready = new Promise((r) => { done = r; });
+  collecting = {worker: w, done, ready, timer: setTimeout(endCollect, COLLECT_MS)};
+  w.onerror = (e) => { e.preventDefault?.(); if (collecting?.worker === w) endCollect(); };
+  w.onmessage = ({data: msg}) => { if (collecting?.worker !== w || (msg?.type !== 'collected' && msg?.type !== 'result')) return; scopeData = msg.instruments ?? null; endCollect(); };
+  w.postMessage({type: 'collect'});
+}
+let asked = 0;
+/** What the oscilloscope `id` keeps, {channels, stored, capture, memory}, from the run in progress or from the last one; null when there is nothing. */
+async function scopeSamples(id) {
+  if (collecting) await collecting.ready;
+  const w = worker;
+  if (!w || !scopes.has(id)) return scopeData?.[id] ?? null;
+  const request = ++asked;
+  const data = await new Promise((resolve) => {
+    const end = (v) => { clearTimeout(timer); w.removeEventListener('message', on); resolve(v); }, timer = setTimeout(end, ASK_MS, null);
+    const on = ({data: msg}) => { if (msg?.type === 'instrumentReply' && msg.request === request) end(msg.data ?? null); else if (msg?.type === 'result' || msg?.type === 'error') end(null); };
+    w.addEventListener('message', on); w.postMessage({type: 'instrument', id, action: 'all', request});
+  });
+  return data ?? scopeData?.[id] ?? null;   // the run ended meanwhile: its samples came with the result
+}
+const scopeTitle = (id) => String(doc.getComponent(id)?.params.caption || '').trim() || id;
+/** The interval on the screen of a scope as a figure, with every stored sample: the zoom and the cursors are the ones of the figures. */
+async function openScopeFigure(id) {
+  const s = scopes.get(id), view = s?.frozen ? s.still : s?.view, n = runId, data = await scopeSamples(id), seen = data && screenCurves(data, view);
+  if (n !== runId) return;
+  if (!seen) { say(tr('scope.noData')); return; }
+  if (seen.reduced) log(tr('scope.reduced', {name: id}), 'warn');
+  const fig = Math.max(nextFig, ...shownFigs.map((k) => k + 1)); nextFig = fig + 1; shownFigs.push(fig);
+  figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: curvesSpec(seen.curves, {id: fig, labels: {x: tr('run.timeAxis'), y: String(doc.getComponent(id)?.params.unit ?? ''), title: scopeTitle(id)}})}], current: fig});
+  try { shell.expand('right'); } catch { /* the pane is already open */ }
+  if (mobile?.isPhone()) mobile.showPanel('ws');
+}
+/** CSV of all the samples a scope keeps (its "stored time"), not only of the screen. */
+async function saveScopeCsv(id) {
+  const n = runId, data = await scopeSamples(id), text = data && n === runId ? samplesCsv(data) : null;
+  if (n !== runId) return;
+  if (!text) { say(tr('scope.noData')); return; }
+  download(`${fileStem(model)}-${id}.csv`.replace(/[^\p{L}\p{N} ._-]+/gu, '_'), 'text/csv', text);
+  document.dispatchEvent(new CustomEvent('eevl-export'));
+}
+function buildScopePanel(comp, {h, t}) {
+  if (comp.type !== 'scope' || path.length) return null;
+  const button = (act, key, run) => { const b = h('button', {type: 'button', class: 'eev-btn', 'data-act': act, title: t(`${key}Tip`), text: t(key)}); b.addEventListener('click', () => run(comp.id)); return b; };
+  return h('div', {class: 'eev-actions'}, button('scope-figure', 'scope.figure', openScopeFigure), button('scope-csv', 'scope.csv', saveScopeCsv));
+}
 let commandsKnown = false;   // the Worker already told the values the run uses for the parameters of the widgets: before that a face could show, and step from, another initial value
 const commandsOn = () => !!(worker && liveRun && commandsKnown && !paused && !replaying);
 const faceCtl = attachFaceController({
@@ -2328,7 +2379,9 @@ async function runSweep(m) {
   w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params, engine: kernelEngine()});
 }
 function stopSimulation() { queueMicrotask(refreshScenarios); if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
-  runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
+  runId++;
+  if (worker && scopes.size) { collectScopes(worker); worker = null; }   // endRun does not end it: collectScopes does
+  endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
 // ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
 const tabLists = {};
@@ -3256,11 +3309,14 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
-      if (!seg) return groupMenu(view.getSelection().filter((k) => k[0] === 'c').map((k) => k.slice(2)));
+      if (!seg) {
+        const ids = view.getSelection().filter((k) => k[0] === 'c').map((k) => k.slice(2)), one = ids.length === 1 && !path.length && doc.getComponent(ids[0])?.type === 'scope' ? ids[0] : null;
+        return [...(one ? [{id: 'fs-scope-figure', label: tr('scope.figure'), run: () => openScopeFigure(one)}, {id: 'fs-scope-csv', label: tr('scope.csv'), run: () => saveScopeCsv(one)}] : []), ...groupMenu(ids)];
+      }
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
       const has = probeList().some((p) => !p.vars && netOfRef(probePin(p), doc)?.id === net.id);

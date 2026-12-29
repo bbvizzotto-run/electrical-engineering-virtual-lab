@@ -33,6 +33,10 @@ const press = async (id) => {   // the button in the lower right corner
 const state = (id) => ev(`(()=>{const s=${T}.scopes.get(${J(id)});return s&&{state:s.state,frozen:s.frozen,n:s.view?.n??0,t1:s.view?.t1??0}})()`);
 const running = () => ev(`document.querySelector('#run-sim').disabled`);
 
+// the action of the context menu of a scope: the same as the button of the Inspector
+const act = async (id, act) => { await ev(`${T}.view.selectComponents([${J(id)}]);${T}.view.inspector.show(${J(id)})`); await wait(() => ev(`!!document.querySelector('[data-act=${J(act)}]')`), 'the buttons of the scope'); await ev(`document.querySelector('[data-act=${J(act)}]').click()`); };
+const figs = () => ev(`${T}.figures.exportState().figures.map(f=>{const s=f.spec??f;return {id:s.id,title:s.axes[0].title,names:s.axes[0].traces.map(t=>t.name),n:s.axes[0].traces[0].x.length,from:s.axes[0].traces[0].x[0],to:s.axes[0].traces[0].x.at(-1)}})`);
+
 try {
   await size(1366, 850);
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','en');localStorage.setItem('eevl-theme','light');localStorage.setItem('eevl-fast-sim-live','1')}catch{}`});
@@ -64,7 +68,12 @@ try {
   // the keyboard holds it too, also with the run paused
   await ev(`document.querySelector('#pause-sim').click()`); await sleep(200);
   await ev(`${face('O1')}.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`); assert.equal((await state('O1')).frozen, true); await shot('02-paused-held');
+  // the held interval as a figure during the run: its raw samples come from the Worker; the depth (0.02 s) still has it or the picture says it is reduced
+  const shown = await ev(`(()=>{const v=${T}.scopes.get('O1').still;return {t0:v.t0,t1:v.t1}})()`);
+  await act('O1', 'scope-figure'); await wait(async () => (await figs()).some((f) => f.title === 'PWM'), 'figure of the held screen');
+  const live = (await figs()).find((f) => f.title === 'PWM'); assert.deepEqual(live.names, ['O1(1)', 'O1(2)']); assert.ok(live.from >= shown.t0 - 2e-6 && live.to <= shown.t1 + 2e-6 && live.to - live.from > 0.0039, J({live, shown}));
   await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');
+  await wait(() => ev(`!!${T}.scopeData`), 'the samples of the stopped run'); assert.ok(await ev(`${T}.scopeData.O1.stored.t.length`) > 15000, 'every step of the stored time');
   assert.equal((await lines('O1')).length, 2, 'the picture stays after the run'); assert.equal(await dot('O1'), '', 'without the button');
 
   // a finished run, not live: the picture and the raw samples of every step
@@ -73,6 +82,12 @@ try {
   const d = await ev(`(()=>{const q=${T}.scopeData.O1;return {ch:q.channels,n:q.stored.t.length,from:q.stored.t[0],to:q.stored.t[q.stored.t.length-1],inResult:'instruments' in window.__fastSimLastResult}})()`);
   assert.deepEqual(d.ch, ['O1(1)', 'O1(2)']); assert.ok(d.n >= 20000, `${d.n} raw samples`); assert.ok(Math.abs(d.to - 0.05) < 1e-9 && d.from <= 0.03 + 1e-6); assert.equal(d.inResult, false);
   assert.equal((await lines('O1')).length, 2); await shot('03-finished');
+  // figure and CSV of the finished run
+  await act('O3', 'scope-figure'); await wait(async () => (await figs()).some((f) => f.title === 'free'), 'figure of the last window');
+  const f3 = (await figs()).find((f) => f.title === 'free'); assert.ok(f3.n >= 3999 && f3.n <= 4002, `${f3.n} samples: every step of 4 ms`); assert.ok(Math.abs(f3.to - 0.05) < 1e-9);
+  await ev(`(()=>{const make=URL.createObjectURL;window.__csv=null;URL.createObjectURL=(b)=>{b.text().then(t=>{window.__csv=t});return make.call(URL,b)}})()`);
+  await act('O1', 'scope-csv'); await wait(() => ev(`!!window.__csv`), 'CSV'); const csv = await ev(`(()=>{const l=window.__csv.trim().split('\\n');return {head:l[0],n:l.length-1}})()`);
+  assert.equal(csv.head, 't,O1(1),O1(2)'); assert.equal(csv.n, d.n); await shot('04-figure');
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Oscilloscope in the FastSim: passed.');
 } finally { await page.close(); }

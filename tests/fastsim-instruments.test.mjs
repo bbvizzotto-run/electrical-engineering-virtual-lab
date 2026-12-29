@@ -75,7 +75,12 @@ test('the Worker reports during the run, answers while it runs and gives the raw
     const first = await until((m) => m.type === 'instruments'); assert.equal(first.list[0].id, 'S');
     await post({type: 'instrument', id: 'S', action: 'arm', request: 7}); assert.equal((await until((m) => m.type === 'instrumentReply')).request, 7);
     await post({type: 'instrument', id: 'S', action: 'stored', request: 8}); const r = await until((m) => m.request === 8); assert.ok(r.rows.t.length > 1000 && r.rows.y.length === 2);
+    await post({type: 'instrument', id: 'S', action: 'all', request: 9}); const w = (await until((m) => m.request === 9)).data; assert.deepEqual(w.channels, r.channels); assert.ok(w.stored.t.length > 1000 && w.capture.n >= 1);
     await done; const end = await until((m) => m.type === 'result'); const k = end.instruments.S; assert.ok(Math.abs(k.stored.t.at(-1) - 1.5) < 1e-9); assert.ok(k.stored.t.length >= 10000); assert.ok(k.capture.n >= 1);
     assert.ok(sent.filter((m) => m.type === 'instruments').length >= 2);
+    // stop: the Worker waits and gives the samples; the page then ends it (here, it goes on so that the test ends)
+    sent.length = 0; const again = post({type: 'run', engine: 'js', model: model({tStop: 1.5}), instrumentMs: 20, instruments: [{id: 'S', signals: ['vc'], settings: {window: 2e-3, depth: 0.01, mode: 'free'}}]});
+    await until((m) => m.type === 'instruments'); await post({type: 'collect'}); const kept = (await until((m) => m.type === 'collected')).instruments.S;
+    assert.ok(kept.stored.t.length > 1000 && kept.stored.t.at(-1) < 1.5); await post({type: 'resume'}); await again;
   } finally { delete globalThis.self; globalThis.Blob = NodeBlob; URL.createObjectURL = createUrl; }
 });
