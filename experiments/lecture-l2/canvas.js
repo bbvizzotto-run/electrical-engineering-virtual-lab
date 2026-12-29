@@ -1084,6 +1084,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
         address.hidden = true;
         element.append(address);
         mountLectureApp(element, EEVL_SITE, previewSite, LECTURE_COMPACT_APPS);
+        // The preview is not interactive: the frame takes neither the mouse nor the Tab key, so nothing can change in it by mistake.
+        const frame = element.querySelector('iframe');
+        const lock = frame => { frame.tabIndex = -1; frame.inert = true; };
+        if (frame) lock(frame);
+        else new MutationObserver((_records, watch) => { const added = element.querySelector('iframe'); if (added) { lock(added); watch.disconnect(); } }).observe(element, { childList: true });
       }
     }, 400);
   }

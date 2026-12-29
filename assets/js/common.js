@@ -37,16 +37,9 @@ export async function registerPWA() {
   if (!('serviceWorker' in navigator)) return;
   // A page inside another one (an application in a slide of the Lecture) leaves the worker to the page that holds it.
   if (globalThis.top && globalThis.top !== globalThis) return;
-  // The pages come from the network first, so a new worker has nothing to teach the page that is open: it takes over by itself, and the
-  // page is never reloaded behind the person's back, which would lose the work in it. Only when the page has just opened, and
-  // nothing was done in it, the new version is loaded at once.
-  let touched = false, reloading = false;
-  for (const type of ['pointerdown', 'keydown', 'input']) addEventListener(type, () => { touched = true; }, {capture: true, once: true});
-  const controlled = Boolean(navigator.serviceWorker.controller);
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!controlled || reloading || touched || !navigator.serviceWorker.controller) return;
-    reloading = true; location.reload();
-  });
+  // The pages come from the network first, so a new worker has nothing to teach the page that is open: it takes over by itself, and no
+  // page is ever reloaded behind the person's back, which would lose the work in it (also in the frames of the legacy simulators, where
+  // the page cannot see what is done). The next visit uses the new version.
   try {
     const registration = await navigator.serviceWorker.register(new URL('service-worker.js', siteRoot), {scope: siteRoot.pathname});
     const takeOver = () => registration.waiting?.postMessage({type: 'SKIP_WAITING'});
