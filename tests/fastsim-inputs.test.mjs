@@ -99,3 +99,11 @@ test('commands still waiting when the run ends are reported as discarded, never 
   const r = await runModel(model(), {}, {loader, keepResult: true, commands: q});
   assert.equal(r.inputLog.length, 101); assert.equal(r.inputDiscarded, 49);
 });
+
+test('a command widget (`cmd_slider`) is an input channel under its component id', async () => {
+  const m = model(); m.netlist.components[0] = {id: 'S1', type: 'cmd_slider', params: {initial: 1}, ports: {y: 'x'}};
+  const q = first([['S1', 5]]);
+  const r = await runModel(m, {}, {loader, keepResult: true, commands: q});
+  assert.equal(r.inputLog.length, 1); assert.equal(r.inputLog[0].id, 'S1');
+  assert.equal(at(r, 0.005), 10);
+});

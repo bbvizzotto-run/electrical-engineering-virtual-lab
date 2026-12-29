@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {WIDGET_SINKS, BLOCKS} from '../assets/js/fastsim/blocks.js';
 import {fastsimDomain, FASTSIM_CATEGORIES, getSpec} from '../assets/js/editor/domains/fastsim.js';
-import {FASTSIM_WIDGET_TYPES, fastSimWidgetSpec, contractParams, widgetParamsOf, isFastSimWidget} from '../assets/js/editor/domains/fastsim-widgets.js';
+import {FASTSIM_WIDGET_TYPES, FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, contractTypeOf, fastSimWidgetSpec, contractParams, widgetParamsOf, isFastSimWidget} from '../assets/js/editor/domains/fastsim-widgets.js';
 import {WIDGET_TYPES, widgetSize} from '../assets/js/editor/widgets/contract.js';
 import {sinkState, lastFinite} from '../assets/js/editor/widgets/sink-feed.js';
 import {createRunState} from '../assets/js/editor/widgets/run-state.js';
@@ -20,10 +20,10 @@ const model = (components, simulation) => ({format: 'eevl-fastsim-model', versio
 const run = (m) => runModel(m, {}, {loader});
 
 test('the three visualization widgets are FastSim types in their own palette category, sinks with one signal input on the grid', () => {
-  assert.deepEqual([...FASTSIM_WIDGET_TYPES], ['display', 'led', 'scope']);
-  assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_WIDGET_TYPES]);
-  assert.deepEqual(FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types, ['display', 'led', 'scope']);
-  for (const type of FASTSIM_WIDGET_TYPES) {
+  assert.deepEqual([...FASTSIM_SINK_TYPES], ['display', 'led', 'scope']);
+  assert.deepEqual([...WIDGET_SINKS], [...FASTSIM_SINK_TYPES]);
+  assert.deepEqual([...FASTSIM_CATEGORIES.find((c) => c.id === 'widgets').types].sort(), [...FASTSIM_WIDGET_TYPES].sort());
+  for (const type of FASTSIM_SINK_TYPES) {
     const d = fastsimDomain.types[type], s = getSpec(type), {w, h} = widgetSize(type);
     assert.ok(d, type); assert.equal(s.W, w); assert.equal(s.H, h);
     assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.domain, p.offset.x, p.offset.y]), [['u', 'signal-in', 'signal', 0, h / 2]]);
@@ -33,10 +33,11 @@ test('the three visualization widgets are FastSim types in their own palette cat
   }
   assert.equal(isFastSimWidget('probe'), false); assert.equal(isFastSimWidget('slider'), false);
   assert.throws(() => fastSimWidgetSpec('slider'), RangeError);
+  assert.throws(() => fastSimWidgetSpec('switch'), RangeError, 'the power switch is not a widget');
 });
 test('the parameters are the ones of the shared contract, with `label` named `caption` (a name of a component is not a label)', () => {
   for (const type of FASTSIM_WIDGET_TYPES) {
-    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[type].params).map((k) => (k === 'label' ? 'caption' : k)).sort();
+    const spec = fastSimWidgetSpec(type), contract = Object.keys(WIDGET_TYPES[contractTypeOf(type)].params).filter((k) => !(type === 'cmd_slider' && k === 'orientation')).map((k) => (k === 'label' ? 'caption' : k)).sort();
     assert.deepEqual(Object.keys(spec.params).sort(), contract, type);
     assert.deepEqual(Object.keys(fastsimDomain.types[type].params).sort(), contract, type);
   }
@@ -72,6 +73,22 @@ test('the run state store tells its listeners once per update, forgets on clear 
   off(); st.setMany({a: {}}); assert.equal(seen.length, 2);
 });
 
+test('the four command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
+  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button']);
+  assert.equal(contractTypeOf('cmd_switch'), 'switch'); assert.equal(contractTypeOf('display'), 'display');
+  for (const type of FASTSIM_SOURCE_TYPES) {
+    const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
+    assert.ok(d, type);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['y', 'signal-out', w, h / 2]]);
+    assert.equal(BLOCKS[type].isInput, true); assert.equal(BLOCKS[type].output, BLOCKS.input.output);
+    assert.ok(isFastSimWidget(type));
+  }
+  assert.ok(fastsimDomain.types.switch && !isFastSimWidget('switch'), 'the power switch is untouched');
+  // the initial value reaches the run, and the component id is the channel
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, {initial: 3, max: 10, step: 1}), C('G', 'gain', {u: 'x', y: 'y'}, {K: 2}), C('D1', 'display', {u: 'y'})]));
+  assert.ok(r.signals.D1.every((v) => v === 6));
+});
+
 test('the live buffer keeps the last RAW value, also past the decimation (a display or LED never shows a bucket extreme instead)', async () => {
   const {createLiveBuffer} = await import('../assets/js/fastsim/live-buffer.js');
   const buf = createLiveBuffer({maxPoints: 100, windowSec: 0});
@@ -86,4 +103,20 @@ test('the live buffer keeps the last RAW value, also past the decimation (a disp
   const w = createLiveBuffer({maxPoints: 100, windowSec: 0.5});
   w.append(Float64Array.of(0, 10), {s: Float64Array.of(7, 9)});
   assert.equal(w.lastValue('s'), 9);
+});
+
+
+test('before the first command the engine holds the value the face shows (snapped to min, max and step), in a normal run too', async () => {
+  const {initialCommandValue} = await import('../assets/js/editor/domains/fastsim-widgets.js');
+  const p = {min: 0, max: 1, step: 0.3, initial: 0.5};
+  assert.equal(initialCommandValue('cmd_slider', p), 0.6);
+  assert.equal(initialCommandValue('cmd_switch', {initial: true}), 1); assert.equal(initialCommandValue('cmd_button', {}), 0);
+  const r = await run(model([C('S1', 'cmd_slider', {y: 'x'}, p), C('D1', 'display', {u: 'x'})]));
+  assert.ok(r.signals.D1.every((v) => Math.abs(v - 0.6) < 1e-12), 'the display sees 0.6, as the slider shows');
+});
+test('the vertical slider is not offered until the Canvas resizes the box and the pin: the box stays 160 x 40 and the parameter is not in the editor', () => {
+  assert.equal('orientation' in fastSimWidgetSpec('cmd_slider').params, false);
+  assert.equal('orientation' in fastsimDomain.types.cmd_slider.params, false);
+  assert.equal(widgetParamsOf({type: 'cmd_slider', params: {orientation: 'vertical'}}).orientation, 'horizontal');
+  const s = getSpec('cmd_slider'); assert.equal(s.W, 160); assert.equal(s.H, 40);
 });

@@ -123,7 +123,11 @@
     "display",
     "led",
     "scope",
-    "input"
+    "input",
+    "cmd_slider",
+    "cmd_numeric",
+    "cmd_switch",
+    "cmd_button"
   ],
   "referencesRequired": []
 }

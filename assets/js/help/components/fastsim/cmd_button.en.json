@@ -1,0 +1,41 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_button",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Momentary button (command)",
+  "summary": "Command widget of the Canvas: 1 while pressed and 0 when released. Press and release are never lost: together they become two consecutive steps.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Value commanded (real; switch and button give 0 or 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "Output equals the last applied command, or the initial value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written on the widget."
+      }
+    },
+    "notes": [
+      "The component id is the channel of the command. The simulation step never changes."
+    ]
+  },
+  "seeAlso": [
+    "input",
+    "display"
+  ],
+  "todo": []
+}

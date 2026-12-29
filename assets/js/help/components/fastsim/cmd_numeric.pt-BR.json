@@ -1,0 +1,59 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_numeric",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Entrada numérica (comando)",
+  "summary": "Widget de comando do Canvas: digite um número ou ajuste com − e +. Funciona no modo Interagir durante uma execução ao vivo.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor comandado (real; chave e botão dão 0 ou 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "A saída é o último comando aplicado, ou o valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito no widget."
+      },
+      "unit": {
+        "text": "Unidade mostrada com o valor."
+      },
+      "min": {
+        "text": "Menor valor."
+      },
+      "max": {
+        "text": "Maior valor."
+      },
+      "step": {
+        "text": "Passo do valor (teclado e − / +)."
+      },
+      "initial": {
+        "text": "Valor antes do primeiro comando e após reiniciar."
+      },
+      "integer": {
+        "text": "Somente números inteiros."
+      }
+    },
+    "notes": [
+      "O id do componente é o canal do comando. O passo da simulação nunca muda."
+    ]
+  },
+  "seeAlso": [
+    "input",
+    "display"
+  ],
+  "todo": []
+}

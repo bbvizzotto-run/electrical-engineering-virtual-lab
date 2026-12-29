@@ -1,0 +1,44 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_switch",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Switch (command)",
+  "summary": "Command widget of the Canvas: on (1) or off (0). It works in Interact mode during a live run.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Value commanded (real; switch and button give 0 or 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "Output equals the last applied command, or the initial value."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Title written on the widget."
+      },
+      "initial": {
+        "text": "Value before the first command and after a restart (on or off)."
+      }
+    },
+    "notes": [
+      "The component id is the channel of the command. The simulation step never changes."
+    ]
+  },
+  "seeAlso": [
+    "input",
+    "display"
+  ],
+  "todo": []
+}

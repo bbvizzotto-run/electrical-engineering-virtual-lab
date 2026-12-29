@@ -1,0 +1,41 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cmd_button",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Botón momentáneo (comando)",
+  "summary": "Widget de comando del Canvas: 1 mientras se pulsa y 0 al soltar. Pulsar y soltar nunca se pierden: juntos son dos pasos consecutivos.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar",
+      "unit": "that of the widget",
+      "text": "Valor ordenado (real; interruptor y botón dan 0 o 1).",
+      "example": "y=x"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t_k) = c_k",
+      "text": "La salida es el último comando aplicado, o el valor inicial."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "caption": {
+        "text": "Título escrito en el widget."
+      }
+    },
+    "notes": [
+      "El id del componente es el canal del comando. El paso de la simulación nunca cambia."
+    ]
+  },
+  "seeAlso": [
+    "input",
+    "display"
+  ],
+  "todo": []
+}

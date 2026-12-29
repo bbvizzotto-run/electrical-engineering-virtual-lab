@@ -2,23 +2,31 @@
 // A visualization widget is a SINK of signal: in the engine it is a block with one signal input and no output that records the signal under its
 // component id (like `to_file`, see assets/js/fastsim/blocks.js), so it never changes the step of the solver nor the equations. Pure data; the
 // domain (fastsim.js) turns the specs into editor types and fastsim-view.js draws them with the shared symbols.
-import {WIDGET_TYPES, resolveWidgetParams, widgetSize} from '../widgets/contract.js?v=1.1.183';
+import {WIDGET_TYPES, resolveWidgetParams, widgetSize, initialValue} from '../widgets/contract.js?v=1.1.183';
 
-/** Visualization widgets that FastSim offers (commands come in a later step: they need the run input channel). */
-export const FASTSIM_WIDGET_TYPES = Object.freeze(['display', 'led', 'scope']);
+/** Widgets that FastSim offers: visualization (sinks of a signal) and commands (sources: the engine block `input` carries what they command). */
+export const FASTSIM_SINK_TYPES = Object.freeze(['display', 'led', 'scope']);
+/** Editor types of the command widgets: `switch` and `button` already name FastSim components, so the commands are `cmd_<widget>`. */
+export const FASTSIM_SOURCE_TYPES = Object.freeze(['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button']);
+/** Type of the shared contract of an editor type (`cmd_slider` -> `slider`; the visualization widgets keep their names). */
+export const contractTypeOf = (type) => (type.startsWith('cmd_') ? type.slice(4) : type);
+export const FASTSIM_WIDGET_TYPES = Object.freeze([...FASTSIM_SOURCE_TYPES, ...FASTSIM_SINK_TYPES]);
 export const isFastSimWidget = (type) => FASTSIM_WIDGET_TYPES.includes(type);
-const PREFIX = Object.freeze({display: 'DSP', led: 'LED', scope: 'SCP'});
+export const isFastSimCommand = (type) => FASTSIM_SOURCE_TYPES.includes(type);
+const PREFIX = Object.freeze({cmd_slider: 'SLD', cmd_numeric: 'NUM', cmd_switch: 'SWT', cmd_button: 'BTN', display: 'DSP', led: 'LED', scope: 'SCP'});
 /** FastSim names the text of a widget `caption` (the contract calls it `label`): `label` would be read as the name of a component. */
 const TO_FASTSIM = Object.freeze({label: 'caption'});
 const toFastSim = (k) => TO_FASTSIM[k] ?? k;
+/** Parameters of the contract that FastSim does not offer yet: a vertical slider is 40 x 160 and would need the dynamic geometry of the Canvas (box and pin). */
+const UNSUPPORTED = new Set(['cmd_slider.orientation']);
 
 /** Editor spec of a widget type: {prefix, cat, sym, W, H, params, ports: [{id, offset}]}; the domain adds its port kind and domain. */
 export function fastSimWidgetSpec(type) {
-  const t = WIDGET_TYPES[type];
+  const t = WIDGET_TYPES[contractTypeOf(type)];
   if (!t || !isFastSimWidget(type)) throw new RangeError(`Widget sem adaptador no FastSim: ${type}`);
-  const {w, h} = widgetSize(type);
-  const params = Object.fromEntries(Object.entries(t.params).map(([k, s]) => [toFastSim(k), {...s}]));
-  return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: [{id: 'u', offset: {x: 0, y: h / 2}}]};
+  const {w, h} = widgetSize(contractTypeOf(type));
+  const params = Object.fromEntries(Object.entries(t.params).filter(([k]) => !UNSUPPORTED.has(`${type}.${k}`)).map(([k, s]) => [toFastSim(k), {...s}]));
+  return {prefix: PREFIX[type], cat: 'widgets', sym: 'widget', W: w, H: h, params, ports: isFastSimCommand(type) ? [{id: 'y', dir: 'out', offset: {x: w, y: h / 2}}] : [{id: 'u', dir: 'in', offset: {x: 0, y: h / 2}}]};
 }
 /** Parameters of the shared contract from the parameters of a FastSim component (`caption` is the `label`). */
 export function contractParams(params = {}) {
@@ -27,6 +35,14 @@ export function contractParams(params = {}) {
   return out;
 }
 /** Resolved contract parameters of a FastSim widget component (defaults filled in). */
-export const widgetParamsOf = (component) => resolveWidgetParams(component.type, contractParams(component.params));
+export const widgetParamsOf = (component) => {
+  const p = resolveWidgetParams(contractTypeOf(component.type), contractParams(component.params));
+  if (UNSUPPORTED.has(`${component.type}.orientation`)) p.orientation = 'horizontal';   // a file written with another value still draws and connects in the box the editor has
+  return p;
+};
+/** Value of a command before its first command (and after a restart): the one the face shows, from the contract (`initialValue`: snapped to min, max and step). */
+export const initialCommandValue = (type, params = {}) => initialValue(contractTypeOf(type), contractParams(params));
 /** Name a run records the signal of a widget under: its component id. */
 export const widgetSignalName = (component) => component.id;
+/** The channel of a command widget in the engine is its component id (block `input`). */
+export const commandChannel = (component) => component.id;
