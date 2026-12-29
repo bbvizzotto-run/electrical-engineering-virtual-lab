@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WIDGET_TYPES, WIDGET_IDS, widgetType, resolveWidgetParams, widgetSignalType, signalCompatible, checkWidgetConnection, checkWidgetParams, widgetPorts, widgetSize, initialValue, snapValue, selectorOptions} from '../assets/js/editor/widgets/contract.js';
+import {WIDGET_TYPES, WIDGET_IDS, widgetType, resolveWidgetParams, widgetSignalType, signalCompatible, checkWidgetConnection, checkWidgetParams, widgetPorts, widgetSize, initialValue, snapValue, selectorOptions, widgetChannels, channelOf, changedChannels} from '../assets/js/editor/widgets/contract.js';
 
-test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales, a knob and a selector', () => {
+test('the first set of the ROADMAP is complete: 4 commands and 3 visualizations, and the W5 adds two scales, a knob, a selector and an XY control', () => {
   const first = WIDGET_IDS.filter((i) => WIDGET_TYPES[i].first), sources = first.filter((i) => WIDGET_TYPES[i].role === 'source'), sinks = first.filter((i) => WIDGET_TYPES[i].role === 'sink');
-  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge', 'knob', 'selector']);
+  assert.deepEqual(WIDGET_IDS.filter((i) => !first.includes(i)).sort(), ['bar', 'gauge', 'knob', 'selector', 'xy']);
   assert.deepEqual(sources.sort(), ['button', 'numeric', 'slider', 'switch']);
   assert.deepEqual(sinks.sort(), ['display', 'led', 'scope']);
   assert.equal(widgetType('nope'), null);
@@ -66,6 +66,13 @@ test('a selector reads name=number, a bare number or a bare name; invalid and re
   for (const options of ['Modo=abc', 'a=1, b=1', 'x=', '', ' , ']) assert.equal(checkWidgetParams('selector', {options, initial: 1})?.param, 'options', `"${options}"`);
   assert.equal(initialValue('selector', {options: 'a=7, b=9', initial: 2}), 9); assert.equal(initialValue('selector', {options: 'a=7, b=9', initial: 50}), 9);
   assert.equal(initialValue('knob', {min: 0, max: 5, step: 0.5, initial: 1.3}), 1.5);
+});
+test('the XY control has two outputs and two channels, and its value is a point', () => {
+  assert.deepEqual(widgetPorts('xy').map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['x', 'signal-out', 120, 40], ['y', 'signal-out', 120, 80]]);
+  assert.deepEqual(widgetChannels('xy', 'P1'), ['P1.x', 'P1.y']); assert.deepEqual(widgetChannels('slider', 'S1'), ['S1']); assert.deepEqual(channelOf('P1.y'), {id: 'P1', axis: 'y'}); assert.deepEqual(channelOf('S1'), {id: 'S1', axis: null});
+  assert.deepEqual(changedChannels('P1', {x: 1, y: 2}, {x: 1, y: 3}), [{id: 'P1.y', value: 3}]); assert.equal(changedChannels('P1', undefined, {x: 0, y: 0}).length, 2);
+  assert.deepEqual(initialValue('xy', {xmin: 0, xmax: 10, x0: 3.2, ymin: -5, ymax: 5, y0: -9, step: 1}), {x: 3, y: -5});
+  for (const [p, param] of [[{xmin: 2}, 'xmax'], [{ymax: -1}, 'ymax'], [{step: 3}, 'step'], [{x0: 5}, 'x0'], [{y0: -5}, 'y0']]) assert.equal(checkWidgetParams('xy', p)?.param, param); assert.equal(checkWidgetParams('xy'), null);
 });
 test('initial values come from the Inspector parameters only: quantized, clamped, and a button starts at 0', () => {
   assert.equal(initialValue('slider', {min: 0, max: 5, step: 0.1, initial: 1.04}), 1);

@@ -594,6 +594,9 @@ colorida parte do zero, se ele está dentro da escala. Fora da escala a indicaç
 aumenta; `knobValueAt`). `cmd_selector` envia o número da opção escolhida; `selectorOptions` lê o texto `nome=número, ...`. Um item inválido, um valor repetido
 ou uma posição inicial fora da lista são recusados no Inspector, na validação do `.evlm` (E123) e na execução (`widgetConfigProblem`), nunca ajustados em silêncio. Os dois são canais de nível, como o controle deslizante.
 
+**Controle XY (W5).** `cmd_xy` tem duas saídas e dois canais, `<id>.x` e `<id>.y` (`widgetChannels`); o valor do widget é `{x, y}`. As coordenadas de um gesto vão ao
+Worker numa só mensagem (`{type:'input', kind, channels:[{id, value}]}`) e por isso são aplicadas no mesmo passo. Um cenário grava uma linha por eixo que mudou.
+
 **Canal de entrada (W2).** O bloco de motor `input` (sem face na paleta; os widgets de comando da W3 serão suas faces) lê a cada passo o valor
 comandado e o mantém até o comando seguinte; antes disso vale `initial`. O Worker recebe `{type:'input', id, kind:'level'|'event', value}`
 entre fatias da execução e o motor aplica na fronteira de um passo (`commands` em `runSteps`): o último nível por id, no máximo uma

@@ -5,7 +5,7 @@ import {initialize} from '../../assets/js/common.js';
 import {language as initialLanguage} from '../../assets/js/i18n.js';
 import {mountWidgetLayer, mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {createCommandQueue} from '../../assets/js/editor/widgets/command-queue.js?v=1.1.183';
-import {initialValue, widgetPorts, widgetType, resolveWidgetParams} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
+import {channelOf, initialValue, widgetPorts, widgetType, resolveWidgetParams} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
 
 const $ = (id) => document.getElementById(id);
 const [page, shared] = await Promise.all(['locales.json', '../../assets/js/editor/widgets/locales.json'].map(async (u) => (await fetch(u)).json()));
@@ -25,6 +25,7 @@ const WIDGETS = [
   {id: 'l2', type: 'led', x: 220, y: 310, params: {label: 'btn', color: 'red'}},
   {id: 'kn', type: 'knob', x: 600, y: 240, params: {label: 'k', min: 0, max: 10, step: 0.5, initial: 5}},
   {id: 'se', type: 'selector', x: 500, y: 60, params: {label: 'mode', options: 'Low=0, Mid=0.5, High=1', initial: 2}},
+  {id: 'pad', type: 'xy', x: 220, y: 370, params: {label: 'x, y', xmin: -10, xmax: 10, ymin: 0, ymax: 5, step: 0.5}},
   {id: 'ga', type: 'gauge', x: 400, y: 240, params: {label: 'y', unit: 'V', min: 0, max: 8, decimals: 1}},
   {id: 'ba', type: 'bar', x: 400, y: 340, params: {label: 'n', min: -10, max: 10, decimals: 0}},
   {id: 'v', type: 'slider', x: 640, y: 60, params: {label: 'v', min: -1, max: 1, step: 0.1, initial: 0, orientation: 'vertical'}},
@@ -37,7 +38,7 @@ const queue = createCommandQueue(), series = {t: [], y: []}, applied = new Map()
 const setStatus = (key, vars) => { $('state').textContent = key ? tr(key, vars) : ''; };
 
 const layer = mountWidgetLayer({svg, group, container: $('canvas-host'), tr, lang,
-  onCommand: (c) => { if (c.kind === 'level') queue.level(c.id, c.value); else queue.edge(c.id, c.value); setStatus(''); },
+  onCommand: (c) => { if (c.kind === 'level') for (const q of c.channels ?? [c]) queue.level(q.id, q.value); else queue.edge(c.id, c.value); setStatus(''); },
   onMove: (id, x, y) => { const w = WIDGETS.find((q) => q.id === id); if (w) { w.x = x; w.y = y; drawWires(); } },
   onBlocked: (b) => setStatus(b.reason === 'disabled' ? 'blocked' : 'typedInvalid'),
 });
@@ -76,7 +77,7 @@ function logLine(c) {
   log.scrollTop = log.scrollHeight;
 }
 function tick() {
-  for (const c of queue.take(step, t)) { current[c.id] = c.value; logLine(c); }
+  for (const c of queue.take(step, t)) { const {id, axis} = channelOf(c.id); current[id] = axis ? {...current[id], [axis]: c.value} : c.value; logLine(c); }
   const y = 2 * current.x;
   series.t.push(t); series.y.push(y);
   if (series.t.length > 4000) { series.t.splice(0, 1000); series.y.splice(0, 1000); }
@@ -87,7 +88,7 @@ function tick() {
   layer.setState('ba', {value: current.n});
   layer.setState('l1', {value: current.sw});
   layer.setState('l2', {value: current.btn});
-  for (const id of ['x', 'n', 'sw', 'v', 'kn', 'se']) layer.setState(id, {value: current[id] ?? initialValue(WIDGETS.find((q) => q.id === id).type, WIDGETS.find((q) => q.id === id).params)});
+  for (const id of ['x', 'n', 'sw', 'v', 'kn', 'se', 'pad']) layer.setState(id, {value: current[id] ?? initialValue(WIDGETS.find((q) => q.id === id).type, WIDGETS.find((q) => q.id === id).params)});
   step++; t += DT;
 }
 let timer = null;

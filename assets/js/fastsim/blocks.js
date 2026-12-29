@@ -36,6 +36,7 @@ import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './trans
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
+import { widgetChannels } from '../editor/widgets/contract.js?v=1.1.183';
 import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue, widgetConfigProblem } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -2764,6 +2765,7 @@ BLOCKS.probe = {
 BLOCKS.input = {
   isInput: true,   // the engine recognizes the channels of the commands by this mark (the command widgets are aliases of the block)
   feedthrough: () => false, sampleTime: () => 0,
+  channels: (id) => [id],   // the names a command may have
   widths: () => [1],
   init: (p, c) => ({ id: String(c.id), v: Number(p.initial) || 0 }),
   output: (s, ins, outs, c) => { const v = c.inputs?.get(s.id); outs[0][0] = v === undefined ? s.v : v; },
@@ -2781,6 +2783,12 @@ export function widgetConfigText(type, p) {
 }
 /** Command widgets: the same block as `input`; the component id is the channel the page commands. */
 for (const t of FASTSIM_SOURCE_TYPES) BLOCKS[t] = {...BLOCKS.input, init: (p, c) => { const e = widgetConfigText(t, p); if (e) throw new Error(`fastsim: ${c.id}: ${e}`); return { id: String(c.id), v: initialCommandValue(t, p) }; }};   // the value before the first command is the one the face shows (snapped to min / max / step)
+/** XY control: two channels, `<id>.x` and `<id>.y`, one per output. */
+BLOCKS.cmd_xy = {
+  ...BLOCKS.input, channels: (id) => widgetChannels('xy', id), widths: () => [1, 1],
+  init: (p, c) => { const v = initialCommandValue('cmd_xy', p); return { ids: widgetChannels('xy', String(c.id)), v: [v.x, v.y] }; },
+  output: (s, ins, outs, c) => { for (let i = 0; i < 2; i++) { const v = c.inputs?.get(s.ids[i]); outs[i][0] = v === undefined ? s.v[i] : v; } },
+};
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

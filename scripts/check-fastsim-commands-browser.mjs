@@ -14,6 +14,9 @@ model commands_demo
     B1 = cmd_button(y=b, caption='go')
     K1 = cmd_knob(y=k, caption='knob', min=0, max=10, step=1, initial=2)
     M1 = cmd_selector(y=m, caption='mode', options='Low=10, High=20', initial=1)
+    XY1 = cmd_xy(x=px, y=py, caption='pad', xmin=0, xmax=10, x0=0, ymin=0, ymax=10, y0=0, step=1)
+    D5 = display(u=px, decimals=0)
+    D6 = display(u=py, decimals=0)
     D3 = display(u=k, decimals=0)
     D4 = display(u=m, decimals=0)
     G = gain(u=x, y=y, K=2)
@@ -27,6 +30,9 @@ model commands_demo
     G = place(x=260, y=60)
     K1 = place(x=40, y=220)
     M1 = place(x=40, y=330)
+    XY1 = place(x=580, y=140)
+    D5 = place(x=760, y=160)
+    D6 = place(x=760, y=220)
     D3 = place(x=420, y=240)
     D4 = place(x=420, y=330)
     D1 = place(x=420, y=60)
@@ -38,6 +44,8 @@ model commands_demo
     W3 = wire(B1.y, D2.u)
     W4 = wire(K1.y, D3.u)
     W5 = wire(M1.y, D4.u)
+    W6 = wire(XY1.x, D5.u)
+    W7 = wire(XY1.y, D6.u)
   end
 end
 `;
@@ -55,7 +63,7 @@ try {
   await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'ready');
   assert.equal(await ev(`document.documentElement.dataset.error||''`), '');
   await ev(`${T}.openModelText(${J(MODEL)},'c.evlm')`);
-  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 8, 'eight widgets drawn');
+  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 11, 'eleven widgets drawn');
   const types = await ev(`${T}.doc.state.components.map(c=>c.type).join()`);
   assert.match(types, /cmd_slider,cmd_button/, types);
 
@@ -87,6 +95,12 @@ try {
   await wait(async () => (await texts('D3')).includes('10'), 'the knob reaches its limit');
   r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7); await wait(async () => (await texts('D4')).includes('20'), 'the selector sends the number of the option');
   assert.ok((await texts('M1')).includes('High'));
+  // the XY control: a point far up and to the right commands both limits
+  r = await rect('XY1');
+  { const x = r.x + r.w * 0.4, y = r.y + r.h * 0.5; await mouse('mouseMoved', x, y, {buttons: 0}); await mouse('mousePressed', x, y); 
+    await ev(`${face('XY1')}.first=true`); await ev(`${T}.view.refresh();true`); assert.equal(await ev(`${face('XY1')}.first===true`), false, 'the Canvas drew the component again in the middle of the drag');
+    await mouse('mouseMoved', x + 300, y - 300); await mouse('mouseReleased', x + 300, y - 300); }
+  await wait(async () => (await texts('D5')).includes('10') && (await texts('D6')).includes('10'), 'both axes reach their limits'); assert.ok((await texts('XY1')).includes('10, 10'));
   await shot('02-live-command');
 
   // a button: press and release are two events, the display sees the 1 while it is held

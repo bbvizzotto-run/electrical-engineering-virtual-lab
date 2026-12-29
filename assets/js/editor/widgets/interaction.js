@@ -1,6 +1,6 @@
 // Interaction rules of the widgets, as pure functions (no DOM, no engine): what a point, a key or a typed text means for a command widget.
 // dom.js binds them to pointer, touch and keyboard events; the tests call them directly.
-import {resolveWidgetParams, snapValue, widgetType, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
+import {resolveWidgetParams, snapValue, widgetType, axisOf, initialValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 
 /** Modes of the Canvas (button Edit / Interact, docs/WIDGETS-CANVAS-PLANO.md 7.1): Edit moves and configures the widgets; Interact operates the controls. */
 export const CANVAS_MODES = Object.freeze(['edit', 'interact']);
@@ -21,6 +21,11 @@ export function sliderValueAt(params, track, point) {
   return snapValue(p, p.min + t * (p.max - p.min));
 }
 
+/** Value {x, y} of the XY control for a local point of its pad: projected on each axis, clamped and snapped; up increases y. */
+export function xyValueAt(params, pad, point) {
+  const p = resolveWidgetParams('xy', params), at = (a, t) => { const A = axisOf(p, a); return snapValue(A, A.min + Math.min(1, Math.max(0, t)) * (A.max - A.min)); };
+  return {x: at('x', (point.x - pad.x) / pad.w), y: at('y', (pad.y + pad.h - point.y) / pad.h)};
+}
 /** Drag of a knob, in px of the symbol, that covers its whole range. */
 export const KNOB_TRAVEL = 150;
 /** Value of a knob dragged from `start` ({x, y, value}) to `point`: up or right increases. Measured from the start, so small moves add up past the step. */
@@ -47,6 +52,7 @@ export function stepValue(params, value, direction, multiple = 1) {
 
 /**
  * What a key does to a command widget. Returns null (ignored) or {value} (a level), {toggle: true} (a switch) or {press: true} / {release: true} (a button).
+ * XY: left / right move x, up / down move y, Home goes back to the initial point.
  * Selector: arrows to the neighbor, Home / End the first and the last, Space or Enter the next one and around.
  * Slider, knob and numeric input: arrows ±step, PageUp / PageDown ±10 steps, Home / End the limits. Switch: Space or Enter. Button: Space or Enter (press on key down, release on key up).
  */
@@ -56,6 +62,13 @@ export function keyCommand(type, params, value, key, {up = false} = {}) {
   if (type === 'switch') return !up && (key === ' ' || key === 'Enter') ? {toggle: true} : null;
   if (type === 'button') return key === ' ' || key === 'Enter' ? (up ? {release: true} : {press: true}) : null;
   if (up) return null;
+  if (type === 'xy') {
+    const p = resolveWidgetParams(type, params), d = {ArrowRight: ['x', 1], ArrowLeft: ['x', -1], ArrowUp: ['y', 1], ArrowDown: ['y', -1]}[key];
+    if (key === 'Home') return {value: initialValue(type, params)};
+    if (!d) return null;
+    const A = axisOf(p, d[0]);
+    return {value: {...value, [d[0]]: snapValue(A, value[d[0]] + d[1] * incrementOf(A))}};
+  }
   if (type === 'selector') {
     const d = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -Infinity, End: Infinity}[key];
     if (key === ' ' || key === 'Enter') return {value: selectorStep(params, value, +1, true)};

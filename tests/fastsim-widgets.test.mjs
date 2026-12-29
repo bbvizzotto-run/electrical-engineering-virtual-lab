@@ -74,13 +74,13 @@ test('the run state store tells its listeners once per update, forgets on clear 
 });
 
 test('the command widgets are `cmd_*` types with one signal output on the grid, and run as the `input` block', async () => {
-  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector']);
+  assert.deepEqual([...FASTSIM_SOURCE_TYPES], ['cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector', 'cmd_xy']);
   assert.equal(contractTypeOf('cmd_switch'), 'switch'); assert.equal(contractTypeOf('display'), 'display');
   for (const type of FASTSIM_SOURCE_TYPES) {
     const d = fastsimDomain.types[type], {w, h} = widgetSize(contractTypeOf(type));
     assert.ok(d, type);
-    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), [['y', 'signal-out', w, h / 2]]);
-    assert.equal(BLOCKS[type].isInput, true); assert.equal(BLOCKS[type].output, BLOCKS.input.output);
+    assert.deepEqual(d.ports.map((p) => [p.id, p.kind, p.offset.x, p.offset.y]), type === 'cmd_xy' ? [['x', 'signal-out', w, 40], ['y', 'signal-out', w, 80]] : [['y', 'signal-out', w, h / 2]]);
+    assert.equal(BLOCKS[type].isInput, true); if (type !== 'cmd_xy') assert.equal(BLOCKS[type].output, BLOCKS.input.output);
     assert.ok(isFastSimWidget(type));
   }
   assert.ok(fastsimDomain.types.switch && !isFastSimWidget('switch'), 'the power switch is untouched');
@@ -141,4 +141,17 @@ test('a selector that is not valid never runs: the Inspector, the text and the r
   const other = (t, p) => fastsimDomain.types[t].check(p);
   assert.equal(other('cmd_slider', {min: '5', max: '1', step: '1', initial: '1'})?.param, 'max'); assert.equal(other('cmd_slider', {min: '0', max: 'Vmax', step: '1', initial: '9'}), null); assert.equal(other('scope', {autoscale: '1', window: '0.1'}), null); assert.equal(other('gauge', {min: 0, max: 0})?.param, 'max');
   for (const t of FASTSIM_WIDGET_TYPES) assert.equal(other(t, Object.fromEntries(Object.entries(getSpec(t).params).map(([k, q]) => [k, q.default]))), null, `${t}: its defaults are valid`);
+});
+
+test('an XY control gives its initial point, takes a command per axis at the same step, and is replayed and renamed by its two channels', async () => {
+  const {createCommandQueue} = await import('../assets/js/editor/widgets/command-queue.js'), {scenarioCommands} = await import('../assets/js/editor/domains/fastsim-widgets.js'), {followNames} = await import('../assets/js/fastsim/scenarios.js');
+  const m = model([C('XY1', 'cmd_xy', {x: 'a', y: 'b'}, {xmin: -10, xmax: 10, x0: 2, ymin: -10, ymax: 10, y0: -3, step: 1}), C('DA', 'display', {u: 'a'}), C('DB', 'display', {u: 'b'})]);
+  const plain = await run(m); assert.ok(plain.signals.DA.every((v) => v === 2) && plain.signals.DB.every((v) => v === -3));
+  const queue = createCommandQueue(); queue.level('XY1.x', 5); queue.level('XY1.y', 6);
+  const live = await runModel(m, {}, {loader, commands: queue}); assert.deepEqual(live.inputLog.map((e) => [e.id, e.value]), [['XY1.x', 5], ['XY1.y', 6]]); assert.equal(live.inputLog[0].step, live.inputLog[1].step); assert.equal(live.inputRefused, 0);
+  const rows = [[0.002, 'XY1.x', 7], [0.004, 'XY1.y', 8], [0.005, 'XY1', 1]], {commands, missing} = scenarioCommands(rows, m.netlist.components); assert.deepEqual(missing, ['XY1']);
+  const again = await runModel(m, {}, {loader, commands}), at = (s, t) => again.signals[s][again.t.findIndex((q) => q >= t - 1e-9)];
+  assert.deepEqual([at('DA', 0.001), at('DB', 0.001), at('DA', 0.003), at('DB', 0.003), at('DA', 0.009), at('DB', 0.009)], [2, -3, 7, -3, 7, 8]);
+  const draw = (id) => ({components: [{id, type: 'cmd_xy', position: {x: 0, y: 0}}]});
+  assert.deepEqual(followNames([{name: 'a', values: {}, commands: rows.slice(0, 2)}], draw('XY1'), draw('PAD'))[0].commands, [[0.002, 'PAD.x', 7], [0.004, 'PAD.y', 8]]);
 });

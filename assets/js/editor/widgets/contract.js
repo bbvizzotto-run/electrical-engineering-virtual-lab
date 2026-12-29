@@ -43,6 +43,8 @@ export const WIDGET_TYPES = Object.freeze({
     params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1), ymax: num(1)}},
   knob: {role: 'source', channel: 'level', signal: 'real', w: 80, h: 80, params: {label: LABEL, unit: UNIT, ...RANGE}},
   selector: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 40, params: {label: LABEL, options: str('A=1, B=2, C=3', {max: 400}), initial: int(1, 1, 99)}},
+  xy: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 120,   // two signals, the outputs x and y, commanded together
+    params: {label: LABEL, xmin: num(-1), xmax: num(1), x0: num(0), ymin: num(-1), ymax: num(1), y0: num(0), step: num(0.1, {min: 0})}},
   gauge: {role: 'sink', signal: 'real', w: 100, h: 80, params: {label: LABEL, unit: UNIT, ...SCALE}},
   bar: {role: 'sink', signal: 'real', w: 160, h: 40, params: {label: LABEL, unit: UNIT, ...SCALE}},
 });
@@ -110,6 +112,12 @@ export function checkWidgetParams(id, params = {}) {
     if (e?.param === 'options') return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
     if (e) return err('initial', 'widget.err.option', 'The initial option must be the position of one of the options.');
   }
+  if (id === 'xy') for (const a of ['x', 'y']) {
+    const {min, max, step} = axisOf(p, a);
+    if (!(min < max)) return err(`${a}max`, 'widget.err.range', `${a}max must be greater than ${a}min.`);
+    if (step > max - min) return err('step', 'widget.err.step', 'step must not exceed the range.');
+    if (p[`${a}0`] < min || p[`${a}0`] > max) return err(`${a}0`, 'widget.err.initial', 'The initial value must be inside the limits.');
+  }
   if (id === 'scope' && !p.autoscale && !(p.ymin < p.ymax)) return err('ymax', 'widget.err.range', 'ymax must be greater than ymin.');
   return null;
 }
@@ -144,19 +152,36 @@ export function widgetSize(id, params = {}) {
   const t = must(id), p = resolveWidgetParams(id, params);
   return id === 'slider' && p.orientation === 'vertical' ? {w: t.h, h: t.w} : {w: t.w, h: t.h};
 }
-/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. */
+/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. The XY control has two outputs, `x` and `y`. */
 export function widgetPorts(id, params = {}) {
   const t = must(id), signal = widgetSignalType(id, params), {w, h} = widgetSize(id, params);
+  if (id === 'xy') return [['x', 40], ['y', 80]].map(([q, y]) => ({id: q, kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y}}));
   return t.role === 'source'
     ? [{id: 'out', kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y: h / 2}}]
     : [{id: 'in', kind: 'signal-in', direction: 'in', signal, side: 'l', offset: {x: 0, y: h / 2}}];
 }
+
+/** Limits and step of one axis (`x` or `y`) of the XY control, as snapValue takes them. */
+export const axisOf = (p, a) => ({min: p[`${a}min`], max: p[`${a}max`], step: p.step});
+/**
+ * Command channels of a widget: its id, or `<id>.x` and `<id>.y` for the XY control, whose value is {x, y}. The host sends the channels of one gesture together,
+ * so that both reach the same step.
+ */
+export const widgetChannels = (type, id) => (type === 'xy' ? [`${id}.x`, `${id}.y`] : [id]);
+/** [{id: channel, value}] of the axes of an XY value that changed. */
+export const changedChannels = (id, before, after) => ['x', 'y'].filter((a) => before?.[a] !== after[a]).map((a) => ({id: `${id}.${a}`, value: after[a]}));
+/** The widget and the axis of a channel: {id, axis: 'x' | 'y' | null}. */
+export const channelOf = (channel) => { const m = /^(.+)\.([xy])$/.exec(channel); return m ? {id: m[1], axis: m[2]} : {id: channel, axis: null}; };
+/** Is `v` a value this widget can show or hold? */
+export const hasValue = (type, v) => (type === 'xy' ? Number.isFinite(v?.x) && Number.isFinite(v?.y) : Number.isFinite(v));
+export const sameValue = (type, a, b) => (type === 'xy' ? a?.x === b?.x && a?.y === b?.y : a === b);
 
 /** Value a level widget supplies before the first command: the initial value (`switch`: 1 or 0), quantized and clamped into the range. */
 export function initialValue(id, params = {}) {
   const t = must(id), p = resolveWidgetParams(id, params);
   if (t.role === 'sink') return NaN;   // a visualization has no value before a run
   if (t.channel === 'event') return 0;
+  if (id === 'xy') return {x: snapValue(axisOf(p, 'x'), p.x0), y: snapValue(axisOf(p, 'y'), p.y0)};
   if (id === 'switch') return p.initial ? 1 : 0;
   if (id === 'selector') { const list = selectorOptions(p); return list[Math.min(list.length, Math.max(1, Math.round(Number(p.initial)) || 1)) - 1].value; }
   return snapValue(p, p.initial);
