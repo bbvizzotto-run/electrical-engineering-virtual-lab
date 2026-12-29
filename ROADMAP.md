@@ -17,7 +17,7 @@ Revisão de 29/12/2026 sobre a [base auditada](https://github.com/lucasbellinaso
 |---|---|---|---|
 | Curto | P0 | Proteger projetos, bibliotecas e uso offline | Abrir, salvar e reabrir com dependências locais, testar sem rede e recuperar uma sessão após perda de permissão. |
 | Curto | P0 | Estabilizar o CI | Repetir os testes de pasta, celular, gráficos e instalação de bibliotecas que falhavam (#957, #959, #960). Registrar novas falhas intermitentes e suas causas. |
-| Curto | P1 | [Widgets no FastSim](#widgets-no-fastsim) | Controlar uma referência no diagrama, conferir a saída e repetir o ensaio por script. |
+| Curto | P1 | [Widgets do Canvas compartilhado](#widgets-do-canvas-compartilhado) | Testar os widgets sem motor e integrar o mesmo conjunto ao FastSim. |
 | Curto | P1 | Validar FastSim e EEVL Spice | Publicar, para cada motor, modelo, referência independente, condições iniciais, passo, tolerâncias e erro medido. Começar pelo buck em CCM e DCM no FastSim e por um circuito de referência do subconjunto SPICE suportado. |
 | Curto | P1 | Preparar o Lecture para uso em aula | Abrir uma aula exportada sem rede, executar exercício com feedback e reproduzir narração com legenda em computador e celular. |
 | Médio | P2 | Integrar Scripts, FastSim e Spice | Reproduzir na API e na interface o mesmo caso de cada motor, com parâmetros, sinais e tolerâncias explícitos. |
@@ -38,7 +38,7 @@ O [catálogo](data/simulators.json) registra 28 aplicativos disponíveis. A colu
 
 | Frente | Disponível na base auditada | Trabalho em aberto |
 |---|---|---|
-| [FastSim](docs/FAST-SIM.md) | Beta no catálogo, cenários, Região SEP, exemplos HVDC em EMT e fluxo CA/CC (#958) | Widgets no Canvas, comparação de transitórios e documentação dos limites dos modelos. |
+| [FastSim](docs/FAST-SIM.md) | Beta no catálogo, cenários, Região SEP, exemplos HVDC em EMT e fluxo CA/CC (#958) | Integração dos widgets da infraestrutura geral, comparação de transitórios e documentação dos limites dos modelos. |
 | [EEVL Scripts](docs/SCRIPT-STUDIO-STATUS.md) | Editor, depuração, figuras, `parfor` restrito e `simulate()` para FastSim | Ampliar cobertura de regressão e expor as análises suportadas pelo Spice. |
 | [SisoApp](docs/SISO.md) | Polos e zeros interativos, planta paramétrica, Nyquist/Nichols e primeira comparação com python-control | Atraso exato na malha fechada e integração com AI Connection. |
 | [EEVL Spice](docs/ANALOG-SPICE-PLAN.md) | Editor e análises parciais fora do catálogo | Validação independente, API para Scripts e botão do Apresentador. |
@@ -401,17 +401,6 @@ priorizar grandezas úteis à simulação de sistema, como perdas de condução,
 comutação, comportamento do diodo e dependência térmica, sem importar para o FastSim
 toda a complexidade numérica do modelo SPICE.
 
-### Widgets no FastSim
-
-**P1 · Proposta de implementação.** Colocar controles e instrumentos diretamente no Canvas, conforme a seção 3.5 de [Componentes compartilhados](docs/SHARED-COMPONENTS.md). O `probe` já registra o sinal de um bloco. O escopo visual deve aproveitar essa aquisição e desenhar a curva no diagrama.
-
-1. **Comandos.** Começar com controle deslizante, entrada numérica, chave e botão momentâneo. Cada widget fornece um sinal tipado para uma entrada compatível, inclusive uma porta de Controle externo. Definir valor inicial, unidade, limites e passo quando aplicáveis. Distinguir o estado mantido da chave dos eventos de pressionar e soltar o botão.
-2. **Visualização.** Começar com mostrador numérico, LED e escopo temporal. Consumir sinais sem alterar o passo do solver. Atualizar a tela em cadência independente e preservar os dados usados na análise.
-3. **Interação e reprodução.** Distinguir arrastar o componente de operar o controle. Registrar alterações com o instante efetivo da simulação. Salvar configuração, conexões e valores iniciais no `.evlm`. Permitir repetir a sequência por Scripts sem exigir o Canvas. Definir o comportamento ao pausar, reiniciar e abrir um modelo anterior.
-4. **Expansão.** Após validar o primeiro conjunto, avaliar botão giratório, seletor, controle XY, medidor analógico, barra e escopo XY. Compartilhar a apresentação com o Spice quando couber, preservando os adaptadores elétricos explícitos desse motor.
-
-**Ensaio de aceitação proposto.** Ligar um controle deslizante a um ganho 2 e a saída a um mostrador e um escopo. Mudar a entrada de 1 para 3 e conferir a saída de 2 para 6 no instante registrado. Reabrir o arquivo e reproduzir a sequência por `simulate()`. Comparar os sinais com e sem visualização. Testar também chave e LED, toque, teclado, limites inválidos e rejeição de conexão incompatível.
-
 ## Ecossistema único e workspaces especializados
 
 O **EEVL é a plataforma comum**. EEVL Scripts, FastSim, EEVL Spice, SisoApp, MRAC Design
@@ -477,6 +466,21 @@ grossa indica multiplicidade apenas onde ela existe: portas elétricas podem agr
 múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas e térmicas
 são sempre unitárias e permanecem finas. Estilos de linha adicionais permanecem
 opcionais e configuráveis para personalização, daltonismo ou impressão monocromática.
+
+### Widgets do Canvas compartilhado
+
+**P1 · Infraestrutura geral do EEVL.** O Canvas compartilhado oferece os widgets de comando e visualização descritos na seção 3.5 de [Componentes compartilhados](docs/SHARED-COMPONENTS.md). A proposta é centralizar desenho, posicionamento, edição de propriedades, interação por mouse, toque e teclado e configuração persistente. Cada aplicativo conecta os valores e eventos do widget ao seu próprio modelo por um adaptador.
+
+**Critério de reutilização.** Exercitar o mesmo controle e mostrador com dados de teste no Canvas sem carregar um motor de simulação. Reutilizar esses componentes no FastSim sem duplicar desenho ou tratamento de interação.
+
+**Primeira integração proposta — FastSim.** O adaptador traduz comandos em sinais tipados e encaminha amostras para os instrumentos. O escopo visual deve aproveitar a aquisição do `probe` existente. No EEVL Spice, uma futura integração usará adaptadores elétricos explícitos para comandos e sondas para leitura.
+
+1. **Comandos.** Começar com controle deslizante, entrada numérica, chave e botão momentâneo. No FastSim, cada widget de comando fornece um sinal tipado para uma entrada compatível, inclusive uma porta de Controle externo. Definir valor inicial, unidade, limites e passo quando aplicáveis. Distinguir o estado mantido da chave dos eventos de pressionar e soltar o botão.
+2. **Visualização.** Começar com mostrador numérico, LED e escopo temporal. Consumir sinais sem alterar o passo do solver. Atualizar a tela em cadência independente e preservar os dados usados na análise.
+3. **Interação e reprodução.** Distinguir arrastar o componente de operar o controle. Registrar alterações com o instante efetivo da simulação. Salvar configuração, conexões e valores iniciais no `.evlm`. Permitir repetir a sequência por Scripts sem exigir o Canvas. Definir o comportamento ao pausar, reiniciar e abrir um modelo anterior.
+4. **Expansão.** Após validar o primeiro conjunto, avaliar botão giratório, seletor, controle XY, medidor analógico, barra e escopo XY.
+
+**Ensaio de aceitação proposto.** Ligar um controle deslizante a um ganho 2 e a saída a um mostrador e um escopo. Mudar a entrada de 1 para 3 e conferir a saída de 2 para 6 no instante registrado. Reabrir o arquivo e reproduzir a sequência por `simulate()`. Comparar os sinais com e sem visualização. Testar também chave e LED, toque, teclado, limites inválidos e rejeição de conexão incompatível.
 
 ## Biblioteca compartilhada de componentes
 
