@@ -6,10 +6,10 @@
 //
 // Edit mode: dragging a widget moves it (10 px grid; arrow keys move it too). Interact mode: dragging operates the control. onCommand receives
 // {id, type, kind: 'level' | 'event', value}; a button sends {kind: 'event', value: 1} on press and {kind: 'event', value: 0} on release, each exactly once.
-import {resolveWidgetParams, widgetType, initialValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
+import {resolveWidgetParams, widgetType, initialValue, hasValue, sameValue, changedChannels, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 import {widgetSymbol} from './symbols.js?v=1.1.183';
 import {widgetSvg} from './svg.js?v=1.1.183';
-import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, knobValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js?v=1.1.183';
+import {CANVAS_MODES, nextMode, hitPart, sliderValueAt, knobValueAt, xyValueAt, selectorPress, stepValue, keyCommand, parseTypedNumber, dragPosition} from './interaction.js?v=1.1.183';
 
 const identity = (key) => key;
 
@@ -41,6 +41,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
   function labelOf(w, s) {
     const p = resolveWidgetParams(w.type, w.params), st = stateOf(w), name = p.label || tr(`widget.type.${w.type}`);
     if (w.type === 'selector') { const list = selectorOptions(p); return `${name}: ${list[selectorIndex(list, valueOf(w))].label}`; }
+    if (w.type === 'xy') { const v = valueOf(w); return `${name}: x ${v.x}, y ${v.y}`; }
     const v = Number.isFinite(st.value) ? String(Math.round(st.value * 1e6) / 1e6) : '—';
     return w.type === 'scope' ? name : `${name}: ${v}${p.unit ? ` ${p.unit}` : ''}`;
   }
@@ -54,6 +55,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
       case 'selector': { const list = selectorOptions(p), i = selectorIndex(list, valueOf(w)); Object.assign(a, {role: 'spinbutton', 'aria-valuemin': 1, 'aria-valuemax': list.length, 'aria-valuenow': i + 1, 'aria-valuetext': list[i].label}); break; }
       case 'slider': Object.assign(a, {role: 'slider', 'aria-valuemin': p.min, 'aria-valuemax': p.max, 'aria-valuenow': st.value, 'aria-orientation': p.orientation}); break;
       case 'numeric': Object.assign(a, {role: 'spinbutton', 'aria-valuemin': p.min, 'aria-valuemax': p.max, 'aria-valuenow': st.value}); break;
+      case 'xy': a.role = 'group'; break;
       case 'switch': Object.assign(a, {role: 'switch', 'aria-checked': st.value >= 0.5 ? 'true' : 'false'}); break;
       case 'button': Object.assign(a, {role: 'button', 'aria-pressed': st.pressed ? 'true' : 'false'}); break;
       default: a.role = 'img';
@@ -78,9 +80,10 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
   const widgetOf = (target) => { const el = target.closest?.('[data-widget-id]'); return el ? find(el.getAttribute('data-widget-id')) : null; };
 
   function level(w, value) {
-    if (levels.get(w.id) === value) return;
+    if (levels.has(w.id) && sameValue(w.type, levels.get(w.id), value)) return;
+    const channels = w.type === 'xy' ? {channels: changedChannels(w.id, stateOf(w).value, value)} : {};
     levels.set(w.id, value);
-    onCommand({id: w.id, type: w.type, kind: 'level', value});
+    onCommand({id: w.id, type: w.type, kind: 'level', value, ...channels});
     render();
   }
   function press(w, down) {
@@ -90,7 +93,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     onCommand({id: w.id, type: w.type, kind: 'event', value: down ? 1 : 0});
     render();
   }
-  const valueOf = (w) => { const st = stateOf(w); return Number.isFinite(st.value) ? st.value : initialValue(w.type, w.params); };
+  const valueOf = (w) => { const st = stateOf(w); return hasValue(w.type, st.value) ? st.value : initialValue(w.type, w.params); };
 
   function closeInput() { const el = input; input = null; el?.remove(); }   // `input` is cleared first: removing the field fires a blur that calls back here
   function openInput(w) {
@@ -130,6 +133,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     if (!enabledOf(w)) { onBlocked({id: w.id, reason: 'disabled'}); return; }
     const s = cache.get(w.id) ?? symbolOf(w), pt = local(ev, w);
     if (w.type === 'slider') { drag = {id: w.id, slider: true}; group.setPointerCapture?.(ev.pointerId); level(w, sliderValueAt(w.params, s.parts.track, pt)); ev.preventDefault(); }
+    else if (w.type === 'xy') { if (hitPart(s, pt)) { drag = {id: w.id, xy: true}; group.setPointerCapture?.(ev.pointerId); level(w, xyValueAt(w.params, s.parts.pad, pt)); } ev.preventDefault(); }
     else if (w.type === 'knob') { drag = {id: w.id, knob: {...pt, value: valueOf(w)}}; group.setPointerCapture?.(ev.pointerId); ev.preventDefault(); }
     else if (w.type === 'selector') { const v = selectorPress(w.params, valueOf(w), hitPart(s, pt)); if (v !== null) level(w, v); ev.preventDefault(); }
     else if (w.type === 'switch') { level(w, valueOf(w) >= 0.5 ? 0 : 1); ev.preventDefault(); }
@@ -146,6 +150,7 @@ export function mountWidgetLayer({svg, group, container, tr = identity, lang = '
     if (!drag) return;
     const w = find(drag.id); if (!w) return;
     if (drag.slider) { level(w, sliderValueAt(w.params, (cache.get(w.id) ?? symbolOf(w)).parts.track, local(ev, w))); return; }
+    if (drag.xy) { level(w, xyValueAt(w.params, (cache.get(w.id) ?? symbolOf(w)).parts.pad, local(ev, w))); return; }
     if (drag.knob) { level(w, knobValueAt(w.params, drag.knob, local(ev, w))); return; }
     if (drag.button) return;
     const dx = (ev.clientX - drag.sx) / drag.scale, dy = (ev.clientY - drag.sy) / drag.scale, pos = dragPosition(drag.start, dx, dy);

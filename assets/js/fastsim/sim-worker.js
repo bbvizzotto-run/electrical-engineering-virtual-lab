@@ -24,8 +24,8 @@ const engineLog = (s) => `kernels: ${s.engine}${s.simd ? ' + simd' : ''}${s.reas
 self.onmessage = async (ev) => {
   const msg = ev.data ?? {};
   if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }
-  if (msg.type === 'input') {
-    try { if (commandQueue && (msg.kind === 'event' ? commandQueue.edge : commandQueue.level)(String(msg.id), Number(msg.value)) === 0) self.postMessage({ type: 'log', text: `input: command of ${msg.id} refused (queue full)` }); } catch (e) { self.postMessage({ type: 'log', text: String(e?.message ?? e) }); }
+  if (msg.type === 'input') {   // `channels`: the commands of one gesture, [{id, value}], which reach the same step
+    for (const q of msg.channels ?? [msg]) try { if (commandQueue && (msg.kind === 'event' ? commandQueue.edge : commandQueue.level)(String(q.id), Number(q.value)) === 0) self.postMessage({ type: 'log', text: `input: command of ${q.id} refused (queue full)` }); } catch (e) { self.postMessage({ type: 'log', text: String(e?.message ?? e) }); }
     return;
   }
   if (msg.type === 'instrument') {   // also while the run is paused: the buffer can be read and the trigger changed

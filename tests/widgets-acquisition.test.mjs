@@ -22,6 +22,19 @@ test('by age, the ring keeps the last row at or before the oldest instant asked 
   assert.deepEqual([...r.read().t], [1, 2, 2, 3]); assert.equal(r.dropped, 0, 'an old row is not one lost to the limit');
   assert.deepEqual([...r.read(2, 2).y[0]], [3, 4]);
 });
+test('a row that its age already dismissed is not counted as lost to the limit; a buffer that is really short says so', () => {
+  const run = (maxSamples) => { const q = createAcquisition({window: 1, depth: 2, maxSamples, mode: 'free'}); for (let t = 0; t < 50; t++) q.step(t, [t]); return q; };
+  assert.equal(run(4).memory.limitedBy, null); assert.ok(run(4).memory.to - run(4).memory.from >= 2);
+  const short = run(3); assert.equal(short.memory.limitedBy, 'samples'); assert.equal(short.memory.rows, 3);
+});
+test('the capture reaches the right side of the window when the saving period does not divide it, in every mode', () => {
+  const q = createAcquisition({window: 1, savePeriod: 0.6, mode: 'free'}); q.step(0, [0]); q.step(0.6, [6]); const c = q.step(1, [10]);
+  assert.deepEqual([...c.t], [0, 0.6, 1]); assert.deepEqual([...c.y[0]], [0, 6, 10]); assert.equal(q.stored().t.length, 2, 'the saving period does not change');
+  for (const mode of ['free', 'auto', 'normal', 'single']) for (const position of [0, 0.35, 1]) for (const savePeriod of [0.07, 0.3, 0.6, 0.99]) {
+    const a = createAcquisition({channels: 2, window: 1, depth: 2, savePeriod, mode, position}), caps = drive(a, 6000, 1e-3, (t) => [Math.sin(2 * Math.PI * (t - 1.3)), t]);
+    assert.ok(caps.length >= 1); for (const k of caps) { assert.ok(k.t.at(-1) >= k.t1 && k.t.at(-1) < k.t1 + savePeriod + 2e-3, `${mode} ${position} ${savePeriod}`); assert.deepEqual([...k.y[1]], [...k.t]); assert.ok(k.partial || k.t[0] <= k.t0); }
+  }
+});
 test('the limit of the buffer is the smaller of samples and memory', () => {
   assert.deepEqual(bufferLimit({channels: 3, maxSamples: 1000, maxBytes: 1e9}), {rows: 1000, limitedBy: 'samples'});
   assert.deepEqual(bufferLimit({channels: 3, maxSamples: 1e9, maxBytes: 3200}), {rows: 100, limitedBy: 'memory'});

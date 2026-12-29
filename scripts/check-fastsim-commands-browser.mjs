@@ -14,6 +14,9 @@ model commands_demo
     B1 = cmd_button(y=b, caption='go')
     K1 = cmd_knob(y=k, caption='knob', min=0, max=10, step=1, initial=2)
     M1 = cmd_selector(y=m, caption='mode', options='Low=10, High=20', initial=1)
+    XY1 = cmd_xy(x=px, y=py, caption='pad', xmin=0, xmax=10, x0=0, ymin=0, ymax=10, y0=0, step=1)
+    D5 = display(u=px, decimals=0)
+    D6 = display(u=py, decimals=0)
     D3 = display(u=k, decimals=0)
     D4 = display(u=m, decimals=0)
     G = gain(u=x, y=y, K=2)
@@ -27,6 +30,9 @@ model commands_demo
     G = place(x=260, y=60)
     K1 = place(x=40, y=220)
     M1 = place(x=40, y=330)
+    XY1 = place(x=580, y=140)
+    D5 = place(x=760, y=160)
+    D6 = place(x=760, y=220)
     D3 = place(x=420, y=240)
     D4 = place(x=420, y=330)
     D1 = place(x=420, y=60)
@@ -38,6 +44,8 @@ model commands_demo
     W3 = wire(B1.y, D2.u)
     W4 = wire(K1.y, D3.u)
     W5 = wire(M1.y, D4.u)
+    W6 = wire(XY1.x, D5.u)
+    W7 = wire(XY1.y, D6.u)
   end
 end
 `;
@@ -49,6 +57,9 @@ model commands_expr
   netlist
     M1 = cmd_selector(y=m, options='A=10, B=20, C=30', initial=N)
     S1 = cmd_slider(y=x, min=0, max=Top, step=1, initial=N+4)
+    P1 = cmd_xy(x=px, y=py, xmin=0, xmax=Top, x0=N+1, ymin=0, ymax=Top, y0=N, step=1)
+    D3 = display(u=px, decimals=0)
+    D4 = display(u=py, decimals=0)
     D1 = display(u=m, decimals=0)
     D2 = display(u=x, decimals=0)
   end
@@ -56,12 +67,17 @@ model commands_expr
   layout
     M1 = place(x=40, y=60)
     S1 = place(x=40, y=180)
+    P1 = place(x=40, y=280)
+    D3 = place(x=420, y=300)
+    D4 = place(x=420, y=360)
     D1 = place(x=420, y=60)
     D2 = place(x=420, y=180)
   end
   wires
     W1 = wire(M1.y, D1.u)
     W2 = wire(S1.y, D2.u)
+    W3 = wire(P1.x, D3.u)
+    W4 = wire(P1.y, D4.u)
   end
   \`\`\`evls init
   Top = 4*N;
@@ -82,7 +98,7 @@ try {
   await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'ready');
   assert.equal(await ev(`document.documentElement.dataset.error||''`), '');
   await ev(`${T}.openModelText(${J(MODEL)},'c.evlm')`);
-  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 8, 'eight widgets drawn');
+  await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 11, 'eleven widgets drawn');
   const types = await ev(`${T}.doc.state.components.map(c=>c.type).join()`);
   assert.match(types, /cmd_slider,cmd_button/, types);
 
@@ -113,6 +129,12 @@ try {
   await wait(async () => (await texts('D3')).includes('10'), 'the knob reaches its limit');
   r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7); await wait(async () => (await texts('D4')).includes('20'), 'the selector sends the number of the option');
   assert.ok((await texts('M1')).includes('High'));
+  // the XY control: a point far up and to the right commands both limits
+  r = await rect('XY1');
+  { const x = r.x + r.w * 0.4, y = r.y + r.h * 0.5; await mouse('mouseMoved', x, y, {buttons: 0}); await mouse('mousePressed', x, y); 
+    await ev(`${face('XY1')}.first=true`); await ev(`${T}.view.refresh();true`); assert.equal(await ev(`${face('XY1')}.first===true`), false, 'the Canvas drew the component again in the middle of the drag');
+    await mouse('mouseMoved', x + 300, y - 300); await mouse('mouseReleased', x + 300, y - 300); }
+  await wait(async () => (await texts('D5')).includes('10') && (await texts('D6')).includes('10'), 'both axes reach their limits'); assert.ok((await texts('XY1')).includes('10, 10'));
   await shot('02-live-command');
 
   // a button: press and release are two events, the display sees the 1 while it is held
@@ -205,13 +227,15 @@ try {
   await wait(() => ev(`!!document.querySelector('[data-act=commands-full]')`), 'the form says why'); assert.equal(await ev(`!!document.querySelector('#scn-commands')`), false);
 
   // initial value and limits that are expressions of the model: the faces show what the engine uses, and the first command starts from it, not recorded as a command
-  await ev(`${T}.openModelText(${J(EXPR)},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 4, 'model with expressions');
+  await ev(`${T}.openModelText(${J(EXPR)},'e.evlm')`); await wait(async () => (await ev(`document.querySelectorAll('#canvas [data-widget-face]').length`)) === 7, 'model with expressions');
   await ev(`${T}.runSimulation()`); await wait(() => ev(`${T}.commandsOn`), 'commands enabled');
   assert.ok((await texts('M1')).includes('B'), `face of the selector: ${await texts('M1')}`); assert.ok((await texts('S1')).some((t) => t.startsWith('6')), `face of the slider: ${await texts('S1')}`);
   await wait(async () => (await texts('D1')).includes('20') && (await texts('D2')).includes('6'), 'the engine uses the same values'); assert.equal(await ev(`${T}.recorded.n`), 0);
   r = await rect('M1'); await click(r.x + r.w * 0.9, r.y + r.h * 0.7);
   await wait(async () => (await texts('D1')).includes('30'), 'the first command is the next option'); assert.ok((await texts('M1')).includes('C'));
   r = await rect('S1'); await click(r.x + r.w - 4, r.y + r.h * 0.65); await wait(async () => (await texts('D2')).includes('8'), 'the limit is the one of the model');
+  assert.ok((await texts('D3')).includes('3') && (await texts('D4')).includes('2'), 'the first point of the XY control');
+  await ev(`${face('P1')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await wait(async () => (await texts('D3')).includes('4'), 'one step from the point of the model'); assert.ok((await texts('D4')).includes('2'), 'the other axis stays');
   await shot('05-expressions');
   assert.equal(await ev(`${T}.doc.getComponent('M1').params.initial`), 'N', 'the document keeps the expression');
   await ev(`document.querySelector('#stop-sim').click()`); await wait(async () => !(await running()), 'stopped');

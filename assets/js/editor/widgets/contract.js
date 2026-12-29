@@ -43,6 +43,8 @@ export const WIDGET_TYPES = Object.freeze({
     params: {label: LABEL, unit: UNIT, window: num(1, {min: 1e-9}), autoscale: bool(true), ymin: num(-1), ymax: num(1)}},
   knob: {role: 'source', channel: 'level', signal: 'real', w: 80, h: 80, params: {label: LABEL, unit: UNIT, ...RANGE}},
   selector: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 40, params: {label: LABEL, options: str('A=1, B=2, C=3', {max: 400}), initial: int(1, 1, 99)}},
+  xy: {role: 'source', channel: 'level', signal: 'real', w: 120, h: 120,   // two signals, the outputs x and y, commanded together
+    params: {label: LABEL, xmin: num(-1), xmax: num(1), x0: num(0), ymin: num(-1), ymax: num(1), y0: num(0), step: num(0.1, {min: 0})}},
   gauge: {role: 'sink', signal: 'real', w: 100, h: 80, params: {label: LABEL, unit: UNIT, ...SCALE}},
   bar: {role: 'sink', signal: 'real', w: 160, h: 40, params: {label: LABEL, unit: UNIT, ...SCALE}},
 });
@@ -84,6 +86,22 @@ export function checkWidgetConnection(id, params, other) {
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const err = (param, key, message) => ({param, key, message});
+/** Ranges of a widget: the names of its limits and of the initial value inside them (the XY control has one per axis). */
+const rangesOf = (id) => (id === 'xy' ? ['x', 'y'].map((a) => [`${a}min`, `${a}max`, `${a}0`]) : 'max' in must(id).params ? [['min', 'max', 'initial']] : []);
+/**
+ * What is wrong between the limits, the step and the initial value, or null: {param, rule: 'range' | 'step' | 'initial' | 'integerLimits', message}. NaN is a value
+ * not known yet (an expression before the run): a rule that needs it is not judged.
+ */
+export function rangeProblem(id, params = {}) {
+  const has = must(id).params, p = resolveWidgetParams(id, params), bad = (param, rule, message) => ({param, rule, message});
+  for (const [lo, hi, first] of rangesOf(id)) {
+    if (p[lo] >= p[hi] || [p[lo], p[hi]].some((v) => Math.abs(v) === Infinity)) return bad(hi, 'range', `${hi} must be greater than ${lo}, both finite.`);
+    if ('step' in has && (p.step < 0 || p.step > p[hi] - p[lo])) return bad('step', 'step', `step must be between 0 and the range (${lo} to ${hi}).`);
+    if (first in has && (p[first] < p[lo] || p[first] > p[hi])) return bad(first, 'initial', `${first} must be inside [${lo}, ${hi}].`);
+    if (p.integer === true && [p[lo], p[hi], p[first], p.step].some((v) => !Number.isNaN(v) && !Number.isInteger(v))) return bad('integer', 'integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
+  }
+  return null;
+}
 /**
  * Cross-field rule of the parameters (run before applying, like the `check` of the editor descriptors): null, or {param, key, message}.
  * Limits must be finite and ordered, the step non-negative and not larger than the range (0 = continuous), the initial value inside the range.
@@ -99,12 +117,8 @@ export function checkWidgetParams(id, params = {}) {
     if (s.type === 'string' && (typeof v !== 'string' || (s.max !== undefined && v.length > s.max))) return err(k, 'widget.err.badText', `${k} must be text of up to ${s.max ?? 'any'} characters.`);
     if (s.type === 'boolean' && typeof v !== 'boolean') return err(k, 'widget.err.notBoolean', `${k} must be true or false.`);
   }
-  if ('min' in t.params && 'max' in t.params) {
-    if (!(p.min < p.max)) return err('max', 'widget.err.range', 'max must be greater than min.');
-    if ('step' in t.params && p.step > p.max - p.min) return err('step', 'widget.err.step', 'step must not exceed the range.');
-    if ('initial' in t.params && (p.initial < p.min || p.initial > p.max)) return err('initial', 'widget.err.initial', 'The initial value must be inside [min, max].');
-    if (p.integer && (!Number.isInteger(p.min) || !Number.isInteger(p.max) || !Number.isInteger(p.initial) || (p.step !== 0 && !Number.isInteger(p.step)))) return err('integer', 'widget.err.integerLimits', 'With integer values the limits, the step and the initial value must be integers.');
-  }
+  const r = rangeProblem(id, p);
+  if (r) return err(r.param, `widget.err.${r.rule}`, r.message);
   if (id === 'selector') {
     const e = selectorProblem(p);
     if (e?.param === 'options') return err('options', 'widget.err.options', 'Each option is name=number, with values that do not repeat.');
@@ -144,19 +158,36 @@ export function widgetSize(id, params = {}) {
   const t = must(id), p = resolveWidgetParams(id, params);
   return id === 'slider' && p.orientation === 'vertical' ? {w: t.h, h: t.w} : {w: t.w, h: t.h};
 }
-/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. */
+/** Ports of a widget (ids stable): a source has `out` on the right, a sink `in` on the left, both in the middle of the side, on the grid. The XY control has two outputs, `x` and `y`. */
 export function widgetPorts(id, params = {}) {
   const t = must(id), signal = widgetSignalType(id, params), {w, h} = widgetSize(id, params);
+  if (id === 'xy') return [['x', 40], ['y', 80]].map(([q, y]) => ({id: q, kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y}}));
   return t.role === 'source'
     ? [{id: 'out', kind: 'signal-out', direction: 'out', signal, side: 'r', offset: {x: w, y: h / 2}}]
     : [{id: 'in', kind: 'signal-in', direction: 'in', signal, side: 'l', offset: {x: 0, y: h / 2}}];
 }
+
+/** Limits and step of one axis (`x` or `y`) of the XY control, as snapValue takes them. */
+export const axisOf = (p, a) => ({min: p[`${a}min`], max: p[`${a}max`], step: p.step});
+/**
+ * Command channels of a widget: its id, or `<id>.x` and `<id>.y` for the XY control, whose value is {x, y}. The host sends the channels of one gesture together,
+ * so that both reach the same step.
+ */
+export const widgetChannels = (type, id) => (type === 'xy' ? [`${id}.x`, `${id}.y`] : [id]);
+/** [{id: channel, value}] of the axes of an XY value that changed. */
+export const changedChannels = (id, before, after) => ['x', 'y'].filter((a) => before?.[a] !== after[a]).map((a) => ({id: `${id}.${a}`, value: after[a]}));
+/** The widget and the axis of a channel: {id, axis: 'x' | 'y' | null}. */
+export const channelOf = (channel) => { const m = /^(.+)\.([xy])$/.exec(channel); return m ? {id: m[1], axis: m[2]} : {id: channel, axis: null}; };
+/** Is `v` a value this widget can show or hold? */
+export const hasValue = (type, v) => (type === 'xy' ? Number.isFinite(v?.x) && Number.isFinite(v?.y) : Number.isFinite(v));
+export const sameValue = (type, a, b) => (type === 'xy' ? a?.x === b?.x && a?.y === b?.y : a === b);
 
 /** Value a level widget supplies before the first command: the initial value (`switch`: 1 or 0), quantized and clamped into the range. */
 export function initialValue(id, params = {}) {
   const t = must(id), p = resolveWidgetParams(id, params);
   if (t.role === 'sink') return NaN;   // a visualization has no value before a run
   if (t.channel === 'event') return 0;
+  if (id === 'xy') return {x: snapValue(axisOf(p, 'x'), p.x0), y: snapValue(axisOf(p, 'y'), p.y0)};
   if (id === 'switch') return p.initial ? 1 : 0;
   if (id === 'selector') { const list = selectorOptions(p); return list[Math.min(list.length, Math.max(1, Math.round(Number(p.initial)) || 1)) - 1].value; }
   return snapValue(p, p.initial);

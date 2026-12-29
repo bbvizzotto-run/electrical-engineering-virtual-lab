@@ -1986,6 +1986,102 @@
     }
    }
   },
+  "cmd_xy": {
+   "category": "widgets",
+   "palette": true,
+   "prefix": "XY",
+   "name": {
+    "pt-BR": "Controle XY (comando)",
+    "en": "XY control (command)",
+    "es": "Control XY (comando)"
+   },
+   "ports": [
+    {
+     "id": "x",
+     "kind": "out"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "caption": {
+     "kind": "text",
+     "default": "",
+     "max": 40,
+     "label": {
+      "pt-BR": "Título",
+      "en": "Title",
+      "es": "Título"
+     }
+    },
+    "xmin": {
+     "kind": "number",
+     "default": "-1",
+     "label": {
+      "pt-BR": "Mínimo de x",
+      "en": "Minimum of x",
+      "es": "Mínimo de x"
+     }
+    },
+    "xmax": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo de x",
+      "en": "Maximum of x",
+      "es": "Máximo de x"
+     }
+    },
+    "x0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial de x",
+      "en": "Initial value of x",
+      "es": "Valor inicial de x"
+     }
+    },
+    "ymin": {
+     "kind": "number",
+     "default": "-1",
+     "label": {
+      "pt-BR": "Mínimo de y",
+      "en": "Minimum of y",
+      "es": "Mínimo de y"
+     }
+    },
+    "ymax": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Máximo de y",
+      "en": "Maximum of y",
+      "es": "Máximo de y"
+     }
+    },
+    "y0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial de y",
+      "en": "Initial value of y",
+      "es": "Valor inicial de y"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": "0.1",
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
+    }
+   }
+  },
   "compare": {
    "category": "logic",
    "palette": true,

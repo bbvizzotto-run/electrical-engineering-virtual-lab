@@ -28,6 +28,7 @@ import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.
 import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
+import {channelOf, initialValue} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
 import {isFastSimWidget, isFastSimCommand, contractTypeOf, scenarioCommands, widgetParamsOf} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
 import {attachFaceController} from '../../assets/js/editor/widgets/face-controller.js?v=1.1.183';
 import {mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
@@ -1901,12 +1902,21 @@ function record(inputs) {
   recorded.rows = [];
   if (before <= MAX_COMMANDS) { const m = tr('scn.cmdFull', {max: MAX_COMMANDS}); say(m); log(m, 'warn'); }
 }
+/** The faces show the commands being repeated: an axis of an XY control changes only its half of the value. */
+function showReplayed(inputs) {
+  const next = {};
+  for (const e of inputs) {
+    const {id, axis} = channelOf(e.id), c = axis && doc.state.components.find((x) => x.id === id);
+    next[id] = {value: axis ? {...(next[id]?.value ?? widgetRunState.get(id)?.value ?? (c && initialValue(contractTypeOf(c.type), widgetParamsOf(c, widgetRunState.paramsOf(id))))), [axis]: e.value} : e.value, pressed: e.kind === 'event' && e.value !== 0, enabled: false};
+  }
+  widgetRunState.setMany(next);
+}
 let commandsKnown = false;   // the Worker already told the values the run uses for the parameters of the widgets: before that a face could show, and step from, another initial value
 const commandsOn = () => !!(worker && liveRun && commandsKnown && !paused && !replaying);
 const faceCtl = attachFaceController({
   root: $('#canvas'), container: $('#canvas'), runState: widgetRunState, tr, lang: () => document.documentElement.lang || 'en', mode: () => canvasMode, enabled: commandsOn,
   widgetOf: (id) => { const c = doc.state.components.find((x) => x.id === id); return c && isFastSimCommand(c.type) ? {type: contractTypeOf(c.type), params: widgetParamsOf(c, widgetRunState.paramsOf(c.id)), disabled: c.disabled === true} : null; },
-  onCommand: (c) => worker?.postMessage({type: 'input', id: c.id, kind: c.kind, value: c.value}),
+  onCommand: (c) => worker?.postMessage({type: 'input', kind: c.kind, channels: c.channels ?? [{id: c.id, value: c.value}]}),
   onBlocked: (b) => say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')),
 });
 const modeToggle = mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
@@ -2117,7 +2127,7 @@ async function runSimulation() {
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names.filter((n) => !liveRun.widgetIds.has(n)); }
     else if (msg.type === 'chunk') {
       if (liveRun) liveRun.push(msg);
-      if (msg.inputs && replaying) widgetRunState.setMany(Object.fromEntries(msg.inputs.map((e) => [e.id, {value: e.value, pressed: e.kind === 'event' && e.value !== 0, enabled: false}])));   // the faces show the commands being repeated
+      if (msg.inputs && replaying) showReplayed(msg.inputs);
       else if (msg.inputs && recorded) record(msg.inputs);
       if (recorded && !replaying && msg.t?.length) recorded.end = msg.t[msg.t.length - 1];
     }

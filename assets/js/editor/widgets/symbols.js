@@ -2,7 +2,7 @@
 // widgetSymbol(type, params, state) -> {width, height, ports, prims, parts}. `prims` are vector primitives (rect, line, circle, polyline, text) with
 // theme TONES instead of colors; svg.js turns them into SVG (also for the vector export). `parts` are the interactive regions in the same frame.
 // `state` is the RUN state, never saved in the document: {value, series, pressed, enabled}.
-import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
+import {resolveWidgetParams, widgetSize, widgetPorts, widgetType, initialValue, axisOf, hasValue, selectorOptions, selectorIndex} from './contract.js?v=1.1.183';
 import {scopeTrace} from './trace.js?v=1.1.183';
 
 /** Text of a value: a bool as 0 / 1 for a switch; fixed decimals for a display; the shortest exact text of a stepped number. The decimal mark is the point in every language (docs/I18N.md, formatNumber): `lang` is kept for the callers and changes nothing. */
@@ -83,6 +83,18 @@ const DRAW = {
       text(3, 66, lo, {size: fitSize(lo, 34, 7), fill: 'muted', mono: true}), text(w - 3, 66, hi, {size: fitSize(hi, 34, 7), anchor: 'end', fill: 'muted', mono: true}),
       text(cx, h - 3, val, {size: fitSize(val, w - 4, 11), anchor: 'middle', mono: true})],
     parts: {body: {x: cx - 28, y: cy - 28, w: 56, h: 56}}};
+  },
+  xy(p, st, {w, h}, lang) {   // the pad, its axes through zero when they are inside, and the point; the outputs x and y are at the right
+    const box = {x: 6, y: 13, w: w - 24, h: h - 28}, v = hasValue('xy', st.value) ? st.value : initialValue('xy', p), X = axisOf(p, 'x'), Y = axisOf(p, 'y');
+    const px = (u) => box.x + (onScale(X, u).t ?? 0) * box.w, py = (u) => box.y + box.h - (onScale(Y, u).t ?? 0) * box.h, x = px(v.x), y = py(v.y);
+    const val = ['x', 'y'].map((a) => formatValue(v[a], {step: p.step}, lang)).join(', ');
+    const inside = (A) => A.min < 0 && A.max > 0, axis = {stroke: 'line', sw: 1};
+    return {prims: [...(p.label ? [title(box.x + box.w / 2, 9, p.label, box.w, {anchor: 'middle'})] : []), rect(box.x, box.y, box.w, box.h, {rx: 3, fill: 'surface', stroke: 'line', sw: 1.5}),
+      ...(inside(X) ? [line(px(0), box.y, px(0), box.y + box.h, axis)] : []), ...(inside(Y) ? [line(box.x, py(0), box.x + box.w, py(0), axis)] : []),
+      line(x, box.y, x, box.y + box.h, {stroke: 'accent', sw: 0.8, dash: '2 2'}), line(box.x, y, box.x + box.w, y, {stroke: 'accent', sw: 0.8, dash: '2 2'}),
+      circle(x, y, 5, {fill: 'accent', stroke: 'surface', sw: 1.5}), text(w - 10, 43, 'x', {size: 9, anchor: 'middle', fill: 'muted'}), text(w - 10, 83, 'y', {size: 9, anchor: 'middle', fill: 'muted'}),
+      text(box.x + box.w / 2, h - 4, val, {size: fitSize(val, w - 12, 10), anchor: 'middle', mono: true})],
+    parts: {pad: box}};
   },
   selector(p, st, {w, h}) {
     const list = selectorOptions(p), i = selectorIndex(list, st.value), name = list[i].label, room = 11;
