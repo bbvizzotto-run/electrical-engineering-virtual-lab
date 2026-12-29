@@ -3,10 +3,12 @@
 A página [papers.html](../papers.html) lista modelos do FastSim que acompanham artigos já publicados. Não há cadastro nem envio pelo site: o autor manda o modelo por e-mail ou por PR, e o
 responsável pelo EEVL, ou um colega que ele indicar, confere e aprova.
 
+**Envie o modelo pronto do FastSim (`.evlm`), e não só o artigo.** O PDF ou o link do artigo não bastam: o EEVL não converte artigos em modelos, e o `.evlm` é o que entra na página. Junto vão o DOI e as figuras que o modelo reproduz (cenários com `shows`).
+
 ## O que o artigo precisa ter
 
 - Publicado, com DOI. De preferência em acesso aberto; os outros também podem entrar, porque a página não copia o texto nem as figuras, só aponta para o DOI.
-- Um `.evlm` com `authors`, `license` e `publication = paper(...)` com autores, título, ano, revista e DOI.
+- Um `.evlm` com `authors`, `license` e `publication = paper(...)` com autores, título, ano, revista ou congresso (`venue`) e DOI.
 - Ao menos um [cenário](FAST-SIM.md#cenários) com `shows=['Fig. 6']`, que diz o que ele reproduz.
 - O que difere do artigo: valores que ele não informa e números que não coincidem. Esses valores são marcados como escolhidos, nunca atribuídos ao artigo.
 
@@ -30,9 +32,9 @@ O modelo aprovado fica no EEVL como exemplo do FastSim. Assim ele abre protegido
 | `reproduces` | `full` quando os cenários dão os resultados indicados; `partial` quando algo difere |
 | `keywords`, `summary`, `differences` | nos três idiomas; `differences` é obrigatório com `partial` |
 
-4. Rode `node scripts/build-papers.mjs`. Ele escreve `model` (título, autores, revista, DOI, citação e figuras) a partir do `.evlm` e recusa um modelo incompleto, dizendo o que falta. Não edite esse campo à mão.
+4. Rode `node scripts/build-papers.mjs`. Ele escreve `model` (título, autores, revista ou congresso, DOI, citação e figuras) a partir do `.evlm` e recusa um modelo incompleto, dizendo o que falta. Não edite esse campo à mão.
 5. Rode `npm run offline:manifest` e `npm test`.
 
-A busca vê título, autores, revista, ano, DOI, figuras, palavras-chave, resumo e área nos três idiomas, sem diferenciar acentos. `papers.html?q=mrac` abre a página já com a busca.
+A busca vê título, autores, revista ou congresso, ano, DOI, figuras, palavras-chave, resumo e área nos três idiomas, sem diferenciar acentos. Um nome também acha o autor escrito com iniciais ou invertido (`L. V. Bellinaso`, `Bellinaso, L.`), e o que vem entre aspas é buscado como frase. No cartão, cada autor e a revista ou congresso são botões que fazem essa busca. `papers.html?q=mrac` abre a página já com a busca.
 
 Código: `assets/js/papers-core.js` (busca e filtros), `assets/js/papers.js` (página), `scripts/build-papers.mjs`. Testes: `tests/papers.test.mjs` e `scripts/check-papers-browser.mjs`.

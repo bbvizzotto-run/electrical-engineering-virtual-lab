@@ -30,6 +30,17 @@ try {
   await cite(); await wait(async () => await said() === 'Cita copiada.', 'copied'); assert.match(await ev('window.copied'), /Lima.*10\.1109\/OJIA\.2026\.3687471/);
   await ev("(()=>{navigator.clipboard.writeText=async()=>{throw Error('no permission')};return true})()");
   await cite(); await wait(async () => /10\.1109\/OJIA/.test(await said()), 'without permission, the citation is shown');
+  // author and venue buttons: exact filters, in the address, removable, kept by a reload
+  await pick('#language', 'pt-BR'); await ev("(document.querySelector('#clear').click(),true)");
+  const chips = () => ev("[...document.querySelectorAll('#active-filters .chip')].map((c) => c.textContent.trim())"), search = () => ev('location.search');
+  await ev("(document.querySelector('[data-paper=pv-boost-mrac] [data-author]').click(),true)");
+  assert.equal(await cards(), 1); assert.match((await chips())[0], /^Autor: Andrei C\. Lima/); assert.match(await search(), /author=Andrei/); await shot('artigos-autor-filtrado');
+  await ev("(document.querySelector('[data-paper=pv-boost-mrac] [data-venue]').click(),true)"); assert.equal((await chips()).length, 2); assert.match(await search(), /venue=IEEE/);
+  await type('zzz'); assert.match(await search(), /q=zzz/); assert.equal(await cards(), 0); await type(''); assert.doesNotMatch(await search(), /q=/, 'the address follows the search box');
+  await page.navigate(`/papers.html${await search()}`); await wait(cards, 'the filters in the address'); assert.equal((await chips()).length, 2); assert.equal(await cards(), 1);
+  await ev("(document.querySelector('[data-remove=author]').click(),true)"); assert.equal((await chips()).length, 1); assert.doesNotMatch(await search(), /author=/);
+  await ev("(document.querySelector('#clear').click(),true)"); assert.equal((await chips()).length, 0); assert.equal(await search(), '', 'clearing clears the address'); assert.equal(await cards(), total);
+  await type('Lima, A. C.'); assert.equal(await cards(), 1, 'an author with initials, inverted'); await type('Lima, M.'); assert.equal(await cards(), 0); await ev("(document.querySelector('#clear').click(),true)");
   console.log('PASS  card, search, filters, languages and citation');
   await size(390, 800, true); await page.navigate('/papers.html?q=mrac'); await wait(cards, 'the search in the address');
   await pick('#language', 'pt-BR'); await wait(() => ev("document.querySelector('h1').textContent==='Artigos para simular'"), 'Portuguese');
