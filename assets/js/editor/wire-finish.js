@@ -4,6 +4,7 @@
 // Terms (all about the drawing, not about the netlist):
 //  - island:       wires, junctions and pins joined by wires and by pins that sit on the same point (what is physically drawn as one piece),
 //                  WITHOUT the union that equal net-label names make. A net (computeNets) is one or more islands.
+//  - manualWires: wires of an island that has a free-point end (the user may be drawing): reported, and never classified as stub or orphan nor changed.
 //  - freeEnds:     a junction where a single wire ends, or where none does (dangling stub), or a wire end at a free point that touches no pin, junction or wire.
 //  - orphanWires:  wires of an island that has no pin at all (nothing to connect), or whose only pin is the label that names it.
 //  - openPins:     a pin with nothing wired to it and nothing touching it (informational: often an unused output on purpose).
@@ -11,46 +12,39 @@
 //  - labels:       classified by name and island: `sameIsland` (a label whose name is also on another label of the SAME island: it adds
 //                  no connection), `remote` (the same name in different islands: the label is what connects them), `named` (the only label with
 //                  that name: it names the net, which is user intent, kept), `ground` (a reference symbol, never touched).
-import {endpointPosition, endpointKey, componentPorts, transformPoint, labelKey} from './document.js?v=1.1.183';
-import {onSeg} from './wire-quality.js?v=1.1.183';
+import {computeNets, componentPorts, labelKey} from './document.js?v=1.1.183';
 
-const posKey = (p) => `${p.x},${p.y}`;
-const same = (a, b) => a.x === b.x && a.y === b.y;
+/** The registry as seen by the wires alone: a net label is a pin like any other, so names do not join pieces (same trick as rerouteWires). */
+export const wiresOnly = (registry) => ({__proto__: registry, getType: (t) => { const d = registry.getType(t); return d.netLabel ? {...d, netLabel: undefined} : d; }});
 
-/** Islands of the drawing: [{id, pins:[ref], wires:[id], junctions:[id]}], the labels' pins included, label names NOT joining islands. */
+/**
+ * Islands of the drawing: [{id, pins:[ref], wires:[id], junctions:[id]}], the labels' pins included, label names NOT joining islands.
+ * They are the nets of the document itself (`computeNets`: wire ends, pins that coincide when the domain accepts the pair, free ends that land on a
+ * pin, tilted pins, bus bars) with the names of labels switched off, so the audit and the editor never disagree on what is connected.
+ */
 export function islandsOf(state, registry) {
-  const parent = new Map();
-  const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
-  const add = (k) => { if (!parent.has(k)) parent.set(k, k); return k; };
-  const union = (a, b) => { const ra = find(add(a)), rb = find(add(b)); if (ra !== rb) parent.set(rb, ra); };
-  const pinsAt = new Map();   // point -> pin keys (different components at one point touch)
-  for (const c of state.components) for (const p of componentPorts(registry, c)) {
-    if (p.hidden) continue;
-    const k = add(`p:${c.id}.${p.id}`), at = posKey(transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position));
-    (pinsAt.get(at) ?? pinsAt.set(at, []).get(at)).push({k, c});
-  }
-  for (const list of pinsAt.values()) for (let i = 1; i < list.length; i++) if (list[i].c.id !== list[0].c.id) union(list[0].k, list[i].k);
-  for (const j of state.junctions) add(`j:${j.id}`);
-  for (const w of state.wires) { add(`w:${w.id}`); for (const e of [w.from, w.to]) { const k = endpointKey(e); if (k) union(`w:${w.id}`, k); } }
-  const out = new Map();
-  const get = (r) => out.get(r) ?? out.set(r, {id: r, pins: [], wires: [], junctions: []}).get(r);
-  for (const k of parent.keys()) {
-    const r = find(k), isl = get(r);
-    if (k.startsWith('p:')) isl.pins.push(k.slice(2)); else if (k.startsWith('w:')) isl.wires.push(k.slice(2)); else isl.junctions.push(k.slice(2));
-  }
-  return [...out.values()].filter((i) => i.wires.length || i.pins.length > 1);
+  return computeNets(state, wiresOnly(registry)).map((n) => ({id: n.id, pins: n.ports.map((p) => `${p.componentId}.${p.portId}`), wires: [...n.wires], junctions: [...n.junctions]}));
+}
+/** Wires that the user may be drawing or has left free on purpose: those with an end at a free point, and every wire of their island. Never changed. */
+export function lockedWires(state, registry) {
+  const free = new Set(state.wires.filter((w) => w.from.point || w.to.point).map((w) => w.id));
+  const out = new Set();
+  for (const isl of islandsOf(state, registry)) if (isl.wires.some((id) => free.has(id))) for (const id of isl.wires) out.add(id);
+  return out;
 }
 
 export function analyzeFinish(state, registry, {isGround = () => false} = {}) {
-  const out = {freeEnds: [], orphanWires: [], redundantBends: [], openPins: [], labels: {sameIsland: [], remote: [], named: [], ground: []}};
+  const out = {freeEnds: [], orphanWires: [], redundantBends: [], openPins: [], manualWires: [], labels: {sameIsland: [], remote: [], named: [], ground: []}};
   const compOf = new Map(state.components.map((c) => [c.id, c]));
   const labelDesc = (c) => registry.getType(c.type).netLabel ? registry.getType(c.type) : null;
   const isLabelRef = (ref) => { const c = compOf.get(ref.split('.')[0]); return !!c && !!labelDesc(c); };
   // junction degree
-  const deg = new Map(state.junctions.map((j) => [j.id, 0]));
-  for (const w of state.wires) for (const e of [w.from, w.to]) if (e.junctionId !== undefined) deg.set(e.junctionId, (deg.get(e.junctionId) ?? 0) + 1);
+  const locked = lockedWires(state, registry), lockedJ = new Set(state.wires.filter((w) => locked.has(w.id)).flatMap((w) => [w.from, w.to]).map((e) => e.junctionId).filter(Boolean));
+  const deg = new Map(state.junctions.filter((j) => !lockedJ.has(j.id)).map((j) => [j.id, 0]));
+  for (const w of state.wires) for (const e of [w.from, w.to]) if (e.junctionId !== undefined && deg.has(e.junctionId)) deg.set(e.junctionId, deg.get(e.junctionId) + 1);
   for (const [id, n] of deg) { if (n <= 1) out.freeEnds.push({kind: 'stub', junction: id}); else if (n === 2) out.redundantBends.push({junction: id}); }
   for (const w of state.wires) for (const side of ['from', 'to']) if (w[side].point) out.freeEnds.push({kind: 'point', wire: w.id, side});
+  out.manualWires = [...locked];   // wires of an island with a free end: reported, never changed
   // islands, orphans and labels
   const islands = islandsOf(state, registry), byName = new Map();
   // open pins: a pin that is in no island (nothing wired to it, nothing touching it). Informational: an open pin is often intended (an unused output).
@@ -58,7 +52,7 @@ export function analyzeFinish(state, registry, {isGround = () => false} = {}) {
   for (const c of state.components) { if (labelDesc(c)) continue; for (const p of componentPorts(registry, c)) if (!p.hidden && !p.manual && !joined.has(`${c.id}.${p.id}`)) out.openPins.push({pin: `${c.id}.${p.id}`}); }
   for (const isl of islands) {
     const real = isl.pins.filter((r) => !isLabelRef(r));
-    if (isl.wires.length && !real.length) out.orphanWires.push({island: isl.id, wires: isl.wires, labels: isl.pins});
+    if (isl.wires.length && !real.length && !isl.wires.some((id) => locked.has(id))) out.orphanWires.push({island: isl.id, wires: isl.wires, labels: isl.pins});
     for (const ref of isl.pins) {
       const c = compOf.get(ref.split('.')[0]), d = c && labelDesc(c);
       if (!d) continue;
@@ -80,5 +74,5 @@ export function analyzeFinish(state, registry, {isGround = () => false} = {}) {
   return out;
 }
 
-export const finishCounts = (a) => ({freeEnds: a.freeEnds.length, orphanWires: a.orphanWires.length, redundantBends: a.redundantBends.length, openPins: a.openPins.length,
+export const finishCounts = (a) => ({manualWires: a.manualWires.length, freeEnds: a.freeEnds.length, orphanWires: a.orphanWires.length, redundantBends: a.redundantBends.length, openPins: a.openPins.length,
   labelsSameIsland: a.labels.sameIsland.length, labelsRemote: a.labels.remote.length, labelsNamed: a.labels.named.length});

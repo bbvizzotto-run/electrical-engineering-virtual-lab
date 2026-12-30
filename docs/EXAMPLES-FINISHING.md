@@ -16,7 +16,7 @@ Requisito do Lucas ([comentário na PR 1021](https://github.com/lucasbellinaso/e
 
 - **Ilha:** fios, junções e pinos ligados por fios ou por pinos no mesmo ponto, **sem** a união que nomes iguais de rótulos fazem. Uma rede (`computeNets`) é uma ou mais ilhas.
 - **Ponta livre:** junção em que termina um só fio (ou nenhum), ou extremidade de fio num ponto livre. **Fio órfão:** fios de uma ilha sem nenhum pino de componente. **Curva em junção:** junção em que só dois fios se encontram (desenha um ponto de derivação onde nada deriva).
-- **Pino aberto:** pino sem nada ligado nem encostado. É informativo: costuma ser saída não usada de propósito (`theta` de máquina, `p2` de eixo, `mean` de medidor RMS).
+- **Pino aberto:** pino sem nada ligado nem encostado. É informativo e **não** presume intenção: muitos são saídas opcionais (`theta` de máquina, `p2` de eixo), mas cada exemplo precisa de decisão de autoria.
 - **Rótulo na mesma ilha:** o nome também está em outro rótulo da mesma ilha, logo não acrescenta ligação. **Rótulo remoto:** o mesmo nome em ilhas diferentes; é o rótulo que liga. **Rótulo único:** nomeia uma rede sozinho (intenção do usuário). Aterramentos e símbolos de referência nunca entram.
 - Desconexões intencionais não são tocadas: nada é ligado por proximidade e nenhum fio que represente intenção do usuário é apagado.
 
@@ -24,9 +24,9 @@ Requisito do Lucas ([comentário na PR 1021](https://github.com/lucasbellinaso/e
 
 Cada passo é verificado sozinho e só é mantido se (1) a partição dos pinos de componentes em redes for **idêntica** (rótulos fora), (2) nenhum defeito obrigatório crescer (fio pelo corpo, pino sobre fio, sobreposição, cruzamento junto a pino, corpos sobrepostos, violação nova de domínio) e (3), para rótulo trocado por fio, a legibilidade ponderada (mesmos pesos do layout automático, rótulos incluídos) diminuir.
 
-1. Remove pontas livres, grupos de fios órfãos (sem rótulo) e funde junções de grau 2.
+1. Remove pontas livres, grupos de fios órfãos (sem rótulo) e funde junções de grau 2. A conectividade é a do próprio documento (`computeNets`, com os nomes de rótulos desligados), e fio com ponta em ponto livre, e toda a sua ilha, nunca é tocado.
 2. Rótulos da mesma ilha: mantém um, remove os demais.
-3. Par de rótulos que une duas ilhas: troca por um fio roteado pelo próprio roteador (`settleDiagram` no FastSim, `settleDrawing` no resto) se o fio for curto (padrão: 260 px) e limpo. Se o nome foi escolhido pelo usuário, **um rótulo fica** (só o rótulo mostra o nome); se é automático (`N001`), os dois saem.
+3. Par de rótulos que une duas ilhas: troca por um fio roteado pelo próprio roteador (`settleDiagram` no FastSim, `settleDrawing` no resto) se o fio for curto (padrão: 260 px) e limpo. **Um rótulo sempre fica** (só o rótulo mostra o nome, e nada distingue por si só um nome do usuário de um gerado, como `n1`); os dois só saem se o chamador disser quais nomes o editor gerou (`generatedNames`; o inventário SPICE usa a regra da própria netlist). Nenhum fio de outra rede se move, e defeitos de ramificação (`branchReport`) contam como defeito obrigatório. O rótulo é precificado pela classe da rede de pinos de componentes.
 
 Não toca: rótulo com mais de um fio, rede unida por mais de dois rótulos, aterramentos e referências, fios com ponta em ponto livre. É um **candidato opcional**, hoje sem ligação na interface (como o reconhecimento série/paralelo, ele compete com o desenho atual; não se aplica a documentos existentes sem pedido).
 
@@ -62,8 +62,8 @@ Gerado por `node scripts/audit-wire-finish.mjs` (limite de fio que substitui um 
 | FastSim | pv-boost-mrac.evlm | 92 | 93 | 0 | 0 | 0 | 6 | 0 | 41 | 0 | 0 | more-than-two-labels×7, too-far×8 |
 | FastSim | pv-generator-live.evlm | 33 | 24 | 0 | 0 | 0 | 0 | 0 | 16 | 0 | 0 | more-than-two-labels×4, too-far×1 |
 | FastSim | pv-generator.evlm | 22 | 17 | 0 | 0 | 0 | 0 | 0 | 9 | 0 | 0 | more-than-two-labels×3 |
-| FastSim | rectifier-12-pulse-scr.json | 53 | 72 | 0 | 0 | 0 | 6 | 0 | 26 | 0 | 0 | too-far×13 |
-| FastSim | rectifier-12-pulse.json | 22 | 42 | 0 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |  |
+| FastSim | rectifier-12-pulse-scr.json | 53 | 72 | 0 | 0 | 0 | 4 | 0 | 26 | 0 | 0 | too-far×13 |
+| FastSim | rectifier-12-pulse.json | 22 | 42 | 0 | 0 | 0 | 5 | 0 | 0 | 0 | 0 |  |
 | FastSim | rl-pi.evlm | 17 | 16 | 0 | 0 | 0 | 0 | 0 | 5 | 0 | 0 | more-than-two-labels×1, too-far×1 |
 | FastSim | swer-line.evlm | 21 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | FastSim | synchronous-generators.evlm | 104 | 102 | 0 | 0 | 0 | 4 | 0 | 47 | 0 | 0 | more-than-two-labels×8, too-far×3 |
@@ -92,8 +92,8 @@ Gerado por `node scripts/audit-wire-finish.mjs` (limite de fio que substitui um 
 
 ### Leitura
 
-- **Nenhuma ponta livre, fio órfão, curva em junção ou rótulo redundante** em 31 exemplos FastSim e 18 SPICE: o que parece "solto" no desenho não é fio solto na estrutura. As duas causas prováveis são (a) **pinos abertos** (56 no FastSim: saídas opcionais de máquinas, medidores e blocos; ver `rectifier-12-pulse`, onde o neutro `TR2.n`, os pinos de sinal dos amperímetros e do voltímetro e o terra `GND2` aparecem como pontas) e (b) **rótulos de rede** (334 remotos no FastSim, 30 no SPICE).
-- **Rótulos:** nenhum par é trocado por fio hoje. Em todos os exemplos o par está longe (em geral mais de 400 px) ou o fio roteado sai mais longo que o limite ou piora a legibilidade; 57 redes têm três ou mais rótulos, que o candidato não trata. O único caso SPICE perto do limite (`qmb_g` do flip-flop D, 240 px) perde o nome escolhido se os dois rótulos saírem; mantendo um, o fio roteado passa de 260 px e é recusado. Ou seja, os rótulos que os exemplos têm são os que o roteador já preferiu a um fio longo ou com defeito.
+- **Nenhuma ponta livre, fio órfão, curva em junção ou rótulo redundante** em 31 exemplos FastSim e 18 SPICE: o que parece "solto" no desenho não é fio solto na estrutura. As duas causas prováveis são (a) **pinos abertos** (56 no FastSim, de máquinas, medidores e blocos, a decidir um a um; ver `rectifier-12-pulse`, onde o neutro `TR2.n`, os pinos de sinal dos amperímetros e do voltímetro e o terra `GND2` aparecem como pontas) e (b) **rótulos de rede** (334 remotos no FastSim, 30 no SPICE).
+- **Rótulos:** nenhum par é trocado por fio hoje. Em todos os exemplos o par está longe (em geral mais de 400 px) ou o fio roteado sai mais longo que o limite ou piora a legibilidade; 57 redes têm três ou mais rótulos, que o candidato não trata. O caso SPICE mais próximo do limite (`qmb_g`, flip-flop D, 240 px) é recusado: o fio roteado passa de 260 px e o outro par próximo (`qmb`) criaria defeito de ramificação ou de roteamento. Ou seja, os rótulos que os exemplos têm são os que o roteador já preferiu a um fio longo ou com defeito.
 - **Pinos abertos** ficam como pendência para decisão de autoria, exemplo a exemplo (marcar como "saída não usada", ligar a um terminal ou a um símbolo de fim): é conteúdo do exemplo, não roteamento, e não se mexe sem revisão visual.
 
 ## Capturas

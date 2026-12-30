@@ -17,6 +17,7 @@ import {spice} from './helpers/editor-wire-quality-metrics.mjs';
 import {reg, bodyOf, comp, label, wire, doc, junction} from './helpers/editor-finish-fixtures.mjs';
 import {bodySize} from '../assets/js/fastsim/netlist-diagram.js';
 import {boxOf} from '../assets/js/editor/auto-layout.js';
+import {symbolBodyBox} from '../assets/js/editor/domains/analog-sync.js';
 
 const run = (d, o = {}) => finishCandidate({registry: reg, document: d, bodyOf, settle: (a) => settleDiagram(a), ...o});
 const audit = (d) => analyzeFinish(fromJSON(d, reg).state, reg);
@@ -32,7 +33,7 @@ const pair = (x2 = 300, name = 'X') => doc(
 
 test('audit: a clean drawing has no loose end, no orphan wire, no redundant bend; a pair of labels is "remote"', () => {
   const a = audit(pair());
-  assert.deepEqual(finishCounts(a), {freeEnds: 0, orphanWires: 0, redundantBends: 0, openPins: 2, labelsSameIsland: 0, labelsRemote: 2, labelsNamed: 0});
+  assert.deepEqual(finishCounts(a), {manualWires: 0, freeEnds: 0, orphanWires: 0, redundantBends: 0, openPins: 2, labelsSameIsland: 0, labelsRemote: 2, labelsNamed: 0});
 });
 
 test('audit: stub, orphan group, bend junction, open pin, labels of one island and a named net', () => {
@@ -51,8 +52,8 @@ test('audit: stub, orphan group, bend junction, open pin, labels of one island a
   assert.deepEqual(a.openPins.map((p) => p.pin).sort(), ['R1.p', 'R2.n']);
 });
 
-test('cleanup: a short pair of labels with an automatic name becomes one wire; the pins stay joined; labels and their stubs go away', () => {
-  const d = pair(300, 'n1'), before = frozen(d), r = run(d);
+test('cleanup: a short pair of labels whose name the editor made (generatedNames) becomes one wire; the pins stay joined; both labels and their stubs go away', () => {
+  const d = pair(300, 'n1'), before = frozen(d), r = run(d, {generatedNames: (n) => /^n\d+$/.test(n)});
   assert.equal(frozen(d), before, 'the input is not changed');
   assert.deepEqual(r.applied.map((x) => x.op), ['label-pair']);
   assert.deepEqual(joined(r.document), joined(d));
@@ -66,7 +67,12 @@ test('cleanup: a short pair of labels with an automatic name becomes one wire; t
   assert.equal(frozen(fromJSON(back, reg).toJSON()), frozen(back));
 });
 
-test('cleanup: a name chosen by the user is shown only by a label, so one label stays (the net is wired and still named)', () => {
+test('cleanup: by default one label always stays, whatever the name looks like (n1, N001, 10 may be the user\'s): the net is wired and still named', () => {
+  for (const name of ['Vsense', 'n1', 'N001', 'n10']) {
+    const q = run(pair(300, name));
+    assert.deepEqual(q.applied.map((x) => x.kept), ['L1'], name);
+    assert.equal(q.document.components.filter((c) => c.type === 'label').length, 1, name);
+  }
   const d = pair(300, 'Vsense'), r = run(d);
   assert.deepEqual(r.applied.map((x) => [x.op, x.kept]), [['label-pair', 'L1']]);
   assert.deepEqual(r.document.components.filter((c) => c.type === 'label').map((c) => [c.id, c.params.name]), [['L1', 'Vsense']]);
@@ -95,16 +101,49 @@ test('cleanup: structure. Stub, orphan group and bend junction go; a net label a
   const comps = [comp('R1', 'resistor', 100, 100), comp('R2', 'resistor', 300, 100), comp('R3', 'resistor', 500, 100), label('N1', 'Only', 520, 50)];
   const d = doc(comps, [
     wire('W1', 'R1.n', 'J1', [{x: 160, y: 180}]), wire('W2', 'J1', 'R2.p', [{x: 300, y: 180}]),   // J1: two wires, a bend drawn as a branch
-    wire('W5', 'R3.p', 'J2'),                                                                       // stub
+    wire('W3', 'R2.n', 'J2'), wire('W4', 'J2', 'R3.p'), wire('W5', 'J2', 'J6', [{x: 360, y: 150}]),   // J6: a stub that branches off a real net (J2 stays a branch of three)
     wire('W6', 'R3.n', 'N1.p', [{x: 560, y: 60}]),
     wire('W7', 'J3', 'J4'), wire('W8', 'J4', 'J5'), wire('W9', 'J5', 'J3')],
-  [junction('J1', 160, 180), junction('J2', 480, 120), junction('J3', 700, 300), junction('J4', 760, 300), junction('J5', 730, 340)]);
+  [junction('J1', 160, 180), junction('J2', 380, 120), junction('J6', 380, 150), junction('J3', 700, 300), junction('J4', 760, 300), junction('J5', 730, 340)]);
   const r = run(d), ops = r.applied.map((x) => x.op).sort();
-  assert.deepEqual(ops, ['bend-junction', 'orphan-wires', 'stub']);
+  assert.deepEqual(ops, ['bend-junction', 'bend-junction', 'orphan-wires', 'stub']);   // after the stub goes, J2 only joins two wires
   assert.deepEqual(joined(r.document), joined(d));
   const a = audit(r.document);
   assert.deepEqual([a.freeEnds.length, a.orphanWires.length, a.redundantBends.length], [0, 0, 0]);
   assert.deepEqual(r.document.components.filter((c) => c.type === 'label').map((c) => c.id), ['N1'], 'the label that names a net stays');
+});
+
+test('cleanup: a wire that is the only thing on a pin is not a stub to remove (single-pin nets count in the guard)', () => {
+  const d = doc([comp('R1', 'resistor', 100, 100)], [wire('W1', 'R1.n', 'J1')], [junction('J1', 200, 120)]);
+  const r = run(d);
+  assert.equal(r.document, d); assert.deepEqual(r.refused.map((x) => x.why), ['connectivity']);
+});
+
+test('manual wires: a free end is never changed, nor is anything in its island (free-free, junction-free, pin-free, next to a bend)', () => {
+  const free = (id, x, y) => ({point: {x, y}});
+  const cases = {
+    'free-free': doc([comp('R1', 'resistor', 100, 100)], [{id: 'W1', from: free(0, 300, 300), to: free(0, 350, 300), vertices: []}]),
+    'junction-free': doc([comp('R1', 'resistor', 100, 100), comp('R2', 'resistor', 300, 100)], [wire('W1', 'R1.n', 'J1', [{x: 160, y: 200}]), wire('W2', 'J1', 'R2.p', [{x: 300, y: 200}]), {id: 'W3', from: {junctionId: 'J1'}, to: free(0, 230, 260), vertices: []}], [junction('J1', 230, 200)]),
+    'pin-free': doc([comp('R1', 'resistor', 100, 100), comp('R2', 'resistor', 300, 100)], [wire('W1', 'R1.n', 'R2.p', [{x: 160, y: 200}, {x: 300, y: 200}]), {id: 'W2', from: {componentId: 'R1', portId: 'n'}, to: free(0, 200, 160), vertices: [{x: 160, y: 160}]}]),
+    'bend-next-to-free': doc([comp('R1', 'resistor', 100, 100), comp('R2', 'resistor', 300, 100)], [wire('W1', 'R1.n', 'J1', [{x: 160, y: 200}]), wire('W2', 'J1', 'R2.p', [{x: 300, y: 200}]), {id: 'W3', from: {componentId: 'R2', portId: 'n'}, to: free(0, 400, 160), vertices: []}], [junction('J1', 230, 200)]),
+  };
+  for (const [name, d] of Object.entries(cases)) {
+    const r = run(d), a = audit(d);
+    if (name !== 'bend-next-to-free') assert.equal(r.document, d, `${name}: nothing changes (${JSON.stringify(r.applied)})`);
+    assert.deepEqual(r.applied.filter((x) => ['orphan-wires', 'stub'].includes(x.op)), [], name);
+    assert.ok(a.manualWires.length > 0 || name === 'bend-next-to-free', name);
+    for (const w of fromJSON(d, reg).toJSON().wires.filter((x) => x.from.point || x.to.point)) assert.deepEqual(r.document.wires.find((x) => x.id === w.id), w, `${name}: ${w.id} is the user's`);
+  }
+});
+
+test('audit and the document agree on what is connected: a junction on a pin with a free-end wire is that pin\'s net, not a stub, an orphan or an open pin', () => {
+  const d = doc([comp('R1', 'resistor', 100, 100)], [{id: 'W1', from: {junctionId: 'J1'}, to: {point: {x: 50, y: 120}}, vertices: []}], [junction('J1', 100, 120)]);   // J1 sits on R1.p
+  const nets = computeNets(fromJSON(d, reg).state, reg);
+  assert.deepEqual(nets.map((n) => n.ports.map((p) => `${p.componentId}.${p.portId}`)), [['R1.p']], 'computeNets: W1 is wired to R1.p');
+  const a = audit(d), c = finishCounts(a);
+  assert.deepEqual([c.freeEnds >= 0, c.orphanWires, c.redundantBends, a.openPins.some((p) => p.pin === 'R1.p')], [true, 0, 0, false]);
+  assert.deepEqual(a.freeEnds.filter((f) => f.kind === 'stub'), [], 'the junction is in a manual island: not a stub');
+  assert.equal(run(d).document, d);
 });
 
 test('cleanup: labels of one island. All but one are removed (the name stays on the net); connectivity is the same', () => {
@@ -158,4 +197,37 @@ test('cleanup: a component between the two pins. Whatever the router does, the p
   assert.deepEqual(joined(r.document), joined(d));
   for (const k of ['throughBody', 'pinsOnWire', 'overlaps', 'crossingsNearPin', 'bodyOverlaps']) assert.ok(r.measures.after[k] <= r.measures.before[k], k);
   assert.ok(r.measures.after.legibility <= r.measures.before.legibility);
+});
+
+test('the guard looks at the real nets: a route that joins the wrong pins is refused, whatever the legibility', () => {
+  const d = pair(300, 'Vs');
+  const wrong = ({after}) => ({status: 'rerouted', document: {...after, wires: after.wires.map((w) => (w.id === 'W3' ? {...w, to: {componentId: 'R2', portId: 'n'}, vertices: []} : w))}});
+  const r = run(d, {settle: wrong});
+  assert.equal(r.document, d); assert.deepEqual(r.refused.map((x) => x.why), ['connectivity']);
+  const moves = ({after}) => ({status: 'rerouted', document: after});   // leaves the new wire as the L draft: valid, and nothing else moves
+  assert.equal(run(d, {settle: moves}).applied.length, 1);
+});
+
+test('a label is priced by the class of its net, as the router does (power 120, thermal 100, signal 80), and branch defects count as hard', async () => {
+  const {LEGIBILITY} = await import('../assets/js/editor/auto-layout.js');
+  assert.deepEqual([LEGIBILITY.label.power, LEGIBILITY.label.thermal, LEGIBILITY.label.signal], [120, 100, 80]);
+  const r = run(pair(300, 'Vs'));
+  for (const k of ['branchOverlaps', 'branchTouches', 'strayDots']) assert.ok(k in r.measures.before && r.measures.after[k] <= r.measures.before[k], k);
+  // a net of resistors is a power net: the label of the generic type (kind any) takes the class of the pins of components, not its own
+  const d = pair(300, 'Vs'), before = r.measures.before.legibility;
+  assert.ok(before > 2 * 80, `two power labels cost more than two signal labels: ${before}`);
+});
+
+test('Spice (analog domain): a pair of labels near each other becomes one wire with the same default router; the other nets keep their wires', () => {
+  const sreg = createRegistry([analogDomain]), sbody = (c) => symbolBodyBox(sreg, c);
+  const sc = (id, type, x, y, params = {}, rotation = 0) => ({id, type, domainId: 'analog', position: {x, y}, rotation, mirror: false, params});
+  const sd = {format: 'eevl-editor-document', version: 6, domain: 'analog', junctions: [], meta: {}, counters: {component: {}, wire: 2, junction: 0},
+    components: [sc('R1', 'resistor', 100, 100, {value: 1000}), sc('R2', 'resistor', 300, 100, {value: 1000}), sc('LBL1', 'netlabel', 170, 60, {name: 'mid'}), sc('LBL2', 'netlabel', 310, 60, {name: 'mid'})],
+    wires: [{id: 'W1', from: {componentId: 'R1', portId: 'b'}, to: {componentId: 'LBL1', portId: 'p'}, vertices: [{x: 160, y: 60}]}, {id: 'W2', from: {componentId: 'R2', portId: 'a'}, to: {componentId: 'LBL2', portId: 'p'}, vertices: [{x: 300, y: 60}]}]};
+  const r = finishCandidate({registry: sreg, document: sd, bodyOf: sbody});
+  assert.deepEqual(r.applied.map((x) => x.op), ['label-pair']);
+  const st = fromJSON(r.document, sreg).state;
+  assert.deepEqual(computeNets(st, sreg).map((n) => n.ports.filter((p) => !p.componentId.startsWith('LBL')).map((p) => `${p.componentId}.${p.portId}`).sort()), [['R1.b', 'R2.a']]);
+  assert.equal(st.components.filter((c) => c.type === 'netlabel').length, 1, 'one label stays by default');
+  assert.ok(r.measures.after.legibility < r.measures.before.legibility);
 });
