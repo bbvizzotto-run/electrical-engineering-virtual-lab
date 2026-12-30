@@ -612,17 +612,19 @@ Benchmark (31 exemplos de `experiments/fast-sim/examples`, sem geometria, 5 repe
 convencional → hierarquia): 9 tentativas, 1 selecionada (buck-live), 2 puladas por já estarem ordenadas
 (dab-battery e rectifier-12-pulse-scr, sem roteamento extra), 20 sem tentativa (sem grupos distintos ou com
 `group`); resultado idêntico entre repetições em todos (determinismo) e desenho idêntico ao convencional
-em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.842.816 (+9,3%). Maiores custos:
+em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.842.820 (+9,3%). Maiores custos:
 synchronous-generators 1673/1737 → 2070/2137 (583.656 → 849.445 expansões), inverter-motor-live
 3137/3322 → 3583/4170, buck-submodel 721/775 → 785/873; os demais ficam dentro de ~10%. Recusas:
 soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
 avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
 perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
-Compacidade da faixa de resultados: no buck-live ela empilha os instrumentos em uma coluna (a revisão mediu
-1630×1310 → 1320×1930, +47% de altura, +19% de área). Empacotá-los em linhas largas como a planta foi
-experimentado como candidato protegido pelas mesmas guardas e recusado (curvas 11 contra 9, avaliação
-2332 contra 2214), por isso não foi adotado; fica para a etapa de colocação especializada de widgets, com
-aceite do mantenedor. Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
+Compacidade da faixa de resultados: os instrumentos de resultado são distribuídos em uma grade quase
+quadrada (`ceil(sqrt(n))` colunas, espaçamento de 100), na ordem de leitura, em vez de uma coluna alta. No
+buck-live (5 instrumentos, 3 colunas) a extensão entre os centros de componentes cai de 1150×1800 para
+1150×1400 e a avaliação, as curvas (7) e as demais guardas não mudam. A regra vale para qualquer modelo
+com instrumentos de resultado. Espaçamentos menores (40 a 60) e duas colunas com espaçamento 100 foram
+recusados pelas guardas (11 ou 9 curvas, avaliação 2244 a 2394), por isso o espaçamento é 100. Os
+controles continuam em uma coluna à esquerda. Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
 visual no editor, exigida antes de ativar o perfil por padrão. O padrão de produção permanece inalterado nesta etapa.
 Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas não
 são reorganizados. A integração de regiões SEP e de templates de ponte dentro

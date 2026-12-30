@@ -1990,6 +1990,27 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     const width = g => bounds.has(g) ? bounds.get(g).x1-bounds.get(g).x0 : 0;
     const height = g => bounds.has(g) ? bounds.get(g).y1-bounds.get(g).y0 : 0;
+    // The result instruments are distributed in a balanced grid instead of one tall column: the drawing keeps
+    // the proportions of a landscape screen. Members keep their reading order (top to bottom, then left to right).
+    if (bounds.has('widget-result')) {
+      const members = [...byGroup.get('widget-result')].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x);
+      const cols = Math.ceil(Math.sqrt(members.length)), colGap = snapTo(100,G), rowGap = snapTo(100,G);   // a near-square grid: ceil(sqrt(n)) columns (2 for 2 to 4 instruments, 3 for 5 to 9)
+      const boxes = members.map(c => {const q=placement.get(c.id);return boxOf({...c,position:{x:q.x,y:q.y}},sizeOf(c));});
+      const colW = Array.from({length: cols}, (_,k) => Math.max(...boxes.filter((_,i) => i%cols===k).map(b => b.x1-b.x0)));
+      const b0 = bounds.get('widget-result');
+      let y = b0.y0, x1 = b0.x0, y1 = b0.y0;
+      for (let r = 0; r*cols < members.length; r++) {
+        const row = members.slice(r*cols, r*cols+cols), rowH = Math.max(...row.map((_,k) => {const b=boxes[r*cols+k];return b.y1-b.y0;}));
+        let x = b0.x0;
+        row.forEach((c,k) => {
+          const bx = boxes[r*cols+k], q = placement.get(c.id);
+          placement.set(c.id,{...q,x:q.x+snapTo(x-bx.x0,G),y:q.y+snapTo(y-bx.y0,G)});
+          x1 = Math.max(x1,x+bx.x1-bx.x0); y1 = Math.max(y1,y+bx.y1-bx.y0); x += colW[k]+colGap;
+        });
+        y += rowH+rowGap;
+      }
+      bounds.set('widget-result',{x0:b0.x0,y0:b0.y0,x1,y1});
+    }
     const put = (g,x,y) => {
       if (!bounds.has(g)) return;
       const b=bounds.get(g), dx=snapTo(x-b.x0,G), dy=snapTo(y-b.y0,G);

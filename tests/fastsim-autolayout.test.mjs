@@ -446,3 +446,14 @@ test('hierarchy: widgets stay upright (0 degrees, no mirror), probes and electri
     assert.ok(c,id); assert.equal(c.rotation,0,id); assert.equal(!!c.mirror,false,id);
   }
 });
+
+test('hierarchy: result instruments are distributed in a near-square grid, not one tall column', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const after=buildDiagram({model,subs:model.submodels??{},hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected);
+  const results=['DV','DI','GV','SCV','SCI'].map(id=>after.diagram.components.find(c=>c.id===id).position);
+  const cols=new Set(results.map(p=>p.x)).size, rows=new Set(results.map(p=>p.y)).size;
+  assert.equal(cols,Math.ceil(Math.sqrt(results.length)));
+  assert.equal(rows,Math.ceil(results.length/cols));
+});
