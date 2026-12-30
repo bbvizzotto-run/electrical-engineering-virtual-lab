@@ -2081,6 +2081,37 @@ const faceCtl = attachFaceController({
   onHold: ({id}) => holdScope(id),
   onBlocked: (b) => { if (lessonPartName && b.reason === 'disabled') { say(tr('lesson.widgetStopped')); showLessonBar(); } else say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')); },
 });
+/** Development only: the regenerated drawings as images beside the report, in a temporary read-only layer over the page. Nothing here reaches the document, the autosave or the history. */
+async function showRegenerationPreview(result, regenerationReport) {
+  const {previewModel} = await import('../../assets/js/fastsim/layout-regeneration.js');
+  const {circuitImage} = await import('../../assets/js/editor/view/circuit-image.js');
+  document.getElementById('layout-dev-preview')?.remove();
+  const layer = document.createElement('div');
+  layer.id = 'layout-dev-preview';
+  layer.setAttribute('role', 'dialog');
+  layer.style.cssText = 'position:fixed;inset:0;z-index:9999;overflow:auto;background:#fff;padding:12px;font:13px sans-serif';
+  const head = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = tr('layout.devPreviewTitle');
+  const close = document.createElement('button');
+  close.type = 'button'; close.className = 'ce-btn'; close.textContent = tr('layout.devPreviewClose'); close.style.marginLeft = '12px';
+  close.addEventListener('click', () => layer.remove());
+  head.append(title, close);
+  layer.append(head);
+  for (const name of Object.keys(result.profiles)) {
+    const fig = document.createElement('figure');
+    fig.dataset.profile = name;
+    const cap = document.createElement('figcaption');
+    const p = result.profiles[name];
+    cap.textContent = regenerationReport({...result, profiles: {[name]: p}, published: null}, tr).slice(1).join(' ');
+    const m = previewModel(result, name);
+    const box = document.createElement('div');
+    if (m) { try { box.innerHTML = await circuitImage(printEvlmModel(m).text, {name: `${name}.evlm`, kind: 'fastsim', lang: document.documentElement.lang || 'en'}); } catch (e) { box.textContent = String(e?.message ?? e); } }
+    fig.append(cap, box);
+    layer.append(fig);
+  }
+  document.body.append(layer);
+}
 if (devLayout) {
   $('#layout-dev').hidden = false;
   const select = $('#layout-dev-profile');
@@ -2089,11 +2120,16 @@ if (devLayout) {
   // Development only: draws the open model again on a temporary copy, with both profiles from the same connectivity, and reports what each gave. Nothing is installed.
   $('#layout-dev-regen').addEventListener('click', async () => {
     try {
+      // The snapshot is taken before the (asynchronous) import: the model and the drawing on screen, with unsaved changes, in one coherent copy. Contexts that are not the root model are refused.
+      const contextRefused = path.length > 0 || symbolView;
+      const snapshot = contextRefused ? null : structuredClone(wholeModel()), drawing = contextRefused ? '' : JSON.stringify(doc.toJSON());
       const {regenerateLayout, regenerationReport} = await import('../../assets/js/fastsim/layout-regeneration.js');
-      const result = regenerateLayout({...structuredClone(model), diagram: doc.toJSON()});
+      const stale = !contextRefused && (path.length > 0 || symbolView || JSON.stringify(doc.toJSON()) !== drawing);
+      const result = contextRefused || stale ? {ok: false, refused: [{code: contextRefused ? 'context' : 'stale'}], timings: {}} : regenerateLayout(snapshot);
       window.__devLayoutRegeneration = result;   // for the browser checks; never read by the application
       for (const line of regenerationReport(result, tr)) log(line, result.ok ? 'info' : 'warn');
       say(tr(result.ok ? 'layout.devRegenDone' : 'layout.devRegenRefusedShort'));
+      if (result.ok) await showRegenerationPreview(result, regenerationReport);
     } catch (e) { log(String(e?.message ?? e), 'error'); }
   });
 }

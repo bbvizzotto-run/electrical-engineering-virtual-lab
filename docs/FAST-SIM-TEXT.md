@@ -162,5 +162,13 @@ Nada é instalado: o documento aberto, sua geometria, histórico, abas, cenário
   `FAIL` e é listada. O desenho publicado entra só como referência visual (métricas), nunca como baseline do algoritmo.
 - **Perfil efetivo:** o relatório diz se o desenho hierárquico foi realmente selecionado ou se ficou o convencional (motivos: `skipped:ordered`, `rejected:<guarda>`,
   `aligned:rejected:<guarda>`, `failure:<código>`, `not-evaluated`). Um recuo para o convencional nunca é chamado de sucesso hierárquico.
+- **Referências e atributos:** a condição de referência de cada rede (elétrica, mecânica, térmica) é comparada por rede, qualquer que seja o número ou o id dos símbolos
+  (uma referência explícita numa rede chamada `ret` não vira rede comum sem ser detectada). `disabled`, `bypass` e `group` (que o texto não escreve) são lidos da própria fonte,
+  repostos na cópia e comparados com os do desenho gerado; parâmetros comparam por valor estrutural, não pela ordem das chaves.
+- **Nomes:** se desenho e netlist coexistem, nomes explícitos (os que uma pessoa escreveu; `n1`, `N1`… são inventados) que diferem recusam a regeneração.
+- **Contexto:** o instantâneo (modelo + desenho com alterações não salvas) é tirado antes do `import` assíncrono; dentro de submodelo ou do editor de símbolo a ação é
+  recusada (`context`), e se o documento mudar durante a comparação ela é descartada (`stale`).
+- **Resultado:** `ok` = extração feita; `valid` = pelo menos um perfil preservou o circuito (senão o relatório diz "regeneração inválida"). Uma **prévia somente leitura**
+  (camada temporária com as imagens de cada perfil, o perfil efetivo e os motivos) abre após a comparação e nunca toca o documento.
 - Console: uma linha por perfil com comprimento/curvas/cruzamentos/pinos sobre fio. Para ensaios em navegador, `window.__devLayoutRegeneration` guarda o resultado completo
   (somente sob `devLayout`).
