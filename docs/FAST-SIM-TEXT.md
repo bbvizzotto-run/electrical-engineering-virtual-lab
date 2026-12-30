@@ -142,8 +142,9 @@ e outros) leem os arquivos com `parseEvlmModel`, por `tests/helpers/fastsim-exam
 
 No FastSim, acrescente `?devLayout=1` ao endereço do aplicativo para exibir o seletor de perfil;
 `?devLayout=hierarchy` já seleciona o perfil hierárquico. O aplicativo normal continua com o convencional.
-A escolha afeta apenas documentos abertos ou criados a partir daí, não redesenha o documento atual e não é
-salva no arquivo ou nas preferências. Para comparar, abra duas cópias de um mesmo modelo sem os blocos
+A escolha afeta apenas documentos abertos ou abas criadas a partir daí, inclusive abas vazias e modelos JSON
+antes de gerar/aplicar o texto EVLM. A aba inicial usa o perfil inicial da URL; alternar ou duplicar abas mantém
+o perfil da aba de origem. A escolha não redesenha o documento atual e não é salva no arquivo ou nas preferências. Para comparar, abra duas cópias de um mesmo modelo sem os blocos
 `layout` e `wires`; a geometria explícita continua protegida. O console registra se a tentativa hierárquica foi
 selecionada, rejeitada ou não avaliada, e as métricas da tentativa quando disponíveis. As regras de aceitação
 continuam no auto-layout compartilhado. O seletor não aparece em uma incorporação Lecture.
