@@ -599,19 +599,25 @@ Baseline e candidato passam pela mesma finalização (medidores, rótulos) antes
 e cada medida é protegida individualmente: ordem, partição de pinos, nomes originais, nomes perdidos
 (só os já perdidos pelo convencional, como `vin, vo` no buck-live), vetor de defeitos, cruzamentos,
 curvas, retornos em U, nomes perdidos, corpos atravessados na finalização e avaliação.
-Política de rótulos: os de potência, térmica e mecânica não podem aumentar; os de interface e de
-sinal (custo baixo, ajudam a separar as faixas) podem crescer até `HIERARCHY_SIGNAL_LABELS` (4) cada.
-Sobreposições, toques e pontos soltos são protegidos separadamente. Um candidato que já falha na
-partição de pinos, nos nomes apresentados ou em nomes perdidos é descartado antes do reparo local e
-do tardio (`droppedEarly`), pois nenhum dos dois devolve nome nem muda a partição; isso reduziu o tempo
-do synchronous-generators com o perfil ligado de ~14,7 s para ~2,4 s (convencional ~1,8 s; mesmas
-expansões). Amostra dos exemplos `.evlm` de `experiments/fast-sim/examples` sem geometria, uma execução
-cada: 6 tentativas, 1 selecionada (buck-live); recusas por soundness (pv-generator*, synchronous-generators),
-por defeitos/curvas/qualidade (rl-pi) e por curvas/rótulos/qualidade (widgets-xy). dab-battery e
-rectifier-12-pulse-scr já estão ordenados (ordem medida após a finalização) e são pulados sem roteamento.
-Os nomes `vin, vo` do buck-live já se perdem no desenho convencional; restaurá-los é uma correção da
-infraestrutura compartilhada, fora desta PR. Limitações: sem p50/p95 e sem validação visual no
-navegador, exigida antes de ativar o perfil por padrão. O padrão de produção permanece inalterado nesta etapa.
+Política de rótulos por classe (`hierarchyStatChecks`): potência, térmica e interface não podem
+aumentar, mecânica nunca ganha rótulos, e só os de sinal podem crescer, até `HIERARCHY_SIGNAL_LABELS` (4),
+quando isso melhora a organização. Cada medida (defeitos, cruzamentos, curvas, retornos em U, nomes perdidos,
+sobreposições, toques, pontos soltos, corpos atravessados na finalização, avaliação e cada classe de
+rótulo) rejeita o candidato por conta própria, com testes negativos para cada uma. Um candidato que já falha
+na partição de pinos, nos nomes apresentados ou em nomes perdidos é descartado antes do reparo local e do
+tardio (`droppedEarly`, `rejected: ['soundness']`), pois nenhum dos dois devolve nome nem muda a partição.
+Benchmark (31 exemplos de `experiments/fast-sim/examples`, sem geometria, 5 repetições, mediana/p95 em ms,
+convencional → hierarquia): 9 tentativas, 1 selecionada (buck-live), 2 puladas por já estarem ordenadas
+(dab-battery e rectifier-12-pulse-scr, sem roteamento extra), 20 sem tentativa (sem grupos distintos ou com
+`group`); resultado idêntico entre repetições em todos (determinismo) e desenho idêntico ao convencional
+em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.822.867 (+9,0%). Maiores custos:
+synchronous-generators 1871/2010 → 2322/2351 (583.656 → 849.445 expansões), inverter-motor-live
+3252/3579 → 3852/4011, buck-submodel 661/761 → 746/789; os demais ficam dentro de ~10%. Recusas:
+soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
+avaliação (rl-pi), curvas/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
+perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
+Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
+visual no editor, exigida antes de ativar o perfil por padrão. O padrão de produção permanece inalterado nesta etapa.
 Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas não
 são reorganizados. A integração de regiões SEP e de templates de ponte dentro
 das faixas, a colocação tardia especializada de medidores/widgets e a validação

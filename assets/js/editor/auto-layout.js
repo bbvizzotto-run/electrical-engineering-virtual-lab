@@ -648,8 +648,23 @@ export function hierarchyGroup(ports, widgetRole) {
   if (classes.has('thermal')) return 'thermal';
   return classes.has('signal') ? 'control' : null;
 }
-/** Extra interface/signal labels the hierarchy candidate may add over the conventional drawing (documented exception: these low-cost nets are the ones the bands pull apart). */
+/** Label policy of the experimental hierarchy profile, per class: power, thermal, interface and mechanical labels may not increase
+ * (a mechanical label is never acceptable); only signal labels may grow, by up to HIERARCHY_SIGNAL_LABELS. */
 export const HIERARCHY_SIGNAL_LABELS = 4;
+/** Measures of the candidate against the baseline, each protected on its own (true = not worse). Never a weighted sum. */
+export function hierarchyStatChecks(base, found) {
+  const lab = (st, k) => st.labelsAddedByClass?.[k] ?? 0;
+  const checks = {
+    defects: found.defects.every((n,i) => n <= base.defects[i]),
+    metrics: ['crossings','bends','uTurns','namesLost'].every(k => found[k] <= base[k]),
+    ambiguous: ['overlaps','touches','strayDots'].every(k => found.ambiguousBy[k] <= base.ambiguousBy[k]),
+    lateBodyHits: (found.lateBodyHits ?? 0) <= (base.lateBodyHits ?? 0),
+    quality: compareLayoutQuality(found.quality, base.quality) <= 0,
+  };
+  for (const k of ['power','thermal','interface','mechanical']) checks['labels:'+k] = lab(found,k) <= lab(base,k);
+  checks['labels:signal'] = lab(found,'signal') <= lab(base,'signal') + HIERARCHY_SIGNAL_LABELS;
+  return checks;
+}
 // 'mechanical' has no row on purpose: it spans the power/thermal rows, so hierarchyPenalty compares it horizontally only.
 const HIERARCHY_ROW = {'widget-control': 0, 'widget-result': 0, power: 1, interface: 1, thermal: 2, control: 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
@@ -927,15 +942,7 @@ function searchLayout(args) {
           partition: signature.partition === baseSignature.partition,
           names: [...baseSignature.names].every(n => signature.names.has(n)),
           lostNames: [...lost(found)].every(n => oldLost.has(n)),
-          defects: found.stats.defects.every((n,i) => n <= base.stats.defects[i]),
-          metrics: ['crossings','bends','uTurns','namesLost'].every(k => found.stats[k] <= base.stats[k]),
-          // Labels by class. Policy: power, thermal and mechanical labels may not increase; interface and signal labels
-          // (low cost, they help separate the bands) may grow by up to HIERARCHY_SIGNAL_LABELS each.
-          labels: ['power','thermal','mechanical'].every(k => (found.stats.labelsAddedByClass?.[k] ?? 0) <= (base.stats.labelsAddedByClass?.[k] ?? 0))
-            && ['interface','signal'].every(k => (found.stats.labelsAddedByClass?.[k] ?? 0) <= (base.stats.labelsAddedByClass?.[k] ?? 0) + HIERARCHY_SIGNAL_LABELS),
-          ambiguous: ['overlaps','touches','strayDots'].every(k => found.stats.ambiguousBy[k] <= base.stats.ambiguousBy[k]),
-          lateBodyHits: (found.stats.lateBodyHits ?? 0) <= (base.stats.lateBodyHits ?? 0),
-          quality: compareLayoutQuality(found.stats.quality,base.stats.quality) <= 0,
+          ...hierarchyStatChecks(base.stats, found.stats),
         } : null;
         const chosen = !!checks && Object.values(checks).every(Boolean);
         const report = {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
