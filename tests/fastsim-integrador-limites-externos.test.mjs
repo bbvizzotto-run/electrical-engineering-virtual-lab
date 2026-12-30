@@ -94,3 +94,25 @@ test('discreto: limite produzido por bloco listado depois do integrador vale no 
     assert.ok(y.some((v, k) => t[k] < 0.45 && Math.abs(v - 0.6) < 1e-12));
   }
 });
+
+test('predictive (explícito e Tustin rebaixado): teto descendente não depende da ordem dos blocos; vale o limite do passo anterior', async () => {
+  const mk = (swap, laco) => {
+    const parts = [C('I', 'integrator', { u: laco ? 'e' : 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits', x0: '0.6' }),
+      C('S', 'step', { y: 'h0' }, { t0: 0.45, before: 0.8, after: 0.2 }), C('G', 'gain', { u: 'h0', y: 'hi' }, { K: 1 })];
+    if (laco) parts.push(C('F', 'gain', { u: 'y', y: 'e' }, { K: -1 }));   // realimentação em u: o Tustin vira predictive
+    return [K('U', 'u', 0), K('L', 'lo', -1), ...(swap ? parts.reverse() : parts), probe('y')];
+  };
+  for (const [integration, laco] of [['predictive', false], ['tustin', true]]) {
+    const a = await run(mk(false, laco), { tStop: 1, dt: 0.01, integration }), b = await run(mk(true, laco), { tStop: 1, dt: 0.01, integration });
+    assert.deepEqual(Y(a), Y(b), integration);
+    const t = Array.from(a.t), y = Y(a);
+    y.forEach((v, k) => { if (t[k] >= 0.47) assert.ok(v <= 0.2 + 1e-12, `${integration} t=${t[k]} y=${v}`); });
+  }
+});
+
+test('limite complexo é rejeitado de fato (contínuo e discreto)', async () => {
+  for (const extra of [{}, { domain: 'discrete', Ts: 0.001, imethod: 'forward' }]) {
+    await assert.rejects(run([K('U', 'u', 0), K('R', 're', 1), K('M', 'im', 1), C('Z', 'real2complex', { re: 're', im: 'im', z: 'lo' }), K('H', 'hi', 2),
+      C('I', 'integrator', { u: 'u', lo: 'lo', hi: 'hi', y: 'y' }, { layout: 'ext-limits', ...extra }), probe('y')]), /complex/);
+  }
+});

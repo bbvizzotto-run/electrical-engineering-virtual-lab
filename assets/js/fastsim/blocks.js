@@ -682,8 +682,9 @@ function wrapLimits(lo, hi) {
 /**
  * Layout `ext-limits`: lower and upper come from signals (inputs 2 and 3, `lo` and `hi`) instead of the `lower` / `upper` parameters; they are read at each step, scalar or one per element.
  * `integratorLimits(s, ins)` returns [lo, hi] (arrays, indexed as the others) — the fixed ones when the layout is not `ext-limits`.
+ * Predictive rule (no feedthrough, so the evaluation order does not wait for lo / hi): the limits are the ones READ AT THE PREVIOUS STEP (copied in `update`, never the live input arrays), unbounded (±MAX_VALUE) at the first step.
  */
-export const integratorLimits = (s, ins) => (s.ext ? [ins[1], ins[2]] : [s.lo, s.hi]);
+export const integratorLimits = (s, ins) => (s.ext ? (s.pred ? [s.pl, s.ph] : [ins[1], ins[2]]) : [s.lo, s.hi]);
 /** External limits: y = min(upper, max(lower, v)). Upper wins if lower > upper (as the modulus limit of complex signals); a NaN limit does not limit that side. */
 const limitExt = (v, lo, hi) => { const r = v < lo ? lo : v; return r > hi ? hi : r; };
 export const limitBy = (s, v, lo, hi) => (s.ext ? limitExt(v, lo, hi) : limitTo(v, lo, hi, s.wrap));
@@ -714,7 +715,8 @@ BLOCKS.integrator = {
     const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
     const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
     if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
-    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, wrap, ext, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
+    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, wrap, ext, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', pl: ext ? Float64Array.of(-Number.MAX_VALUE) : null, ph: ext ? Float64Array.of(Number.MAX_VALUE) : null,   // finite on purpose: the steady-state proof scans the state for non-finite values
+    u1: null, u2: null, lastDt: c.dt };
     for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
     s.xi = Float64Array.from(s.x);   // valor de reset
     if (s.tustin || s.pred) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); s.u1 = new Float64Array(s.x.length); s.u2 = new Float64Array(s.x.length); }
@@ -734,6 +736,7 @@ BLOCKS.integrator = {
     if (s.ms) { if (g === 2 && !c?.dry) x.set(s.xi); return; }   // advanced by the engine (derivative 0 on pause, see multistage.js); reset overrides the new state
     if (s.pred || s.tustin) {
       if (c?.dry && s.pred) return;
+      if (s.ext && s.pred) { s.pl = Float64Array.from(ins[1]); s.ph = Float64Array.from(ins[2]); }   // the limits of the next output
       if (g) {   // reset: estado = x0; pausa: estado = saída atual; no passo seguinte a saída é o estado, sem a parcela da entrada
         if (g === 2) x.set(s.xi); else x.set(s.y);
         s.hold = true; if (s.pred) { s.u1.fill(0); s.u2.fill(0); }
