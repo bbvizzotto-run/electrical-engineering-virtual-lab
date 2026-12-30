@@ -12,14 +12,15 @@
 | Desconto por erro (`data-penalty`) | Cada erro anterior tira essa porcentagem da questão. Com 25, acertar na terceira resposta vale 50. O padrão é 0, sem desconto |
 | Resposta parcialmente certa | Vale a porcentagem dela, já com o desconto, e conta como erro para as seguintes. O que já valeu não diminui |
 | Questão certa, ou tentativas esgotadas | A nota da questão se encerra |
+| **Recomeçar** antes de gastar as tentativas | A tela dá todas de novo, para treinar. A nota não: com `data-attempts="2"`, só as duas primeiras conferências contam, com ou sem recomeço, novos valores ou reabertura |
 | O aluno pediu a solução | A nota se encerra com o que já tinha, ou com zero |
 | `data-reveal="check"`, que mostra a solução a cada conferência | Só a primeira conferência conta |
 | **Recomeçar** e **Novos valores** | O aluno pode treinar à vontade. Os erros continuam contando, e a nota encerrada não muda mais |
-| A mesma resposta conferida de novo | Não é outra tentativa, nem outro erro |
+| A mesma resposta conferida de novo | Não é outra tentativa, nem outro erro: vale para o clique repetido e para quem muda a resposta e volta ao que tinha conferido por último. Precisa ser o mesmo texto: `1,5` e `1,50` são duas. Depois de **Recomeçar**, conta |
 | `data-weight="0"` | Só para praticar: aparece no resultado, e não entra na nota |
 | Dissertativa | Fica como não corrigida, e não entra na nota até existir a rubrica (L11m) |
 
-- **Total:** a média das questões com peso, de 0 a 100, com duas casas. Questão sem resposta conta zero, e o resultado diz que ela não foi respondida. Sem nenhuma questão com peso, a nota é `null`, e não zero.
+- **Total:** a média das questões com peso, de 0 a 100, com duas casas. Questão sem resposta conta zero, e o resultado diz que ela não foi respondida: `state` é `unanswered`, `grade` é `null` e ela não entra em `answered`. Uma errada tem `grade` 0. **Um `score` 0 com `answered` 0 não é uma avaliação:** quem o envia a outro lugar não deve registrar nota. Sem nenhuma questão com peso, a nota é `null`, e não zero.
 - **Terminada** é a aula com todas as questões de peso encerradas.
 - **Mudar a questão** zera a nota dela, como já acontece com a resposta guardada. Mudar só o peso ou o desconto mantém as duas: o peso novo vale na hora, e o desconto novo, nas próximas respostas.
 
@@ -58,7 +59,9 @@ O resultado não leva gabarito, respostas, script nem dados do aluno.
 
 ## O que fica guardado
 
-No `localStorage`, na chave `eevl-lecture-grades/1/<identificador da aula>`, um objeto por questão: `hash`, `best`, `errors`, `tried` e `closed`. É outra chave, e não a das [respostas](EEVL-LECTURE-QUESTIONS.md#respostas-do-aluno), porque **Recomeçar** apaga a resposta e não pode apagar os erros. Sem armazenamento, a nota dura enquanto a página está aberta.
+Junto da [resposta](EEVL-LECTURE-QUESTIONS.md#respostas-do-aluno), na mesma entrada do `localStorage`, em `grade`: `best`, `errors`, `tried` e `closed`. As duas são escritas de uma vez, e por isso uma nunca aparece sem a outra. **Recomeçar** apaga a resposta e deixa a nota.
+
+Se o navegador recusa a gravação, a questão avisa que as respostas não ficam guardadas. A nota continua certa enquanto a página está aberta. Ao reabrir, voltam a resposta e a nota da última gravação que deu certo, as duas da mesma hora.
 
 Uma aula respondida antes desta versão começa sem nota. A resposta guardada continua lá.
 
