@@ -28,7 +28,7 @@ import {isSubcktBlockType, subcktBlockLocalBox, matchSubcktBlockInstance} from '
 import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass} from '../routing-policy.js?v=1.1.183';
-import {findPowerBridges} from '../routing-topology.js?v=1.1.183';
+import {findPowerBridges, findPassiveBranches, passiveBranchSlots} from '../routing-topology.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
 import {splitSharedRuns, branchReport} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
@@ -981,16 +981,19 @@ export function parseNetlistText(text, opts = {}) {
     const best = Math.min(...tries.map((t) => t.score));
     pick = tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
   }
-  if(!opts.previousDoc&&opts.topology!==false&&AUTO_BRIDGES.get(base)&&n<=60) {
-    const candidate=parseNetlistTextOnce(text,{...opts,placement:{...PLACEMENTS[0],order:true,topology:true}});
-    if(candidate.state&&candidate.ok===pick.ok){
-      const a=report(candidate),b=report(pick),hard=['pinsOnWire','throughBody','overlaps','bodyOverlaps','crossingsNearPin'];
-      const next=branchReport(candidate.state,reg),prev=branchReport(pick.state,reg);
-      if(hard.every(k=>a[k].length<=b[k].length)&&next.touches.length<=prev.touches.length&&
-        next.overlaps.length<=prev.overlaps.length&&next.strayDots.length<=prev.strayDots.length&&
-        a.crossings.length<=b.crossings.length&&a.uTurns.length<=b.uTurns.length&&quality(candidate)<quality(pick))pick=candidate;
-    }
-  }
+  // Candidates seeded by a topology (bridges, series / parallel rows): only a fresh drawing; each replaces the pick only if it breaks no hard criterion, adds no
+  // branch defect, crosses and turns no more, and has a strictly better score.
+  const challenge=(variant)=>{
+    const candidate=parseNetlistTextOnce(text,{...opts,placement:variant});
+    if(!candidate.state||candidate.ok!==pick.ok)return;
+    const a=report(candidate),b=report(pick),hard=['pinsOnWire','throughBody','overlaps','bodyOverlaps','crossingsNearPin'];
+    const next=branchReport(candidate.state,reg),prev=branchReport(pick.state,reg);
+    if(hard.every(k=>a[k].length<=b[k].length)&&next.touches.length<=prev.touches.length&&
+      next.overlaps.length<=prev.overlaps.length&&next.strayDots.length<=prev.strayDots.length&&
+      a.crossings.length<=b.crossings.length&&a.uTurns.length<=b.uTurns.length&&quality(candidate)<quality(pick))pick=candidate;
+  };
+  if(!opts.previousDoc&&opts.topology!==false&&AUTO_BRIDGES.get(base)&&n<=60)challenge({...PLACEMENTS[0],order:true,topology:true});
+  if(!opts.previousDoc&&opts.branches!==false&&AUTO_BRANCHES.get(base)&&!AUTO_BRIDGES.get(base)&&n<=60)challenge({...PLACEMENTS[0],order:true,branches:true});
   if (opts.previousDoc) return pick;
   // The criteria are requirements, not penalties: when the layout still breaks one, the components are spaced further apart (the gap between
   // bodies grows, which opens channels for the wires) and the diagram is laid out again, until none is broken or MARGIN_LADDER runs out; the
@@ -1079,6 +1082,7 @@ const PLACEMENTS = [{bend: 30, block: 100, ground: true, order: false}, {bend: 1
 export const PLACEMENT_VARIANTS = PLACEMENTS;
 const AUTO_PLACED = new WeakMap();
 const AUTO_BRIDGES = new WeakMap();
+const AUTO_BRANCHES = new WeakMap();   // groups of series / parallel RLC paths found in the netlist of a layout (0 when there is none or the layout was not automatic)
 // In Spice all these are voltage nodes; the roles only identify the drawing's power terminals.
 const SPICE_BRIDGE_ROLES = Object.freeze({
   diode:['cathode','anode','rectifier'], schottky_diode:['right1','left1','rectifier'],
@@ -1088,9 +1092,9 @@ const SPICE_BRIDGE_ROLES = Object.freeze({
 function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNodeNames = false, files = null, placement = PLACEMENTS[0]} = {}) {
   const PL = placement;
   const diagnostics = [];
-  let autoCount = 0, bridgeCount = 0;   // components placed automatically (set once they are known)
+  let autoCount = 0, bridgeCount = 0, branchCount = 0;   // components placed automatically (set once they are known)
   const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
-  const finish = (state, summary) => { const r = {ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})}; AUTO_PLACED.set(r, autoCount); AUTO_BRIDGES.set(r,bridgeCount); return r; };
+  const finish = (state, summary) => { const r = {ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})}; AUTO_PLACED.set(r, autoCount); AUTO_BRIDGES.set(r,bridgeCount); AUTO_BRANCHES.set(r,branchCount); return r; };
   if (typeof text !== 'string') { D(0, 'error', 'invalid-input', 'Netlist text must be a string.'); return finish(); }
   const lim = LINEAR_NETLIST_LIMITS;
   if (text.length > lim.maxCharacters || text.split('\n').length > lim.maxLines) { D(0, 'error', 'netlist-limit', 'Netlist exceeds the size limits.'); return finish(); }
@@ -1902,6 +1906,55 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
           }
           outputEdge=Math.max(...[...seeded.values()].map(c=>{const b=boxOf(reg,c);return b.x+b.w;}))+30;
         }
+      }
+    }
+    // Series / parallel candidate (placement `branches`): the RLC paths found by findPassiveBranches go on shared horizontal rows, one group below the other, and
+    // the rest is placed around them by the loop below. Only where there is no bridge; the node `0` is the reference. A group that does not fit is left to the loop.
+    // The end that is not the reference goes on the left, where the sources and the rest of the circuit are placed around it.
+    const faceLeft=g=>g.ends[0]==='0'&&g.ends[1]!=='0'?{...g,ends:[g.ends[1],g.ends[0]],branches:g.branches.map(br=>[...br].reverse().map(x=>({id:x.id,fromPort:x.toPort,toPort:x.fromPort,from:x.to,to:x.from})))}:g;
+    const branchGroups=(groups.length?[]:findPassiveBranches(topologyInputs,['0'])).map(faceLeft);
+    branchCount=branchGroups.length;
+    if(PL.branches&&branchGroups.length){
+      const seeded=new Map(); let y=120;
+      for(const g of branchGroups){
+        const shape=step=>{
+          const c=W.comps.find(x=>x.id===step.id); if(!c)return null;
+          for(const rotation of [0,90,180,270]){
+            const sh=shapeOf(reg,c.type,rotation,false,c.params),a=sh.ports.find(p=>p.id===step.fromPort),b=sh.ports.find(p=>p.id===step.toPort);
+            if(a&&b&&a.off.y===b.off.y&&a.off.x<b.off.x)return {rotation,left:a.off,right:b.off};
+          }
+          return null;
+        };
+        const slots=passiveBranchSlots(g,shape,{x:360,y,grid:10,gap:60,row:160});
+        if(!slots)continue;
+        const placed=slots.map(q=>{const c=W.comps.find(x=>x.id===q.id);return c&&{...c,rotation:q.rotation,position:{x:q.x,y:q.y}};});
+        if(placed.some(q=>!q)||placed.some((q,i)=>[...seeded.values(),...placed.slice(0,i)].some(o=>rectOverlap(boxOf(reg,q),boxOf(reg,o),20))))continue;
+        for(const q of placed)seeded.set(q.id,q);
+        // a two-terminal part across the left end and another node (a source, a load): vertical, to the left of the rows, its pin on the end at the height of the first row
+        const first=placed.find(q=>q.id===g.branches[0][0].id),firstPin=first&&shapeOf(reg,first.type,first.rotation,false,first.params).ports.find(p=>p.id===g.branches[0][0].fromPort);
+        if(firstPin){
+          const pinY=first.position.y+firstPin.off.y,pinX=first.position.x+firstPin.off.x;
+          for(const c of topologyInputs){
+            if(seeded.has(c.id)||placedIds.has(c.id)||c.type==='ground'||W.rec.get(c.id)?.kind!=='card')continue;
+            const ports=Object.entries(c.ports);
+            if(ports.length!==2||!ports.some(([,n])=>n===g.ends[0]))continue;
+            const mine=ports.find(([,n])=>n===g.ends[0])[0],other=ports.find(([,n])=>n!==g.ends[0]);
+            if(!other)continue;
+            const live=W.comps.find(x=>x.id===c.id);
+            for(const rotation of [0,90,180,270]){
+              const sh=shapeOf(reg,live.type,rotation,false,live.params),a=sh.ports.find(p=>p.id===mine),b=sh.ports.find(p=>p.id===other[0]);
+              if(!a||!b||a.off.x!==b.off.x||a.off.y>=b.off.y)continue;
+              const q={...live,rotation,position:{x:pinX-100-a.off.x,y:pinY-a.off.y}};
+              if(![q.position.x,q.position.y].every(Number.isSafeInteger)||[...seeded.values()].some(o=>rectOverlap(boxOf(reg,q),boxOf(reg,o),20)))continue;
+              seeded.set(c.id,q);break;
+            }
+          }
+        }
+        y+=g.branches.length*160+40;
+      }
+      for(const [id,c] of seeded){
+        W.comps[W.comps.findIndex(x=>x.id===id)]=c;placedIds.add(id);
+        remaining.splice(remaining.findIndex(x=>x.id===id),1);
       }
     }
   }
