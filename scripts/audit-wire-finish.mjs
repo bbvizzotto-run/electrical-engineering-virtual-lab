@@ -1,12 +1,12 @@
 // Inventory of the finishing of the FastSim and Spice examples (docs/VISUAL-EDITOR.md, "Acabamento dos exemplos"): per example, the loose ends, orphan wires,
-// redundant bends, open pins and labels (by kind) of the drawing as the editor opens it, and what the optional candidate (assets/js/editor/wire-cleanup.js)
+// redundant bends, open pins and labels (by kind) of the drawing as the editor opens it, and what the optional candidate (assets/js/editor-tools/wire-cleanup.js)
 // would do and why it refuses the rest. Read-only: nothing is written except the report asked with --out.
 // Usage: node scripts/audit-wire-finish.mjs [--json] [--out file] [--max-wire 260]
 import {readdirSync, writeFileSync} from 'node:fs';
 import {fromJSON, createRegistry} from '../assets/js/editor/document.js';
 import {boxOf} from '../assets/js/editor/auto-layout.js';
 import {analyzeFinish, finishCounts} from '../assets/js/editor/wire-finish.js';
-import {finishCandidate} from '../assets/js/editor/wire-cleanup.js';
+import {finishCandidate} from '../assets/js/editor-tools/wire-cleanup.js';
 import {analyzeWires} from '../assets/js/editor/wire-quality.js';
 import {settleDiagram, bodySize} from '../assets/js/fastsim/netlist-diagram.js';
 import {mergeTextIntoModel} from '../assets/js/fastsim/text-model.js';

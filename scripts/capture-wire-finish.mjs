@@ -1,7 +1,7 @@
 // Captures of the finishing candidate in the real FastSim editor (development only): the same small drawing before and after, for a pair of labels with an
 // automatic name (both labels go) and with a name chosen by the user (one stays). Usage: EEVL_CHROME_NO_SANDBOX=1 node scripts/capture-wire-finish.mjs <dir>
 import {launchPage} from './lib/browser-page.mjs';
-import {finishCandidate} from '../assets/js/editor/wire-cleanup.js';
+import {finishCandidate} from '../assets/js/editor-tools/wire-cleanup.js';
 import {settleDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {reg, bodyOf, comp, label, wire, doc} from '../tests/helpers/editor-finish-fixtures.mjs';
 

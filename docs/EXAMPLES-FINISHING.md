@@ -7,7 +7,7 @@ Requisito do Lucas ([comentário na PR 1021](https://github.com/lucasbellinaso/e
 | Peça | Arquivo | Papel |
 |---|---|---|
 | Auditoria | `assets/js/editor/wire-finish.js` | Funções puras: ilhas de fios (rótulos não as unem), pontas livres, grupos de fios órfãos, curvas desenhadas como junção, pinos abertos e rótulos por classe. Só mede. |
-| Candidato | `assets/js/editor/wire-cleanup.js` | `finishCandidate({registry, document, bodyOf, settle})` devolve um documento **novo** (ou o mesmo, se nada vale a pena) com o que fez e o que recusou e por quê. Nunca altera o documento recebido. |
+| Candidato | `assets/js/editor-tools/wire-cleanup.js` | `finishCandidate({registry, document, bodyOf, settle})` devolve um documento **novo** (ou o mesmo, se nada vale a pena) com o que fez e o que recusou e por quê. Nunca altera o documento recebido. |
 | Inventário | `scripts/audit-wire-finish.mjs` | Gera a tabela abaixo (`--json`, `--out`). Somente leitura. |
 | Capturas | `scripts/capture-wire-finish.mjs` | Antes e depois, no editor FastSim real (Chromium). |
 | Testes | `tests/editor-wire-finish.test.mjs` | Um caso pequeno por regra, e a auditoria de todos os exemplos FastSim e SPICE. |

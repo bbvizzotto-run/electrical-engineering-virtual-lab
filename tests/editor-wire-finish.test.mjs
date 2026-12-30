@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {fromJSON, computeNets, createRegistry} from '../assets/js/editor/document.js';
 import {analyzeFinish, finishCounts} from '../assets/js/editor/wire-finish.js';
-import {finishCandidate} from '../assets/js/editor/wire-cleanup.js';
+import {finishCandidate} from '../assets/js/editor-tools/wire-cleanup.js';
 import {settleDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {mergeTextIntoModel} from '../assets/js/fastsim/text-model.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';

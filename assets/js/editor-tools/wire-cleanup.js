@@ -12,10 +12,10 @@
 //     one of the labels stays (the name is shown only by a label), if the name is an automatic one (N001) both go.
 // Not touched: labels that name a net alone (user intent), ground and reference symbols, a label with more than one stub wire, pieces joined by more
 // than two labels, anything that is not an electrical or signal pin of a component, and wires with a free point end (the user may be drawing).
-import {fromJSON, computeNets, endpointPosition, componentPorts, transformPoint, labelKey} from './document.js?v=1.1.183';
-import {analyzeWires} from './wire-quality.js?v=1.1.183';
-import {drawingViolations, newViolations, LEGIBILITY, portClass, settleDrawing} from './auto-layout.js';
-import {analyzeFinish, islandsOf, finishCounts} from './wire-finish.js?v=1.1.183';
+import {fromJSON, computeNets, endpointPosition, componentPorts, transformPoint, labelKey} from '../editor/document.js?v=1.1.183';
+import {analyzeWires} from '../editor/wire-quality.js?v=1.1.183';
+import {drawingViolations, newViolations, LEGIBILITY, portClass, settleDrawing} from '../editor/auto-layout.js';
+import {analyzeFinish, islandsOf, finishCounts} from '../editor/wire-finish.js?v=1.1.183';
 
 /** Names that the editor gives by itself (auto-layout.js): any other is the user's. */
 const AUTO_NET_NAME = /^n?\d+$/i;

@@ -480,7 +480,7 @@ Exemplos Spice, antes → depois (PR #352 → esta alteração): fio pelo corpo 
 
 ## Acabamento dos exemplos (pontas soltas e rótulos de rede)
 
-Auditoria (`assets/js/editor/wire-finish.js`) e candidato opcional de limpeza local (`assets/js/editor/wire-cleanup.js`), com inventário dos exemplos FastSim e SPICE, capturas e pendências, em [EXAMPLES-FINISHING.md](EXAMPLES-FINISHING.md). O candidato nunca altera o documento recebido e só mantém uma mudança que preserva a partição dos pinos, não cria defeito obrigatório e, para rótulo trocado por fio, reduz a legibilidade ponderada. Testes: `tests/editor-wire-finish.test.mjs`.
+Auditoria (`assets/js/editor/wire-finish.js`) e candidato opcional de limpeza local (`assets/js/editor-tools/wire-cleanup.js`), com inventário dos exemplos FastSim e SPICE, capturas e pendências, em [EXAMPLES-FINISHING.md](EXAMPLES-FINISHING.md). O candidato nunca altera o documento recebido e só mantém uma mudança que preserva a partição dos pinos, não cria defeito obrigatório e, para rótulo trocado por fio, reduz a legibilidade ponderada. Testes: `tests/editor-wire-finish.test.mjs`.
 
 ## Auto-layout (`assets/js/editor/auto-layout.js`)
 
