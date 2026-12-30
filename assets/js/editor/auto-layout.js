@@ -668,8 +668,8 @@ export function hierarchyStatChecks(base, found) {
   checks['labels:signal'] = lab(found,'signal') <= lab(base,'signal') + HIERARCHY_SIGNAL_LABELS;
   return checks;
 }
-// 'mechanical' has no row on purpose: it spans the power/thermal rows, so hierarchyPenalty compares it horizontally only.
-const HIERARCHY_ROW = {'widget-control': 0, 'widget-result': 0, power: 1, interface: 1, thermal: 2, control: 3};
+// Mechanical spans the power/thermal rows, to their right and above control and widgets.
+const HIERARCHY_ROW = {power: 0, interface: 0, thermal: 1, control: 2, 'widget-control': 3, 'widget-result': 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
  * the power/thermal rows, so it is compared horizontally to both. */
 export function hierarchyPenalty(components, groups, sizeOf) {
@@ -685,8 +685,7 @@ export function hierarchyPenalty(components, groups, sizeOf) {
     if (a.g === 'widget-control' && b.g === 'widget-result' && a.x >= b.x) violations++;
     if (['power','thermal','interface'].includes(a.g) && b.g === 'mechanical' && a.x >= b.x) violations++;
     if (a.g === 'power' && b.g === 'interface' && a.x >= b.x) violations++;
-    if (a.g.startsWith('widget-') && b.g === 'mechanical' && a.y >= b.y) violations++;
-    if (a.g === 'mechanical' && b.g === 'control' && a.y >= b.y) violations++;
+    if (a.g === 'mechanical' && (b.g === 'control' || b.g.startsWith('widget-')) && a.y >= b.y) violations++;
   }
   return violations;
 }
@@ -2017,20 +2016,21 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       for (const c of byGroup.get(g)) {const p=placement.get(c.id);placement.set(c.id,{...p,x:p.x+dx,y:p.y+dy});}
     };
     const left=40, top=60;
-    const widgetH=Math.max(height('widget-control'),height('widget-result'));
-    const plantY=top+(bounds.has('widget-control')||bounds.has('widget-result')?widgetH+gap:0);
+    const plantY=top;
     const powerW=width('power')+(bounds.has('power')&&bounds.has('interface')?gap:0)+width('interface');
     const powerH=Math.max(height('power'),height('interface'));
     const thermalY=plantY+(powerH?powerH+gap:0);
     const plantH=Math.max(bounds.has('thermal')?thermalY-plantY+height('thermal'):0,height('mechanical'),powerH);
     const mechX=left+Math.max(powerW,width('thermal'))+((powerW||width('thermal'))?gap:0);
-    put('widget-control',left,top);
-    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap:0),top);
+    const controlY=plantY+(plantH?plantH+gap:0);
+    const widgetY=controlY+(bounds.has('control')?height('control')+gap:0);
     put('power',left,plantY);
     put('interface',left+(bounds.has('power')?width('power')+gap:0),plantY);
     put('thermal',left,thermalY);
     put('mechanical',mechX,plantY);
-    put('control',left,plantY+(plantH?plantH+gap:0));
+    put('control',left,controlY);
+    put('widget-control',left,widgetY);
+    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap:0),widgetY);
   }
   function fullPlacement(list) {
     const idsList = list.map((c) => c.id), index = new Map(idsList.map((id, i) => [id, i]));
