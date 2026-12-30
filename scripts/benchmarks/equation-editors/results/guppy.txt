@@ -1,0 +1,11 @@
+guppy-js 2.0.0-beta.3, Chrome/159.0.8154.112
+  x+1 → x+1 
+  x^2 →  { x  }^{ 2  }   
+  \frac{1}{2} → refused: Unrecognised symbol: frac
+  \sqrt{x} → refused: Unrecognised symbol: sqrt
+Imported and read back equal: 22 of 165; refused: 140
+Violations: [
+  'style-src-elem inline',
+  'style-src-elem inline',
+  'style-src-elem inline'
+]

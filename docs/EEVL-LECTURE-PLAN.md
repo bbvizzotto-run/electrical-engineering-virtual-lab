@@ -326,6 +326,22 @@ seletiva vs. editor próprio depende dos resultados, não de promessa do fornece
 
 Em qualquer caso, o LaTeX é o formato guardado.
 
+**L4b.1 — integração do editor visual: requisitos que ficaram do ensaio.** Nenhum está feito. O registro das
+medições e dos limites continua na [investigação, §7.2.2](EEVL-LECTURE-RESEARCH.md#722-ensaio-l4b0-resultados-29-e-30122026).
+
+- [ ] **Equivalência do LaTeX.** Validar a estrutura, com normalização conservadora que preserve o agrupamento e os
+  espaços com significado. O comparador do ensaio tira todas as chaves e espaços, e por isso aceita como iguais
+  `x^{12}` e `x^12`, `\frac{ab}{c}` e `\frac{a}{bc}`, `\text{a b}` e `\text{ab}`. Incluir esses três casos nos testes.
+- [ ] **Fonte original e alternativa segura.** Preservar o LaTeX original e oferecer a edição só em LaTeX para o que for
+  incompatível ou ambíguo, também com comandos digitados ou colados direto no campo visual: o filtro do ensaio só
+  age ao abrir o LaTeX.
+- [ ] **`\doubleprime`.** Converter para `''` antes de guardar, porque o KaTeX não o desenha.
+- [ ] **Ensaio hostil.** Fazer o teste falhar se algo for executado, se surgir um nó suspeito ou um pedido de rede em
+  qualquer esquema pertinente, e não só `https`, e inspecionar as regras CSS geradas. Sem relaxar a CSP.
+- [ ] **Plataformas.** Validar Safari, celular de verdade, leitor de tela e teclado, IME e o foco no Firefox em janela comum.
+- [ ] **Sessões longas.** Avaliar o crescimento da memória e das regras CSS, e descartar as que não têm uso, se necessário.
+- [ ] **Versão do MathLive.** Repetir os ensaios de compatibilidade e de segurança a cada atualização do pacote.
+
 ### 7.3 HTML como formato nativo; migração de aulas existentes por IAs **[Proposta]**
 
 **Decisão do autor (19/12/2026)** **a princípio** o EEVL não terá importadores nem exportadores de `.pptx`
@@ -1394,7 +1410,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
 | L3 | **Motor próprio de apresentação** em HTML, CSS e JavaScript, com navegação, tela cheia, foco e escala | L0, L1, L2 | Abrir a aula de L2 sem o editor e atender à seção 6.4 com sessões simuladas | Foco, toque e acessibilidade | Testar HTML local, teclado, toque, escala e CSP sem Reveal.js |
 | L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização. Preservar marcação, referências e LaTeX após edição externa |
-| L4b.0 | **Investigação de viabilidade da adaptação à CSP**: MathLive, Guppy e infraestrutura existente (7.2), prova de conceito e decisão documentada | L4 | Zero violações, corpus de equações, round-trip, comparação de tamanho/latência e esforço; licença/proveniência avaliadas antes de incorporar | Incompatibilidade do renderer ou manutenção da adaptação | Ensaios isolados, corpus real de EE, navegador com CSP, comparação de alternativas |
+| L4b.0 | **Investigação de viabilidade da adaptação à CSP**: MathLive, Guppy e infraestrutura existente (7.2), prova de conceito e decisão documentada. Feito: [ensaio](EEVL-LECTURE-RESEARCH.md#722-ensaio-l4b0-resultados-29-e-30122026), com zero violações e sem alterar o MathLive; falta a decisão do autor | L4 | Zero violações, corpus de equações, round-trip, comparação de tamanho/latência e esforço; licença/proveniência avaliadas antes de incorporar | Incompatibilidade do renderer ou manutenção da adaptação | Ensaios isolados, corpus real de EE, navegador com CSP, comparação de alternativas |
 | L4b | **Editor visual de equações reutilizável**: integração MathLive adaptada se validada, ou reaproveitamento seletivo e editor próprio sobre KaTeX/SVG; cursor/seleção, estruturas, alternância LaTeX, teclado/toque, macros do EEVL, carga sob demanda | L4b.0 | Equações do corpus de EE editáveis por teclado e mouse; guardar LaTeX sem perda, inclusive comandos não suportados; zero violações de CSP, palco escalado e texto corrido | Fidelidade, acessibilidade e custo de manutenção | Round-trip, edição, CSP, regressão dos consumidores, comparação visual e teclado/toque |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
 | L4d | **Editor visual rico para texto de leitura e notas do apresentador** (9.1.7). Feito: [edição visual dos dois textos](EEVL-LECTURE-UI.md#anotações-do-apresentador), com o editor das caixas do slide, três níveis de título e as notas formatadas na tela do apresentador | L4, modo leitura e painel de notas existentes; L4b para editor visual avançado de equações | Editar visualmente ambos os campos, preservar HTML, formatação e visibilidade no aluno/professor; nenhuma mudança na numeração pública pelas notas | Perda na conversão, foco/undo, vazamento das notas na projeção | Ida e volta, compatibilidade de aulas existentes, numeração, sanitização, testes de navegador editor/leitura/apresentador |
