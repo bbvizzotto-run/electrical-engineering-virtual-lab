@@ -581,7 +581,25 @@ curto. Limitações: sem otimização global de cruzamentos de colocação (heur
 
 ### Posicionamento hierárquico por domínio (proposta)
 
-**Planejamento posterior às PRs #1008 e #1021; ainda não implementado.**
+**Primeira etapa experimental (FastSim).** O adaptador aceita
+`buildDiagram({model, hierarchy: true})` para modelos sem geometria explícita.
+O perfil `hierarchy` é uma tentativa adicional, limitada a 100 peças e ao
+orçamento de busca existente, após os perfis convencionais. Classifica widgets
+pelo adaptador, demais peças pelas portas, incluindo máquinas como interfaces.
+Aplica o posicionador em camadas por grupo, compacta as faixas presentes e
+reutiliza orientação, alinhamento de eixos, geração de rótulos e roteamento.
+A ordem é medida pelo número de pares de centros de corpos fora da ordem
+vertical/horizontal preferida. Uma tentativa só vence se reduzir essa medida
+sem piorar a avaliação existente, defeitos, cruzamentos, curvas, retornos ou
+nomes perdidos; também compara as partições completas dos pinos e os nomes
+originais apresentados no desenho vencedor convencional. `stats.hierarchyTrial`
+registra o resultado. O padrão de produção permanece inalterado nesta etapa.
+Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas não
+são reorganizados. A integração de regiões SEP e de templates de ponte dentro
+das faixas, a colocação tardia especializada de medidores/widgets e a validação
+visual e em escala ficam para as próximas etapas.
+
+**Planejamento posterior às PRs #1008 e #1021 (restante da proposta).**
 Antes do roteamento fino, experimentar um candidato de colocação global em faixas
 preferenciais, sem impor um modelo de página ou criar objetos de região. A ordem
 de leitura desejada, de cima para baixo, é:
