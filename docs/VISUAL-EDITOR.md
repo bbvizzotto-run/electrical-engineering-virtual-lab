@@ -640,6 +640,33 @@ são reorganizados. A integração de regiões SEP e de templates de ponte dentr
 das faixas, a colocação tardia especializada de medidores/widgets e a validação
 visual e em escala ficam para as próximas etapas.
 
+**Segunda tentativa experimental: interfaces físicas.** Quando a primeira disposição em faixas é
+recusada, e somente se houver uma rede física não de referência ligando grupos diferentes
+(potência, interface eletromecânica, mecânica ou térmica), pode ser tentada uma disposição
+alinhada aos pinos das interfaces. O limite de 100 componentes, a disponibilidade do orçamento
+de busca existente e a ausência de posições/fiação explícitas, agrupamentos e regiões SEP
+continuam obrigatórios. Não há segunda tentativa quando a hierarquia original já venceu.
+O alinhamento desloca faixas inteiras sem modificar o posicionamento interno: máquinas em
+direção aos terminais de potência (vertical), mecânica em direção aos eixos (vertical),
+térmica em direção às portas de dissipação (horizontal), e controle em direção às portas de sinal
+da planta (horizontal). Cada rede não de referência contribui uma diferença entre as médias das
+coordenadas dos pinos dos dois grupos; a mediana das diferenças é limitada a 240 px em cada
+sentido, respeitando a margem superior/esquerda e a grade. As faixas seguintes são empacotadas
+pelos novos limites dos corpos. Orientação, alinhamento de eixos e roteamento continuam
+nas rotinas existentes. O candidato passa pelas mesmas guardas individuais do convencional,
+incluindo partições, nomes, rótulos por classe, defeitos, métricas e diminuição estrita da
+penalidade de ordem. Uma rejeição preserva o desenho convencional. `hierarchyTrial.interfaceTrial`
+expõe a decisão adicional; se esta vencer, `originalTrial` guarda a primeira tentativa.
+
+Validação dirigida (Node, modelo de ensaio de máquina CC, inércia, medidor de velocidade,
+torque comandado e mostrador): penalidade 5 → 0, comprimento total 740 → 490 px,
+0 cruzamentos, 0 curvas e 4 rótulos de interface em ambos. A tentativa original foi recusada
+por curvas/avaliação; a alinhada foi aceita. No ensaio térmico com MOSFET e dissipador
+a tentativa alinhada ainda foi recusada pelas guardas de rótulos térmicos, sem trocar o
+convencional. Os exemplos maiores de inversor/motor e geradores síncronos também ainda
+recusaram a tentativa adicional (geometria ou nomes/partições); eles não constituem evidência
+de melhoria visual. A validação no navegador e o benchmark completo continuam pendentes.
+
 **Planejamento posterior às PRs #1008 e #1021 (restante da proposta).**
 Antes do roteamento fino, experimentar um candidato de colocação global em faixas
 preferenciais, sem impor um modelo de página ou criar objetos de região. A ordem
