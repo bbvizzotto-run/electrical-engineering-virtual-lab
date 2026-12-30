@@ -946,6 +946,7 @@ function searchLayout(args) {
         } : null;
         const chosen = !!checks && Object.values(checks).every(Boolean);
         const report = {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
+          baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
           candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
           candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
           rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null};
