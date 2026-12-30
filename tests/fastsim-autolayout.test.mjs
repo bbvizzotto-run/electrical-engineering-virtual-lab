@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -150,9 +150,9 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
       return { r, m: layoutMetrics(fromJSON(r.diagram, reg).state, reg) };
     };
     const a = run(true), b = run(false);
-    const score = (m) => m.length + 60 * m.bends + 300 * m.crossings;
-    assert.ok(score(a.m) <= score(b.m), `${name}: ${JSON.stringify(a.m)} vs ${JSON.stringify(b.m)}`);
-    if (score(a.m) < score(b.m)) better++;
+    const cmp = compareLayoutQuality(a.r.stats.quality, b.r.stats.quality);
+    assert.ok(cmp <= 0, `${name}: ${a.r.stats.quality} vs ${b.r.stats.quality}`);
+    if (cmp < 0) better++;
     const real = (r) => r.diagram.components.filter((c) => !/label|goto|from|ground/.test(c.type));
     assert.ok(real(b.r).every((c) => !c.mirror), `${name}: orient:false keeps mirror=false`);
     assert.deepEqual(bodyOverlaps(fromJSON(a.r.diagram, reg).state, reg, sizeOf, 0), []);
@@ -160,14 +160,125 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
   assert.ok(better >= 1, 'at least one example improves');
 });
 
-test('priority classes: power wires are routed first and never get worse than with a single class; power x signal crossings do not grow', () => {
+test('domain policy: mechanical shafts stay straight and power labels decrease relative to the legacy single-class router', () => {
   const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
   const reg = createFastSimRegistry(p.model.submodels);
   const run = (priority) => { const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority }); return layoutMetricsByClass(fromJSON(r.diagram, reg).state, reg); };
   const a = run(true), b = run(false);
-  assert.ok(a.classes.power.length + 30 * a.classes.power.bends <= b.classes.power.length + 30 * b.classes.power.bends, `${JSON.stringify(a.classes.power)} vs ${JSON.stringify(b.classes.power)}`);
-  assert.ok((a.crossings['power-signal'] ?? 0) <= (b.crossings['power-signal'] ?? 0));
+  assert.equal(a.classes.mechanical.bends, 0);
+  assert.equal(a.labels.mechanical ?? 0, 0);
+  assert.ok((a.labels.power ?? 0) < (b.labels.power ?? 0), JSON.stringify({new:a.labels, legacy:b.labels}));
+  for (const [pair,count] of Object.entries(a.crossings)) if (pair.includes('mechanical') || pair === 'power-thermal') assert.equal(count,0,pair);
+  log('domain comparison', JSON.stringify({new:a,legacy:b}));
   assert.equal(portClass({ kind: 'electrical', domain: 'electrical' }), 'power');
   assert.equal(portClass({ kind: 'electrical', domain: 'thermal' }), 'thermal');
   assert.equal(portClass({ kind: 'signal-in', domain: 'signal' }), 'signal');
+});
+
+test('buck-live uses a shared local label cluster, keeps topology and meets the bend ceiling', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring;
+  const subs=model.submodels??{},reg=createFastSimRegistry(subs);
+  const r=buildDiagram({model,subs});
+  assert.ok(r.stats.hybridNets>=1,'at least one net uses a local wired cluster');
+  assert.ok(r.stats.labelsAdded<=12);
+  assert.ok(r.stats.bends<=14);
+  assert.equal(r.stats.crossings,0);
+  assert.equal(r.stats.pinsOnWire,0);
+  // The adapter canonicalizes structural defaults on widget models. Compare both
+  // reconstructed netlists, so the check isolates the routing policy from normalization.
+  const legacy=buildDiagram({model,subs,priority:false});
+  assert.ok(sameTopology(toNetlist({diagram:r.diagram},reg),toNetlist({diagram:legacy.diagram},reg)));
+});
+
+test('a body that touches the line of a shaft does not block it: the shaft is placed clear and drawn straight', () => {
+  const { model } = parseExample('motor-afundamento-emt.evlm');
+  delete model.layout; delete model.wiring;
+  const r = buildDiagram({ model });
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.stats.shaftsOpen, 0);
+  assert.equal(r.stats.defects.reduce((a, b) => a + b, 0), 0, JSON.stringify(r.stats.defects));
+});
+
+test('placed components: a net named by the user keeps its name in the drawing', () => {
+  const { model } = parseExample('maquina-rede-falta-rms.evlm');
+  delete model.wiring;
+  const r = buildDiagram({ model });
+  assert.equal(r.stats.placed, 0);
+  assert.equal(r.stats.namesLost, 0);
+  const names = new Set(r.diagram.components.filter((c) => c.type === 'label').map((c) => c.params.name));
+  for (const name of ['b1', 'b2']) assert.ok(names.has(name), name);
+});
+
+/** Shafts of a diagram: crossings by class, corners of the mechanical wires and the errors. */
+const shaftFacts = (r, subs = {}) => {
+  const m = layoutMetricsByClass(fromJSON(r.diagram, createFastSimRegistry(subs)).state, createFastSimRegistry(subs));
+  return { crossed: Object.entries(m.crossings).filter(([pair]) => pair.includes('mechanical')), bends: m.classes.mechanical?.bends ?? 0, errors: r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code) };
+};
+test('a shaft without a gearbox that cannot be straight (three pins, or positions out of line) is an error, never a bent shaft that is accepted', () => {
+  const c = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  const shaft = (...more) => buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's' }), c('TQ', 'constant', { y: 'u' }), ...more] } } });
+  assert.deepEqual(shaftFacts(shaft(c('SH', 'shaft_torque', { p: 's', u: 'u' }))).errors, ['shaft-impossible']);
+  // the same three parts in line, through the second pin of the torque
+  const through = buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's2' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', p2: 's2', u: 'u' })] } } });
+  assert.deepEqual(shaftFacts(through), { crossed: [], bends: 0, errors: [] });
+  // the RMS examples: drawn again without their wires, and with the inertia out of the line of the shaft there is no valid drawing
+  for (const name of ['motor-afundamento-rms.evlm', 'maquina-rede-falta-rms.evlm']) {
+    const { model } = parseExample(name);
+    delete model.wiring;
+    assert.deepEqual(shaftFacts(buildDiagram({ model })), { crossed: [], bends: 0, errors: [] }, name);
+    model.layout.JG.y -= 70;
+    assert.deepEqual(shaftFacts(buildDiagram({ model })).errors, ['shaft-impossible'], name);
+    delete model.layout;
+    assert.deepEqual(shaftFacts(buildDiagram({ model })), { crossed: [], bends: 0, errors: [] }, `${name}, placed automatically`);
+  }
+});
+test('gearboxes: three shafts and a closed ring are drawn, with corners only in their own shafts and nothing across a shaft', () => {
+  const c = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  const gears = {
+    split: [c('G', 'gearbox', { p: 'a', n: 'b', q: 'c' }, { angle: 'split' }), c('J1', 'inertia', { p: 'a' }), c('J2', 'inertia', { p: 'b' }), c('J3', 'inertia', { p: 'c' })],
+    planetary: [c('G', 'gearbox', { p: 'a', n: 'b', q: 'c' }, { angle: 'planetary' }), c('J1', 'inertia', { p: 'a' }), c('J2', 'inertia', { p: 'b' }), c('J3', 'inertia', { p: 'c' })],
+    ring: [c('G1', 'gearbox', { p: 'a', n: 'd' }, { angle: '90' }), c('G2', 'gearbox', { p: 'a', n: 'b' }, { angle: '90' }), c('G3', 'gearbox', { p: 'c', n: 'd' }, { angle: '90' }), c('G4', 'gearbox', { p: 'c', n: 'b' }, { angle: '90' })],
+    shared: [c('G', 'gearbox', { p: 'a', n: 'b' }), c('J1', 'inertia', { p: 'a' }), c('J2', 'inertia', { p: 'a' }), c('J3', 'inertia', { p: 'b' })],
+  };
+  for (const [name, components] of Object.entries(gears)) {
+    const f = shaftFacts(buildDiagram({ model: { netlist: { components } } }));
+    assert.deepEqual([f.crossed, f.errors], [[], []], name);
+    if (name === 'split' || name === 'planetary') assert.equal(f.bends, 0, name);
+  }
+  // given positions out of line: the gearbox turns the shaft
+  const netlist = { components: [c('G', 'gearbox', { p: 'a', n: 'b' }), c('J1', 'inertia', { p: 'b' })] }, layout = { G: { x: 0, y: 0 }, J1: { x: 200, y: 100 } };
+  const f = shaftFacts(buildDiagram({ model: { netlist, layout } }));
+  assert.ok(f.bends > 0); assert.deepEqual(f.errors, []);
+});
+
+test('a net name that the drawing does not show is reported (it comes back with an automatic name); the connections are the same', () => {
+  const part = (id, type, ports) => ({ id, type, params: {}, ports });
+  for (const extra of [[], [part('R2', 'resistor', { p: 'BUS_USER', n: '0' })]]) {
+    const netlist = { components: [part('V1', 'vdc', { p: 'BUS_USER', n: '0' }), part('R1', 'resistor', { p: 'BUS_USER', n: '0' }), ...extra, part('GND1', 'ground', { p: '0' })] };
+    const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0, rotation: 90 }, ...(extra.length ? { R2: { x: 200, y: 0, rotation: 90 } } : {}) };
+    const r = buildDiagram({ model: { netlist, layout } }), reg = createFastSimRegistry({}), back = toNetlist({ diagram: r.diagram }, reg);
+    assert.ok(sameTopology(back, toNetlist({ netlist }, reg)));
+    const kept = back.components.some((c) => Object.values(c.ports).includes('BUS_USER')), notice = r.diagnostics.find((d) => d.code === 'net-names-lost');
+    assert.equal(!!notice, !kept, 'reported exactly when the name is not in the netlist read back');
+    if (notice) assert.deepEqual(notice.params, { names: 'BUS_USER', count: 1 });
+  }
+});
+
+test('the same netlist always gives the same drawing, byte by byte, within the search budget', () => {
+  for (const name of ['buck-live.evlm', 'pv-boost-mrac.evlm', 'dab-battery.json']) {
+    const run = () => { const { model } = parseExample(name); delete model.layout; delete model.wiring; return buildDiagram({ model, subs: model.submodels ?? {} }); };
+    const a = run(), b = run();
+    assert.equal(JSON.stringify(a), JSON.stringify(b), name);
+    assert.ok(a.stats.expansions > 0 && a.stats.expansions < 2e6, `${name}: ${a.stats.expansions}`);
+  }
+});
+
+test('every layout notice has a text in the three languages', () => {
+  const locales = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
+  for (const lang of ['pt-BR', 'en', 'es']) for (const [code, names] of [['shaft-impossible', ['count', 'details', 'components']], ['domain-impossible', ['count', 'details', 'components']], ['irregular-drawing', ['count', 'details', 'components']], ['net-names-lost', ['count', 'names']]]) {
+    const text = locales[lang][`layout.${code}`];
+    assert.ok(text, `${lang} ${code}`);
+    for (const name of names) assert.ok(text.includes(`{${name}}`), `${lang} ${code} {${name}}`);
+  }
 });

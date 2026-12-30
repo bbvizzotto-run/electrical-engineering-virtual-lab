@@ -54,7 +54,7 @@ export function build(emt) {
   const gnd = (id, pin, dx, dy) => { const p = portAt(C[id], pin), g = comp('GN' + (grounds.length + 1), 'ground', 0, 0), gp = portAt(g, 'p'); g.position = {x: rnd(p.x + dx - gp.x), y: rnd(p.y + dy - gp.y)}; grounds.push(g); gw.push([id, pin, g.id, 'p']); };
   const mf = portAt(C.M, 'f'), msh = portAt(C.M, 'shaft');
   if (!emt) {
-    at('JG', 'p', msh.x + 60, msh.y - 70); wires.push(['M', 'shaft', 'JG', 'p']);
+    at('JG', 'p', msh.x + 60, msh.y); wires.push(['M', 'shaft', 'JG', 'p']);
     at('IF1', 'n', mf.x - 20, mf.y + 30); wires.push(['IF1', 'n', 'M', 'f', [[mf.x, mf.y + 30]]]); gnd('IF1', 'p', -20, 30); gnd('M', 'fn', 0, 50);
   } else {
     at('SPM', 'p', msh.x + 60, msh.y); C.SPM.mirror = false;

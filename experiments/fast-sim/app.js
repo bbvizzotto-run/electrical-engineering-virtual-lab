@@ -122,7 +122,9 @@ import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer, liveSignals} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, EXAMPLE_CATEGORIES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
+import {modelIrregularities} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
+import {settleDiagram} from '../../assets/js/fastsim/netlist-diagram.js';
+import {evlmSaveText, writeDrawnWires, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
@@ -215,7 +217,7 @@ stack.setGuard((next) => {
 const whileLoading = (fn) => { loading++; try { return fn(); } finally { loading--; } };
 /** True, with the reason said, when the open model is protected: for the changes that do not go through the command stack. */
 function refuseLocked() { if (!lock) return false; say(tr('lock.refusedLong')); lockBar?.flash(); return true; }
-let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], symbolView = false, symbolMode = null, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, undrawn = null, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], symbolView = false, symbolMode = null, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 setSepProfileProvider(sepProfileProviderFor(() => model.submodels));   // D5: o perfil SEP que um componente personalizado declara (e que as peças sustentam) vale na região
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
@@ -291,10 +293,28 @@ let exampleLinks;
 const tourEvent = (name) => document.dispatchEvent(new CustomEvent('fastsim:tour-event', {detail: name}));
 let activeOrigin = null, tourTabId = null;
 let onTabsChanged = () => {};   // the Compare tab lists the saved runs of the other tabs: it redraws when a tab opens, closes or is left (set where the Compare tab is built)
+// The document of each tab that is not on the screen, with its drawing, its history and the text applied without a drawing. A snapshot is plain data (it is copied to duplicate a tab), so it
+// holds only the key; the tab that comes back first takes the document, and a duplicate makes its own from the texts.
+const keptDocuments = new Map();
+let documentKey = 0;
+function keepDocument() {
+  if (!evlmDoc) return null;
+  for (const [k, kept] of keptDocuments) if (kept.evlmDoc === evlmDoc) keptDocuments.delete(k);
+  keptDocuments.set(++documentKey, {evlmDoc, undrawn: appliedUndrawn() ? undrawn : null});
+  if (keptDocuments.size > 40) keptDocuments.delete(keptDocuments.keys().next().value);   // of tabs already closed; one still open makes its document again
+  return documentKey;
+}
+function takeDocument(snap) {
+  const kept = keptDocuments.get(snap.evlmKey);
+  keptDocuments.delete(snap.evlmKey);
+  if (kept) { ({evlmDoc, undrawn} = kept); return; }
+  evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); undrawn = null;
+  if (snap.undrawnText != null) { const v = (evlmDoc ?? createEvlmDocument(snap.undrawnText, {lang})).setText(snap.undrawnText, {accept: () => false}); if (v.layout?.refused) undrawn = {text: snap.undrawnText, view: v}; }
+}
 const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); onTabsChanged(); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
-  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
+  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated, undrawnText:appliedUndrawn() ? undrawn.text : null, evlmKey:keepDocument()}),
   restore: (snap) => {
     lock = null;
     loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
@@ -305,7 +325,7 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
     const role = snap.script === 'reader' ? 'post' : snap.script, scripts = tabLists.scripts;   // the analysis comes back with the lock, below
     if (scripts) scripts.select(scripts.tabs.find((t) => t.dataset.script === role)); else { script = role; showScript(); }
     textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
-    evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); evlmGenerated = !!snap.evlmGenerated;
+    evlmGenerated = !!snap.evlmGenerated; takeDocument(snap);   // after setText: the text applied without a drawing is the one of this tab, never another's
     setLock(snap.lock ?? null); leaveAutoOp();
   },
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
@@ -471,7 +491,8 @@ let baseLabelLayer = null, baseLabelFrame = 0, voltageColors = null;
 /** Fluxo de potência das Regiões SEP (region-flow.js): resultados por região, anotações sobre o desenho e painel. */
 let regionFlow = null;
 const flowRegions = () => regionsOfState(doc.state).regions.filter(isFlowRegion);
-const rmsRegions = () => regionsOfState(doc.state).regions.filter((r) => r.mode === 'rms' && r.analysis === 'rms-dynamics');
+const isRmsRegion = (r) => r.mode === 'rms' && r.analysis === 'rms-dynamics';
+const rmsRegions = () => regionsOfState(doc.state).regions.filter(isRmsRegion);
 /** Região que o painel do fluxo mostra: a ativa ou, sem região ativa, a única do documento. */
 function flowPanelRegion() { const r = activeRegionObj(), all = r ? [] : flowRegions(); return r ? (isFlowRegion(r) ? r : null) : all.length === 1 ? all[0] : null; }
 function syncRegionFlow() {
@@ -1201,6 +1222,7 @@ function selectScript(key) {
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel, {silent = false} = {}) {
+  m = structuredClone(m);   // the page changes its model in place; the one given may be the view of the document, which stays what the text says
   clearSimulationResults({silent}); regionFlow?.clear();
   sigInfo = {};
   let loaded = null;
@@ -1212,6 +1234,7 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
   path = []; symbolView = false;
   whileLoading(() => stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel));
+  undrawn = null;   // another model on the screen: a text applied before it no longer counts as applied
   symbolMode?.leave();   // only now: the diagram and the types of the registry are of the same model
   stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
@@ -1442,7 +1465,7 @@ function saveSignalFile(file, r = lastResult, scenario = '') {
   return true;
 }
 /** After a run: the files of the "to file" blocks set to be written on each run (root diagram). */
-function saveRunFiles(msg, components = doc.state.components, scenario = '') {
+function saveRunFiles(msg, components, scenario = '') {
   for (const c of components) if (c.type === 'to_file' && c.params.save !== 'button') saveSignalFile(c.params.file || c.id, msg, scenario);
 }
 
@@ -1452,7 +1475,7 @@ function download(name, mime, text) {
 }
 /**
  * The .evlm text of the model in the editor (docs/FAST-SIM-TEXT.md, "Salvar"; evlmSaveText). Text edited in the Text tab and not applied is
- * what is saved, as typed, even with a syntax error (`withDraft`; "Gerar do diagrama" leaves it out). A document the editor generated and
+ * what is saved, as typed, even with a syntax error, and the document stays the one of the drawing on the screen (`withDraft`; "Gerar do diagrama" leaves it out). A document the editor generated and
  * nobody wrote in is printed again from the model, so components can still be added, removed and reconnected; a document someone wrote gets
  * the diagram's changes in their own lines, and a change the text cannot hold faithfully stops the save with the reason.
  * Returns the text, or null (with the reason said and logged) when nothing can be written.
@@ -1464,7 +1487,7 @@ function modelEvlmText({withDraft = true} = {}) {
     evlmDoc = r.doc; evlmGenerated = r.generated;
     for (const n of r.notes) log(n, 'warn');
     // a structural parameter changed in the table (a count of phases, say): the diagram is drawn again from the text that now holds it
-    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
+    if (r.redraw && evlmDoc.view.model) loadView(evlmDoc.view);
     return r.text;
   } catch (e) {
     const message = e instanceof EvlmEditError && e.kind === 'diagram' ? tr('text.notWritten', {message: e.message}) : String(e?.message ?? e);
@@ -1617,13 +1640,15 @@ function readModelText(text, name) {
       if (!r.ok) throw new Error(r.message);
       loadModel(r.model, tr('file.openUndo'));
       evlmDoc = d; evlmGenerated = false; textEditor?.setText(text); textDirty = false; showViewProblems(v);
-      say(v.mode === 'generated' ? tr('text.appliedLayout', {placed: v.layout.placed, nets: v.layout.netsRouted}) : tr('text.loadedAsText'));
+      reportLayout(v);
+      say(v.layout?.refused ? tr('layout.undrawn') : v.mode === 'generated' ? tr('text.appliedLayout', {placed: v.layout.placed, nets: v.layout.netsRouted}) : tr('text.loadedAsText'));
       return {ok: true};
     }
     const r = checkModel(JSON.parse(text));
     if (!r.ok) throw new Error(r.message);
     loadModel(r.model, tr('file.openUndo'));
     evlmDoc = null; evlmGenerated = false;   // a .json model has no text yet: saving makes its .evlm document
+    reportLayout({layout: {diagnostics: modelIrregularities(r.model)}});
   } catch (e) {
     const message = String(e?.message ?? e); say(tr('file.error', {name, message})); log(tr('file.error', {name, message}), 'error');
     return {ok: false, message};
@@ -1807,7 +1832,7 @@ function showProblems(errors, warnings = []) {
 /** The problems of an .evlm view in the Text tab: syntax and meaning errors, then warnings and what the FastSim does not run yet. */
 function showViewProblems(v) {
   const p = v.problems;
-  showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error')], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
+  showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error'), ...(v.stale ? [] : layoutErrors(v))], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
 }
 /**
  * The checks of the last run (evlm/checks.js) under the Text tab, each with its line in the document as it is now (found by its name,
@@ -1848,18 +1873,53 @@ function applyText() {
   if (path.length) { say(tr('text.inSubmodel')); return; }
   const text = textEditor.getText();
   if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
-  const d = evlmDoc ?? createEvlmDocument(text, {lang});
-  if (d.text !== text) d.setText(text);
-  const v = d.view;
+  // a text whose drawing would break a hard rule does not replace the drawing on the screen: document, netlist and drawing stay, and the text waits in its tab
+  const drawn = doc.state.components.length > 0, keep = (v) => drawn && !!v.layout?.refused;
+  const d = evlmDoc ?? createEvlmDocument(text, {lang}), v = d.setText(text, {accept: (next) => !keep(next)});
   showViewProblems(v);
+  if (keep(v)) {
+    undrawn = {text, view: v}; textDirty = true;
+    reportLayout(v); say(tr('layout.kept')); log(tr('layout.kept'), 'error');
+    return;
+  }
   evlmDoc = d; evlmGenerated = false;   // text written by a person: from now on its changes go into their own lines
   if (v.stale || !v.model) { say(v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram')); return; }
   const r = checkModel(v.model);
   if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
-  startScenarios(); textEditor.setText(text); textDirty = false;
+  startScenarios();
+  if (d.view === v) try { writeDrawnWires(d, {lang}); } catch (e) { if (!(e instanceof EvlmEditError)) throw e; log(tr('text.notWritten', {message: e.message}), 'warn'); }   // the wires drawn again for the new positions
+  textEditor.setText(d.text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
-  say(msg); log(msg);
+  say(msg); log(msg); reportLayout(v);
+}
+/** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
+function reportLayout(v) {
+  for (const d of v.layout?.diagnostics ?? []) log(layoutText(d), {info: 'info', error: 'error'}[d.severity] ?? 'warn');
+}
+/** An edit made by hand on the Canvas keeps the rules of the domains (docs/VISUAL-EDITOR.md): the wires it leaves against a rule are routed again, or it is taken back. */
+function settleEdit({before, after, kind}) {
+  let r;
+  try { r = settleDiagram({registry, before, after, reshaped: kind === 'wire'}); }
+  catch (e) { console.error('settle', e); return null; }
+  if (r.status === 'kept') return null;
+  if (r.status === 'rerouted') return {state: fromJSON(r.document, registry).state, message: tr('layout.rerouted')};
+  const message = tr('layout.editRefused', {reasons: r.diagnostics.map((d) => tr(`layout.why.${d.code}`, d.params)).join(' ')});
+  log(message, 'error');
+  return {state: null, refused: true, message};
+}
+const layoutText = (d) => `${d.where}: ${tr(`layout.${d.code}`, d.params)}`;
+/** Errors of the drawing for the list of the Text tab, at the line of the first component involved. The netlist is right: they never stop Simulate. */
+function layoutErrors(v) {
+  return (v.layout?.diagnostics ?? []).filter((d) => d.severity === 'error').map((d) => {
+    const level = d.where.startsWith('submodel ') ? d.where.slice(9) : v.root, src = v.sources?.[level]?.[String(d.params.components ?? '').split(', ')[0]];
+    return {line: src?.line ?? 1, col: src?.col ?? 1, message: layoutText(d)};
+  });
+}
+/** A document that was drawn again on its own (a structural parameter, a block of a library): what the page shows is what it holds. */
+function loadView(v) {
+  const c = checkModel(v.model);
+  if (c.ok) { loadModel(c.model, tr('file.openUndo')); showViewProblems(v); reportLayout(v); }
 }
 /** The Text tab shows the document as it is now, unless it holds text not applied: that text is the person's and is never replaced. */
 function showDocumentText() {
@@ -2163,6 +2223,13 @@ function showReferenceError(msg) {
  */
 function prepareOpenModel() {
   let m = buildModel();
+  const applied = appliedUndrawn();
+  if (applied) {   // applied, valid, only not drawn: its netlist runs, and the drawing on the screen is the earlier one
+    const blocked = simulateBlock(applied, {lang});
+    if (blocked) { const text = tr('run.invalid', {message: tr('text.item', blocked)}); say(text); log(text, 'error'); return null; }
+    log(tr('layout.runsText'), 'warn');
+    return structuredClone(applied.model);
+  }
   if (evlmDoc) {
     const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
       print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
@@ -2170,7 +2237,7 @@ function prepareOpenModel() {
     showDocumentText();   // the diagram's changes went into the document: the Text tab shows what runs (or what was refused)
     if (!r.ok) { const text = tr('run.invalid', {message: r.reason.line ? tr('text.item', r.reason) : r.reason.message}); say(text); log(text, 'error'); return null; }
     for (const n of r.notes) log(n, 'warn');
-    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
+    if (r.redraw && evlmDoc.view.model) loadView(evlmDoc.view);
     lastRuns.set(evlmDoc, {ir: r.ir, model: r.model});
     if (r.kind === 'numeric') log(tr('run.numeric', {names: r.numeric.map((x) => x.path.slice(1).join('.')).join(', ')}));
     m = structuredClone(r.model);
@@ -2178,6 +2245,28 @@ function prepareOpenModel() {
   return m;
 }
 
+/** The view of the text applied in this tab whose drawing was refused, while the Text tab still holds that text; the Canvas shows the earlier drawing. */
+const appliedUndrawn = () => (undrawn && textDirty && textEditor.getText() === undrawn.text ? undrawn.view : null);
+/** The model Simulate would run without a drawing of it (a text applied and refused, or a file opened in netlist mode), or null. */
+const undrawnRevision = () => appliedUndrawn()?.model ?? (model.netlist && !model.diagram ? model : null);
+/** The SEP regions of what will run: of the drawing on the screen or, for a revision without one, of its text and of its submodels. */
+function regionFacts(bare) {
+  if (!bare) return {flow: flowRegions(), rms: rmsRegions(), onlyFlow: onlyFlowRegions()};
+  const regions = [bare, ...Object.values(bare.submodels ?? {})].flatMap((m) => regionsOfState({components: m.diagram?.components ?? m.drawings ?? []}).regions), flow = regions.filter(isFlowRegion);
+  return {flow, rms: regions.filter(isRmsRegion), onlyFlow: onlyFlowRegionsOf([...(bare.netlist?.components ?? []), ...(bare.drawings ?? [])], flow)};
+}
+/** An analysis of the regions reads the drawing: without one it is refused with the reason, never replaced by another analysis. */
+function needsDrawing({rms, onlyFlow}) {
+  if (!(an.type === 'op' || (an.type === 'tran' && (rms.length || (onlyFlow && !analysisPicked))))) return false;
+  say(tr('layout.needsDrawing')); log(tr('layout.needsDrawing'), 'error');
+  return true;
+}
+/** The scenarios on the screen are of the earlier model: they do not run while the text applied has no drawing. */
+function scenariosWait() {
+  if (!appliedUndrawn()) return false;
+  say(tr('layout.noScenarios')); log(tr('layout.noScenarios'), 'error');
+  return true;
+}
 async function runSimulation() {
   if (running()) return;
   consolePanel.clearWarnings();   // the messages of an earlier run are not this run's
@@ -2185,16 +2274,19 @@ async function runSimulation() {
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
-  if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
+  // the analysis follows the regions of what will run, which is not what the Canvas shows while a text has no drawing
+  const bare = undrawnRevision(), detached = !!appliedUndrawn(), facts = regionFacts(bare);
+  if (bare && needsDrawing(facts)) return;
+  if (!bare && an.type === 'tran' && !analysisPicked && facts.onlyFlow) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
   leaveAutoOp();
-  coldStart = {picked: an.type === 'tran' && analysisPicked, onlyFlow: onlyFlowRegions(), faultStudy: flowRegions().some(isFaultStudy)};   // chosen by the person: it runs, and says after the run if it started cold (needsColdStartNotice)
+  coldStart = {picked: an.type === 'tran' && analysisPicked, onlyFlow: facts.onlyFlow, faultStudy: facts.flow.some(isFaultStudy)};   // chosen by the person: it runs, and says after the run if it started cold (needsColdStartNotice)
   if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = prepareOpenModel(); if (!m) return;
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'op') return runRegionFlow(m);
-  if (an.type === 'tran' && rmsRegions().length) return runRegionRms(m);   // o que está fora da região só pode ser controle (sep-rms-control.js); o resto é recusado com o motivo
+  if (an.type === 'tran' && facts.rms.length) return runRegionRms(m);   // o que está fora da região só pode ser controle (sep-rms-control.js); o resto é recusado com o motivo
   if (!await compileSimpleCBlocks(m)) return;
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
@@ -2243,11 +2335,11 @@ async function runSimulation() {
     else if (msg.type === 'result') {
       scopeData = msg.instruments ?? null; delete msg.instruments;   // apart from the result: a scenario kept for comparison does not carry the raw buffers
       endRun();
-      if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
+      if (msg.sigInfo && !detached) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
       if (L && !replay && recorded && recorded.n <= MAX_COMMANDS) { recorded.rows = []; recorded.n = 0; record(msg.inputLog ?? []); }   // the whole log, with what came after the last chunk
-      feedWidgets(msg);
+      if (!detached) feedWidgets(msg);   // the widgets on the screen are of the earlier drawing
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
@@ -2264,7 +2356,7 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
       const byHand = !replay && (msg.inputLog?.length || (ran?.commands && replayOn(ran)));   // commands given by hand, or the ones of the scenario left out: not the result of the scenario
       const ofScenario = !byHand && !(ran?.commands && !replay);   // a file with the name of the scenario is only for a run that did all it says
-      if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ofScenario ? ranScenario : ''); if (ran?.save && !ofScenario) log(tr('scn.csvByHand', {name: ran.label}), 'warn'); }
+      if (!path.length) { saveRunFiles(msg, m.diagram?.components ?? m.netlist?.components ?? []); saveScenarioFiles(msg, ofScenario ? ranScenario : ''); if (ran?.save && !ofScenario) log(tr('scn.csvByHand', {name: ran.label}), 'warn'); }
       if (ranScenario && tranRun && !runContinuous && msg.t && !byHand) { keepScenario(ranScenario, {msg, recs, sign: ranSign, origin: ranOrigin}); scnShown = ranScenario; }
       refreshScenarios();
       if (msg.postError) { const text = tr('run.postFailed', {message: msg.postError}); say(text); log(text, 'error'); }
@@ -2272,16 +2364,17 @@ async function runSimulation() {
     }
   };
   const tranRun = an.type === 'tran';
-  const ran = activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', replay = tranRun && ran && scnPicked === ran.name && replayOn(ran) ? replayOf(ran, m) : null, ranSign = ran ? scenarioSign(ran) : '', ranOrigin = ran ? originOf(ran) : null;
+  // a text without a drawing runs as written: the scenarios, the widgets and the recorded commands on the screen belong to the earlier model
+  const ran = detached ? null : activeScenario(scenarioList(), currentValues(), scnLast), ranScenario = ran?.name ?? '', replay = tranRun && ran && scnPicked === ran.name && replayOn(ran) ? replayOf(ran, m) : null, ranSign = ran ? scenarioSign(ran) : '', ranOrigin = ran ? originOf(ran) : null;
   const out = runMessage(m, m.diagram); out.scenario = ranScenario;
   replaying = !!replay; if (replay) out.commands = replay;
-  runContinuous = tranRun && contOn;
-  liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
+  runContinuous = tranRun && contOn && !detached;
+  liveRun = tranRun && (liveOn || contOn) && !detached ? startLive(prevSel) : null;   // the scope (continuous) always plots live
   if (liveRun && !replay) recorded = {rows: [], n: 0, end: 0, continuous: contOn};
   if (liveRun) out.live = {names: [...liveRun.names, ...liveRun.widgetIds], chunkMs: 100};
   queueMicrotask(syncCommandWidgets);   // the Worker is created by the caller right after this: enable the commands once it exists
-  if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
-  if (tranRun && widgetSinks().some((c) => isScope(c.type))) { out.scopes = true; acquiring = w; }
+  if (runContinuous) { out.continuous = true; out.realtime = realtimeOn; }
+  if (tranRun && !detached && widgetSinks().some((c) => isScope(c.type))) { out.scopes = true; acquiring = w; }
   out.engine = kernelEngine();
   w.postMessage(out);
 }
@@ -2678,6 +2771,7 @@ function scenarioModel(s, whole) {
     // what is off comes from the names the scenario keeps, read in the drawing this scenario compiles (a count or a group can differ from the open one)
     const mine = ids ? unfold(model.scenarios ?? [], partsOf(m.diagram, partOf, ids)).find((x) => x.name === s.name) : null;
     const off = mine ? new Map(Object.entries(mine.values).filter(([k]) => isOff(k)).map(([k, v]) => [offId(k), v])) : out;
+    if (!m.diagram && [...out.values()].some(Boolean)) return {error: tr('layout.needsDrawing')};   // what is off is read in the drawing: never left on in silence
     for (const c of [...(m.diagram?.components ?? []), ...(m.netlist?.components ?? [])]) if (off.has(c.id)) { if (off.get(c.id)) c.disabled = true; else delete c.disabled; }
     return {model: m};
   };
@@ -2726,7 +2820,7 @@ function showScenarioResult(name, run = scnResults.get(name)) {
 }
 /** Runs one scenario as Simulate does. */
 function runScenario(name) {
-  if (running() || scnBusy) return;
+  if (running() || scnBusy || scenariosWait()) return;
   if (scenarioState().active !== name && !openScenario(name)) return;
   scnLast = scnPicked = name; runSimulation();
 }
@@ -2736,8 +2830,9 @@ function runScenario(name) {
  */
 async function runSelectedScenarios(names, {threads} = {}) {
   if (running() || scnBusy) return;
-  const st = scenarioState(), list = st.scenarios.filter((s) => names.includes(s.name)); if (st.inSub || !list.length) return;
-  if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
+  const st = scenarioState(), list = st.scenarios.filter((s) => names.includes(s.name)); if (st.inSub || !list.length || scenariosWait()) return;
+  const bare = undrawnRevision(); if (bare && needsDrawing(regionFacts(bare))) return;
+  if (!bare && an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
   leaveAutoOp();
   const flowBatch = an.type === 'op';
   if ((!flowBatch && an.type !== 'tran') || (!flowBatch && contOn)) { say(tr('scn.onlyTime')); return; }
@@ -2759,7 +2854,7 @@ async function runSelectedScenarios(names, {threads} = {}) {
       const regions = flowBatch ? regionsOfState(r.model.diagram).regions.filter(isFlowRegion) : [];
       if (flowBatch && !regions.length) { fail(s, tr('an.opNeedsRegion')); continue; }
       if (!flowBatch && !await compileSimpleCBlocks(r.model)) { fail(s, tr('scn.notCompiled')); continue; }   // the reason is already in the console
-      diagrams.set(s.name, r.model.diagram.components ?? []);
+      diagrams.set(s.name, r.model.diagram?.components ?? r.model.netlist?.components ?? []);
       jobs.push({scenario: s, origin: originOf(s), message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine(), ...(flowBatch ? {type: 'flow', regions} : replayOn(s) ? {commands: replayOf(s, r.model)} : {})}});
     }
     if (jobs.length) {
@@ -3424,7 +3519,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+  view = createEditorView($('#canvas'), {settleEdit, doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -3532,7 +3627,7 @@ async function boot() {
     }});
   showScript();
   $('#script-run').addEventListener('click', runScriptTab);
-  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
+  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; if (undrawn && textEditor?.getText() !== undrawn.text) undrawn = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   document.documentElement.dataset.loadingPhase = 'interface';
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});

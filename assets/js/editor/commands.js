@@ -403,6 +403,22 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       tx = null; lastKey = null;
       if (prev !== before) { doc.replaceState(before, {validate: false}); emit('rollback', 'rollback', prev); }
     },
+    /** The point of the history before an edit made of several commands; `settle` ends that edit. */
+    mark() { const top = undoStack[undoStack.length - 1]; return {state: doc.state, top}; },
+    /**
+     * Ends the edit started at `mark` with `state`: everything done since then is one step of undo that leads there, and `mark.state` itself leaves
+     * no trace of the edit in the history (neither undo nor redo brings the refused state back).
+     */
+    settle(mark, state) {
+      if (tx) fail('transaction-open', 'Conclua a edição antes.');
+      const prev = doc.state, done = undoStack.splice(mark.top ? undoStack.lastIndexOf(mark.top) + 1 : 0);
+      redoStack = []; lastKey = null;
+      if (done.length) { if (state !== mark.state) push({label: done[0].label, before: mark.state, after: state, key: null}); }
+      else if (mark.top) Object.assign(mark.top, {after: state, key: null});   // the edit was joined to the step before it (arrow keys)
+      if (state === prev) return;
+      doc.replaceState(state, {validate: false});
+      emit('do', done[0]?.label ?? mark.top?.label ?? '', prev);
+    },
     /** begin; fn(stack); commit — rolls back and rethrows if fn throws. */
     transaction(label, fn) {
       stack.begin(label);

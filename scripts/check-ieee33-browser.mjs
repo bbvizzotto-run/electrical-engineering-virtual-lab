@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs';
 import {launchPage} from './lib/browser-page.mjs';
 const page=await launchPage(), {ev,wait,runtimeErrors}=page;
 const T='window.__fastSimTest';
+// the button follows the state at the next frame: a click before that finds it disabled and does nothing
+const runChosen=async()=>{await wait(()=>ev("(()=>{const b=document.querySelector('#scn-run');return !!b&&!b.disabled})()"),'run button enabled');await ev("document.querySelector('#scn-run').click()");};
 try{
   await page.size(1440,900);
   await page.navigate('/experiments/fast-sim/index.html?test=1');
@@ -19,13 +21,13 @@ try{
   await ev("(()=>{const f=document.querySelector('#scn-threads');f.value='99';f.dispatchEvent(new Event('change',{bubbles:true}))})()");
   assert.equal(await ev("+document.querySelector('#scn-threads').value"),th.max);
   await ev("(()=>{const f=document.querySelector('#scn-threads');f.value='2';f.dispatchEvent(new Event('change',{bubbles:true}))})()");
-  await ev("document.querySelector('#scn-run').click()");
+  await runChosen();
   await wait(()=>ev(`!${T}.scenarioState().running && ${T}.scnResults.size===33`),'batch with 2 threads',60000);
   // Stop in the middle and run again: the second batch ends with every scenario (no time limit or Worker of the first is left)
   await ev(`${T}.scnResults.clear?.()`);
-  await ev("document.querySelector('#scn-run').click()");await wait(()=>ev("!document.querySelector('#stop-sim').hidden"),'running');
+  await runChosen();await wait(()=>ev("!document.querySelector('#stop-sim').hidden"),'running');
   await ev("document.querySelector('#stop-sim').click()");await wait(()=>ev(`!${T}.scenarioState().running`),'stopped');
-  await ev("document.querySelector('#scn-run').click()");
+  await runChosen();
   await wait(()=>ev(`!${T}.scenarioState().running && ${T}.scnResults.size===33`),'batch after Stop',60000);
   await ev(`${T}.scnResults.clear?.()`);
   await ev(`${T}.scenarioActions.runSelected(${T}.scenarioState().scenarios.map(s=>s.name));true`);

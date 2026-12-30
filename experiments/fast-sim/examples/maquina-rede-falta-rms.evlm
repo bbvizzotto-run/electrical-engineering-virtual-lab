@@ -54,7 +54,7 @@ model maquina_rede_falta_rms
     SW = place(x=880, y=290)
     F1 = place(x=1260, y=280)
     M = place(x=1260, y=180, rot=180, mirror=true)
-    JG = place(x=1380, y=60)
+    JG = place(x=1380, y=130)
     IF1 = place(x=1200, y=190)
     GN1 = place(x=1160, y=240)
     GN2 = place(x=1280, y=230)
@@ -70,7 +70,7 @@ model maquina_rede_falta_rms
     BB1 = busbar(length=200, x=460, y=130, rot=90)
     BB2 = busbar(length=200, x=1160, y=130, rot=90)
     W5 = wire(LB.Q, SW.P)
-    W9 = wire(M.shaft, JG.p, via=[1380 150])
+    W9 = wire(M.shaft, JG.p)
     W10 = wire(IF1.n, M.f, via=[1280 210])
     W11 = wire(IF1.p, GN1.p, via=[1180 210])
     W12 = wire(M.fn, GN2.p)
@@ -86,7 +86,7 @@ model maquina_rede_falta_rms
     SEP1 = sep_region(
       label='RMS fasorial',
       width=1540,
-      height=650,
+      height=610,
       mode=rms,
       rms_step=0.001,
       rms_t_stop=2,
@@ -95,7 +95,7 @@ model maquina_rede_falta_rms
       members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'JG', 'IF1', 'GN1', 'GN2'],
       anchor='EQ1.S',
       x=140,
-      y=-100,
+      y=-60,
     )
   end
 end

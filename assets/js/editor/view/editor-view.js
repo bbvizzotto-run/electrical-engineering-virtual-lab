@@ -64,9 +64,11 @@ function isStraight(points) {
  * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hidePorts?: unwired pins that the context leaves out (not drawn, no wire starts there), hideParams?: parameter names never written beside the symbol,
  *   labelSides?: sides tried for the label of a horizontal component, labelHit?: the label box also picks the component, before the pins around it}
+ * settleEdit({before, after, kind: 'move'|'wire'}) -> null | {state, message, refused?}: called when components were moved or turned, or a wire was drawn or
+ *   reshaped, by hand. null keeps the edit; `state` replaces its result (wires routed again), and `state: null` takes the edit back; `message` is shown.
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, onWireOpen, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, onWireOpen, insertParams, onActiveRegion, menuExtras, settleEdit, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -342,13 +344,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const off = new Set(comps.filter(({c}) => c.disabled === true).map(({c}) => c.id));
     if (off.size) for (const l of gLabels.children) if (off.has(l.dataset.owner)) l.setAttribute('opacity', DISABLED_OPACITY);
     scene.labels = obstacles.rects.filter((r) => r.label);
-    const netOfWire = new Map();
-    for (const n of doc.nets()) for (const id of n.wires) netOfWire.set(id, n.id);
+    const netOfWire = new Map(), gearNets = new Set();   // gearNets: shafts of a gearbox, which may have corners
+    for (const n of doc.nets()) {
+      for (const id of n.wires) netOfWire.set(id, n.id);
+      if (n.ports.some((p) => registry.getType(doc.getComponent(p.componentId)?.type)?.gear)) gearNets.add(n.id);
+    }
     for (const w of wires) {
       const info = wireInfo?.(w.id) ?? {}, isShaft = info['data-dom'] === 'mechanical';
       const others = isShaft ? [] : wires.filter((o) => o !== w), diff = (o) => netOfWire.get(o.id) !== netOfWire.get(w.id);
       const d = hopPathData(w.points, others.map((o) => o.points), 5, others.filter(diff).map((o) => o.points));
-      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...info, ...(isShaft && !isStraight(w.points) ? {'data-bent': '1'} : {}), d,
+      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...info, ...(isShaft && !isStraight(w.points) && !gearNets.has(netOfWire.get(w.id)) ? {'data-bent': '1'} : {}), d,
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
       const marks = info['data-conductors'] ? conductorMarks(w.points, info['data-conductors']) : null;   // identified bundle: one oblique tick per conductor and the set label (U2b)
       if (marks) {
@@ -493,6 +498,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (spec.wireId !== undefined) return wireInfo?.(spec.wireId)?.['data-dom'] === 'mechanical';
     return false;
   }
+  /** True for an end on a gearbox, whose shafts may be drawn with corners. */
+  const turnsShaft = (spec) => spec.kind === 'port' && registry.getType(doc.getComponent(spec.componentId)?.type)?.gear === true;
   function finishWiring(endSpec) {
     const w = wiring;
     const end = specPos(endSpec);
@@ -501,15 +508,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (path.every((p) => p.x === path[0].x && p.y === path[0].y)) { wiring = null; render(); return; }
     const a = endpointOf(w.start), b = endpointOf(endSpec);
     if (isShaftEnd(w.start) || isShaftEnd(endSpec)) {
-      if (!isStraight(path)) { say(t('status.shaftBend'), 'error'); if (w.fromSelect || w.tracing) wiring = null; render(); return; }
+      if (!isStraight(path) && ![w.start, endSpec].some(turnsShaft)) { say(t('status.shaftBend'), 'error'); if (w.fromSelect || w.tracing) wiring = null; render(); return; }
     }
     if (endSpec.kind === 'port' && w.start.kind === 'port') {
       const r = doc.checkConnection(a, b);
       if (!r.ok) { say(refusal(r.code, r.reason), 'error'); if (w.fromSelect || w.tracing) wiring = null; render(); return; }
     }
-    const wid = attempt(() => addWireSpecs(a, b, path.slice(1, -1)));
+    const mark = stack.mark(), wid = attempt(() => addWireSpecs(a, b, path.slice(1, -1)));
     lastFinish = {t: performance.now(), x: lastClientPos.x, y: lastClientPos.y};
-    if (wid !== undefined) { wiring = null; say(t('status.wired', {from: specLabel(w.start), to: specLabel(endSpec)})); }
+    if (wid !== undefined) { wiring = null; if (!settle(mark, 'wire')) say(t('status.wired', {from: specLabel(w.start), to: specLabel(endSpec)})); }
     else if (w.fromSelect || w.tracing) wiring = null;
     render();
   }
@@ -774,6 +781,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
 
   // ---------- commands ----------
+  /** The host may route wires again after an edit made by hand, or refuse it (settleEdit): null when the edit stays as it is. */
+  function settle(mark, kind) {
+    if (!settleEdit || doc.state === mark.state) return null;
+    const r = settleEdit({before: mark.state, after: doc.state, kind});
+    if (!r) return null;
+    stack.settle(mark, r.state ?? mark.state);
+    say(r.message, r.refused ? 'error' : undefined);
+    return r;
+  }
+  function settled(fn) { const mark = stack.mark(), out = fn(); settle(mark, 'move'); return out; }
   /** Seta do teclado e controle de toque: a região leva os membros e, se ficar dentro de outra, a transação inteira é desfeita. */
   function nudgeSelection(ids, dx, dy) {
     const move = (s) => { s.moveComponents(regionTools.withMembers(ids), dx, dy); s.joinPortsToWires(ids); };
@@ -797,8 +814,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const k = 'reason.' + code, s = t(k);
     return t('status.refused', {reason: s === k ? reason : s});
   }
-  function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
-  function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
+  function doRotate() { const ids = selectedComponents(); if (ids.length) settled(() => attempt(() => stack.rotate(ids, 90))); }
+  function doMirror() { const ids = selectedComponents(); if (ids.length) settled(() => attempt(() => stack.mirror(ids))); }
   /** The selected components that are out of the simulation (`off`), or the ones in it that can be taken out. */
   const togglable = (off) => selectedComponents().filter((id) => { const c = doc.getComponent(id); return c && (c.disabled === true) === off && canDisable(registry.getType(c.type), c); });
   const bypassTogglable = (on) => selectedComponents().filter((id) => { const c = doc.getComponent(id); return c && (c.bypass === true) !== on && (!on || canBypass(registry.getType(c.type), c)); });
@@ -815,7 +832,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (ids.length) attempt(() => stack.rotate45(ids));
     if (wires.length) attempt(() => stack.toggleWire45(wires));
   }
-  function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
+  function doFlipVertical() { const ids = selectedComponents(); if (ids.length) settled(() => attempt(() => stack.flipVertical(ids))); }
   // ---------- copy / cut / paste / duplicate ----------
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
   // Pasting adds everything as ONE undoable entry, shifted by two grid steps more at each paste, with fresh names, and selects the copies.
@@ -979,8 +996,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const rects = modelComponents.map(({bbox}) => obstacle(bbox));
     const existing = doc.state.wires.map((w) => doc.wirePoints(w.id)).filter(Boolean);
     const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid});
-    const wid = attempt(() => stack.addWire({from, to, vertices: points.slice(1, -1)}));
-    if (wid !== undefined) { say(t('status.wired', {from: `${from.componentId}.${from.portId}`, to: `${to.componentId}.${to.portId}`})); return true; }
+    const mark = stack.mark(), wid = attempt(() => stack.addWire({from, to, vertices: points.slice(1, -1)}));
+    if (wid !== undefined) { const drawn = settle(mark, 'wire'); if (drawn) return !drawn.refused; say(t('status.wired', {from: `${from.componentId}.${from.portId}`, to: `${to.componentId}.${to.portId}`})); return true; }
     return false;
   }
 
@@ -1428,7 +1445,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const farEnough = isDrag({distPx: Math.hypot(dxPx, dyPx), ms: gesture.startTime !== undefined ? e.timeStamp - gesture.startTime : Infinity, pointerType: e.pointerType});
     if (farEnough && gesture.timer !== undefined) { gesture.moved = true; clearTimeout(gesture.timer); }
     const g = gesture;
-    const begin = () => { g.started = true; g.moved = true; stack.breakCoalescing(); g.depth = stack.undoDepth; };
+    const begin = () => { g.started = true; g.moved = true; stack.breakCoalescing(); g.depth = stack.undoDepth; g.mark = stack.mark(); };
     const total = () => snapPoint({x: world.x - g.start.x, y: world.y - g.start.y}, grid);
     switch (g.type) {
       case 'pan': {
@@ -1561,22 +1578,24 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
             const done = attempt(() => stack.transaction('mover e associar à região', (s) => {
               s.moveComponents(regionTools.withMembers(ids), total.x, total.y); s.joinPortsToWires(ids); regionTools.applyDrop(s, plan); regionTools.assertNoNesting(); return true;
             }));
-            if (done) { detourAttached(ids); setActiveRegion(plan.to); say(regionMessage({code: plan.to ? 'joined' : 'left', component: plan.ids.join(', '), region: plan.to ?? prev}, langNow())); }
+            if (done) { detourAttached(ids); if (settle(g.mark, 'move')?.refused) break; setActiveRegion(plan.to); say(regionMessage({code: plan.to ? 'joined' : 'left', component: plan.ids.join(', '), region: plan.to ?? prev}, langNow())); }
             break;
           }
           if (ids.length) { attempt(() => stack.joinPortsToWires(ids)); detourAttached(ids); }
           stack.breakCoalescing();
+          const moved = settle(g.mark, 'move');
+          if (moved?.refused) break;
           // uma região não pode acabar dentro de outra: o movimento é desfeito e o motivo aparece (mover também não transfere membros)
           try {
             regionTools.assertNoNesting();
             if (plan.status === 'unchanged' && plan.to) setActiveRegion(plan.to);   // soltar dentro da região é interagir com ela
-            if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow())); else done('status.moved');
+            if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow())); else if (!moved) done('status.moved');
           } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
         }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
-        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); done('status.moved'); }
+        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); if (!settle(g.mark, 'wire')) done('status.moved'); }
         break;
       case 'marquee': {
         if (g.started) {
@@ -1707,7 +1726,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       default:
         if (action.startsWith('nudge-')) {
           const [dx, dy] = NUDGE[action.slice(6)], ids = selectedComponents();
-          if (ids.length) { nudgeSelection(ids, dx * grid, dy * grid); detourAttached(ids); }   // onto a wire: joins it, like a drag
+          if (ids.length) settled(() => { nudgeSelection(ids, dx * grid, dy * grid); detourAttached(ids); });   // onto a wire: joins it, like a drag
         } else if (action.startsWith('pan-')) {
           const [dx, dy] = NUDGE[action.slice(4)]; vb = panBy(vb, -dx * vb.w / 10, -dy * vb.h / 10); applyViewBox();
         }
@@ -1823,7 +1842,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Move the selected components by whole grid cells (touch nudge pad). */
     nudge(dx, dy) {
       if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }
-      const ids = selectedComponents(); if (ids.length) { nudgeSelection(ids, dx * grid, dy * grid); detourAttached(ids); }
+      const ids = selectedComponents(); if (ids.length) settled(() => { nudgeSelection(ids, dx * grid, dy * grid); detourAttached(ids); });
     },
     /** Confirmed (touch) insertion: place the waiting ghost / drop it. */
     isConfirming: () => tool === 'insert' && insertConfirm,

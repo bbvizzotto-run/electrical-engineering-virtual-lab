@@ -17,13 +17,15 @@
  */
 import { tableText } from '../fastsim/signal-file.js?v=1.1.183';
 import { EvlmEditError } from './edit.js';
+import { evlmView } from './fastsim-view.js';
 import { toNetlist, portSpecs } from '../fastsim/model.js';
 import { STRING_PARAMS, createFastSimRegistry, subKeyOf, subTypeName, renameSubmodel } from '../fastsim/submodel.js';
 import { sameTopology } from '../fastsim/text-model.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
-import { componentPorts } from '../editor/document.js?v=1.1.183';
+import { componentPorts, endpointPosition } from '../editor/document.js?v=1.1.183';
+import { orthogonalizePath } from '../editor/wire-geometry.js?v=1.1.183';
 import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
 import { workLines } from './work.js';
 import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, fileText, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
@@ -584,9 +586,39 @@ export function applyDiagram(doc, edited, viewRevision, { lang = 'pt-BR' } = {})
   return { ...r, steps, notes, redraw };
 }
 
+/** A wire as its line has it. Between the new positions that path may have a slanted run, which no drawing takes: then it is any other path than the one on the screen, so its line is written. */
+function writtenWire(diagram, x, reg) {
+  const vertices = x.via ?? [], state = { components: diagram.components, junctions: diagram.junctions }, wire = { id: x.id, from: x.from, to: x.to, vertices };
+  const known = (e) => e.componentId === undefined || reg.hasType(diagram.components.find((c) => c.id === e.componentId)?.type);
+  if (!known(x.from) || !known(x.to)) return wire;
+  const a = endpointPosition(state, reg, x.from), b = endpointPosition(state, reg, x.to), pts = [a, ...vertices, b];
+  if (!a || !b || pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y)) return wire;
+  const shown = JSON.stringify(diagram.wires.find((w) => w.id === x.id)?.vertices);
+  return { ...wire, vertices: ['h', 'v'].map((d) => orthogonalizePath(pts, d).slice(1, -1).map((p) => ({ x: p.x, y: p.y }))).find((v) => JSON.stringify(v) !== shown) };
+}
+/**
+ * After a text with a `wires` section moved some parts: the wires that were drawn again for the new positions (view.layout.rerouted) are written in
+ * their lines, so the file opens with the drawing that is on the screen. Returns whether the text changed.
+ */
+export function writeDrawnWires(doc, { lang = 'pt-BR' } = {}) {
+  const v = doc.view;
+  if (!v.layout?.rerouted || !v.model?.diagram) return false;
+  const written = evlmView(v.text, { lang, values: v.values, merge: false }).model, reg = createFastSimRegistry(v.model.submodels ?? {});
+  const asWritten = (m, w) => (!m?.diagram || !w?.wiring ? m : { ...m, diagram: { ...m.diagram,
+    wires: (w.wiring.wires ?? []).map((x) => writtenWire(m.diagram, x, reg)), junctions: (w.wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })),
+    components: [...m.diagram.components.filter((c) => !LABEL_TYPES.includes(c.type)), ...(w.wiring.labels ?? []).map((l) => m.diagram.components.find((c) => c.id === l.id) ?? { id: l.id, type: 'label', domainId: 'fastsim', position: { x: l.x, y: l.y }, rotation: l.rotation ?? 0, mirror: !!l.mirror, params: { name: l.name } })] } });
+  const base = { ...asWritten(v.model, written), submodels: Object.fromEntries(Object.entries(v.model.submodels ?? {}).map(([k, m]) => [k, asWritten(m, written.submodels?.[k])])) };
+  const { steps, refused } = diagramSteps({ ...v, model: base }, v.model, { lang });
+  if (refused.length) throw new EvlmEditError('diagram', refused.join('\n'));
+  if (!steps.length) return false;
+  doc.transaction(steps.map(([op, a]) => [op, Object.fromEntries(Object.entries(a).filter(([k]) => k !== '_new'))]), v.viewRevision, { accept: (next) => { if (!sameConnections(next, v.model)) throw new EvlmEditError('diagram', say(lang, 'topology')); } });
+  return true;
+}
+
 /**
  * What a save writes, and the document the page keeps after it (docs/FAST-SIM-TEXT.md, "Salvar"):
- *   - text edited in the Text tab and not applied (`dirtyText`): that text, as typed, even with a syntax error; it becomes the document;
+ *   - text edited in the Text tab and not applied, or applied without a drawing (`dirtyText`): that text, as typed, even with a syntax error. The
+ *     document stays the one of the drawing on the screen, with its history: the text only becomes the document when it is applied;
  *   - a document the editor generated and nobody wrote in (`generated`), or no document yet (a .json, a new model): printed again from the
  *     editor's model, so components can be added, removed and reconnected freely;
  *   - a document someone wrote: the diagram's changes go into their own lines (applyDiagram), or the save is refused with the reasons.
@@ -594,9 +626,7 @@ export function applyDiagram(doc, edited, viewRevision, { lang = 'pt-BR' } = {})
  */
 export function evlmSaveText({ doc = null, generated = false, dirtyText = null, model, lang = 'pt-BR', create, print }) {
   if (dirtyText !== null && dirtyText !== undefined) {
-    const d = doc ?? create(dirtyText);
-    if (d.text !== dirtyText) d.setText(dirtyText);
-    return { text: dirtyText, doc: d, generated: false, notes: [] };
+    return { text: dirtyText, doc, generated, notes: [] };
   }
   if (!doc || generated) {
     const text = print(model);

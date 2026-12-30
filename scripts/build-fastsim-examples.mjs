@@ -315,7 +315,7 @@ function buildInverterMotor() {
 
   /* mechanical (right) */
   dg.place('SPS1', 'speed_meter', 1450, 580);   // on the shaft, which goes on to the load torque
-  dg.place('TQS1', 'shaft_torque', 1660, 580, { mirror: true, params: { gain: '-1' } });   // the load torque opposes the motion
+  dg.place('TQS1', 'shaft_torque', 1660, 620, { rot: 180, params: { gain: '-1' } });   // the load torque opposes the motion; its signal comes from below, away from the shaft
   dg.place('ST1', 'step', 1500, 720, { params: { t0: 't_load', before: '0', after: 'T_load' } });
   dg.place('PRB6', 'probe', 1620, 720, { params: { name: 'Tload' } });
 

@@ -39,7 +39,7 @@ export function build(emt) {
   at('EQ1', 'S', t2.x - 400, t2.y); { const n = portAt(C.EQ1, 'Sn'); at('GN1', 'p', n.x, n.y + 70); } mid('L1', 'P', 'Q', t2.x - 200, t2.y); at('M', 'S', t1.x + 120, t1.y); at('F1', 'F', t3.x + 120, t3.y);
   wires.push(['EQ1', 'Sn', 'GN1', 'p'], ['EQ1', 'S', 'L1', 'P'], ['L1', 'Q', 'BB1', PIN[2]], ['M', 'S', 'BB1', PIN[1]], ['F1', 'F', 'BB1', PIN[3]]);
   const msh = portAt(C.M, 'shaft');
-  if (!emt) { at('JG', 'p', msh.x + 60, msh.y - 70); wires.push(['M', 'shaft', 'JG', 'p']); }
+  if (!emt) { at('JG', 'p', msh.x + 60, msh.y); wires.push(['M', 'shaft', 'JG', 'p']); }
   else {
     at('SPM', 'p', msh.x + 60, msh.y); C.SH.mirror = true; at('SH', 'p', portAt(C.SPM, 'p2').x + 130, msh.y);
     at('TQ', 'y', portAt(C.SH, 'u').x + 120, portAt(C.SH, 'u').y - 80);

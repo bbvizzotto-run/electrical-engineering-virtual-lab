@@ -141,6 +141,7 @@ export async function powerflowEvlm(text, { values = {}, lang = 'en', flow, file
   const viewErrors = view.model ? problemsOf(view).filter((p) => p.severity === 'error' && p.where !== 'engine' && p.code !== 'E110') : [];
   if (viewErrors.length) return { ok: false, canSimulate: false, problems: [...problems, ...viewErrors] };
   if (!view.model) return { ok: false, canSimulate: false, problems: [...problems, { where: 'syntax', severity: 'error', code: 'E-flow-view', line: 1, col: 1, message: noView(lang) }] };
+  if (view.layout?.refused && !view.model.diagram) return { ok: false, canSimulate: false, problems: [...problems, { where: 'layout', severity: 'error', code: 'E-flow-view', line: 1, col: 1, message: noView(lang) }] };
   const model = structuredClone(view.model), drawn = model.diagram, regions = drawn ? regionsOfState(drawn).regions.filter(isFlowRegion) : [];
   if (!regions.length) return noRegion();
   if (chosen?.name) {

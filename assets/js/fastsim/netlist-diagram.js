@@ -3,13 +3,13 @@
  * models, docs/FAST-SIM-TEXT.md) into an editor diagram, from scratch or incrementally on top of an existing one. Pure module.
  * @module fastsim/netlist-diagram
  */
-import { autoLayout, completeParams } from '../editor/auto-layout.js';
+import { autoLayout, completeParams, isLayoutFailure, LayoutError, settleDrawing } from '../editor/auto-layout.js';
 import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastSimRegistry, getSubSpec } from './submodel.js';
 import { sizedSubSpec } from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
 import { toNetlist } from './model.js';
 import { bundleNetlist, groupNetsOf, isVisualBlock, VISUAL_BLOCK_TYPES } from './visual-blocks.js?v=1.1.183';
-import { componentPorts } from '../editor/document.js?v=1.1.183';
+import { componentPorts, FORMAT } from '../editor/document.js?v=1.1.183';
 
 const DESC = fastsimDomain.types;
 const GROUND_TYPES = Object.freeze({ electrical: 'ground', mechanical: 'mech_ground', thermal: 'thermal_ground' });
@@ -121,7 +121,8 @@ export function documentFromWiring(netlistComps, layout, wiring, registry, regio
 /**
  * Diagram for the netlist of `model` ({netlist, layout?, wiring?}) with the submodel library `subs`.
  * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
- * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
+ * @returns {{diagram:object, stats:object, warnings:string[], diagnostics:{code:string, severity:string, params:object}[]}}  throws if the connectivity cannot be reproduced.
+ *   A diagnostic of severity 'error' means that the drawing breaks a hard rule: it is for inspection and must not be installed (text-model.js, mergeTextIntoModel).
  */
 export function buildDiagram(args) {
   const { model, previous = null, subs = {} } = args, registry = createFastSimRegistry(subs);
@@ -132,9 +133,10 @@ export function buildDiagram(args) {
   const flat = toNetlist({ netlist: model.netlist }, registry);
   try {
     const r = layoutNetlist(args, registry, nl, true);
-    if (!connectionsEqual(flat, toNetlist({ diagram: r.diagram }, registry))) throw new Error('the bundles do not give the connections of the text');
+    if (!connectionsEqual(flat, toNetlist({ diagram: r.diagram }, registry))) throw new LayoutError('bundles', 'the bundles do not give the connections of the text');
     return r;
   } catch (e) {
+    if (!isLayoutFailure(e)) throw e;   // only a drawing that failed is drawn in another way
     const r = layoutNetlist(args, registry, flat, false);   // the conventional profile draws the same circuit
     return { ...r, warnings: [`unifilar layout failed (${e.message}); conventional pins drawn`, ...r.warnings] };
   }
@@ -149,11 +151,17 @@ function connectionsEqual(a, b) {
   };
   return partition(a) === partition(b);
 }
+/** Size of the body of a component; an instance is the size of the frame its values choose (stretched, one-line: D13). */
+function bodySize(c) { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; }
+/** `settleDrawing` (editor/auto-layout.js) for a FastSim diagram: a move keeps the domain rules, by routing the wires again, or is refused. */
+export function settleDiagram({ before, after, ...args }) {   // `before` and `after`: documents, or states of the editor
+  const document = (x) => (x && !x.format ? { format: FORMAT, ...x } : x);
+  return settleDrawing({ ...args, before: document(before), after: document(after), options: { sizeOf: bodySize, domain: 'fastsim' } });
+}
 function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true }, registry, nl, bundles) {
   let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}), ...(c.bypass ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }));
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry, model.drawings);
-  // an instance is the size of the frame its values choose (stretched, one-line: D13)
-  const sizeOf = (c) => { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; };
+  const sizeOf = bodySize;
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
   // nets published by named meters without a pin (voltmeter name / signs, ammeter arrow): their consumers get a label with the meter's name
   const namedNets = new Set(comps.filter((c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined)
@@ -171,8 +179,8 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
   let r, extra = [];
   try { r = run(router); } catch (e) {
     // the grid router can leave a wire touching a foreign pin (verification fails): retry with the simple pair router before giving up
-    if (router === 'pair') throw e;
-    try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch { throw e; }
+    if (router === 'pair' || !isLayoutFailure(e)) throw e;
+    try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch (e2) { throw isLayoutFailure(e2) ? e : e2; }
   }
   // with a stored drawing, the components keep the order of the text (the layout appends ground symbols after the rest), so saving
   // the model again gives the same text
@@ -181,5 +189,5 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
     const at = (c) => order.get(c.id) ?? Infinity;
     r.document.components = r.document.components.map((c, i) => [c, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map(([c]) => c);
   }
-  return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra] };
+  return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra], diagnostics: r.diagnostics };
 }
