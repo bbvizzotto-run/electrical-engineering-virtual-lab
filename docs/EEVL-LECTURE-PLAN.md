@@ -593,7 +593,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11f | Questão calculada e múltipla escolha calculada. **[Verificado]** no Chrome: aluno, formulário no editor e teste de 200 variantes | L11e |
 | L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro. **[Verificado]** no Chrome, com a senha no editor. Falta o Moodle | L11f |
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor. **[Verificado]** no Chrome: aluno, formulário e 1000 casos. O aluno escreve num campo de código da própria aula, que funciona sem internet, e não no EEVL Scripts do site | L11g, L7 |
-| L11i | **Exportar questões Moodle XML** (complementar, depois do SCORM): seleção, equivalência por questão e relatório de incompatibilidades; importar o resultado no banco do Moodle real | L11b–L11h |
+| L11i | **Exportar questões Moodle XML** (complementar, depois do SCORM): seleção, equivalência por questão e relatório de incompatibilidades; importar o resultado no banco do Moodle real; tipos locais [feitos em 30/12/2026](EEVL-LECTURE-MOODLE-XML.md), calculadas pendentes | L11b–L11h |
 | L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
 | L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: protótipo isolado com fluxo básico validado no Moodle da UFSM em 30/12/2026 (inclusive perfil de aluno); exportação da aula inteira, com nota formativa, [feita em 30/12/2026](EEVL-LECTURE-SCORM.md) | L11k.0 validado no fluxo observado; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
@@ -635,6 +635,10 @@ opcional, desativada por padrão. Não perder funcionalidade em silêncio, expor
 expor senha/chave ou transformar uma questão incompatível em dissertativa sem decisão do professor.
 Se nenhuma questão puder ser exportada, informar o motivo, sem oferecer arquivo vazio como sucesso.
 A exportação de gabaritos é ação exclusiva da interface de autoria; não enviar o XML ao aluno.
+
+**Feito em 30/12/2026**, para os sete tipos locais, em **Mais → Exportar questões para o Moodle (XML)**, e
+conferido num Moodle 4.5 instalado só para isto: ver [As questões no banco do Moodle](EEVL-LECTURE-MOODLE-XML.md).
+Faltam as calculadas, numa PR própria, e repetir num Moodle institucional.
 
 **L11j — contrato portátil de resultado.** Definir versão e esquema JSON independentes do Moodle,
 com ID da aula (reusar `data-lesson-id`), revisão da atividade/questões, identificador da tentativa,
@@ -735,7 +739,7 @@ Credenciais e chaves privadas nunca entram no HTML. Requer autorização da inst
 decisão separada sobre implantação, infraestrutura e operação. LTI e SCORM não são formatos
 equivalentes; nenhum deles é obrigatório para abrir uma aula.
 
-**Aceitação e testes (pendentes):** importar XML real no Moodle de teste, conferir enunciados,
+**Aceitação e testes** (os do XML, [feitos num Moodle 4.5 local](EEVL-LECTURE-MOODLE-XML.md#o-que-foi-conferido)): importar XML real no Moodle de teste, conferir enunciados,
 gabaritos e notas (inclusive respostas erradas e parciais, tolerâncias e unidades) e registrar
 a versão do Moodle e as diferenças. Testar XML válido, escaping, acentos, imagens e LaTeX,
 casos incompatíveis, seleção, exportação vazia e não alteração da aula. Para resultados,

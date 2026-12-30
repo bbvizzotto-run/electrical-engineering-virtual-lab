@@ -471,22 +471,22 @@ O segundo comando responde aos exemplos deste documento numa aula salva, aberta 
 
 ## Equivalência com o Moodle
 
-A exportação seletiva Moodle XML será complementar à integração SCORM 1.2 prioritária (L11i, [plano 7.6.8](EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026)). Importação e GIFT ficam para decisão posterior. A tabela abaixo é um inventário de candidatos, **não uma garantia de exportação por tipo**. O HTML do Lecture continua sendo a fonte e pode ter recursos além do Moodle. Os campos abaixo saem da documentação do [XML](https://docs.moodle.org/en/Moodle_XML_format), da [resposta curta](https://docs.moodle.org/en/Short-Answer_question_type), da [associação](https://docs.moodle.org/en/Matching_question_type) e do [Cloze](https://docs.moodle.org/en/Embedded_Answers_(Cloze)_question_type). **[Pendente]** Conferir na documentação as calculadas, as pistas e o comentário geral, e testar tudo numa instalação de verdade.
+A exportação seletiva Moodle XML será complementar à integração SCORM 1.2 prioritária (L11i, [plano 7.6.8](EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026)). Importação e GIFT ficam para decisão posterior. A tabela abaixo é um inventário de candidatos, **não uma garantia de exportação por tipo**. O HTML do Lecture continua sendo a fonte e pode ter recursos além do Moodle. Os campos abaixo saem da documentação do [XML](https://docs.moodle.org/en/Moodle_XML_format), da [resposta curta](https://docs.moodle.org/en/Short-Answer_question_type), da [associação](https://docs.moodle.org/en/Matching_question_type) e do [Cloze](https://docs.moodle.org/en/Embedded_Answers_(Cloze)_question_type). **A exportação dos sete primeiros tipos está feita e conferida num Moodle 4.5 local:** as regras, por questão, estão em [As questões no banco do Moodle](EEVL-LECTURE-MOODLE-XML.md). **[Pendente]** as calculadas.
 
 | Aqui | Moodle | Diferença |
 | --- | --- | --- |
-| `choice` | `multichoice`, com `single` e `fraction` | O Moodle soma as porcentagens, sem a regra do conjunto exato |
+| `choice` | `multichoice`, com `single` e `fraction` | O Moodle soma as porcentagens, sem a regra do conjunto exato: só difere quando há alternativa que vale 0% |
 | `truefalse` | `truefalse` | — |
 | `numeric` | `numerical` | A tolerância é absoluta: exportar `T`, que é um número fixo para cada resposta |
-| `short` | `shortanswer`, com `usecase` | Apóstrofos curvos e retos são diferentes no Moodle |
-| `matching` | `matching` | Item sem par é uma pergunta vazia. Imagem e equação na segunda coluna: a testar |
-| `essay` | `essay` | A solução vai como comentário geral |
-| `cloze` | `cloze` | `choice` só de texto vira `MULTICHOICE`, e com equação ou imagem vira `MULTICHOICE_V` |
+| `short` | `shortanswer`, com `usecase` | Apóstrofos curvos e retos são diferentes no Moodle: vão as duas formas |
+| `matching` | `matching` | Item sem par é uma pergunta vazia. A segunda coluna só mostra texto: com imagem ou equação, não vai |
+| `essay` | `essay` | A solução vai como comentário geral e como informação para avaliadores |
+| `cloze` | `cloze` | `choice` só de texto vira `MULTICHOICE`, e com equação ou imagem vira `MULTICHOICE_V`. Lacuna não tem unidade |
 | `calculated`, `calculated-choice` | Calculadas | Só quando o script é uma fórmula simples |
 | `algorithm` | — | Sem equivalente |
 | `hint`, `solution`, `data-when` | Pistas, `generalfeedback` e comentários combinados | — |
 
-### Critérios de exportação seletiva (proposta)
+### Critérios de exportação seletiva
 
 - **Candidatas à primeira etapa:** `choice`, `truefalse`, `numeric`, `short`, `matching`, `essay` e `cloze`, somente quando a instância usa campos e regras equivalentes. Cloze já existe no Lecture: validar cada lacuna (numérica, curta ou escolha), a composição das notas e as imagens/equações.
 - Para múltipla escolha, testar conjunto exato, alternativas com nota negativa e seleção de todas. Para numérica, converter a tolerância somente se a região de aceitação e a conversão de unidades forem preservadas. Testar normalização de texto, associação sem par, feedback e as notas parciais. Uma divergência de correção torna a questão incompatível, mesmo se o enunciado couber no XML.
