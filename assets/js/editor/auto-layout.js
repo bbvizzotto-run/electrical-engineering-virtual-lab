@@ -40,6 +40,7 @@ const PROFILES = Object.freeze({
   legibleWider: {legible: true, leads: true, repair: true, gap: [240, 140], reach: 1.3, cluster: 1.5},
   topology: {topology: true, leads: true, hybrid: true, repair: true},
   topologyWide: {topology: true, sideBySide: true, leads: true, pinClear: 1, hybrid: true, repair: true},
+  hierarchy: {hierarchy: true, leads: true, hybrid: true, repair: true},
   branches: {branches: true, leads: true, hybrid: true, repair: true},   // series / parallel RLC groups on shared horizontal rows (findPassiveBranches); fresh drawings only
 });
 /** Step costs of the legible profiles (a grid step is 10): the ratios the per-example ceilings were measured with. */
@@ -632,6 +633,80 @@ function measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,
   Object.assign(stats, {wires: m.wires, junctions: m.junctions, crossings: m.crossings, length: m.length, bends: m.bends, pinsOnWire: m.pinsOnWire, shaftsOpen, warnings: warnings.length});
 }
 
+/**
+ * Preferred placement group from actual port semantics. The application supplies
+ * widget roles; a machine with power and shaft ports is an interface, not two pieces.
+ * Unknown/neutral symbols stay outside the classification.
+ */
+export function hierarchyGroup(ports, widgetRole) {
+  if (widgetRole === 'widget-control' || widgetRole === 'widget-result') return widgetRole;
+  const classes = new Set(ports.filter(p => p.kind !== 'any').map(portClass));
+  if (classes.has('power') && classes.has('mechanical')) return 'interface';
+  if (classes.has('power')) return 'power'; // includes dissipating switches
+  if (classes.has('mechanical')) return 'mechanical';
+  if (classes.has('thermal')) return 'thermal';
+  return classes.has('signal') ? 'control' : null;
+}
+const HIERARCHY_ROW = {'widget-control': 0, 'widget-result': 0, power: 1, interface: 1, thermal: 2, control: 3};
+/** Count ordered pairs that do not follow the preferred bands. Mechanical spans
+ * the power/thermal rows, so it is compared horizontally to both. */
+export function hierarchyPenalty(components, groups, sizeOf) {
+  const items = components.filter(c => groups.has(c.id)).map(c => {
+    const b = boxOf(c, sizeOf(c));
+    return {g: groups.get(c.id), x: (b.x0+b.x1)/2, y: (b.y0+b.y1)/2};
+  });
+  let violations = 0;
+  for (const a of items) for (const b of items) {
+    if (a === b) continue;
+    const ra = HIERARCHY_ROW[a.g], rb = HIERARCHY_ROW[b.g];
+    if (ra !== undefined && rb !== undefined && ra < rb && a.y >= b.y) violations++;
+    if (a.g === 'widget-control' && b.g === 'widget-result' && a.x >= b.x) violations++;
+    if (['power','thermal','interface'].includes(a.g) && b.g === 'mechanical' && a.x >= b.x) violations++;
+    if (a.g === 'power' && b.g === 'interface' && a.x >= b.x) violations++;
+    if (a.g.startsWith('widget-') && b.g === 'mechanical' && a.y >= b.y) violations++;
+    if (a.g === 'mechanical' && b.g === 'control' && a.y >= b.y) violations++;
+  }
+  return violations;
+}
+function hierarchyGroups({registry, netlist, options = {}}) {
+  const grounds = new Set(Object.values(options.groundTypes ?? {})), groups = new Map();
+  for (const nc of netlist.components) {
+    if (grounds.has(nc.type)) continue;
+    const c = {...nc, params: completeParams(registry,nc.type,nc.params)};
+    const role = hierarchyGroup(componentPorts(registry,c), options.widgetRole?.(c));
+    // Explicit labels, annotations or other unclassified elements are left to the baseline.
+    if (!role || nc.group) return null;
+    groups.set(c.id, role);
+  }
+  const distinct = new Set(groups.values());
+  return distinct.size >= 2 ? groups : null;
+}
+
+/** Extra comparison for the experimental profile: compare all real pin memberships,
+ * even singleton/open pins, and preserve every original net name shown by a label
+ * in the baseline (including names that look automatic). Reference symbols are
+ * equivalent within their physical domain, even if drawn separately. */
+function hierarchySignature(result, args, groups) {
+  const {registry} = args, state = fromJSON(result.document,registry).state;
+  const grounds = new Set(Object.values(args.options.groundTypes ?? {}));
+  const byId = new Map(state.components.map(c => [c.id,c])), members = new Map(), names = new Set();
+  const knownNames = new Set(args.netlist.components.flatMap(c => Object.values(c.ports ?? {}).map(String)));
+  for (const n of computeNets(state,registry)) {
+    const pins = n.ports.filter(p => groups.has(p.componentId)).map(p => refOf(p.componentId,p.portId)).sort();
+    if (!pins.length) continue;
+    const ref = n.ports.some(p => grounds.has(byId.get(p.componentId)?.type));
+    const key = ref ? '@ref:'+n.domain : pins.join(' ');
+    for (const pin of pins) members.set(pin,key);
+    for (const l of n.labels ?? []) if (knownNames.has(l.name)) for (const pin of pins) names.add(JSON.stringify([pin,l.name]));
+  }
+  for (const c of state.components) if (groups.has(c.id)) for (const p of componentPorts(registry,c)) {
+    if (p.manual) continue;
+    const pin=refOf(c.id,p.id);
+    if (!members.has(pin)) members.set(pin,pin);
+  }
+  return {partition:JSON.stringify([...members].sort((a,b)=>a[0].localeCompare(b[0]))),names};
+}
+
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
  * remove a detour that is impossible to repair with both wire endpoints held fixed. */
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
@@ -811,8 +886,39 @@ function searchLayout(args) {
       if (chosen) { found.stats.branchTrial = winner.stats.branchTrial; winner = found; }
     }
   }
+  // Experimental, opt-in global bands: one bounded attempt after the existing profiles.
+  // Never trade a worse defect, crossing, bend, U-turn or lost name for band order.
+  // The original winner is untouched if this candidate cannot be routed.
+  if (args.options?.hierarchy === true && args.options?.orient !== false && args.options?.router !== 'pair'
+      && !args.previous && !Object.keys(args.positions ?? {}).length && work.expansions <= ROUTING_BUDGET
+      && args.netlist.components.length <= 100) {
+    const groups = hierarchyGroups(args);
+    if (groups) {
+      const size = args.options.sizeOf ?? defaultSize(args.registry);
+      const penalty = r => hierarchyPenalty(r.document.components, groups, size);
+      const baselinePenalty = penalty(winner), baselineSignature = hierarchySignature(winner,args,groups);
+      const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
+      const found = raw && refine(raw);
+      const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
+      const oldLost = lost(winner), signature = found && hierarchySignature(found,args,groups);
+      const chosen = !!found && penalty(found) < baselinePenalty &&
+        signature.partition === baselineSignature.partition && [...baselineSignature.names].every(n => signature.names.has(n)) &&
+        found.stats.defects.every((n,i) => n <= winner.stats.defects[i]) &&
+        ['crossings','bends','uTurns','namesLost'].every(k => found.stats[k] <= winner.stats[k]) &&
+        [...lost(found)].every(n => oldLost.has(n)) &&
+        compareLayoutQuality(found.stats.quality,winner.stats.quality) <= 0;
+      const report = {selected: chosen, baselinePenalty, candidatePenalty: found ? penalty(found) : null,
+        candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
+        candidateBends: found?.stats.bends ?? null, failure: found ? null : error?.code ?? 'layout'};
+      if (chosen) {
+        if (winner.stats.branchTrial) found.stats.branchTrial = {...winner.stats.branchTrial, selected:false};
+        winner = found;
+      }
+      winner.stats.hierarchyTrial = report;
+    }
+  }
   if(bridges.length)winner.stats.topologyTrial=trial?{groups:trial.stats.bridgeGroups,bends:trial.stats.bends,
-    crossings:trial.stats.crossings,labels:trial.stats.labelsAdded,quality:trial.stats.quality,selected}:{groups:bridges.length,selected:false,error:topologyError};
+    crossings:trial.stats.crossings,labels:trial.stats.labelsAdded,quality:trial.stats.quality,selected:selected && !winner.stats.hierarchyTrial?.selected}:{groups:bridges.length,selected:false,error:topologyError};
   // Local rip-up is cheaper than rebuilding the entire layout and also handles one remaining crossing
   // or excess bends in an otherwise clean schematic. Only newly generated wires are editable.
   function refine(winner) {
@@ -990,7 +1096,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked,topologyWires);
       if(!bridgeGroups&&profile.branches)branchParts=placePassiveBranches(topologyLocked);
       if(branchParts){const rest=todo.filter(c=>!placement.has(c.id));if(rest.length)incrementalPlacement(rest);}
-      else if(!bridgeGroups)fullPlacement(todo);
+      else if(!bridgeGroups) {
+        if (profile.hierarchy) placeHierarchy(todo); else fullPlacement(todo);
+      }
     } else incrementalPlacement(todo);
   }
   if (options.orient === true && todo.length) orientComponents(todo.filter(c=>!topologyLocked.has(c.id)));
@@ -1814,6 +1922,46 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       for(const c of remainder){const p=placement.get(c.id);placement.set(c.id,{...p,y:p.y+dy});}
     }
     return groups.length;
+  }
+  /** Place independent groups with the existing layered placer, then pack their
+   * bounding boxes into compact bands. Shafts, orientation and fine routing still
+   * use the ordinary passes below; the profile may lose the competition. */
+  function placeHierarchy(list) {
+    const groups = options.hierarchyGroups, byGroup = new Map();
+    for (const c of list) {
+      const g = groups.get(c.id);
+      if (!byGroup.has(g)) byGroup.set(g,[]);
+      byGroup.get(g).push(c);
+    }
+    const bounds = new Map(), gap = snapTo(140,G);
+    for (const [g, members] of byGroup) {
+      fullPlacement(members);
+      const boxes = members.map(c => {const p=placement.get(c.id);return boxOf({...c,position:{x:p.x,y:p.y}},sizeOf(c));});
+      bounds.set(g,{x0:Math.min(...boxes.map(b=>b.x0)),y0:Math.min(...boxes.map(b=>b.y0)),
+        x1:Math.max(...boxes.map(b=>b.x1)),y1:Math.max(...boxes.map(b=>b.y1))});
+    }
+    const width = g => bounds.has(g) ? bounds.get(g).x1-bounds.get(g).x0 : 0;
+    const height = g => bounds.has(g) ? bounds.get(g).y1-bounds.get(g).y0 : 0;
+    const put = (g,x,y) => {
+      if (!bounds.has(g)) return;
+      const b=bounds.get(g), dx=snapTo(x-b.x0,G), dy=snapTo(y-b.y0,G);
+      for (const c of byGroup.get(g)) {const p=placement.get(c.id);placement.set(c.id,{...p,x:p.x+dx,y:p.y+dy});}
+    };
+    const left=40, top=60;
+    const widgetH=Math.max(height('widget-control'),height('widget-result'));
+    const plantY=top+(bounds.has('widget-control')||bounds.has('widget-result')?widgetH+gap:0);
+    const powerW=width('power')+(bounds.has('power')&&bounds.has('interface')?gap:0)+width('interface');
+    const powerH=Math.max(height('power'),height('interface'));
+    const thermalY=plantY+(powerH?powerH+gap:0);
+    const plantH=Math.max(bounds.has('thermal')?thermalY-plantY+height('thermal'):0,height('mechanical'),powerH);
+    const mechX=left+Math.max(powerW,width('thermal'))+((powerW||width('thermal'))?gap:0);
+    put('widget-control',left,top);
+    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap:0),top);
+    put('power',left,plantY);
+    put('interface',left+(bounds.has('power')?width('power')+gap:0),plantY);
+    put('thermal',left,thermalY);
+    put('mechanical',mechX,plantY);
+    put('control',left,plantY+(plantH?plantH+gap:0));
   }
   function fullPlacement(list) {
     const idsList = list.map((c) => c.id), index = new Map(idsList.map((id, i) => [id, i]));
