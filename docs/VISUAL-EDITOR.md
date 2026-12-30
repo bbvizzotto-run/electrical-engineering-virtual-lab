@@ -577,6 +577,118 @@ Ambos preservam a conectividade e não sobrepõem corpos; `grid` cruza muito men
 curto. Limitações: sem otimização global de cruzamentos de colocação (heurística de baricentro); redes mecânicas longas não têm rótulo; pinos fora da grade de 10
 (`thyristor.g`) são ligados por um trecho extra ao longo da borda.
 
+### Posicionamento hierárquico por domínio (proposta)
+
+**Planejamento posterior às PRs #1008 e #1021; ainda não implementado.**
+Antes do roteamento fino, experimentar um candidato de colocação global em faixas
+preferenciais, sem impor um modelo de página ou criar objetos de região. A ordem
+de leitura desejada, de cima para baixo, é:
+
+```text
+┌───────────────────────┬────────────────────────┐
+│ Widgets de controle   │ Widgets de resultados  │
+├───────────────────────┴────────────────────────┤
+│ Regiões SEP (representação unifilar)            │
+├────────────────────────────────┬───────────────┤
+│ Eletrônica de potência         │               │
+│                                │ Mecânica      │
+├────────────────────────────────┤               │
+│ Térmica                        │               │
+├────────────────────────────────┴───────────────┤
+│ Controle e processamento de sinais  →          │
+└────────────────────────────────────────────────┘
+```
+
+As faixas e colunas são referências de colocação, não caixas visíveis, nem
+restrições absolutas de coordenadas. Omitir domínios ausentes e compactar os
+grupos sem prejudicar a legibilidade. Em circuitos pequenos ou topologias em que
+essa disposição não faz sentido, manter a solução convencional como candidata.
+
+| Grupo | Preferência de colocação |
+|---|---|
+| Widgets de controle | Faixa superior, à esquerda: sliders, entradas numéricas, chaves, botões e, quando disponíveis, controles giratórios. |
+| Widgets de resultados | Na mesma faixa, à direita: mostradores, LEDs, osciloscópios, gráficos e demais indicadores, conforme disponíveis. |
+| Regiões SEP | Abaixo dos widgets. Distribuir regiões já declaradas preferencialmente lado a lado; preservar agrupamentos, barramentos, representação e associação explícita dos membros. |
+| Eletrônica de potência e demais redes elétricas convencionais | Abaixo das regiões SEP; fluxo preferencial da fonte/conversor para a carga, da esquerda para a direita. Separar carga e semicondutores de uma ponte, sem colocar a carga no meio das chaves. |
+| Mecânica | À direita da eletrônica de potência e da térmica; eixos preferencialmente horizontais, retilíneos quando não ligados à engrenagem, sem rótulos ou cruzamentos proibidos. |
+| Térmica | Abaixo da eletrônica de potência, próxima aos componentes dissipadores, à esquerda da faixa mecânica quando ambas existirem. |
+| Controle | Parte inferior; entradas e processamento das referências à esquerda, saídas à direita, caminhos de realimentação organizados sem inverter o fluxo principal desnecessariamente. |
+
+**Região SEP** significa especificamente o objeto de região unifilar definido
+pelo usuário, não a categoria de componentes de sistemas elétricos. O algoritmo
+não criará regiões SEP nem modificará as associações de membros por proximidade
+ou por posição. Os conversores e interfaces entre a região e o restante do
+circuito devem preferencialmente ficar próximos à borda inferior da região,
+respeitando a associação existente; máquinas elétricas ficam na interface
+elétrico-mecânica, e componentes que transferem calor na interface térmica.
+Esses elementos devem servir de âncoras da colocação, não ser duplicados.
+
+**Sequência proposta.**
+1. Classificar as peças e redes pela semântica de suas portas e pelo papel no
+   sistema (incluindo a associação SEP explícita), não apenas pelo nome do símbolo
+   ou pelo tipo de grandeza. No Spice todos os nós são tensões; distinguir a
+   função de controle/sinal apenas quando a informação semântica existir, sem
+   alterar a natureza elétrica do nó. Aplicar somente os grupos disponíveis em
+   cada editor; não pressupor SEP, mecânica ou térmica no Spice.
+2. Reservar as faixas necessárias e posicionar as regiões SEP, interfaces e
+   componentes principais respeitando eixos, pontes, ramos série/paralelo e
+   futuras heurísticas de barramentos, referências, filtros e trifásicos.
+   Agrupar redes relacionadas, mantendo cargas fora dos braços das pontes.
+3. Posicionar em seguida o controle; reservar antecipadamente o espaço para
+   widgets e medidores. Medidores cuja posição é imposta pela ligação em série
+   devem ter seu local reservado no circuito, sem interromper ou mudar a rede.
+4. Finalizar widgets, medidores e rótulos por último, com posição e orientação
+   compatíveis com os fios de cada candidato. Favorecer labels de sinais entre
+   widgets, controle e planta quando reduzirem fios longos; preservar a conexão
+   física elétrica sempre que legível. Não pôr corpos de labels ou medidores
+   sobre fios; tentar rotação/deslocamento com nova verificação geométrica.
+5. Traçar e, se necessário, refinar localmente o candidato; compará-lo com os
+   perfis atuais. Se a colocação por faixas não for vantajosa, manter o melhor
+   candidato admissível. Não aumentar pesos/tetos existentes para fazê-la vencer.
+
+**Invariantes e avaliação.** A ordem visual é subordinada à geometria obrigatória:
+sem novos cruzamentos mecânicos, sem novos cruzamentos térmico/potência,
+sem rótulos mecânicos, eixos retilíneos salvo engrenagem, sem contato com pinos
+alheios ou alterações de conectividade. Usar rótulos de rede para separar
+potência/térmico quando necessário, mantendo a política vigente de custos
+(elétrica mais penalizada, térmica intermediária, sinal menos penalizado).
+Experimentar apenas em desenhos novos sem geometria explícita; não reorganizar
+diagramas manuais, nem substituir posições, nomes, valores, terminais, membros
+SEP ou a semântica da netlist. Reusar a infraestrutura compartilhada com
+adaptadores dos simuladores.
+
+A aceitação requer comparar a partição de **todos** os terminais com a netlist
+original (inclusive redes de um terminal, referências e nomes requeridos), ida
+e volta texto/Canvas, determinismo, regras de domínio, defeitos, cruzamentos,
+curvas, comprimento, rótulos e área ocupada. Medir também aderência às faixas,
+proximidade das interfaces e ordenação de sinais, sem transformar preferências
+em restrições obrigatórias. Incluir exemplos de SEP com conversor, inversor
+com máquina e carga mecânica, dissipação térmica, controle com realimentação e
+widgets; também modelos sem alguns domínios, redes nomeadas, múltiplas regiões e
+modelos convencionais do Spice. Comparar antes/depois no navegador, com capturas
+representativas, e medir p50/p95 em tamanhos crescentes dentro do orçamento
+determinístico de busca. Não declarar a proposta validada antes desses ensaios.
+
+### Acabamento do roteamento e pendências (planejamento)
+
+Após a #1021, manter entregas separadas e revisáveis:
+- Auditar exemplos FastSim/SPICE para distinguir pontas livres intencionais de
+  trechos órfãos, ramificações redundantes e rótulos de rede duplicados.
+  Preferir continuidade elétrica quando houver caminho curto admissível,
+  preservando nomes, referências e conexões remotas. Não ligar por proximidade
+  nem eliminar fios intencionais; corrigir geometria gravada de exemplos apenas
+  mediante revisão individual e comparação de netlist/metadados.
+- Ampliar regressões de série/paralelo: partição completa incluindo singletons,
+  semântica SPICE com `keepNodeNames`, grupos múltiplos, portas de controle,
+  nomes de rede e inspeção visual SPICE. Testar colagem recusada seguida de
+  nova colagem e separação potência/térmico. Investigar a retenção de efeitos
+  persistentes de gestos de arraste, setas, giro 90° e espelhamento, sem impedir
+  a prévia visual. São pendências registradas na #1021, não funcionalidades prontas.
+- Avançar em redução série/paralelo recursiva, barramentos/referências/retornos,
+  filtros LC/LCL, conversores e trifásicos; evoluir o posicionamento de controle
+  e realimentação e o desempenho em diagramas grandes. Cada novo perfil deve
+  concorrer com os anteriores sem regredir os critérios já estabelecidos.
+
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. EEVL Spice and FastSim use them directly (`initDockShell`); each app supplies its own storage key and panel dimensions. Both place the inputs on the left and the results (workspace over figures) on the right, and both side columns fold to a rail. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The FastSim numerical engine is unchanged.
