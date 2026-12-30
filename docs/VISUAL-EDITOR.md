@@ -607,12 +607,13 @@ A ordem é medida pelo número de pares de centros de corpos fora da ordem
 vertical/horizontal preferida. Uma tentativa só vence se reduzir essa medida
 sem piorar a avaliação existente, defeitos, cruzamentos, curvas, retornos ou
 nomes perdidos; também compara as partições completas dos pinos e os nomes
-originais apresentados no desenho vencedor convencional. `stats.hierarchyTrial`
+originais do desenho vencedor convencional, incluindo os nomes lógicos guardados em `netNames`
+e os apresentados visualmente. `stats.hierarchyTrial`
 registra o resultado (`selected`, `rejected` com as medidas que barraram o candidato,
 `skipped: 'ordered'` quando o desenho convencional já tem penalidade 0 e o candidato nem é roteado).
 Baseline e candidato passam pela mesma finalização (medidores, rótulos) antes de serem comparados,
 e cada medida é protegida individualmente: ordem, partição de pinos, nomes originais, nomes perdidos
-(só os já perdidos pelo convencional, como `vin, vo` no buck-live), vetor de defeitos, cruzamentos,
+(nenhum novo nome perdido) e nomes não exibidos, vetor de defeitos, cruzamentos,
 curvas, retornos em U, nomes perdidos, corpos atravessados na finalização e avaliação.
 Widgets (botões, mostradores, medidores, osciloscópios) ficam sempre em 0°, sem espelho: o perfil
 não os gira, pois leitura na vertical vale mais do que um rótulo a menos. Política de rótulos por classe
@@ -631,8 +632,8 @@ em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.842.820 (+9,3%)
 synchronous-generators 1673/1737 → 2070/2137 (583.656 → 849.445 expansões), inverter-motor-live
 3137/3322 → 3583/4170, buck-submodel 721/775 → 785/873; os demais ficam dentro de ~10%. Recusas:
 soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
-avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
-perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
+avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Naquele benchmark, antes da #1031, os nomes `vin, vo` do buck-live
+se perdiam no desenho convencional; a #1031 os preserva em `netNames`, sem exigir rótulo gráfico.
 Compacidade da faixa de resultados (mantida na nova posição inferior): os instrumentos de resultado são distribuídos em uma grade quase
 quadrada (`ceil(sqrt(n))` colunas, espaçamento de 100), na ordem de leitura, em vez de uma coluna alta. No
 buck-live (5 instrumentos, 3 colunas) a extensão entre os centros de componentes cai de 1150×1800 para
@@ -648,6 +649,35 @@ Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas n�
 são reorganizados. A integração de regiões SEP e de templates de ponte dentro
 das faixas, a colocação tardia especializada de medidores/widgets e a validação
 visual e em escala ficam para as próximas etapas.
+
+**Segunda tentativa experimental: interfaces físicas.** Quando a primeira disposição em faixas é
+recusada, e somente se houver uma rede física não de referência ligando grupos diferentes
+(potência, interface eletromecânica, mecânica ou térmica), pode ser tentada uma disposição
+alinhada aos pinos das interfaces. O limite de 100 componentes, a disponibilidade do orçamento
+de busca existente e a ausência de posições/fiação explícitas, agrupamentos e regiões SEP
+continuam obrigatórios. Não há segunda tentativa quando a hierarquia original já venceu.
+O alinhamento desloca faixas inteiras sem modificar o posicionamento interno: máquinas em
+direção aos terminais de potência (vertical), mecânica em direção aos eixos (vertical),
+térmica em direção às portas de dissipação (horizontal), e controle em direção às portas de sinal
+da planta (horizontal). Cada rede não de referência contribui uma diferença entre as médias das
+coordenadas dos pinos dos dois grupos; a mediana das diferenças é limitada a 240 px em cada
+sentido, respeitando a margem superior/esquerda e a grade. As faixas seguintes são empacotadas
+pelos novos limites dos corpos. Orientação, alinhamento de eixos e roteamento continuam
+nas rotinas existentes. O candidato passa pelas mesmas guardas individuais do convencional,
+incluindo partições, nomes lógicos por pino (também a precedência na impressão),
+rótulos visíveis e por classe, defeitos, métricas e diminuição estrita da penalidade de ordem.
+A âncora pode mudar de pino dentro da mesma rede; trocar nomes entre redes, perder um nome
+ou adicionar um alias em outra partição reprova a tentativa. Uma rejeição preserva o desenho convencional. `hierarchyTrial.interfaceTrial`
+expõe a decisão adicional; se esta vencer, `originalTrial` guarda a primeira tentativa.
+
+Validação dirigida (Node, modelo de ensaio de máquina CC, inércia, medidor de velocidade,
+torque comandado e mostrador): penalidade 5 → 0, comprimento total 740 → 490 px,
+0 cruzamentos, 0 curvas e 4 rótulos de interface em ambos. A tentativa original foi recusada
+por curvas/avaliação; a alinhada foi aceita. No ensaio térmico com MOSFET e dissipador
+a tentativa alinhada ainda foi recusada pelas guardas de rótulos térmicos, sem trocar o
+convencional. Os exemplos maiores de inversor/motor e geradores síncronos também ainda
+recusaram a tentativa adicional (geometria ou nomes/partições); eles não constituem evidência
+de melhoria visual. A validação no navegador e o benchmark completo continuam pendentes.
 
 **Planejamento posterior às PRs #1008 e #1021 (restante da proposta).**
 Antes do roteamento fino, experimentar um candidato de colocação global em faixas
