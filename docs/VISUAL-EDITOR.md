@@ -795,6 +795,29 @@ Após a #1021, manter entregas separadas e revisáveis:
 `assets/js/fastsim/layout-regeneration.js` o adaptador do FastSim; o Spice pode reutilizar as primeiras com sua própria extração. O comportamento, as recusas e os limites
 estão em [docs/FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) (“Regenerar layout / comparar perfis”). O planejamento das etapas seguintes está na PR #1035.
 
+### Escada de conversores CC-CC (perfil hierárquico experimental)
+
+`findDcDcConverters` (`assets/js/editor/routing-topology.js`) lê o circuito como uma **escada**: uma cadeia série da rede da fonte até a saída e ramos em derivação
+das redes da cadeia até a referência. O reconhecimento é pela conectividade e pela função (polaridade do diodo e da chave, posição do indutor), nunca por nomes, ids,
+ordem de declaração ou nome do exemplo:
+- **buck** (chave e depois indutor; diodo de roda livre ou chave síncrona em derivação no nó comutado), **boost** (indutor e depois diodo ou chave síncrona em série; a chave é a derivação),
+  **buck-boost inversor** (chave em série, indutor em derivação, diodo invertido para a saída). Filtros LC de entrada/saída, cargas adicionais (ramos de duas peças, como R + chave),
+  amperímetros em série (também dentro de um ramo) e voltímetros em derivação ficam na escada. Medidores em série não participam da classificação, mas mantêm seu lugar na cadeia.
+- Não reconhece (e a PR não declara suporte): conversores com transformador, dois estágios ambíguos, ramificações que não chegam à referência, fontes adicionais, peças desconhecidas nas
+  redes de potência, buck-boost não inversor de quatro chaves. Nesses casos nada muda.
+
+`planConverterLadder` e `ladderWires` (`assets/js/editor/routing-converters.js`) pedem a geometria aos símbolos por callbacks (compartilhável com o Spice): fonte à esquerda, cadeia
+horizontal em ordem de fluxo, derivações verticais (diodo com o catodo para cima, capacitor e cargas em colunas paralelas) e **um trilho de retorno** abaixo, com um único símbolo de terra.
+`converterRelations` mede, nos pinos e corpos do desenho pronto, oito relações (série horizontal, fluxo da esquerda para a direita, derivações verticais abaixo da linha, fonte à esquerda,
+saída à direita, retorno abaixo, nó comutado entre as peças do núcleo, controle e mostradores abaixo da potência).
+
+**Seleção.** Só no perfil hierárquico (`hierarchy: true`, `?devLayout`), dentro da banda de potência, e somente depois das guardas de conectividade, partição, identidade lógica dos nomes
+e domínio. O candidato é escolhido se melhora as relações da escada e cada medida continua protegida por si (defeitos, cruzamentos, retornos em U, nomes perdidos, rótulos por classe).
+O que a escada custa por construção é contabilizado, não perdoado: os rótulos de sinal e de interface que a política das bandas já permite (`labels:signal` +4, `labels:interface` +2)
+e o **quadro** do desenho (quatro cantos e o trilho de retorno, `stats.converterFrame`) saem da soma ponderada e das curvas; `namesLost` continua estrito e a comparação de rótulos visíveis
+(`namesUnshown`) não é exigida da escada, porque um nome pode ficar sobre um fio contínuo sem perder a identidade. O perfil convencional, o Spice e desenhos com posições, fios ou
+desenho anterior não mudam. O relatório do ensaio de perfis (`hierarchyTrial.converter`) traz o tipo, as relações antes/depois e as que falharam.
+
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. EEVL Spice and FastSim use them directly (`initDockShell`); each app supplies its own storage key and panel dimensions. Both place the inputs on the left and the results (workspace over figures) on the right, and both side columns fold to a rail. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The FastSim numerical engine is unchanged.
