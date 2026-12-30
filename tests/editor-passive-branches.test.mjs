@@ -51,3 +51,11 @@ test('slots align actual pin offsets, center short branches and do not change to
   assert.equal(passiveBranchSlots(group, s=>s.id==='R2'?null:shape(s)), null);
   assert.equal(passiveBranchSlots(group,shape,{grid:7}), null);
 });
+test('a component with an extra declared port is not a branch element, connected or not', () => {
+  const chain = [r('R1','a','m'),r('R2','m','z')];
+  assert.deepEqual(ids(findPassiveBranches(chain)), [{ends:['a','z'],branches:[['R1','R2']]}]);
+  for (const sense of [null, 'q', undefined]) {
+    const extra = [r('R1','a','m',{ports:{p:'a',n:'m',sense}}), chain[1]];
+    assert.deepEqual(ids(findPassiveBranches(extra)), [], `third port ${String(sense)}`);
+  }
+});

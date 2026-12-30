@@ -69,7 +69,8 @@ export function findPassiveBranches(components, references = []) {
     ids.add(c.id);
     const ports = Object.entries(c.ports ?? {}).filter(([, n]) => n != null).map(([p, n]) => [p, String(n)]);
     for (const [p, n] of ports) put(incidence, n, {id: c.id, port: p});
-    const pair = ports.length === 2 && ((ports.some(([p]) => p === 'p') && ports.some(([p]) => p === 'n')) ||
+    const declared = Object.keys(c.ports ?? {}).length;   // the ports the component declares, connected or not: an extra port (even a null one) keeps it out
+    const pair = declared === 2 && ports.length === 2 && ((ports.some(([p]) => p === 'p') && ports.some(([p]) => p === 'n')) ||
       (ports.some(([p]) => p === 'a') && ports.some(([p]) => p === 'b')));
     if (!PASSIVE_TYPES.has(c.type) || c.disabled || c.bypass || !pair || ports[0][1] === ports[1][1]) continue;
     const edge = {id: c.id, ports};
