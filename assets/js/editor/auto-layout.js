@@ -628,6 +628,7 @@ function measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,
   const labels = Object.entries(stats.labelsAddedByClass ?? {}).reduce((sum, [k, n]) => sum + n * LEGIBILITY.label[k], 0);
   const legibility = LEGIBILITY.throughBody * quality.throughBody.length + LEGIBILITY.nearPin * quality.crossingsNearPin.length + LEGIBILITY.crossing * quality.crossings.length
     + LEGIBILITY.uTurn * quality.uTurns.length + LEGIBILITY.bend * quality.bends + LEGIBILITY.length * quality.length / G + labels + LEGIBILITY.nameLost * (stats.namesLost ?? 0);
+  stats.ambiguousBy = {overlaps: quality.overlaps.length + branch.overlaps.length, touches: branch.touches.length, strayDots: branch.strayDots.length};
   Object.assign(stats, {routingCost, defects: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, quality.throughBody.length, ambiguous, quality.crossingsNearPin.length, warnings.length],
     uTurns: quality.uTurns.length, quality: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, ambiguous, warnings.length, legibility]});
   Object.assign(stats, {wires: m.wires, junctions: m.junctions, crossings: m.crossings, length: m.length, bends: m.bends, pinsOnWire: m.pinsOnWire, shaftsOpen, warnings: warnings.length});
@@ -647,6 +648,8 @@ export function hierarchyGroup(ports, widgetRole) {
   if (classes.has('thermal')) return 'thermal';
   return classes.has('signal') ? 'control' : null;
 }
+/** Extra interface/signal labels the hierarchy candidate may add over the conventional drawing (documented exception: these low-cost nets are the ones the bands pull apart). */
+export const HIERARCHY_SIGNAL_LABELS = 4;
 // 'mechanical' has no row on purpose: it spans the power/thermal rows, so hierarchyPenalty compares it horizontally only.
 const HIERARCHY_ROW = {'widget-control': 0, 'widget-result': 0, power: 1, interface: 1, thermal: 2, control: 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
@@ -897,19 +900,26 @@ function searchLayout(args) {
     if (groups) {
       const size = args.options.sizeOf ?? defaultSize(args.registry);
       const penalty = r => hierarchyPenalty(r.document.components, groups, size);
-      const baselinePenalty = penalty(winner);
+      // Both sides go through the same final repairs (meters, labels) before they are compared,
+      // because those repairs can change the metrics and the centres of the bodies.
+      const base = lateRepair(winner), baselinePenalty = penalty(base);
       if (baselinePenalty === 0) {
         // Nothing to gain: the comparison needs a strict reduction, so do not route the candidate at all.
+        winner = base; finalized = true;
         winner.stats.hierarchyTrial = {selected: false, baselinePenalty, candidatePenalty: null, skipped: 'ordered'};
       } else {
-        // Both sides go through the same final repairs (meters, labels) before they are compared,
-        // because those repairs can change the metrics and the centres of the bodies.
-        const base = lateRepair(winner), baseSignature = hierarchySignature(base,args,groups);
+        const baseSignature = hierarchySignature(base,args,groups);
         const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
         const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
-        const found = raw && lateRepair(refine(raw));
         const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
-        const oldLost = lost(base), signature = found && hierarchySignature(found,args,groups);
+        const oldLost = lost(base);
+        // Neither the local repair nor the late one can give a name back or change the pin partition,
+        // so a candidate that already fails on those is dropped before the costly measurements.
+        const sound = r => { const sg = hierarchySignature(r,args,groups);
+          return sg.partition === baseSignature.partition && [...baseSignature.names].every(n => sg.names.has(n)) && [...lost(r)].every(n => oldLost.has(n)); };
+        const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
+        const signature = found && hierarchySignature(found,args,groups);
+        const hopeless = !!raw && !found;
         const candidatePenalty = found ? penalty(found) : null;
         // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
         const checks = found ? {
@@ -919,14 +929,19 @@ function searchLayout(args) {
           lostNames: [...lost(found)].every(n => oldLost.has(n)),
           defects: found.stats.defects.every((n,i) => n <= base.stats.defects[i]),
           metrics: ['crossings','bends','uTurns','namesLost'].every(k => found.stats[k] <= base.stats[k]),
+          // Labels by class. Policy: power, thermal and mechanical labels may not increase; interface and signal labels
+          // (low cost, they help separate the bands) may grow by up to HIERARCHY_SIGNAL_LABELS each.
+          labels: ['power','thermal','mechanical'].every(k => (found.stats.labelsAddedByClass?.[k] ?? 0) <= (base.stats.labelsAddedByClass?.[k] ?? 0))
+            && ['interface','signal'].every(k => (found.stats.labelsAddedByClass?.[k] ?? 0) <= (base.stats.labelsAddedByClass?.[k] ?? 0) + HIERARCHY_SIGNAL_LABELS),
+          ambiguous: ['overlaps','touches','strayDots'].every(k => found.stats.ambiguousBy[k] <= base.stats.ambiguousBy[k]),
           lateBodyHits: (found.stats.lateBodyHits ?? 0) <= (base.stats.lateBodyHits ?? 0),
           quality: compareLayoutQuality(found.stats.quality,base.stats.quality) <= 0,
         } : null;
         const chosen = !!checks && Object.values(checks).every(Boolean);
-        const report = {selected: chosen, baselinePenalty: penalty(base), candidatePenalty,
+        const report = {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
           candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-          candidateBends: found?.stats.bends ?? null, failure: found ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
-          rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : null};
+          candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+          rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null};
         winner = chosen ? found : base;
         if (chosen && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
         finalized = true;

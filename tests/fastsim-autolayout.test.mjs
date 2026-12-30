@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, HIERARCHY_SIGNAL_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -359,6 +359,7 @@ test('hierarchy: a less legible trial leaves the conventional drawing unchanged'
   const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
   assert.ok(candidate.stats.hierarchyTrial);
   assert.equal(candidate.stats.hierarchyTrial.selected,false);
+  assert.ok(candidate.stats.hierarchyTrial.rejected.length>0);   // the measure that stopped it is named
   assert.deepEqual(candidate.diagram,baseline.diagram);
 });
 
@@ -370,6 +371,7 @@ test('hierarchy: already ordered drawings skip the candidate, with no extra rout
     const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
     assert.deepEqual(candidate.stats.hierarchyTrial,{selected:false,baselinePenalty:0,candidatePenalty:null,skipped:'ordered'},file);
     assert.deepEqual(candidate.diagram,baseline.diagram,file);
+    assert.equal(candidate.stats.expansions,baseline.stats.expansions,file+': no candidate routing');
   }
 });
 
@@ -393,4 +395,16 @@ test('hierarchy: a declared SEP region without layout or wiring is never rearran
   const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
   assert.equal(candidate.stats.hierarchyTrial,undefined);
   assert.deepEqual(candidate.diagram,baseline.diagram);
+});
+
+test('hierarchy: label policy by class (interface/signal labels may grow within the stated allowance, others may not)', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected);
+  const by=(r,k)=>r.stats.labelsAddedByClass?.[k]??0;
+  for (const k of ['power','thermal','mechanical']) assert.ok(by(after,k)<=by(before,k),k);
+  for (const k of ['interface','signal']) assert.ok(by(after,k)-by(before,k)<=HIERARCHY_SIGNAL_LABELS,k);
+  for (const k of ['overlaps','touches','strayDots']) assert.ok(after.stats.ambiguousBy[k]<=before.stats.ambiguousBy[k],k);
 });
