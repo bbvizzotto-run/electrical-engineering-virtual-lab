@@ -154,6 +154,55 @@ try {
   await selectProfile('conventional');
   await openDev(bareBuck, 'conventional-again.evlm');
   assert.equal(await geom(), conventional);
+
+  // Keep the profile even on tabs which do not have a text document yet.
+  const activeTab = () => ev(`${T}.projectTabs.activeId`);
+  const switchTab = (id) => ev(`${T}.projectTabs.switchTo(${J(id)})`);
+  const newTab = () => ev(`document.querySelector('#act-new').click()`);
+  const docProfile = () => ev(`${T}.evlmDoc?.hierarchy ?? null`);
+  const out = () => ev(`document.querySelector('#console-out').textContent`);
+  assert.match(await out(), /Hierarchical profile selected/);
+  await newTab(); const blankConventional = await activeTab();
+  assert.equal(await docProfile(), null);
+  await selectProfile('hierarchy');
+  await newTab(); const blankHierarchy = await activeTab();
+  assert.notEqual(blankHierarchy, blankConventional);
+  assert.equal(await docProfile(), null);
+  await selectProfile('conventional');
+  await switchTab(blankConventional);
+  await switchTab(blankHierarchy);
+  await apply(bareBuck);
+  assert.equal(await docProfile(), true, 'blank hierarchy tab keeps its profile even after switching away and changing the selector');
+  await selectProfile('hierarchy');
+  await switchTab(blankConventional);
+  await apply(bareBuck);
+  assert.equal(await docProfile(), false, 'blank conventional tab keeps its profile');
+  await switchTab(blankHierarchy);
+  assert.equal(await docProfile(), true, 'existing EVLM tab keeps its profile');
+  // JSON has a drawing but no EVLM document; generating its text must preserve the tab profile.
+  const jsonSource = await ev(`JSON.stringify(${T}.buildModel())`);
+  await openDev(jsonSource, 'legacy.json');
+  assert.equal(await docProfile(), null);
+  await selectProfile('conventional');
+  await ev(`${T}.generateText()`);
+  assert.equal(await docProfile(), true, 'JSON conversion uses the tab profile, not the selector');
+  await selectProfile('hierarchy');
+  const xy = readFileSync(new URL('../experiments/fast-sim/examples/widgets-xy.evlm', import.meta.url), 'utf8');
+  await openDev(xy.replace(/^  (?:layout|wires)\n[\s\S]*?^  end\n/gm, ''), 'rejected.evlm');
+  assert.match(await out(), /Hierarchical profile rejected/);
+  // The exact already-ordered trial shape is covered in fastsim-autolayout.test.mjs.
+  await ev(`${T}.reportLayout({layout:{hierarchyTrials:[{where:'ordered-test',trial:{selected:false,baselinePenalty:0,candidatePenalty:null,skipped:'ordered'}}]}})`);
+  assert.match(await out(), /ordered-test: Hierarchical profile not evaluated/);
+  assert.doesNotMatch(await out(), /ordered-test: Hierarchical profile rejected/);
+
+  await page.navigate('/experiments/fast-sim/index.html?test=1&devLayout=hierarchy');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'direct hierarchy ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev-profile').value`), 'hierarchy');
+  await openDev(bareBuck, 'direct-hierarchy.evlm');
+  assert.equal(await docProfile(), true);
+  await page.navigate('/experiments/fast-sim/index.html?test=1&lesson=1&setup=1&devLayout=hierarchy');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'Lecture ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), true, 'development selector hidden in Lecture setup');
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Acceptance trial of the widgets in the FastSim: passed.');
 } finally { await page.close(); }
