@@ -133,9 +133,38 @@ try {
   assert.deepEqual(await kept(), [2, 1, 1]);
   await open(address);
   assert.deepEqual([(await seen('escolha')).slice(0, 3), await ev(`[...${q('escolha')}.querySelectorAll('input')].findIndex(input => input.checked)`), await ev(`${q('escolha')}.querySelector('.question-message').textContent`)], [[0, 1, 'open'], 2, 'Errado.']);
+  // Only the new start is refused, of one question and of all of them: each one says it, and what was there comes back.
+  const refuse = "(() => { for (const name of ['setItem', 'removeItem']) Storage.prototype[name] = () => { throw new DOMException('full', 'QuotaExceededError'); }; return 1; })()";
+  const says = id => ev(`!${q(id)}.querySelector('.question-lost').hidden`);
+  const answerOf = () => ev(`${q('calculada')}.querySelector('input[type=text]').value`);
+  await open(address);
+  await mark('contada', 1); await answer(3);
+  const [value, wrong] = [await ev(`${q('calculada')}.querySelector('[data-parameter]').textContent`), await answerOf()];
+  assert.deepEqual([await says('escolha'), await says('contada'), await says('calculada')], [false, false, false]);
+  await ev(refuse);
+  await press('escolha', 'Recomeçar');
+  assert.deepEqual([await says('escolha'), await says('contada'), await ev(`${q('escolha')}.querySelectorAll('input:checked').length`)], [true, false, 0]);
+  await press('calculada', 'Novos valores');
+  assert.deepEqual([await says('calculada'), await answerOf()], [true, '']);
+  await open(address);
+  assert.deepEqual([await ev(`${q('escolha')}.querySelectorAll('input:checked').length`), await ev(`${q('calculada')}.querySelector('[data-parameter]').textContent`), await answerOf(), await says('escolha')], [1, value, wrong, false]);
+  await ev(refuse);
+  await ev("(() => { const button = document.querySelector('.lecture-bar [data-restart]'); button.click(); button.click(); return 1; })()");
+  assert.deepEqual([await says('escolha'), await says('contada'), await says('calculada')], [true, true, true]);
+  // A writing that works takes the notice away.
+  await open(address);
+  await ev("(() => { window.set = Storage.prototype.setItem; return 1; })()");
+  await ev(refuse); await press('escolha', 'Recomeçar');
+  assert.equal(await says('escolha'), true);
+  await ev(`(() => { Storage.prototype.setItem = window.set; ${q('escolha')}.querySelectorAll('input')[1].click(); return 1; })()`);
+  assert.equal(await says('escolha'), false);
+  console.log('OK: Recomeçar e Novos valores também avisam quando o navegador recusa a gravação.');
+
   // Refused from the start.
-  await ev("(() => { localStorage.clear(); Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; return 1; })()");
-  await press('escolha', 'Recomeçar'); await mark('escolha', 1); await mark('escolha', 0);
+  await ev("(() => { localStorage.clear(); return 1; })()");
+  await open(address);
+  await ev("(() => { localStorage.clear(); return 1; })()");
+  await ev(refuse); await mark('escolha', 1); await mark('escolha', 0);
   assert.equal((await seen('escolha'))[2], 'closed');
   await open(address);
   assert.deepEqual([(await seen('escolha')).slice(0, 3), await ev(`${q('escolha')}.querySelectorAll('input:checked').length`)], [[null, 0, 'unanswered'], 0]);

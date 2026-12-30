@@ -84,7 +84,6 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
   const written = value => number(value).replace(/\^(.+)$/, (_all, power) => power.replace(/./g, sign => '⁰¹²³⁴⁵⁶⁷⁸⁹'[sign] ?? '⁻'));
 
   // Answers kept in the browser. Two lessons can share the storage, and so can two tabs with the same one.
-  let warned = !keep;
   /** Returns false when the answers will not be there the next time. */
   function store(change) {
     if (!keep) return true;
@@ -648,12 +647,13 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       control.set(state.answer);
       showValues();
     }
+    /** Every writing of this question goes through here: the notice is there while the last one was refused, also when it was only to start again. */
+    function warn(kept) { lost.hidden = kept; }
     /** The values are the same when the lesson opens again, also without an answer. */
-    function keepSeed() { if (varied && !still) put(id, version, state); }
+    function keepSeed() { if (varied && !still) warn(put(id, version, state)); }
     /** `record`: the grade, when it changes too. */
     function save(record) {
-      const kept = put(id, version, state, record);
-      if (!kept && !warned) { warned = true; lost.hidden = false; }
+      warn(put(id, version, state, record));
       refresh();
     }
     /** The values go to the texts. The options depend on them, and so they wait for the key, that can take another seed. */
@@ -774,9 +774,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         if (data.options) data.options = [];
       }
       arrange();
-      if (gradeOf(id, version)?.tried) put(id, version, state);
-      else store(all => { delete all[id]; });
-      keepSeed();
+      warn(varied || gradeOf(id, version)?.tried ? put(id, version, state) : store(all => { delete all[id]; }));
       render();
       refresh();
       if (focus) (element.querySelector('input, select, textarea') ?? message).focus({ preventScroll: true });

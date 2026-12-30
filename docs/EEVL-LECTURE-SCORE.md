@@ -61,7 +61,7 @@ O resultado não leva gabarito, respostas, script nem dados do aluno.
 
 Junto da [resposta](EEVL-LECTURE-QUESTIONS.md#respostas-do-aluno), na mesma entrada do `localStorage`, em `grade`: `best`, `errors`, `tried` e `closed`. As duas são escritas de uma vez, e por isso uma nunca aparece sem a outra. **Recomeçar** apaga a resposta e deixa a nota.
 
-Se o navegador recusa a gravação, a questão avisa que as respostas não ficam guardadas. A nota continua certa enquanto a página está aberta. Ao reabrir, voltam a resposta e a nota da última gravação que deu certo, as duas da mesma hora.
+Se o navegador recusa a gravação, também em **Recomeçar** e **Novos valores**, cada questão atingida avisa que as respostas não ficam guardadas. O aviso sai quando uma gravação dela dá certo. A nota continua certa enquanto a página está aberta. Ao reabrir, voltam a resposta e a nota da última gravação que deu certo, as duas da mesma hora.
 
 Uma aula respondida antes desta versão começa sem nota. A resposta guardada continua lá.
 

@@ -406,7 +406,7 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 - **`answer`:** posições das alternativas no arquivo (`choice`), `true` ou `false`, `{text, unit}` (`numeric`), texto (`short`, `essay`, `algorithm`), a posição escolhida em cada par ou `null` (`matching`), e um objeto por lacuna ou saída (`cloze`, `calculated`).
 - Slides e leitura mostram a mesma questão, com o mesmo estado.
 - **Recomeçar** existe na questão e, com ↺ na barra, na aula inteira. O segundo clique confirma quando há texto do aluno a perder.
-- **Sem armazenamento**, como num quadro isolado ou com o disco cheio, a aula funciona e avisa uma vez que as respostas não ficam guardadas. Ao apresentar no editor nada é guardado.
+- **Sem armazenamento**, como num quadro isolado ou com o disco cheio, a aula funciona, e a questão avisa que as respostas não ficam guardadas. Ao apresentar no editor nada é guardado.
 - **Impressão:** enunciado, resposta do aluno e resultado, sem os botões. A solução só sai se já apareceu na tela.
 
 ## Validação
