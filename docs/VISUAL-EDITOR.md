@@ -618,7 +618,11 @@ synchronous-generators 1673/1737 → 2070/2137 (583.656 → 849.445 expansões),
 soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
 avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
 perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
-Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
+Compacidade da faixa de resultados: no buck-live ela empilha os instrumentos em uma coluna (a revisão mediu
+1630×1310 → 1320×1930, +47% de altura, +19% de área). Empacotá-los em linhas largas como a planta foi
+experimentado como candidato protegido pelas mesmas guardas e recusado (curvas 11 contra 9, avaliação
+2332 contra 2214), por isso não foi adotado; fica para a etapa de colocação especializada de widgets, com
+aceite do mantenedor. Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
 visual no editor, exigida antes de ativar o perfil por padrão. O padrão de produção permanece inalterado nesta etapa.
 Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas não
 são reorganizados. A integração de regiões SEP e de templates de ponte dentro
