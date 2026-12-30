@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, canBypass, isGroupName} from './document.js?v=1.1.183';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, settleNetNames, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, canBypass, isGroupName} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
 import {chamferPath, hasDiagonal, isOrthogonalOr45, mayBeDiagonal, normalizeDiagonals, unchamferPath} from './sep-diagonal.js?v=1.1.183';
 import {seriesPlacement} from './series-insert.js?v=1.1.183';
@@ -304,8 +304,8 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     const before = doc.state;
     const out = reducer(before), {result, key: rkey} = out;
     // a wire that lost the right to its 45° (an end left the region, a paste outside it) goes back to orthogonal instead of invalidating the document
-    const state = out.state === before ? before : normalizeDiagonals(out.state, (w) => { const a = endpointPosition(out.state, registry, w.from), b = endpointPosition(out.state, registry, w.to); return a && b ? [a, ...w.vertices, b] : null; },
-      (cid, pid) => { const c = out.state.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; });
+    const state = out.state === before ? before : settleNetNames(before, normalizeDiagonals(out.state, (w) => { const a = endpointPosition(out.state, registry, w.from), b = endpointPosition(out.state, registry, w.to); return a && b ? [a, ...w.vertices, b] : null; },
+      (cid, pid) => { const c = out.state.components.find((x) => x.id === cid); return c ? componentPorts(registry, c).find((q) => q.id === pid)?.kind : undefined; }), registry);
     const key = rkey !== undefined ? rkey : key0;
     if (state === before) return result;
     const refused = guard?.(state);   // the guard sees what the document would become
@@ -773,7 +773,8 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         }
         const ep = (e) => e.componentId === id ? {...e, componentId: newId} : e;
         return {state: {...s, components: s.components.map((c) => c.id === id ? {...c, id: newId} : c),
-          wires: s.wires.map((w) => (w.from.componentId === id || w.to.componentId === id) ? {...w, from: ep(w.from), to: ep(w.to)} : w)}, result: newId};
+          wires: s.wires.map((w) => (w.from.componentId === id || w.to.componentId === id) ? {...w, from: ep(w.from), to: ep(w.to)} : w),
+          ...(s.netNames?.length ? {netNames: s.netNames.map((x) => x.pin.startsWith(`${id}.`) ? {...x, pin: `${newId}.${x.pin.slice(id.length + 1)}`} : x)} : {})}, result: newId};   // the names follow the pins
       });
     },
     /**

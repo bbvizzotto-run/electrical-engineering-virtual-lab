@@ -1048,6 +1048,29 @@ function layoutOf(m, instances, ports = []) {
   return out;
 }
 
+/**
+ * The names of the nets written in a text (`flat`: the netlist of the text, one net name per pin) go to the drawing `d` (`netNames`) when the topology is the same and the
+ * drawing is patched, not drawn again: the net of the drawing that has the pins of a net of the text takes its name; a net the text leaves with an automatic name has none. A name that a
+ * label shows stays in the label; an anchor that already carries the name is kept as it is. Changes `d` in place.
+ */
+function syncNetNames(d, flat, reg, before) {
+  const { state } = fromJSON(d, reg), nameAt = new Map(), was = new Map(), out = [], seen = new Set();
+  const read = (f, m) => { for (const c of f.components ?? []) for (const [port, net] of Object.entries(c.ports ?? {})) m.set(`${c.id}.${port}`, String(net)); };
+  read(flat, nameAt); read(before, was);
+  if ([...nameAt].every(([k, v]) => was.get(k) === v)) return;   // no name changed in the text: the drawing stays as it is
+  for (const n of computeNets(state, reg)) {
+    const pins = n.ports.map((p) => `${p.componentId}.${p.portId}`).filter((k) => nameAt.has(k)), name = pins.length ? nameAt.get(pins[0]) : null;
+    if (name && pins.length >= 2 && isIdent(name) && !GROUND_ALIASES.has(name)) {   // the labels of the net show the name that the text gives it
+      for (const l of n.labels) if (l.name !== name) { const c = d.components.find((x) => x.id === l.componentId); if (c) c.params = { ...c.params, [reg.getType(c.type).netLabel.param]: name }; }
+    }
+    if (n.ports.some((p) => state.components.find((c) => c.id === p.componentId)?.type === 'port')) continue;   // a port gives the net its name
+    if (!name || pins.length < 2 || !isIdent(name) || GROUND_ALIASES.has(name) || /^n?\d+$/i.test(name) || seen.has(name) || n.labels.length) continue;
+    seen.add(name);
+    out.push((d.netNames ?? []).find((x) => x.name === name && pins.includes(x.pin)) ?? { name, pin: pins[0] });
+  }
+  if (out.length) d.netNames = out; else delete d.netNames;
+}
+
 /** Lines of the `wires` section of a diagram model: labels, junctions and wires with stable ids (docs/FAST-SIM-TEXT.md section 10). */
 function wireLines(m, reg, ports) {
   const d = m.diagram, out = [], idOf = new Map(ports.map((p) => [p.srcId, p.id]));
@@ -1382,6 +1405,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
         const reg = symbolsMoved ? regNew : regOld, s = settle(dst.diagram, d, reg, null, symbolsMoved);   // checked on the drawing that will be installed, with the pins where they end up
         if (!s.diagram) return refuse(next, s.refused, where);
         d = s.diagram;
+        syncNetNames(d, uni ? toNetlist({ netlist: written }, regOld) : written, reg, toNetlist({ ...dst, netlist: undefined }, regOld));   // a name changed in the text follows the nets by their pins, with no new routing
         // a part put over the pins or the wires of another one would join their nets
         if (opts.moves !== 'keep' && movedComponents(dst.diagram, d).length && !sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), toNetlist({ ...dst, diagram: d, netlist: undefined }, reg))) {
           return refuse(next, [{ code: 'contact', severity: 'error', params: { components: movedComponents(dst.diagram, d).join(', ') } }], where);

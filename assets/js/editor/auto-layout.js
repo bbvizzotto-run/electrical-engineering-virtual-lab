@@ -628,7 +628,7 @@ function measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,
   const ambiguous = quality.overlaps.length + branch.overlaps.length + branch.touches.length + branch.strayDots.length;
   const labels = Object.entries(stats.labelsAddedByClass ?? {}).reduce((sum, [k, n]) => sum + n * LEGIBILITY.label[k], 0);
   const legibility = LEGIBILITY.throughBody * quality.throughBody.length + LEGIBILITY.nearPin * quality.crossingsNearPin.length + LEGIBILITY.crossing * quality.crossings.length
-    + LEGIBILITY.uTurn * quality.uTurns.length + LEGIBILITY.bend * quality.bends + LEGIBILITY.length * quality.length / G + labels + LEGIBILITY.nameLost * (stats.namesLost ?? 0);
+    + LEGIBILITY.uTurn * quality.uTurns.length + LEGIBILITY.bend * quality.bends + LEGIBILITY.length * quality.length / G + labels + LEGIBILITY.nameLost * ((stats.namesUnshown ?? 0) + (stats.namesLost ?? 0));
   stats.ambiguousBy = {overlaps: quality.overlaps.length + branch.overlaps.length, touches: branch.touches.length, strayDots: branch.strayDots.length};
   Object.assign(stats, {routingCost, defects: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, quality.throughBody.length, ambiguous, quality.crossingsNearPin.length, warnings.length],
     uTurns: quality.uTurns.length, quality: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, ambiguous, warnings.length, legibility]});
@@ -659,7 +659,7 @@ export function hierarchyStatChecks(base, found) {
   const lab = (st, k) => st.labelsAddedByClass?.[k] ?? 0;
   const checks = {
     defects: found.defects.every((n,i) => n <= base.defects[i]),
-    metrics: ['crossings','bends','uTurns','namesLost'].every(k => found[k] <= base[k]),
+    metrics: ['crossings','bends','uTurns','namesLost','namesUnshown'].every(k => (found[k] ?? 0) <= (base[k] ?? 0)),
     ambiguous: ['overlaps','touches','strayDots'].every(k => found.ambiguousBy[k] <= base.ambiguousBy[k]),
     lateBodyHits: (found.lateBodyHits ?? 0) <= (base.lateBodyHits ?? 0),
     quality: compareLayoutQuality(found.quality, base.quality) <= 0,
@@ -874,7 +874,7 @@ function searchLayout(args) {
     // The effort is limited by the size of the netlist and by the cells expanded so far, never by the clock: the same input gives the same drawing.
     const pool = [...policyFirst];
     const add = name => { for (const orient of orientations) { const r = attempt(orient,0,name); if (r) pool.push(r); } };
-    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && !r.stats.namesLost && r.stats.bends <= GOOD_BENDS);   // a name given by the user that no label shows may still be kept by another candidate
+    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && !r.stats.namesLost && !r.stats.namesUnshown && r.stats.bends <= GOOD_BENDS);   // a name given by the user that no label shows may still be kept by another candidate
     const small = args.netlist.components.length <= SMALL_NETLIST;
     if (small || !winner) add('guarded');
     if (args.options?.router !== 'pair') for (const name of !places ? ['legible'] : small ? ['legible','legibleWide','legibleWider'] : ['legibleWider']) {
@@ -1532,7 +1532,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const pin = n.pins.find((p) => !String(p.comp.type).startsWith('sub.')) ?? n.pins[0];   // a port of a submodel instance may be switched off (`when`)
       seen.add(n.name); netNames.push({name: n.name, pin: pin.ref});
     }
-    for (const x of prev?.netNames ?? []) if (!seen.has(x.name) && comps.has(x.pin.split('.')[0])) { seen.add(x.name); netNames.push({name: x.name, pin: x.pin}); }
+    // the names of the previous drawing stay only where the netlist still gives that name to the net of the pin: a name the text replaced or took away is not brought back
+    const nameAtPin = new Map(netList.flatMap((n) => n.pins.map((p) => [p.ref, n.name])));
+    for (const x of prev?.netNames ?? []) if (!seen.has(x.name) && nameAtPin.get(x.pin) === x.name) { seen.add(x.name); netNames.push({name: x.name, pin: x.pin}); }
   }
 
   /* ---------- 7. assemble ---------- */
@@ -1578,8 +1580,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow);
   const lost = options.pieces ? [] : namesLost(state), unlabelled = options.pieces ? [] : namesLost(state, false);
   // The names are safe in `netNames`, so a name is lost only when neither a label nor `netNames` carries it (`lost`, reported). A net of three pins or more that is
-  // named is still better with a label than with a branch, which is what the choice of the drawing weighs (`namesLost`, as before the names were kept apart).
-  stats.namesLost = unlabelled.filter((n) => n.pins.length > 2 && labelCapable(n)).length;
+  // named is still better with a label than with a branch, which is what the choice of the drawing weighs (`namesUnshown`, as before the names were kept apart).
+  stats.namesLost = lost.length;   // the names that nothing in the drawing carries: a real loss
+  stats.namesUnshown = unlabelled.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // a named net of three pins or more without a label: the name is safe, the reader sees no label
   if (lost.length) diagnose('net-names-lost', {names: lost.map((n) => n.name).join(', '), count: lost.length}, 'info');
   shaftsOpen = Math.max(shaftsOpen, bentShafts);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
