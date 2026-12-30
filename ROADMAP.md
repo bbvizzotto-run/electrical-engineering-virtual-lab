@@ -471,6 +471,27 @@ múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas 
 são sempre unitárias e permanecem finas. Estilos de linha adicionais permanecem
 opcionais e configuráveis para personalização, daltonismo ou impressão monocromática.
 
+#### Evolução planejada do roteamento automático
+
+A base por domínio (#1008) e o candidato de série/paralelo (#1021) já foram
+integrados. A próxima evolução inclui as entregas independentes abaixo, sem
+alterar os tetos aprovados. A especificação de posicionamento e os critérios de
+aceitação estão em [Editor visual — posicionamento hierárquico por domínio](docs/VISUAL-EDITOR.md#posicionamento-hierárquico-por-domínio-proposta).
+
+- [ ] Acabamento dos esquemas: pontas órfãs, ramificações, labels redundantes e
+  regressões de conectividade/edição pendentes da #1021.
+- [ ] Posicionamento hierárquico: widgets (controles à esquerda, resultados à
+  direita), regiões SEP declaradas, eletrônica de potência e mecânica, térmica e
+  mecânica, controle. Preservar associações SEP; compactar faixas ausentes;
+  aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
+  Finalizar widgets/medidores/rótulos por último.
+- [ ] Barramentos, referências e retornos comuns.
+- [ ] Associação série/paralelo recursiva e filtros LC/LCL.
+- [ ] Refinamento de inversores, retificadores e sistemas trifásicos.
+- [ ] Fluxo esquerdo-direito de sinais e realimentações.
+- [ ] Validação visual, determinismo, desempenho e escalabilidade (comparação
+  antes/depois por etapa, além do conjunto final).
+
 ### Widgets do Canvas compartilhado
 
 **P1 · Infraestrutura geral do EEVL.** O Canvas compartilhado oferece os widgets de comando e visualização descritos na seção 3.5 de [Componentes compartilhados](docs/SHARED-COMPONENTS.md). A proposta é centralizar desenho, posicionamento, edição de propriedades, interação por mouse, toque e teclado e configuração persistente. Cada aplicativo conecta os valores e eventos do widget ao seu próprio modelo por um adaptador.
