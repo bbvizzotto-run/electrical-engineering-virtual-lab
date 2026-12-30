@@ -703,6 +703,38 @@ function hierarchyGroups({registry, netlist, options = {}}) {
   return distinct.size >= 2 ? groups : null;
 }
 
+/** One vote per connected net (not per pair of pins); a median minimizes the absolute
+ * misalignment without letting a large fan-out dominate. Snap toward the legal band. */
+export function hierarchyAnchorShift(offsets, grid, min = -240, max = 240) {
+  const sorted = offsets.filter(Number.isFinite).sort((a,b) => a-b);
+  if (!sorted.length) return 0;
+  const mid = Math.floor(sorted.length/2);
+  const median = sorted.length%2 ? sorted[mid] : (sorted[mid-1]+sorted[mid])/2;
+  const lo = Math.ceil(min/grid)*grid, hi = Math.floor(max/grid)*grid;
+  return lo <= hi ? Math.max(lo, Math.min(hi, snapTo(median,grid))) : 0;
+}
+const PHYSICAL_HIERARCHY_GROUPS = new Set(['power','interface','thermal','mechanical']);
+/** Real cross-band physical links, never a shared reference or a signal. */
+function hasHierarchyInterface({registry,netlist,options = {}}, groups) {
+  const references = new Set(Array.from(options.referenceNames ?? [], String));
+  const grounds = new Set(Object.values(options.groundTypes ?? {}));
+  for (const c of netlist.components) if (grounds.has(c.type)) for (const n of Object.values(c.ports ?? {})) references.add(String(n));
+  const memberships = new Map();
+  for (const c of netlist.components) {
+    const group = groups.get(c.id);
+    if (!PHYSICAL_HIERARCHY_GROUPS.has(group)) continue;
+    const ports = componentPorts(registry,{...c,params:completeParams(registry,c.type,c.params)});
+    for (const p of ports) {
+      const name = c.ports?.[p.id], kind = portClass(p);
+      if (name == null || references.has(String(name)) || !['power','thermal','mechanical'].includes(kind)) continue;
+      const key = JSON.stringify([kind,String(name)]);
+      if (memberships.has(key) && memberships.get(key) !== group) return true;
+      memberships.set(key,group);
+    }
+  }
+  return false;
+}
+
 /** Extra comparison for the experimental profile: compare all real pin memberships,
  * even singleton/open pins, and preserve every original net name shown by a label
  * in the baseline (including names that look automatic). Reference symbols are
@@ -926,34 +958,45 @@ function searchLayout(args) {
         winner.stats.hierarchyTrial = {selected: false, baselinePenalty, candidatePenalty: null, skipped: 'ordered'};
       } else {
         const baseSignature = hierarchySignature(base,args,groups);
-        const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-        const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
         const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
         const oldLost = lost(base);
-        // Neither the local repair nor the late one can give a name back or change the pin partition,
-        // so a candidate that already fails on those is dropped before the costly measurements.
+        // Neither the local repair nor the late one can give a name back or change the pin partition.
         const sound = r => { const sg = hierarchySignature(r,args,groups);
           return sg.partition === baseSignature.partition && [...baseSignature.names].every(n => sg.names.has(n)) && [...lost(r)].every(n => oldLost.has(n)); };
-        const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
-        const signature = found && hierarchySignature(found,args,groups);
-        const hopeless = !!raw && !found;
-        const candidatePenalty = found ? penalty(found) : null;
-        // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
-        const checks = found ? {
-          order: candidatePenalty < penalty(base),
-          partition: signature.partition === baseSignature.partition,
-          names: [...baseSignature.names].every(n => signature.names.has(n)),
-          lostNames: [...lost(found)].every(n => oldLost.has(n)),
-          ...hierarchyStatChecks(base.stats, found.stats),
-        } : null;
-        const chosen = !!checks && Object.values(checks).every(Boolean);
-        const report = {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
-          baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
-          candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-          candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
-          rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null};
-        winner = chosen ? found : base;
-        if (chosen && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
+        const tryHierarchy = (alignInterfaces = false) => {
+          const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
+          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces});
+          const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
+          const signature = found && hierarchySignature(found,args,groups);
+          const hopeless = !!raw && !found;
+          const candidatePenalty = found ? penalty(found) : null;
+          // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
+          const checks = found ? {
+            order: candidatePenalty < baselinePenalty,
+            partition: signature.partition === baseSignature.partition,
+            names: [...baseSignature.names].every(n => signature.names.has(n)),
+            lostNames: [...lost(found)].every(n => oldLost.has(n)),
+            ...hierarchyStatChecks(base.stats, found.stats),
+          } : null;
+          const chosen = !!checks && Object.values(checks).every(Boolean);
+          return {found, report: {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
+            baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
+            candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
+            candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+            rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null}};
+        };
+        let {found, report} = tryHierarchy();
+        // Keep an accepted original hierarchy. Only if it failed, try a port-aligned arrangement
+        // of connected physical bands; both candidates face exactly the same conventional baseline.
+        if (!report.selected && work.expansions <= ROUTING_BUDGET && hasHierarchyInterface(args, groups)) {
+          const aligned = tryHierarchy(true);
+          if (aligned.report.selected) {
+            found = aligned.found;
+            report = {...aligned.report, interfaceTrial: {...aligned.report}, originalTrial: report};
+          } else report = {...report, interfaceTrial: aligned.report};
+        }
+        winner = report.selected ? found : base;
+        if (report.selected && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
         finalized = true;
         winner.stats.hierarchyTrial = report;
       }
@@ -2015,6 +2058,55 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const b=bounds.get(g), dx=snapTo(x-b.x0,G), dy=snapTo(y-b.y0,G);
       for (const c of byGroup.get(g)) {const p=placement.get(c.id);placement.set(c.id,{...p,x:p.x+dx,y:p.y+dy});}
     };
+    if (options.hierarchyAlignInterfaces) {
+      // Translate complete bands, preserving the internal layered placement. Use connected port coordinates
+      // before the normal orientation and shaft-alignment passes. Anchors are one vote per non-reference net.
+      const move = (g,x,y) => {
+        if (!bounds.has(g)) return;
+        const b = bounds.get(g), dx = snapTo(x-b.x0,G), dy = snapTo(y-b.y0,G);
+        put(g,x,y);
+        bounds.set(g,{x0:b.x0+dx,y0:b.y0+dy,x1:b.x1+dx,y1:b.y1+dy});
+      };
+      const pinCoord = (p,axis) => {
+        const q = placement.get(p.comp.id);
+        return transformPoint(p.port.offset,q.rotation,q.mirror,{x:q.x,y:q.y})[axis];
+      };
+      const align = (g,anchors,axis,classes) => {
+        const b = bounds.get(g);
+        if (!b) return;
+        const offsets = [];
+        for (const n of nets.values()) {
+          if (n.reference) continue;
+          const pins = n.pins.filter(p => classes.includes(portClass(p.port)));
+          const own = pins.filter(p => groups.get(p.comp.id)===g), other = pins.filter(p => anchors.includes(groups.get(p.comp.id)));
+          if (!own.length || !other.length) continue;
+          const average = ps => ps.reduce((sum,p) => sum+pinCoord(p,axis),0)/ps.length;
+          offsets.push(average(other)-average(own));
+        }
+        // Keep the left/top of the diagram at the original margin; the caller packs
+        // subsequent bands from the updated bounds, so shifts cannot overlap a neighbour.
+        const min = Math.max(-240,(axis==='x'?40:60)-b[axis+'0']);
+        const delta = hierarchyAnchorShift(offsets,G,min,240);
+        move(g,b.x0+(axis==='x'?delta:0),b.y0+(axis==='y'?delta:0));
+      };
+      const left=40, top=60;
+      const right = (...gs) => Math.max(left,...gs.map(g=>bounds.get(g)?.x1 ?? left));
+      const bottom = (...gs) => Math.max(top,...gs.map(g=>bounds.get(g)?.y1 ?? top));
+      const present = (...gs) => gs.some(g=>bounds.has(g));
+      move('power',left,top);
+      move('interface',right('power')+(present('power')?gap:0),top);
+      align('interface',['power'],'y',['power']);
+      move('thermal',left,bottom('power','interface')+(present('power','interface')?gap:0));
+      align('thermal',['power','interface'],'x',['thermal']);
+      move('mechanical',right('power','interface','thermal')+(present('power','interface','thermal')?gap:0),top);
+      align('mechanical',['interface'],'y',['mechanical']);
+      move('control',left,bottom('power','interface','thermal','mechanical')+(present('power','interface','thermal','mechanical')?gap:0));
+      align('control',['power','interface','thermal','mechanical'],'x',['signal']);
+      const widgetY=bottom('power','interface','thermal','mechanical','control')+(present('power','interface','thermal','mechanical','control')?gap:0);
+      move('widget-control',left,widgetY);
+      move('widget-result',right('widget-control')+(present('widget-control')?gap:0),widgetY);
+      return;
+    }
     const left=40, top=60;
     const plantY=top;
     const powerW=width('power')+(bounds.has('power')&&bounds.has('interface')?gap:0)+width('interface');
