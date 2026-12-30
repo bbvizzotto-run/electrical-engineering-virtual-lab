@@ -164,6 +164,13 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 
 Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória. Pistas, comentários, `data-attempts` e `data-reveal` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
 
+**[Proposta, L11m]** A resposta comentada permanece e será possível definir uma rubrica
+estruturada opcional (critérios, máximos/pesos, níveis e descritores), com pontuação por
+critério, autoavaliação, correção humana ou sugestão por IA revisada pelo professor.
+A rubrica não está implementada e não altera a dissertativa atual. Reutilizar o núcleo
+comum de scoring, com estado pendente distinto de zero. A mesma rubrica poderá avaliar
+etapas de projetos e critérios globais (L11n), sem duplicar notas. Ver [plano, seção 7.6.9](EEVL-LECTURE-PLAN.md#769-rubricas-e-projetos-multietapas-proposta-de-30122026).
+
 ### Lacunas (Cloze)
 
 O texto fica no enunciado, com um `span` vazio em cada lacuna. As respostas ficam em partes `gap`, com o mesmo nome:
@@ -483,6 +490,10 @@ A exportação seletiva Moodle XML será complementar à integração SCORM 1.2 
 
 O **arquivo de resultado do aluno** (L11j) e o SCORM (L11k) são saídas distintas do Moodle XML
 (L11i); ver o plano para identificação de tentativa, pontuação, integridade e validação.
+Rubricas e projetos (L11m/L11n) só terão exportação Moodle XML quando houver equivalência
+verificada de instância e critérios; se não houver, mantê-los no Lecture/SCORM e explicar
+os limites do transporte de evidências e de correção manual. A correção assistida por IA
+(L11o) não é uma funcionalidade nativa do SCORM.
 
 ## O que muda no guia para IA
 
