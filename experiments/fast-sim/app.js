@@ -155,6 +155,9 @@ import {connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlo
 const LANGS = ['pt-BR', 'en', 'es'];
 // In a slide of EEVL Lecture (?lesson=1): the lean view, which the lesson starts from the model and the figures it keeps (lesson-start.js).
 const lessonStart = readLessonStart(location.search);
+const devLayoutQuery = new URLSearchParams(location.search).get('devLayout');
+const devLayout = !lessonStart && ['1', 'hierarchy'].includes(devLayoutQuery);
+let devHierarchy = devLayout && devLayoutQuery === 'hierarchy';
 // In a slide each frame shows one part of the simulation; the editor of the lesson (setup=1) keeps the whole application.
 const LESSON_PARTS = ['circuit', 'figure', 'workspace', 'params'];
 const lessonPartName = lessonStart && !lessonStart.setup ? (LESSON_PARTS.includes(lessonStart.part) ? lessonStart.part : 'circuit') : '';
@@ -297,6 +300,8 @@ let onTabsChanged = () => {};   // the Compare tab lists the saved runs of the o
 // holds only the key; the tab that comes back first takes the document, and a duplicate makes its own from the texts.
 const keptDocuments = new Map();
 let documentKey = 0;
+// The selector applies only to new documents; editing or revisiting an open document keeps its profile.
+const createLayoutDocument = (text, options = {}, hierarchy = evlmDoc?.hierarchy ?? devHierarchy) => createEvlmDocument(text, {...options, ...(hierarchy === true && devLayout ? {hierarchy: true} : {})});
 function keepDocument() {
   if (!evlmDoc) return null;
   for (const [k, kept] of keptDocuments) if (kept.evlmDoc === evlmDoc) keptDocuments.delete(k);
@@ -308,13 +313,13 @@ function takeDocument(snap) {
   const kept = keptDocuments.get(snap.evlmKey);
   keptDocuments.delete(snap.evlmKey);
   if (kept) { ({evlmDoc, undrawn} = kept); return; }
-  evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); undrawn = null;
-  if (snap.undrawnText != null) { const v = (evlmDoc ?? createEvlmDocument(snap.undrawnText, {lang})).setText(snap.undrawnText, {accept: () => false}); if (v.layout?.refused) undrawn = {text: snap.undrawnText, view: v}; }
+  evlmDoc = snap.evlmText == null ? null : createLayoutDocument(snap.evlmText, {lang}, snap.evlmHierarchy === true); undrawn = null;
+  if (snap.undrawnText != null) { const v = (evlmDoc ?? createLayoutDocument(snap.undrawnText, {lang}, snap.evlmHierarchy === true)).setText(snap.undrawnText, {accept: () => false}); if (v.layout?.refused) undrawn = {text: snap.undrawnText, view: v}; }
 }
 const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); onTabsChanged(); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
-  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated, undrawnText:appliedUndrawn() ? undrawn.text : null, evlmKey:keepDocument()}),
+  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated, evlmHierarchy: evlmDoc?.hierarchy === true, undrawnText:appliedUndrawn() ? undrawn.text : null, evlmKey:keepDocument()}),
   restore: (snap) => {
     lock = null;
     loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
@@ -659,7 +664,7 @@ const subsOfView = (v, keys) => Object.fromEntries(keys.map((k) => [k, normalize
 /** The text as Save would write it now, read from a copy; null when the model has no text of its own. */
 function writtenView() {
   if (!textView()) return null;
-  const create = (t) => createEvlmDocument(t, {lang});
+  const create = (t) => createLayoutDocument(t, {lang});
   return create(evlmSaveText({doc: create(evlmDoc.text), generated: false, model: wholeModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view;
 }
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
@@ -1483,7 +1488,7 @@ function download(name, mime, text) {
 function modelEvlmText({withDraft = true} = {}) {
   try {
     const r = evlmSaveText({doc: evlmDoc, generated: evlmGenerated, dirtyText: withDraft && textDirty && textEditor ? textEditor.getText() : null,
-      model: wholeModel(), lang, create: (t) => createEvlmDocument(t, {lang}), print: (m) => printEvlmModel(m).text});
+      model: wholeModel(), lang, create: (t) => createLayoutDocument(t, {lang}), print: (m) => printEvlmModel(m).text});
     evlmDoc = r.doc; evlmGenerated = r.generated;
     for (const n of r.notes) log(n, 'warn');
     // a structural parameter changed in the table (a count of phases, say): the diagram is drawn again from the text that now holds it
@@ -1608,7 +1613,7 @@ function copyLocked() {
   if (from.kind === 'link') {   // where it came from goes in the text of the main model, so the copy never passes for the original
     goToDepth(0);
     const text = modelEvlmText();
-    if (text !== null) { evlmDoc = createEvlmDocument(copyText(text, from, tr('lock.copyOf')), {lang}); evlmGenerated = false; showDocumentText(); }
+    if (text !== null) { evlmDoc = createLayoutDocument(copyText(text, from, tr('lock.copyOf')), {lang}); evlmGenerated = false; showDocumentText(); }
     else said = 'lock.copiedNoOrigin';   // the reason is in the console
   }
   projectTabs.markDirty(); say(tr(said, {origin: from.origin ?? ''}));
@@ -1616,24 +1621,24 @@ function copyLocked() {
 /** Back to the model as it was opened: values, probes and results of the reader are left. */
 function restoreLocked() {
   if (!lock?.text) return;
-  const r = openModelTextHere(lock.text, lock.name, lock);
+  const r = openModelTextHere(lock.text, lock.name, lock, evlmDoc?.hierarchy ?? devHierarchy);
   if (r.ok) { projectTabs.markClean(); say(tr('lock.restored')); }
 }
-function openModelTextHere(text, name, protect = null) {
+function openModelTextHere(text, name, protect = null, hierarchy = devHierarchy) {
   const previous = lock;
   lock = null;
-  const r = readModelText(text, name);
+  const r = readModelText(text, name, hierarchy);
   setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes(), base: {values: currentValues(), simulation: simulationSign()}} : null);
   if (r.ok) startScenarios();
   return r;
 }
-function readModelText(text, name) {
+function readModelText(text, name, hierarchy = devHierarchy) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
     const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*(evlm|model)\b/.test(text);
     if (isText) {
       if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) throw new Error(tr('text.oldForm'));
-      const d = createEvlmDocument(text, {lang}), v = d.view;
+      const d = createLayoutDocument(text, {lang}, hierarchy), v = d.view;
       textEditor?.setText(text); textDirty = true; showViewProblems(v);
       if (!v.model) { selectTab('edit', 'model'); throw new Error(tr('text.item', v.problems.syntax[0])); }
       const r = checkModel(v.model);
@@ -1776,7 +1781,7 @@ async function openPageLink() {
 /** What the open model means as Save would write it, read from a copy: the document and its history stay as they are. Null when it cannot be written. */
 function openModelIr() {
   try {
-    const create = (t) => createEvlmDocument(t, {lang});
+    const create = (t) => createLayoutDocument(t, {lang});
     return create(evlmSaveText({doc: evlmDoc && create(evlmDoc.text), generated: evlmGenerated, dirtyText: textDirty && textEditor ? textEditor.getText() : null, model: buildModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view.ir;
   } catch { return null; }
 }
@@ -1875,7 +1880,7 @@ function applyText() {
   if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
   // a text whose drawing would break a hard rule does not replace the drawing on the screen: document, netlist and drawing stay, and the text waits in its tab
   const drawn = doc.state.components.length > 0, keep = (v) => drawn && !!v.layout?.refused;
-  const d = evlmDoc ?? createEvlmDocument(text, {lang}), v = d.setText(text, {accept: (next) => !keep(next)});
+  const d = evlmDoc ?? createLayoutDocument(text, {lang}, devHierarchy), v = d.setText(text, {accept: (next) => !keep(next)});
   showViewProblems(v);
   if (keep(v)) {
     undrawn = {text, view: v}; textDirty = true;
@@ -1895,6 +1900,9 @@ function applyText() {
 }
 /** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
 function reportLayout(v) {
+  if (devLayout) for (const {where, trial} of v.layout?.hierarchyTrials ?? []) {
+    log(`${where}: ${tr(trial?.selected ? 'layout.devSelected' : trial ? 'layout.devRejected' : 'layout.devSkipped')}${trial ? ` — ${JSON.stringify(trial)}` : ''}`, 'info');
+  }
   for (const d of v.layout?.diagnostics ?? []) log(layoutText(d), {info: 'info', error: 'error'}[d.severity] ?? 'warn');
 }
 /** An edit made by hand on the Canvas keeps the rules of the domains (docs/VISUAL-EDITOR.md): the wires it leaves against a rule are routed again, or it is taken back. */
@@ -2070,6 +2078,12 @@ const faceCtl = attachFaceController({
   onHold: ({id}) => holdScope(id),
   onBlocked: (b) => { if (lessonPartName && b.reason === 'disabled') { say(tr('lesson.widgetStopped')); showLessonBar(); } else say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')); },
 });
+if (devLayout) {
+  $('#layout-dev').hidden = false;
+  const select = $('#layout-dev-profile');
+  select.value = devHierarchy ? 'hierarchy' : 'conventional';
+  select.addEventListener('change', () => { devHierarchy = select.value === 'hierarchy'; });
+}
 const modeToggle = mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
 document.addEventListener('languagechange', modeToggle.repaint);   // also after the first load of the texts
 /** Command widgets follow the run: enabled during a live run that is not paused (a pause freezes the value); a restart or the end of the run returns them to the Inspector's initial value. */
@@ -2222,7 +2236,7 @@ function prepareOpenModel() {
     return structuredClone(applied.model);
   }
   if (evlmDoc) {
-    const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
+    const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createLayoutDocument(t, {lang}),
       print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
     evlmDoc = r.doc; evlmGenerated = r.generated;
     showDocumentText();   // the diagram's changes went into the document: the Text tab shows what runs (or what was refused)
@@ -2768,7 +2782,7 @@ function scenarioModel(s, whole) {
   };
   if (!evlmDoc) { const m = structuredClone(whole); for (const [k, v] of Object.entries(values)) m.parameters[k].value = v; return done(m); }
   const plain = (v) => (typeof v === 'string' && /^'[\s\S]*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v);
-  const {view: v} = createEvlmDocument(evlmDoc.text, {lang, values: Object.fromEntries(Object.entries(values).map(([k, x]) => [k, plain(x)]))}), blocked = simulateBlock(v, {lang});
+  const {view: v} = createLayoutDocument(evlmDoc.text, {lang, values: Object.fromEntries(Object.entries(values).map(([k, x]) => [k, plain(x)]))}), blocked = simulateBlock(v, {lang});
   return blocked ? {error: blocked.line ? tr('text.item', blocked) : blocked.message} : done(structuredClone(v.model), v.ids?.[v.root]);
 }
 /** The figures a result brings, as the Figures panel would hold them. */
@@ -3196,7 +3210,7 @@ const tourRecord = () => parseRecord(store.get(TOUR_KEY));
 const saveTourRecord = (action, extra = {}) => store.set(TOUR_KEY, serializeRecord(reduceRecord(tourRecord(), action, {version: TOUR_VERSION, now: new Date().toISOString(), ...extra})));
 const projectIsEmpty = () => !path.length && !doc.state.components.length && !model.netlist && !textDirty;
 /** The tutorial does not open by itself when the URL carries a model, the presenter is on, or the open project has content. */
-const tourBlocked = () => !!lessonStart || !!requestedExample(location.href, EXAMPLES) || new URLSearchParams(location.search).has('model') || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
+const tourBlocked = () => devLayout || !!lessonStart || !!requestedExample(location.href, EXAMPLES) || new URLSearchParams(location.search).has('model') || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
 function syncTourInvite() {
   const banner = $('#tour-banner'); if (!banner) return;
   const kind = inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
