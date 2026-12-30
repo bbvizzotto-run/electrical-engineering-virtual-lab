@@ -582,7 +582,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: validar protótipo isolado no Moodle da UFSM e depois exportar aulas completas com notas formativas, preservando HTML normal e offline | Protótipo independente; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
 | L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação | L11d, núcleo L11j |
-| L11n | **Projetos multietapas**: agrupar questões, simulações, código e entregas em etapas, com rubricas, progresso, revisão e relatório de resultados | L11m, L11j; L8 para sessões/medições |
+| L11n | **Projetos multietapas**: primeiro uma aula comum com atividades, rubricas opcionais, ferramentas existentes e entrega manual; agrupar etapas, dependências e revisão avançada somente depois de validar a necessidade | L11m, L11j; L8 para sessões/medições |
 | L11o | **Correção assistida por IA e em lote** por rubricas, revisão do professor e publicação de resultados; integração Moodle posterior | L11m, L11n para projetos; L11j e L11k para registro de desempenho |
 
 #### 7.6.8 Interoperabilidade com Moodle (proposta de 30/12/2026)
@@ -700,7 +700,42 @@ HTML do Lecture, reutilizável por diferentes áreas de conhecimento, sem limita
 ao Moodle. Implementar após o núcleo de pontuação L11j, de maneira incremental, sem bloquear
 o protótipo SCORM L11k.0 nem a exportação das questões autocorrigíveis.
 
-**L11m — rubrica.** O professor define critérios com ID estável, descrição, evidência esperada,
+**Decisão de escopo (30/12/2026):** implementar a menor versão pedagogicamente útil.
+O Lecture concentra-se em autoria, apresentação, execução e avaliação de experiências
+educacionais; o Moodle continua responsável pela gestão de alunos, prazos, entregas e notas.
+As capacidades avançadas descritas a seguir são visão de evolução, não critérios
+obrigatórios da primeira versão. Ordem incremental:
+
+1. L11k.0/L11j/L11k.1: protótipo SCORM, pontuação dos exercícios autocorrigíveis e
+   exportação HTML completa, sem depender de rubricas/projetos nem de IA.
+2. L11m.0: rubrica simples e opcional por atividade — lista de critérios, descrição,
+   pontos máximos, pontos atribuídos e comentário. Autoavaliação identificada como tal
+   ou correção pelo professor, sem serviço novo. Níveis avançados, modelos reutilizáveis
+   e critérios híbridos ficam para expansão posterior.
+3. L11n.0: o projeto é uma aula HTML normal; cada slide pode ser uma etapa, cada
+   atividade pode valer pontos e ter uma rubrica opcional. Reusar navegação, questões,
+   sessões, FastSim e Scripts já existentes; o aluno pode criar o circuito/modelo ou
+   código e executá-lo usando as interfaces existentes (integral/parcial, conforme
+   disponibilidade). Usar exportações de arquivos e entrega manual em uma tarefa
+   do Moodle para artefatos, com identificação suficiente para revisão; sem novo
+   backend, workflow de aprovações, editor de projetos, formato de projeto ou sistema
+   de arquivos próprio. Somar pontos uma única vez e distinguir pendente de zero.
+   Não exigir vínculo automático de arquivo, reenvio de nota SCORM já encerrada ou
+   correção de anexos para declarar esta primeira versão funcional.
+4. Só após experiências reais de ensino: avaliar necessidade de agrupamento explícito
+   de atividades em etapas, rubrica global, dependências/bloqueios, versionamento
+   de entregas, rastreabilidade e validação automática de artefatos, integração de
+   correção em lote e IA (L11o). Não criar esses mecanismos por antecipação.
+
+**Aceitação mínima L11m.0/L11n.0:** uma aula normal com questões pontuadas e rubrica
+opcional permanece editável e abre após salvar, o aluno cria e executa um circuito e um
+script com as ferramentas atuais, entrega os arquivos pela tarefa Moodle existente e
+o professor consegue identificar o material e avaliar pelos critérios. Agregar pontos
+automáticos sem duplicação e sem inventar nota para avaliação pendente; testar regressão
+das aulas sem rubricas. A lista de aceitação ao final de 7.6.9 refere-se exclusivamente
+às ampliações, não ao MVP.
+
+**L11m — rubrica (visão de evolução).** O professor define critérios com ID estável, descrição, evidência esperada,
 pontuação máxima/peso e, opcionalmente, níveis de desempenho com descritores e pontos.
 Permitir critérios de pontuação contínua ou níveis discretos; evitar dupla aplicação de
 pesos. Validar máximos, níveis, limites, IDs, edição e revisão, sem modificar retroativamente
@@ -716,7 +751,7 @@ critério, avaliador/tipo, estado e revisão; distinguir ausente, resposta entre
 aguardando correção, zero efetivamente atribuído e nota concluída. Autoavaliação não é
 nota docente por padrão. Feedback da rubrica deve ser acessível em todos os modos relevantes.
 
-**L11n — projeto multietapas.** Um projeto é uma atividade composta por etapas com objetivos,
+**L11n — projeto multietapas (visão de evolução após L11n.0).** Um projeto é uma atividade composta por etapas com objetivos,
 instruções e entregáveis, não necessariamente um tipo de questão monolítico. Reusar objetos
 e questões existentes em um ou mais slides, código, simulações e sessões compartilhadas.
 O professor define a ordem, as dependências (opcionais) e se o aluno pode revisitar/editar
@@ -807,7 +842,7 @@ Mesmo modelo aplicável, por exemplo, a um projeto de anatomia (identificação,
 de estruturas, relações funcionais e síntese), química ou computação. Não implementar
 módulos científicos novos nesta etapa documental.
 
-**Aceitação (pendente):** rubrica estruturada preservada ao salvar/reabrir a aula, critérios
+**Aceitação das ampliações posteriores (pendente; não bloqueia o MVP):** rubrica estruturada preservada ao salvar/reabrir a aula, critérios
 editáveis e notas consistentes (incluindo pesos zero, parciais e máximos), projeto em
 múltiplos slides com dependências opcionais, revisão/invalidação de evidências, reabertura,
 isolamento das tentativas, avaliação híbrida automática/humana, correção em lote e aprovação,
