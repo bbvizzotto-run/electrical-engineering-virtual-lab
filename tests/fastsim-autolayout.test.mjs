@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -320,6 +320,7 @@ test('hierarchy: buck-live trial improves order without worsening baseline, dete
   const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
   const trial=after.stats.hierarchyTrial;
   assert.ok(trial?.selected,JSON.stringify(trial));
+  assert.equal(trial.interfaceTrial,undefined,'the accepted original candidate never incurs another search');
   assert.equal(trial.candidatePenalty,0);
   assert.ok(trial.candidatePenalty<trial.baselinePenalty);
   const pos=id=>after.diagram.components.find(c=>c.id===id).position;
@@ -375,6 +376,7 @@ test('hierarchy: a less legible trial leaves the conventional drawing unchanged'
   const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
   assert.ok(candidate.stats.hierarchyTrial);
   assert.equal(candidate.stats.hierarchyTrial.selected,false);
+  assert.equal(candidate.stats.hierarchyTrial.interfaceTrial,undefined,'signal-only models never run the physical-interface trial');
   assert.ok(candidate.stats.hierarchyTrial.rejected.length>0);   // the measure that stopped it is named
   assert.deepEqual(candidate.diagram,baseline.diagram);
 });
@@ -472,4 +474,64 @@ test('hierarchy: result instruments are distributed in a near-square grid, not o
   const cols=new Set(results.map(p=>p.x)).size, rows=new Set(results.map(p=>p.y)).size;
   assert.equal(cols,Math.ceil(Math.sqrt(results.length)));
   assert.equal(rows,Math.ceil(results.length/cols));
+});
+
+
+test('hierarchy interface anchors: deterministic median, grid and bounded shifts', () => {
+  assert.equal(hierarchyAnchorShift([],10),0);
+  assert.equal(hierarchyAnchorShift([240,-100,35],10),40);
+  assert.equal(hierarchyAnchorShift([35,240,-100],10),40);
+  assert.equal(hierarchyAnchorShift([1000],10),240);
+  assert.equal(hierarchyAnchorShift([-1000],10),-240);
+  assert.equal(hierarchyAnchorShift([-70,-80],10,0,240),0,'stay within the left/top margin');
+});
+
+const interfacePart = (id,type,ports,params={}) => ({id,type,ports,params});
+test('hierarchy: connected mechanical and power bands align when the original hierarchy fails', () => {
+  const c=interfacePart;
+  // DC machine, inertia and speed meter in a straight shaft chain, with a commanded load and readout.
+  const model={netlist:{components:[
+    c('M','dc_machine',{a:'n1',b:'gnd',shaft:'n2'}),
+    c('D','display',{u:'n5'}),
+    c('S','speed_meter',{p:'n3',p2:'n4',w:'n5'}),
+    c('J','inertia',{p:'n2',p2:'n3'}),
+    c('C','constant',{y:'n6'}),
+    c('T','shaft_torque',{p:'n4',u:'n6'}),
+    c('V','vdc',{p:'n1',n:'gnd'}),
+  ]}};
+  const base=buildDiagram({model}), aligned=buildDiagram({model,hierarchy:true});
+  const trial=aligned.stats.hierarchyTrial;
+  assert.ok(trial?.interfaceTrial?.selected,JSON.stringify(trial));
+  assert.equal(trial.originalTrial.selected,false);
+  assert.ok(trial.candidatePenalty<trial.baselinePenalty);
+  assert.equal(trial.candidatePenalty,0);
+  assert.ok(aligned.stats.length<base.stats.length);
+  assert.ok(Object.values(hierarchyStatChecks(base.stats,aligned.stats)).every(Boolean));
+  assert.deepEqual(aligned.stats.domainViolations,[]);
+  assert.equal(aligned.stats.shaftsOpen,0);
+  assert.equal(aligned.stats.labelsAddedByClass.mechanical??0,0);
+  const reg=createFastSimRegistry({});
+  assert.ok(sameTopology(toNetlist({diagram:aligned.diagram},reg),toNetlist({netlist:model.netlist},reg)));
+  assert.deepEqual(aligned.diagnostics,base.diagnostics);
+  assert.deepEqual(aligned.diagram,buildDiagram({model,hierarchy:true}).diagram);
+});
+
+test('hierarchy: thermal interface fallback cannot add thermal labels or worsen the conventional drawing', () => {
+  const c=interfacePart;
+  const model={netlist:{components:[
+    c('V','vdc',{p:'n1',n:'gnd'}),
+    c('R','resistor',{p:'n2',n:'gnd'}),
+    c('G','constant',{y:'n3'}),
+    c('Q','mosfet',{d:'n1',s:'n2',g:'n3',j:'n4'},{thermal:'pin'}),
+    c('D','display',{u:'n5'}),
+    c('H','heatsink',{p:'n4'}),
+    c('S','temp_sensor',{p:'n4',T:'n5'}),
+  ]}};
+  const base=buildDiagram({model}), result=buildDiagram({model,hierarchy:true});
+  const trial=result.stats.hierarchyTrial;
+  assert.ok(trial?.interfaceTrial,JSON.stringify(trial));
+  assert.equal(trial.interfaceTrial.selected,false);
+  assert.ok(trial.interfaceTrial.rejected.includes('labels:thermal'));
+  assert.deepEqual(result.diagram,base.diagram);
+  assert.deepEqual(result.diagnostics,base.diagnostics);
 });
