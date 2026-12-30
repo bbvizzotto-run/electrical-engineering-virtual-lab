@@ -137,7 +137,7 @@ test('net-label stubs may turn the label (90/270) so the wire leaves its pin str
   const stubs = r.diagram.wires.filter((w) => labels.has(w.from.componentId) || labels.has(w.to.componentId));
   const bent = stubs.filter((w) => (w.vertices ?? []).length).length;
   assert.ok(r.diagram.components.some((c) => labels.has(c.id) && (c.rotation === 90 || c.rotation === 270)), 'some label is turned');
-  assert.ok(bent <= 18, `label wires with bends: ${bent} (was 21 with the old rotation penalty)`);
+  assert.ok(bent <= 18 + (r.stats.nameLabels ?? 0), `label wires with bends: ${bent} (was 21 with the old rotation penalty; the labels that only carry a name come on top)`);
 });
 
 test('auto-layout orients real components (rotation / mirror) only when it does not worsen the layout; orient:false disables it', () => {
@@ -267,6 +267,21 @@ test('a net named by the user keeps its name: a label shows it, even on a short 
   }
 });
 
+test('long names are kept whole and the text written from the drawing gives back the same nets (two names with the same beginning stay apart)', () => {
+  const part = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  const A = 'bus_test_name_long_123456789', B = 'bus_test_name_long_1234abcdef';
+  const netlist = { components: [part('V1', 'vdc', { p: A, n: '0' }, { V: '10' }), part('R1', 'resistor', { p: A, n: B }, { R: '1' }), part('R2', 'resistor', { p: B, n: '0' }, { R: '1' }), part('GND1', 'ground', { p: '0' })] };
+  const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0 }, R2: { x: 200, y: 0, rotation: 90 }, GND1: { x: 100, y: 100 } };
+  const r = buildDiagram({ model: { netlist, layout } });
+  assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined);
+  const names = [...new Set(r.diagram.components.filter((c) => c.type === 'label').map((c) => c.params.name))].sort();
+  assert.deepEqual(names, [A, B].sort());
+  const text = printModelText({ name: 't', diagram: r.diagram, submodels: {} });
+  assert.ok(text.includes(A) && text.includes(B), text);
+  const back = parseModelText(text);
+  assert.ok(back.ok, JSON.stringify(back.errors));
+});
+
 test('buck-live keeps the net names vin and vo (the names of the interface with the widgets) without spending the label budget of the connections', () => {
   const { model } = parseExample('buck-live.evlm');
   delete model.layout; delete model.wiring;
@@ -276,6 +291,10 @@ test('buck-live keeps the net names vin and vo (the names of the interface with 
   for (const name of ['vin', 'vo']) assert.ok(names.has(name), name);
   assert.ok(r.stats.labelsAdded <= 12);
   assert.equal(r.stats.crossings, 0);
+  // the total is the labels that replace wires plus the labels that only carry a name
+  assert.equal(r.diagram.components.filter((c) => c.type === 'label').length, r.stats.labelsAdded + r.stats.nameLabels);
+  const main = buildDiagram({ model: structuredClone(model), subs: model.submodels ?? {}, priority: false });
+  assert.ok(r.stats.crossings <= main.stats.crossings);
 });
 
 test('the same netlist always gives the same drawing, byte by byte, within the search budget', () => {

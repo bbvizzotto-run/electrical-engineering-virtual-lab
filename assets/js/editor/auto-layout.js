@@ -50,6 +50,7 @@ const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span tha
 const SHAFT_CORNER = 200;   // a corner of a shaft of a gearbox that cannot be straight, in tenths of a grid step: as few as possible
 /** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */
 const AUTO_NET_NAME = /^n?\d+$/i;
+const USER_NET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;   // what a label of the FastSim domain accepts (domains/fastsim.js)
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -1019,6 +1020,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const labelNames = new Set(keptHelperComps.filter((c) => isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]));
   for (const c of outComps) if (isLabelType(c.type)) labelNames.add(c.params[d_of(c.type).netLabel.param]);
   for (const name of namedNets) labelNames.add(name);   // reserved: other nets never take these names
+  for (const name of nets.keys()) if (USER_NET_NAME.test(name) && !AUTO_NET_NAME.test(name)) labelNames.add(name);   // the real names come first: a generated name never takes one
 
   /* ---------- 6. helpers (ground symbols, labels) and routing of the nets that are not kept ---------- */
   const bodyComps = () => [...outComps, ...keptHelperComps, ...newHelpers];
@@ -1168,6 +1170,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const own = net.pins.find((p) => isLabelType(p.comp.type));   // drawn again with its label (`pieces`): the net keeps that name
     if (own) return own.comp.params[d_of(own.comp.type).netLabel.param];
     if (namedNets.has(net.name)) return net.name;
+    if (USER_NET_NAME.test(net.name) && !AUTO_NET_NAME.test(net.name)) return net.name;   // a name the user wrote is a valid identifier: the label carries it whole, never shortened
     const base = /^[A-Za-z_]/.test(net.name) ? net.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 20) : `n${String(net.name).replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 20);
     let name = base || 'n', k = 2;
     while (labelNames.has(name)) name = `${base}_${k++}`.slice(0, 24);
@@ -1328,11 +1331,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     for (const p of n.pins) if (!isTie(p.comp)) join(nearest(p, taps), p.ref);
     return [...used.values()].filter((g) => g.length > 1);
   }
-  const nameKept = [];   // nets named by the user and drawn with wires: they get one small label with their name afterwards (see below)
   for (const {n, span} of work) {
     stats.netsRouted++;
     const cap = labelCapable(n);
-    if (!options.pieces && !isNamed(n) && n.pins.length > 1 && !n.reference && !AUTO_NET_NAME.test(n.name)) nameKept.push(n);
     if (isNamed(n) && cap) { if (labelNet(n)) continue; warnings.push(`rede ${n.name}: sem espaço para os rótulos com o nome da rede`); }
     if (n.pins.length < 2) continue;
     // A shared heatsink across a bridge collects several thermal terminals in the
@@ -1365,11 +1366,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // A name chosen by the user (vin, vo) lives only in a label: a net drawn with wires alone gets an automatic name when the text is written again.
   // Such a net gets one label on one of its pins, whatever its span. It is a label of the interface of the drawing, not of the connectivity,
   // so it is counted in `stats.nameLabels` and not in `stats.labelsAdded` (the budget of labels that replace wires).
+  // every net of the netlist counts, whichever way it was routed (work list, bridge template); the ones already labelled are skipped below
+  const nameKept = options.pieces ? [] : netList.filter((n) => !n.reference && n.pins.length > 1 && !isNamed(n) && !keptNetNames.has(n.name) && !AUTO_NET_NAME.test(n.name));
   for (const n of nameKept) {
     if (n.pins.some((p) => isLabelType(p.comp.type) || p.port.domain === 'mechanical' || p.comp.type === 'port') || labelledNames.has(n.name)) continue;   // never a label on a shaft, nor on a net whose name a port block already carries
     // a pin of a submodel instance comes last: its port may be switched off (`when`) and the label would go with it
     for (const pin of [...n.pins].sort((x, y) => String(x.comp.type).startsWith('sub.') - String(y.comp.type).startsWith('sub.'))) {
-      if (pin.port.kind !== 'electrical' || !labels.phys.get(pin.port.domain) || isTie(pin.comp)) continue;
+      const ok = pin.port.kind === 'electrical' ? !!labels.phys.get(pin.port.domain) : pin.port.kind === 'signal-out' && !!labels.goto;   // a signal gets its Goto on the driver
+      if (!ok || isTie(pin.comp)) continue;
       const before = stats.labelsAdded;
       if (tryLabelNet({...n, pins: [pin]}, Infinity, [[pin]])) { const k = stats.labelsAdded - before; stats.labelsAdded -= k; stats.nameLabels = (stats.nameLabels ?? 0) + k; labelledNames.add(n.name); break; }
     }
