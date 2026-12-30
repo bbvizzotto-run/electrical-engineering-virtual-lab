@@ -3,7 +3,7 @@
 // takes the whole edit back (document, history and nets), and never accepts it by omission. The view does the same with `stack.mark` / `stack.settle`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDocument, fromJSON, computeNets } from '../assets/js/editor/document.js';
+import { createDocument, fromJSON, computeNets, EditorError } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
 import { drawingViolations, LayoutError } from '../assets/js/editor/auto-layout.js';
 import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
@@ -23,7 +23,9 @@ function canvas(state, { settle, toState = stateOf, limit } = {}) {
   stack.applyState(state); stack.clearHistory(); stack.subscribe((e) => heard.push(e.type));
   const settleEdit = createSettleEdit({ registry: reg, tr, log: (text) => logged.push(text), toState, ...(settle ? { settle } : {}) });
   const edit = (fn, kind = 'move') => {   // `gesture` and `settle` of editor-view.js
-    const mark = stack.mark({ hold: true }); fn(stack);
+    const mark = stack.mark({ hold: true });
+    try { fn(stack); } catch (e) { if (!(e instanceof EditorError)) { stack.settle(mark, mark.state); throw e; } }   // `attempt` absorbs the refusals of the document
+    if (doc.state === mark.state) { stack.settle(mark, mark.state); return null; }
     let r; try { r = settleEdit({ before: mark.state, after: doc.state, kind }); } catch (e) { r = { state: null, refused: true }; }
     if (r) stack.settle(mark, r.state ?? mark.state); else stack.release(mark);
     return r;
@@ -172,4 +174,47 @@ test('after a paste routed again the nets are the ones of the original plus the 
   const after = partition(c.doc.state);
   for (const net of before) assert.ok(after.includes(net), `the net ${net} is kept`);
   assert.equal(after.length, before.length + 1, 'one new net: the copy of W2');
+  const copies = c.doc.state.components.filter((x) => !state.components.some((o) => o.id === x.id)).map((x) => x.id);
+  const [v2, r2] = ['vdc', 'resistor'].map((type) => c.doc.state.components.find((x) => copies.includes(x.id) && x.type === type).id);
+  assert.ok(after.includes([`${v2}.p`, `${r2}.p`].sort().join(' ')), 'the new net joins exactly the pins of the copies');
+});
+
+test('an edit refused by the document inside its own transaction (after a first command) is not heard either, and a failure inside it takes it back whole', () => {
+  const state = stateOf(evlmView(crossed()).model.diagram), c = canvas(state), start = c.doc.state;
+  const refusing = (s) => s.transaction('inserir', (t) => { t.addComponent({ type: 'resistor', position: { x: 300, y: 100 } }); throw new EditorError('nesting', 'refused after a first command'); });
+  assert.equal(c.edit(refusing), null);
+  assert.equal(c.doc.state, start); assert.deepEqual(c.heard, [], 'neither the command nor the rollback was heard'); assert.deepEqual([c.stack.canUndo, c.stack.canRedo], [false, false]);
+  assert.throws(() => c.edit((s) => { s.addComponent({ type: 'resistor', position: { x: 300, y: 100 } }); throw new TypeError('bug'); }), /bug/);
+  assert.equal(c.doc.state, start); assert.deepEqual(c.heard, []); assert.equal(c.stack.undoDepth, 0);
+  // the held edit is over: the next one is heard again
+  c.edit(insert('resistor', { x: 300, y: 100 })); assert.ok(c.heard.length > 0);
+});
+
+test('45° on a mixed selection (a part and a SEP wire) is one transaction: one step of undo, validated as a whole, and a refusal takes both back', () => {
+  const build = (x) => {
+    const doc = createDocument({ registry: reg, domain: 'fastsim' }), st = createCommandStack(doc);
+    const bar = (px, py) => st.addComponent({ type: 'busbar', position: { x: px, y: py }, params: { length: 80 } }), A = bar(100, 100), B = bar(400, 300);
+    st.addComponent({ type: 'sep_region', position: { x: 40, y: 40 }, params: {members: JSON.stringify([A, B])} });
+    const w = st.addWire({ from: at(A, 'U1t'), to: at(B, 'U1b') }), r = st.addComponent({ type: 'resistor', position: { x: 600, y: 500 } });
+    for (const [px, py] of [[x, 130], [x, 330]]) st.addComponent({ type: 'inertia', position: { x: px, y: py }, rotation: 90 });
+    const [j1, j2] = doc.state.components.filter((q) => q.type === 'inertia').map((q) => q.id);
+    st.addWire({ from: at(j1, 'p'), to: at(j2, 'p') });
+    return { state: doc.state, w, r };
+  };
+  const both = (r, w) => (s) => s.transaction('girar 45°', (t) => { t.rotate45([r]); t.toggleWire45([w]); });
+  const ok = build(700), a = canvas(ok.state);
+  assert.equal(a.edit(both(ok.r, ok.w), 'wire'), null); assert.equal(a.stack.undoDepth, 1, 'one step for both');
+  assert.equal(a.doc.getComponent(ok.r).tilt, true); const done = a.doc.state; a.stack.undo(); assert.equal(a.doc.state, ok.state); a.stack.redo(); assert.equal(a.doc.state, done);
+  const bad = build(420), b = canvas(bad.state), r = b.edit(both(bad.r, bad.w), 'wire');   // the diagonal of the wire has no valid path: the tilt of the part goes too
+  assert.equal(r.refused, true); assert.equal(b.doc.state, bad.state); assert.equal(b.doc.getComponent(bad.r).tilt === true, false); assert.deepEqual([b.stack.canUndo, b.stack.canRedo], [false, false]);
+});
+
+test('a refused move that would join the previous step of the same selection leaves that step exactly as it was', () => {
+  const c = shaft(), start = c.doc.state;
+  assert.equal(c.edit((s) => s.moveComponents(['J2'], 20, 0)), null);   // along the shaft
+  assert.equal(c.edit((s) => s.moveComponents(['J2'], 20, 0)), null); const moved = c.doc.state, depth = c.stack.undoDepth;
+  assert.equal(c.edit((s) => s.moveComponents(['J2'], 0, 30)).refused, true);   // off the shaft
+  assert.equal(c.doc.state, moved); assert.equal(c.stack.undoDepth, depth);
+  c.stack.undo(); c.stack.redo(); assert.equal(c.doc.state, moved, 'the step still leads to the same drawing');
+  while (c.stack.canUndo) c.stack.undo(); assert.equal(c.doc.state, start);
 });

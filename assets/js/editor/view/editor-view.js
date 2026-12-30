@@ -783,7 +783,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- commands ----------
   /** The host may route wires again after an edit made by hand, or refuse it (settleEdit): null when the edit stays as it is. */
   function settle(mark, kind) {
-    if (!settleEdit || doc.state === mark.state) { stack.release(mark); return null; }
+    if (doc.state === mark.state) { if (mark.held) stack.settle(mark, mark.state); return null; }   // nothing came of the edit (or it was refused inside its own transaction): what was heard of it is dropped
+    if (!settleEdit) { stack.release(mark); return null; }
     let r;
     // an edit is never accepted by omission: if the host fails, the edit is taken back whole
     try { r = settleEdit({before: mark.state, after: doc.state, kind}); }
@@ -801,7 +802,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const mark = stack.mark({hold: true}), keys = [...selection];
     let out, settledAs = null;
     try { out = fn(); settledAs = settle(mark, kind); }
-    catch (e) { stack.release(mark); throw e; }
+    catch (e) { stack.settle(mark, mark.state); throw e; }   // a failure inside the edit takes it back whole, and nothing of it is published
     if (settledAs?.refused) { setSelectionKeys(keys.filter((k) => (k.startsWith('c:') ? doc.getComponent(k.slice(2)) : doc.state.wires.some((w) => w.id === k.slice(2)))), {silent: true}); render(); }
     return {out, settled: settledAs};
   }
@@ -844,10 +845,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   });
   function doRotate45() {
     const ids = tiltableIds(), wires = diagonalWireIds();
-    heldEdit(() => {
-      if (ids.length) attempt(() => stack.rotate45(ids));
-      if (wires.length) attempt(() => stack.toggleWire45(wires));
-    }, wires.length ? 'wire' : 'move');   // a tilt or a chamfer cannot leave a new forbidden crossing or a bent shaft
+    // one transaction: a mixed selection (components and wires) is one step of undo, validated as a whole, and a refusal of any part takes everything back
+    heldEdit(() => attempt(() => stack.transaction('girar 45°', (s) => {
+      if (ids.length) s.rotate45(ids);
+      if (wires.length) s.toggleWire45(wires);
+    })), wires.length ? 'wire' : 'move');   // a tilt or a chamfer cannot leave a new forbidden crossing or a bent shaft
   }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) settled(() => attempt(() => stack.flipVertical(ids))); }
   // ---------- copy / cut / paste / duplicate ----------

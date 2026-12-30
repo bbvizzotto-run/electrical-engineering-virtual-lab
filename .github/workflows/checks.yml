@@ -197,6 +197,9 @@ jobs:
       - name: IEEE 33 N-1 power-flow scenarios in Chromium
         timeout-minutes: 4
         run: node scripts/check-ieee33-browser.mjs
+      - name: Refused Canvas edits keep drawing, history and selection in Chromium
+        timeout-minutes: 4
+        run: node scripts/check-canvas-settle-browser.mjs
       - name: Component groups in Chromium
         timeout-minutes: 4
         run: node scripts/check-component-groups-browser.mjs
