@@ -729,6 +729,27 @@ critérios globais, totalizar uma única vez sem duplicar pontos já avaliados p
 O contrato deve permitir projetos de diferentes disciplinas; um modelo FastSim ou arquivo
 EEVL Scripts é apenas um exemplo de evidência, não requisito para usar a funcionalidade.
 
+- **Autoria de artefatos pelo aluno (requisito do autor):** permitir iniciar uma etapa com
+  Canvas FastSim vazio ou modelo inicial fornecido pelo professor, inserir/ligar/configurar
+  componentes, simular e consultar gráficos/medições na própria atividade. No EEVL Scripts,
+  criar ou editar um script (em branco ou a partir de um modelo), executar e consultar
+  workspace e figuras. O professor escolhe edição completa, controles limitados ou
+  visualização conforme o objetivo. Para edição extensa, permitir acesso ao workspace
+  completo com retorno/entrega explícitos, sem prometer sincronização inexistente.
+  Reusar os contratos de sessões, arquivos e estado; preservar separadamente o modelo
+  inicial do professor e o trabalho do aluno, inclusive entre etapas/slides, sem reescrever
+  a aula original. Registrar uma entrega identificável do `.evlm` ou script `.evls`/texto,
+  parâmetros, condições de simulação e evidências selecionadas, vinculando os resultados
+  à versão realmente executada; permitir ao professor reabrir e reproduzir a entrega
+  quando aplicável. Uma alteração após simular marca resultados anteriores como
+  desatualizados. Critérios podem conferir desempenho (por exemplo, margem, erro,
+  ripple, estabilidade ou tolerâncias), resultados calculados, requisitos de projeto
+  e também avaliar justificativas e qualidade da solução por rubrica. Não exigir
+  que o aluno reproduza uma topologia ou algoritmo único quando soluções alternativas
+  atendem aos requisitos. Separar verificação objetiva da avaliação da estratégia.
+  Testar edição, simulação, entrega e reabertura de um circuito criado pelo aluno e
+  de um script criado pelo aluno; não confundir mera alteração de parâmetros com
+  autoria de um projeto. Os mecanismos gerais serão extensíveis a outros aplicativos.
 - **Fluxo do aluno:** visualizar etapas e rubricas públicas, trabalhar no seu ritmo,
   salvar progresso, executar verificações, entregar etapas e revisar as evidências.
   Distinguir rascunho, entregue, aguardando correção, requer revisão e concluído;
