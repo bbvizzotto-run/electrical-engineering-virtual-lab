@@ -209,7 +209,10 @@ test('merge: parameter edits patch the diagram; topology edits rebuild the diagr
   const r1 = mergeTextIntoModel(m, p1);
   assert.equal(r1.mode, 'patched'); assert.equal(r1.topologyChanged, false);
   assert.equal(r1.model.parameters.Vref.value, 9);
-  assert.equal(r1.model.diagram.wires.length, m.diagram.wires.length);
+  const at = (model) => toNetlist({ ...model, netlist: undefined }, createFastSimRegistry(model.submodels ?? {}));
+  assert.ok(sameTopology(at(r1.model), at(m)), 'the wires of X1 are routed again, with the same connections');
+  const far = (d) => d.wires.filter((w) => w.from.componentId && w.to.componentId && ![w.from, w.to].some((e) => e.componentId === 'X1'));
+  assert.ok(far(m.diagram).some((w) => r1.model.diagram.wires.some((x) => JSON.stringify(x) === JSON.stringify(w))), 'and the others stay');
   assert.equal(r1.model.diagram.components.find((c) => c.id === 'X1').position.x, 420);
   assert.ok(r1.changes >= 1);
   const text2 = text.replace(/K1 = constant\(y=(\w+), value=Vref\)/, 'K1 = constant(y=$1, value=Vref*2)');

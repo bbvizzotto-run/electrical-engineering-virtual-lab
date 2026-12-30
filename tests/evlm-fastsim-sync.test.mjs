@@ -201,10 +201,10 @@ test('saving: the unapplied text of the Text tab is what is saved, even with a s
   const draft = text.replace('C1 = capacitor(p=vo, n=gnd, C=C)', 'C1 = capacitor(p=vo, n=gnd, C=');
   let r = evlmSaveText({ doc, dirtyText: draft, model: editorCopy(doc), create, print });
   assert.equal(r.text, draft);
-  assert.equal(r.doc.text, draft);
+  assert.equal(r.doc, doc); assert.equal(doc.text, text, 'the document stays the one of the drawing on the screen');
   assert.equal(r.generated, false);
   // without the draft, a document with a syntax error is not rebuilt from the diagram: the save is refused with the reason
-  assert.throws(() => evlmSaveText({ doc: r.doc, model: editorCopy(createEvlmDocument(text)), create, print }), (e) => e instanceof EvlmEditError && /sintaxe/.test(e.message));
+  assert.throws(() => evlmSaveText({ doc: createEvlmDocument(draft), model: editorCopy(createEvlmDocument(text)), create, print }), (e) => e instanceof EvlmEditError && /sintaxe/.test(e.message));
   // a model with no text yet (a .json, a new model) becomes a generated document, printed again on every save while nobody writes in it,
   // so components can still be added, removed and reconnected
   const json = JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/buck-submodel.json', import.meta.url), 'utf8'));

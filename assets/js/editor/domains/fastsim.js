@@ -797,7 +797,7 @@ def('torque_meter', {prefix: 'TQF', cat: 'mechanical', W: 60, H: 40, ports: [por
   const lay = (p) => ({W: 60, H: 60, ports: [port('m', 'p', 0, 30), p.angle === '90' ? port('m', 'n', 30, 60) : port('m', 'n', 60, 30),
     ...(p.angle === 'planetary' || p.angle === 'split' ? [port('m', 'q', 30, 60)] : [])]});
   const PAIR = {angle: ['180', '90', 'split']};
-  def('gearbox', {prefix: 'GB', cat: 'mechanical', layout: lay, ...lay({angle: '180'}), params: {ratio: {...num('2', ''), when: PAIR}, B: {...num('0', 'N·m·s/rad'), since: true},
+  def('gearbox', {prefix: 'GB', cat: 'mechanical', gear: true, layout: lay, ...lay({angle: '180'}), params: {ratio: {...num('2', ''), when: PAIR}, B: {...num('0', 'N·m·s/rad'), since: true},
     angle: {type: 'enum', options: ['180', '90', 'planetary', 'split'], default: '180'}, invert: {type: 'enum', options: ['no', 'yes'], default: 'no', when: PAIR},
     ratio2: {...num('2', ''), since: true, when: {angle: ['split']}}, rho: {...num('2', ''), since: true, when: {angle: ['planetary']}}}, val: ['ratio', ':1']});
 }
@@ -1709,7 +1709,7 @@ function descriptor(type, s) {
 }
 function descriptorWithoutFit(type, s) {
   return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : type === 'filter' ? filterHint : type === 'pid' ? pidHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
-    ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(type === 'line' ? {nameHidden: (p) => p.view === 'uni' && p.lineModel === 'impedance'} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
+    ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(type === 'line' ? {nameHidden: (p) => p.view === 'uni' && p.lineModel === 'impedance'} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(s.gear ? {gear: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
  * A three-phase part of the SEP that has no wire yet takes the phases of the lateral it is connected to (docs/SEP-LATERALS.md): a new line, load, switch or bank joined to a bundle `b.e#A` becomes a

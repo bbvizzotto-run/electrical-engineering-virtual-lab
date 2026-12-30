@@ -301,6 +301,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     if (sp !== undefined && (!isObj(sp) || typeof sp.type !== 'string' || !Array.isArray(sp.counts) || sp.counts.some((n) => !Number.isInteger(n) || n < 2) || typeof sp.make !== 'function')) fail('invalid-descriptor', `${where}: variants.split inválido.`);
     variants = Object.freeze({param: v.param, options: Object.freeze(v.options.map((o) => Object.freeze({value: o.value, type: o.type, ...(o.labelKey ? {labelKey: o.labelKey} : {})}))), ...(v.byId === true ? {byId: true} : {}), ...(typeof v.role === 'function' ? {role: v.role} : {}), ...(sp ? {split: Object.freeze({type: sp.type, counts: Object.freeze([...sp.counts]), make: sp.make})} : {})});
   }
+  if (d.gear !== undefined && typeof d.gear !== 'boolean') fail('invalid-descriptor', `${where}: gear deve ser booleano.`);
   if (d.tie !== undefined && typeof d.tie !== 'boolean') fail('invalid-descriptor', `${where}: tie deve ser booleano.`);
   if (d.tie && (!ports.length || ports.some((p) => p.kind !== ports[0].kind || p.domain !== ports[0].domain))) fail('invalid-descriptor', `${where}: tie exige pinos do mesmo tipo e domínio.`);
   const pivot = Object.freeze(checkPoint(d.pivot ?? {x: 0, y: 0}, `${where}.pivot`));
@@ -326,6 +327,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     ...(d.across === true ? {across: true} : {}),
     // tie: all the pins are one and the same node (a busbar): computeNets joins them and the component has no equation of its own
     ...(d.tie === true ? {tie: true} : {}),
+    ...(d.gear === true ? {gear: true} : {}),   // a gearbox: the shafts that reach it may be drawn with corners; any other shaft is one straight line
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(Array.isArray(d.levels) ? {levels: d.levels} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}), ...(Array.isArray(d.modeGroups) ? {modeGroups: d.modeGroups} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     // computed read-only text under a field: fieldHint(paramName, rawText, params) -> string | null (pure; drawn by the inspector, redrawn as the field changes)

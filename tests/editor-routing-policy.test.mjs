@@ -98,23 +98,32 @@ const fixed=createRegistry([{id:'fixture',types:{
 const layoutOf=(kind,positions,options={})=>autoLayout({registry:fixed,positions,netlist:{components:[['A','shaftR','m'],['B','shaftL','m'],['C',kind+'_down','e'],['D',kind+'_up','e']]
   .map(([id,type,net])=>({id,type,params:{},ports:{p:net}}))},options:{sizeOf,domain:'fixture',orient:false,...options}});
 const crossingsOf=r=>layoutMetricsByClass(fromJSON(r.document,fixed).state,fixed).crossings;
-test('a shaft out of line stays a shaft: it gets corners and a notice, and power, thermal and signal wires go around it', () => {
+test('a shaft out of line has no valid drawing: the error names it, and what is drawn to show it is still not crossed', () => {
   for(const kind of ['power','thermal','signal']) {
     const r=layoutOf(kind,{A:{x:0,y:40},B:{x:180,y:100},C:{x:80,y:0},D:{x:80,y:200}});
-    assert.deepEqual(crossingsOf(r),{},kind);
-    assert.deepEqual(r.diagnostics.filter(d=>d.severity!=='info').map(d=>[d.code,d.params]),[['shaft-bent',{net:'m',pins:'A.p, B.p'}]],kind);
-    assert.equal(r.warnings.length,1); assert.equal(r.stats.defects[0],1); assert.deepEqual(r.stats.domainViolations,[]);
-    // the exception covers the corners only
-    const {state}=fromJSON(r.document,fixed);
-    assert.throws(()=>assertDomainGeometry(state,fixed),{code:'domain-geometry'});
-    assert.doesNotThrow(()=>assertDomainGeometry(state,fixed,undefined,['A.p','B.p']));
+    assert.deepEqual(r.diagnostics.filter(d=>d.severity!=='info').map(d=>[d.code,d.severity,d.params]),[['shaft-impossible','error',{count:1,details:'m',components:'A, B'}]],kind);
+    assert.deepEqual(r.stats.domainViolations.map(v=>v.code),['shaft-bent']);
+    assert.throws(()=>assertDomainGeometry(fromJSON(r.document,fixed).state,fixed),{code:'domain-geometry'});
+    // in line, it is straight and the other wire goes around it
+    const ok=layoutOf(kind,{A:{x:0,y:40},B:{x:180,y:40},C:{x:80,y:0},D:{x:80,y:200}});
+    assert.deepEqual(ok.diagnostics.filter(d=>d.severity!=='info'),[],kind); assert.deepEqual(crossingsOf(ok),{},kind);
+    assert.doesNotThrow(()=>assertDomainGeometry(fromJSON(ok.document,fixed).state,fixed));
   }
 });
-test('the exception of a bent shaft does not let another wire cross it', () => {
+test('only the shaft of a gearbox may have corners, and nothing may cross it either', () => {
+  const at=(gear)=>createRegistry([{id:'fixture',types:Object.fromEntries([['shaftR',[20,10]],['shaftL',[0,10]],['power_down',[10,20]],['power_up',[10,0]]].map(([t,[x,y]])=>
+    [t,{prefix:'Q',...(gear&&t==='shaftR'?{gear:true}:{}),ports:[{id:'p',kind:'electrical',domain:t.startsWith('shaft')?'mechanical':'electrical',offset:{x,y}}]}]))}]);
   const comps=[['A','shaftR',0,40],['B','shaftL',180,100],['C','power_down',80,0],['D','power_up',80,200]].map(([id,type,x,y])=>comp(id,type,x,y));
   const w=(id,a,b,vertices)=>({id,from:{componentId:a,portId:'p'},to:{componentId:b,portId:'p'},vertices});
   const state={components:comps,junctions:[],wires:[w('W1','C','D',[]),w('W2','A','B',[{x:180,y:50}])]};
-  assert.deepEqual(domainViolations(state,fixed,undefined,['A.p','B.p']).map(v=>[v.code,v.classes]),[['forbidden-crossing',['power','mechanical']]]);
+  const found=(gear)=>domainViolations(state,at(gear)).map(v=>[v.code,v.classes.join('/')]).sort();
+  assert.deepEqual(found(false),[['forbidden-crossing','power/mechanical'],['shaft-bent','mechanical']]);
+  assert.deepEqual(found(true),[['forbidden-crossing','power/mechanical']]);
+  // the layout: with the gearbox there is a drawing, with corners in the shaft and no crossing
+  const run=(gear)=>autoLayout({registry:at(gear),positions:{A:{x:0,y:40},B:{x:180,y:100},C:{x:80,y:0},D:{x:80,y:200}},
+    netlist:{components:[['A','shaftR','m'],['B','shaftL','m'],['C','power_down','e'],['D','power_up','e']].map(([id,type,net])=>({id,type,params:{},ports:{p:net}}))},options:{sizeOf,domain:'fixture',orient:false}});
+  assert.deepEqual(run(true).diagnostics.filter(d=>d.severity!=='info'),[]); assert.deepEqual(run(true).stats.domainViolations,[]);
+  assert.equal(run(false).diagnostics.at(-1).code,'shaft-impossible');
 });
 test('fixed components that enclose a pin: the circuit is drawn with its connections and the result says that a rule is broken', () => {
   // four shafts in a square, one part in each corner: C is inside, D is outside

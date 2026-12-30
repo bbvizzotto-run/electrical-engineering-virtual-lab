@@ -10,7 +10,7 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
   arquivo byte a byte. O texto nunca é refeito a partir do modelo.
 - Um modelo sem texto ainda (aberto de um `.json`, ou novo) vira um **documento gerado** na primeira vez que é salvo ou que a aba Texto é
   aberta, com posições, fios, rótulos, junções e desenhos. Enquanto ninguém escreve nele, cada salvar o imprime de novo a partir do diagrama.
-  Depois que o texto é aplicado ou salvo pela aba Texto, ele passa a ser um documento escrito, e as mudanças do diagrama vão para as linhas
+  Depois que o texto é aplicado, ele passa a ser um documento escrito, e as mudanças do diagrama vão para as linhas
   delas.
 - Texto editado na aba Texto e **não aplicado** é o que se salva (Ctrl+S, Salvar, Salvar como, Baixar, pasta), como foi digitado, mesmo com
   erro de sintaxe; o diagrama anterior não o sobrescreve.
@@ -33,7 +33,7 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
 | `applyDiagram(doc, model, viewRevision)` (`assets/js/evlm/fastsim-sync.js`) | Escreve no texto as mudanças do modelo do editor desde a vista, como uma transação; recusa tudo, com os motivos, quando alguma não cabe fielmente no texto (seção 4). `diagramSteps(view, model)` dá as operações sem aplicar. |
 | `printEvlmModel(model)` (`assets/js/evlm/fastsim-print.js`) | Modelo do FastSim (forma `diagram` ou `netlist`) → `{text, notes}`, só para um modelo que ainda não tem texto. O texto sai pelo formatador (`formatEvlm`); `notes` lista nomes trocados para caberem na linguagem (um id `R-1` vira `R_1`). |
 | `parseEvlmModel(text, {lang, values})` (`assets/js/evlm/fastsim-view.js`) | `.evlm` → `{ok, model, errors, warnings}`: o modelo do FastSim em forma `netlist`, com `layout`, `wiring` e `drawings`, para quem só lê ou simula um texto (testes, exemplos). O que o FastSim ainda não roda é erro aqui. |
-| `mergeTextIntoModel(model, parsed, {router})` (`assets/js/fastsim/text-model.js`) | Desenha o diagrama de um modelo em forma `netlist`, sem alterar os argumentos. |
+| `mergeTextIntoModel(model, parsed, {router, moves})` (`assets/js/fastsim/text-model.js`) | Desenha o diagrama de um modelo em forma `netlist`, sem alterar os argumentos. |
 | `sameTopology(netlistA, netlistB)` (`assets/js/fastsim/text-model.js`) | Mesmas instâncias, tipos e conectividade (nomes de rede livres; redes de referência fundidas). |
 
 Nada é executado ao ler: os scripts (`` ```evls init|functions|post ``) são texto do EEVL Scripts e o código C fica nos blocos; a execução

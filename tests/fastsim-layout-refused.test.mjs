@@ -10,6 +10,7 @@ import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { mergeTextIntoModel } from '../assets/js/fastsim/text-model.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { evlmView } from '../assets/js/evlm/fastsim-view.js';
+import { evlmSaveText } from '../assets/js/evlm/fastsim-sync.js';
 import { runEvlm } from '../assets/js/evlm/run.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { parseExample } from './helpers/fastsim-examples.mjs';
@@ -23,17 +24,17 @@ const parsed = (text) => { const v = evlmView(text, { merge: false }); assert.ok
 test('first load: the netlist opens without a diagram, the error names the shafts and the parts, and it can be simulated', async () => {
   const v = evlmView(enclosedShaft());
   assert.deepEqual([v.ok, v.canSimulate, v.mode, v.layout.refused, v.model.diagram], [true, true, 'netlist', true, null]);
-  assert.equal(v.model.netlist.components.length, 12);
+  assert.equal(v.model.netlist.components.length, 9);
   assert.deepEqual(v.layout.diagnostics.map((d) => [d.code, d.severity, d.where]), [['domain-impossible', 'error', 'model']]);
   const { params } = v.layout.diagnostics[0];
-  assert.match(params.details, /\bs\b.*mechanical\/mechanical/); assert.match(params.components, /J1/); assert.match(params.components, /J2/);
+  assert.match(params.details, /\bs × b \(mechanical\/mechanical\)/); assert.match(params.components, /J1/); assert.match(params.components, /J2/);
   assert.ok(v.sources[v.root][params.components.split(', ')[0]].line > 0, 'the error has a line');
   const r = await runEvlm(enclosedShaft({ volts: 20 }), { run: (m, p) => runModel(m, p, { loader }) });
   assert.ok(r.ok, JSON.stringify(r.problems));
   assert.ok(Math.abs(Array.from(r.signals.i).at(-1) - 2) < 1e-9);
   assert.equal(evlmView(enclosedShaft({ inside: true })).mode, 'generated', 'with J2 in the square it is drawn');
-  const free = evlmView(enclosedShaft({ positions: false }));   // a closed chain of shafts cannot be all straight: corners and a notice, no crossing
-  assert.equal(free.mode, 'generated'); assert.ok(free.layout.diagnostics.some((d) => d.code === 'shaft-bent')); assert.equal(free.layout.refused, false);
+  const free = evlmView(enclosedShaft({ positions: false }));   // placed automatically there is always a drawing
+  assert.equal(free.mode, 'generated'); assert.equal(free.layout.refused, false);
 });
 
 test('over a drawing: nothing forbidden is installed, the earlier model is untouched, and a document can keep its text, view and history', () => {
@@ -53,12 +54,37 @@ test('over a drawing: nothing forbidden is installed, the earlier model is untou
   assert.deepEqual(ok.model.diagram.wires, before.model.diagram.wires);
 });
 
-test('parts moved by the text take their wires along, as when dragged: kept as the user placed them, and reported', () => {
+test('parts moved by the text to where no valid drawing exists: refused, never installed with a warning', () => {
   const before = evlmView(enclosedShaft({ inside: true })).model, merged = mergeTextIntoModel(before, parsed(enclosedShaft()));
-  assert.equal(merged.mode, 'patched');
-  assert.deepEqual(merged.layout.diagnostics.map((d) => [d.code, d.severity]), [['moved-rules', 'warning']]);
+  assert.deepEqual([merged.mode, merged.layout.refused, merged.model.diagram, merged.topologyChanged], ['netlist', true, null, false]);
+  assert.deepEqual(merged.layout.diagnostics.map((d) => [d.code, d.severity]), [['domain-impossible', 'error']]);
   assert.match(merged.layout.diagnostics[0].params.components, /J2/);
+  assert.equal(merged.model.netlist.components.length, 9, 'the netlist of the text can still be simulated');
   assert.deepEqual(mergeTextIntoModel(before, parsed(enclosedShaft({ inside: true, volts: 5 }))).layout.diagnostics, []);
+});
+
+test('saving a text whose drawing was refused saves its bytes only: the document, its history and the wires drawn by hand stay for the correction', () => {
+  // the wire of R1 has a route no router would choose
+  const wires = `  wires
+    W1 = wire(J1.p, J2.p)
+    W2 = wire(J3.p, J4.p)
+    W3 = wire(V1.p, AM.p, via=[780 -100; 870 -100; 870 60])
+  end
+`, hand = (doc) => doc.view.model.diagram.wires.find((w) => w.id === 'W3')?.vertices;
+  const good = enclosedShaft({ inside: true, wires }), bad = enclosedShaft({ load: true, wires }), doc = createEvlmDocument(good), manual = JSON.stringify(hand(doc)), view = doc.view;
+  assert.match(manual, /-100/);
+  const accept = (v) => !v.layout.refused, save = (dirtyText, extra = {}) => evlmSaveText({ doc, dirtyText, model: structuredClone(doc.view.model), create: createEvlmDocument, print: () => assert.fail('printed'), ...extra });
+  assert.equal(doc.setText(bad, { accept }).layout.refused, true);
+  const saved = save(bad);
+  assert.equal(saved.text, bad); assert.equal(saved.doc, doc);
+  assert.equal(doc.view, view); assert.equal(doc.text, good); assert.deepEqual([doc.canUndo, doc.canRedo], [false, false]);
+  save(`${bad}% rascunho`); assert.equal(doc.view, view, 'a draft never applied is not the document either');
+  // given up: without the draft, the document of the drawing is what is saved
+  assert.equal(save(null).text, good);
+  // corrected: applied over the drawing that was kept, with the wire drawn by hand, as one step of undo
+  const fixed = doc.setText(enclosedShaft({ inside: true, load: true, wires }), { accept });
+  assert.equal(fixed.layout.refused, false); assert.equal(JSON.stringify(hand(doc)), manual);
+  doc.undo(); assert.equal(doc.text, good); assert.equal(JSON.stringify(hand(doc)), manual);
 });
 
 test('a defect of the program is not hidden behind another way of drawing, and a failure of the drawing still is replaced', () => {
@@ -80,7 +106,7 @@ test('a defect of the program is not hidden behind another way of drawing, and a
 });
 
 test('the measures of the search are the same on every way out: normal, without priorities, refused', () => {
-  const keys = ['expansions', 'defects', 'quality', 'domainViolations', 'bentShafts', 'shaftsOpen', 'namesLost', 'crossings', 'bends', 'length', 'warnings'];
+  const keys = ['expansions', 'defects', 'quality', 'domainViolations', 'rerouted', 'shaftsOpen', 'namesLost', 'crossings', 'bends', 'length', 'warnings'];
   const refused = buildDiagram({ model: parsed(enclosedShaft()) });
   assert.equal(refused.diagnostics.at(-1).code, 'domain-impossible');
   for (const [name, r] of [['normal', buildDiagram({ model: parsed(enclosedShaft({ inside: true })) })], ['legacy', buildDiagram({ model: parsed(enclosedShaft({ inside: true })), priority: false })], ['refused', refused]]) {
@@ -92,7 +118,8 @@ test('the measures of the search are the same on every way out: normal, without 
 
 test('the texts of the refusal exist in the three languages, with the same fields', () => {
   const locales = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
-  for (const [key, fields] of [['domain-impossible', ['components', 'count', 'details']], ['layout-failed', ['message']], ['moved-rules', ['components', 'count']], ['kept', []], ['undrawn', []], ['runsText', []], ['needsDrawing', []]]) {
+  for (const [key, fields] of [['domain-impossible', ['components', 'count', 'details']], ['shaft-impossible', ['components', 'count', 'details']], ['irregular-drawing', ['components', 'count', 'details']], ['why.domain-impossible', ['details']],
+    ['why.shaft-impossible', ['components', 'details']], ['editRefused', ['reasons']], ['rerouted', []], ['noScenarios', []], ['contact', ['components']], ['layout-failed', ['message']], ['kept', []], ['undrawn', []], ['runsText', []], ['needsDrawing', []]]) {
     for (const lang of ['pt-BR', 'en', 'es']) assert.deepEqual([...locales[lang][`layout.${key}`].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), fields, `${lang} ${key}`);
   }
 });

@@ -210,26 +210,44 @@ test('placed components: a net named by the user keeps its name in the drawing',
   for (const name of ['b1', 'b2']) assert.ok(names.has(name), name);
 });
 
-/** Shafts of a diagram: crossings by class, corners of the mechanical wires and the shaft notices. */
+/** Shafts of a diagram: crossings by class, corners of the mechanical wires and the errors. */
 const shaftFacts = (r, subs = {}) => {
   const m = layoutMetricsByClass(fromJSON(r.diagram, createFastSimRegistry(subs)).state, createFastSimRegistry(subs));
-  return { crossed: Object.entries(m.crossings).filter(([pair]) => pair.includes('mechanical')), bends: m.classes.mechanical?.bends ?? 0, notices: r.diagnostics.filter((d) => d.code === 'shaft-bent') };
+  return { crossed: Object.entries(m.crossings).filter(([pair]) => pair.includes('mechanical')), bends: m.classes.mechanical?.bends ?? 0, errors: r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code) };
 };
-test('a shaft that cannot be straight (three pins, or components placed by the user) is drawn and reported, and nothing crosses it', () => {
-  const c = (id, type, ports) => ({ id, type, params: {}, ports });
-  const three = buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', u: 'u' })] } } });
-  assert.match(three.warnings.join(), /3 pinos/);
-  assert.deepEqual(shaftFacts(three).crossed, []); assert.equal(shaftFacts(three).notices.length, 1);
+test('a shaft without a gearbox that cannot be straight (three pins, or positions out of line) is an error, never a bent shaft that is accepted', () => {
+  const c = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  const shaft = (...more) => buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's' }), c('TQ', 'constant', { y: 'u' }), ...more] } } });
+  assert.deepEqual(shaftFacts(shaft(c('SH', 'shaft_torque', { p: 's', u: 'u' }))).errors, ['shaft-impossible']);
+  // the same three parts in line, through the second pin of the torque
+  const through = buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's2' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', p2: 's2', u: 'u' })] } } });
+  assert.deepEqual(shaftFacts(through), { crossed: [], bends: 0, errors: [] });
+  // the examples whose stored shaft is bent: without their wires, the positions have no valid drawing
   for (const name of ['motor-afundamento-rms.evlm', 'maquina-rede-falta-rms.evlm']) {
     const { model } = parseExample(name);
     delete model.wiring;
-    const r = buildDiagram({ model }), facts = shaftFacts(r);
-    assert.equal(r.stats.placed, 0, name);
-    assert.deepEqual(facts.crossed, [], name); assert.ok(facts.bends > 0, name);
-    assert.equal(facts.notices.length, 1, name); assert.equal(facts.notices[0].severity, 'warning');
-    assert.match(r.warnings.join(), /eixo entre .* desenhado com curvas/, name);
-    assert.ok(r.stats.shaftsOpen > 0 && r.stats.defects[0] > 0, `${name}: the drawing does not look valid`);
+    assert.deepEqual(shaftFacts(buildDiagram({ model })).errors, ['shaft-impossible'], name);
+    delete model.layout;
+    assert.deepEqual(shaftFacts(buildDiagram({ model })), { crossed: [], bends: 0, errors: [] }, `${name}, placed automatically`);
   }
+});
+test('gearboxes: three shafts and a closed ring are drawn, with corners only in their own shafts and nothing across a shaft', () => {
+  const c = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  const gears = {
+    split: [c('G', 'gearbox', { p: 'a', n: 'b', q: 'c' }, { angle: 'split' }), c('J1', 'inertia', { p: 'a' }), c('J2', 'inertia', { p: 'b' }), c('J3', 'inertia', { p: 'c' })],
+    planetary: [c('G', 'gearbox', { p: 'a', n: 'b', q: 'c' }, { angle: 'planetary' }), c('J1', 'inertia', { p: 'a' }), c('J2', 'inertia', { p: 'b' }), c('J3', 'inertia', { p: 'c' })],
+    ring: [c('G1', 'gearbox', { p: 'a', n: 'd' }, { angle: '90' }), c('G2', 'gearbox', { p: 'a', n: 'b' }, { angle: '90' }), c('G3', 'gearbox', { p: 'c', n: 'd' }, { angle: '90' }), c('G4', 'gearbox', { p: 'c', n: 'b' }, { angle: '90' })],
+    shared: [c('G', 'gearbox', { p: 'a', n: 'b' }), c('J1', 'inertia', { p: 'a' }), c('J2', 'inertia', { p: 'a' }), c('J3', 'inertia', { p: 'b' })],
+  };
+  for (const [name, components] of Object.entries(gears)) {
+    const f = shaftFacts(buildDiagram({ model: { netlist: { components } } }));
+    assert.deepEqual([f.crossed, f.errors], [[], []], name);
+    if (name === 'split' || name === 'planetary') assert.equal(f.bends, 0, name);
+  }
+  // given positions out of line: the gearbox turns the shaft
+  const netlist = { components: [c('G', 'gearbox', { p: 'a', n: 'b' }), c('J1', 'inertia', { p: 'b' })] }, layout = { G: { x: 0, y: 0 }, J1: { x: 200, y: 100 } };
+  const f = shaftFacts(buildDiagram({ model: { netlist, layout } }));
+  assert.ok(f.bends > 0); assert.deepEqual(f.errors, []);
 });
 
 test('a net name that the drawing does not show is reported (it comes back with an automatic name); the connections are the same', () => {
@@ -256,7 +274,7 @@ test('the same netlist always gives the same drawing, byte by byte, within the s
 
 test('every layout notice has a text in the three languages', () => {
   const locales = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
-  for (const lang of ['pt-BR', 'en', 'es']) for (const [code, names] of [['shaft-bent', ['net', 'pins']], ['domain-impossible', ['count', 'details']], ['net-names-lost', ['count', 'names']]]) {
+  for (const lang of ['pt-BR', 'en', 'es']) for (const [code, names] of [['shaft-impossible', ['count', 'details', 'components']], ['domain-impossible', ['count', 'details', 'components']], ['irregular-drawing', ['count', 'details', 'components']], ['net-names-lost', ['count', 'names']]]) {
     const text = locales[lang][`layout.${code}`];
     assert.ok(text, `${lang} ${code}`);
     for (const name of names) assert.ok(text.includes(`{${name}}`), `${lang} ${code} {${name}}`);

@@ -11,12 +11,13 @@ import {subSizeKeys} from '../editor/domains/fastsim-display-areas.js?v=1.1.183'
  */
 import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/lexer.js';
 import { parse as parseScript } from '../script/parser.js';
-import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
+import { FORMAT, emptyState, fromJSON, computeNets, endpointPosition } from '../editor/document.js?v=1.1.183';
+import { followEnds, orthogonalizePath } from '../editor/wire-geometry.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
-import { domainViolations } from '../editor/auto-layout.js';
-import { buildDiagram } from './netlist-diagram.js';
+import { irregularities, wiresOfComponents } from '../editor/auto-layout.js';
+import { buildDiagram, settleDiagram } from './netlist-diagram.js';
 import { createFastSimRegistry, reconcileDiagram, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 import { POWER_METER_PORT_PARAMS, POWER_SPLIT_PORT_PARAMS, HARMONIC_METER_PORT_PARAMS, RMS_MEAN_PORT_PARAMS, PLL_PORT_PARAMS } from './measure-pins.js';
 
@@ -1228,20 +1229,42 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
   return changed;
 }
 
-/**
- * Parts moved by the text take their wires along, exactly as when they are dragged: nothing is routed again and the drawing is the user's. What that
- * breaks of the rules of the domains, and was not broken before, is reported and never undone.
- */
-function movedDiagnostics(before, after, reg) {
-  const place = (d) => JSON.stringify(d.components.map((c) => [c.id, c.position, c.rotation ?? 0, !!c.mirror]));
-  if (place(before) === place(after)) return [];
-  try {
-    const key = (v) => `${v.code} ${v.wires.join(' ')}`, known = new Set(domainViolations(fromJSON(before, reg).state, reg).map(key));
-    const list = domainViolations(fromJSON(after, reg).state, reg).filter((v) => !known.has(key(v)));
-    if (!list.length) return [];
-    const wires = new Set(list.flatMap((v) => v.wires)), parts = new Set(after.wires.filter((w) => wires.has(w.id)).flatMap((w) => [w.from.componentId, w.to.componentId]).filter(Boolean));
-    return [{ code: 'moved-rules', severity: 'warning', params: { count: list.length, components: [...parts].join(', ') } }];
-  } catch (e) { if (e?.name !== 'EditorError') throw e; return []; }   // a drawing that cannot be read is reported when it is loaded
+const place = (c) => JSON.stringify([c.position, c.rotation ?? 0, !!c.mirror]);
+/** Components of both drawings that are not in the same place. */
+function movedComponents(before, after) {
+  const was = new Map(before.components.map((c) => [c.id, place(c)]));
+  return after.components.filter((c) => was.has(c.id) && was.get(c.id) !== place(c) && !isDrawing(c)).map((c) => c.id);
+}
+/** The wires of the parts that moved follow them with the least change, as in a drag on the Canvas: a wire is always horizontal and vertical runs. */
+function followMoved(before, after, reg) {
+  const straight = (pts) => pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y);
+  const moved = new Set(movedComponents(before, after)), attached = (e) => e?.componentId !== undefined && moved.has(e.componentId);
+  for (const w of after.wires ?? []) {
+    if (!attached(w.from) && !attached(w.to)) continue;
+    const at = (s, e) => endpointPosition(s, reg, e), vertices = w.vertices ?? [], a = at(after, w.from), b = at(after, w.to);
+    const a0 = at(before, w.from), b0 = at(before, w.to);
+    if (!a || !b || !a0 || !b0 || straight([a, ...vertices, b])) continue;   // the text already has a path for the new position
+    let pts = followEnds([a0, ...vertices, b0], a, b);
+    if (!straight(pts)) pts = orthogonalizePath(pts);
+    w.vertices = pts.slice(1, -1).map((p) => ({ x: p.x, y: p.y }));
+  }
+}
+/** The same for the wires written in a text (`wiring`), whose parts moved since the drawing `before`. */
+function followWiring(before, src, reg) {
+  const doc = { junctions: (src.wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })), wires: (src.wiring.wires ?? []).map((w) => ({ from: w.from, to: w.to, vertices: w.via ?? [] })),
+    components: before.components.map((c) => { const L = src.layout?.[c.id]; return L ? { ...c, position: { x: L.x, y: L.y }, rotation: L.rotation ?? 0, mirror: !!L.mirror } : c; }) };
+  followMoved({ ...before, junctions: doc.junctions }, doc, reg);
+  const wires = (src.wiring.wires ?? []).map((w, i) => (doc.wires[i].vertices === (w.via ?? doc.wires[i].vertices) ? w : { ...w, via: doc.wires[i].vertices }));
+  return wires.some((w, i) => w !== src.wiring.wires[i]) ? { ...src, wiring: { ...src.wiring, wires } } : src;
+}
+/** What the drawings of a model already break of the rules of the domains (an older file): warnings, `where` as in mergeTextIntoModel. Nothing is changed. */
+export function modelIrregularities(model) {
+  const reg = createFastSimRegistry(model.submodels ?? {});
+  return [['model', model], ...Object.entries(model.submodels ?? {}).map(([k, s]) => [`submodel ${k}`, s])]
+    .flatMap(([where, m]) => (isObj(m.diagram) ? drawnIrregularities(m.diagram, reg).map((d) => ({ ...d, where })) : []));
+}
+function drawnIrregularities(diagram, reg) {
+  try { return irregularities(diagram, reg); } catch (e) { if (e?.name !== 'EditorError') throw e; return []; }   // a drawing that cannot be read is reported when it is loaded
 }
 
 /**
@@ -1254,10 +1277,14 @@ function movedDiagnostics(before, after, reg) {
  *    placement, unchanged nets keep their wires, new components are placed next to their neighbours and only the affected nets are
  *    re-routed (`mode: 'relaid'` when a diagram existed, `'generated'` when there was none). The result is checked to reproduce exactly
  *    the connectivity of the text. A `wires` section in the text is the previous drawing that is restored first.
- *  - if the layout fails, or if the only drawing found breaks a hard rule (diagnostic of severity 'error', such as `domain-impossible`), nothing is
- *    drawn: the text netlist, which is valid and can be simulated, is stored without diagram (`mode: 'netlist'`, `layout.refused`), and the
+ *  - parts moved by the text have their wires routed again (the other wires stay), and the wires that the move would leave against a rule of the
+ *    domains as well; a rule that the drawing already broke does not count, and is reported (`irregular-drawing`). `opts.moves: 'keep'`: the
+ *    positions come from the Canvas, which has already settled its wires, and they are kept as they are;
+ *  - if the layout fails, or if there is no drawing without a new violation of a hard rule (diagnostic of severity 'error', such as
+ *    `domain-impossible` or `shaft-impossible`), nothing is drawn: the text netlist, which is valid and can be simulated, is stored without diagram (`mode: 'netlist'`, `layout.refused`), and the
  *    diagnostic says why. `model` is never changed, so whoever has a drawing on the screen can keep it (the Text tab does).
  * Submodels follow the same rule one by one. `opts.router` selects the router ('grid' default, 'pair').
+ * `layout.rerouted`: wires written in the text were drawn in another way (fastsim-sync.js, writeDrawnWires, puts them in the text).
  * @returns {{model:object, mode:'patched'|'relaid'|'generated'|'netlist'|'text', topologyChanged:boolean, changes:number, layout:{placed:number, netsRouted:number, labelsAdded:number, diagnostics:object[], refused:boolean}, warnings:string[]}}
  */
 export function mergeTextIntoModel(model, parsed, opts = {}) {
@@ -1287,18 +1314,39 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
     regNew ??= createFastSimRegistry(subsNew);
     return fromJSON({...diagram, components}, regNew).toJSON();
   };
+  const refuse = (next, diagnostics, where) => {   // the drawing breaks a hard rule (a wire over a shaft): it is never installed
+    failed = layout.refused = true;
+    layout.diagnostics.push(...diagnostics.map((d) => ({ ...d, where })));   // without a drawing, what else it could not keep does not matter
+    next.diagram = null; delete next.wiring;
+    return next;
+  };
+  /** The wires of the parts that the text moved are routed again: the diagram to install, or null after a refusal (`refused` has the reasons). */
+  const settle = (before, after, reg, wiresOf, pinsMoved = false) => {
+    if (opts.moves === 'keep') return { diagram: after };
+    const moved = movedComponents(before, after);
+    if (!moved.length && !wiresOf && !pinsMoved) return { diagram: after };
+    const own = moved.length ? wiresOfComponents(after, reg, moved) : [];
+    const r = settleDiagram({ registry: reg, before, beforeRegistry: regOld, after, reroute: wiresOf ? own.filter(wiresOf) : own });
+    if (r.status === 'refused') return { diagram: null, refused: r.diagnostics };
+    if (r.status === 'rerouted') layout.rerouted = true;
+    return { diagram: r.document };
+  };
   const rebuild = (dst, src, where) => {
     const next = { ...src };
     try {
-      const r = buildDiagram({ model: src, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid' });
+      const drawn = src.wiring && dst && isObj(dst.diagram) ? followWiring(dst.diagram, src, regOld) : src;
+      if (drawn !== src) layout.rerouted = true;
+      const r = buildDiagram({ model: drawn, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid' });
       const errors = r.diagnostics.filter((d) => d.severity === 'error');   // without a drawing, what else it could not keep does not matter
-      layout.diagnostics.push(...(errors.length ? errors : r.diagnostics).map((d) => ({ ...d, where })));   // the interface shows them by code, in its language
       for (const w of r.warnings) warnings.push(`${where}: ${w}`);
-      if (errors.length) {   // the drawing breaks a hard rule (a wire over a shaft): it is never installed
-        failed = layout.refused = true;
-        next.diagram = null; delete next.wiring;
-        return next;
+      if (errors.length) return refuse(next, errors, where);
+      if (src.wiring && dst && isObj(dst.diagram)) {   // the text has the wires too: the ones it did not change follow the parts it moved
+        const wire = (w) => JSON.stringify([w.from, w.to, w.vertices]), was = new Map(dst.diagram.wires.map((w) => [w.id, wire(w)])), now = new Map(r.diagram.wires.map((w) => [w.id, wire(w)]));
+        const s = settle(dst.diagram, r.diagram, regNew ??= createFastSimRegistry(subsNew), (id) => was.get(id) === now.get(id));
+        if (!s.diagram) return refuse(next, s.refused, where);
+        r.diagram = s.diagram;
       }
+      layout.diagnostics.push(...[...r.diagnostics, ...drawnIrregularities(r.diagram, regNew ??= createFastSimRegistry(subsNew))].map((d) => ({ ...d, where })));   // the interface shows them by code, in its language
       layout.placed += r.stats.placed; layout.netsRouted += r.stats.netsRouted; layout.labelsAdded += r.stats.labelsAdded;
       next.diagram = keepDrawings(r.diagram, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
     } catch (e) {
@@ -1328,8 +1376,16 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
         const next = { ...src };
         let d = clone(dst.diagram);
         changes += patchDiagram(d, src, regOld, subsOld);
-        layout.diagnostics.push(...movedDiagnostics(dst.diagram, d, regOld).map((x) => ({ ...x, where })));
+        followMoved(dst.diagram, d, regOld);
         if (symbolsMoved) d = reconcileDiagram(d, regNew ??= createFastSimRegistry(subsNew));   // the wires follow the pins of a block whose symbol changed
+        const reg = symbolsMoved ? regNew : regOld, s = settle(dst.diagram, d, reg, null, symbolsMoved);   // checked on the drawing that will be installed, with the pins where they end up
+        if (!s.diagram) return refuse(next, s.refused, where);
+        d = s.diagram;
+        // a part put over the pins or the wires of another one would join their nets
+        if (opts.moves !== 'keep' && movedComponents(dst.diagram, d).length && !sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), toNetlist({ ...dst, diagram: d, netlist: undefined }, reg))) {
+          return refuse(next, [{ code: 'contact', severity: 'error', params: { components: movedComponents(dst.diagram, d).join(', ') } }], where);
+        }
+        layout.diagnostics.push(...drawnIrregularities(d, reg).map((x) => ({ ...x, where })));
         next.diagram = keepDrawings(d, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
         return next;
       }

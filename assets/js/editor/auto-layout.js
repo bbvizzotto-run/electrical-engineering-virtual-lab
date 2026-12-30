@@ -46,8 +46,8 @@ const LEGIBLE_WEIGHTS = Object.freeze({mechanical: {flatCross: 50, bend: 24}, po
 /** Weights that compare finished drawings, in tenths of a grid step (the ratios of `wireQualityScore`, plus what a label costs the reader). */
 const LEGIBILITY = Object.freeze({throughBody: 500, nearPin: 150, crossing: 300, uTurn: 200, bend: 40, length: 2, nameLost: 300, label: Object.freeze({power: 120, thermal: 100, interface: 80, signal: 80, mechanical: 8000})});
 const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span than a control net
+const SHAFT_CORNER = 200;   // a corner of a shaft of a gearbox that cannot be straight, in tenths of a grid step: as few as possible
 /** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */
-const SHAFT_CORNER = 200;   // a corner of a shaft that cannot be straight, in tenths of a grid step: as few as possible
 const AUTO_NET_NAME = /^n?\d+$/i;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -442,23 +442,24 @@ export function layoutMetricsByClass(state, registry) {
 export class LayoutError extends Error {
   constructor(code, message, details = undefined) { super(`auto-layout: ${message}`); this.name = 'LayoutError'; this.code = code; if (details !== undefined) this.details = details; }
 }
+/** True for a component that turns the direction of a shaft (descriptor flag `gear`, a gearbox): only the shafts that reach one may have corners. */
+const isGear = (registry, c) => registry.getType(c.type).gear === true;
 /**
- * Hard constraints of the wires in `newIds` that the drawing breaks: [{code: 'shaft-bent'|'forbidden-crossing', wires, classes, at?}].
- * `bentShafts`: pins ('comp.port') of the shafts that cannot be straight (placed by the user, or more than two pins). Only their corners are
- * excused: they are still shafts, and nothing may cross them.
+ * Hard constraints of the wires in `newIds` that the drawing breaks: [{code: 'shaft-bent'|'forbidden-crossing', wires, classes}].
+ * A shaft (mechanical net) is one straight line. Only a net that reaches a gearbox may have corners; it is still a shaft, and nothing may cross it.
  */
-export function domainViolations(state, registry, newIds = new Set(state.wires.map(w => w.id)), bentShafts = []) {
-  const bent = new Set(bentShafts), bentWires = new Set(), out = [];
+export function domainViolations(state, registry, newIds = new Set(state.wires.map(w => w.id))) {
+  const geared = new Set(), out = [];
   const byId = new Map(state.components.map(c => [c.id,c])), cls = new Map(), netOf = new Map();
   for (const n of computeNets(state, registry)) {
     const kinds = n.ports.map(p => componentPorts(registry, byId.get(p.componentId)).find(q => q.id === p.portId)).filter(p => p && p.kind !== 'any').map(portClass);
-    const k = kinds.sort((a,b) => CLASS_RANK[a]-CLASS_RANK[b])[0] ?? 'signal', excused = n.ports.some(p => bent.has(refOf(p.componentId, p.portId)));
-    for (const id of n.wires) { cls.set(id,k); netOf.set(id,n.id); if (excused) bentWires.add(id); }
+    const k = kinds.sort((a,b) => CLASS_RANK[a]-CLASS_RANK[b])[0] ?? 'signal', gear = n.ports.some(p => isGear(registry, byId.get(p.componentId)));
+    for (const id of n.wires) { cls.set(id,k); netOf.set(id,n.id); if (gear) geared.add(id); }
   }
   const segments = [];
   for (const w of state.wires) {
     const k = cls.get(w.id) ?? 'signal', pts = [endpointPosition(state,registry,w.from), ...w.vertices, endpointPosition(state,registry,w.to)];
-    if (newIds.has(w.id) && k === 'mechanical' && !bentWires.has(w.id) && !pts.every(p => p.x === pts[0].x) && !pts.every(p => p.y === pts[0].y)) out.push({code: 'shaft-bent', wires: [w.id], classes: [k]});
+    if (newIds.has(w.id) && k === 'mechanical' && !geared.has(w.id) && !pts.every(p => p.x === pts[0].x) && !pts.every(p => p.y === pts[0].y)) out.push({code: 'shaft-bent', wires: [w.id], classes: [k]});
     for (let i=1;i<pts.length;i++) {
       const a=pts[i-1],b=pts[i]; if (a.x===b.x && a.y===b.y) continue;
       segments.push({id:w.id,k,net:netOf.get(w.id),a,b,x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)});
@@ -467,18 +468,37 @@ export function domainViolations(state, registry, newIds = new Set(state.wires.m
   for (let i=0;i<segments.length;i++) for(let j=i+1;j<segments.length;j++) {
     const a=segments[i],b=segments[j];
     if (!newIds.has(a.id)&&!newIds.has(b.id)) continue;
-    if (a.net===b.net && (a.k!=='mechanical' || bentWires.has(a.id) || ((a.a.x===a.b.x)===(b.a.x===b.b.x)))) continue;
+    const own = a.net===b.net;   // two wires of one shaft that meet at an angle are a corner too
+    if (own && (a.id===b.id || a.k!=='mechanical' || geared.has(a.id) || ((a.a.x===a.b.x)===(b.a.x===b.b.x)))) continue;
     if (Number.isFinite(crossingCost(a.k,b.k))) continue;
     const side=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
     if (a.x0<=b.x1 && b.x0<=a.x1 && a.y0<=b.y1 && b.y0<=a.y1 &&
-      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) out.push({code: 'forbidden-crossing', wires: [a.id,b.id], classes: [a.k,b.k]});
+      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) out.push({code: own ? 'shaft-bent' : 'forbidden-crossing', wires: [a.id,b.id], classes: [a.k,b.k]});
   }
   return out;
 }
 /** Throws LayoutError 'domain-geometry' when a new wire breaks a hard constraint (see `domainViolations`). */
-export function assertDomainGeometry(state, registry, newIds, bentShafts) {
-  const list = domainViolations(state, registry, newIds, bentShafts), v = list[0];
+export function assertDomainGeometry(state, registry, newIds) {
+  const list = domainViolations(state, registry, newIds), v = list[0];
   if (v) throw new LayoutError('domain-geometry', v.code === 'shaft-bent' ? `eixo mecânico não retilíneo (${v.wires[0]})` : `cruzamento proibido (${v.classes.join('/')}, ${v.wires.join('/')})`, list);
+}
+/**
+ * The hard constraints a drawing breaks, each with a `key` that does not depend on the ids of the wires (the kind of the violation and the pins of
+ * the nets), the components on those nets and the wires. Two drawings of one circuit are compared by it: what a drawing already had is told apart
+ * from what a change would add.
+ */
+export function drawingViolations(state, registry) {
+  const list = domainViolations(state, registry);
+  if (!list.length) return [];
+  const byId = new Map(state.components.map(c => [c.id, c])), of = new Map();
+  for (const n of computeNets(state, registry)) {
+    const pins = n.ports.filter(p => !registry.getType(byId.get(p.componentId).type).netLabel);
+    for (const id of n.wires) of.set(id, {key: pins.map(p => refOf(p.componentId, p.portId)).sort().join(' '), components: pins.map(p => p.componentId)});
+  }
+  return list.map(v => {
+    const nets = v.wires.map(id => of.get(id)).filter(Boolean);
+    return {...v, nets: nets.map(n => n.key.split(' ').slice(0, 3).join('–')), key: `${v.code}: ${[...new Set(nets.map(n => n.key))].sort().join(' x ')}`, components: [...new Set(nets.flatMap(n => n.components))]};
+  });
 }
 /** Pairs of components whose body boxes (inflated by `margin`) overlap. */
 export function bodyOverlaps(state, registry, sizeOf, margin = 0) {
@@ -645,15 +665,42 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,max
 }
 
 const DIAGNOSTIC_TEXT = {
-  'shaft-bent': (p) => `rede ${p.net}: eixo entre ${p.pins} desenhado com curvas (não pôde ficar reto)`,
-  'domain-impossible': (p) => `sem traçado que respeite as regras por domínio entre os componentes fixos: ${p.count} violação(ões) no desenho (${p.details})`,
+  'shaft-impossible': (p) => `sem traçado que respeite as regras por domínio: eixo(s) sem engrenagem que não podem ficar retos (${p.details})`,
+  'domain-impossible': (p) => `sem traçado que respeite as regras por domínio: ${p.count} cruzamento(s) proibido(s) (${p.details})`,
 };
 const diagnosticText = (code, params) => DIAGNOSTIC_TEXT[code]?.(params) ?? code;
 const CANDIDATE_FAILURES = new Set(['domain-geometry', 'connectivity', 'routing', 'placement']);
 /** True for the failure of a drawing (LayoutError), after which another way of drawing may be tried; false for a defect of the program, which must be passed on. */
 export const isLayoutFailure = (e) => e instanceof LayoutError;
 
+/** The errors of a drawing that breaks hard constraints, one per kind of rule: [{code, severity: 'error', params: {count, details, components}}]. */
+function refusalOf(list) {
+  const of = (code, items, detail) => (items.length ? [{code, severity: 'error', params: {count: items.length, details: [...new Set(items.map(detail))].join('; '), components: [...new Set(items.flatMap(v => v.components))].join(', ')}}] : []);
+  return [...of('shaft-impossible', list.filter(v => v.code === 'shaft-bent'), v => v.nets[0]),
+    ...of('domain-impossible', list.filter(v => v.code !== 'shaft-bent'), v => `${v.nets.join(' × ')} (${v.classes.join('/')})`)];
+}
+const REROUTE_ROUNDS = 4;   // times that the kept nets in the way of a new one are routed again too
+
+/**
+ * Draws a netlist (docs/VISUAL-EDITOR.md, "Auto-layout"). The nets of `previous` that did not change keep their wires; when a kept net leaves no
+ * valid path for a new one, it is routed again as well. `options.reroute`: ids of wires of `previous` whose nets are routed again in any case.
+ * A drawing with a diagnostic of severity 'error' breaks a hard constraint: it is only for inspection.
+ */
 export function autoLayout(args) {
+  let result = searchLayout(args), reroute = new Set(args.options?.reroute ?? []);
+  const old = new Set((args.previous?.wires ?? []).map(w => w.id)), failed = r => r.diagnostics.some(d => d.severity === 'error');
+  for (let n = 0; n < REROUTE_ROUNDS && failed(result); n++) {
+    const more = result.stats.domainViolations.flatMap(v => v.wires).filter(id => old.has(id) && !reroute.has(id) && result.document.wires.some(w => w.id === id));
+    if (!more.length) break;
+    reroute = new Set([...reroute, ...more]);
+    const next = searchLayout({...args, options: {...args.options, reroute: [...reroute]}});
+    next.stats.expansions += result.stats.expansions;
+    result = next;
+  }
+  result.stats.rerouted = [...reroute];
+  return result;
+}
+function searchLayout(args) {
   const legacy = args.options?.priority === false;
   const work = {expansions: 0};   // of the whole call
   const once = (orient, shaftSlack = 0, routingProfile = 'base', extra = {}) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed: false, bendShafts: false, ...extra, work}});
@@ -716,18 +763,16 @@ export function autoLayout(args) {
       add(name);
     }
     if (!pool.length && places) add('legible');
-    // A chain of shafts that closes on itself cannot be lined up by the placement either: its shafts get corners (and the notice), but are still not crossed.
+    // A chain of gearboxes that closes on itself cannot be lined up by the placement either: the shafts of the gearboxes get corners, but are still not crossed.
     if (!pool.length && geometryFailed) for (const name of ['base','legible']) for (const orient of orientations) { const r = attempt(orient,0,name,{bendShafts: true}); if (r) pool.push(r); }
     if (!pool.length) {
-      // Components fixed by the user can enclose a pin, and then no drawing keeps the domain rules. The circuit is still drawn, with the connectivity
-      // checked and the fewest violations found, and the result carries them; any other failure is an error.
-      if (!geometryFailed || !args.netlist.components.some(c => known.has(c.id))) throw error;
-      const forced = ['base','legible'].flatMap(name => orientations.map(orient => attempt(orient,0,name,{relaxed: true}))).filter(Boolean)
+      // Positions can leave no valid drawing: a shaft between pins out of line, a pin enclosed by shafts. The circuit is still drawn, with the
+      // connectivity checked and the fewest violations found, and the result carries them as errors; any other failure is thrown.
+      if (!geometryFailed) throw error;
+      const forced = ['base','legible'].flatMap(name => orientations.map(orient => attempt(orient,0,name,{relaxed: true, bendShafts: true}))).filter(Boolean)
         .sort((a,b) => a.stats.domainViolations.length-b.stats.domainViolations.length || byQuality(a,b))[0];
       if (!forced) throw error;
-      const list = forced.stats.domainViolations, params = {count: list.length, details: list.map(v => `${v.nets.join(' × ')} (${v.classes.join('/')})`).join('; '), components: [...new Set(list.flatMap(v => v.components))].join(', ')};
-      forced.diagnostics.push({code: 'domain-impossible', severity: 'error', params});
-      forced.warnings.push(diagnosticText('domain-impossible', params));
+      for (const d of refusalOf(forced.stats.domainViolations)) { forced.diagnostics.push(d); forced.warnings.push(diagnosticText(d.code, d.params)); }
       forced.stats.warnings = forced.warnings.length;
       return finish(forced);
     }
@@ -744,7 +789,7 @@ export function autoLayout(args) {
     const previousIds=new Set((args.previous?.wires??[]).map(w=>w.id));
     const only=new Set(winner.document.wires.filter(w=>!previousIds.has(w.id)).map(w=>w.id));
     const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
-    const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only,winner.stats.bentShafts);return true;}catch{return false;}};
+    const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
     if (only.size) {
       const polished=clearPinsFromWires(winner.document,registry,{only,grid:G,bodyOf,hierarchical:true,extended:true,polish:true,keepLeads:!!winner.stats.bridgeGroups,rounds:2,maxWiresPerRound:8,acceptCandidate:valid});
       if(polished.moved && valid(polished.state)) {
@@ -781,7 +826,7 @@ export function autoLayout(args) {
       const expected=partition(winner.document);
       const acceptCandidate=(candidate,previous)=>{
         try{
-          assertDomainGeometry(candidate,registry,undefined,winner.stats.bentShafts);
+          assertDomainGeometry(candidate,registry);
           fromJSON(candidate,registry);
           const a=report(candidate),b=report(previous);
           return partition(candidate)===expected&&hits(a)<hits(b)&&
@@ -872,15 +917,17 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
 
   /* ---------- 3. which previous nets survive ---------- */
   const keptNets = [];                         // {net (computeNets entry), name}
+  const reroute = new Set(options.reroute ?? []);   // wires whose nets are not kept
   const prevHelpers = new Set();               // ids of previous components that are not real (labels, ground symbols)
   const isHelperPrev = (c) => !comps.has(c.id) && (isLabelType(c.type) || groundSet.has(c.type));
   let prevNets = [];
   if (prev) {
     for (const c of prev.components) if (isHelperPrev(c)) prevHelpers.add(c.id);
-    prevNets = computeNets(prev, registry);
+    prevNets = computeNets(prev, options.pieces ? wiresOnly(registry) : registry);
     const manualRefs = new Set(prev.components.flatMap((c) => allPorts(registry, c).filter((p) => p.manual).map((p) => refOf(c.id, p.id))));
     const portsByNet = new Map();
     for (const pn of prevNets) {
+      if (pn.wires.some((id) => reroute.has(id))) continue;
       const realPins = pn.ports.filter((p) => keptReal.has(p.componentId) && !manualRefs.has(refOf(p.componentId, p.portId))).map((p) => refOf(p.componentId, p.portId));   // a wire on a pin of the busbar's grid keeps its net
       const foreign = pn.ports.some((p) => !keptReal.has(p.componentId) && !prevHelpers.has(p.componentId));
       if (foreign || !realPins.length || realPins.some((r) => moved.has(r.split('.')[0]))) continue;
@@ -1046,7 +1093,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const obstacles = bodyComps().map((c) => ({...boxOf(c, sizeOf(c))})).map((b) => ({x: b.x0 + 1, y: b.y0 + 1, width: b.x1 - b.x0 - 2, height: b.y1 - b.y0 - 2}));
     const rest = pts.slice(1);
     const existing = [];
-    const forbidden = domainPolicy && kind ? [...router.occ.entries()].filter(([,o]) => o.kind && !Number.isFinite(crossingCost(kind,o.kind))).map(([k]) => ({x:router.ox+(k%router.W)*G-1,y:router.oy+Math.floor(k/router.W)*G-1,width:2,height:2})) : [];
+    // in the drawing that only shows what is impossible, a shaft whose pins are in line stays straight: what is reported is the wire in its way
+    const forbidden = domainPolicy && kind && !(options.relaxed && kind === 'mechanical') ? [...router.occ.entries()].filter(([,o]) => o.kind && !Number.isFinite(crossingCost(kind,o.kind))).map(([k]) => ({x:router.ox+(k%router.W)*G-1,y:router.oy+Math.floor(k/router.W)*G-1,width:2,height:2})) : [];
     while (rest.length) {
       let best = null;
       for (const p of rest) for (const q of joined) { const d = dist1(p.pos, q.pos); if (!best || d < best.d) best = {p, q, d}; }
@@ -1082,6 +1130,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     commitStub(pl); return true;
   }
   const labelName = (net) => {
+    const own = net.pins.find((p) => isLabelType(p.comp.type));   // drawn again with its label (`pieces`): the net keeps that name
+    if (own) return own.comp.params[d_of(own.comp.type).netLabel.param];
     if (namedNets.has(net.name)) return net.name;
     const base = /^[A-Za-z_]/.test(net.name) ? net.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 20) : `n${String(net.name).replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 20);
     let name = base || 'n', k = 2;
@@ -1100,16 +1150,17 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const refNets = netList.filter((n) => n.reference);
   const keptNetNames = new Set(keptNets.map((k) => k.net.name));
   const routedFirst = new Set(), placedNow = new Set(todo.map((c) => c.id));
-  stats.bentShafts = [];
-  if (domainPolicy) for (const n of netList) {
-    if (n.reference || n.pins.length < 2 || keptNetNames.has(n.name) || !n.pins.every(p => portClass(p.port) === 'mechanical')) continue;
+  let bentShafts = 0;
+  // the shafts that must be straight have one path each: they come before the ones that a gearbox may turn
+  const shafts = netList.filter((n) => !n.reference && n.pins.length > 1 && !keptNetNames.has(n.name) && n.pins.every((p) => portClass(p.port) === 'mechanical'));
+  const turns = (n) => Number(n.pins.some((p) => isGear(registry, p.comp)));
+  if (domainPolicy) for (const n of shafts.sort((a, b) => turns(a) - turns(b))) {
     const tag = ++tagSeq, r = router.routeNet(tag,n.pins.map(p=>p.ref),classWeights('mechanical'));
     if (r.ok) { routedFirst.add(n.name); stats.netsRouted++; }
-    // only a placement of this call can be tried again; the user's components stay where they are. The shaft gets corners and is reported; it is
-    // still a shaft, which no other wire may cross
-    else if (options.bendShafts || n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) {
-      stats.bentShafts.push(...n.pins.map((p) => p.ref));
-      diagnose('shaft-bent', {net: n.name, pins: n.pins.map((p) => p.ref).join(', ')});
+    // The shaft of a gearbox may turn, as little as possible, when the positions are given or no placement makes it straight. Any other shaft is a
+    // straight line or the drawing is not valid.
+    else if (n.pins.some((p) => isGear(registry, p.comp)) && (options.bendShafts || n.pins.every((p) => !placedNow.has(p.comp.id)))) {
+      bentShafts++;
       if (router.routeNet(++tagSeq, n.pins.map((p) => p.ref), {...classWeights('mechanical'), bend: SHAFT_CORNER, corners: true}).ok) { routedFirst.add(n.name); stats.netsRouted++; }
     }
   }
@@ -1152,13 +1203,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     return sum + (9-free);
   },0);
   const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name) && !routedFirst.has(n.name)).map((n) => ({n, span: spanOf(n), rank: profile.topology&&netClass(n)==='thermal'&&n.pins.length>2 ? -1 : CLASS_RANK[netClass(n)], difficulty: profile.hardestFirst ? difficulty(n) : 0})).sort((a, b) => a.rank - b.rank || b.difficulty - a.difficulty || a.span - b.span);
+  const unlabeled = (n) => n.pins.filter((p) => !isLabelType(p.comp.type));
   const labelCapable = (n) => {
-    const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
+    const kinds = new Set(unlabeled(n).map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
     if (n.pins.some((p) => isTie(p.comp))) return false;   // the bar already is the node: wires to it, never labels
     // a shaft (rotational mechanical net) is never drawn with net labels: only wires
     if (n.pins.some((p) => p.port.domain === 'mechanical')) return false;
-    return kinds.has('e') ? new Set(n.pins.map(domainOf)).size === 1 && labels.phys.has(n.pins[0].port.domain) : !!(labels.goto && labels.from);
+    return kinds.has('e') ? new Set(unlabeled(n).map(domainOf)).size === 1 && labels.phys.has(unlabeled(n)[0].port.domain) : !!(labels.goto && labels.from);
   };
   const backward = (n) => {
     if (n.pins.some((p) => isPhysical(p.port))) return false;
@@ -1166,6 +1218,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     return drv.some((d) => con.some((c) => router.pinPos(c.ref).x <= router.pinPos(d.ref).x));
   };
   function labelNet(n, maxWireCost = Infinity, singletons = false) {
+    if (unlabeled(n).length < n.pins.length) return tryLabelNet({...n, pins: unlabeled(n)}, maxWireCost, unlabeled(n).map((p) => [p]), singletons, labelName(n));
     // Keep short local connections wired, using one label per cluster rather than one per pin.
     if (!singletons && domainPolicy && routerKind === 'grid' && (profile.hybrid || (legible && netClass(n) === 'power')) && n.pins.length >= 3) {
       const groups = clusterLabelPins(n.pins, p => router.pinPos(p.ref), netClass(n) === 'power' ? 120 * (profile.cluster ?? 1) : 160);
@@ -1173,9 +1226,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     return tryLabelNet(n,maxWireCost,n.pins.map(p=>[p]),singletons);
   }
-  function tryLabelNet(n, maxWireCost, groups, strict = false) {
+  function tryLabelNet(n, maxWireCost, groups, strict = false, given = null) {
     const hybrid = groups.some(g => g.length > 1);
-    const name = labelName(n);
+    const name = given ?? labelName(n), reserved = given !== null || namedNets.has(name);
     const kinds = isPhysical(n.pins[0].port) ? 'phys' : 'sig';
     const plans = [];
     for (const group of groups) {
@@ -1183,7 +1236,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const pin = group.find(p=>p.port.kind === 'signal-out') ?? group[0];
       const type = kinds === 'phys' ? labels.phys.get(pin.port.domain) : (pin.port.kind === 'signal-out' ? labels.goto : labels.from);
       const pl = planStub(pin, type, name);
-      if (!pl) { plans.forEach(dropPlan); if (!namedNets.has(name)) labelNames.delete(name); return false; }
+      if (!pl) { plans.forEach(dropPlan); if (!reserved) labelNames.delete(name); return false; }
       plans.push({...pl, group});
     }
     if (domainPolicy && routerKind === 'grid') {
@@ -1209,7 +1262,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
           for (const pl of plans) commitStub(pl);
         } else {
           for(const pl of plans) dropPlan(pl);
-          if (!namedNets.has(name)) labelNames.delete(name);
+          if (!reserved) labelNames.delete(name);
           return false;
         }
       }
@@ -1290,9 +1343,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // a wire keeps one grid step from the pins it does not end at (see wire-clearance.js)
   const qualityBodyOf = c => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; };
   let documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G, hierarchical: repair, extended: repair, rounds: repair ? 2 : 4, maxWiresPerRound: domainPolicy ? 8 : Infinity,
-    acceptCandidate: domainPolicy ? candidate => { try { assertDomainGeometry(candidate,registry,drawnNow,stats.bentShafts); return true; } catch { return false; } } : null, bodyOf: qualityBodyOf}).state;
+    acceptCandidate: domainPolicy ? candidate => { try { assertDomainGeometry(candidate,registry,drawnNow); return true; } catch { return false; } } : null, bodyOf: qualityBodyOf}).state;
   if (domainPolicy) {
-    try { assertDomainGeometry(documentJSON, registry, drawnNow, stats.bentShafts); }
+    try { assertDomainGeometry(documentJSON, registry, drawnNow); }
     catch { documentJSON = documentJSON1; }
   }
   for (const c of documentJSON.components) {   // component counters follow the ids in use
@@ -1306,14 +1359,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   let state;
   try { ({state} = fromJSON(documentJSON, registry)); }
   catch (e) { if (e?.name !== 'EditorError') throw e; throw new LayoutError('routing', `desenho inválido: ${e.message}`); }   // a route that closes on itself, for example
-  assertConnectivity(state, registry, nets, groundSet, refNames);
+  if (!options.pieces) assertConnectivity(state, registry, nets, groundSet, refNames);   // `rerouteWires` compares the whole drawings
   // every path is checked; only the last resort (`relaxed`) and the comparator without priorities may return a drawing that breaks a rule, and both say so
-  stats.domainViolations = domainViolations(state, registry, drawnNow, stats.bentShafts).map((v) => ({...v, ...netsOfWires(state, v.wires)}));
-  if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow, stats.bentShafts);
-  const lost = namesLost(state);
+  stats.domainViolations = domainViolations(state, registry, drawnNow).map((v) => ({...v, ...netsOfWires(state, v.wires)}));
+  if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow);
+  const lost = options.pieces ? [] : namesLost(state);
   stats.namesLost = lost.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
   if (lost.length) diagnose('net-names-lost', {names: lost.map((n) => n.name).join(', '), count: lost.length}, 'info');
-  shaftsOpen = Math.max(shaftsOpen, diagnostics.filter((d) => d.code === 'shaft-bent').length);
+  shaftsOpen = Math.max(shaftsOpen, bentShafts);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
   return {document: documentJSON, stats, warnings, diagnostics};
   /** Names of the nets of some wires and the components on them, to tell the user where a rule is broken. */
@@ -1853,16 +1906,16 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
    * orientation, every two-pin mechanical net between components placed here is made straight: starting from a component that stays put, its neighbour
    * across the shaft takes the orientation (only when `options.orient === true`) and the distance along the shaft that put the two pins on one line facing
    * each other, without overlapping another body or having a body on the segment. Chains and 90-degree gearboxes follow link by link. A shaft that cannot
-   * be aligned (pins already placed by the caller or by `previous`, a net of three or more pins, a loop) stays as it is and gets a warning.
+   * be aligned (pins already placed by the caller or by `previous`, a net of three or more pins, a loop) stays as it is: only a gearbox may turn it.
    */
   function alignShafts(list) {
     const movable = new Set(list.map((c) => c.id)), isMech = (p) => p.port.domain === 'mechanical';
-    const links = [];
+    const links = [], geared = (n) => n.pins.some((p) => isGear(registry, p.comp));   // the shaft of a gearbox may turn: no notice when it does
     for (const n of nets.values()) {
       if (n.reference || n.pins.length < 2 || !n.pins.every(isMech)) continue;
       const pins = n.pins;
       if (pins.length === 2 && pins[0].comp.id !== pins[1].comp.id) links.push({net: n, pins});
-      else { shaftsOpen++; warnings.push(`rede ${n.name}: eixo com ${pins.length} pinos não pode ser traçado sem curvas`); }
+      else { shaftsOpen++; if (!geared(n)) warnings.push(`rede ${n.name}: eixo com ${pins.length} pinos não pode ser traçado sem curvas`); }
     }
     if (!links.length) return;
     const placedOf = (c, pl) => ({...c, position: {x: pl.x, y: pl.y}, rotation: pl.rotation, mirror: pl.mirror});
@@ -1917,12 +1970,12 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       let progress = false;
       for (const l of [...pending]) {
         const [p, q] = l.pins, ap = anchored.has(p.comp.id), aq = anchored.has(q.comp.id);
-        if (ap && aq) { pending.delete(l); if (!shaftStraight(p, q)) { shaftsOpen++; warnings.push(`rede ${l.net.name}: eixo entre ${p.ref} e ${q.ref} não pôde ser alinhado (componentes fixos)`); } continue; }
+        if (ap && aq) { pending.delete(l); if (!shaftStraight(p, q)) { shaftsOpen++; if (!geared(l.net)) warnings.push(`rede ${l.net.name}: eixo entre ${p.ref} e ${q.ref} não pôde ser alinhado (componentes fixos)`); } continue; }
         if (!ap && !aq) continue;
         const [a, b] = ap ? [p, q] : [q, p];
         pending.delete(l); progress = true;
         if (attach(a, b)) anchored.add(b.comp.id);
-        else { anchored.add(b.comp.id); shaftsOpen++; warnings.push(`rede ${l.net.name}: sem espaço para alinhar o eixo entre ${a.ref} e ${b.ref}`); }
+        else { anchored.add(b.comp.id); shaftsOpen++; if (!geared(l.net)) warnings.push(`rede ${l.net.name}: sem espaço para alinhar o eixo entre ${a.ref} e ${b.ref}`); }
       }
       if (progress) continue;
       // nothing is anchored in the remaining chains: the first component (netlist order) stays and the others follow
@@ -2013,6 +2066,85 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const st = {components: prev.components, junctions: prev.junctions, wires: prev.wires.filter((w) => keptWireIds.has(w.id))};
     return st.wires.flatMap((w) => { const a = endpointPosition(prev, registry, w.from), b = endpointPosition(prev, registry, w.to); const p = [a, ...w.vertices, b]; return p.slice(1).map((q, i) => ({a: p[i], b: q})); });
   }
+}
+
+/** The registry as seen by the wires alone: a label is a pin like any other, so two pieces of a net joined only by their labels are two nets. */
+const wiresOnly = (registry) => ({__proto__: registry, getType: (t) => { const d = registry.getType(t); return d.netLabel ? {...d, netLabel: undefined} : d; }});
+/** Which pins are joined in a drawing, leaving out the components in `skip`. */
+const partitionOf = (state, registry, skip) => computeNets(state, registry).map((n) => n.ports.filter((p) => !skip.has(p.componentId)).map((p) => refOf(p.componentId, p.portId)).sort().join(' '))
+  .filter((t) => t.includes(' ')).sort().join('\n');
+/**
+ * Routes some wires of a drawing again, on the drawing itself: every component, label and ground symbol stays where it is and every other wire is
+ * kept, unless it leaves no valid path (then it is routed again too). A net that can take labels gets them when there is no path for its wires.
+ * @returns {{document:object|null, rerouted:number, diagnostics:object[]}} `document` is null when there is no valid drawing; `diagnostics` says why.
+ */
+export function rerouteWires({registry, document, wires, options = {}}) {
+  const {state} = fromJSON(document, registry), base = fromJSON(document, registry).toJSON(), ids = new Set(wires);
+  const pieces = computeNets(state, wiresOnly(registry)), net = new Map();
+  for (const n of pieces) if (n.ports.length > 1) for (const p of n.ports) net.set(refOf(p.componentId, p.portId), refOf(n.ports[0].componentId, n.ports[0].portId));
+  const components = state.components.filter((c) => componentPorts(registry, c).length).map((c) => ({id: c.id, type: c.type, params: c.params, ...(c.disabled ? {disabled: true} : {}), ...(c.bypass ? {bypass: true} : {}), ...(c.group ? {group: c.group} : {}),
+    ports: Object.fromEntries(componentPorts(registry, c).map((p) => [p.id, net.get(refOf(c.id, p.id))]).filter(([, n]) => n !== undefined))}));
+  const last = (list, letter) => list.reduce((m, x) => Math.max(m, Number(new RegExp(`^${letter}(\\d+)$`).exec(x.id)?.[1] ?? 0)), 0);
+  const counters = {component: {...base.counters?.component}, wire: Math.max(base.counters?.wire ?? 0, last(base.wires, 'W')), junction: Math.max(base.counters?.junction ?? 0, last(base.junctions, 'J'))};
+  const run = (router) => autoLayout({registry, netlist: {components}, previous: {...base, counters}, options: {...options, router, orient: false, pieces: true, groundTypes: {}, referenceNames: [], namedNets: [], reroute: [...ids]}});
+  const failed = (e) => ({document: null, rerouted: 0, diagnostics: [{code: 'layout-failed', severity: 'error', params: {message: e.message}}]});
+  let r;
+  try { r = run('grid'); } catch (e) {
+    if (!isLayoutFailure(e)) throw e;
+    try { r = run('pair'); } catch (e2) { if (!isLayoutFailure(e2)) throw e2; return failed(e); }
+  }
+  const errors = r.diagnostics.filter((d) => d.severity === 'error');
+  if (errors.length) return {document: null, rerouted: 0, diagnostics: errors};
+  // only the wires that changed are taken from the result: what the layout does not know (drawings, loose wires) stays as it was
+  const kept = new Set(r.document.wires.map((w) => w.id)), had = new Set(base.components.map((c) => c.id));
+  const gone = pieces.filter((n) => n.ports.length > 1 && n.wires.some((id) => !kept.has(id)));
+  const goneWires = new Set(gone.flatMap((n) => n.wires)), goneJunctions = new Set(gone.flatMap((n) => n.junctions)), oldWires = new Set(base.wires.map((w) => w.id)), oldJunctions = new Set(base.junctions.map((j) => j.id));
+  const next = {...base, counters: {component: {...counters.component, ...r.document.counters.component}, wire: r.document.counters.wire, junction: r.document.counters.junction},
+    wires: [...base.wires.filter((w) => !goneWires.has(w.id)), ...r.document.wires.filter((w) => !oldWires.has(w.id))],
+    junctions: [...base.junctions.filter((j) => !goneJunctions.has(j.id)), ...r.document.junctions.filter((j) => !oldJunctions.has(j.id))]};
+  const added = r.document.components.filter((c) => !had.has(c.id)), wired = new Set(next.wires.flatMap((w) => [w.from.componentId, w.to.componentId]));
+  // the label of a net that is now drawn with a label at each pin has nothing left to name
+  const loose = new Set(gone.flatMap((n) => n.ports.map((p) => p.componentId)).filter((id) => registry.getType(state.components.find((c) => c.id === id).type).netLabel && !wired.has(id)));
+  next.components = [...base.components.filter((c) => !loose.has(c.id)), ...added];
+  try {
+    const out = fromJSON(next, registry), skip = new Set([...loose, ...added.map((c) => c.id)]);
+    if (partitionOf(out.state, registry, skip) !== partitionOf(state, registry, skip)) throw new LayoutError('connectivity', 'as ligações do desenho mudariam');
+    return {document: out.toJSON(), rerouted: gone.length, diagnostics: []};
+  } catch (e) { if (e?.name !== 'EditorError' && !isLayoutFailure(e)) throw e; return failed(e); }
+}
+/** Warning for a drawing that is kept although it breaks hard constraints (an older drawing): [] when it breaks none. */
+export function irregularities(document, registry) {
+  const list = drawingViolations(fromJSON(document, registry).state, registry);
+  return list.length ? [{code: 'irregular-drawing', severity: 'warning', params: {count: list.length, details: [...new Set(list.map(describe))].join('; '), components: [...new Set(list.flatMap((v) => v.components))].join(', ')}}] : [];
+}
+const describe = (v) => (v.code === 'shaft-bent' ? v.nets[0] : `${v.nets.join(' × ')} (${v.classes.join('/')})`);
+/**
+ * What becomes of a drawing after its components moved (or a wire was drawn): the wires in `reroute`, and the ones that now break a hard constraint
+ * that `before` did not break, are routed again. The result is 'rerouted', 'kept' (`after` as it is, which adds no violation) or 'refused' (no valid
+ * drawing: `document` is null and the last valid one, `before`, is to be kept), with the errors to show. What `before` already broke is never refused.
+ * `only`: kinds of violation to look at.
+ */
+export function settleDrawing({registry, before, beforeRegistry = registry, after, reroute = [], options = {}, only = null}) {
+  const keys = (v) => [v.key, `${v.code} ${v.wires.join(' ')}`];
+  const known = new Set(before ? drawingViolations(fromJSON(before, beforeRegistry).state, beforeRegistry).flatMap(keys) : []);
+  const fresh = (document) => drawingViolations(fromJSON(document, registry).state, registry).filter((v) => (!only || only.includes(v.code)) && !keys(v).some((k) => known.has(k)));
+  // of the two wires of a new crossing, the one that the edit changed is routed again; the other only if there is no other way (autoLayout)
+  const lines = (document, reg) => { const {state} = fromJSON(document, reg); return new Map(state.wires.map((w) => [w.id, JSON.stringify([endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].map((p) => [p.x, p.y]))])); };
+  const bad = fresh(after), was = bad.length && before ? lines(before, beforeRegistry) : new Map(), now = bad.length ? lines(after, registry) : new Map();
+  const toRoute = (v) => { const changed = v.wires.filter((id) => was.get(id) !== now.get(id)); return changed.length ? changed : v.wires; };
+  const wires = [...new Set([...reroute, ...bad.flatMap(toRoute)])];
+  if (!wires.length) return {status: 'kept', document: after, diagnostics: []};
+  const {state} = fromJSON(after, registry), aligned = (id) => { const w = state.wires.find((x) => x.id === id), a = endpointPosition(state, registry, w.from), b = endpointPosition(state, registry, w.to); return a.x === b.x || a.y === b.y; };
+  const refused = () => ({status: 'refused', document: null, diagnostics: refusalOf(bad)});
+  if (bad.some((v) => v.code === 'shaft-bent' && !v.wires.every(aligned))) return refused();   // no route makes that shaft straight
+  const r = rerouteWires({registry, document: after, wires, options});
+  if (r.document && !fresh(r.document).length) return {status: 'rerouted', document: r.document, diagnostics: r.diagnostics};
+  return bad.length ? refused() : {status: 'kept', document: after, diagnostics: []};
+}
+/** The wires of the nets that reach some components (each piece of a net joined only by labels counts alone). */
+export function wiresOfComponents(document, registry, ids) {
+  const set = new Set(ids);
+  return computeNets(fromJSON(document, registry).state, wiresOnly(registry)).filter((n) => n.ports.some((p) => set.has(p.componentId))).flatMap((n) => n.wires);
 }
 
 /** Asserts that the nets computed from the document are the nets of the netlist; throws Error('auto-layout: ...') otherwise. */

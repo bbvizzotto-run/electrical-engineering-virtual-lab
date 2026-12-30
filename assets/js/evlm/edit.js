@@ -402,7 +402,8 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
   values = snapshotValues(values);
   let view = viewer(String(text), { lang, values });
   const past = [], future = [];
-  const go = (next) => { view = viewer(next, { lang, values, previous: view }); return view; };
+  // `moves: 'keep'`: the positions and the wires of an edit made in the diagram are the ones on the screen
+  const go = (next, moves) => { view = viewer(next, { lang, values, previous: view, moves }); return view; };
   /** Applies diagram edits one after the other, each on the view of the text the previous one left; nothing is committed here. */
   const run = (steps) => {
     let v = view, info = {};
@@ -414,14 +415,14 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       const r = fn(v, tree, v.text, args);
       info = { ...info, ...(r.info ?? {}) };
       const next = applyEdits(v.text, r.edits);
-      v = next === v.text ? v : viewer(next, { lang, values, previous: v });
+      v = next === v.text ? v : viewer(next, { lang, values, previous: v, moves: 'keep' });
     }
     return { text: v.text, info };
   };
   const commit = (next) => {
     if (next === view.text) return view;
     past.push(view.text); future.length = 0;
-    return go(next);
+    return go(next, 'keep');
   };
   return {
     get view() { return view; },
@@ -457,7 +458,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       const r = run(steps);
       // `accept(view)` sees the view of the new text before anything is kept: when it throws, the document, its revisions and both
       // histories stay exactly as they were
-      if (accept && r.text !== view.text) accept(viewer(r.text, { lang, values, previous: view }));
+      if (accept && r.text !== view.text) accept(viewer(r.text, { lang, values, previous: view, moves: 'keep' }));
       return { ...r.info, view: commit(r.text) };
     },
     undo() { if (!past.length) return view; future.push(view.text); return go(past.pop()); },

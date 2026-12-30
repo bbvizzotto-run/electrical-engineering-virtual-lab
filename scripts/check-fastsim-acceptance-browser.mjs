@@ -7,6 +7,7 @@ import {launchPage} from './lib/browser-page.mjs';
 import {runEvlm} from '../assets/js/evlm/run.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {enclosedShaft} from '../tests/helpers/enclosed-shaft.mjs';
+import {undrawnTrial} from './lib/fastsim-undrawn-trial.mjs';
 
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
 const page = await launchPage({shots});
@@ -130,6 +131,7 @@ try {
   await ev(`${T}.openModelText(${J(enclosedShaft())}, 'impossivel.evlm')`); await wait(async () => (await drawing2()) === '[0,[]]', 'netlist mode');
   assert.match(await errors(), /Drawing not installed/); assert.equal(await ev(`document.querySelector('#text-notice').hidden`), false);
   assert.ok(Math.abs(await simulate() - 1) < 1e-9, 'and it runs');
+  await undrawnTrial({ev, wait, cdp, sleep});
 
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Acceptance trial of the widgets in the FastSim: passed.');

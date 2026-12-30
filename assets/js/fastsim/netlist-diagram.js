@@ -3,13 +3,13 @@
  * models, docs/FAST-SIM-TEXT.md) into an editor diagram, from scratch or incrementally on top of an existing one. Pure module.
  * @module fastsim/netlist-diagram
  */
-import { autoLayout, completeParams, isLayoutFailure, LayoutError } from '../editor/auto-layout.js';
+import { autoLayout, completeParams, isLayoutFailure, LayoutError, settleDrawing } from '../editor/auto-layout.js';
 import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastSimRegistry, getSubSpec } from './submodel.js';
 import { sizedSubSpec } from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
 import { toNetlist } from './model.js';
 import { bundleNetlist, groupNetsOf, isVisualBlock, VISUAL_BLOCK_TYPES } from './visual-blocks.js?v=1.1.183';
-import { componentPorts } from '../editor/document.js?v=1.1.183';
+import { componentPorts, FORMAT } from '../editor/document.js?v=1.1.183';
 
 const DESC = fastsimDomain.types;
 const GROUND_TYPES = Object.freeze({ electrical: 'ground', mechanical: 'mech_ground', thermal: 'thermal_ground' });
@@ -151,11 +151,17 @@ function connectionsEqual(a, b) {
   };
   return partition(a) === partition(b);
 }
+/** Size of the body of a component; an instance is the size of the frame its values choose (stretched, one-line: D13). */
+function bodySize(c) { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; }
+/** `settleDrawing` (editor/auto-layout.js) for a FastSim diagram: a move keeps the domain rules, by routing the wires again, or is refused. */
+export function settleDiagram({ before, after, ...args }) {   // `before` and `after`: documents, or states of the editor
+  const document = (x) => (x && !x.format ? { format: FORMAT, ...x } : x);
+  return settleDrawing({ ...args, before: document(before), after: document(after), options: { sizeOf: bodySize, domain: 'fastsim' } });
+}
 function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true }, registry, nl, bundles) {
   let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}), ...(c.bypass ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }));
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry, model.drawings);
-  // an instance is the size of the frame its values choose (stretched, one-line: D13)
-  const sizeOf = (c) => { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; };
+  const sizeOf = bodySize;
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
   // nets published by named meters without a pin (voltmeter name / signs, ammeter arrow): their consumers get a label with the meter's name
   const namedNets = new Set(comps.filter((c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined)
