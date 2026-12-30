@@ -298,11 +298,20 @@ test('hierarchy: physical port semantics, widget roles and interfaces', () => {
   assert.equal(hierarchyGroup([signal],'widget-control'), 'widget-control');
   assert.equal(hierarchyGroup([{kind:'any'}]), null);
   const groups = new Map([['W','widget-control'],['R','widget-result'],['P','power'],['M','mechanical'],['T','thermal'],['C','control']]);
-  const placements = [...groups.keys()].map((id,i)=>({id,position:{x:[0,100,0,100,0,0][i],y:[0,0,100,100,200,300][i]},rotation:0,mirror:false}));
+  const placements = [...groups.keys()].map((id,i)=>({id,position:{x:[0,100,0,100,0,0][i],y:[300,300,0,0,100,200][i]},rotation:0,mirror:false}));
   const size = () => ({W:20,H:20});
   assert.equal(hierarchyPenalty(placements,groups,size),0);
-  placements[0].position.y = 400;
-  assert.ok(hierarchyPenalty(placements,groups,size)>0);
+  // Widgets above the plant/control, or on the wrong side, are no longer preferred.
+  for (const [id, axis, value] of [['W','y',-100],['R','y',150],['W','x',200],['M','y',400]]) {
+    const moved=structuredClone(placements);
+    moved.find(p=>p.id===id).position[axis]=value;
+    assert.ok(hierarchyPenalty(moved,groups,size)>0,id);
+  }
+  // Mechanical must also precede widgets in models with no control or electrical domain.
+  const mechAndWidget=placements.filter(p=>['M','R'].includes(p.id));
+  assert.equal(hierarchyPenalty(mechAndWidget,groups,size),0);
+  mechAndWidget.find(p=>p.id==='R').position.y=-100;
+  assert.equal(hierarchyPenalty(mechAndWidget,groups,size),1);
 });
 test('hierarchy: buck-live trial improves order without worsening baseline, deterministic and same pin partition', () => {
   const {model} = parseExample('buck-live.evlm');
@@ -311,7 +320,14 @@ test('hierarchy: buck-live trial improves order without worsening baseline, dete
   const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
   const trial=after.stats.hierarchyTrial;
   assert.ok(trial?.selected,JSON.stringify(trial));
+  assert.equal(trial.candidatePenalty,0);
   assert.ok(trial.candidatePenalty<trial.baselinePenalty);
+  const pos=id=>after.diagram.components.find(c=>c.id===id).position;
+  const controls=['KD','SX'], results=['DV','DI','GV','SCV','SCI'];
+  const lowerRow=[...controls,...results];
+  assert.ok(Math.max(...['V1','Q1','D1','L1','C1','R1','R2'].map(id=>pos(id).y))<pos('PW1').y);
+  assert.ok(lowerRow.every(id=>pos(id).y>pos('PW1').y));
+  assert.ok(Math.max(...controls.map(id=>pos(id).x))<Math.min(...results.map(id=>pos(id).x)));
   assert.deepEqual(after.diagram,buildDiagram({model,subs,hierarchy:true}).diagram);
   for(const k of ['crossings','bends','uTurns','namesLost']) assert.ok(after.stats[k]<=before.stats[k],k);
   assert.ok(after.stats.defects.every((n,i)=>n<=before.stats.defects[i]));
