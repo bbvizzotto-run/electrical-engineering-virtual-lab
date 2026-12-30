@@ -423,15 +423,19 @@ test('hierarchy: already ordered drawings skip the candidate, with no extra rout
   }
 });
 
-test('hierarchy: names lost before the profile stay the only ones lost (buck-live vin, vo)', () => {
+test('hierarchy: no names are lost, before or after the profile (buck-live vin, vo)', () => {
   const {model}=parseExample('buck-live.evlm');
   delete model.layout; delete model.wiring; delete model.drawings;
   const subs=model.submodels??{};
   const lostOf = r => r.diagnostics.filter(d=>d.code==='net-names-lost').flatMap(d=>d.params.names.split(', ')).sort();
   const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
   assert.ok(after.stats.hierarchyTrial.selected);
-  assert.deepEqual(lostOf(before),['vin','vo']);   // already lost by the conventional drawing: not a regression
-  assert.deepEqual(lostOf(after),lostOf(before));
+  assert.deepEqual(lostOf(before),[]);
+  assert.deepEqual(lostOf(after),[]);
+  for (const r of [before,after]) {
+    const names=new Set(r.diagram.components.filter(c=>c.type==='label').map(c=>c.params.name));
+    for (const n of ['vin','vo']) assert.ok(names.has(n),n);
+  }
   assert.deepEqual(after.stats.hierarchyTrial.rejected,[]);
 });
 

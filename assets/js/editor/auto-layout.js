@@ -1525,8 +1525,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const nameKept = options.pieces ? [] : netList.filter((n) => !n.reference && n.pins.length > 1 && !isNamed(n) && !keptNetNames.has(n.name) && !AUTO_NET_NAME.test(n.name));
   for (const n of nameKept) {
     if (n.pins.some((p) => isLabelType(p.comp.type) || p.port.domain === 'mechanical' || p.comp.type === 'port') || labelledNames.has(n.name)) continue;   // never a label on a shaft, nor on a net whose name a port block already carries
-    // a pin of a submodel instance comes last: its port may be switched off (`when`) and the label would go with it
-    for (const pin of [...n.pins].sort((x, y) => String(x.comp.type).startsWith('sub.') - String(y.comp.type).startsWith('sub.'))) {
+    // the pins come from the last to the first (the last one is usually the load side, where the stub of a label is least in the way of the power path),
+    // and a pin of a submodel instance comes last: its port may be switched off (`when`) and the label would go with it
+    for (const pin of [...n.pins].reverse().sort((x, y) => String(x.comp.type).startsWith('sub.') - String(y.comp.type).startsWith('sub.'))) {
       const ok = pin.port.kind === 'electrical' ? !!labels.phys.get(pin.port.domain) : pin.port.kind === 'signal-out' && !!labels.goto;   // a signal gets its Goto on the driver
       if (!ok || isTie(pin.comp)) continue;
       const before = stats.labelsAdded;
