@@ -120,7 +120,7 @@ export function documentFromWiring(netlistComps, layout, wiring, registry, regio
 
 /**
  * Diagram for the netlist of `model` ({netlist, layout?, wiring?}) with the submodel library `subs`.
- * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
+ * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object, branches?:boolean}} a
  * @returns {{diagram:object, stats:object, warnings:string[], diagnostics:{code:string, severity:string, params:object}[]}}  throws if the connectivity cannot be reproduced.
  *   A diagnostic of severity 'error' means that the drawing breaks a hard rule: it is for inspection and must not be installed (text-model.js, mergeTextIntoModel).
  */
@@ -158,7 +158,7 @@ export function settleDiagram({ before, after, ...args }) {   // `before` and `a
   const document = (x) => (x && !x.format ? { format: FORMAT, ...x } : x);
   return settleDrawing({ ...args, before: document(before), after: document(after), options: { sizeOf: bodySize, domain: 'fastsim' } });
 }
-function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true }, registry, nl, bundles) {
+function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true, branches = true }, registry, nl, bundles) {
   let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}), ...(c.bypass ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }));
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry, model.drawings);
   const sizeOf = bodySize;
@@ -174,7 +174,7 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
   }
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
-    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, priority, router: kind, domain: 'fastsim', namedNets },
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, priority, router: kind, domain: 'fastsim', namedNets, branches },
   });
   let r, extra = [];
   try { r = run(router); } catch (e) {

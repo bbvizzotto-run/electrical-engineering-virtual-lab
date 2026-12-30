@@ -20,7 +20,7 @@ const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.m
 import {splitSharedRuns, branchReport} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
-import {findPowerBridges} from './routing-topology.js?v=1.1.183';
+import {findPowerBridges, findPassiveBranches, passiveBranchSlots} from './routing-topology.js?v=1.1.183';
 import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
@@ -29,7 +29,7 @@ const G_DEFAULT = 10;
  * Routing profiles of the bounded candidates (docs/VISUAL-EDITOR.md "Auto-layout"). All of them obey the domain policy (routing order, forbidden
  * crossings, straight shafts); they differ in how the soft costs are balanced:
  *  leads / pinClear: protected pin corridors, and cells around a pin where no crossing is allowed; repair: hierarchical clearance pass; hybrid: labels per cluster of near pins;
- *  legible: long, backward or crossing nets take labels early, and bends / crossings weigh more against length; topology: bridge-aware placement;
+ *  legible: long, backward or crossing nets take labels early, and bends / crossings weigh more against length; topology: bridge-aware placement; branches: series / parallel RLC rows;
  *  gap: horizontal / vertical distance between the bodies of the layered placement (default 150 / 80); reach and cluster scale the label distances with it.
  */
 const PROFILES = Object.freeze({
@@ -40,6 +40,7 @@ const PROFILES = Object.freeze({
   legibleWider: {legible: true, leads: true, repair: true, gap: [240, 140], reach: 1.3, cluster: 1.5},
   topology: {topology: true, leads: true, hybrid: true, repair: true},
   topologyWide: {topology: true, sideBySide: true, leads: true, pinClear: 1, hybrid: true, repair: true},
+  branches: {branches: true, leads: true, hybrid: true, repair: true},   // series / parallel RLC groups on shared horizontal rows (findPassiveBranches); fresh drawings only
 });
 /** Step costs of the legible profiles (a grid step is 10): the ratios the per-example ceilings were measured with. */
 const LEGIBLE_WEIGHTS = Object.freeze({mechanical: {flatCross: 50, bend: 24}, power: {flatCross: 80, bend: 30}, thermal: {flatCross: 30, bend: 16}, signal: {flatCross: 25, bend: 14}});
@@ -799,6 +800,17 @@ function searchLayout(args) {
     }
     winner = pool.sort(byQuality).slice(0, small ? FINALISTS.small : FINALISTS.big).map(refine).sort(byQuality)[0];
   }
+  // Series / parallel rows compete with the drawing that won, only for a fresh drawing: the same conditions as the bridge templates (no previous drawing, no positions).
+  // It replaces the winner only if it adds no defect and is strictly better by the same measures; explicit positions never see it.
+  if (!bridges.length && args.options?.orient !== false && args.options?.branches !== false && !args.previous && !Object.keys(args.positions ?? {}).length && work.expansions <= ROUTING_BUDGET
+      && args.netlist.components.length <= 100 && findPassiveBranches(args.netlist.components, [...(args.options?.referenceNames ?? [])]).length) {
+    const raw = attempt(true, 0, 'branches'), found = raw && refine(raw);
+    if (found) {
+      const chosen = better(found, winner);
+      winner.stats.branchTrial = {parts: found.stats.branchParts, bends: found.stats.bends, crossings: found.stats.crossings, quality: found.stats.quality, selected: chosen};
+      if (chosen) { found.stats.branchTrial = winner.stats.branchTrial; winner = found; }
+    }
+  }
   if(bridges.length)winner.stats.topologyTrial=trial?{groups:trial.stats.bridgeGroups,bends:trial.stats.bends,
     crossings:trial.stats.crossings,labels:trial.stats.labelsAdded,quality:trial.stats.quality,selected}:{groups:bridges.length,selected:false,error:topologyError};
   // Local rip-up is cheaper than rebuilding the entire layout and also handles one remaining crossing
@@ -971,12 +983,14 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
 
   /* ---------- 4. placement of components without a known position ---------- */
   const todo = [...comps.values()].filter((c) => !placement.has(c.id));
-  let bridgeGroups=0;
+  let bridgeGroups=0, branchParts=0;
   const topologyLocked=new Set(), topologyWires=new Map();   // net name -> polylines that the bridge template draws
   if (todo.length) {
     if (!placement.size) {
       if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked,topologyWires);
-      if(!bridgeGroups)fullPlacement(todo);
+      if(!bridgeGroups&&profile.branches)branchParts=placePassiveBranches(topologyLocked);
+      if(branchParts){const rest=todo.filter(c=>!placement.has(c.id));if(rest.length)incrementalPlacement(rest);}
+      else if(!bridgeGroups)fullPlacement(todo);
     } else incrementalPlacement(todo);
   }
   if (options.orient === true && todo.length) orientComponents(todo.filter(c=>!topologyLocked.has(c.id)));
@@ -1032,7 +1046,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   };
   let wireSeq = 0, tagSeq = 0;
   const newWires = [], stubWires = [];
-  const stats = {bridgeGroups, components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
+  const stats = {bridgeGroups, branchParts, components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
 
   const addHelper = (type, name, preferredId) => {
     const d = d_of(type), params = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
@@ -1407,6 +1421,34 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   }
 
   /* ---------------------------------------------------------------------------------------------------------------- */
+  /**
+   * Series / parallel candidate (profile `branches`): the RLC paths found by findPassiveBranches go on shared horizontal rows, one group below the other,
+   * and the rest of the circuit is placed around them. Nothing is drawn here (the router does it) and the netlist is not touched. A group whose symbols
+   * cannot all lie on a row (a pin offset off the grid, a body that does not turn to the horizontal) is left to the ordinary placement. Returns the
+   * number of components placed.
+   */
+  function placePassiveBranches(locked) {
+    const references = [...refNames, ...groundPool.flatMap((g) => Object.values(g.ports ?? {}).map(String))];
+    const row = 16 * G, gap = 6 * G;
+    let y = 10 * G, count = 0;
+    for (const group of findPassiveBranches(real, references)) {
+      const shape = (step) => {
+        const c = comps.get(step.id), ports = c && portList(c), a = ports?.find((q) => q.id === step.fromPort), b = ports?.find((q) => q.id === step.toPort);
+        if (!a || !b) return null;
+        for (const rotation of [0, 90, 180, 270]) {
+          const left = transformPoint(a.offset, rotation, false, {x: 0, y: 0}), right = transformPoint(b.offset, rotation, false, {x: 0, y: 0});
+          if (left.y === right.y && left.x < right.x) return {rotation, left, right};
+        }
+        return null;
+      };
+      const slots = passiveBranchSlots(group, shape, {x: 10 * G, y, grid: G, gap, row});
+      if (!slots) continue;
+      for (const q of slots) { placement.set(q.id, {x: q.x, y: q.y, rotation: q.rotation, mirror: q.mirror}); locked.add(q.id); }
+      count += slots.length;
+      y += group.branches.length * row + 4 * G;
+    }
+    return count;
+  }
   /** Layered placement of every component of `list` (no component has a known position). */
   /** Bridge-aware placement candidate. The netlist is unchanged; all coordinates are
    * local to this candidate. Power and control are separated before routing. */
