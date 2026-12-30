@@ -135,6 +135,10 @@ try {
   await write('matriz', 'function [V, z] = resposta(n, w)\n  V = w*eye(n);\n  z = (1:n) + 1i*w;\nend');
   await press('matriz', 'Conferir');
   assert.deepEqual([(await seen('matriz')).message, (await seen('matriz')).details], ['Errado. Tentativas restantes: 1.', []]);
+  // The same function again is not another attempt.
+  await press('matriz', 'Conferir');
+  assert.equal((await seen('matriz')).message, 'Errado. Tentativas restantes: 1.');
+  await write('matriz', 'function [V, z] = resposta(n, w)\n  V = w*eye(n);\n  z = (1:n) + 2i*w;\nend');
   await press('matriz', 'Conferir');
   assert.deepEqual([(await seen('matriz')).message, (await seen('matriz')).locked, (await seen('matriz')).solution], ['Errado. As tentativas acabaram.', true, true]);
   await go('mostra');

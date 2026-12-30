@@ -2,7 +2,7 @@
 
 **Estado: os sete tipos sem script, as duas [calculadas](#questões-com-script) e o [exercício com algoritmo](#exercício-com-algoritmo) funcionam** no arquivo salvo, ao apresentar e no [formulário do editor](#formulário-do-editor). O [script oculto](#script-oculto) já roda para o aluno, e o editor cria, abre, troca e tira a senha. As decisões de uso estão no [plano, seção 7.6](EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta), e a discussão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866). Aqui fica como cada questão é escrita no HTML da aula e como é conferida.
 
-As questões servem ao estudo, sem nota. Quem recebe o arquivo consegue ler o gabarito.
+As questões servem ao estudo, e a aula não mostra nota ao aluno. Ela calcula uma, formativa, para ser levada ao Moodle: as regras estão em [Nota da aula](EEVL-LECTURE-SCORE.md). Quem recebe o arquivo consegue ler o gabarito.
 
 ## Estrutura
 
@@ -44,8 +44,10 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `data-attempts` | Inteiro de 1 a 20 | Sem limite |
 | `data-reveal` | Quando a solução aparece: `done` (acertou, acabaram as tentativas ou o aluno pediu), `check` (depois de cada conferência) ou `never` | `done` |
 | `data-shuffle` | `true`: embaralha alternativas ou a segunda coluna | Ordem do arquivo |
+| `data-weight` | Peso na [nota da aula](EEVL-LECTURE-SCORE.md), inteiro de 0 a 100. Com 0, a questão é só para praticar | 1 |
+| `data-penalty` | Desconto por erro, em % da questão, inteiro de 0 a 100 | 0 |
 
-Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa. Numa questão com script, mudar a resposta durante o cálculo cancela a conferência: a tentativa só vale para o que estava escrito no clique.
+Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa, nem conferir de novo a mesma resposta, mesmo que tenha sido mudada e voltado ao que era. Numa questão com script, mudar a resposta durante o cálculo cancela a conferência: a tentativa só vale para o que estava escrito no clique.
 
 ## Tipos
 
@@ -66,7 +68,7 @@ Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução
 
 `data-grade` é a porcentagem de uma alternativa ou resposta, de −100 a 100, como no Moodle. Em `options`, a falta vale 0. Em `answers`, vale 100.
 
-O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número fica guardado para a exportação. **[Pendente: confirmar com os autores.]** Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos. O mesmo vale para o sinal ao lado de cada resposta: ✓, um círculo pela metade ou ✗, com o nome para o leitor de tela.
+O aluno vê só **certo**, **parcialmente certo** ou **errado**. O número entra na [nota da aula](EEVL-LECTURE-SCORE.md), que só aparece dentro do Moodle. Certo é 99,99 ou mais, porque três partes de 33,33333 não somam 100. Errado é 0,01 ou menos. O mesmo vale para o sinal ao lado de cada resposta: ✓, um círculo pela metade ou ✗, com o nome para o leitor de tela.
 
 ### Múltipla escolha
 
@@ -162,7 +164,7 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 </div>
 ```
 
-Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória. Pistas, comentários, `data-attempts` e `data-reveal` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
+Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória. Pistas, comentários, `data-attempts`, `data-reveal`, `data-weight` e `data-penalty` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
 
 **[Proposta, L11m]** A resposta comentada permanece e será possível definir uma rubrica
 estruturada opcional (critérios, máximos/pesos, níveis e descritores), com pontuação por
@@ -399,12 +401,12 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 ## Respostas do aluno
 
 - **Identificador da aula.** Um atributo no `main`, `data-lesson-id`, com 32 algarismos hexadecimais. O editor o cria quando a aula ganha uma questão e não o muda mais. Uma cópia do arquivo tem o mesmo identificador. Sem ele, as respostas duram só enquanto a página está aberta. É necessário porque aulas diferentes podem dividir o mesmo armazenamento, no Moodle ou no computador.
-- **Versão da questão.** Não é escrita no arquivo: é um resumo curto do conteúdo, sem posição, fonte, tamanho, `data-title`, `data-show` e `data-appear`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número. O resumo não é criptográfico: só diz se a questão é a mesma, e funciona também onde o navegador não oferece a cifra.
-- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed` (a ordem sorteada), `tries`, `answer`, `checked` (a resposta já foi conferida) e `done`. O resultado é recalculado, e não guardado.
+- **Versão da questão.** Não é escrita no arquivo: é um resumo curto do conteúdo, sem posição, fonte, tamanho, `data-title`, `data-show`, `data-appear`, `data-weight` e `data-penalty`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número. O resumo não é criptográfico: só diz se a questão é a mesma, e funciona também onde o navegador não oferece a cifra.
+- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed` (a ordem sorteada), `tries`, `answer`, `seen` (resumo da última resposta conferida), `checked` (a resposta já foi conferida), `done` e `grade`, a [nota](EEVL-LECTURE-SCORE.md#o-que-fica-guardado). O resultado é recalculado, e não guardado.
 - **`answer`:** posições das alternativas no arquivo (`choice`), `true` ou `false`, `{text, unit}` (`numeric`), texto (`short`, `essay`, `algorithm`), a posição escolhida em cada par ou `null` (`matching`), e um objeto por lacuna ou saída (`cloze`, `calculated`).
 - Slides e leitura mostram a mesma questão, com o mesmo estado.
 - **Recomeçar** existe na questão e, com ↺ na barra, na aula inteira. O segundo clique confirma quando há texto do aluno a perder.
-- **Sem armazenamento**, como num quadro isolado ou com o disco cheio, a aula funciona e avisa uma vez que as respostas não ficam guardadas. Ao apresentar no editor nada é guardado.
+- **Sem armazenamento**, como num quadro isolado ou com o disco cheio, a aula funciona, e a questão avisa que as respostas não ficam guardadas. Ao apresentar no editor nada é guardado.
 - **Impressão:** enunciado, resposta do aluno e resultado, sem os botões. A solução só sai se já apareceu na tela.
 
 ## Validação
@@ -436,6 +438,7 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 - **Textos.** Os campos usam a escrita das caixas de texto: `**negrito**`, `$equação$`, `- item`. Um código fica entre duas linhas com três crases. Uma imagem vira uma linha própria, com a descrição entre colchetes e `imagem-1` entre parênteses: a descrição é mudada ali, e apagar a linha tira a imagem. O que o campo não consegue escrever sem perda aparece do mesmo jeito, como `bloco-1`, e volta igual.
 - **Números.** Vírgula ou ponto. As unidades são escritas como `1 kHz = 1000 Hz`; o arquivo guarda o multiplicador do Moodle.
 - **Alternativas.** Basta marcar a certa. **Dar um valor a cada uma** mostra as porcentagens.
+- **Peso na nota** e **Desconto por erro** ficam em **Tentativas e comentários gerais**.
 - **Lacunas.** Selecione a palavra no enunciado e use **+ Lacuna**: ela vira `[[lacuna-1]]`, e a palavra passa a ser a resposta. O nome pode ser trocado no enunciado.
 - **Calculadas.** Cada parâmetro é uma linha com nome, faixa e passo. No texto, `{R}` é o valor de R, como no Moodle, e **Pôr no texto** escreve isso onde está o cursor. Para as chaves serem só texto, use `\{R\}`. A primeira linha do script acompanha a lista de parâmetros enquanto for igual a ela. A questão nova começa com um script de exemplo que funciona. A prévia só muda quando o script roda.
 - **Exercício com algoritmo.** Os mesmos parâmetros e script das calculadas, uma tolerância por saída, o número de casos, o que o aluno vê ao errar e o código inicial, opcional. Os nomes das saídas são os do script. Ao salvar, o script é testado em até 200 casos, com os limites.
@@ -448,9 +451,10 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 | --- | --- |
 | [`question.js`](../assets/js/lecture/question.js) | Partes, atributos e limites de cada tipo. Chamado por `validateLecture` |
 | [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable` |
+| [`question-score.js`](../assets/js/lecture/question-score.js) | A [nota da aula](EEVL-LECTURE-SCORE.md): melhor resposta, descontos e total |
 | [`question-view.js`](../assets/js/lecture/question-view.js) | A tela do aluno: campos, tentativas, pistas, solução, respostas guardadas e textos em português, inglês e espanhol |
 
-Os dois últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
+Os três últimos não usam nada de fora, para ir inteiros na aula salva, e só vão quando a aula tem uma questão. O editor desenha a questão com o mesmo código, sem deixar responder. [`question-form.js`](../assets/js/lecture/question-form.js) converte a questão em campos, e de volta, e reúne os avisos de **Conferir aula**. A janela é [`question-dialog.js`](../experiments/lecture-l2/question-dialog.js).
 
 ```bash
 node --test tests/lecture-question.test.mjs tests/lecture-question-form.test.mjs tests/lecture-question-calculated.test.mjs tests/lecture-script-lock.test.mjs tests/lecture-question-algorithm.test.mjs
@@ -504,10 +508,9 @@ O [guia para IA](EEVL-LECTURE-AI.md) é copiado pelo editor para a conversa com 
 
 ## A decidir
 
-1. Mostrar ao aluno só "parcialmente certo", sem a porcentagem.
-2. O nome fixo `resposta` em aulas de qualquer idioma.
-3. Numerar as questões ("Questão 1") e citá-las com `data-ref`, como as equações.
-4. A conferência por **hash** para avaliações é uma hipótese do plano. O formato deixa lugar para ela numa parte nova, `variants`, sem mudar as outras.
+1. O nome fixo `resposta` em aulas de qualquer idioma.
+2. Numerar as questões ("Questão 1") e citá-las com `data-ref`, como as equações.
+3. A conferência por **hash** para avaliações é uma hipótese do plano. O formato deixa lugar para ela numa parte nova, `variants`, sem mudar as outras.
 
 ## Verificação com todos os tipos
 
