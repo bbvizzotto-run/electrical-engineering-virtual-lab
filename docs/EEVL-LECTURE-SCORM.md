@@ -11,7 +11,7 @@
 3. **Teste com um usuário aluno.** O aviso no alto da aula diz quando o Moodle confirmou o registro.
 4. As notas ficam no livro de notas. **Relatórios**, na atividade, mostra o resultado de cada questão, sem o texto do aluno.
 
-Para corrigir a aula, edite o arquivo dela, exporte de novo e troque o pacote na atividade. Uma questão que mudou recomeça sem nota.
+**Para mudar a aula depois**, edite o arquivo dela, exporte de novo e crie **outra atividade**. Não troque o pacote de uma atividade que já tem tentativas: isso não foi testado, e com outras questões, outra ordem ou outros pesos a nota antiga pode se misturar à nova. Se só você testou, apague as tentativas em **Relatórios** antes de trocar.
 
 ## O que acontece com o aluno
 
@@ -28,6 +28,7 @@ Para corrigir a aula, edite o arquivo dela, exporte de novo e troque o pacote na
 | Registro recusado | A aula avisa, e registra ao reabrir a atividade |
 | Respostas longas demais para o Moodle | As notas vão todas. As respostas mais longas ficam só na aba, e a aula avisa |
 | Nem o detalhe das notas cabe (com `scormstandard`, a partir de umas 80 questões) | A nota e a conclusão ficam no Moodle, e o detalhe fica na aba. Em outro navegador, as questões aparecem em branco, e a aula avisa. A nota não diminui, e uma aula concluída continua concluída |
+| LMS com limite próprio de aprovação | `passed` e `failed` são do LMS, e a aula não diz nenhum dos dois. O `passed` fica. O `failed` fica até a nota melhorar; então a aula informa `completed` ou `incomplete`, e o LMS julga de novo. O pacote não define um limite |
 | Outro aluno no mesmo navegador | Não vê as respostas do primeiro |
 | Moodle sem sessão | A aula avisa, funciona para estudo, e nada fica guardado |
 | Página fora do Moodle | Aula comum, com aviso |
@@ -42,11 +43,11 @@ Dois arquivos, `imsmanifest.xml` e `index.html`. A página é a mesma que o edit
 - **Nota.** Vem do evento `eevl-lecture-result`. A sessão não confere nada.
 - **Slide.** O motor lança `eevl-lecture-slide` no `main` a cada troca, com `{ id, index, count }`. Vai para `cmi.core.lesson_location` quando o aluno sai.
 - **Respostas e notas** ficam em `cmi.suspend_data`, numa forma curta: 40 questões numéricas respondidas couberam em 4.096 caracteres, o limite do SCORM 1.2.
-- **Questões**, em `cmi.interactions`: identificador, tipo, peso e resultado. Um LMS sem esse recurso não impede o registro da nota.
+- **Questões**, em `cmi.interactions`: identificador, tipo, peso e resultado. Um LMS que as recusa, ou falha nelas, recebe a nota mesmo assim. Os avisos ao aluno são sobre a nota, e não sobre esses resultados; a recusa aparece só no console.
 
 **De quem é o que ficou na aba.** O SCORM 1.2 não diz à aula qual é a atividade nem a tentativa. Por isso a sessão dá um nome a cada tentativa e o registra no Moodle ao abrir, antes de qualquer resposta. O que ficou na aba, em `sessionStorage`, só é usado quando o Moodle devolve o mesmo nome. Se o nome não chegou a ser registrado, nada fica na aba, e o aviso diz para não sair da aula. Sem `cmi.core.student_id`, também não.
 
-**Limite de tamanho.** Como vem instalado, o Moodle guarda até 64.000 caracteres. Com a opção `scormstandard`, obedece aos 4.096. A sessão tenta tudo, confere o que ficou, e só então reduz: primeiro saem as respostas mais longas, e por último as notas. Nesse último caso, quem reabre em outro navegador não tem o histórico das questões. A sessão guarda então a nota e a conclusão que o Moodle tinha, e as leva em todo registro seguinte da tentativa. O SCORM 1.2 não deixa ler os resultados por questão que já estão lá; por isso, dali em diante, ela só envia os que estão certos, que não pioram nenhum. Para concluir uma aula que ficou pela metade, o aluno precisa responder de novo ao que aparece em branco.
+**Limite de tamanho.** Como vem instalado, o Moodle guarda até 64.000 caracteres. Com a opção `scormstandard`, obedece aos 4.096. A sessão tenta tudo, confere o que ficou, e só então reduz: primeiro saem as respostas mais longas, e por último as notas. Nesse último caso, quem reabre em outro navegador não tem o histórico das questões. A sessão guarda então a nota e a conclusão daquele momento, e as leva em todo registro seguinte da tentativa. A nota fica como um piso, e não como a soma exata do que veio antes com o que veio depois. O SCORM 1.2 não deixa ler os resultados por questão que já estão lá; por isso, dali em diante, ela só envia os que estão certos, que não pioram nenhum. Para concluir uma aula que ficou pela metade, o aluno precisa responder de novo ao que aparece em branco.
 
 ## Quatro cuidados que o Moodle real mostrou
 
@@ -64,6 +65,7 @@ Dois arquivos, `imsmanifest.xml` e `index.html`. A página é a mesma que o edit
 - A dissertativa não entra na nota, e o texto não chega ao professor.
 - Aplicativos e simulações que abrem do site do EEVL precisam de internet, e o que o aluno faz neles não é registrado.
 - **Ainda necessário:** a UFSM validou o protótipo anterior, e não este pacote. Antes de usar com uma turma, repita o passo 3 no Moodle da instituição, também com um celular.
+- `passed` e `failed` foram testados só no LMS simulado.
 - **Não testado:** Moodle da UFSM com este pacote, outras versões do Moodle, outros LMS, aplicativo do Moodle, celular, Firefox, Safari e a troca do arquivo numa atividade que já tem tentativas.
 
 ## Mensagens no console

@@ -146,14 +146,13 @@ export function lectureScorm(window) {
   let entries = (pending ?? recorded)?.entries ?? {};
   /** The LMS has the name of this attempt. */
   let known = !!recorded;
-  const ended = ['completed', 'passed'].includes(get('cmi.core.lesson_status'));
-  // Even the grades did not fit, and they are not in this tab: what the LMS has was right. From here on in this attempt the grade does not go down, and a
-  // lesson that was completed still is. It goes in every record, because the next ones can fit.
-  const gone = pending ? pending.gone : recorded?.cut === 2 ? [Number(get('cmi.core.score.raw')) || 0, ended ? 1 : 0] : recorded?.gone ?? null;
+  // Even the grades did not fit, and they are not in this tab. From here on in this attempt the grade does not go down, and a lesson that was completed
+  // still is. It goes in every record, because the next ones can fit.
+  const gone = (pending ?? recorded)?.gone ?? null;
   const best = () => Math.max(gone?.[0] ?? 0, result?.score ?? 0);
 
   let result = null;
-  let last = ended;
+  let last = ['completed', 'passed'].includes(get('cmi.core.lesson_status'));
   let place = '';
   const over = () => !!gone?.[1] || (result?.counted ? result.complete : last);
   /** What a notice says, and what cannot wait. */
@@ -195,33 +194,52 @@ export function lectureScorm(window) {
       const text = saved(lines, { cut: 1 });
       if (text.length <= 4096 && holds(text)) return 1;
     }
-    return holds(saved([], { cut: 2 })) ? 2 : null;
+    return holds(saved([], { cut: 2, gone: [best(), over() ? 1 : 0] })) ? 2 : null;
   }
   const TYPES = { choice: 'choice', truefalse: 'true-false', numeric: 'numeric', matching: 'matching' };
   let waiting = 0;
   let changed = newer || !known;
   let finished = false;
   let lost = false;
-  /** Gives everything to the LMS. `sent` is true only when it has it. */
+  let warned = false;
+  /**
+   * For the reports of the teacher. SCORM 1.2 does not ask an LMS to have a place for these: one that refuses them, or fails, still gets the grade. It does
+   * not say what it has either: without the history of the questions, only what is right now is sent, because nothing that was there was better.
+   */
+  function interactions() {
+    let refused = 0;
+    (result?.questions ?? []).forEach(({ id, type, weight, grade }, index) => {
+      if (gone && !(grade >= 99.99)) return;
+      try {
+        for (const [name, value] of [['id', id], ['type', TYPES[type] ?? 'fill-in'], ...(weight === null ? [] : [['weighting', String(weight)]]),
+          ['result', grade === null ? 'neutral' : grade >= 99.99 ? 'correct' : grade > 0 ? String(Math.round(grade) / 100) : 'wrong']]) if (!yes(api.LMSSetValue(`cmi.interactions.${index}.${name}`, value))) refused += 1;
+      } catch { refused += 1; }
+    });
+    if (refused && !warned) window.console.warn('SCORM: cmi.interactions');
+    warned ||= refused > 0;
+  }
+  /**
+   * "passed" and "failed" are of the LMS, that compares the grade with its own limit: this page says neither. A "passed" stays. A "failed" stays until there
+   * is a better grade, and the LMS then judges again.
+   */
+  function judged() {
+    const status = get('cmi.core.lesson_status');
+    return status === 'passed' || (status === 'failed' && !(best() > (Number(get('cmi.core.score.raw')) || 0)));
+  }
+  /** Gives everything to the LMS. `sent` is true only when it has it: the results of each question are not in this. */
   function record() {
     let sent = false, cut = null;
     try {
       cut = suspend();
-      const end = over();
+      const end = over(), keeps = judged();
       const values = [
         ...(result?.score != null && result.answered ? [['cmi.core.score.min', '0'], ['cmi.core.score.max', '100'], ['cmi.core.score.raw', String(best())]] : []),
-        ['cmi.core.lesson_status', end ? 'completed' : 'incomplete'], ['cmi.core.exit', end ? '' : 'suspend'],
+        ...(keeps ? [] : [['cmi.core.lesson_status', end ? 'completed' : 'incomplete']]), ['cmi.core.exit', end ? '' : 'suspend'],
       ];
       const refused = values.filter(([name, value]) => !yes(api.LMSSetValue(name, value))).map(([name]) => name);
       if (cut === null) refused.push('cmi.suspend_data');
       if (refused.length) window.console.warn('SCORM:', refused.join(', '), api.LMSGetLastError());
-      // For the reports of the teacher. An LMS can have no place for these. It does not say what it has: without the history of the questions, only what
-      // is right now is sent, because nothing that was there was better.
-      (result?.questions ?? []).forEach(({ id, type, weight, grade }, index) => {
-        if (gone && !(grade >= 99.99)) return;
-        for (const [name, value] of [['id', id], ['type', TYPES[type] ?? 'fill-in'], ...(weight === null ? [] : [['weighting', String(weight)]]),
-          ['result', grade === null ? 'neutral' : grade >= 99.99 ? 'correct' : grade > 0 ? String(Math.round(grade) / 100) : 'wrong']]) api.LMSSetValue(`cmi.interactions.${index}.${name}`, value);
-      });
+      interactions();
       sent = commit() && !refused.length;
     } catch (error) { window.console.warn('SCORM:', error.message); }
     return { sent, cut };

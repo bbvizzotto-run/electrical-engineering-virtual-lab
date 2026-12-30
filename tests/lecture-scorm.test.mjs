@@ -68,8 +68,8 @@ async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/
   return {
     session, window, notice: () => [notice.dataset.scormNotice, words.textContent], answers: () => Object.fromEntries(Object.entries(all()).filter(([, { answer }]) => answer !== null)), grades: () => Object.fromEntries(Object.entries(all()).map(([id, { grade }]) => [id, grade])), entries: all, result,
     async type(id, answer) { put(id, { answer }); await settle(); },
-    async check(id, right, answer = right) {
-      put(id, { tries: 1, answer, seen: 'z', checked: true, done: right }, score.check(record(id), { state: right ? 'correct' : 'incorrect', grade: right ? 100 : 0 }));
+    async check(id, right, answer = right, rules = {}) {
+      put(id, { tries: 1, answer, seen: 'z', checked: true, done: right }, score.check(record(id), { state: right ? 'correct' : 'incorrect', grade: right ? 100 : 0 }, rules));
       tell();
       await settle();
     },
@@ -342,6 +342,85 @@ test('um LMS que falha não impede a aula de abrir', async () => {
     await page.check('a', true);
     await page.leave();
     assert.deepEqual([page.answers().a.done, page.notice()[0]], [true, 'lost'], Object.keys(broken).join());
+  }
+});
+
+test('interações recusadas, ou que falham, não seguram a nota; o que é obrigatório continua sendo conferido', async () => {
+  const optional = name => name.startsWith('cmi.interactions');
+  // All of them, only one field, and only one question.
+  for (const [matches, throws] of [[optional, false], [optional, true], [name => optional(name) && name.endsWith('.result'), true], [name => name.startsWith('cmi.interactions.0.'), true]]) {
+    const tab = browser(), server = attempt(), api = lms(server, tab), set = api.LMSSetValue;
+    api.LMSSetValue = (name, value) => { if (!matches(name)) return set(name, value); if (throws) throw new Error('unsupported interactions'); return 'false'; };
+    const page = await enter(tab, api);
+    await page.check('a', true);
+    assert.deepEqual([server[RAW], server[STATUS], page.notice()], ['50', 'incomplete', ['saved', 'Registrado no Moodle: nota 50 de 100 (1 de 2 questões).']]);
+    await page.check('b', true);
+    assert.deepEqual([server[RAW], server[STATUS], server['cmi.interactions.0.result']], ['100', 'completed', undefined]);
+    assert.equal(server['cmi.interactions.1.result'], matches('cmi.interactions.1.result') ? undefined : 'correct');
+  }
+  // The grade itself: said as not recorded, whether it is refused or fails.
+  for (const throws of [false, true]) {
+    const tab = browser(), server = attempt(), api = lms(server, tab), set = api.LMSSetValue;
+    api.LMSSetValue = (name, value) => { if (name !== RAW) return set(name, value); if (throws) throw new Error('raw'); return 'false'; };
+    const page = await enter(tab, api);
+    await page.check('a', true);
+    assert.deepEqual([page.notice()[0], server[RAW], waits(tab)], ['lost', undefined, 1]);
+  }
+});
+
+/** An LMS with a limit of its own, that judges when the attempt is left. */
+const judge = (server, limit) => { if (server[RAW] !== undefined) server[STATUS] = Number(server[RAW]) >= limit ? 'passed' : 'failed'; };
+
+test('o "passed" do LMS fica, também quando o aluno treina ou ainda não terminou', async () => {
+  for (const [limit, first] of [[100, ['a', 'b']], [50, ['a']]]) {
+    const tab = browser(), server = attempt();
+    let page = await enter(tab, lms(server, tab));
+    for (const id of first) await page.check(id, true);
+    await page.leave();
+    judge(server, limit);
+    assert.equal(server[STATUS], 'passed');
+    page = await enter(tab, lms(server, tab));
+    await page.type('a', 'treino');
+    await page.pass(1500);
+    await page.check('b', false);
+    assert.deepEqual([server[RAW], server[STATUS], server['cmi.core.exit']], [String(first.length * 50), 'passed', first.length === 2 ? '' : 'suspend']);
+    await page.leave();
+    assert.equal(server[STATUS], 'passed');
+  }
+});
+
+test('o "failed" do LMS fica até a nota melhorar, e aí é o LMS que julga de novo', async () => {
+  const tab = browser(), server = attempt();
+  let page = await enter(tab, lms(server, tab));
+  await page.check('a', true); await page.check('b', false);
+  await page.leave();
+  judge(server, 60);
+  assert.deepEqual([server[RAW], server[STATUS]], ['50', 'failed']);
+  page = await enter(tab, lms(server, tab));
+  await page.type('b', 'treino');
+  await page.pass(1500);
+  assert.equal(server[STATUS], 'failed');
+  await page.check('b', true);
+  assert.deepEqual([server[RAW], server[STATUS]], ['100', 'completed'], 'A aula não se dá por aprovada');
+  await page.leave();
+  judge(server, 60);
+  assert.equal(server[STATUS], 'passed');
+});
+
+test('nem as notas cabem, e o LMS julga: a conclusão é a da aula, e não a do limite dele', async () => {
+  for (const [count, status] of [[200, 'completed'], [120, 'incomplete']]) {
+    const tab = browser(), other = browser(), server = attempt();
+    let page = await enter(tab, lms(server, tab), { questions: MANY });
+    for (const [index, [id]] of MANY.slice(0, count).entries()) await page.check(id, index >= 100, undefined, { attempts: 1 });
+    await page.leave();
+    const had = server[RAW];
+    judge(server, 90);
+    assert.deepEqual([server[STATUS], JSON.parse(server[DATA]).cut, JSON.parse(server[DATA]).gone], ['failed', 2, [Number(had), count === 200 ? 1 : 0]]);
+    page = await enter(other, lms(server, other), { questions: MANY });
+    await page.check(MANY[0][0], true);
+    assert.deepEqual([server[RAW], server[STATUS]], [had, 'failed']);
+    for (const [id] of MANY.slice(0, 150)) await page.check(id, true);
+    assert.deepEqual([server[RAW], server[STATUS]], ['75', status]);
   }
 });
 
