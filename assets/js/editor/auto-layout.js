@@ -647,6 +647,7 @@ export function hierarchyGroup(ports, widgetRole) {
   if (classes.has('thermal')) return 'thermal';
   return classes.has('signal') ? 'control' : null;
 }
+// 'mechanical' has no row on purpose: it spans the power/thermal rows, so hierarchyPenalty compares it horizontally only.
 const HIERARCHY_ROW = {'widget-control': 0, 'widget-result': 0, power: 1, interface: 1, thermal: 2, control: 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
  * the power/thermal rows, so it is compared horizontally to both. */
@@ -897,6 +898,7 @@ function searchLayout(args) {
       const size = args.options.sizeOf ?? defaultSize(args.registry);
       const penalty = r => hierarchyPenalty(r.document.components, groups, size);
       const baselinePenalty = penalty(winner), baselineSignature = hierarchySignature(winner,args,groups);
+      const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
       const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
       const found = raw && refine(raw);
       const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
@@ -909,7 +911,7 @@ function searchLayout(args) {
         compareLayoutQuality(found.stats.quality,winner.stats.quality) <= 0;
       const report = {selected: chosen, baselinePenalty, candidatePenalty: found ? penalty(found) : null,
         candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-        candidateBends: found?.stats.bends ?? null, failure: found ? null : error?.code ?? 'layout'};
+        candidateBends: found?.stats.bends ?? null, failure: found ? null : (error !== errorBefore ? error?.code : null) ?? 'layout'};
       if (chosen) {
         if (winner.stats.branchTrial) found.stats.branchTrial = {...winner.stats.branchTrial, selected:false};
         winner = found;
