@@ -8,13 +8,19 @@ import {buildDiagram} from './netlist-diagram.js';
 import {toNetlist} from './model.js';
 import {createFastSimRegistry} from './submodel.js';
 import {fromJSON, computeNets} from '../editor/document.js';
-import {layoutMetrics, layoutMetricsByClass} from '../editor/auto-layout.js';
+import {layoutMetrics, layoutMetricsByClass, completeParams} from '../editor/auto-layout.js';
 import {connectivityDifferences, profileVerdict, pinPartition} from '../editor/layout-regeneration.js';
 import {isVisualBlock} from './visual-blocks.js?v=1.1.183';
 import {parseModelText, printModelText} from './text-model.js';
 
 const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 const GROUNDS = new Set(['ground', 'mech_ground', 'thermal_ground']);
+/** Parameters compared with the defaults of the type filled in on both sides: the drawing writes a default that the text leaves out, and neither is a change of the circuit. */
+function withParams(nl, registry) {
+  const text = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
+  const fill = (c) => { try { return Object.fromEntries(Object.entries(completeParams(registry, c.type, c.params ?? {})).map(([k, v]) => [k, text(v)])); } catch { return Object.fromEntries(Object.entries(c.params ?? {}).map(([k, v]) => [k, text(v)])); } };
+  return {components: nl.components.map((c) => ({...c, params: fill(c)}))};
+}
 const withoutGrounds = (nl) => ({components: nl.components.filter((c) => !GROUNDS.has(c.type))});
 
 /** Why a model cannot be regenerated as it is (empty: it can). Codes are stable; the interface translates them. */
@@ -50,7 +56,7 @@ export function canonicalNetlist(model, registry) {
     const d = connectivityDifferences(withReference(toNetlist({netlist: model.netlist}, registry)), withReference(toNetlist({diagram: model.diagram}, registry)));
     if (d.partition.length || d.components.length || d.pins.length || d.params.length) return {netlist: null, source: 'both', diverge: d};
   }
-  const netlist = model.netlist ? toNetlist({netlist: model.netlist}, registry) : textNetlist({...model, netlist: undefined});
+  const netlist = textNetlist(model);   // the same reading for both sources, so that parameters are compared with the same defaults
   return {netlist, source: model.netlist ? 'netlist' : 'diagram', diverge: null};
 }
 
@@ -86,7 +92,7 @@ export function regenerateLayout(model, opts = {}) {
       const r = buildDiagram({model: clone(canonical), subs: clone(subs), hierarchy: name === 'hierarchical'});
       timings[name] = Date.now() - t;
       const back = textNetlist({...clone(canonical), netlist: undefined, diagram: r.diagram});
-      const differences = connectivityDifferences(source, withoutGrounds(back));
+      const differences = connectivityDifferences(withParams(source, registry), withParams(withoutGrounds(back), registry));
       const verdict = profileVerdict(name, r.stats.hierarchyTrial ?? null);
       const errors = r.diagnostics.filter((d) => d.severity === 'error');
       profiles[name] = {ok: differences.equal && !errors.length, differences, verdict, diagnostics: r.diagnostics, warnings: r.warnings, metrics: measure(r.diagram, registry),
