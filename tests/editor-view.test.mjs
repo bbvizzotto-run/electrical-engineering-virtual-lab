@@ -77,7 +77,15 @@ test('keymap', () => {
   assert.equal(k('M', {ctrlKey: true, shiftKey: true}), null); assert.equal(k('R', {shiftKey: true}), 'rotate-45');
   assert.equal(k('Delete'), 'delete'); assert.equal(k('Backspace'), 'delete'); assert.equal(k('+'), 'zoom-in'); assert.equal(k('-'), 'zoom-out');
   assert.equal(k('F10', {shiftKey: true}), 'context-menu'); assert.equal(k('ContextMenu'), 'context-menu'); assert.equal(k('F10'), null);
-  assert.equal(k('ArrowLeft'), 'nudge-left'); assert.equal(k('ArrowLeft', {shiftKey: true}), 'pan-left');
+  for (const dir of ['Left', 'Right', 'Up', 'Down']) {
+    const key = 'Arrow' + dir, name = dir.toLowerCase();
+    assert.equal(k(key), 'pan-' + name, 'without selected components, pan');
+    assert.equal(keyToAction({key}, {hasSelectedComponents: true}), 'nudge-' + name);
+    assert.equal(keyToAction({key, shiftKey: true}, {hasSelectedComponents: true}), 'pan-' + name);
+    assert.equal(k(key, {shiftKey: true}), 'pan-' + name);
+    assert.equal(k(key, {ctrlKey: true}), null);
+    assert.equal(k(key, {altKey: true}), null);
+  }
   assert.equal(k('Enter'), null); assert.equal(keyToAction({key: 'Enter'}, {tool: 'insert'}), 'place'); assert.equal(keyToAction({key: 'Enter'}, {tool: 'wire'}), 'wire-finish');
   assert.equal(k('r', {ctrlKey: true}), null); assert.equal(k('x'), null);
   assert.deepEqual(['c', 'x', 'v', 'd'].map((l) => k(l, {ctrlKey: true})), ['copy', 'cut', 'paste', 'duplicate']); assert.equal(k('c', {ctrlKey: true, altKey: true}), null);

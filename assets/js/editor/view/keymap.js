@@ -1,6 +1,6 @@
 // Pure keyboard mapping of the editor view. Returns an action name or null; the view performs it.
 // ev: {key, ctrlKey, metaKey, shiftKey, altKey}
-export function keyToAction(ev, {tool = 'select'} = {}) {
+export function keyToAction(ev, {tool = 'select', hasSelectedComponents = false} = {}) {
   const k = ev.key, mod = ev.ctrlKey || ev.metaKey;
   if (mod) {
     if (ev.altKey) return null;
@@ -22,10 +22,10 @@ export function keyToAction(ev, {tool = 'select'} = {}) {
     case '+': case '=': return 'zoom-in';
     case '-': case '_': return 'zoom-out';
     case '0': return 'fit';
-    case 'ArrowLeft': return ev.shiftKey ? 'pan-left' : 'nudge-left';
-    case 'ArrowRight': return ev.shiftKey ? 'pan-right' : 'nudge-right';
-    case 'ArrowUp': return ev.shiftKey ? 'pan-up' : 'nudge-up';
-    case 'ArrowDown': return ev.shiftKey ? 'pan-down' : 'nudge-down';
+    case 'ArrowLeft': return ev.shiftKey || !hasSelectedComponents ? 'pan-left' : 'nudge-left';
+    case 'ArrowRight': return ev.shiftKey || !hasSelectedComponents ? 'pan-right' : 'nudge-right';
+    case 'ArrowUp': return ev.shiftKey || !hasSelectedComponents ? 'pan-up' : 'nudge-up';
+    case 'ArrowDown': return ev.shiftKey || !hasSelectedComponents ? 'pan-down' : 'nudge-down';
     case 'Enter': return tool === 'insert' ? 'place' : tool === 'wire' ? 'wire-finish' : null;
     case '[': return 'select-prev';
     case ']': return 'select-next';

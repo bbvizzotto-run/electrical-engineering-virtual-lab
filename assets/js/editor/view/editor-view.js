@@ -1706,11 +1706,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function onKeyDown(e) {
     if (e.key === ' ' && !e.ctrlKey && !e.metaKey) { spaceHeld = true; svg.classList.add('eev-space'); e.preventDefault(); return; }
-    const action = keyToAction(e, {tool});
+    const action = keyToAction(e, {tool, hasSelectedComponents: selectedComponents().length > 0});
     if (!action) return;
     // Let the browser dispatch paste so the system clipboard can be inspected.
     if (action === 'paste') return;
     e.preventDefault();
+    // A pointer gesture keeps its coordinate frame until it ends.
+    if (gesture && action.startsWith('pan-')) return;
     switch (action) {
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
