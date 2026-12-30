@@ -648,9 +648,11 @@ export function hierarchyGroup(ports, widgetRole) {
   if (classes.has('thermal')) return 'thermal';
   return classes.has('signal') ? 'control' : null;
 }
-/** Label policy of the experimental hierarchy profile, per class: power, thermal, interface and mechanical labels may not increase
- * (a mechanical label is never acceptable); only signal labels may grow, by up to HIERARCHY_SIGNAL_LABELS. */
+/** Label policy of the experimental hierarchy profile, per class: power and thermal labels may not increase, a mechanical label is never
+ * acceptable; signal labels may grow by up to HIERARCHY_SIGNAL_LABELS and interface labels by up to HIERARCHY_INTERFACE_LABELS. */
 export const HIERARCHY_SIGNAL_LABELS = 4;
+/** Interface labels the candidate may add (maintainer decision): the price of keeping the widgets upright. */
+export const HIERARCHY_INTERFACE_LABELS = 2;
 /** Measures of the candidate against the baseline, each protected on its own (true = not worse). Never a weighted sum. */
 export function hierarchyStatChecks(base, found) {
   const lab = (st, k) => st.labelsAddedByClass?.[k] ?? 0;
@@ -661,7 +663,8 @@ export function hierarchyStatChecks(base, found) {
     lateBodyHits: (found.lateBodyHits ?? 0) <= (base.lateBodyHits ?? 0),
     quality: compareLayoutQuality(found.quality, base.quality) <= 0,
   };
-  for (const k of ['power','thermal','interface','mechanical']) checks['labels:'+k] = lab(found,k) <= lab(base,k);
+  for (const k of ['power','thermal','mechanical']) checks['labels:'+k] = lab(found,k) <= lab(base,k);
+  checks['labels:interface'] = lab(found,'interface') <= lab(base,'interface') + HIERARCHY_INTERFACE_LABELS;
   checks['labels:signal'] = lab(found,'signal') <= lab(base,'signal') + HIERARCHY_SIGNAL_LABELS;
   return checks;
 }
@@ -2131,6 +2134,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     };
     for (let sweep = 0; sweep < 2; sweep++) {
       for (const c of list) {
+        // Widgets (knobs, displays, gauges, scopes) must read upright: the hierarchy profile never turns or mirrors them.
+        if (profile.hierarchy && options.hierarchyGroups?.get(c.id)?.startsWith('widget-')) continue;
         const base = placement.get(c.id), desc = registry.getType(c.type);
         // dynamic ports are turned only while they are the descriptor's default ones (placementAfter works on those)
         if ((desc.dynamicPorts && JSON.stringify(desc.portsFor(c.params ?? {})) !== JSON.stringify(desc.ports)) || desc.netLabel || !pinsOf(c).length) continue;

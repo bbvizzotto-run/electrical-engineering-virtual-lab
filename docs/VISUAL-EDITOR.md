@@ -599,9 +599,11 @@ Baseline e candidato passam pela mesma finalização (medidores, rótulos) antes
 e cada medida é protegida individualmente: ordem, partição de pinos, nomes originais, nomes perdidos
 (só os já perdidos pelo convencional, como `vin, vo` no buck-live), vetor de defeitos, cruzamentos,
 curvas, retornos em U, nomes perdidos, corpos atravessados na finalização e avaliação.
-Política de rótulos por classe (`hierarchyStatChecks`): potência, térmica e interface não podem
-aumentar, mecânica nunca ganha rótulos, e só os de sinal podem crescer, até `HIERARCHY_SIGNAL_LABELS` (4),
-quando isso melhora a organização. Cada medida (defeitos, cruzamentos, curvas, retornos em U, nomes perdidos,
+Widgets (botões, mostradores, medidores, osciloscópios) ficam sempre em 0°, sem espelho: o perfil
+não os gira, pois leitura na vertical vale mais do que um rótulo a menos. Política de rótulos por classe
+(`hierarchyStatChecks`): potência e térmica não podem aumentar, mecânica nunca ganha rótulos, e os de
+interface (até `HIERARCHY_INTERFACE_LABELS`, 2) e de sinal (até `HIERARCHY_SIGNAL_LABELS`, 4) podem crescer
+quando isso melhora a organização; os limites são desta etapa experimental, não do algoritmo. Cada medida (defeitos, cruzamentos, curvas, retornos em U, nomes perdidos,
 sobreposições, toques, pontos soltos, corpos atravessados na finalização, avaliação e cada classe de
 rótulo) rejeita o candidato por conta própria, com testes negativos para cada uma. Um candidato que já falha
 na partição de pinos, nos nomes apresentados ou em nomes perdidos é descartado antes do reparo local e do
@@ -610,11 +612,11 @@ Benchmark (31 exemplos de `experiments/fast-sim/examples`, sem geometria, 5 repe
 convencional → hierarquia): 9 tentativas, 1 selecionada (buck-live), 2 puladas por já estarem ordenadas
 (dab-battery e rectifier-12-pulse-scr, sem roteamento extra), 20 sem tentativa (sem grupos distintos ou com
 `group`); resultado idêntico entre repetições em todos (determinismo) e desenho idêntico ao convencional
-em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.822.867 (+9,0%). Maiores custos:
-synchronous-generators 1871/2010 → 2322/2351 (583.656 → 849.445 expansões), inverter-motor-live
-3252/3579 → 3852/4011, buck-submodel 661/761 → 746/789; os demais ficam dentro de ~10%. Recusas:
+em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.842.816 (+9,3%). Maiores custos:
+synchronous-generators 1673/1737 → 2070/2137 (583.656 → 849.445 expansões), inverter-motor-live
+3137/3322 → 3583/4170, buck-submodel 721/775 → 785/873; os demais ficam dentro de ~10%. Recusas:
 soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
-avaliação (rl-pi), curvas/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
+avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
 perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
 Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
 visual no editor, exigida antes de ativar o perfil por padrão. O padrão de produção permanece inalterado nesta etapa.

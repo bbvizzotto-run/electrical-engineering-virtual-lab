@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, HIERARCHY_SIGNAL_LABELS } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -397,14 +397,15 @@ test('hierarchy: a declared SEP region without layout or wiring is never rearran
   assert.deepEqual(candidate.diagram,baseline.diagram);
 });
 
-test('hierarchy: label policy by class (only signal labels may grow, within the stated allowance)', () => {
+test('hierarchy: label policy by class (only interface and signal labels may grow, within the stated allowances)', () => {
   const {model}=parseExample('buck-live.evlm');
   delete model.layout; delete model.wiring; delete model.drawings;
   const subs=model.submodels??{};
   const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
   assert.ok(after.stats.hierarchyTrial.selected);
   const by=(r,k)=>r.stats.labelsAddedByClass?.[k]??0;
-  for (const k of ['power','thermal','interface','mechanical']) assert.ok(by(after,k)<=by(before,k),k);
+  for (const k of ['power','thermal','mechanical']) assert.ok(by(after,k)<=by(before,k),k);
+  assert.ok(by(after,'interface')-by(before,'interface')<=HIERARCHY_INTERFACE_LABELS);
   assert.ok(by(after,'signal')-by(before,'signal')<=HIERARCHY_SIGNAL_LABELS);
   for (const k of ['overlaps','touches','strayDots']) assert.ok(after.stats.ambiguousBy[k]<=before.stats.ambiguousBy[k],k);
 });
@@ -425,9 +426,23 @@ test('hierarchy: every measure rejects a worse candidate on its own, never hidde
   assert.deepEqual(worse(f => f.ambiguousBy.touches = 1), ['ambiguous']);
   assert.deepEqual(worse(f => f.lateBodyHits = 1), ['lateBodyHits']);
   assert.deepEqual(worse(f => f.quality = [0,0,1,0,0,0]), ['quality']);
-  for (const k of ['power','thermal','interface']) assert.deepEqual(worse(f => f.labelsAddedByClass[k]++), ['labels:'+k]);
+  for (const k of ['power','thermal']) assert.deepEqual(worse(f => f.labelsAddedByClass[k]++), ['labels:'+k]);
+  assert.deepEqual(worse(f => f.labelsAddedByClass.interface += HIERARCHY_INTERFACE_LABELS), []);
+  assert.deepEqual(worse(f => f.labelsAddedByClass.interface += HIERARCHY_INTERFACE_LABELS + 1), ['labels:interface']);
   assert.deepEqual(worse(f => f.labelsAddedByClass.mechanical = 1), ['labels:mechanical']);
   // signal labels: up to the allowance, not beyond
   assert.deepEqual(worse(f => f.labelsAddedByClass.signal += HIERARCHY_SIGNAL_LABELS), []);
   assert.deepEqual(worse(f => f.labelsAddedByClass.signal += HIERARCHY_SIGNAL_LABELS + 1), ['labels:signal']);
+});
+
+test('hierarchy: widgets stay upright (0 degrees, no mirror), probes and electrical parts may still turn', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const after=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected,JSON.stringify(after.stats.hierarchyTrial));
+  for (const id of ['KD','DI','GV','SCV','SCI']) {
+    const c=after.diagram.components.find(x=>x.id===id);
+    assert.ok(c,id); assert.equal(c.rotation,0,id); assert.equal(!!c.mirror,false,id);
+  }
 });
