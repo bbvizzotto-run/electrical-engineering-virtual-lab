@@ -685,6 +685,9 @@ com o hash de gabarito da hipótese em 7.6.5.
   4096 caracteres em `suspend_data`; não presumir que circuitos e scripts inteiros cabem nesse
   campo. O Moodle mostrou controles próprios de navegação; para um SCO por aula, recomendar
   ao professor ocultá-los em Aparência → Mostrar navegação → Não, mantendo os controles do Lecture.
+  Um [segundo ensaio](EEVL-LECTURE-SCORM.md), com uma aula do Lecture num Moodle 4.5 instalado só para isto,
+  cobriu parte desses itens: livro de notas, nova janela, duas contas, falhas de rede e limite de `suspend_data`.
+  Na UFSM, eles continuam por conferir.
   O experimento sustenta avançar para L11j e L11k.1, sem declarar compatibilidade integral ou
   segurança de notas calculadas no cliente. Repetir os testes com aulas produzidas pelo exportador.
 - **L11j — núcleo de scoring.** Reusar a correção existente, definir pontuação por questão e total
